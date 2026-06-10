@@ -51,27 +51,27 @@ export default function CampaignsContent({ onSelectCampaign, selectedAccountId: 
   return (
     <div>
       {isConnected && (
-        <div className="flex items-center justify-end">
-          <div className="pb-1 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleRefresh}
-              disabled={syncing}
-              title={lastSynced ? `Last synced ${lastSynced.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : undefined}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs text-slate hover:text-ink border border-slate/20 rounded-md hover:bg-slate/5 transition-colors disabled:opacity-50"
-            >
-              <ArrowPathIcon className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
-              {syncing ? "Syncing..." : "Refresh"}
-            </button>
-            {metaAccounts.length > 0 && (
-              <AdAccountSwitcher
-                accounts={metaAccounts}
-                selectedAccountId={selectedAccountId}
-                onSelect={setSelectedAccountId}
-                isLoading={accountsLoading}
-              />
-            )}
-          </div>
+        <div className="pb-1 flex items-center justify-between gap-2">
+          {metaAccounts.length > 0 ? (
+            <AdAccountSwitcher
+              accounts={metaAccounts}
+              selectedAccountId={selectedAccountId}
+              onSelect={setSelectedAccountId}
+              isLoading={accountsLoading}
+            />
+          ) : (
+            <span />
+          )}
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={syncing}
+            title={lastSynced ? `Last synced ${lastSynced.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : undefined}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-sm text-slate hover:text-ink border border-slate/20 rounded-lg hover:bg-slate/5 transition-colors disabled:opacity-50"
+          >
+            <ArrowPathIcon className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
+            {syncing ? "Syncing..." : "Refresh"}
+          </button>
         </div>
       )}
 

@@ -38,7 +38,8 @@ describe("buildChoicePrompt", () => {
     expect(p).toContain("OUTCOME_SALES");
     expect(p).toContain("PURCHASE");
     expect(p).toContain("OUTCOME_LEADS");
-    expect(p).not.toContain("OUTCOME_AWARENESS"); // not buildable yet → not offered
+    expect(p).toContain("OUTCOME_AWARENESS"); // upper-funnel objectives now buildable + offered
+    expect(p).not.toContain("OUTCOME_APP_PROMOTION"); // app stays blocked → not offered
   });
 
   it("surfaces what's known vs missing for honest grounding", () => {
@@ -53,5 +54,38 @@ describe("buildChoicePrompt", () => {
     expect(p).toContain("Break-even CPA");
     expect(p).toMatch(/do NOT restate or invent any numbers/i);
     expect(p).toMatch(/you have no field for them/i);
+  });
+
+  it("injects the strategy principles (Phase 6) as judgment, not a template", () => {
+    const p = build();
+    // The codified strategy knowledge now lives in context, not engine constants.
+    expect(p).toMatch(/Creative diversity is the primary performance lever/i);
+    expect(p).toMatch(/Default to broad/i);
+    expect(p).toMatch(/Cold start/i);
+    expect(p).toMatch(/Schwartz/i);
+    // Framed as posture, with the anti-template guard intact.
+    expect(p).toMatch(/posture, not rules to recite/i);
+    expect(p).toMatch(/a competitor could run verbatim is a failed angle/i);
+  });
+
+  it("renders the user's explicit objective ask + goal when statedIntent is present", () => {
+    const p = buildChoicePrompt({
+      manifest: buildAvailabilityManifest(CONTEXT),
+      menu: legalOptionsFor(),
+      numbers: precomputeStrategyIndependent({ valuePerConversionCents: 4500, marginPercent: 55 }),
+      contextSnapshot: CONTEXT,
+      statedIntent: { objective: "OUTCOME_TRAFFIC", goal: "get more people reading our blog" },
+    });
+    expect(p).toMatch(/##\s*What the user asked for/i); // the rendered section header
+    expect(p).toContain("OUTCOME_TRAFFIC");
+    expect(p).toContain("get more people reading our blog");
+    // The honor-but-advise principle must be present so the ask is actionable.
+    expect(p).toMatch(/Honor the user's explicit request/i);
+    expect(p).toMatch(/objective_advisory/);
+  });
+
+  it("omits the stated-request section entirely when no objective was stated (default)", () => {
+    const p = build(); // no statedIntent
+    expect(p).not.toMatch(/##\s*What the user asked for/i); // section header absent
   });
 });

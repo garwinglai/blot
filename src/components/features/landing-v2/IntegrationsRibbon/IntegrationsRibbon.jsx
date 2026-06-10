@@ -7,7 +7,7 @@ export default function IntegrationsRibbon() {
       <div className="max-w-7xl mx-auto">
         <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 mb-8">
           <span className="text-sm text-slate w-full text-center md:w-auto">
-            Blot&apos;s partners
+            Blot&apos;s friends
           </span>
 
           {INTEGRATIONS_V2.map((integration) => {
@@ -19,6 +19,7 @@ export default function IntegrationsRibbon() {
                   alt={integration.name}
                   width={size}
                   height={size}
+                  unoptimized
                 />
                 <span className="text-sm text-slate font-medium hidden md:inline">
                   {integration.name}

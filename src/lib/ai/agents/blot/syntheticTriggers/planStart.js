@@ -84,6 +84,8 @@ export async function runPlanStartTrigger({
   brandKit,
   metaIntegration,
   mentions,
+  objectivePreference = null,
+  campaignGoal = null,
   supabase,
   userId,
   conversationId,
@@ -144,6 +146,25 @@ export async function runPlanStartTrigger({
   let workingDraft = conversation?.metadata?.working_draft || advanceWorkingDraft(null, {});
   workingDraft = composePrefilled(workingDraft, { mentions, contextSnapshot });
   workingDraft = applyDefaultsPrefill(workingDraft, contextSnapshot);
+
+  // Capture the user's explicit objective ask (e.g. "plan a traffic campaign for
+  // X"). Stored on user_inputs so the Adaptive Strategist honors it and advises
+  // on any tradeoff. These are NOT intake gates (not in INTAKE_FIELDS), so —
+  // like the ack-pricing prefill in composePrefilled — we merge them straight
+  // into user_inputs rather than through advanceWorkingDraft (which would route
+  // non-field keys to the top level). Only set on a fresh ask; never overwrite a
+  // value already captured on a resumed draft.
+  const existingInputs = workingDraft.user_inputs || {};
+  const intentPatch = {};
+  if (objectivePreference && existingInputs.objective_preference == null) {
+    intentPatch.objective_preference = objectivePreference;
+  }
+  if (campaignGoal && existingInputs.campaign_goal == null) {
+    intentPatch.campaign_goal = campaignGoal;
+  }
+  if (Object.keys(intentPatch).length > 0) {
+    workingDraft = { ...workingDraft, user_inputs: { ...existingInputs, ...intentPatch } };
+  }
 
   // Resolve the @-mentioned product to its title via the just-loaded catalog.
   // mentions.products comes through as id strings (resolveMentionsFromText)

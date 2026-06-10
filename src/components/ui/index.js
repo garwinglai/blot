@@ -19,6 +19,7 @@ export { SearchInput } from "./SearchInput";
 export { SelectDropdown } from "./SelectDropdown";
 export { LoadingSpinner } from "./LoadingSpinner";
 export { ProgressDots } from "./ProgressDots";
+export { Toggle } from "./Toggle";
 
 // Icons
 export { GoogleIcon, SyncIcon } from "./Icons";

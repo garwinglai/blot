@@ -32,7 +32,7 @@ export function useProductListKeyboard({
               url: product.images?.[0]?.url,
               images: product.images || [],
             },
-            e.metaKey || e.altKey || e.ctrlKey
+            e.shiftKey
           );
         }
       }

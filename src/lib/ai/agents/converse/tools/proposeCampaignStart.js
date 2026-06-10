@@ -34,8 +34,12 @@ export function createProposeCampaignStartTool() {
         .describe("Display title of the @-mentioned product for the button label. Optional."),
       reason: z.string().max(200).optional()
         .describe("Short reason for the LLM's reasoning trace (e.g. 'user asked to run ads for the Draft Snowboard'). Not shown to the user."),
+      objective: z.enum(["OUTCOME_SALES", "OUTCOME_LEADS", "OUTCOME_TRAFFIC", "OUTCOME_ENGAGEMENT", "OUTCOME_AWARENESS"]).optional()
+        .describe("ONLY set this if the user EXPLICITLY named the kind of campaign they want — 'traffic campaign' → OUTCOME_TRAFFIC, 'get leads' → OUTCOME_LEADS, 'brand awareness' → OUTCOME_AWARENESS, 'more engagement' → OUTCOME_ENGAGEMENT, 'drive sales' → OUTCOME_SALES. OMIT it when they just said 'run a campaign' / 'run ads' with no objective named — the strategist will pick the best one. Never guess."),
+      goal: z.string().max(200).optional()
+        .describe("The user's goal in their own words, verbatim-ish (e.g. 'get more people reading our blog'). Only when they stated a goal. Helps the strategist honor what they actually want."),
     }),
-    execute: async ({ product_id, product_name, reason }) => {
+    execute: async ({ product_id, product_name, reason, objective, goal }) => {
       // Reject invented IDs the same way consult_product_catalog does — the
       // route handler that fires plan-start will hard-error on a non-UUID, so
       // failing here surfaces a usable retry signal to the LLM.
@@ -60,6 +64,10 @@ export function createProposeCampaignStartTool() {
           label,
           reason: reason || null,
           ...(product_context && { product_context }),
+          // The user's explicit ask, when stated — carried to plan-start so the
+          // strategist honors it (honor-but-advise). Omitted when not stated.
+          ...(objective && { objective_preference: objective }),
+          ...(goal && { campaign_goal: goal }),
         },
       });
     },

@@ -29,7 +29,7 @@ export async function GET() {
 
   const { data: uc } = await supabase
     .from("user_credits")
-    .select("plan, balance, subscription_balance, monthly_grant, subscription_status, period_end, early_bird")
+    .select("plan, balance, subscription_balance, monthly_grant, subscription_status, period_end, early_bird, auto_spend_purchased")
     .eq("user_id", user.id)
     .maybeSingle();
 
@@ -54,6 +54,9 @@ export async function GET() {
     subscriptionStatus: uc?.subscription_status || "inactive",
     periodEnd: uc?.period_end || null,
     earlyBird: uc?.early_bird || false,
+    // Defaults to true (matches the column default) so the toggle reflects the
+    // live spend behavior even before the column exists / for legacy rows.
+    autoSpendPurchased: uc?.auto_spend_purchased ?? true,
     proSignupBonus: PRO_SIGNUP_BONUS,
     referralReward: REFERRAL_REWARD,
     referralLink: `${appUrl()}/?ref=${user.id}`,

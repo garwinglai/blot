@@ -38,6 +38,7 @@ export async function runAdaptiveStrategist({
   builderInput,
   contextSnapshot,
   economics,
+  statedIntent = null,
   generateChoice = defaultGenerateChoice,
 }) {
   // Step 1 — grounded inputs (P1 step 1: strategy-independent only).
@@ -46,7 +47,10 @@ export async function runAdaptiveStrategist({
   const numbers = precomputeStrategyIndependent(economics || {});
 
   // Step 2 — LLM strategy choice. Schema enforces A3 (no numeric slots).
-  const raw = await generateChoice({ manifest, menu, numbers, contextSnapshot });
+  // statedIntent (the user's explicit objective/goal, when captured) lets the
+  // strategist honor an explicit ask and advise on any tradeoff; null → infer
+  // purely from business signals (the default).
+  const raw = await generateChoice({ manifest, menu, numbers, contextSnapshot, statedIntent });
   let choice;
   try {
     choice = StrategyChoiceSchema.parse(raw);
@@ -60,10 +64,21 @@ export async function runAdaptiveStrategist({
     return { ok: false, reason: legality.reason, choice };
   }
 
-  // Step 4 — route to the existing builder; code computes all numbers.
+  // Step 4 — route to the per-objective builder; code computes all numbers.
+  // Merge the LLM's strategic choice into the input so builders that honor it
+  // (Traffic and the upcoming upper-funnel builders read optimization_event /
+  // structure_approach) get the strategist's call. SALES/LEADS builders don't
+  // read these keys — they compute their own event via the feasibility cascade
+  // — so the spread is collision-safe and the golden path is byte-identical.
+  const enrichedInput = {
+    ...builderInput,
+    optimization_event: choice.conversion_event,
+    structure_approach: choice.structure_approach,
+    audience_approach: choice.audience_approach,
+  };
   let structure;
   try {
-    structure = routeObjective(choice.objective, builderInput);
+    structure = routeObjective(choice.objective, enrichedInput);
   } catch (err) {
     return { ok: false, reason: `build_failed: ${err.message}`, choice };
   }

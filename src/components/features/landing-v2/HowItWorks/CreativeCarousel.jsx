@@ -1,0 +1,71 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import Image from "next/image";
+import { SparklesIcon } from "@heroicons/react/24/solid";
+
+const HOLD_MS = 2500;
+
+// One slide: real generated ad once `src` is set, labeled placeholder until.
+function Slide({ src, label }) {
+  return (
+    <div className="relative aspect-[4/5] w-full shrink-0 basis-full overflow-hidden">
+      {src ? (
+        <>
+          <Image src={src} alt={label} fill className="object-cover" sizes="(min-width: 768px) 420px, 90vw" />
+          <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-coal/70 px-2 py-0.5 text-[10px] font-medium text-cream backdrop-blur-sm">
+            <SparklesIcon className="h-2.5 w-2.5" />
+            AI generated
+          </span>
+        </>
+      ) : (
+        <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-apricot/15 to-grape/15 p-4">
+          <span className="text-center text-xs uppercase tracking-[0.16em] text-slate/60">
+            {label}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Step 3 visual: the ads Blot generated, in an auto-rotating carousel. Each
+// slide holds for 2.5s, then the track slides right to the next. Loops.
+export default function CreativeCarousel({ slides }) {
+  const [active, setActive] = useState(0);
+
+  useEffect(() => {
+    if (!slides?.length) return;
+    const t = setTimeout(() => setActive((i) => (i + 1) % slides.length), HOLD_MS);
+    return () => clearTimeout(t);
+  }, [active, slides]);
+
+  if (!slides?.length) return null;
+
+  return (
+    <div className="rounded-2xl border border-slate/15 bg-paper p-3 shadow-xl shadow-ink/5">
+      <div className="overflow-hidden rounded-xl border border-slate/15">
+        <div
+          className="flex transition-transform duration-700 ease-in-out"
+          style={{ transform: `translateX(-${active * 100}%)` }}
+        >
+          {slides.map((s) => (
+            <Slide key={s.label} src={s.src} label={s.label} />
+          ))}
+        </div>
+      </div>
+
+      {/* Position dots */}
+      <div className="mt-3 flex justify-center gap-1.5">
+        {slides.map((s, i) => (
+          <span
+            key={s.label}
+            className={`h-1.5 rounded-full transition-all duration-300 ${
+              i === active ? "w-5 bg-plum" : "w-1.5 bg-slate/25"
+            }`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}

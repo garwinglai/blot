@@ -49,6 +49,7 @@ import {
  * Click outside the pill (when expanded) collapses it.
  */
 export default function PlanningPill({
+  conversationId = null,
   workingDraft,
   workingDraftInputs,
   messages,
@@ -73,6 +74,37 @@ export default function PlanningPill({
   // card is off-screen avoids a frame of jank.
   const [isResumeTargetVisible, setIsResumeTargetVisible] = useState(true);
   const pillRef = useRef(null);
+
+  // First-view tracking for the View Plan glow. The pill blinks its glow
+  // border the first time a ready plan surfaces, and stops the moment the
+  // user opens it — persisted per conversation so the blink doesn't return
+  // on every reload. localStorage (not state alone) because the pill remounts
+  // across panel switches and page loads.
+  const viewedStorageKey = conversationId
+    ? `blot:plan-viewed:${conversationId}`
+    : null;
+  const [hasViewedPlan, setHasViewedPlan] = useState(() => {
+    if (typeof window === "undefined" || !viewedStorageKey) return false;
+    try {
+      return window.localStorage.getItem(viewedStorageKey) === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  const handleViewPlan = useCallback(() => {
+    if (!hasViewedPlan) {
+      setHasViewedPlan(true);
+      if (viewedStorageKey) {
+        try {
+          window.localStorage.setItem(viewedStorageKey, "1");
+        } catch {
+          // Private mode / quota — the blink just won't persist; harmless.
+        }
+      }
+    }
+    onViewPlan?.();
+  }, [hasViewedPlan, viewedStorageKey, onViewPlan]);
   // industryLabel drives the conditional sub_niche row — passing it through
   // so the pill knows which industries need SAC disambiguation in the
   // checklist.
@@ -257,14 +289,18 @@ export default function PlanningPill({
   // once the plan exists, the user's next action is to review it.
   if (onViewPlan && (!pill || draftProposed || pill.isComplete)) {
     return (
-      <div className="flex justify-center pointer-events-none mb-2">
+      <div className="flex justify-end pointer-events-none">
         <div className="relative pointer-events-auto group">
           {/* Rotating rainbow clipped to a thin ring: the glow fills this
               layer, but a content-box mask punches out the center so only the
               ~2px border paints. Without the mask the conic gradient bleeds
               through the translucent pill body. */}
           <div
-            className="absolute -inset-[1.5px] rounded-2xl p-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+            className={`absolute -inset-[1.5px] rounded-2xl p-[2px] transition-opacity duration-300 ${
+              hasViewedPlan
+                ? "opacity-0 group-hover:opacity-100"
+                : "animate-plan-pill-blink group-hover:opacity-100"
+            }`}
             aria-hidden="true"
             style={{
               WebkitMask:
@@ -283,7 +319,7 @@ export default function PlanningPill({
           </div>
           <button
             type="button"
-            onClick={onViewPlan}
+            onClick={handleViewPlan}
             className="relative inline-flex items-center gap-2 px-4 py-2 text-[12px] font-medium text-ink bg-paper/60 backdrop-blur-md border border-ink/10 rounded-2xl shadow-sm hover:bg-paper/75 transition-colors"
             aria-label="View campaign plan"
           >
@@ -312,7 +348,7 @@ export default function PlanningPill({
   if (isInScrollMode) {
     return (
       <>
-        <div className="flex justify-center pointer-events-none mb-2">
+        <div className="flex justify-end pointer-events-none">
           <button
             type="button"
             onClick={handleResume}
@@ -362,7 +398,7 @@ export default function PlanningPill({
   // there's nothing to scroll to.
   return (
     <>
-      <div className="flex justify-center pointer-events-none mb-2">
+      <div className="flex justify-end pointer-events-none">
         <div
           ref={pillRef}
           className="pointer-events-auto inline-flex flex-col items-stretch w-fit max-w-[420px] bg-plum text-cream rounded-2xl shadow-md overflow-hidden"

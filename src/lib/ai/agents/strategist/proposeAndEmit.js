@@ -40,7 +40,15 @@ export async function articulateProposedPlan({ workingDraft, contextSnapshot, bu
   // the flag can never produce a dead end.
   if (isAdaptiveStrategistEnabled()) {
     const adaptive = await runAdaptiveArticulation({ workingDraft, contextSnapshot });
-    if (adaptive.ok) return adaptive;
+    if (adaptive.ok) {
+      const choice = adaptive.workingDraft?.blot_decisions?.proposed_plan_meta?.choice;
+      console.log(
+        "[articulateProposedPlan] ✓ ADAPTIVE path produced the plan —",
+        `objective=${choice?.objective} event=${choice?.conversion_event}`,
+        `structure=${choice?.structure_approach} audience=${choice?.audience_approach}`,
+      );
+      return adaptive;
+    }
     console.warn("[articulateProposedPlan] adaptive path declined, using deterministic articulation");
   }
 

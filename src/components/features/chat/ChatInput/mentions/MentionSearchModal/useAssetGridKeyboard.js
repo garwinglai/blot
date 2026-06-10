@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-const COLS = 4;
+const COLS = 5;
 
 export function useAssetGridKeyboard({
   isOpen,
@@ -20,11 +20,11 @@ export function useAssetGridKeyboard({
         e.preventDefault();
       }
       if (e.key === "ArrowDown") {
-        setHighlightedIndex((i) => Math.min(i + COLS, filteredAssets.length - 1));
+        setHighlightedIndex((i) => (i < 0 ? 0 : Math.min(i + COLS, filteredAssets.length - 1)));
       } else if (e.key === "ArrowUp") {
         setHighlightedIndex((i) => Math.max(i - COLS, 0));
       } else if (e.key === "ArrowRight") {
-        setHighlightedIndex((i) => Math.min(i + 1, filteredAssets.length - 1));
+        setHighlightedIndex((i) => (i < 0 ? 0 : Math.min(i + 1, filteredAssets.length - 1)));
       } else if (e.key === "ArrowLeft") {
         setHighlightedIndex((i) => Math.max(i - 1, 0));
       } else if (e.key === "Enter") {
@@ -37,7 +37,7 @@ export function useAssetGridKeyboard({
               type: "asset",
               url: asset.url,
             },
-            e.metaKey || e.altKey || e.ctrlKey
+            e.shiftKey
           );
         }
       }

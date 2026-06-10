@@ -1,9 +1,25 @@
 import { describe, it, expect } from "vitest";
 import {
   getPhaseState, setPhaseState, defaultPhaseState, hashPlanData,
-  PHASE_STATUSES, PHASE_STATE_KEY,
+  PHASE_STATUSES, PHASE_STATE_KEY, hasStartedCreativePhase,
   HARD_GAP_IDS, closeHardGap, isHardGapOpen, openHardGaps, defaultHardGaps,
 } from "../phaseState";
+
+describe("hasStartedCreativePhase (wizard-collapse gate signal)", () => {
+  it("is false when the phase has never been initialized", () => {
+    expect(hasStartedCreativePhase(null)).toBe(false);
+    expect(hasStartedCreativePhase(undefined)).toBe(false);
+    expect(hasStartedCreativePhase({})).toBe(false);
+    // per-ad lock keys present, but no phase_state → not started
+    expect(hasStartedCreativePhase({ 0: { locked: true } })).toBe(false);
+  });
+
+  it("is true once a phase_state object is written (creativePhaseStart ran)", () => {
+    const locked = setPhaseState({}, { status: PHASE_STATUSES.DISCUSSING });
+    expect(hasStartedCreativePhase(locked)).toBe(true);
+    expect(hasStartedCreativePhase({ [PHASE_STATE_KEY]: { status: "discussing" } })).toBe(true);
+  });
+});
 
 describe("phaseState helpers", () => {
   it("returns default when locked_state is null/empty", () => {

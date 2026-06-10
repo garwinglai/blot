@@ -18,6 +18,7 @@ test-webhook*.sh
 
 # next.js
 /.next/
+/.next-preview/
 /out/
 
 # production

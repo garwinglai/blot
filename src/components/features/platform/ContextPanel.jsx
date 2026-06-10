@@ -102,7 +102,7 @@ class PanelErrorBoundary extends Component {
 function renderPersistentPanel(id, data) {
   switch (id) {
     case "campaigns":
-      return <CampaignsPanel campaignId={data?.campaignId} />;
+      return <CampaignsPanel campaignId={data?.campaignId} initialTab={data?.tab} />;
     case "plan":
       return <PlanPanel campaignId={data?.campaignId} />;
     case "research":

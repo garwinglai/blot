@@ -27,6 +27,21 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
   const { workingDraft, contextSnapshot, decisionContext, computeBudgetRec } = ctx;
   const product = chosenProductFromContext(workingDraft, contextSnapshot);
 
+  // Expected cost per result the user SEES. Funnel/benchmark projections anchor
+  // projected_cpa_cents to the conservative HIGH end of the range for budget
+  // sizing — but quoting that as the "expected" CPA reads as "the middle is the
+  // top of the range." When the chosen value sits exactly at range.high (the
+  // high-anchor signature), surface the honest midpoint instead. Point-estimate
+  // sources (past campaigns, product learnings) report a real central CPA and
+  // pass through unchanged. Budget sizing (recommended_daily) still uses the high.
+  const expectedCpaRaw = decisionContext?.recommendation?.primary_path?.expected_outcome?.projected_cpa_cents
+    ?? computeBudgetRec?.projected_cpa_cents
+    ?? null;
+  const expectedCpaForDisplay = midpointIfHighAnchored(
+    expectedCpaRaw,
+    computeBudgetRec?.projected_cpa_range_cents,
+  );
+
   // Derive plan-level totals from sum of campaign budgets
   const totalDailyCents = llmPlan.campaigns.reduce((acc, c) => {
     return c.budget_period === "daily" ? acc + (c.budget_cents || 0) : acc;
@@ -50,13 +65,12 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
     break_even_cpa_cents: decisionContext?.recommendation?.primary_path?.break_even_cpa_cents
       ?? computeBudgetRec?.break_even_cpa_cents
       ?? null,
-    expected_cpa_cents: decisionContext?.recommendation?.primary_path?.expected_outcome?.projected_cpa_cents
-      ?? computeBudgetRec?.projected_cpa_cents
-      ?? null,
+    expected_cpa_cents: expectedCpaForDisplay,
     expected_cpa_confidence: decisionContext?.recommendation?.primary_path?.expected_outcome?.confidence
       ?? computeBudgetRec?.projected_confidence
       ?? null,
     expected_cpa_source: decisionContext?.recommendation?.primary_path?.expected_outcome?.source
+      ?? computeBudgetRec?.projected_source
       ?? null,
 
     // Daily total (legacy consumers)
@@ -119,6 +133,18 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
  * Translate one LLM campaign → plan_data campaign entry.
  * Maps delivery_type to legacy structure_type for getCampaignsFromPlan.
  */
+// When a CPA sits exactly at the high end of its projected range, the cascade
+// anchored it there for conservative budget sizing — return the range midpoint
+// as the honest "expected" value. Otherwise (point estimate, no range) pass through.
+function midpointIfHighAnchored(cpaCents, range) {
+  if (cpaCents == null || !range) return cpaCents ?? null;
+  if (typeof range.high === "number" && cpaCents === range.high) {
+    if (typeof range.mid === "number") return range.mid;
+    if (typeof range.low === "number") return Math.round((range.low + range.high) / 2);
+  }
+  return cpaCents;
+}
+
 function translateCampaign(campaign) {
   const isAsc = campaign.delivery_type === "ADVANTAGE_PLUS_SHOPPING";
   return {
@@ -213,6 +239,22 @@ export function buildDecisionNotes({ decisionContext, computeBudgetRec, contextS
   const breakEven = primary.break_even_cpa_cents;
   const dollars = (cents) => `$${Math.round(cents / 100).toLocaleString()}`;
 
+  // 0. User-stated CPA — the projection came from a number the user reported
+  // from their own campaigns, not from Blot's data. Honor it, but ask them to
+  // verify: a single self-reported figure can be stale or measured differently
+  // (7-day vs 1-day attribution, blended vs cold). Non-blocking, err cautious.
+  if (computeBudgetRec?.projected_source === "user_stated") {
+    const statedCpa = computeBudgetRec?.projected_cpa_cents;
+    notes.push({
+      key: "projection_user_stated",
+      severity: "info",
+      title: statedCpa != null
+        ? `This plan uses the ${dollars(statedCpa)} cost per sale you shared`
+        : "This plan uses the cost per sale you shared",
+      detail: "We're projecting from your own number instead of category estimates, which is the right call when it's real. Two things to keep it honest: connect the Meta account or campaign it came from so we can verify it against live delivery, and tell us how recent it is. If it's a few months old or measured differently than this campaign will be, treat the projection as a starting point we'll tighten once real data lands.",
+    });
+  }
+
   // 1. Profitability gap — projected CPA exceeds break-even.
   // 20% buffer before we flag "critical"; below that, the gap is within
   // normal first-week learning-phase noise and not worth shouting about.
@@ -228,9 +270,46 @@ export function buildDecisionNotes({ decisionContext, computeBudgetRec, contextS
     });
   }
 
+  // 1b. Objective advisory — the user explicitly asked for an objective the
+  // strategist honored but would not have chosen on its own. Honor-but-advise:
+  // info-level, never a block (the plan is built for what they asked).
+  if (primary.objective_advisory) {
+    notes.push({
+      key: "objective_advisory",
+      severity: "info",
+      title: "Heads up on the objective you picked",
+      detail: primary.objective_advisory,
+    });
+  }
+
+  // Pixel signal, computed up front because the optimization-event note below
+  // needs to know WHY the event was substituted. No pixel → buildSalesPlan
+  // clamps the event to LINK_CLICK for VALIDITY (Meta can't optimize on a
+  // conversion event with no pixel) — a different cause than the learning-floor
+  // cascade (which downgrades PURCHASE → ATC/VIEW_CONTENT when the budget can't
+  // clear ~50 events/week WITH a pixel present).
+  const setupState = contextSnapshot?.setup_state || {};
+  const purchaseVolume = contextSnapshot?.meta?.pixel_event_volumes_28d?.Purchase ?? null;
+  const accountPixels = contextSnapshot?.meta?.pixels || [];
+  const userPickedPixel = workingDraft?.user_inputs?.pixel_id_choice != null;
+  const isSalesObjective = primary.objective === "OUTCOME_SALES" || primary.objective === undefined;
+  // The pixel is missing for a sales objective → the LINK_CLICK substitution is
+  // caused by the pixel gap, and pixel_required_missing (critical) owns that
+  // explanation. Used to suppress the misleading learning-floor note below.
+  const pixelMissingForSales = isSalesObjective && !userPickedPixel && accountPixels.length === 0;
+
   // 2. Optimization event substitution — chosen event != PURCHASE on a Sales plan.
-  const isSales = primary.objective === "OUTCOME_SALES" || primary.objective === undefined;
-  if (isSales && primary.optimization_event && primary.optimization_event !== "PURCHASE") {
+  // Skip when the event is LINK_CLICK BECAUSE there's no pixel: that's a validity
+  // clamp, not a learning-floor tradeoff, and the critical pixel note already
+  // explains "Meta can only optimize for link clicks." Firing the learning-floor
+  // note here would misattribute the cause and read as redundant.
+  const substitutedByPixelGap = primary.optimization_event === "LINK_CLICK" && pixelMissingForSales;
+  if (
+    isSalesObjective &&
+    primary.optimization_event &&
+    primary.optimization_event !== "PURCHASE" &&
+    !substitutedByPixelGap
+  ) {
     const label = {
       INITIATE_CHECKOUT: "checkouts started",
       ADD_TO_CART: "add-to-carts",
@@ -245,14 +324,6 @@ export function buildDecisionNotes({ decisionContext, computeBudgetRec, contextS
   }
 
   // 3. Pixel signal — no Meta connection at all is the bigger flag.
-  const setupState = contextSnapshot?.setup_state || {};
-  const purchaseVolume = contextSnapshot?.meta?.pixel_event_volumes_28d?.Purchase ?? null;
-  const accountPixels = contextSnapshot?.meta?.pixels || [];
-  const userPickedPixel = workingDraft?.user_inputs?.pixel_id_choice != null;
-  // Reuses `isSales` declared in the optimization_event_substituted block below
-  // — JS hoists const declarations into the same scope, so we can't redeclare.
-  // Inline the check here instead.
-  const isSalesObjective = primary.objective === "OUTCOME_SALES" || primary.objective === undefined;
   if (setupState.has_meta === false) {
     // Bumped to critical: blocks launch end-to-end (no ad account to push to).
     notes.push({
@@ -265,7 +336,7 @@ export function buildDecisionNotes({ decisionContext, computeBudgetRec, contextS
   // Pixel is independently required for sales objectives. Fires even when Meta
   // isn't connected — the founder needs to know both gaps up front, not learn
   // about the pixel only after they've connected Meta.
-  if (isSalesObjective && !userPickedPixel && accountPixels.length === 0) {
+  if (pixelMissingForSales) {
     notes.push({
       key: "pixel_required_missing",
       severity: "critical",

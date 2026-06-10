@@ -108,6 +108,15 @@ export function buildAdaptiveStrategistInput({ workingDraft, contextSnapshot }) 
     customer_list_audiences: resolveCustomerListAudiences(ui.customer_list_choice, cs.meta?.audiences),
     cohort: cs.business?.cohort || null,
     contribution_buffer_pct: DEFAULT_CONTRIBUTION_BUFFER_PCT,
+    // Destination for upper-funnel objectives (Traffic). Product landing page,
+    // else the business site. Ignored by SALES/LEADS builders.
+    landing_page_url:
+      ui.landing_page_url ||
+      product?.landing_page_url ||
+      product?.url ||
+      cs.business?.url ||
+      cs.business?.source_url ||
+      null,
     // LEADS builder fields — ignored by buildSalesPlan, required by buildLeadsPlan.
     // Assembled up front because the LLM picks the objective downstream.
     conversion_location: conversionLocation,

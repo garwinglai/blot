@@ -78,14 +78,6 @@ export function usePlan(planId) {
     [planId, plan, mutate]
   );
 
-  const approvePlan = useCallback(async () => {
-    if (!planId) return null;
-    const res = await fetch(`/api/plans/${planId}/approve`, { method: "POST" });
-    const data = await res.json();
-    if (data.plan) mutate(data.plan);
-    return data;
-  }, [planId, mutate]);
-
   const pushToMeta = useCallback(async () => {
     if (!planId) return null;
     const res = await fetch(`/api/plans/${planId}/push`, { method: "POST" });
@@ -94,5 +86,5 @@ export function usePlan(planId) {
     return data;
   }, [planId, mutate]);
 
-  return { plan, isLoading, error, updatePlan, approvePlan, pushToMeta, mutate };
+  return { plan, isLoading, error, updatePlan, pushToMeta, mutate };
 }

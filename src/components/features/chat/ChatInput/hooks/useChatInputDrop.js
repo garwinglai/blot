@@ -11,6 +11,7 @@ export default function useChatInputDrop({
   setDraftImages,
   onUploadFile,
   onImagesAdded,
+  onInsertProductMention,
 }) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [isUploadingDrop, setIsUploadingDrop] = useState(false);
@@ -100,26 +101,12 @@ export default function useChatInputDrop({
           return;
         }
 
-        // Product drop — add all of the product's images to the row. No text
-        // token: the thumbnails in the row are the reference (grounding is
-        // recovered from the attached images at submit time).
+        // Product drop — insert an inline @ProductTitle mention token, NOT a
+        // thumbnail. ChatImageRow is assets-only; the server resolves the
+        // product's image from the mention for the image tools, and the product
+        // is not counted as a user-supplied creative.
         if (parsed.type === "product" && parsed.title) {
-          const title = parsed.title;
-          const productImages = (parsed.images || []).map((img) => ({
-            id: img.id,
-            url: img.url,
-            name: img.name,
-            productId: parsed.productId,
-            productTitle: title,
-          }));
-          if (productImages.length > 0) {
-            setDraftImages((prev) => {
-              const existingIds = new Set(prev.map((i) => i.id));
-              const newImgs = productImages.filter((i) => !existingIds.has(i.id));
-              return newImgs.length > 0 ? [...prev, ...newImgs] : prev;
-            });
-            onImagesAdded?.(productImages.map((i) => i.id));
-          }
+          onInsertProductMention?.(parsed.title);
           inputRef.current?.focus();
           return;
         }
@@ -133,7 +120,7 @@ export default function useChatInputDrop({
         inputRef.current?.focus();
       } catch (_) {}
     },
-    [setDraftImages, onUploadFile, draftImages, onImagesAdded]
+    [setDraftImages, onUploadFile, draftImages, onImagesAdded, onInsertProductMention]
   );
 
   return { isDragOver, isUploadingDrop, handleDragOver, handleDragLeave, handleDrop };

@@ -372,13 +372,28 @@ export function createProposePlanDocumentTool(context) {
       const projectedCpaCents = predictions?.projectedConversions > 0
         ? Math.round(predictions.totalSpendCents / predictions.projectedConversions)
         : targetCpaCents;
-      const creativeCapacity = computeCreativeCapacity({
+      const budgetCreativeCapacity = computeCreativeCapacity({
         dailyBudgetCents,
         targetCpaCents: projectedCpaCents || targetCpaCents,
         adSetCount: adSets.length,
         optimizationEvent,
         durationDays,
       });
+      // ad_count = the strategic test size. The budget recommendation is the
+      // default; agreed_ad_count overrides it only when the user landed on a
+      // different number through conversation (kept it lean, or chose to test
+      // more). user_creative_count is how many of those ads use the user's own
+      // creatives — the Creatives step generates the rest. recommended_creatives
+      // preserves the budget number so the brief can still show it as the anchor.
+      const agreedAdCount = Number(workingDraft?.user_inputs?.agreed_ad_count) || 0;
+      const userCreativeCount = Number(workingDraft?.user_inputs?.user_creative_count) || 0;
+      const creativeCapacity = agreedAdCount > 0
+        ? {
+            ...budgetCreativeCapacity,
+            total_creatives: agreedAdCount,
+            recommended_creatives: budgetCreativeCapacity.total_creatives,
+          }
+        : budgetCreativeCapacity;
 
       // ── DETERMINISTIC: Structured decision_whys ──
       const decisionWhys = buildDecisionWhys({
@@ -616,6 +631,37 @@ export function createProposePlanDocumentTool(context) {
           planData.restraint_reasons = llmPlanData.restraint_reasons || [];
           planData.decision_context = prefilled.decision_context || null;
           planData.proposed_plan_meta = prefilled.proposed_plan_meta || null;
+          // The v5 brief reads these CPA + reasoning fields at the TOP LEVEL of
+          // plan_data (buildV5ViewModel in planViewModel.js). They were computed
+          // by llmPlanToPlanData and then dropped — only structure fields above
+          // were merged — so the brief rendered empty CPAs and no decision notes.
+          // Merge them now (nullish-coalesce so a missing strategist value keeps
+          // any v4-built fallback rather than blanking it). This is what makes the
+          // midpoint expected-CPA narration and the seasonality / no-past-buyers
+          // notes actually appear on the plan.
+          planData.target_cpa_cents = llmPlanData.target_cpa_cents ?? planData.target_cpa_cents;
+          planData.break_even_cpa_cents = llmPlanData.break_even_cpa_cents ?? planData.break_even_cpa_cents;
+          planData.expected_cpa_cents = llmPlanData.expected_cpa_cents ?? planData.expected_cpa_cents;
+          planData.expected_cpa_confidence = llmPlanData.expected_cpa_confidence ?? planData.expected_cpa_confidence;
+          planData.expected_cpa_source = llmPlanData.expected_cpa_source ?? planData.expected_cpa_source;
+          planData.sub_niche = llmPlanData.sub_niche ?? planData.sub_niche;
+          planData.decision_notes = llmPlanData.decision_notes || [];
+          // Override ad_count to the agreed test size (when the user chose a
+          // number other than the budget default). Set it on the cold /
+          // prospecting ad set (the common single-ad-set case).
+          if (agreedAdCount > 0) {
+            for (const c of planData.campaigns || []) {
+              const sets = c.ad_sets || [];
+              const cold = sets.find((a) => (a.role || a.audience_type) === "cold") || sets[0];
+              if (cold?.creative_brief) { cold.creative_brief.ad_count = agreedAdCount; break; }
+            }
+          }
+          // Track how many ads are the user's own creatives so the brief shows the
+          // breakdown ("X ads — Y yours, Z to generate") and the Creatives step
+          // knows to seed from the user's set.
+          if (userCreativeCount > 0) {
+            planData.user_creative_count = userCreativeCount;
+          }
           planData.structure_decision = {
             type: "llm_articulated",
             reasoning: prefilled.proposed_plan_meta?.source || "llm_strategist",

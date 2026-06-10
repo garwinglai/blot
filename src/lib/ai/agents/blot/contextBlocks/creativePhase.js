@@ -45,7 +45,7 @@ const CREATIVE_PHASE_STATUSES = new Set(["approved", "creatives_approved"]);
  * the angle and write naturally. The chip label is structural metadata
  * (canonicalized for UI consistency); the description is prose (free).
  */
-const ANGLE_NARRATION_FORMAT = [
+export const ANGLE_NARRATION_FORMAT = [
   "ANGLE NARRATION",
   "You're writing for a business owner, not a marketer. Each angle is a direction we'll test: a plain label, who it targets, and what the ad will say. Do NOT show the brand anchor quote — that's internal grounding, never displayed to the user.",
   "",
@@ -144,10 +144,15 @@ export function renderCreativePhaseBlock(args = {}) {
     anchorGaps = [],
   } = args;
 
-  if (!planStatus || !CREATIVE_PHASE_STATUSES.has(planStatus)) return "";
+  // Render for the legacy creative-phase statuses AND for "draft" — the wizard
+  // collapse keeps plans in draft until push, so the creative phase runs on a
+  // draft plan. The loadCreativePhaseContext loader is the real gate (it only
+  // returns context once the phase is actually started), so trusting "draft"
+  // here can't leak the block onto a still-planning turn.
+  if (!planStatus || (!CREATIVE_PHASE_STATUSES.has(planStatus) && planStatus !== "draft")) return "";
 
   const lines = ["", "", "[CREATIVE PHASE — active]"];
-  lines.push("THE PLAN IS APPROVED. You are no longer in plan-emit mode. You are now in creative-phase mode: same growth strategist, now wearing the creative hat to build the actual ads from the approved plan. Do NOT re-explain the plan, do NOT summarize it, do NOT invite the user to change budget/audience/duration — those are locked.");
+  lines.push("THE PLAN IS SET. You are no longer in plan-emit mode. You are now in creative-phase mode: same growth strategist, now wearing the creative hat to build the actual ads from the plan. Do NOT re-explain the plan, do NOT summarize it, do NOT invite the user to change budget/audience/duration — stay focused on the creatives.");
   lines.push("");
   lines.push("TOOL-CALL DISCIPLINE:");
   lines.push("- Chain tool calls SILENTLY in the same turn when the flow demands it (the explicit cases below). Do NOT write text BEFORE tool calls AND do NOT write text BETWEEN tool calls. Tool calls FIRST, then ONE block of text after every tool in this turn has completed.");
@@ -418,7 +423,7 @@ const ANCHOR_TYPE_TO_SOURCE_ENUM = {
   brand_voice: "brand_voice_rule",
 };
 
-function renderAnchorBlock(anchors, gaps) {
+export function renderAnchorBlock(anchors, gaps) {
   const safeAnchors = Array.isArray(anchors) ? anchors : [];
   const safeGaps = Array.isArray(gaps) ? gaps : [];
   if (safeAnchors.length === 0 && safeGaps.length === 0) return "";

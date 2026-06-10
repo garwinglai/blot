@@ -18,6 +18,7 @@
 
 import { advanceWorkingDraft } from "./advanceWorkingDraft";
 import { VALID_PRODUCT_TYPES } from "@/lib/ai/agents/strategist/resolvers";
+import { isAdaptiveStrategistEnabled } from "@/lib/ai/agents/strategist/adaptiveStrategist/flag";
 
 function pickFromMentions(mentions) {
   const products = mentions?.products || [];
@@ -170,9 +171,31 @@ export function composePrefilled(draft, context = {}) {
   );
   if (assetsChanged) patch.asset_ids = mergedAssets;
 
-  if (Object.keys(patch).length === 0) return draft || advanceWorkingDraft(null, {});
+  // Lead-gen inference: a business with no products in its catalog is running a
+  // lead-gen campaign, not a product-sales one. Seed campaign_mode so both
+  // inputs-only gap systems (gapClassifier + the required-fields gate) branch
+  // consistently from one signal. Only seed when unset (explicit user choice or
+  // extract_lead_economics always wins). Flag-gated: the deterministic
+  // articulation is SALES-locked, so the lead-gen path only makes sense when the
+  // Adaptive Strategist (which builds LEADS) is on — flag OFF leaves a
+  // no-products business on the product path exactly as before.
+  const products = context.contextSnapshot?.business?.products || [];
+  const seedLeadGen =
+    isAdaptiveStrategistEnabled() && inputs.campaign_mode == null && products.length === 0;
+
+  if (Object.keys(patch).length === 0 && !seedLeadGen) return draft || advanceWorkingDraft(null, {});
 
   let next = advanceWorkingDraft(draft, patch, { actor: "prefill" });
+
+  // campaign_mode isn't an INTAKE_FIELDS key, so set it straight into
+  // user_inputs (advanceWorkingDraft routes patch keys through ALL_FIELDS and
+  // would otherwise drop it at the top level — same reason as the ack stamp below).
+  if (seedLeadGen) {
+    next = {
+      ...next,
+      user_inputs: { ...(next.user_inputs || {}), campaign_mode: "lead_gen" },
+    };
+  }
 
   // If we just prefilled product_id_choice AND the snapshot shows that
   // product's economics are complete, stamp the ack stamp directly into

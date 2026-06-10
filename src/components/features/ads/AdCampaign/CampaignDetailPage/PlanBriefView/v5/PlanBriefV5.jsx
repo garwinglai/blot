@@ -124,11 +124,7 @@ function SummaryPreamble({ plan, vm, v5, brandKit, isEditable, updatePlan }) {
   const priceLabel = product.priceCents != null ? `$${Math.round(product.priceCents / 100).toLocaleString()} product` : null;
   const aovLabel = product.aovCents != null ? `$${Math.round(product.aovCents / 100).toLocaleString()} AOV` : null;
   const marginLabel = product.marginPercent != null ? `${product.marginPercent}% margin` : null;
-  const profit = product.aovCents && product.marginPercent != null
-    ? Math.round((product.aovCents * product.marginPercent) / 100 / 100)
-    : null;
   const economicsLine = [priceLabel, aovLabel, marginLabel].filter(Boolean).join(" · ");
-  const profitLabel = profit != null ? `$${profit.toLocaleString()} profit per sale` : null;
 
   return (
     <div className="space-y-4">
@@ -149,7 +145,6 @@ function SummaryPreamble({ plan, vm, v5, brandKit, isEditable, updatePlan }) {
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-medium text-ink truncate">{productName}</p>
           {economicsLine && <p className="text-[12px] text-slate mt-0.5">{economicsLine}</p>}
-          {profitLabel && <p className="text-[12px] text-slate/70 mt-0.5">{profitLabel}</p>}
         </div>
         {isEditable && product.priceCents != null && (
           <button

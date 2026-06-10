@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 
-export default function Footer({ onOpenLogin }) {
+export default function Footer() {
   const currentYear = new Date().getFullYear();
 
   return (
@@ -12,13 +12,6 @@ export default function Footer({ onOpenLogin }) {
         <Image src="/logo/primary.png" alt="Blot" width={40} height={40} className="opacity-80" />
 
         <p className="text-sm text-slate">Developed by Blot Studios.</p>
-
-        <button
-          onClick={onOpenLogin}
-          className="text-xs text-slate/40 hover:text-slate/60 transition-colors mt-1"
-        >
-          Sign in
-        </button>
 
         <div className="flex items-center gap-4 mt-1">
           <Link

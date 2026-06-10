@@ -34,8 +34,11 @@ export async function runCreativePhaseStartTrigger({
   if (!auth.ok) {
     return { ok: false, error: auth.error };
   }
-  if (auth.plan.status !== "approved" && auth.plan.status !== "creatives_approved") {
-    return { ok: false, error: "plan_not_in_creative_phase" };
+  // Wizard collapse (§4.5): the plan is a single live panel that stays "draft"
+  // until push. The creative phase starts from draft now — no separate approve
+  // step gates it. Only a pushed (terminal) plan can't enter creative editing.
+  if (auth.plan.status === "pushed") {
+    return { ok: false, error: "plan_already_pushed" };
   }
 
   // Pin the hosting conversation to the campaign. Without this,

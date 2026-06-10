@@ -91,6 +91,11 @@ input[type="range"], input[type="color"], input[type="file"] {
    Ink dots pulse/grow as the animation wave travels through
    ========================================================================== */
 
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
 @keyframes dot-pulse {
   0%, 25%, 100% { transform: scale(1); }
   6% { transform: scale(2); }
@@ -563,4 +568,15 @@ gmp-place-autocomplete input::-webkit-search-cancel-button:hover {
 }
 .animate-blot-field-pulse {
   animation: blot-field-pulse 1.2s ease-in-out 2;
+}
+
+/* Smooth pulse for the PlanningPill "View Plan" glow border — draws the eye
+   to a freshly-ready plan by fading the glow in and out. Runs until the user
+   opens the plan for the first time. */
+@keyframes plan-pill-blink {
+  0%, 100% { opacity: 0; }
+  50%      { opacity: 1; }
+}
+.animate-plan-pill-blink {
+  animation: plan-pill-blink 1.6s ease-in-out infinite;
 }

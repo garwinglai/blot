@@ -10,7 +10,6 @@
 export default function BenchmarksBlock({ plan }) {
   const hypothesis = plan?.plan_data?.hypothesis || {};
   const expectedBands = hypothesis.expected_bands || [];
-  const targetCpa = hypothesis.target_cpa_band;
   const bandsByMetric = new Map(expectedBands.map((b) => [b.metric, b]));
 
   const rows = [
@@ -18,8 +17,8 @@ export default function BenchmarksBlock({ plan }) {
     rowFromBand(bandsByMetric.get("click"), "Of impressions that click your ad"),
     rowFromBand(bandsByMetric.get("atc"), "Of clicks that add to cart"),
     rowFromBand(bandsByMetric.get("cpc"), "What each click to your site costs"),
-    rowFromTargetCpa(targetCpa, "What each completed purchase costs"),
-    rowFromBand(bandsByMetric.get("roas"), "Revenue per dollar of ad spend"),
+    rowCostPerSale(hypothesis, "What each completed purchase is likely to cost"),
+    rowRoas(hypothesis, bandsByMetric.get("roas"), "Revenue per dollar of ad spend"),
   ].filter(Boolean);
 
   if (rows.length === 0) {
@@ -65,15 +64,53 @@ function rowFromBand(band, description) {
   };
 }
 
-function rowFromTargetCpa(cpa, description) {
-  if (!cpa || cpa.low_cents == null || cpa.high_cents == null) return null;
-  const low = Math.round(cpa.low_cents / 100);
-  const high = Math.round(cpa.high_cents / 100);
+// "Cost per sale" is the PROJECTED cost to win a customer — what they'll
+// actually pay — pulled from the budget cascade's projection
+// (hypothesis.projected_outcomes.per_sale). This is the same number the plan's
+// expected-CPA line and the chat narration use, so the three never disagree.
+// It is NOT target_cpa_band (AOV × margin), which is the break-even ceiling the
+// founder is aiming UNDER — that lives in the plan's target line, not here under
+// "your actual numbers will land somewhere in these ranges." Falls back to the
+// target band only when the cascade produced no projection.
+function rowCostPerSale(hypothesis, description) {
+  const perSale = hypothesis?.projected_outcomes?.per_sale;
+  let lowCents = perSale?.cpa_low_cents;
+  let highCents = perSale?.cpa_high_cents;
+  if (lowCents == null || highCents == null) {
+    const target = hypothesis?.target_cpa_band;
+    lowCents = target?.low_cents;
+    highCents = target?.high_cents;
+  }
+  if (lowCents == null || highCents == null) return null;
+  const low = Math.round(lowCents / 100);
+  const high = Math.round(highCents / 100);
   return {
     label: "Cost per sale",
     description,
     rangeText: `$${low.toLocaleString()}–$${high.toLocaleString()}`,
   };
+}
+
+// ROAS = revenue per dollar of ad spend = AOV ÷ cost per sale. We derive it from
+// the SAME projection that drives the cost-per-sale row (projected_outcomes.
+// per_sale) so the two rows agree: a higher cost per sale means a lower return.
+// A high CPA maps to the low ROAS end and vice versa. Falls back to the category
+// benchmark band only when the projection is missing.
+function rowRoas(hypothesis, cacheBand, description) {
+  const perSale = hypothesis?.projected_outcomes?.per_sale;
+  const aov = perSale?.aov_cents;
+  const cpaLow = perSale?.cpa_low_cents;
+  const cpaHigh = perSale?.cpa_high_cents;
+  if (aov > 0 && cpaLow > 0 && cpaHigh > 0) {
+    const roasLow = aov / cpaHigh; // worst case: highest cost per sale
+    const roasHigh = aov / cpaLow; // best case: lowest cost per sale
+    return {
+      label: "Return on ad spend",
+      description,
+      rangeText: `${roasLow.toFixed(1)}×–${roasHigh.toFixed(1)}×`,
+    };
+  }
+  return rowFromBand(cacheBand, description);
 }
 
 function formatRange(low, high, unit) {

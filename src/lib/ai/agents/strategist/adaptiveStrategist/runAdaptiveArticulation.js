@@ -47,6 +47,10 @@ function buildAdaptiveDecisionContext({ choice, structure, grounding }) {
         target_cpa_cents: econ.target_cpa_cents ?? numbers.targetCpaCents ?? null,
         break_even_cpa_cents: numbers.breakEvenCpaCents ?? null,
         expected_outcome: null,
+        // Honor-but-advise: when the strategist honored an explicit objective
+        // request but flagged a tradeoff, carry it so buildDecisionNotes emits
+        // an info-level note (surfaced in the plan + chat voice). Null otherwise.
+        objective_advisory: choice?.objective_advisory || null,
         source: "adaptive_strategist",
       },
     },
@@ -63,9 +67,18 @@ function buildAdaptiveDecisionContext({ choice, structure, grounding }) {
 export async function runAdaptiveArticulation({ workingDraft, contextSnapshot, runStrategist = defaultRunStrategist }) {
   const { builderInput, economics } = buildAdaptiveStrategistInput({ workingDraft, contextSnapshot });
 
+  // The user's explicit ask, captured at plan-start (propose_campaign_start →
+  // user_inputs). When present, the strategist honors it and advises on any
+  // tradeoff; absent → it infers the objective from business signals (default).
+  const ui = workingDraft?.user_inputs || {};
+  const statedIntent =
+    ui.objective_preference || ui.campaign_goal
+      ? { objective: ui.objective_preference || null, goal: ui.campaign_goal || null }
+      : null;
+
   let result;
   try {
-    result = await runStrategist({ builderInput, contextSnapshot, economics });
+    result = await runStrategist({ builderInput, contextSnapshot, economics, statedIntent });
   } catch (err) {
     console.warn("[adaptiveStrategist] runAdaptiveStrategist threw, falling back:", err?.message);
     return { workingDraft, ok: false, source: null };

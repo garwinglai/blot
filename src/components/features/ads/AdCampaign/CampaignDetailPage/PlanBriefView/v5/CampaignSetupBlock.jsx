@@ -6,7 +6,6 @@ import BudgetEditor, { formatBudget } from "./PlanContext/editors/BudgetEditor";
 import ScheduleEditor, { formatSchedule } from "./PlanContext/editors/ScheduleEditor";
 import ObjectiveEditor from "./PlanContext/editors/ObjectiveEditor";
 import OptimizationEventEditor from "./PlanContext/editors/OptimizationEventEditor";
-import PixelEditor from "./PlanContext/editors/PixelEditor";
 import { pickBudgetContext, buildObjectiveUpdate, buildOptimizationEventUpdate } from "./PlanContext/planContextHelpers";
 
 // "Campaign setup" block — Meta-level mechanics rendered as a bordered
@@ -24,8 +23,6 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
   const budget = pickBudgetContext({ planData, vm });
   const schedule = planData.schedule || vm?.campaign?.schedule || null;
   const optimization = pickOptimizationEvent(adSets);
-  const pixelId = v5?.sourceInputsSnapshot?.pixel_id || null;
-  const pixelRequired = isPixelRequired(objective);
   const sacList = campaign?.special_ad_categories?.length
     ? campaign.special_ad_categories
     : v5?.specialAdCategories;
@@ -37,37 +34,37 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
   return (
     <div>
       <div className="rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper overflow-hidden [&>*]:px-4">
-        <PlanContextRow label="Budget" aside={budgetSplitAside} onEdit={isEditable ? open("budget") : null}>
+        <PlanContextRow
+          label="Budget"
+          aside={budgetSplitAside}
+          onEdit={isEditable ? open("budget") : null}
+          complete={budget.dailyCents > 0}
+        >
           <span className="text-ink">{formatBudget(budget.dailyCents)}</span>
         </PlanContextRow>
-        <PlanContextRow label="Schedule" onEdit={isEditable ? open("schedule") : null}>
+        <PlanContextRow
+          label="Schedule"
+          onEdit={isEditable ? open("schedule") : null}
+          complete={formatSchedule(schedule) !== "—"}
+        >
           <span className="text-ink">{formatSchedule(schedule)}</span>
         </PlanContextRow>
         {objective && (
-          <PlanContextRow label="Objective" onEdit={isEditable ? open("objective") : null}>
+          <PlanContextRow label="Objective" onEdit={isEditable ? open("objective") : null} complete={!!objective}>
             <span className="text-ink">{objectiveLabel(objective)}</span>
           </PlanContextRow>
         )}
         {optimization && (
-          <PlanContextRow label="Optimization event" onEdit={isEditable ? open("optimization") : null}>
+          <PlanContextRow
+            label="Optimization event"
+            onEdit={isEditable ? open("optimization") : null}
+            complete={!!optimization}
+          >
             <span className="text-ink">{labelEvent(optimization)}</span>
           </PlanContextRow>
         )}
-        {(pixelRequired || pixelId) && (
-          <PlanContextRow
-            label="Pixel"
-            aside={pixelId ? null : "Pick a connected pixel"}
-            onEdit={isEditable ? open("pixel") : null}
-          >
-            {pixelId ? (
-              <span className="text-ink tabular-nums">{pixelId}</span>
-            ) : (
-              <span className="text-apricot">Not connected</span>
-            )}
-          </PlanContextRow>
-        )}
         {sacList?.length > 0 && (
-          <PlanContextRow label="Ad category" aside="Required by Meta for this industry">
+          <PlanContextRow label="Ad category" aside="Required by Meta for this industry" complete>
             <span className="text-ink">{sacList.map(sacLabel).join(", ")}</span>
           </PlanContextRow>
         )}
@@ -99,12 +96,6 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         currentEvent={optimization}
         onSave={(event) => updatePlan(buildOptimizationEventUpdate(planData, event))}
       />
-      <PixelEditor
-        isOpen={openModal === "pixel"}
-        onClose={close}
-        currentPixelId={pixelId}
-        onSave={(id) => updatePlan({ source_inputs_snapshot: { pixel_id: id } })}
-      />
     </div>
   );
 }
@@ -115,10 +106,6 @@ function pickOptimizationEvent(adSets) {
   if (!events.length) return null;
   const unique = Array.from(new Set(events));
   return unique[0];
-}
-
-function isPixelRequired(objective) {
-  return objective === "OUTCOME_SALES" || objective === "OUTCOME_LEADS";
 }
 
 function objectiveLabel(o) {

@@ -56,7 +56,7 @@ export default function ProductPickerView({
                         type: "product",
                         url: product.images?.[0]?.url,
                         images: product.images || [],
-                      }, e.metaKey || e.altKey || e.ctrlKey)}
+                      }, e.shiftKey)}
                       className={`flex items-center gap-3 w-full px-3 py-2.5 rounded-lg transition-all ${
                         isSelected
                           ? "bg-plum/10 ring-1 ring-plum/40"
@@ -98,7 +98,7 @@ export default function ProductPickerView({
           </div>
           <div className="border-t border-silver/30 px-4 py-2">
             <p className="text-[11px] text-slate text-center">
-              Hold ⌘ or Alt and click to select multiple
+              Hold Shift and click to select multiple
             </p>
           </div>
         </div>

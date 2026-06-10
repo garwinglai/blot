@@ -83,6 +83,23 @@ function normalizeConfirmedCounts(input) {
   return { ad_count: Math.floor(ad), angle_count: Math.floor(angle) };
 }
 
+/**
+ * True when the creative phase has actually been initialized on this cohort
+ * draft — i.e. creativePhaseStart wrote a phase_state object into locked_state.
+ * getPhaseState() can't answer this (it defaults a status when the key is
+ * absent), so this checks raw key presence. The wizard collapse uses it as the
+ * "is this draft in the creative editor?" signal in place of plan.status,
+ * which now stays "draft" until push.
+ */
+export function hasStartedCreativePhase(lockedState) {
+  return !!(
+    lockedState &&
+    typeof lockedState === "object" &&
+    lockedState[PHASE_STATE_KEY] &&
+    typeof lockedState[PHASE_STATE_KEY] === "object"
+  );
+}
+
 export function setPhaseState(lockedState, patch) {
   const base = lockedState && typeof lockedState === "object" ? { ...lockedState } : {};
   const current = getPhaseState(base);

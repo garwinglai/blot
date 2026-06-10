@@ -82,11 +82,15 @@ export function findLatestGeneratedImageUrl(history) {
  * @param {string} content
  * @param {Object} refs
  * @param {Array<{label?: string, url: string}>} [refs.assets] — #-mentioned assets with URLs
+ * @param {Array<{label?: string, url: string}>} [refs.products] — @-mentioned products' images. These are PRODUCT REFERENCE images (for editing/placing the product), NOT creatives the user is supplying.
  * @param {string|null} [refs.latestGeneratedUrl]
  * @returns {string}
  */
-export function annotateReferenceableImages(content, { assets = [], latestGeneratedUrl = null } = {}) {
+export function annotateReferenceableImages(content, { assets = [], products = [], latestGeneratedUrl = null } = {}) {
   const lines = [];
+  for (const p of products) {
+    if (p?.url) lines.push(`@${p.label || "product"} (product reference image, not a user creative): ${p.url}`);
+  }
   for (const a of assets) {
     if (a?.url) lines.push(`#${a.label || "asset"}: ${a.url}`);
   }

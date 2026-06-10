@@ -43,25 +43,30 @@ export default function ActiveView({
   assets = [],
   onStartPlanning,
   isPlanning = false,
-  bottomOffset = 0,
+  footer = null,
 }) {
+  // The input lives inside the scroll container as a sticky-bottom element (not
+  // an overlay floating on top), so wheeling anywhere over it — including the
+  // image row — scrolls the conversation natively. Messages still scroll behind
+  // it, and innerContentRef wraps both so auto-scroll-to-bottom still fires when
+  // either the messages or the input region change height.
   return (
-    <motion.div
-      key="active"
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
-      className="flex-1 flex flex-col overflow-hidden min-h-0"
-    >
+    <div className="flex-1 flex flex-col overflow-hidden min-h-0">
       <div className="absolute top-0 left-0 right-0 h-12 bg-gradient-to-b from-paper to-transparent z-10 pointer-events-none" />
-      <div ref={scrollContainerRef} className="flex-1 min-h-0 h-0 overflow-y-auto overflow-x-hidden px-6">
-        <div
-          ref={innerContentRef}
-          className="w-full max-w-2xl mx-auto"
-          style={{ paddingBottom: bottomOffset ? `${bottomOffset + 16}px` : "12rem" }}
-        >
-          <ChatHistory
+      <div ref={scrollContainerRef} className="flex flex-col flex-1 min-h-0 h-0 overflow-y-auto overflow-x-hidden">
+        {/* flex-1 makes this wrapper fill the viewport when the conversation is
+            short (so the input stays pinned to the bottom) and grow past it when
+            there are enough messages to scroll. */}
+        <div ref={innerContentRef} className="flex flex-col flex-1">
+          <motion.div
+            key="active"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
+            className="w-full max-w-2xl mx-auto px-6 flex-1 pb-4"
+          >
+            <ChatHistory
             messages={messages}
             isLoading={isLoading}
             streamingContent={streamingContent}
@@ -95,8 +100,10 @@ export default function ActiveView({
             onStartPlanning={onStartPlanning}
             isPlanning={isPlanning}
           />
+          </motion.div>
+          {footer}
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }

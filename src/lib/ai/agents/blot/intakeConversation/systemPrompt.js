@@ -162,7 +162,9 @@ function buildIntakeDirectives({ mode, nextField, workingDraft }) {
       : "No product is anchoring this plan yet. Lead with what tells the user you know their business: brand name, industry, country, catalog size (\"17 products in the catalog\" is fair game here — it sets up the upcoming product pick), brand kit status. Specifics earn trust.";
 
     // What comes next depends on the first unfilled gap. There is NO setup card.
-    const leadIn = nextField === "product_id_choice"
+    const leadIn = nextField === "lead_value"
+      ? "This is a lead-gen / service business (no product catalog), so there's no product to pick. The next step is understanding what a customer is worth. Open by confirming the lead-gen read naturally, then lead into the lead-economics conversation per [NEXT TOPIC: Lead value] below. There is no card — it's a conversation."
+      : nextField === "product_id_choice"
       ? "No product is picked yet, so the next step is choosing one — a product picker card renders below your reply. Lead into it naturally (\"let's start by picking the product this campaign is for\")."
       : nextField === "product_pricing"
         ? "A product is locked but its price/margin aren't on file yet — a short product-details card renders below. Ask them to confirm the basics so you can size the budget against real economics."

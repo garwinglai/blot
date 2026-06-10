@@ -8,9 +8,9 @@ export default function CapabilitiesDivider() {
       <div className="max-w-7xl mx-auto">
         {/* Bracket decoration - full horizontal line */}
         <div className="flex items-start">
-          <div className="w-0.5 h-6 bg-coal"></div>
-          <div className="flex-1 h-0.5 bg-coal"></div>
-          <div className="w-0.5 h-6 bg-coal"></div>
+          <div className="w-px h-4 bg-slate/40"></div>
+          <div className="flex-1 h-px bg-slate/30"></div>
+          <div className="w-px h-4 bg-slate/40"></div>
         </div>
       </div>
     </div>

@@ -13,6 +13,7 @@ import { fetchCampaignHealthData } from "./fetchCampaignHealthData";
 import { fetchFreshCampaignData } from "./fetchFreshData";
 import { buildLifecycleTimeline } from "./buildLifecycleTimeline";
 import { detectLifecycleStage, getStageRules } from "@/playbooks/campaignLifecyclePlaybook";
+import { isEcomAnalyzerObjective, objectiveAgnosticLabel } from "./objectiveGuard";
 
 // ── Health-only context (existing) ──────────────────────────────
 
@@ -159,8 +160,15 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     const hasAnyData = freshData || health || diagnoses?.length || plan || decisions.length || checkpoints.length || adOutcomes.length || learnings;
     if (!hasAnyData) ctx += "\nNote: Data still collecting. Detailed metrics appear after 48+ hours of running.";
 
-    // Strategic framework injection — lifecycle detection + stage-specific rules
-    if (freshData) {
+    // Strategic framework injection — lifecycle detection + stage-specific rules.
+    // The lifecycle engine is purchase-funnel-coupled (M1): for a non-ecom
+    // objective it would misread the stage, so we skip it and tell the user
+    // deep diagnostics for their business type are coming. The live Meta metrics
+    // above (spend, cost per result, delivery, frequency) are objective-agnostic.
+    if (!isEcomAnalyzerObjective(pd.objective)) {
+      const label = objectiveAgnosticLabel(pd.objective);
+      ctx += `\n\n[ANALYSIS]\nDeep diagnostics for ${label} campaigns are coming. For now, judge this campaign on the live metrics above: spend pacing, cost per result against your target, delivery, and frequency. Funnel and ROAS diagnostics are purchase-campaign-specific and do not apply here.`;
+    } else if (freshData) {
       ctx += fmtStrategicFramework(freshData, pd);
     } else if (hasAnyData) {
       ctx += "\n\n[STRATEGIC FRAMEWORK]\nLive metrics unavailable — analysis based on stored data only. Lifecycle stage cannot be determined without fresh Meta data.";

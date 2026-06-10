@@ -19,6 +19,13 @@ function tokenFor(img) {
   return img.productTitle ? `@${img.productTitle}` : `#${img.name}`;
 }
 
+/** Remove an @ProductTitle token from text (whole mention only). */
+function removeProductToken(text, title) {
+  if (!title) return text;
+  const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(`\\s?@${escaped}(?=\\s|$)`, "g"), "").trimStart();
+}
+
 /** Whether `token` (e.g. "#snow") appears in `text` as a whole mention token. */
 function tokenInText(text, token) {
   const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -165,12 +172,36 @@ export default function useChatInput({
     });
   }, []);
 
+  // Insert an @ProductTitle mention token at the cursor (or append). Products
+  // are represented as inline mention tokens, NOT thumbnails — ChatImageRow is
+  // assets-only, and the server resolves the product's image from the mention
+  // for the image tools. The token is the reference + grounding.
+  const insertProductMention = useCallback((title) => {
+    if (!title) return;
+    const token = `@${title}`;
+    const el = inputRef.current;
+    const cursor = el?.selectionStart ?? value.length;
+    const before = value.slice(0, cursor);
+    const after = value.slice(cursor);
+    if (tokenInText(value, token)) return; // already mentioned — don't duplicate
+    const needsLead = before.length > 0 && !/\s$/.test(before);
+    const needsTrail = after.length === 0 || !/^\s/.test(after);
+    const insertion = `${needsLead ? " " : ""}${token}${needsTrail ? " " : ""}`;
+    const next = `${before}${insertion}${after}`;
+    const newCursor = before.length + insertion.length;
+    setValue(next);
+    pendingCursorRef.current = newCursor;
+    handleInputChange(next, newCursor);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, [value, handleInputChange]);
+
   const { isDragOver, isUploadingDrop, handleDragOver, handleDragLeave, handleDrop } = useChatInputDrop({
     inputRef,
     draftImages,
     setDraftImages,
     onUploadFile,
     onImagesAdded: activateImages,
+    onInsertProductMention: insertProductMention,
   });
 
   // Bidirectional text↔row sync. Tagging a product/asset adds its thumbnail
@@ -499,32 +530,21 @@ export default function useChatInput({
   const handleOptionSelect = useCallback(
     (option) => {
       if (option.type === "product") {
-        // Pull all product images into draftImages as a group
-        const productImages = (option.images || []).map((img) => ({
-          id: img.id,
-          url: img.url,
-          name: img.name,
-          productId: option.id,
-          productTitle: option.label,
-        }));
-        // If product has no linked images but has a main image, use that
-        if (productImages.length === 0 && option.url) {
-          productImages.push({
-            id: `product-${option.id}`,
-            url: option.url,
-            name: option.label,
-            productId: option.id,
-            productTitle: option.label,
-          });
-        }
-        if (productImages.length > 0) {
-          setDraftImages((prev) => {
-            const existingIds = new Set(prev.map((i) => i.id));
-            const newImages = productImages.filter((i) => !existingIds.has(i.id));
-            return newImages.length > 0 ? [...prev, ...newImages] : prev;
-          });
-          activateImages(productImages.map((i) => i.id));
-        }
+        // Product → inline @mention token (NOT a thumbnail). The token is the
+        // reference; the server resolves the product image by id for the image
+        // tools, and the product is not counted as a user-supplied creative.
+        // Replace the trigger the user typed with the token.
+        const token = `@${option.label}`;
+        const before = value.slice(0, trigger.triggerIndex);
+        const after = value.slice(trigger.triggerIndex + 1 + (trigger.query?.length || 0));
+        const needsTrail = after.length === 0 || !/^\s/.test(after);
+        const cleaned = `${before}${token}${needsTrail ? " " : ""}${after}`;
+        const cursor = before.length + token.length + (needsTrail ? 1 : 0);
+        setValue(cleaned);
+        pendingCursorRef.current = cursor;
+        handleInputChange(cleaned, cursor);
+        inputRef.current?.focus();
+        return;
       } else if (option.type === "asset") {
         if (option.url) {
           setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label }]));
@@ -614,32 +634,39 @@ export default function useChatInput({
   const handleModalSelect = useCallback(
     (option, keepOpen = false, deselect = false) => {
       if (option.type === "product") {
-        const productImages = (option.images || []).map((img) => ({
-          id: img.id,
-          url: img.url,
-          name: img.name,
-          productId: option.id,
-          productTitle: option.label,
-        }));
-        if (productImages.length === 0 && option.url) {
-          productImages.push({
-            id: `product-${option.id}`,
-            url: option.url,
-            name: option.label,
-            productId: option.id,
-            productTitle: option.label,
-          });
-        }
+        // Product → inline @mention token (NOT a thumbnail). Self-contained so a
+        // single setValue holds both the trigger removal and the token insert.
         if (deselect) {
-          removeImages(productImages.map((i) => i.id));
-        } else if (productImages.length > 0) {
-          setDraftImages((prev) => {
-            const existingIds = new Set(prev.map((i) => i.id));
-            const newImages = productImages.filter((i) => !existingIds.has(i.id));
-            return newImages.length > 0 ? [...prev, ...newImages] : prev;
-          });
-          activateImages(productImages.map((i) => i.id));
+          setValue((prev) => removeProductToken(prev, option.label));
+          if (!keepOpen) { setSearchModalOpen(false); inputRef.current?.focus(); }
+          return;
         }
+        let base = value;
+        let insertAt = value.length;
+        if (trigger) {
+          const before = value.slice(0, trigger.triggerIndex);
+          const after = value.slice(trigger.triggerIndex + 1 + (trigger.query?.length || 0));
+          base = before + after;
+          insertAt = before.length;
+        }
+        const token = `@${option.label}`;
+        if (!tokenInText(base, token)) {
+          const b = base.slice(0, insertAt);
+          const a = base.slice(insertAt);
+          const needsLead = b.length > 0 && !/\s$/.test(b);
+          const needsTrail = a.length === 0 || !/^\s/.test(a);
+          const insertion = `${needsLead ? " " : ""}${token}${needsTrail ? " " : ""}`;
+          const next = `${b}${insertion}${a}`;
+          const cursor = b.length + insertion.length;
+          setValue(next);
+          pendingCursorRef.current = cursor;
+          handleInputChange(next, cursor);
+        } else if (base !== value) {
+          setValue(base);
+          handleInputChange(base, insertAt);
+        }
+        if (!keepOpen) { setSearchModalOpen(false); inputRef.current?.focus(); }
+        return;
       } else if (option.type === "asset") {
         if (option.url) {
           if (deselect) {

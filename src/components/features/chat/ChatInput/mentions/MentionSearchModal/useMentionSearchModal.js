@@ -8,7 +8,7 @@ import { useProductListKeyboard } from "./useProductListKeyboard";
 export function useMentionSearchModal({ isOpen, triggerType, assets, products, onSelect, onClose }) {
   const [search, setSearch] = useState("");
   const [assetTab, setAssetTab] = useState("all");
-  const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const searchRef = useRef(null);
   const itemRefs = useRef([]);
@@ -19,7 +19,7 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, products, o
       setAssetTab("all");
       setSelectedIds(new Set());
     } else {
-      setHighlightedIndex(0);
+      setHighlightedIndex(-1);
       setSelectedIds(new Set());
       setTimeout(() => searchRef.current?.focus(), 100);
     }
@@ -81,7 +81,7 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, products, o
   const handleSelect = useCallback(
     (option, keepOpen = false) => {
       if (keepOpen) {
-        // Toggle: cmd/alt-clicking an already-picked item deselects it.
+        // Toggle: shift-clicking an already-picked item deselects it.
         const isSelected = selectedIds.has(option.id);
         onSelect(option, keepOpen, isSelected);
         setSelectedIds((prev) => {

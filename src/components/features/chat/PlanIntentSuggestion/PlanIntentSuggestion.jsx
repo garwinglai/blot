@@ -28,9 +28,19 @@ export default function PlanIntentSuggestion({
     if (!annotation || clicked) return;
     console.log("[blot:client:plan-button] inline suggestion clicked", {
       hasProductContext: !!annotation.product_context,
+      objective: annotation.objective_preference || null,
     });
     setClicked(true);
-    onStartPlanning?.(annotation.product_context || null);
+    // Carry the user's explicit ask (objective + goal) the agent captured, so
+    // plan-start stores it and the strategist honors it. null when not stated.
+    const statedIntent =
+      annotation.objective_preference || annotation.campaign_goal
+        ? {
+            objective_preference: annotation.objective_preference || null,
+            campaign_goal: annotation.campaign_goal || null,
+          }
+        : null;
+    onStartPlanning?.(annotation.product_context || null, statedIntent);
   }, [annotation, onStartPlanning, clicked]);
 
   if (!annotation || isPlanning) return null;

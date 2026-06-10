@@ -30,6 +30,7 @@ import { describe, it, expect } from "vitest";
 import { runAdaptiveStrategist } from "../runAdaptiveStrategist";
 import { buildAdaptiveStrategistInput } from "../buildAdaptiveStrategistInput";
 import { isLegalChoice } from "@/lib/ads/guardrails/legalOptions";
+import { FIXTURES } from "./fixtures";
 
 // vitest does not auto-load Next.js env files; the keys live in .env.local.
 const __filename = fileURLToPath(import.meta.url);
@@ -39,97 +40,6 @@ dotenv.config({ path: path.resolve(__dirname, "../../../../../../../.env.local")
 
 const live = process.env.EVAL_LIVE === "1";
 const TIMEOUT_MS = 90_000;
-
-const FIXTURES = [
-  {
-    name: "01-sales-ecom-strong-signal",
-    expectation: "SALES → PURCHASE; prospecting_plus_retention (cohort present); broad_advantage_plus",
-    contextSnapshot: {
-      business: {
-        name: "Lumen Candles",
-        industry: "home_fragrance",
-        brand_kit: {
-          voice: "warm, minimal, sensory",
-          value_props: ["clean soy burn", "60-hour burn time", "hand-poured in small batches"],
-          words_to_avoid: ["cheap", "discount"],
-          target_audience: "women 28-45 who care about home ambiance and clean ingredients",
-        },
-        products: [{ id: "prod_1", name: "Blackthorn Candle", price_cents: 4500, margin_pct: 55 }],
-        aov_cents: 4500,
-        margin_pct: 55,
-        has_cohort: true,
-        cohort: { size: 1450, repeat_rate: 0.34, match_count: 1450 },
-      },
-      meta: { connected: true, ad_account_id: "act_1", pixel_id: "px_1", pixels: [{ id: "px_1", purchase_28d: 220 }] },
-    },
-    workingDraft: {
-      user_inputs: {
-        product_id_choice: "prod_1",
-        budget_intent: { amount_cents: 50000, period: "daily", duration_days: 14 },
-        geo_intent: { country: "US", states: [] },
-        customer_list_choice: "cold_prospecting",
-        pixel_id_choice: "px_1",
-      },
-    },
-  },
-  {
-    name: "02-leads-service-business",
-    expectation: "LEADS → LEAD; prospecting_only (the thing today's SALES-locked engine cannot produce)",
-    contextSnapshot: {
-      business: {
-        name: "Northwind Tax Advisory",
-        industry: "professional_services",
-        brand_kit: {
-          voice: "authoritative, plain-spoken, trustworthy",
-          value_props: ["CPA-led tax strategy", "average client saves $12k/yr", "no offshore prep"],
-          target_audience: "small business owners with $250k-$2M revenue",
-        },
-        products: [],
-        aov_cents: null,
-        margin_pct: null,
-        has_cohort: false,
-        cohort: null,
-      },
-      meta: { connected: true, ad_account_id: "act_2", page_id: "pg_north", pixel_id: null, pixels: [] },
-    },
-    workingDraft: {
-      user_inputs: {
-        budget_intent: { amount_cents: 8000, period: "daily", duration_days: 30 },
-        geo_intent: { country: "US", states: [] },
-        customer_list_choice: "cold_prospecting",
-        // Lead economics (intake will collect these conversationally; set here so
-        // the LEADS build produces a grounded target CPL): $3k engagement, 20% close.
-        deal_value_cents: 300000,
-        close_rate_pct: 20,
-        margin_override_pct: 80,
-      },
-    },
-  },
-  {
-    name: "03-thin-data-startup",
-    expectation: "honest restraint_reasons; no invented confidence; small budget acknowledged",
-    contextSnapshot: {
-      business: {
-        name: "Drift",
-        industry: null,
-        brand_kit: { voice: null, value_props: [], target_audience: null },
-        products: [],
-        aov_cents: null,
-        margin_pct: null,
-        has_cohort: false,
-        cohort: null,
-      },
-      meta: { connected: false, ad_account_id: null, pixel_id: null, pixels: [] },
-    },
-    workingDraft: {
-      user_inputs: {
-        budget_intent: { amount_cents: 2000, period: "daily", duration_days: 7 },
-        geo_intent: { country: "US", states: [] },
-        customer_list_choice: "cold_prospecting",
-      },
-    },
-  },
-];
 
 (live ? describe : describe.skip)("Adaptive Strategist — live choice smoke", () => {
   for (const fx of FIXTURES) {

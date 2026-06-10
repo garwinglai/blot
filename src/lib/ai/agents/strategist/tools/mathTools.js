@@ -18,6 +18,7 @@ import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseVia
 import { computeProfitabilityCheck } from "@/lib/ads/business/profitabilityCheck";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { computeOptimizationEvent } from "@/lib/ads/business/computeOptimizationEventCascade";
+import { computeAdsPerAdSet } from "@/lib/ads/business/computeAdsPerAdSet";
 import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { resolveBenchmarks, deriveGeoRegion } from "@/lib/ads/business/resolveBenchmarks";
 import { rollupMetricsFromCampaigns, buildCalibratedMetricsPayload } from "@/lib/ads/business/rollupMetricsFromCampaigns";
@@ -61,6 +62,30 @@ export function createMathTools(ctx) {
       execute: async ({ target_cpa_cents }) => {
         const min = calculateMinBudgetForLearning(target_cpa_cents);
         return ok({ min_daily_budget_cents: min });
+      },
+    }),
+
+    recommend_ad_count: tool({
+      description: "How many distinct ads to TEST for a given daily budget + target CPA. " +
+        "This is the budget-driven creative test size — surface it during planning so the " +
+        "user knows the recommendation BEFORE they decide how many creatives to bring. " +
+        "Takes the tighter of a budget ceiling (each ad needs ~$5-15/day to test fairly) " +
+        "and a signal ceiling (each ad needs ~50 conversions/month to be evaluable); floor 3, cap 30.",
+      inputSchema: z.object({
+        daily_budget_cents: z.number().int().positive(),
+        target_cpa_cents: z.number().int().positive(),
+        ad_set_count: z.number().int().positive().default(1)
+          .describe("How many ad sets the budget splits across. Usually 1 for a cold-start prospecting plan."),
+      }),
+      execute: async ({ daily_budget_cents, target_cpa_cents, ad_set_count = 1 }) => {
+        const perAdSetSpend = ad_set_count > 0 ? Math.round(daily_budget_cents / ad_set_count) : daily_budget_cents;
+        const adsPerAdSet = computeAdsPerAdSet({ dailyAdSetSpendCents: perAdSetSpend, targetCpaCents: target_cpa_cents });
+        return ok({
+          recommended_ad_count: adsPerAdSet * ad_set_count,
+          ads_per_ad_set: adsPerAdSet,
+          ad_set_count,
+          inputs: { daily_budget_cents, target_cpa_cents, per_ad_set_spend_cents: perAdSetSpend },
+        });
       },
     }),
 

@@ -103,6 +103,27 @@ export function useConversations(initialId = null) {
     if (hasMore && !isLoadingMore) setSize((s) => s + 1);
   }, [hasMore, isLoadingMore, setSize]);
 
+  // Refresh the library when a chat turn completes. On a conversation's first
+  // turn the server generates a title (concurrent with the stream) and writes
+  // it to the DB — without this refetch the sidebar keeps showing the "New
+  // conversation" fallback until the next manual reload. The title write is an
+  // LLM call that can land a beat after the client sees the stream close, so we
+  // mutate immediately and again shortly after to catch a slow write. SWR
+  // dedupes the requests, so firing on every turn is cheap.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let timer = null;
+    const onTurnComplete = () => {
+      mutate();
+      timer = setTimeout(() => mutate(), 1500);
+    };
+    window.addEventListener("blot:chat-turn-complete", onTurnComplete);
+    return () => {
+      window.removeEventListener("blot:chat-turn-complete", onTurnComplete);
+      if (timer) clearTimeout(timer);
+    };
+  }, [mutate]);
+
   const createConversation = useCallback(async ({ navigate = true } = {}) => {
     try {
       const response = await fetch("/api/conversations", {

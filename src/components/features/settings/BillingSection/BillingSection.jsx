@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Toggle } from "@/components/ui/Toggle";
 import EmbeddedCheckoutModal from "@/components/features/billing/EmbeddedCheckoutModal";
 import CancelSubscriptionModal from "@/components/features/billing/CancelSubscriptionModal";
 import ReferAFriendCard from "@/components/features/billing/ReferAFriendCard";
@@ -25,6 +26,8 @@ export default function BillingSection() {
   const [sessionId, setSessionId] = useState(null);
   const [showCancel, setShowCancel] = useState(false);
   const [showInvoices, setShowInvoices] = useState(false);
+  const [autoSpend, setAutoSpend] = useState(true); // spend purchased credits after plan runs out
+  const [savingPref, setSavingPref] = useState(false);
 
   // initial=true shows the full-page loader (nothing to show yet). Refreshes after
   // an action keep the page mounted and only flag the credit rows as updating, so
@@ -43,6 +46,30 @@ export default function BillingSection() {
   useEffect(() => {
     load({ initial: true });
   }, []);
+
+  // Keep the toggle in sync with the server's saved preference (default on).
+  useEffect(() => {
+    if (status) setAutoSpend(status.autoSpendPurchased !== false);
+  }, [status]);
+
+  // Flip the auto-spend preference. Optimistic — revert if the save fails.
+  const toggleAutoSpend = async () => {
+    const next = !autoSpend;
+    setAutoSpend(next);
+    setSavingPref(true);
+    try {
+      const res = await fetch("/api/billing/preferences", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ autoSpendPurchased: next }),
+      });
+      if (!res.ok) setAutoSpend(!next);
+    } catch {
+      setAutoSpend(!next);
+    } finally {
+      setSavingPref(false);
+    }
+  };
 
   const startCheckout = async (body, action) => {
     setLoadingAction(action);
@@ -169,7 +196,7 @@ export default function BillingSection() {
                     : "Doesn't reset"}
               </span>
             </div>
-            <div className="h-2 rounded-full bg-coal/10 overflow-hidden">
+            <div className="h-2 rounded-full bg-coal/30 overflow-hidden">
               <div
                 className="h-full rounded-full bg-plum transition-all duration-500"
                 style={{ width: `${usagePct}%` }}
@@ -196,14 +223,18 @@ export default function BillingSection() {
                 <span>{Math.round(purchasedPct)}% used</span>
                 <span>Never expires</span>
               </div>
-              <div className="h-2 rounded-full bg-coal/10 overflow-hidden">
+              <div className="h-2 rounded-full bg-coal/30 overflow-hidden">
                 <div
                   className="h-full rounded-full bg-plum transition-all duration-500"
                   style={{ width: `${purchasedPct}%` }}
                 />
               </div>
               {isPro ? (
-                <div className="text-xs text-slate mt-1.5">Used only after your plan credits run out.</div>
+                <div className="text-xs text-slate mt-1.5">
+                  {autoSpend
+                    ? "Used only after your plan credits run out."
+                    : "Held back. Turn on auto-spend to use these after your plan runs out."}
+                </div>
               ) : null}
             </div>
           </div>
@@ -257,63 +288,71 @@ export default function BillingSection() {
         </div>
       </div>
 
-      {/* Add credits + refer a friend, split by a vertical divider */}
-      <div className="grid grid-cols-2">
-        {/* Add credits */}
-        <div className="pr-8">
+      {/* Add credits — full row */}
+      <div className="rounded-2xl border border-silver/30 p-5">
+        <div className="flex items-center justify-between gap-3">
           <div className="font-medium text-ink">Add credits</div>
-          <div className="text-sm text-slate mt-0.5 mb-4">
-            Top up any amount. Purchased credits never expire.
-          </div>
-
           <div className="flex items-center gap-2">
-            <div className="flex items-center rounded-xl border border-silver/40 px-3 py-2.5 flex-1 min-w-0 focus-within:border-plum/50 transition-colors">
-              <span className="text-sm text-slate mr-1">$</span>
-              <input
-                type="number"
-                min={status.topup.minUsd}
-                value={customAmount}
-                onChange={(e) => setCustomAmount(e.target.value)}
-                placeholder={`${status.topup.minUsd} or more`}
-                className="w-full bg-transparent text-sm text-ink outline-none"
-              />
-            </div>
-            <Button
-              variant="outline-plum"
-              loading={loadingAction === "topup"}
-              disabled={busy || !validAmount}
-              onClick={() => startCheckout({ type: "topup", amountUsd: Number(customAmount) }, "topup")}
+            <span className="text-xs text-slate">Auto-spend after plan runs out</span>
+            <Toggle
+              checked={autoSpend}
+              onChange={toggleAutoSpend}
+              disabled={savingPref}
+              label="Automatically spend purchased credits once your plan credits run out"
+            />
+          </div>
+        </div>
+        <div className="text-sm text-slate mt-0.5 mb-4">
+          Top up any amount. Purchased credits never expire.
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="flex items-center rounded-xl border border-silver/40 px-3 py-2.5 flex-1 min-w-0 focus-within:border-plum/50 transition-colors">
+            <span className="text-sm text-slate mr-1">$</span>
+            <input
+              type="number"
+              min={status.topup.minUsd}
+              value={customAmount}
+              onChange={(e) => setCustomAmount(e.target.value)}
+              placeholder={`${status.topup.minUsd} or more`}
+              className="w-full bg-transparent text-sm text-ink outline-none"
+            />
+          </div>
+          <Button
+            variant="outline-plum"
+            loading={loadingAction === "topup"}
+            disabled={busy || !validAmount}
+            onClick={() => startCheckout({ type: "topup", amountUsd: Number(customAmount) }, "topup")}
+          >
+            Buy
+          </Button>
+        </div>
+
+        <div className="flex gap-2 mt-3">
+          {status.topup.presets.map((amt) => (
+            <button
+              key={amt}
+              type="button"
+              onClick={() => setCustomAmount(String(amt))}
+              className={`px-3 py-1.5 rounded-lg border text-sm transition-colors ${
+                Number(customAmount) === amt
+                  ? "border-plum/50 text-ink"
+                  : "border-silver/40 text-slate hover:text-ink hover:border-silver"
+              }`}
             >
-              Buy
-            </Button>
-          </div>
-
-          <div className="flex gap-2 mt-3">
-            {status.topup.presets.map((amt) => (
-              <button
-                key={amt}
-                type="button"
-                onClick={() => setCustomAmount(String(amt))}
-                className={`px-3 py-1.5 rounded-lg border text-sm transition-colors ${
-                  Number(customAmount) === amt
-                    ? "border-plum/50 text-ink"
-                    : "border-silver/40 text-slate hover:text-ink hover:border-silver"
-                }`}
-              >
-                ${amt}
-              </button>
-            ))}
-          </div>
-
-          <div className="text-xs text-slate mt-3">
-            ${status.topup.perCreditUsd.toFixed(2)} per credit. ${status.topup.minUsd} minimum.
-          </div>
+              ${amt}
+            </button>
+          ))}
         </div>
 
-        {/* Refer a friend */}
-        <div className="border-l border-silver/30 pl-8">
-          <ReferAFriendCard bare link={status.referralLink} rewardCredits={status.referralReward} />
+        <div className="text-xs text-slate mt-3">
+          ${status.topup.perCreditUsd.toFixed(2)} per credit. ${status.topup.minUsd} minimum.
         </div>
+      </div>
+
+      {/* Refer a friend — own row, half width */}
+      <div className="w-1/2 rounded-2xl border border-silver/30 p-5 mb-10">
+        <ReferAFriendCard bare link={status.referralLink} rewardCredits={status.referralReward} />
       </div>
 
       <EmbeddedCheckoutModal

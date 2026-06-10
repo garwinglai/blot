@@ -23,8 +23,10 @@ import ToolErrorCard, { getPanelLink } from "../ApprovalCard/ToolErrorCard";
 import AgentLabel from "./AgentLabel";
 import PlanInlineAction from "../PlanInlineAction";
 import { CampaignSelectionChoice } from "../CampaignSelectionChoice";
+import AdAccountSelectionChoice from "../AdAccountSelectionChoice";
 import { SeeCampaignCard } from "../SeeCampaignCard";
 import { CampaignLinkCard } from "../CampaignLinkCard";
+import { ReportLinkCard } from "../ReportLinkCard";
 import NewCampaignSuggestion from "./NewCampaignSuggestion";
 import PanelLinkButton from "./PanelLinkButton";
 import {
@@ -379,6 +381,8 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
     !hiddenProductSelectionMessageIds?.has(message.id);
   const hasCampaignSelection = message.metadata?.prompt_for_choice?.type === "campaign_selection";
   const shouldShowCampaignSelection = hasCampaignSelection && !hiddenChoiceMessageIds?.has(message.id);
+  const hasAdAccountSelection = message.metadata?.prompt_for_choice?.type === "ad_account_selection";
+  const shouldShowAdAccountSelection = hasAdAccountSelection && !hiddenChoiceMessageIds?.has(message.id);
   // AI message - left justified, no bubble, just text; show ApprovalCard when pending_action
   const [localCascaded, setLocalCascaded] = useState(null);
   const [rejected, setRejected] = useState(false);
@@ -499,6 +503,23 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               } else {
                 onSendMessage?.(`Review campaign ${name}`, { selectedCampaignId: id });
               }
+              onChoiceSelected?.(message.id);
+            }}
+            onCancel={() => {
+              onSendMessage?.("Never mind");
+              onChoiceSelected?.(message.id);
+            }}
+            disabled={!onSendMessage}
+          />
+        )}
+        {shouldShowAdAccountSelection && (
+          <AdAccountSelectionChoice
+            accounts={message.metadata?.prompt_for_choice?.accounts || []}
+            onSelect={({ id, name }) => {
+              // Scope the next turn's campaign list to the chosen account.
+              // selectedAdAccountId rides extraMetadata into the stream route,
+              // which points the AI back at list_campaigns for this account.
+              onSendMessage?.(`Show me campaigns in ${name}`, { selectedAdAccountId: id });
               onChoiceSelected?.(message.id);
             }}
             onCancel={() => {
@@ -633,6 +654,12 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         ) : message.metadata?.plan_pending ? (
           <CampaignLinkCard loading />
         ) : null}
+        {message.metadata?.report?.campaign_entity_id && (
+          <ReportLinkCard
+            campaignEntityId={message.metadata.report.campaign_entity_id}
+            headline={message.metadata.report.headline}
+          />
+        )}
       </div>
       {!rejected && pendingAction && pendingAction.action === "update_plan" && (
         <PlanEditApprovalCard

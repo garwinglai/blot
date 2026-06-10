@@ -63,6 +63,43 @@ describe("runAdaptiveArticulation — flag-gated adaptive branch (wire-in increm
     expect(r.source).toBeNull();
   });
 
+  it("threads the user's explicit objective/goal (statedIntent) to the strategist", async () => {
+    let seenIntent;
+    const spy = (args) => { seenIntent = args.statedIntent; return stubStrategist(args); };
+    const draftWithAsk = {
+      ...DRAFT,
+      user_inputs: { ...DRAFT.user_inputs, objective_preference: "OUTCOME_TRAFFIC", campaign_goal: "send people to the blog" },
+    };
+    await runAdaptiveArticulation({ workingDraft: draftWithAsk, contextSnapshot: CONTEXT, runStrategist: spy });
+    expect(seenIntent).toEqual({ objective: "OUTCOME_TRAFFIC", goal: "send people to the blog" });
+  });
+
+  it("passes null statedIntent when the user named no objective (default inference)", async () => {
+    let seenIntent = "unset";
+    const spy = (args) => { seenIntent = args.statedIntent; return stubStrategist(args); };
+    await runAdaptiveArticulation({ workingDraft: DRAFT, contextSnapshot: CONTEXT, runStrategist: spy });
+    expect(seenIntent).toBeNull();
+  });
+
+  it("carries objective_advisory into decision_context for the honor-but-advise note", async () => {
+    const advise = (args) => {
+      const structure = buildSalesPlan(args.builderInput);
+      return Promise.resolve({
+        ok: true,
+        choice: {
+          objective: "OUTCOME_TRAFFIC", conversion_event: "LINK_CLICK",
+          angle_directions: [], restraint_reasons: [],
+          objective_advisory: "You asked for Traffic; Sales usually returns more for a product like this.",
+        },
+        structure,
+        grounding: { numbers: { breakEvenCpaCents: 2475, targetCpaCents: 1732 } },
+      });
+    };
+    const r = await runAdaptiveArticulation({ workingDraft: DRAFT, contextSnapshot: CONTEXT, runStrategist: advise });
+    const primary = r.workingDraft.blot_decisions.decision_context.recommendation.primary_path;
+    expect(primary.objective_advisory).toMatch(/Sales usually returns more/);
+  });
+
   it("end-to-end: proposed_plan preserves money-critical fields through buildSalesPlan", async () => {
     const ctxWithList = {
       ...CONTEXT,

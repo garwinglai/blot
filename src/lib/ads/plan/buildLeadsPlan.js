@@ -25,7 +25,7 @@
 
 import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { calculateMinBudgetForLearning } from "@/lib/ads/business/mathHelpers";
-import { computeAdSetCount, splitDailyBudgetByCount } from "@/lib/ads/business/computeAdSetCount";
+import { resolveAdSetCount, splitDailyBudgetByCount } from "@/lib/ads/business/computeAdSetCount";
 import { PLAN_VERSION, ADVANTAGE_STATE_BY_OBJECTIVE, AD_SET_ROLE } from "./planDataSchema";
 import { buildAdSet } from "./helpers/buildAdSet";
 import { buildProspectingTargeting, buildRetentionTargeting } from "./helpers/buildTargeting";
@@ -71,6 +71,9 @@ export function buildLeadsPlan(input) {
     customer_list_audiences,
     cohort,
     contribution_buffer_pct = 0.30,
+    // Strategist's structure choice (merged by runAdaptiveStrategist). Undefined
+    // on the deterministic path → falls back to the gate tree (golden-stable).
+    structure_approach = null,
   } = input;
 
   if (!["INSTANT_FORM", "WEBSITE"].includes(conversion_location)) {
@@ -112,20 +115,20 @@ export function buildLeadsPlan(input) {
     : 0;
 
   // ─ Ad set count ─────────────────────────────────────────────────────────
-  const ad_set_decision = computeAdSetCount({
+  // Unified model (same as Sales): strategist's structure_approach owns the
+  // worth-it judgment; resolveAdSetCount clamps on audience + budget. Falls back
+  // to the deterministic gate tree when no strategist input (golden-stable).
+  const hasRetentionAudience = !!customer_list_audiences?.past_customers_audience_id;
+  const adSetCount = resolveAdSetCount({
+    structureApproach: structure_approach,
     cohortRepeatRate: cohort?.repeat_rate,
     cohortSize: cohort?.size,
     cohortMatchCount: cohort?.match_count,
     dailyBudgetCents: daily_budget_cents,
     targetCpaCents: target_cpa_cents,
+    hasRetentionAudience,
   });
-  // Retention directly targets the past-leads audience — only buildable when
-  // that audience id exists. Degrade to prospecting-only (not a throw) when the
-  // cohort justifies retention but no audience is connected.
-  const hasRetentionAudience = !!customer_list_audiences?.past_customers_audience_id;
-  const retentionViable = ad_set_decision.count === 2 && hasRetentionAudience;
-  const effectiveCount = retentionViable ? 2 : 1;
-  const retentionDowngraded = ad_set_decision.count === 2 && !hasRetentionAudience;
+  const effectiveCount = adSetCount.count;
   auditEntries.push({
     key: "ad_set_count",
     inputs: {
@@ -134,13 +137,9 @@ export function buildLeadsPlan(input) {
       daily_budget_cents,
       target_cpa_cents,
     },
-    output: { count: effectiveCount, retention_eligible: retentionViable },
-    reason_code: retentionDowngraded ? "retention_no_audience" : ad_set_decision.reason,
-    explanation: retentionDowngraded
-      ? "Your cohort could support re-engaging past leads, but no past-leads audience is connected yet, so we're running prospecting only. Connect your lead list to unlock a dedicated retention ad set."
-      : ad_set_decision.count === 2
-        ? `Your cohort supports re-engaging ${cohort?.size?.toLocaleString() || "?"} past leads. Dedicated retention ad set targets them directly.`
-        : adSetCountExplanationSingle(ad_set_decision, cohort, daily_budget_cents),
+    output: { count: effectiveCount, retention_eligible: adSetCount.retentionEligible },
+    reason_code: adSetCount.reason,
+    explanation: leadsAdSetCountExplanation(adSetCount, cohort, daily_budget_cents),
   });
 
   // ─ Optimization goal + event ────────────────────────────────────────────
@@ -265,6 +264,21 @@ function primaryGeoLabel(geo) {
   if (Array.isArray(geo.countries) && geo.countries.length) return geo.countries.join(", ");
   if (geo.country) return geo.country;
   return "US";
+}
+
+// Covers the full resolveAdSetCount result (2-set, downgrade, strategist, and
+// the deterministic 1-set reasons). Existing strings preserved for stability.
+function leadsAdSetCountExplanation(decision, cohort, dailyBudget) {
+  if (decision.count === 2) {
+    return `Your cohort supports re-engaging ${cohort?.size?.toLocaleString() || "?"} past leads. Dedicated retention ad set targets them directly.`;
+  }
+  if (decision.reason === "retention_no_audience") {
+    return "Your cohort could support re-engaging past leads, but no past-leads audience is connected yet, so we're running prospecting only. Connect your lead list to unlock a dedicated retention ad set.";
+  }
+  if (decision.reason === "strategist_prospecting_only") {
+    return "Running a single broad prospecting ad set — Advantage+ Audience finds the right people inside one ad set, and the budget stays focused on learning.";
+  }
+  return adSetCountExplanationSingle(decision, cohort, dailyBudget);
 }
 
 function adSetCountExplanationSingle(decision, cohort, dailyBudget) {

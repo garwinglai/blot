@@ -37,6 +37,29 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId) {
   }
 }
 
+/**
+ * Pull the mid-funnel event counts Meta returns inside the `actions` array.
+ * summarizeInsights otherwise drops these — the on-demand analyzer needs them
+ * to compute the full acquisition funnel (impressions → clicks → LPV → ATC →
+ * checkout → purchase) and localize the bottleneck.
+ */
+export function extractFunnel(actions) {
+  if (!actions || !Array.isArray(actions)) {
+    return { landing_page_views: 0, add_to_carts: 0, initiate_checkouts: 0, purchases: 0, leads: 0 };
+  }
+  const purchases =
+    extractActionValue(actions, ACTION_TYPES.PURCHASE) ||
+    extractActionValue(actions, ACTION_TYPES.OMNI_PURCHASE) ||
+    0;
+  return {
+    landing_page_views: extractActionValue(actions, ACTION_TYPES.LANDING_PAGE_VIEW),
+    add_to_carts: extractActionValue(actions, ACTION_TYPES.ADD_TO_CART),
+    initiate_checkouts: extractActionValue(actions, ACTION_TYPES.INITIATE_CHECKOUT),
+    purchases,
+    leads: extractActionValue(actions, ACTION_TYPES.LEAD),
+  };
+}
+
 function summarizeInsights(row) {
   if (!row) return null;
   const actions = row.actions || row.raw?.actions || [];
@@ -48,6 +71,10 @@ function summarizeInsights(row) {
     0;
   const roasArr = row.purchaseRoas || row.raw?.purchase_roas || [];
   const roas = roasArr[0]?.value ? parseFloat(roasArr[0].value) : null;
+  const actionValues = row.actionValues || row.raw?.action_values || [];
+  const purchaseValue = Array.isArray(actionValues)
+    ? actionValues.find((a) => a.action_type === "purchase" || a.action_type === "omni_purchase")
+    : null;
 
   return {
     dateStart: row.dateStart || null,
@@ -57,11 +84,15 @@ function summarizeInsights(row) {
     reach: row.reach || 0,
     clicks: row.clicks || 0,
     conversions,
+    conversionValue: purchaseValue ? parseFloat(purchaseValue.value) || 0 : 0,
     roas,
     ctr: row.ctr || 0,
     cpc: row.cpc || 0,
     cpm: row.cpm || 0,
     frequency: row.frequency || 0,
+    // Full acquisition funnel — impressions/clicks are above; these are the
+    // mid-funnel stages Meta reports inside `actions`.
+    funnel: extractFunnel(actions),
   };
 }
 
@@ -94,6 +125,7 @@ function summarizeCampaignDetail(campaign, lifetimeSpend) {
 
 function summarizeAdSets(adSets) {
   return adSets.slice(0, 10).map(as => ({
+    id: as.id || as.adset_id || null,
     name: as.name,
     effectiveStatus: as.effectiveStatus,
     isLearning: as.isLearning,
@@ -115,6 +147,7 @@ function summarizeAds(ads) {
     // Determine creative format
     const format = c.videoId ? "Video" : c.assetFeedSpec ? "Carousel" : c.imageUrl ? "Image" : "Link";
     return {
+      id: ad.id || ad.ad_id || null,
       name: ad.name,
       adsetName: ad.adsetName || null,
       effectiveStatus: ad.effectiveStatus,

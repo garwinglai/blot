@@ -177,6 +177,12 @@ export default function StrategistCardShell({
             <p className="text-[12px] text-ink/75 leading-snug">Couldn&apos;t save: {submitError}. Try again.</p>
           </div>
         )}
+        {submitting && (
+          <div className="flex items-center gap-1.5">
+            <span className="w-3.5 h-3.5 rounded-full border-2 border-plum/25 border-t-plum animate-spin" />
+            <p className="text-[12px] text-ink/60">Saving…</p>
+          </div>
+        )}
         {submitted && (
           <div className="flex items-center gap-1.5">
             <CheckCircleIcon className="w-3.5 h-3.5 text-emerald-600" />

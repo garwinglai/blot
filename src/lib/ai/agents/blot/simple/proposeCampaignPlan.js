@@ -1,0 +1,255 @@
+/**
+ * Simplified propose-plan tool — the ONE structured output in the "bring the
+ * LLM back" path.
+ *
+ * The LLM has reasoned freely with the user and grounded its numbers with the
+ * math/consult tools. Now it commits: it passes the campaign shape it decided
+ * on (product, daily budget, duration, audience) and this tool turns that into a
+ * complete plan and persists it, rendering the campaign card the user approves.
+ *
+ * Division of labor (matches CLAUDE.md "deterministic over AI"):
+ *   - The LLM owns the STRATEGY INPUTS: which product, budget, duration,
+ *     audience. It earned those during the conversation.
+ *   - The production plan assembler owns the PLAN MATH + SHAPE: target CPA, the
+ *     optimization-event feasibility clamp, ad-set structure, projected funnel
+ *     bands, learning-phase outlook. We package the LLM's inputs into the
+ *     working_draft the assembler expects, then run the exact same pipeline the
+ *     rest of the app uses (budget cascade → articulation → emit). So the plan
+ *     is the real, Meta-push-ready one and renders through the standard brief —
+ *     we just drove it from a free conversation instead of the intake cards.
+ *   - Product price/margin resolve from the product record inside the assembler,
+ *     never from the LLM, so the cents-division class of bug can't reach the plan.
+ *
+ * Registered under the key `propose_plan_document` so the existing
+ * chatStreamUnified branch lifts { plan_id, plan_data } into a planDocument
+ * chunk with no shared-file edits. The strategist's tool of the same name is
+ * never registered in this path, so there is no collision.
+ */
+
+import { tool } from "ai";
+import { z } from "zod";
+import { emptyWorkingDraft } from "@/lib/ai/agents/strategist/schema";
+import { loadStrategistContext } from "@/lib/ai/agents/strategist/loadContext";
+import { computeBudgetRecommendation } from "@/lib/ai/agents/strategist/computeBudgetRecommendation";
+import { articulateProposedPlan } from "@/lib/ai/agents/strategist/proposeAndEmit";
+import { fusedEmitPlanDocument } from "@/lib/ai/agents/strategist/sharedHelpers";
+
+export function createSimpleProposePlanTool(context) {
+  const { supabase, userId, conversationId, conversation, brandKit, businessProfile } = context;
+
+  return tool({
+    description:
+      "Generate the structured campaign plan once you and the user are aligned on the product, budget, and audience. Renders a campaign card the user reviews and approves — nothing launches automatically. Call this AFTER you've grounded the budget and target cost with the math/consult tools. Pass the campaign shape you decided on; the plan engine computes the ad-set structure, target CPA, feasibility-clamped optimization event, and projected outcomes from it. Product price and margin are read from the product record, so pass product_id whenever you have it.",
+    inputSchema: z.object({
+      product_id: z
+        .string()
+        .optional()
+        .describe("UUID of the product from the [MENTIONS] block or a tool result. Resolves price + margin + landing page."),
+      product_name: z
+        .string()
+        .optional()
+        .describe("Fallback product name when no product_id is available."),
+      objective: z.enum(["SALES", "LEADS"]).default("SALES"),
+      daily_budget_cents: z
+        .number()
+        .int()
+        .positive()
+        .describe("The daily budget in cents you and the user landed on (e.g. 10000 = $100/day). You grounded this with consult_budget_assessment / check_learning_viability."),
+      duration_days: z.number().int().min(1).default(14),
+      audience_type: z
+        .enum(["cold", "warm"])
+        .default("cold")
+        .describe("cold = prospecting (Advantage+ Audience). warm = a past-customers list (pass customer_list_id)."),
+      customer_list_id: z
+        .string()
+        .optional()
+        .describe("When audience_type is warm: the custom audience id of the past-customers list to target."),
+      // Economics fallbacks — only used when there is no product_id to resolve from.
+      aov_cents: z.number().int().min(0).nullish().describe("Only if no product_id: average order value in cents."),
+      margin_percent: z.number().min(0).max(100).nullish().describe("Only if no product_id: profit margin percent."),
+      // User-stated performance override. Pass ONLY when the user explicitly told
+      // you a real cost-per-sale / CPA from their OWN live or past campaigns
+      // (e.g. "my CPA is $44"). Their real number beats Blot's estimate, so the
+      // plan projects from it instead of category benchmarks. Do NOT pass a number
+      // you estimated or that the user merely hoped for — only one they reported as
+      // actual. Before passing it, confirm it's real and reasonably current (see
+      // the PLANNING block). The plan surfaces a "verify by connecting your
+      // campaign" note automatically when you use this.
+      stated_cpa_cents: z
+        .number()
+        .int()
+        .positive()
+        .nullish()
+        .describe("The user's actual cost per sale (CPA) in cents from their own campaigns, e.g. 4400 = $44. Only when they reported a real number."),
+      ad_count: z
+        .number()
+        .int()
+        .min(1)
+        .nullish()
+        .describe("The agreed number of ads to TEST in this campaign — the strategic test size you and the user landed on. Recommend it from budget first (recommend_ad_count). Pass this ONLY when the agreed number differs from that budget recommendation (e.g. the user chose to keep it lean, or test more). Omit to use the budget-derived default."),
+      user_creative_count: z
+        .number()
+        .int()
+        .min(0)
+        .nullish()
+        .describe("How many of the ads will use the user's OWN creatives (assets they shared). The rest are generated in the Creatives step. Exclude assets that don't match the product. 0 or omit if they shared none."),
+    }),
+    execute: async (args) => {
+      if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
+      if (!conversationId) return JSON.stringify({ error: "No conversation context to attach the plan to." });
+
+      // ── Package the decided inputs into the working_draft the assembler reads ──
+      const wd = emptyWorkingDraft();
+      wd.user_inputs.objective_choice = args.objective === "LEADS" ? "OUTCOME_LEADS" : "OUTCOME_SALES";
+      wd.user_inputs.product_id_choice = args.product_id || null;
+      wd.user_inputs.budget_intent = {
+        amount_cents: args.daily_budget_cents,
+        period: "daily",
+        duration_days: args.duration_days || 14,
+        confirmed_at: new Date().toISOString(),
+      };
+      wd.user_inputs.schedule_intent = { duration_days: args.duration_days || 14 };
+      wd.user_inputs.customer_list_choice =
+        args.audience_type === "warm" && args.customer_list_id ? args.customer_list_id : "cold_prospecting";
+      // Economics overrides only when there's no product row to resolve from.
+      if (!args.product_id) {
+        if (args.aov_cents != null) wd.user_inputs.aov_override_cents = args.aov_cents;
+        if (args.margin_percent != null) wd.user_inputs.margin_override_pct = args.margin_percent;
+      }
+      // User-stated CPA → top-priority projection layer in the budget cascade.
+      // Their real number beats every estimate. The cascade attaches a
+      // "user_stated" source so the brief labels it and surfaces a verify note.
+      if (args.stated_cpa_cents != null && args.stated_cpa_cents > 0) {
+        wd.user_inputs.stated_performance = {
+          cpa_cents: args.stated_cpa_cents,
+          source: "user_stated",
+          stated_at: new Date().toISOString(),
+        };
+      }
+      // Creative test sizing → proposePlanDocument reads these off the working
+      // draft. ad_count = agreed test size (overrides the budget default only
+      // when set); user_creative_count = how many of those ads are the user's
+      // own creatives (the rest get generated in the Creatives step).
+      if (args.ad_count != null && args.ad_count > 0) {
+        wd.user_inputs.agreed_ad_count = args.ad_count;
+      }
+      if (args.user_creative_count != null && args.user_creative_count >= 0) {
+        wd.user_inputs.user_creative_count = args.user_creative_count;
+      }
+
+      // ── Load business context (products, economics, meta, benchmarks) ──
+      let contextSnapshot = null;
+      try {
+        const ctxResult = await loadStrategistContext({
+          supabase,
+          userId,
+          conversationId,
+          conversation,
+          brandKit,
+          businessProfile,
+          mode: "plan",
+          objective: "SALES",
+          chosenProductIdHint: args.product_id || null,
+        });
+        contextSnapshot = ctxResult?.context_snapshot || null;
+      } catch (err) {
+        return JSON.stringify({ error: `Could not load business context: ${err.message}` });
+      }
+      if (!contextSnapshot) {
+        return JSON.stringify({ error: "Could not load business context to build the plan." });
+      }
+      wd.context_snapshot = contextSnapshot;
+
+      // ── Budget recommendation cascade (same engine the chat budget tool uses) ──
+      let budgetRec = null;
+      try {
+        budgetRec = await computeBudgetRecommendation({
+          workingDraft: wd,
+          contextSnapshot,
+          cache: conversation?.metadata?.strategist_cache || {},
+          cacheUpdates: {},
+          supabase,
+          userId,
+        });
+      } catch (err) {
+        console.warn("[simple:propose] budgetRec compute failed:", err?.message);
+      }
+      if (!budgetRec) {
+        // Almost always a missing price/margin. Tell the LLM so it can ask the
+        // user rather than emit a plan with no projection.
+        return JSON.stringify({
+          error: "missing_economics",
+          say_to_user:
+            "I need this product's price and profit margin before I can size the plan. Share those and I'll build it.",
+        });
+      }
+      wd.blot_decisions.budget_recommendation = budgetRec;
+
+      // ── Articulate the plan structure from the decided inputs + projection ──
+      let articulated;
+      try {
+        articulated = await articulateProposedPlan({ workingDraft: wd, contextSnapshot, budgetRec });
+      } catch (err) {
+        return JSON.stringify({ error: `Plan articulation failed: ${err.message}` });
+      }
+      if (!articulated?.ok || !articulated.workingDraft?.blot_decisions?.proposed_plan) {
+        return JSON.stringify({ error: "Couldn't articulate a plan from those inputs. Try restating the budget and product." });
+      }
+
+      // ── Emit: composes plan_data, persists campaign + plan, returns the card ──
+      const fused = await fusedEmitPlanDocument({
+        supabase,
+        userId,
+        conversationId,
+        brandKit,
+        businessProfile,
+        workingDraft: articulated.workingDraft,
+        contextSnapshot,
+      });
+      if (!fused.planDocument) {
+        return JSON.stringify({ error: fused.error || "Plan emit failed." });
+      }
+
+      // ── Readable plan summary (so dogfood logs show the decision, not a blob) ──
+      // NOTE: this reads the PERSISTED plan_data (proposePlanDocument's shape),
+      // which stores CPAs under success_metrics + a hypothesis CPA RANGE, not a
+      // single top-level expected_cpa. We read those real locations so the log
+      // matches what's actually saved + rendered, not an intermediate.
+      const pd = fused.planDocument.plan_data || {};
+      const fmt = (c) => (typeof c === "number" ? `$${(c / 100).toFixed(2)}` : "n/a");
+      const sm = pd.success_metrics || {};
+      const cpaRange = pd.hypothesis?.projected_outcomes?.per_sale
+        || pd.hypothesis?.projected_outcomes?.projected_cpa_range_cents
+        || null;
+      const expectedRange = cpaRange
+        ? `${fmt(cpaRange.cpa_low_cents ?? cpaRange.low)}–${fmt(cpaRange.cpa_high_cents ?? cpaRange.high)}`
+        : "n/a";
+      const adSets = (pd.campaigns?.[0]?.ad_sets || []).map((a) => ({
+        role: a.role || a.audience_type,
+        event: a.optimization_event,
+        budget: fmt(a.budget_cents),
+      }));
+      const gates = (pd.decision_notes || [])
+        .filter((n) => n.severity === "critical")
+        .map((n) => n.key);
+      console.info("[blot:simple] PLAN EMITTED", {
+        plan_id: fused.planDocument.plan_id,
+        campaign: fused.planDocument.campaign_name,
+        objective: pd.objective,
+        daily_budget: fmt(pd.daily_budget_cents),
+        break_even_cpa: fmt(pd.break_even_cpa_cents ?? sm.target_cpa_cents),
+        expected_cpa_range: expectedRange,
+        ad_sets: adSets,
+        blocking_gates: gates.length ? gates : "none (not merged into persisted plan_data)",
+        restraint_count: (pd.restraint_reasons || []).length,
+      });
+
+      return JSON.stringify({
+        plan_id: fused.planDocument.plan_id,
+        plan_data: fused.planDocument.plan_data,
+        campaign_entity_id: fused.planDocument.campaign_entity_id,
+        campaign_name: fused.planDocument.campaign_name,
+      });
+    },
+  });
+}

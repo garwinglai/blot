@@ -59,6 +59,7 @@ import {
   pass7,
   pass8,
 } from "./analysisPasses";
+import { isEcomAnalyzerObjective } from "./objectiveGuard";
 
 export async function runAnalysisPasses({
   snapshot,
@@ -72,6 +73,21 @@ export async function runAnalysisPasses({
       halted: true,
       halt_pass: null,
       skip_reason: snapshot?.skip_reason || "no snapshot",
+      summary: { healthy: 0, flagged: 0, halt: 0 },
+    };
+  }
+
+  // M1 guard: the 9-pass diagnostic assumes a purchase funnel. For a clearly
+  // non-ecom objective (LEADS/TRAFFIC/APP/…), it does NOT fire — the caller
+  // surfaces objective-agnostic Meta-native metrics instead of a broken ecom
+  // dashboard. Ambiguous/null objectives fall through to the analyzer as today.
+  if (!isEcomAnalyzerObjective(plan?.plan_data?.objective)) {
+    return {
+      results: [],
+      halted: true,
+      halt_pass: null,
+      skip_reason: "non_ecom_objective",
+      objective_agnostic: true,
       summary: { healthy: 0, flagged: 0, halt: 0 },
     };
   }

@@ -1,90 +1,89 @@
 "use client";
 
+import { CheckIcon, CheckCircleIcon } from "@heroicons/react/24/solid";
+
+// Wizard collapse (BLOT-GENERIC-STRATEGIST-PLAN.md §4.5): the locked 3-step
+// ladder is gone. A draft plan is one live panel; the three sections (Plan /
+// Creatives / Review) are free navigation, never locked behind a status. The
+// footer carries the two real confirm points:
+//   1. Build the ads  — start the creative phase (shown until a cohort exists)
+//   2. Launch to Meta — push (runs the cohort→Meta bridge itself), gated on
+//      creatives being ready + pre-launch hard gates + compliance ack
 const STEPS = [
   { key: "plan", label: "Plan" },
   { key: "creative", label: "Creatives" },
   { key: "launch", label: "Review" },
 ];
 
-// Furthest step the user has unlocked. Sticks at "launch" once status hits
-// creatives_approved — the button label below is what flips back to
-// "Approve creatives" if a chat edit demotes the plan.
-function furthestUnlockedIdx(status) {
-  if (status === "draft") return 0;
-  if (status === "approved") return 1;
-  if (status === "creatives_approved" || status === "pushed") return 2;
-  return 0;
-}
-
-// Button label is driven purely by status, so navigating backward via the
-// step dots doesn't change what the primary CTA does. Once the user reaches
-// "creatives_approved", the CTA stays "Launch to Meta" until either the
-// launch succeeds or a chat edit / creative change demotes the plan.
-function actionFor({ status, onApprove, onApproveCreatives, onPush, hasWarning, creativesReady, isLaunched, hardGateBlocked }) {
+// The single primary action. "Build the ads" while the cohort is empty, then
+// "Launch to Meta" once creatives are staged. Launch disables (not hides) on
+// unmet gates so the user can see what's left rather than wondering where the
+// button went.
+function actionFor({ onStartCreatives, onPush, hasWarning, creativesReady, cohortEmpty, isLaunched, hardGateBlocked, complianceBlocked }) {
   if (isLaunched) return { label: "Launched", handler: null, disabled: true };
-  if (status === "draft") return { label: "Approve plan", handler: onApprove, disabled: false };
-  if (status === "approved") {
-    return {
-      label: "Approve creatives",
-      handler: onApproveCreatives,
-      disabled: !creativesReady,
-    };
+  if (cohortEmpty) {
+    return { label: "Build the ads", handler: onStartCreatives, disabled: false };
   }
-  if (status === "creatives_approved") {
-    // Hard pre-launch gate failures (no Meta account, no page, no funding
-    // source) block the launch button outright — see Phase 6 PreLaunchGates.
-    if (hardGateBlocked) {
-      return { label: "Launch to Meta", handler: null, disabled: true };
-    }
-    // Cohort drift: user re-edited the cohort after approve-creatives, so
-    // the bridged generated_ads is stale. Block until they re-approve.
-    if (!creativesReady) {
-      return { label: "Launch to Meta", handler: null, disabled: true };
-    }
-    return {
-      label: hasWarning ? "Launch anyway" : "Launch to Meta",
-      handler: onPush,
-      disabled: false,
-    };
-  }
-  if (status === "pushed") return { label: "Launched", handler: null, disabled: true };
-  return { label: "Approve plan", handler: onApprove, disabled: false };
+  const blocked = !creativesReady || hardGateBlocked || complianceBlocked;
+  return {
+    label: hasWarning ? "Launch anyway" : "Launch to Meta",
+    handler: blocked ? null : onPush,
+    disabled: blocked,
+  };
 }
 
 export default function WizardFooter({
   status,
-  onApprove,
-  onApproveCreatives,
+  onStartCreatives,
   onPush,
   busy,
-  // `warning` is still accepted so the button label flips to "Launch anyway"
-  // when the server returned `requires_confirm` — the warning copy itself
-  // surfaces on the Launch review tab now, not here.
+  // `warning` flips the launch label to "Launch anyway" when the server
+  // returned requires_confirm — the warning copy itself surfaces in the
+  // Review section's pre-launch gates, not here.
   warning,
   success,
   creativesReady = true,
+  cohortEmpty = false,
+  // Plan step is "complete" only when every data point on the Plan page is
+  // filled (budget, schedule with a start date, region, etc.) — computed by the
+  // parent from the same per-row conditions the brief renders. A draft existing
+  // is NOT enough; an unset schedule leaves Plan unchecked.
+  planComplete = false,
   viewedStep,
   onStepClick,
-  // Phase 6: pre-launch hard-gate state. When any hard gate fails, the
-  // launch button is disabled regardless of the warning/blocked props.
+  // Pre-launch hard-gate state (Meta account / page / funding source) and
+  // compliance ack. Either unmet disables launch.
   hardGateBlocked = false,
+  complianceBlocked = false,
 }) {
-  const unlockedIdx = furthestUnlockedIdx(status);
   const viewedIdx = STEPS.findIndex((s) => s.key === viewedStep);
   const isLaunched = status === "pushed" || !!success;
   const action = actionFor({
-    status, onApprove, onApproveCreatives, onPush,
-    hasWarning: !!warning, creativesReady, isLaunched,
-    hardGateBlocked,
+    onStartCreatives, onPush,
+    hasWarning: !!warning, creativesReady, cohortEmpty, isLaunched,
+    hardGateBlocked, complianceBlocked,
   });
+
+  // Per-step completion. Plan is complete only when every data point on the
+  // Plan page is filled (planComplete) — not merely because a draft exists.
+  // Creatives are complete once the cohort has ready ads. Review is complete
+  // once the plan is launched, or every pre-launch gate + compliance is cleared
+  // and creatives are ready (i.e. launch is unblocked).
+  const completedFor = (key) => {
+    if (key === "plan") return planComplete;
+    if (key === "creative") return !cohortEmpty && creativesReady;
+    if (key === "launch") {
+      return isLaunched || (!cohortEmpty && creativesReady && !hardGateBlocked && !complianceBlocked);
+    }
+    return false;
+  };
 
   return (
     <div className="bg-paper border-t border-slate/15 shadow-[0_-2px_8px_-2px_rgba(15,23,42,0.06)]">
       <div className="px-4 py-3 max-w-2xl mx-auto flex items-center justify-between gap-6">
         <div className="flex items-center gap-2 min-w-0">
           {STEPS.map((step, i) => {
-            const state = i < unlockedIdx ? "done" : i === unlockedIdx ? "active" : "future";
-            const clickable = i <= unlockedIdx && !!onStepClick && !isLaunched;
+            const clickable = !!onStepClick && !isLaunched;
             const isViewed = i === viewedIdx;
             return (
               <div key={step.key} className="flex items-center gap-2">
@@ -98,16 +97,12 @@ export default function WizardFooter({
                     : clickable ? "hover:bg-slate/5 cursor-pointer" : "cursor-default"
                   }`}
                 >
-                  <StepDot state={state} viewed={isViewed} />
-                  <span className={`text-[12px] ${
-                    isViewed ? "font-semibold text-ink"
-                    : state === "future" ? "text-slate/50"
-                    : "text-slate"
-                  }`}>
+                  <SectionDot viewed={isViewed} completed={completedFor(step.key)} />
+                  <span className={`text-[12px] ${isViewed ? "font-semibold text-ink" : "text-slate"}`}>
                     {step.label}
                   </span>
                 </button>
-                {i < STEPS.length - 1 && <span className="text-slate/30 text-[10px] mx-1">━━━</span>}
+                {i < STEPS.length - 1 && <span className="text-slate/30 text-[10px] mx-1">·</span>}
               </div>
             );
           })}
@@ -125,27 +120,24 @@ export default function WizardFooter({
   );
 }
 
-function StepDot({ state, viewed }) {
-  // The viewed step always gets the strong blinking indicator, regardless of
-  // whether it's a completed, unlocked, or future step. This keeps the user's
-  // attention anchored to where they actually are.
-  if (viewed) {
+function SectionDot({ viewed, completed }) {
+  // Four states:
+  //   active + complete   → plum ring with a check inside
+  //   active + incomplete → plum ring only (no dot, no ping)
+  //   done + inactive     → filled plum check
+  //   inactive            → quiet grey ring
+  if (viewed && completed) {
     return (
-      <span className="relative w-4 h-4 rounded-full border-2 border-plum bg-paper flex items-center justify-center">
-        <span className="absolute inset-0 rounded-full bg-plum animate-ping opacity-25" />
-        <span className="relative w-1.5 h-1.5 rounded-full bg-plum" />
+      <span className="w-4 h-4 rounded-full border-2 border-plum bg-paper flex items-center justify-center">
+        <CheckIcon className="w-2.5 h-2.5 text-plum" strokeWidth={3} />
       </span>
     );
   }
-  if (state === "done") {
-    return (
-      <span className="w-4 h-4 rounded-full flex items-center justify-center text-cream text-[9px] bg-plum">✓</span>
-    );
-  }
-  if (state === "active") {
-    // Unlocked but not the viewed step — hollow plum-outlined circle with
-    // no inner fill, so it can't be mistaken for the viewed/active step.
+  if (viewed) {
     return <span className="w-4 h-4 rounded-full border-2 border-plum bg-paper" />;
   }
-  return <span className="w-4 h-4 rounded-full border-2 border-slate/25" />;
+  if (completed) {
+    return <CheckCircleIcon className="w-4 h-4 text-plum" />;
+  }
+  return <span className="w-4 h-4 rounded-full border-2 border-slate/30" />;
 }

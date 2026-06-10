@@ -31,7 +31,7 @@ const SALES_CHOICE = {
 };
 
 describe("runAdaptiveStrategist", () => {
-  it("REPRODUCES the golden SALES plan: SALES choice routes to buildSalesPlan unchanged", async () => {
+  it("routes a SALES choice to buildSalesPlan with the LLM's event/structure fed through", async () => {
     const result = await runAdaptiveStrategist({
       builderInput: SALES_INPUT,
       contextSnapshot: { business: { aov_cents: 4500, margin_pct: 55, products: [{ id: "p1" }] } },
@@ -39,8 +39,18 @@ describe("runAdaptiveStrategist", () => {
       generateChoice: async () => SALES_CHOICE,
     });
     expect(result.ok).toBe(true);
-    // The whole point: the inverted path produces the SAME structure as today.
-    expect(result.structure).toEqual(buildSalesPlan(SALES_INPUT));
+    // The clean model: the LLM's qualitative choice (event + structure) is fed
+    // into the deterministic builder. The structure must match the builder
+    // called with that same enriched input — proving the choice→builder seam
+    // carries the strategist's decision through, while numbers stay computed.
+    expect(result.structure).toEqual(
+      buildSalesPlan({
+        ...SALES_INPUT,
+        optimization_event: SALES_CHOICE.conversion_event,
+        structure_approach: SALES_CHOICE.structure_approach,
+        audience_approach: SALES_CHOICE.audience_approach,
+      }),
+    );
     // The LLM's qualitative choice is carried through (no numbers in it).
     expect(result.choice.bet).toBe(SALES_CHOICE.bet);
     expect(result.grounding.numbers.targetCpaCents).toBe(1732);

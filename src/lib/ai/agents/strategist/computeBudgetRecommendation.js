@@ -384,7 +384,7 @@ function projectRangeFromBenchmarks(benchmarks) {
  * @property {number} break_even_cpa_cents
  * @property {number} target_cpa_cents
  * @property {number|null} projected_cpa_cents — null when no source resolves
- * @property {"layer_0_product_learnings"|"calibrated_past_campaigns"|"relevance_matched_funnel"|"relevance_matched_partial"|"layer_2_blot_network"|"funnel_estimator_sourced"|"funnel_estimator_grounded"|"benchmarks_funnel"|"benchmarks_published_cpa"|null} projected_source
+ * @property {"user_stated"|"layer_0_product_learnings"|"calibrated_past_campaigns"|"relevance_matched_funnel"|"relevance_matched_partial"|"layer_2_blot_network"|"funnel_estimator_sourced"|"funnel_estimator_grounded"|"benchmarks_funnel"|"benchmarks_published_cpa"|null} projected_source
  * @property {string|null} projected_confidence — "high"|"moderate"|"low"|null
  * @property {number|null} projected_layer — benchmarks layer (L1..L7) when source is static benchmarks
  * @property {CpaRange|null} projected_cpa_range_cents
@@ -622,6 +622,28 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
 
   if (!intentDimensionsComplete) {
     console.log(`[cpa-debug:cascade] AI CALLS GATED — product economics incomplete (margin + product_type + (aov_cents OR price_cents)). No projection until confirmed.`);
+  }
+
+  // ── Layer U: user-stated performance (highest priority) ──
+  // The user reported a real cost-per-sale from their OWN campaigns (passed via
+  // propose_plan_document's stated_cpa_cents). Their measured number beats every
+  // model we have, so it short-circuits the whole cascade. We still gate on
+  // product economics being complete (need AOV + margin for the profitability
+  // read) and band it ±20% to reflect that it's a single self-reported figure,
+  // not a verified distribution — confidence stays "moderate", and
+  // buildDecisionNotes surfaces a "connect your campaign to verify" note off
+  // this source. If they later connect Meta, Layer 0/1 real data supersedes it.
+  const statedCpaCents = workingDraft?.user_inputs?.stated_performance?.cpa_cents;
+  if (projectedCpaCents == null && intentDimensionsComplete && statedCpaCents > 0) {
+    projectedCpaCents = statedCpaCents;
+    projectedRange = {
+      low: Math.round(statedCpaCents * 0.8),
+      high: Math.round(statedCpaCents * 1.2),
+    };
+    projectedSource = "user_stated";
+    projectedConfidence = "moderate";
+    projectedLayer = -1;
+    console.log(`[cpa-debug:cascade] LAYER U FIRED — user_stated ($${(projectedCpaCents / 100).toFixed(2)} CPA reported by user, range $${(projectedRange.low / 100).toFixed(2)}-$${(projectedRange.high / 100).toFixed(2)})`);
   }
 
   // ── Layer 0: per-product Blot history (product_learnings) ──

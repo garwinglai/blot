@@ -4,11 +4,36 @@ import { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui";
-import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
-import SocialsDropdown from "./SocialsDropdown";
+import { Bars3Icon, XMarkIcon, ArrowRightIcon } from "@heroicons/react/24/outline";
 import ContactDropdown from "./ContactDropdown";
 
-export default function TopNav({ onOpenWaitlist }) {
+function ContactNav({ onOpenContact }) {
+  if (onOpenContact) {
+    return (
+      <button
+        onClick={onOpenContact}
+        className="text-ink font-medium hover:text-slate transition-colors"
+      >
+        Contact us
+      </button>
+    );
+  }
+  return <ContactDropdown />;
+}
+
+function PricingNav({ onOpenPricing }) {
+  if (!onOpenPricing) return null;
+  return (
+    <button
+      onClick={onOpenPricing}
+      className="text-ink font-medium hover:text-slate transition-colors"
+    >
+      Pricing
+    </button>
+  );
+}
+
+export default function TopNav({ onOpenSignup, onOpenContact, onOpenPricing }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -43,18 +68,18 @@ export default function TopNav({ onOpenWaitlist }) {
         {/* Right side: Dropdowns + Get Started */}
         <div className="flex items-center gap-6">
           <div className="hidden md:flex items-center gap-6">
-            <Link
-              href="/blog"
-              className="text-sm text-ink hover:text-plum transition-colors"
-            >
-              Blog
-            </Link>
-            <SocialsDropdown />
-            <ContactDropdown />
+            <PricingNav onOpenPricing={onOpenPricing} />
+            <ContactNav onOpenContact={onOpenContact} />
           </div>
 
-          <Button variant="secondary" size="sm" onClick={onOpenWaitlist}>
-            Join Waitlist
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={onOpenSignup}
+            className="gap-2 font-semibold shadow-sm"
+          >
+            Start free
+            <ArrowRightIcon className="w-4 h-4" />
           </Button>
 
           <button
@@ -75,15 +100,8 @@ export default function TopNav({ onOpenWaitlist }) {
       {isMobileMenuOpen && (
         <div className="md:hidden border-t border-silver/30 bg-paper">
           <div className="max-w-7xl mx-auto px-6 py-4 flex flex-col gap-4">
-            <Link
-              href="/blog"
-              className="text-sm text-ink hover:text-plum transition-colors"
-              onClick={() => setIsMobileMenuOpen(false)}
-            >
-              Blog
-            </Link>
-            <SocialsDropdown />
-            <ContactDropdown />
+            <PricingNav onOpenPricing={onOpenPricing} />
+            <ContactNav onOpenContact={onOpenContact} />
           </div>
         </div>
       )}

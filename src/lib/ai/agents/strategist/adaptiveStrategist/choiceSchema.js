@@ -65,5 +65,15 @@ export const StrategyChoiceSchema = z
         }).strict(),
       )
       .default([]),
+    // Honor-but-advise: set ONLY when the user EXPLICITLY asked for an objective
+    // and you honored it but would otherwise have recommended a different one for
+    // this business. Carries the plain-language tradeoff (e.g. "You asked for
+    // Traffic; for a product at this price Sales usually returns more, but here's
+    // the Traffic plan you wanted."). Null/omitted when there's no explicit ask
+    // or no conflict. Surfaced as an info-level note, never a block. No numbers.
+    // Cap sized to real output: a good two-part advisory (tradeoff + what to do
+    // instead) runs ~600-750 chars live — capping at 500 truncated a strong one,
+    // the same lesson `bet` learned. Generous for quality, still bounded.
+    objective_advisory: z.string().max(900).nullish(),
   })
   .strict();

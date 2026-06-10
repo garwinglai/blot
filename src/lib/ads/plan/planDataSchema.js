@@ -684,11 +684,14 @@ export const FUNNEL_TAXONOMY_V5 = "ecom_dtc_v1";
  * @property {Object} revisit_at
  */
 
-/** Valid objectives in Phase 4 V1 scope. */
+/** Objectives with a live plan builder (routeObjective dispatches these). */
 export const SUPPORTED_OBJECTIVES = Object.freeze([
   "OUTCOME_SALES",
   "OUTCOME_LEADS",
   "OUTCOME_APP_PROMOTION",
+  "OUTCOME_TRAFFIC",
+  "OUTCOME_ENGAGEMENT",
+  "OUTCOME_AWARENESS",
 ]);
 
 /** Constraint regimes. */
@@ -702,6 +705,12 @@ export const ADVANTAGE_STATE_BY_OBJECTIVE = Object.freeze({
   OUTCOME_SALES: "ADVANTAGE_PLUS_SALES",
   OUTCOME_LEADS: "ADVANTAGE_PLUS_LEADS",
   OUTCOME_APP_PROMOTION: "ADVANTAGE_PLUS_APP",
+  // Upper-funnel objectives don't have a branded Advantage+ campaign type; they
+  // use Advantage+ audience (broad targeting automation). Display/expected-state
+  // value — the actual Meta delivery config is set at push time.
+  OUTCOME_TRAFFIC: "ADVANTAGE_AUDIENCE",
+  OUTCOME_ENGAGEMENT: "ADVANTAGE_AUDIENCE",
+  OUTCOME_AWARENESS: "ADVANTAGE_AUDIENCE",
 });
 
 /** Ad set role enum. */

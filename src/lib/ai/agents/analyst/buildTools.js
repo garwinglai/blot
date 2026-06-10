@@ -5,6 +5,7 @@
 
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createAnalyzeAdPerformanceTool } from "./tools/analyzeAdPerformance";
+import { createRunCampaignReportTool } from "./tools/runCampaignReport";
 import { createListCampaignsTool } from "./tools/listCampaigns";
 import { createPauseEntityTool } from "./tools/pauseEntity";
 import { createResumeEntityTool } from "./tools/resumeEntity";
@@ -62,8 +63,12 @@ export function buildAnalystTools(mode, context = {}) {
     return { ...planEditTool, ...campaignActionTools };
   }
   return {
-    list_campaigns: createListCampaignsTool(),
-    analyze_ad_performance: createAnalyzeAdPerformanceTool(),
+    list_campaigns: createListCampaignsTool(context),
+    // The analysis path — runs the full report (campaign-level lifetime, all ad
+    // statuses, works for ended campaigns) and persists it. Replaces the old
+    // analyze_ad_performance tool, which queried level=ad and returned no data
+    // for ended campaigns whose ads are archived/deleted.
+    run_campaign_report: createRunCampaignReportTool(),
     ...planEditTool,
     ...campaignPickerTool,
   };

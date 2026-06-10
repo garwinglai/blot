@@ -136,6 +136,14 @@ export async function analyzeOneCampaign(adminClient, campaign) {
   // Passes
   const passOutput = await runAnalysisPasses({ snapshot, plan, thresholds: null });
 
+  // M1 guard: non-ecom objective → the ecom analyzer didn't fire. Skip the LLM
+  // analyst + notification (both ecom-shaped); the campaign's live Meta metrics
+  // are surfaced objective-agnostically by buildCampaignContext. No diagnoses,
+  // no ecom recommendations on a lead-gen / traffic / app campaign.
+  if (passOutput.objective_agnostic) {
+    return { objective_agnostic: true, reason: passOutput.skip_reason, surfaced: false };
+  }
+
   // LLM analyst
   const llmOutput = await runAnalystLlm({
     snapshot,

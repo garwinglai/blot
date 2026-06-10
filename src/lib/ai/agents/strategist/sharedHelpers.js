@@ -15,6 +15,7 @@
 
 import { composePrefilledFromWorkingDraft } from "./composePrefilled";
 import { createProposePlanDocumentTool } from "./proposePlanDocument";
+import { effectiveLeadValueCents } from "./campaignMode";
 import { refreshProductBands } from "@/services/benchmarks/refreshProductBands";
 import {
   bold,
@@ -395,6 +396,15 @@ export async function fusedEmitPlanDocument({
   if (ui.margin_override_pct != null) marginPct = ui.margin_override_pct;
   else if (product?.margin_pct != null && product.margin_pct > 0) marginPct = product.margin_pct;
 
+  // Lead-gen campaigns value a conversion at the lead value (deal × close rate),
+  // not a product's AOV, and run the LEADS objective. campaign_mode (inputs-only)
+  // is the same signal the gap systems branch on. Margin already resolves from
+  // ui.margin_override_pct above (no product row for a lead-gen business).
+  const leadGen = ui.campaign_mode === "lead_gen";
+  if (leadGen) {
+    aovCents = effectiveLeadValueCents({ user_inputs: ui });
+  }
+
   const audienceType =
     !ui.customer_list_choice || ui.customer_list_choice === "cold_prospecting"
       ? "cold"
@@ -416,7 +426,7 @@ export async function fusedEmitPlanDocument({
   const args = {
     restraint_reasons: Array.isArray(proposedPlan.restraint_reasons) ? proposedPlan.restraint_reasons : undefined,
     campaign_name: campaignName,
-    objective: "SALES",
+    objective: leadGen ? "LEADS" : "SALES",
     budget_cents: budget.amount_cents || 0,
     budget_period: budget.period || "daily",
     schedule: {

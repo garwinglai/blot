@@ -99,7 +99,7 @@ export default function GettingStartedChecklist({ checklist, onDismiss, onMarkCo
   return (
     <motion.div
       ref={containerRef}
-      className="absolute top-20 right-15 z-20 hidden sm:block"
+      className="relative z-30 hidden sm:block"
       animate={celebrationPhase === "exiting" ? { opacity: 0, scale: 0.9, y: -8 } : { opacity: 1, scale: 1, y: 0 }}
       transition={{ duration: 0.5, ease: [0.25, 0.1, 0.25, 1] }}
     >
@@ -131,7 +131,7 @@ export default function GettingStartedChecklist({ checklist, onDismiss, onMarkCo
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
-            className="bg-paper/90 backdrop-blur-md border border-slate/20 rounded-2xl shadow-md w-72 p-4"
+            className="absolute right-0 top-full mt-2 bg-paper/90 backdrop-blur-md border border-slate/20 rounded-2xl shadow-md w-72 p-4"
           >
             {cardContent}
           </motion.div>

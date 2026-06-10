@@ -31,6 +31,13 @@
  */
 
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
+import { effectiveLeadValueCents } from "@/lib/ai/agents/strategist/campaignMode";
+
+const BUDGET_FIELD = {
+  key: "budget_intent",
+  label: "Budget",
+  isFilled: (ui) => !!ui?.budget_intent?.confirmed_at,
+};
 
 const BASE_FIELDS = [
   { key: "product_id_choice", label: "Product", isFilled: (ui) => !!ui?.product_id_choice },
@@ -44,8 +51,24 @@ const BASE_FIELDS = [
   },
   // Audience + Geo dropped from the checklist — they're non-blocking defaults
   // (cold prospecting / US-national) surfaced as soft nudges, not hard gaps.
-  { key: "budget_intent", label: "Budget", isFilled: (ui) => !!ui?.budget_intent?.confirmed_at },
+  BUDGET_FIELD,
 ];
+
+// Lead-gen campaigns (no product) swap the two product rows for a single
+// lead-economics row. Mirrors the server-side required-fields branch keyed on
+// user_inputs.campaign_mode. Filled when lead value (deal × close, or direct)
+// AND margin are known — the inputs the cost-per-lead target needs.
+const LEAD_GEN_BASE_FIELDS = [
+  {
+    key: "lead_value",
+    label: "Lead value",
+    isFilled: (ui) =>
+      effectiveLeadValueCents({ user_inputs: ui }) != null && ui?.margin_override_pct != null,
+  },
+  BUDGET_FIELD,
+];
+
+const isLeadGen = (ui) => ui?.campaign_mode === "lead_gen";
 
 const SUB_NICHE_FIELD = {
   key: "sub_niche_choice",
@@ -74,12 +97,18 @@ function industryRequiresSubNiche(industryLabel) {
  * Build the field list for this pill render. Stable export so tests can
  * assert the order regardless of industry.
  */
-export function buildPillFields(industryLabel = null) {
-  if (!industryRequiresSubNiche(industryLabel)) return BASE_FIELDS;
+export function buildPillFields(industryLabel = null, inputs = null) {
+  const leadGen = isLeadGen(inputs);
+  const base = leadGen ? LEAD_GEN_BASE_FIELDS : BASE_FIELDS;
+  if (!industryRequiresSubNiche(industryLabel)) return base;
+  // Insert the sub-niche row after the economics step (product_pricing in
+  // product mode, lead_value in lead-gen mode) — sub-niche feeds SAC which
+  // feeds benchmarks which feed the budget projection, so it closes before budget.
+  const insertAfter = leadGen ? "lead_value" : SUB_NICHE_INSERT_AFTER;
   const out = [];
-  for (const f of BASE_FIELDS) {
+  for (const f of base) {
     out.push(f);
-    if (f.key === SUB_NICHE_INSERT_AFTER) out.push(SUB_NICHE_FIELD);
+    if (f.key === insertAfter) out.push(SUB_NICHE_FIELD);
   }
   return out;
 }
@@ -111,7 +140,7 @@ export function isFilled(value) {
 export function computePillState(workingDraft, options = {}) {
   if (!workingDraft) return null;
   const inputs = workingDraft.user_inputs || {};
-  const schema = buildPillFields(options.industryLabel || null);
+  const schema = buildPillFields(options.industryLabel || null, inputs);
   const fields = schema.map((f) => ({
     key: f.key,
     label: f.label,

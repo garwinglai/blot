@@ -19,8 +19,8 @@ import { generateObjectWithFallback } from "@/lib/ai/core/router";
 import { StrategyChoiceSchema } from "./choiceSchema";
 import { buildChoicePrompt } from "./buildChoicePrompt";
 
-export async function generateChoice({ manifest, menu, numbers, contextSnapshot }) {
-  const prompt = buildChoicePrompt({ manifest, menu, numbers, contextSnapshot });
+export async function generateChoice({ manifest, menu, numbers, contextSnapshot, statedIntent = null }) {
+  const prompt = buildChoicePrompt({ manifest, menu, numbers, contextSnapshot, statedIntent });
 
   let result;
   try {

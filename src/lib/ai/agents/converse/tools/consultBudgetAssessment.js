@@ -113,10 +113,17 @@ async function buildFunnelProjection({
   });
   if (!range) return null;
 
-  // Conservative anchor: high end of CPA range (same convention as Path B
-  // Layer 3 — sizes the budget to survive landing in the expensive auction).
-  const projectedCpaCents = range.high;
-  const recommendedDailyCents = Math.ceil((projectedCpaCents * LEARNING_EVENTS) / LEARNING_DAYS);
+  // Budget sizing uses the CONSERVATIVE high end of the CPA range — the daily
+  // floor should survive landing in the expensive auction so we don't under-fund
+  // the learning phase. (Same convention as Path B Layer 3.)
+  const budgetAnchorCpaCents = range.high;
+  const recommendedDailyCents = Math.ceil((budgetAnchorCpaCents * LEARNING_EVENTS) / LEARNING_DAYS);
+
+  // The NARRATED projected CPA is the MIDPOINT — the honest central estimate of
+  // what a sale costs. The high end is the budgeting safety margin, NOT what we
+  // tell the user to expect. Quoting range.high as "the middle" was the bug
+  // where the stated middle always equaled the top of the range.
+  const projectedCpaCents = range.mid;
 
   // Confidence = lowest per-metric confidence (chain only as strong as weakest link).
   const order = { high: 3, moderate: 2, low: 1 };
@@ -174,6 +181,8 @@ export function createConsultBudgetAssessmentTool(context) {
         .describe("Average order value in cents. Get from consult_product_catalog if available."),
       price_cents: z.number().int().positive().optional()
         .describe("Product price in cents. Used as AOV fallback for the funnel projection. Get from consult_product_catalog."),
+      actual_cpa_cents: z.number().int().positive().optional()
+        .describe("The user's REAL cost per sale from their OWN past/live campaigns, if they reported one (e.g. 4400 = $44). When provided, the projected CPA and daily budget floor anchor to THIS number instead of category estimates — matching exactly how the plan is built. Only pass a number the user actually reported, never an estimate."),
       product_type: z.enum(["physical_product", "digital_product", "service", "subscription"]).optional()
         .describe("Product type enum. Pass from consult_product_catalog. Enables the funnel projection."),
       product_name: z.string().optional()
@@ -193,10 +202,15 @@ export function createConsultBudgetAssessmentTool(context) {
       product_name,
       audience_role,
       country,
+      actual_cpa_cents,
     }) => {
       try {
         const industryCategory = brandKit?.industry || null;
         const metaObjective = OBJECTIVE_MAP[objective] || "OUTCOME_SALES";
+        // The user's real reported CPA, when present, beats every estimate — it
+        // anchors the projection + budget floor here exactly as LAYER U does in
+        // the plan's computeBudgetRecommendation, so chat and plan never diverge.
+        const userReportedCpaCents = actual_cpa_cents && actual_cpa_cents > 0 ? actual_cpa_cents : null;
         console.info("[blot:diag] consult_budget_assessment: inputs", {
           daily_budget_cents: daily_budget_cents || null,
           objective,
@@ -268,7 +282,8 @@ export function createConsultBudgetAssessmentTool(context) {
             metaObjective,
             industryCategory,
             brandKit,
-            forcedEffectiveCpaCents: funnelProjection?.projected_cpa_cents || null,
+            // User's real CPA wins; fall back to the funnel projection.
+            forcedEffectiveCpaCents: userReportedCpaCents ?? funnelProjection?.projected_cpa_cents ?? null,
           });
           viability = {
             learningPhaseRisk: result.learningPhaseRisk,
@@ -291,7 +306,12 @@ export function createConsultBudgetAssessmentTool(context) {
         let precision = null;
         const missingInputs = [];
 
-        if (funnelProjection?.recommended_daily_cents) {
+        if (userReportedCpaCents) {
+          // Anchor the floor to the user's real CPA: cpa × 50 events / 7 days,
+          // identical to the plan's LAYER U → recommended_daily.
+          dailyRecommendationCents = Math.ceil((userReportedCpaCents * LEARNING_EVENTS) / LEARNING_DAYS);
+          precision = "user_reported";
+        } else if (funnelProjection?.recommended_daily_cents) {
           dailyRecommendationCents = funnelProjection.recommended_daily_cents;
           precision = "personalized";
         } else if (benchmarks?.cpa_cents) {
@@ -312,7 +332,7 @@ export function createConsultBudgetAssessmentTool(context) {
         // product_price only fires when BOTH aov_cents and price_cents are
         // missing. AOV is soft — the card detail tells the user it's OK
         // to leave blank when there's no bundle behavior.
-        if (precision !== "personalized") {
+        if (precision !== "personalized" && precision !== "user_reported") {
           if (!industryCategory) missingInputs.push({ key: "industry" });
           if (!product_type) missingInputs.push({ key: "product_type" });
           if (!effectiveAov) missingInputs.push({ key: "product_price" });
@@ -344,10 +364,13 @@ export function createConsultBudgetAssessmentTool(context) {
                 ? "borderline"
                 : "inadequate";
         }
+        // Unit economics compare the EFFECTIVE projected CPA (user's real number
+        // when given, else the funnel midpoint) against break-even.
+        const effectiveProjectedCpaCents = userReportedCpaCents ?? funnelProjection?.projected_cpa_cents ?? null;
         let unit_economics = null;
-        if (funnelProjection?.projected_cpa_cents && breakEvenCPA) {
+        if (effectiveProjectedCpaCents && breakEvenCPA) {
           unit_economics =
-            funnelProjection.projected_cpa_cents <= breakEvenCPA
+            effectiveProjectedCpaCents <= breakEvenCPA
               ? "profitable_at_projection"
               : "loss_making_at_projection";
         }
@@ -392,6 +415,11 @@ export function createConsultBudgetAssessmentTool(context) {
           daily_recommendation_cents: dailyRecommendationCents,
           daily_recommendation_display,
           precision,
+          ...(userReportedCpaCents && {
+            projection_anchor: "user_reported_cpa",
+            user_reported_cpa_cents: userReportedCpaCents,
+            user_reported_cpa_display: formatDollars(userReportedCpaCents),
+          }),
           ...(budget_verdict && {
             budget_verdict,
             budget_verdict_ratio,

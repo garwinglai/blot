@@ -7,8 +7,11 @@ export async function fetchCampaignHealthData(supabase, userId, campaignIds) {
   if (!campaignIds?.length) return {};
 
   const [healthResult, diagnosisResult, actionsResult, evalsResult] = await Promise.all([
+    // campaign_health_scores is append-only (no unique key) — order newest-first
+    // so the per-campaign `.find` below resolves to the latest evaluation.
     supabase.from("campaign_health_scores").select("*")
-      .eq("user_id", userId).in("campaign_id", campaignIds),
+      .eq("user_id", userId).in("campaign_id", campaignIds)
+      .order("computed_at", { ascending: false }),
     supabase.from("diagnosis_results").select("*")
       .eq("user_id", userId).in("campaign_id", campaignIds).eq("status", "pending")
       .order("created_at", { ascending: false }).limit(50),

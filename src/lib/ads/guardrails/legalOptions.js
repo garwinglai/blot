@@ -22,6 +22,11 @@ import { supportedObjectives } from "./supportedObjectives";
 const EVENTS_BY_OBJECTIVE = Object.freeze({
   OUTCOME_SALES: ["PURCHASE", "INITIATE_CHECKOUT", "ADD_TO_CART", "VIEW_CONTENT"],
   OUTCOME_LEADS: ["LEAD"],
+  // Upper-funnel objectives (buildUpperFunnelPlan). Traffic clamps LPV→LINK_CLICK
+  // when no pixel; engagement/awareness need no pixel.
+  OUTCOME_TRAFFIC: ["LINK_CLICK", "LANDING_PAGE_VIEWS"],
+  OUTCOME_ENGAGEMENT: ["POST_ENGAGEMENT", "THRUPLAY"],
+  OUTCOME_AWARENESS: ["REACH", "THRUPLAY"],
 });
 
 /**

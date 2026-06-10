@@ -31,14 +31,29 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
   const perAdSet = adSets
     .map((a) => ({ role: a.role || a.audience_type, count: Number(a?.creative_brief?.ad_count) || 0 }))
     .filter((s) => s.count > 0);
-  const testingValue = buildTestingValue({ angleCount, adCount, adsPerAngle });
+  // ad_count is the strategic test size (budget-recommended). When the user
+  // brought some of their own creatives, show the breakdown — how many ads are
+  // theirs vs. how many Blot will generate — and point them to the Creatives
+  // step. With none shared, show the budget-recommended angle/ad split.
+  const userCreativeCount = Number(planData.user_creative_count) || 0;
+  const generatedCount = Math.max(0, adCount - userCreativeCount);
   const distribution = buildDistributionLabel(perAdSet);
-  const testingAside = (
-    <>
-      Each angle is a different creative pitch — Blot tests them in parallel to find which one resonates.
-      {distribution && <div className="mt-1 text-slate/70">{distribution}</div>}
-    </>
-  );
+  let testingValue;
+  let testingAside;
+  if (userCreativeCount > 0) {
+    testingValue = generatedCount > 0
+      ? `${adCount} ads — ${userCreativeCount} yours, ${generatedCount} to generate`
+      : `${adCount} ad${adCount === 1 ? "" : "s"} (yours)`;
+    testingAside = "Keep, swap, or add to these in the Creatives step.";
+  } else {
+    testingValue = buildTestingValue({ angleCount, adCount, adsPerAngle });
+    testingAside = (
+      <>
+        Each angle is a different creative pitch — Blot tests them in parallel to find which one resonates.
+        {distribution && <div className="mt-1 text-slate/70">{distribution}</div>}
+      </>
+    );
+  }
 
   const structureLabel = buildStructureLabel(adSets);
   const audienceApproach = pickAudienceApproach(adSets);
@@ -50,7 +65,7 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
     <div>
       <div className="rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper overflow-hidden [&>*]:px-4">
         {structureLabel && (
-          <PlanContextRow label="Structure">
+          <PlanContextRow label="Structure" complete>
             <span className="text-ink">{structureLabel}</span>
           </PlanContextRow>
         )}
@@ -58,6 +73,7 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
           <PlanContextRow
             label="Audience"
             aside={audienceApproach.aside}
+            complete
           >
             <span className="text-ink">{audienceApproach.label}</span>
             {attachedList && (
@@ -79,11 +95,11 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
           </PlanContextRow>
         )}
         {testingValue && (
-          <PlanContextRow label="Testing" aside={testingAside} onEdit={isEditable ? open("testing") : null}>
+          <PlanContextRow label="Testing" aside={testingAside} onEdit={isEditable ? open("testing") : null} complete>
             <span className="text-ink">{testingValue}</span>
           </PlanContextRow>
         )}
-        <PlanContextRow label="Region">
+        <PlanContextRow label="Region" complete={!!currentCountry}>
           <span className="text-ink">{formatRegion(currentCountry)}</span>
         </PlanContextRow>
       </div>

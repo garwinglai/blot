@@ -33,6 +33,12 @@ export const OPTIMIZATION_EVENTS = z.enum([
   "ADD_TO_CART",
   "VIEW_CONTENT",
   "LEAD",
+  // Upper-funnel optimization goals (Traffic / Engagement / Awareness builders).
+  "LINK_CLICK",
+  "LANDING_PAGE_VIEWS",
+  "POST_ENGAGEMENT",
+  "THRUPLAY",
+  "REACH",
 ]);
 
 export const OBJECTIVES = z.enum([

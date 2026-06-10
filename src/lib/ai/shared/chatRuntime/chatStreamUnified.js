@@ -71,6 +71,7 @@ export async function* chatStreamUnified({
   let budgetClarification = null;
   let planDocument = null;
   let analystCampaignId = null;
+  let reportCard = null;
   let lastToolCalls = [];
   let lastToolResults = {};
   let fallbackTokens = null;
@@ -154,12 +155,18 @@ export async function* chatStreamUnified({
             || part.toolName === "ask_campaign_for_action")
           && parsed.prompt_for_choice
         ) {
-          promptForChoice = {
-            type: parsed.prompt_for_choice,
-            campaigns: parsed.campaigns || [],
-            display_text: parsed.display_text || "Which campaign do you want to review?",
-            ...(parsed.intent && { intent: parsed.intent }),
-          };
+          promptForChoice = parsed.prompt_for_choice === "ad_account_selection"
+            ? {
+                type: parsed.prompt_for_choice,
+                accounts: parsed.accounts || [],
+                display_text: parsed.display_text || "Which ad account do you want to use?",
+              }
+            : {
+                type: parsed.prompt_for_choice,
+                campaigns: parsed.campaigns || [],
+                display_text: parsed.display_text || "Which campaign do you want to review?",
+                ...(parsed.intent && { intent: parsed.intent }),
+              };
           yield { promptForChoice };
         } else if (part.toolName === "ask_audience_type" && parsed.prompt_for_choice) {
           promptForChoice = {
@@ -279,6 +286,18 @@ export async function* chatStreamUnified({
             const summary = `\n\n*Performance data loaded (${parsed.total_ads} ads, ${parsed.date_range})*\n\n`;
             fullContent += summary;
             yield { content: summary, done: false };
+          }
+        } else if (parsed.type === "campaign_report") {
+          // On-demand analysis ran + persisted. Pin the conversation to the
+          // campaign and carry the report ids so ChatMessage renders the
+          // ReportLinkCard (which opens the Report tab).
+          if (parsed.campaign_id) analystCampaignId = parsed.campaign_id;
+          if (parsed.campaign_entity_id) {
+            reportCard = {
+              campaign_entity_id: parsed.campaign_entity_id,
+              campaign_id: parsed.campaign_id || null,
+              headline: parsed.headline || null,
+            };
           }
         }
       } catch (_) {}
@@ -465,6 +484,7 @@ export async function* chatStreamUnified({
     budgetClarification: budgetClarification || undefined,
     planDocument: planDocument || undefined,
     analystCampaignId: analystCampaignId || undefined,
+    reportCard: reportCard || undefined,
     ...(!fullContent?.trim() && { emptyResponse: true }),
   };
 }

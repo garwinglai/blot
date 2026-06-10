@@ -18,10 +18,14 @@ Shares the getAdAndAngleCounts helper so the system-prompt block and the
 import { findApplicableRules, rulesBySeverity } from "@/playbooks/compliancePolicy";
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
-import { getPhaseState } from "@/lib/ai/agents/blot/creativePhase/phaseState";
+import { getPhaseState, hasStartedCreativePhase } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { buildCreativePhaseContext } from "@/lib/ai/agents/blot/creativePhase/buildCreativePhaseContext";
 import { getPlanProductName } from "@/lib/ads/plan/planAccessors";
 
+// Legacy plans (pre-wizard-collapse) sit in these statuses while in the
+// creative editor. Post-collapse, plans stay "draft" until push — the creative
+// phase is instead signalled by an initialized phase_state on the cohort draft
+// (see the draft branch in loadCreativePhaseContext).
 const CREATIVE_PHASE_STATUSES = new Set(["approved", "creatives_approved"]);
 
 function summarisePlanForBlock(planData) {
@@ -157,13 +161,7 @@ function buildComplianceDigest(brandKit) {
   };
 }
 
-async function fetchCohortStateAndPhase(supabase, userId, planId) {
-  const { data } = await supabase
-    .from("creative_cohort_drafts")
-    .select("creatives, locked_state")
-    .eq("plan_id", planId)
-    .eq("user_id", userId)
-    .maybeSingle();
+function summariseCohortRow(data) {
   const creatives = Array.isArray(data?.creatives) ? data.creatives : [];
   const total = creatives.length;
   const complete = creatives.filter((c) => c?.status === "complete").length;
@@ -173,6 +171,16 @@ async function fetchCohortStateAndPhase(supabase, userId, planId) {
     cohortState: { total, complete, inProgress, empty },
     phaseState: getPhaseState(data?.locked_state),
   };
+}
+
+async function fetchCohortRow(supabase, userId, planId) {
+  const { data } = await supabase
+    .from("creative_cohort_drafts")
+    .select("creatives, locked_state")
+    .eq("plan_id", planId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  return data || null;
 }
 
 /**
@@ -198,7 +206,18 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
     .limit(1)
     .maybeSingle();
 
-  if (!plan || !CREATIVE_PHASE_STATUSES.has(plan.status)) return null;
+  if (!plan || plan.status === "pushed") return null;
+
+  // Gate: legacy creative-phase statuses proceed directly. For a draft plan
+  // (wizard collapse — status stays "draft" until push), the creative phase is
+  // active only once it's been started — signalled by an initialized
+  // phase_state on the cohort draft. We fetch the cohort row up front so this
+  // gate is one query, and reuse it in the fan-out below (no double-fetch).
+  const cohortRow = await fetchCohortRow(supabase, userId, plan.id).catch(() => null);
+  const inCreativePhase =
+    CREATIVE_PHASE_STATUSES.has(plan.status) ||
+    hasStartedCreativePhase(cohortRow?.locked_state);
+  if (!inCreativePhase) return null;
 
   // Fan out the data fetches in parallel — independent reads, each scoped
   // to user_id so RLS still gates. anchorsResult pulls voice_anchors + gaps
@@ -206,21 +225,17 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
   // brand signal (brand voice examples, scraped page excerpts, past winners,
   // product description, optionally reviews when populated). Without this,
   // Phase 2 angle proposals run on LLM general knowledge alone.
+  const cohortAndPhase = summariseCohortRow(cohortRow);
   const [
     productImageCount,
     planAssetCount,
     totalAssetCount,
-    cohortAndPhase,
     pastLearnings,
     anchorsResult,
   ] = await Promise.all([
     fetchProductImageCount(supabase, userId, plan.plan_data).catch(() => 0),
     fetchPlanAssetCount(supabase, userId, plan.plan_data).catch(() => 0),
     fetchTotalAssetCount(supabase, userId).catch(() => 0),
-    fetchCohortStateAndPhase(supabase, userId, plan.id).catch(() => ({
-      cohortState: { total: 0, complete: 0, inProgress: 0, empty: 0 },
-      phaseState: null,
-    })),
     fetchPastLearnings(supabase, userId, plan.plan_data).catch(() => null),
     buildCreativePhaseContext({
       supabase,

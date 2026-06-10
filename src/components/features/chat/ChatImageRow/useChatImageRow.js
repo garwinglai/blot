@@ -69,11 +69,19 @@ export default function useChatImageRow({
         return;
       }
 
-      // Plain click → make this the sole reference image.
+      // Plain click → make this the sole reference image. When it's the only
+      // image in the row and already active, allow unchecking it so the user
+      // can send with no reference image. (The keep-one-selected effect only
+      // re-runs when the image set changes, so this deselect persists.)
+      if (combinedImages.length === 1 && activeImageIds.has(id)) {
+        setActiveImageIds(new Set());
+        setMultiSelectOrder([]);
+        return;
+      }
       setActiveImageIds(new Set([id]));
       setMultiSelectOrder([id]);
     },
-    [setActiveImageIds, setMultiSelectOrder]
+    [combinedImages, activeImageIds, setActiveImageIds, setMultiSelectOrder]
   );
 
   const handleRemoveDraft = useCallback(

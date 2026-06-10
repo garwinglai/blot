@@ -25,6 +25,7 @@ const CARD_TYPE_LABELS = {
   product_pricing: "Pricing",
   sub_niche: "Sub-niche",
   catalog: "Catalog",
+  lead_value: "Lead value",
 };
 
 export function resolveFieldLabel(field) {
@@ -74,6 +75,27 @@ export function renderNextTopicBlock(field, { workingDraft, contextSnapshot, bud
         lines.push("");
         lines.push("  What to cover: ask which product to run first. Low-stakes turn — short. Offer to recommend one if they sound unsure or there's an obvious leader (highest AOV × margin). Don't preview margin math or budget reasoning yet. That's the budget turn.");
       }
+      break;
+    }
+
+    case "lead_value": {
+      const biz = contextSnapshot?.business || {};
+      if (biz.name) lines.push(`  Business: ${biz.name}`);
+      if (biz.industry) lines.push(`  Industry: ${biz.industry}`);
+      lines.push("  No product catalog — this is a lead-gen / service campaign (the goal is leads or booked customers, not online product sales).");
+      lines.push("");
+      lines.push("  What to cover: medium-stakes turn, CONVERSATIONAL — there is NO card. This is the lead-gen equivalent of the product-economics step: instead of a product's price + margin, you need what a CUSTOMER is worth so you can target a cost per lead they can afford.");
+      lines.push("");
+      lines.push("  First, confirm the read naturally — something like \"looks like you're running this to bring in leads/clients, not to sell a product online, so I'll plan it as a lead campaign.\" Keep it light; don't make them fill a form to agree.");
+      lines.push("");
+      lines.push("  Then ask, in plain language, for the three numbers that set the cost-per-lead target:");
+      lines.push("    - Average value of a closed customer or deal (e.g. a $3,000 engagement, a $200 booking).");
+      lines.push("    - Roughly what share of leads turn into paying customers (the close rate). A lead is worth deal value × close rate — explain that briefly so they see why you're asking both.");
+      lines.push("    - The margin on that revenue, so you know what's actually left to spend on acquiring each one.");
+      lines.push("");
+      lines.push("  Ask warmly and conversationally — they'll answer in chat (no card to fill). It's fine to take partial answers across a couple turns. If they genuinely don't know the close rate yet, say you'll start volume-first and tighten the target once real numbers come in — don't block them on a number they don't have.");
+      lines.push("");
+      lines.push("  No invented figures. Don't quote a cost-per-lead target until they've given you the inputs.");
       break;
     }
 

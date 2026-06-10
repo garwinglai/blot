@@ -1,10 +1,40 @@
 "use client";
 
+import { useState, useEffect, useRef } from "react";
 import Link, { useLinkStatus } from "next/link";
 
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { useGettingStarted } from "@/hooks/getting-started";
+import { GettingStartedChecklist } from "@/components/features/home/GettingStartedChecklist";
 import { NotificationBell } from "@/components/features/platform/NotificationBell";
 import ChatContextChip from "./ChatContextChip";
+
+function GettingStarted() {
+  const { checklist, isChecklistVisible, dismissChecklist, markItemComplete } = useGettingStarted();
+  const { activePanel } = useWorkspace();
+  const [isCelebrating, setIsCelebrating] = useState(false);
+
+  // Auto-mark "Review brand kit" when user visits brandkit panel
+  const brandKitMarkedRef = useRef(false);
+  useEffect(() => {
+    if (activePanel === "brandkit" && isChecklistVisible && !checklist?.items?.brand_kit_reviewed && !brandKitMarkedRef.current) {
+      brandKitMarkedRef.current = true;
+      markItemComplete("brand_kit_reviewed");
+    }
+  }, [activePanel, isChecklistVisible, checklist?.items?.brand_kit_reviewed, markItemComplete]);
+
+  if (!isChecklistVisible && !isCelebrating) return null;
+
+  return (
+    <GettingStartedChecklist
+      checklist={checklist}
+      onDismiss={dismissChecklist}
+      onMarkComplete={markItemComplete}
+      onCelebrationStart={() => setIsCelebrating(true)}
+      onCelebrationEnd={() => setIsCelebrating(false)}
+    />
+  );
+}
 
 // Renders inside the Settings <Link> so it can read the navigation status.
 // React runs Link navigations as a transition, which keeps the old screen
@@ -44,6 +74,7 @@ export default function TopBar() {
         <ChatContextChip />
       </div>
       <div className="flex-1 flex items-center justify-end gap-2">
+        <GettingStarted />
         <NotificationBell />
         <Link
           href="/settings"

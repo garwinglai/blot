@@ -287,6 +287,142 @@ export async function sendWaitlistAdminNotification(email) {
   }
 }
 
+/**
+ * Send a question from the landing page contact form to the Blot team.
+ * @param {{ email: string, message: string }} args
+ * @returns {Promise<{success: boolean, error?: string}>}
+ */
+export async function sendContactQuestionEmail({ email, message }) {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.warn("RESEND_API_KEY not configured, skipping contact email");
+      return { success: false, error: "Email service not configured" };
+    }
+
+    const to = process.env.CONTACT_NOTIFY_EMAIL || "team@blot.dev";
+    const safeMessage = String(message)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\n/g, "<br />");
+
+    const { data, error } = await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
+      to: [to],
+      replyTo: email,
+      subject: `New question from ${email}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          </head>
+          <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #ffffff;">
+            <table role="presentation" style="width: 100%; border-collapse: collapse;">
+              <tr>
+                <td style="padding: 40px 20px;">
+                  <table role="presentation" style="max-width: 600px; margin: 0 auto; width: 100%;">
+                    <tr>
+                      <td>
+                        <h1 style="font-size: 22px; font-weight: 600; color: #1a1a1a; margin: 0 0 16px 0;">New question from the landing page</h1>
+                        <p style="font-size: 16px; line-height: 1.6; color: #4a4a4a; margin: 0 0 8px 0;">
+                          From: <strong style="color: #1a1a1a;">${email}</strong>
+                        </p>
+                        <div style="background-color: #f8f8f8; border-radius: 8px; padding: 20px; margin: 16px 0 0 0;">
+                          <p style="font-size: 16px; line-height: 1.6; color: #1a1a1a; margin: 0;">${safeMessage}</p>
+                        </div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </body>
+        </html>
+      `,
+      text: `New question from the landing page\n\nFrom: ${email}\n\n${message}`,
+    });
+
+    if (error) {
+      console.error("Resend contact email error:", error);
+      return { success: false, error: error.message };
+    }
+
+    return { success: true, data };
+  } catch (error) {
+    console.error("Error sending contact question email:", error);
+    return { success: false, error: error.message };
+  }
+}
+
+/**
+ * Refund request from a user via the cancel modal. Sends to the founder/support
+ * inbox with the user's email as reply-to (so a reply goes straight to them) and
+ * the server-computed usage + policy verdict so the refund decision is grounded
+ * in real data, not the user's claim. Does NOT issue a refund — that stays manual.
+ */
+export async function sendRefundRequestEmail({ email, plan, creditsUsed, creditsCap, daysOnPlan, dayWindow, eligible, reason, lastCharge }) {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.warn("RESEND_API_KEY not configured, skipping refund request email");
+      return { success: false, error: "Email service not configured" };
+    }
+
+    const to = process.env.REFUND_NOTIFY_EMAIL || process.env.CONTACT_NOTIFY_EMAIL || "team@blot.dev";
+    const verdict = eligible ? "✅ Within policy" : "⚠️ Out of policy";
+    const days = daysOnPlan === null ? "unknown" : `${daysOnPlan}`;
+    const chargeLine = lastCharge
+      ? `$${Number(lastCharge.amountUsd).toFixed(2)} on ${new Date(lastCharge.date).toLocaleDateString()} · ${lastCharge.id}`
+      : "no subscription payment on record";
+
+    const { data, error } = await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
+      to: [to],
+      replyTo: email,
+      subject: `Refund request from ${email}${eligible ? "" : " (out of policy)"}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+          <body style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;background:#fff;">
+            <table role="presentation" style="width:100%;border-collapse:collapse;"><tr><td style="padding:40px 20px;">
+              <table role="presentation" style="max-width:600px;margin:0 auto;width:100%;"><tr><td>
+                <h1 style="font-size:22px;font-weight:600;color:#1a1a1a;margin:0 0 16px;">Refund request</h1>
+                <p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0 0 16px;">
+                  From: <strong style="color:#1a1a1a;">${email}</strong> · Plan: ${plan || "—"}
+                </p>
+                <div style="background:#f8f8f8;border-radius:8px;padding:20px;margin:0 0 16px;font-size:15px;line-height:1.8;color:#1a1a1a;">
+                  <div><strong>${verdict}</strong> — ${reason}</div>
+                  <div>Credits used this period: <strong>${creditsUsed}</strong> (cap ${creditsCap})</div>
+                  <div>Days on plan: <strong>${days}</strong> (window ${dayWindow})</div>
+                  <div>Charge to refund: <strong>${chargeLine}</strong></div>
+                </div>
+                <p style="font-size:14px;line-height:1.6;color:#6a6a6a;margin:0;">
+                  Reply to this email to reach ${email}. To refund, issue it in Stripe — the webhook
+                  will claw back the matching credits automatically.
+                </p>
+              </td></tr></table>
+            </td></tr></table>
+          </body>
+        </html>
+      `,
+      text: `Refund request from ${email} (plan: ${plan || "—"})\n\n${verdict} — ${reason}\nCredits used this period: ${creditsUsed} (cap ${creditsCap})\nDays on plan: ${days} (window ${dayWindow})\nCharge to refund: ${chargeLine}\n\nReply to reach the user. Refund in Stripe; the webhook claws back credits.`,
+    });
+
+    if (error) {
+      console.error("Resend refund request email error:", error);
+      return { success: false, error: error.message };
+    }
+    return { success: true, data };
+  } catch (error) {
+    console.error("Error sending refund request email:", error);
+    return { success: false, error: error.message };
+  }
+}
+
 export async function sendVerificationEmail(email, confirmationUrl) {
   try {
     const resend = getResendClient();
