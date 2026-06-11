@@ -4,7 +4,6 @@ import { useCallback, useState } from "react";
 import { mutate as globalMutate } from "swr";
 import { PencilSquareIcon } from "@heroicons/react/24/outline";
 import { useProducts } from "@/hooks/products/useProducts";
-import AdvancedDetails from "../AdvancedDetails";
 import PlanBlock from "./PlanBlock";
 import CampaignSetupBlock from "./CampaignSetupBlock";
 import BenchmarksBlock from "./BenchmarksBlock";
@@ -18,7 +17,7 @@ import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 // follow. Mutation callbacks (updatePlan, swapCustomerList) are owned
 // here and threaded to whichever block holds the editor — keeps the SWR
 // cache write in one place so sibling surfaces re-derive.
-export default function PlanBriefV5({ plan, vm, v5, auditLog, brandKit }) {
+export default function PlanBriefV5({ plan, vm, v5, brandKit }) {
   const isEditable = plan?.status !== "pushed";
   const cacheKey = plan?.campaign_id ? `/api/campaigns/${plan.campaign_id}/plan` : null;
 
@@ -80,9 +79,6 @@ export default function PlanBriefV5({ plan, vm, v5, auditLog, brandKit }) {
       </Section>
       <Section id="benchmarks" title="Benchmarks">
         <BenchmarksBlock plan={plan} />
-      </Section>
-      <Section id="advanced">
-        <AdvancedDetails vm={vm} v5={v5} auditLog={auditLog} />
       </Section>
     </div>
   );
