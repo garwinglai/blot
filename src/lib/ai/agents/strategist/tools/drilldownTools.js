@@ -24,24 +24,31 @@ export function createDrilldownTools(ctx) {
       }),
       execute: async ({ by, limit }) => {
         try {
-          const order = by === "revenue" ? "price_cents" : by === "margin" ? "margin_pct" : "updated_at";
-          const { data } = await ctx.supabase
+          // Column names must match the real products schema. The recency sort
+          // uses last_sale_at (most recently selling SKUs first); revenue and
+          // margin map to their real columns. nullsFirst:false keeps SKUs with
+          // no sale/revenue data from crowding the top.
+          const order = by === "revenue" ? "revenue_30d_cents" : by === "margin" ? "margin_percent" : "last_sale_at";
+          const { data, error } = await ctx.supabase
             .from("products")
-            .select("id, title, price_cents, margin_pct, image_url, inventory_quantity, status, description")
+            .select("id, title, price_cents, margin_percent, status, description, units_sold_30d, revenue_30d_cents")
             .eq("user_id", ctx.userId)
-            .order(order, { ascending: false })
+            .eq("selected_for_import", true)
+            .order(order, { ascending: false, nullsFirst: false })
             .limit(limit);
+          // Surface a real query failure instead of masking it as an empty
+          // catalog — a bad column or RLS error used to read as "no products."
+          if (error) return err(`products query failed: ${error.message}`);
           if (!data?.length) return ok({ products: [], reason: "no_products_in_catalog" });
           return ok({
             products: data.map((p) => ({
               id: p.id,
               name: p.title,
               price_cents: p.price_cents,
-              margin_pct: p.margin_pct,
-              image_url: p.image_url,
-              inventory_status: p.inventory_quantity == null
-                ? "unknown"
-                : (p.inventory_quantity > 0 ? "in_stock" : "out_of_stock"),
+              margin_pct: p.margin_percent,
+              status: p.status,
+              units_sold_30d: p.units_sold_30d,
+              revenue_30d_cents: p.revenue_30d_cents,
               description_excerpt: (p.description || "").slice(0, 240),
             })),
           });

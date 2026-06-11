@@ -27,6 +27,7 @@ import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sa
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { pickThinkingPhrase } from "@/lib/ai/shared/thinkingPhrases";
+import { resolveProductImages } from "@/lib/ai/shared/productImages";
 import { buildPlanAlertsText } from "@/lib/ads/business/buildPlanAlerts";
 import { buildPlanStructureText } from "@/lib/ads/business/buildPlanStructure";
 import { enrichIntakeCardRequest, fusedEmitPlanDocument } from "@/lib/ai/agents/strategist/sharedHelpers";
@@ -618,14 +619,17 @@ export async function runBlot(args) {
     .map((p) => p.id)
     .filter(Boolean);
   if (mentionedProductIds.length) {
+    // Product images live in the assets table (signed storage URLs), not on
+    // the products row — resolve them, then label each with its product title.
     const { data: productRows } = await supabase
       .from("products")
-      .select("id, title, image_url")
+      .select("id, title")
       .eq("user_id", userId)
       .in("id", mentionedProductIds);
+    const imageByProductId = await resolveProductImages(supabase, userId, mentionedProductIds);
     referenceableAnnotation.products = (productRows || [])
-      .filter((r) => r.image_url)
-      .map((r) => ({ label: r.title, url: r.image_url }));
+      .map((r) => ({ label: r.title, url: imageByProductId[r.id] || null }))
+      .filter((p) => p.url);
   }
   referenceableAnnotation.latestGeneratedUrl = findLatestGeneratedImageUrl(history);
 
