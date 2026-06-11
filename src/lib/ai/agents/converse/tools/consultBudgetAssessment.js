@@ -173,7 +173,7 @@ export function createConsultBudgetAssessmentTool(context) {
       "Also returns industry benchmarks, break-even metrics, and optional learning phase viability. " +
       "Call with no budget for benchmark-only questions ('what's a good ROAS?'). " +
       "Call with budget for adequacy questions ('is $1000/month enough?'). " +
-      "For a personalized projection that matches campaign planning, chain consult_product_catalog first and pass product_type + aov_cents (or price_cents) + margin_percent.",
+      "For a personalized projection that matches campaign planning, chain consult_product_catalog first and pass product_type + margin_percent + BOTH price_cents AND aov_cents. price_cents drives the cost projection + learning floor (the customer converts against the advertised price); aov_cents drives break-even. Always pass price_cents — omitting it makes the floor wrong.",
     inputSchema: z.object({
       daily_budget_cents: z.number().int().positive().optional()
         .describe("Daily budget in cents. Omit for benchmark-only questions. Provide for budget adequacy checks."),
@@ -182,9 +182,9 @@ export function createConsultBudgetAssessmentTool(context) {
       margin_percent: z.number().min(0).max(100).optional()
         .describe("Profit margin %. Get from consult_product_catalog if available."),
       aov_cents: z.number().int().positive().optional()
-        .describe("Average order value in cents. Get from consult_product_catalog if available."),
+        .describe("Average order value in cents — the VALUE side, used for break-even / bidding headroom. Get from consult_product_catalog."),
       price_cents: z.number().int().positive().optional()
-        .describe("Product price in cents. Used as AOV fallback for the funnel projection. Get from consult_product_catalog."),
+        .describe("Advertised unit price in cents — the ACQUISITION side. The cost-per-sale projection and learning floor key on THIS, because the customer converts against the price they see in the ad. ALWAYS pass it from consult_product_catalog; omitting it makes the floor too high."),
       actual_cpa_cents: z.number().int().positive().optional()
         .describe("The user's REAL cost per sale from their OWN past/live campaigns, if they reported one (e.g. 4400 = $44). When provided, the projected CPA and daily budget floor anchor to THIS number instead of category estimates — matching exactly how the plan is built. Only pass a number the user actually reported, never an estimate."),
       product_type: z.enum(["physical_product", "digital_product", "service", "subscription"]).optional()
