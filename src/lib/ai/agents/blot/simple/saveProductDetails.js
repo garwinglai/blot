@@ -50,7 +50,7 @@ export function createSaveProductDetailsTool(ctx) {
         cost_cents: z.number().int().min(0).nullable().optional()
           .describe("Unit cost of goods in CENTS. '$4 to make' → 400."),
         product_type: z.enum(["physical_product", "digital_product", "service", "subscription"]).nullable().optional()
-          .describe("Canonical product type — MUST be one of these four exact values (map the user's product to one: a pet pad/apparel/gadget → physical_product; an ebook/course/template → digital_product; a done-for-you offering → service; a recurring plan → subscription). Free text like 'Pet Beds' is rejected downstream and leaves the projection gated, so always pass a canonical value."),
+          .describe("Canonical product type — one of these four exact values. Pass it ONLY when the USER has explicitly stated or confirmed the type; map THEIR answer to the canonical value (they say 'physical' → physical_product, 'a course' → digital_product, 'a service' → service, 'a monthly plan' → subscription). Do NOT infer it from the product name and save it on your own — ask the user first. Omit this field until they've answered."),
         product_url: z.string().nullable().optional()
           .describe("Landing page / product URL the user gives."),
       })
