@@ -75,6 +75,7 @@ import { aggregateProductLearnings } from "./loaders/productLearningsLoader";
 import { readPlatformBenchmarkProjection } from "./loaders/platformBenchmarksLoader";
 import { computeBiasMultiplier, widenHighEndByMultiplier } from "./projectionCalibration";
 import { projectCpaFromFunnel, projectCpaRangeFromFunnel } from "@/lib/ads/business/mathHelpers";
+import { deriveProductType } from "@/lib/ads/business/resolveBenchmarks";
 import { relevanceMatcher } from "./relevanceMatcher";
 import { funnelEstimator } from "./funnelEstimator";
 import { funnelEstimatorGrounded } from "./funnelEstimatorGrounded";
@@ -449,7 +450,11 @@ function buildCampaignIntent({ workingDraft, contextSnapshot, aov, margin }) {
     product: {
       id: product?.id || null,
       name: product?.name || product?.title || null,
-      type: product?.product_type || null,
+      // product_type is derivable from the business's industry (physical_product
+      // for ecommerce) — it doesn't change the plan structure, benchmarks already
+      // default it, and it's a minor funnel-CVR input. So we never block on it or
+      // ask the user; default it here so the funnel always has a stable value.
+      type: product?.product_type || deriveProductType(business?.industry),
       price_cents: product?.price_cents ?? null,
       // ACQUISITION side keys on the ADVERTISED PRICE, not AOV. The customer
       // evaluates the price they see in the ad ($34.95 pad), and that price
@@ -585,15 +590,17 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
   // for the break-even math. Mirror that contract here: accept aov_cents OR
   // price_cents > 0 as "AOV available enough to run the cascade."
   //
-  // Still gated on: a chosen product, a margin, and a product_type (cache-
-  // key stability). Break-even + target_cpa are always computed regardless.
+  // Still gated on: a chosen product, a margin, and (aov OR price). product_type
+  // is NO LONGER a gate — it's derived from the business's industry in
+  // buildCampaignIntent (stable default = physical_product), so it never blocks
+  // the projection and the cache key stays stable without forcing the user to
+  // set it. Break-even + target_cpa are always computed regardless.
   const product = chosenProduct(workingDraft, contextSnapshot);
   const hasAovOrPriceFallback = (product?.aov_cents != null && product.aov_cents > 0)
     || (product?.price_cents != null && product.price_cents > 0);
   const productEconomicsComplete = product
     && hasAovOrPriceFallback
-    && product.margin_pct != null && product.margin_pct > 0
-    && typeof product.product_type === "string" && product.product_type.length > 0;
+    && product.margin_pct != null && product.margin_pct > 0;
 
   // Projection readiness = product economics ONLY. Audience role + geo are
   // NON-BLOCKING in the conversational flow: buildCampaignIntent already
@@ -628,7 +635,7 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
   }, { depth: null, colors: true });
 
   if (!intentDimensionsComplete) {
-    console.log(`[cpa-debug:cascade] AI CALLS GATED — product economics incomplete (margin + product_type + (aov_cents OR price_cents)). No projection until confirmed.`);
+    console.log(`[cpa-debug:cascade] AI CALLS GATED — product economics incomplete (margin + (aov_cents OR price_cents)). No projection until confirmed.`);
   }
 
   // ── Layer U: user-stated performance (highest priority) ──
