@@ -20,9 +20,34 @@ function PrimarySurface({ outcomes }) {
     <div>
       <Lead perSale={per_sale} />
       <ProfitabilityTable perSale={per_sale} />
+      <BudgetGuidance cpaLow={per_sale.cpa_low_cents} cpaHigh={per_sale.cpa_high_cents} />
       <p className="mt-2 text-[11px] text-slate leading-relaxed">{legendNoteFor(source)}</p>
       <Disclosure outcomes={outcomes} />
     </div>
+  );
+}
+
+// Daily budget needed to feed Meta ~50 conversions/week (its learning-phase
+// exit threshold), shown as a RANGE off each end of the projected cost-per-sale.
+// This is the single sourced place this number lives — Blot references it
+// instead of computing a floor in prose (where it drifted).
+const LEARNING_EVENTS_PER_WEEK = 50;
+const LEARNING_DAYS = 7;
+function learningBudgetRange(cpaLowCents, cpaHighCents) {
+  if (cpaLowCents == null || cpaHighCents == null) return null;
+  const low = Math.ceil((cpaLowCents * LEARNING_EVENTS_PER_WEEK) / LEARNING_DAYS);
+  const high = Math.ceil((cpaHighCents * LEARNING_EVENTS_PER_WEEK) / LEARNING_DAYS);
+  return range(low, high);
+}
+
+function BudgetGuidance({ cpaLow, cpaHigh }) {
+  const r = learningBudgetRange(cpaLow, cpaHigh);
+  if (!r) return null;
+  return (
+    <p className="mt-3 text-[13px] text-ink/80 leading-relaxed">
+      To fully exit Meta&apos;s learning phase (~50 sales/week), plan on roughly{" "}
+      <span className="font-medium text-ink tabular-nums">{r}/day</span>. Spending under that keeps the campaign in Learning Limited: higher, more volatile cost per sale.
+    </p>
   );
 }
 
@@ -55,6 +80,7 @@ function CpaOnly({ outcomes }) {
       <p className="text-[14px] text-ink/85 leading-relaxed">
         Projected cost per customer: <span className="font-medium text-ink">{dollars(r.low)} to {dollars(r.high)}</span>. Add a product margin to see profit per sale.
       </p>
+      <BudgetGuidance cpaLow={r.low} cpaHigh={r.high} />
       <p className="mt-2 text-[11px] text-slate leading-relaxed">{legendNoteFor(outcomes.source)}</p>
       <Disclosure outcomes={outcomes} />
     </div>
