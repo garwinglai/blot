@@ -415,13 +415,17 @@ export function createConsultBudgetAssessmentTool(context) {
           : null;
         const break_even_cpa_display = breakEvenCPA ? formatDollarsPrecise(breakEvenCPA) : null;
 
-        // Budget recommendation as a RANGE, derived from the projected CPA range
-        // (each end × 50 events ÷ 7 days). daily_recommendation above is the HIGH
-        // end (conservative). Surfacing the range gives the user a ballpark + a
-        // read on whether they're funding enough — and it's a TOOL output, so
-        // Blot quotes it verbatim instead of inventing its own floor in prose.
-        const recommendedDailyLowCents = funnelProjection?.range?.low
-          ? Math.ceil((funnelProjection.range.low * LEARNING_EVENTS) / LEARNING_DAYS)
+        // Budget recommendation as a RANGE: low end = EXPECTED cost-per-sale
+        // (range.mid) × 50 ÷ 7, high end = CONSERVATIVE cost (range.high) × 50 ÷ 7.
+        // We anchor the low end on the EXPECTED cost, NOT the optimistic low —
+        // because the conversion projection at a given budget also uses the
+        // expected cost. Using range.low here advertised a budget that only
+        // exits learning in the best-case, then the projection said the user
+        // would fall short at that same budget (the "$251 → 34 sales" contradiction).
+        // With the expected cost, the low end is the budget where you'd actually
+        // hit ~50/week. It's a TOOL output, so Blot quotes it verbatim.
+        const recommendedDailyLowCents = funnelProjection?.range?.mid
+          ? Math.ceil((funnelProjection.range.mid * LEARNING_EVENTS) / LEARNING_DAYS)
           : null;
         const recommended_daily_range_display =
           recommendedDailyLowCents && dailyRecommendationCents
