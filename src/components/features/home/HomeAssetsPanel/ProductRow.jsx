@@ -56,6 +56,11 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
   const timerRef = useRef(null);
   const mountedRef = useRef(false);
   const imageRef = useRef(null);
+  // True only after the user edits a field by hand. Autosave gates on this so a
+  // prop-driven reset (SWR revalidation below) can't fire a PATCH that clobbers
+  // values written elsewhere — e.g. economics saved by chat (save_product_details).
+  const userEditedRef = useRef(false);
+  const markEdited = () => { userEditedRef.current = true; };
 
   useEffect(() => {
     if (!mountedRef.current) return;
@@ -66,6 +71,9 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
     setMargin(String(product.margin_percent ?? 0));
     setProductType(normalizeProductType(product.product_type) || "");
     setDescription(product.description || "");
+    // A prop-driven reset is not a user edit — clear the flag so the autosave
+    // effect below skips the state changes this reset is about to trigger.
+    userEditedRef.current = false;
   }, [product.price_cents, product.aov_cents, product.margin_percent, product.product_url, product.title, product.product_name, product.product_type, product.description]);
 
   const priceCents = Math.round(parseFloat(price || 0) * 100);
@@ -100,6 +108,10 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
 
   useEffect(() => {
     if (!mountedRef.current) { mountedRef.current = true; return; }
+    // Only autosave changes the user made by hand. Without this, a revalidation
+    // that resets local state (effect above) would PATCH stale/blank values and
+    // overwrite economics saved by chat (the AOV/type null-out bug).
+    if (!userEditedRef.current) return;
     clearTimeout(timerRef.current);
     timerRef.current = setTimeout(save, AUTOSAVE_DELAY);
     return () => clearTimeout(timerRef.current);
@@ -209,7 +221,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
           <input
             type="text"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => { markEdited(); setName(e.target.value); }}
             onBlur={() => setIsEditingName(false)}
             onKeyDown={(e) => e.key === "Enter" && setIsEditingName(false)}
             autoFocus
@@ -250,7 +262,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
           <input
             type="url"
             value={url}
-            onChange={(e) => setUrl(e.target.value)}
+            onChange={(e) => { markEdited(); setUrl(e.target.value); }}
             onBlur={() => setIsEditingUrl(false)}
             onKeyDown={(e) => e.key === "Enter" && setIsEditingUrl(false)}
             autoFocus
@@ -280,7 +292,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
             setPriceFocused(false);
             setPrice(parseFloat(price || 0).toFixed(2));
           }}
-          onChange={(e) => setPrice(e.target.value.replace(/[^0-9.]/g, ""))}
+          onChange={(e) => { markEdited(); setPrice(e.target.value.replace(/[^0-9.]/g, "")); }}
           className={`${NUM_INPUT} w-14 text-right`}
         />
       </label>
@@ -297,7 +309,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
             setAovFocused(false);
             setAov(aov.trim() === "" ? "" : parseFloat(aov || 0).toFixed(2));
           }}
-          onChange={(e) => setAov(e.target.value.replace(/[^0-9.]/g, ""))}
+          onChange={(e) => { markEdited(); setAov(e.target.value.replace(/[^0-9.]/g, "")); }}
           className={`${NUM_INPUT} w-14 text-right`}
         />
       </label>
@@ -309,7 +321,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
           min="0"
           max="100"
           value={margin}
-          onChange={(e) => setMargin(e.target.value)}
+          onChange={(e) => { markEdited(); setMargin(e.target.value); }}
           className={`${NUM_INPUT} w-8 text-right`}
         />
         <span className="text-[11px] text-slate/40 select-none">%</span>
@@ -318,7 +330,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
       {/* Type */}
       <select
         value={productType}
-        onChange={(e) => setProductType(e.target.value)}
+        onChange={(e) => { markEdited(); setProductType(e.target.value); }}
         className={`${CELL} text-[11px] text-slate cursor-pointer truncate text-center`}
       >
         <option value="">—</option>
@@ -342,7 +354,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
         <div className="px-3 pb-3 -mt-0.5">
           <textarea
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={(e) => { markEdited(); setDescription(e.target.value); }}
             rows={3}
             placeholder="What it is, in plain words — Blot writes ad copy from this. e.g. A 3D-printed jar that holds your pet's whiskers as a keepsake."
             className="w-full px-2.5 py-2 text-[12px] bg-paper border border-slate/15 rounded-lg text-ink placeholder:text-slate/35 outline-none focus:border-plum/40 transition-colors resize-y"

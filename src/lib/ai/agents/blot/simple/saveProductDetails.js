@@ -44,7 +44,7 @@ export function createSaveProductDetailsTool(ctx) {
         margin_pct: z.number().min(0).max(100).nullable().optional()
           .describe("Gross margin percent, 0-100. 'margin is 40%' or '$4 cost on a $35 item ≈ 89%' → 89. Pass null if not stated."),
         aov_cents: z.number().int().positive().nullable().optional()
-          .describe("Average order value in CENTS. 'AOV is $99' → 9900. Captures real basket totals (bundles/cross-sell)."),
+          .describe("Average order value in CENTS — preserve the exact cents, do NOT round to a whole dollar. '$99.50' → 9950, '$120' → 12000. Captures real basket totals (bundles/cross-sell)."),
         price_cents: z.number().int().positive().nullable().optional()
           .describe("Unit selling price in CENTS. 'it sells for $34.95' → 3495."),
         cost_cents: z.number().int().min(0).nullable().optional()
