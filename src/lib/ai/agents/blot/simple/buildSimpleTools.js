@@ -29,6 +29,7 @@ import { buildImageTools } from "@/lib/ai/agents/blot/imageTools/buildImageTools
 import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createSimpleProposePlanTool } from "./proposeCampaignPlan";
+import { createSaveProductDetailsTool } from "./saveProductDetails";
 
 export function buildSimpleTools(ctx = {}) {
   // 1. Ground a number — math is always available, every phase, no gate.
@@ -43,6 +44,10 @@ export function buildSimpleTools(ctx = {}) {
     ...(ctx.metaAccessToken && {
       consult_campaign_summary: createConsultCampaignSummaryTool(ctx),
     }),
+    // Write-back: persist economics the user states (margin/AOV/price/cost/etc.)
+    // to the product record so the deterministic math tools stop reading 0%
+    // placeholders and dead-ending at plan-build.
+    save_product_details: createSaveProductDetailsTool(ctx),
   };
 
   // 3. Real work — research, web, image gen/edit, Meta reads + mutations.

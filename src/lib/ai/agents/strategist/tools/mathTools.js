@@ -32,22 +32,35 @@ const err = (message, hint = null) => JSON.stringify({ ok: false, error: message
 export function createMathTools(ctx) {
   return {
     compute_break_even: tool({
-      description: "Compute break-even CPA and ROAS for the CURRENT plan. Reads " +
-        "AOV + margin directly from working_draft + brand_kit — you do NOT pass " +
-        "values. The tool single-sources from the same resolvers as the budget " +
-        "recommendation block to guarantee math consistency.",
-      inputSchema: z.object({}),
-      execute: async () => {
-        const aov = effectiveAov(ctx.workingDraft, ctx.contextSnapshot);
-        const margin = effectiveMargin(ctx.workingDraft, ctx.contextSnapshot);
-        if (aov.value == null || margin.value == null) {
-          return err("AOV or margin not yet known — surface product_pricing card first.", "missing_economics");
+      description: "Compute break-even CPA and ROAS. By default reads AOV + margin " +
+        "from working_draft + brand_kit (strategist flow) — but you MAY pass " +
+        "aov_cents + margin_pct explicitly when you already have them from " +
+        "consult_product_catalog (the conversational flow has no working_draft " +
+        "snapshot, so pass them there). Explicit values win; omit them to read " +
+        "from context.",
+      inputSchema: z.object({
+        aov_cents: z.number().int().positive().optional()
+          .describe("Average order value in CENTS. Pass when you have it (e.g. from consult_product_catalog); omit to read from working_draft."),
+        margin_pct: z.number().min(0).max(100).optional()
+          .describe("Gross margin percent 0-100. Pass alongside aov_cents; omit to read from context."),
+      }),
+      execute: async ({ aov_cents, margin_pct } = {}) => {
+        // Explicit args win (conversational flow passes them); fall back to the
+        // working_draft/brand_kit resolvers (strategist flow) when omitted.
+        const ctxAov = effectiveAov(ctx.workingDraft, ctx.contextSnapshot);
+        const ctxMargin = effectiveMargin(ctx.workingDraft, ctx.contextSnapshot);
+        const aovValue = aov_cents != null ? aov_cents : ctxAov.value;
+        const marginValue = margin_pct != null ? margin_pct : ctxMargin.value;
+        const aovSource = aov_cents != null ? "explicit_arg" : ctxAov.source;
+        const marginSource = margin_pct != null ? "explicit_arg" : ctxMargin.source;
+        if (aovValue == null || marginValue == null) {
+          return err("AOV or margin not yet known — pass aov_cents + margin_pct, or set them on the product first.", "missing_economics");
         }
-        const cpa = Math.round(calculateBreakEvenCPA(aov.value, margin.value));
-        const roas = calculateBreakEvenROAS(margin.value);
+        const cpa = Math.round(calculateBreakEvenCPA(aovValue, marginValue));
+        const roas = calculateBreakEvenROAS(marginValue);
         return ok({
           break_even_cpa_cents: cpa, break_even_roas: roas,
-          inputs: { aov_cents: aov.value, margin_pct: margin.value, aov_source: aov.source, margin_source: margin.source },
+          inputs: { aov_cents: aovValue, margin_pct: marginValue, aov_source: aovSource, margin_source: marginSource },
         });
       },
     }),
@@ -233,24 +246,33 @@ export function createMathTools(ctx) {
     }),
 
     compute_target_cpa: tool({
-      description: "Compute target CPA for the CURRENT plan. Reads AOV + margin " +
-        "from working_draft + brand_kit — you do NOT pass values. Optional " +
-        "buffer override for advanced cases (default 30% leaves room for " +
-        "contribution profit). Single-sourced from the same resolvers as the " +
-        "budget recommendation block to guarantee math consistency.",
+      description: "Compute target CPA. By default reads AOV + margin from " +
+        "working_draft + brand_kit (strategist flow) — but you MAY pass " +
+        "aov_cents + margin_pct explicitly when you have them from " +
+        "consult_product_catalog (the conversational flow has no working_draft " +
+        "snapshot). Explicit values win; omit to read from context. Optional " +
+        "buffer override (default 30% leaves room for contribution profit).",
       inputSchema: z.object({
         contribution_buffer_pct: z.number().min(0).max(0.9).default(0.30).optional(),
+        aov_cents: z.number().int().positive().optional()
+          .describe("Average order value in CENTS. Pass when you have it; omit to read from working_draft."),
+        margin_pct: z.number().min(0).max(100).optional()
+          .describe("Gross margin percent 0-100. Pass alongside aov_cents; omit to read from context."),
       }),
-      execute: async ({ contribution_buffer_pct = 0.30 }) => {
-        const aov = effectiveAov(ctx.workingDraft, ctx.contextSnapshot);
-        const margin = effectiveMargin(ctx.workingDraft, ctx.contextSnapshot);
-        if (aov.value == null || margin.value == null) {
-          return err("AOV or margin not yet known — surface product_pricing card first.", "missing_economics");
+      execute: async ({ contribution_buffer_pct = 0.30, aov_cents, margin_pct } = {}) => {
+        const ctxAov = effectiveAov(ctx.workingDraft, ctx.contextSnapshot);
+        const ctxMargin = effectiveMargin(ctx.workingDraft, ctx.contextSnapshot);
+        const aovValue = aov_cents != null ? aov_cents : ctxAov.value;
+        const marginValue = margin_pct != null ? margin_pct : ctxMargin.value;
+        const aovSource = aov_cents != null ? "explicit_arg" : ctxAov.source;
+        const marginSource = margin_pct != null ? "explicit_arg" : ctxMargin.source;
+        if (aovValue == null || marginValue == null) {
+          return err("AOV or margin not yet known — pass aov_cents + margin_pct, or set them on the product first.", "missing_economics");
         }
-        const cpa = computeTargetCpa(aov.value, margin.value, contribution_buffer_pct);
+        const cpa = computeTargetCpa(aovValue, marginValue, contribution_buffer_pct);
         return ok({
           target_cpa_cents: cpa,
-          inputs: { aov_cents: aov.value, margin_pct: margin.value, contribution_buffer_pct, aov_source: aov.source, margin_source: margin.source },
+          inputs: { aov_cents: aovValue, margin_pct: marginValue, contribution_buffer_pct, aov_source: aovSource, margin_source: marginSource },
         });
       },
     }),
