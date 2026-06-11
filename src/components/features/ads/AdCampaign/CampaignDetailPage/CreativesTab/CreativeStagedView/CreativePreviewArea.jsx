@@ -158,7 +158,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                   className={`text-[11px] px-2.5 py-1 rounded-md border transition-colors ${
                     activeTab === t.id
                       ? "bg-plum text-white border-plum"
-                      : "bg-white text-ink border-slate/25 hover:border-slate"
+                      : "bg-card text-ink border-slate/25 hover:border-slate"
                   }`}
                 >
                   {t.label}

@@ -37,7 +37,7 @@ export default function FeedAdPreview({
 
   return (
     <div
-      className="bg-white border border-slate/15 rounded-xl shadow-sm overflow-hidden text-ink"
+      className="bg-card border border-slate/15 rounded-xl shadow-sm overflow-hidden text-ink"
       style={{ width }}
     >
       {/* Header */}

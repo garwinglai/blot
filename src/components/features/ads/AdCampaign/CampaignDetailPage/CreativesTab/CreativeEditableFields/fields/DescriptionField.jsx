@@ -31,7 +31,7 @@ export default function DescriptionField({ planId, adIndex, creative, onSaved, o
         value={text}
         onChange={(e) => onChange(buildCopyWithDescription(creative.copy, e.target.value))}
         maxLength={META_LIMITS.description.api_max}
-        className={`w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 focus:outline-none focus:ring-2 focus:ring-plum/30 ${isPulsing ? "animate-blot-field-pulse" : ""}`}
+        className={`w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 bg-card text-ink focus:outline-none focus:ring-2 focus:ring-plum/30 ${isPulsing ? "animate-blot-field-pulse" : ""}`}
         placeholder="Small text under the headline (Meta sometimes hides this)"
       />
     </FieldShell>

@@ -27,7 +27,7 @@ export default function StoriesAdPreview({
 
   return (
     <div
-      className="relative bg-black rounded-2xl overflow-hidden text-white shadow-sm"
+      className="relative bg-black border border-slate/15 rounded-2xl overflow-hidden text-white shadow-sm"
       style={{ width, aspectRatio: "9/16" }}
     >
       {/* Image background */}

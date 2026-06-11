@@ -25,6 +25,12 @@
   --color-slate: #7d8791;
   --color-silver: #b0b7bf;
 
+  /* Elevated surface — sits ABOVE paper (cards, inputs, the feed-ad
+     preview). Pure white in light to read as a lifted sheet on the cream
+     page; a Meta-dark gray in dark so the same surfaces stay legible
+     instead of going white-on-white. Overridden in .dark below. */
+  --color-card: #ffffff;
+
   /* Brand accents — constant across themes */
   --color-plum: #795da5;
   --color-grape: #bba8cF;
@@ -54,6 +60,7 @@
   --color-ink: #efe9e0; /* warm off-white text */
   --color-slate: #9a948b; /* secondary text, lifted for legibility on dark */
   --color-silver: #6b665e; /* borders / dividers / control tracks */
+  --color-card: #262320; /* elevated surface — one step lifted from paper */
   --dot-color: rgba(239, 233, 224, 0.07);
 }
 
