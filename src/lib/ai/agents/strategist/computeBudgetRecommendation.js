@@ -451,7 +451,14 @@ function buildCampaignIntent({ workingDraft, contextSnapshot, aov, margin }) {
       name: product?.name || product?.title || null,
       type: product?.product_type || null,
       price_cents: product?.price_cents ?? null,
-      aov_cents: aov.value,
+      // ACQUISITION side keys on the ADVERTISED PRICE, not AOV. The customer
+      // evaluates the price they see in the ad ($34.95 pad), and that price
+      // drives click-through + conversion rate — so the funnel estimator (CPM ×
+      // CTR × CVR → projected CPA → learning floor) must bracket on price. Using
+      // AOV here mis-classified a $35 product with a $105 basket as a premium
+      // $105 product, lowered the CVR estimate, and inflated the floor. AOV is
+      // the VALUE side (break-even / headroom, line ~533) — kept on aov.value.
+      aov_cents: product?.price_cents ?? aov.value,
       margin_pct: margin.value,
       landing_url: product?.landing_page_url || product?.product_url || null,
       industry: business?.industry || null,

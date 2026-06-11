@@ -76,7 +76,11 @@ async function buildFunnelProjection({
       type: normalizedType,
       name: productName || null,
       price_cents: priceCents ?? null,
-      aov_cents: aovCents ?? priceCents ?? null,
+      // Funnel/CVR keys on the ADVERTISED PRICE (what the customer evaluates),
+      // not AOV — a $35 product with a $105 basket still converts like a $35
+      // product. Keeping this on AOV inflated the projected CPA + learning
+      // floor. AOV stays on the VALUE side (break-even, below).
+      aov_cents: priceCents ?? aovCents ?? null,
       margin_pct: marginPct ?? null,
       landing_url: null,
     },
