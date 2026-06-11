@@ -64,8 +64,9 @@ export default function ActiveView({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
-            className="w-full max-w-2xl mx-auto px-6 flex-1 pb-4"
+            className="w-full px-6 flex-1 pb-4"
           >
+            <div className="max-w-2xl mx-auto">
             <ChatHistory
             messages={messages}
             isLoading={isLoading}
@@ -100,6 +101,7 @@ export default function ActiveView({
             onStartPlanning={onStartPlanning}
             isPlanning={isPlanning}
           />
+            </div>
           </motion.div>
           {footer}
         </div>

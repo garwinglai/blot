@@ -197,7 +197,7 @@ export default function BillingSection() {
         <div className="flex items-center gap-8">
           <div className="w-40 shrink-0">
             <div className="text-xs text-slate">Current plan</div>
-            <div className="text-2xl font-semibold text-ink mt-0.5">
+            <div className="text-sm font-semibold text-ink mt-0.5">
               Pro
               <span className="text-sm font-normal text-slate ml-1.5">
                 · {planLeft.toLocaleString()} credits
@@ -230,7 +230,7 @@ export default function BillingSection() {
           <div className="flex items-center gap-8">
             <div className="w-40 shrink-0">
               <div className="text-xs text-slate">Purchased credits</div>
-              <div className="text-2xl font-semibold text-ink mt-0.5">
+              <div className="text-sm font-semibold text-ink mt-0.5">
                 {fmtUsd(purchasedDollars)}
                 <span className="text-sm font-normal text-slate ml-1.5">
                   {purchasedLeft.toLocaleString()} credits

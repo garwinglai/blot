@@ -172,7 +172,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
   }, []);
 
   return (
-    <div className="min-h-0 overflow-y-auto space-y-1 px-1 pt-4 pb-12">
+    <div className="min-h-0 overflow-y-auto space-y-1 pt-4 pb-12">
         {messages.map((message, index) => (
           <ChatMessage
             key={message.id}
