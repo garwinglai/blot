@@ -34,7 +34,7 @@ export default function AdSetCard({ adset, isTop }) {
   const targetingLine = targetingOneLiner(adset.targeting);
 
   return (
-    <article className="rounded-xl border border-slate/10 bg-white/50 p-5 space-y-4">
+    <article className="rounded-xl border border-slate/10 bg-card/50 p-5 space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2">

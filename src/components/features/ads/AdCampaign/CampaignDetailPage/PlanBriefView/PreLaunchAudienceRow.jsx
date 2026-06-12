@@ -128,7 +128,7 @@ export default function PreLaunchAudienceRow({
 function StateBadge({ state, matchCount, isFloor }) {
   if (state === "ready") {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200/60 rounded-full px-1.5 py-0.5">
+      <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-500/10 border border-emerald-500/30 rounded-full px-1.5 py-0.5">
         <CheckCircleIcon className="w-2.5 h-2.5" /> Ready
         {!isFloor && matchCount != null && matchCount > 0 ? ` · ${matchCount.toLocaleString()}` : ""}
       </span>
@@ -143,21 +143,21 @@ function StateBadge({ state, matchCount, isFloor }) {
   }
   if (state === "too_small") {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] text-amber-700 bg-amber-50 border border-amber-200/60 rounded-full px-1.5 py-0.5">
+      <span className="inline-flex items-center gap-1 text-[10px] text-amber-700 bg-amber-500/10 border border-amber-500/30 rounded-full px-1.5 py-0.5">
         <ExclamationTriangleIcon className="w-2.5 h-2.5" /> Too small
       </span>
     );
   }
   if (state === "failed") {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] text-red-700 bg-red-50 border border-red-200/60 rounded-full px-1.5 py-0.5">
+      <span className="inline-flex items-center gap-1 text-[10px] text-red-700 bg-red-500/10 border border-red-500/30 rounded-full px-1.5 py-0.5">
         <ExclamationTriangleIcon className="w-2.5 h-2.5" /> Failed
       </span>
     );
   }
   if (state === "tos_pending") {
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] text-amber-700 bg-amber-50 border border-amber-200/60 rounded-full px-1.5 py-0.5">
+      <span className="inline-flex items-center gap-1 text-[10px] text-amber-700 bg-amber-500/10 border border-amber-500/30 rounded-full px-1.5 py-0.5">
         <ExclamationTriangleIcon className="w-2.5 h-2.5" /> Paused
       </span>
     );

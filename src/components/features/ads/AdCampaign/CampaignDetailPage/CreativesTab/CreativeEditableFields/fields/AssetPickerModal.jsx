@@ -80,7 +80,7 @@ export default function AssetPickerModal({ isOpen, onClose, onSelect, selectedId
                 >
                   <img src={asset.url} alt="" className="w-full h-full object-cover" />
                   {isSelected && (
-                    <div className="absolute top-1 right-1 bg-white rounded-full">
+                    <div className="absolute top-1 right-1 bg-card rounded-full">
                       <CheckCircleIcon className="w-5 h-5 text-plum" />
                     </div>
                   )}

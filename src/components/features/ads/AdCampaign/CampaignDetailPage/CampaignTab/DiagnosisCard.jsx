@@ -11,7 +11,7 @@ export default function DiagnosisCard({ diagnosis }) {
   const dotColor = SEVERITY_DOTS[diagnosis.severity] || "bg-slate/40";
 
   return (
-    <div className="rounded-lg border border-slate/10 bg-white/50 p-4">
+    <div className="rounded-lg border border-slate/10 bg-card/50 p-4">
       <div className="flex items-start gap-2.5">
         <span className={`w-2 h-2 rounded-full shrink-0 mt-1 ${dotColor}`} />
         <div>

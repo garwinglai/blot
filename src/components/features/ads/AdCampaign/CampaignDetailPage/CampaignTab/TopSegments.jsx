@@ -32,7 +32,7 @@ export default function TopSegments({ health }) {
 function SegmentTable({ title, segments, color }) {
   if (!segments?.length) {
     return (
-      <div className="rounded-lg border border-slate/10 bg-white/50 p-4">
+      <div className="rounded-lg border border-slate/10 bg-card/50 p-4">
         <p className="text-sm font-medium text-ink mb-2">{title}</p>
         <p className="text-xs text-slate/60">No data yet</p>
       </div>
@@ -40,7 +40,7 @@ function SegmentTable({ title, segments, color }) {
   }
 
   return (
-    <div className="rounded-lg border border-slate/10 bg-white/50 p-4">
+    <div className="rounded-lg border border-slate/10 bg-card/50 p-4">
       <p className="text-sm font-medium text-ink mb-3">{title}</p>
       <div className="space-y-2">
         {segments.slice(0, 3).map((s, i) => (

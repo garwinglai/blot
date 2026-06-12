@@ -45,7 +45,7 @@ export default function EnrichedFunnel({ health }) {
                   <span className="text-slate/30">→</span>
                 </div>
               )}
-              <div className="rounded-lg border border-slate/10 bg-white/50 px-3 py-2 text-center min-w-[80px]">
+              <div className="rounded-lg border border-slate/10 bg-card/50 px-3 py-2 text-center min-w-[80px]">
                 <p className="text-xs text-slate/60 mb-0.5">{label}</p>
                 <p className="text-base font-semibold text-ink tabular-nums">{formatNumber(count)}</p>
               </div>
