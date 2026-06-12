@@ -356,6 +356,16 @@ export function useChat(conversationId) {
             );
             // Revalidate to fetch updated conversation metadata (e.g. hasNoImages, hasProductImages)
             mutate();
+            // Let the desktop-notification hook know a reply landed. It fires an
+            // OS notification only when the tab/window isn't visible. Decoupled
+            // event keeps this hook free of any notification concerns.
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("blot:assistant-response-done", {
+                  detail: { message, conversationId: conversationIdRef.current },
+                })
+              );
+            }
           },
         });
 

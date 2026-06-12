@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const ICON = "/logo/primary.png";
+const ICON = "/logo/primary_white.png";
 const PREF_KEY = "blot:desktopNotificationsEnabled";
 
 // User's on/off preference. Device-specific (lives next to the browser

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEmailPreferences } from "@/hooks/settings/useEmailPreferences";
+import DesktopNotificationToggle from "./DesktopNotificationToggle";
 
 const CATEGORIES = [
   { key: "account_issues", label: "Account issues", description: "Token expiration and account restrictions" },
@@ -43,6 +44,7 @@ export default function NotificationsSection() {
           </div>
         ))}
       </div>
+      <DesktopNotificationToggle />
     </div>
   );
 }

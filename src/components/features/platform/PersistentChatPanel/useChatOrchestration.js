@@ -2,7 +2,7 @@
 
 import { useEffect, useCallback, useState, useMemo, useRef, } from "react";
 import { useParams } from "next/navigation";
-import { useUser, useAssets, useChat, useConversations, useProducts } from "@/hooks";
+import { useUser, useAssets, useChat, useConversations, useProducts, useDesktopNotification } from "@/hooks";
 import { usePlan } from "@/hooks/usePlan";
 import { useBrandKit } from "@/hooks/brand";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
@@ -53,6 +53,11 @@ export function useChatOrchestration() {
     sendMessage, abort: abortChat, clearError, refetchMessages,
     latestPlanMessageId, planRevising, updateMessagePlanData,
   } = useChat(currentId);
+
+  // Desktop notifications for finished replies when the user is on another tab/app.
+  // Mounted once here (PersistentChatPanel is the single persistent chat surface);
+  // it listens for the blot:assistant-response-done event useChat dispatches.
+  const { ensurePermission: ensureNotifyPermission } = useDesktopNotification();
 
   const [showLibrary, setShowLibrary] = useState(false);
   const [prefillText, setPrefillText] = useState(null);
@@ -256,6 +261,11 @@ export function useChatOrchestration() {
       // any (synthetic-trigger paths in StrategistCardShell ship `null`/{}).
       // Idempotent for organic sends — they pass already-resolved mentions
       // and the resolver yields the same ids.
+      // Tie the notification permission prompt to this real user gesture —
+      // browsers reject requestPermission outside one. No-ops after the first
+      // grant/deny, so it only ever prompts once.
+      ensureNotifyPermission();
+
       const hasResolvedMentions =
         mentions && Object.values(mentions).some((arr) => Array.isArray(arr) && arr.length > 0);
       const effectiveMentions = hasResolvedMentions
@@ -398,7 +408,7 @@ export function useChatOrchestration() {
         }
       }
     },
-    [currentId, createConversation, navigateToConversation, sendMessage, activePanel, panelData, chatScope, refresh, plan, resolvedPlanId, brandKit, products, assets]
+    [currentId, createConversation, navigateToConversation, sendMessage, activePanel, panelData, chatScope, refresh, plan, resolvedPlanId, brandKit, products, assets, ensureNotifyPermission]
   );
 
   // Keep the self-ref pointed at the latest closure so the queue-flush in

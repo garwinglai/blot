@@ -7,7 +7,7 @@
 export { useUser, useGoogleAuth, useEmailAuth } from "./auth";
 
 // Chat
-export { useChat, useConversations } from "./chat";
+export { useChat, useConversations, useDesktopNotification } from "./chat";
 
 // Brand
 export { useBrandKit, useAssets, useShopifyConnectPrompt } from "./brand";
