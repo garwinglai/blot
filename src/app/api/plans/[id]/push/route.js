@@ -10,6 +10,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { runPreLaunchChecks } from "@/lib/ads/business/preLaunchChecks";
 import { pushPlanToMeta } from "@/services/meta/campaigns/push";
+import { archiveCampaign } from "@/services/meta/campaigns/write";
 import { createPushLogger } from "@/services/meta/campaigns/pushLogger";
 import { buildAnglesFromExperiments } from "@/lib/ads/plan/v5/buildAnglesFromExperiments";
 import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
@@ -222,6 +223,12 @@ export async function POST(request, { params }) {
     // Landing page URL: canonical product landing URL, then business homepage.
     let landingPageUrl = getPlanLandingUrl(plan.plan_data) || "";
     if (!landingPageUrl) landingPageUrl = businessProfile?.source_url || "";
+    // Meta rejects a scheme-less link ("nomohaus.com") — new URL() throws on it,
+    // so appendUtms silently passed it through bare and the creative link was
+    // invalid. Force https:// when the stored URL omits the scheme.
+    if (landingPageUrl && !/^https?:\/\//i.test(landingPageUrl)) {
+      landingPageUrl = `https://${landingPageUrl.replace(/^\/+/, "")}`;
+    }
 
     // ── Push to Meta (Phase 4B: multi-campaign) ──
     const pixelId = checks.pixelResolution?.pixel?.id || null;
@@ -294,6 +301,27 @@ export async function POST(request, { params }) {
             brandKit: brandKitForPush,
             defensiveExclusionAudienceId, log: streamLog,
           });
+
+          // All-or-nothing guard. The campaign + ad sets may have landed while
+          // every creative/ad failed (e.g. Meta couldn't fetch the image). That
+          // is a FAILED push — never mark the plan "pushed" (it would lock retry)
+          // and never report success. Roll back the empty campaign(s) so a retry
+          // starts clean, then surface the real error.
+          const adsCreatedCount = result.campaignResults.reduce((s, r) => s + r.createdAds.length, 0);
+          const creativeFailures = result.campaignResults.map((r) => r.creativeWarning).filter(Boolean);
+          if (adsCreatedCount === 0 && creativeFailures.length > 0) {
+            for (const r of result.campaignResults) {
+              if (!r.metaCampaignId) continue;
+              try {
+                await archiveCampaign(accessToken, r.metaCampaignId);
+              } catch (e) {
+                console.warn("[plans/push] rollback archive failed", { campaign: r.metaCampaignId, err: e.message });
+              }
+            }
+            log("push_rolled_back", { reason: "zero_ads_created", failures: creativeFailures.length });
+            const msg = creativeFailures[0]?.message || "Meta could not create the ad creatives.";
+            throw new Error(`No ads were created — ${msg} The empty campaign was rolled back, so you can fix it and push again.`);
+          }
 
           send({ type: "stage", key: "finalize", state: "active" });
 

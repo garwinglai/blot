@@ -153,7 +153,11 @@ describe("persistBridge (I/O)", () => {
       },
       storage: {
         from: () => ({
-          getPublicUrl: (path) => ({ data: { publicUrl: `https://cdn/${path}` } }),
+          // assets bucket is private → bridge resolves signed URLs (order-aligned).
+          createSignedUrls: (paths) => ({
+            data: paths.map((path) => ({ signedUrl: `https://cdn/${path}`, path, error: null })),
+            error: null,
+          }),
         }),
       },
       _calls: calls,

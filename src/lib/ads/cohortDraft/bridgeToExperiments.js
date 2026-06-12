@@ -144,8 +144,15 @@ export async function persistBridge({ supabase, userId, planId, creatives }) {
   if (expDelErr) throw new Error(`experiments wipe failed: ${expDelErr.message}`);
 
   // 2. Resolve asset_ids → image_url for every ad that references one. One
-  //    batched select; map by id for lookup. Assets without a public url get
-  //    a constructed signed url from storage_path.
+  //    batched select; map by id for lookup.
+  //
+  //    The "assets" bucket is PRIVATE, so a public URL 400s when Meta tries to
+  //    download it at creative-create time ("Image Wasn't Downloaded", subcode
+  //    3858258) — which silently drops every ad while the campaign + ad set
+  //    still create. A SIGNED url carries a token that grants Meta the fetch.
+  //    Long TTL (the bridge re-runs on every push, so these are always fresh,
+  //    but the margin covers a delayed retry).
+  const SIGNED_URL_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
   const assetIds = adsPerExperimentIndex
     .flat()
     .map((a) => a.asset_id)
@@ -157,11 +164,19 @@ export async function persistBridge({ supabase, userId, planId, creatives }) {
       .select("id, storage_path, file_name")
       .eq("user_id", userId)
       .in("id", assetIds);
-    for (const row of rows) {
-      // storage_path lives under the "assets" Supabase storage bucket; the
-      // public-URL helper produces the canonical url push.js can stream from.
-      const { data: pub } = supabase.storage.from("assets").getPublicUrl(row.storage_path);
-      assetById[row.id] = pub?.publicUrl || null;
+    const withPaths = (rows || []).filter((r) => r?.storage_path);
+    const paths = withPaths.map((r) => r.storage_path);
+    if (paths.length > 0) {
+      const { data: signed = [], error: signErr } = await supabase.storage
+        .from("assets")
+        .createSignedUrls(paths, SIGNED_URL_TTL_SECONDS);
+      if (signErr) {
+        console.warn("[bridge] createSignedUrls failed:", signErr.message);
+      }
+      // createSignedUrls preserves input order — align by index back to asset id.
+      (signed || []).forEach((s, i) => {
+        if (s?.signedUrl && !s.error) assetById[withPaths[i].id] = s.signedUrl;
+      });
     }
   }
 
