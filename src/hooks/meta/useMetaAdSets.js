@@ -1,6 +1,28 @@
-import useSWR from "swr";
+import useSWR, { preload } from "swr";
 
 const fetcher = (url) => fetch(url).then((r) => r.json());
+
+// Single source of truth for the ad-sets SWR key. Shared by the hook and the
+// preload helper so a background warm-up hits the exact cache entry the
+// component reads on mount.
+function buildAdSetsUrl(options = {}) {
+  const params = new URLSearchParams();
+  if (options.campaignId) params.set("campaignId", options.campaignId);
+  if (options.status) params.set("status", options.status);
+  if (options.datePreset) params.set("datePreset", options.datePreset);
+  if (options.includeInsights === false) params.set("includeInsights", "false");
+  const queryString = params.toString();
+  return `/api/ads/meta/adsets${queryString ? `?${queryString}` : ""}`;
+}
+
+/**
+ * Warm the SWR cache for a Meta ad-sets query without rendering the hook, so
+ * the campaign panel can fetch Ad Sets in the background while the user looks
+ * at the Campaign view.
+ */
+export function preloadMetaAdSets(options = {}) {
+  preload(buildAdSetsUrl(options), fetcher);
+}
 
 /**
  * Hook to fetch Meta ad sets
@@ -12,23 +34,7 @@ const fetcher = (url) => fetch(url).then((r) => r.json());
  * @returns {Object} SWR response with ad sets
  */
 export function useMetaAdSets(options = {}) {
-  const params = new URLSearchParams();
-
-  if (options.campaignId) {
-    params.set("campaignId", options.campaignId);
-  }
-  if (options.status) {
-    params.set("status", options.status);
-  }
-  if (options.datePreset) {
-    params.set("datePreset", options.datePreset);
-  }
-  if (options.includeInsights === false) {
-    params.set("includeInsights", "false");
-  }
-
-  const queryString = params.toString();
-  const url = `/api/ads/meta/adsets${queryString ? `?${queryString}` : ""}`;
+  const url = buildAdSetsUrl(options);
 
   const { data, error, isLoading, mutate } = useSWR(url, fetcher, {
     revalidateOnFocus: false,

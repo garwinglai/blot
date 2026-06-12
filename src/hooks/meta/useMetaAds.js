@@ -1,6 +1,30 @@
-import useSWR from "swr";
+import useSWR, { preload } from "swr";
 
 const fetcher = (url) => fetch(url).then((r) => r.json());
+
+// Single source of truth for the ads SWR key. Shared by the hook and the
+// preload helper so a background warm-up hits the exact same cache entry the
+// component reads on mount — any drift would silently double-fetch.
+function buildAdsUrl(options = {}) {
+  const params = new URLSearchParams();
+  if (options.adsetId) params.set("adsetId", options.adsetId);
+  if (options.campaignId) params.set("campaignId", options.campaignId);
+  if (options.status) params.set("status", options.status);
+  if (options.datePreset) params.set("datePreset", options.datePreset);
+  if (options.includeInsights === false) params.set("includeInsights", "false");
+  const queryString = params.toString();
+  return `/api/ads/meta/ads${queryString ? `?${queryString}` : ""}`;
+}
+
+/**
+ * Warm the SWR cache for a Meta ads query without rendering the hook. Lets the
+ * campaign panel fetch Ads (and Assets — same key) in the background while the
+ * user looks at the Campaign view, so switching tabs is instant. Same key as
+ * AssetsTab's useMetaAds, so one preload warms both.
+ */
+export function preloadMetaAds(options = {}) {
+  preload(buildAdsUrl(options), fetcher);
+}
 
 /**
  * Hook to fetch Meta ads (not AI-generated ads, but actual Meta platform ads)
@@ -13,26 +37,7 @@ const fetcher = (url) => fetch(url).then((r) => r.json());
  * @returns {Object} SWR response with ads
  */
 export function useMetaAds(options = {}) {
-  const params = new URLSearchParams();
-
-  if (options.adsetId) {
-    params.set("adsetId", options.adsetId);
-  }
-  if (options.campaignId) {
-    params.set("campaignId", options.campaignId);
-  }
-  if (options.status) {
-    params.set("status", options.status);
-  }
-  if (options.datePreset) {
-    params.set("datePreset", options.datePreset);
-  }
-  if (options.includeInsights === false) {
-    params.set("includeInsights", "false");
-  }
-
-  const queryString = params.toString();
-  const url = `/api/ads/meta/ads${queryString ? `?${queryString}` : ""}`;
+  const url = buildAdsUrl(options);
 
   const { data, error, isLoading, mutate } = useSWR(url, fetcher, {
     revalidateOnFocus: false,

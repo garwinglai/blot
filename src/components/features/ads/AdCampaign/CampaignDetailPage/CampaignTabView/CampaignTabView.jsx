@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+import { preloadMetaAdSets, preloadMetaAds } from "@/hooks";
 import ObjectiveCard from "../CampaignTab/ObjectiveCard";
 import PerformanceMetrics from "../CampaignTab/PerformanceMetrics";
 import AdSetsTab from "../AdSetsTab";
@@ -16,6 +18,19 @@ const VIEWS = [
 ];
 
 export default function CampaignTabView({ campaign, datePreset, activeView, onViewChange }) {
+  // Warm the Ad Sets and Ads/Assets caches in the background the moment the
+  // Campaign tab opens. The Campaign view renders instantly off the already-
+  // loaded `campaign` prop, so these fetches don't block anything visible —
+  // they just mean switching sub-tabs lands on data that's already there
+  // instead of a spinner. Ads and Assets share one SWR key, so two preloads
+  // cover all three remaining sub-tabs. Re-warms when the date range changes
+  // (new key); SWR dedupes so this never double-fetches the active view.
+  useEffect(() => {
+    if (!campaign?.id) return;
+    preloadMetaAdSets({ campaignId: campaign.id, datePreset });
+    preloadMetaAds({ campaignId: campaign.id, datePreset });
+  }, [campaign?.id, datePreset]);
+
   return (
     <div className="flex gap-8 pb-12">
       <CampaignSubNav views={VIEWS} active={activeView} onChange={onViewChange} />
