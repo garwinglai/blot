@@ -700,7 +700,7 @@ export function createProposePlanDocumentTool(context) {
         const campaignEntityIds = [];
         for (const campaignEntry of campaigns) {
           const campaignLabel = campaigns.length > 1
-            ? `${args.campaign_name} — ${campaignEntry.purpose}`
+            ? `${args.campaign_name} | ${campaignEntry.purpose}`
             : args.campaign_name;
           const { data: campaign, error: campaignErr } = await supabase
             .from("campaigns")

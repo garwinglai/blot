@@ -43,6 +43,44 @@ function ageDaysFromIso(iso) {
   return Math.floor((Date.now() - t) / (1000 * 60 * 60 * 24));
 }
 
+// Campaign names follow a structured convention so they stay unique and
+// scannable in both Blot's campaign list and Meta Ads Manager:
+//   {Product} | {Objective} | {Funnel} | {Mon D, YYYY}
+//   e.g. "Blue Widget | Sales | Prospecting | Jun 12, 2026"
+// Structured beats creative here: predictable, sortable, filterable. The date
+// versions the name so two campaigns for the same product don't collide.
+const CAMPAIGN_NAME_MONTHS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+function formatCampaignDate(startDate) {
+  // startDate is an optional "YYYY-MM-DD" string from budget_intent. Parse the
+  // parts directly rather than new Date(str), which reads it as UTC midnight
+  // and can shift the day across timezones. Fall back to today when absent.
+  const match =
+    typeof startDate === "string" && startDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  let y, m, d;
+  if (match) {
+    y = Number(match[1]);
+    m = Number(match[2]);
+    d = Number(match[3]);
+  } else {
+    const now = new Date();
+    y = now.getFullYear();
+    m = now.getMonth() + 1;
+    d = now.getDate();
+  }
+  return `${CAMPAIGN_NAME_MONTHS[m - 1]} ${d}, ${y}`;
+}
+
+function buildCampaignName({ productName, leadGen, audienceType, startDate }) {
+  if (!productName || productName === "Campaign") return "Campaign";
+  const objective = leadGen ? "Leads" : "Sales";
+  const funnel = audienceType === "warm" ? "Retargeting" : "Prospecting";
+  return `${productName} | ${objective} | ${funnel} | ${formatCampaignDate(startDate)}`;
+}
+
 export async function persistWorkingDraft(supabase, conversationId, userId, baseMeta, draft) {
   const meta = { ...(baseMeta || {}), working_draft: draft };
   const { error } = await supabase
@@ -421,7 +459,12 @@ export async function fusedEmitPlanDocument({
         : "Past buyers";
 
   const productName = product?.name || ui.product_id_choice || "Campaign";
-  const campaignName = productName === "Campaign" ? "Campaign" : `${productName} — Campaign`;
+  const campaignName = buildCampaignName({
+    productName,
+    leadGen,
+    audienceType,
+    startDate: budget.start_date,
+  });
 
   const args = {
     restraint_reasons: Array.isArray(proposedPlan.restraint_reasons) ? proposedPlan.restraint_reasons : undefined,
