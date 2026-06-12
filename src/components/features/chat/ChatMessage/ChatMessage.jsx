@@ -628,16 +628,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             default:                 return null;
           }
         })()}
-        {message.metadata?.plan_alerts_text && (
-          <div className="mt-4">
-            <MessageContent content={message.metadata.plan_alerts_text} isUser={false} variant={variant} />
-          </div>
-        )}
-        {message.metadata?.plan_structure_text && (
-          <div className="mt-4">
-            <MessageContent content={message.metadata.plan_structure_text} isUser={false} variant={variant} />
-          </div>
-        )}
         {message.metadata?.tool_error && (() => {
           // When the error maps to a known integration-missing state (Meta not
           // connected, no products, brand kit not set, etc.), the LLM's prose

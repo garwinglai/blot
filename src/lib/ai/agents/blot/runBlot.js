@@ -28,8 +28,6 @@ import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { pickThinkingPhrase } from "@/lib/ai/shared/thinkingPhrases";
 import { resolveProductImages } from "@/lib/ai/shared/productImages";
-import { buildPlanAlertsText } from "@/lib/ads/business/buildPlanAlerts";
-import { buildPlanStructureText } from "@/lib/ads/business/buildPlanStructure";
 import { enrichIntakeCardRequest, fusedEmitPlanDocument } from "@/lib/ai/agents/strategist/sharedHelpers";
 import { loadStrategistContext } from "@/lib/ai/agents/strategist/loadContext";
 import { computeBudgetRecommendation } from "@/lib/ai/agents/strategist/computeBudgetRecommendation";
@@ -927,9 +925,6 @@ export async function runBlot(args) {
     }
   }
 
-  const planAlertsText = planDocument ? buildPlanAlertsText(planDocument.plan_data) : "";
-  const planStructureText = planDocument ? buildPlanStructureText(planDocument.plan_data) : "";
-
   // Enrich the bare intake_card_request with prefill data so the card UI
   // (StrategistIntakeCustomerList, StrategistBudgetScheduleCard, etc.)
   // opens with the user's existing values populated. Without enrichment,
@@ -977,8 +972,6 @@ export async function runBlot(args) {
       plan_data: planDocument.plan_data,
       campaign_entity_id: planDocument.campaign_entity_id,
       campaign_name: planDocument.campaign_name,
-      plan_alerts_text: planAlertsText,
-      plan_structure_text: planStructureText,
     }),
     // Suppress the generic "See Campaign" card when a report card is present —
     // the report link supersedes it (analystCampaignId is still set above to
