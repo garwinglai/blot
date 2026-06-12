@@ -262,9 +262,15 @@ export function createConsultBudgetAssessmentTool(context) {
             audienceRole: audience_role,
             country,
             metaObjective,
-            // Brand kit is the only signal we have on this surface — match
-            // strategist's buildFunnelEstimatorContext mapping.
-            brandRecognition: brandKit ? "established" : "new",
+            // MUST match the plan engine's buildFunnelEstimatorContext exactly,
+            // or chat and the plan card project different costs (the divergence
+            // that made chat optimistic). The plan engine deliberately stubs
+            // brand recognition to "unknown" — having a brand kit does NOT mean
+            // the brand is recognized — so we do the same here. Tagging it
+            // "established" gave chat a phantom brand premium → lower CVR cost →
+            // a cheaper floor than the card. pixel is null on both surfaces
+            // until a real pixel-volume signal is wired through.
+            brandRecognition: "unknown",
             pixelEventCount: null,
           });
         } catch (err) {
