@@ -16,6 +16,7 @@
 import { buildToolsForPhase } from "@/lib/ai/agents/strategist/tools/registry";
 import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
 import { buildConverseTools } from "@/lib/ai/agents/converse/buildTools";
+import { createSuggestNewCampaignTool } from "@/lib/ai/agents/strategist/tools/suggestNewCampaign";
 import { buildCreativePhaseTools } from "./creativePhase/tools";
 import { buildImageTools } from "./imageTools/buildImageTools";
 
@@ -67,6 +68,16 @@ export function buildBlotTools(ctx, state = {}) {
   // routing, and a missing FAL key surfaces as a clean tool error.
   const imageStudio = buildImageTools(ctxWithFlags);
 
+  // suggest_new_campaign — only register when this conversation already has a
+  // plan (in progress OR saved). It lets Blot surface a "start a new chat"
+  // button when the user pivots to a different product/campaign, keeping each
+  // campaign in its own conversation. Off on cold/no-plan turns so the LLM
+  // can't fire it before a plan exists.
+  const hasPlanInConversation = hasWorkingDraft || !!ctx.plan || !!state.hasPlanInConversation;
+  const newCampaign = hasPlanInConversation
+    ? { suggest_new_campaign: createSuggestNewCampaignTool() }
+    : {};
+
   // Last-write-wins so planning-phase overrides for math tools take precedence
   // when a plan is in progress (matches strategist's existing semantics).
   return {
@@ -75,5 +86,6 @@ export function buildBlotTools(ctx, state = {}) {
     ...planning,
     ...creativePhase,
     ...imageStudio,
+    ...newCampaign,
   };
 }

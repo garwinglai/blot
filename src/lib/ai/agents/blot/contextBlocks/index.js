@@ -15,5 +15,6 @@ export {
 } from "./campaignContext";
 export { renderNotificationBlock } from "./notification";
 export { renderMentionsBlock } from "./mentions";
+export { renderNewCampaignGuardBlock } from "./newCampaignGuard";
 export { renderCreativePhaseBlock } from "./creativePhase";
 export { loadCreativePhaseContext } from "./loadCreativePhase";

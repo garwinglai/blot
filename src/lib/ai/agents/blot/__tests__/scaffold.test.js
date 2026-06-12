@@ -10,6 +10,7 @@
 import { describe, it, expect } from "vitest";
 import { buildBlotPrompt } from "../systemPrompt";
 import { computeBlotState, runBlot, buildPlanProposalNudge } from "../runBlot";
+import { buildBlotTools } from "../toolRegistry";
 import { renderActivePlanBlock } from "../contextBlocks/activePlan";
 
 describe("buildBlotPrompt", () => {
@@ -268,6 +269,61 @@ describe("computeBlotState", () => {
     const state = computeBlotState({ conversation: { metadata: {} } });
     expect(state.hasWorkingDraft).toBe(false);
     expect(state.phase).toBe(null);
+  });
+
+  // Regression: after a plan is generated, working_draft is cleared to null and
+  // active_plan_id is persisted. The [NEW CAMPAIGN GUARD] + suggest_new_campaign
+  // must still activate in that state — otherwise "create another campaign" in
+  // the same chat starts a second intake instead of pointing to a fresh chat.
+  it("marks hasPlanInConversation when a plan is generated (working_draft cleared)", () => {
+    const state = computeBlotState({
+      conversation: { metadata: { active_plan_id: "plan-abc-123", working_draft: null } },
+    });
+    expect(state.hasWorkingDraft).toBe(false);
+    expect(state.hasGeneratedPlan).toBe(true);
+    expect(state.hasPlanInConversation).toBe(true);
+  });
+
+  it("marks hasPlanInConversation when intake is in progress (working_draft set)", () => {
+    const state = computeBlotState({
+      conversation: { metadata: { working_draft: { title: "x" } } },
+    });
+    expect(state.hasPlanInConversation).toBe(true);
+  });
+
+  it("leaves hasPlanInConversation false on a cold chat (no plan, no draft)", () => {
+    const state = computeBlotState({ conversation: { metadata: {} } });
+    expect(state.hasPlanInConversation).toBe(false);
+  });
+});
+
+describe("[NEW CAMPAIGN GUARD] activation", () => {
+  it("renders the guard block when a plan is generated (working_draft cleared)", () => {
+    const state = computeBlotState({
+      conversation: { metadata: { active_plan_id: "plan-abc-123", working_draft: null } },
+    });
+    const out = buildBlotPrompt({ hasPlanInConversation: state.hasPlanInConversation });
+    expect(out).toContain("[NEW CAMPAIGN GUARD]");
+    expect(out).toContain("suggest_new_campaign");
+  });
+
+  it("omits the guard block on a cold chat", () => {
+    const out = buildBlotPrompt({ hasPlanInConversation: false });
+    expect(out).not.toContain("[NEW CAMPAIGN GUARD]");
+  });
+
+  it("registers suggest_new_campaign as a tool once a plan is generated", () => {
+    const state = computeBlotState({
+      conversation: { metadata: { active_plan_id: "plan-abc-123", working_draft: null } },
+    });
+    const tools = buildBlotTools({ conversation: { metadata: {} } }, state);
+    expect(tools).toHaveProperty("suggest_new_campaign");
+  });
+
+  it("does NOT register suggest_new_campaign on a cold chat", () => {
+    const state = computeBlotState({ conversation: { metadata: {} } });
+    const tools = buildBlotTools({ conversation: { metadata: {} } }, state);
+    expect(tools).not.toHaveProperty("suggest_new_campaign");
   });
 });
 

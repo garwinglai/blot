@@ -22,6 +22,7 @@ import { runStreamController } from "./streamHandler";
 import { runBlot } from "@/lib/ai/agents/blot/runBlot";
 import { isSimpleChatEnabled } from "@/lib/ai/agents/blot/simple/flag";
 import { runPlanStartTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/planStart";
+import { runNewCampaignChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/newCampaignChoice";
 import { persistAssetMentions } from "@/lib/ai/agents/blot/stateHelpers/persistAssetMentions";
 import { loadCreativePhaseContext } from "@/lib/ai/agents/blot/contextBlocks/loadCreativePhase";
 import { classifyMode } from "@/lib/ai/classification/classifyMode";
@@ -351,6 +352,11 @@ export async function POST(request) {
     const midPlanLock =
       !!stratWorkingDraft?.user_inputs?.product_id_choice &&
       !stratWorkingDraft?.user_inputs?.proposed_at;
+    // A plan already exists in this conversation when one was generated
+    // (active_plan_id) OR an intake draft is present. Unlocks the
+    // new_campaign_intent discrimination + the deterministic two-button card.
+    const hasPlanInConversation =
+      !!conversation?.metadata?.active_plan_id || !!stratWorkingDraft;
     const mentionedProductsForRouting = Array.isArray(mentions?.products) ? mentions.products : [];
     const hasProductMention = mentionedProductsForRouting.length > 0;
 
@@ -366,6 +372,7 @@ export async function POST(request) {
         recentMessages: (history || []).slice(-5),
         metadata: {
           active_plan_id: conversation.metadata?.active_plan_id,
+          has_plan_in_conversation: hasPlanInConversation,
           plan_status: conversation.metadata?.plan_status,
           campaign_id: conversation.metadata?.campaign_id,
         },
@@ -377,6 +384,47 @@ export async function POST(request) {
       // propose_campaign_start tool, which surfaces an inline button the
       // user clicks to enter the planning flow (human-in-the-loop).
       earlyClassifiedMode = earlyClassification?.mode || MODES.CONVERSE;
+    }
+
+    // ── New-campaign-while-a-plan-exists short-circuit ──
+    // A plan already lives in this conversation and the classifier judged the
+    // user wants a SEPARATE/new campaign (not an edit of the current plan).
+    // Surface a deterministic "Edit current plan / Start new campaign" card
+    // instead of running runBlot — so the decision never depends on the LLM
+    // honoring a prompt guard (which it does not when intake context competes).
+    // Skipped mid-intake (midPlanLock) and on campaign-pinned chats so we never
+    // interrupt an in-progress flow.
+    if (
+      hasPlanInConversation &&
+      !campaignIdForRouting &&
+      !midPlanLock &&
+      earlyClassification?.new_campaign_intent === true
+    ) {
+      const ncEncoder = new TextEncoder();
+      const ncStream = new ReadableStream({
+        async start(controller) {
+          try {
+            await runNewCampaignChoiceTrigger({
+              controller,
+              encoder: ncEncoder,
+              supabase,
+              userId: user.id,
+              conversationId,
+              content,
+              mentions: mentions || {},
+            });
+          } catch (err) {
+            console.error("[new-campaign-choice trigger] error:", err);
+            try {
+              controller.enqueue(
+                ncEncoder.encode(`data: ${JSON.stringify({ type: "error", error: err.message })}\n\n`)
+              );
+              controller.close();
+            } catch (_) {}
+          }
+        },
+      });
+      return new Response(ncStream, { headers: SSE_HEADERS });
     }
 
     // Normalize image URLs from request

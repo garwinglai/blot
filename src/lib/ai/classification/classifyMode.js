@@ -17,6 +17,11 @@ const classificationSchema = z.object({
   needs_extended_thinking: z.boolean(),
   needs_data_consult: z.boolean(),
   needs_help_response: z.boolean(),
+  // Only meaningful when a plan already exists in this conversation. True when
+  // the user wants a SEPARATE/NEW campaign rather than to edit the current
+  // plan. Drives the deterministic "Edit current plan / Start new campaign"
+  // card so the decision never depends on the LLM honoring a prompt guard.
+  new_campaign_intent: z.boolean(),
   discovery: z.object({
     occasion: z.string().nullable().describe("Why they want to run ads, or null if not mentioned"),
     offer: z.string().nullable().describe("Any promo/discount mentioned, or null"),
@@ -45,7 +50,9 @@ discovery: ONLY populate when mode is "plan". Extract from the current message A
 - offer: Any specific promotion. "20% off", "free shipping", "buy one get one", "bundle deal", "$10 off", etc. null if not mentioned.
 - has_deadline: true if they mention a deadline or time-sensitive event (holiday, "ends Friday", specific date). null if unclear.
 - deadline: The actual date or event if mentioned ("February 14", "this weekend", "April 30"). null if not mentioned.
-Set discovery to null when mode is not "plan".`;
+Set discovery to null when mode is not "plan".
+
+new_campaign_intent: ONLY relevant when the context says a plan already exists in this conversation. Set true when the user wants to create a SEPARATE / NEW / ANOTHER campaign, or to advertise a DIFFERENT product, rather than edit the current plan. TRUE examples: "create another campaign plan", "let's start a new campaign", "I want to advertise something else", "start fresh", "build a new plan for my other product", "set up a second campaign". FALSE examples (these EDIT the existing plan, not start a new one): "change the budget to $300", "lower the daily budget", "edit the audience", "swap the creative", "make it a 14-day run", any modification to the current plan. Set false whenever no plan exists yet, or when the user is editing/continuing the current plan. Default false.`;
 
 const FALLBACK = {
   mode: MODES.CONVERSE,
@@ -54,6 +61,7 @@ const FALLBACK = {
   needs_extended_thinking: false,
   needs_data_consult: false,
   needs_help_response: false,
+  new_campaign_intent: false,
   discovery: null,
 };
 
@@ -77,7 +85,11 @@ export async function classifyMode({ content, recentMessages = [], metadata = {}
   const fastResult = tryFastConverse(content);
   if (fastResult) return fastResult;
 
+  // A plan exists in this conversation when a plan was generated
+  // (active_plan_id) OR an intake draft is in progress (has_plan_in_conversation,
+  // passed by the route). Both unlock the new_campaign_intent discrimination.
   const hasActivePlan = !!metadata.active_plan_id;
+  const hasPlanInConversation = hasActivePlan || !!metadata.has_plan_in_conversation;
 
   try {
     const recentContext = recentMessages
@@ -86,8 +98,9 @@ export async function classifyMode({ content, recentMessages = [], metadata = {}
       .join("\n");
 
     let contextHints = "";
-    if (hasActivePlan) {
-      contextHints = "[Context: User has an active campaign plan. If they want to modify budget, objective, audience, creative, or any plan field, classify as 'plan' so the update tool can be used.]\n\n";
+    if (hasPlanInConversation) {
+      contextHints =
+        "[Context: A campaign plan already exists in this conversation. If the user wants to modify budget, objective, audience, creative, or any field of THAT plan, classify as 'plan' so the update tool can be used (and new_campaign_intent=false). If instead they want a separate/new/another campaign or a different product, set new_campaign_intent=true.]\n\n";
     }
 
     const { object } = await generateObjectWithFallback("fast", {

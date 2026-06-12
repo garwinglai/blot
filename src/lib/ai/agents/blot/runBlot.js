@@ -253,8 +253,18 @@ export function buildPlanProposalNudge(draft) {
  */
 export function computeBlotState({ conversation, hasCampaignContext, phase, intent }) {
   const workingDraft = conversation?.metadata?.working_draft || null;
+  // A plan already exists in this conversation when intake is in progress
+  // (working_draft) OR a plan has already been generated (active_plan_id
+  // persisted on metadata, after which working_draft is cleared to null).
+  // This is the reliable signal — independent of whether the plan panel is
+  // forwarding plan_data this turn — that drives the [NEW CAMPAIGN GUARD]
+  // block + suggest_new_campaign tool so Blot points new-campaign pivots to a
+  // fresh chat instead of starting a second intake in the same thread.
+  const hasGeneratedPlan = !!conversation?.metadata?.active_plan_id;
   return {
     hasWorkingDraft: !!workingDraft,
+    hasGeneratedPlan,
+    hasPlanInConversation: !!workingDraft || hasGeneratedPlan,
     hasCampaignContext: !!hasCampaignContext,
     workingDraft,
     phase: phase || (workingDraft ? "gather" : null),
@@ -536,6 +546,11 @@ export async function runBlot(args) {
         intakeBudgetRec,
         intakeNextField,
         creativePhase,
+        // A plan exists in this conversation (intake in progress, generated
+        // plan on metadata, or panel-forwarded plan_data) — unlocks the
+        // [NEW CAMPAIGN GUARD] block + suggest_new_campaign tool so Blot points
+        // pivots to a fresh chat instead of mixing campaigns.
+        hasPlanInConversation: state.hasPlanInConversation || !!activePlan,
       });
 
   const ctx = {

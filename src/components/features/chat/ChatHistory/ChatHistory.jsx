@@ -145,9 +145,14 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
       mcSubmitFlagRef.current = false;
       return;
     }
-    // Find active (unhidden) MC plan_questions messages and hide them
+    // Find active (unhidden) choice cards and hide them — MC plan_questions and
+    // the new-campaign choice. If the user types instead of clicking a button,
+    // the stale card dismisses.
     const activeMCIds = messages.filter(
-      (m) => m.role === "assistant" && m.metadata?.prompt_for_choice?.type === "plan_questions" && !hiddenChoiceMessageIds.has(m.id)
+      (m) =>
+        m.role === "assistant" &&
+        (m.metadata?.prompt_for_choice?.type === "plan_questions" || m.metadata?.new_campaign_choice) &&
+        !hiddenChoiceMessageIds.has(m.id)
     ).map((m) => m.id);
     if (activeMCIds.length > 0) {
       setHiddenChoiceMessageIds((prev) => {

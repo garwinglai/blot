@@ -28,6 +28,7 @@ import { SeeCampaignCard } from "../SeeCampaignCard";
 import { CampaignLinkCard } from "../CampaignLinkCard";
 import { ReportLinkCard } from "../ReportLinkCard";
 import NewCampaignSuggestion from "./NewCampaignSuggestion";
+import NewCampaignChoice from "./NewCampaignChoice";
 import PanelLinkButton from "./PanelLinkButton";
 import {
   PanelRequestCard,
@@ -539,6 +540,18 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           <NewCampaignSuggestion
             product={message.metadata.detected_product}
             onStartNew={onNewChat}
+          />
+        )}
+        {message.metadata?.new_campaign_choice && !hiddenChoiceMessageIds?.has(message.id) && (
+          <NewCampaignChoice
+            onEditCurrent={() => {
+              onChoiceSelected?.(message.id);
+              onSendMessage?.("I'd like to edit the current plan.");
+            }}
+            onStartNew={() => {
+              onChoiceSelected?.(message.id);
+              onNewChat?.();
+            }}
           />
         )}
         {hasPlanDocument && latestPlanMessageId && message.id !== latestPlanMessageId && (

@@ -39,6 +39,7 @@ import {
   renderPageSwitchBlock,
   renderNotificationBlock,
   renderMentionsBlock,
+  renderNewCampaignGuardBlock,
 } from "./contextBlocks";
 import { renderNextTopicBlock } from "./intakeConversation/nextTopicBlocks";
 
@@ -92,6 +93,10 @@ export function buildBlotPrompt(args = {}) {
     // a creative strategist + reminds it of the cohort-tool interaction
     // model. Block stays absent on pre-plan, intake, and post-push turns.
     creativePhase = null,
+    // True when this conversation already has a plan (in progress OR saved).
+    // Drives the [NEW CAMPAIGN GUARD] block — tells Blot to suggest a fresh
+    // chat (via suggest_new_campaign) when the user pivots to a new campaign.
+    hasPlanInConversation = false,
   } = args;
 
   const parts = [
@@ -112,6 +117,7 @@ export function buildBlotPrompt(args = {}) {
   const conditionals = [
     renderMentionsBlock(mentions, mentionScope || mentionHistory),
     renderActivePlanBlock(workingDraft),
+    renderNewCampaignGuardBlock(hasPlanInConversation),
     renderPendingIntakeCardBlock(latestPendingIntakeCardType, workingDraft),
     renderIntakeNextTopicBlock({ intakeNextField, workingDraft, intakeContextSnapshot, intakeBudgetRec }),
     renderCampaignContextBlock(campaignContext),
