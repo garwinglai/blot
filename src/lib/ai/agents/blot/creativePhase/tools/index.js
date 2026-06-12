@@ -23,6 +23,8 @@ import { createRegenerateSingleAdTool } from "./regenerateSingleAd";
 import { createProposeFieldRevisionTool } from "./proposeFieldRevision";
 import { createApplyFieldRevisionTool } from "./applyFieldRevision";
 import { createRequestAssetUploadTool } from "./requestAssetUpload";
+import { createGenerateCreativeTool } from "./generateCreative";
+import { createGenerateRemainingCreativesTool } from "./generateRemainingCreatives";
 
 export function buildCreativePhaseTools(ctx) {
   if (!ctx?.creativePhase || !ctx?.creativePhasePlanId) {
@@ -32,7 +34,7 @@ export function buildCreativePhaseTools(ctx) {
     });
     return {};
   }
-  console.log("[creativePhase:tools] registered 9 tools", {
+  console.log("[creativePhase:tools] registered 11 tools", {
     plan_id: ctx.creativePhasePlanId,
     active_ad_index: ctx.activeAdIndex ?? null,
   });
@@ -41,6 +43,8 @@ export function buildCreativePhaseTools(ctx) {
     propose_creative_plan: createProposeCreativePlanTool(ctx),
     revise_creative_plan_structure: createReviseCreativePlanStructureTool(ctx),
     confirm_creative_plan: createConfirmCreativePlanTool(ctx),
+    generate_creative: createGenerateCreativeTool(ctx),
+    generate_remaining_creatives: createGenerateRemainingCreativesTool(ctx),
     generate_creative_batch: createGenerateCreativeBatchTool(ctx),
     regenerate_single_ad: createRegenerateSingleAdTool(ctx),
     propose_field_revision: createProposeFieldRevisionTool(ctx),

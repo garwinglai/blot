@@ -7,9 +7,11 @@
  * machine. Helpers below read/write only that slot, never touch other keys.
  *
  * Status machine:
- *   discussing         → Blot is iterating on counts + angles with user
+ *   discussing         → Blot is iterating on material + angles with user
+ *   building           → angles locked, boxes seeded; the curate gear fills
+ *                        them one creative at a time ("Use this creative")
  *   awaiting_approval  → legacy, no longer transitioned through
- *   generating         → batch generation in progress
+ *   generating         → batch generation in progress (the generate-all gear)
  *   ready_for_edit     → all ads generated, user edits in form
  *   approved           → final approve-creatives gate passed
  *
@@ -44,6 +46,7 @@ export const PHASE_STATE_KEY = "phase_state";
 
 export const PHASE_STATUSES = {
   DISCUSSING: "discussing",
+  BUILDING: "building",
   AWAITING_APPROVAL: "awaiting_approval",
   GENERATING: "generating",
   READY_FOR_EDIT: "ready_for_edit",

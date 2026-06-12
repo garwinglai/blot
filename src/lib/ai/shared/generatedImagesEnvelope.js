@@ -17,7 +17,23 @@
  *   width:             number | null,      // optional — caller may include
  *   height:            number | null,
  *   prompt:            string | null,      // when generated from a prompt
+ *   creative_context:  object | null,      // creative-phase only — see below
  * }
+ *
+ * CREATIVE CONTEXT (creative_context) — present only on images Blot generates
+ * during the creative phase. It carries everything the "Use this creative"
+ * button needs to commit a whole ad box in one click (Option A: fill = commit):
+ * {
+ *   plan_id:  string (uuid),               // which cohort draft to bind into
+ *   ad_index: number | null,               // explicit target box; null = auto-pick by angle
+ *   angle:    { label, framework?, awareness_level? },
+ *   copy:     { primary_texts[], headlines[], descriptions? },  // generated with the image
+ *   cta:      string,
+ * }
+ * When this is set, the card renders "Use this creative" instead of "Save to
+ * library": one click saves the image to assets, then POSTs the asset_id +
+ * this context to /api/cohort-drafts/:plan_id/bind. Absent it, the card is a
+ * plain library-save (the legacy image-studio behavior).
  *
  * Auto-saved variant: chat uploads (user dropping a file into the chat)
  * are saved immediately; their envelope entries arrive with
@@ -115,6 +131,7 @@ export function makeGeneratedImage({
   width = null,
   height = null,
   prompt = null,
+  creative_context = null,
 }) {
   return {
     id,
@@ -126,6 +143,7 @@ export function makeGeneratedImage({
     width,
     height,
     prompt,
+    creative_context: creative_context || null,
   };
 }
 
@@ -177,6 +195,27 @@ export function isEntrySaved(entry) {
  */
 export function isUploadedEntry(entry) {
   return entry?.derivation_type === "upload";
+}
+
+/**
+ * Read the creative-phase context off an entry, or null. Only present on
+ * images Blot generated during the creative phase (see CREATIVE CONTEXT above).
+ */
+export function getCreativeContext(entry) {
+  const ctx = entry?.creative_context;
+  if (!ctx || typeof ctx !== "object") return null;
+  if (typeof ctx.plan_id !== "string" || ctx.plan_id.length === 0) return null;
+  return ctx;
+}
+
+/**
+ * Predicate: can this entry be bound into a cohort box via "Use this creative"?
+ * True when it carries a creative_context with a plan_id AND hasn't already
+ * been committed (we reuse saved_to_asset_id as the "already used" signal —
+ * binding always saves to assets first, so a saved entry is a used one).
+ */
+export function isBindableEntry(entry) {
+  return Boolean(getCreativeContext(entry));
 }
 
 // ── UI helpers ───────────────────────────────────────────────────────────

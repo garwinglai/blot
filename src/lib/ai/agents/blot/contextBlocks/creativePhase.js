@@ -116,16 +116,10 @@ export const ANGLE_NARRATION_FORMAT = [
 ].join("\n");
 
 const HARD_GAP_GUIDANCE = {
-  counts_confirmed:
-    "PHASE 1 — verify the plan's ad and angle counts with the user. Use the Reconciliation numbers. Do NOT mention assets, do NOT suggest angles yet, do NOT propose tradeoffs. " +
-    "TURN A (user just entered creative phase, no count statement yet): write the counts in one sentence + ask if they agree or want different numbers. NO TOOL CALL this turn. " +
-    "TURN B (user has now stated counts — either agreeing with the plan or proposing their own): in THIS SINGLE TURN call confirm_counts(ad_count, angle_count) AND THEN immediately call propose_creative_plan(angles[]) — back-to-back, no text between them. The proposal MUST be an OVERSUPPLY: propose 2× the confirmed angle_count (capped at 8) so the user picks their favorites from a buffet, never a take-it-or-leave-it list. Each angle must cite a real anchor verbatim (see [ANCHORS] section). After both tools succeed, write ONE response: a one-sentence acknowledgement (in your own voice, NOT echoing the tool result) followed by your oversupplied angle proposal and a question asking which N they want to test. This is the Phase 1 → Phase 2 handoff and it happens in a single user-visible response.",
   angles_confirmed:
-    "PHASE 2 — iterate on the proposed angles until the user picks their final set. Surface voice anchors, past learnings, and assets in your reasoning. " +
-    "TURN C (user pushes back — 'swap the social proof angle for urgency', 'drop angle 3', 'give me more options'): call revise_creative_plan_structure(buyer_reason_map, angles[]) ONCE with a fresh oversupplied buffet (≥ confirmed angle_count, ideally 2×). Keep the same DIVERSITY RULES — every angle owns a distinct buyer_reason (reason to act), unique angle_strategy. Then write a brief explanation of what changed. Ask which they want to pick. " +
-    "TURN D (user has picked their final N angles — 'use 1, 3, and 5', 'go with the first three', 'yes those'): call confirm_creative_plan(angles[]) with EXACTLY the confirmed_counts.angle_count angles the user selected, each with positive ad_count_in_angle values summing to confirmed_counts.ad_count. " +
-    "PER-ANGLE SPLIT DEFAULT: when the user picks angles WITHOUT specifying ad_count_in_angle per angle, default each picked angle to `reconciliation.intended_ads_per_angle` (the recommended split from creativeCapacity math). If confirmed_counts.ad_count doesn't divide evenly across angle_count, distribute the remainder by giving +1 ad to the EARLIEST-picked angles (lowest index in the user's picked list). Example: 9 ads / 4 angles = first picked angle gets 3, the rest get 2 each. If the user explicitly specifies per-angle counts ('give the founder-story angle 3 ads, the others 2'), use those verbatim. " +
-    "Then write a brief reply ('Generating now. I'll let you know when the ads are ready in the editor.'). Generation starts immediately server-side.",
+    "DISCUSSING — settle the material and the angles with the user, then lock them. This is a real conversation, not a script: read the room and respond naturally. The plan already set the ad + angle counts, so don't re-litigate them up front — but if the user wants different numbers, call confirm_counts(ad_count, angle_count) to update. " +
+    "Propose angles as an OVERSUPPLY buffet (≥ confirmed angle_count, ideally up to 2×, capped at 8) so the user picks favorites from variety. Each angle must cite a real anchor verbatim (see [ANCHORS]). When the user pushes back ('swap the social proof one', 'more options', 'drop angle 3'), call revise_creative_plan_structure(buyer_reason_map, angles[]) with a fresh buffet, same DIVERSITY RULES. " +
+    "When the user picks their final set, call confirm_creative_plan(angles[]) with exactly the angles they chose, each with a positive ad_count_in_angle. PER-ANGLE SPLIT DEFAULT: if they don't specify per-angle counts, default each picked angle to `reconciliation.intended_ads_per_angle`; distribute any remainder by giving +1 to the earliest-picked angles. confirm_creative_plan seeds the empty ad boxes and moves to building — it does NOT auto-generate. Right after it, start the curate gear (generate_creative for the first ad).",
 };
 
 export function renderCreativePhaseBlock(args = {}) {
@@ -164,28 +158,30 @@ export function renderCreativePhaseBlock(args = {}) {
     lines.push(`Active ad in the form: #${activeAdIndex} — chat scope is this ad. When the user asks for changes, default to this ad. Per-ad tools (apply_field_revision, propose_field_revision, regenerate_single_ad) auto-resolve ad_index to this when you omit it.`);
   }
 
-  // ── Hard gaps lead the block ─────────────────────────────────────────
-  // Whichever phase is active is determined by which gap is still open.
-  // Closed gaps are implicit (don't surface) — only what's blocking now.
+  // ── Phase determination ──────────────────────────────────────────────
+  // Counts are pre-confirmed from the plan at phase entry (merged into the
+  // material check), so the only gate that drives the conversation is
+  // angles_confirmed. Open → DISCUSSING (material + angles). Closed +
+  // status "building" → the curate gear fills boxes one creative at a time.
   const openGaps = Array.isArray(phaseState?.hard_gaps)
     ? phaseState.hard_gaps.filter((g) => g && g.status !== "closed")
     : [];
-  const inPhase1 = openGaps.some((g) => g.id === "counts_confirmed");
-  const inPhase2 = !inPhase1 && openGaps.some((g) => g.id === "angles_confirmed");
+  const inDiscussing = openGaps.some((g) => g.id === "angles_confirmed");
+  const inBuilding = !inDiscussing && phaseState?.status === "building";
 
   if (openGaps.length > 0) {
     lines.push("");
-    lines.push("OPEN HARD GAPS — close in order:");
+    lines.push("OPEN HARD GAPS:");
     for (const gap of openGaps) {
       lines.push(`- ${gap.id}: ${HARD_GAP_GUIDANCE[gap.id] || "user must confirm"}`);
     }
   }
 
-  // ── Reconciliation (counts only — assets live in Phase 2 surface) ────
+  // ── Reconciliation — the plan's intended structure ───────────────────
   const rec = phaseState?.reconciliation || null;
   if (rec) {
     lines.push("");
-    lines.push("Reconciliation — the plan's intended structure (use these numbers verbatim in Phase 1):");
+    lines.push("Reconciliation — the plan's intended structure (counts are pre-confirmed from these; only adjust if the user asks):");
     if (rec.intended_ad_count != null) lines.push(`- Ads: ${rec.intended_ad_count}`);
     if (rec.intended_angle_count != null) lines.push(`- Angles: ${rec.intended_angle_count}`);
     if (rec.intended_ads_per_angle != null) {
@@ -193,92 +189,16 @@ export function renderCreativePhaseBlock(args = {}) {
     }
   }
 
-  // confirmed_counts: what the user actually agreed to (may differ from
-  // reconciliation if they bumped numbers). Surfaces in Phase 2+ as the
-  // anchor for angle proposals.
   const confirmed = phaseState?.confirmed_counts || null;
-  if (confirmed && (inPhase2 || (!inPhase1 && phaseState?.status === "discussing"))) {
+  if (confirmed && (inDiscussing || inBuilding)) {
     lines.push("");
-    lines.push(`User-confirmed counts: ${confirmed.ad_count} ads across ${confirmed.angle_count} angles.`);
-    lines.push(`Propose AT LEAST ${confirmed.angle_count} angles, ideally up to ${Math.min(confirmed.angle_count * 2, 8)} — the user picks their favorites from a buffet, not a fixed list. Final confirm_creative_plan call MUST have exactly ${confirmed.angle_count} angles with ad_count_in_angle summing to ${confirmed.ad_count}.`);
+    lines.push(`Counts: ${confirmed.ad_count} ads across ${confirmed.angle_count} angles.`);
+    if (inDiscussing) {
+      lines.push(`When you propose angles, oversupply: at least ${confirmed.angle_count}, ideally up to ${Math.min(confirmed.angle_count * 2, 8)} — the user picks favorites from a buffet, not a fixed list. The final confirm_creative_plan carries the angles the user picked with ad_count_in_angle summing to ${confirmed.ad_count}.`);
+    }
   }
 
-  // ── Phase 1 stops here ──────────────────────────────────────────────
-  // Below this point: only relevant when counts are confirmed (Phase 2+).
-  // This keeps Phase 1 focused on a single yes/no question.
-  if (inPhase1) {
-    const objective = planSummary?.objective || "SALES";
-    lines.push("");
-    lines.push("PHASE 1 reply rules:");
-    lines.push("  TURN A (the user JUST entered the creative phase and has not yet reacted to counts): be terse. No asset talk. No angle previews. Two sentences:");
-    lines.push("    - Sentence 1: state the counts + recommended split using the Reconciliation numbers. Format: 'The plan tests N angles with M ads — X ads per angle so each direction gets a fair test against your audience.' If `Ads per angle` is missing from Reconciliation, fall back to 'The plan tests N angles and M ads.'");
-    lines.push("    - Sentence 2: ask if they want to adjust.");
-    lines.push("    NO TOOL CALL this turn. Wait for the user to react.");
-    lines.push("  TURN B (the user has now stated counts in their latest message — agreeing or specifying their own): this is the Phase 1 → Phase 2 handoff. Do this in ONE turn:");
-    lines.push("    1. Call confirm_counts(ad_count, angle_count) with the user's final pair.");
-    lines.push("    2. IMMEDIATELY call propose_creative_plan(buyer_reason_map, angles[]) with an OVERSUPPLIED buffet — AT LEAST the confirmed angle_count, ideally 2× (capped at 8). NO TEXT between the two tool calls.");
-    lines.push("");
-    lines.push(`       YOUR JOB: each angle is a DISTINCT REASON this person acts, not a restyling of the same reason. The campaign objective is ${objective}. Translate it into the action and the buyer's question every angle must answer differently:`);
-    lines.push("         SALES                  → action is PURCHASE. Each angle answers a different 'why would I buy this?' — a different purchase driver, or a different objection removed.");
-    lines.push("         LEADS                  → action is HAND OVER CONTACT INFO. Each angle answers a different 'why would I give them my info?'");
-    lines.push("         TRAFFIC                → action is CLICK THROUGH. Each angle answers a different 'why is this worth my tap?'");
-    lines.push("         ENGAGEMENT / AWARENESS → action is STOP + REMEMBER. Each angle plants a different memorable idea.");
-    lines.push("       A cohort that tests one reason phrased four ways teaches nothing. Test as many DIFFERENT reasons as you propose angles.");
-    lines.push("");
-    lines.push("       STEP 0 — map the buyer's decision BEFORE you write any angle (think it through, then write it into the buyer_reason_map field):");
-    lines.push("         1. List the real reasons someone in THIS audience takes the action — functional (does it work, what it costs vs the alternative, how hard it is) AND emotional (identity, status, how it feels).");
-    lines.push("         2. List the top objections that STOP them (price, doubt it works, switching cost, will it fit my life).");
-    lines.push("         3. You now have a menu of drivers + objections. Assign ONE angle to each DISTINCT item. Never point two angles at the same item.");
-    lines.push("         4. Reach PAST the brand's own marketing: the brand voice may lean hard on one benefit (e.g. looks). The strongest test includes reasons the brand DOESN'T lead with — functional proof, cost math, risk removal — each grounded in a real anchor or product fact. Never fabricate.");
-    lines.push("");
-    lines.push("       Then write each angle. Every angle must cite an anchor verbatim (anchor_quote + anchor_source), state its buyer_reason, answer competitor_differentiation, and pick angle_strategy + body_framework + headline_strategy.");
-    lines.push("       DIVERSITY RULES (these are what make a cohort actually test something):");
-    lines.push("       - buyer_reason: REQUIRED + UNIQUE per angle. Two angles may NOT sell the same core benefit or remove the same objection, even if their angle_strategy labels differ. 'It looks good in your home' framed as pain, then identity, then social proof is ONE angle wearing three hats — THE failure mode. Phrase it as the buyer's reason ('it actually stops leaks on hardwood', 'one washable pad beats a year of disposables'), not a strategy label.");
-    lines.push("       - angle_strategy: REQUIRED + UNIQUE per angle when buffet ≤8. Pick from {pain, desire, time_saving, effort_saving, identity, status, risk_reversal, social_proof, novelty, authority, cost_value, offer}. Treat it as the LENS on the reason, not the reason itself — what must differ is the buyer_reason. NEVER propose two angles with the same angle_strategy; if you can't fit a unique one, drop the angle.");
-    lines.push("       - anchor must SUPPORT the reason. The anchor_quote/anchor_source is the real proof an angle leans on — it must actually back that angle's claim. A cost angle grounds in the product being reusable/washable; a leak angle in the leak-proof spec (anchor_source product_description is fine). Do NOT attach a 'looks good' quote to a leak or cost angle just because that's the quote you have. If nothing real supports the reason, drop the angle. Prefer unique anchors across the cohort.");
-    lines.push("       - social_proof + offer are CONDITIONAL. Only propose a social_proof angle when REAL reviews or sales numbers exist — if there are no reviews (see anchor gaps), DROP it; it has nothing real behind it and the copy will be fabricated or hollow. Only propose an offer angle when a REAL offer (discount, free shipping, bundle, guarantee) exists in the brand context or the conversation — never invent a promotion.");
-    lines.push("       - body_framework: use HPPA (Hook-Payoff-Proof-Ask) for every angle — it's the v1 framework for all awareness levels.");
-    lines.push("       - headline_strategy: vary across angles. Pick from {number_anchor, contradiction, question, identity, counterintuitive, benefit_specific}.");
-    lines.push("       ad_count_in_angle can stay 0 at this stage — the user hasn't picked yet.");
-    lines.push("    3. After both tool calls succeed, write ONE response: a brief acknowledgement of the lock ('N angles, M ads locked in. Here are X directions we could test — pick the N you want.'), then list the angles in the plain-English format spec'd below. End with the pick question ('Which N do you want to run with?').");
-    lines.push("    This produces one user-visible response with all the substance. Do NOT split it across turns. Do NOT say 'I'll come back next turn' — propose the angles right now.");
-    lines.push("");
-    lines.push(ANGLE_NARRATION_FORMAT);
-
-    // Surfaces needed for the Phase 2 portion of the same-turn handoff.
-    // Without these, propose_creative_plan in TURN B has nothing to cite.
-    if (pastLearnings) {
-      lines.push("");
-      lines.push("Past learnings for this product (for the angle proposal in TURN B):");
-      lines.push(`- ${pastLearnings.campaignCount} prior campaign(s) ran on this product.`);
-      if (pastLearnings.winningAngles?.length) {
-        lines.push(`- Past WINNING angles: ${pastLearnings.winningAngles.join(", ")}.`);
-      }
-      if (pastLearnings.losingAngles?.length) {
-        lines.push(`- Past LOSING angles: ${pastLearnings.losingAngles.join(", ")}.`);
-      }
-    } else {
-      lines.push("");
-      lines.push("Past learnings: no prior campaigns on this product. Fresh test — propose angles that span awareness levels.");
-    }
-
-    if (compliance && (compliance.critical.length > 0 || compliance.warning.length > 0)) {
-      lines.push("");
-      lines.push(`Compliance policies in scope (industry: ${compliance.industryLabel}). Keep these in mind when proposing angle hooks — do not surface the rules to the user, just avoid violating them.`);
-    }
-
-    // Anchor block — drives Turn B angle proposals. Without this, the same-turn
-    // handoff has no concrete signal to ground angles in and falls back to
-    // generic LLM intuition (slop risk).
-    const anchorBlock = renderAnchorBlock(voiceAnchors, anchorGaps);
-    if (anchorBlock) {
-      lines.push("");
-      lines.push(anchorBlock);
-    }
-    return lines.join("\n");
-  }
-
-  // ── Phase 2+ surfaces ───────────────────────────────────────────────
+  // ── Surfaces (shared across discussing + building) ────────────────────
   if (planSummary?.product) lines.push(`Product: ${planSummary.product}`);
   if (planSummary?.dailyBudget) lines.push(`Budget: ${planSummary.dailyBudget}`);
   if (planSummary?.audienceLabel)
@@ -286,27 +206,27 @@ export function renderCreativePhaseBlock(args = {}) {
   if (planSummary?.objective) lines.push(`Objective: ${planSummary.objective}`);
 
   lines.push("");
-  lines.push("Assets:");
+  lines.push("Material on hand (this is image-first — you build ads AROUND a real image):");
   if (planAssetCount > 0) {
-    lines.push(`- User shared ${planAssetCount} asset(s) during plan chat (primary).`);
+    lines.push(`- User shared ${planAssetCount} image(s) during plan chat — use these as the seed.`);
   }
   if (productImageCount > 0) {
-    lines.push(`- Product library has ${productImageCount} image(s).`);
+    lines.push(`- Product library has ${productImageCount} image(s) — available as the seed without asking.`);
   }
   if (planAssetCount === 0 && productImageCount === 0) {
-    lines.push("- No assets uploaded — generation runs without them (copy fills, image slots stay empty for later). Don't block on this; assets can be added in Phase 4.");
+    lines.push("- No images on hand yet. Blot builds best from a real product photo or an ad the user likes — ask them to share one (or @-mention a product) before generating, so generate_creative has something to build around.");
   }
   lines.push(`- User has ${totalAssetCount} total asset(s) in their library.`);
 
   if (cohortState) {
     lines.push("");
-    lines.push("Cohort progress:");
+    lines.push("Box progress (the creative tab):");
     if (cohortState.total > 0) {
       lines.push(
-        `${cohortState.complete} of ${cohortState.total} ads fully drafted (${cohortState.inProgress} in progress, ${cohortState.empty} empty).`,
+        `${cohortState.complete} of ${cohortState.total} ads filled (${cohortState.inProgress} in progress, ${cohortState.empty} empty). Each "Use this creative" click the user makes fills one box.`,
       );
     } else {
-      lines.push("No creatives drafted yet — start with angle agreement.");
+      lines.push("No boxes seeded yet — they're created when you lock the angles with confirm_creative_plan.");
     }
   }
 
@@ -355,32 +275,78 @@ export function renderCreativePhaseBlock(args = {}) {
     lines.push(anchorBlock);
   }
 
-  // Narration format applies to every angle proposal + revision turn in
-  // Phase 2 — push it before the tools so it's load-bearing on every
-  // propose_creative_plan / revise_creative_plan_structure call.
-  if (inPhase2) {
+  // ── DISCUSSING: image-first material check + angle selection ──────────
+  if (inDiscussing) {
+    const objective = planSummary?.objective || "SALES";
+    lines.push("");
+    lines.push("YOU ARE DISCUSSING (angles not locked yet). This is a natural conversation — read the user and respond like a sharp creative partner, not a script.");
+    lines.push("");
+    lines.push("OPEN IMAGE-FIRST. Before angles, get clear on what you're building around — the visual is the seed:");
+    lines.push("- Check what's on hand (see Material above). If the user already shared images or product photos, say what you see and build from them. If the product library has images, you already have a seed — don't ask for an upload you can get yourself.");
+    lines.push("- Ask whether they have specific images, an ad they like, or copy they want to use — OR whether to run with what's on hand. If they have material, use it AND offer recommendations. If they have nothing usable, the best ad comes from a real product photo or a reference ad, so ask for one.");
+    lines.push("- Don't re-litigate counts up front (pre-confirmed from the plan). If the user wants different numbers, call confirm_counts to update.");
+    lines.push("");
+    lines.push("PROPOSE ANGLES once the material is settled (or right away if the user just wants your recommendations). An angle is a DISTINCT REASON this person acts, not a restyling of the same reason.");
+    lines.push(`The campaign objective is ${objective}. Translate it into the action and the buyer's question every angle must answer differently:`);
+    lines.push("    SALES                  → action is PURCHASE. Each angle answers a different 'why would I buy this?'");
+    lines.push("    LEADS                  → action is HAND OVER CONTACT INFO. Each angle answers a different 'why would I give them my info?'");
+    lines.push("    TRAFFIC                → action is CLICK THROUGH. Each angle answers a different 'why is this worth my tap?'");
+    lines.push("    ENGAGEMENT / AWARENESS → action is STOP + REMEMBER. Each angle plants a different memorable idea.");
+    lines.push("A cohort that tests one reason phrased four ways teaches nothing. Test as many DIFFERENT reasons as you propose angles.");
+    lines.push("");
+    lines.push("STEP 0 — map the buyer's decision BEFORE writing any angle (write it into the buyer_reason_map field):");
+    lines.push("  1. List the real reasons someone in THIS audience takes the action — functional (does it work, cost vs the alternative, effort) AND emotional (identity, status, how it feels).");
+    lines.push("  2. List the top objections that STOP them (price, doubt it works, switching cost, will it fit my life).");
+    lines.push("  3. Assign ONE angle to each DISTINCT driver/objection. Never point two angles at the same item.");
+    lines.push("  4. Reach PAST the brand's own marketing — include reasons the brand DOESN'T lead with (functional proof, cost math, risk removal), each grounded in a real anchor or product fact. Never fabricate.");
+    lines.push("");
+    lines.push("DIVERSITY RULES (what make a cohort actually test something):");
+    lines.push("- buyer_reason: REQUIRED + UNIQUE per angle. Two angles may NOT sell the same core benefit or remove the same objection, even with different angle_strategy labels. 'It looks good' as pain, then identity, then social proof is ONE angle wearing three hats — the failure mode. Phrase it as the buyer's reason, not a strategy label.");
+    lines.push("- angle_strategy: REQUIRED + UNIQUE per angle when buffet ≤8. From {pain, desire, time_saving, effort_saving, identity, status, risk_reversal, social_proof, novelty, authority, cost_value, offer}. Never repeat one; if you can't fit a unique one, drop the angle.");
+    lines.push("- anchor must SUPPORT the reason — the cited quote/source must actually back the angle's claim. A cost angle grounds in a real cost/spec fact, not a 'looks good' quote. If nothing real supports it, drop the angle.");
+    lines.push("- social_proof + offer are CONDITIONAL. social_proof only with REAL reviews or sales numbers (no reviews → drop it, never fabricate). offer only with a REAL promotion in context — never invent one.");
+    lines.push("- body_framework: use HPPA (Hook-Payoff-Proof-Ask) for every angle — the v1 framework for all awareness levels.");
+    lines.push("- headline_strategy: vary across angles. From {number_anchor, contradiction, question, identity, counterintuitive, benefit_specific}.");
+    lines.push("");
+    lines.push("When the user picks their final set, call confirm_creative_plan with exactly those angles (positive ad_count_in_angle each). It seeds the empty boxes and moves to building — then you start the curate gear.");
     lines.push("");
     lines.push(ANGLE_NARRATION_FORMAT);
   }
 
+  // ── BUILDING: the curate gear (fill boxes one creative at a time) ─────
+  if (inBuilding) {
+    lines.push("");
+    lines.push("YOU ARE BUILDING. Angles are locked and the boxes are seeded (see Box progress). Fill them one creative at a time with the user.");
+    lines.push("- For the box you're working on, call generate_creative(angle) — pass the box's angle. It seeds from the plan's product images automatically; only pass product_image_urls when the user gave a specific image or @-mentioned a product. It builds image + copy together and shows a card with a 'Use this creative' button. Omit ad_index to fill the next open slot for that angle.");
+    lines.push("- Let the user react. If they want a different look, generate another (a fresh generate_creative). The user's 'Use this creative' click is what commits the ad — you never bind it yourself.");
+    lines.push("- After a couple land and the user likes the direction, OFFER to build the rest. If they say yes ('do the rest', 'generate them all'), call generate_remaining_creatives — it fills every remaining box automatically in the approved style. That ask is the bulk yes.");
+    lines.push("- Keep your prose short and natural — a partner building alongside them, not a pipeline narrator. Don't restate the box counter every turn; the editor shows it.");
+    lines.push("- You always need a real seed image to build from. If there's none on hand, ask the user to share a product photo or @-mention a product first.");
+  }
+
   lines.push("");
   lines.push("Tools (plan is resolved from conversation context — DO NOT pass plan_id, the schema doesn't accept it):");
-  lines.push("- confirm_counts(ad_count, angle_count): PHASE 1. Closes counts_confirmed. Call ONLY after the user has reacted to the count proposal.");
+  lines.push("- confirm_counts(ad_count, angle_count): OPTIONAL. Counts are pre-confirmed from the plan. Call this only if the user wants DIFFERENT ad/angle numbers during the material chat — it updates confirmed_counts.");
   lines.push("- propose_creative_plan(buyer_reason_map, angles[], rationale): PHASE 2 proposal. OVERSUPPLY — propose 2× the user's confirmed angle_count (capped at 8) so they pick favorites from variety. ad_count_in_angle can be 0 here. buyer_reason_map (top level) is your STEP 0 thinking: the audience's real purchase drivers + objections, then one line mapping each angle to the DISTINCT one it owns. Each angle REQUIRES: buyer_reason (the distinct reason this person acts — UNIQUE per angle, the load-bearing diversity dimension), anchor_quote (verbatim text from [ANCHORS]), anchor_source (which type), competitor_differentiation (why this isn't generic), angle_strategy (UNIQUE per angle when buffet ≤8 — pain/desire/time_saving/effort_saving/identity/status/risk_reversal/social_proof/novelty/authority/cost_value/offer; social_proof only with real reviews, offer only with a real promotion), body_framework (use HPPA — the v1 framework for all awareness levels), and headline_strategy (number_anchor/contradiction/question/identity/counterintuitive/benefit_specific). DIVERSITY IS LOAD-BEARING: no two angles may share a buyer_reason (same benefit/objection) even with different labels; never repeat an angle_strategy; the anchor must actually support the angle's reason (a cost angle grounds in a real cost/spec fact, not a 'looks good' quote). buyer_reason + anchor + body_framework + headline_strategy + angle_strategy are STRUCTURED FIELDS for the generator and are NEVER shown to the user — the anchor quote in particular stays internal. The user only sees the plain-English label + targeting summary (see ANGLE NARRATION FORMAT).");
   lines.push("- revise_creative_plan_structure(buyer_reason_map, angles[], rationale): PHASE 2 iteration when user pushes back. Same oversupply contract + buyer_reason + body_framework + headline_strategy per angle as propose. Acknowledge what the user changed when re-narrating. Re-narrate using the same plain-English ANGLE NARRATION FORMAT — never show acronyms or awareness-level labels.");
-  lines.push("- confirm_creative_plan(angles[], rationale): PHASE 2 completion. Pass EXACTLY confirmed_counts.angle_count angles — the ones the user selected — each with positive ad_count_in_angle summing to confirmed_counts.ad_count. Locks angles, kicks off generation.");
-  lines.push("- regenerate_single_ad(reason): PHASE 4. Redo ONE ad in place. ad_index optional — defaults to focused ad.");
+  lines.push("- confirm_creative_plan(angles[], rationale): lock the angle set the user picked (positive ad_count_in_angle each — they are the source of truth, counts derive from them). Seeds the empty boxes and moves to building. Does NOT auto-generate — start the curate gear right after.");
+  lines.push("- generate_creative(angle, product_image_urls?, ad_index?, scene_prompt?, product_ids?, headline_in_image?): CURATE GEAR. Build ONE complete ad — image + copy together — for a single angle. It appears in chat with a 'Use this creative' button the user clicks to commit it into the creative tab. Build one, let the user react, build the next. Pass the angle (with its strategy fields); product_image_urls is OPTIONAL — omit it to seed from the plan's product images, pass it only for a user-provided image or @-mentioned product. Omit ad_index to fill the next open slot. Nothing lands in the tab until the user clicks — generation is the proposal, the click is the yes.");
+  lines.push("- generate_remaining_creatives(style_note?): GENERATE-ALL GEAR. Fill EVERY remaining open box at once, in the approved style. Call only after the user is happy with a few curated ads and wants the rest built ('do the rest', 'generate them all'). Runs in the background; the editor fills in live and a message announces completion. Keep your reply brief.");
+  lines.push("- regenerate_single_ad(reason): refinement. Redo ONE ad in place. ad_index optional — defaults to focused ad.");
   lines.push("- propose_field_revision(field, current_value, proposed_value, rationale): PHASE 4. Surgical per-field swap with approval card. Use for 'what if you tried X' suggestions where the user should approve before commit.");
   lines.push("- apply_field_revision(fields[]): PHASE 4. DIRECT per-field regen, NO approval card. You provide INTENT only — pass the list of field names the user wants regenerated. The server runs the same brand-voice + angle + voice-anchor generation pipeline runBatch uses, produces the new copy, and writes it to the editor. DO NOT pass values. Use whenever the user EXPLICITLY says 'regenerate', 'redraft', or 'redo' specific fields ('regenerate the hook for ad 2', 'redraft headline and primary text'). ad_index optional — defaults to focused ad.");
   lines.push("- request_asset_upload(needed_count, aspect_ratios, reason): PHASE 2/4. Emit upload prompt when assets are insufficient.");
 
   lines.push("");
   lines.push("Phase status guide:");
-  if (inPhase2) {
-    lines.push("- You are in PHASE 2. The user agreed on counts but hasn't picked the final angles yet. Your job: oversupply a buffet of angles (≥ confirmed angle_count, ideally 2×) so they pick from variety. Each angle MUST cite an anchor verbatim — never invent quotes. Wait for the user to react to each round.");
+  if (inDiscussing) {
+    lines.push("- You are DISCUSSING. Settle the material (image-first) and oversupply a buffet of angles so the user picks from variety. Each angle MUST cite an anchor verbatim — never invent quotes. Lock with confirm_creative_plan when they pick.");
+  }
+  if (inBuilding) {
+    lines.push("- You are BUILDING. Fill boxes one at a time with generate_creative; the user's 'Use this creative' click commits each. Once they're happy with the direction, offer generate_remaining_creatives to fill the rest.");
   }
   if (phaseState?.status === "generating") {
-    lines.push("- Generating: confirm_creative_plan kicked off the per-ad loop. Stay quiet. A system message announces completion. If the user asks for changes mid-generation, ask them to wait ~10-30s.");
+    lines.push("- Generating: generate_remaining_creatives is filling the rest in the background. Stay quiet. A system message announces completion. If the user asks for changes mid-generation, ask them to wait ~10-30s.");
   }
   if (phaseState?.status === "ready_for_edit") {
     lines.push("- ready_for_edit: per-ad refinement. Pick the tool by INTENT: apply_field_revision when the user says 'regenerate'/'redraft'/'redo' (direct write, no approval); propose_field_revision for 'what if you changed X' suggestions (approval card); regenerate_single_ad for whole-ad redo. Default to activeAdIndex when set. After apply_field_revision lands, your reply should be brief — 'Done — regenerated [fields] for ad N. Review and let me know if you want to change anything.'");

@@ -2,12 +2,19 @@
 
 /**
  * "Saved to library" badge — shown when an envelope entry has a
- * saved_to_asset_id. Distinct visual from the "Auto-saved" tag used on
- * chat uploads (passed via `variant="uploaded"`).
+ * saved_to_asset_id. Three variants:
+ *   - saved    (default): plain library save from the image studio
+ *   - uploaded: chat upload, auto-saved on drop
+ *   - used:     committed into a cohort box via "Use this creative"
  */
 export default function SavedIndicator({ variant = "saved", className = "" }) {
   const isUploaded = variant === "uploaded";
-  const label = isUploaded ? "Auto-saved" : "Saved to library";
+  const isUsed = variant === "used";
+  const label = isUploaded
+    ? "Auto-saved"
+    : isUsed
+      ? "Added to ads"
+      : "Saved to library";
   const palette = isUploaded
     ? "bg-slate/10 text-slate"
     : "bg-emerald-500/15 text-emerald-700";

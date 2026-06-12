@@ -1,0 +1,44 @@
+/**
+ * seedCreativesFromAngles — build the empty cohort boxes for an approved
+ * angle set. One box per ad (angle.ad_count_in_angle ads per angle), each
+ * tagged with the full angle steering so per-ad generation and the curate
+ * gear read the angle off the row.
+ *
+ * Single source of truth for seeding, shared by:
+ *   - confirm_creative_plan (seeds boxes, flips to `building`, curate gear fills)
+ *   - runBatch.ensureSeed   (the generate-all / legacy batch path)
+ *
+ * Pure — no IO. Returns a fresh array; callers persist it.
+ */
+
+import { makeBlankCreative } from "@/lib/ads/cohortDraft/cohortDraftShape";
+
+export function seedCreativesFromAngles({ angles, planLandingUrl = null }) {
+  const seeded = [];
+  let idx = 0;
+  for (const angle of angles || []) {
+    const perAngle = Number.isInteger(angle?.ad_count_in_angle) ? angle.ad_count_in_angle : 0;
+    for (let i = 0; i < perAngle; i++) {
+      const blank = makeBlankCreative({
+        ad_index: idx,
+        ad_set_role: "cold",
+        landing_url: planLandingUrl,
+      });
+      // Carry the full strategy steering onto the row. Per-ad generation +
+      // the curate gear read the angle off THIS row — dropping these fields
+      // silently strips a generation of its buyer_reason / strategy guidance.
+      blank.angle = {
+        label: angle.label,
+        framework: angle.framework,
+        awareness_level: angle.awareness_level,
+        angle_strategy: angle.angle_strategy,
+        headline_strategy: angle.headline_strategy,
+        body_framework: angle.body_framework,
+        buyer_reason: angle.buyer_reason,
+      };
+      seeded.push(blank);
+      idx++;
+    }
+  }
+  return seeded;
+}

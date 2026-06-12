@@ -855,9 +855,10 @@ export async function POST(request) {
               productImages: productImagesFromRequest || [],
               // Simplified Chat spike: swap the phase machine for one free-thinking
               // LLM loop. Covers BOTH the planning path and the creative phase —
-              // runBlot picks the creative-strategist prompt + generate_creatives
-              // tool when creativePhase is set. Flag off → byte-identical to the
-              // existing (gated) pipeline.
+              // runBlot picks the creative-strategist prompt + the image-first
+              // creative tools (lock_creative_angles → generate_creative →
+              // generate_remaining_creatives) when creativePhase is set. Flag off →
+              // byte-identical to the existing (gated) pipeline.
               simpleMode: isSimpleChatEnabled(),
             });
           }

@@ -17,6 +17,10 @@
  * @param {string} args.derivationType — envelope derivation_type
  * @param {string|null} [args.prompt]
  * @param {string|null} [args.sourceAssetId]
+ * @param {Object|null} [args.creativeContext] — creative-phase only; carries the
+ *   angle + copy this image was generated with so the card can render
+ *   "Use this creative" and bind a whole ad box in one click. See
+ *   generatedImagesEnvelope CREATIVE CONTEXT.
  * @returns {Promise<Object>} a generatedImagesEnvelope entry
  */
 
@@ -24,7 +28,7 @@ import { randomUUID } from "crypto";
 import { makeGeneratedImage } from "@/lib/ai/shared/generatedImagesEnvelope";
 import { persistGeneratedImage } from "@/services/assets/persistGeneratedImage";
 
-export async function emitGeneratedImage({ ctx, sourceUrl, derivationType, prompt = null, sourceAssetId = null }) {
+export async function emitGeneratedImage({ ctx, sourceUrl, derivationType, prompt = null, sourceAssetId = null, creativeContext = null }) {
   const id = randomUUID();
   const { supabase, userId, conversationId } = ctx;
 
@@ -46,5 +50,6 @@ export async function emitGeneratedImage({ ctx, sourceUrl, derivationType, promp
     derivation_type: derivationType,
     source_asset_id: sourceAssetId,
     prompt,
+    creative_context: creativeContext,
   });
 }

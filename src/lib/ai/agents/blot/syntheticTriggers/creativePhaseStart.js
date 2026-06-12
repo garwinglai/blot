@@ -22,7 +22,7 @@
  */
 
 import { verifyPlan, patchPhaseState, readPhaseStateOnly } from "../creativePhase/tools/sharedHelpers";
-import { PHASE_STATUSES, defaultHardGaps } from "../creativePhase/phaseState";
+import { PHASE_STATUSES, defaultHardGaps, closeHardGap, HARD_GAP_IDS } from "../creativePhase/phaseState";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 
 export async function runCreativePhaseStartTrigger({
@@ -57,7 +57,13 @@ export async function runCreativePhaseStartTrigger({
   });
 
   // Seed hard_gaps only on the first entry — never reopen if user has
-  // already confirmed count/angles in a prior session.
+  // already confirmed angles in a prior session.
+  //
+  // Counts are MERGED into the material check, not a rigid Phase-1 script:
+  // the plan already decided the ad/angle counts, so we pre-confirm them from
+  // reconciliation (pre-close the counts gate + seed confirmed_counts). The
+  // user can still adjust during the material conversation (confirm_counts
+  // re-writes confirmed_counts). The one remaining gate is angles_confirmed.
   const { phase: existing } = await readPhaseStateOnly(supabase, userId, planId);
   const hasSeededGaps = Array.isArray(existing.hard_gaps) && existing.hard_gaps.length > 0;
   const patch = {
@@ -65,13 +71,20 @@ export async function runCreativePhaseStartTrigger({
     reconciliation,
   };
   if (!hasSeededGaps) {
-    patch.hard_gaps = defaultHardGaps();
+    patch.hard_gaps = closeHardGap(defaultHardGaps(), HARD_GAP_IDS.COUNTS_CONFIRMED);
+    if (reconciliation.intended_ad_count && reconciliation.intended_angle_count) {
+      patch.confirmed_counts = {
+        ad_count: reconciliation.intended_ad_count,
+        angle_count: reconciliation.intended_angle_count,
+      };
+    }
   }
   await patchPhaseState(supabase, userId, planId, patch);
   console.log("[creativePhase:start] phase_state initialized", {
     plan_id: planId,
     status: PHASE_STATUSES.DISCUSSING,
     seeded_hard_gaps: !hasSeededGaps,
+    pre_confirmed_counts: patch.confirmed_counts || null,
     open_gaps: (patch.hard_gaps || existing.hard_gaps || [])
       .filter((g) => g.status !== "closed").map((g) => g.id),
   });

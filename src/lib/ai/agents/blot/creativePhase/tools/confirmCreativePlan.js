@@ -1,29 +1,33 @@
 /**
- * confirm_creative_plan — Phase 2 completion + Phase 3 kickoff.
+ * confirm_creative_plan — lock the angle set and open the curate gear.
  *
- * Once the user verbally signs off on the angle proposal in chat, Blot
- * calls this to:
+ * Once the user signs off on the angle proposal in chat, Blot calls this to:
  *   1. Verify plan ownership
- *   2. Refuse if `counts_confirmed` hard gap is still open (Phase 1 not done)
- *   3. Validate the supplied angles match the user's confirmed_counts
- *      (count of angles + sum of ad_count_in_angle)
- *   4. Persist phase_state.proposed_plan with the agreed angles
- *   5. Close `angles_confirmed` hard gap
- *   6. Call startGeneration — flips phase_state.status → "generating",
- *      stamps approved_plan_hash, kicks off runBatch in the background
+ *   2. Derive counts from the angles the user picked (the picked angles are
+ *      the truth — no hard refuse on a count mismatch; we reconcile instead)
+ *   3. Persist phase_state.proposed_plan + confirmed_counts
+ *   4. Close `angles_confirmed` hard gap
+ *   5. Seed the empty ad boxes (one per ad, tagged with its angle) and flip
+ *      phase_state.status → "building"
  *
- * No intermediate ApprovalCard / awaiting_approval state — the user's
- * verbal confirmation in chat IS the gate. CreativeTab auto-flips as ads
- * populate. When runBatch completes, it inserts a chat message ("ads ready,
- * review the editor").
+ * This does NOT kick a silent copy-only batch (the old model). Boxes are
+ * seeded EMPTY so the image-first curate gear can fill them one creative at a
+ * time — Blot generates image+copy with generate_creative, the user clicks
+ * "Use this creative", and the box fills live. The generate-all gear
+ * (generate_remaining_creatives) fills the rest in one go when the user is
+ * happy with the direction.
  */
 
 import { tool } from "ai";
 import { z } from "zod";
-import { verifyPlan, readPhaseStateOnly, patchPhaseState, resolvePlanId } from "./sharedHelpers";
-import { closeHardGap, isHardGapOpen, HARD_GAP_IDS } from "../phaseState";
+import {
+  verifyPlan, readPhaseStateOnly, patchPhaseState, resolvePlanId,
+  loadDraft, writeDraft,
+} from "./sharedHelpers";
+import { closeHardGap, HARD_GAP_IDS, PHASE_STATUSES } from "../phaseState";
+import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
 import { angleProposalSchema, assetMappingSchema, gapSchema } from "./proposeCreativePlan";
-import { startGeneration } from "../generation/startGeneration";
+import { seedCreativesFromAngles } from "../generation/seedCohort";
 
 const confirmInputSchema = z.object({
   rationale: z.string().min(20)
@@ -40,13 +44,14 @@ export function createConfirmCreativePlanTool(ctx) {
   const { supabase, userId } = ctx;
   return tool({
     description:
-      "Lock in the agreed angle set and kick off generation. Call this when the user has " +
-      "verbally signed off on your angle proposal in chat. REFUSES if `counts_confirmed` is " +
-      "still open or if the supplied angles don't match the user's confirmed_counts (angle " +
-      "count + sum of ad_count_in_angle). Closes `angles_confirmed`, flips phase_state to " +
-      "'generating', kicks off the per-ad generation loop. CreativeTab auto-fills as ads " +
-      "complete. A system message announces completion in chat — your reply for THIS turn " +
-      "should be brief ('generating now, the editor will fill in as each ad lands').",
+      "Lock in the agreed angle set and open the curate gear. Call this when the user has " +
+      "signed off on your angle proposal in chat. The angles you pass are the truth — " +
+      "counts are derived from them (angle_count = angles.length, ad_count = sum of " +
+      "ad_count_in_angle), so pass exactly the angles + per-angle ad counts the user " +
+      "settled on. Seeds the empty ad boxes (one per ad, tagged with its angle) and moves " +
+      "to 'building'. Does NOT auto-generate — after this, start the curate gear: call " +
+      "generate_creative to build the first ad's image+copy so the user can react. Your " +
+      "reply for THIS turn should be brief and hand off to building the first creative.",
     inputSchema: confirmInputSchema,
     execute: async (input) => {
       const resolved = resolvePlanId(ctx);
@@ -60,37 +65,32 @@ export function createConfirmCreativePlanTool(ctx) {
         }
 
         const { phase } = await readPhaseStateOnly(supabase, userId, planId);
-        if (isHardGapOpen(phase.hard_gaps, HARD_GAP_IDS.COUNTS_CONFIRMED)) {
-          console.warn("[creativePhase:tool] confirm_creative_plan refused — counts_confirmed still open", { plan_id: planId });
-          return JSON.stringify({
-            error: "counts_not_confirmed",
-            hint: "Phase 1 must finish first — call confirm_counts after the user agrees on ad/angle counts, then propose angles, then confirm.",
-          });
-        }
 
-        const counts = phase.confirmed_counts;
-        if (!counts) {
+        // The picked angles are the source of truth. Derive counts from them
+        // and reconcile confirmed_counts — never hard-refuse a mismatch (the
+        // user's final pick wins, per the no-hard-blocks principle).
+        const angleCount = input.angles.length;
+        const adCount = input.angles.reduce(
+          (s, a) => s + (Number.isInteger(a.ad_count_in_angle) ? a.ad_count_in_angle : 0),
+          0,
+        );
+        if (adCount < 1) {
           return JSON.stringify({
-            error: "confirmed_counts_missing",
-            hint: "phase_state.confirmed_counts is null even though counts_confirmed is closed. Re-call confirm_counts.",
+            error: "no_ads_in_angles",
+            hint: "Every angle needs a positive ad_count_in_angle. Set how many ads each picked angle gets.",
           });
         }
-        if (input.angles.length !== counts.angle_count) {
-          return JSON.stringify({
-            error: "angle_count_mismatch",
-            hint: `User confirmed ${counts.angle_count} angles but confirmation has ${input.angles.length}.`,
-          });
-        }
-        const adSum = input.angles.reduce((s, a) => s + a.ad_count_in_angle, 0);
-        if (adSum !== counts.ad_count) {
-          return JSON.stringify({
-            error: "ad_count_sum_mismatch",
-            hint: `User confirmed ${counts.ad_count} ads but the angles sum to ${adSum}.`,
+        const priorCounts = phase.confirmed_counts;
+        if (priorCounts && (priorCounts.ad_count !== adCount || priorCounts.angle_count !== angleCount)) {
+          console.log("[creativePhase:tool] confirm_creative_plan reconciling counts to picked angles", {
+            plan_id: planId,
+            prior: priorCounts,
+            picked: { ad_count: adCount, angle_count: angleCount },
           });
         }
 
         const proposed_plan = {
-          ad_count: counts.ad_count,
+          ad_count: adCount,
           angles: input.angles,
           asset_mapping: input.asset_mapping || [],
           rationale: input.rationale,
@@ -98,36 +98,41 @@ export function createConfirmCreativePlanTool(ctx) {
           budget_math_note: input.budget_math_note || null,
         };
 
-        // Persist proposed_plan + close angles gap. startGeneration owns
-        // the status flip to "generating" + approved_plan_hash stamp.
+        // Seed the empty boxes BEFORE flipping state, so the curate gear has
+        // slots to bind into the moment building opens. Idempotent: only seed
+        // when the cohort is empty (a re-confirm shouldn't wipe filled boxes).
+        const planLandingUrl = getPlanLandingUrl(auth.plan?.plan_data) || null;
+        const { creatives: existing, locked_state } = await loadDraft(supabase, userId, planId);
+        if (!existing || existing.length === 0) {
+          const seeded = seedCreativesFromAngles({ angles: input.angles, planLandingUrl });
+          await writeDraft(supabase, userId, planId, seeded, locked_state);
+          console.log("[creativePhase:tool] confirm_creative_plan seeded boxes", {
+            plan_id: planId, seeded: seeded.length,
+          });
+        }
+
+        // Persist proposed_plan + confirmed_counts, close angles gap, open building.
         const nextGaps = closeHardGap(phase.hard_gaps, HARD_GAP_IDS.ANGLES_CONFIRMED);
         await patchPhaseState(supabase, userId, planId, {
           proposed_plan,
+          confirmed_counts: { ad_count: adCount, angle_count: angleCount },
           hard_gaps: nextGaps,
+          status: PHASE_STATUSES.BUILDING,
         });
-        console.log("[creativePhase:tool] confirm_creative_plan persisted proposed_plan", {
+        console.log("[creativePhase:tool] confirm_creative_plan → building", {
           plan_id: planId,
-          ad_count: proposed_plan.ad_count,
-          angle_count: proposed_plan.angles?.length,
+          ad_count: adCount,
+          angle_count: angleCount,
           closed_gap: HARD_GAP_IDS.ANGLES_CONFIRMED,
         });
 
-        const gen = await startGeneration({
-          supabase, userId, planId,
-        });
-        if (!gen.ok) {
-          console.error("[creativePhase:tool] confirm_creative_plan startGeneration failed", {
-            plan_id: planId, error: gen.error,
-          });
-          return JSON.stringify({ error: gen.error || "generation_start_failed" });
-        }
-
-        // Data only — no prose. The system prompt steers the same-turn reply.
+        // Data only — no prose. The system prompt steers the same-turn reply
+        // (hand off to building the first creative).
         return JSON.stringify({
           ok: true,
-          ad_count: proposed_plan.ad_count,
-          angle_count: proposed_plan.angles?.length || 0,
-          batch_id: gen.batch_id,
+          status: "building",
+          ad_count: adCount,
+          angle_count: angleCount,
         });
       } catch (err) {
         console.error("[creativePhase:tool] confirm_creative_plan failed", { plan_id: planId, error: err?.message });

@@ -6,7 +6,9 @@ import {
   derivationLabel,
   isEntrySaved,
   isUploadedEntry,
+  getCreativeContext,
 } from "@/lib/ai/shared/generatedImagesEnvelope";
+import { bindCreativeFromEntry } from "@/hooks/cohort/bindCreative";
 import SavedIndicator from "./SavedIndicator";
 
 /**
@@ -41,24 +43,54 @@ export default function GeneratedImageCard({
 
   const uploaded = isUploadedEntry(entry);
   const saved = isEntrySaved(entry) || Boolean(localSavedAssetId);
+  // Creative-phase images carry the angle + copy they were generated with.
+  // When present, the card's primary action commits the whole ad box in one
+  // click ("Use this creative") instead of just saving to the library.
+  const creativeContext = getCreativeContext(entry);
+
+  // Save the ephemeral generated image into the assets library. Returns the
+  // saved asset row (with a stable id) — the bind needs that uuid.
+  async function persistToAssets() {
+    return saveGeneratedImage({
+      message_id: messageId,
+      entry_id: entry.id,
+      url: entry.url,
+      derivation_type: entry.derivation_type,
+      source_asset_id: entry.source_asset_id || null,
+      file_name: entry.file_name || null,
+    });
+  }
 
   async function handleSave() {
     if (busy || saved) return;
     setBusy(true);
     setErr(null);
     try {
-      const asset = await saveGeneratedImage({
-        message_id: messageId,
-        entry_id: entry.id,
-        url: entry.url,
-        derivation_type: entry.derivation_type,
-        source_asset_id: entry.source_asset_id || null,
-        file_name: entry.file_name || null,
-      });
+      const asset = await persistToAssets();
       setLocalSavedAssetId(asset?.id || true);
       onSaved?.(asset);
     } catch (e) {
       setErr(e?.message || "Save failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // "Use this creative": save the image to assets (so it's a real, referenceable
+  // asset_id AND surfaces in ChatImageRow), then bind that asset + the generated
+  // copy/angle into a cohort box. One click → a filled ad in the creative tab.
+  async function handleUseCreative() {
+    if (busy || saved) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const asset = await persistToAssets();
+      if (!asset?.id) throw new Error("Could not save the image");
+      await bindCreativeFromEntry({ assetId: asset.id, creativeContext });
+      setLocalSavedAssetId(asset.id);
+      onSaved?.(asset);
+    } catch (e) {
+      setErr(e?.message || "Could not use this creative");
     } finally {
       setBusy(false);
     }
@@ -83,7 +115,18 @@ export default function GeneratedImageCard({
           {derivationLabel(entry.derivation_type)}
         </p>
         {saved ? (
-          <SavedIndicator variant={uploaded ? "uploaded" : "saved"} />
+          <SavedIndicator
+            variant={uploaded ? "uploaded" : creativeContext ? "used" : "saved"}
+          />
+        ) : creativeContext ? (
+          <button
+            type="button"
+            onClick={handleUseCreative}
+            disabled={busy}
+            className="text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
+          >
+            {busy ? "Adding to ads…" : "Use this creative"}
+          </button>
         ) : (
           <button
             type="button"

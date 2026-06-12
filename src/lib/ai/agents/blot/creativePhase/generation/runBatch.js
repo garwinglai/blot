@@ -21,10 +21,11 @@
  */
 
 import {
-  applyRowUpdate, makeBlankCreative, reconcileStatuses,
+  applyRowUpdate, reconcileStatuses,
 } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
 import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
+import { seedCreativesFromAngles } from "./seedCohort";
 import { generateCohort } from "./generateCohort";
 import { loadDraft, writeDraft, readPhaseStateOnly } from "../tools/sharedHelpers";
 import { setPhaseState, PHASE_STATUSES } from "../phaseState";
@@ -179,33 +180,8 @@ async function insertCompletionMessage({ supabase, planId, completed, angleCount
 
 function ensureSeed(existing, proposed, planLandingUrl = null) {
   if (existing.length >= (proposed.ad_count || 0)) return existing;
-  const seeded = [];
-  let idx = 0;
-  for (const angle of proposed.angles || []) {
-    for (let i = 0; i < (angle.ad_count_in_angle || 0); i++) {
-      const blank = makeBlankCreative({
-        ad_index: idx,
-        ad_set_role: "cold",
-        landing_url: planLandingUrl,
-      });
-      // Carry the full strategy steering onto the row. Whole-cohort generation
-      // reads angles from proposed_plan, but single-ad regeneration reads the
-      // angle off THIS row — dropping these fields silently strips a regen of
-      // its buyer_reason / angle_strategy / framework guidance.
-      blank.angle = {
-        label: angle.label,
-        framework: angle.framework,
-        awareness_level: angle.awareness_level,
-        angle_strategy: angle.angle_strategy,
-        headline_strategy: angle.headline_strategy,
-        body_framework: angle.body_framework,
-        buyer_reason: angle.buyer_reason,
-      };
-      seeded.push(blank);
-      idx++;
-    }
-  }
-  return seeded;
+  // Single source of truth for box seeding (shared with confirm_creative_plan).
+  return seedCreativesFromAngles({ angles: proposed.angles, planLandingUrl });
 }
 
 /**

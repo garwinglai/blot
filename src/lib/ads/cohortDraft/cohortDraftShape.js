@@ -226,6 +226,88 @@ export function mergeCopy(existing, patch) {
   };
 }
 
+// ── Bind (commit a full creative into one box) ───────────────────────────
+
+/**
+ * Normalize a copy payload coming from the bind path. The "Use this
+ * creative" button (and Blot's generation) may hand us each text slot as a
+ * plain string OR a `{ text, length }` object. Coerce everything to the
+ * canonical `{ text, length }` shape, drop empties, and trim.
+ *
+ * Returns the standard copy object ({ primary_texts, headlines, descriptions }).
+ */
+export function normalizeCopyInput(copy) {
+  const norm = (arr) =>
+    (Array.isArray(arr) ? arr : [])
+      .map((e) => {
+        const raw = typeof e === "string" ? e : e?.text || "";
+        const text = typeof raw === "string" ? raw.trim() : "";
+        return text ? { text, length: text.length } : null;
+      })
+      .filter(Boolean);
+  const c = copy || {};
+  return {
+    primary_texts: norm(c.primary_texts),
+    headlines: norm(c.headlines),
+    descriptions: norm(c.descriptions),
+  };
+}
+
+/**
+ * Apply a full creative bind to a single box immutably. This is the
+ * "Use this creative" commit: one click writes angle + asset + copy + cta
+ * (+ optional landing_url) into one ad slot at once, then re-derives status.
+ *
+ * Unlike applyRowUpdate (one row), this lands every field the generation
+ * produced together so the box goes straight to `complete` when the
+ * payload is whole. Fields left out of `bind` are preserved.
+ *
+ * @param {Object} creative - the existing box (from draft.creatives[idx])
+ * @param {Object} bind - { angle?, asset_id?, copy?, cta?, landing_url? }
+ * @returns {Object} new creative with re-derived status
+ */
+export function applyBind(creative, bind) {
+  if (!creative || !bind) return creative;
+  let next = { ...creative };
+  if (bind.angle != null) next = applyRowUpdate(next, "angle", bind.angle);
+  if (bind.asset_id != null) next = applyRowUpdate(next, "asset", bind.asset_id);
+  if (bind.cta != null) next = applyRowUpdate(next, "cta", bind.cta);
+  if (typeof bind.landing_url === "string") {
+    next = applyRowUpdate(next, "landing_url", bind.landing_url);
+  }
+  if (bind.copy != null) {
+    next = applyRowUpdate(next, "copy", normalizeCopyInput(bind.copy));
+  }
+  next.status = deriveStatus(next);
+  return next;
+}
+
+/**
+ * Pick which box a bind targets.
+ *   - explicit ad_index wins (the curate gear knows exactly which ad it's on)
+ *   - else, the first non-complete box already tagged with the same angle
+ *     label (so generate-all fills the right angle's open slots)
+ *   - else, the first non-complete box
+ * Returns the array index into `creatives` (NOT ad_index), or -1 if none.
+ */
+export function resolveBindTarget(creatives, { ad_index, angle } = {}) {
+  if (!Array.isArray(creatives) || creatives.length === 0) return -1;
+  if (Number.isInteger(ad_index)) {
+    return creatives.findIndex((c) => c?.ad_index === ad_index);
+  }
+  const label = angle?.label ? String(angle.label).trim().toLowerCase() : null;
+  if (label) {
+    const angled = creatives.findIndex(
+      (c) =>
+        deriveStatus(c) !== "complete" &&
+        c?.angle?.label &&
+        String(c.angle.label).trim().toLowerCase() === label,
+    );
+    if (angled !== -1) return angled;
+  }
+  return creatives.findIndex((c) => deriveStatus(c) !== "complete");
+}
+
 // ── Seed (initial creative for a new draft) ──────────────────────────────
 
 /**
