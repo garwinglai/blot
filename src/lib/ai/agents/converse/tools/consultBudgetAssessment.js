@@ -29,6 +29,7 @@ import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
 import { projectCpaRangeFromFunnel } from "@/lib/ads/business/mathHelpers";
 import { normalizeProductType } from "@/constants/productTypes";
 import { buildMissingInputsRows } from "@/lib/ai/agents/strategist/buildRecommendations";
+import { deriveBrandRecognition } from "@/lib/ads/business/deriveBrandRecognition";
 import { enrichSourcesWithUrls } from "@/lib/ads/business/benchmarkSourceUrls";
 
 const OBJECTIVE_MAP = {
@@ -165,7 +166,7 @@ async function buildFunnelProjection({
 }
 
 export function createConsultBudgetAssessmentTool(context) {
-  const { brandKit } = context;
+  const { brandKit, supabase, userId } = context;
 
   return tool({
     description:
@@ -211,6 +212,24 @@ export function createConsultBudgetAssessmentTool(context) {
       try {
         const industryCategory = brandKit?.industry || null;
         const metaObjective = OBJECTIVE_MAP[objective] || "OUTCOME_SALES";
+
+        // Brand recognition from Shopify traction — derived the SAME way the plan
+        // engine does (deriveBrandRecognition) so chat and the plan card land on
+        // the same funnel cache bucket and quote the same cost. Read-only, one
+        // query; falls back to "unknown" (the prior behavior) on any miss.
+        let brandRecognition = "unknown";
+        if (supabase && userId) {
+          const { data: econRow } = await supabase
+            .from("business_economics")
+            .select("monthly_revenue_cents, monthly_order_count, repeat_purchase_rate_pct")
+            .eq("user_id", userId)
+            .maybeSingle();
+          brandRecognition = deriveBrandRecognition({
+            monthlyRevenueCents: econRow?.monthly_revenue_cents ?? null,
+            monthlyOrderCount: econRow?.monthly_order_count ?? null,
+            repeatRatePct: econRow?.repeat_purchase_rate_pct != null ? Number(econRow.repeat_purchase_rate_pct) : null,
+          });
+        }
         // The user's real reported CPA, when present, beats every estimate — it
         // anchors the projection + budget floor here exactly as LAYER U does in
         // the plan's computeBudgetRecommendation, so chat and plan never diverge.
@@ -263,14 +282,12 @@ export function createConsultBudgetAssessmentTool(context) {
             country,
             metaObjective,
             // MUST match the plan engine's buildFunnelEstimatorContext exactly,
-            // or chat and the plan card project different costs (the divergence
-            // that made chat optimistic). The plan engine deliberately stubs
-            // brand recognition to "unknown" — having a brand kit does NOT mean
-            // the brand is recognized — so we do the same here. Tagging it
-            // "established" gave chat a phantom brand premium → lower CVR cost →
-            // a cheaper floor than the card. pixel is null on both surfaces
-            // until a real pixel-volume signal is wired through.
-            brandRecognition: "unknown",
+            // or chat and the plan card project different costs. Both now derive
+            // recognition from the same Shopify traction via deriveBrandRecognition
+            // (above) — same input, same bucket, same funnel cache key. pixel is
+            // still null on both surfaces until a real pixel-volume signal is
+            // wired through.
+            brandRecognition,
             pixelEventCount: null,
           });
         } catch (err) {

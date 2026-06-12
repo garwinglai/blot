@@ -76,6 +76,7 @@ import { readPlatformBenchmarkProjection } from "./loaders/platformBenchmarksLoa
 import { computeBiasMultiplier, widenHighEndByMultiplier } from "./projectionCalibration";
 import { projectCpaFromFunnel, projectCpaRangeFromFunnel } from "@/lib/ads/business/mathHelpers";
 import { deriveProductType } from "@/lib/ads/business/resolveBenchmarks";
+import { deriveBrandRecognition } from "@/lib/ads/business/deriveBrandRecognition";
 import { relevanceMatcher } from "./relevanceMatcher";
 import { funnelEstimator } from "./funnelEstimator";
 import { funnelEstimatorGrounded } from "./funnelEstimatorGrounded";
@@ -503,13 +504,16 @@ function buildFunnelEstimatorContext({ contextSnapshot }) {
   const meta = contextSnapshot?.meta || null;
   return {
     brand: {
-      // "unknown" until proper brand-recognition signal exists (domain age,
-      // social reach, press, repeat-purchase rate). The has_brand_kit proxy
-      // wasn't reliable — having a brand kit doesn't mean the brand is
-      // recognized — and the field path was also wrong (has_brand_kit lives
-      // on setup_state, not business). Joining `domain_age_days` and
-      // `has_social_presence` which already use the "unknown" stub pattern.
-      recognition_signal: "unknown",
+      // Derived from real Shopify traction (monthly orders/revenue + repeat
+      // rate) — a brand with buyers converts better, so it shouldn't be scored
+      // at the most conservative "unknown" bucket. Returns "unknown" when there's
+      // no traction data, preserving prior behavior. The has_brand_kit proxy
+      // (deleted) was unreliable — a brand kit doesn't mean the brand is known.
+      recognition_signal: deriveBrandRecognition({
+        monthlyRevenueCents: economics?.monthly_revenue_cents ?? null,
+        monthlyOrderCount: economics?.monthly_order_count ?? null,
+        repeatRatePct: economics?.repeat_rate_pct ?? null,
+      }),
       // Stub — no derivation pipeline today. Pass literal "unknown" so
       // downstream prompt + cache treat as not-researched, not "0 days".
       domain_age_days: "unknown",
