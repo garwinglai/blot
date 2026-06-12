@@ -14,7 +14,7 @@ export default function ChecklistRow({ label, detail, note, state }) {
       <span className="mt-0.5 shrink-0">
         <Indicator state={state} />
       </span>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className={`text-[13px] font-medium ${dim ? "text-slate/50" : "text-ink"}`}>{label}</p>
         {note ? (
           <p className={`text-[12px] mt-0.5 ${state === "held" ? "text-amber-600" : "text-slate"}`}>{note}</p>
@@ -22,7 +22,25 @@ export default function ChecklistRow({ label, detail, note, state }) {
           <p className={`text-[12px] mt-0.5 ${dim ? "text-slate/40" : "text-slate"}`}>{detail}</p>
         ) : null}
       </div>
+      {state === "active" && (
+        <span className="mt-1.5 shrink-0">
+          <WorkingDots />
+        </span>
+      )}
     </div>
+  );
+}
+
+// Three plum dots bouncing in sequence — the live "this row is happening right
+// now" cue on the right edge while a stage runs. Staggered via inline delays
+// since Tailwind has no per-dot delay utility.
+function WorkingDots() {
+  return (
+    <span className="flex items-center gap-1" aria-hidden="true">
+      <span className="w-1.5 h-1.5 rounded-full bg-plum/70 animate-bounce" style={{ animationDelay: "0ms" }} />
+      <span className="w-1.5 h-1.5 rounded-full bg-plum/70 animate-bounce" style={{ animationDelay: "150ms" }} />
+      <span className="w-1.5 h-1.5 rounded-full bg-plum/70 animate-bounce" style={{ animationDelay: "300ms" }} />
+    </span>
   );
 }
 
