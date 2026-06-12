@@ -15,7 +15,7 @@ export async function GET() {
 
     const { data: campaigns, error } = await supabase
       .from("campaigns")
-      .select("id, name, status, source, meta_campaign_id, product_id, created_at, updated_at")
+      .select("id, name, status, source, meta_campaign_id, product_id, went_live_at, created_at, updated_at")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false });
 
@@ -44,14 +44,81 @@ export async function GET() {
       }
     }
 
+    // Map each campaign entity to the conversation that built its plan, so the
+    // UI can re-open that chat when a plan row is clicked. The link lives on
+    // campaign_plans.campaign_entity_id → conversation_id. We also carry the
+    // plan's own updated_at: content edits (budget, audience, creative, chat)
+    // bump campaign_plans.updated_at, while campaigns.updated_at only moves on
+    // status changes — so the plan timestamp is the one that means "last edited".
+    let convMap = {};
+    let planEditedMap = {};
+    const { data: planRows } = await supabase
+      .from("campaign_plans")
+      .select("campaign_entity_id, conversation_id, updated_at")
+      .eq("user_id", user.id)
+      .not("campaign_entity_id", "is", null);
+
+    if (planRows) {
+      for (const row of planRows) {
+        // A campaign entity maps to one plan/chat — first match wins.
+        if (row.conversation_id && !convMap[row.campaign_entity_id]) {
+          convMap[row.campaign_entity_id] = row.conversation_id;
+        }
+        // Keep the most recent plan edit for the entity.
+        const prev = planEditedMap[row.campaign_entity_id];
+        if (row.updated_at && (!prev || row.updated_at > prev)) {
+          planEditedMap[row.campaign_entity_id] = row.updated_at;
+        }
+      }
+    }
+
     const enriched = campaigns.map((c) => ({
       ...c,
       health: c.meta_campaign_id ? (healthMap[c.meta_campaign_id] || "unknown") : null,
+      conversation_id: convMap[c.id] || null,
+      // Falls back to the entity timestamp for rows without a linked plan.
+      plan_updated_at: planEditedMap[c.id] || c.updated_at,
     }));
 
     return NextResponse.json({ campaigns: enriched });
   } catch (err) {
     console.error("[campaigns/list]", err);
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}
+
+/**
+ * DELETE /api/campaigns — delete one or many draft campaigns for the current
+ * user. Body: { ids: string[] }. Runs both deletes (campaign_plans, then the
+ * campaign entities) in one transactional RPC so they commit or roll back
+ * together — no orphaned campaign/plan rows if a step fails mid-way. RLS +
+ * auth.uid() inside the function scope the deletes to the current user.
+ */
+export async function DELETE(request) {
+  try {
+    const { user, error: authError, supabase } = await getAuthUser();
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const ids = Array.isArray(body?.ids) ? body.ids.filter(Boolean) : [];
+    if (ids.length === 0) {
+      return NextResponse.json({ error: "No campaign ids provided" }, { status: 400 });
+    }
+
+    const { data: deleted, error: rpcError } = await supabase.rpc("delete_draft_campaigns", {
+      p_ids: ids,
+    });
+
+    if (rpcError) {
+      console.error("[campaigns/delete] rpc:", rpcError);
+      return NextResponse.json({ error: "Failed to delete campaigns" }, { status: 500 });
+    }
+
+    return NextResponse.json({ deleted: deleted ?? 0 });
+  } catch (err) {
+    console.error("[campaigns/delete]", err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
