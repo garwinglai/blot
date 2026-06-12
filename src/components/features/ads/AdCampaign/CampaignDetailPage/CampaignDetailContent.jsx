@@ -8,6 +8,7 @@ import { useCampaign, useCampaignPlan } from "@/hooks/campaign";
 import { useBrandKit } from "@/hooks/brand";
 import { usePlanDashboardData } from "@/hooks/plan";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
+import { PHASE_STATE_KEY } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
 import { resolveListFromPlan } from "@/lib/audiences/resolveListFromPlan";
 import { getIndustryByLabel, resolveMetaSpecialCategories } from "@/playbooks/industriesMeta";
@@ -173,6 +174,11 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // sibling of the scroll container — that lets it sit flush against the panel
   // bottom with no scroll-container padding between it and the panel edge.
   const [busy, setBusy] = useState(false);
+  // Build-the-ads has its own loading flag (separate from `busy`, which push
+  // also uses). It stays true from the click until the creative phase is
+  // observed started — so the button can't be re-fired in the gap between the
+  // start request returning and the cohort/chat actually spinning up.
+  const [startingCreatives, setStartingCreatives] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [pushBlocked, setPushBlocked] = useState(null);
   const [pushWarning, setPushWarning] = useState(null);
@@ -196,9 +202,15 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // creative_cohort_drafts.
   // Load for any brief surface (incl. a launched plan in the Plan panel) so the
   // Creatives step + dot stay accurate post-launch, not just during draft.
-  const { draft: readinessCohort } = useCohortDraft(
+  const { draft: readinessCohort, refresh: refreshReadinessCohort } = useCohortDraft(
     showBrief && plan?.id ? plan.id : null,
   );
+  // The creative phase has begun once the start route has written phase_state
+  // onto the cohort draft (it does this server-side before the request
+  // returns). This is persisted and survives refresh — unlike cohortEmpty,
+  // which stays true until Blot fills the first box during chat. It's what
+  // flips the footer off "Build the ads" and onto the disabled "Review" step.
+  const creativePhaseStarted = !!readinessCohort?.locked_state?.[PHASE_STATE_KEY];
   const {
     ready: creativesReady,
     missing: missingAdSets,
@@ -242,9 +254,13 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // the directive through the standard chat orchestration. Idempotent: hitting
   // it again on an existing cohort just re-opens the discussion.
   async function handleStartCreatives() {
-    if (!plan?.id) return;
+    if (!plan?.id || startingCreatives) return;
     setActionError(null);
-    setBusy(true);
+    // Hold the loading state — cleared by the effect below once phase_state is
+    // observed on the cohort draft, NOT here. Setting it false right after the
+    // dispatch (the old finally block) re-enabled the button before the cohort
+    // and chat had spun up, which let the user fire "Build the ads" twice.
+    setStartingCreatives(true);
     try {
       // Show the Creatives section so the user watches the build happen.
       setViewedStep("creative");
@@ -264,12 +280,28 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
       window.dispatchEvent(
         new CustomEvent("blot:auto-send", { detail: { text: directive } }),
       );
+      // Pull the freshly-written phase_state so the footer flips to the disabled
+      // "Review" step right away instead of waiting on the next poll tick.
+      refreshReadinessCohort?.();
     } catch (err) {
       setActionError(err?.message || "Failed to start building creatives.");
-    } finally {
-      setBusy(false);
+      setStartingCreatives(false);
     }
   }
+
+  // Clear the build-the-ads loading flag once the creative phase is observed
+  // started (phase_state written + chat dispatched) — this is the handoff into
+  // the disabled "Review" step. A 15s fallback guards against the cohort
+  // refresh never surfacing phase_state (so the button can't stay stuck).
+  useEffect(() => {
+    if (!startingCreatives) return undefined;
+    if (creativePhaseStarted) {
+      setStartingCreatives(false);
+      return undefined;
+    }
+    const t = setTimeout(() => setStartingCreatives(false), 15_000);
+    return () => clearTimeout(t);
+  }, [startingCreatives, creativePhaseStarted]);
 
   // Advance to the Review step (the "Review" footer confirm). Reveals the third
   // wizard dot — the launch-readiness checklist (pixel, Meta account, funding)
@@ -609,10 +641,11 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           onReview={handleReview}
           onPush={handlePush}
           onViewCampaign={handleViewCampaign}
-          busy={busy}
+          busy={busy || startingCreatives}
           success={pushSuccess}
           creativesReady={creativesReady}
           cohortEmpty={cohortEmpty}
+          creativePhaseStarted={creativePhaseStarted}
           planComplete={isPlanComplete(plan.plan_data)}
           viewedStep={resolvedStep}
           onStepClick={setViewedStep}

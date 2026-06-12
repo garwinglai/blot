@@ -1,32 +1,81 @@
 "use client";
 
 import { CheckIcon, CheckCircleIcon } from "@heroicons/react/24/solid";
+import { ArrowRightIcon } from "@heroicons/react/24/outline";
 
 // Wizard collapse (BLOT-GENERIC-STRATEGIST-PLAN.md §4.5): the locked 3-step
-// ladder is gone. A draft plan is one live panel; the three sections (Plan /
+// ladder is gone. A draft plan is one live panel; the sections (Plan /
 // Creatives / Review) are free navigation, never locked behind a status. The
-// footer carries the two real confirm points:
+// footer carries the three real confirm points:
 //   1. Build the ads  — start the creative phase (shown until a cohort exists)
-//   2. Launch to Meta — push (runs the cohort→Meta bridge itself), gated on
+//   2. Review         — reveal the launch-readiness step (shown once creatives
+//      are staged); this is what unhides the Review dot
+//   3. Launch to Meta — push (runs the cohort→Meta bridge itself), gated on
 //      creatives being ready + pre-launch hard gates + compliance ack
+//
+// The Review dot stays hidden until the user advances to it — the default view
+// is two steps (Plan · Creatives). The launch-readiness checklist (pixel, Meta
+// account, funding) only matters once the ads exist, so we don't surface it
+// before then.
 const STEPS = [
   { key: "plan", label: "Plan" },
   { key: "creative", label: "Creatives" },
   { key: "launch", label: "Review" },
 ];
 
-// The single primary action. "Build the ads" while the cohort is empty, then
-// "Launch to Meta" once creatives are staged. Launch disables (not hides) on
-// unmet gates so the user can see what's left rather than wondering where the
-// button went.
-function actionFor({ onStartCreatives, onPush, hasWarning, creativesReady, cohortEmpty, isLaunched, hardGateBlocked, complianceBlocked }) {
-  if (isLaunched) return { label: "Launched", handler: null, disabled: true };
-  if (cohortEmpty) {
+// The single primary action. Sequenced: "Build the ads" while the cohort is
+// empty → "Review" once creatives are staged (advances to and reveals the
+// Review step) → "Launch to Meta" once the user is on the Review step. Both
+// Review and Launch disable (not hide) on unmet gates so the user can see
+// what's left rather than wondering where the button went.
+//
+// The launch button ALWAYS reads "Launch to Meta" — never "Launch anyway".
+// Clicking it always re-runs the pre-launch checks, so any soft warning is
+// shown again in the modal; "Launch anyway" lives only inside that modal as the
+// explicit confirm. (Previously the footer flipped to "Launch anyway" once a
+// warning was pending, which let a one-click launch skip the warning entirely.)
+function actionFor({
+  onStartCreatives,
+  onReview,
+  onPush,
+  onViewCampaign,
+  creativesReady,
+  cohortEmpty,
+  creativePhaseStarted,
+  isLaunched,
+  onReviewStep,
+  hardGateBlocked,
+  complianceBlocked,
+}) {
+  // Launched: the plan brief stays as a record; the action jumps to the live
+  // campaign (a different surface), not a dead-ended disabled "Launched".
+  if (isLaunched)
+    return {
+      label: "View Campaign",
+      handler: onViewCampaign,
+      disabled: !onViewCampaign,
+      nav: true,
+    };
+  // "Build the ads" shows only before the creative phase begins. Once it's
+  // started (phase_state exists) the button hands off to the disabled "Review"
+  // step — even while the cohort is still empty and Blot is filling boxes — so
+  // it never falls back to a re-clickable "Build the ads".
+  if (cohortEmpty && !creativePhaseStarted) {
     return { label: "Build the ads", handler: onStartCreatives, disabled: false };
   }
+  // Creatives are staged but the user hasn't opened the Review step yet —
+  // advance them to it. Disabled until every ad is complete.
+  if (!onReviewStep) {
+    return {
+      label: "Review",
+      handler: creativesReady ? onReview : null,
+      disabled: !creativesReady,
+    };
+  }
+  // On the Review step — the launch confirm.
   const blocked = !creativesReady || hardGateBlocked || complianceBlocked;
   return {
-    label: hasWarning ? "Launch anyway" : "Launch to Meta",
+    label: "Launch to Meta",
     handler: blocked ? null : onPush,
     disabled: blocked,
   };
@@ -35,15 +84,18 @@ function actionFor({ onStartCreatives, onPush, hasWarning, creativesReady, cohor
 export default function WizardFooter({
   status,
   onStartCreatives,
+  onReview,
   onPush,
+  // Post-launch: jumps to the live campaign in the Campaigns panel.
+  onViewCampaign,
   busy,
-  // `warning` flips the launch label to "Launch anyway" when the server
-  // returned requires_confirm — the warning copy itself surfaces in the
-  // Review section's pre-launch gates, not here.
-  warning,
   success,
   creativesReady = true,
   cohortEmpty = false,
+  // True once the creative phase has begun (phase_state written). Keeps the
+  // primary button on the disabled "Review" step instead of re-showing
+  // "Build the ads" while the cohort is still filling.
+  creativePhaseStarted = false,
   // Plan step is "complete" only when every data point on the Plan page is
   // filled (budget, schedule with a start date, region, etc.) — computed by the
   // parent from the same per-row conditions the brief renders. A draft existing
@@ -51,18 +103,39 @@ export default function WizardFooter({
   planComplete = false,
   viewedStep,
   onStepClick,
+  // The Review step stays hidden until the user advances to it (default view is
+  // Plan · Creatives). True once revealed, once the plan is launched, or when
+  // the user is already viewing the Review step.
+  reviewRevealed = false,
   // Pre-launch hard-gate state (Meta account / page / funding source) and
   // compliance ack. Either unmet disables launch.
   hardGateBlocked = false,
   complianceBlocked = false,
 }) {
-  const viewedIdx = STEPS.findIndex((s) => s.key === viewedStep);
   const isLaunched = status === "pushed" || !!success;
+  const onReviewStep = viewedStep === "launch";
+  // Hide the Review dot until it's been revealed (or the plan is launched).
+  const steps =
+    reviewRevealed || onReviewStep || isLaunched ? STEPS : STEPS.filter((s) => s.key !== "launch");
+  const viewedIdx = steps.findIndex((s) => s.key === viewedStep);
   const action = actionFor({
-    onStartCreatives, onPush,
-    hasWarning: !!warning, creativesReady, cohortEmpty, isLaunched,
-    hardGateBlocked, complianceBlocked,
+    onStartCreatives,
+    onReview,
+    onPush,
+    onViewCampaign,
+    creativesReady,
+    cohortEmpty,
+    creativePhaseStarted,
+    isLaunched,
+    onReviewStep,
+    hardGateBlocked,
+    complianceBlocked,
   });
+  // Hint next to the button while Review is the action but still disabled
+  // (creatives not complete). Tells the user what unlocks the button rather
+  // than leaving a dead grey button unexplained. Hidden during the loading
+  // state — the button itself reads "Working…" then.
+  const showCompleteHint = !busy && action.label === "Review" && action.disabled;
 
   // Per-step completion. Plan is complete only when every data point on the
   // Plan page is filled (planComplete) — not merely because a draft exists.
@@ -73,7 +146,9 @@ export default function WizardFooter({
     if (key === "plan") return planComplete;
     if (key === "creative") return !cohortEmpty && creativesReady;
     if (key === "launch") {
-      return isLaunched || (!cohortEmpty && creativesReady && !hardGateBlocked && !complianceBlocked);
+      return (
+        isLaunched || (!cohortEmpty && creativesReady && !hardGateBlocked && !complianceBlocked)
+      );
     }
     return false;
   };
@@ -82,7 +157,7 @@ export default function WizardFooter({
     <div className="bg-paper border-t border-slate/15 shadow-[0_-2px_8px_-2px_rgba(15,23,42,0.06)]">
       <div className="px-4 py-3 max-w-2xl mx-auto flex items-center justify-between gap-6">
         <div className="flex items-center gap-2 min-w-0">
-          {STEPS.map((step, i) => {
+          {steps.map((step, i) => {
             const clickable = !!onStepClick && !isLaunched;
             const isViewed = i === viewedIdx;
             return (
@@ -93,28 +168,46 @@ export default function WizardFooter({
                   disabled={!clickable}
                   aria-current={isViewed ? "step" : undefined}
                   className={`flex items-center gap-2 rounded-full px-2 py-1 transition-colors ${
-                    isViewed ? "bg-plum/10"
-                    : clickable ? "hover:bg-slate/5 cursor-pointer" : "cursor-default"
+                    isViewed
+                      ? "bg-plum/10"
+                      : clickable
+                        ? "hover:bg-slate/5 cursor-pointer"
+                        : "cursor-default"
                   }`}
                 >
                   <SectionDot viewed={isViewed} completed={completedFor(step.key)} />
-                  <span className={`text-[12px] ${isViewed ? "font-semibold text-ink" : "text-slate"}`}>
+                  <span
+                    className={`text-[12px] ${isViewed ? "font-semibold text-ink" : "text-slate"}`}
+                  >
                     {step.label}
                   </span>
                 </button>
-                {i < STEPS.length - 1 && <span className="text-slate/30 text-[10px] mx-1">·</span>}
+                {i < steps.length - 1 && <span className="text-slate/30 text-[10px] mx-1">·</span>}
               </div>
             );
           })}
         </div>
-        <button
-          type="button"
-          onClick={() => action.handler && action.handler()}
-          disabled={action.disabled || busy || !action.handler}
-          className="px-4 py-2 rounded-lg bg-plum text-cream text-[13px] font-medium hover:bg-plum/90 transition-colors whitespace-nowrap disabled:bg-slate/30 disabled:cursor-not-allowed"
-        >
-          {busy ? "Working…" : action.label}
-        </button>
+        <div className="flex items-center gap-3 shrink-0">
+          {showCompleteHint && (
+            <span className="text-[12px] text-slate whitespace-nowrap">complete to review</span>
+          )}
+          <button
+            type="button"
+            onClick={() => action.handler && action.handler()}
+            disabled={action.disabled || busy || !action.handler}
+            className={
+              action.nav
+                ? // Launched: a green "done" affirmation that also navigates to the
+                  // live campaign. Stays green, shows an arrow, and is clickable.
+                  "px-4 py-2 rounded-lg bg-sage text-cream text-[13px] font-medium hover:bg-sage/90 transition-colors whitespace-nowrap inline-flex items-center gap-1.5 disabled:bg-slate/30 disabled:cursor-not-allowed"
+                : "px-4 py-2 rounded-lg bg-plum text-cream text-[13px] font-medium hover:bg-plum/90 transition-colors whitespace-nowrap disabled:bg-slate/30 disabled:cursor-not-allowed"
+            }
+          >
+            {action.nav && <CheckIcon className="w-3.5 h-3.5" strokeWidth={3} />}
+            {busy ? "Working…" : action.label}
+            {action.nav && <ArrowRightIcon className="w-3.5 h-3.5" />}
+          </button>
+        </div>
       </div>
     </div>
   );
