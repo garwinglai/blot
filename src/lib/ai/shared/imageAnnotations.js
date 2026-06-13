@@ -12,11 +12,15 @@
 
 /**
  * Annotate the current user message with its attached image URLs.
- * Uses the @product name from productImages when available so the LLM can
- * match "edit @MyProduct" to the right image.
+ *
+ * Leads with the selection NUMBER ("image 1", "image 2", ...) so the user can
+ * reference an image by the same number shown on its row badge — imageUrls is
+ * built in the row's pick order (multiSelectOrder), so position i+1 is exactly
+ * that badge number. Keeps "(@name)" alongside it when present so "@MyProduct"
+ * references still resolve. Both reference schemes work off one annotation.
  *
  * @param {string} content
- * @param {string[]} imageUrls
+ * @param {string[]} imageUrls — in the row's pick order (badge order)
  * @param {Array<{url: string, imageName?: string}>} [productImages]
  * @returns {string} content, with an appended annotation if images are present
  */
@@ -25,11 +29,11 @@ export function annotateMessageWithImages(content, imageUrls, productImages = []
   const list = imageUrls
     .map((url, i) => {
       const product = (productImages || []).find((p) => p.url === url);
-      const label = product?.imageName ? `@${product.imageName}` : `image_${i + 1}`;
-      return `${label}: ${url}`;
+      const namePart = product?.imageName ? ` (@${product.imageName})` : "";
+      return `image ${i + 1}${namePart}: ${url}`;
     })
     .join(", ");
-  return `${content}\n\n[User attached ${imageUrls.length} image(s): ${list}]`;
+  return `${content}\n\n[User attached ${imageUrls.length} image(s), numbered to match the picker row the user sees — when they say "image N", use the one labeled "image N" here: ${list}]`;
 }
 
 /**
@@ -46,7 +50,7 @@ export function enrichHistoryWithImages(history) {
       return { role: msg.role, content: msg.content };
     }
     const imageList = msg.metadata.image_urls
-      .map((url, i) => `image_${i + 1}: ${url}`)
+      .map((url, i) => `image ${i + 1}: ${url}`)
       .join(", ");
     return { role: msg.role, content: `${msg.content}\n\n[Images attached to this message: ${imageList}]` };
   });

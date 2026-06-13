@@ -768,13 +768,17 @@ export async function POST(request) {
             }
           }
 
-          // ── Capture #-mentioned assets into working_draft ──
-          // The user can drop assets throughout the plan chat; persistAssetMentions
-          // accumulates the asset_ids onto working_draft so the creative phase
-          // sees the full set (not just whatever was mentioned on the kickoff
-          // turn that planStart's composePrefilled saw). No-op when there's no
-          // active working_draft or no new assets in this turn.
-          if (mentions?.assets?.length) {
+          // ── Capture shared images into working_draft ──
+          // The user can keep sharing images throughout the chat — #-mentioned
+          // library assets AND drag-drop uploads (the client now carries each
+          // upload's asset_id through productImages). persistAssetMentions
+          // accumulates them onto working_draft.user_inputs.asset_ids so the
+          // creative phase sees the FULL live set, not just the snapshot frozen
+          // into the plan. No-op when there's no working_draft or nothing new.
+          const uploadedAssetIds = (Array.isArray(productImagesFromRequest) ? productImagesFromRequest : [])
+            .map((p) => p?.assetId)
+            .filter((id) => typeof id === "string" && id);
+          if (mentions?.assets?.length || uploadedAssetIds.length) {
             try {
               await persistAssetMentions({
                 supabase,
@@ -782,6 +786,7 @@ export async function POST(request) {
                 conversationId,
                 conversation,
                 mentions,
+                extraAssetIds: uploadedAssetIds,
               });
             } catch (persistErr) {
               console.warn("[chat/stream] persistAssetMentions failed:", persistErr?.message);
@@ -808,6 +813,11 @@ export async function POST(request) {
                 campaignId,
                 brandKit,
                 activeAdIndex,
+                // Live set of every image shared in this conversation (kept
+                // current by persistAssetMentions above, including uploads).
+                // The loader unions this with the plan's frozen asset_ids so
+                // mid-flow shares get classified + bound too.
+                sharedAssetIds: conversation?.metadata?.working_draft?.user_inputs?.asset_ids || [],
               });
             } catch (err) {
               console.warn("[chat/stream] loadCreativePhaseContext failed:", err?.message);

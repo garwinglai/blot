@@ -12,20 +12,29 @@ describe("annotateMessageWithImages", () => {
     expect(annotateMessageWithImages("hi", undefined)).toBe("hi");
   });
 
-  it("appends image URLs so the LLM can pass them to tools", () => {
+  it("appends image URLs numbered to match the picker row", () => {
     const out = annotateMessageWithImages("remove the bg", ["https://x/a.png"]);
     expect(out).toContain("remove the bg");
     expect(out).toContain("https://x/a.png");
-    expect(out).toContain("image_1");
+    expect(out).toContain("image 1");
   });
 
-  it("uses the @product label when available", () => {
+  it("numbers images by position so 'image 2' resolves to the second", () => {
+    const out = annotateMessageWithImages("compare these", [
+      "https://x/a.png",
+      "https://x/b.png",
+    ]);
+    expect(out).toContain("image 1: https://x/a.png");
+    expect(out).toContain("image 2: https://x/b.png");
+  });
+
+  it("keeps the @product name alongside the number when available", () => {
     const out = annotateMessageWithImages(
       "edit this",
       ["https://x/a.png"],
       [{ url: "https://x/a.png", imageName: "PetBed" }],
     );
-    expect(out).toContain("@PetBed: https://x/a.png");
+    expect(out).toContain("image 1 (@PetBed): https://x/a.png");
   });
 });
 

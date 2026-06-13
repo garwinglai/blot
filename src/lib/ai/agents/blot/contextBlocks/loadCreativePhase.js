@@ -89,8 +89,8 @@ async function fetchPlanAssetCount(supabase, userId, planData) {
 }
 
 /**
- * Resolve the user's shared images (plan_data.asset_ids) into a vision catalog
- * Blot can actually reason about: per image, whether it's ad-ready, what it
+ * Resolve the user's shared images (live conversation set ∪ plan_data.asset_ids)
+ * into a vision catalog Blot can actually reason about: per image, whether it's ad-ready, what it
  * depicts, etc. The chat runtime is text-only, so without this Blot only sees
  * URLs and can't match angles to images or detect an ad-ready creative.
  *
@@ -98,10 +98,14 @@ async function fetchPlanAssetCount(supabase, userId, planData) {
  * asset_id, so each image is described by the vision pass exactly once per
  * creative phase. Returns the catalog with a freshly-resolved url attached.
  */
-async function resolveProvidedImages({ supabase, userId, planId, planData, lockedState }) {
-  const assetIds = Array.isArray(planData?.asset_ids)
-    ? planData.asset_ids.filter((id) => typeof id === "string" && id)
-    : [];
+async function resolveProvidedImages({ supabase, userId, planId, planData, lockedState, sharedAssetIds = [] }) {
+  // Union the LIVE shared-image set (every image shared in the conversation,
+  // including mid-phase uploads) with the plan's frozen asset_ids snapshot.
+  // The live set is the real source; plan_data is a fallback for older plans.
+  const planAssetIds = Array.isArray(planData?.asset_ids) ? planData.asset_ids : [];
+  const live = Array.isArray(sharedAssetIds) ? sharedAssetIds : [];
+  const assetIds = Array.from(new Set([...live, ...planAssetIds]))
+    .filter((id) => typeof id === "string" && id);
   if (assetIds.length === 0) return [];
 
   const phase = getPhaseState(lockedState);
@@ -260,7 +264,7 @@ async function fetchCohortRow(supabase, userId, planId) {
  * @param {number|null} [params.activeAdIndex] — from pageContext, scopes chat to one ad
  * @returns {Promise<Object|null>} creativePhase arg shape, or null when not applicable
  */
-export async function loadCreativePhaseContext({ supabase, userId, campaignId, brandKit = null, activeAdIndex = null }) {
+export async function loadCreativePhaseContext({ supabase, userId, campaignId, brandKit = null, activeAdIndex = null, sharedAssetIds = [] }) {
   if (!supabase || !userId || !campaignId) return null;
 
   // Pull the latest plan for this campaign entity. Drafts return null
@@ -325,6 +329,7 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
       planId: plan.id,
       planData: plan.plan_data,
       lockedState: cohortRow?.locked_state,
+      sharedAssetIds,
     }).catch((err) => {
       console.warn("[creativePhase:context] resolveProvidedImages failed:", err?.message);
       return [];

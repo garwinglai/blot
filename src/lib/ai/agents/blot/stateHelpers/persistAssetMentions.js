@@ -39,11 +39,16 @@ export async function persistAssetMentions({
   conversationId,
   conversation,
   mentions,
+  extraAssetIds = [],
 }) {
   if (!supabase || !userId || !conversationId) {
     return { persisted: false, skipped: "missing_args" };
   }
-  const assetMentions = mentions?.assets || [];
+  // Every image the user shares this turn — #-mentioned library assets AND
+  // drag-drop uploads (extraAssetIds, whose asset_id the client now carries
+  // through). Accumulating uploads here is what lets the creative phase see
+  // images shared mid-flow, not just the ones frozen into the plan.
+  const assetMentions = [...(mentions?.assets || []), ...(extraAssetIds || [])];
   if (assetMentions.length === 0) {
     return { persisted: false, skipped: "no_mentions" };
   }

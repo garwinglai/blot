@@ -474,7 +474,11 @@ export default function useChatInput({
     resetMentions();
     // Attach only the actively selected image(s) — the reference (resolved
     // above) — in pick order.
-    const productImages = selected.map((i) => ({ url: i.url, imageName: i.name || "Image" }));
+    // Carry the asset id through (it's already on each draft image from the
+    // upload/mention). The server accumulates these into the conversation's
+    // live shared-image set so the creative phase can classify + bind images
+    // the user shares at ANY point, not just the ones frozen into the plan.
+    const productImages = selected.map((i) => ({ url: i.url, imageName: i.name || "Image", assetId: i.id }));
 
     // Sending from a not-yet-created conversation (idle view) creates a new
     // chat. The row belongs to the chat it was used in, so hand the working set
