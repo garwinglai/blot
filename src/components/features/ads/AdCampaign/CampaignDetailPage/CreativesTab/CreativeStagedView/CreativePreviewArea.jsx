@@ -108,6 +108,12 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
   };
   const previewCta = "cta" in liveOverlay ? liveOverlay.cta : (creative?.cta || null);
 
+  // Regenerate only makes sense once there's a real ad on the page — an image
+  // AND copy to redraft. On an unstarted box (or one with just an image and no
+  // copy yet) the button has nothing to act on, so we hide it entirely.
+  const hasCopyToRegen = Boolean(previewCopy.primary_text || previewCopy.headline);
+  const showRegenerate = Boolean(effectiveAssetId) && hasCopyToRegen;
+
   const previewBrand = {
     name: brand?.business_name || products?.[0]?.name?.split(" ")[0] || "Your Brand",
     avatar_url: brand?.avatar_url || null,
@@ -142,13 +148,17 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                 "Asset" label text (the button's 2px gradient ring +
                 py-1 padding push its text ~6px below its own box top
                 while the Asset label has no top inset). */}
-            <div className="flex justify-end -mt-1.5">
-              <RegenerateAllButton
-                onClick={() => setRegenOpen(true)}
-                loading={isRegenerating}
-              />
-            </div>
-            <div className="border-t border-slate/15 mt-3 mb-3" />
+            {showRegenerate && (
+              <>
+                <div className="flex justify-end -mt-1.5">
+                  <RegenerateAllButton
+                    onClick={() => setRegenOpen(true)}
+                    loading={isRegenerating}
+                  />
+                </div>
+                <div className="border-t border-slate/15 mt-3 mb-3" />
+              </>
+            )}
             <div className="mb-3 flex items-center gap-1">
               {PLACEMENT_TABS.map((t) => (
                 <button

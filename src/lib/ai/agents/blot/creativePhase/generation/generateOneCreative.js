@@ -57,6 +57,7 @@ export async function generateOneCreative({
   scenePrompt = null,
   headlineInImage = null,
   creativeCtx = null, // optional pre-built context (generate-all reuses one)
+  useImageAsIs = false, // user's image is ad-ready — skip Fal, only write copy
 }) {
   // Ground each reference image with its product's title/description when a
   // product_id was supplied (others stay ungrounded — the image is still the
@@ -76,6 +77,33 @@ export async function generateOneCreative({
     return { error: "no_product_image" };
   }
 
+  // Build the copy context only if the caller didn't hand us one. Needed on
+  // both paths — even an ad-ready image still ships with Meta-level copy
+  // (primary text + headline).
+  const ctxPromise = creativeCtx
+    ? Promise.resolve(creativeCtx)
+    : buildBrandKit(supabase, userId).then((brandKit) =>
+        buildCreativePhaseContext({ supabase, userId, brandKit, plan, product, proposed: null }),
+      );
+
+  // Ad-ready path: the user's image IS the finished ad. Skip Fal entirely (no
+  // image credits burned) and use the provided image directly. We still write
+  // the copy so the ad has primary text + headline for Meta; the user can edit
+  // it in the form. The first reference URL is the image the user pointed at.
+  if (useImageAsIs) {
+    const resolvedCtx = await ctxPromise;
+    const generatedCopy = await generateSingleAd({
+      ctx: resolvedCtx,
+      angle,
+      adIndex: Number.isInteger(adIndex) ? adIndex : 0,
+    });
+    return {
+      imageResult: { ok: true, url: referenceUrls[0] },
+      generatedCopy,
+      scene: null,
+    };
+  }
+
   const scene =
     scenePrompt ||
     `A clean, scroll-stopping ad image for ${product?.title || "the product"}, true to this angle: ${angle?.label || "the brand"}.`;
@@ -84,13 +112,6 @@ export async function generateOneCreative({
     products,
     headline: headlineInImage || null,
   });
-
-  // Build the copy context only if the caller didn't hand us one.
-  const ctxPromise = creativeCtx
-    ? Promise.resolve(creativeCtx)
-    : buildBrandKit(supabase, userId).then((brandKit) =>
-        buildCreativePhaseContext({ supabase, userId, brandKit, plan, product, proposed: null }),
-      );
 
   const imagePromise = runEditImage({
     imageUrls: referenceUrls,

@@ -31,13 +31,19 @@ export default function GeneratedImageCard({
   onSaved = null,        // optional callback: (asset) => void
 }) {
   const { saveGeneratedImage } = useAssets();
-  const [busy, setBusy] = useState(false);
+  // Which action is in flight: null | "save" | "use". Lets the two buttons
+  // show independent busy labels while both stay disabled during a request.
+  const [busyAction, setBusyAction] = useState(null);
   const [err, setErr] = useState(null);
   // Image renders large by default; click to shrink, click again to expand.
   const [expanded, setExpanded] = useState(true);
   // Local override for the saved state — when the server returns success,
   // we flip this without waiting for a chat message refetch.
   const [localSavedAssetId, setLocalSavedAssetId] = useState(null);
+  // Which outcome happened this session, so the badge reads correctly:
+  // null | "saved" (library only) | "used" (committed into a cohort box).
+  const [outcome, setOutcome] = useState(null);
+  const busy = busyAction !== null;
 
   if (!entry?.id || !entry?.url) return null;
 
@@ -63,16 +69,17 @@ export default function GeneratedImageCard({
 
   async function handleSave() {
     if (busy || saved) return;
-    setBusy(true);
+    setBusyAction("save");
     setErr(null);
     try {
       const asset = await persistToAssets();
       setLocalSavedAssetId(asset?.id || true);
+      setOutcome("saved");
       onSaved?.(asset);
     } catch (e) {
       setErr(e?.message || "Save failed");
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
@@ -81,24 +88,49 @@ export default function GeneratedImageCard({
   // copy/angle into a cohort box. One click → a filled ad in the creative tab.
   async function handleUseCreative() {
     if (busy || saved) return;
-    setBusy(true);
+    setBusyAction("use");
     setErr(null);
     try {
       const asset = await persistToAssets();
       if (!asset?.id) throw new Error("Could not save the image");
       await bindCreativeFromEntry({ assetId: asset.id, creativeContext });
       setLocalSavedAssetId(asset.id);
+      setOutcome("used");
       onSaved?.(asset);
+      // The ad now lives in the creative tab. Kick a chat turn so Blot picks
+      // up the next stage — offer to tweak this ad, build the next one, or let
+      // the user share their own. The BUILDING block in the creative-phase
+      // prompt drives the fork; this just hands control back to Blot.
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("blot:auto-send", {
+            detail: { text: "I added that creative to the campaign." },
+          }),
+        );
+      }
     } catch (e) {
       setErr(e?.message || "Could not use this creative");
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
+  // Which badge to show once saved. In-session we know exactly what happened
+  // (outcome). On reload we only know the entry was saved, not whether it was
+  // bound — fall back to the curate-flow assumption (creativeContext → used).
+  const savedVariant = uploaded
+    ? "uploaded"
+    : outcome === "used"
+      ? "used"
+      : outcome === "saved"
+        ? "saved"
+        : creativeContext
+          ? "used"
+          : "saved";
+
   return (
     <div
-      className={`border border-slate/15 rounded-xl overflow-hidden bg-white transition-[max-width] duration-200 ${
+      className={`border border-slate/15 rounded-xl overflow-hidden bg-card transition-[max-width] duration-200 ${
         expanded ? "max-w-[450px]" : "max-w-[260px]"
       }`}
     >
@@ -110,37 +142,64 @@ export default function GeneratedImageCard({
       >
         <img src={entry.url} alt={derivationLabel(entry.derivation_type)} className="w-full h-full object-contain" />
       </button>
-      <div className="px-3 py-2 flex items-center justify-between gap-2">
-        <p className="text-[11px] text-slate uppercase tracking-wide truncate">
-          {derivationLabel(entry.derivation_type)}
-        </p>
-        {saved ? (
-          <SavedIndicator
-            variant={uploaded ? "uploaded" : creativeContext ? "used" : "saved"}
-          />
-        ) : creativeContext ? (
-          <button
-            type="button"
-            onClick={handleUseCreative}
-            disabled={busy}
-            className="text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
-          >
-            {busy ? "Adding to ads…" : "Use this creative"}
-          </button>
+      {/* Action bar on a recessed paper surface. bg-paper sits one step below
+          bg-card, so the bar reads as inset in BOTH themes — no hardcoded
+          white that turns into a glaring block in dark mode. */}
+      <div className="border-t border-slate/10 bg-paper">
+        {creativeContext && !saved ? (
+          // Curate flow: the user is never forced to commit. Save the image to
+          // the library OR use it (which builds the full ad). Both paths stay
+          // open, with the caption explaining what each does.
+          <>
+            <p className="px-3 pt-2.5 text-[11px] text-slate/75 leading-snug">
+              Save the image to your library if you like it. Or click Use this
+              creative and I&apos;ll generate the rest of the copy and build the
+              full ad.
+            </p>
+            <div className="px-3 py-2.5 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={busy}
+                className="shrink-0 text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
+              >
+                {busyAction === "save" ? "Saving…" : "Save to library"}
+              </button>
+              {/* Primary commit action — filled plum pill. cream-on-plum is a
+                  fixed-contrast brand pairing that holds up on light + dark. */}
+              <button
+                type="button"
+                onClick={handleUseCreative}
+                disabled={busy}
+                className="shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-full bg-plum text-cream hover:bg-plum/90 disabled:opacity-60 disabled:cursor-wait"
+              >
+                {busyAction === "use" ? "Adding to ads…" : "Use this creative"}
+              </button>
+            </div>
+          </>
         ) : (
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={busy}
-            className="text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
-          >
-            {busy ? "Saving…" : "Save to library"}
-          </button>
+          <div className="px-3 py-2.5 flex items-center justify-between gap-2">
+            <p className="flex-1 min-w-0 text-[11px] text-slate uppercase tracking-wide truncate">
+              {derivationLabel(entry.derivation_type)}
+            </p>
+            {saved ? (
+              <SavedIndicator variant={savedVariant} />
+            ) : (
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={busy}
+                className="shrink-0 text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
+              >
+                {busyAction === "save" ? "Saving…" : "Save to library"}
+              </button>
+            )}
+          </div>
+        )}
+        {err && (
+          <p className="text-[10px] text-apricot-deep px-3 pb-2.5 -mt-1">{err}</p>
         )}
       </div>
-      {err && (
-        <p className="text-[10px] text-apricot px-3 pb-2">{err}</p>
-      )}
     </div>
   );
 }

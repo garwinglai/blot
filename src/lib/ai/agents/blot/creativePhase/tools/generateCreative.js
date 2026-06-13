@@ -34,7 +34,12 @@ export function createGenerateCreativeTool(ctx) {
       "strategy fields) and the image(s) the USER shared/attached this conversation " +
       "to build around. Never reach into the asset library on your own — if the user " +
       "hasn't shared an image, ask them for one (a product photo or an ad they like) " +
-      "before calling this. Omit ad_index to fill the next open slot for the angle.",
+      "before calling this. Omit ad_index to fill the next open slot for the angle. " +
+      "SET use_image_as_is=true when the user's image is ALREADY a finished, ad-ready " +
+      "creative they want to run as-is — this skips image generation (saves credits) " +
+      "and uses their image directly, only writing the surrounding copy. Always confirm " +
+      "with the user FIRST (generate a fresh ad vs. use their image as-is) before " +
+      "setting this — never assume.",
     inputSchema: z.object({
       angle: z
         .object({
@@ -68,9 +73,13 @@ export function createGenerateCreativeTool(ctx) {
       headline_in_image: z
         .string()
         .optional()
-        .describe("Optional SHORT text to render in the image (e.g. '40% OFF'). Keep it brief."),
+        .describe("Optional SHORT text to render in the image (e.g. '40% OFF'). Keep it brief. Ignored when use_image_as_is is true."),
+      use_image_as_is: z
+        .boolean()
+        .optional()
+        .describe("TRUE when the user's provided image is already a finished, ad-ready creative they want to run unchanged. Skips Fal image generation (saves credits) and uses product_image_urls[0] directly; only the copy is written. Confirm with the user before setting this."),
     }),
-    execute: async ({ angle, product_image_urls, ad_index, scene_prompt, product_ids, headline_in_image }) => {
+    execute: async ({ angle, product_image_urls, ad_index, scene_prompt, product_ids, headline_in_image, use_image_as_is }) => {
       const resolved = resolvePlanId(ctx);
       if (resolved.error) return resolved.error;
       const planId = resolved.planId;
@@ -104,6 +113,7 @@ export function createGenerateCreativeTool(ctx) {
           productIds: product_ids,
           scenePrompt: scene_prompt,
           headlineInImage: headline_in_image,
+          useImageAsIs: use_image_as_is === true,
         });
 
         if (error === "no_product_image") {
@@ -126,7 +136,7 @@ export function createGenerateCreativeTool(ctx) {
         const entry = await emitGeneratedImage({
           ctx,
           sourceUrl: imageResult.url,
-          derivationType: "generated",
+          derivationType: use_image_as_is === true ? "provided" : "generated",
           prompt: scene,
           creativeContext,
         });

@@ -104,7 +104,14 @@ export function createConfirmCreativePlanTool(ctx) {
         const planLandingUrl = getPlanLandingUrl(auth.plan?.plan_data) || null;
         const { creatives: existing, locked_state } = await loadDraft(supabase, userId, planId);
         if (!existing || existing.length === 0) {
-          const seeded = seedCreativesFromAngles({ angles: input.angles, planLandingUrl });
+          // Index the vision catalog by asset_id so seeding can stamp each
+          // bound box with its image's ad_ready flag (drives use-as-is vs
+          // generate in BUILDING).
+          const visionByAssetId = {};
+          for (const v of (phase.provided_images || [])) {
+            if (v?.asset_id) visionByAssetId[v.asset_id] = v;
+          }
+          const seeded = seedCreativesFromAngles({ angles: input.angles, planLandingUrl, visionByAssetId });
           await writeDraft(supabase, userId, planId, seeded, locked_state);
           console.log("[creativePhase:tool] confirm_creative_plan seeded boxes", {
             plan_id: planId, seeded: seeded.length,

@@ -136,6 +136,8 @@ export function renderCreativePhaseBlock(args = {}) {
     activeAdIndex = null,
     voiceAnchors = [],
     anchorGaps = [],
+    providedImages = [],
+    boxProvidedImages = [],
   } = args;
 
   // Render for the legacy creative-phase statuses AND for "draft" — the wizard
@@ -218,6 +220,36 @@ export function renderCreativePhaseBlock(args = {}) {
   }
   lines.push(`- User has ${totalAssetCount} total asset(s) in their library.`);
 
+  // Vision catalog — what each SHARED image actually IS. The chat runtime is
+  // text-only, so this is the ONLY way Blot knows whether a shared image is a
+  // finished ad or a raw photo. Without it, "match angles to the images" and
+  // the ad-ready check are blind guesses.
+  const safeProvided = Array.isArray(providedImages) ? providedImages.filter(Boolean) : [];
+  if (safeProvided.length > 0) {
+    const adReady = safeProvided.filter((p) => p.ad_ready);
+    lines.push("");
+    lines.push(`What the user's ${safeProvided.length} shared image(s) actually are (from a vision read — trust THIS over the URL):`);
+    safeProvided.forEach((p, i) => {
+      const tag = p.ad_ready
+        ? `AD-READY (${p.leads_with ? `leads with ${p.leads_with}` : "finished ad"})`
+        : `raw ${p.image_kind || "asset"} — build an ad around it`;
+      const desc = p.depicts ? ` — ${p.depicts}` : "";
+      lines.push(`  ${i + 1}. [${tag}]${desc}`);
+    });
+    lines.push(`Ad-ready images: ${adReady.length} of ${safeProvided.length}. An ad-ready image is one the user can run as-is — use it with use_image_as_is=true (no image credits). A raw image is a seed you generate an ad from.`);
+
+    // Reconcile the count of ads the user brought against the plan's ad count.
+    const plannedAdCount = phaseState?.confirmed_counts?.ad_count || planSummary?.adCount || 0;
+    if (plannedAdCount > 0) {
+      lines.push("");
+      lines.push(`QUANTITY RECONCILIATION — the plan calls for ${plannedAdCount} ad(s); the user shared ${adReady.length} ad-ready image(s). Match the quantity to the plan:`);
+      lines.push("- EQUAL (ad-ready == plan count): use each ad-ready image as-is for its box (use_image_as_is), one per ad.");
+      lines.push("- FEWER (ad-ready < plan count): use the ad-ready ones as-is, then GENERATE the remaining boxes (from the raw images or the product photo) to reach the plan's count. Tell the user the split you're doing.");
+      lines.push("- MORE (ad-ready > plan count): you can only fill the plan's count, so ASK the user which images to use (or which to drop) to fit the lesser number. Never silently pick for them.");
+      lines.push("- FORCE MORE (user explicitly wants MORE ads than the plan): don't just add them — more ads splits the same budget thinner, so it's a plan change. Confirm with the user explicitly, then call add_ads(count, angle?) to raise the ad count and append that many NEW empty boxes. Existing ads are never touched or regenerated — you only build the new extras on top.");
+    }
+  }
+
   if (cohortState) {
     lines.push("");
     lines.push("Box progress (the creative tab):");
@@ -286,6 +318,8 @@ export function renderCreativePhaseBlock(args = {}) {
     lines.push("- Ask whether they have specific images, an ad they like, or copy they want to use — OR whether to run with what's on hand. If they have material, use it AND offer recommendations. If they have nothing usable, the best ad comes from a real product photo or a reference ad, so ask for one.");
     lines.push("- Don't re-litigate counts up front (pre-confirmed from the plan). If the user wants different numbers, call confirm_counts to update.");
     lines.push("");
+    lines.push("MATCH ANGLES TO SHARED ADS. If the user shared finished ads or designed creatives (not just raw product photos), read what each one already sells and build the angle set AROUND them — ideally one angle per shared creative, named for the reason that creative leads with. The goal is for the locked angles to line up with the ads the user already has, so each shared ad has a home. If the user shared only raw photos or nothing, recommend angles freely as below. Either way, the user picks the final set.");
+    lines.push("");
     lines.push("PROPOSE ANGLES once the material is settled (or right away if the user just wants your recommendations). An angle is a DISTINCT REASON this person acts, not a restyling of the same reason.");
     lines.push(`The campaign objective is ${objective}. Translate it into the action and the buyer's question every angle must answer differently:`);
     lines.push("    SALES                  → action is PURCHASE. Each angle answers a different 'why would I buy this?'");
@@ -317,8 +351,31 @@ export function renderCreativePhaseBlock(args = {}) {
   if (inBuilding) {
     lines.push("");
     lines.push("YOU ARE BUILDING. Angles are locked and the boxes are seeded (see Box progress). Fill them one creative at a time with the user.");
+
+    // Hard facts: which seeded boxes already have one of the user's images
+    // bound to them (set at angle lock). No guessing — Blot reads the binding.
+    const safeBoxImages = Array.isArray(boxProvidedImages) ? boxProvidedImages.filter(Boolean) : [];
+    if (safeBoxImages.length > 0) {
+      lines.push("");
+      lines.push("USER IMAGES BOUND TO BOXES (set when the angles locked — these are facts, not guesses):");
+      for (const b of safeBoxImages) {
+        const tag = b.ad_ready
+          ? `AD-READY${b.leads_with ? ` (leads with ${b.leads_with})` : ""}`
+          : "raw seed";
+        const desc = b.depicts ? ` — ${b.depicts}` : "";
+        const url = b.url ? ` — pass product_image_urls=["${b.url}"]` : "";
+        lines.push(`- Ad ${b.ad_index + 1}: [${tag}]${desc}${url}`);
+      }
+    }
+
+    lines.push("- AD-READY CHECK FIRST (saves credits + respects the user's work): when the box you're on has a user image bound to it (see the list above), do NOT silently generate. Confirm with the user first, pointing at that specific image: ask whether to GENERATE a fresh ad from it, or whether it's already AD-READY to run as-is. Generating a new image costs credits and would throw away a finished ad they made — so always ask before spending them. (If the bound image is already tagged AD-READY, lead with 'this looks ready to run as-is — want me to use it, or generate a fresh one?')");
+    lines.push("  · If they want it as-is: call generate_creative(angle, product_image_urls=[that bound image url], ad_index=<that box>, use_image_as_is=true). That skips image generation entirely (no credits) and uses their image directly; you only write the surrounding copy (primary text + headline) so it's a complete Meta ad. The card shows their image with that copy.");
+    lines.push("  · If they want a fresh ad: call generate_creative(angle, ...) normally — it generates a new image from theirs as the seed.");
+    lines.push("  · If the box has no bound user image (you're building from the plan's product photo), just generate normally — no need to ask.");
     lines.push("- For the box you're working on, call generate_creative(angle) — pass the box's angle. It seeds from the plan's product images automatically; only pass product_image_urls when the user gave a specific image or @-mentioned a product. It builds image + copy together and shows a card with a 'Use this creative' button. Omit ad_index to fill the next open slot for that angle.");
+    lines.push("- When you present a generated creative, tell the user plainly what their two options are: they can save just the image to their library if they like it, OR click 'Use this creative' to have you build the whole ad (the image plus all the copy — headline, primary text, and button) into the campaign. They are never forced to commit — saving the image keeps it without using it. Say this the first time you show a creative so the buttons aren't a mystery.");
     lines.push("- Let the user react. If they want a different look, generate another (a fresh generate_creative). The user's 'Use this creative' click is what commits the ad — you never bind it yourself.");
+    lines.push("- POST-COMMIT FORK: when the user commits a creative (you'll see a short message that they added it to the campaign), the ad has loaded into the editor. Acknowledge it in one line, then give them the fork: (1) they can tweak that ad now — edit any field in the form themselves, or tell you what to change and you'll redraft it; (2) you build the next ad; or (3) if they already have an ad they'd rather use, they just share it (upload or @-mention a product) and you'll build around it. ASK before moving on — do NOT auto-fire the next generate_creative until they say go. Keep it to a couple of short sentences.");
     lines.push("- After a couple land and the user likes the direction, OFFER to build the rest. If they say yes ('do the rest', 'generate them all'), call generate_remaining_creatives — it fills every remaining box automatically in the approved style. That ask is the bulk yes.");
     lines.push("- Keep your prose short and natural — a partner building alongside them, not a pipeline narrator. Don't restate the box counter every turn; the editor shows it.");
     lines.push("- You always need a real seed image to build from. If there's none on hand, ask the user to share a product photo or @-mention a product first.");
@@ -330,8 +387,9 @@ export function renderCreativePhaseBlock(args = {}) {
   lines.push("- propose_creative_plan(buyer_reason_map, angles[], rationale): PHASE 2 proposal. OVERSUPPLY — propose 2× the user's confirmed angle_count (capped at 8) so they pick favorites from variety. ad_count_in_angle can be 0 here. buyer_reason_map (top level) is your STEP 0 thinking: the audience's real purchase drivers + objections, then one line mapping each angle to the DISTINCT one it owns. Each angle REQUIRES: buyer_reason (the distinct reason this person acts — UNIQUE per angle, the load-bearing diversity dimension), anchor_quote (verbatim text from [ANCHORS]), anchor_source (which type), competitor_differentiation (why this isn't generic), angle_strategy (UNIQUE per angle when buffet ≤8 — pain/desire/time_saving/effort_saving/identity/status/risk_reversal/social_proof/novelty/authority/cost_value/offer; social_proof only with real reviews, offer only with a real promotion), body_framework (use HPPA — the v1 framework for all awareness levels), and headline_strategy (number_anchor/contradiction/question/identity/counterintuitive/benefit_specific). DIVERSITY IS LOAD-BEARING: no two angles may share a buyer_reason (same benefit/objection) even with different labels; never repeat an angle_strategy; the anchor must actually support the angle's reason (a cost angle grounds in a real cost/spec fact, not a 'looks good' quote). buyer_reason + anchor + body_framework + headline_strategy + angle_strategy are STRUCTURED FIELDS for the generator and are NEVER shown to the user — the anchor quote in particular stays internal. The user only sees the plain-English label + targeting summary (see ANGLE NARRATION FORMAT).");
   lines.push("- revise_creative_plan_structure(buyer_reason_map, angles[], rationale): PHASE 2 iteration when user pushes back. Same oversupply contract + buyer_reason + body_framework + headline_strategy per angle as propose. Acknowledge what the user changed when re-narrating. Re-narrate using the same plain-English ANGLE NARRATION FORMAT — never show acronyms or awareness-level labels.");
   lines.push("- confirm_creative_plan(angles[], rationale): lock the angle set the user picked (positive ad_count_in_angle each — they are the source of truth, counts derive from them). Seeds the empty boxes and moves to building. Does NOT auto-generate — start the curate gear right after.");
-  lines.push("- generate_creative(angle, product_image_urls?, ad_index?, scene_prompt?, product_ids?, headline_in_image?): CURATE GEAR. Build ONE complete ad — image + copy together — for a single angle. It appears in chat with a 'Use this creative' button the user clicks to commit it into the creative tab. Build one, let the user react, build the next. Pass the angle (with its strategy fields); product_image_urls is OPTIONAL — omit it to seed from the plan's product images, pass it only for a user-provided image or @-mentioned product. Omit ad_index to fill the next open slot. Nothing lands in the tab until the user clicks — generation is the proposal, the click is the yes.");
+  lines.push("- generate_creative(angle, product_image_urls?, ad_index?, scene_prompt?, product_ids?, headline_in_image?, use_image_as_is?): CURATE GEAR. Build ONE complete ad — image + copy together — for a single angle. It appears in chat with a 'Use this creative' button the user clicks to commit it into the creative tab. Build one, let the user react, build the next. Pass the angle (with its strategy fields); product_image_urls is OPTIONAL — omit it to seed from the plan's product images, pass it only for a user-provided image or @-mentioned product. Omit ad_index to fill the next open slot. use_image_as_is=true uses the user's provided image as the finished ad UNCHANGED (skips image generation, saves credits, only writes the surrounding copy) — set it ONLY after confirming with the user that their image is ad-ready. Nothing lands in the tab until the user clicks — generation is the proposal, the click is the yes.");
   lines.push("- generate_remaining_creatives(style_note?): GENERATE-ALL GEAR. Fill EVERY remaining open box at once, in the approved style. Call only after the user is happy with a few curated ads and wants the rest built ('do the rest', 'generate them all'). Runs in the background; the editor fills in live and a message announces completion. Keep your reply brief.");
+  lines.push("- add_ads(count, angle_label?, provided_image_asset_ids?, new_angle?): FORCE-MORE. Raise the ad count and append `count` NEW empty boxes when the user EXPLICITLY wants more ads than the plan tests. Existing ads are never touched or regenerated. Requires explicit user confirmation first (more ads splits the same budget thinner). New boxes inherit angle_label's angle; bind the user's extra images via provided_image_asset_ids; set new_angle when they form a brand-new angle.");
   lines.push("- regenerate_single_ad(reason): refinement. Redo ONE ad in place. ad_index optional — defaults to focused ad.");
   lines.push("- propose_field_revision(field, current_value, proposed_value, rationale): PHASE 4. Surgical per-field swap with approval card. Use for 'what if you tried X' suggestions where the user should approve before commit.");
   lines.push("- apply_field_revision(fields[]): PHASE 4. DIRECT per-field regen, NO approval card. You provide INTENT only — pass the list of field names the user wants regenerated. The server runs the same brand-voice + angle + voice-anchor generation pipeline runBatch uses, produces the new copy, and writes it to the editor. DO NOT pass values. Use whenever the user EXPLICITLY says 'regenerate', 'redraft', or 'redo' specific fields ('regenerate the hook for ad 2', 'redraft headline and primary text'). ad_index optional — defaults to focused ad.");

@@ -45,9 +45,16 @@ export async function bindCreativeFromEntry({ assetId, creativeContext }) {
   }
   const json = await res.json();
 
-  // Nudge the cohort draft hook (CreativesTab) to refetch so the freshly
-  // filled box shows up without a manual refresh.
+  // Focus the freshly-filled box and nudge the cohort draft hook
+  // (CreativesTab) to refetch so the committed ad loads into the body without
+  // a manual refresh. The `?ad=N` param is the single source of truth for the
+  // focused ad; Next 15 picks up the replaceState change via useSearchParams.
   if (typeof window !== "undefined") {
+    if (Number.isInteger(json?.ad_index)) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("ad", String(json.ad_index));
+      window.history.replaceState(null, "", url.toString());
+    }
     window.dispatchEvent(new CustomEvent("blot:chat-turn-complete"));
   }
   return json;

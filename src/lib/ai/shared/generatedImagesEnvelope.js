@@ -54,6 +54,7 @@ export const DERIVATION_TYPES = [
   "variant",
   "upscaled",
   "generated",
+  "provided",   // user's own image used as the ad as-is (no Fal generation)
   "edited",
   "composed",
   "upload",     // user dropped a file into chat — auto-saved
@@ -230,6 +231,7 @@ export function derivationLabel(derivation_type) {
     variant:      "Variant",
     upscaled:     "Upscaled",
     generated:    "Generated",
+    provided:     "Your image",
     edited:       "Edited",
     composed:     "Composed",
     upload:       "Uploaded",

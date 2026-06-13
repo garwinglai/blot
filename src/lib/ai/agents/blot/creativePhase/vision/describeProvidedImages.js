@@ -1,0 +1,119 @@
+/**
+ * describeProvidedImages — give Blot eyes on the images the user shared.
+ *
+ * The chat runtime is text-only: a user's uploaded image reaches the model as a
+ * URL annotation, never as pixels (see imageAnnotations.js). So at angle time
+ * Blot can't tell a finished ad from a raw product photo. This runs a single
+ * vision-tier pass over the shared images and returns a structured description
+ * per image — crucially whether each one is ALREADY ad-ready (a finished ad the
+ * user could run as-is) vs a raw asset to build an ad around.
+ *
+ * That distinction drives two things downstream:
+ *   - DISCUSSING: match angles to the finished ads the user already has.
+ *   - BUILDING: use an ad-ready image as-is (skip Fal, save credits) instead of
+ *     regenerating an ad the user already made.
+ *
+ * Cached by the caller (loader writes results into phase_state.provided_images
+ * keyed by asset_id), so each image is described once per creative phase.
+ */
+
+import { z } from "zod";
+import { generateObjectWithFallback } from "@/lib/ai/core/router";
+
+const VISION_TIER = "vision";
+
+// Hard cap — above this the per-call token cost balloons and the model's
+// working memory frays (mirrors runCohortVisionPass's MAX_ASSETS).
+const MAX_IMAGES = 12;
+
+export const IMAGE_KINDS = [
+  "finished_ad",   // composed ad: product + headline/marketing text baked in
+  "product_photo", // clean product shot, no ad text
+  "lifestyle",     // product in a real-world scene, no ad text
+  "graphic",       // logo, pattern, or text-only graphic
+  "other",
+];
+
+const ProvidedImagesSchema = z.object({
+  images: z.array(
+    z.object({
+      index: z.number().int().describe("0-based index matching the order shown"),
+      ad_ready: z
+        .boolean()
+        .describe("True ONLY if this is already a finished, runnable ad — composed with marketing text/headline, not just a clean product photo."),
+      image_kind: z.enum(IMAGE_KINDS),
+      has_text_overlay: z.boolean().describe("True if marketing/headline text is composed into the image."),
+      depicts: z.string().describe("10-20 words: what's shown and what it sells."),
+      leads_with: z
+        .string()
+        .nullable()
+        .describe("If a finished ad, the angle/benefit it leads with (e.g. 'cost vs disposables'). Null for raw assets."),
+    }),
+  ),
+});
+
+const SYSTEM_PROMPT = [
+  "You are prepping the images a user shared for their ad campaign. For EACH image, decide whether it is already a finished, ad-ready creative the user could run as-is, or a raw asset to build an ad around.",
+  "",
+  "AD-READY (ad_ready=true) means a COMPOSED AD: the marketing message is built into the image — a headline or sales text overlaid, an offer, a designed layout. A clean product shot on white, a lifestyle photo, or a bare logo is NOT ad-ready, even if it's beautiful.",
+  "",
+  "For each image also report:",
+  "- image_kind: finished_ad | product_photo | lifestyle | graphic | other",
+  "- has_text_overlay: is marketing/headline text composed into the image?",
+  "- depicts: 10-20 words on what's shown and what it sells",
+  "- leads_with: if it's a finished ad, the angle/benefit it leads with; null otherwise",
+  "",
+  "Be conservative on ad_ready — when unsure, it's NOT ad-ready. Output is consumed by code; index every image by its 0-based position in the order shown.",
+].join("\n");
+
+/**
+ * @param {Array<{asset_id: string, url: string}>} images
+ * @returns {Promise<Array<{asset_id, ad_ready, image_kind, has_text_overlay, depicts, leads_with}>>}
+ */
+export async function describeProvidedImages(images) {
+  const valid = (Array.isArray(images) ? images : [])
+    .filter((i) => i?.asset_id && i?.url)
+    .slice(0, MAX_IMAGES);
+  if (valid.length === 0) return [];
+
+  const parts = [
+    { type: "text", text: `Analyze these ${valid.length} image(s), numbered in order:` },
+  ];
+  valid.forEach((img, i) => {
+    parts.push({ type: "text", text: `Image ${i}:` });
+    parts.push({ type: "image", image: img.url });
+  });
+
+  try {
+    const { object } = await generateObjectWithFallback(VISION_TIER, {
+      schema: ProvidedImagesSchema,
+      system: SYSTEM_PROMPT,
+      messages: [{ role: "user", content: parts }],
+    });
+    const rows = Array.isArray(object?.images) ? object.images : [];
+    return valid.map((img, i) => {
+      const r = rows.find((x) => x.index === i) || {};
+      return {
+        asset_id: img.asset_id,
+        ad_ready: r.ad_ready === true,
+        image_kind: IMAGE_KINDS.includes(r.image_kind) ? r.image_kind : "other",
+        has_text_overlay: r.has_text_overlay === true,
+        depicts: typeof r.depicts === "string" ? r.depicts : null,
+        leads_with: typeof r.leads_with === "string" ? r.leads_with : null,
+      };
+    });
+  } catch (err) {
+    console.warn("[describeProvidedImages] vision pass failed:", err?.message);
+    // Degrade, don't break: return neutral rows so the caller still caches a
+    // result (no ad_ready claims it can't back up) and doesn't re-run forever.
+    return valid.map((img) => ({
+      asset_id: img.asset_id,
+      ad_ready: false,
+      image_kind: "other",
+      has_text_overlay: false,
+      depicts: null,
+      leads_with: null,
+      describe_failed: true,
+    }));
+  }
+}

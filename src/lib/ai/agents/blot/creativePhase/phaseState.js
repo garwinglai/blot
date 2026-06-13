@@ -74,6 +74,10 @@ export function getPhaseState(lockedState) {
     generation_progress: ps.generation_progress || null,
     approved_plan_hash: ps.approved_plan_hash || null,
     last_active_ad_index: typeof ps.last_active_ad_index === "number" ? ps.last_active_ad_index : 0,
+    // Vision catalog of the user's shared images, keyed by asset_id. Cached
+    // here (migration-free JSONB) so each image is described by the vision
+    // pass once per creative phase. See describeProvidedImages.js.
+    provided_images: Array.isArray(ps.provided_images) ? ps.provided_images : [],
   };
 }
 

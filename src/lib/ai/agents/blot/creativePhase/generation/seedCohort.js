@@ -13,11 +13,14 @@
 
 import { makeBlankCreative } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
-export function seedCreativesFromAngles({ angles, planLandingUrl = null }) {
+export function seedCreativesFromAngles({ angles, planLandingUrl = null, visionByAssetId = {} }) {
   const seeded = [];
   let idx = 0;
   for (const angle of angles || []) {
     const perAngle = Number.isInteger(angle?.ad_count_in_angle) ? angle.ad_count_in_angle : 0;
+    const assignedIds = Array.isArray(angle?.provided_image_asset_ids)
+      ? angle.provided_image_asset_ids
+      : [];
     for (let i = 0; i < perAngle; i++) {
       const blank = makeBlankCreative({
         ad_index: idx,
@@ -36,6 +39,16 @@ export function seedCreativesFromAngles({ angles, planLandingUrl = null }) {
         body_framework: angle.body_framework,
         buyer_reason: angle.buyer_reason,
       };
+      // Bind the user's shared image earmarked for this ad (i-th image assigned
+      // to this angle), if any. ad_ready comes from the vision catalog so
+      // BUILDING knows to use it as-is vs generate from it.
+      const assignedAssetId = assignedIds[i];
+      if (assignedAssetId) {
+        blank.provided_image = {
+          asset_id: assignedAssetId,
+          ad_ready: visionByAssetId[assignedAssetId]?.ad_ready === true,
+        };
+      }
       seeded.push(blank);
       idx++;
     }

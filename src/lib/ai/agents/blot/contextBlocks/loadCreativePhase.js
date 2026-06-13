@@ -19,7 +19,10 @@ import { findApplicableRules, rulesBySeverity } from "@/playbooks/compliancePoli
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { getPhaseState, hasStartedCreativePhase } from "@/lib/ai/agents/blot/creativePhase/phaseState";
+import { patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
 import { buildCreativePhaseContext } from "@/lib/ai/agents/blot/creativePhase/buildCreativePhaseContext";
+import { describeProvidedImages } from "@/lib/ai/agents/blot/creativePhase/vision/describeProvidedImages";
+import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { getPlanProductName } from "@/lib/ads/plan/planAccessors";
 
 // Legacy plans (pre-wizard-collapse) sit in these statuses while in the
@@ -83,6 +86,47 @@ async function fetchPlanAssetCount(supabase, userId, planData) {
     .eq("user_id", userId)
     .in("id", ids);
   return count || 0;
+}
+
+/**
+ * Resolve the user's shared images (plan_data.asset_ids) into a vision catalog
+ * Blot can actually reason about: per image, whether it's ad-ready, what it
+ * depicts, etc. The chat runtime is text-only, so without this Blot only sees
+ * URLs and can't match angles to images or detect an ad-ready creative.
+ *
+ * Incremental + cached: results live in phase_state.provided_images keyed by
+ * asset_id, so each image is described by the vision pass exactly once per
+ * creative phase. Returns the catalog with a freshly-resolved url attached.
+ */
+async function resolveProvidedImages({ supabase, userId, planId, planData, lockedState }) {
+  const assetIds = Array.isArray(planData?.asset_ids)
+    ? planData.asset_ids.filter((id) => typeof id === "string" && id)
+    : [];
+  if (assetIds.length === 0) return [];
+
+  const phase = getPhaseState(lockedState);
+  const cached = Array.isArray(phase.provided_images) ? phase.provided_images : [];
+  const cachedById = new Map(cached.map((c) => [c.asset_id, c]));
+
+  const urlById = await resolveAssetUrls(supabase, userId, assetIds);
+
+  // Catalog only images we haven't seen yet — steady-state cost is zero.
+  const undescribed = assetIds.filter((id) => !cachedById.has(id) && urlById[id]);
+  let catalog = cached.filter((c) => assetIds.includes(c.asset_id)); // drop removed
+  if (undescribed.length > 0) {
+    const fresh = await describeProvidedImages(
+      undescribed.map((id) => ({ asset_id: id, url: urlById[id] })),
+    );
+    catalog = [...catalog, ...fresh];
+    // Best-effort cache write — a failure just means we describe again next
+    // turn, never a hard error on the user's turn.
+    await patchPhaseState(supabase, userId, planId, { provided_images: catalog }).catch((err) => {
+      console.warn("[creativePhase:context] provided_images cache write failed:", err?.message);
+    });
+  }
+
+  // URLs aren't persisted (they can rotate); asset_id is the durable key.
+  return catalog.map((c) => ({ ...c, url: urlById[c.asset_id] || null }));
 }
 
 async function fetchTotalAssetCount(supabase, userId) {
@@ -161,6 +205,30 @@ function buildComplianceDigest(brandKit) {
   };
 }
 
+/**
+ * Per-box view of which seeded boxes have one of the user's images bound to
+ * them (set at angle lock via confirm_creative_plan). Joins the box's
+ * provided_image.asset_id back to the vision catalog for the live url +
+ * description so BUILDING knows, as a hard fact, which ad has a user image,
+ * whether it's ad-ready, and the url to pass to generate_creative. Only
+ * surfaces not-yet-complete boxes — the actionable ones.
+ */
+function buildBoxProvidedImages(creatives, providedImages) {
+  const byId = new Map((providedImages || []).map((p) => [p.asset_id, p]));
+  return (Array.isArray(creatives) ? creatives : [])
+    .filter((c) => c?.provided_image?.asset_id && c.status !== "complete")
+    .map((c) => {
+      const v = byId.get(c.provided_image.asset_id) || {};
+      return {
+        ad_index: c.ad_index,
+        ad_ready: c.provided_image.ad_ready === true,
+        depicts: v.depicts || null,
+        leads_with: v.leads_with || null,
+        url: v.url || null,
+      };
+    });
+}
+
 function summariseCohortRow(data) {
   const creatives = Array.isArray(data?.creatives) ? data.creatives : [];
   const total = creatives.length;
@@ -232,6 +300,7 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
     totalAssetCount,
     pastLearnings,
     anchorsResult,
+    providedImages,
   ] = await Promise.all([
     fetchProductImageCount(supabase, userId, plan.plan_data).catch(() => 0),
     fetchPlanAssetCount(supabase, userId, plan.plan_data).catch(() => 0),
@@ -250,6 +319,16 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
         console.warn("[creativePhase:context] buildCreativePhaseContext failed:", err?.message);
         return { voiceAnchors: [], gaps: [] };
       }),
+    resolveProvidedImages({
+      supabase,
+      userId,
+      planId: plan.id,
+      planData: plan.plan_data,
+      lockedState: cohortRow?.locked_state,
+    }).catch((err) => {
+      console.warn("[creativePhase:context] resolveProvidedImages failed:", err?.message);
+      return [];
+    }),
   ]);
 
   const out = {
@@ -263,6 +342,8 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
     productImageCount,
     totalAssetCount,
     pastLearnings,
+    providedImages,
+    boxProvidedImages: buildBoxProvidedImages(cohortRow?.creatives, providedImages),
     compliance: buildComplianceDigest(brandKit),
     voiceAnchors: anchorsResult.voiceAnchors,
     anchorGaps: anchorsResult.gaps,
@@ -274,6 +355,7 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
     active_ad_index: out.activeAdIndex,
     cohort: out.cohortState,
     asset_counts: { plan: planAssetCount, product: productImageCount, total: totalAssetCount },
+    provided_images: providedImages.map((p) => ({ id: p.asset_id, ad_ready: p.ad_ready, kind: p.image_kind })),
     past_learnings_count: pastLearnings?.campaignCount || 0,
     compliance_rules: (out.compliance?.critical?.length || 0) + (out.compliance?.warning?.length || 0),
     anchor_types: out.voiceAnchors.map((a) => a.type),

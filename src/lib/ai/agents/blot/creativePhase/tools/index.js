@@ -25,6 +25,7 @@ import { createApplyFieldRevisionTool } from "./applyFieldRevision";
 import { createRequestAssetUploadTool } from "./requestAssetUpload";
 import { createGenerateCreativeTool } from "./generateCreative";
 import { createGenerateRemainingCreativesTool } from "./generateRemainingCreatives";
+import { createAddAdsTool } from "./addAds";
 
 export function buildCreativePhaseTools(ctx) {
   if (!ctx?.creativePhase || !ctx?.creativePhasePlanId) {
@@ -34,7 +35,7 @@ export function buildCreativePhaseTools(ctx) {
     });
     return {};
   }
-  console.log("[creativePhase:tools] registered 11 tools", {
+  console.log("[creativePhase:tools] registered 12 tools", {
     plan_id: ctx.creativePhasePlanId,
     active_ad_index: ctx.activeAdIndex ?? null,
   });
@@ -50,5 +51,6 @@ export function buildCreativePhaseTools(ctx) {
     propose_field_revision: createProposeFieldRevisionTool(ctx),
     apply_field_revision: createApplyFieldRevisionTool(ctx),
     request_asset_upload: createRequestAssetUploadTool(ctx),
+    add_ads: createAddAdsTool(ctx),
   };
 }

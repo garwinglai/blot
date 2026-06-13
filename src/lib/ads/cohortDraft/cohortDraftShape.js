@@ -94,6 +94,27 @@ export function deriveStatus(creative) {
 }
 
 /**
+ * Whether a creative has any USER-COMMITTED content yet — an image, a CTA,
+ * or any copy text. Seeded boxes carry an angle + the plan-level landing_url
+ * before the user has built anything, so `deriveStatus` reports them as
+ * "in_progress". That's wrong for the editor's purposes: nothing has been
+ * built into the box yet. The editor uses THIS to decide whether to show the
+ * form/preview (started) or a true empty state (not started), and to render
+ * the nav dot as "not started" instead of a misleading in-progress dot.
+ *
+ * Angle + landing_url alone do NOT count as started — they're seed metadata,
+ * not work the user committed via "Use this creative" or a field edit.
+ */
+export function isCreativeStarted(creative) {
+  if (!creative) return false;
+  if (creative.asset_id) return true;
+  if (typeof creative.cta === "string" && creative.cta.trim().length > 0) return true;
+  const c = creative.copy || {};
+  const anyText = (arr) => (arr || []).some((e) => e?.text && e.text.trim().length > 0);
+  return anyText(c.primary_texts) || anyText(c.headlines) || anyText(c.descriptions);
+}
+
+/**
  * Re-derive status on every creative in the draft. Safe to call on
  * every mutation — the API route and the hook both call this.
  */
@@ -323,6 +344,11 @@ export function makeBlankCreative({ ad_index, ad_set_role = "cold", landing_url 
     landing_url: landing_url || null,
     cta: null,
     copy: { primary_texts: [], headlines: [], descriptions: [] },
+    // The user's own image bound to this box at angle-lock time, when they
+    // shared one for it: { asset_id, ad_ready }. ad_ready (from the vision
+    // catalog) tells BUILDING whether to use it as-is (use_image_as_is, no Fal)
+    // or generate an ad from it. null = no user image earmarked for this box.
+    provided_image: null,
     // Meta placement list (feed, stories, reels, marketplace, etc.) for this
     // ad. null = Advantage+ auto-placement (Meta picks based on objective +
     // asset coverage — the recommended default). An explicit array narrows

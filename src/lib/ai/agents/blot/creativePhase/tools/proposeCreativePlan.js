@@ -87,6 +87,11 @@ export const angleProposalSchema = z.object({
     .describe("Which body framework drives this angle's copy structure. Use HPPA (Hook-Payoff-Proof-Ask) — the v1 framework for every awareness level. (BAB / PROOF_REVERSAL / OFFER_URGENCY are reserved for v2 and not yet built; picking them falls back to HPPA.) Optional during transition; v2 will be required."),
   headline_strategy: z.enum(HEADLINE_STRATEGIES).optional()
     .describe("Which headline strategy this angle's headline will use. Vary across the cohort for diversity — don't propose three angles all using number_anchor. Pick the strategy that the anchor_quote supports best. Optional during transition; v2 will be required."),
+  // CONFIRM-TIME ONLY: the user's shared images earmarked for this angle's ads.
+  // Binds each asset_id to a seeded box (in order: ad 1's image, ad 2's, ...) so
+  // BUILDING reads the assignment as a hard fact instead of re-inferring it.
+  provided_image_asset_ids: z.array(z.string()).optional()
+    .describe("confirm_creative_plan only: asset_id(s) of the user's shared images to bind to THIS angle's ads, in order (first id → this angle's first ad, etc.). Use the ids from the vision catalog in [CREATIVE PHASE]. Bind an ad-ready image to the angle it matches so the box knows to use it as-is. Omit for ads you'll generate from scratch. Don't reuse an id across angles."),
 });
 
 export const assetMappingSchema = z.object({
