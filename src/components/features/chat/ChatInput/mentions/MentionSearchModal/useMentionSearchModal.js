@@ -5,11 +5,13 @@ import { ASSET_TABS } from "./constants";
 import { useAssetGridKeyboard } from "./useAssetGridKeyboard";
 import { useProductListKeyboard } from "./useProductListKeyboard";
 
-export function useMentionSearchModal({ isOpen, triggerType, assets, products, onSelect, onClose }) {
+export function useMentionSearchModal({ isOpen, triggerType, assets, products, onCommit, onClose }) {
   const [search, setSearch] = useState("");
   const [assetTab, setAssetTab] = useState("all");
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
-  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  // Staged picks (id → option). Nothing reaches the chat until the user confirms
+  // with Enter or the Add button — clicking away cancels and commits nothing.
+  const [selected, setSelected] = useState(() => new Map());
   const searchRef = useRef(null);
   const itemRefs = useRef([]);
 
@@ -17,10 +19,10 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, products, o
     if (!isOpen) {
       setSearch("");
       setAssetTab("all");
-      setSelectedIds(new Set());
+      setSelected(new Map());
     } else {
       setHighlightedIndex(-1);
-      setSelectedIds(new Set());
+      setSelected(new Map());
       setTimeout(() => searchRef.current?.focus(), 100);
     }
   }, [isOpen]);
@@ -78,25 +80,36 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, products, o
     }
   }, [triggerType, filteredProducts.length]);
 
+  // A plain click with nothing staged is the fast path: commit that one item and
+  // close. Cmd/Alt-click — or any click once a staging session is underway —
+  // toggles the item in the staged set without committing.
   const handleSelect = useCallback(
-    (option, keepOpen = false) => {
-      if (keepOpen) {
-        // Toggle: shift-clicking an already-picked item deselects it.
-        const isSelected = selectedIds.has(option.id);
-        onSelect(option, keepOpen, isSelected);
-        setSelectedIds((prev) => {
-          const next = new Set(prev);
-          if (isSelected) next.delete(option.id);
-          else next.add(option.id);
+    (option, multi = false) => {
+      if (multi || selected.size > 0) {
+        setSelected((prev) => {
+          const next = new Map(prev);
+          if (next.has(option.id)) next.delete(option.id);
+          else next.set(option.id, option);
           return next;
         });
-      } else {
-        onSelect(option, keepOpen, false);
-        onClose();
+        return;
       }
+      onCommit([option]);
     },
-    [onSelect, onClose, selectedIds]
+    [onCommit, selected]
   );
+
+  // Confirm the staged set (Enter / Add button). onCommit closes the modal; an
+  // empty set just cancels out.
+  const handleConfirm = useCallback(() => {
+    if (selected.size === 0) {
+      onClose();
+      return;
+    }
+    onCommit(Array.from(selected.values()));
+  }, [onCommit, onClose, selected]);
+
+  const hasStaged = selected.size > 0;
 
   useAssetGridKeyboard({
     isOpen,
@@ -105,6 +118,9 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, products, o
     highlightedIndex,
     setHighlightedIndex,
     handleSelect,
+    handleConfirm,
+    hasStaged,
+    onClose,
     itemRefs,
   });
 
@@ -115,6 +131,9 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, products, o
     highlightedIndex,
     setHighlightedIndex,
     handleSelect,
+    handleConfirm,
+    hasStaged,
+    onClose,
     itemRefs,
   });
 
@@ -124,12 +143,14 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, products, o
     assetTab,
     setAssetTab,
     highlightedIndex,
-    selectedIds,
+    selectedIds: selected,
+    selectedCount: selected.size,
     searchRef,
     itemRefs,
     filteredAssets,
     filteredProducts,
     handleSelect,
+    handleConfirm,
     ASSET_TABS,
   };
 }

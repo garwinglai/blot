@@ -11,11 +11,19 @@ export function useAssetGridKeyboard({
   highlightedIndex,
   setHighlightedIndex,
   handleSelect,
+  handleConfirm,
+  hasStaged,
+  onClose,
   itemRefs,
 }) {
   useEffect(() => {
     if (!isOpen || triggerType !== "asset" || filteredAssets.length === 0) return;
     const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+        return;
+      }
       if (["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Enter"].includes(e.key)) {
         e.preventDefault();
       }
@@ -28,6 +36,13 @@ export function useAssetGridKeyboard({
       } else if (e.key === "ArrowLeft") {
         setHighlightedIndex((i) => Math.max(i - 1, 0));
       } else if (e.key === "Enter") {
+        const multi = e.metaKey || e.altKey;
+        // Plain Enter with picks staged confirms the whole set. Cmd/Alt+Enter
+        // toggles the highlighted item into the staged set.
+        if (hasStaged && !multi) {
+          handleConfirm();
+          return;
+        }
         const asset = filteredAssets[highlightedIndex];
         if (asset) {
           handleSelect(
@@ -37,14 +52,14 @@ export function useAssetGridKeyboard({
               type: "asset",
               url: asset.url,
             },
-            e.shiftKey
+            multi
           );
         }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, triggerType, filteredAssets, highlightedIndex, handleSelect, setHighlightedIndex]);
+  }, [isOpen, triggerType, filteredAssets, highlightedIndex, handleSelect, handleConfirm, hasStaged, onClose, setHighlightedIndex]);
 
   useEffect(() => {
     if (!isOpen || triggerType !== "asset" || itemRefs.current[highlightedIndex] == null) return;

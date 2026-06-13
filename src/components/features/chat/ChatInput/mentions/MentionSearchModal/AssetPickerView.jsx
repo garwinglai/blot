@@ -19,7 +19,9 @@ export default function AssetPickerView({
   filteredAssets,
   highlightedIndex,
   selectedIds,
+  selectedCount,
   handleSelect,
+  handleConfirm,
   ASSET_TABS,
   searchRef,
   itemRefs,
@@ -116,7 +118,7 @@ export default function AssetPickerView({
                             type: "asset",
                             url: asset.url,
                           },
-                          e.shiftKey
+                          e.metaKey || e.altKey
                         )
                       }
                       className={`group relative rounded-lg overflow-hidden transition-all border ${
@@ -175,10 +177,27 @@ export default function AssetPickerView({
               </div>
             )}
           </div>
-          <div className="border-t border-silver/30 px-4 py-2">
-            <p className="text-[11px] text-slate text-center">
-              Hold Shift and click to select multiple
+          <div className="border-t border-silver/30 px-4 py-2.5 flex items-center justify-between gap-3">
+            <p className="text-[11px] text-slate">
+              Hold ⌘ or Alt and click to select multiple, then Enter
             </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-3 py-1.5 text-xs font-medium text-slate hover:text-ink transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirm}
+                disabled={selectedCount === 0}
+                className="px-4 py-1.5 text-xs font-medium rounded-lg bg-plum text-paper hover:bg-plum/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Add{selectedCount > 0 ? ` ${selectedCount}` : ""}
+              </button>
+            </div>
           </div>
         </div>
       </div>

@@ -19,13 +19,6 @@ function tokenFor(img) {
   return img.productTitle ? `@${img.productTitle}` : `#${img.name}`;
 }
 
-/** Remove an @ProductTitle token from text (whole mention only). */
-function removeProductToken(text, title) {
-  if (!title) return text;
-  const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.replace(new RegExp(`\\s?@${escaped}(?=\\s|$)`, "g"), "").trimStart();
-}
-
 /** Whether `token` (e.g. "#snow") appears in `text` as a whole mention token. */
 function tokenInText(text, token) {
   const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -635,69 +628,63 @@ export default function useChatInput({
     [handleInputChange, resizeTextarea]
   );
 
-  const handleModalSelect = useCallback(
-    (option, keepOpen = false, deselect = false) => {
-      if (option.type === "product") {
-        // Product → inline @mention token (NOT a thumbnail). Self-contained so a
-        // single setValue holds both the trigger removal and the token insert.
-        if (deselect) {
-          setValue((prev) => removeProductToken(prev, option.label));
-          if (!keepOpen) { setSearchModalOpen(false); inputRef.current?.focus(); }
-          return;
-        }
-        let base = value;
-        let insertAt = value.length;
-        if (trigger) {
-          const before = value.slice(0, trigger.triggerIndex);
-          const after = value.slice(trigger.triggerIndex + 1 + (trigger.query?.length || 0));
-          base = before + after;
-          insertAt = before.length;
-        }
-        const token = `@${option.label}`;
-        if (!tokenInText(base, token)) {
-          const b = base.slice(0, insertAt);
-          const a = base.slice(insertAt);
-          const needsLead = b.length > 0 && !/\s$/.test(b);
-          const needsTrail = a.length === 0 || !/^\s/.test(a);
-          const insertion = `${needsLead ? " " : ""}${token}${needsTrail ? " " : ""}`;
-          const next = `${b}${insertion}${a}`;
-          const cursor = b.length + insertion.length;
-          setValue(next);
-          pendingCursorRef.current = cursor;
-          handleInputChange(next, cursor);
-        } else if (base !== value) {
-          setValue(base);
-          handleInputChange(base, insertAt);
-        }
-        if (!keepOpen) { setSearchModalOpen(false); inputRef.current?.focus(); }
-        return;
-      } else if (option.type === "asset") {
-        if (option.url) {
-          if (deselect) {
-            removeImages(option.id);
-          } else {
-            setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label }]));
-            activateImages(option.id);
+  // Commit a confirmed selection from the picker modal. The modal stages the
+  // user's picks and only calls this on Enter / the Add button — clicking away
+  // cancels and commits nothing. Takes the full batch at once so multiple
+  // product tokens compose in a single pass instead of clobbering each other
+  // through stale `value` state.
+  const handleModalCommit = useCallback(
+    (options) => {
+      const list = (Array.isArray(options) ? options : [options]).filter(Boolean);
+      const close = () => { setSearchModalOpen(false); inputRef.current?.focus(); };
+      if (list.length === 0) { close(); return; }
+
+      // Assets → thumbnails in the row, activated in pick order. ChatImageRow is
+      // assets-only; the thumbnail itself is the reference (no text token).
+      const assetOpts = list.filter((o) => o.type === "asset" && o.url);
+      if (assetOpts.length) {
+        setDraftImages((prev) => {
+          const next = [...prev];
+          for (const a of assetOpts) {
+            if (!next.some((i) => i.id === a.id)) next.push({ id: a.id, url: a.url, name: a.label });
           }
-        }
+          return next;
+        });
+        activateImages(assetOpts.map((a) => a.id));
       }
-      // Multi-select: keep the modal open so the user can pick more. Don't
-      // touch the trigger token or focus until they're done.
-      if (keepOpen) return;
-      // No @label/#label token — the thumbnail is the reference. If a trigger
-      // was open, remove what the user typed; otherwise leave the text as-is.
+
+      // Products → inline @mention tokens. Strip the open trigger query the user
+      // typed, then append each token, threading the running text so every token
+      // lands instead of the last write winning.
+      const productOpts = list.filter((o) => o.type === "product");
+      let text = value;
+      let insertAt = value.length;
       if (trigger) {
         const before = value.slice(0, trigger.triggerIndex);
         const after = value.slice(trigger.triggerIndex + 1 + (trigger.query?.length || 0));
-        const cleaned = before + after;
-        setValue(cleaned);
-        pendingCursorRef.current = before.length;
-        handleInputChange(cleaned, before.length);
+        text = before + after;
+        insertAt = before.length;
       }
-      setSearchModalOpen(false);
-      inputRef.current?.focus();
+      for (const p of productOpts) {
+        const token = `@${p.label}`;
+        if (tokenInText(text, token)) continue;
+        const b = text.slice(0, insertAt);
+        const a = text.slice(insertAt);
+        const needsLead = b.length > 0 && !/\s$/.test(b);
+        const needsTrail = a.length === 0 || !/^\s/.test(a);
+        const insertion = `${needsLead ? " " : ""}${token}${needsTrail ? " " : ""}`;
+        text = `${b}${insertion}${a}`;
+        insertAt = b.length + insertion.length;
+      }
+      if (text !== value) {
+        setValue(text);
+        pendingCursorRef.current = insertAt;
+        handleInputChange(text, insertAt);
+      }
+
+      close();
     },
-    [value, trigger, activateImages, removeImages, handleInputChange]
+    [value, trigger, activateImages, handleInputChange]
   );
 
   const closeSearchModal = useCallback(() => setSearchModalOpen(false), []);
@@ -738,7 +725,7 @@ export default function useChatInput({
     handleKeyDown,
     handleChange,
     handleOptionSelect,
-    handleModalSelect,
+    handleModalCommit,
     onHighlightIndex: setHighlightedIndex,
     draftImages,
     setDraftImages,

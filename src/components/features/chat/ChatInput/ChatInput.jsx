@@ -254,7 +254,7 @@ export default function ChatInput({
       <MentionSearchModal
         isOpen={ui.searchModalOpen}
         onClose={ui.closeSearchModal}
-        onSelect={ui.handleModalSelect}
+        onCommit={ui.handleModalCommit}
         triggerType={ui.searchModalType}
         assets={assets}
         products={products}

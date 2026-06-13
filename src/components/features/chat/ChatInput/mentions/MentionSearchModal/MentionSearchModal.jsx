@@ -10,7 +10,7 @@ import ProductPickerView from "./ProductPickerView";
 export default function MentionSearchModal({
   isOpen,
   onClose,
-  onSelect,
+  onCommit,
   triggerType,
   assets = [],
   products = [],
@@ -20,7 +20,7 @@ export default function MentionSearchModal({
     triggerType,
     assets,
     products,
-    onSelect,
+    onCommit,
     onClose,
   });
 
@@ -34,7 +34,9 @@ export default function MentionSearchModal({
         filteredProducts={state.filteredProducts}
         highlightedIndex={state.highlightedIndex}
         selectedIds={state.selectedIds}
+        selectedCount={state.selectedCount}
         handleSelect={state.handleSelect}
+        handleConfirm={state.handleConfirm}
         searchRef={state.searchRef}
         itemRefs={state.itemRefs}
         onClose={onClose}
@@ -52,7 +54,9 @@ export default function MentionSearchModal({
         filteredAssets={state.filteredAssets}
         highlightedIndex={state.highlightedIndex}
         selectedIds={state.selectedIds}
+        selectedCount={state.selectedCount}
         handleSelect={state.handleSelect}
+        handleConfirm={state.handleConfirm}
         ASSET_TABS={state.ASSET_TABS}
         searchRef={state.searchRef}
         itemRefs={state.itemRefs}

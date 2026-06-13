@@ -8,7 +8,9 @@ export default function ProductPickerView({
   filteredProducts,
   highlightedIndex,
   selectedIds,
+  selectedCount,
   handleSelect,
+  handleConfirm,
   searchRef,
   itemRefs,
   onClose,
@@ -56,7 +58,7 @@ export default function ProductPickerView({
                         type: "product",
                         url: product.images?.[0]?.url,
                         images: product.images || [],
-                      }, e.shiftKey)}
+                      }, e.metaKey || e.altKey)}
                       className={`flex items-center gap-3 w-full px-3 py-2.5 rounded-lg transition-all ${
                         isSelected
                           ? "bg-plum/10 ring-1 ring-plum/40"
@@ -96,10 +98,27 @@ export default function ProductPickerView({
               </div>
             )}
           </div>
-          <div className="border-t border-silver/30 px-4 py-2">
-            <p className="text-[11px] text-slate text-center">
-              Hold Shift and click to select multiple
+          <div className="border-t border-silver/30 px-4 py-2.5 flex items-center justify-between gap-3">
+            <p className="text-[11px] text-slate">
+              Hold ⌘ or Alt and click to select multiple, then Enter
             </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-3 py-1.5 text-xs font-medium text-slate hover:text-ink transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirm}
+                disabled={selectedCount === 0}
+                className="px-4 py-1.5 text-xs font-medium rounded-lg bg-plum text-paper hover:bg-plum/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Add{selectedCount > 0 ? ` ${selectedCount}` : ""}
+              </button>
+            </div>
           </div>
         </div>
       </div>

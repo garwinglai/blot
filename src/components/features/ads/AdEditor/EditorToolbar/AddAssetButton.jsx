@@ -200,9 +200,12 @@ export default function AddAssetButton({ adId, onLayerAdded }) {
     handleAddAsset(option);
   };
 
-  const handleModalSelect = (option) => {
+  // The picker now confirms a batch (Enter / Add button) and hands back the full
+  // set of staged picks. Add each as its own layer.
+  const handleModalCommit = (options) => {
     setSearchModalOpen(false);
-    handleAddAsset(option);
+    const list = Array.isArray(options) ? options : [options];
+    list.filter(Boolean).forEach((option) => handleAddAsset(option));
   };
 
   return (
@@ -260,7 +263,7 @@ export default function AddAssetButton({ adId, onLayerAdded }) {
       <MentionSearchModal
         isOpen={searchModalOpen}
         onClose={() => setSearchModalOpen(false)}
-        onSelect={handleModalSelect}
+        onCommit={handleModalCommit}
         triggerType="asset"
         assets={assets}
         integrations={[]}
