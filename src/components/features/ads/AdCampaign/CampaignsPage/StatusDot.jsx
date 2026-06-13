@@ -1,22 +1,38 @@
 "use client";
 
+// Color carries the boundary: ON-META states get distinct, saturated colors so
+// pushed plans pop; IN-BLOT drafts stay neutral gray. This clears the old
+// planning/paused collision (both were apricot) and gives each color a meaning:
+// green = delivering, amber = on Meta but paused, purple = pushed not yet live.
 const TONES = {
-  live: "bg-emerald-500",
-  idle: "bg-slate/50",
-  paused: "bg-apricot",
+  // On Meta
+  live: "bg-sage", // delivering
+  idle: "bg-sage/50", // on Meta, live but spending nothing
+  in_meta_drafts: "bg-grape", // pushed, never went live
+  pushed: "bg-grape",
+  paused: "bg-apricot", // on Meta, not delivering
   archived: "bg-slate/40",
+  // In Blot (pre-push) — neutral gray
+  planning: "bg-slate/40",
   draft: "bg-slate/30",
-  approved: "bg-grape",
-  ready: "bg-plum",
+  approved: "bg-slate/40",
+  creatives_approved: "bg-slate/40",
+  ready: "bg-slate/40",
 };
 
+// Pushed states name Meta in the label, so "Paused on Meta" reads at a glance as
+// "live infrastructure exists, just not delivering" — not another Blot draft.
 const LABELS = {
-  live: "Live",
-  idle: "Live but Idle",
-  paused: "Paused",
-  archived: "Archived",
+  live: "Live on Meta",
+  in_meta_drafts: "In Meta drafts",
+  pushed: "In Meta drafts",
+  idle: "Idle on Meta",
+  paused: "Paused on Meta",
+  archived: "Archived on Meta",
+  planning: "Planning",
   draft: "Draft",
   approved: "Approved",
+  creatives_approved: "Creatives ready",
   ready: "Ready to push",
 };
 
@@ -27,8 +43,8 @@ export default function StatusDot({ status }) {
 
   return (
     <span className="inline-flex items-center gap-2" title={label}>
-      <span className={`w-1.5 h-1.5 rounded-full ${tone}`} aria-hidden />
-      <span className="text-xs text-slate">{label}</span>
+      <span className={`w-1.5 h-1.5 shrink-0 rounded-full ${tone}`} aria-hidden />
+      <span className="text-xs text-slate whitespace-nowrap">{label}</span>
     </span>
   );
 }

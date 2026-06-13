@@ -9,25 +9,49 @@ import CampaignsEmptyState from "@/components/features/ads/AdCampaign/CampaignsP
 import CampaignDetailContent from "@/components/features/ads/AdCampaign/CampaignDetailPage/CampaignDetailContent";
 import DeletePlansModal from "./DeletePlansModal";
 
-// Plans are Blot-built campaigns that haven't been pushed to Meta yet.
-const DRAFT_STATUSES = new Set(["planning", "draft", "approved", "creatives_approved"]);
+// Plans are every campaign Blot built. They stay in this list through their
+// whole lifecycle — planning, pushed to Meta drafts, live, paused — so the user
+// always has a record of every plan. Meta campaigns Blot didn't author
+// (source "imported") live in the Campaigns panel, not here.
+const isBlotPlan = (c) => c.source !== "imported";
+
+// Per-column value getters for sorting. Last edited falls back through the
+// timestamp chain the "Last edited" cell renders, so the sort matches the UI.
+const SORT_VALUES = {
+  status: (c) => (c.status || "").toLowerCase(),
+  name: (c) => (c.name || "").toLowerCase(),
+  plan_updated_at: (c) => c.plan_updated_at || c.updated_at || c.created_at || "",
+};
+// First click on a column uses its natural direction: newest-first for dates,
+// A→Z for text.
+const DEFAULT_DIR = { plan_updated_at: "desc", status: "asc", name: "asc" };
 
 export default function PlanPanel({ campaignId }) {
   const { openPanel, triggerNewChat, openConversation } = useWorkspace();
   const { campaigns: dbCampaigns, isLoading, deleteCampaigns } = useCampaigns();
 
-  const drafts = useMemo(
-    () =>
-      dbCampaigns
-        .filter((c) => !c.meta_campaign_id && DRAFT_STATUSES.has(c.status))
-        // Most recently edited plan first — matches the "Last edited" column.
-        .sort((a, b) => {
-          const at = a.plan_updated_at || a.updated_at || a.created_at || "";
-          const bt = b.plan_updated_at || b.updated_at || b.created_at || "";
-          return bt < at ? -1 : bt > at ? 1 : 0;
-        }),
-    [dbCampaigns],
-  );
+  // Most recently edited plan first by default — matches the "Last edited" column.
+  const [sort, setSort] = useState({ key: "plan_updated_at", dir: "desc" });
+
+  const toggleSort = useCallback((key) => {
+    setSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === "asc" ? "desc" : "asc" }
+        : { key, dir: DEFAULT_DIR[key] || "asc" },
+    );
+  }, []);
+
+  const drafts = useMemo(() => {
+    const getVal = SORT_VALUES[sort.key] || SORT_VALUES.plan_updated_at;
+    const factor = sort.dir === "asc" ? 1 : -1;
+    return dbCampaigns
+      .filter(isBlotPlan)
+      .sort((a, b) => {
+        const av = getVal(a);
+        const bv = getVal(b);
+        return av < bv ? -1 * factor : av > bv ? 1 * factor : 0;
+      });
+  }, [dbCampaigns, sort]);
 
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [showConfirm, setShowConfirm] = useState(false);
@@ -107,7 +131,7 @@ export default function PlanPanel({ campaignId }) {
         {/* pr-10 keeps the Delete action clear of the panel's absolute X close
             button (top-3 right-3) so it sits to the LEFT of the X, not under it. */}
         <div className="flex items-center justify-between gap-2 mb-3 pl-1 pr-10 min-h-[28px]">
-          <h2 className="text-lg font-semibold text-ink">Plan</h2>
+          <h2 className="text-lg font-semibold text-ink">Plans</h2>
           {selectedCount > 0 && (
             <div className="flex items-center gap-3">
               <span className="text-xs text-slate">{selectedCount} selected</span>
@@ -141,6 +165,8 @@ export default function PlanPanel({ campaignId }) {
               selectedIds={selectedIds}
               onToggleSelect={toggleSelect}
               onToggleAll={toggleAll}
+              sort={sort}
+              onSort={toggleSort}
             />
           )}
         </div>

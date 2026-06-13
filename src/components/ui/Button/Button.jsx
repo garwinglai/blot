@@ -19,6 +19,8 @@ export default function Button({
       "border-2 border-ink text-ink hover:bg-coal hover:text-cream disabled:border-ink/50 disabled:text-ink/50",
     "outline-plum":
       "border border-plum/40 text-plum hover:bg-plum/10 disabled:opacity-50 disabled:hover:bg-transparent",
+    "outline-apricot":
+      "border border-apricot/40 text-apricot hover:bg-apricot/10 disabled:opacity-50 disabled:hover:bg-transparent",
     ghost: "text-ink hover:bg-coal/10 disabled:text-ink/50",
     danger: "border-2 border-apricot text-apricot hover:bg-apricot hover:text-cream disabled:bg-apricot/50",
     "danger-solid": "bg-apricot text-cream hover:bg-apricot/90 disabled:bg-apricot/50",
