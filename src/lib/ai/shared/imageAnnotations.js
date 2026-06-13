@@ -98,11 +98,22 @@ export function annotateReferenceableImages(content, { assets = [], products = [
   for (const a of assets) {
     if (a?.url) lines.push(`#${a.label || "asset"}: ${a.url}`);
   }
-  if (latestGeneratedUrl) lines.push(`most recently generated image: ${latestGeneratedUrl}`);
+  if (latestGeneratedUrl) {
+    lines.push(`the ad you just made — the latest creative shown in chat: ${latestGeneratedUrl}`);
+  }
   if (!lines.length) return content;
+  // When a creative exists, a bare reference ("the ad", "it", "this", "that
+  // one") or an edit with no named source means THAT generated creative — not
+  // the source/row image the user built it from. Source images are only the
+  // target when the user explicitly points at one (#-asset, @-product, or a
+  // numbered "image N"). This resolves the common "remove the cat from the ad"
+  // case, where Blot would otherwise edit the uploaded reference instead.
+  const editTargetRule = latestGeneratedUrl
+    ? ` When the user says "the ad", "it", "this", "that one", or asks for an edit without naming a source, operate on the ad they just made (above) — NOT a source/row image. Use a #-asset, @-product, or numbered "image N" only when they explicitly point at it.`
+    : "";
   return (
     `${content}\n\n[Image URLs you can pass to image tools (edit_image, ` +
     `remove_background, upscale_image, generate_ad, compose_images, ` +
-    `replicate_ad): ${lines.join(", ")}]`
+    `replicate_ad): ${lines.join(", ")}.${editTargetRule}]`
   );
 }

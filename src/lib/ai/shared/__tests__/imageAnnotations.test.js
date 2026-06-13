@@ -84,10 +84,21 @@ describe("annotateReferenceableImages", () => {
     expect(out).toContain("upscale_image");
   });
 
-  it("surfaces the most recently generated image for follow-up edits", () => {
+  it("surfaces the latest creative as the default edit target for bare references", () => {
     const out = annotateReferenceableImages("make it warmer", {
       latestGeneratedUrl: "https://x/gen.png",
     });
-    expect(out).toContain("most recently generated image: https://x/gen.png");
+    expect(out).toContain("the ad you just made");
+    expect(out).toContain("https://x/gen.png");
+    // carries the rule that "the ad"/"it"/"this" means the generated creative
+    expect(out).toContain('"the ad"');
+  });
+
+  it("omits the edit-target rule when there is no generated creative yet", () => {
+    const out = annotateReferenceableImages("upscale #logo", {
+      assets: [{ label: "logo", url: "https://x/logo.png" }],
+    });
+    expect(out).toContain("#logo: https://x/logo.png");
+    expect(out).not.toContain("the ad you just made");
   });
 });
