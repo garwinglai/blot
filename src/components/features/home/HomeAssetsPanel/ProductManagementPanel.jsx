@@ -1,15 +1,17 @@
 "use client";
 
 import { useState, useMemo, useCallback, useEffect, useRef, lazy, Suspense } from "react";
-import { PlusIcon, MagnifyingGlassIcon, ShoppingBagIcon, CheckIcon } from "@heroicons/react/24/outline";
+import { PlusIcon, MagnifyingGlassIcon, ShoppingBagIcon, CheckIcon, TrashIcon } from "@heroicons/react/24/outline";
 import useSWR, { mutate } from "swr";
+import { Modal, Button } from "@/components/ui";
 import { useIntegrations } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import ProductRow, { PRODUCT_GRID } from "./ProductRow";
 
+const SKIP_CONFIRM_KEY = "blot-products-delete-skip-confirm";
+
 const ProductImagePicker = lazy(() => import("./ProductImagePicker"));
 const ShopifyImportModal = lazy(() => import("./ShopifyImportModal/ShopifyImportModal"));
-const ProductReviewsPanel = lazy(() => import("./ProductReviewsPanel"));
 const AddProductModal = lazy(() => import("./AddProductModal/AddProductModal"));
 
 // Columns must align with PRODUCT_GRID in ProductRow.
@@ -50,9 +52,10 @@ export default function ProductManagementPanel() {
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [shopifyImportOpen, setShopifyImportOpen] = useState(false);
   const [addProductOpen, setAddProductOpen] = useState(false);
-  // When set, the panel swaps from the product table to the reviews
-  // screen for that product. Click "← Products" in the panel to clear.
-  const [reviewsProductId, setReviewsProductId] = useState(null);
+  // Multi-select for bulk delete. Holds product ids (id || shopify_product_id).
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [showBulkDelete, setShowBulkDelete] = useState(false);
+  const [dontAskAgain, setDontAskAgain] = useState(false);
   const addMenuRef = useRef(null);
 
   // "saving…" while any row-level or panel-level PATCH/POST/DELETE is in
@@ -148,20 +151,44 @@ export default function ProductManagementPanel() {
     }
   }, [shopifyConnected, openPanel]);
 
-  const handleDeleteProduct = useCallback(async (productId) => {
+  const toggleSelect = useCallback((pid) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(pid)) next.delete(pid);
+      else next.add(pid);
+      return next;
+    });
+  }, []);
+
+  const doBulkDelete = useCallback(async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
     mutate("shopify-products", (prev) =>
-      (prev || []).filter((p) => (p.id || p.shopify_product_id) !== productId),
+      (prev || []).filter((p) => !selectedIds.has(p.id || p.shopify_product_id)),
       false
     );
+    setSelectedIds(new Set());
+    setShowBulkDelete(false);
+    setDontAskAgain(false);
     await trackSave(async () => {
-      await fetch("/api/shopify/products", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId }),
-      });
+      await Promise.all(
+        ids.map((productId) =>
+          fetch("/api/shopify/products", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ productId }),
+          })
+        )
+      );
       mutate("shopify-products");
     });
-  }, [trackSave]);
+  }, [selectedIds, trackSave]);
+
+  const requestBulkDelete = useCallback(() => {
+    if (selectedIds.size === 0) return;
+    try { if (localStorage.getItem(SKIP_CONFIRM_KEY) === "true") { doBulkDelete(); return; } } catch (_) {}
+    setShowBulkDelete(true);
+  }, [selectedIds, doBulkDelete]);
 
   const handleSetDefaultImage = useCallback(async (productId, assetId) => {
     mutate("shopify-products", (prev) =>
@@ -228,21 +255,20 @@ export default function ProductManagementPanel() {
     );
   }
 
-  // Reviews screen swap — keeps the panel focused on one product at a
-  // time instead of opening a modal. Back button restores the table.
-  if (reviewsProductId) {
-    const product = (allProducts || []).find(
-      (p) => p.id === reviewsProductId,
-    );
-    return (
-      <Suspense fallback={<div className="flex-1" />}>
-        <ProductReviewsPanel
-          product={product}
-          onBack={() => setReviewsProductId(null)}
-        />
-      </Suspense>
-    );
-  }
+  const visibleIds = sorted.map((p) => p.id || p.shopify_product_id);
+  const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+  const someSelected = visibleIds.some((id) => selectedIds.has(id));
+  const toggleSelectAll = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (visibleIds.length > 0 && visibleIds.every((id) => prev.has(id))) {
+        visibleIds.forEach((id) => next.delete(id));
+      } else {
+        visibleIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  };
 
   return (
     <div className="flex flex-col h-full overflow-hidden relative">
@@ -290,14 +316,34 @@ export default function ProductManagementPanel() {
               </div>
             )}
           </div>
+          {selectedIds.size > 0 && (
+            <button
+              type="button"
+              onClick={requestBulkDelete}
+              className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-cream bg-apricot hover:bg-apricot/90 rounded-lg shadow-sm transition-colors"
+              aria-label={`Delete ${selectedIds.size} selected`}
+            >
+              <TrashIcon className="w-3.5 h-3.5" />
+              {selectedIds.size}
+            </button>
+          )}
         </div>
       </div>
 
       {/* Product Table */}
       <div className="flex-1 overflow-y-auto">
         {/* Sticky header — column labels double as sort controls */}
-        <div className={`${PRODUCT_GRID} sticky top-0 z-10 bg-slate/[0.04] px-3 py-2 border-b border-slate/15 text-[11px] font-semibold uppercase tracking-wider text-slate/70`}>
-          <div></div>
+        <div className={`${PRODUCT_GRID} sticky top-0 z-10 bg-paper px-3 py-2 border-b border-slate/15 text-[11px] font-semibold uppercase tracking-wider text-slate/70`}>
+          <div className="flex items-center justify-center">
+            <input
+              type="checkbox"
+              checked={allSelected}
+              ref={(el) => { if (el) el.indeterminate = someSelected && !allSelected; }}
+              onChange={toggleSelectAll}
+              className="w-3.5 h-3.5 rounded border-slate/40 accent-plum cursor-pointer"
+              aria-label="Select all products"
+            />
+          </div>
           {SORT_COLUMNS.map((col) => (
             <button
               key={col.key}
@@ -332,11 +378,11 @@ export default function ProductManagementPanel() {
                 product={p}
                 images={p.images || []}
                 onAddImages={() => setPickerProductId(pid)}
-                onDelete={handleDeleteProduct}
+                selected={selectedIds.has(pid)}
+                onToggleSelect={() => toggleSelect(pid)}
                 onSetDefaultImage={(assetId) => handleSetDefaultImage(pid, assetId)}
                 onRemoveImage={(img) => handleRemoveImage(pid, img)}
                 trackSave={trackSave}
-                onOpenReviews={setReviewsProductId}
               />
             );
           })
@@ -370,6 +416,34 @@ export default function ProductManagementPanel() {
           />
         </Suspense>
       )}
+
+      {/* Bulk delete confirm */}
+      <Modal
+        isOpen={showBulkDelete}
+        onClose={() => { setShowBulkDelete(false); setDontAskAgain(false); }}
+        title={`Delete ${selectedIds.size} product${selectedIds.size === 1 ? "" : "s"}?`}
+        showCloseButton
+        darkBackdrop
+        maxWidth="max-w-sm"
+      >
+        <p className="text-slate mb-4">This cannot be undone.</p>
+        <label className="flex items-center gap-2 mb-6 text-sm text-ink">
+          <input
+            type="checkbox"
+            checked={dontAskAgain}
+            onChange={(e) => setDontAskAgain(e.target.checked)}
+            className="rounded border-slate/40 accent-plum"
+          />
+          <span>Don&apos;t ask again</span>
+        </label>
+        <div className="flex gap-3 justify-end">
+          <Button variant="ghost" onClick={() => { setShowBulkDelete(false); setDontAskAgain(false); }}>Cancel</Button>
+          <Button variant="danger" onClick={() => {
+            try { if (dontAskAgain) localStorage.setItem(SKIP_CONFIRM_KEY, "true"); } catch (_) {}
+            doBulkDelete();
+          }}>Delete</Button>
+        </div>
+      </Modal>
 
       {/* Save status — slides up from the footer while saving, lingers briefly on "Saved". */}
       <div

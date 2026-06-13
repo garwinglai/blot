@@ -76,6 +76,9 @@ export default function ProductImagePicker({ onSelect, onClose }) {
       <div className="relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full max-w-lg mx-4 overflow-hidden">
         <div className="px-6 pt-6 pb-3">
           <h3 className="text-lg font-medium text-ink text-center">Select Images</h3>
+          <p className="mt-1.5 text-[12px] text-slate/70 text-center max-w-sm mx-auto">
+            A plain product photo works best. Use the product on a clean, simple background. You can add lifestyle shots too, but plain shots give Blot the most to work with when building ads.
+          </p>
         </div>
 
         <div className="mx-4 mb-4 bg-silver/20 rounded-xl border border-silver/30 overflow-hidden">

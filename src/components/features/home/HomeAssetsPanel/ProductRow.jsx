@@ -1,15 +1,12 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef } from "react";
-import { PlusIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import { Modal, Button } from "@/components/ui";
+import { PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { mutate } from "swr";
 import { PRODUCT_TYPE_OPTIONS, normalizeProductType } from "@/constants/productTypes";
-import ReviewSummaryChip from "./ReviewSummaryChip";
 
 const fmt = (cents) => (cents != null && cents > 0 ? (cents / 100).toFixed(2) : "0.00");
 const AUTOSAVE_DELAY = 800;
-const SKIP_CONFIRM_KEY = "blot-products-delete-skip-confirm";
 
 // Format dollar amount with thousands separators (1234.5 → "1,234.50"). Blank → blank.
 const formatMoney = (val) => {
@@ -33,7 +30,7 @@ const NUM_INPUT = "bg-transparent text-[12px] text-ink outline-none [appearance:
 // and the largest realistic value ($9999.99 / 100%).
 export const PRODUCT_GRID = "grid grid-cols-[28px_minmax(0,1fr)_76px_76px_72px_92px] gap-x-1.5 items-center";
 
-export default function ProductRow({ product, images = [], onAddImages, onDelete, onSetDefaultImage, onRemoveImage, trackSave, onOpenReviews }) {
+export default function ProductRow({ product, images = [], onAddImages, selected = false, onToggleSelect, onSetDefaultImage, onRemoveImage, trackSave }) {
   const [name, setName] = useState(product.title || product.product_name || "");
   const [url, setUrl] = useState(product.product_url || "");
   const [price, setPrice] = useState(fmt(product.price_cents));
@@ -50,9 +47,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
   const [isEditingUrl, setIsEditingUrl] = useState(false);
   const [priceFocused, setPriceFocused] = useState(false);
   const [aovFocused, setAovFocused] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showImagePopover, setShowImagePopover] = useState(false);
-  const [dontAskAgain, setDontAskAgain] = useState(false);
   const timerRef = useRef(null);
   const mountedRef = useRef(false);
   const imageRef = useRef(null);
@@ -136,20 +131,23 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
     e.dataTransfer.effectAllowed = "copy";
   };
 
-  const requestDelete = () => {
-    try { if (localStorage.getItem(SKIP_CONFIRM_KEY) === "true") { onDelete?.(productId); return; } } catch (_) {}
-    setShowDeleteConfirm(true);
-  };
-
   return (
     <div className="border-b border-slate/10 group relative">
       <div
         draggable
         onDragStart={handleDragStart}
-        className={`${PRODUCT_GRID} px-3 py-2.5 hover:bg-slate/4 relative cursor-grab active:cursor-grabbing`}
+        className={`${PRODUCT_GRID} px-3 py-2.5 relative cursor-grab active:cursor-grabbing ${selected ? "bg-plum/5" : "hover:bg-slate/4"}`}
       >
-      {/* Image */}
+      {/* Image + selection */}
       <div className="relative" ref={imageRef}>
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={onToggleSelect}
+          onClick={(e) => e.stopPropagation()}
+          className={`absolute -top-1.5 -left-1.5 z-20 w-3.5 h-3.5 rounded border-slate/40 accent-plum cursor-pointer transition-opacity ${selected ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
+          aria-label="Select product"
+        />
         <button
           type="button"
           onClick={() => setShowImagePopover((v) => !v)}
@@ -235,15 +233,6 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
             >
               {name || "Untitled product"}
             </span>
-            {onOpenReviews && product.id && (
-              <ReviewSummaryChip
-                summary={product.review_summary}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenReviews(product.id);
-                }}
-              />
-            )}
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); setShowDescription((v) => !v); }}
@@ -339,15 +328,6 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
         ))}
       </select>
 
-      {/* Delete on row hover */}
-      <button
-        type="button"
-        onClick={requestDelete}
-        className="absolute right-0.5 top-1/2 -translate-y-1/2 p-1 rounded bg-paper border border-slate/10 text-slate/60 hover:bg-apricot hover:text-cream hover:border-apricot shadow-sm opacity-0 group-hover:opacity-100 transition-opacity"
-        aria-label="Delete product"
-      >
-        <TrashIcon className="w-3 h-3" />
-      </button>
       </div>
 
       {showDescription && (
@@ -362,28 +342,6 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
         </div>
       )}
 
-      <Modal isOpen={showDeleteConfirm} onClose={() => setShowDeleteConfirm(false)} title="Delete product?" showCloseButton darkBackdrop maxWidth="max-w-sm">
-        <p className="text-slate mb-4">
-          Delete &quot;{name || "Untitled product"}&quot;? This cannot be undone.
-        </p>
-        <label className="flex items-center gap-2 mb-6 text-sm text-ink">
-          <input
-            type="checkbox"
-            checked={dontAskAgain}
-            onChange={(e) => setDontAskAgain(e.target.checked)}
-            className="rounded border-slate/40 text-plum focus:ring-plum"
-          />
-          <span>Don&apos;t ask again</span>
-        </label>
-        <div className="flex gap-3 justify-end">
-          <Button variant="ghost" onClick={() => { setShowDeleteConfirm(false); setDontAskAgain(false); }}>Cancel</Button>
-          <Button variant="danger" onClick={() => {
-            try { if (dontAskAgain) localStorage.setItem(SKIP_CONFIRM_KEY, "true"); } catch (_) {}
-            onDelete?.(productId);
-            setShowDeleteConfirm(false);
-          }}>Delete</Button>
-        </div>
-      </Modal>
     </div>
   );
 }
