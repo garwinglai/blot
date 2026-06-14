@@ -162,7 +162,7 @@ export default function ChatInput({
           </div>
           {imageRow.combinedImages.length > 1 && (
             <p className="text-[11px] text-ink/50 select-none whitespace-nowrap shrink-0">
-              cmd/alt + click
+              {imageRow.modKeyLabel} + click
             </p>
           )}
         </div>

@@ -2,8 +2,9 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { MagnifyingGlassIcon, ArrowUpTrayIcon, FunnelIcon } from "@heroicons/react/24/outline";
+import { MagnifyingGlassIcon, ArrowUpTrayIcon, FunnelIcon, ArrowDownTrayIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { SearchInput } from "@/components/ui";
+import Tooltip from "@/components/ui/Tooltip";
 import UploadSourcesPopover from "./UploadSourcesPopover";
 
 const CATEGORY_OPTIONS = [
@@ -32,6 +33,10 @@ export default function HomeAssetsPanelToolbar({
   shopifyConnected,
   highlightUpload,
   onUploadClicked,
+  selectedCount = 0,
+  onBulkDownload,
+  onBulkDelete,
+  onClearSelection,
 }) {
   const [showSearch, setShowSearch] = useState(false);
   const [popoutPos, setPopoutPos] = useState(null);
@@ -140,6 +145,42 @@ export default function HomeAssetsPanelToolbar({
     />
   );
 
+  // Bulk actions — appear right of Upload once one or more assets are selected.
+  const bulkActions = selectedCount > 0 && (
+    <div className="shrink-0 flex items-center gap-1 pl-1.5 ml-0.5 border-l border-slate/15">
+      <Tooltip label="Download">
+        <button
+          type="button"
+          onClick={onBulkDownload}
+          className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-apricot/40 text-apricot hover:bg-apricot hover:text-cream transition-colors"
+          aria-label={`Download ${selectedCount} selected`}
+        >
+          <ArrowDownTrayIcon className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      <Tooltip label="Trash">
+        <button
+          type="button"
+          onClick={onBulkDelete}
+          className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-apricot/40 text-apricot hover:bg-apricot hover:text-cream transition-colors"
+          aria-label={`Delete ${selectedCount} selected`}
+        >
+          <TrashIcon className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      <Tooltip label="Clear">
+        <button
+          type="button"
+          onClick={onClearSelection}
+          className="inline-flex items-center justify-center w-7 h-9 rounded-lg text-slate/60 hover:text-ink transition-colors"
+          aria-label="Clear selection"
+        >
+          <XMarkIcon className="w-4 h-4" />
+        </button>
+      </Tooltip>
+    </div>
+  );
+
   if (isCollapsed) {
     return (
       <div className="px-1.5 py-2 border-b border-slate/10 shrink-0">
@@ -206,6 +247,7 @@ export default function HomeAssetsPanelToolbar({
               position={uploadPopoutPos}
             />
           )}
+          {bulkActions}
           {hiddenInput}
         </div>
       </div>
@@ -263,6 +305,7 @@ export default function HomeAssetsPanelToolbar({
             />
           )}
         </div>
+        {bulkActions}
         {hiddenInput}
       </div>
     </div>

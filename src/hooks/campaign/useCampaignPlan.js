@@ -2,6 +2,7 @@
 
 import useSWR from "swr";
 import { useCallback, useState } from "react";
+import { campaignPlanKey } from "./campaignPlanKey";
 
 const fetcher = (url) =>
   fetch(url).then((r) => {
@@ -19,7 +20,7 @@ const fetcher = (url) =>
  */
 export function useCampaignPlan(metaCampaignId) {
   const { data, error, isLoading, mutate } = useSWR(
-    metaCampaignId ? `/api/campaigns/${metaCampaignId}/plan` : null,
+    campaignPlanKey(metaCampaignId),
     fetcher,
     { revalidateOnFocus: false }
   );

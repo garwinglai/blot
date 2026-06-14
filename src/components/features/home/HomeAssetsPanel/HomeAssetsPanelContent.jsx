@@ -11,9 +11,10 @@ export default function HomeAssetsPanelContent({
   onDragLeave,
   onDrop,
   onRename,
-  onDelete,
   onCategoryChange,
   isCollapsed,
+  selectedIds,
+  onToggleSelect,
 }) {
   if (isLoading) {
     return (
@@ -70,8 +71,9 @@ export default function HomeAssetsPanelContent({
             key={asset.id}
             asset={asset}
             onRename={onRename}
-            onDelete={onDelete}
             onCategoryChange={onCategoryChange}
+            selected={selectedIds?.has(asset.id)}
+            onToggleSelect={onToggleSelect}
           />
         ))}
       </div>

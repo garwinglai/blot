@@ -119,6 +119,46 @@ export async function archiveCampaign(accessToken, campaignId) {
   return updateCampaign(accessToken, campaignId, { status: "ARCHIVED" });
 }
 
+// Set status on any Meta entity (campaign / ad set / ad) by id.
+export async function setEntityStatus(accessToken, entityId, status) {
+  const client = createMetaClient(accessToken);
+  await client.request(`/${entityId}`, { method: "POST", body: { status } });
+  return { success: true };
+}
+
+// Turn a paused campaign fully live. Push creates the whole tree PAUSED, so a
+// campaign's effective status stays paused until its ad sets AND ads are also
+// active — flipping only the campaign would deliver nothing. We fetch the live
+// children from Meta (authoritative — never trust stale stored ids) and activate
+// ads + ad sets first, then the campaign. Child failures are collected, not
+// thrown, so a single bad ad doesn't strand the rest paused.
+export async function activateCampaignTree(accessToken, campaignId) {
+  const client = createMetaClient(accessToken);
+  const [adsetsRes, adsRes] = await Promise.all([
+    client.request(`/${campaignId}/adsets`, { params: { fields: "id", limit: 500 } }),
+    client.request(`/${campaignId}/ads`, { params: { fields: "id", limit: 500 } }),
+  ]);
+  const adsetIds = (adsetsRes?.data || []).map((a) => a.id).filter(Boolean);
+  const adIds = (adsRes?.data || []).map((a) => a.id).filter(Boolean);
+
+  const failures = [];
+  const activate = async (id) => {
+    try {
+      await setEntityStatus(accessToken, id, "ACTIVE");
+    } catch (e) {
+      failures.push({ id, error: e?.message || String(e) });
+    }
+  };
+
+  // Children first (order within a level doesn't matter — effective status is
+  // the min across the tree, so a paused parent keeps everything paused until
+  // the campaign flips last).
+  await Promise.all([...adIds, ...adsetIds].map(activate));
+  await setEntityStatus(accessToken, campaignId, "ACTIVE");
+
+  return { adsets: adsetIds.length, ads: adIds.length, failures };
+}
+
 export async function bulkUpdateCampaigns(accessToken, campaignIds, updates) {
   if (!campaignIds?.length) return { successCount: 0, failureCount: 0, results: [] };
   const settled = await Promise.allSettled(

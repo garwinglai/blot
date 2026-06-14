@@ -24,11 +24,16 @@ export default function Modal({
   showCloseButton = false,
   darkBackdrop = false,
   glow = false,
+  // Backdrop click and Escape close by default. Set either false for modals
+  // where accidental dismissal would lose state (e.g. a launch in progress),
+  // so only the explicit X / Cancel controls close it.
+  closeOnBackdrop = true,
+  closeOnEscape = true,
   children,
 }) {
   // Close on Escape key
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !closeOnEscape) return;
 
     const handleKeyDown = (e) => {
       if (e.key === "Escape") onClose();
@@ -36,7 +41,7 @@ export default function Modal({
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, closeOnEscape]);
 
   // Prevent body scroll when modal is open
   useEffect(() => {
@@ -65,7 +70,7 @@ export default function Modal({
       {/* Backdrop */}
       <div
         className={`absolute inset-0 ${backdropClass}`}
-        onClick={onClose}
+        onClick={closeOnBackdrop ? onClose : undefined}
       />
 
       {/* Modal */}

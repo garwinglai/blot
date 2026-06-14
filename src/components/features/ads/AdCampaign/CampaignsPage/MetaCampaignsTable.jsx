@@ -28,10 +28,12 @@ function isAgedOut(c) {
   return Date.now() - new Date(ref).getTime() > RETENTION_MS;
 }
 
-const STATUS_RANK = { live: 0, idle: 1, paused: 2, archived: 3 };
+const STATUS_RANK = { live: 0, idle: 1, in_meta_drafts: 2, paused: 3, archived: 4 };
 function statusKey(c) {
   if (c.status === "Active") return c.isSpending ? "live" : "idle";
-  if (c.status === "Paused") return "paused";
+  // Meta reports PAUSED for both never-live drafts and paused campaigns; the
+  // merged went_live_at (from the DB row) tells them apart.
+  if (c.status === "Paused") return c.wentLiveAt ? "paused" : "in_meta_drafts";
   return "archived";
 }
 

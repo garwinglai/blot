@@ -10,6 +10,7 @@ import {
   VideoCameraIcon,
 } from "@heroicons/react/24/outline";
 import { PlayIcon } from "@heroicons/react/24/solid";
+import usePlatformModKey from "@/hooks/usePlatformModKey";
 
 export default function AssetPickerView({
   search,
@@ -30,6 +31,7 @@ export default function AssetPickerView({
   const [filterOpen, setFilterOpen] = useState(false);
   const activeTab = ASSET_TABS.find((t) => t.key === assetTab) || ASSET_TABS[0];
   const isFiltered = assetTab !== "all";
+  const modKey = usePlatformModKey();
 
   return (
     <div className="fixed inset-0 z-[110] flex items-center justify-center">
@@ -118,7 +120,7 @@ export default function AssetPickerView({
                             type: "asset",
                             url: asset.url,
                           },
-                          e.metaKey || e.altKey
+                          e.metaKey || e.altKey || e.ctrlKey
                         )
                       }
                       className={`group relative rounded-lg overflow-hidden transition-all border ${
@@ -179,7 +181,7 @@ export default function AssetPickerView({
           </div>
           <div className="border-t border-silver/30 px-4 py-2.5 flex items-center justify-between gap-3">
             <p className="text-[11px] text-slate">
-              Hold ⌘ or Alt and click to select multiple, then Enter
+              Hold {modKey} and click to select multiple, then Enter
             </p>
             <div className="flex items-center gap-2 shrink-0">
               <button

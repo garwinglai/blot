@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
-import { XMarkIcon, ShoppingBagIcon, PhotoIcon } from "@heroicons/react/16/solid";
+import { XMarkIcon, CheckIcon } from "@heroicons/react/16/solid";
 
 export default function ChatImageRowThumbnail({
   image,
@@ -12,7 +12,6 @@ export default function ChatImageRowThumbnail({
   multiSelectOrder,
 }) {
   const isProduct = Boolean(image.productId && image.productTitle);
-  const TypeIcon = isProduct ? ShoppingBagIcon : PhotoIcon;
   const handleDragStart = (e) => {
     const payload = { id: image.id, url: image.url, name: image.name };
 
@@ -56,10 +55,12 @@ export default function ChatImageRowThumbnail({
         />
       </button>
 
-      {/* Type badge — distinguishes products from assets */}
-      <div className="absolute -bottom-1 -left-1 w-4 h-4 rounded-full bg-coal text-cream flex items-center justify-center pointer-events-none ring-1 ring-cream/30">
-        <TypeIcon className="w-2.5 h-2.5" />
-      </div>
+      {/* Apricot checkmark — indicates the asset is selected */}
+      {isActive && (
+        <div className="absolute -bottom-1 -left-1 w-4 h-4 rounded-full bg-apricot text-coal flex items-center justify-center pointer-events-none ring-1 ring-paper">
+          <CheckIcon className="w-2.5 h-2.5" />
+        </div>
+      )}
 
       {/* Numbered badge for multi-select */}
       {selectionNumber != null && (

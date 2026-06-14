@@ -101,7 +101,7 @@ export function checkPixelHealth(resolution, computeStatus) {
     return {
       healthy: false,
       status,
-      reason: `Pixel "${resolution.pixel.name}" last fired over 48 hours ago. It may not be installed correctly on your website.`,
+      reason: `Pixel "${resolution.pixel.name}" hasn't recorded any activity in over 48 hours. It may have stopped firing, or it just hasn't had traffic lately.`,
     };
   }
 
@@ -109,6 +109,6 @@ export function checkPixelHealth(resolution, computeStatus) {
   return {
     healthy: false,
     status,
-    reason: `Pixel "${resolution.pixel.name}" has never fired. Install it on your website before launching a Sales campaign.`,
+    reason: `Pixel "${resolution.pixel.name}" hasn't recorded any activity yet.`,
   };
 }

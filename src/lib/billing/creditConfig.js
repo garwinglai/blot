@@ -96,6 +96,8 @@ export const GEN_COSTS_USD = {
   "fal-ai/flux-pro/kontext/max/multi": 0.08,
   "fal-ai/birefnet": 0.002,
   "fal-ai/clarity-upscaler": 0.03,
+  "fal-ai/flux-pro/v1/fill": 0.05,
+  "fal-ai/sam2/image": 0.002,
   // video (≈5s reel)
   "bytedance/seedance-2.0/image-to-video": 1.52,
   "fal-ai/kling-video/v3/standard/image-to-video": 0.84,

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { PhotoIcon, DocumentIcon, ChevronDownIcon, TrashIcon, PlayIcon, ArrowDownTrayIcon } from "@heroicons/react/24/outline";
+import { PhotoIcon, DocumentIcon, ChevronDownIcon, PlayIcon, PencilSquareIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { Modal, Button } from "@/components/ui";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 const CARD_CATEGORIES = [
   { value: "logo", label: "Logo" },
@@ -11,13 +12,10 @@ const CARD_CATEGORIES = [
   { value: "general", label: "General" },
 ];
 
-const STORAGE_KEY = "blot-assets-delete-skip-confirm";
-
-export default function AssetCardCompact({ asset, onRename, onDelete, onCategoryChange }) {
+export default function AssetCardCompact({ asset, onRename, onCategoryChange, selected, onToggleSelect }) {
+  const { openPanel } = useWorkspace();
   const [showCategoryMenu, setShowCategoryMenu] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [dontAskAgain, setDontAskAgain] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
   const menuRef = useRef(null);
@@ -79,59 +77,6 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
     [handleNameSave, handleNameCancel]
   );
 
-  const handleDeleteClick = useCallback(
-    (e) => {
-      e.stopPropagation();
-      try {
-        if (localStorage.getItem(STORAGE_KEY) === "true") {
-          onDelete?.(asset.id);
-          return;
-        }
-      } catch (_) {}
-      setShowDeleteConfirm(true);
-      setDontAskAgain(false);
-    },
-    [asset.id, onDelete]
-  );
-
-  const handleConfirmDelete = useCallback(() => {
-    try {
-      if (dontAskAgain) localStorage.setItem(STORAGE_KEY, "true");
-    } catch (_) {}
-    onDelete?.(asset.id);
-    setShowDeleteConfirm(false);
-  }, [asset.id, dontAskAgain, onDelete]);
-
-  const handleCancelDelete = useCallback(() => {
-    setShowDeleteConfirm(false);
-    setDontAskAgain(false);
-  }, []);
-
-  const handleDownload = useCallback(
-    async (e) => {
-      e.stopPropagation();
-      if (!asset.url) return;
-      try {
-        // Fetch as a blob so cross-origin signed URLs download instead of
-        // navigating, and the saved file keeps the asset's name.
-        const res = await fetch(asset.url);
-        const blob = await res.blob();
-        const href = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = href;
-        a.download = asset.name || "download";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(href);
-      } catch {
-        // Fall back to opening the asset in a new tab if the blob fetch fails.
-        window.open(asset.url, "_blank");
-      }
-    },
-    [asset.url, asset.name]
-  );
-
   const handleCategoryChange = async (newCategory) => {
     setShowCategoryMenu(false);
     try {
@@ -144,6 +89,25 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
   const isImage = asset.type === "image";
   const isVideo = asset.type === "video";
   const currentCategory = asset.isLogo ? "logo" : (asset.assetCategory || "general");
+
+  // Open this image in the Canvas studio for AI editing.
+  const handleEdit = useCallback(
+    (e) => {
+      e?.stopPropagation();
+      if (!isImage || !asset.url) return;
+      setShowPreview(false);
+      openPanel("canvas", { imageUrl: asset.url });
+    },
+    [isImage, asset.url, openPanel]
+  );
+
+  const handleToggleSelect = useCallback(
+    (e) => {
+      e.stopPropagation();
+      onToggleSelect?.(asset.id);
+    },
+    [asset.id, onToggleSelect]
+  );
 
   const handleDragStart = (e) => {
     if (!isImage || !asset.url) return;
@@ -159,7 +123,9 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
       <div
         className={`relative aspect-square bg-silver/30 rounded-lg overflow-visible ${
           (isImage || isVideo) && asset.url ? "cursor-pointer" : ""
-        } ${isImage && asset.url ? "active:cursor-grabbing" : ""}`}
+        } ${isImage && asset.url ? "active:cursor-grabbing" : ""} ${
+          selected ? "ring-2 ring-plum" : ""
+        }`}
         draggable={isImage && !!asset.url}
         onDragStart={handleDragStart}
         onClick={() => { if ((isImage || isVideo) && asset.url) setShowPreview(true); }}
@@ -194,6 +160,22 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
           )}
         </div>
 
+        {/* Top-left: selection checkbox. */}
+        <button
+          type="button"
+          onClick={handleToggleSelect}
+          aria-label={selected ? "Deselect" : "Select"}
+          aria-pressed={selected}
+          className={`absolute top-1 left-1 z-10 w-4 h-4 rounded flex items-center justify-center border shadow-sm transition-colors ${
+            selected
+              ? "bg-plum border-plum hover:border-plum/70 text-cream opacity-100"
+              : "bg-white/90 border-slate/30 hover:border-plum text-transparent opacity-0 group-hover:opacity-100"
+          }`}
+        >
+          <CheckIcon className="w-3 h-3" strokeWidth={3} />
+        </button>
+
+        {/* Top-right: category tag. */}
         <div className="absolute top-1 right-1 flex items-center gap-0.5 z-10">
           <div ref={menuRef} className="relative">
             <button
@@ -222,25 +204,17 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
           </div>
         </div>
 
-        {asset.url && (
+        {/* Bottom-right: edit in Canvas (images only). */}
+        {isImage && asset.url && (
           <button
             type="button"
-            onClick={handleDownload}
-            className="absolute bottom-1 left-1 p-1.5 rounded bg-white/90 text-slate hover:bg-coal hover:text-cream transition-colors opacity-0 group-hover:opacity-100 shadow-sm"
-            aria-label="Download"
+            onClick={handleEdit}
+            className="absolute bottom-1 right-1 p-1.5 rounded bg-white/90 text-slate hover:bg-plum hover:text-cream transition-colors opacity-0 group-hover:opacity-100 shadow-sm z-10"
+            aria-label="Edit in Canvas"
           >
-            <ArrowDownTrayIcon className="w-3.5 h-3.5" />
+            <PencilSquareIcon className="w-3.5 h-3.5" />
           </button>
         )}
-
-        <button
-          type="button"
-          onClick={handleDeleteClick}
-          className="absolute bottom-1 right-1 p-1.5 rounded bg-white/90 text-slate hover:bg-apricot hover:text-cream transition-colors opacity-0 group-hover:opacity-100 shadow-sm"
-          aria-label="Delete"
-        >
-          <TrashIcon className="w-3.5 h-3.5" />
-        </button>
       </div>
       <div className="mt-1.5 min-h-[10px] px-0.5 space-y-0">
         {/* Name row */}
@@ -296,36 +270,14 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
             className="w-full max-h-[70vh] object-contain rounded-lg"
           />
         )}
-      </Modal>
-
-      <Modal
-        isOpen={showDeleteConfirm}
-        onClose={handleCancelDelete}
-        title="Delete asset?"
-        showCloseButton
-        darkBackdrop
-        maxWidth="max-w-sm"
-      >
-        <p className="text-slate mb-4">
-          Delete &quot;{asset.name}&quot;? This cannot be undone.
-        </p>
-        <label className="flex items-center gap-2 mb-6  text-sm text-ink">
-          <input
-            type="checkbox"
-            checked={dontAskAgain}
-            onChange={(e) => setDontAskAgain(e.target.checked)}
-            className="rounded border-slate/40 text-plum focus:ring-plum"
-          />
-          <span>Don&apos;t ask again</span>
-        </label>
-        <div className="flex gap-3 justify-end">
-          <Button variant="ghost" onClick={handleCancelDelete}>
-            Cancel
-          </Button>
-          <Button variant="danger" onClick={handleConfirmDelete}>
-            Delete
-          </Button>
-        </div>
+        {isImage && asset.url && (
+          <div className="flex justify-end mt-4">
+            <Button variant="primary" size="sm" onClick={handleEdit}>
+              <PencilSquareIcon className="w-4 h-4 mr-1.5" />
+              Edit image
+            </Button>
+          </div>
+        )}
       </Modal>
     </div>
   );

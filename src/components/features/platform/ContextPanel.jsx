@@ -36,6 +36,7 @@ const PlanPanel = dynamic(importWithRetry(() => import("./panels/PlanPanel")), {
 const ResearchPanel = dynamic(importWithRetry(() => import("./panels/ResearchPanel/ResearchPanel")), { loading: () => <PanelSkeleton /> });
 const ProductsPanel = dynamic(importWithRetry(() => import("./panels/ProductsPanel")), { loading: () => <PanelSkeleton /> });
 const AssetsPanel = dynamic(importWithRetry(() => import("./panels/AssetsPanel")), { loading: () => <PanelSkeleton /> });
+const CanvasPanel = dynamic(importWithRetry(() => import("./panels/CanvasPanel")), { loading: () => <PanelSkeleton /> });
 const BrandKitPanel = dynamic(importWithRetry(() => import("./panels/BrandKitPanel")), { loading: () => <PanelSkeleton /> });
 const DefaultsPanel = dynamic(importWithRetry(() => import("./panels/DefaultsPanel")), { loading: () => <PanelSkeleton /> });
 const SettingsPanel = dynamic(importWithRetry(() => import("./panels/SettingsPanel")), { loading: () => <PanelSkeleton /> });
@@ -111,6 +112,8 @@ function renderPersistentPanel(id, data) {
       return <ProductsPanel />;
     case "assets":
       return <AssetsPanel panelData={data} />;
+    case "canvas":
+      return <CanvasPanel panelData={data} />;
     case "brandkit":
       return <BrandKitPanel panelData={data} />;
     default:

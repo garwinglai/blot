@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useIntegrations, useMetaAccounts, useMetaCampaigns } from "@/hooks";
+import { useCampaigns } from "@/hooks/campaign";
 import AdAccountSwitcher from "../AdAccountSwitcher";
 import CampaignsEmptyState from "./CampaignsEmptyState";
 import MetaCampaignsTable from "./MetaCampaignsTable";
@@ -35,6 +36,19 @@ export default function CampaignsContent({ onSelectCampaign, selectedAccountId: 
     adAccountId: selectedAccountId,
     datePreset: "maximum",
   });
+
+  // Meta's API can't tell a pushed-but-never-live campaign apart from a paused
+  // one (both report PAUSED). Merge went_live_at from the campaigns table by
+  // meta_campaign_id so the list can derive "In Meta drafts" vs "Paused".
+  const { campaigns: dbCampaigns } = useCampaigns();
+  const enrichedCampaigns = useMemo(() => {
+    const byMetaId = new Map(
+      (dbCampaigns || [])
+        .filter((c) => c.meta_campaign_id)
+        .map((c) => [String(c.meta_campaign_id), c.went_live_at || null]),
+    );
+    return (metaCampaigns || []).map((c) => ({ ...c, wentLiveAt: byMetaId.get(String(c.id)) || null }));
+  }, [metaCampaigns, dbCampaigns]);
 
   const handleRefresh = useCallback(async () => {
     setSyncing(true);
@@ -80,7 +94,7 @@ export default function CampaignsContent({ onSelectCampaign, selectedAccountId: 
           isConnected={isConnected}
           isLoading={metaLoading}
           error={metaError}
-          campaigns={metaCampaigns}
+          campaigns={enrichedCampaigns}
           onSelect={onSelectCampaign}
           onConnect={() => openPanel("settings")}
         />

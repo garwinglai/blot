@@ -681,6 +681,9 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               changes: changesToApply,
               evaluation: pendingAction.payload?.evaluation,
               useBlotVersion,
+              // Required so semantic fields (region, optimization event, AOV,
+              // test scale) fan out against the live plan_data.
+              planData: currentPlan?.plan_data || pendingAction.payload?.plan_snapshot || null,
             });
             return onPlanEditApply(updates, { regenerate });
           }}

@@ -27,9 +27,10 @@ export function useChatOrchestration() {
   const { userName } = useUser();
   const { assets, uploadFile } = useAssets();
   const { products } = useProducts();
-  const { activePanel, panelData, chatScope, newChatSignal, librarySignal, openPanel, closePanel, setActiveConversationId } = useWorkspace();
+  const { activePanel, panelData, chatScope, newChatSignal, librarySignal, openConvRequest, openPanel, closePanel, setActiveConversationId } = useWorkspace();
   const newChatSignalRef = useRef(newChatSignal);
   const librarySignalRef = useRef(librarySignal);
+  const openConvSeqRef = useRef(openConvRequest?.seq ?? 0);
 
   const {
     conversations, currentId, createConversation, navigateToConversation,
@@ -437,6 +438,16 @@ export function useChatOrchestration() {
     selectConversation(id);
     setShowLibrary(false);
   }, [selectConversation]);
+
+  // Workspace bridge — a panel (e.g. the Plan list) asked to open a specific
+  // conversation. Switch to it unless it's already the active chat.
+  useEffect(() => {
+    if (!openConvRequest || openConvRequest.seq === openConvSeqRef.current) return;
+    openConvSeqRef.current = openConvRequest.seq;
+    if (openConvRequest.id && openConvRequest.id !== currentId) {
+      handleSelectConversation(openConvRequest.id);
+    }
+  }, [openConvRequest, currentId, handleSelectConversation]);
 
   const handleSendQuickReply = useCallback(
     // Third arg (extraBody) lets callers like StrategistCardShell pass

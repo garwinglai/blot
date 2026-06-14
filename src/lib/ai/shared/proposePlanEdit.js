@@ -15,6 +15,8 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { evaluatePlanChange } from "@/lib/ads/business/evaluatePlanChange";
+import { pickCurrentCountry } from "@/lib/ads/plan/planEditTransforms";
+import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 
 const ALLOWED_FIELDS = new Set([
   "campaign_name",
@@ -31,6 +33,14 @@ const ALLOWED_FIELDS = new Set([
   "success_metrics.kpis",
   "margin_percent",
   "product_focus",
+  // Parity with the manual brief editors. These translate to structural
+  // plan_data writes (fan-out across ad-sets, nested economics) at apply time
+  // — see applyPlanEdit + planEditTransforms.
+  "aov_cents",            // product average order value, cents
+  "region",               // ISO country code, e.g. "US" / "CA" — fans to every ad-set's geo
+  "optimization_event",   // Meta conversion event, e.g. "PURCHASE" / "ADD_TO_CART" / "LEAD"
+  "test_angles",          // number of creative angles the test runs
+  "test_ads",             // total ad variants across all angles
 ]);
 
 export function createProposePlanEditTool(context) {
@@ -52,15 +62,19 @@ export function createProposePlanEditTool(context) {
             field: z
               .string()
               .describe(
-                "Dotted path of the field to change. Examples: budget_cents, schedule.duration_days, " +
-                  "objective, audience.type, audience.description, " +
-                  "success_metrics.target_cpa_cents, margin_percent."
+                "Field to change. One of: campaign_name, budget_cents, budget_period, " +
+                  "schedule.duration_days, schedule.start_date, schedule.end_date, objective, " +
+                  "audience.type, audience.description, success_metrics.target_roas, " +
+                  "success_metrics.target_cpa_cents, success_metrics.kpis, margin_percent, " +
+                  "product_focus, aov_cents, region, optimization_event, test_angles, test_ads."
               ),
             new_value: z
               .any()
               .describe(
-                "The new value for the field. Numeric for budgets/durations/CPAs (cents for money), " +
-                  "string for objectives and audience descriptions, array for angles/kpis."
+                "The new value. Cents for money (budget_cents, aov_cents, target CPA). " +
+                  "Number for durations and test_angles/test_ads. String for objective " +
+                  "(e.g. OUTCOME_LEADS), region (ISO country code like CA), and optimization_event " +
+                  "(e.g. PURCHASE). Array for kpis."
               ),
             user_reason: z
               .string()
@@ -98,7 +112,7 @@ export function createProposePlanEditTool(context) {
 
       // Filter out no-op changes (AI sometimes includes fields that already match)
       const effectiveChanges = changes.filter((c) => {
-        const current = getNested(plan, c.field);
+        const current = currentFieldValue(plan, c.field);
         return current !== c.new_value;
       });
       if (effectiveChanges.length === 0) {
@@ -133,6 +147,13 @@ export function createProposePlanEditTool(context) {
             success_metrics: plan.success_metrics,
             margin_percent: plan.margin_percent,
             product_focus: plan.product_focus,
+            // Semantic fields resolved to their current value so the card can
+            // render the "from" side of the diff.
+            aov_cents: currentFieldValue(plan, "aov_cents"),
+            region: currentFieldValue(plan, "region"),
+            optimization_event: currentFieldValue(plan, "optimization_event"),
+            test_angles: currentFieldValue(plan, "test_angles"),
+            test_ads: currentFieldValue(plan, "test_ads"),
           },
         },
         reason: evaluation.reasoning,
@@ -146,4 +167,23 @@ export function createProposePlanEditTool(context) {
 function getNested(obj, path) {
   if (!obj || !path) return undefined;
   return path.split(".").reduce((cur, key) => cur?.[key], obj);
+}
+
+// Resolve a field's CURRENT value, handling the semantic fields that don't map
+// to a flat plan_data path (they translate to structural writes at apply time).
+function currentFieldValue(plan, field) {
+  switch (field) {
+    case "region":
+      return pickCurrentCountry(plan);
+    case "optimization_event":
+      return plan?.optimization_event ?? getNested(plan, "campaigns.0.ad_sets.0.optimization_event");
+    case "aov_cents":
+      return plan?.aov_cents ?? plan?.economics?.aov_cents ?? null;
+    case "test_angles":
+      return getAdAndAngleCounts(plan).angleCount;
+    case "test_ads":
+      return getAdAndAngleCounts(plan).adCount;
+    default:
+      return getNested(plan, field);
+  }
 }

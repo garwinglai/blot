@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { mutate as globalMutate } from "swr";
 import { PencilSquareIcon } from "@heroicons/react/24/outline";
 import { useProducts } from "@/hooks/products/useProducts";
+import { campaignPlanKey, planCacheId } from "@/hooks/campaign/campaignPlanKey";
 import PlanBlock from "./PlanBlock";
 import CampaignSetupBlock from "./CampaignSetupBlock";
 import BenchmarksBlock from "./BenchmarksBlock";
@@ -17,9 +18,13 @@ import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 // follow. Mutation callbacks (updatePlan, swapCustomerList) are owned
 // here and threaded to whichever block holds the editor — keeps the SWR
 // cache write in one place so sibling surfaces re-derive.
-export default function PlanBriefV5({ plan, vm, v5, brandKit }) {
+export default function PlanBriefV5({ plan, vm, v5, brandKit, cacheCampaignId }) {
   const isEditable = plan?.status !== "pushed";
-  const cacheKey = plan?.campaign_id ? `/api/campaigns/${plan.campaign_id}/plan` : null;
+  // Write edits back to the exact key useCampaignPlan loaded the plan under.
+  // cacheCampaignId is threaded from the loader; the plan-field fallbacks keep
+  // this correct if a caller forgets to pass it. plan.campaign_id alone is null
+  // for unpushed drafts, which is why edits silently failed to refresh the UI.
+  const cacheKey = campaignPlanKey(planCacheId({ campaignId: cacheCampaignId, plan }));
 
   const updatePlan = useCallback(async (updates, options = {}) => {
     if (!plan?.id) throw new Error("Plan id missing");
@@ -33,6 +38,10 @@ export default function PlanBriefV5({ plan, vm, v5, brandKit }) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data?.plan) throw new Error(data?.error || `Save failed (${res.status})`);
     if (cacheKey) globalMutate(cacheKey, { plan: data.plan }, { revalidate: false });
+    // The plans list keys on "campaigns-list" and sorts by plan_updated_at.
+    // The PATCH bumps that timestamp, so refetch the list to re-sort the edited
+    // plan to the top — switching panel→list in-app won't refetch on its own.
+    globalMutate("campaigns-list");
   }, [plan?.id, cacheKey]);
 
   const swapCustomerList = useCallback(async (listId) => {
@@ -45,6 +54,7 @@ export default function PlanBriefV5({ plan, vm, v5, brandKit }) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data?.plan) throw new Error(data?.error || `Swap failed (${res.status})`);
     if (cacheKey) globalMutate(cacheKey, { plan: data.plan }, { revalidate: false });
+    globalMutate("campaigns-list");
   }, [plan?.id, cacheKey]);
 
   if (!vm || !v5) return null;

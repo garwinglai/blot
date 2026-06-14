@@ -40,6 +40,15 @@ export default function PlanEditApprovalCard({
   const guardrailViolation = evaluation.guardrailViolation;
   const recommendation = evaluation.recommendation;
 
+  // Context shown on the card: the one-line summary of what the user asked to
+  // change, and a verdict-driven accent tone (apricot when something needs
+  // attention, plum otherwise) that colors the brand accent + header.
+  const summary = payload.summary || null;
+  const tone =
+    guardrailViolation || evaluation.verdict === "risky" || evaluation.verdict === "bad"
+      ? "apricot"
+      : "plum";
+
   const [phase, setPhase] = useState("idle");
   const [rowStatuses, setRowStatuses] = useState([]);
   const [activeChanges, setActiveChanges] = useState(proposedChanges);
@@ -72,7 +81,7 @@ export default function PlanEditApprovalCard({
   if (appliedStatus === "applied") {
     const rows = appliedChanges?.length ? appliedChanges : proposedChanges;
     return (
-      <Shell>
+      <Shell summary={summary} tone={tone}>
         {rows.map((c, i) => {
           const display = renderChangeDisplay(c, payload);
           return (
@@ -93,7 +102,7 @@ export default function PlanEditApprovalCard({
   if (isFinalNoOp || isPersistedDone) {
     const labelText = appliedStatus === "kept_as_is" ? "kept as is" : "no action taken";
     return (
-      <Shell>
+      <Shell summary={summary} tone={tone}>
         {proposedChanges.map((c, i) => {
           const display = renderChangeDisplay(c, payload);
           return (
@@ -201,7 +210,7 @@ export default function PlanEditApprovalCard({
   // Transient "done" view between local apply and the persisted status flowing back
   if (phase === "done" && !isPersistedDone) {
     return (
-      <Shell>
+      <Shell summary={summary} tone={tone}>
         {activeChanges.map((c, i) => {
           const display = renderChangeDisplay(c, payload);
           return (
@@ -220,7 +229,7 @@ export default function PlanEditApprovalCard({
 
   // ── Active state: pending or applying ──────────────────────────────────────
   return (
-    <Shell>
+    <Shell summary={summary} tone={tone}>
       {(isApplying ? activeChanges : proposedChanges).map((c, i) => {
         const display = renderChangeDisplay(c, payload);
         return (
@@ -235,8 +244,17 @@ export default function PlanEditApprovalCard({
         );
       })}
 
+      {/* Blot's read on the change — the "why" that makes the decision
+          informed. Hidden once applying so the card reads as pure progress,
+          and skipped when a guardrail message is already carrying the point. */}
+      {!isApplying && !guardrailViolation && evaluation.reasoning && (
+        <p className="mt-2.5 pt-2.5 border-t border-slate/10 text-[11.5px] text-slate leading-relaxed">
+          {evaluation.reasoning}
+        </p>
+      )}
+
       {guardrailViolation && (
-        <p className="mt-2 text-[11px] text-apricot">{guardrailViolation.message}</p>
+        <p className="mt-2 text-[11px] text-apricot-deep">{guardrailViolation.message}</p>
       )}
 
       <CascadeWarning
@@ -291,13 +309,20 @@ export default function PlanEditApprovalCard({
 // ───────────────────────────────────────────────────────────────────────────
 
 /**
- * Single shell — subtle border, "tasks" label inline, no header band, no
- * footer band, no background fills. Less but better.
+ * Single shell — a defined paper surface with a plum (or apricot) left accent
+ * that ties the card to the brand, a small header label, and the one-line
+ * summary of what's changing for context. All colors are theme tokens so the
+ * card re-themes cleanly in dark mode.
  */
-function Shell({ children }) {
+function Shell({ children, summary, tone = "plum" }) {
+  const accent = tone === "apricot" ? "border-l-apricot/50" : "border-l-plum/40";
+  const labelColor = tone === "apricot" ? "text-apricot-deep/80" : "text-plum/70";
   return (
-    <div className="mt-2 rounded-lg border border-slate/15 px-4 py-3">
-      <p className="text-[10px] uppercase tracking-[0.12em] text-slate/55 mb-2">tasks</p>
+    <div className={`mt-2 rounded-lg border border-slate/15 border-l-2 ${accent} bg-paper px-4 py-3`}>
+      <p className={`text-[10px] font-semibold uppercase tracking-[0.12em] ${labelColor} mb-1`}>
+        Plan update
+      </p>
+      {summary && <p className="text-[12.5px] text-ink leading-snug mb-2.5">{summary}</p>}
       {children}
     </div>
   );
@@ -336,6 +361,11 @@ const FIELD_LABELS = {
   margin_percent: "profit margin",
   product_focus: "product focus",
   campaign_name: "campaign name",
+  aov_cents: "average order value",
+  region: "region",
+  optimization_event: "optimization event",
+  test_angles: "creative angles",
+  test_ads: "ads tested",
 };
 
 function humanLabel(field) {
@@ -344,15 +374,23 @@ function humanLabel(field) {
 
 function formatValue(field, value) {
   if (value == null || value === "") return "(unset)";
-  if (field === "budget_cents" || field === "success_metrics.target_cpa_cents") {
+  if (field === "budget_cents" || field === "success_metrics.target_cpa_cents" || field === "aov_cents") {
     return `$${Math.round(value / 100)}`;
   }
   if (field === "schedule.duration_days") return `${value} days`;
   if (field === "success_metrics.target_roas") return `${Number(value).toFixed(1)}x`;
   if (field === "margin_percent") return `${value}%`;
+  if (field === "region") return COUNTRY_LABELS[value] || String(value);
+  if (field === "optimization_event") return String(value).replace(/_/g, " ").toLowerCase();
   if (Array.isArray(value)) return value.join(", ");
   return String(value);
 }
+
+const COUNTRY_LABELS = {
+  US: "United States", CA: "Canada", GB: "United Kingdom", AU: "Australia",
+  IE: "Ireland", NZ: "New Zealand", MX: "Mexico", FR: "France", DE: "Germany",
+  ES: "Spain", IT: "Italy", NL: "Netherlands", BR: "Brazil", JP: "Japan",
+};
 
 function getNested(obj, path) {
   if (!obj || !path) return undefined;

@@ -35,6 +35,10 @@
   --color-plum: #795da5;
   --color-grape: #bba8cF;
   --color-apricot: #F4A798;
+  /* Muted sage green — the success/live accent. Same desaturated, warm
+     character as plum/apricot so "live" reads on-brand instead of using a
+     vivid stock emerald. */
+  --color-sage: #6FA388;
   /* Deeper apricot — same hue family as --color-apricot but ~50% darker.
      Used where apricot text needs strong contrast against paper / light
      apricot backgrounds (e.g. chat panel link buttons). */

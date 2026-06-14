@@ -246,8 +246,9 @@ export async function* chatStreamUnified({
           });
           yield { planIntentDetected: parsed.plan_intent_detected };
         } else if (part.toolName === "research_competitor_ads" && parsed.research_results) {
-          // research_competitor_ads returned the top-N longest-running ads
-          // from the Meta Ad Library. Lift to a synthetic chunk so runBlot
+          // research_competitor_ads returned a full page of Meta Ad Library
+          // matches (longest-running first, spread across brands). Lift to a
+          // synthetic chunk so runBlot
           // can stamp it onto messageMetadata; ChatMessage renders the
           // OpenResearchPanelCard, which opens the Research panel pre-loaded
           // with these ads.

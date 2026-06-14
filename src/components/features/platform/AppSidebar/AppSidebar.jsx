@@ -7,6 +7,7 @@ import {
   MagnifyingGlassIcon,
   ShoppingBagIcon,
   PhotoIcon,
+  SwatchIcon,
   PaintBrushIcon,
   ClipboardDocumentListIcon,
   ArrowDownRightIcon,
@@ -24,6 +25,7 @@ import SidebarButton from "./SidebarButton";
 const MENU_ITEMS = [
   { id: "research", icon: MagnifyingGlassIcon, label: "Research", alwaysVisible: true },
   { id: "assets", icon: PhotoIcon, label: "Assets", alwaysVisible: true },
+  { id: "canvas", icon: SwatchIcon, label: "Canvas", alwaysVisible: true },
   { id: "plan", icon: ClipboardDocumentListIcon, label: "Plans", alwaysVisible: true },
   { id: "campaigns", icon: RectangleStackIcon, label: "Campaigns", alwaysVisible: true },
   { id: "divider-1", divider: true },

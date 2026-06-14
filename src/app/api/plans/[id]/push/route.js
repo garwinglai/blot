@@ -326,13 +326,31 @@ export async function POST(request, { params }) {
           send({ type: "stage", key: "finalize", state: "active" });
 
           // ── Store Meta IDs in DB (multi-campaign) ──
+          // push.js carries campaignEntityId only when plan_data.campaigns[] has
+          // a campaign_entity_id. Many plans don't (the id lives on the plan as
+          // campaign_entity_id / campaign_entity_ids), which left the campaigns
+          // row unlinked — status stuck on "planning", meta_campaign_id null.
+          // Fall back to the plan's single campaign entity so the row reliably
+          // reflects the launch.
+          const planEntityFallback =
+            plan.campaign_entity_id ||
+            (Array.isArray(plan.campaign_entity_ids)
+              ? (plan.campaign_entity_ids[0]?.id ||
+                 (typeof plan.campaign_entity_ids[0] === "string" ? plan.campaign_entity_ids[0] : null))
+              : null);
           const campaignEntityIds = [];
           for (const campaignResult of result.campaignResults) {
-            if (campaignResult.campaignEntityId) {
+            const entityId =
+              campaignResult.campaignEntityId ||
+              (result.campaignResults.length === 1 ? planEntityFallback : null);
+            if (entityId) {
               await supabase.from("campaigns")
+                // Paused on Meta, never been live. went_live_at stays null, which
+                // is what makes the UI derive the "In Meta drafts" label (vs a
+                // "Paused" campaign that ran then stopped). go-live sets "live".
                 .update({ meta_campaign_id: campaignResult.metaCampaignId, status: "paused" })
-                .eq("id", campaignResult.campaignEntityId);
-              campaignEntityIds.push({ id: campaignResult.campaignEntityId, role: campaignResult.campaignRole });
+                .eq("id", entityId);
+              campaignEntityIds.push({ id: entityId, role: campaignResult.campaignRole });
             }
           }
 
