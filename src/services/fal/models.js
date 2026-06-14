@@ -38,20 +38,6 @@ export const IMAGE_MODELS = {
     slug: "fal-ai/clarity-upscaler",
     defaultParams: {},
   },
-  // inpaint = true masked edit (Canvas studio). flux fill regenerates ONLY the
-  // white area of the mask and leaves black pixels untouched — the surgical
-  // "remove/replace this exact spot" the editor's Brush + Smart Select feed.
-  inpaint: {
-    slug: "fal-ai/flux-pro/v1/fill",
-    defaultParams: { output_format: "png" },
-  },
-  // segment = Smart Select. SAM2 turns a click point into a mask of that object
-  // (white = object on black), used both as the on-canvas apricot selection
-  // overlay and directly as the inpaint mask.
-  segment: {
-    slug: "fal-ai/sam2/image",
-    defaultParams: {},
-  },
 };
 
 // ── Reel video models (image-to-video) ──────────────────────────────────────

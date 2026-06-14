@@ -1,25 +1,41 @@
 "use client";
 
 import { useRef, useEffect, useState } from "react";
-import { Stage, Layer, Image as KonvaImage, Line, Circle } from "react-konva";
+import { Stage, Layer, Image as KonvaImage, Rect, Transformer } from "react-konva";
 import useImage from "use-image";
-import { APRICOT_RGB } from "./maskUtils";
+import CanvasTextLayer from "@/components/features/home/CanvasEditor/CanvasTextLayer";
+import CanvasShapeLayer from "./CanvasShapeLayer";
 
 const CHECKER = "repeating-conic-gradient(#e2e2e2 0% 25%, #f2f2f2 0% 50%) 50% / 18px 18px";
+const MIN = 16; // smallest allowed crop edge, in image px
+
+// Clamp a crop rect to the image bounds and a minimum size.
+function clampRect(r, iw, ih) {
+  const width = Math.max(MIN, Math.min(r.width, iw));
+  const height = Math.max(MIN, Math.min(r.height, ih));
+  const x = Math.max(0, Math.min(r.x, iw - width));
+  const y = Math.max(0, Math.min(r.y, ih - height));
+  return { x, y, width, height };
+}
 
 /**
- * The editing surface. Renders the base image, the apricot selection (Brush
- * strokes drawn live, or a Smart Select overlay), and routes pointer events to
- * the active tool. The Stage is scaled to fit so all internal coordinates are
- * the image's native pixels — exactly what the masks need.
+ * The studio editing surface (Konva). Shows the active image fit-to-panel and
+ * hosts the deterministic tools: a crop frame (with a dimmed mask outside it)
+ * and draggable/resizable text layers. All node coordinates are the image's
+ * native pixels (the stage is scaled to fit), so crop rects and the flattened
+ * export both come out at full resolution. exportRef is set to a function that
+ * returns the native-res composite (base + overlays) for flatten-on-apply.
  */
-export default function EditStageKonva({ image, tool, brushLines, setBrushLines, selection, onSegment, busy }) {
+export default function EditStageKonva({
+  image, mode, cropRect, onCropChange,
+  layers = [], selectedLayerId, onSelectLayer, onTransformLayer, onTextChange,
+  stageRef, exportRef, zoom = 1,
+}) {
   const wrapRef = useRef(null);
-  const drawingRef = useRef(false);
   const [box, setBox] = useState({ width: 600, height: 500 });
-  const [cursor, setCursor] = useState(null);
   const [baseImg] = useImage(image?.url || null, "anonymous");
-  const [overlayImg] = useImage(selection?.overlaySrc || null, "anonymous");
+  const rectRef = useRef(null);
+  const trRef = useRef(null);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -32,87 +48,136 @@ export default function EditStageKonva({ image, tool, brushLines, setBrushLines,
     return () => ro.disconnect();
   }, []);
 
+  const cropping = mode === "crop" && !!cropRect;
+  // Fit the image to the panel, then apply the user's zoom on top.
+  const fitScale = image ? Math.min((box.width - 24) / image.width, (box.height - 24) / image.height, 1) : 1;
+  const scale = fitScale * zoom;
+
+  // Expose a native-resolution export of the composite (base + overlays).
+  useEffect(() => {
+    if (!exportRef) return undefined;
+    exportRef.current = () => {
+      const stage = stageRef?.current;
+      if (!stage) return null;
+      return stage.toDataURL({ pixelRatio: 1 / scale, mimeType: "image/png" });
+    };
+    return () => {
+      if (exportRef) exportRef.current = null;
+    };
+  }, [exportRef, stageRef, scale]);
+
+  // Attach the transformer to the crop rect while cropping.
+  useEffect(() => {
+    if (cropping && trRef.current && rectRef.current) {
+      trRef.current.nodes([rectRef.current]);
+      trRef.current.getLayer().batchDraw();
+    }
+  }, [cropping, cropRect]);
+
   if (!image) return <div ref={wrapRef} className="w-full h-full" />;
 
-  const scale = Math.min((box.width - 24) / image.width, (box.height - 24) / image.height, 1);
-  const brushSize = Math.max(12, Math.round(Math.max(image.width, image.height) / 22));
-  const isBrush = tool === "brush";
-
-  const pointAt = (e) => {
-    const stage = e.target.getStage();
-    const pos = stage.getPointerPosition();
-    const s = stage.scaleX() || 1;
-    return { x: pos.x / s, y: pos.y / s };
+  const commitFromNode = () => {
+    const node = rectRef.current;
+    if (!node) return;
+    const next = clampRect(
+      { x: node.x(), y: node.y(), width: node.width() * node.scaleX(), height: node.height() * node.scaleY() },
+      image.width,
+      image.height
+    );
+    node.scaleX(1);
+    node.scaleY(1);
+    node.setAttrs(next);
+    onCropChange?.(next);
   };
 
-  const onDown = (e) => {
-    if (busy) return;
-    const p = pointAt(e);
-    if (isBrush) {
-      drawingRef.current = true;
-      setBrushLines([...brushLines, { points: [p.x, p.y], brushSize }]);
-    } else {
-      onSegment(p);
-    }
+  // Click on empty canvas (base image is non-listening, so it falls through to
+  // the stage) deselects any selected overlay. Disabled while cropping.
+  const handleStageClick = (e) => {
+    if (cropping) return;
+    if (e.target === e.target.getStage()) onSelectLayer?.(null);
   };
 
-  const onMove = (e) => {
-    const p = pointAt(e);
-    setCursor(p);
-    if (!isBrush || !drawingRef.current) return;
-    const last = brushLines[brushLines.length - 1];
-    if (!last) return;
-    const next = { ...last, points: [...last.points, p.x, p.y] };
-    setBrushLines([...brushLines.slice(0, -1), next]);
-  };
-
-  const endStroke = () => { drawingRef.current = false; };
+  // The four dim rects around the crop region (top, bottom, left, right).
+  const dim = cropRect && [
+    { x: 0, y: 0, width: image.width, height: cropRect.y },
+    { x: 0, y: cropRect.y + cropRect.height, width: image.width, height: image.height - cropRect.y - cropRect.height },
+    { x: 0, y: cropRect.y, width: cropRect.x, height: cropRect.height },
+    { x: cropRect.x + cropRect.width, y: cropRect.y, width: image.width - cropRect.x - cropRect.width, height: cropRect.height },
+  ];
 
   return (
     <div
       ref={wrapRef}
       className="w-full h-full flex items-center justify-center rounded-xl overflow-hidden"
-      style={{ background: CHECKER, cursor: isBrush ? "none" : busy ? "wait" : "crosshair" }}
+      style={{ background: CHECKER }}
     >
       <Stage
+        ref={stageRef}
         width={image.width * scale}
         height={image.height * scale}
         scaleX={scale}
         scaleY={scale}
-        onMouseDown={onDown}
-        onMouseMove={onMove}
-        onMouseUp={endStroke}
-        onMouseLeave={() => { setCursor(null); endStroke(); }}
-        onTouchStart={onDown}
-        onTouchMove={onMove}
-        onTouchEnd={endStroke}
+        onClick={handleStageClick}
+        onTap={handleStageClick}
       >
         <Layer>
-          {baseImg && <KonvaImage image={baseImg} width={image.width} height={image.height} />}
-          {overlayImg && (
-            <KonvaImage image={overlayImg} width={image.width} height={image.height} listening={false} />
-          )}
-          {brushLines.map((line, i) => (
-            <Line
-              key={i}
-              points={line.points}
-              stroke={`rgba(${APRICOT_RGB}, 0.8)`}
-              strokeWidth={line.brushSize}
-              lineCap="round"
-              lineJoin="round"
-              tension={0.4}
-              listening={false}
-            />
-          ))}
-          {isBrush && cursor && (
-            <Circle
-              x={cursor.x}
-              y={cursor.y}
-              radius={brushSize / 2}
-              stroke={`rgba(${APRICOT_RGB}, 0.9)`}
-              strokeWidth={1 / scale}
-              listening={false}
-            />
+          {baseImg && <KonvaImage image={baseImg} width={image.width} height={image.height} listening={false} />}
+
+          {!cropping &&
+            layers.map((layer) =>
+              layer.type === "shape" ? (
+                <CanvasShapeLayer
+                  key={layer.id}
+                  layer={layer}
+                  isSelected={selectedLayerId === layer.id}
+                  onSelect={() => onSelectLayer?.(layer.id)}
+                  onTransformEnd={(t) => onTransformLayer?.(layer.id, t)}
+                  onDragEnd={(t) => onTransformLayer?.(layer.id, t)}
+                />
+              ) : (
+                <CanvasTextLayer
+                  key={layer.id}
+                  layer={layer}
+                  isSelected={selectedLayerId === layer.id}
+                  onSelect={() => onSelectLayer?.(layer.id)}
+                  onTransformEnd={(t) => onTransformLayer?.(layer.id, t)}
+                  onDragEnd={(t) => onTransformLayer?.(layer.id, t)}
+                  onTextChange={(text) => onTextChange?.(layer.id, text)}
+                  stageRef={stageRef}
+                />
+              )
+            )}
+
+          {cropping && (
+            <>
+              {dim.map((d, i) => (
+                <Rect key={i} {...d} fill="rgba(20,20,20,0.55)" listening={false} />
+              ))}
+              <Rect
+                ref={rectRef}
+                x={cropRect.x}
+                y={cropRect.y}
+                width={cropRect.width}
+                height={cropRect.height}
+                stroke="#fff"
+                strokeWidth={1 / scale}
+                dash={[6 / scale, 4 / scale]}
+                draggable
+                onDragMove={commitFromNode}
+                onDragEnd={commitFromNode}
+                onTransform={commitFromNode}
+                onTransformEnd={commitFromNode}
+              />
+              <Transformer
+                ref={trRef}
+                rotateEnabled={false}
+                keepRatio={false}
+                ignoreStroke
+                anchorSize={10 / scale}
+                borderStrokeWidth={1 / scale}
+                boundBoxFunc={(oldBox, newBox) => (newBox.width < MIN * scale || newBox.height < MIN * scale ? oldBox : newBox)}
+              />
+            </>
           )}
         </Layer>
       </Stage>

@@ -1,12 +1,23 @@
 "use client";
 
-import { useRef, useEffect, useState } from "react";
-import { Text, Transformer } from "react-konva";
+import { useRef, useEffect, useState, useCallback } from "react";
+import { Text, Rect, Transformer } from "react-konva";
+
+// hex (#rgb/#rrggbb) → rgba string, for a semi-transparent background fill.
+function hexToRgba(hex, alpha = 1) {
+  let h = (hex || "").replace("#", "");
+  if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+  if (h.length !== 6) return hex;
+  const n = parseInt(h, 16);
+  if (Number.isNaN(n)) return hex;
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
 
 export default function CanvasTextLayer({ layer, isSelected, onSelect, onTransformEnd, onDragEnd, onTextChange, stageRef }) {
   const textRef = useRef(null);
   const transformerRef = useRef(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [box, setBox] = useState(null); // measured text bounds for the bg/border box
 
   useEffect(() => {
     if (isSelected && transformerRef.current && textRef.current && !isEditing) {
@@ -14,6 +25,23 @@ export default function CanvasTextLayer({ layer, isSelected, onSelect, onTransfo
       transformerRef.current.getLayer().batchDraw();
     }
   }, [isSelected, isEditing]);
+
+  // A background/border box is only drawn when the style asks for one — so the
+  // home editor (which never sets these) is completely unaffected.
+  const s = layer.style || {};
+  const hasBox = !!s.backgroundColor || (s.borderWidth || 0) > 0;
+
+  const measure = useCallback(() => {
+    const n = textRef.current;
+    if (!n) return;
+    setBox({ x: n.x(), y: n.y(), width: n.width() * n.scaleX(), height: n.height() * n.scaleY(), rotation: n.rotation() });
+  }, []);
+
+  // Keep the box synced to the text whenever its metrics or transform change.
+  useEffect(() => {
+    if (hasBox) measure();
+  }, [hasBox, measure, layer.content, s.fontSize, s.fontFamily, s.fontWeight, s.fontStyle, s.lineHeight, s.align,
+    layer.transform?.width, layer.transform?.x, layer.transform?.y, layer.transform?.rotation]);
 
   const handleDoubleClick = () => {
     if (!textRef.current || !stageRef?.current) return;
@@ -65,9 +93,26 @@ export default function CanvasTextLayer({ layer, isSelected, onSelect, onTransfo
   };
 
   const { transform, style = {} } = layer;
+  const pad = Math.round((style.fontSize || 24) * 0.2);
 
   return (
     <>
+      {hasBox && box && (
+        <Rect
+          x={box.x}
+          y={box.y}
+          offsetX={pad}
+          offsetY={pad}
+          width={box.width + pad * 2}
+          height={box.height + pad * 2}
+          rotation={box.rotation}
+          fill={style.backgroundColor ? hexToRgba(style.backgroundColor, style.backgroundOpacity ?? 1) : undefined}
+          stroke={style.borderWidth ? style.borderColor || "#000000" : undefined}
+          strokeWidth={style.borderWidth || 0}
+          cornerRadius={style.borderRadius || 0}
+          listening={false}
+        />
+      )}
       <Text
         ref={textRef}
         text={layer.content || "Double-click to edit"}
@@ -89,6 +134,8 @@ export default function CanvasTextLayer({ layer, isSelected, onSelect, onTransfo
         onTap={onSelect}
         onDblClick={handleDoubleClick}
         onDblTap={handleDoubleClick}
+        onDragMove={hasBox ? measure : undefined}
+        onTransform={hasBox ? measure : undefined}
         onDragEnd={(e) => {
           const node = e.target;
           onDragEnd?.({ ...transform, x: node.x(), y: node.y() });

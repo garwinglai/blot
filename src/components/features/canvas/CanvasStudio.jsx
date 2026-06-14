@@ -1,17 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { PhotoIcon } from "@heroicons/react/24/outline";
 import { useAssets } from "@/hooks";
 import AssetPickerModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/CreativesTab/CreativeEditableFields/fields/AssetPickerModal";
+import CanvasTextControls from "@/components/features/home/CanvasEditor/CanvasTextControls";
+import CanvasShapeControls from "./CanvasShapeControls";
+import TextBoxControls from "./TextBoxControls";
+import CropControls from "./CropControls";
 import useCanvasStudio from "./useCanvasStudio";
 import HistoryStrip from "./HistoryStrip";
 import CanvasToolbar from "./CanvasToolbar";
 import CanvasActions from "./CanvasActions";
 import AIEditPanel from "./AIEditPanel";
+import ImageDetails from "./ImageDetails";
+import GeneratingOverlay from "./GeneratingOverlay";
 import EditStage from "./EditStage";
 
 const CHECKER = "repeating-conic-gradient(#e2e2e2 0% 25%, #f2f2f2 0% 50%) 50% / 18px 18px";
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 4;
 
 function AddImageButton({ onClick }) {
   return (
@@ -29,14 +37,24 @@ function AddImageButton({ onClick }) {
 /**
  * Canvas studio — the canvas shows immediately. "Add image" appends an asset to
  * the history; click any thumbnail to make it the active image AI works on, or
- * X to remove it. Select a spot (Smart Select or Brush) and AI edits just that
- * region. In-memory session, no schema changes.
+ * X to remove it. Editing is a single instruction box — describe the change and
+ * the model localizes it. In-memory session, no schema changes.
  */
 export default function CanvasStudio({ seedImageUrl }) {
   const s = useCanvasStudio(seedImageUrl);
   const { rawAssets } = useAssets();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState(null);
+  const stageRef = useRef(null);
+  const exportRef = useRef(null); // set by the stage → returns native-res composite
+
+  // Zoom multiplies the fit-scale. Reset to fit whenever the active image changes.
+  const [zoom, setZoom] = useState(1);
+  useEffect(() => {
+    setZoom(1);
+  }, [s.image?.id]);
+  const zoomIn = () => setZoom((z) => Math.min(MAX_ZOOM, +(z * 1.25).toFixed(3)));
+  const zoomOut = () => setZoom((z) => Math.max(MIN_ZOOM, +(z / 1.25).toFixed(3)));
 
   const handleSelectAsset = (id) => {
     const asset = (rawAssets || []).find((a) => a.id === id);
@@ -45,6 +63,28 @@ export default function CanvasStudio({ seedImageUrl }) {
       s.addImage(asset.url, asset.file_name || "Image");
     }
     setPickerOpen(false);
+  };
+
+  const hasOverlays = s.layers.length > 0;
+  const selectedLayer = s.layers.find((l) => l.id === s.selectedLayerId) || null;
+
+  // Flatten overlays into the image: deselect (so transformer handles aren't
+  // baked in), let React + Konva redraw, then export the native-res composite.
+  const applyOverlays = async () => {
+    if (!hasOverlays) return;
+    const hasText = s.layers.some((l) => l.type === "text");
+    const hasShape = s.layers.some((l) => l.type === "shape");
+    const label = hasText && hasShape ? "Edited" : hasShape ? "Shape added" : "Text added";
+    s.selectLayer(null);
+    await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+    let url = null;
+    try {
+      url = exportRef.current?.();
+    } catch {
+      url = null; // tainted canvas (cross-origin image without CORS)
+    }
+    if (url) s.addEdited(url, label);
+    else s.setError("Couldn't apply your changes. Try again.");
   };
 
   return (
@@ -61,28 +101,77 @@ export default function CanvasStudio({ seedImageUrl }) {
       {/* Body — canvas on the left, AI edit on the right. */}
       <div className="flex-1 min-h-0 flex gap-3">
         <div className="flex-1 min-w-0 flex flex-col gap-2.5">
+          {/* Toolbar is always present — even at empty state — so the tools read
+              as part of the surface. They're disabled until an image is added. */}
           <div className="flex items-center justify-between gap-2 shrink-0">
             <CanvasToolbar
-              tool={s.tool}
-              onSetTool={s.switchTool}
-              hasSelection={s.hasSelection}
-              onClear={s.clearSelection}
+              mode={s.mode}
               busy={!!s.busy}
               disabled={!s.image}
+              hasOverlays={hasOverlays}
+              onZoomIn={zoomIn}
+              onZoomOut={zoomOut}
+              canZoomIn={zoom < MAX_ZOOM}
+              canZoomOut={zoom > MIN_ZOOM}
+              onCrop={s.enterCrop}
+              onAddText={s.addText}
+              onAddShape={s.addShape}
+              onApplyCrop={s.commitCrop}
+              onCancelCrop={s.cancelTool}
+              onApplyOverlays={applyOverlays}
+              onClearOverlays={s.cancelTool}
             />
-            {s.image && <CanvasActions imageUrl={s.image.url} />}
+            {s.image && <CanvasActions imageUrl={s.image.url} name={s.image.label} />}
           </div>
 
           <div className="flex-1 min-h-0 relative">
+            {/* Crop aspect bar — vertical, left, while cropping. */}
+            {s.mode === "crop" && (
+              <div className="absolute left-2 top-1/2 -translate-y-1/2 z-20">
+                <CropControls onPick={s.setCropAspect} />
+              </div>
+            )}
+            {/* Style bar — floats over the canvas while a layer is selected.
+                Shapes get a horizontal bar at the top; text gets a vertical bar
+                pinned to the left and centered vertically. */}
+            {selectedLayer && selectedLayer.type === "shape" && (
+              <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20">
+                <CanvasShapeControls
+                  layer={selectedLayer}
+                  onStyleChange={(patch) => s.updateLayerStyle(selectedLayer.id, patch)}
+                  onOpacityChange={(v) => s.updateLayerOpacity(selectedLayer.id, v)}
+                />
+              </div>
+            )}
+            {selectedLayer && selectedLayer.type === "text" && (
+              <div className="absolute left-2 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-2">
+                <CanvasTextControls
+                  layer={selectedLayer}
+                  onStyleChange={(patch) => s.updateLayerStyle(selectedLayer.id, patch)}
+                  brandFonts={[]}
+                  orientation="vertical"
+                  colorControl="popover"
+                />
+                <TextBoxControls
+                  layer={selectedLayer}
+                  onStyleChange={(patch) => s.updateLayerStyle(selectedLayer.id, patch)}
+                />
+              </div>
+            )}
             {s.image ? (
               <EditStage
                 image={s.image}
-                tool={s.tool}
-                brushLines={s.brushLines}
-                setBrushLines={s.setBrushLines}
-                selection={s.selection}
-                onSegment={s.segmentAt}
-                busy={!!s.busy}
+                mode={s.mode}
+                cropRect={s.cropRect}
+                onCropChange={s.setCropRect}
+                layers={s.layers}
+                selectedLayerId={s.selectedLayerId}
+                onSelectLayer={s.selectLayer}
+                onTransformLayer={s.updateLayerTransform}
+                onTextChange={s.updateLayerText}
+                stageRef={stageRef}
+                exportRef={exportRef}
+                zoom={zoom}
               />
             ) : (
               <div
@@ -95,17 +184,17 @@ export default function CanvasStudio({ seedImageUrl }) {
                 <span className="text-sm font-medium">Add an image to start editing</span>
               </div>
             )}
-            {s.busy === "selecting" && (
-              <div className="absolute inset-0 flex items-center justify-center bg-paper/40 pointer-events-none">
-                <span className="text-sm text-ink bg-paper/90 px-3 py-1.5 rounded-full shadow-sm">Selecting…</span>
-              </div>
-            )}
+            {/* Editing — a new image is on the way. Cover the canvas with a
+                loading state (+ honest elapsed timer) so the user knows the
+                result is coming. */}
+            {s.busy === "editing" && <GeneratingOverlay />}
           </div>
         </div>
 
-        {/* Right side panel — AI edit. */}
-        <div className="shrink-0 w-[244px] overflow-y-auto border-l border-slate/15 pl-3">
-          <AIEditPanel hasImage={!!s.image} hasSelection={s.hasSelection} busy={s.busy} error={s.error} onApply={s.applyEdit} />
+        {/* Right side panel — AI edit, with image details pinned to the bottom. */}
+        <div className="shrink-0 w-[244px] flex flex-col overflow-y-auto border-l border-slate/15 pl-3">
+          <AIEditPanel hasImage={!!s.image} busy={s.busy} error={s.error} onApply={s.applyEdit} onAction={s.applyAction} onReshape={s.applyReshape} />
+          {s.image && <ImageDetails image={s.image} onSelectBase={s.selectOrAddBase} onRename={s.renameImage} />}
         </div>
       </div>
 

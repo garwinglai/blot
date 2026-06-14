@@ -51,5 +51,5 @@ export async function editImage({ imageUrls, instruction, model, timeoutMs, mete
   if (!url) {
     return { ok: false, error: "The image service returned no image.", suggestion: "Try again in a moment." };
   }
-  return { ok: true, url, ...(note ? { note } : {}) };
+  return { ok: true, url, model: entry.label, ...(note ? { note } : {}) };
 }

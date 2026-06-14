@@ -10,8 +10,14 @@ async function urlToFile(url, name) {
   return new File([blob], name, { type: blob.type || "image/png" });
 }
 
+// Turn an image label into a safe file slug; fall back to a timestamp.
+function fileSlug(name) {
+  const slug = (name || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return slug || `canvas-${Date.now()}`;
+}
+
 /** Save the current image to Assets, or download it — icon buttons w/ tooltips. */
-export default function CanvasActions({ imageUrl }) {
+export default function CanvasActions({ imageUrl, name }) {
   const { uploadFile } = useAssets();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -19,7 +25,7 @@ export default function CanvasActions({ imageUrl }) {
   const save = async () => {
     setSaving(true);
     try {
-      const file = await urlToFile(imageUrl, `canvas-${Date.now()}.png`);
+      const file = await urlToFile(imageUrl, `${fileSlug(name)}.png`);
       await uploadFile(file);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -35,7 +41,7 @@ export default function CanvasActions({ imageUrl }) {
       const blobUrl = URL.createObjectURL(await (await fetch(imageUrl)).blob());
       const a = document.createElement("a");
       a.href = blobUrl;
-      a.download = `canvas-${Date.now()}.png`;
+      a.download = `${fileSlug(name)}.png`;
       a.click();
       URL.revokeObjectURL(blobUrl);
     } catch {
