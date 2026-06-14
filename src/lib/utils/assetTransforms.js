@@ -16,6 +16,7 @@ export function transformAssetForDisplay(asset) {
     size: formatFileSize(asset.file_size),
     date: formatDate(asset.created_at),
     url: asset.url,
+    thumbUrl: asset.thumb_url || asset.url,
     mimeType: asset.mime_type,
     rawSize: asset.file_size,
     rawDate: new Date(asset.created_at).getTime(),

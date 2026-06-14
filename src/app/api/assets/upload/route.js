@@ -1,5 +1,6 @@
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { sanitizeFilename, getUniqueFilename } from "@/lib/utils/filename";
+import { uploadThumbnail } from "@/services/assets/thumbnails";
 import { NextResponse } from "next/server";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
@@ -85,6 +86,17 @@ export async function POST(request) {
         { error: "Failed to upload file to storage" },
         { status: 500 }
       );
+    }
+
+    // Pre-generate a small thumbnail for fast grid rendering (best-effort —
+    // images only; PDFs/SVGs fall back to the full file in the UI).
+    if (fileType === "image") {
+      await uploadThumbnail({
+        supabase,
+        storagePath,
+        sourceBuffer: buffer,
+        mimeType: file.type,
+      });
     }
 
     // Generate signed URL

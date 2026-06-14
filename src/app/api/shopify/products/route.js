@@ -9,6 +9,7 @@
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { getIntegration } from "@/lib/utils/getIntegration";
 import { fetchProducts as fetchShopifyProducts } from "@/services/shopify/products";
+import { deriveThumbPath } from "@/services/assets/thumbnails";
 import { VALID_PRODUCT_TYPES } from "@/constants/productTypes";
 
 function parseCents(value) {
@@ -132,15 +133,21 @@ export async function GET(request) {
       .order("sort_order", { ascending: true });
 
     if (linkedAssets?.length) {
-      const withUrls = await Promise.all(
-        linkedAssets.map(async (a) => {
-          const { data } = await supabase.storage.from("assets").createSignedUrl(a.storage_path, 31536000);
-          return { id: a.id, product_id: a.product_id, url: data?.signedUrl || null, name: a.file_name };
-        })
-      );
-      for (const a of withUrls) {
+      // Batch-sign full images + thumbnails in two storage calls (not one per image).
+      const fullPaths = [...new Set(linkedAssets.map((a) => a.storage_path).filter(Boolean))];
+      const thumbPaths = [...new Set(linkedAssets.map((a) => deriveThumbPath(a.storage_path)).filter(Boolean))];
+      const [fullSigned, thumbSigned] = await Promise.all([
+        fullPaths.length ? supabase.storage.from("assets").createSignedUrls(fullPaths, 31536000) : { data: [] },
+        thumbPaths.length ? supabase.storage.from("assets").createSignedUrls(thumbPaths, 31536000) : { data: [] },
+      ]);
+      const fullMap = new Map((fullSigned.data || []).map((r) => [r.path, r.signedUrl]));
+      const thumbMap = new Map((thumbSigned.data || []).filter((r) => r.signedUrl).map((r) => [r.path, r.signedUrl]));
+
+      for (const a of linkedAssets) {
+        const url = fullMap.get(a.storage_path) || null;
+        const thumbUrl = thumbMap.get(deriveThumbPath(a.storage_path)) || url;
         if (!assetsByProduct[a.product_id]) assetsByProduct[a.product_id] = [];
-        assetsByProduct[a.product_id].push({ id: a.id, url: a.url, name: a.name });
+        assetsByProduct[a.product_id].push({ id: a.id, url, thumb_url: thumbUrl, name: a.file_name });
       }
     }
   }

@@ -104,7 +104,16 @@ export default function AssetPickerModal({ isOpen, onClose, onSelect, selectedId
                   }`}
                   title={asset.file_name}
                 >
-                  <img src={asset.url} alt="" className="w-full h-full object-cover" />
+                  <img
+                    src={asset.thumb_url || asset.url}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      if (asset.url && e.currentTarget.src !== asset.url) e.currentTarget.src = asset.url;
+                    }}
+                  />
                   {isSelected && (
                     <div className="absolute top-1 right-1 bg-card rounded-full">
                       <CheckCircleIcon className="w-5 h-5 text-plum" />

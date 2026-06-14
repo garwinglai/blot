@@ -133,10 +133,15 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
         <div className="absolute inset-0 rounded-lg overflow-hidden">
           {isImage && asset.url ? (
             <img
-              src={asset.url}
+              src={asset.thumbUrl || asset.url}
               alt={asset.name}
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover opacity-0 transition-opacity duration-200"
               onLoad={(e) => e.target.classList.replace("opacity-0", "opacity-100")}
+              onError={(e) => {
+                if (asset.url && e.currentTarget.src !== asset.url) e.currentTarget.src = asset.url;
+              }}
             />
           ) : isImage ? (
             <PhotoIcon className="w-10 h-10 text-slate absolute inset-0 m-auto" />

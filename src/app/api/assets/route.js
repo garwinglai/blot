@@ -1,6 +1,23 @@
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { sanitizeFilename, getUniqueFilename } from "@/lib/utils/filename";
+import { deriveThumbPath } from "@/services/assets/thumbnails";
 import { NextResponse } from "next/server";
+
+const SIGNED_URL_TTL = 31536000; // 1 year
+
+// Batch-sign a set of paths in one storage call; returns a path → URL map.
+async function signBatch(supabase, bucket, paths) {
+  const map = new Map();
+  const unique = [...new Set(paths.filter(Boolean))];
+  if (unique.length === 0) return map;
+  const { data } = await supabase.storage
+    .from(bucket)
+    .createSignedUrls(unique, SIGNED_URL_TTL);
+  for (const row of data || []) {
+    if (row?.signedUrl) map.set(row.path, row.signedUrl);
+  }
+  return map;
+}
 
 // GET - List all user assets with signed URLs
 export async function GET() {
@@ -23,20 +40,29 @@ export async function GET() {
       );
     }
 
-    // Generate signed URLs for each asset (videos live in their own bucket)
-    const assetsWithUrls = await Promise.all(
-      assets.map(async (asset) => {
-        const bucket = asset.file_type === "video" ? "videos" : "assets";
-        const { data: signedUrlData } = await supabase.storage
-          .from(bucket)
-          .createSignedUrl(asset.storage_path, 31536000); // 1 year
+    // Batch-sign full files (grouped by bucket) and image thumbnails in three
+    // storage calls instead of one per asset.
+    const imageRows = assets.filter((a) => a.file_type === "image");
+    const nonVideoRows = assets.filter((a) => a.file_type !== "video");
+    const videoRows = assets.filter((a) => a.file_type === "video");
 
-        return {
-          ...asset,
-          url: signedUrlData?.signedUrl || null,
-        };
-      })
-    );
+    const [fullAssets, fullVideos, thumbs] = await Promise.all([
+      signBatch(supabase, "assets", nonVideoRows.map((a) => a.storage_path)),
+      signBatch(supabase, "videos", videoRows.map((a) => a.storage_path)),
+      signBatch(supabase, "assets", imageRows.map((a) => deriveThumbPath(a.storage_path))),
+    ]);
+
+    const assetsWithUrls = assets.map((asset) => {
+      const fullMap = asset.file_type === "video" ? fullVideos : fullAssets;
+      const url = fullMap.get(asset.storage_path) || null;
+      // Thumb signed URL exists even for older assets without a thumb file —
+      // the UI falls back to `url` on the resulting 404 (onError).
+      const thumbUrl =
+        asset.file_type === "image"
+          ? thumbs.get(deriveThumbPath(asset.storage_path)) || url
+          : url;
+      return { ...asset, url, thumb_url: thumbUrl };
+    });
 
     return NextResponse.json({ assets: assetsWithUrls });
   } catch (error) {

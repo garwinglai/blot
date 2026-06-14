@@ -165,9 +165,14 @@ export default function ProductImagePicker({ onSelect, onClose }) {
                     >
                       <div className="aspect-square bg-silver/50 flex items-center justify-center overflow-hidden relative">
                         <img
-                          src={asset.url}
+                          src={asset.thumb_url || asset.url}
                           alt={asset.name || asset.file_name}
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-contain"
+                          onError={(e) => {
+                            if (asset.url && e.currentTarget.src !== asset.url) e.currentTarget.src = asset.url;
+                          }}
                         />
                         {isSelected && (
                           <div className="absolute inset-0 bg-plum/20 flex items-center justify-center">

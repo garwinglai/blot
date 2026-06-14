@@ -156,10 +156,15 @@ export default function ProductRow({ product, images = [], onAddImages, selected
         >
           {primary ? (
             <img
-              src={primary.url}
+              src={primary.thumb_url || primary.url}
               alt={primary.name}
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover opacity-0 transition-opacity"
               onLoad={(e) => e.target.classList.replace("opacity-0", "opacity-100")}
+              onError={(e) => {
+                if (primary.url && e.currentTarget.src !== primary.url) e.currentTarget.src = primary.url;
+              }}
             />
           ) : (
             <PlusIcon className="w-3 h-3 text-slate/40" />
@@ -184,7 +189,16 @@ export default function ProductRow({ product, images = [], onAddImages, selected
                         className={`w-full aspect-square rounded overflow-hidden ${isDefault ? "ring-1 ring-plum" : "border border-slate/15 hover:border-plum/40"}`}
                         title={isDefault ? "Default image" : "Set as default"}
                       >
-                        <img src={img.url} alt={img.name} className="w-full h-full object-cover" />
+                        <img
+                          src={img.thumb_url || img.url}
+                          alt={img.name}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            if (img.url && e.currentTarget.src !== img.url) e.currentTarget.src = img.url;
+                          }}
+                        />
                       </button>
                       <button
                         type="button"
