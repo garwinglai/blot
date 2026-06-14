@@ -16,16 +16,24 @@ function fileSlug(name) {
   return slug || `canvas-${Date.now()}`;
 }
 
-/** Save the current image to Assets, or download it — icon buttons w/ tooltips. */
-export default function CanvasActions({ imageUrl, name }) {
+/**
+ * Save the current image to Assets, or download it — icon buttons w/ tooltips.
+ * When the canvas has live overlays, `resolveImage` flattens the composite so the
+ * exported file matches what's on screen (text and shapes included).
+ */
+export default function CanvasActions({ imageUrl, name, hasLayers, resolveImage }) {
   const { uploadFile } = useAssets();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  // The pixels to save/download — the flattened composite if overlays exist,
+  // otherwise the flat base.
+  const sourceUrl = async () => (hasLayers && resolveImage ? (await resolveImage()) || imageUrl : imageUrl);
+
   const save = async () => {
     setSaving(true);
     try {
-      const file = await urlToFile(imageUrl, `${fileSlug(name)}.png`);
+      const file = await urlToFile(await sourceUrl(), `${fileSlug(name)}.png`);
       await uploadFile(file);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -37,15 +45,16 @@ export default function CanvasActions({ imageUrl, name }) {
   };
 
   const download = async () => {
+    const url = await sourceUrl();
     try {
-      const blobUrl = URL.createObjectURL(await (await fetch(imageUrl)).blob());
+      const blobUrl = URL.createObjectURL(await (await fetch(url)).blob());
       const a = document.createElement("a");
       a.href = blobUrl;
       a.download = `${fileSlug(name)}.png`;
       a.click();
       URL.revokeObjectURL(blobUrl);
     } catch {
-      window.open(imageUrl, "_blank");
+      window.open(url, "_blank");
     }
   };
 

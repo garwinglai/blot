@@ -4,9 +4,8 @@ import { useState, useRef, useEffect } from "react";
 import { PhotoIcon } from "@heroicons/react/24/outline";
 import { useAssets } from "@/hooks";
 import AssetPickerModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/CreativesTab/CreativeEditableFields/fields/AssetPickerModal";
-import CanvasTextControls from "@/components/features/home/CanvasEditor/CanvasTextControls";
-import CanvasShapeControls from "./CanvasShapeControls";
-import TextBoxControls from "./TextBoxControls";
+import ShapeToolbar from "./ShapeToolbar";
+import TextToolbar from "./TextToolbar";
 import CropControls from "./CropControls";
 import useCanvasStudio from "./useCanvasStudio";
 import HistoryStrip from "./HistoryStrip";
@@ -65,27 +64,65 @@ export default function CanvasStudio({ seedImageUrl }) {
     setPickerOpen(false);
   };
 
-  const hasOverlays = s.layers.length > 0;
   const selectedLayer = s.layers.find((l) => l.id === s.selectedLayerId) || null;
 
-  // Flatten overlays into the image: deselect (so transformer handles aren't
-  // baked in), let React + Konva redraw, then export the native-res composite.
-  const applyOverlays = async () => {
-    if (!hasOverlays) return;
-    const hasText = s.layers.some((l) => l.type === "text");
-    const hasShape = s.layers.some((l) => l.type === "shape");
-    const label = hasText && hasShape ? "Edited" : hasShape ? "Shape added" : "Text added";
+  // Flatten the live composite (base + overlays) to a native-res PNG: deselect so
+  // transformer handles aren't baked in, let React + Konva redraw, then export.
+  const flattenComposite = async () => {
     s.selectLayer(null);
     await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
-    let url = null;
     try {
-      url = exportRef.current?.();
+      return exportRef.current?.() || null;
     } catch {
-      url = null; // tainted canvas (cross-origin image without CORS)
+      return null; // tainted canvas (cross-origin image without CORS)
     }
-    if (url) s.addEdited(url, label);
-    else s.setError("Couldn't apply your changes. Try again.");
   };
+
+  // What an AI op should act on: the flattened composite when overlays exist (so
+  // the model sees exactly what the user sees), otherwise just the base url.
+  const getSource = async () => {
+    if (!s.image) return { url: null };
+    if (!s.layers.length) return { url: s.image.url, hadLayers: false };
+    const url = await flattenComposite();
+    return { url, hadLayers: true, compositeUrl: url };
+  };
+
+  const aiEdit = async (prompt) => {
+    const src = await getSource();
+    if (!src.url) return s.setError("Couldn't include your text or shapes. Try a different image source.");
+    await s.applyEdit(src.url, prompt, src);
+  };
+  const aiAction = async (action) => {
+    const src = await getSource();
+    if (!src.url) return s.setError("Couldn't include your text or shapes. Try a different image source.");
+    await s.applyAction(src.url, action, src);
+  };
+  const aiReshape = async (ar, label) => {
+    const src = await getSource();
+    if (!src.url) return s.setError("Couldn't include your text or shapes. Try a different image source.");
+    await s.applyReshape(src.url, ar, label, src);
+  };
+
+  // Keyboard: Cmd/Ctrl+Z undo, Cmd/Ctrl+Shift+Z redo, Delete/Backspace removes the
+  // selected layer. Ignored while typing in an input so it doesn't hijack edits.
+  useEffect(() => {
+    const onKey = (e) => {
+      const t = e.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) s.redo();
+        else s.undo();
+        return;
+      }
+      if ((e.key === "Delete" || e.key === "Backspace") && s.selectedLayerId) {
+        e.preventDefault();
+        s.removeLayer(s.selectedLayerId);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [s.undo, s.redo, s.removeLayer, s.selectedLayerId]);
 
   return (
     <div className="h-full flex flex-col gap-2.5 p-3 overflow-hidden">
@@ -103,25 +140,33 @@ export default function CanvasStudio({ seedImageUrl }) {
         <div className="flex-1 min-w-0 flex flex-col gap-2.5">
           {/* Toolbar is always present — even at empty state — so the tools read
               as part of the surface. They're disabled until an image is added. */}
-          <div className="flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <CanvasToolbar
               mode={s.mode}
               busy={!!s.busy}
               disabled={!s.image}
-              hasOverlays={hasOverlays}
               onZoomIn={zoomIn}
               onZoomOut={zoomOut}
               canZoomIn={zoom < MAX_ZOOM}
               canZoomOut={zoom > MIN_ZOOM}
+              onUndo={s.undo}
+              onRedo={s.redo}
+              canUndo={s.canUndo}
+              canRedo={s.canRedo}
               onCrop={s.enterCrop}
               onAddText={s.addText}
               onAddShape={s.addShape}
               onApplyCrop={s.commitCrop}
-              onCancelCrop={s.cancelTool}
-              onApplyOverlays={applyOverlays}
-              onClearOverlays={s.cancelTool}
+              onCancelCrop={s.cancelCrop}
             />
-            {s.image && <CanvasActions imageUrl={s.image.url} name={s.image.label} />}
+            {s.image && (
+              <CanvasActions
+                imageUrl={s.image.url}
+                name={s.image.label}
+                hasLayers={s.layers.length > 0}
+                resolveImage={flattenComposite}
+              />
+            )}
           </div>
 
           <div className="flex-1 min-h-0 relative">
@@ -131,30 +176,25 @@ export default function CanvasStudio({ seedImageUrl }) {
                 <CropControls onPick={s.setCropAspect} />
               </div>
             )}
-            {/* Style bar — floats over the canvas while a layer is selected.
-                Shapes get a horizontal bar at the top; text gets a vertical bar
-                pinned to the left and centered vertically. */}
+            {/* Style tool — an icon-only vertical bar pinned to the left while a
+                layer is selected. Both text and shapes use the same chrome. */}
             {selectedLayer && selectedLayer.type === "shape" && (
-              <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20">
-                <CanvasShapeControls
+              <div className="absolute left-2 top-1/2 -translate-y-1/2 z-20">
+                <ShapeToolbar
                   layer={selectedLayer}
                   onStyleChange={(patch) => s.updateLayerStyle(selectedLayer.id, patch)}
                   onOpacityChange={(v) => s.updateLayerOpacity(selectedLayer.id, v)}
+                  onDelete={() => s.removeLayer(selectedLayer.id)}
                 />
               </div>
             )}
             {selectedLayer && selectedLayer.type === "text" && (
-              <div className="absolute left-2 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-2">
-                <CanvasTextControls
+              <div className="absolute left-2 top-1/2 -translate-y-1/2 z-20">
+                <TextToolbar
                   layer={selectedLayer}
                   onStyleChange={(patch) => s.updateLayerStyle(selectedLayer.id, patch)}
                   brandFonts={[]}
-                  orientation="vertical"
-                  colorControl="popover"
-                />
-                <TextBoxControls
-                  layer={selectedLayer}
-                  onStyleChange={(patch) => s.updateLayerStyle(selectedLayer.id, patch)}
+                  onDelete={() => s.removeLayer(selectedLayer.id)}
                 />
               </div>
             )}
@@ -193,7 +233,7 @@ export default function CanvasStudio({ seedImageUrl }) {
 
         {/* Right side panel — AI edit, with image details pinned to the bottom. */}
         <div className="shrink-0 w-[244px] flex flex-col overflow-y-auto border-l border-slate/15 pl-3">
-          <AIEditPanel hasImage={!!s.image} busy={s.busy} error={s.error} onApply={s.applyEdit} onAction={s.applyAction} onReshape={s.applyReshape} />
+          <AIEditPanel hasImage={!!s.image} busy={s.busy} error={s.error} onApply={aiEdit} onAction={aiAction} onReshape={aiReshape} />
           {s.image && <ImageDetails image={s.image} onSelectBase={s.selectOrAddBase} onRename={s.renameImage} />}
         </div>
       </div>

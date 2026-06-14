@@ -7,6 +7,7 @@ const PILLS = [
   { label: "Make brighter" },
   { label: "Fix lighting" },
   { label: "Change color" },
+  { label: "Resize image to 4:5" },
 ];
 
 /**

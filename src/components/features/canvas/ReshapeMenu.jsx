@@ -38,7 +38,7 @@ export default function ReshapeMenu({ disabled, onPick }) {
         className="flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] font-medium rounded-md text-slate hover:text-ink hover:bg-paper transition-colors"
       >
         <ArrowsPointingOutIcon className="w-4 h-4" />
-        Reshape
+        AI Reshape
       </button>
 
       {open && (

@@ -41,7 +41,7 @@ export default function AIEditPanel({ hasImage, busy, error, onApply, onAction, 
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) apply();
         }}
-        placeholder="Describe an edit or a new scene — e.g. 'put my product on a beach' or 'remove the price tag'."
+        placeholder="Describe a change to make."
         rows={4}
         className="w-full px-3 py-2 text-sm rounded-lg border border-slate/20 bg-paper focus:border-plum focus:ring-1 focus:ring-plum/20 outline-none resize-none disabled:opacity-50"
         disabled={inputsDisabled}
@@ -53,11 +53,11 @@ export default function AIEditPanel({ hasImage, busy, error, onApply, onAction, 
         type="button"
         onClick={apply}
         disabled={!prompt.trim() || !hasImage || !!busy}
-        className="relative w-full py-2.5 text-sm font-medium rounded-lg bg-plum text-cream hover:bg-plum/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+        className="w-full py-2.5 text-sm font-medium rounded-lg bg-plum text-cream hover:bg-plum/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
       >
-        {busy === "editing" ? "Generating…" : "Apply edit"}
+        <span>{busy === "editing" ? "Generating…" : "Apply edit"}</span>
         {busy !== "editing" && (
-          <span className="absolute bottom-1 right-2 text-[10px] font-normal text-cream/70">⌘ ↵</span>
+          <span className="text-[11px] font-normal text-cream/70">⌘ ↵</span>
         )}
       </button>
 

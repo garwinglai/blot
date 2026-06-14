@@ -76,6 +76,7 @@ export default function CanvasShapeLayer({ layer, isSelected, onSelect, onTransf
           y={t.y}
           width={t.width}
           height={t.height}
+          cornerRadius={style.cornerRadius || 0}
           onDragEnd={handleDragEnd}
           onTransformEnd={handleTransformEnd}
         />
