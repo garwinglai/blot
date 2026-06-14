@@ -96,9 +96,9 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
       e?.stopPropagation();
       if (!isImage || !asset.url) return;
       setShowPreview(false);
-      openPanel("canvas", { imageUrl: asset.url });
+      openPanel("canvas", { imageUrl: asset.url, assetId: asset.id });
     },
-    [isImage, asset.url, openPanel]
+    [isImage, asset.url, asset.id, openPanel]
   );
 
   const handleToggleSelect = useCallback(

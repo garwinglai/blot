@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { PhotoIcon } from "@heroicons/react/24/outline";
 import { useAssets } from "@/hooks";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { useCanvasSession } from "@/hooks/canvas/useCanvasSession";
 import AssetPickerModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/CreativesTab/CreativeEditableFields/fields/AssetPickerModal";
 import ShapeToolbar from "./ShapeToolbar";
 import TextToolbar from "./TextToolbar";
@@ -19,6 +21,36 @@ import EditStage from "./EditStage";
 const CHECKER = "repeating-conic-gradient(#e2e2e2 0% 25%, #f2f2f2 0% 50%) 50% / 18px 18px";
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 4;
+
+// Stable per-source key for autosave: the asset id when known, else the URL's
+// storage path (which survives signed-URL rotation).
+function sourceKeyFor(assetId, url) {
+  if (assetId) return assetId;
+  if (!url) return null;
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
+}
+
+const isRemote = (e) => e && typeof e.url === "string" && !e.url.startsWith("data:");
+
+// Persistable snapshot: the images (each with its own layers + crop) and the
+// active id. Defensive filter drops any data-URL entry to keep rows lean.
+function serializeSession(images, activeId) {
+  const kept = (images || []).filter(isRemote);
+  if (!kept.length) return null;
+  const active = kept.some((i) => i.id === activeId) ? activeId : kept[kept.length - 1].id;
+  return { doc: { activeId: active }, gallery: kept };
+}
+
+// On restore, re-point any image that was the source to the fresh signed URL.
+function repoint(restored, oldUrl, newUrl) {
+  if (!oldUrl || !newUrl || oldUrl === newUrl) return restored;
+  const swap = (e) => (e && e.url === oldUrl ? { ...e, url: newUrl } : e);
+  return { doc: restored.doc, gallery: (restored.gallery || []).map(swap) };
+}
 
 function AddImageButton({ onClick }) {
   return (
@@ -39,19 +71,68 @@ function AddImageButton({ onClick }) {
  * X to remove it. Editing is a single instruction box — describe the change and
  * the model localizes it. In-memory session, no schema changes.
  */
-export default function CanvasStudio({ seedImageUrl }) {
-  const s = useCanvasStudio(seedImageUrl);
-  const { rawAssets } = useAssets();
+export default function CanvasStudio({ seedImageUrl, seedAssetId }) {
+  const s = useCanvasStudio();
+  const { rawAssets, isLoading: assetsLoading } = useAssets();
+  const { openPanel } = useWorkspace();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState(null);
   const stageRef = useRef(null);
   const exportRef = useRef(null); // set by the stage → returns native-res composite
 
-  // Zoom multiplies the fit-scale. Reset to fit whenever the active image changes.
+  // The source image this canvas session belongs to. Seeded from the panel; in a
+  // blank-opened panel it's set when the user picks the first image.
+  const [source, setSource] = useState(() => ({ assetId: seedAssetId || null, url: seedImageUrl || null }));
+  // On refresh only the asset id survives (URLs are signed) — recover it from assets.
+  const resolvedSeedUrl = source.url || (source.assetId ? (rawAssets || []).find((a) => a.id === source.assetId)?.url : null);
+  const sessionKey = sourceKeyFor(source.assetId, resolvedSeedUrl);
+  const { session, isLoading: sessionLoading, saveSession } = useCanvasSession(sessionKey);
+
+  // Seed or restore once the session fetch resolves — restoring wins so the bare
+  // seed never clobbers saved edits. Runs once per source key.
+  const hydratedRef = useRef(null);
+  const [gaveUp, setGaveUp] = useState(false); // restore done but nothing to show (e.g. deleted asset)
+  useEffect(() => { setGaveUp(false); }, [sessionKey]);
+  useEffect(() => {
+    if (!sessionKey || sessionLoading || hydratedRef.current === sessionKey) return;
+    if (session?.gallery?.length) {
+      hydratedRef.current = sessionKey;
+      s.hydrate(repoint({ doc: session.doc, gallery: session.gallery }, session.source_image_url, resolvedSeedUrl));
+    } else if (resolvedSeedUrl) {
+      hydratedRef.current = sessionKey;
+      s.addImage(resolvedSeedUrl, "Original");
+    } else if (!assetsLoading) {
+      // No saved session and the source URL can't be resolved (e.g. deleted asset).
+      hydratedRef.current = sessionKey;
+      setGaveUp(true);
+    }
+    // else: source URL not resolved yet — wait for assets to load.
+  }, [sessionKey, sessionLoading, session, resolvedSeedUrl, assetsLoading, s.hydrate, s.addImage]);
+
+  // Restoring: we have a source to load but the image isn't on the canvas yet and
+  // we haven't given up. Shows a loading state instead of the empty "add image".
+  const restoring = !s.image && !!sessionKey && !gaveUp;
+
+  // Autosave (debounced). Only after restore has settled, and only once there are
+  // real edits — viewing an image shouldn't create a row. Writes editing state
+  // only; the source asset is never touched.
+  const snapshot = useMemo(() => serializeSession(s.history, s.activeId), [s.history, s.activeId]);
+  const hasEdits = (s.history?.length || 0) > 1 || (s.history || []).some((i) => (i.layers?.length || 0) > 0 || i.crop);
+  useEffect(() => {
+    if (!sessionKey || sessionLoading || hydratedRef.current !== sessionKey) return;
+    if (!snapshot || !hasEdits) return;
+    const t = setTimeout(() => {
+      saveSession({ sourceImageUrl: resolvedSeedUrl, doc: snapshot.doc, gallery: snapshot.gallery });
+    }, 800);
+    return () => clearTimeout(t);
+  }, [snapshot, hasEdits, sessionKey, sessionLoading, resolvedSeedUrl, saveSession]);
+
+  // Zoom multiplies the fit-scale. Reset to fit whenever the active image — or the
+  // applied crop (which changes the visible area) — changes.
   const [zoom, setZoom] = useState(1);
   useEffect(() => {
     setZoom(1);
-  }, [s.image?.id]);
+  }, [s.image?.id, s.crop]);
   const zoomIn = () => setZoom((z) => Math.min(MAX_ZOOM, +(z * 1.25).toFixed(3)));
   const zoomOut = () => setZoom((z) => Math.max(MIN_ZOOM, +(z / 1.25).toFixed(3)));
 
@@ -59,7 +140,15 @@ export default function CanvasStudio({ seedImageUrl }) {
     const asset = (rawAssets || []).find((a) => a.id === id);
     if (asset?.url) {
       setSelectedAssetId(id);
-      s.addImage(asset.url, asset.file_name || "Image");
+      if (!source.assetId && !source.url) {
+        // First image in a blank panel becomes the source — the effect then seeds
+        // it or restores its saved session. Reflect it into the URL (aid) so a
+        // refresh can restore this session.
+        setSource({ assetId: id, url: asset.url });
+        openPanel("canvas", { imageUrl: asset.url, assetId: id });
+      } else {
+        s.addImage(asset.url, asset.file_name || "Image"); // additional image in this session
+      }
     }
     setPickerOpen(false);
   };
@@ -78,37 +167,38 @@ export default function CanvasStudio({ seedImageUrl }) {
     }
   };
 
-  // What an AI op should act on: the flattened composite when overlays exist (so
-  // the model sees exactly what the user sees), otherwise just the base url.
+  // What an AI op should act on: the flattened composite when there are overlays
+  // OR a crop (so the model sees exactly what the user sees), else the base url.
   const getSource = async () => {
     if (!s.image) return { url: null };
-    if (!s.layers.length) return { url: s.image.url, hadLayers: false };
+    const hasEdits = s.layers.length > 0 || !!s.crop;
+    if (!hasEdits) return { url: s.image.url, composite: false };
     const url = await flattenComposite();
-    return { url, hadLayers: true, compositeUrl: url };
+    return { url, composite: true, compositeUrl: url };
   };
 
-  const aiEdit = async (prompt) => {
+  // Commit a pending crop before any AI op so the source reflects it.
+  const runAi = async (op) => {
+    if (s.mode === "crop") s.exitCrop();
     const src = await getSource();
-    if (!src.url) return s.setError("Couldn't include your text or shapes. Try a different image source.");
-    await s.applyEdit(src.url, prompt, src);
+    if (!src.url) return s.setError("Couldn't include your edits. Try a different image source.");
+    await op(src);
   };
-  const aiAction = async (action) => {
-    const src = await getSource();
-    if (!src.url) return s.setError("Couldn't include your text or shapes. Try a different image source.");
-    await s.applyAction(src.url, action, src);
-  };
-  const aiReshape = async (ar, label) => {
-    const src = await getSource();
-    if (!src.url) return s.setError("Couldn't include your text or shapes. Try a different image source.");
-    await s.applyReshape(src.url, ar, label, src);
-  };
+  const aiEdit = (prompt) => runAi((src) => s.applyEdit(src.url, prompt));
+  const aiAction = (action) => runAi((src) => s.applyAction(src.url, action));
+  const aiReshape = (ar, label) => runAi((src) => s.applyReshape(src.url, ar, label));
 
-  // Keyboard: Cmd/Ctrl+Z undo, Cmd/Ctrl+Shift+Z redo, Delete/Backspace removes the
-  // selected layer. Ignored while typing in an input so it doesn't hijack edits.
+  // Keyboard: Cmd/Ctrl+Z undo, +Shift redo; Enter commits a crop, Esc cancels it;
+  // Delete/Backspace removes the selected layer. Ignored while typing in an input.
   useEffect(() => {
     const onKey = (e) => {
       const t = e.target;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (s.mode === "crop") {
+        if (e.key === "Enter") { e.preventDefault(); s.exitCrop(); }
+        else if (e.key === "Escape") { e.preventDefault(); s.cancelCrop(); }
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) s.redo();
@@ -122,7 +212,7 @@ export default function CanvasStudio({ seedImageUrl }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [s.undo, s.redo, s.removeLayer, s.selectedLayerId]);
+  }, [s.undo, s.redo, s.removeLayer, s.selectedLayerId, s.mode, s.exitCrop, s.cancelCrop]);
 
   return (
     <div className="h-full flex flex-col gap-2.5 p-3 overflow-hidden">
@@ -153,17 +243,15 @@ export default function CanvasStudio({ seedImageUrl }) {
               onRedo={s.redo}
               canUndo={s.canUndo}
               canRedo={s.canRedo}
-              onCrop={s.enterCrop}
+              onCrop={() => (s.mode === "crop" ? s.exitCrop() : s.enterCrop())}
               onAddText={s.addText}
               onAddShape={s.addShape}
-              onApplyCrop={s.commitCrop}
-              onCancelCrop={s.cancelCrop}
             />
             {s.image && (
               <CanvasActions
                 imageUrl={s.image.url}
                 name={s.image.label}
-                hasLayers={s.layers.length > 0}
+                hasEdits={s.layers.length > 0 || !!s.crop}
                 resolveImage={flattenComposite}
               />
             )}
@@ -203,6 +291,7 @@ export default function CanvasStudio({ seedImageUrl }) {
                 image={s.image}
                 mode={s.mode}
                 cropRect={s.cropRect}
+                crop={s.crop}
                 onCropChange={s.setCropRect}
                 layers={s.layers}
                 selectedLayerId={s.selectedLayerId}
@@ -213,6 +302,14 @@ export default function CanvasStudio({ seedImageUrl }) {
                 exportRef={exportRef}
                 zoom={zoom}
               />
+            ) : restoring ? (
+              <div
+                className="w-full h-full rounded-xl flex flex-col items-center justify-center gap-3 text-slate/70"
+                style={{ background: CHECKER }}
+              >
+                <div className="w-8 h-8 rounded-full border-2 border-slate/20 border-t-plum animate-spin" />
+                <span className="text-sm font-medium">Loading your canvas…</span>
+              </div>
             ) : (
               <div
                 className="w-full h-full rounded-xl flex flex-col items-center justify-center gap-3 text-slate/70"

@@ -21,14 +21,14 @@ function fileSlug(name) {
  * When the canvas has live overlays, `resolveImage` flattens the composite so the
  * exported file matches what's on screen (text and shapes included).
  */
-export default function CanvasActions({ imageUrl, name, hasLayers, resolveImage }) {
+export default function CanvasActions({ imageUrl, name, hasEdits, resolveImage }) {
   const { uploadFile } = useAssets();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  // The pixels to save/download — the flattened composite if overlays exist,
-  // otherwise the flat base.
-  const sourceUrl = async () => (hasLayers && resolveImage ? (await resolveImage()) || imageUrl : imageUrl);
+  // The pixels to save/download — the flattened composite if there are overlays
+  // or a crop, otherwise the flat base.
+  const sourceUrl = async () => (hasEdits && resolveImage ? (await resolveImage()) || imageUrl : imageUrl);
 
   const save = async () => {
     setSaving(true);

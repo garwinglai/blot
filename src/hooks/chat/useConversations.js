@@ -171,7 +171,9 @@ export function useConversations(initialId = null) {
     if (typeof window !== "undefined") {
       try {
         sessionStorage.setItem("blot:pendingConvId", id);
-        window.history.replaceState(null, "", `/home/${id}`);
+        // Preserve workspace panel state (panel/cid/aid) so switching conversations
+        // doesn't close an open panel or drop the canvas source.
+        window.history.replaceState(null, "", `/home/${id}${window.location.search}`);
       } catch (_) {}
     }
   }, []);
@@ -188,7 +190,7 @@ export function useConversations(initialId = null) {
     // so we can't rely on the useEffect sync alone.
     navigatingToRef.current = id;
     setCurrentId(id);
-    router.push(`/home/${id}`);
+    router.push(`/home/${id}${typeof window !== "undefined" ? window.location.search : ""}`);
   }, [router, mutate]);
 
   const updateConversationTitle = useCallback(

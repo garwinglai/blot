@@ -50,6 +50,12 @@ export default function CanvasTextLayer({ layer, isSelected, onSelect, onTransfo
     const stageBox = stage.container().getBoundingClientRect();
     const pos = textNode.getAbsolutePosition();
 
+    // The stage is scaled to fit the panel, so the text renders smaller than its
+    // native pixels. Size the editor by the node's ABSOLUTE scale (stage fit/zoom
+    // + node scale) so the box matches the on-screen text instead of ballooning.
+    const abs = textNode.getAbsoluteScale();
+    const rotation = textNode.rotation();
+
     const textarea = document.createElement("textarea");
     document.body.appendChild(textarea);
     textarea.value = layer.content || "";
@@ -57,21 +63,26 @@ export default function CanvasTextLayer({ layer, isSelected, onSelect, onTransfo
       position: "fixed",
       top: `${stageBox.top + pos.y}px`,
       left: `${stageBox.left + pos.x}px`,
-      width: `${textNode.width() * textNode.scaleX()}px`,
-      height: `${textNode.height() * textNode.scaleY() + 20}px`,
-      fontSize: `${layer.style?.fontSize || 24}px`,
+      width: `${textNode.width() * abs.x}px`,
+      height: `${textNode.height() * abs.y}px`,
+      fontSize: `${(layer.style?.fontSize || 24) * abs.y}px`,
       fontFamily: layer.style?.fontFamily || "Inter, sans-serif",
       fontWeight: layer.style?.fontWeight || "600",
+      fontStyle: layer.style?.fontStyle === "italic" ? "italic" : "normal",
+      textDecoration: layer.style?.textDecoration || "none",
+      textAlign: layer.style?.align || "left",
       color: layer.style?.fill || "#1a1a1a",
-      border: "2px solid #6366f1",
-      borderRadius: "4px",
-      padding: "4px 8px",
+      border: "1px solid #6366f1",
+      boxSizing: "border-box",
+      padding: "0",
       margin: "0",
       overflow: "hidden",
       background: "white",
       outline: "none",
       resize: "none",
       lineHeight: String(layer.style?.lineHeight || 1.2),
+      transform: rotation ? `rotate(${rotation}deg)` : "none",
+      transformOrigin: "top left",
       zIndex: "10000",
     });
     textarea.focus();
@@ -93,23 +104,38 @@ export default function CanvasTextLayer({ layer, isSelected, onSelect, onTransfo
   };
 
   const { transform, style = {} } = layer;
-  const pad = Math.round((style.fontSize || 24) * 0.2);
+  const bw = style.borderWidth || 0;
 
   return (
     <>
-      {hasBox && box && (
+      {/* Background fill — exactly the selection box, never grows. */}
+      {box && style.backgroundColor && (
         <Rect
           x={box.x}
           y={box.y}
-          offsetX={pad}
-          offsetY={pad}
-          width={box.width + pad * 2}
-          height={box.height + pad * 2}
+          width={box.width}
+          height={box.height}
           rotation={box.rotation}
-          fill={style.backgroundColor ? hexToRgba(style.backgroundColor, style.backgroundOpacity ?? 1) : undefined}
-          stroke={style.borderWidth ? style.borderColor || "#000000" : undefined}
-          strokeWidth={style.borderWidth || 0}
+          fill={hexToRgba(style.backgroundColor, style.backgroundOpacity ?? 1)}
           cornerRadius={style.borderRadius || 0}
+          listening={false}
+        />
+      )}
+      {/* Border — drawn just OUTSIDE the selection box, so only it extends past
+          the box. Offsetting the path by half the stroke puts the inner edge on
+          the selection edge and the whole stroke outside it. */}
+      {box && bw > 0 && (
+        <Rect
+          x={box.x}
+          y={box.y}
+          offsetX={bw / 2}
+          offsetY={bw / 2}
+          width={box.width + bw}
+          height={box.height + bw}
+          rotation={box.rotation}
+          stroke={style.borderColor || "#000000"}
+          strokeWidth={bw}
+          cornerRadius={(style.borderRadius || 0) + bw / 2}
           listening={false}
         />
       )}
@@ -125,6 +151,7 @@ export default function CanvasTextLayer({ layer, isSelected, onSelect, onTransfo
         fontSize={style.fontSize || 24}
         fontFamily={style.fontFamily || "Inter, sans-serif"}
         fontStyle={`${style.fontWeight === "700" ? "bold" : "normal"}${style.fontStyle === "italic" ? " italic" : ""}`}
+        textDecoration={style.textDecoration || ""}
         fill={style.fill || "#1a1a1a"}
         align={style.align || "left"}
         lineHeight={style.lineHeight || 1.2}

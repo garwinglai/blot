@@ -72,9 +72,14 @@ separate (Photoshop History vs Snapshots; Canva undo vs the elements list).
 2. **Export** (Save to Assets / Download) — rasterize the composite and save that.
    Does **not** clear layers (you're exporting, not editing).
 
-Crop and reshape already produce a new base bitmap; they also clear layers
-(coordinates are image-px and wouldn't survive a dimension change — matches
-today's `resetTools` on crop).
+Reshape produces a new base bitmap. **Crop is now non-destructive** (2026-06-14):
+it's a `crop` rect stored on the doc — the stage renders the base clipped to it
+and exports the clipped pixels, so the base bitmap (and the asset) is never
+touched. Crop mode shows the full image with a frame; the clip applies on exit
+(Enter / click Crop again), Esc cancels. Undo/redo reverses the rect. AI edits
+and Save flatten the clipped composite, and the resulting base resets `crop` to
+null. This keeps the base in Assets pristine and makes autosave cheap (store a
+rect, not a data URL).
 
 ### What replaces Apply / Clear
 - **Apply** → gone. Overlays persist as live doc state.

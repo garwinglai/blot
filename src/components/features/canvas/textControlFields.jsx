@@ -10,17 +10,19 @@ const QUICK_COLORS = ["#1a1a1a", "#ffffff", "#ef4444", "#3b82f6", "#22c55e"];
 
 export const selectCls = "w-full px-2 py-1.5 text-xs bg-slate/10 rounded border-none outline-none hover:bg-slate/20 transition-colors cursor-pointer";
 
-/** Quick swatches + a custom picker — used by every color control. */
-export function InlineColor({ value, fallback, onChange }) {
+/** Quick swatches + a custom picker. `compact` hides the swatches (just the
+ *  picker, for the title row). `onClear` adds a transparent / "none" button. */
+export function InlineColor({ value, fallback, onChange, compact = false, onClear, cleared = false }) {
   const current = (value || fallback).toLowerCase();
+  const swatches = compact ? [] : QUICK_COLORS;
   return (
     <div className="flex items-center gap-1.5 flex-wrap">
-      {QUICK_COLORS.map((c) => (
+      {swatches.map((c) => (
         <button
           key={c}
           type="button"
           onClick={() => onChange(c)}
-          className={`w-6 h-6 rounded-full border transition-transform ${current === c ? "border-plum scale-110" : "border-slate/30 hover:scale-110"}`}
+          className={`w-6 h-6 rounded-full border transition-transform ${current === c && !cleared ? "border-plum scale-110" : "border-slate/30 hover:scale-110"}`}
           style={{ backgroundColor: c }}
         />
       ))}
@@ -30,6 +32,20 @@ export function InlineColor({ value, fallback, onChange }) {
         onChange={(e) => onChange(e.target.value)}
         className="w-6 h-6 rounded border-none p-0 cursor-pointer hover:ring-1 hover:ring-slate/30"
       />
+      {onClear && (
+        <button
+          type="button"
+          onClick={onClear}
+          title="No background"
+          aria-label="No background"
+          className={`relative w-6 h-6 rounded-full border overflow-hidden transition-transform ${cleared ? "border-plum scale-110" : "border-slate/30 hover:scale-110"}`}
+          style={{ background: "repeating-conic-gradient(#d4d4d4 0% 25%, #ffffff 0% 50%) 50% / 7px 7px" }}
+        >
+          <svg viewBox="0 0 24 24" className="absolute inset-0 w-full h-full">
+            <line x1="5" y1="19" x2="19" y2="5" stroke="#ef4444" strokeWidth="2.5" />
+          </svg>
+        </button>
+      )}
     </div>
   );
 }
@@ -72,6 +88,7 @@ export function SizeField({ style, onStyleChange }) {
 export function FormatField({ style, onStyleChange, compact = false }) {
   const bold = style.fontWeight === "700";
   const italic = style.fontStyle === "italic";
+  const underline = style.textDecoration === "underline";
   const sz = compact ? "w-7 h-7" : "flex-1 h-8";
   return (
     <div className="flex items-center gap-1">
@@ -89,16 +106,60 @@ export function FormatField({ style, onStyleChange, compact = false }) {
       >
         I
       </button>
+      <button
+        type="button"
+        onClick={() => onStyleChange({ textDecoration: underline ? "" : "underline" })}
+        className={`${sz} rounded text-xs underline transition-colors ${underline ? "bg-coal text-cream" : "bg-slate/10 hover:bg-slate/20"}`}
+      >
+        U
+      </button>
     </div>
   );
 }
 
-export function ColorField({ style, onStyleChange }) {
-  return <InlineColor value={style.fill} fallback="#1a1a1a" onChange={(c) => onStyleChange({ fill: c })} />;
+const ALIGN_OPTS = [
+  { v: "left", d: "M2.5 4.5h11M2.5 8h7M2.5 11.5h11" },
+  { v: "center", d: "M2.5 4.5h11M4.5 8h7M2.5 11.5h11" },
+  { v: "right", d: "M2.5 4.5h11M6.5 8h7M2.5 11.5h11" },
+];
+
+export function AlignField({ style, onStyleChange, compact = false }) {
+  const current = style.align || "left";
+  const sz = compact ? "w-7 h-7" : "flex-1 h-8";
+  return (
+    <div className="flex items-center gap-1">
+      {ALIGN_OPTS.map(({ v, d }) => (
+        <button
+          key={v}
+          type="button"
+          onClick={() => onStyleChange({ align: v })}
+          aria-label={`Align ${v}`}
+          className={`${sz} flex items-center justify-center rounded transition-colors ${current === v ? "bg-coal text-cream" : "bg-slate/10 hover:bg-slate/20"}`}
+        >
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" className="w-3.5 h-3.5">
+            <path d={d} />
+          </svg>
+        </button>
+      ))}
+    </div>
+  );
 }
 
-export function FillField({ style, onStyleChange }) {
-  return <InlineColor value={style.backgroundColor} fallback="#ffffff" onChange={(c) => onStyleChange({ backgroundColor: c })} />;
+export function ColorField({ style, onStyleChange, compact = false }) {
+  return <InlineColor value={style.fill} fallback="#1a1a1a" onChange={(c) => onStyleChange({ fill: c })} compact={compact} />;
+}
+
+export function FillField({ style, onStyleChange, compact = false }) {
+  return (
+    <InlineColor
+      value={style.backgroundColor}
+      fallback="#ffffff"
+      onChange={(c) => onStyleChange({ backgroundColor: c })}
+      compact={compact}
+      onClear={() => onStyleChange({ backgroundColor: null })}
+      cleared={!style.backgroundColor}
+    />
+  );
 }
 
 export function OpacityField({ style, onStyleChange }) {
@@ -118,15 +179,27 @@ export function OpacityField({ style, onStyleChange }) {
   );
 }
 
-export function BorderField({ style, onStyleChange }) {
+export function BorderField({ style, onStyleChange, compact = false }) {
+  const widthSelect = (
+    <select className={selectCls} value={style.borderWidth ?? 0} onChange={(e) => onStyleChange({ borderWidth: Number(e.target.value) })}>
+      {BORDER_SIZES.map((w) => (
+        <option key={w} value={w}>{w === 0 ? "None" : `${w}px`}</option>
+      ))}
+    </select>
+  );
+  // Compact (title-row) layout: color picker + width select both on the title line.
+  if (compact) {
+    return (
+      <div className="flex items-center gap-1.5">
+        <InlineColor value={style.borderColor} fallback="#000000" onChange={(c) => onStyleChange({ borderColor: c })} compact />
+        <div className="w-[5.75rem]">{widthSelect}</div>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-2">
       <InlineColor value={style.borderColor} fallback="#000000" onChange={(c) => onStyleChange({ borderColor: c })} />
-      <select className={selectCls} value={style.borderWidth ?? 0} onChange={(e) => onStyleChange({ borderWidth: Number(e.target.value) })}>
-        {BORDER_SIZES.map((w) => (
-          <option key={w} value={w}>{w === 0 ? "None" : `${w}px`}</option>
-        ))}
-      </select>
+      {widthSelect}
     </div>
   );
 }

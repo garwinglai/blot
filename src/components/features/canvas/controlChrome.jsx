@@ -60,3 +60,4 @@ export const FillIcon = () => <svg {...base}><rect x="3" y="3" width="10" height
 export const OpacityIcon = () => <svg {...base}><circle cx="8" cy="8" r="5" /><path d="M8 3a5 5 0 0 1 0 10Z" fill="currentColor" stroke="none" /></svg>;
 export const BorderIcon = () => <svg {...base} strokeWidth={1.8}><rect x="3.2" y="3.2" width="9.6" height="9.6" rx="1.5" /></svg>;
 export const RoundnessIcon = () => <svg {...base} strokeWidth={1.8}><path d="M3.5 12.5V8A4.5 4.5 0 0 1 8 3.5h4.5" /></svg>;
+export const AlignIcon = () => <svg {...base}><path d="M2.5 4.5h11M2.5 8h7M2.5 11.5h11" /></svg>;

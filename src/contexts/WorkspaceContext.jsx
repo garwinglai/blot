@@ -59,6 +59,7 @@ export function WorkspaceProvider({ children }) {
     if (panel && VALID_PANELS.includes(panel)) {
       const cid = searchParams.get("cid");
       const pid = searchParams.get("pid");
+      const aid = searchParams.get("aid");
       const tab = searchParams.get("tab");
       const section = searchParams.get("section");
       const next = {};
@@ -70,6 +71,8 @@ export function WorkspaceProvider({ children }) {
       } else if (panel === "products") {
         setChatScope({ panel: "products" });
       }
+      // Canvas source asset — lets the studio restore its session after a refresh.
+      if (aid) next.assetId = aid;
       if (tab) next.tab = tab;
       if (section) next.section = section;
       setActivePanel(panel);
@@ -88,6 +91,9 @@ export function WorkspaceProvider({ children }) {
       else url.searchParams.delete("cid");
       if (data?.planId) url.searchParams.set("pid", data.planId);
       else url.searchParams.delete("pid");
+      // Canvas source asset id — so a refresh can restore the editing session.
+      if (data?.assetId) url.searchParams.set("aid", data.assetId);
+      else url.searchParams.delete("aid");
       // Optional deep-link to a tab inside the campaign details page. When
       // unset, leave any existing tab param alone so CampaignDetailContent's
       // own URL sync can manage it.
@@ -97,6 +103,7 @@ export function WorkspaceProvider({ children }) {
     } else {
       url.searchParams.delete("panel");
       url.searchParams.delete("cid");
+      url.searchParams.delete("aid");
       url.searchParams.delete("tab");
       url.searchParams.delete("section");
       url.searchParams.delete("view");

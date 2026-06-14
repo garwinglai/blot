@@ -4,21 +4,22 @@ import { useState, useRef, useEffect } from "react";
 import { ArrowsPointingOutIcon, ArrowsPointingInIcon, TrashIcon } from "@heroicons/react/24/outline";
 import {
   IconButton, Flyout,
-  FontIcon, SizeIcon, FormatIcon, ColorIcon, FillIcon, OpacityIcon, BorderIcon, RoundnessIcon,
+  FontIcon, SizeIcon, FormatIcon, AlignIcon, ColorIcon, FillIcon, OpacityIcon, BorderIcon, RoundnessIcon,
 } from "./controlChrome";
 import {
-  FontField, SizeField, FormatField, ColorField, FillField, OpacityField, BorderField, RoundnessField,
+  FontField, SizeField, FormatField, AlignField, ColorField, FillField, OpacityField, BorderField, RoundnessField,
 } from "./textControlFields";
 
 // `inline` controls put the title and control on one row to keep the box short.
 const CONTROLS = [
   { key: "font", label: "Font", Icon: FontIcon, Field: FontField, inline: true },
   { key: "size", label: "Size", Icon: SizeIcon, Field: SizeField, inline: true },
-  { key: "style", label: "Bold and italic", Icon: FormatIcon, Field: FormatField, inline: true },
-  { key: "color", label: "Text color", Icon: ColorIcon, Field: ColorField },
-  { key: "fill", label: "Background", Icon: FillIcon, Field: FillField },
+  { key: "style", label: "Style", Icon: FormatIcon, Field: FormatField, inline: true },
+  { key: "align", label: "Alignment", Icon: AlignIcon, Field: AlignField, inline: true },
+  { key: "color", label: "Text color", Icon: ColorIcon, Field: ColorField, inline: true },
+  { key: "fill", label: "Background", Icon: FillIcon, Field: FillField, inline: true },
   { key: "opacity", label: "Background opacity", Icon: OpacityIcon, Field: OpacityField },
-  { key: "border", label: "Border", Icon: BorderIcon, Field: BorderField },
+  { key: "border", label: "Border", Icon: BorderIcon, Field: BorderField, inline: true },
   { key: "roundness", label: "Corners", Icon: RoundnessIcon, Field: RoundnessField, inline: true },
 ];
 
@@ -54,7 +55,7 @@ export default function TextToolbar({ layer, onStyleChange, brandFonts = [], onD
                   <Icon />
                   <span className="text-[11px] font-medium truncate">{label}</span>
                 </div>
-                <div className={`shrink-0 ${key === "style" ? "" : "w-28"}`}>
+                <div className={`shrink-0 ${["size", "font", "roundness"].includes(key) ? "w-[5.75rem]" : ""}`}>
                   <Field {...fieldProps} compact />
                 </div>
               </div>
@@ -88,15 +89,27 @@ export default function TextToolbar({ layer, onStyleChange, brandFonts = [], onD
       )}
 
       <div className="h-px bg-slate/10 my-0.5" />
-      <IconButton
-        icon={expanded ? <ArrowsPointingInIcon className="w-4 h-4" /> : <ArrowsPointingOutIcon className="w-4 h-4" />}
-        label={expanded ? "Collapse" : "Expand all"}
-        onClick={() => {
-          setExpanded((v) => !v);
-          setActiveKey(null);
-        }}
-      />
-      {onDelete && <IconButton icon={<TrashIcon className="w-4 h-4" />} label="Delete" onClick={onDelete} />}
+      {expanded ? (
+        // Expanded: collapse on the left, delete on the right.
+        <div className="flex items-center justify-between">
+          <IconButton
+            icon={<ArrowsPointingInIcon className="w-4 h-4" />}
+            label="Collapse"
+            onClick={() => { setExpanded(false); setActiveKey(null); }}
+          />
+          {onDelete && <IconButton icon={<TrashIcon className="w-4 h-4" />} label="Delete" onClick={onDelete} />}
+        </div>
+      ) : (
+        // Collapsed: stacked icon column (delete above expand).
+        <>
+          {onDelete && <IconButton icon={<TrashIcon className="w-4 h-4" />} label="Delete" onClick={onDelete} />}
+          <IconButton
+            icon={<ArrowsPointingOutIcon className="w-4 h-4" />}
+            label="Expand all"
+            onClick={() => { setExpanded(true); setActiveKey(null); }}
+          />
+        </>
+      )}
     </div>
   );
 }

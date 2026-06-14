@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useEffect, useState } from "react";
-import { Stage, Layer, Image as KonvaImage, Rect, Transformer } from "react-konva";
+import { Stage, Layer, Group, Image as KonvaImage, Rect, Transformer } from "react-konva";
 import useImage from "use-image";
 import CanvasTextLayer from "@/components/features/home/CanvasEditor/CanvasTextLayer";
 import CanvasShapeLayer from "./CanvasShapeLayer";
@@ -27,7 +27,7 @@ function clampRect(r, iw, ih) {
  * returns the native-res composite (base + overlays) for flatten-on-apply.
  */
 export default function EditStageKonva({
-  image, mode, cropRect, onCropChange,
+  image, mode, cropRect, crop, onCropChange,
   layers = [], selectedLayerId, onSelectLayer, onTransformLayer, onTextChange,
   stageRef, exportRef, zoom = 1,
 }) {
@@ -49,8 +49,13 @@ export default function EditStageKonva({
   }, []);
 
   const cropping = mode === "crop" && !!cropRect;
-  // Fit the image to the panel, then apply the user's zoom on top.
-  const fitScale = image ? Math.min((box.width - 24) / image.width, (box.height - 24) / image.height, 1) : 1;
+  // Applied (non-destructive) crop — only while NOT editing the frame. In crop
+  // mode the full image is shown so the frame can be dragged anywhere.
+  const appliedCrop = !cropping && crop ? crop : null;
+  const viewW = appliedCrop ? appliedCrop.width : image?.width || 1;
+  const viewH = appliedCrop ? appliedCrop.height : image?.height || 1;
+  // Fit the visible area to the panel, then apply the user's zoom on top.
+  const fitScale = image ? Math.min((box.width - 24) / viewW, (box.height - 24) / viewH, 1) : 1;
   const scale = fitScale * zoom;
 
   // Expose a native-resolution export of the composite (base + overlays).
@@ -113,23 +118,28 @@ export default function EditStageKonva({
     >
       <Stage
         ref={stageRef}
-        width={image.width * scale}
-        height={image.height * scale}
+        width={viewW * scale}
+        height={viewH * scale}
         scaleX={scale}
         scaleY={scale}
         onClick={handleStageClick}
         onTap={handleStageClick}
       >
         <Layer>
-          {baseImg && <KonvaImage image={baseImg} width={image.width} height={image.height} listening={false} />}
+          {/* Offset by the applied crop so the cropped region sits at the origin —
+              the stage canvas (sized to the crop) clips everything outside it,
+              including on export. While cropping, overlays stay visible (so the
+              crop preview shows the full composite) but go non-interactive so they
+              don't fight the crop frame. */}
+          <Group x={appliedCrop ? -appliedCrop.x : 0} y={appliedCrop ? -appliedCrop.y : 0} listening={!cropping}>
+            {baseImg && <KonvaImage image={baseImg} width={image.width} height={image.height} listening={false} />}
 
-          {!cropping &&
-            layers.map((layer) =>
+            {layers.map((layer) =>
               layer.type === "shape" ? (
                 <CanvasShapeLayer
                   key={layer.id}
                   layer={layer}
-                  isSelected={selectedLayerId === layer.id}
+                  isSelected={!cropping && selectedLayerId === layer.id}
                   onSelect={() => onSelectLayer?.(layer.id)}
                   onTransformEnd={(t) => onTransformLayer?.(layer.id, t)}
                   onDragEnd={(t) => onTransformLayer?.(layer.id, t)}
@@ -138,7 +148,7 @@ export default function EditStageKonva({
                 <CanvasTextLayer
                   key={layer.id}
                   layer={layer}
-                  isSelected={selectedLayerId === layer.id}
+                  isSelected={!cropping && selectedLayerId === layer.id}
                   onSelect={() => onSelectLayer?.(layer.id)}
                   onTransformEnd={(t) => onTransformLayer?.(layer.id, t)}
                   onDragEnd={(t) => onTransformLayer?.(layer.id, t)}
@@ -147,6 +157,7 @@ export default function EditStageKonva({
                 />
               )
             )}
+          </Group>
 
           {cropping && (
             <>
