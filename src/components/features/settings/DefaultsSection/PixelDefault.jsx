@@ -141,7 +141,7 @@ export default function PixelDefault({ onSwitchTab }) {
       )}
 
       {(error || pixelsError) && (
-        <div className="mt-3 flex items-start gap-2 px-3 py-2.5 rounded-md border border-red-200/60 bg-red-50/50">
+        <div className="mt-3 flex items-start gap-2 px-3 py-2.5 rounded-md border border-red-500/20 bg-red-500/10">
           <ExclamationTriangleIcon className="w-4 h-4 text-red-600 mt-0.5 shrink-0" />
           <p className="text-[12px] text-ink/75 leading-snug">{error || pixelsError}</p>
         </div>
@@ -163,7 +163,7 @@ export default function PixelDefault({ onSwitchTab }) {
             type="button"
             onClick={handleSaveDefault}
             disabled={!mode || savingDefault || mode === savedId}
-            className="px-3 py-1.5 rounded-md bg-coal text-white text-[13px] font-medium hover:bg-coal/90 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+            className="px-3 py-1.5 rounded-md bg-coal text-cream text-[13px] font-medium hover:bg-coal/90 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
           >
             {savingDefault ? "Saving…" : justSaved && mode === savedId ? "Saved" : "Save as default"}
           </button>
@@ -212,7 +212,7 @@ function ConnectMeta({ onConnect }) {
       <button
         type="button"
         onClick={onConnect}
-        className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-coal text-white text-[12px] font-medium hover:bg-coal/90 transition-colors"
+        className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-coal text-cream text-[12px] font-medium hover:bg-coal/90 transition-colors"
       >
         <LinkIcon className="w-3.5 h-3.5" />
         Connect Meta
@@ -230,7 +230,7 @@ function AccountSelectionBanner({ count, onOpen }) {
       <button
         type="button"
         onClick={onOpen}
-        className="inline-flex items-center px-3 py-1.5 rounded-md bg-plum text-white text-[12px] font-medium hover:bg-plum/90 transition-colors"
+        className="inline-flex items-center px-3 py-1.5 rounded-md bg-plum text-cream text-[12px] font-medium hover:bg-plum/90 transition-colors"
       >
         Choose ad account
       </button>
@@ -240,7 +240,7 @@ function AccountSelectionBanner({ count, onOpen }) {
 
 function SetupBanner({ onOpen }) {
   return (
-    <div className="rounded-md border border-amber-200/60 bg-amber-50/50 p-3 space-y-2.5">
+    <div className="rounded-md border border-apricot/20 bg-apricot/10 p-3 space-y-2.5">
       <p className="text-[12px] text-ink/75 leading-snug">
         No ad account found on your Meta Business. Set one up in Events Manager, then come back.
       </p>
@@ -257,7 +257,7 @@ function SetupBanner({ onOpen }) {
 
 function NoPixels({ onRefresh, loading }) {
   return (
-    <div className="rounded-md border border-amber-200/60 bg-amber-50/50 p-3 space-y-2">
+    <div className="rounded-md border border-apricot/20 bg-apricot/10 p-3 space-y-2">
       <p className="text-[12px] text-ink/75 leading-snug">
         Meta is connected, but no pixels were found on your ad account.
       </p>
@@ -285,8 +285,8 @@ function NoPixels({ onRefresh, loading }) {
 }
 
 const PIXEL_STATUS_STYLE = {
-  active:     { dot: "bg-emerald-500", label: "Active" },
-  stale:      { dot: "bg-amber-400",   label: "Stale" },
+  active:     { dot: "bg-sage", label: "Active" },
+  stale:      { dot: "bg-apricot",   label: "Stale" },
   cold_start: { dot: "bg-slate/40",    label: "No events yet" },
 };
 

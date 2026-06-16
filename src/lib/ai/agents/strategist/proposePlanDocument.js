@@ -28,6 +28,7 @@ import { inferBusinessModel } from "@/playbooks/businessModelMap";
 
 import { toDailyCents, formatBudgetDisplay } from "@/lib/utils/budget";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
+import { computeOptimizationEvent } from "@/lib/ads/business/computeOptimizationEventCascade";
 import { BLOT_TO_META } from "@/lib/ads/business/objectiveMapping";
 import { computeCreativeCapacity } from "@/lib/ads/business/creativeCapacity";
 import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
@@ -239,9 +240,17 @@ export function createProposePlanDocumentTool(context) {
         targetCpaCents = calculateBreakEvenCPA(aovCents, marginPercent);
       }
 
-      // ── DETERMINISTIC: Optimization event ──
-      // For SALES objective, check if budget supports enough purchase events
-      // for Meta to exit learning. If not, switch to ADD_TO_CART.
+      // ── Optimization event — resolved ONCE, LLM-owned ──
+      // The strategist (LLM) chooses the conversion event during articulation; it
+      // lands in proposed_plan and is the source of truth. We resolve it HERE,
+      // before the derived fields (creative capacity, learning phase, decision
+      // whys), so the whole plan is computed from the SAME event it actually runs
+      // — no compute-from-a-default-then-override-the-headline split that left the
+      // learning-phase math describing one event and the headline showing another.
+      // Fallback when there's no articulated plan: the deterministic feasibility
+      // cascade (PURCHASE only when the budget feeds ~50 events/week, else step
+      // down) — NOT the legacy `>=5` rule, which contradicted the chat + the
+      // documented 50-event learning threshold.
       const industryCategory = brandKit?.industry || businessProfile?.industry || null;
       let optimizationEvent = "PURCHASE";
       let optimizationEventDetail = null;
@@ -254,11 +263,19 @@ export function createProposePlanDocumentTool(context) {
           industryCategory,
         });
         const weeklyPurchases = Math.round(budgetImpact.estimatedWeeklyEvents);
-        optimizationEvent = weeklyPurchases >= 5 ? "PURCHASE" : "ADD_TO_CART";
         const weeklyAtc = Math.round(weeklyPurchases * 4);
+        const articulatedEvent =
+          prefilled?.proposed_plan?.campaigns?.[0]?.ad_sets?.[0]?.optimization_event || null;
+        optimizationEvent = articulatedEvent
+          ? articulatedEvent
+          : computeOptimizationEvent(dailyBudgetCents, targetCpaCents);
         optimizationEventDetail = {
           chosen: optimizationEvent,
-          reason: optimizationEvent === "PURCHASE" ? "sufficient_volume" : "insufficient_purchase_volume",
+          reason: articulatedEvent
+            ? "strategist_choice"
+            : optimizationEvent === "PURCHASE"
+              ? "sufficient_volume"
+              : "insufficient_purchase_volume",
           weekly_purchases: weeklyPurchases,
           weekly_atc: weeklyAtc,
           switched_from_purchase: optimizationEvent !== "PURCHASE",

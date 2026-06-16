@@ -31,7 +31,48 @@
  * @returns {Promise<{ persisted: boolean, count?: number, skipped?: string }>}
  */
 
-import { mergeAssetMentions } from "./composePrefilled";
+// Hard cap on accumulated asset_ids to keep the working_draft JSONB lean.
+// 20 is well above what any real plan chat will reference.
+const MAX_ASSET_IDS = 20;
+
+/**
+ * Normalize the wire shape of mentions.assets into a clean string[] of UUIDs.
+ * resolveMentionsFromText (client) hands bare id strings; older annotation-
+ * driven callers may pass `{ id, ... }` objects. Tolerate both; drop garbage.
+ */
+function normalizeAssetMentions(rawMentions) {
+  const list = Array.isArray(rawMentions) ? rawMentions : [];
+  const ids = [];
+  for (const item of list) {
+    const id = typeof item === "string" ? item : item?.id;
+    if (typeof id === "string" && id.trim().length > 0) ids.push(id.trim());
+  }
+  return ids;
+}
+
+/**
+ * Merge new asset mentions into an existing asset_ids array. Pure — dedupes,
+ * preserves first-appearance order, caps at MAX_ASSET_IDS. Returns
+ * { merged, changed } so the caller can skip a write when nothing changed.
+ */
+function mergeAssetMentions(existing, newRaw) {
+  const current = Array.isArray(existing) ? existing.filter((id) => typeof id === "string" && id) : [];
+  const incoming = normalizeAssetMentions(newRaw);
+  if (incoming.length === 0) return { merged: current, changed: false };
+
+  const seen = new Set(current);
+  const next = [...current];
+  let added = 0;
+  for (const id of incoming) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    next.push(id);
+    added += 1;
+  }
+  if (added === 0) return { merged: current, changed: false };
+  const capped = next.length > MAX_ASSET_IDS ? next.slice(next.length - MAX_ASSET_IDS) : next;
+  return { merged: capped, changed: true };
+}
 
 export async function persistAssetMentions({
   supabase,

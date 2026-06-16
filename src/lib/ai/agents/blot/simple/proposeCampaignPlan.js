@@ -34,6 +34,51 @@ import { computeBudgetRecommendation } from "@/lib/ai/agents/strategist/computeB
 import { articulateProposedPlan } from "@/lib/ai/agents/strategist/proposeAndEmit";
 import { fusedEmitPlanDocument } from "@/lib/ai/agents/strategist/sharedHelpers";
 
+/**
+ * Translate a saved Ad-Defaults geo intent (Settings → Ad region) into the
+ * targeting shape the plan pipeline / normalizeGeo understands. The settings UI
+ * stores: local (address with lat/lng + radius), countries, states, nationwide.
+ * Local addresses were geocoded client-side by the Places widget at save time,
+ * so the coordinates are already on the address — no server geocoding here.
+ * Returns null when there's nothing usable to apply (caller leaves geo unset →
+ * pipeline defaults to US).
+ */
+function translateSavedGeoIntent(intent) {
+  if (!intent || typeof intent !== "object") return null;
+  switch (intent.type) {
+    case "local": {
+      const a = intent.address || {};
+      if (!(Number.isFinite(a.lat) && Number.isFinite(a.lng))) return null;
+      const radius = Math.min(50, Math.max(1, Math.round(intent.radius || 25)));
+      return {
+        type: "custom_locations",
+        countries: [],
+        regions: [],
+        custom_locations: [
+          {
+            latitude: a.lat,
+            longitude: a.lng,
+            radius,
+            distance_unit: intent.unit === "kilometer" ? "kilometer" : "mile",
+          },
+        ],
+      };
+    }
+    case "countries":
+      return Array.isArray(intent.countries) && intent.countries.length
+        ? { countries: intent.countries, regions: [], custom_locations: [] }
+        : null;
+    case "states":
+      return Array.isArray(intent.states) && intent.states.length
+        ? { type: "states", countries: [], regions: intent.states, custom_locations: [] }
+        : null;
+    case "nationwide":
+      return { countries: [intent.country || "US"], regions: [], custom_locations: [] };
+    default:
+      return null;
+  }
+}
+
 export function createSimpleProposePlanTool(context) {
   const { supabase, userId, conversationId, conversation, brandKit, businessProfile } = context;
 
@@ -64,6 +109,11 @@ export function createSimpleProposePlanTool(context) {
         .string()
         .optional()
         .describe("When audience_type is warm: the custom audience id of the past-customers list to target."),
+      // Geo is NOT an arg here — it comes from the user's saved Ad Defaults
+      // (business_profiles.campaign_defaults.geo, set via Settings → Ad region
+      // using the working Places widget). This tool reads + applies that default
+      // below. If none is set, the geo defaults to US and Blot points the user to
+      // Settings to set their region (see the GEO rules in buildSimplePrompt).
       // Economics fallbacks — only used when there is no product_id to resolve from.
       aov_cents: z.number().int().min(0).nullish().describe("Only if no product_id: average order value in cents."),
       margin_percent: z.number().min(0).max(100).nullish().describe("Only if no product_id: profit margin percent."),
@@ -159,6 +209,16 @@ export function createSimpleProposePlanTool(context) {
         return JSON.stringify({ error: "Could not load business context to build the plan." });
       }
       wd.context_snapshot = contextSnapshot;
+
+      // Geo comes from the user's saved Ad Defaults (Settings → Ad region), which
+      // captured it via the client-side Places widget — so a local address already
+      // carries lat/lng (no server geocoding needed here). Translate the saved
+      // intent into the targeting shape the pipeline understands. Unset → leave
+      // geo_intent null → defaults to US, and Blot points the user to Settings.
+      const savedGeo = translateSavedGeoIntent(
+        contextSnapshot?.business?.campaign_defaults?.geo?.intent,
+      );
+      if (savedGeo) wd.user_inputs.geo_intent = savedGeo;
 
       // ── Budget recommendation cascade (same engine the chat budget tool uses) ──
       let budgetRec = null;

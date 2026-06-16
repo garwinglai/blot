@@ -13,6 +13,8 @@
  * and a one-line bet. Nothing numeric.
  */
 
+import { OPTIMIZATION_EVENT_POSTURE } from "@/lib/ads/business/optimizationEventPosture";
+
 const fmtList = (xs) => (Array.isArray(xs) && xs.length ? xs.join(", ") : "—");
 
 function renderBrief(cs) {
@@ -36,6 +38,25 @@ function renderBrief(cs) {
       }`
     : "Customer cohort: none on file (no existing customer list to retarget or seed a retention ad set)";
 
+  // Pixel maturity — recent conversion volume on the pixel. The strategist needs
+  // this to make the conversion-event call (a cold pixel with no purchase history
+  // reasons differently than a mature one). Mirrors judgeChoice's signal line so
+  // the chooser and the judge see the SAME grounding (judgeChoice.js comment).
+  const meta = cs?.meta || {};
+  const pixels = Array.isArray(meta.pixels) ? meta.pixels : [];
+  const pixelLine = !meta.connected
+    ? "Pixel signal: ad account not connected (no conversion history — Meta optimizes from its broad signal until events accrue)"
+    : pixels.length
+      ? `Pixel signal: ${pixels
+          .map((p) => {
+            const sig = [];
+            if (p.purchase_28d != null) sig.push(`${p.purchase_28d} purchases/28d`);
+            if (p.lead_28d != null) sig.push(`${p.lead_28d} leads/28d`);
+            return `${p.id || "pixel"} (${sig.join(", ") || "no recent conversions"})`;
+          })
+          .join("; ")}`
+      : `Pixel signal: ${meta.pixel_id ? "present, no recent conversion data" : "none on file"}`;
+
   return [
     `Business: ${biz.name || "—"} · industry: ${biz.industry || "unknown"} · model: ${biz.business_model || "unknown"}`,
     `Brand voice: ${brand.voice || brand.description || "—"}`,
@@ -44,6 +65,7 @@ function renderBrief(cs) {
     `Target audience: ${brand.target_audience || "—"}`,
     products.length ? `Products:\n${products.join("\n")}` : "Products: —",
     cohortLine,
+    pixelLine,
   ].join("\n");
 }
 
@@ -90,6 +112,9 @@ const STRATEGY_PRINCIPLES = `Objective fit (choose the objective that matches th
 - A business that wants sales/leads should use that objective directly — the modern algorithm learns even from a cold start, so you rarely need to "warm up" with a lower-intent objective first.
 - The upper-funnel objectives (Traffic, Engagement, Awareness) are for when the genuine goal IS upper-funnel: Traffic for clicks to a destination (content, store visits, a page with no conversion event), Engagement for reactions/comments/video views on your content, Awareness for maximum reach/memorability. Choose one only when that is the real goal or the user explicitly asks — not as a default warm-up for a business that wants customers.
 - Match the objective to how the business actually makes money and what the user said they want. When in doubt between an upper-funnel objective and a conversion objective for a business that wants customers, prefer the conversion objective.
+
+${OPTIMIZATION_EVENT_POSTURE}
+- Ground the call in this pixel's purchase history ("Pixel signal" above) and budget. Budget feasibility is handled downstream, so make the strategic call here — and if you choose a bootstrap event, name the graduate-back-to-Purchase plan in your bet.
 
 Honor the user's explicit request (when "What the user asked for" is present below):
 - If the user explicitly asked for an objective, CHOOSE it — they have final say. Only override when that objective is not legal for their setup (not in the menu).

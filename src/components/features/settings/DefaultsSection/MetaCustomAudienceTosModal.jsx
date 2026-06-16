@@ -29,7 +29,7 @@ export default function MetaCustomAudienceTosModal({ open, onClose, adAccountId,
   const [error, setError] = useState(null);
   // TOS-workflow errors returned by the parent's onAccepted handler (e.g.
   // Meta says the user hasn't actually accepted on Facebook). Rendered in
-  // the same amber banner as the `errorMessage` prop. Cleared on open.
+  // the same caution banner as the `errorMessage` prop. Cleared on open.
   const [runtimeBanner, setRuntimeBanner] = useState(null);
   const banner = runtimeBanner || errorMessage;
 
@@ -70,8 +70,8 @@ export default function MetaCustomAudienceTosModal({ open, onClose, adAccountId,
     <Modal isOpen={open} onClose={onClose} title="Accept Meta's Custom Audience Terms">
       <div className="space-y-4 text-[13px] text-ink/80 leading-relaxed">
         {banner && (
-          <div className="flex items-start gap-2 px-3 py-2 rounded-md border border-amber-200/70 bg-amber-50/60">
-            <ExclamationTriangleIcon className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+          <div className="flex items-start gap-2 px-3 py-2 rounded-md border border-apricot/20 bg-apricot/10">
+            <ExclamationTriangleIcon className="w-4 h-4 text-apricot mt-0.5 shrink-0" />
             <p className="text-[12px] text-ink/80 leading-snug">{banner}</p>
           </div>
         )}
@@ -95,7 +95,7 @@ export default function MetaCustomAudienceTosModal({ open, onClose, adAccountId,
           <ArrowTopRightOnSquareIcon className="w-3.5 h-3.5" />
         </a>
         {error && (
-          <p className="text-[12px] text-red-700 bg-red-50 border border-red-200/60 rounded-md px-3 py-2">
+          <p className="text-[12px] text-red-600 bg-red-500/10 border border-red-500/20 rounded-md px-3 py-2">
             {error}
           </p>
         )}

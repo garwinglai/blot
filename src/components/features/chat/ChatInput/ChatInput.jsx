@@ -38,12 +38,6 @@ export default function ChatInput({
   onPrefillConsumed = null,
   onUploadFile = null,
   compact = false,
-  onStartPlanning = null,
-  isPlanning = false,
-  // Rendered right-aligned on the same row as the image thumbnails. Used for
-  // the PlanningPill so the plan state sits inline with draft images instead
-  // of stacked above the composer.
-  planningPill = null,
 }) {
   const { openPanel } = useWorkspace();
   const { isDark } = useTheme();
@@ -148,25 +142,22 @@ export default function ChatInput({
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3 mb-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="min-w-0">
-            <ChatImageRow
-              images={imageRow.combinedImages}
-              activeImageIds={imageRow.activeImageIds}
-              multiSelectOrder={imageRow.multiSelectOrder}
-              onThumbnailClick={imageRow.handleThumbnailClick}
-              onRemove={imageRow.handleRemoveDraft}
-              getSelectionNumber={imageRow.getSelectionNumber}
-            />
-          </div>
-          {imageRow.combinedImages.length > 1 && (
-            <p className="text-[11px] text-ink/50 select-none whitespace-nowrap shrink-0">
-              {imageRow.modKeyLabel} + click
-            </p>
-          )}
+      <div className="flex items-center gap-3 min-w-0 mb-3">
+        <div className="min-w-0">
+          <ChatImageRow
+            images={imageRow.combinedImages}
+            activeImageIds={imageRow.activeImageIds}
+            multiSelectOrder={imageRow.multiSelectOrder}
+            onThumbnailClick={imageRow.handleThumbnailClick}
+            onRemove={imageRow.handleRemoveDraft}
+            getSelectionNumber={imageRow.getSelectionNumber}
+          />
         </div>
-        {planningPill && <div className="shrink-0">{planningPill}</div>}
+        {imageRow.combinedImages.length > 1 && (
+          <p className="text-[11px] text-ink/50 select-none whitespace-nowrap shrink-0">
+            {imageRow.modKeyLabel} + click
+          </p>
+        )}
       </div>
       <div className="relative" ref={ui.containerRef}>
         {/* Rotating rainbow clipped to a thin ring: the glow fills this layer,
@@ -218,8 +209,6 @@ export default function ChatInput({
             isStreaming={isLoading}
             onAbort={onAbort}
             onInsertTrigger={ui.insertTrigger}
-            onStartPlanning={onStartPlanning}
-            isPlanning={isPlanning}
             compact={compact}
           />
           <ChatInputField

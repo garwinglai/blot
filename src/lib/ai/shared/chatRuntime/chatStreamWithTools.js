@@ -79,8 +79,9 @@ export async function* chatStreamWithTools({
     // AI SDK v6: maxSteps was replaced with stopWhen: stepCountIs(N).
     // Passing maxSteps is silently ignored — the SDK defaults to 1 step,
     // meaning the model gets one tool call and stops. See chatStreamUnified
-    // for the full rationale; same fix here.
-    ...(hasTools && { tools, stopWhen: stepCountIs(5) }),
+    // for the full rationale; same fix here (12 clears a full grounding +
+    // propose_plan_document planning turn).
+    ...(hasTools && { tools, stopWhen: stepCountIs(12) }),
     maxTokens: 16000,
     ...(providerOptions && { providerOptions }),
   }, preferredModel);
@@ -337,9 +338,12 @@ export async function* chatStreamWithTools({
     }
   }
 
-  // If plan was created but multi-step failed to produce follow-up text, add a brief message
+  // If plan was created but multi-step failed to produce follow-up text, this
+  // fallback becomes the post-plan message — carry the same three beats the
+  // prompt asks for: review, ask/adjust, then "Build the ads".
   if (planDocument && !fullContent.trim()) {
-    const fallbackText = "Let me know if you have questions or would like to change anything.";
+    const fallbackText =
+      'Your plan is ready below. Review it, ask me anything or tell me what to change, and when it looks right click "Build the ads" to start the creatives.';
     fullContent += fallbackText;
     yield { content: fallbackText, done: false };
   }

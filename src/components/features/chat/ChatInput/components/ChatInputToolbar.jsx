@@ -4,7 +4,6 @@ import { ArrowUpIcon, StopIcon } from "@heroicons/react/24/outline";
 import ProductHintButton from "../controls/ProductHintButton";
 import AssetHintButton from "../controls/AssetHintButton";
 import AIModelsSelector from "../controls/AIModelsSelector";
-import PlanCampaignButton from "../controls/PlanCampaignButton";
 
 export default function ChatInputToolbar({
   modelSelections,
@@ -15,8 +14,6 @@ export default function ChatInputToolbar({
   isStreaming = false,
   onAbort = null,
   onInsertTrigger,
-  onStartPlanning = null,
-  isPlanning = false,
   compact = false,
 }) {
   const showStop = isStreaming && typeof onAbort === "function";
@@ -31,13 +28,6 @@ export default function ChatInputToolbar({
         <div className="flex items-center gap-2">
           <ProductHintButton onClick={() => onInsertTrigger?.("@")} />
           <AssetHintButton onClick={() => onInsertTrigger?.("#")} />
-          {onStartPlanning && (
-            <PlanCampaignButton
-              onStartPlanning={onStartPlanning}
-              isPlanning={isPlanning}
-              disabled={isStreaming}
-            />
-          )}
         </div>
         <div className={`flex items-center ${compact ? "gap-1.5" : "gap-2"}`}>
           <AIModelsSelector

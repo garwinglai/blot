@@ -115,15 +115,6 @@ export function useChatOrchestration() {
   const hasProductImages = Array.isArray(bp?.productImages) && bp.productImages.length > 0;
   const hasAudienceTypeSelected = Boolean(bp?.audienceType);
   const hasProductImagesSelected = Boolean(bp?.hasNoImages || hasProductImages);
-  // Exposed for ActiveCardPill so it can hide once the user has submitted
-  // the card (working_draft.user_inputs has the corresponding field filled).
-  // Without this signal the pill loops back to a submitted card whenever the
-  // next assistant turn doesn't surface a new card of its own.
-  const workingDraftInputs = conversationData?.conversation?.metadata?.working_draft?.user_inputs || null;
-  // Full working_draft — consumed by PlanningPill to show overall plan progress
-  // (title, N/M fields filled, status). ActiveCardPill only needs user_inputs;
-  // PlanningPill needs the full doc for title + detour count.
-  const workingDraft = conversationData?.conversation?.metadata?.working_draft || null;
   const productImagesSelectionStatus = bp?.hasNoImages ? "no_images" : hasProductImages ? "has_images" : "pending";
   const hasBudgetAndObjective = (bp?.budgetCents ?? bp?.budgetAmount) > 0;
 
@@ -157,24 +148,6 @@ export function useChatOrchestration() {
     window.addEventListener("blot:chat-prefill", onPrefill);
     return () => window.removeEventListener("blot:chat-prefill", onPrefill);
   }, []);
-
-  // Plan-continue event from PlanContinueButton on setup-card messages. Same
-  // decoupled-dispatch pattern as blot:chat-prefill — keeps ChatMessage from
-  // needing a direct handler prop. handlePlanResume is the right destination
-  // because it already does "surface the next intake card given current
-  // working_draft state" (with the API-fallback path used here since the
-  // assistant turn that triggered Continue has setup_card but no
-  // intake_card_request, so scroll-to-card has nothing to target).
-  useEffect(() => {
-    function onPlanContinue() {
-      // Read latest handler via ref so this listener stays stable across
-      // re-renders without re-subscribing.
-      handlePlanContinueRef.current?.();
-    }
-    window.addEventListener("blot:plan-continue", onPlanContinue);
-    return () => window.removeEventListener("blot:plan-continue", onPlanContinue);
-  }, []);
-  const handlePlanContinueRef = useRef(null);
 
   // Auto-send: callers (e.g. CampaignDetailContent's handleApprove on first-
   // time plan approval) dispatch `blot:auto-send` with `detail.text` to
@@ -259,7 +232,7 @@ export function useChatOrchestration() {
   const handleSend = useCallback(
     async (content, mentions, model, _ar, _layoutId, imageUrls = [], _agentType = null, _suggestion = null, extraMetadata = null, contextImageUrl = null, additionalExtraBody = null) => {
       // Fill in mentions from the message text when the caller didn't pass
-      // any (synthetic-trigger paths in StrategistCardShell ship `null`/{}).
+      // any (some callers ship `null`/{}).
       // Idempotent for organic sends — they pass already-resolved mentions
       // and the resolver yields the same ids.
       // Tie the notification permission prompt to this real user gesture —
@@ -364,11 +337,9 @@ export function useChatOrchestration() {
             ...(activeAdIndex != null ? { active_ad_index: activeAdIndex } : {}),
           };
         }
-        // additionalExtraBody is how callers (e.g. handleSendQuickReply →
-        // StrategistCardShell) inject top-level request-body keys for the
-        // chat stream route. Used by the synthetic-trigger handshake to pass
-        // { source: "intake-submit", card_type } so the route can branch to
-        // runSyntheticTrigger.
+        // additionalExtraBody is how callers (e.g. handleSendQuickReply, the
+        // blot:auto-send pin_campaign_id path) inject top-level request-body
+        // keys for the chat stream route.
         const extraBody = {
           ...(contextImageUrl ? { contextImageUrl } : {}),
           ...(pageContext ? { pageContext } : {}),
@@ -450,8 +421,8 @@ export function useChatOrchestration() {
   }, [openConvRequest, currentId, handleSelectConversation]);
 
   const handleSendQuickReply = useCallback(
-    // Third arg (extraBody) lets callers like StrategistCardShell pass
-    // top-level keys to the chat stream route — see synthetic-trigger flow.
+    // Third arg (extraBody) lets callers pass top-level keys to the chat
+    // stream route.
     (text, extraMeta, extraBody) => handleSend(text, {}, null, null, null, [], null, null, extraMeta, null, extraBody),
     [handleSend]
   );
@@ -529,106 +500,6 @@ export function useChatOrchestration() {
     autoOpenedRef.current = null;
   }, [currentId]);
 
-  // Plan-start entry — fired by the toolbar PlanCampaignButton and the inline
-  // "Plan a campaign" suggestion below assistant messages. Posts a synthetic
-  // plan-start trigger; the route handler creates working_draft and surfaces
-  // the first intake card. Conversation metadata refetch hydrates the
-  // PlanningPill on the next render.
-  const handleStartPlanning = useCallback(
-    (productContext = null, statedIntent = null) => {
-      console.log("[blot:client:plan-start] click", {
-        currentId,
-        hasProductContext: !!productContext,
-        mentionedProducts: productContext?.mentions?.products?.length || 0,
-        objective: statedIntent?.objective_preference || null,
-      });
-      const meta = { intent: "plan_start" };
-      if (productContext) meta.product_context = productContext;
-      // The user's explicit objective/goal ask (from the inline suggestion).
-      // The route reads these off extraMetadata and prefills user_inputs so the
-      // strategist honors the ask. Absent for the bare toolbar button.
-      if (statedIntent?.objective_preference) meta.objective_preference = statedIntent.objective_preference;
-      if (statedIntent?.campaign_goal) meta.campaign_goal = statedIntent.campaign_goal;
-      handleSend(
-        "Plan a campaign",
-        productContext?.mentions || null,
-        null,
-        null,
-        null,
-        [],
-        null,
-        null,
-        meta
-      );
-    },
-    [handleSend, currentId]
-  );
-
-  // PlanningPill resume/cancel handlers — POST directly to deterministic
-  // /api/blot/plan/* endpoints. No LLM call. Server mutates working_draft
-  // and inserts the assistant message; client refetches to pick up the
-  // change. refetchMessages() refreshes both chat history and conversation
-  // metadata (the same SWR call), so the pill state stays in sync.
-  const handlePlanResume = useCallback(async () => {
-    console.log("[blot:client:plan-resume] click", { currentId });
-    if (!currentId) {
-      console.warn("[blot:client:plan-resume] no currentId — aborting");
-      return;
-    }
-    try {
-      const res = await fetch("/api/blot/plan/resume", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationId: currentId }),
-      });
-      console.log("[blot:client:plan-resume] response", { status: res.status, ok: res.ok });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        console.error("[blot:client:plan-resume] failed", body);
-        return;
-      }
-      const body = await res.json().catch(() => ({}));
-      console.log("[blot:client:plan-resume] body", body);
-      await refetchMessages();
-    } catch (err) {
-      console.error("[blot:client:plan-resume] error", err);
-    }
-  }, [currentId, refetchMessages]);
-
-  // Bind the ref so the always-on blot:plan-continue listener calls the
-  // current closure of handlePlanResume (which captures currentId +
-  // refetchMessages). Without this, the event listener would close over a
-  // stale handler from first render.
-  handlePlanContinueRef.current = handlePlanResume;
-
-  // Confirmation lives in PlanningPill's Modal now — by the time this fires
-  // the user has already confirmed in-UI. Don't double-confirm.
-  const handlePlanCancel = useCallback(async () => {
-    console.log("[blot:client:plan-cancel] click", { currentId });
-    if (!currentId) {
-      console.warn("[blot:client:plan-cancel] no currentId — aborting");
-      return;
-    }
-    try {
-      const res = await fetch("/api/blot/plan/cancel", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationId: currentId }),
-      });
-      console.log("[blot:client:plan-cancel] response", { status: res.status, ok: res.ok });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        console.error("[blot:client:plan-cancel] failed", body);
-        return;
-      }
-      const body = await res.json().catch(() => ({}));
-      console.log("[blot:client:plan-cancel] body", body);
-      await refetchMessages();
-    } catch (err) {
-      console.error("[blot:client:plan-cancel] error", err);
-    }
-  }, [currentId, refetchMessages]);
-
   const handleViewPlan = useCallback(() => {
     if (!resolvedPlanId) return;
     // Drafts (Blot's plans) live in the Plan panel. Open it with the linked
@@ -685,17 +556,6 @@ export function useChatOrchestration() {
     // Business profile derivations
     hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus,
     optimisticProductImagesResolved, hasBudgetAndObjective,
-    // Working-draft signals.
-    // workingDraftInputs → consumed by ActiveCardPill to hide submitted cards.
-    // workingDraft (full) → consumed by PlanningPill to render plan progress.
-    // industryLabel → PlanningPill uses it to decide whether to show the
-    //                 conditional sub_niche row (industries with SAC
-    //                 disambiguation need it; everyone else gets the base
-    //                 5-row checklist).
-    workingDraftInputs,
-    workingDraft,
-    industryLabel: brandKit?.business?.industry || brandKit?.industry || null,
-    handlePlanResume, handlePlanCancel, handleStartPlanning,
     // Handlers
     handleSend, handleStop, handleCancelQueued, queuedMessage, handleNewChat, handleSelectConversation, handleRejectWithFollowUp,
     handleSendQuickReply, handleConfirmProductSelection, handleViewPlan, refetchMessages,

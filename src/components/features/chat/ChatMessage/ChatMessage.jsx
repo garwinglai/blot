@@ -30,22 +30,6 @@ import { ReportLinkCard } from "../ReportLinkCard";
 import NewCampaignSuggestion from "./NewCampaignSuggestion";
 import NewCampaignChoice from "./NewCampaignChoice";
 import PanelLinkButton from "./PanelLinkButton";
-import {
-  PanelRequestCard,
-  StrategistProductPricingCard,
-  StrategistIntakeProductPicker,
-  StrategistIntakeMetaPixel,
-  StrategistIntakeGeo,
-  StrategistIntakeCustomerList,
-  StrategistIntakeSubNiche,
-  StrategistIntakeCatalog,
-  StrategistBudgetScheduleCard,
-  StrategistSetupCard,
-  StrategistProfitabilityCard,
-  StrategistRecommendationsCard,
-} from "../StrategistCards";
-import { PlanContinueButton } from "../PlanContinueButton";
-import { PlanIntentSuggestion } from "../PlanIntentSuggestion";
 import { OpenResearchPanelCard } from "../OpenResearchPanelCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
 import { GeneratedVideoList } from "../GeneratedVideoCard";
@@ -253,85 +237,15 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale, 
   );
 }
 
-// Render the assistant prose with up to three deterministic cards
-// (setup, profit, funnel) interleaved at their [[MARKER]] positions.
-// Cards without their marker still render — appended at the end as a
-// safety fallback so the user never misses the data.
-function renderProseWithCards({ message, variant, onSendMessage, goChipStale, planContinueHidden }) {
-  const meta = message.metadata || {};
-  const cards = [];
-  if (meta.setup_card?.rows?.length) {
-    cards.push({
-      marker: "SETUP_CARD",
-      node: (
-        <>
-          <StrategistSetupCard rows={meta.setup_card.rows} />
-          {meta.plan_continue && !planContinueHidden && <PlanContinueButton />}
-        </>
-      ),
-    });
-  }
-  if (meta.profitability_pnl) {
-    const p = meta.profitability_pnl;
-    cards.push({
-      marker: "PROFIT_CARD",
-      node: (
-        <StrategistProfitabilityCard
-          aov={p.aov}
-          marginPct={p.margin_pct}
-          profitPerOrder={p.profit_per_order}
-          metaCostPerCustomer={p.meta_cost_per_customer}
-          netPerSale={p.net_per_sale}
-          productName={p.product_name}
-          productImage={p.product_image}
-          cpaSourceLabel={p.cpa_source_label}
-        />
-      ),
-    });
-  }
+// Render the assistant prose. The legacy deterministic strategist cards
+// (setup, profit) were removed with the phase-machine — planning is now
+// purely chat-driven, so this just renders the message prose.
+function renderProseWithCards({ message, variant, onSendMessage, goChipStale }) {
   const content = message.content || "";
-  if (!cards.length) {
-    return <MessageContent content={content} isUser={false} variant={variant} onSendMessage={onSendMessage} goChipStale={goChipStale} />;
-  }
-
-  // Split content on any active card's marker, preserving order.
-  const activeMarkers = cards.map((c) => c.marker);
-  const splitRe = new RegExp(`\\n*\\[\\[(${activeMarkers.join("|")})\\]\\]\\n*`);
-  const placed = new Set();
-  const out = [];
-  let remaining = content;
-  let key = 0;
-
-  while (remaining.length) {
-    const m = remaining.match(splitRe);
-    if (!m) {
-      if (remaining.trim()) {
-        out.push(<MessageContent key={`t-${key++}`} content={remaining} isUser={false} variant={variant} onSendMessage={onSendMessage} goChipStale={goChipStale} />);
-      }
-      break;
-    }
-    const before = remaining.slice(0, m.index);
-    if (before.trim()) {
-      out.push(<MessageContent key={`t-${key++}`} content={before} isUser={false} variant={variant} onSendMessage={onSendMessage} goChipStale={goChipStale} />);
-    }
-    const card = cards.find((c) => c.marker === m[1]);
-    if (card) {
-      out.push(<span key={`c-${m[1]}-${key++}`}>{card.node}</span>);
-      placed.add(card.marker);
-    }
-    remaining = remaining.slice(m.index + m[0].length);
-  }
-
-  // Fallback: any card whose marker was missing renders at the end.
-  for (const card of cards) {
-    if (!placed.has(card.marker)) {
-      out.push(<span key={`c-${card.marker}-tail`}>{card.node}</span>);
-    }
-  }
-  return out;
+  return <MessageContent content={content} isUser={false} variant={variant} onSendMessage={onSendMessage} goChipStale={goChipStale} />;
 }
 
-export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, intakeCardSuperseded = false, recommendationsCardSuperseded = false, planContinueHidden = false, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [], onStartPlanning, isPlanning = false }) {
+export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [] }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
@@ -426,7 +340,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
     >
       <AgentLabel mode={message.metadata?.mode} agentType={message.metadata?.agent_type} />
       <div className="w-full text-ink leading-relaxed text-sm">
-        {renderProseWithCards({ message, variant, onSendMessage, goChipStale, planContinueHidden })}
+        {renderProseWithCards({ message, variant, onSendMessage, goChipStale })}
         {Array.isArray(message.metadata?.generated_images) && message.metadata.generated_images.length > 0 && (
           <GeneratedImageList
             entries={message.metadata.generated_images}
@@ -560,74 +474,9 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         {hasPlanDocument && (!latestPlanMessageId || message.id === latestPlanMessageId) && planRevising && (
           <p className="mt-3 text-xs text-slate/60 italic">Revising plan...</p>
         )}
-        {message.metadata?.panel_request && (
-          <PanelRequestCard
-            panels={message.metadata.panel_request.panels}
-            fields_needed={message.metadata.panel_request.fields_needed}
-            why={message.metadata.panel_request.why}
-            allow_chat_fallback={message.metadata.panel_request.allow_chat_fallback ?? true}
-          />
-        )}
-        {message.metadata?.recommendations && (
-          <StrategistRecommendationsCard
-            soft={message.metadata.recommendations.soft || []}
-            conversationId={conversationId}
-            // The card POSTs to /api/strategist/intake-submit first to stamp
-            // recommendations_acknowledged_at, then calls onProceed with the
-            // trigger message + extras { source: "intake-submit", card_type }
-            // so the chat route branches into runSyntheticTrigger. Without
-            // the extras, the message goes through the LLM intent classifier
-            // which historically labeled it plan_question and stripped the
-            // acknowledge tool from the LLM's set — the plan never generated.
-            //
-            // onProceed is omitted for superseded (non-latest) cards in
-            // scrollback so the "Proceed to plan" button disappears entirely
-            // there. A click on an old card would otherwise re-trigger the
-            // acknowledge handshake even though the flow has moved on.
-            onProceed={
-              recommendationsCardSuperseded
-                ? undefined
-                : (message, extraBody) => onSendMessage?.(message, null, extraBody)
-            }
-            disabled={!onSendMessage || goChipStale || recommendationsCardSuperseded}
-          />
-        )}
-        {message.metadata?.plan_intent_detected && (
-          <PlanIntentSuggestion
-            annotation={message.metadata.plan_intent_detected}
-            onStartPlanning={onStartPlanning}
-            isPlanning={isPlanning}
-          />
-        )}
         {message.metadata?.research_results && (
           <OpenResearchPanelCard research={message.metadata.research_results} />
         )}
-        {message.metadata?.intake_card_request && (() => {
-          const req = message.metadata.intake_card_request;
-          // Superseded cards (an even later assistant message has its own
-          // intake_card_request) become read-only with a stale badge —
-          // disabled prop blocks the submit button on every card type.
-          const props = {
-            request: req,
-            conversationId,
-            onSendMessage,
-            disabled: !onSendMessage || intakeCardSuperseded,
-            superseded: intakeCardSuperseded,
-          };
-          switch (req.card_type) {
-            case "product_pick":     return <StrategistIntakeProductPicker {...props} />;
-            case "product_pricing":  return <StrategistProductPricingCard {...props} />;
-            case "budget_schedule":  return <StrategistBudgetScheduleCard {...props} />;
-            case "budget":           return <StrategistBudgetScheduleCard {...props} />; // legacy alias
-            case "schedule":         return <StrategistBudgetScheduleCard {...props} />; // legacy alias
-            case "meta_pixel":       return <StrategistIntakeMetaPixel {...props} />;
-            case "geo":              return <StrategistIntakeGeo {...props} />;
-            case "customer_list":    return <StrategistIntakeCustomerList {...props} />;
-            case "sub_niche":        return <StrategistIntakeSubNiche {...props} />;
-            case "catalog":          return <StrategistIntakeCatalog {...props} />;
-            default:                 return null;
-          }
-        })()}
         {message.metadata?.tool_error && (() => {
           // When the error maps to a known integration-missing state (Meta not
           // connected, no products, brand kit not set, etc.), the LLM's prose

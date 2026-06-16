@@ -7,7 +7,6 @@ import { GlowEffect } from "@/components/ui";
 import { GLOW_COLORS } from "@/constants/glowColors";
 import ProductHintButton from "@/components/features/chat/ChatInput/controls/ProductHintButton";
 import AssetHintButton from "@/components/features/chat/ChatInput/controls/AssetHintButton";
-import PlanCampaignButton from "@/components/features/chat/ChatInput/controls/PlanCampaignButton";
 
 // Landing-safe replica of the /home chat composer: same dark coal surface,
 // rotating gradient border, @ # Plan chips, AI Models pill, and circular send.
@@ -135,7 +134,6 @@ export default function HeroChatInput({ onOpenSignup }) {
             <div className="flex items-center gap-2 text-cream">
               <ProductHintButton onClick={submit} />
               <AssetHintButton onClick={submit} />
-              <PlanCampaignButton onStartPlanning={submit} />
             </div>
             <div className="flex items-center gap-2">
               <button

@@ -41,8 +41,6 @@ export default function ActiveView({
   currentPlan,
   products = [],
   assets = [],
-  onStartPlanning,
-  isPlanning = false,
   footer = null,
 }) {
   // The input lives inside the scroll container as a sticky-bottom element (not
@@ -98,8 +96,6 @@ export default function ActiveView({
             currentPlan={currentPlan}
             products={products}
             assets={assets}
-            onStartPlanning={onStartPlanning}
-            isPlanning={isPlanning}
           />
             </div>
           </motion.div>

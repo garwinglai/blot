@@ -130,7 +130,13 @@ export async function PATCH(request, { params }) {
           else if (blotObj === "ENGAGEMENT") { optimizationEvent = "POST_ENGAGEMENT"; }
           else { optimizationEvent = "PURCHASE"; }
         }
-        // For SALES: step PURCHASE ↔ ADD_TO_CART based on budget adequacy
+        // For SALES: KEEP the optimization event the strategist/user already
+        // decided (stored on the plan). A budget edit does NOT silently flip it —
+        // that's the LLM's call, made once at build and honored here. We still
+        // recompute projected weekly purchases/ATC so the brief's "why" reflects
+        // the new budget; if the new budget no longer feeds the chosen event's
+        // ~50/week, the viability recompute below surfaces that as a
+        // learning-limited warning rather than overriding the decision.
         let weeklyPurchases = null;
         let weeklyAtc = null;
         if (blotObj === "SALES") {
@@ -140,14 +146,13 @@ export async function PATCH(request, { params }) {
               priceCents: aovCents, marginPercent,
               industryCategory: pd.industry || null,
               // Plan already has cascade-resolved benchmarks persisted from
-              // intake. Reusing them here keeps PURCHASE↔ADC switching
-              // calibrated to the same numbers the user saw at intake time.
+              // intake. Reusing them keeps the projected numbers calibrated to
+              // the same figures the user saw at intake time.
               resolvedBenchmarks: pd.resolved_benchmarks || null,
             });
             weeklyPurchases = Math.round(impact.estimatedWeeklyEvents || 0);
             weeklyAtc = Math.round(weeklyPurchases * 4);
-            optimizationEvent = weeklyPurchases >= 5 ? "PURCHASE" : "ADD_TO_CART";
-          } catch { /* keep current event if computation fails */ }
+          } catch { /* keep current event + null projections if computation fails */ }
         }
         pd.optimization_event = optimizationEvent;
 

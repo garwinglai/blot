@@ -34,69 +34,9 @@ function getLatestActivePlanEditId(messages) {
   return null;
 }
 
-/**
- * Set of setup_card assistant message IDs whose Continue affordance is
- * stale because a later assistant message already exists. Used to hide the
- * PlanContinueButton once the user's Continue click has been answered —
- * scrolling back to an old setup card shouldn't re-offer the button, and
- * a stuck "Setting up..." button shouldn't linger after the reply lands.
- */
-function getSetupCardsWithReply(messages) {
-  const result = new Set();
-  for (let i = 0; i < messages.length; i++) {
-    const m = messages[i];
-    if (m?.role !== "assistant") continue;
-    if (!m?.metadata?.setup_card || !m?.metadata?.plan_continue) continue;
-    for (let j = i + 1; j < messages.length; j++) {
-      if (messages[j]?.role === "assistant") {
-        result.add(m.id);
-        break;
-      }
-    }
-  }
-  return result;
-}
-
-/**
- * Find the most recent assistant message that surfaced an intake card.
- * Earlier surfaces in the same conversation are considered SUPERSEDED — they
- * render as stale (greyed + "Replaced" badge, submit disabled). The latest
- * is the only actionable surface. Recomputed every render; no DB state.
- */
-function getLatestIntakeCardId(messages) {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (m?.role !== "assistant") continue;
-    if (m?.metadata?.intake_card_request) {
-      return m.id;
-    }
-  }
-  return null;
-}
-
-/**
- * Find the most recent assistant message that surfaced a recommendations
- * card. Earlier surfaces are SUPERSEDED — their "Proceed to plan" button
- * is hidden so a scroll-back click can't re-trigger the acknowledge flow.
- * Same pattern as getLatestIntakeCardId.
- */
-function getLatestRecommendationsCardId(messages) {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (m?.role !== "assistant") continue;
-    if (m?.metadata?.recommendations) {
-      return m.id;
-    }
-  }
-  return null;
-}
-
-export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", ackContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, streamingPlanPending = false, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onPlanEditApply, currentPlan, products = [], assets = [], onStartPlanning, isPlanning = false }) {
+export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", ackContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, streamingPlanPending = false, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onPlanEditApply, currentPlan, products = [], assets = [] }) {
   const latestPendingId = getLatestPendingMessageId(messages);
   const latestActivePlanEditId = getLatestActivePlanEditId(messages);
-  const latestIntakeCardId = getLatestIntakeCardId(messages);
-  const latestRecommendationsCardId = getLatestRecommendationsCardId(messages);
-  const setupCardsWithReply = getSetupCardsWithReply(messages);
   // Index of the most recent user message. Assistant messages older than this
   // index are "stale for inline action chips" — specifically the [Go] chip the
   // intro-summary turn writes into prose. Once the user has typed anything in
@@ -191,21 +131,6 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
               && latestUserMessageIndex >= 0
               && index < latestUserMessageIndex
             }
-            intakeCardSuperseded={
-              message.role === "assistant"
-              && !!message.metadata?.intake_card_request
-              && latestIntakeCardId != null
-              && message.id !== latestIntakeCardId
-            }
-            recommendationsCardSuperseded={
-              message.role === "assistant"
-              && !!message.metadata?.recommendations
-              && latestRecommendationsCardId != null
-              && message.id !== latestRecommendationsCardId
-            }
-            planContinueHidden={
-              message.role === "assistant" && setupCardsWithReply.has(message.id)
-            }
             onPlanEditApply={onPlanEditApply}
             currentPlan={currentPlan}
             onRefetchMessages={onRefetchMessages}
@@ -235,8 +160,6 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             chatImages={chatImages}
             products={products}
             assets={assets}
-            onStartPlanning={onStartPlanning}
-            isPlanning={isPlanning}
           />
         ))}
         {(ackContent || streamingContent || streamingPromptForChoice || streamingPlanData || streamingPlanPending) && (

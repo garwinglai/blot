@@ -55,9 +55,16 @@ export async function* chatStreamUnified({
       // finishes after the first tool, content stays at 0 chars, the
       // multi-step fallback fires, and the fallback can't call any more tools
       // because it explicitly tells the LLM not to. End result: budget
-      // answers come from training data instead of the funnelEstimator. This
-      // sets the real ceiling.
-      ...(hasTools && { tools, stopWhen: stepCountIs(5) }),
+      // answers come from training data instead of the funnelEstimator.
+      //
+      // The ceiling must clear a full PLANNING turn: when the user commits a
+      // budget, the model re-grounds (product economics → budget assessment →
+      // learning viability → outcome projection → recommend_ad_count) and THEN
+      // calls propose_plan_document — 6+ tool steps. At 5 the SDK forced a final
+      // text generation before propose_plan_document could run, so the closing
+      // "review the brief / Build the ads" message rendered with NO plan card.
+      // 12 leaves headroom for the grounding chain plus the propose call.
+      ...(hasTools && { tools, stopWhen: stepCountIs(12) }),
       maxTokens: 16000,
       ...(providerOptions && { providerOptions }),
     },
@@ -440,7 +447,12 @@ export async function* chatStreamUnified({
   }
 
   if (planDocument && !fullContent.trim()) {
-    const fallbackText = "Let me know if you have questions or would like to change anything.";
+    // The model called propose_plan_document but produced no follow-up prose
+    // (the known extended-thinking + multi-step silent failure). This fallback
+    // IS the post-plan message the user sees, so it carries the same three
+    // beats the prompt asks for: review, ask/adjust, then "Build the ads".
+    const fallbackText =
+      'Your plan is ready below. Review it, ask me anything or tell me what to change, and when it looks right click "Build the ads" to start the creatives.';
     fullContent += fallbackText;
     yield { content: fallbackText, done: false };
   }

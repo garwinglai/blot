@@ -3,12 +3,11 @@
 import { AnimatePresence } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { ChatInput } from "@/components/features/chat";
-import { PlanningPill } from "@/components/features/chat/PlanningPill";
 import IdleView from "@/components/features/home/IdleView";
 import ActiveView from "@/components/features/home/ActiveView";
 import HomeChatLibrary from "@/components/features/home/HomeChatLibrary";
 import OutOfCreditsModal from "@/components/features/billing/OutOfCreditsModal";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useChatOrchestration } from "./useChatOrchestration";
 import { useGettingStarted } from "@/hooks/getting-started";
@@ -63,8 +62,6 @@ export default function PersistentChatPanel() {
             compact={!!o.plan}
             welcomeFlow={o.welcomeFlow}
             checklistLoading={isChecklistLoading}
-            onStartPlanning={o.handleStartPlanning}
-            isPlanning={!!o.workingDraft}
           />
         ) : (
           <ChatView o={o} />
@@ -97,21 +94,7 @@ export default function PersistentChatPanel() {
 }
 
 function ChatView({ o }) {
-  // Measure the sticky input region (PlanningPill + ChatInput). PlanningPill's
-  // IntersectionObserver uses this height to know when its resume-target message
-  // is hidden behind the input pinned at the bottom of the viewport.
   const overlayRef = useRef(null);
-  const [overlayHeight, setOverlayHeight] = useState(0);
-
-  useEffect(() => {
-    const el = overlayRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([entry]) => {
-      setOverlayHeight(entry.contentRect.height);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
 
   // The input region is rendered inside ActiveView's scroll container as a
   // sticky-bottom element so the conversation scrolls natively even when the
@@ -142,20 +125,6 @@ function ChatView({ o }) {
             compact={!!o.plan}
             prefillText={o.prefillText}
             onPrefillConsumed={() => o.setPrefillText(null)}
-            onStartPlanning={o.handleStartPlanning}
-            isPlanning={!!o.workingDraft}
-            planningPill={
-              <PlanningPill
-                conversationId={o.currentId}
-                workingDraft={o.workingDraft}
-                workingDraftInputs={o.workingDraftInputs}
-                messages={o.msgs}
-                industryLabel={o.industryLabel}
-                onCancel={o.handlePlanCancel}
-                onViewPlan={o.hasPlan ? o.handleViewPlan : null}
-                overlayHeight={overlayHeight}
-              />
-            }
           />
         </div>
       </div>
@@ -200,8 +169,6 @@ function ChatView({ o }) {
           currentPlan={o.plan}
           products={o.products}
           assets={o.assets}
-          onStartPlanning={o.handleStartPlanning}
-          isPlanning={!!o.workingDraft}
         />
       </div>
     </div>

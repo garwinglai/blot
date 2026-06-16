@@ -17,7 +17,6 @@ import {
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { computeProfitabilityCheck } from "@/lib/ads/business/profitabilityCheck";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
-import { computeOptimizationEvent } from "@/lib/ads/business/computeOptimizationEventCascade";
 import { computeAdsPerAdSet } from "@/lib/ads/business/computeAdsPerAdSet";
 import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { resolveBenchmarks, deriveGeoRegion } from "@/lib/ads/business/resolveBenchmarks";
@@ -152,16 +151,32 @@ export function createMathTools(ctx) {
     }),
 
     pick_optimization_event: tool({
-      description: "Choose the right Meta optimization event given projected daily " +
-        "budget and target CPA. Cascades PURCHASE → ADD_TO_CART → VIEW_CONTENT based " +
-        "on whether each event will hit Meta's learning threshold (50 events / 7 days).",
+      description:
+        "Project how many conversions a budget yields per week — FACTS to inform " +
+        "(not dictate) the Meta optimization event. Returns projected weekly purchases " +
+        "vs Meta's ~50/week learning threshold; YOU choose the event using the " +
+        "conversion-event posture (default Purchase even on a modest budget or cold " +
+        "pixel; step to Initiate Checkout only when truly starved). The PLAN makes the " +
+        "binding call factoring the pixel's real purchase history — so don't promise the " +
+        "user a different event than the plan will choose.",
       inputSchema: z.object({
         daily_budget_cents: z.number().int().positive(),
         target_cpa_cents: z.number().int().positive(),
       }),
       execute: async ({ daily_budget_cents, target_cpa_cents }) => {
-        const out = computeOptimizationEvent(daily_budget_cents, target_cpa_cents);
-        return ok({ optimization_event: out });
+        const projectedWeeklyPurchases = Math.round((daily_budget_cents * 7) / target_cpa_cents);
+        return ok({
+          projected_weekly_purchases: projectedWeeklyPurchases,
+          learning_phase_weekly_threshold: 50,
+          clears_learning_on_purchase: projectedWeeklyPurchases >= 50,
+          note:
+            "Purchase optimizes well even below 50/week by leaning on the pixel's history " +
+            "+ Meta's broad signal, so staying on Purchase is the default. Add-to-Cart fires " +
+            "roughly 4x more often (rough DTC average) so it clears learning at a lower budget, " +
+            "but optimizes toward cart-adders, not buyers. Initiate Checkout sits between, " +
+            "closest to real purchase intent. The plan factors the pixel's actual purchase " +
+            "history when it finalizes the event.",
+        });
       },
     }),
 

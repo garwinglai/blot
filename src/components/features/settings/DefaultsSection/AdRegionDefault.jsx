@@ -212,7 +212,7 @@ export default function AdRegionDefault() {
       </div>
 
       {error && (
-        <div className="mt-4 flex items-start gap-2 px-3 py-2.5 rounded-md border border-red-200/60 bg-red-50/50">
+        <div className="mt-4 flex items-start gap-2 px-3 py-2.5 rounded-md border border-red-500/20 bg-red-500/10">
           <ExclamationTriangleIcon className="w-4 h-4 text-red-600 mt-0.5 shrink-0" />
           <p className="text-[12px] text-ink/75 leading-snug">{error}</p>
         </div>
@@ -233,7 +233,7 @@ export default function AdRegionDefault() {
           type="button"
           onClick={handleSave}
           disabled={!canSave || saving}
-          className="px-3 py-1.5 rounded-md bg-coal text-white text-[13px] font-medium hover:bg-coal/90 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+          className="px-3 py-1.5 rounded-md bg-coal text-cream text-[13px] font-medium hover:bg-coal/90 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
         >
           {saving ? "Saving…" : justSaved ? "Saved" : "Save as default"}
         </button>

@@ -83,14 +83,19 @@ describe("strategist math tools — execute", () => {
     expect(typeof parsed === "object").toBe(true);
   });
 
-  it("pick_optimization_event returns a Meta event name", async () => {
+  it("pick_optimization_event returns weekly-purchase FACTS, not a verdict", async () => {
     const out = await tools.pick_optimization_event.execute({
       daily_budget_cents: 5000,
       target_cpa_cents: 4000,
     });
     const parsed = parseToolResult(out);
     expect(parsed.ok).toBe(true);
-    expect(parsed.optimization_event).toBeTruthy();
+    // $50/day at a $40 CPA → 5000*7/4000 = ~9 purchases/week, under the 50 floor.
+    expect(parsed.projected_weekly_purchases).toBe(9);
+    expect(parsed.learning_phase_weekly_threshold).toBe(50);
+    expect(parsed.clears_learning_on_purchase).toBe(false);
+    // No verdict field — the LLM reasons the event; the plan makes the binding call.
+    expect(parsed.optimization_event).toBeUndefined();
   });
 
   it("get_seasonality_multiplier returns a number for a valid date", async () => {

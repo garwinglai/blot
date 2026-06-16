@@ -20,8 +20,6 @@ import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
 import { fetchWebSearchResults } from "@/lib/ai/shared/webSearch";
 import { runStreamController } from "./streamHandler";
 import { runBlot } from "@/lib/ai/agents/blot/runBlot";
-import { isSimpleChatEnabled } from "@/lib/ai/agents/blot/simple/flag";
-import { runPlanStartTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/planStart";
 import { runNewCampaignChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/newCampaignChoice";
 import { persistAssetMentions } from "@/lib/ai/agents/blot/stateHelpers/persistAssetMentions";
 import { loadCreativePhaseContext } from "@/lib/ai/agents/blot/contextBlocks/loadCreativePhase";
@@ -89,12 +87,6 @@ export async function POST(request) {
       imageModel = null,
       extraMetadata,
       pageContext,
-      // Synthetic-trigger signal — set by StrategistCardShell after a
-      // successful intake-submit. Routes this turn to runSyntheticTrigger
-      // (deterministic, no conversational LLM) instead of runStrategist.
-      // See src/lib/ai/agents/strategist/syntheticTrigger/.
-      source,
-      card_type,
       // Hard-pin this conversation to a campaign (set by the Report tab's
       // "Chat with Blot"). Persists campaign grounding beyond the open panel.
       pin_campaign_id,
@@ -151,84 +143,6 @@ export async function POST(request) {
       });
     }
 
-    // ── Plan-start synthetic trigger (Phase 2 Day 9) ──
-    // Fired by the toolbar PlanCampaignButton + inline PlanIntentSuggestion.
-    // Deterministically initializes working_draft + surfaces the first intake
-    // card with NO LLM call. Routed here so the classifier doesn't see it —
-    // the button click is explicit user intent and needs no inference.
-    if (extraMetadata?.intent === "plan_start") {
-      console.log("[blot:route] plan_start detected", {
-        conversationId,
-        userId: user.id,
-        mentionedProducts: (mentions?.products || []).length,
-        hasExistingDraft: !!conversation?.metadata?.working_draft,
-      });
-      const planStartBrandKit = await buildBrandKit(supabase, user.id);
-      const { data: planStartMetaIntegration } = await supabase
-        .from("user_integrations")
-        .select("access_token, ad_account_id, metadata")
-        .eq("user_id", user.id)
-        .eq("platform", "meta")
-        .eq("is_active", true)
-        .maybeSingle();
-
-      // Persist the user message so it stays in chat history. The visible
-      // "Plan a campaign" bubble is intentional: it gives the user a clear
-      // anchor for what kicked off the planning flow.
-      const { data: planStartUserMessage } = await supabase
-        .from("chat_messages")
-        .insert({
-          conversation_id: conversationId,
-          role: "user",
-          content,
-          metadata: { mentions, intent: "plan_start" },
-        })
-        .select()
-        .single();
-
-      const planStartEncoder = new TextEncoder();
-      const planStartStream = new ReadableStream({
-        async start(controller) {
-          try {
-            await runPlanStartTrigger({
-              controller,
-              encoder: planStartEncoder,
-              userMessageRow: planStartUserMessage,
-              conversation,
-              brandKit: planStartBrandKit,
-              metaIntegration: planStartMetaIntegration || null,
-              mentions: mentions || {},
-              // The user's explicit ask, captured by propose_campaign_start when
-              // they named an objective ("plan a traffic campaign for X"). Null
-              // for the bare toolbar button → strategist infers from signals.
-              objectivePreference: extraMetadata?.objective_preference || null,
-              campaignGoal: extraMetadata?.campaign_goal || null,
-              supabase,
-              userId: user.id,
-              conversationId,
-            });
-          } catch (err) {
-            console.error("[plan_start trigger] error:", err);
-            try {
-              controller.enqueue(
-                planStartEncoder.encode(`data: ${JSON.stringify({ type: "error", error: err.message })}\n\n`)
-              );
-              controller.close();
-            } catch (_) {}
-          }
-        },
-      });
-      return new Response(planStartStream, { headers: SSE_HEADERS });
-    }
-
-    // ── Intake-submit synthetic trigger ──
-    // Frontend sends `source: "intake-submit"` + `card_type` after an intake
-    // card commits. That's an explicit, deterministic state transition — no
-    // need for a conversational LLM. runSyntheticTrigger reuses the strategist
-    // module's state-computation helpers (still in src/lib/ai/agents/strategist/)
-    // but never invokes the legacy LLM loop.
-    const reqUrl = new URL(request.url);
-
     // Hard-pin to a campaign when asked (Report tab "Chat with Blot") and the
     // conversation isn't already pinned. Mutate the in-memory metadata so the
     // routing below grounds this turn, and persist so future turns stay grounded.
@@ -279,64 +193,6 @@ export async function POST(request) {
       pickedAdAccountId || conversation?.metadata?.selected_ad_account_id || null;
 
     const campaignIdForRouting = conversation?.metadata?.campaign_id || null;
-    const effectiveCardType = card_type || null;
-    const isIntakeSubmit = source === "intake-submit" && !!card_type;
-
-    if (isIntakeSubmit) {
-      const intakeBrandKit = await buildBrandKit(supabase, user.id);
-      const intakeBusinessProfile = await buildBusinessProfile(supabase, user.id, {
-        brandKit: intakeBrandKit,
-        conversationMetadata: conversation?.metadata || {},
-      });
-
-      const { data: intakeUserMessage } = await supabase
-        .from("chat_messages")
-        .insert({
-          conversation_id: conversationId,
-          role: "user",
-          content,
-          metadata: { path: "intake-submit", card_type },
-        })
-        .select()
-        .single();
-
-      const intakeEncoder = new TextEncoder();
-      const intakeStream = new ReadableStream({
-        async start(controller) {
-          try {
-            const { runSyntheticTrigger } = await import("@/lib/ai/agents/strategist/syntheticTrigger");
-            await runSyntheticTrigger({
-              controller,
-              encoder: intakeEncoder,
-              userMessage: intakeUserMessage || { id: `temp-${reqUrl}`, role: "user", content },
-              userMessageContent: content,
-              cardType: effectiveCardType,
-              brandKit: intakeBrandKit,
-              businessProfile: intakeBusinessProfile,
-              supabase,
-              userId: user.id,
-              conversationId,
-              conversation,
-              userEmail: user.email,
-              objective: "SALES",
-              pageContext: pageContext || null,
-              mentions: mentions || {},
-            });
-          } catch (err) {
-            console.error("[intake-submit trigger] error:", err);
-            try {
-              controller.enqueue(
-                intakeEncoder.encode(
-                  `data: ${JSON.stringify({ type: "error", error: err.message })}\n\n`
-                )
-              );
-              controller.close();
-            } catch (_) {}
-          }
-        },
-      });
-      return new Response(intakeStream, { headers: SSE_HEADERS });
-    }
 
     // ── Mode classification ──
     // Deterministic overrides skip the classifier:
@@ -449,8 +305,8 @@ export async function POST(request) {
     // systemPromptOverride is now only populated for the campaign-pinned route
     // (the one path that still uses runStreamController + buildCampaignAnalystPrompt).
     // Every other turn flows into runBlot, which composes its own prompt via
-    // buildBlotPrompt — see src/lib/ai/agents/blot/systemPrompt.js. The notification
-    // block is rendered inside runBlot from conversation.metadata.notification_context.
+    // buildSimplePrompt. The notification block is rendered inside runBlot from
+    // conversation.metadata.notification_context.
     let systemPromptOverride;
     let brandKit = null;
     let businessProfile = null;
@@ -485,6 +341,26 @@ export async function POST(request) {
       brandKit = kit;
       metaIntegration = metaInt || null;
       brandContextForUnified = formatBrandKitAsContext(kit);
+      // Surface the saved ad-region default so Blot knows whether geo is set.
+      // The plan applies it automatically; this lets Blot use it silently when
+      // set and point the user to Settings only when it's missing (no re-asking).
+      try {
+        const { data: bpGeo } = await supabase
+          .from("business_profiles")
+          .select("campaign_defaults")
+          .eq("user_id", user.id)
+          .order("last_scraped_at", { ascending: false, nullsFirst: false })
+          .limit(1)
+          .maybeSingle();
+        const geoLabel = bpGeo?.campaign_defaults?.geo?.intent?.label || null;
+        brandContextForUnified =
+          (brandContextForUnified || "") +
+          (geoLabel
+            ? `\nSaved ad region (already applied to plans): ${geoLabel}`
+            : `\nSaved ad region: NOT SET — recommend one for this business and tell the user to set it in Settings → Ad Defaults → Ad region, then come back.`);
+      } catch {
+        /* non-fatal — Blot falls back to its general geo guidance */
+      }
       businessProfile = await buildBusinessProfile(supabase, user.id, {
         brandKit: kit,
         conversationMetadata: conversation?.metadata || {},
@@ -911,13 +787,6 @@ export async function POST(request) {
               creativePhase: creativePhaseContext,
               imageUrls: imageUrlsForMessage || [],
               productImages: productImagesFromRequest || [],
-              // Simplified Chat spike: swap the phase machine for one free-thinking
-              // LLM loop. Covers BOTH the planning path and the creative phase —
-              // runBlot picks the creative-strategist prompt + the image-first
-              // creative tools (lock_creative_angles → generate_creative →
-              // generate_remaining_creatives) when creativePhase is set. Flag off →
-              // byte-identical to the existing (gated) pipeline.
-              simpleMode: isSimpleChatEnabled(),
             });
           }
 
