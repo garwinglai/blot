@@ -250,13 +250,13 @@ function GeoOption({ label, short, selected, onSelect, disabled, children }) {
         onClick={onSelect}
         disabled={disabled}
         className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-md text-left transition-colors
-          ${selected ? "bg-coal/5" : "hover:bg-slate/5"}
+          ${selected ? "bg-ink/5" : "hover:bg-slate/5"}
           ${disabled ? "cursor-not-allowed opacity-60" : ""}`}
       >
         <span className={`w-4 h-4 rounded-full border shrink-0 flex items-center justify-center transition-colors
           ${selected ? "border-ink" : "border-slate/30"}`}
         >
-          {selected && <span className="w-2 h-2 rounded-full bg-coal" />}
+          {selected && <span className="w-2 h-2 rounded-full bg-ink" />}
         </span>
         <span className="text-[13px] font-medium text-ink w-36 shrink-0">{label}</span>
         <span className="text-[12px] text-ink/55 flex-1 truncate">{short}</span>

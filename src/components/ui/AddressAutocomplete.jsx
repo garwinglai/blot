@@ -120,10 +120,16 @@ export function AddressAutocomplete({
         const el = new PlaceAutocompleteElement();
         el.style.width = "100%";
         el.style.display = "block";
-        // Force light color-scheme so the shadow-DOM ignores the OS dark-mode
-        // preference. Without this, users on macOS/Windows dark mode get a
-        // dark input + dropdown regardless of our host styling.
-        el.style.colorScheme = "light";
+        // Pin the widget's color-scheme to BLOT's theme (not the OS preference)
+        // so the shadow-DOM dropdown surface matches our host. Forcing "light"
+        // here would render a white dropdown while our on-surface text token
+        // (--color-ink) flips light in dark mode — i.e. invisible text. Reading
+        // the `.dark` class on <html> keeps Google's Material surface dark when
+        // Blot is dark and light when Blot is light, independent of the OS.
+        const blotDark =
+          typeof document !== "undefined" &&
+          document.documentElement.classList.contains("dark");
+        el.style.colorScheme = blotDark ? "dark" : "light";
         // Theme the web component (input + dropdown) to Blot's brand.
         el.style.color = "var(--color-ink)";
         el.style.backgroundColor = "var(--color-paper)";
@@ -157,7 +163,10 @@ export function AddressAutocomplete({
         el.style.setProperty("--gmp-mat-color-on-surface", "var(--color-ink)");
         el.style.setProperty("--gmp-mat-color-on-surface-variant", "var(--color-slate)");
         el.style.setProperty("--gmp-mat-color-primary", "var(--color-plum)");
-        el.style.setProperty("--gmp-mat-color-on-primary", "var(--color-paper)");
+        // Text/icons on the plum primary — plum is a constant mid-dark purple
+        // in both themes, so this must stay light. cream is the fixed light
+        // anchor (paper would flip dark and vanish against plum in dark mode).
+        el.style.setProperty("--gmp-mat-color-on-primary", "var(--color-cream)");
         el.style.setProperty("--gmp-mat-color-outline", "var(--color-silver)");
         el.style.setProperty("--gmp-mat-color-outline-decorative", "var(--color-silver)");
         el.style.setProperty("--gmp-mat-color-hover-state", "rgba(121, 93, 165, 0.08)");

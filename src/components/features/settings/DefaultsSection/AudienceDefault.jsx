@@ -330,7 +330,7 @@ export default function AudienceDefault({ onSwitchTab }) {
               <button
                 type="button"
                 onClick={() => requireTos(() => setUploadOpen(true))}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-ink/25 bg-transparent text-ink text-[13px] font-medium hover:bg-coal/5 hover:border-ink/40 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-ink/25 bg-transparent text-ink text-[13px] font-medium hover:bg-ink/5 hover:border-ink/40 transition-colors"
               >
                 <ArrowUpTrayIcon className="w-3.5 h-3.5" />
                 Upload CSV
@@ -587,7 +587,7 @@ export default function AudienceDefault({ onSwitchTab }) {
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
-            className="w-full px-4 py-5 rounded-lg border border-dashed border-slate/30 hover:border-ink/50 hover:bg-coal/[0.03] transition-colors text-[13px] text-ink/70 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="w-full px-4 py-5 rounded-lg border border-dashed border-slate/30 hover:border-ink/50 hover:bg-ink/[0.03] transition-colors text-[13px] text-ink/70 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {uploading ? (
               <>
@@ -710,7 +710,7 @@ function AudienceRow({
     <div className={resyncing || deleting ? "opacity-60" : ""}>
       <div
         className={`flex items-center gap-3 px-2.5 py-2.5 rounded-md transition-colors
-          ${isSelected ? "bg-coal/5" : !rowDisabled ? "hover:bg-slate/5" : ""}`}
+          ${isSelected ? "bg-ink/5" : !rowDisabled ? "hover:bg-slate/5" : ""}`}
       >
         {/* Whole row is the click target — clicking stages the selection. */}
         <button
@@ -729,7 +729,7 @@ function AudienceRow({
             </p>
           </div>
           {isDefault ? (
-            <span className="inline-flex items-center gap-1 text-[10px] rounded-full px-1.5 py-0.5 shrink-0 text-ink bg-coal/10 border border-ink/15">
+            <span className="inline-flex items-center gap-1 text-[10px] rounded-full px-1.5 py-0.5 shrink-0 text-ink bg-ink/10 border border-ink/15">
               <CheckCircleIcon className="w-2.5 h-2.5" /> Default
             </span>
           ) : (
