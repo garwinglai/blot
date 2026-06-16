@@ -66,7 +66,6 @@ export function useChatOrchestration() {
   const [outOfCredits, setOutOfCredits] = useState({ open: false, plan: "free" });
   const [homeResetKey, setHomeResetKey] = useState(0);
   const [planViewed, _setPlanViewed] = useState(false);
-  const [planThumbnailAnimated, setPlanThumbnailAnimated] = useState(false);
 
   // Persist planViewed per conversation so it survives reload
   const setPlanViewed = useCallback((val) => {
@@ -127,7 +126,6 @@ export function useChatOrchestration() {
 
   useEffect(() => {
     setOptimisticProductImagesResolved(false);
-    setPlanThumbnailAnimated(false);
     // Restore planViewed from localStorage for this conversation
     try {
       _setPlanViewed(currentId ? localStorage.getItem(`blot:planViewed:${currentId}`) === "1" : false);
@@ -560,7 +558,7 @@ export function useChatOrchestration() {
     handleSend, handleStop, handleCancelQueued, queuedMessage, handleNewChat, handleSelectConversation, handleRejectWithFollowUp,
     handleSendQuickReply, handleConfirmProductSelection, handleViewPlan, refetchMessages,
     // Plan panel state
-    planViewed, hasPlan, planThumbnailAnimated, setPlanThumbnailAnimated,
+    planViewed, hasPlan,
     // UI state
     showLibrary, setShowLibrary, prefillText, setPrefillText,
     outOfCredits, setOutOfCredits, homeResetKey,

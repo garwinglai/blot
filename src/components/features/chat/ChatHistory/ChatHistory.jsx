@@ -162,7 +162,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             assets={assets}
           />
         ))}
-        {(ackContent || streamingContent || streamingPromptForChoice || streamingPlanData || streamingPlanPending) && (
+        {(ackContent || streamingContent || streamingPromptForChoice || streamingPlanData) && (
           <ChatMessage
             key="streaming"
             message={{
@@ -176,23 +176,12 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
                 : (ackContent || streamingContent || ""),
               metadata: {
                 ...(streamingPromptForChoice && { prompt_for_choice: streamingPromptForChoice }),
-                // streamingPlanPending fires on the plan_pending SSE event,
-                // BEFORE plan_document lands. We tag the streaming bubble so
-                // CampaignLinkCard renders the loading skeleton at the top —
-                // the user sees the anchor from the start of the message
-                // instead of a dead cursor while the articulator runs.
-                ...(streamingPlanPending && !streamingPlanData?.campaign_entity_id && {
-                  plan_pending: true,
-                }),
+                // plan_id/plan_data drive the "Revising plan..." status text on
+                // the bubble. The View Plan pill above the composer (gated on
+                // hasPlan) is the affordance for opening the plan itself.
                 ...(streamingPlanData?.plan_id && {
                   plan_id: streamingPlanData.plan_id,
                   plan_data: streamingPlanData.plan_data,
-                  // Once plan_document SSE lands, swap the skeleton for the
-                  // real (clickable) card by surfacing campaign_entity_id.
-                  ...(streamingPlanData.campaign_entity_id && {
-                    campaign_entity_id: streamingPlanData.campaign_entity_id,
-                    campaign_name: streamingPlanData.campaign_name,
-                  }),
                 }),
               },
             }}

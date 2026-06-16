@@ -21,11 +21,9 @@ import { ProductImagesChoice } from "../ProductImagesChoice";
 import { ProductSelectionChoice } from "../ProductSelectionChoice";
 import ToolErrorCard, { getPanelLink } from "../ApprovalCard/ToolErrorCard";
 import AgentLabel from "./AgentLabel";
-import PlanInlineAction from "../PlanInlineAction";
 import { CampaignSelectionChoice } from "../CampaignSelectionChoice";
 import AdAccountSelectionChoice from "../AdAccountSelectionChoice";
 import { SeeCampaignCard } from "../SeeCampaignCard";
-import { CampaignLinkCard } from "../CampaignLinkCard";
 import { ReportLinkCard } from "../ReportLinkCard";
 import NewCampaignSuggestion from "./NewCampaignSuggestion";
 import NewCampaignChoice from "./NewCampaignChoice";
@@ -492,20 +490,11 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           }
           return <ToolErrorCard toolError={message.metadata.tool_error} />;
         })()}
-        {isStreaming && !message.metadata?.plan_pending && (
+        {isStreaming && (
           <span
             className="inline-block w-[2px] h-[1.1em] bg-plum ml-0.5 align-middle animate-typewriter-caret"
           />
         )}
-        {message.metadata?.campaign_entity_id ? (
-          <CampaignLinkCard
-            campaignId={message.metadata.campaign_entity_id}
-            planId={message.metadata.plan_id}
-            campaignName={message.metadata.campaign_name || message.metadata.plan_data?.campaign_name}
-          />
-        ) : message.metadata?.plan_pending ? (
-          <CampaignLinkCard loading />
-        ) : null}
         {message.metadata?.report?.campaign_entity_id && (
           <ReportLinkCard
             campaignEntityId={message.metadata.report.campaign_entity_id}

@@ -3,6 +3,7 @@
 import { AnimatePresence } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { ChatInput } from "@/components/features/chat";
+import ViewPlanPill from "@/components/features/chat/ViewPlanPill";
 import IdleView from "@/components/features/home/IdleView";
 import ActiveView from "@/components/features/home/ActiveView";
 import HomeChatLibrary from "@/components/features/home/HomeChatLibrary";
@@ -125,6 +126,11 @@ function ChatView({ o }) {
             compact={!!o.plan}
             prefillText={o.prefillText}
             onPrefillConsumed={() => o.setPrefillText(null)}
+            planAction={
+              o.hasPlan ? (
+                <ViewPlanPill onClick={o.handleViewPlan} viewed={o.planViewed} />
+              ) : null
+            }
           />
         </div>
       </div>
