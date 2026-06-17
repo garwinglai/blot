@@ -185,15 +185,19 @@ export function createProposeCreativePlanTool(ctx) {
             hint: "phase_state.confirmed_counts is null even though counts_confirmed is closed. Re-call confirm_counts.",
           });
         }
-        // Oversupply contract: Blot proposes a buffet (≥ user's angle_count,
-        // capped at 8 by the schema), user picks the final N. Reject only if
-        // Blot UNDERSUPPLIES — that defeats the buffet model. ad_count sum
-        // is NOT checked here; sums get validated at confirm_creative_plan
-        // against the user's final picks.
-        if (input.angles.length < counts.angle_count) {
+        // Oversupply contract: Blot proposes a buffet, user picks the final N.
+        // Floor is max(angle_count, 3) capped at 8 — even a 1-angle test must
+        // offer at least 3 options so the user always picks from variety.
+        // Ideal target is 2× the confirmed count (also floored at 3, capped
+        // at 8). Reject only if Blot UNDERSUPPLIES below the floor — that
+        // defeats the buffet model. ad_count sum is NOT checked here; sums get
+        // validated at confirm_creative_plan against the user's final picks.
+        const minBuffet = Math.min(Math.max(counts.angle_count, 3), 8);
+        const idealBuffet = Math.min(Math.max(counts.angle_count * 2, 3), 8);
+        if (input.angles.length < minBuffet) {
           return JSON.stringify({
             error: "undersupply",
-            hint: `User confirmed ${counts.angle_count} angles. Propose AT LEAST that many — ideally up to ${Math.min(counts.angle_count * 2, 8)} so they have variety to pick from.`,
+            hint: `User confirmed ${counts.angle_count} angle(s). Propose AT LEAST ${minBuffet} — ideally ${idealBuffet} — so they have variety to pick from.`,
           });
         }
       } catch (err) {
