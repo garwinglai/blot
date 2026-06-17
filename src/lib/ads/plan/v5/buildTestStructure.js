@@ -46,17 +46,23 @@ export function buildTestStructure({
   });
   const adCount = adsPerSet * adSetCount;
 
+  // ad_count (computeAdsPerAdSet) and suggested_angles (computeCreativeCapacity)
+  // come from two different calculators that can disagree — clamp angles to the
+  // ad count so we never emit more angles than ads (each angle needs ≥1 ad),
+  // then derive the split from the reconciled totals.
+  const anglesPlanned = adCount > 0 ? Math.min(cap.suggested_angles, adCount) : cap.suggested_angles;
+  const adsPerAngle = adCount > 0 && anglesPlanned > 0 ? Math.ceil(adCount / anglesPlanned) : cap.variants_per_angle;
+
   return {
     structure_option: "A_multi_ad_single_adset",
     campaign_count: 1,
     ad_set_count: adSetCount,
     ad_count: adCount,
-    angles_planned: cap.suggested_angles,
-    // Recommended ads-per-angle split. Computed inside creativeCapacity from
-    // the same budget+CPA math but previously discarded — surfaced here so
-    // Phase 1 can quote a concrete recommendation ("2 ads per angle so each
-    // direction gets a fair test") instead of just raw totals.
-    ads_per_angle: cap.variants_per_angle,
+    angles_planned: anglesPlanned,
+    // Recommended ads-per-angle split, derived from the reconciled ad/angle
+    // totals so it can't contradict them (was cap.variants_per_angle, which is
+    // computed independently and could disagree with ad_count / angles).
+    ads_per_angle: adsPerAngle,
     // Confidence ("tight" | "moderate" | "high" | "estimated") on whether the
     // budget actually supports the recommended creative count. Surfaced so the
     // Phase 1 turn can flag tight budgets without re-deriving.

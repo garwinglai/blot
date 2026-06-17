@@ -59,7 +59,7 @@ export async function* chatStreamUnified({
       //
       // The ceiling must clear a full PLANNING turn: when the user commits a
       // budget, the model re-grounds (product economics → budget assessment →
-      // learning viability → outcome projection → recommend_ad_count) and THEN
+      // learning viability → outcome projection → recommend_test_size) and THEN
       // calls propose_plan_document — 6+ tool steps. At 5 the SDK forced a final
       // text generation before propose_plan_document could run, so the closing
       // "review the brief / Build the ads" message rendered with NO plan card.

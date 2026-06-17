@@ -22,6 +22,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { editImage as runEditImage } from "@/services/fal";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
+import { meterFor } from "@/lib/billing/credits";
 import { emitGeneratedImage } from "./emitGeneratedImage";
 
 export function createReplicateAdTool(context) {

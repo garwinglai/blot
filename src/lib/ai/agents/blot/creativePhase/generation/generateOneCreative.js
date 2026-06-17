@@ -21,6 +21,16 @@
 
 import { editImage as runEditImage } from "@/services/fal";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
+
+// Creative-phase image gen is nano-banana image-to-image with product
+// references, which routinely runs 60-90s — past runFalOp's 60s default, so the
+// default produced false timeouts AND then burned ~180s retrying at 60s before
+// failing (the "repeated timeouts" the user hit on the 2nd ad). Give it real
+// headroom and a single retry: worst case ~240s, which still fits Vercel's 300s
+// budget for the one-ad-per-turn curate path. The generate-all path runs in a
+// resumable background loop, so a longer timeout there only cuts spurious fails.
+const CREATIVE_IMAGE_TIMEOUT_MS = 120_000;
+const CREATIVE_IMAGE_MAX_RETRIES = 1;
 import { resolveProductImages } from "@/lib/ai/shared/productImages";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { meterFor } from "@/lib/billing/credits";
@@ -117,6 +127,8 @@ export async function generateOneCreative({
     imageUrls: referenceUrls,
     instruction,
     model: ctx?.imageModel,
+    timeoutMs: CREATIVE_IMAGE_TIMEOUT_MS,
+    maxRetries: CREATIVE_IMAGE_MAX_RETRIES,
     meter: meterFor(ctx, "image"),
   });
 

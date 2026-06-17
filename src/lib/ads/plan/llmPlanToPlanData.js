@@ -13,6 +13,8 @@
  */
 
 import { classifyAudienceStateLoose } from "@/lib/audiences/state";
+import { normalizeGeo } from "./helpers/buildTargeting";
+import { deriveGeoSummary } from "./helpers/geoSummary";
 
 /**
  * @param {Object} llmPlan - PlanOutputSchema-conforming output from llmPlanGenerator
@@ -26,6 +28,15 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
 
   const { workingDraft, contextSnapshot, decisionContext, computeBudgetRec } = ctx;
   const product = chosenProductFromContext(workingDraft, contextSnapshot);
+
+  // Geo is a DETERMINISTIC pass-through of the user's saved Ad Defaults (Settings
+  // → Ad region), NOT an LLM decision. The LLM articulator/adaptive strategist's
+  // targeting schema only carries { countries, regions } and silently drops the
+  // local-radius (custom_locations) shape — so a salon's "within 10 mi of Austin"
+  // would become nationwide US. We normalize the saved geo_intent once here and
+  // stamp it onto every ad set below, overriding whatever geo the LLM produced.
+  // Unset → normalizeGeo(null) → { countries: ["US"] }, matching the prior default.
+  const savedGeo = normalizeGeo(workingDraft?.user_inputs?.geo_intent || null);
 
   // Expected cost per result the user SEES. Funnel/benchmark projections anchor
   // projected_cpa_cents to the conservative HIGH end of the range for budget
@@ -56,7 +67,12 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
     special_ad_categories: llmPlan.campaigns[0]?.special_ad_categories || [],
 
     // Multi-campaign normalized — getCampaignsFromPlan reads this directly
-    campaigns: llmPlan.campaigns.map(translateCampaign),
+    campaigns: llmPlan.campaigns.map((c) => translateCampaign(c, savedGeo)),
+
+    // Human geo label for the brief's Region row. Prefer the saved Ad-region
+    // label ("Within 25 mi of Berkeley, CA"); fall back to one derived from the
+    // normalized geo so the brief never under-reports a local/states target.
+    geo_summary: workingDraft?.user_inputs?.geo_label || deriveGeoSummary(savedGeo),
 
     // Plan-level economics + thresholds (filled from decision_context, NOT LLM)
     target_cpa_cents: decisionContext?.recommendation?.primary_path?.target_cpa_cents
@@ -145,7 +161,7 @@ function midpointIfHighAnchored(cpaCents, range) {
   return cpaCents;
 }
 
-function translateCampaign(campaign) {
+function translateCampaign(campaign, savedGeo) {
   const isAsc = campaign.delivery_type === "ADVANTAGE_PLUS_SHOPPING";
   return {
     purpose: campaign.purpose,
@@ -159,7 +175,7 @@ function translateCampaign(campaign) {
     budget_period: campaign.budget_period,
     budget_level: campaign.budget_level,
     special_ad_categories: campaign.special_ad_categories || [],
-    ad_sets: (campaign.ad_sets || []).map(translateAdSet),
+    ad_sets: (campaign.ad_sets || []).map((as, i) => translateAdSet(as, i, savedGeo)),
   };
 }
 
@@ -168,10 +184,16 @@ function translateCampaign(campaign) {
  * Most fields are 1:1; targeting object is reshaped to the structure
  * push.js expects (advantage_audience boolean, excluded_custom_audiences array).
  */
-function translateAdSet(adset, idx) {
+function translateAdSet(adset, idx, savedGeo) {
+  // Geo comes from the deterministic saved-region pass-through (savedGeo),
+  // never the LLM's targeting.geo — so countries, states (regions), and local
+  // radius (custom_locations) all survive to push.js. Falls back to the LLM's
+  // countries only if savedGeo is somehow absent (older callers without ctx).
+  const geo = savedGeo || normalizeGeo(adset.targeting?.geo || null);
   const targeting = {
-    countries: adset.targeting?.geo?.countries || ["US"],
-    regions: adset.targeting?.geo?.regions || [],
+    countries: geo.countries || [],
+    regions: geo.regions || [],
+    custom_locations: geo.custom_locations || [],
     age_min: adset.targeting?.age?.min ?? 18,
     age_max: adset.targeting?.age?.max ?? 65,
     advantage_audience: adset.targeting?.advantage_audience === true,

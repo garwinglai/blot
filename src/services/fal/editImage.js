@@ -19,13 +19,15 @@
  * @param {string} args.instruction — the edit instruction
  * @param {string} [args.model] — image-gen model id: "nanobanana" (default) | "seedream4" | "fluxkontext".
  * @param {number} [args.timeoutMs]
+ * @param {number} [args.maxRetries] — override the default retry count (e.g. fewer
+ *   retries on a longer timeout so total wall-clock fits a request budget).
  * @returns {Promise<{ok: true, url: string} | {ok: false, error: string, suggestion: string}>}
  */
 
 import { runFalOp, extractImageUrl } from "./run";
 import { resolveImageModel } from "./models";
 
-export async function editImage({ imageUrls, instruction, model, timeoutMs, meter }) {
+export async function editImage({ imageUrls, instruction, model, timeoutMs, maxRetries, meter }) {
   const urls = (Array.isArray(imageUrls) ? imageUrls : [imageUrls]).filter(Boolean);
   if (urls.length === 0) {
     return { ok: false, error: "No source image to edit.", suggestion: "Drop an image into the chat first." };
@@ -43,6 +45,7 @@ export async function editImage({ imageUrls, instruction, model, timeoutMs, mete
     slug: entry.slug,
     input: { prompt: instruction, image_urls: urls, ...(entry.defaultParams || {}) },
     timeoutMs,
+    ...(maxRetries != null ? { maxRetries } : {}),
     meter,
   });
   if (!result.ok) return result;

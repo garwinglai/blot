@@ -50,7 +50,15 @@ export function getAdAndAngleCounts(planData) {
 
   const v5Angles = data.test_structure?.angles_planned;
   const v4Angles = data.creative_capacity?.suggested_angles;
-  const angleCount = Number(v5Angles) || Number(v4Angles) || 0;
+  const rawAngleCount = Number(v5Angles) || Number(v4Angles) || 0;
+
+  // INVARIANT: you can't test more angles than you have ads — every angle needs
+  // at least one ad. ad_count and angle_count are read from DIFFERENT stored
+  // fields, fed upstream by two different calculators (computeAdsPerAdSet for
+  // ads vs computeCreativeCapacity for angles) that can disagree. Without this
+  // clamp the brief renders the impossible "4 angles, 3 ads". Clamp at this
+  // single read SoT so no surface can show it, whatever the stored shape.
+  const angleCount = adCount > 0 ? Math.min(rawAngleCount, adCount) : rawAngleCount;
 
   // Always DERIVE ads-per-angle from the totals we're showing, rather than
   // trusting a stored variants_per_angle that can disagree with ad_count /

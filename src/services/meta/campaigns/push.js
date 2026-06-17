@@ -16,6 +16,7 @@ import { toPlatformObjective } from "@/lib/ads/business/objectiveMapping";
 import { getCampaignsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 import { buildAssetFeedSpec } from "@/services/meta/ads/buildAssetFeedSpec";
 import { resolveSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
+import { resolveUsStateRegionKeys } from "@/services/meta/geo/resolveRegionKeys";
 import { noopPushLog } from "./pushLogger";
 
 /** Fetch a Facebook Page the ad account can promote through. */
@@ -255,19 +256,49 @@ async function pushAdSetsAndAds({
   const adSets = campaignEntry.ad_sets || [];
   const metaAdSetIds = [];
 
+  // Resolve any state targeting to Meta region keys up front (one cached lookup
+  // for the unique set of states across every ad set). plan_data stores states
+  // as bare codes ("CA"); Meta's geo_locations.regions needs opaque region keys
+  // ({ key: "3847" }), looked up live so we never ship hardcoded/stale numbers.
+  const allRegionEntries = adSets.flatMap((a) => a.targeting?.regions || []);
+  let regionKeyByCode = new Map();
+  if (allRegionEntries.length) {
+    const { resolved, unresolved } = await resolveUsStateRegionKeys(accessToken, allRegionEntries);
+    if (unresolved.length) {
+      // Fail loud — silently dropping states would target the wrong area.
+      throw new Error(
+        `Couldn't match these states to Meta regions: ${unresolved.join(", ")}. ` +
+        `Re-save your region in Settings → Ad Defaults and try again.`,
+      );
+    }
+    regionKeyByCode = resolved;
+  }
+
   for (const adSet of adSets) {
-    // Geo targeting supports three Meta location types:
-    //   - countries: nationwide or multi-country
-    //   - regions: specific US states (or other country subdivisions)
-    //   - custom_locations: radius targeting around a specific lat/lng (for
-    //     local businesses; takes precedence over countries when present).
+    // Geo targeting uses exactly ONE Meta location type per ad set (they're
+    // mutually exclusive in our UI — Near my business / Nationwide / Specific
+    // states / Multiple countries):
+    //   - custom_locations: radius targeting around a lat/lng (local businesses)
+    //   - regions: specific US states, as resolved Meta region keys
+    //   - countries: nationwide or multi-country (the default)
     const targeting = { geo_locations: {} };
-    if (adSet.targeting?.custom_locations?.length) {
-      targeting.geo_locations.custom_locations = adSet.targeting.custom_locations;
+    const t = adSet.targeting || {};
+    if (t.custom_locations?.length) {
+      targeting.geo_locations.custom_locations = t.custom_locations;
+    } else if (t.regions?.length) {
+      // Map each region entry to { key } — already-keyed entries pass through,
+      // bare codes resolve via the lookup above. Regions are exclusive: no
+      // countries, or Meta would broaden the target to the whole country.
+      targeting.geo_locations.regions = t.regions
+        .map((r) => {
+          if (r && typeof r === "object" && r.key) return { key: String(r.key) };
+          const code = (typeof r === "string" ? r : r?.code || "").toUpperCase();
+          const hit = regionKeyByCode.get(code);
+          return hit ? { key: hit.key } : null;
+        })
+        .filter(Boolean);
     } else {
-      const geoCountries = adSet.targeting?.countries?.length ? adSet.targeting.countries : ["US"];
-      targeting.geo_locations.countries = geoCountries;
-      if (adSet.targeting?.regions?.length) targeting.geo_locations.regions = adSet.targeting.regions;
+      targeting.geo_locations.countries = t.countries?.length ? t.countries : ["US"];
     }
 
     // Pull planned exclusions + Advantage+ Audience flag from plan_data. The

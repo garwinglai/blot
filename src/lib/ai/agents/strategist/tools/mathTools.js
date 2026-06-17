@@ -17,7 +17,7 @@ import {
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { computeProfitabilityCheck } from "@/lib/ads/business/profitabilityCheck";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
-import { computeAdsPerAdSet } from "@/lib/ads/business/computeAdsPerAdSet";
+import { computeTestSize } from "@/lib/ads/business/computeTestSize";
 import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { resolveBenchmarks, deriveGeoRegion } from "@/lib/ads/business/resolveBenchmarks";
 import { rollupMetricsFromCampaigns, buildCalibratedMetricsPayload } from "@/lib/ads/business/rollupMetricsFromCampaigns";
@@ -77,27 +77,29 @@ export function createMathTools(ctx) {
       },
     }),
 
-    recommend_ad_count: tool({
-      description: "How many distinct ads to TEST for a given daily budget + target CPA. " +
-        "This is the budget-driven creative test size — surface it during planning so the " +
-        "user knows the recommendation BEFORE they decide how many creatives to bring. " +
-        "Takes the tighter of a budget ceiling (each ad needs ~$5-15/day to test fairly) " +
-        "and a signal ceiling (each ad needs ~50 conversions/month to be evaluable); floor 3, cap 30.",
+    recommend_test_size: tool({
+      description: "Grounded facts for deciding HOW MANY ADS and ANGLES to test — derived from " +
+        "THIS user's budget and projected cost per result, not generic per-ad dollar rules. " +
+        "Returns how many conversions the flight will produce and the MOST ads each of which " +
+        "can still accumulate enough conversions to read as a winner (max_ads_for_signal). " +
+        "YOU decide the final ad and angle counts from these, leaning conservative: fewer ads = " +
+        "more signal each; each angle needs ~2 ads to compare within it; angles can never exceed " +
+        "ads. Pass the projected cost per result from consult_budget_assessment (projected_cpa_cents).",
       inputSchema: z.object({
         daily_budget_cents: z.number().int().positive(),
-        target_cpa_cents: z.number().int().positive(),
+        projected_cpa_cents: z.number().int().positive()
+          .describe("Projected cost per result (consult_budget_assessment's projected_cpa_cents — the funnel midpoint). Drives how many conversions the flight produces."),
+        duration_days: z.number().int().positive().default(14),
         ad_set_count: z.number().int().positive().default(1)
           .describe("How many ad sets the budget splits across. Usually 1 for a cold-start prospecting plan."),
       }),
-      execute: async ({ daily_budget_cents, target_cpa_cents, ad_set_count = 1 }) => {
-        const perAdSetSpend = ad_set_count > 0 ? Math.round(daily_budget_cents / ad_set_count) : daily_budget_cents;
-        const adsPerAdSet = computeAdsPerAdSet({ dailyAdSetSpendCents: perAdSetSpend, targetCpaCents: target_cpa_cents });
-        return ok({
-          recommended_ad_count: adsPerAdSet * ad_set_count,
-          ads_per_ad_set: adsPerAdSet,
-          ad_set_count,
-          inputs: { daily_budget_cents, target_cpa_cents, per_ad_set_spend_cents: perAdSetSpend },
-        });
+      execute: async ({ daily_budget_cents, projected_cpa_cents, duration_days = 14, ad_set_count = 1 }) => {
+        return ok(computeTestSize({
+          dailyBudgetCents: daily_budget_cents,
+          projectedCpaCents: projected_cpa_cents,
+          durationDays: duration_days,
+          adSetCount: ad_set_count,
+        }));
       },
     }),
 

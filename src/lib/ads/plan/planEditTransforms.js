@@ -15,6 +15,7 @@
  */
 
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
+import { deriveGeoSummary } from "./helpers/geoSummary";
 
 /**
  * Apply a per-ad-set transform across every ad-set structure on plan_data.
@@ -51,7 +52,114 @@ function applyGeo(adSet, geo) {
  */
 export function buildRegionUpdate(planData, countryCode, regions = []) {
   const geo = { countries: [countryCode], regions, custom_locations: [] };
-  return fanOutAdSets(planData, (a) => applyGeo(a, geo));
+  // Refresh the brief's display label so it tracks the edit (formatGeoSummary
+  // prefers geo_summary over deriving from targeting).
+  return { ...fanOutAdSets(planData, (a) => applyGeo(a, geo)), geo_summary: deriveGeoSummary(geo) };
+}
+
+/**
+ * Convert a region intent (the campaign_defaults.geo.intent shape the
+ * RegionPicker produces) into the normalized plan geo { countries, regions,
+ * custom_locations }. Mirrors translateSavedGeoIntent (server, proposeCampaignPlan)
+ * so chat-built and brief-edited plans land the same geo shape.
+ */
+export function intentToPlanGeo(intent) {
+  const US = { countries: ["US"], regions: [], custom_locations: [] };
+  if (!intent || typeof intent !== "object") return US;
+  switch (intent.type) {
+    case "local": {
+      const a = intent.address || {};
+      if (!(Number.isFinite(a.lat) && Number.isFinite(a.lng))) return US;
+      const radius = Math.min(50, Math.max(1, Math.round(intent.radius || 25)));
+      return {
+        countries: [], regions: [],
+        custom_locations: [{
+          latitude: a.lat, longitude: a.lng, radius,
+          distance_unit: intent.unit === "kilometer" ? "kilometer" : "mile",
+        }],
+      };
+    }
+    case "states":
+      return { countries: [], regions: Array.isArray(intent.states) ? intent.states : [], custom_locations: [] };
+    case "countries":
+      return {
+        countries: Array.isArray(intent.countries) && intent.countries.length ? intent.countries : ["US"],
+        regions: [], custom_locations: [],
+      };
+    case "nationwide":
+    default:
+      return { countries: [intent.country || "US"], regions: [], custom_locations: [] };
+  }
+}
+
+// Write geo onto an ad set in BOTH the flat shape push.js + translateAdSet read
+// AND the nested geo_locations shape display readers use, so they never disagree.
+function applyGeoFull(adSet, geo) {
+  const flat = {
+    countries: geo.countries || [],
+    regions: geo.regions || [],
+    custom_locations: geo.custom_locations || [],
+  };
+  return {
+    ...adSet,
+    targeting: { ...(adSet?.targeting || {}), ...flat, geo_locations: { ...flat } },
+  };
+}
+
+/**
+ * Build a plan_data update from a full region intent (all four targeting types).
+ * Fans the geo across every ad set and refreshes the brief's geo_summary label.
+ * Used by the brief Region editor (chat country-only edits still use
+ * buildRegionUpdate).
+ */
+export function buildGeoUpdate(planData, intent) {
+  const geo = intentToPlanGeo(intent);
+  return {
+    ...fanOutAdSets(planData, (a) => applyGeoFull(a, geo)),
+    geo_summary: intent?.label || deriveGeoSummary(geo),
+  };
+}
+
+/**
+ * Derive a RegionPicker initial intent from a plan's current geo, so opening the
+ * editor reflects what the plan targets today. The local address isn't stored on
+ * the plan (only lat/lng/radius), so callers pass the brand-kit address to
+ * prefill the "Near my business" field.
+ */
+export function planToRegionIntent(planData, storedAddress = null) {
+  const geo = firstGeoTargeting(planData);
+  if (geo.custom_locations.length) {
+    const cl = geo.custom_locations[0];
+    return {
+      type: "local",
+      address: storedAddress || null,
+      radius: cl.radius || 25,
+      unit: cl.distance_unit === "kilometer" ? "kilometer" : "mile",
+    };
+  }
+  if (geo.regions.length) {
+    return {
+      type: "states",
+      states: geo.regions.map((r) => (typeof r === "string" ? r : r?.code || r?.key)).filter(Boolean),
+    };
+  }
+  const countries = geo.countries.length ? geo.countries : ["US"];
+  if (countries.length === 1 && countries[0] === "US") return { type: "nationwide", country: "US" };
+  return { type: "countries", countries };
+}
+
+function firstGeoTargeting(planData) {
+  for (const a of collectAllAdSets(planData)) {
+    const t = a?.targeting || {};
+    const geo = t.geo_locations || { countries: t.countries, regions: t.regions, custom_locations: t.custom_locations };
+    const countries = Array.isArray(geo.countries) ? geo.countries : [];
+    const regions = Array.isArray(geo.regions) ? geo.regions : [];
+    const custom = Array.isArray(geo.custom_locations) ? geo.custom_locations : [];
+    if (countries.length || regions.length || custom.length) {
+      return { countries, regions, custom_locations: custom };
+    }
+  }
+  return { countries: ["US"], regions: [], custom_locations: [] };
 }
 
 /**

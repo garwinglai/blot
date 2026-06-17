@@ -396,21 +396,27 @@ export function createProposePlanDocumentTool(context) {
         optimizationEvent,
         durationDays,
       });
-      // ad_count = the strategic test size. The budget recommendation is the
-      // default; agreed_ad_count overrides it only when the user landed on a
-      // different number through conversation (kept it lean, or chose to test
-      // more). user_creative_count is how many of those ads use the user's own
-      // creatives — the Creatives step generates the rest. recommended_creatives
-      // preserves the budget number so the brief can still show it as the anchor.
+      // ad_count + angle_count are Blot's decisions, grounded in recommend_test_size
+      // (conversions-per-ad, not generic per-ad dollars). The deterministic
+      // budgetCreativeCapacity is only a FALLBACK when Blot didn't decide. Final
+      // numbers are clamped to pure logic: 1 ≤ angles ≤ ads, ads ≥ 1.
+      // recommended_creatives preserves the budget reference for the brief.
       const agreedAdCount = Number(workingDraft?.user_inputs?.agreed_ad_count) || 0;
+      const agreedAngleCount = Number(workingDraft?.user_inputs?.agreed_angle_count) || 0;
       const userCreativeCount = Number(workingDraft?.user_inputs?.user_creative_count) || 0;
-      const creativeCapacity = agreedAdCount > 0
-        ? {
-            ...budgetCreativeCapacity,
-            total_creatives: agreedAdCount,
-            recommended_creatives: budgetCreativeCapacity.total_creatives,
-          }
-        : budgetCreativeCapacity;
+
+      const totalCreatives = agreedAdCount > 0 ? agreedAdCount : budgetCreativeCapacity.total_creatives;
+      // Angle source priority: Blot's choice → budget fallback. Always clamped to
+      // [1, totalCreatives] — you can never test more angles than you have ads.
+      const rawAngles = agreedAngleCount > 0 ? agreedAngleCount : budgetCreativeCapacity.suggested_angles;
+      const suggestedAngles = Math.max(1, Math.min(rawAngles, totalCreatives));
+      const creativeCapacity = {
+        ...budgetCreativeCapacity,
+        total_creatives: totalCreatives,
+        suggested_angles: suggestedAngles,
+        variants_per_angle: Math.ceil(totalCreatives / suggestedAngles),
+        recommended_creatives: budgetCreativeCapacity.total_creatives,
+      };
 
       // ── DETERMINISTIC: Structured decision_whys ──
       const decisionWhys = buildDecisionWhys({

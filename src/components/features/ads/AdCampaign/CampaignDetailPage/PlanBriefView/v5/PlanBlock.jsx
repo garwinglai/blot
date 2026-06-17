@@ -4,11 +4,11 @@ import { useState } from "react";
 import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
 import { resolveListFromPlan } from "@/lib/audiences/resolveListFromPlan";
 import PlanContextRow from "./PlanContext/PlanContextRow";
-import { formatRegion } from "./PlanContext/editors/RegionEditor";
 import CustomerListEditor, { formatCustomerList } from "./PlanContext/editors/CustomerListEditor";
 import TestingEditor from "./PlanContext/editors/TestingEditor";
-import { pickCurrentCountry } from "./PlanContext/planContextHelpers";
+import RegionEditor from "./PlanContext/editors/RegionEditor";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
+import { formatGeoSummary } from "@/lib/ads/plan/helpers/geoSummary";
 
 // "Plan" block — the strategy: what's being tested (Testing), against whom
 // (Structure + Audience), and where (Region). Customer list is folded into
@@ -25,7 +25,7 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
 
   const campaign = v5?.campaigns?.[0];
   const adSets = Array.isArray(campaign?.ad_sets) ? campaign.ad_sets : [];
-  const currentCountry = pickCurrentCountry(planData);
+  const geoSummary = formatGeoSummary(planData);
 
   const { adCount, angleCount, adsPerAngle } = getAdAndAngleCounts(planData);
   const perAdSet = adSets
@@ -99,8 +99,8 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
             <span className="text-ink">{testingValue}</span>
           </PlanContextRow>
         )}
-        <PlanContextRow label="Region" complete={!!currentCountry}>
-          <span className="text-ink">{formatRegion(currentCountry)}</span>
+        <PlanContextRow label="Region" onEdit={isEditable ? open("region") : null} complete={!!geoSummary}>
+          <span className="text-ink">{geoSummary}</span>
         </PlanContextRow>
       </div>
 
@@ -115,6 +115,12 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
         onClose={close}
         angleCount={angleCount}
         adCount={adCount}
+        onSave={updatePlan}
+      />
+      <RegionEditor
+        isOpen={openModal === "region"}
+        onClose={close}
+        planData={planData}
         onSave={updatePlan}
       />
     </div>

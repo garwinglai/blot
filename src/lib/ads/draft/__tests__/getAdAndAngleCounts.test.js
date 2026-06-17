@@ -114,4 +114,31 @@ describe("getAdAndAngleCounts", () => {
   it("returns adsPerAngle: 0 when neither ad_count nor angle_count is known", () => {
     expect(getAdAndAngleCounts({}).adsPerAngle).toBe(0);
   });
+
+  // ── angles ≤ ads invariant ───────────────────────────────────────────
+  // ad_count and angle_count come from different stored fields fed by two
+  // different calculators (computeAdsPerAdSet vs computeCreativeCapacity) that
+  // can disagree. You can't test more angles than ads — clamp so the brief
+  // never shows the impossible "4 angles, 3 ads".
+
+  it("clamps angle_count to ad_count when angles exceed ads", () => {
+    const pd = {
+      ad_sets: [{ creative_brief: { ad_count: 3 } }],
+      creative_capacity: { suggested_angles: 4 },
+    };
+    const r = getAdAndAngleCounts(pd);
+    expect(r.adCount).toBe(3);
+    expect(r.angleCount).toBe(3); // clamped from 4
+    expect(r.adsPerAngle).toBe(1); // re-derived: ceil(3/3)
+  });
+
+  it("clamps the v5 test_structure shape too", () => {
+    const pd = { test_structure: { ad_count: 3, angles_planned: 4 } };
+    expect(getAdAndAngleCounts(pd)).toMatchObject({ adCount: 3, angleCount: 3, adsPerAngle: 1 });
+  });
+
+  it("leaves angle_count alone when it's already ≤ ad_count", () => {
+    const pd = { test_structure: { ad_count: 8, angles_planned: 4 } };
+    expect(getAdAndAngleCounts(pd)).toMatchObject({ adCount: 8, angleCount: 4, adsPerAngle: 2 });
+  });
 });

@@ -79,8 +79,10 @@ function translateSavedGeoIntent(intent) {
   }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function createSimpleProposePlanTool(context) {
-  const { supabase, userId, conversationId, conversation, brandKit, businessProfile } = context;
+  const { supabase, userId, conversationId, conversation, brandKit, businessProfile, mentionScope } = context;
 
   return tool({
     description:
@@ -100,6 +102,15 @@ export function createSimpleProposePlanTool(context) {
         .int()
         .positive()
         .describe("The daily budget in cents you and the user landed on (e.g. 10000 = $100/day). You grounded this with consult_budget_assessment / check_learning_viability."),
+      budget_origin: z
+        .enum(["user_stated", "user_deferred", "blot_inferred"])
+        .default("blot_inferred")
+        .describe(
+          "How daily_budget_cents was decided — be honest, the plan won't build on an unconfirmed budget. " +
+          "'user_stated' = the user named a specific budget number this conversation. " +
+          "'user_deferred' = the user explicitly told you to pick/recommend/proceed (e.g. 'you decide', 'go with your rec', 'build it'). " +
+          "'blot_inferred' = you chose a number the user hasn't seen or responded to yet. A bare 'generate/build a plan for X' with no budget discussed is blot_inferred, NOT a deferral.",
+        ),
       duration_days: z.number().int().min(1).default(14),
       audience_type: z
         .enum(["cold", "warm"])
@@ -136,7 +147,13 @@ export function createSimpleProposePlanTool(context) {
         .int()
         .min(1)
         .nullish()
-        .describe("The agreed number of ads to TEST in this campaign — the strategic test size you and the user landed on. Recommend it from budget first (recommend_ad_count). Pass this ONLY when the agreed number differs from that budget recommendation (e.g. the user chose to keep it lean, or test more). Omit to use the budget-derived default."),
+        .describe("How many distinct ads to TEST — YOUR call, grounded in recommend_test_size (don't exceed max_ads_for_signal; lean conservative so each ad gets enough conversions to read). Decide it from the user's budget + projected cost per result, not a generic rule. Pass it whenever you've decided; omit only if you genuinely couldn't ground it."),
+      angle_count: z
+        .number()
+        .int()
+        .min(1)
+        .nullish()
+        .describe("How many distinct creative ANGLES (directions / messages) to test — YOUR call. Must be ≤ ad_count (every angle needs ≥1 ad; ~2 ads per angle is a healthy head-to-head). Decide it from how many distinct hooks THIS product warrants and the ad count you chose. e.g. 10 ads → 3-4 angles, 3 ads → 1-2 angles. Omit to let the plan derive a conservative split from ad_count."),
       user_creative_count: z
         .number()
         .int()
@@ -148,10 +165,36 @@ export function createSimpleProposePlanTool(context) {
       if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
       if (!conversationId) return JSON.stringify({ error: "No conversation context to attach the plan to." });
 
+      // BUDGET GATE — never build on a budget the user hasn't chosen. Budget is
+      // a human-in-the-loop decision: the user either names a number or
+      // explicitly defers ("you pick"). A budget Blot inferred on its own — e.g.
+      // a bare "generate a plan for X" with no budget discussed — must NOT go
+      // straight to a built plan. Bounce so Blot presents the recommended range
+      // and asks first. This is the deterministic backstop to the prompt's
+      // "ASK and WAIT" rule (prose alone let it skip the budget conversation).
+      if (args.budget_origin === "blot_inferred") {
+        return JSON.stringify({
+          error: "budget_not_confirmed",
+          say_to_user:
+            "Before I build, I need a budget from you. Call consult_budget_assessment, then in one reply: name the single daily budget you'd run (the expected-cost end of the recommended range), show the full range so they see the ceiling, and ask them to confirm that number or give their own. Build only after they answer — or if they tell you to pick, call this again with budget_origin 'user_deferred'.",
+        });
+      }
+
+      // Resolve the product the same way save_product_details does: the LLM
+      // often calls this after a bare "yes" / "build it" without re-passing
+      // product_id, so fall back to the product in focus this conversation
+      // (mentionScope.activeProductId). Without this, a fully-priced product
+      // resolved to no product → economics came back null → missing_economics
+      // even though price/margin/AOV were saved on the row.
+      const resolvedProductId =
+        args.product_id && UUID_RE.test(args.product_id)
+          ? args.product_id
+          : mentionScope?.activeProductId || null;
+
       // ── Package the decided inputs into the working_draft the assembler reads ──
       const wd = emptyWorkingDraft();
       wd.user_inputs.objective_choice = args.objective === "LEADS" ? "OUTCOME_LEADS" : "OUTCOME_SALES";
-      wd.user_inputs.product_id_choice = args.product_id || null;
+      wd.user_inputs.product_id_choice = resolvedProductId;
       wd.user_inputs.budget_intent = {
         amount_cents: args.daily_budget_cents,
         period: "daily",
@@ -162,7 +205,7 @@ export function createSimpleProposePlanTool(context) {
       wd.user_inputs.customer_list_choice =
         args.audience_type === "warm" && args.customer_list_id ? args.customer_list_id : "cold_prospecting";
       // Economics overrides only when there's no product row to resolve from.
-      if (!args.product_id) {
+      if (!resolvedProductId) {
         if (args.aov_cents != null) wd.user_inputs.aov_override_cents = args.aov_cents;
         if (args.margin_percent != null) wd.user_inputs.margin_override_pct = args.margin_percent;
       }
@@ -177,11 +220,15 @@ export function createSimpleProposePlanTool(context) {
         };
       }
       // Creative test sizing → proposePlanDocument reads these off the working
-      // draft. ad_count = agreed test size (overrides the budget default only
-      // when set); user_creative_count = how many of those ads are the user's
-      // own creatives (the rest get generated in the Creatives step).
+      // draft. ad_count + angle_count are Blot's decisions (grounded in
+      // recommend_test_size); the assembler clamps angle_count ≤ ad_count.
+      // user_creative_count = how many of those ads are the user's own creatives
+      // (the rest get generated in the Creatives step).
       if (args.ad_count != null && args.ad_count > 0) {
         wd.user_inputs.agreed_ad_count = args.ad_count;
+      }
+      if (args.angle_count != null && args.angle_count > 0) {
+        wd.user_inputs.agreed_angle_count = args.angle_count;
       }
       if (args.user_creative_count != null && args.user_creative_count >= 0) {
         wd.user_inputs.user_creative_count = args.user_creative_count;
@@ -199,7 +246,7 @@ export function createSimpleProposePlanTool(context) {
           businessProfile,
           mode: "plan",
           objective: "SALES",
-          chosenProductIdHint: args.product_id || null,
+          chosenProductIdHint: resolvedProductId,
         });
         contextSnapshot = ctxResult?.context_snapshot || null;
       } catch (err) {
@@ -215,10 +262,15 @@ export function createSimpleProposePlanTool(context) {
       // carries lat/lng (no server geocoding needed here). Translate the saved
       // intent into the targeting shape the pipeline understands. Unset → leave
       // geo_intent null → defaults to US, and Blot points the user to Settings.
-      const savedGeo = translateSavedGeoIntent(
-        contextSnapshot?.business?.campaign_defaults?.geo?.intent,
-      );
-      if (savedGeo) wd.user_inputs.geo_intent = savedGeo;
+      const savedGeoIntent = contextSnapshot?.business?.campaign_defaults?.geo?.intent || null;
+      const savedGeo = translateSavedGeoIntent(savedGeoIntent);
+      if (savedGeo) {
+        wd.user_inputs.geo_intent = savedGeo;
+        // Human label for the plan brief ("Within 25 mi of Berkeley, CA"). The
+        // normalized geo carries only lat/lng/codes, so we keep the settings
+        // label for display — see geo_summary in llmPlanToPlanData.
+        if (savedGeoIntent?.label) wd.user_inputs.geo_label = savedGeoIntent.label;
+      }
 
       // ── Budget recommendation cascade (same engine the chat budget tool uses) ──
       let budgetRec = null;
@@ -235,12 +287,36 @@ export function createSimpleProposePlanTool(context) {
         console.warn("[simple:propose] budgetRec compute failed:", err?.message);
       }
       if (!budgetRec) {
-        // Almost always a missing price/margin. Tell the LLM so it can ask the
-        // user rather than emit a plan with no projection.
+        // The budget cascade gates on price + margin (AOV falls back to price).
+        // Figure out what's ACTUALLY missing on the resolved product so Blot asks
+        // only for that — and never tells the user to re-share numbers the row
+        // already has. If the economics are present, the failure is something
+        // else (benchmarks/projection), not missing data.
+        const prod = (contextSnapshot?.business?.products || []).find(
+          (p) => p.id === resolvedProductId || p.shopify_product_id === resolvedProductId,
+        );
+        const missing = [];
+        if (!resolvedProductId || !prod) {
+          missing.push("which product this campaign is for");
+        } else {
+          if (!(prod.price_cents > 0)) missing.push("price");
+          if (!(prod.margin_pct > 0)) missing.push("profit margin");
+        }
+        if (missing.length) {
+          const detail = missing.join(" and ");
+          return JSON.stringify({
+            error: "missing_economics",
+            missing_fields: missing,
+            resolved_product_id: resolvedProductId,
+            say_to_user: `I need ${detail} before I can size the plan. Share that and I'll save it and build.`,
+          });
+        }
+        // Economics are present — don't ask the user for numbers they already
+        // gave. This was a sizing/projection hiccup.
         return JSON.stringify({
-          error: "missing_economics",
+          error: "could_not_size",
           say_to_user:
-            "I need this product's price and profit margin before I can size the plan. Share those and I'll build it.",
+            "I have the product economics but couldn't size the plan just then — give me a moment and ask me to build again.",
         });
       }
       wd.blot_decisions.budget_recommendation = budgetRec;
@@ -292,10 +368,24 @@ export function createSimpleProposePlanTool(context) {
       const gates = (pd.decision_notes || [])
         .filter((n) => n.severity === "critical")
         .map((n) => n.key);
+      // Geo trace — so dogfood logs prove whether the saved Ad-Defaults region
+      // actually reached the plan (vs silently defaulting to US). Reads the
+      // SAVED intent that was applied and the resulting first ad set's targeting.
+      const adSetGeo = pd.campaigns?.[0]?.ad_sets?.[0]?.targeting || {};
+      const geoTrace = {
+        saved_intent_type: savedGeoIntent?.type || "none",
+        saved_label: savedGeoIntent?.label || null,
+        applied: adSetGeo.custom_locations?.length
+          ? `local radius (${adSetGeo.custom_locations.length} location${adSetGeo.custom_locations.length > 1 ? "s" : ""})`
+          : adSetGeo.regions?.length
+            ? `states: ${adSetGeo.regions.join(", ")}`
+            : `countries: ${(adSetGeo.countries || []).join(", ") || "US (default)"}`,
+      };
       console.info("[blot:simple] PLAN EMITTED", {
         plan_id: fused.planDocument.plan_id,
         campaign: fused.planDocument.campaign_name,
         objective: pd.objective,
+        geo: geoTrace,
         daily_budget: fmt(pd.daily_budget_cents),
         break_even_cpa: fmt(pd.break_even_cpa_cents ?? sm.target_cpa_cents),
         expected_cpa_range: expectedRange,

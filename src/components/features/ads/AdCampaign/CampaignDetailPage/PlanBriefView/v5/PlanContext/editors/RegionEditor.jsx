@@ -1,52 +1,62 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { SelectDropdown } from "@/components/ui/SelectDropdown";
+import { useState, useMemo } from "react";
 import PlanFieldModal from "../PlanFieldModal";
+import RegionPicker from "@/components/features/ads/RegionPicker";
+import { useBrandKit } from "@/hooks/brand/useBrandKit";
+import { useCampaignDefaults } from "@/hooks/settings";
+import { buildGeoUpdate, planToRegionIntent } from "@/lib/ads/plan/planEditTransforms";
 
-// Region picker. Country-level only — multi-region / city / radius
-// targeting belongs in Advanced. Save fans the choice across every
-// ad-set's geo_locations via buildRegionUpdate in planContextHelpers.
-const COUNTRIES = [
-  { key: "US", label: "United States" },
-  { key: "CA", label: "Canada" },
-  { key: "GB", label: "United Kingdom" },
-  { key: "AU", label: "Australia" },
-  { key: "IE", label: "Ireland" },
-  { key: "NZ", label: "New Zealand" },
-  { key: "MX", label: "Mexico" },
-  { key: "FR", label: "France" },
-  { key: "DE", label: "Germany" },
-  { key: "ES", label: "Spain" },
-  { key: "IT", label: "Italy" },
-  { key: "NL", label: "Netherlands" },
-  { key: "BR", label: "Brazil" },
-  { key: "JP", label: "Japan" },
-];
+// Plan-brief Region editor. Same four-option picker as Settings → Ad region.
+// Edits this plan's geo, and (optionally) saves the choice as the account
+// default in the same step.
+export default function RegionEditor({ isOpen, onClose, planData, onSave }) {
+  const { brandKit } = useBrandKit();
+  const { setSection } = useCampaignDefaults();
+  const storedAddress = brandKit?.business?.address || null;
 
-export default function RegionEditor({ isOpen, onClose, currentCountry, onSave }) {
-  const [draft, setDraft] = useState(currentCountry || "US");
-  useEffect(() => { if (isOpen) setDraft(currentCountry || "US"); }, [isOpen, currentCountry]);
+  const [selection, setSelection] = useState(null);
+  const [saveAsDefault, setSaveAsDefault] = useState(false);
 
-  const options = COUNTRIES.find((c) => c.key === draft)
-    ? COUNTRIES
-    : [{ key: draft, label: draft }, ...COUNTRIES];
+  const initialIntent = useMemo(
+    () => planToRegionIntent(planData, storedAddress),
+    [planData, storedAddress],
+  );
+
+  const handleSave = async () => {
+    if (!selection?.intent) return;
+    await onSave(buildGeoUpdate(planData, selection.intent));
+    if (saveAsDefault) {
+      await setSection("geo", { intent: selection.intent, behavior: "use_default" });
+    }
+  };
 
   return (
     <PlanFieldModal
       isOpen={isOpen}
       onClose={onClose}
       title="Region"
-      description="The country this campaign targets. Applies to every ad-set."
-      onSave={() => onSave(draft)}
-      canSave={!!draft && draft !== currentCountry}
+      description="Where this campaign shows ads. Applies to every ad set."
+      onSave={handleSave}
+      canSave={!!selection?.canSave}
     >
-      <SelectDropdown value={draft} onChange={setDraft} options={options} size="md" className="w-full" />
+      <RegionPicker
+        initialIntent={initialIntent}
+        storedAddress={storedAddress}
+        onChange={setSelection}
+        showSaveToBrandKit={false}
+      />
+      <label className="flex items-start gap-2 cursor-pointer pt-1 border-t border-slate/15 mt-1">
+        <input
+          type="checkbox"
+          checked={saveAsDefault}
+          onChange={(e) => setSaveAsDefault(e.target.checked)}
+          className="mt-0.5 w-3.5 h-3.5 rounded border-slate/30 text-plum focus:ring-plum/30"
+        />
+        <span className="text-[12px] text-ink/65 leading-snug">
+          Save as my default ad region — Blot uses this for future campaigns too. You can change it anytime in Settings → Ad Defaults → Ad region.
+        </span>
+      </label>
     </PlanFieldModal>
   );
-}
-
-export function formatRegion(countryCode) {
-  const c = COUNTRIES.find((c) => c.key === countryCode);
-  return c?.label || countryCode || "—";
 }

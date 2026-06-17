@@ -20,6 +20,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { editImage as runEditImage } from "@/services/fal";
 import { buildCompositionInstruction } from "@/lib/ads/creative/buildCompositionInstruction";
+import { meterFor } from "@/lib/billing/credits";
 import { emitGeneratedImage } from "./emitGeneratedImage";
 
 export function createComposeImagesTool(context) {
