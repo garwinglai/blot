@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useAssets } from "@/hooks/brand";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import {
   derivationLabel,
   isEntrySaved,
@@ -9,6 +10,7 @@ import {
   getCreativeContext,
 } from "@/lib/ai/shared/generatedImagesEnvelope";
 import { bindCreativeFromEntry } from "@/hooks/cohort/bindCreative";
+import { useIsUseCreativeSuperseded } from "./SupersededCreativesContext";
 import SavedIndicator from "./SavedIndicator";
 
 /**
@@ -31,6 +33,7 @@ export default function GeneratedImageCard({
   onSaved = null,        // optional callback: (asset) => void
 }) {
   const { saveGeneratedImage } = useAssets();
+  const { openCreativeEdit } = useWorkspace();
   // Which action is in flight: null | "save" | "use". Lets the two buttons
   // show independent busy labels while both stay disabled during a request.
   const [busyAction, setBusyAction] = useState(null);
@@ -53,6 +56,15 @@ export default function GeneratedImageCard({
   // When present, the card's primary action commits the whole ad box in one
   // click ("Use this creative") instead of just saving to the library.
   const creativeContext = getCreativeContext(entry);
+  // Box index is 0-based; the user reads ads as 1-based ("Ad 1"). When the
+  // target box is known, name it on the button so the user sees which ad the
+  // creative fills. Null index (no open box) falls back to the plain label.
+  const adNumber = Number.isInteger(creativeContext?.ad_index)
+    ? creativeContext.ad_index + 1
+    : null;
+  // A newer card exists for this same ad box (e.g. the user edited this image),
+  // so this card's Use-creative is locked out — but Edit + Save stay open.
+  const useSuperseded = useIsUseCreativeSuperseded(entry.id);
 
   // Save the ephemeral generated image into the assets library. Returns the
   // saved asset row (with a stable id) — the bind needs that uuid.
@@ -115,6 +127,19 @@ export default function GeneratedImageCard({
     }
   }
 
+  // Open this creative in the Canvas to resize / add text. The chatEdit pointer
+  // lets the canvas commit the edited image back onto this same card via its
+  // "Update creative" button (see CanvasStudio).
+  function handleEdit() {
+    if (!messageId) return;
+    // Isolated canvas for just this creative — leaves the user's own canvas
+    // workspace untouched and reopenable from the sidebar.
+    openCreativeEdit({
+      imageUrl: entry.url,
+      chatEdit: { messageId, entryId: entry.id },
+    });
+  }
+
   // Which badge to show once saved. In-session we know exactly what happened
   // (outcome). On reload we only know the entry was saved, not whether it was
   // bound — fall back to the curate-flow assumption (creativeContext → used).
@@ -152,29 +177,48 @@ export default function GeneratedImageCard({
           // open, with the caption explaining what each does.
           <>
             <p className="px-3 pt-2.5 text-[11px] text-slate/75 leading-snug">
-              Save the image to your library if you like it. Or click Use this
-              creative and I&apos;ll generate the rest of the copy and build the
-              full ad.
+              {useSuperseded
+                ? "You made a newer version of this ad. Use that one — you can still save this image to your library or keep editing this one."
+                : "Save the image to your library if you like it. Or click Use this creative and I'll generate the rest of the copy and build the full ad."}
             </p>
-            <div className="px-3 py-2.5 flex items-center justify-end gap-3">
+            <div className="px-3 py-2.5 flex items-center justify-between gap-3">
+              {/* Edit opens this image in the Canvas (resize, add text); the
+                  canvas commits the result back onto this card. */}
               <button
                 type="button"
-                onClick={handleSave}
-                disabled={busy}
-                className="shrink-0 text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
+                onClick={handleEdit}
+                disabled={busy || !messageId}
+                className="shrink-0 text-[11px] font-medium text-slate hover:text-ink disabled:text-slate/50 disabled:cursor-not-allowed"
               >
-                {busyAction === "save" ? "Saving…" : "Save to library"}
+                Edit
               </button>
-              {/* Primary commit action — filled plum pill. cream-on-plum is a
-                  fixed-contrast brand pairing that holds up on light + dark. */}
-              <button
-                type="button"
-                onClick={handleUseCreative}
-                disabled={busy}
-                className="shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-full bg-plum text-cream hover:bg-plum/90 disabled:opacity-60 disabled:cursor-wait"
-              >
-                {busyAction === "use" ? "Adding to ads…" : "Use this creative"}
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={busy}
+                  className="shrink-0 text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
+                >
+                  {busyAction === "save" ? "Saving…" : "Save to library"}
+                </button>
+                {/* Primary commit action — filled plum pill. cream-on-plum is a
+                    fixed-contrast brand pairing that holds up on light + dark. */}
+                <button
+                  type="button"
+                  onClick={handleUseCreative}
+                  disabled={busy || useSuperseded}
+                  title={useSuperseded ? "A newer version of this ad is available" : undefined}
+                  className={`shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-full bg-plum text-cream hover:bg-plum/90 disabled:opacity-60 ${
+                    useSuperseded ? "disabled:cursor-not-allowed" : "disabled:cursor-wait"
+                  }`}
+                >
+                  {busyAction === "use"
+                    ? "Adding to ads…"
+                    : adNumber
+                      ? `Use creative for Ad ${adNumber}`
+                      : "Use this creative"}
+                </button>
+              </div>
             </div>
           </>
         ) : (

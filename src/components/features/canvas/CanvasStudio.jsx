@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
-import { PhotoIcon } from "@heroicons/react/24/outline";
+import { PhotoIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { useAssets } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useCanvasSession } from "@/hooks/canvas/useCanvasSession";
@@ -71,12 +71,16 @@ function AddImageButton({ onClick }) {
  * X to remove it. Editing is a single instruction box — describe the change and
  * the model localizes it. In-memory session, no schema changes.
  */
-export default function CanvasStudio({ seedImageUrl, seedAssetId }) {
+export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = null }) {
   const s = useCanvasStudio();
-  const { rawAssets, isLoading: assetsLoading } = useAssets();
-  const { openPanel } = useWorkspace();
+  const { rawAssets, isLoading: assetsLoading, updateGeneratedImageUrl } = useAssets();
+  const { openPanel, closePanel } = useWorkspace();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState(null);
+  // Set while committing an edited image back onto the chat card it came from.
+  const [updatingCreative, setUpdatingCreative] = useState(false);
+  // The "editing this creative only" note can be dismissed once the user gets it.
+  const [noteDismissed, setNoteDismissed] = useState(false);
   const stageRef = useRef(null);
   const exportRef = useRef(null); // set by the stage → returns native-res composite
 
@@ -188,6 +192,40 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId }) {
   const aiAction = (action) => runAi((src) => s.applyAction(src.url, action));
   const aiReshape = (ar, label) => runAi((src) => s.applyReshape(src.url, ar, label));
 
+  // Opened from a chat creative's Edit button: flatten the current composite
+  // (base + text/shapes + crop) and write it back onto that same card, then
+  // close the panel. The chat refreshes via blot:generation-complete. closePanel
+  // clears the isolated creative edit, so reopening the canvas from the sidebar
+  // returns to the user's own workspace — untouched by this edit.
+  const canUpdateCreative = !!(chatEdit?.messageId && chatEdit?.entryId && s.image);
+  const handleUpdateCreative = async () => {
+    if (!canUpdateCreative || updatingCreative) return;
+    setUpdatingCreative(true);
+    try {
+      if (s.mode === "crop") s.exitCrop();
+      const dataUrl = await flattenComposite();
+      if (!dataUrl) {
+        s.setError("Couldn't read the edited image. Try a different image source.");
+        return;
+      }
+      const res = await updateGeneratedImageUrl({
+        message_id: chatEdit.messageId,
+        entry_id: chatEdit.entryId,
+        image_data_url: dataUrl,
+      });
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("blot:generation-complete"));
+      }
+      // Close the isolated creative edit (closePanel clears canvasEdit). The
+      // user's workspace was never touched, so the sidebar reopens it as-is.
+      closePanel();
+    } catch (e) {
+      s.setError(e?.message || "Couldn't update the creative.");
+    } finally {
+      setUpdatingCreative(false);
+    }
+  };
+
   // Keyboard: Cmd/Ctrl+Z undo, +Shift redo; Enter commits a crop, Esc cancels it;
   // Delete/Backspace removes the selected layer. Ignored while typing in an input.
   useEffect(() => {
@@ -219,41 +257,74 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId }) {
       {/* Header — title + what the canvas is for. pr-9 keeps the copy clear of
           the panel's top-right close (X) button. */}
       <div className="shrink-0 pr-9">
-        <h2 className="text-base font-semibold text-ink">Canvas</h2>
+        <h2 className="text-base font-semibold text-ink">{chatEdit ? "Edit creative" : "Canvas"}</h2>
         <p className="text-[12px] text-slate/70 leading-snug mt-0.5">
           Fine-tune a single image — add or rework text, remove backgrounds, and edit specific spots. For larger generations, use chat.
         </p>
       </div>
 
+      {/* Editing a chat creative: this is an isolated canvas for just that image.
+          Reassure the user their own workspace is safe and one click away.
+          Dismissible — they only need to read it once. */}
+      {chatEdit && !noteDismissed && (
+        <div className="shrink-0 flex items-start gap-2 rounded-lg bg-plum/8 border border-plum/15 px-3 py-2 text-[12px] text-ink/80 leading-snug">
+          <span className="min-w-0">
+            You're editing this creative only. Your canvas workspace is saved. Open it anytime from the Canvas icon in the sidebar.
+          </span>
+          <button
+            type="button"
+            onClick={() => setNoteDismissed(true)}
+            aria-label="Dismiss"
+            className="shrink-0 -mr-1 -mt-0.5 p-0.5 rounded text-ink/50 hover:text-ink hover:bg-plum/10 transition-colors"
+          >
+            <XMarkIcon className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Body — canvas on the left, AI edit on the right. */}
       <div className="flex-1 min-h-0 flex gap-3">
         <div className="flex-1 min-w-0 flex flex-col gap-2.5">
           {/* Toolbar is always present — even at empty state — so the tools read
-              as part of the surface. They're disabled until an image is added. */}
-          <div className="flex items-center gap-2 shrink-0">
-            <CanvasToolbar
-              mode={s.mode}
-              busy={!!s.busy}
-              disabled={!s.image}
-              onZoomIn={zoomIn}
-              onZoomOut={zoomOut}
-              canZoomIn={zoom < MAX_ZOOM}
-              canZoomOut={zoom > MIN_ZOOM}
-              onUndo={s.undo}
-              onRedo={s.redo}
-              canUndo={s.canUndo}
-              canRedo={s.canRedo}
-              onCrop={() => (s.mode === "crop" ? s.exitCrop() : s.enterCrop())}
-              onAddText={s.addText}
-              onAddShape={s.addShape}
-            />
-            {s.image && (
-              <CanvasActions
-                imageUrl={s.image.url}
-                name={s.image.label}
-                hasEdits={s.layers.length > 0 || !!s.crop}
-                resolveImage={flattenComposite}
+              as part of the surface. They're disabled until an image is added.
+              When opened from a chat creative, "Update creative" sits at the far
+              right so committing the edit back is the obvious final step. */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <CanvasToolbar
+                mode={s.mode}
+                busy={!!s.busy}
+                disabled={!s.image}
+                onZoomIn={zoomIn}
+                onZoomOut={zoomOut}
+                canZoomIn={zoom < MAX_ZOOM}
+                canZoomOut={zoom > MIN_ZOOM}
+                onUndo={s.undo}
+                onRedo={s.redo}
+                canUndo={s.canUndo}
+                canRedo={s.canRedo}
+                onCrop={() => (s.mode === "crop" ? s.exitCrop() : s.enterCrop())}
+                onAddText={s.addText}
+                onAddShape={s.addShape}
               />
+              {s.image && (
+                <CanvasActions
+                  imageUrl={s.image.url}
+                  name={s.image.label}
+                  hasEdits={s.layers.length > 0 || !!s.crop}
+                  resolveImage={flattenComposite}
+                />
+              )}
+            </div>
+            {canUpdateCreative && (
+              <button
+                type="button"
+                onClick={handleUpdateCreative}
+                disabled={updatingCreative || !!s.busy}
+                className="shrink-0 text-[13px] font-medium px-3 py-1.5 rounded-md bg-plum text-cream hover:bg-plum/90 transition-colors disabled:opacity-60 disabled:cursor-wait"
+              >
+                {updatingCreative ? "Updating…" : "Update creative"}
+              </button>
             )}
           </div>
 

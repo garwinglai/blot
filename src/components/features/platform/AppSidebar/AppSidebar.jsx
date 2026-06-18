@@ -76,7 +76,7 @@ function ThemeToggleRow({ isDark, mounted, onToggle }) {
 }
 
 export default function AppSidebar() {
-  const { activePanel, openPanel, closePanel, isMenuExpanded, toggleMenu } = useWorkspace();
+  const { activePanel, canvasEdit, openPanel, closePanel, isMenuExpanded, toggleMenu } = useWorkspace();
   const { isDark, toggle: toggleTheme, mounted } = useTheme();
   const measureRef = useRef(null);
   const [expandedWidth, setExpandedWidth] = useState(null);
@@ -100,8 +100,14 @@ export default function AppSidebar() {
   }, []);
 
   const handlePanelClick = (panelId) => {
-    if (activePanel === panelId) closePanel();
-    else openPanel(panelId);
+    if (activePanel === panelId) {
+      // While editing a chat creative, the canvas is showing that isolated
+      // session — so the canvas icon means "back to my workspace", not close.
+      if (panelId === "canvas" && canvasEdit) openPanel("canvas");
+      else closePanel();
+    } else {
+      openPanel(panelId);
+    }
   };
 
   return (

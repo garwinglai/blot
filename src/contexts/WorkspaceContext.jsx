@@ -19,6 +19,12 @@ export function WorkspaceProvider({ children }) {
   // campaignId being viewed) so switching to another panel and back doesn't
   // wipe its sub-view.
   const [panelDataByPanel, setPanelDataByPanel] = useState({});
+  // A chat creative being edited in an ISOLATED canvas session, separate from
+  // the user's own canvas workspace. Shape: { imageUrl, chatEdit } | null. When
+  // set, the canvas panel renders this creative instead of the workspace; it
+  // deliberately never touches panelDataByPanel.canvas or the URL, so the user's
+  // workspace + memory stays intact and reopenable from the sidebar.
+  const [canvasEdit, setCanvasEdit] = useState(null);
   // Monotonic counter incremented on every openPanel call WHERE THE CALLER
   // PASSED EXPLICIT DATA. Consumers (e.g. ProductManagementPanel re-applying
   // a searchQuery prefill) key effects off this so repeat clicks on the same
@@ -76,7 +82,22 @@ export function WorkspaceProvider({ children }) {
       if (tab) next.tab = tab;
       if (section) next.section = section;
       setActivePanel(panel);
-      setPanelDataByPanel((prev) => ({ ...prev, [panel]: next }));
+      setPanelDataByPanel((prev) => {
+        // The canvas workspace seed (a signed source-image URL) lives only in
+        // memory — a signed URL can't ride in the address bar, so the URL carries
+        // just `aid` for asset-backed sessions. Next.js patches
+        // history.replaceState, so syncUrl re-fires this effect; without this,
+        // rebuilding canvas data from the URL alone would wipe a memory-only
+        // canvas (which has no `aid`) and the image would vanish. Preserve the
+        // non-URL imageUrl, but drop it when the URL points at an asset session
+        // (`aid`), which is a different source. (Chat-creative edits live in
+        // canvasEdit, not here, so they never need URL preservation.)
+        const existing = prev[panel] || {};
+        if (panel === "canvas" && !next.assetId && existing.imageUrl) {
+          next.imageUrl = existing.imageUrl;
+        }
+        return { ...prev, [panel]: next };
+      });
       if (PERSISTENT_PANELS.has(panel)) {
         setOpenedPanels((prev) => (prev.includes(panel) ? prev : [...prev, panel]));
       }
@@ -113,6 +134,10 @@ export function WorkspaceProvider({ children }) {
 
   const openPanel = useCallback((panel, data) => {
     if (!VALID_PANELS.includes(panel)) return;
+    // Opening the canvas through the normal path (sidebar, asset pick) always
+    // means "show my workspace" — drop any in-flight chat-creative edit so the
+    // workspace wins.
+    if (panel === "canvas") setCanvasEdit(null);
     // Preserve the panel's existing data when caller omits the data arg — this
     // is how the sidebar / chat-card "switch back" returns the user to their
     // last sub-view. Callers that mean "reset this panel" must pass {}.
@@ -136,9 +161,22 @@ export function WorkspaceProvider({ children }) {
   const closePanel = useCallback(() => {
     setActivePanel(null);
     // Keep panelDataByPanel + openedPanels — persistent panels stay warm.
+    // Drop any chat-creative edit so reopening the canvas shows the workspace.
+    setCanvasEdit(null);
     setChatScope(null);
     syncUrl(null, {});
   }, [syncUrl]);
+
+  // Open the canvas to edit a single chat creative in isolation. Unlike
+  // openPanel("canvas", …), this never writes the persistent canvas workspace
+  // slot or the URL — the workspace stays exactly as the user left it and is one
+  // sidebar click away. Bumps openTick so the studio re-seeds on repeat edits.
+  const openCreativeEdit = useCallback((data) => {
+    setCanvasEdit(data || null);
+    setActivePanel("canvas");
+    setOpenTick((t) => t + 1);
+    setOpenedPanels((prev) => (prev.includes("canvas") ? prev : [...prev, "canvas"]));
+  }, []);
 
   const clearChatScope = useCallback(() => {
     setChatScope(null);
@@ -176,6 +214,7 @@ export function WorkspaceProvider({ children }) {
   return (
     <WorkspaceContext.Provider value={{
       activePanel, panelData, panelDataByPanel, openedPanels, openTick,
+      canvasEdit, openCreativeEdit,
       chatScope, isMenuExpanded, newChatSignal, librarySignal,
       activeConversationId, setActiveConversationId,
       checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
@@ -191,6 +230,7 @@ export function useWorkspace() {
     useContext(WorkspaceContext) || {
       openPanel: () => {},
       closePanel: () => {},
+      openCreativeEdit: () => {},
       clearChatScope: () => {},
       triggerLibrary: () => {},
       setActiveConversationId: () => {},
@@ -198,6 +238,7 @@ export function useWorkspace() {
       chatScope: null,
       panelData: {},
       panelDataByPanel: {},
+      canvasEdit: null,
       openedPanels: [],
       openTick: 0,
       activeConversationId: null,
