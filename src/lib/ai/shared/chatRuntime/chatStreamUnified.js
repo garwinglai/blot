@@ -129,7 +129,16 @@ export async function* chatStreamUnified({
       try {
         const parsed = JSON.parse(output);
 
-        if (parsed.error) {
+        if (parsed.error && !parsed.say_to_user) {
+          // A tool result carrying `say_to_user` is a CONVERSATIONAL BOUNCE, not
+          // a user-facing failure: the tool is handing the LLM a script to speak
+          // (e.g. propose_plan_document → budget_not_confirmed asks the user to
+          // confirm a budget before building). The AI SDK feeds the full tool
+          // output back into the model loop, so the LLM narrates say_to_user as
+          // its reply. Surfacing a red "Couldn't complete" card next to that
+          // reply double-renders the turn as broken. Only errors WITHOUT a
+          // say_to_user script (auth/Meta-API/articulation failures the LLM
+          // can't narrate) become tool_error cards.
           yield {
             tool_error: {
               toolName: part.toolName,

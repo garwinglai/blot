@@ -122,7 +122,12 @@ export async function* chatStreamWithTools({
       try {
         const parsed = JSON.parse(output);
 
-        if (parsed.error) {
+        if (parsed.error && !parsed.say_to_user) {
+          // `say_to_user` marks a conversational bounce the LLM narrates itself
+          // (e.g. propose_plan_document → budget_not_confirmed), NOT a failure to
+          // surface. The model gets the full tool output and speaks say_to_user;
+          // a tool_error card next to that reply double-renders the turn as
+          // broken. See chatStreamUnified.js for the matching rationale.
           yield { tool_error: { toolName: part.toolName, error: parsed.error, suggestion: parsed.suggestion } };
         } else if (
           (part.toolName === "list_campaigns"
