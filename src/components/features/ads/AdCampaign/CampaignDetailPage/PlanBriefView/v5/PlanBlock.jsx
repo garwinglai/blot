@@ -27,7 +27,7 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
   const adSets = Array.isArray(campaign?.ad_sets) ? campaign.ad_sets : [];
   const geoSummary = formatGeoSummary(planData);
 
-  const { adCount, angleCount, adsPerAngle } = getAdAndAngleCounts(planData);
+  const { adCount, angleCount } = getAdAndAngleCounts(planData);
   const perAdSet = adSets
     .map((a) => ({ role: a.role || a.audience_type, count: Number(a?.creative_brief?.ad_count) || 0 }))
     .filter((s) => s.count > 0);
@@ -46,7 +46,7 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
       : `${adCount} ad${adCount === 1 ? "" : "s"} (yours)`;
     testingAside = "Keep, swap, or add to these in the Creatives step.";
   } else {
-    testingValue = buildTestingValue({ angleCount, adCount, adsPerAngle });
+    testingValue = buildTestingValue({ angleCount, adCount });
     testingAside = (
       <>
         Each angle is a different creative pitch — Blot tests them in parallel to find which one resonates.
@@ -127,17 +127,10 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
   );
 }
 
-function buildTestingValue({ angleCount, adCount, adsPerAngle }) {
+function buildTestingValue({ angleCount, adCount }) {
   const parts = [];
   if (angleCount > 0) parts.push(`${angleCount} angle${angleCount === 1 ? "" : "s"}`);
-  if (adCount > 0) {
-    const adsLabel = `${adCount} ad${adCount === 1 ? "" : "s"}`;
-    if (adsPerAngle > 0 && angleCount > 0) {
-      parts.push(`${adsLabel} (~${adsPerAngle} per angle)`);
-    } else {
-      parts.push(adsLabel);
-    }
-  }
+  if (adCount > 0) parts.push(`${adCount} ad${adCount === 1 ? "" : "s"}`);
   return parts.join(" · ") || null;
 }
 
