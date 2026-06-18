@@ -49,6 +49,7 @@ export function createEditImageTool(context) {
           sourceUrl: result.url,
           derivationType: "edited",
           prompt: instruction,
+          sourceImageUrl: image_url, // inherit the edited creative's ad box
         });
         return JSON.stringify({ generated_images: [entry] });
       } catch (err) {

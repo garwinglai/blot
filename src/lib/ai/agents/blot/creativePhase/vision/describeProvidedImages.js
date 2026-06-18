@@ -43,6 +43,11 @@ const ProvidedImagesSchema = z.object({
         .describe("True ONLY if this is already a finished, runnable ad — composed with marketing text/headline, not just a clean product photo."),
       image_kind: z.enum(IMAGE_KINDS),
       has_text_overlay: z.boolean().describe("True if marketing/headline text is composed into the image."),
+      background: z
+        .enum(["none", "clean", "busy"])
+        .describe(
+          "Background of the PRODUCT for use as a generation seed: 'none' = already a cutout (transparent) or seamless pure white; 'clean' = plain/simple studio backdrop, product clearly isolated; 'busy' = cluttered or real-world scene that would bleed into a generated ad and should be removed first. For ad-ready images this is informational only.",
+        ),
       depicts: z.string().describe("10-20 words: what's shown and what it sells."),
       leads_with: z
         .string()
@@ -60,6 +65,7 @@ const SYSTEM_PROMPT = [
   "For each image also report:",
   "- image_kind: finished_ad | product_photo | lifestyle | graphic | other",
   "- has_text_overlay: is marketing/headline text composed into the image?",
+  "- background: judge the PRODUCT's separability for use as a generation seed. 'none' = already a transparent cutout or seamless pure white; 'clean' = plain/simple studio backdrop, product clearly isolated; 'busy' = cluttered or real-world scene that would bleed into a newly generated ad and should be removed first. (Informational for finished ads.)",
   "- depicts: 10-20 words on what's shown and what it sells",
   "- leads_with: if it's a finished ad, the angle/benefit it leads with; null otherwise",
   "",
@@ -98,6 +104,7 @@ export async function describeProvidedImages(images) {
         ad_ready: r.ad_ready === true,
         image_kind: IMAGE_KINDS.includes(r.image_kind) ? r.image_kind : "other",
         has_text_overlay: r.has_text_overlay === true,
+        background: ["none", "clean", "busy"].includes(r.background) ? r.background : null,
         depicts: typeof r.depicts === "string" ? r.depicts : null,
         leads_with: typeof r.leads_with === "string" ? r.leads_with : null,
       };
@@ -111,6 +118,7 @@ export async function describeProvidedImages(images) {
       ad_ready: false,
       image_kind: "other",
       has_text_overlay: false,
+      background: null,
       depicts: null,
       leads_with: null,
       describe_failed: true,

@@ -18,9 +18,10 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { emitGeneratedImage } from "../../imageTools/emitGeneratedImage";
-import { verifyPlan, resolvePlanId } from "./sharedHelpers";
+import { verifyPlan, resolvePlanId, loadDraft } from "./sharedHelpers";
 import { generateOneCreative } from "../generation/generateOneCreative";
 import { buildCreativeContext } from "../generation/buildCreativeContext";
+import { resolveTargetAdIndex } from "../generation/resolveTargetAdIndex";
 
 export function createGenerateCreativeTool(ctx) {
   const { supabase, userId } = ctx;
@@ -65,7 +66,7 @@ export function createGenerateCreativeTool(ctx) {
       scene_prompt: z
         .string()
         .optional()
-        .describe("Image scene direction. Omit for a clean product-hero shot true to the angle."),
+        .describe("OPTIONAL scene hint, only when the user asked for something specific (e.g. 'on a kitchen counter', 'outdoors at sunset'). Omit it normally — the system already art-directs a distinct scene per angle from the angle's strategy, so you don't hand-write scenes. Pass this only to honor an explicit user request."),
       product_ids: z
         .array(z.string())
         .optional()
@@ -73,13 +74,17 @@ export function createGenerateCreativeTool(ctx) {
       headline_in_image: z
         .string()
         .optional()
-        .describe("Optional SHORT text to render in the image (e.g. '40% OFF'). Keep it brief. Ignored when use_image_as_is is true."),
+        .describe("Optional SHORT promo text to render in the image — ONLY for a real offer/deal like '40% OFF' or 'Buy 1 Get 1'. Do NOT stamp the angle or benefit as a caption (e.g. 'Save money', 'No more leaks') — the image must SHOW the benefit visually and the words live in the ad copy. Leave this empty unless there's a genuine promo. Ignored when use_image_as_is is true."),
       use_image_as_is: z
         .boolean()
         .optional()
         .describe("TRUE when the user's provided image is already a finished, ad-ready creative they want to run unchanged. Skips Fal image generation (saves credits) and uses product_image_urls[0] directly; only the copy is written. Confirm with the user before setting this."),
+      clean_background: z
+        .boolean()
+        .optional()
+        .describe("TRUE when the seed product photo has a BUSY background (the vision read tags it background='busy') that would bleed into the generated ad. Cuts the product out before building the scene so generation starts from a clean subject. Leave off for clean/cutout seeds and for use_image_as_is. Mention to the user in one line that you cleaned the background first."),
     }),
-    execute: async ({ angle, product_image_urls, ad_index, scene_prompt, product_ids, headline_in_image, use_image_as_is }) => {
+    execute: async ({ angle, product_image_urls, ad_index, scene_prompt, product_ids, headline_in_image, use_image_as_is, clean_background }) => {
       const resolved = resolvePlanId(ctx);
       if (resolved.error) return resolved.error;
       const planId = resolved.planId;
@@ -114,6 +119,7 @@ export function createGenerateCreativeTool(ctx) {
           scenePrompt: scene_prompt,
           headlineInImage: headline_in_image,
           useImageAsIs: use_image_as_is === true,
+          cleanBackground: clean_background === true,
         });
 
         if (error === "no_product_image") {
@@ -126,9 +132,18 @@ export function createGenerateCreativeTool(ctx) {
           return JSON.stringify({ error: imageResult?.error, suggestion: imageResult?.suggestion });
         }
 
+        // Resolve the concrete box this creative targets (explicit ad_index, else
+        // the next open box for the angle) so the card's "Use creative for Ad N"
+        // label is definite instead of deferring the choice to click time.
+        const { creatives } = await loadDraft(supabase, userId, planId);
+        const targetAdIndex = resolveTargetAdIndex(creatives, {
+          adIndex: Number.isInteger(ad_index) ? ad_index : null,
+          angle,
+        });
+
         const creativeContext = buildCreativeContext({
           planId,
-          adIndex: Number.isInteger(ad_index) ? ad_index : null,
+          adIndex: targetAdIndex,
           angle,
           generated: generatedCopy,
         });

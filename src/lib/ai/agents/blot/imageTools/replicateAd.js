@@ -88,6 +88,7 @@ export function createReplicateAdTool(context) {
           sourceUrl: result.url,
           derivationType: "replicated",
           prompt: prompt || null,
+          sourceImageUrl: element_image_urls[0], // inherit if built on a prior creative
         });
         return JSON.stringify({ generated_images: [entry] });
       } catch (err) {

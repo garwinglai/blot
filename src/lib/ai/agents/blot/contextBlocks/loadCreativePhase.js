@@ -24,6 +24,7 @@ import { buildCreativePhaseContext } from "@/lib/ai/agents/blot/creativePhase/bu
 import { describeProvidedImages } from "@/lib/ai/agents/blot/creativePhase/vision/describeProvidedImages";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { getPlanProductName } from "@/lib/ads/plan/planAccessors";
+import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
 // Legacy plans (pre-wizard-collapse) sit in these statuses while in the
 // creative editor. Post-collapse, plans stay "draft" until push — the creative
@@ -226,11 +227,32 @@ function buildBoxProvidedImages(creatives, providedImages) {
       return {
         ad_index: c.ad_index,
         ad_ready: c.provided_image.ad_ready === true,
+        background: v.background || null,
         depicts: v.depicts || null,
         leads_with: v.leads_with || null,
         url: v.url || null,
       };
     });
+}
+
+/**
+ * Ordered build plan: every box by ad_index with its angle + status, plus the
+ * next box to build (lowest-index non-complete). Boxes are seeded contiguous
+ * per angle, so ad_index order == "finish angle 1's ads, then angle 2's". This
+ * drives the BUILD ORDER block so Blot fills boxes in sequence instead of
+ * jumping to a later angle while an earlier angle still has an empty ad.
+ */
+function buildBoxPlan(creatives) {
+  const rows = (Array.isArray(creatives) ? creatives : [])
+    .slice()
+    .sort((a, b) => (a?.ad_index ?? 0) - (b?.ad_index ?? 0))
+    .map((c) => ({
+      ad_index: c?.ad_index ?? 0,
+      angle_label: c?.angle?.label || null,
+      status: deriveStatus(c),
+    }));
+  const next = rows.find((r) => r.status !== "complete") || null;
+  return { rows, nextAdIndex: next ? next.ad_index : null };
 }
 
 function summariseCohortRow(data) {
@@ -348,6 +370,7 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
     totalAssetCount,
     pastLearnings,
     providedImages,
+    boxPlan: buildBoxPlan(cohortRow?.creatives),
     boxProvidedImages: buildBoxProvidedImages(cohortRow?.creatives, providedImages),
     compliance: buildComplianceDigest(brandKit),
     voiceAnchors: anchorsResult.voiceAnchors,

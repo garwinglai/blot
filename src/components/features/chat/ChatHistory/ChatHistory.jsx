@@ -1,7 +1,9 @@
 "use client";
 
-import { useRef, useEffect, useState, useCallback } from "react";
+import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { ChatMessage } from "../ChatMessage";
+import { computeSupersededUseCreativeIds } from "../GeneratedImageCard/computeSuperseded";
+import { SupersededCreativesProvider } from "../GeneratedImageCard/SupersededCreativesContext";
 
 function getLatestPendingMessageId(messages) {
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -37,6 +39,13 @@ function getLatestActivePlanEditId(messages) {
 export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", ackContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, streamingPlanPending = false, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onPlanEditApply, currentPlan, products = [], assets = [] }) {
   const latestPendingId = getLatestPendingMessageId(messages);
   const latestActivePlanEditId = getLatestActivePlanEditId(messages);
+  // Entry ids whose "Use creative" is superseded by a newer card for the same ad
+  // box (e.g. after the user edits a generated creative). Those cards keep Edit +
+  // Save to library; only their Use-creative button is disabled.
+  const supersededUseCreativeIds = useMemo(
+    () => computeSupersededUseCreativeIds(messages),
+    [messages],
+  );
   // Index of the most recent user message. Assistant messages older than this
   // index are "stale for inline action chips" — specifically the [Go] chip the
   // intro-summary turn writes into prose. Once the user has typed anything in
@@ -117,6 +126,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
   }, []);
 
   return (
+    <SupersededCreativesProvider value={supersededUseCreativeIds}>
     <div className="min-h-0 overflow-y-auto space-y-1 pt-4 pb-12">
         {messages.map((message, index) => (
           <ChatMessage
@@ -216,5 +226,6 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
         <ChatMessage key="thinking" isThinking thinkingStep={thinkingStep} thinkingContent={thinkingContent} pipelineSteps={pipelineSteps} />
       )}
     </div>
+    </SupersededCreativesProvider>
   );
 }

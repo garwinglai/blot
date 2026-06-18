@@ -27,6 +27,7 @@ export function createUpscaleImageTool(context) {
           ctx: context,
           sourceUrl: result.url,
           derivationType: "upscaled",
+          sourceImageUrl: image_url, // inherit the source creative's ad box
         });
         return JSON.stringify({ generated_images: [entry] });
       } catch (err) {

@@ -66,6 +66,7 @@ export function createComposeImagesTool(context) {
           sourceUrl: result.url,
           derivationType: "composed",
           prompt: prompt || null,
+          sourceImageUrl: subject_image_url, // inherit the subject creative's ad box
         });
         return JSON.stringify({ generated_images: [entry] });
       } catch (err) {

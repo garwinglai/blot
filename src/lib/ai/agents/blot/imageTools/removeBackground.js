@@ -35,6 +35,7 @@ export function createRemoveBackgroundTool(context) {
           ctx: context,
           sourceUrl: url,
           derivationType: "bg_removed",
+          sourceImageUrl: image_url, // inherit the source creative's ad box
         });
         return JSON.stringify({ generated_images: [entry] });
       } catch (err) {

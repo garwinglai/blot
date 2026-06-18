@@ -107,6 +107,7 @@ export function createGenerateAdTool(context) {
           sourceUrl: result.url,
           derivationType: "generated",
           prompt,
+          sourceImageUrl: referenceUrls[0], // inherit if built on a prior creative
         });
         return JSON.stringify({ generated_images: [entry] });
       } catch (err) {

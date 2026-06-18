@@ -249,6 +249,26 @@ export function useAssets() {
     return data.asset;
   }, [mutate]);
 
+  /**
+   * Replace the image of a chat generated-image envelope entry with an edited
+   * version from the Canvas (a data URL). Swaps entry.url in place — same entry,
+   * same creative_context, new pixels. Used by the canvas "Update creative"
+   * button. Does NOT touch the asset library, so callers don't mutate the assets
+   * cache; the chat surface refreshes via the blot:generation-complete event.
+   */
+  const updateGeneratedImageUrl = useCallback(async ({ message_id, entry_id, image_data_url }) => {
+    const res = await fetch("/api/assets/update-generated", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message_id, entry_id, image_data_url }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || `Update failed (${res.status})`);
+    }
+    return data;
+  }, []);
+
   const handleCategoryChange = useCallback(async (assetId, newCategory) => {
     // Optimistic update
     mutate((prev) => prev?.map((a) => (a.id === assetId ? { ...a, asset_category: newCategory, is_logo: newCategory === "logo" } : a)), false);
@@ -276,7 +296,7 @@ export function useAssets() {
     rawAssets: assets,
     isLoading, isUploading, error,
     handleFileChange, uploadFile, uploadVideo, handleRename, handleDelete, handleOpen, handleCategoryChange,
-    saveGeneratedImage, saveGeneratedVideo,
+    saveGeneratedImage, saveGeneratedVideo, updateGeneratedImageUrl,
     refetch: mutate,
     fileInputRef,
   };

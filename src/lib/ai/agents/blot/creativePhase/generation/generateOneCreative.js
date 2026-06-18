@@ -19,7 +19,7 @@
  * every box.
  */
 
-import { editImage as runEditImage } from "@/services/fal";
+import { editImage as runEditImage, removeBackground as runRemoveBackground } from "@/services/fal";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 
 // Creative-phase image gen is nano-banana image-to-image with product
@@ -36,6 +36,7 @@ import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { meterFor } from "@/lib/billing/credits";
 import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateSingleAd } from "./generateSingleAd";
+import { generateVisualConcept } from "./generateVisualConcept";
 
 export async function fetchProductGrounding(supabase, userId, productId) {
   if (!productId || !supabase || !userId) return null;
@@ -68,6 +69,8 @@ export async function generateOneCreative({
   headlineInImage = null,
   creativeCtx = null, // optional pre-built context (generate-all reuses one)
   useImageAsIs = false, // user's image is ad-ready — skip Fal, only write copy
+  cleanBackground = false, // seed photo has a busy bg — cut it out before scene gen
+  styleNote = null, // consistent-look overlay carried across a batch of ads
 }) {
   // Ground each reference image with its product's title/description when a
   // product_id was supplied (others stay ungrounded — the image is still the
@@ -114,9 +117,48 @@ export async function generateOneCreative({
     };
   }
 
+  // Busy-background seed → cut the product out first so the generated scene
+  // builds around a clean subject instead of bleeding the old background in.
+  // Best-effort per image: a failed cutout falls back to the original URL, so
+  // generation never blocks on background removal. Skipped on the ad-ready path
+  // (handled above) and when the caller didn't flag the seed as busy.
+  let seedUrls = referenceUrls;
+  if (cleanBackground) {
+    seedUrls = await Promise.all(
+      referenceUrls.map(async (url) => {
+        const cut = await runRemoveBackground(url, { meter: meterFor(ctx, "image") });
+        return cut || url;
+      }),
+    );
+  }
+
+  // Resolve the copy context once — both the copy and the art-direction call
+  // ground on the same brand/product facts. Kick off copy immediately so it runs
+  // in parallel with the visual concept + image.
+  const resolvedCtx = await ctxPromise;
+  const copyPromise = generateSingleAd({
+    ctx: resolvedCtx,
+    angle,
+    adIndex: Number.isInteger(adIndex) ? adIndex : 0,
+  });
+
+  // Per-angle ART DIRECTION: translate THIS angle's strategy into a concrete
+  // scene so each ad looks distinct and on-message, instead of a generic hero
+  // shot keyed only on the label. scenePrompt is the user's explicit scene hint
+  // (when they gave one); styleNote is a consistent-style overlay across a batch.
+  // Falls back to a minimal scene only if the art-direction call fails.
+  const visual = await generateVisualConcept({
+    creativeCtx: resolvedCtx,
+    angle,
+    product,
+    userHint: scenePrompt,
+    styleNote,
+  });
   const scene =
+    visual?.scene ||
     scenePrompt ||
     `A clean, scroll-stopping ad image for ${product?.title || "the product"}, true to this angle: ${angle?.label || "the brand"}.`;
+
   const instruction = buildAdInstruction({
     prompt: scene,
     products,
@@ -124,19 +166,12 @@ export async function generateOneCreative({
   });
 
   const imagePromise = runEditImage({
-    imageUrls: referenceUrls,
+    imageUrls: seedUrls,
     instruction,
     model: ctx?.imageModel,
     timeoutMs: CREATIVE_IMAGE_TIMEOUT_MS,
     maxRetries: CREATIVE_IMAGE_MAX_RETRIES,
     meter: meterFor(ctx, "image"),
-  });
-
-  const resolvedCtx = await ctxPromise;
-  const copyPromise = generateSingleAd({
-    ctx: resolvedCtx,
-    angle,
-    adIndex: Number.isInteger(adIndex) ? adIndex : 0,
   });
 
   const [imageResult, generatedCopy] = await Promise.all([imagePromise, copyPromise]);

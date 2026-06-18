@@ -185,6 +185,20 @@ export function markEntrySaved(generatedImages, entryId, savedAssetId) {
 }
 
 /**
+ * Return a new envelope array with the entry's url replaced — used when the
+ * user edits a chat creative in the Canvas and commits it back onto the same
+ * card. Pure: doesn't mutate the input. Every other field (creative_context,
+ * derivation_type, saved_to_asset_id) is preserved, so the creative still binds
+ * with the same copy/angle, now pointing at the edited image.
+ */
+export function updateEntryUrl(generatedImages, entryId, newUrl) {
+  if (!Array.isArray(generatedImages)) return generatedImages;
+  return generatedImages.map((entry) =>
+    entry?.id === entryId ? { ...entry, url: newUrl } : entry,
+  );
+}
+
+/**
  * Predicate: has this entry been persisted as a library asset?
  */
 export function isEntrySaved(entry) {

@@ -113,7 +113,9 @@ export function createGenerateRemainingCreativesTool(ctx) {
                   angle: box.angle,
                   adIndex: box.ad_index,
                   productImageUrls,
-                  scenePrompt: style_note || null,
+                  // style_note is a consistent-look OVERLAY, not the whole scene —
+                  // each box still gets its own angle-specific art direction.
+                  styleNote: style_note || null,
                   creativeCtx,
                 });
                 if (error || !imageResult?.ok) {
