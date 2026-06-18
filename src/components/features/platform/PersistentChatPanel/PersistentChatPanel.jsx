@@ -144,6 +144,8 @@ function ChatView({ o }) {
           footer={footer}
           messages={o.msgs}
           isLoading={o.showLoading}
+          isLoadingHistory={o.isLoadingHistory}
+          isLoadingOlder={o.isLoadingOlder}
           streamingContent={o.streamingContent}
           ackContent={o.ackContent}
           streamingPromptForChoice={o.streamingPromptForChoice}

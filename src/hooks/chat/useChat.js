@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
-import useSWR, { mutate as globalMutate } from "swr";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import useSWR from "swr";
 import { parseSSEStream } from "@/lib/utils";
 import { useStreamReveal } from "./useStreamReveal";
 
@@ -12,7 +12,15 @@ const fetcher = (url) => fetch(url).then((r) => r.json());
  * @param {string|null} conversationId - Active conversation ID
  */
 export function useChat(conversationId) {
+  // `messages` holds the recent window the server returns by default (newest
+  // N). `olderMessages` holds earlier pages the user scrolls back to load.
+  // The exposed list is the two concatenated, oldest-first. Keeping them
+  // separate means all the streaming/optimistic/sync logic below can keep
+  // operating on the window untouched — new turns are always in the window.
   const [messages, setMessages] = useState([]);
+  const [olderMessages, setOlderMessages] = useState([]);
+  const [hasMoreOlder, setHasMoreOlder] = useState(false);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [streamingPromptForChoice, setStreamingPromptForChoice] = useState(null);
   const reveal = useStreamReveal();
@@ -58,12 +66,17 @@ export function useChat(conversationId) {
     const isSwitch = prevConvId && prevConvId !== conversationId;
 
     if (!conversationId || isSwitch) {
-      // Evict SWR cache for the conversation we're leaving so navigating
-      // back always fetches fresh data (the server may have finished
-      // processing a response while the user was away)
-      if (prevConvId) {
-        globalMutate(`/api/conversations/${prevConvId}`, undefined, { revalidate: false });
-      }
+      // We intentionally DON'T evict the leaving conversation's SWR cache.
+      // Keeping it warm lets a revisit paint its messages instantly from
+      // cache; SWR revalidates on remount (the key becomes active again) so
+      // anything the server finished while the user was away still lands
+      // (stale-while-revalidate). The old eviction forced blank → spinner →
+      // refetch on every revisit.
+
+      // Drop any older-message pages we paged in for the conversation we're
+      // leaving — the next conversation rebuilds its own scrollback window.
+      setOlderMessages([]);
+      setHasMoreOlder(false);
 
       // Abort any in-flight SSE stream so old callbacks stop writing state
       abortControllerRef.current?.abort();
@@ -126,6 +139,11 @@ export function useChat(conversationId) {
     // When switching conversations, always overwrite
     if (isConversationSwitch) {
       setMessages(conversationData.messages);
+      // The server returns the recent window; reset scrollback paging state to
+      // match it. hasMoreOlder tells the UI whether a "load earlier" affordance
+      // is warranted for this conversation.
+      setOlderMessages([]);
+      setHasMoreOlder(Boolean(conversationData.hasMoreOlder));
       // Restore active plan from conversation metadata
       const metaPlanId = conversationData.conversation?.metadata?.active_plan_id;
       if (metaPlanId) setActivePlanId(metaPlanId);
@@ -465,11 +483,53 @@ export function useChat(conversationId) {
 
   const clearMessages = useCallback(() => {
     setMessages([]);
+    setOlderMessages([]);
+    setHasMoreOlder(false);
     setError(null);
   }, []);
 
   const clearError = useCallback(() => setError(null), []);
   const refetchMessages = useCallback(() => mutate?.(), [mutate]);
+
+  // Page in the next batch of earlier messages (scrollback). Cursors on the
+  // oldest message we currently hold and prepends strictly-older rows. No-ops
+  // while a page is in flight or once the history is exhausted.
+  const loadOlder = useCallback(async () => {
+    if (!conversationId || isLoadingOlder || !hasMoreOlder) return;
+    const cursor = (olderMessages[0] || messagesRef.current[0])?.created_at;
+    if (!cursor) return;
+    setIsLoadingOlder(true);
+    try {
+      const res = await fetch(
+        `/api/conversations/${conversationId}?before=${encodeURIComponent(cursor)}`,
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      const page = Array.isArray(data?.messages) ? data.messages : [];
+      if (page.length > 0) {
+        setOlderMessages((prev) => {
+          // Dedupe against everything already displayed — defensive against any
+          // created_at tie at the page boundary.
+          const seen = new Set([...prev, ...messagesRef.current].map((m) => m.id));
+          const fresh = page.filter((m) => !seen.has(m.id));
+          return [...fresh, ...prev];
+        });
+      }
+      setHasMoreOlder(Boolean(data?.hasMoreOlder));
+    } catch (_) {
+      // Network blip — leave hasMoreOlder set so a later scroll can retry.
+    } finally {
+      setIsLoadingOlder(false);
+    }
+  }, [conversationId, isLoadingOlder, hasMoreOlder, olderMessages]);
+
+  // The full chronological list the UI renders: earlier pages first, then the
+  // live window. Concatenation only — both halves are already ordered and
+  // non-overlapping (older pages are strictly older than the window).
+  const allMessages = useMemo(
+    () => (olderMessages.length === 0 ? messages : [...olderMessages, ...messages]),
+    [olderMessages, messages],
+  );
 
   // Listen for cross-component refresh signals. Specifically:
   //   `blot:generation-complete` — fired by useCohortDraft when its polling
@@ -498,7 +558,10 @@ export function useChat(conversationId) {
   }, []);
 
   return {
-    messages,
+    messages: allMessages,
+    loadOlder,
+    hasMoreOlder,
+    isLoadingOlder,
     conversationData,
     isLoading,
     isFetchingConversation,

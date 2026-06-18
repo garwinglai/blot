@@ -53,6 +53,7 @@ export function useChatOrchestration() {
     pipelineSteps, error, activePlanId, streamingPlanData, streamingPlanPending,
     sendMessage, abort: abortChat, clearError, refetchMessages,
     latestPlanMessageId, planRevising, updateMessagePlanData,
+    loadOlder, hasMoreOlder, isLoadingOlder,
   } = useChat(currentId);
 
   // Desktop notifications for finished replies when the user is on another tab/app.
@@ -433,9 +434,23 @@ export function useChatOrchestration() {
   const hasActiveConversation = !!pendingMessage || !!currentId;
   const msgs = displayMessages();
   const showLoading = isLoading || isFetchingConversation || !!pendingMessage;
+  // First-time fetch of a previous conversation's history (not an in-flight
+  // send) and nothing rendered yet → show a skeleton instead of the "Blot is
+  // thinking" mascot, which reads wrong for a plain load. Warm-cache revisits
+  // have messages immediately and skip this.
+  const isLoadingHistory =
+    isFetchingConversation && !isLoading && !pendingMessage && msgs.length === 0;
   const effectiveThinkingStep = pendingMessage && !thinkingStep ? "Thinking" : thinkingStep;
 
-  useHomeScroll({ scrollContainerEl, innerContentEl, isLoading, conversationId: currentId });
+  useHomeScroll({
+    scrollContainerEl,
+    innerContentEl,
+    isLoading,
+    conversationId: currentId,
+    onLoadOlder: loadOlder,
+    hasMoreOlder,
+    isLoadingOlder,
+  });
 
   const hasPlan = Boolean(resolvedPlanId);
 
@@ -543,7 +558,7 @@ export function useChatOrchestration() {
     conversations, currentId, isConversationsLoading,
     isConversationsLoadingMore, conversationsHasMore, loadMoreConversations,
     conversationCount: conversations.length,
-    hasActiveConversation, msgs, showLoading, chatImages,
+    hasActiveConversation, msgs, showLoading, chatImages, isLoadingOlder, isLoadingHistory,
     // Chat streaming
     streamingContent, ackContent, streamingPromptForChoice, effectiveThinkingStep, thinkingContent,
     pipelineSteps, error, clearError, streamingPlanData, streamingPlanPending,

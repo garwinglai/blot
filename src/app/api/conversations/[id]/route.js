@@ -9,6 +9,64 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { deleteChatGeneratedImages } from "@/services/assets/persistGeneratedImage";
 
+// Heavy server-only blobs that live on conversations.metadata but the chat
+// client never reads (it only reads active_plan_id + business_profile). These
+// caches hold full Meta campaign arrays and strategist context and can be
+// hundreds of KB — stripping them from the GET response is the single biggest
+// payload win when opening a previous chat. The DB row is untouched; this only
+// slims the wire payload.
+const HEAVY_CONVERSATION_META_KEYS = [
+  "strategist_cache",
+  "funnel_estimate_cache",
+  "calibrated_metrics_cache",
+];
+
+function slimConversationMetadata(metadata) {
+  if (!metadata || typeof metadata !== "object") return metadata;
+  let touched = false;
+  const slim = { ...metadata };
+  for (const key of HEAVY_CONVERSATION_META_KEYS) {
+    if (key in slim) {
+      delete slim[key];
+      touched = true;
+    }
+  }
+  return touched ? slim : metadata;
+}
+
+/**
+ * A message's metadata.plan_data is a full campaign-plan blob (50–200 KB) that
+ * a planning conversation repeats on every revision. The client never renders
+ * it: the live plan card hydrates from usePlan(planId) via /api/plans/[id], and
+ * the message copy only serves as a truthy flag for the "Plan updated" /
+ * "Revising plan…" labels (hasPlanDocument) and the latestPlanMessageId scan.
+ *
+ * So we keep the full blob ONLY on the most recent plan message (the one a
+ * pending plan-edit might still read via plan_snapshot fallback) and replace
+ * every older copy with a tiny truthy marker. hasPlanDocument and the
+ * latest-plan scan both stay correct because the marker is still truthy.
+ */
+function slimPlanData(messages) {
+  let latestPlanIdx = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m?.metadata?.plan_id && m?.metadata?.plan_data) {
+      latestPlanIdx = i;
+      break;
+    }
+  }
+  if (latestPlanIdx === -1) return messages;
+
+  return messages.map((m, i) => {
+    if (i === latestPlanIdx) return m;
+    if (!m?.metadata?.plan_id || !m?.metadata?.plan_data) return m;
+    return {
+      ...m,
+      metadata: { ...m.metadata, plan_data: { _slimmed: true } },
+    };
+  });
+}
+
 export async function GET(request, { params }) {
   try {
     const { user, error: authError, supabase } = await getAuthUser();
@@ -20,6 +78,18 @@ export async function GET(request, { params }) {
         { status: 401 }
       );
     }
+
+    // `before` is a keyset cursor (created_at of the oldest message the client
+    // already holds). When present we page strictly-older messages for the
+    // "load earlier" scroll. `limit` caps the initial window so opening a long
+    // conversation renders the recent tail instantly instead of the whole
+    // history. Tunable via env without a deploy; null/0 disables windowing.
+    const { searchParams } = new URL(request.url);
+    const before = searchParams.get("before");
+    const envWindow = parseInt(process.env.CHAT_MESSAGE_PAGE_SIZE || "60", 10);
+    const pageSize = Number.isFinite(envWindow) && envWindow > 0 ? envWindow : 0;
+    const limitRaw = parseInt(searchParams.get("limit") || "", 10);
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? limitRaw : pageSize;
 
     // Get conversation
     const { data: conversation, error: convError } = await supabase
@@ -36,20 +106,47 @@ export async function GET(request, { params }) {
       );
     }
 
-    // Get messages
-    const { data: messages, error: msgError } = await supabase
+    // Fetch the newest `limit+1` messages (descending), so we can tell whether
+    // older messages remain, then flip to ascending for render. `limit+1` is
+    // the standard has-more probe. When windowing is disabled (limit=0) we fall
+    // back to loading the full ascending history.
+    let query = supabase
       .from("chat_messages")
       .select("*")
-      .eq("conversation_id", id)
-      .order("created_at", { ascending: true });
+      .eq("conversation_id", id);
 
-    if (msgError) {
-      console.error("Failed to fetch messages:", msgError);
+    if (limit > 0) {
+      query = query.order("created_at", { ascending: false }).limit(limit + 1);
+      if (before) query = query.lt("created_at", before);
+    } else {
+      query = query.order("created_at", { ascending: true });
     }
 
+    let { data: rows, error: msgError } = await query;
+    if (msgError) {
+      console.error("Failed to fetch messages:", msgError);
+      rows = [];
+    }
+
+    let hasMoreOlder = false;
+    let messages;
+    if (limit > 0) {
+      const desc = rows || [];
+      hasMoreOlder = desc.length > limit;
+      // Drop the probe row, then reverse to chronological order for render.
+      messages = desc.slice(0, limit).reverse();
+    } else {
+      messages = rows || [];
+    }
+
+    messages = slimPlanData(messages);
+    const oldestCursor = messages.length > 0 ? messages[0].created_at : null;
+
     return NextResponse.json({
-      conversation,
-      messages: messages || [],
+      conversation: { ...conversation, metadata: slimConversationMetadata(conversation.metadata) },
+      messages,
+      hasMoreOlder,
+      oldestCursor,
     });
 
   } catch (error) {

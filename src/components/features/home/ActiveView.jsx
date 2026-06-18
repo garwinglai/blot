@@ -1,7 +1,8 @@
 "use client";
 
 import { motion } from "motion/react";
-import { ChatHistory } from "@/components/features/chat";
+import { ChatHistory, ChatHistorySkeleton } from "@/components/features/chat";
+import LoadingSpinner from "@/components/ui/LoadingSpinner";
 
 /**
  * Content shown above the chat input when the user is in a conversation.
@@ -11,6 +12,8 @@ import { ChatHistory } from "@/components/features/chat";
 export default function ActiveView({
   messages,
   isLoading,
+  isLoadingHistory = false,
+  isLoadingOlder = false,
   streamingContent,
   ackContent,
   streamingPromptForChoice,
@@ -65,6 +68,14 @@ export default function ActiveView({
             className="w-full px-6 flex-1 pb-4"
           >
             <div className="max-w-2xl mx-auto">
+            {isLoadingOlder && (
+              <div className="flex justify-center py-3">
+                <LoadingSpinner size="sm" />
+              </div>
+            )}
+            {isLoadingHistory ? (
+              <ChatHistorySkeleton />
+            ) : (
             <ChatHistory
             messages={messages}
             isLoading={isLoading}
@@ -97,6 +108,7 @@ export default function ActiveView({
             products={products}
             assets={assets}
           />
+            )}
             </div>
           </motion.div>
           {footer}
