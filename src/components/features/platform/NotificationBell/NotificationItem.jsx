@@ -6,6 +6,7 @@ const SEVERITY_COLORS = {
   critical: "bg-apricot",
   warning: "bg-apricot",
   meta_webhook: "bg-apricot",
+  meta_review_approved: "bg-sage",
   watch: "bg-grape",
   info: "bg-grape",
   diagnosis: "bg-grape",

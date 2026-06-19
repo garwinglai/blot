@@ -390,7 +390,9 @@ export async function POST(request, { params }) {
                 // Paused on Meta, never been live. went_live_at stays null, which
                 // is what makes the UI derive the "In Meta drafts" label (vs a
                 // "Paused" campaign that ran then stopped). go-live sets "live".
-                .update({ meta_campaign_id: campaignResult.metaCampaignId, status: "paused" })
+                // pushed_at opens the ad-review approval poll window (Meta reviews
+                // ads on creation, even while paused — see cron/sync-ad-review).
+                .update({ meta_campaign_id: campaignResult.metaCampaignId, status: "paused", pushed_at: new Date().toISOString() })
                 .eq("id", entityId);
               campaignEntityIds.push({ id: entityId, role: campaignResult.campaignRole });
             }

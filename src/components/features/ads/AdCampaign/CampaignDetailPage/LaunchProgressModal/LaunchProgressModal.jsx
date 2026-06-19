@@ -124,26 +124,32 @@ function SuccessView({ result, adAccountId, goLiveStatus, goLiveError, onGoLive,
     <div className="space-y-5">
       <div className="flex items-start gap-3">
         <CheckCircleIcon className="w-6 h-6 text-sage shrink-0" />
-        <div>
-          <h3 className="text-[15px] font-semibold text-ink">
-            {held ? "Campaign created, paused" : "Your campaign is in Meta, paused"}
-          </h3>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-start justify-between gap-3">
+            <h3 className="text-[15px] font-semibold text-ink">
+              {held ? "Campaign created, paused" : "Campaign pushed to Meta"}
+            </h3>
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0 inline-flex items-center gap-1 text-[12px] font-medium text-plum hover:underline"
+            >
+              View in Meta
+              <ArrowTopRightOnSquareIcon className="w-3.5 h-3.5" />
+            </a>
+          </div>
           <p className="text-[13px] text-slate mt-1">
             {held
               ? "Your campaign and ad sets are in your Meta account, paused. The ads finish once your Meta app is approved, then you can take it live."
-              : "Nothing spends yet. Before you go live, open it in Meta Ads Manager and check the budget, audience, and creatives all look right."}
+              : "It's paused in your Meta account. Nothing spends yet."}
           </p>
         </div>
       </div>
 
       <SummaryLine result={result} />
 
-      <a href={url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 w-full px-4 py-2 rounded-lg border border-ink/15 text-ink text-[13px] font-medium hover:bg-coal/[0.03] transition-colors">
-        Review your campaign in Meta Ads Manager
-        <ArrowTopRightOnSquareIcon className="w-4 h-4" />
-      </a>
-
-      {!held && <ReviewTimeNote />}
+      {!held && <NextSteps />}
 
       {goLiveStatus === "error" && goLiveError && (
         <p className="text-[12px] text-red-500">{goLiveError}</p>
@@ -180,16 +186,30 @@ function SuccessView({ result, adAccountId, goLiveStatus, goLiveError, onGoLive,
   );
 }
 
-// After "Go live," Meta reviews the ads before they actually serve. Set the
-// expectation up front so the user doesn't think spending starts the instant
-// they click — it starts once Meta approves, usually within 24 hours.
-function ReviewTimeNote() {
+// What happens after a push. Sets expectations up front: it's paused, Meta
+// reviews the ads when you go live, spending only starts after approval (not the
+// moment you click), and Blot notifies the user the instant review clears.
+function NextSteps() {
+  const steps = [
+    "Meta is reviewing your ads now. Up to 24 hours.",
+    "It stays paused until you go live, here or in Meta.",
+    "Spending starts only once approved and live.",
+    "We'll notify you when it's approved.",
+  ];
   return (
-    <div className="flex items-start gap-2 rounded-lg border border-ink/10 bg-coal/[0.02] px-3 py-2">
-      <ClockIcon className="w-4 h-4 text-slate shrink-0 mt-0.5" />
-      <p className="text-[12px] text-slate leading-snug">
-        When you go live, Meta reviews your ads first. That usually takes up to 24 hours. Spending starts once Meta approves, not the moment you click.
-      </p>
+    <div className="rounded-lg border border-ink/10 bg-coal/[0.02] px-3.5 py-3">
+      <div className="flex items-center gap-1.5 mb-2">
+        <ClockIcon className="w-4 h-4 text-slate shrink-0" />
+        <p className="text-[12px] font-medium text-ink">What happens next</p>
+      </div>
+      <ul className="space-y-1.5">
+        {steps.map((s, i) => (
+          <li key={i} className="flex items-start gap-2 text-[12px] text-slate leading-snug">
+            <span className="w-1 h-1 rounded-full bg-slate/50 shrink-0 mt-[7px]" />
+            <span>{s}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
