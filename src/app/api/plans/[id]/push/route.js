@@ -9,6 +9,8 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { runPreLaunchChecks } from "@/lib/ads/business/preLaunchChecks";
+import { resolveInstagramIdentity } from "@/lib/ads/business/instagramIdentity";
+import { fetchOrCreatePageBackedInstagramAccount } from "@/services/meta/instagram/pageBackedInstagram";
 import { pushPlanToMeta } from "@/services/meta/campaigns/push";
 import { archiveCampaign } from "@/services/meta/campaigns/write";
 import { createPushLogger } from "@/services/meta/campaigns/pushLogger";
@@ -82,7 +84,7 @@ export async function POST(request, { params }) {
     // ── Meta credentials ──
     const { data: integration } = await supabase
       .from("user_integrations")
-      .select("access_token, ad_account_id")
+      .select("access_token, ad_account_id, metadata")
       .eq("user_id", user.id)
       .eq("platform", "meta")
       .eq("is_active", true)
@@ -101,8 +103,28 @@ export async function POST(request, { params }) {
     const { access_token: accessToken, ad_account_id: adAccountId } = integration;
     log("meta_creds_resolved", { adAccountId, hasToken: !!accessToken });
 
+    // ── Instagram identity ── (which IG account the ads run under)
+    // Load the research "instagram" integration so a connected IG linked to the
+    // ads Page counts as the identity too. resolveInstagramIdentity ranks the
+    // sources; status drives the pre-launch warning below.
+    const adsPageId = integration.metadata?.page_id || null;
+    const { data: instagramIntegration } = await supabase
+      .from("user_integrations")
+      .select("metadata")
+      .eq("user_id", user.id)
+      .eq("platform", "instagram")
+      .eq("is_active", true)
+      .limit(1)
+      .maybeSingle();
+    const igIdentity = resolveInstagramIdentity({
+      metaMetadata: integration.metadata,
+      instagramIntegration,
+      pageId: adsPageId,
+    });
+    log("instagram_identity", { status: igIdentity.status, source: igIdentity.source });
+
     // ── Pre-launch checks ──
-    const checks = await runPreLaunchChecks(plan.plan_data, { accessToken, adAccountId });
+    const checks = await runPreLaunchChecks(plan.plan_data, { accessToken, adAccountId, igIdentity });
     log("prelaunch_checks", {
       pass: checks.pass, blockers: checks.blockers?.length || 0,
       warnings: checks.warnings?.length || 0,
@@ -125,6 +147,19 @@ export async function POST(request, { params }) {
       });
     }
 
+    // Past the confirm gate: lock in the IG identity. Use the real account when
+    // we have one; otherwise (user chose to launch anyway) create/reuse a
+    // Page-Backed Instagram account so IG ads run under the Facebook Page.
+    let instagramUserId = igIdentity.identityId;
+    if (!instagramUserId) {
+      const pbia = await fetchOrCreatePageBackedInstagramAccount({
+        pageAccessToken: integration.metadata?.page_access_token || null,
+        pageId: adsPageId,
+      });
+      instagramUserId = pbia.id;
+      log("pbia_resolved", { id: pbia.id || null, created: pbia.created });
+    }
+
     // ── Bridge the current cohort → Meta rows (wizard collapse) ──
     // Previously /approve-creatives did this as a separate wizard step and push
     // only read the result. Now push owns it: run the gate + bridge from the
@@ -145,7 +180,10 @@ export async function POST(request, { params }) {
     // ── Fetch creative experiments + generated ads ──
     const { data: experiments } = await supabase
       .from("creative_experiments")
-      .select("id, angle_id, primary_text, headlines, hooks, ctas")
+      // descriptions is required: without it the push sends no Meta description,
+      // and Meta backfills one by scraping the landing page's homepage meta tag
+      // (generic/off-product copy). See pushFixedCreatives → link_data.description.
+      .select("id, angle_id, primary_text, headlines, hooks, ctas, descriptions")
       .eq("plan_id", id);
 
     const expIds = (experiments || []).map((e) => e.id);
@@ -299,6 +337,10 @@ export async function POST(request, { params }) {
             experiments: experiments || [], generatedAds: generatedAds || [],
             pixelId, landingPageUrl,
             brandKit: brandKitForPush,
+            // Identity resolved above: real IG account, the research IG (if
+            // linked to this Page), or a Page-Backed IG created on confirm.
+            pageId: adsPageId,
+            instagramUserId,
             defensiveExclusionAudienceId, log: streamLog,
           });
 

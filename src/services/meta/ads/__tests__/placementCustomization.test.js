@@ -15,6 +15,7 @@ const variants = (urls) => {
 
 const base = {
   pageId: "page_1",
+  instagramUserId: "ig_99",
   message: "Body copy",
   headline: "Headline",
   description: "Desc",
@@ -56,8 +57,18 @@ describe("buildPlacementCustomizedSpec — full three-ratio set", () => {
     variants: variants({ "1:1": "square.jpg", "4:5": "portrait.jpg", "9:16": "vertical.jpg" }),
   });
 
-  it("emits a minimal object_story_spec (page only)", () => {
-    expect(spec.objectStorySpec).toEqual({ page_id: "page_1" });
+  it("emits a minimal object_story_spec with page + instagram identity", () => {
+    expect(spec.objectStorySpec).toEqual({ page_id: "page_1", instagram_user_id: "ig_99" });
+  });
+
+  it("returns null without an Instagram identity (IG rules would 1772103)", () => {
+    expect(
+      buildPlacementCustomizedSpec({
+        ...base,
+        instagramUserId: null,
+        variants: variants({ "1:1": "square.jpg", "9:16": "vertical.jpg" }),
+      }),
+    ).toBeNull();
   });
 
   it("emits one image per distinct ratio with unique adlabels", () => {

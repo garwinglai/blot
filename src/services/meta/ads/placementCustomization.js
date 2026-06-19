@@ -107,12 +107,18 @@ export function distinctVariantUrlCount(variants) {
 /**
  * Build the placement-customized creative spec for one fixed ad.
  *
- * Returns `null` when there aren't ≥2 distinct ratio images to map — the caller
- * then falls back to the existing single-image `object_story_spec` path.
+ * Returns `null` (caller falls back to the single-image `object_story_spec`
+ * path) when there aren't ≥2 distinct ratio images to map, OR when no Instagram
+ * identity is available — the rules name instagram_positions and Meta rejects
+ * those without an IG account (subcode 1772103).
  *
  * @param {Object} params
  * @param {Object} params.variants    metadata.asset_variants: { "1:1": {image_url,...}, "4:5": {...}, "9:16": {...} }
  * @param {string} params.pageId      Facebook Page id (required)
+ * @param {string} [params.instagramUserId] Instagram account id. REQUIRED in
+ *   practice whenever the rules name instagram_positions — Meta rejects the
+ *   creative with subcode 1772103 ("Instagram Account Is Missing") otherwise,
+ *   because explicit per-placement IG rules don't fall back to the Page identity.
  * @param {string} params.message     Primary text (single body)
  * @param {string} params.headline    Headline (single title)
  * @param {string} [params.description] Optional supporting line
@@ -123,6 +129,7 @@ export function distinctVariantUrlCount(variants) {
 export function buildPlacementCustomizedSpec({
   variants,
   pageId,
+  instagramUserId,
   message,
   headline,
   description,
@@ -131,6 +138,12 @@ export function buildPlacementCustomizedSpec({
 }) {
   if (!pageId || !variants || typeof variants !== "object") return null;
   if (distinctVariantUrlCount(variants) < 2) return null;
+  // The rules name instagram_positions, which Meta won't accept without an IG
+  // identity (subcode 1772103). With no IG account to address, there's nothing
+  // to customize for IG — degrade to the single-image path (which serves IG via
+  // the page-backed identity under auto-placements). Link an IG account to the
+  // Page to unlock per-placement IG crops.
+  if (!instagramUserId) return null;
 
   const primaryUrl = variantUrl(variants, "1:1") || variantUrl(variants, "4:5") || variantUrl(variants, "9:16");
   if (!primaryUrl) return null;
@@ -170,6 +183,10 @@ export function buildPlacementCustomizedSpec({
   }
 
   // Placement customization rides on asset_feed_spec; the object_story_spec is
-  // minimal (page only), exactly like the DCO path.
-  return { objectStorySpec: { page_id: pageId }, assetFeedSpec };
+  // minimal (page only), exactly like the DCO path. instagram_user_id is set
+  // when known so IG placements have an identity (Meta requires it once the
+  // rules name instagram_positions — see param doc above).
+  const objectStorySpec = { page_id: pageId };
+  if (instagramUserId) objectStorySpec.instagram_user_id = instagramUserId;
+  return { objectStorySpec, assetFeedSpec };
 }

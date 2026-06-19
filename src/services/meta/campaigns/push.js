@@ -43,6 +43,26 @@ export async function fetchPageId(accessToken, adAccountId) {
   return null;
 }
 
+/**
+ * Resolve the Instagram account that represents the business for ads. Needed on
+ * any creative that explicitly targets Instagram placements (placement asset
+ * customization does — without it Meta rejects with subcode 1772103). Reads the
+ * Page's connected/business IG account live so we never ship a stale id.
+ */
+export async function fetchInstagramUserId(accessToken, pageId) {
+  if (!pageId) return null;
+  const client = createMetaClient(accessToken);
+  try {
+    const res = await client.request(`/${pageId}`, {
+      params: { fields: "instagram_business_account{id},connected_instagram_account{id}" },
+    });
+    return res.instagram_business_account?.id || res.connected_instagram_account?.id || null;
+  } catch (e) {
+    console.warn("[fetchInstagramUserId] failed:", e.message);
+    return null;
+  }
+}
+
 /** Map Blot objective to Meta optimization_goal + promoted_object. */
 function resolveOptimization(planData, pixelId) {
   const obj = planData.objective;
@@ -94,7 +114,7 @@ function appendUtms(url, campaignName, angleId) {
 export async function pushPlanToMeta({
   accessToken, adAccountId, planData, campaignName,
   experiments, generatedAds, pixelId, landingPageUrl,
-  pageId: pageIdOverride, brandKit,
+  pageId: pageIdOverride, instagramUserId: igUserIdOverride, brandKit,
   // Defensive net for past-customer exclusion. The strategist SHOULD wire this
   // into plan_data ad_set targeting; this catches the case where the plan was
   // generated before exclusion-wiring shipped or the LLM forgot. Pass the user's
@@ -113,6 +133,14 @@ export async function pushPlanToMeta({
     if (!pageId) {
       throw new Error("No Facebook Page found. Connect a Facebook Page to your ad account before pushing ads.");
     }
+    // Instagram identity for creatives that target IG placements (placement
+    // asset customization does). Prefer the id captured at connect-time (right
+    // token/scopes); only re-fetch live when the caller didn't supply one
+    // (reading instagram_business_account off a Page node needs the page token
+    // or instagram_basic scope, so the live path often returns null). Null is
+    // tolerated downstream — it only matters for IG placements.
+    const igUserId = igUserIdOverride || (await fetchInstagramUserId(accessToken, pageId));
+    log("instagram_resolved", { igUserId: igUserId || null, fromOverride: !!igUserIdOverride });
 
     const metaObjective = toPlatformObjective(planData.objective, "meta");
     const { optimizationGoal, billingEvent, promotedObject } = resolveOptimization(planData, pixelId);
@@ -133,7 +161,7 @@ export async function pushPlanToMeta({
 
     for (const campaignEntry of campaigns) {
       const result = await pushSingleCampaign({
-        accessToken, adAccountId, pageId, campaignEntry, planData, campaignName,
+        accessToken, adAccountId, pageId, igUserId, campaignEntry, planData, campaignName,
         metaObjective, optimizationGoal, billingEvent, promotedObject,
         ctaType, specialAdCategories, isLifetime,
         experiments, generatedAds, landingPageUrl,
@@ -163,7 +191,7 @@ export async function pushPlanToMeta({
  * Push a single campaign entry to Meta.
  */
 async function pushSingleCampaign({
-  accessToken, adAccountId, pageId, campaignEntry, planData, campaignName,
+  accessToken, adAccountId, pageId, igUserId, campaignEntry, planData, campaignName,
   metaObjective, optimizationGoal, billingEvent, promotedObject,
   ctaType, specialAdCategories, isLifetime,
   experiments, generatedAds, landingPageUrl,
@@ -239,7 +267,7 @@ async function pushSingleCampaign({
   // and the user gets stranded with a paused-but-broken draft on Meta.
   try {
     return await pushAdSetsAndAds({
-      accessToken, adAccountId, pageId, campaignEntry, planData,
+      accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
       ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
       optimizationGoal, billingEvent, promotedObject,
       experiments, generatedAds, landingPageUrl,
@@ -254,7 +282,7 @@ async function pushSingleCampaign({
 }
 
 async function pushAdSetsAndAds({
-  accessToken, adAccountId, pageId, campaignEntry, planData,
+  accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
   ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
   optimizationGoal, billingEvent, promotedObject,
   experiments, generatedAds, landingPageUrl,
@@ -417,13 +445,13 @@ async function pushAdSetsAndAds({
   try {
     if (isDCO) {
       await pushDcoCreatives({
-        accessToken, adAccountId, pageId, metaAdSetIds,
+        accessToken, adAccountId, pageId, igUserId, metaAdSetIds,
         generatedAds, experiments, landingPageUrl, ctaType, label,
         createdAds, log,
       });
     } else {
       await pushFixedCreatives({
-        accessToken, adAccountId, pageId, metaAdSetIds, adSetIdLocalToMeta,
+        accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
         generatedAds, experiments, landingPageUrl, ctaType, label,
         createdAds, log,
       });
@@ -462,7 +490,7 @@ async function pushAdSetsAndAds({
 
 /** Create DCO creative with asset_feed_spec and attach to ad sets. */
 async function pushDcoCreatives({
-  accessToken, adAccountId, pageId, metaAdSetIds,
+  accessToken, adAccountId, pageId, igUserId, metaAdSetIds,
   generatedAds, experiments, landingPageUrl, ctaType, label,
   createdAds, log = noopPushLog,
 }) {
@@ -481,6 +509,8 @@ async function pushDcoCreatives({
   const { assetFeedSpec, objectStorySpec } = buildAssetFeedSpec({
     generatedAds: readyAds, experiments, landingPageUrl, ctaType, pageId,
   });
+  // Give IG placements an identity (DCO serves across IG too). Harmless when null.
+  if (igUserId) objectStorySpec.instagram_user_id = igUserId;
 
   const creative = await createCreative(accessToken, adAccountId, {
     name: `${label} — DCO Creative`,
@@ -504,7 +534,7 @@ async function pushDcoCreatives({
 
 /** Create fixed creatives (one per generated ad) and attach to ad sets. */
 async function pushFixedCreatives({
-  accessToken, adAccountId, pageId, metaAdSetIds, adSetIdLocalToMeta,
+  accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
   generatedAds, experiments, landingPageUrl, ctaType, label,
   createdAds, log = noopPushLog,
 }) {
@@ -544,25 +574,23 @@ async function pushFixedCreatives({
 
     log("creative_create_start", { generatedAdId: ad.id, angleId, adSets: targetMetaAdSetIds.length });
 
-    // Placement asset customization (gated): when the ad carries ≥2 aspect-ratio
+    // Placement asset customization: when the ad carries ≥2 aspect-ratio
     // variants, serve the right crop per Meta surface (9:16 → Stories/Reels,
     // 4:5 → feeds, 1:1 → the rest) instead of letting Meta auto-crop one square.
-    // Falls back to the single-image creative below when the gate is off or the
-    // ad has only one usable ratio. Gate defaults OFF until the Meta app is Live
-    // (createCreative is blocked in Dev mode, so the rule-coverage contract
-    // can't be validated against the live API yet).
-    const placementSpec =
-      process.env.CREATIVE_PLACEMENT_CUSTOMIZATION_ENABLED === "true"
-        ? buildPlacementCustomizedSpec({
-            variants: ad.metadata?.asset_variants,
-            pageId,
-            message,
-            headline,
-            description,
-            linkUrl: adLinkUrl,
-            ctaType,
-          })
-        : null;
+    // Returns null (→ single-image creative below) when the ad has only one
+    // usable ratio, so ads without a full variant set are unaffected. Creative
+    // failures are already caught upstream (campaign + ad sets still land,
+    // surfaced as creativeWarning) — that try/catch is the safety net here.
+    const placementSpec = buildPlacementCustomizedSpec({
+      variants: ad.metadata?.asset_variants,
+      pageId,
+      instagramUserId: igUserId,
+      message,
+      headline,
+      description,
+      linkUrl: adLinkUrl,
+      ctaType,
+    });
 
     const creativeParams = placementSpec
       ? {
@@ -574,6 +602,7 @@ async function pushFixedCreatives({
           name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
           objectStorySpec: {
             page_id: pageId,
+            ...(igUserId && { instagram_user_id: igUserId }),
             link_data: {
               picture: ad.image_url,
               link: adLinkUrl || undefined,
