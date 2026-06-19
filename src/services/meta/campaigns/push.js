@@ -15,6 +15,7 @@ import { normalizeAdAccountId } from "@/services/meta/utils";
 import { toPlatformObjective } from "@/lib/ads/business/objectiveMapping";
 import { getCampaignsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 import { buildAssetFeedSpec } from "@/services/meta/ads/buildAssetFeedSpec";
+import { buildPlacementCustomizedSpec } from "@/services/meta/ads/placementCustomization";
 import { resolveSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
 import { resolveUsStateRegionKeys } from "@/services/meta/geo/resolveRegionKeys";
 import { noopPushLog } from "./pushLogger";
@@ -542,21 +543,53 @@ async function pushFixedCreatives({
     if (targetMetaAdSetIds.length === 0) continue;
 
     log("creative_create_start", { generatedAdId: ad.id, angleId, adSets: targetMetaAdSetIds.length });
-    const creative = await createCreative(accessToken, adAccountId, {
-      name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
-      objectStorySpec: {
-        page_id: pageId,
-        link_data: {
-          picture: ad.image_url,
-          link: adLinkUrl || undefined,
-          message,
-          name: headline,
-          ...(description && { description }),
-          ...(adLinkUrl && { call_to_action: { type: ctaType, value: { link: adLinkUrl } } }),
-        },
-      },
+
+    // Placement asset customization (gated): when the ad carries ≥2 aspect-ratio
+    // variants, serve the right crop per Meta surface (9:16 → Stories/Reels,
+    // 4:5 → feeds, 1:1 → the rest) instead of letting Meta auto-crop one square.
+    // Falls back to the single-image creative below when the gate is off or the
+    // ad has only one usable ratio. Gate defaults OFF until the Meta app is Live
+    // (createCreative is blocked in Dev mode, so the rule-coverage contract
+    // can't be validated against the live API yet).
+    const placementSpec =
+      process.env.CREATIVE_PLACEMENT_CUSTOMIZATION_ENABLED === "true"
+        ? buildPlacementCustomizedSpec({
+            variants: ad.metadata?.asset_variants,
+            pageId,
+            message,
+            headline,
+            description,
+            linkUrl: adLinkUrl,
+            ctaType,
+          })
+        : null;
+
+    const creativeParams = placementSpec
+      ? {
+          name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
+          objectStorySpec: placementSpec.objectStorySpec,
+          assetFeedSpec: placementSpec.assetFeedSpec,
+        }
+      : {
+          name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
+          objectStorySpec: {
+            page_id: pageId,
+            link_data: {
+              picture: ad.image_url,
+              link: adLinkUrl || undefined,
+              message,
+              name: headline,
+              ...(description && { description }),
+              ...(adLinkUrl && { call_to_action: { type: ctaType, value: { link: adLinkUrl } } }),
+            },
+          },
+        };
+    const creative = await createCreative(accessToken, adAccountId, creativeParams);
+    log("creative_created", {
+      creativeId: creative.id,
+      generatedAdId: ad.id,
+      placementCustomized: Boolean(placementSpec),
     });
-    log("creative_created", { creativeId: creative.id, generatedAdId: ad.id });
 
     for (const adSetId of targetMetaAdSetIds) {
       const metaAd = await createAd(accessToken, adAccountId, {

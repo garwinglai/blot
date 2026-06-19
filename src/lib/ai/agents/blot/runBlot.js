@@ -790,8 +790,8 @@ export async function runBlot(args) {
   };
 
   if (needsMetaUpdate) {
-    // Re-read fresh metadata so we don't overwrite intake_state or other
-    // fields written by tools mid-stream.
+    // Re-read fresh metadata so we don't overwrite fields written by tools
+    // mid-stream.
     const { data: freshConv } = await supabase
       .from("conversations")
       .select("metadata")

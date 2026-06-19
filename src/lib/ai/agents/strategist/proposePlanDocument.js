@@ -118,10 +118,10 @@ export function createProposePlanDocumentTool(context) {
         return JSON.stringify({ error: "Authentication required" });
       }
 
-      // v5-only gate. IntakeQuestionBlock blocks non-SALES/ecom_dtc paths from
-      // ever reaching plan generation, but if intake gating slips, do not fall
-      // back to v4 — the table is v5-only going forward. Tell the user it's
-      // coming soon instead of silently producing a deprecated v4 plan.
+      // v5-only gate. Non-SALES/ecom_dtc paths shouldn't reach plan generation,
+      // but if a non-v5 prefilled slips through, do not fall back to v4 — the
+      // table is v5-only going forward. Tell the user it's coming soon instead
+      // of silently producing a deprecated v4 plan.
       if (!isV5) {
         return JSON.stringify({
           error: "v5_path_only",

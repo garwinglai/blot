@@ -157,10 +157,21 @@ export async function persistBridge({ supabase, userId, planId, creatives }) {
   //    Long TTL (the bridge re-runs on every push, so these are always fresh,
   //    but the margin covers a delayed retry).
   const SIGNED_URL_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
-  const assetIds = adsPerExperimentIndex
-    .flat()
-    .map((a) => a.asset_id)
-    .filter((id) => typeof id === "string" && id);
+  // Collect the primary asset_id AND every per-ratio variant asset_id so Meta
+  // gets a signed URL for each aspect. Placement asset customization (in push)
+  // serves the 4:5 to feeds and the 9:16 to Stories/Reels, so those variants
+  // need resolvable URLs too — not just the 1:1 primary.
+  const flatAds = adsPerExperimentIndex.flat();
+  const assetIds = [
+    ...new Set(
+      flatAds
+        .flatMap((a) => [
+          a.asset_id,
+          ...Object.values(a.asset_variants || {}).map((v) => v?.asset_id),
+        ])
+        .filter((id) => typeof id === "string" && id),
+    ),
+  ];
   let assetById = {};
   if (assetIds.length > 0) {
     const { data: rows = [] } = await supabase
@@ -222,7 +233,9 @@ export async function persistBridge({ supabase, userId, planId, creatives }) {
           asset_id: ad.asset_id,
           angle_id: ad.angle_id,
           placements: ad.placements,
-          asset_variants: ad.asset_variants,
+          // Attach the signed URL to each ratio so the push's placement asset
+          // customization can map them onto Meta surfaces without re-signing.
+          asset_variants: signVariantUrls(ad.asset_variants, assetById),
           source: "cohort_bridge",
         },
       });
@@ -239,6 +252,22 @@ export async function persistBridge({ supabase, userId, planId, creatives }) {
 }
 
 // ── helpers ──────────────────────────────────────────────────────────────
+
+/**
+ * Attach the signed `image_url` to each aspect-ratio variant from the batched
+ * asset lookup. Keeps the original { asset_id, width, height } and adds
+ * image_url (null when the asset didn't resolve). Returns null when there are
+ * no variants, so the metadata shape is unchanged for single-image ads.
+ */
+function signVariantUrls(variants, assetById) {
+  if (!variants || typeof variants !== "object") return variants || null;
+  const out = {};
+  for (const [ratio, v] of Object.entries(variants)) {
+    if (!v || typeof v !== "object") continue;
+    out[ratio] = { ...v, image_url: v.asset_id ? assetById[v.asset_id] || null : null };
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
 
 function deriveAngleId(angle) {
   if (!angle) return "unspecified";

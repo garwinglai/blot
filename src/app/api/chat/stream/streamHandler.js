@@ -269,7 +269,7 @@ export async function runStreamController({
   };
 
   if (needsMetaUpdate) {
-    // Re-read fresh metadata to avoid overwriting intake_state or other fields written by tools during the stream
+    // Re-read fresh metadata to avoid overwriting fields written by tools during the stream
     const { data: freshConv } = await supabase
       .from("conversations")
       .select("metadata")
