@@ -49,3 +49,29 @@ export async function resolveProductImages(supabase, userId, productIds) {
   );
   return byProductId;
 }
+
+/**
+ * Fetch a product's grounding for creative generation: its title + description
+ * (from the products row) plus its signed image URL (resolved from assets, since
+ * products has no image column). Returns null for a missing id or row. Shared by
+ * the creative-phase generator and the generic generate_ad image tool so the
+ * lookup isn't reimplemented per call site.
+ *
+ * @returns {Promise<{title: string, description: string, image_url: string|null}|null>}
+ */
+export async function fetchProductGrounding(supabase, userId, productId) {
+  if (!productId || !supabase || !userId) return null;
+  const { data, error } = await supabase
+    .from("products")
+    .select("title, description")
+    .eq("id", productId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) {
+    console.warn("[productImages] product lookup failed:", error.message);
+    return null;
+  }
+  if (!data) return null;
+  const imageByProductId = await resolveProductImages(supabase, userId, [productId]);
+  return { ...data, image_url: imageByProductId[productId] || null };
+}

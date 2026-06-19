@@ -15,8 +15,12 @@
  *          monthlyConversions = (dailySpend × 30) / targetCpa
  *          bySignal = floor(monthlyConversions / 50)
  *
- * Minimum: 3 ads. Below this, Meta's own guidance says there's not enough
- * creative diversity for meaningful testing; the ad set stagnates.
+ * Minimum: 2 ads — a HARD VALIDITY floor, not an opinion. You cannot A/B test
+ * with one ad (there's nothing to compare), so 2 is the least a real test can
+ * be. Above the floor the count is decided by the economics here (budget + the
+ * AOV-derived target CPA). Meta's "~3+ for creative diversity" is guidance the
+ * count naturally leans toward when budget + signal support it, NOT a forced
+ * minimum — a thin budget or scarce-conversion product correctly tests 2.
  *
  * Maximum: 30 ads (our table cap). Meta's hard cap per ad set is 50; the
  * 20-ad headroom reserves capacity for Phase 9 winner-variant generation
@@ -25,7 +29,7 @@
  * Pure function. No I/O. No external calls.
  */
 
-const MIN_ADS = 3;
+const MIN_ADS = 2;
 const WEEKLY_EVENT_TARGET_PER_AD = 50;  // ~50 conversions per ad per month
 const MONTH_DAYS = 30;
 
@@ -57,7 +61,7 @@ function bySignalCeiling(dailyAdSetSpendCents, targetCpaCents) {
  * @param {Object} params
  * @param {number} params.dailyAdSetSpendCents — integer cents per day on this ad set
  * @param {number} params.targetCpaCents — target CPA for this campaign/product
- * @returns {number} integer in [3, 30]; 3 is the floor even when signal would suggest 0-2
+ * @returns {number} integer in [2, 30]; 2 is the hard validity floor even when signal would suggest 0-1
  */
 export function computeAdsPerAdSet({ dailyAdSetSpendCents, targetCpaCents }) {
   const spend = Number(dailyAdSetSpendCents);

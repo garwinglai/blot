@@ -24,16 +24,7 @@
 import { loadDraft } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
 import { resolveTargetAdIndex } from "@/lib/ai/agents/blot/creativePhase/generation/resolveTargetAdIndex";
 import { getCreativeContext } from "@/lib/ai/shared/generatedImagesEnvelope";
-
-// Storage path of a (possibly signed) URL — stable across signed-URL re-signing,
-// so an edited image matches the original entry even if the token rotated.
-function urlPath(u) {
-  try {
-    return new URL(u).pathname;
-  } catch {
-    return u || null;
-  }
-}
+import { storagePathKey as urlPath } from "@/lib/ai/shared/imageAnnotations";
 
 // Find the creative_context of a prior generated image in this conversation
 // whose URL matches the source the tool is editing. This is what keeps an

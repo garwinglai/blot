@@ -21,10 +21,12 @@ export default function FeedAdPreview({
   brand = {},             // { name, avatar_url }
   copy = {},              // { primary_text, headline, description }
   cta = "LEARN_MORE",
-  aspectRatio = "1/1",    // "1/1" | "4/5"
+  aspectRatio = "1/1",    // "1/1" | "4/5" | "9/16" — the fixed feed frame
+  fit = "cover",          // "cover" (fill+crop) | "contain" (letterbox on gray)
   width = 320,
 }) {
-  const ar = aspectRatio === "4/5" ? "4/5" : "1/1";
+  const ar = aspectRatio === "4/5" ? "4/5" : aspectRatio === "9/16" ? "9/16" : "1/1";
+  const objectFit = fit === "contain" ? "object-contain" : "object-cover";
   const isImage = asset?.url && !(asset?.mime_type || "").startsWith("video/");
 
   // Truncate at Meta's documented display thresholds (125 / 40 / 27 chars),
@@ -84,10 +86,11 @@ export default function FeedAdPreview({
         </p>
       )}
 
-      {/* Image */}
+      {/* Image — fixed frame; `contain` letterboxes a non-matching variant on
+          a neutral gray so it reads like the real feed crop instead of resizing. */}
       {isImage ? (
-        <div className="bg-slate/5" style={{ aspectRatio: ar }}>
-          <img src={asset.url} alt="" className="w-full h-full object-cover" />
+        <div className="bg-slate/10" style={{ aspectRatio: ar }}>
+          <img src={asset.url} alt="" className={`w-full h-full ${objectFit}`} />
         </div>
       ) : (
         <PreviewEmptyState aspectRatio={ar} hint={asset?.url ? "Video preview not shown" : "Drop a 1:1 or 4:5 asset on this ad"} />

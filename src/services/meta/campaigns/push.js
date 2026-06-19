@@ -175,8 +175,15 @@ async function pushSingleCampaign({
     : campaignName;
 
   // ── Create campaign ──
+  // special_ad_categories is decided at plan-build (proposePlanDocument) and
+  // stored per campaign — READ it. The passed `specialAdCategories` (resolved
+  // once in pushPlanToMeta) is only the fallback for legacy plans built before
+  // SAC was persisted on plan_data.
+  const campaignSac = campaignEntry.special_ad_categories?.length
+    ? campaignEntry.special_ad_categories
+    : specialAdCategories;
   const campaignParams = {
-    name: label, objective: metaObjective, status: "PAUSED", specialAdCategories,
+    name: label, objective: metaObjective, status: "PAUSED", specialAdCategories: campaignSac,
   };
   // Translate the LLM-articulated delivery_type to Meta API params. ASC requires
   // a catalog_id to attach as promoted_object — sanityCheck.checkCatalogForAsc
@@ -362,7 +369,17 @@ async function pushAdSetsAndAds({
     if (planData.schedule?.start_date) params.startTime = new Date(planData.schedule.start_date).toISOString();
     if (planData.schedule?.end_date) params.endTime = new Date(planData.schedule.end_date).toISOString();
 
-    if (promotedObject) params.promotedObject = promotedObject;
+    // promotedObject is campaign-wide, but for SALES the conversion event can
+    // vary per ad set (buildSalesPlan cascades PURCHASE→ATC on a thin ad set).
+    // READ the ad set's own optimization_event when present and honor it; else
+    // fall back to the campaign-wide promotedObject. Single-event plans resolve
+    // identically. LEADS/awareness keep the campaign-wide object (LEAD is fixed).
+    if (promotedObject) {
+      const adSetEvent = planData.objective === "SALES" ? (adSet.optimization_event || null) : null;
+      params.promotedObject = adSetEvent
+        ? { ...promotedObject, custom_event_type: adSetEvent }
+        : promotedObject;
+    }
     log("adset_create_start", {
       metaCampaignId, name: adSet.name,
       dailyBudgetCents: params.dailyBudget || null,
@@ -507,6 +524,11 @@ async function pushFixedCreatives({
     };
     const message = pickText(exp.primary_text) || pickText(exp.hooks) || "";
     const headline = pickText(exp.headlines) || ad.title || label;
+    // Meta's optional `description` (link_data.description / Meta descriptions[0]).
+    // We generate + store it; the DCO path already ships it via asset_feed_spec,
+    // but the fixed path used to drop it. Send it when present so the ad's
+    // supporting line actually fills on placements that render it.
+    const description = pickText(exp.descriptions) || "";
     const adLinkUrl = appendUtms(landingPageUrl, label, angleId);
 
     // Resolve which Meta ad set this ad belongs to. Manual-assigned ads carry
@@ -529,6 +551,7 @@ async function pushFixedCreatives({
           link: adLinkUrl || undefined,
           message,
           name: headline,
+          ...(description && { description }),
           ...(adLinkUrl && { call_to_action: { type: ctaType, value: { link: adLinkUrl } } }),
         },
       },

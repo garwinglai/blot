@@ -224,6 +224,26 @@ export function extractImageUrl(data) {
 }
 
 /**
+ * Pull the first output image's pixel dimensions from a Fal result. Fal image
+ * objects carry { url, width, height, ... } on both shapes (single `image` or
+ * `images[]`). Returns { width, height } with nulls when absent — dimension
+ * capture is best-effort and never blocks a generation.
+ */
+export function extractImageMeta(data) {
+  const img = data?.image?.url
+    ? data.image
+    : Array.isArray(data?.images)
+      ? data.images[0]
+      : null;
+  const w = Number(img?.width);
+  const h = Number(img?.height);
+  return {
+    width: Number.isFinite(w) && w > 0 ? Math.round(w) : null,
+    height: Number.isFinite(h) && h > 0 ? Math.round(h) : null,
+  };
+}
+
+/**
  * Pull the output video URL from a Fal result. Video models return
  *   { video: { url } }   (Kling, Wan, most i2v models)
  * with a couple of looser fallbacks seen in the wild. Returns null if absent.

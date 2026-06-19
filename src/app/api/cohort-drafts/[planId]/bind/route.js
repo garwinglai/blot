@@ -52,7 +52,7 @@ export async function POST(request, { params }) {
     } catch {
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
-    const { ad_index, angle, asset_id, copy, cta, landing_url } = body || {};
+    const { ad_index, angle, asset_id, copy, cta, landing_url, asset_variants } = body || {};
 
     // asset_id is the one hard requirement — the image IS the creative being
     // committed. Everything else can be partial; status derivation reports
@@ -105,6 +105,7 @@ export async function POST(request, { params }) {
     const boundCreative = applyBind(draft.creatives[idx], {
       angle,
       asset_id,
+      asset_variants,
       copy,
       cta,
       landing_url,

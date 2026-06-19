@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   normalizeCopyInput,
+  normalizeAssetVariants,
   applyBind,
   resolveBindTarget,
   deriveStatus,
@@ -10,6 +11,7 @@ import {
 
 const ASSET_A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const ASSET_B = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+const ASSET_C = "cccccccc-cccc-cccc-cccc-cccccccccccc";
 
 const fullBind = {
   angle: { label: "Won't leak on floors", framework: "HPPA" },
@@ -96,6 +98,85 @@ describe("applyBind", () => {
   it("returns the creative untouched when bind is null", () => {
     const box = makeBlankCreative({ ad_index: 0 });
     expect(applyBind(box, null)).toBe(box);
+  });
+});
+
+// ── normalizeAssetVariants ───────────────────────────────────────────────
+
+describe("normalizeAssetVariants", () => {
+  it("keeps only canonical aspect keys with valid uuids + rounded dims", () => {
+    const out = normalizeAssetVariants({
+      "1:1": { asset_id: ASSET_A, width: 1024.4, height: 1024 },
+      "4:5": { asset_id: ASSET_B, width: 1024, height: 1280 },
+      "9:16": { asset_id: ASSET_C, width: 1024, height: 1820 },
+      "16:9": { asset_id: ASSET_A }, // not a creative aspect — dropped
+    });
+    expect(Object.keys(out)).toEqual(["1:1", "4:5", "9:16"]);
+    expect(out["1:1"]).toEqual({ asset_id: ASSET_A, width: 1024, height: 1024 });
+    expect(out["9:16"].height).toBe(1820);
+  });
+
+  it("drops entries with a missing or malformed asset_id", () => {
+    const out = normalizeAssetVariants({
+      "1:1": { asset_id: ASSET_A },
+      "4:5": { asset_id: "not-a-uuid" },
+      "9:16": { width: 100, height: 200 },
+    });
+    expect(Object.keys(out)).toEqual(["1:1"]);
+    expect(out["1:1"]).toEqual({ asset_id: ASSET_A, width: null, height: null });
+  });
+
+  it("returns null when nothing valid survives", () => {
+    expect(normalizeAssetVariants({ "4:5": { asset_id: "x" } })).toBeNull();
+    expect(normalizeAssetVariants(null)).toBeNull();
+    expect(normalizeAssetVariants("nope")).toBeNull();
+  });
+});
+
+// ── applyBind with asset_variants ────────────────────────────────────────
+
+describe("applyBind — multi-ratio variants", () => {
+  const variantBind = {
+    angle: fullBind.angle,
+    copy: fullBind.copy,
+    cta: "SHOP_NOW",
+    asset_variants: {
+      "1:1": { asset_id: ASSET_A, width: 1024, height: 1024 },
+      "4:5": { asset_id: ASSET_B, width: 1024, height: 1280 },
+      "9:16": { asset_id: ASSET_C, width: 1024, height: 1820 },
+    },
+  };
+
+  it("derives the primary asset_id from the 1:1 variant", () => {
+    const next = applyBind(makeBlankCreative({ ad_index: 0 }), variantBind);
+    expect(next.asset_id).toBe(ASSET_A);
+    expect(Object.keys(next.asset_variants)).toEqual(["1:1", "4:5", "9:16"]);
+    expect(next.status).toBe("complete");
+  });
+
+  it("falls back to an explicit asset_id, then the first variant, for the primary", () => {
+    const noSquare = {
+      asset_variants: {
+        "4:5": { asset_id: ASSET_B, width: 1024, height: 1280 },
+      },
+    };
+    // explicit asset_id wins when there's no 1:1
+    const withExplicit = applyBind(makeBlankCreative({ ad_index: 0 }), {
+      ...noSquare,
+      asset_id: ASSET_C,
+    });
+    expect(withExplicit.asset_id).toBe(ASSET_C);
+    // otherwise the first available variant
+    const withoutExplicit = applyBind(makeBlankCreative({ ad_index: 1 }), noSquare);
+    expect(withoutExplicit.asset_id).toBe(ASSET_B);
+  });
+
+  it("ignores a malformed variant map and leaves the box assetless", () => {
+    const next = applyBind(makeBlankCreative({ ad_index: 0 }), {
+      asset_variants: { "1:1": { asset_id: "bad" } },
+    });
+    expect(next.asset_id).toBeNull();
+    expect(next.asset_variants).toBeNull();
   });
 });
 

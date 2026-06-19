@@ -36,18 +36,40 @@ export const visualConceptSchema = z.object({
     ),
 });
 
+// Cap on how many product photos to attach. The art director needs to SEE the
+// object, not every angle of it — 3 is plenty of sight and bounds the token cost
+// of the vision input (one small call, runs in parallel with the image).
+const MAX_PRODUCT_IMAGES = 3;
+
 export async function generateVisualConcept({
   creativeCtx,
   angle,
   product = null,
   userHint = null,
   styleNote = null,
+  productImageUrls = [],
 }) {
   try {
-    const prompt = buildVisualConceptPrompt({ creativeCtx, angle, product, userHint, styleNote });
+    const images = (Array.isArray(productImageUrls) ? productImageUrls : [])
+      .filter(Boolean)
+      .slice(0, MAX_PRODUCT_IMAGES);
+    const prompt = buildVisualConceptPrompt({
+      creativeCtx,
+      angle,
+      product,
+      userHint,
+      styleNote,
+      hasProductImage: images.length > 0,
+    });
+    // Multimodal when we have the product photo — the art director designs the
+    // scene from the REAL object, not just its name. Every model in the "chat"
+    // chain is vision-capable, so the fallback can't choke on the image. Falls
+    // back to a text-only prompt when no photo is available (behavior unchanged).
+    const content = [{ type: "text", text: prompt }];
+    for (const url of images) content.push({ type: "image", image: url });
     const callPromise = generateObjectWithFallback("chat", {
       schema: visualConceptSchema,
-      prompt,
+      messages: [{ role: "user", content }],
       temperature: 0.9, // visual variety — push for distinct scenes across angles
     });
     const timeoutPromise = new Promise((_, reject) =>

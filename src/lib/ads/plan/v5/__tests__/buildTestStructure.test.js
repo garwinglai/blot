@@ -50,7 +50,7 @@ describe("buildTestStructure", () => {
   it("angles_planned + ad_count derived from existing computeCreativeCapacity / computeAdsPerAdSet", () => {
     const r = buildTestStructure(BASE);
     expect(r.angles_planned).toBeGreaterThanOrEqual(2);
-    expect(r.ad_count).toBeGreaterThanOrEqual(3); // computeAdsPerAdSet floor
+    expect(r.ad_count).toBeGreaterThanOrEqual(2); // computeAdsPerAdSet floor (hard validity)
   });
 
   it("persists ads_per_angle from creativeCapacity.variants_per_angle", () => {

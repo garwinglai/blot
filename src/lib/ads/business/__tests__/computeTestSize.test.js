@@ -31,6 +31,30 @@ describe("computeTestSize", () => {
   it("returns null capacity (not a fabricated number) when CPA is unknown", () => {
     const r = computeTestSize({ dailyBudgetCents: 20000, projectedCpaCents: 0 });
     expect(r.max_ads_for_signal).toBeNull();
+    expect(r.affordable_clean_cells).toBeNull();
     expect(r.projected_conversions_total).toBe(0);
+  });
+
+  describe("affordable_clean_cells — Way A isolation floor", () => {
+    it("is 0 when the budget can't fund even one clean isolated cell (sub-threshold)", () => {
+      // $200/day, $40 CPA → 35 conversions/week < 50/week learning floor.
+      const r = computeTestSize({ dailyBudgetCents: 20000, projectedCpaCents: 4000 });
+      expect(r.projected_conversions_per_week).toBe(35);
+      expect(r.clears_learning_phase).toBe(false);
+      expect(r.affordable_clean_cells).toBe(0);
+    });
+
+    it("is 1 when the budget funds exactly one clean cell (consolidated only)", () => {
+      // $500/day, $30 CPA → ~116/week → 2 cells. Drop to make it 1:
+      // $400/day, $40 CPA → 70/week → floor(70/50) = 1.
+      const r = computeTestSize({ dailyBudgetCents: 40000, projectedCpaCents: 4000 });
+      expect(r.affordable_clean_cells).toBe(1);
+    });
+
+    it("rises with volume so big budgets can fund multiple isolated angle cells", () => {
+      // $700/day, $30 CPA → 7*700/30 ≈ 163/week → floor(163/50) = 3 cells.
+      const r = computeTestSize({ dailyBudgetCents: 70000, projectedCpaCents: 3000 });
+      expect(r.affordable_clean_cells).toBe(3);
+    });
   });
 });

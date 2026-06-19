@@ -201,6 +201,8 @@ export function useAssets() {
     source_asset_id = null,
     file_name = null,
     asset_category = null,
+    width = null,
+    height = null,
   }) => {
     const res = await fetch("/api/assets/save-generated", {
       method: "POST",
@@ -213,6 +215,8 @@ export function useAssets() {
         source_asset_id,
         file_name,
         asset_category,
+        width,
+        height,
       }),
     });
     const data = await res.json().catch(() => ({}));

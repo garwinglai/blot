@@ -20,9 +20,11 @@ export default function StoriesAdPreview({
   brand = {},
   copy = {},
   cta = "LEARN_MORE",
+  fit = "cover",          // "cover" (fill+crop) | "contain" (letterbox in frame)
   width = 220,
 }) {
   const isImage = asset?.url && !(asset?.mime_type || "").startsWith("video/");
+  const objectFit = fit === "contain" ? "object-contain" : "object-cover";
   const { text: captionText, truncated: captionTruncated } = truncateForDisplay("primary_text", copy?.primary_text || "");
 
   return (
@@ -32,7 +34,7 @@ export default function StoriesAdPreview({
     >
       {/* Image background */}
       {isImage ? (
-        <img src={asset.url} alt="" className="absolute inset-0 w-full h-full object-cover" />
+        <img src={asset.url} alt="" className={`absolute inset-0 w-full h-full ${objectFit}`} />
       ) : (
         <div className="absolute inset-0">
           <PreviewEmptyState aspectRatio="9/16" hint="Stories needs a 9:16 asset" />

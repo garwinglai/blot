@@ -24,6 +24,21 @@
  * @param {Array<{url: string, imageName?: string}>} [productImages]
  * @returns {string} content, with an appended annotation if images are present
  */
+/**
+ * Storage path of a (possibly signed) image URL — the stable identity across
+ * re-signing, since signed-URL tokens rotate but the path doesn't. Use it to
+ * dedup or match the same image across turns. Falls back to the raw string for
+ * non-URLs. Shared by the creative seed resolver and the image-edit context
+ * resolver so the "same image?" check isn't reimplemented.
+ */
+export function storagePathKey(u) {
+  try {
+    return new URL(u).pathname;
+  } catch {
+    return u || null;
+  }
+}
+
 export function annotateMessageWithImages(content, imageUrls, productImages = []) {
   if (!imageUrls?.length) return content;
   const list = imageUrls

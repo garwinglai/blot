@@ -53,6 +53,19 @@ export function computeTestSize({ dailyBudgetCents, projectedCpaCents, durationD
     ? Math.max(1, Math.min(PLATFORM_MAX_ADS_PER_AD_SET, Math.floor(projectedConversions / MIN_CONVERSIONS_PER_AD)))
     : null;
 
+  // How many ISOLATED test cells (separate ad sets) this budget can fund so
+  // EACH clears Meta's ~50-events/week learning-phase floor. This is the
+  // affordability gate for "Way A" angle isolation (one angle per ad set):
+  // below 1, isolation is impossible — a separate ad set can't get a clean
+  // read. NOT a decision and NOT a "worth it" threshold (no validated spend
+  // flip point exists — see BLOT-ANGLE-CAPACITY-UNIFY.md §9). It is a hard
+  // FLOOR: isolation is only even possible at or above the cell count it
+  // returns. Default structure stays consolidated regardless; the choice to
+  // isolate is LLM judgment gated by this fact. null when CPA is unknown.
+  const affordableCleanCells = cpa > 0
+    ? Math.floor(perWeek / LEARNING_EVENTS_PER_WEEK)
+    : null;
+
   const round1 = (n) => Math.round(n * 10) / 10;
 
   return {
@@ -65,6 +78,10 @@ export function computeTestSize({ dailyBudgetCents, projectedCpaCents, durationD
     // The most ads each of which still clears min_conversions_per_ad. Test AT OR
     // BELOW this; fewer = more signal each. null when CPA is unknown.
     max_ads_for_signal: maxAdsForSignal,
+    // Hard FLOOR for separate-ad-set angle isolation (Way A). Isolation is only
+    // possible when the plan would run ≤ this many isolated cells; consolidated
+    // (Way B) is the default at every budget. null when CPA is unknown.
+    affordable_clean_cells: affordableCleanCells,
     platform_max_ads_per_ad_set: PLATFORM_MAX_ADS_PER_AD_SET,
     duration_days: days,
   };

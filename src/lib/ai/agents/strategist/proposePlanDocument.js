@@ -21,6 +21,8 @@ import { calculateBreakEvenROAS, calculateBreakEvenCPA, projectCpaFromFunnel } f
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
+import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
+import { resolveSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { computeProfitabilityCheck, extractBenchmarkMetrics } from "@/lib/ads/business/profitabilityCheck";
 import { resolveCalibratedMetrics } from "@/lib/ads/business/rollupMetricsFromCampaigns";
@@ -31,6 +33,7 @@ import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { computeOptimizationEvent } from "@/lib/ads/business/computeOptimizationEventCascade";
 import { BLOT_TO_META } from "@/lib/ads/business/objectiveMapping";
 import { computeCreativeCapacity } from "@/lib/ads/business/creativeCapacity";
+import { computeTestSize } from "@/lib/ads/business/computeTestSize";
 import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
 import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildGamePlan";
 import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
@@ -223,6 +226,25 @@ export function createProposePlanDocumentTool(context) {
         ad_set_count: structure.ad_sets.length,
       };
 
+      // ── Ad-set count of the structure that ACTUALLY SHIPS ──────────────────
+      // The economics below (viability, creative capacity, learning floor, test
+      // size) divide budget across ad sets and size the ~50-events/week learning
+      // floor PER ad set — so they must use the count of the plan that ships,
+      // i.e. the ARTICULATED plan's, which overrides the deterministic `adSets`
+      // baseline further down. buildCampaignStructure runs with cohort:null, so
+      // its baseline is ALWAYS 1 ad set even when the real plan runs
+      // prospecting + retention (2). Reading adSets.length here under-counted
+      // every retention plan — halving the per-ad-set budget the math assumed.
+      // Read the final count once, up front. (The articulated plan always
+      // exists on the live path; the tool's caller errors out before here when
+      // it doesn't, so adSets is only the legacy fallback.)
+      const finalAdSetCount = Math.max(
+        (prefilled?.proposed_plan?.campaigns?.length
+          ? getAdSetsFromPlan({ campaigns: prefilled.proposed_plan.campaigns })
+          : adSets).length,
+        1,
+      );
+
       // ── DETERMINISTIC: Success metrics ──
       // AOV comes from the user's selected product price (passed via args.aov_cents from
       // prefillPlanFields). Shopify all-channel AOV is never used — it's biased upward
@@ -326,7 +348,7 @@ export function createProposePlanDocumentTool(context) {
           ctrPct: benchmarkMetrics.ctrPct,
           cvrPct: benchmarkMetrics.cvrPct,
         });
-        const adSetCount = Math.max(adSets.length, 1);
+        const adSetCount = finalAdSetCount;
         // Daily that funds 50 events/week per ad set at each CPA. Matches the
         // formula in computeRecommendedTotalBudget so the user sees the same
         // numbers they'd see if they ran the slider with vs without past data.
@@ -364,7 +386,7 @@ export function createProposePlanDocumentTool(context) {
       const viability = learningPhaseViabilityCheck({
         dailyBudgetCents,
         targetCpaCents,
-        adSetCount: adSets.length,
+        adSetCount: finalAdSetCount,
         metaObjective,
         industryCategory: brandKit?.industry || businessProfile?.industry || null,
         brandKit,
@@ -392,30 +414,56 @@ export function createProposePlanDocumentTool(context) {
       const budgetCreativeCapacity = computeCreativeCapacity({
         dailyBudgetCents,
         targetCpaCents: projectedCpaCents || targetCpaCents,
-        adSetCount: adSets.length,
+        adSetCount: finalAdSetCount,
         optimizationEvent,
         durationDays,
       });
-      // ad_count + angle_count are Blot's decisions, grounded in recommend_test_size
-      // (conversions-per-ad, not generic per-ad dollars). The deterministic
-      // budgetCreativeCapacity is only a FALLBACK when Blot didn't decide. Final
-      // numbers are clamped to pure logic: 1 ≤ angles ≤ ads, ads ≥ 1.
-      // recommended_creatives preserves the budget reference for the brief.
+      // Conversion-based signal facts persisted alongside the dollar capacity.
+      // Additive — does NOT change the decided counts. They let downstream
+      // surfaces (brief, creative phase) be honest about whether the budget can
+      // actually test DISTINCT ANGLES (each isolated cell clearing ~50
+      // events/week) or only creative EXECUTION at this volume. See
+      // BLOT-ANGLE-CAPACITY-UNIFY.md.
+      const testSizeFacts = computeTestSize({
+        dailyBudgetCents,
+        projectedCpaCents: projectedCpaCents || targetCpaCents || null,
+        durationDays,
+        adSetCount: finalAdSetCount,
+      });
+      // The plan commits ONLY the ad count, and SIZES IT ITSELF from the budget
+      // (budgetCreativeCapacity) — ad count is a plan output shown on the brief,
+      // not a planning-conversation decision. agreedAdCount is honored only as a
+      // USER OVERRIDE (the user explicitly named a count); absent that it's 0 and
+      // the deterministic budget capacity is the number.
+      // ANGLES ARE NOT DECIDED HERE. How many distinct angles those ads test is
+      // a creative-phase decision Blot makes from the budget + ad count + signal
+      // facts — a small budget tests one angle's execution; a larger one can
+      // read several. Keeping the angle count out of the plan removes the second
+      // number that used to drift against the creative phase (the "1 angle in
+      // the brief, 2 after generation" bug). See BLOT-ANGLE-CAPACITY-UNIFY.md.
       const agreedAdCount = Number(workingDraft?.user_inputs?.agreed_ad_count) || 0;
-      const agreedAngleCount = Number(workingDraft?.user_inputs?.agreed_angle_count) || 0;
       const userCreativeCount = Number(workingDraft?.user_inputs?.user_creative_count) || 0;
 
       const totalCreatives = agreedAdCount > 0 ? agreedAdCount : budgetCreativeCapacity.total_creatives;
-      // Angle source priority: Blot's choice → budget fallback. Always clamped to
-      // [1, totalCreatives] — you can never test more angles than you have ads.
-      const rawAngles = agreedAngleCount > 0 ? agreedAngleCount : budgetCreativeCapacity.suggested_angles;
-      const suggestedAngles = Math.max(1, Math.min(rawAngles, totalCreatives));
       const creativeCapacity = {
         ...budgetCreativeCapacity,
         total_creatives: totalCreatives,
-        suggested_angles: suggestedAngles,
-        variants_per_angle: Math.ceil(totalCreatives / suggestedAngles),
+        // null = "angles not decided yet". getAdAndAngleCounts reports 0 so no
+        // surface shows a committed angle number until the creative phase sets
+        // it (via syncPlanCounts). Do NOT re-add a budget-derived angle here.
+        suggested_angles: null,
+        variants_per_angle: null,
         recommended_creatives: budgetCreativeCapacity.total_creatives,
+        // Signal facts the creative phase reasons about when it DECIDES angles.
+        // clears_learning_phase=false → the budget can't push an ad set to ~50
+        // events/week, so it tests creative execution (one angle), not a clean
+        // read on distinct angles. affordable_clean_cells = how many isolated
+        // angle reads the volume could support. projected_cpa lets the creative
+        // phase size from the same cost-per-sale the plan sized against.
+        clears_learning_phase: testSizeFacts.clears_learning_phase,
+        affordable_clean_cells: testSizeFacts.affordable_clean_cells,
+        projected_conversions_per_week: testSizeFacts.projected_conversions_per_week,
+        projected_cpa_cents: projectedCpaCents || targetCpaCents || null,
       };
 
       // ── DETERMINISTIC: Structured decision_whys ──
@@ -436,7 +484,7 @@ export function createProposePlanDocumentTool(context) {
       const learningPhase = buildLearningPhase({
         dailyBudgetCents,
         targetCpaCents,
-        adSetCount: adSets.length,
+        adSetCount: finalAdSetCount,
         optimizationEvent,
         durationDays,
         predictions,
@@ -669,16 +717,6 @@ export function createProposePlanDocumentTool(context) {
           planData.expected_cpa_source = llmPlanData.expected_cpa_source ?? planData.expected_cpa_source;
           planData.sub_niche = llmPlanData.sub_niche ?? planData.sub_niche;
           planData.decision_notes = llmPlanData.decision_notes || [];
-          // Override ad_count to the agreed test size (when the user chose a
-          // number other than the budget default). Set it on the cold /
-          // prospecting ad set (the common single-ad-set case).
-          if (agreedAdCount > 0) {
-            for (const c of planData.campaigns || []) {
-              const sets = c.ad_sets || [];
-              const cold = sets.find((a) => (a.role || a.audience_type) === "cold") || sets[0];
-              if (cold?.creative_brief) { cold.creative_brief.ad_count = agreedAdCount; break; }
-            }
-          }
           // Track how many ads are the user's own creatives so the brief shows the
           // breakdown ("X ads — Y yours, Z to generate") and the Creatives step
           // knows to seed from the user's set.
@@ -691,6 +729,59 @@ export function createProposePlanDocumentTool(context) {
             ad_set_count: getAdSetsFromPlan(planData).length,
           };
         }
+      }
+
+      // ── Ad-count user override (BOTH plan paths) ─────────────────────────
+      // When the user explicitly named a count, honor it — clamped to [2,
+      // signal ceiling]: floor 2 (you can't A/B test with one ad), ceiling =
+      // the most ads the budget + AOV-derived CPA can each give enough signal to
+      // read (max_ads_for_signal). Runs AFTER both branches converge, on the
+      // final planData.campaigns, so it applies whether the plan came from the
+      // adaptive strategist OR the deterministic fallback. Sets BOTH fields
+      // getAdAndAngleCounts can read — ads_per_ad_set (priority 2, the
+      // deterministic path's field) and creative_brief.ad_count (priority 3, the
+      // adaptive path's field) — so the override can't be shadowed by a stale
+      // ads_per_ad_set. Targets the cold / prospecting ad set (the test).
+      if (agreedAdCount > 0) {
+        const ceiling = testSizeFacts.max_ads_for_signal || agreedAdCount;
+        const clampedAdCount = Math.max(2, Math.min(agreedAdCount, ceiling));
+        for (const c of planData.campaigns || []) {
+          const sets = c.ad_sets || [];
+          const cold = sets.find((a) => (a.role || a.audience_type) === "cold") || sets[0];
+          if (cold) {
+            cold.ads_per_ad_set = clampedAdCount;
+            cold.creative_brief = { ...(cold.creative_brief || {}), ad_count: clampedAdCount };
+            break;
+          }
+        }
+      }
+
+      // ── ONE SOURCE OF TRUTH for ad count ─────────────────────────────────
+      // The ad sets are the single source: their count is sized by
+      // computeAdsPerAdSet from budget + the AOV-derived target CPA (floor 2),
+      // and getAdAndAngleCounts reads it. Mirror that number onto the otherwise-
+      // shadowed creative_capacity.total_creatives so the two can never disagree
+      // — this retires computeCreativeCapacity's competing ad-count (the "two
+      // engines" drift). creative_capacity keeps its angle SIGNAL facts
+      // (clears_learning_phase, affordable_clean_cells, …); only its ad count is
+      // reconciled to the source.
+      const canonicalAdCount = getAdAndAngleCounts(planData).adCount;
+      if (canonicalAdCount > 0 && planData.creative_capacity) {
+        planData.creative_capacity.total_creatives = canonicalAdCount;
+        planData.creative_capacity.recommended_creatives = canonicalAdCount;
+      }
+
+      // ── special_ad_categories decided HERE (the plan), not at push ───────
+      // SAC (HOUSING / EMPLOYMENT / CREDIT / etc.) is legally load-bearing and
+      // belongs on the plan the user approves — not silently recomputed at push
+      // from the brand's industry. structureToProposedPlan hardcodes [], so
+      // populate it now from the same resolver push used, per campaign. Push
+      // then READS this (falling back to its own resolve only for legacy plans
+      // that predate this). Same inputs → same value, so no behavior change;
+      // the win is one source of truth + an auditable, approved value.
+      const sac = resolveSpecialAdCategories(brandKit || {}, planData.sub_niche || brandKit?.sub_niche || null);
+      for (const c of planData.campaigns || []) {
+        c.special_ad_categories = sac;
       }
 
       // ── Persist (creation only — error if a draft already exists) ──

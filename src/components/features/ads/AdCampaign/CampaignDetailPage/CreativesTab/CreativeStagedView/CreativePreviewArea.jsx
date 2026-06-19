@@ -11,6 +11,7 @@ import {
 } from "../PlacementPreviews";
 import CreativeEditableFields from "../CreativeEditableFields";
 import RegenerateAdModal from "./RegenerateAdModal";
+import { CREATIVE_ASPECTS } from "@/lib/ads/creative/aspectRatio";
 
 /**
  * Right pane of the staged view: editable form fields (left) sit side-by-side
@@ -35,6 +36,7 @@ const PLACEMENT_TABS = [
 
 export default function CreativePreviewArea({ creative, brand, products, planId, planLandingUrl, liveOverlay = {}, onPreviewChange }) {
   const [activeTab, setActiveTab] = useState("feed");
+  const [activeAspect, setActiveAspect] = useState("1:1");
   const [regenOpen, setRegenOpen] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const safetyTimerRef = useRef(null);
@@ -88,11 +90,25 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
   const effectiveAssetId = "asset_id" in liveOverlay
     ? liveOverlay.asset_id
     : (creative?.asset_id || null);
-  const asset = effectiveAssetId
-    ? (assets || []).find((a) => a.id === effectiveAssetId) || null
+
+  // Per-aspect image set. Variants are valid only while the 1:1 still matches
+  // the box's primary asset_id (a manual swap leaves them stale). Each aspect
+  // chip previews its own generated image; when a variant is missing we fall
+  // back to the primary so the surface still renders.
+  const variants = creative?.asset_variants;
+  const variantsValid =
+    variants && variants["1:1"]?.asset_id && variants["1:1"].asset_id === (creative?.asset_id || null);
+
+  const aspectAvailable = (aspect) =>
+    variantsValid ? Boolean(variants[aspect]?.asset_id) : Boolean(effectiveAssetId);
+
+  const aspectAssetId =
+    (variantsValid && variants[activeAspect]?.asset_id) || effectiveAssetId;
+  const aspectAsset = aspectAssetId
+    ? (assets || []).find((a) => a.id === aspectAssetId) || null
     : null;
-  const assetForPreview = asset
-    ? { url: asset.url, mime_type: asset.mime_type || "image/jpeg" }
+  const assetForPreview = aspectAsset
+    ? { url: aspectAsset.url, mime_type: aspectAsset.mime_type || "image/jpeg" }
     : null;
 
   const previewCopy = {
@@ -159,7 +175,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                 <div className="border-t border-slate/15 mt-3 mb-3" />
               </>
             )}
-            <div className="mb-3 flex items-center gap-1">
+            <div className="mb-2 flex items-center gap-1">
               {PLACEMENT_TABS.map((t) => (
                 <button
                   key={t.id}
@@ -175,13 +191,47 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                 </button>
               ))}
             </div>
+            {/* Aspect selector — preview each generated size in the chosen
+                surface. The preview frame stays fixed; the image is letterboxed
+                like a real device. A missing variant (legacy single-asset boxes)
+                greys out. plum is a fixed brand color, card/slate swap together,
+                so every state holds in light + dark. */}
+            <div className="mb-3 flex items-center gap-1">
+              {CREATIVE_ASPECTS.map((ar) => {
+                const available = aspectAvailable(ar);
+                const active = activeAspect === ar;
+                return (
+                  <button
+                    key={ar}
+                    type="button"
+                    disabled={!available}
+                    onClick={() => setActiveAspect(ar)}
+                    className={`text-[10px] px-2 py-0.5 rounded-full border transition-colors ${
+                      active
+                        ? "bg-plum/10 text-plum border-plum/50"
+                        : available
+                          ? "bg-card text-slate border-slate/25 hover:border-slate"
+                          : "bg-card text-slate/30 border-slate/15 cursor-not-allowed"
+                    }`}
+                    title={available ? `Preview ${ar}` : `${ar} not generated yet`}
+                  >
+                    {ar}
+                  </button>
+                );
+              })}
+            </div>
+            {/* The frame is FIXED per surface (feed 4:5, stories/reels 9:16);
+                the selected variant is letterboxed inside it (fit="contain") so
+                a non-matching aspect shows device-real gray/black bars instead
+                of resizing the preview. */}
             {activeTab === "feed" && (
               <FeedAdPreview
                 asset={assetForPreview}
                 brand={previewBrand}
                 copy={previewCopy}
                 cta={previewCta}
-                aspectRatio="1/1"
+                aspectRatio="4/5"
+                fit="contain"
                 width={220}
               />
             )}
@@ -191,6 +241,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                 brand={previewBrand}
                 copy={previewCopy}
                 cta={previewCta}
+                fit="contain"
                 width={220}
               />
             )}
@@ -200,6 +251,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                 brand={previewBrand}
                 copy={previewCopy}
                 cta={previewCta}
+                fit="contain"
                 width={220}
               />
             )}

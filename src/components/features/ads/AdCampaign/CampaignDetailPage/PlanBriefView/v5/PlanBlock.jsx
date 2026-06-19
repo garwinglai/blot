@@ -47,9 +47,14 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
     testingAside = "Keep, swap, or add to these in the Creatives step.";
   } else {
     testingValue = buildTestingValue({ angleCount, adCount });
-    testingAside = (
+    testingAside = angleCount > 0 ? (
       <>
         Each angle is a different creative pitch — Blot tests them in parallel to find which one resonates.
+        {distribution && <div className="mt-1 text-slate/70">{distribution}</div>}
+      </>
+    ) : (
+      <>
+        The angles these ads test get chosen when you build the creatives, sized to your budget.
         {distribution && <div className="mt-1 text-slate/70">{distribution}</div>}
       </>
     );
@@ -113,7 +118,6 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
       <TestingEditor
         isOpen={openModal === "testing"}
         onClose={close}
-        angleCount={angleCount}
         adCount={adCount}
         onSave={updatePlan}
       />

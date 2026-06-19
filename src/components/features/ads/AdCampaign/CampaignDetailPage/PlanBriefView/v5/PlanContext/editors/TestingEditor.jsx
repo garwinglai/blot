@@ -3,48 +3,34 @@
 import { useEffect, useState } from "react";
 import PlanFieldModal from "../PlanFieldModal";
 
-// Testing editor — plan-level angle + ad counts. Writes test_structure
-// (deep-merged, siblings preserved). Per-ad-set creative_brief.ad_count is
-// left untouched by design: it's the realized per-set split, recomputed at
-// creative-generation time, not here.
-export default function TestingEditor({ isOpen, onClose, angleCount, adCount, onSave }) {
-  const [angles, setAngles] = useState("");
+// Testing editor — plan-level AD count only. The plan commits how many ads to
+// test; how many distinct ANGLES those ads split across is decided later, in
+// the creative phase (Build Ads), sized to the budget. So this editor no longer
+// takes an angle count — editing it here would re-introduce the second number
+// that used to drift against what the creative phase actually builds.
+export default function TestingEditor({ isOpen, onClose, adCount, onSave }) {
   const [ads, setAds] = useState("");
 
   useEffect(() => {
-    if (isOpen) {
-      setAngles(angleCount ? String(angleCount) : "");
-      setAds(adCount ? String(adCount) : "");
-    }
-  }, [isOpen, angleCount, adCount]);
+    if (isOpen) setAds(adCount ? String(adCount) : "");
+  }, [isOpen, adCount]);
 
-  const a = Number(angles);
   const d = Number(ads);
-  const validAngles = Number.isInteger(a) && a >= 1 && a <= 20;
   const validAds = Number.isInteger(d) && d >= 1 && d <= 50;
-  const enoughAds = !validAngles || !validAds || d >= a;
-  const changed = a !== angleCount || d !== adCount;
+  const changed = d !== adCount;
 
-  const handleSave = () =>
-    onSave({ test_structure: { angles_planned: a, ad_count: d, ads_per_angle: Math.ceil(d / a) } });
+  const handleSave = () => onSave({ test_structure: { ad_count: d } });
 
   return (
     <PlanFieldModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Testing"
-      description="How many creative angles Blot tests, and how many ads it generates across them."
+      title="Ads to test"
+      description="How many ads Blot tests. The angles they split across are chosen when you build the creatives, sized to your budget."
       onSave={handleSave}
-      canSave={validAngles && validAds && enoughAds && changed}
+      canSave={validAds && changed}
     >
-      <NumberField label="Angles" value={angles} onChange={setAngles} placeholder="4" hint="Distinct creative pitches (1–20)" />
-      <NumberField label="Ads" value={ads} onChange={setAds} placeholder="8" hint="Total ad variants across all angles (1–50)" />
-      {validAngles && validAds && enoughAds && (
-        <p className="text-[12px] text-slate">~{Math.ceil(d / a)} ads per angle</p>
-      )}
-      {validAngles && validAds && !enoughAds && (
-        <p className="text-[12px] text-apricot">Ads should be at least as many as angles.</p>
-      )}
+      <NumberField label="Ads" value={ads} onChange={setAds} placeholder="4" hint="Total ads to test (1–50)" />
     </PlanFieldModal>
   );
 }

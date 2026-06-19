@@ -20,6 +20,7 @@ export function buildVisualConceptPrompt({
   product = null,
   userHint = null,
   styleNote = null,
+  hasProductImage = false,
 }) {
   const business = creativeCtx.business || {};
   const brand = creativeCtx.brand || {};
@@ -30,6 +31,9 @@ export function buildVisualConceptPrompt({
     "You are the art director for ONE Meta ad image. Produce a single JSON object matching the schema.",
     "",
     "The product photo is LOCKED — an image model keeps the product exactly as it appears in the reference (same shape, colors, label, materials). Your job is to design the CONCEPT and scene around it so the image ARGUES THIS ANGLE the way a great ad does. Do NOT describe the product's own appearance; design the world and story around it.",
+    hasProductImage
+      ? "A photo of the actual product is attached below. STUDY it first — its real form, colors, materials, size, and how it's held or used — so the scene you design physically fits this exact object (right surfaces, props, scale, and context). Don't restate how it looks; let the photo carry that. Use what you see to avoid a scene that clashes with the real product."
+      : null,
     "",
     "## The angle this image must SELL (argue it visually, in one glance, with NO words)",
     `Label: ${angle.label || "(unspecified)"}`,

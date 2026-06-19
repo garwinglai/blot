@@ -28,6 +28,7 @@ import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { pickThinkingPhrase } from "@/lib/ai/shared/thinkingPhrases";
 import { resolveProductImages } from "@/lib/ai/shared/productImages";
+import { resolveCreativeSeedImages } from "./creativePhase/generation/resolveCreativeSeedImages";
 import {
   annotateMessageWithImages,
   enrichHistoryWithImages,
@@ -450,6 +451,22 @@ export async function runBlot(args) {
       .filter((p) => p.url);
   }
   referenceableAnnotation.latestGeneratedUrl = findLatestGeneratedImageUrl(history);
+
+  // Creative phase: resolve the seed images server-side from what the user has
+  // shared this conversation (uploads + @-mentioned products + #-mentioned
+  // assets). generate_creative builds around THESE — the model never echoes the
+  // (200-char signed) URLs into its tool call, which is what corrupted the
+  // tool_use JSON and 400'd the turn. ctx is captured by reference in the tool
+  // closures, so attaching here (before the stream) is visible at execute time.
+  if (simpleCreative) {
+    ctx.creativeSeedImages = await resolveCreativeSeedImages({
+      supabase, userId, imageUrls, history, mentionScope,
+    });
+    console.info("[blot:simple] creative seed images resolved", {
+      count: ctx.creativeSeedImages.length,
+      with_product_grounding: ctx.creativeSeedImages.filter((s) => s.productId).length,
+    });
+  }
 
   let fullContent = "";
   let tokens = { prompt: 0, completion: 0, total: 0 };

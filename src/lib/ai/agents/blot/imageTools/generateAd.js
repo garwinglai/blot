@@ -19,26 +19,7 @@ import { editImage as runEditImage } from "@/services/fal";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { emitGeneratedImage } from "./emitGeneratedImage";
 import { meterFor } from "@/lib/billing/credits";
-import { resolveProductImages } from "@/lib/ai/shared/productImages";
-
-async function fetchProductGrounding(supabase, userId, productId) {
-  if (!productId || !supabase || !userId) return null;
-  // products has no image column — title/description come from the row, the
-  // image is a signed URL resolved from the assets table.
-  const { data, error } = await supabase
-    .from("products")
-    .select("title, description")
-    .eq("id", productId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (error) {
-    console.warn("[generate_ad] product lookup failed:", error.message);
-    return null;
-  }
-  if (!data) return null;
-  const imageByProductId = await resolveProductImages(supabase, userId, [productId]);
-  return { ...data, image_url: imageByProductId[productId] || null };
-}
+import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 
 export function createGenerateAdTool(context) {
   return tool({

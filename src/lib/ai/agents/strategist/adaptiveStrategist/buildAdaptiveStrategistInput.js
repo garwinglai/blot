@@ -13,6 +13,7 @@
  */
 
 import { effectiveLeadValueCents } from "../campaignMode";
+import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
 
 const DEFAULT_CONTRIBUTION_BUFFER_PCT = 0.30;
 const DEFAULT_DURATION_DAYS = 14;
@@ -52,11 +53,13 @@ export function buildAdaptiveStrategistInput({ workingDraft, contextSnapshot }) 
       ) || null
     : null;
 
-  // AOV cascade — identical order to sharedHelpers: override → aov_cents → price_cents.
-  let aovCents = null;
-  if (ui.aov_override_cents != null) aovCents = ui.aov_override_cents;
-  else if (product?.aov_cents != null && product.aov_cents > 0) aovCents = product.aov_cents;
-  else if (product?.price_cents != null && product.price_cents > 0) aovCents = product.price_cents;
+  // AOV cascade (override → aov_cents → price_cents) via the shared resolver,
+  // so every plan path resolves per-order revenue the same way. The override is
+  // a raw cents number here (user_inputs); wrap it in the {cents} shape.
+  const aovCents = resolveRevenuePerOrder({
+    override: ui.aov_override_cents != null ? { cents: ui.aov_override_cents } : null,
+    product,
+  })?.cents ?? null;
 
   let marginPct = null;
   if (ui.margin_override_pct != null) marginPct = ui.margin_override_pct;

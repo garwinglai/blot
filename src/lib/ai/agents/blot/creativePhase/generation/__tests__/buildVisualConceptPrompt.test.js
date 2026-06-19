@@ -59,6 +59,20 @@ describe("buildVisualConceptPrompt", () => {
     expect(p).toMatch(/argue the angle on its own/i);
   });
 
+  it("tells the art director to study the attached photo when one is provided", () => {
+    const p = buildVisualConceptPrompt({ creativeCtx: baseCtx, angle: baseAngle, product, hasProductImage: true });
+    expect(p).toContain("attached below");
+    expect(p).toMatch(/STUDY it first/);
+    // Still must not ask it to describe the product's own appearance.
+    expect(p).toContain("Don't restate how it looks");
+  });
+
+  it("omits the study-the-photo line when no image is attached (default)", () => {
+    const p = buildVisualConceptPrompt({ creativeCtx: baseCtx, angle: baseAngle, product });
+    expect(p).not.toContain("attached below");
+    expect(p).not.toContain("STUDY it first");
+  });
+
   it("does not throw on a sparse angle/context", () => {
     const p = buildVisualConceptPrompt({ angle: { label: "Just the basics" } });
     expect(p).toContain("Just the basics");

@@ -59,11 +59,11 @@ export async function runCreativePhaseStartTrigger({
   // Seed hard_gaps only on the first entry — never reopen if user has
   // already confirmed angles in a prior session.
   //
-  // Counts are MERGED into the material check, not a rigid Phase-1 script:
-  // the plan already decided the ad/angle counts, so we pre-confirm them from
-  // reconciliation (pre-close the counts gate + seed confirmed_counts). The
-  // user can still adjust during the material conversation (confirm_counts
-  // re-writes confirmed_counts). The one remaining gate is angles_confirmed.
+  // The plan committed the AD count, so we pre-close the counts gate and seed
+  // confirmed_counts.ad_count. The ANGLE count is NOT pre-confirmed — Blot
+  // decides it during the creative conversation (from the budget + ad count +
+  // signal facts) and lock_creative_angles writes it back. The one remaining
+  // gate is angles_confirmed, which lock_creative_angles closes.
   const { phase: existing } = await readPhaseStateOnly(supabase, userId, planId);
   const hasSeededGaps = Array.isArray(existing.hard_gaps) && existing.hard_gaps.length > 0;
   const patch = {
@@ -72,11 +72,8 @@ export async function runCreativePhaseStartTrigger({
   };
   if (!hasSeededGaps) {
     patch.hard_gaps = closeHardGap(defaultHardGaps(), HARD_GAP_IDS.COUNTS_CONFIRMED);
-    if (reconciliation.intended_ad_count && reconciliation.intended_angle_count) {
-      patch.confirmed_counts = {
-        ad_count: reconciliation.intended_ad_count,
-        angle_count: reconciliation.intended_angle_count,
-      };
+    if (reconciliation.intended_ad_count) {
+      patch.confirmed_counts = { ad_count: reconciliation.intended_ad_count };
     }
   }
   await patchPhaseState(supabase, userId, planId, patch);
@@ -99,21 +96,24 @@ export async function runCreativePhaseStartTrigger({
 
 async function computeReconciliation(_supabase, _userId, plan) {
   const planData = plan.plan_data || {};
-  // Canonical derivation — same helper PlanBriefV5, CreativeTab, and the
-  // [CREATIVE PHASE] system block use. Reads v5 test_structure first,
-  // falls back to v4 creative_capacity / creative_brief.ad_count.
-  //
-  // We intentionally do NOT fetch asset counts here. Phase 1 ("verify the
-  // plan's counts") doesn't need them. Phase 2+ pulls assets lazily via
-  // loadCreativePhaseContext when they're actually about to be referenced.
-  // No upfront API pulls — the user explicitly called those out as wasted
-  // work for a turn that just needs to surface two numbers.
-  const { adCount, angleCount, adsPerAngle } = getAdAndAngleCounts(planData);
+  // The plan commits ONLY the ad count. The angle count is NOT decided at plan
+  // time — the creative phase decides it from the budget + ad count + signal
+  // facts (which the prompt reads from creative_capacity via summarisePlanForBlock),
+  // then lock_creative_angles writes it back. So reconciliation carries the ad
+  // count (pre-confirmed) and the sub-threshold flag; angle intent is null by
+  // design. angleCount here is only non-zero on a re-entry after the angles
+  // were already locked.
+  const { adCount, angleCount } = getAdAndAngleCounts(planData);
+
+  // Sub-threshold = the budget can't push an ad set to ~50 events/week, so the
+  // creative phase should test one angle's execution, not a multi-angle read.
+  const subThreshold = planData?.creative_capacity?.clears_learning_phase === false;
 
   return {
     intended_ad_count: adCount > 0 ? adCount : null,
+    // Non-null only after angles were already locked (re-entry).
     intended_angle_count: angleCount > 0 ? angleCount : null,
-    intended_ads_per_angle: adsPerAngle > 0 ? adsPerAngle : null,
+    sub_threshold: subThreshold,
   };
 }
 

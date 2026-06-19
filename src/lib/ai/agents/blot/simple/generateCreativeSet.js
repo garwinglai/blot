@@ -19,7 +19,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { angleProposalSchema, assetMappingSchema, gapSchema } from "@/lib/ai/agents/blot/creativePhase/tools/proposeCreativePlan";
 import {
-  resolvePlanId, verifyPlan, readPhaseStateOnly, patchPhaseState, loadDraft, writeDraft,
+  resolvePlanId, verifyPlan, readPhaseStateOnly, patchPhaseState, loadDraft, writeDraft, syncPlanCounts,
 } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
 import { closeHardGap, HARD_GAP_IDS, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { seedCreativesFromAngles } from "@/lib/ai/agents/blot/creativePhase/generation/seedCohort";
@@ -101,6 +101,19 @@ export function createLockCreativeAnglesTool(ctx) {
           hard_gaps: nextGaps,
           status: PHASE_STATUSES.BUILDING,
         });
+
+        // Record the angle count Blot just decided back onto the plan. The plan
+        // commits only the ad count, so until now the brief shows "angles TBD";
+        // this writes the real number so the brief + budget math match exactly
+        // what we're building. Best-effort — the cohort's confirmed_counts stays
+        // live even if this write fails.
+        await syncPlanCounts(supabase, userId, planId, auth.plan?.plan_data, {
+          adCount: planAdCount,
+          angleCount: angles.length,
+        }).catch((err) => {
+          console.warn("[simple:lock_creative_angles] plan-count sync failed", { plan_id: planId, error: err?.message });
+        });
+
         console.log("[simple:lock_creative_angles] → building", {
           plan_id: planId, ad_count: planAdCount, angle_count: angles.length,
         });

@@ -291,7 +291,21 @@ export function applyBind(creative, bind) {
   if (!creative || !bind) return creative;
   let next = { ...creative };
   if (bind.angle != null) next = applyRowUpdate(next, "angle", bind.angle);
-  if (bind.asset_id != null) next = applyRowUpdate(next, "asset", bind.asset_id);
+  // Multi-ratio bind: when a variant set is provided, store it and derive the
+  // PRIMARY asset_id from the 1:1 (falling back to an explicit asset_id, then
+  // the first available variant). This keeps status/bridge/push — all keyed on
+  // asset_id — working unchanged while the box also carries every ratio.
+  if (bind.asset_variants != null) {
+    const variants = normalizeAssetVariants(bind.asset_variants);
+    next.asset_variants = variants;
+    const primaryId =
+      variants?.["1:1"]?.asset_id ||
+      (typeof bind.asset_id === "string" ? bind.asset_id : null) ||
+      firstVariantAssetId(variants);
+    if (primaryId) next = applyRowUpdate(next, "asset", primaryId);
+  } else if (bind.asset_id != null) {
+    next = applyRowUpdate(next, "asset", bind.asset_id);
+  }
   if (bind.cta != null) next = applyRowUpdate(next, "cta", bind.cta);
   if (typeof bind.landing_url === "string") {
     next = applyRowUpdate(next, "landing_url", bind.landing_url);
@@ -301,6 +315,42 @@ export function applyBind(creative, bind) {
   }
   next.status = deriveStatus(next);
   return next;
+}
+
+// The three canonical creative aspects, inlined to keep this module dependency-
+// free (mirrors CREATIVE_ASPECTS in lib/ads/creative/aspectRatio.js).
+const ASSET_VARIANT_KEYS = ["1:1", "4:5", "9:16"];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Coerce an asset-variant map to the canonical shape: only known aspect keys,
+ * each a { asset_id (uuid), width, height } object with a valid asset_id.
+ * Drops malformed entries; returns null when nothing valid survives.
+ */
+export function normalizeAssetVariants(input) {
+  if (!input || typeof input !== "object") return null;
+  const out = {};
+  for (const key of ASSET_VARIANT_KEYS) {
+    const v = input[key];
+    const assetId = typeof v?.asset_id === "string" ? v.asset_id : null;
+    if (!assetId || !UUID_RE.test(assetId)) continue;
+    const w = Number(v.width);
+    const h = Number(v.height);
+    out[key] = {
+      asset_id: assetId,
+      width: Number.isFinite(w) && w > 0 ? Math.round(w) : null,
+      height: Number.isFinite(h) && h > 0 ? Math.round(h) : null,
+    };
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+function firstVariantAssetId(variants) {
+  if (!variants) return null;
+  for (const key of ASSET_VARIANT_KEYS) {
+    if (variants[key]?.asset_id) return variants[key].asset_id;
+  }
+  return null;
 }
 
 /**
@@ -355,6 +405,12 @@ export function makeBlankCreative({ ad_index, ad_set_role = "cold", landing_url 
     // to only those surfaces, used when the user's assets don't cover all
     // aspect ratios.
     placements: null,
+    // Per-aspect image set generated together on "Use this creative":
+    //   { "1:1": { asset_id, width, height }, "4:5": {...}, "9:16": {...} }
+    // asset_id above is the PRIMARY (1:1) image — kept for status, the bridge,
+    // and the existing Meta push. null when the box predates multi-ratio (or the
+    // feature gate is off), in which case asset_id stands alone.
+    asset_variants: null,
     status: "empty",
   };
 }
@@ -400,6 +456,9 @@ export function validateCreative(creative) {
   }
   if (creative.copy && typeof creative.copy !== "object") {
     return { valid: false, reason: "copy must be an object" };
+  }
+  if (creative.asset_variants != null && typeof creative.asset_variants !== "object") {
+    return { valid: false, reason: "asset_variants must be an object or null" };
   }
   return { valid: true, reason: null };
 }

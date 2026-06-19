@@ -24,10 +24,10 @@
  * @returns {Promise<{ok: true, url: string} | {ok: false, error: string, suggestion: string}>}
  */
 
-import { runFalOp, extractImageUrl } from "./run";
+import { runFalOp, extractImageUrl, extractImageMeta } from "./run";
 import { resolveImageModel } from "./models";
 
-export async function editImage({ imageUrls, instruction, model, timeoutMs, maxRetries, meter }) {
+export async function editImage({ imageUrls, instruction, model, timeoutMs, maxRetries, meter, aspectRatio }) {
   const urls = (Array.isArray(imageUrls) ? imageUrls : [imageUrls]).filter(Boolean);
   if (urls.length === 0) {
     return { ok: false, error: "No source image to edit.", suggestion: "Drop an image into the chat first." };
@@ -40,10 +40,20 @@ export async function editImage({ imageUrls, instruction, model, timeoutMs, maxR
   // a manual pick that can't handle this many references falls back (with a note).
   const { entry, note } = resolveImageModel({ refCount: urls.length, model });
   if (note) console.info(`[fal/editImage] model guard: ${note}`);
+  // aspect_ratio is honored by nano-banana-pro/edit (the default tier) — values
+  // like "1:1", "4:5", "9:16". Pass it through when the caller wants a specific
+  // ratio (the multi-ratio creative variants); omit it otherwise so the model
+  // follows the source image as before. Models that don't take the param ignore it.
+  const input = {
+    prompt: instruction,
+    image_urls: urls,
+    ...(entry.defaultParams || {}),
+    ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}),
+  };
   const result = await runFalOp({
     op: "edit",
     slug: entry.slug,
-    input: { prompt: instruction, image_urls: urls, ...(entry.defaultParams || {}) },
+    input,
     timeoutMs,
     ...(maxRetries != null ? { maxRetries } : {}),
     meter,
@@ -54,5 +64,6 @@ export async function editImage({ imageUrls, instruction, model, timeoutMs, maxR
   if (!url) {
     return { ok: false, error: "The image service returned no image.", suggestion: "Try again in a moment." };
   }
-  return { ok: true, url, model: entry.label, ...(note ? { note } : {}) };
+  const { width, height } = extractImageMeta(result.data);
+  return { ok: true, url, width, height, model: entry.label, ...(note ? { note } : {}) };
 }

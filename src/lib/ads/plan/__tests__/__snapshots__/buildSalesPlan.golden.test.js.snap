@@ -679,7 +679,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > E
 {
   "ad_sets": [
     {
-      "ads_per_ad_set": 3,
+      "ads_per_ad_set": 2,
       "billing_event": "IMPRESSIONS",
       "budget_split_pct": 100,
       "name": "Prospecting — US",
@@ -767,7 +767,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > E
         "reason_code": "no_cohort",
       },
       {
-        "explanation": "Prospecting gets 3 ads at $30/day.",
+        "explanation": "Prospecting gets 2 ads at $30/day.",
         "inputs": {
           "prospecting_spend": 3000,
           "retention_spend": 0,
@@ -775,7 +775,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > E
         },
         "key": "ads_per_ad_set",
         "output": {
-          "prospecting": 3,
+          "prospecting": 2,
           "retention": null,
         },
         "reason_code": "budget_signal_tier",

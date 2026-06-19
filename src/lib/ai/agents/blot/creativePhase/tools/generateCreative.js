@@ -32,15 +32,16 @@ export function createGenerateCreativeTool(ctx) {
       "a 'Use this creative' button; the user clicks it to commit the ad into the " +
       "creative tab. Use this for the curate gear: build one ad, let the user " +
       "react, then build the next. Pass the angle you're testing (with its " +
-      "strategy fields) and the image(s) the USER shared/attached this conversation " +
-      "to build around. Never reach into the asset library on your own — if the user " +
-      "hasn't shared an image, ask them for one (a product photo or an ad they like) " +
-      "before calling this. Omit ad_index to fill the next open slot for the angle. " +
-      "SET use_image_as_is=true when the user's image is ALREADY a finished, ad-ready " +
-      "creative they want to run as-is — this skips image generation (saves credits) " +
-      "and uses their image directly, only writing the surrounding copy. Always confirm " +
-      "with the user FIRST (generate a fresh ad vs. use their image as-is) before " +
-      "setting this — never assume.",
+      "strategy fields). You do NOT pass image URLs — the system already has every " +
+      "image the user shared this conversation (uploads, @-mentioned products, " +
+      "#-mentioned assets) and builds around them automatically. If the user " +
+      "hasn't shared any image yet, ask them for one (a product photo or an ad " +
+      "they like) before calling this. Omit ad_index to fill the next open slot " +
+      "for the angle. SET use_image_as_is=true when the user's image is ALREADY a " +
+      "finished, ad-ready creative they want to run as-is — this skips image " +
+      "generation (saves credits) and uses their image directly, only writing the " +
+      "surrounding copy. Always confirm with the user FIRST (generate a fresh ad " +
+      "vs. use their image as-is) before setting this — never assume.",
     inputSchema: z.object({
       angle: z
         .object({
@@ -53,10 +54,6 @@ export function createGenerateCreativeTool(ctx) {
           buyer_reason: z.string().optional(),
         })
         .describe("The angle being tested — carries the strategy steering confirmed with the user."),
-      product_image_urls: z
-        .array(z.string().url())
-        .min(1)
-        .describe("URLs of the image(s) the USER shared/attached to build around (uploads or @-mentioned products). Required — never auto-pull from the library."),
       ad_index: z
         .number()
         .int()
@@ -67,10 +64,6 @@ export function createGenerateCreativeTool(ctx) {
         .string()
         .optional()
         .describe("OPTIONAL scene hint, only when the user asked for something specific (e.g. 'on a kitchen counter', 'outdoors at sunset'). Omit it normally — the system already art-directs a distinct scene per angle from the angle's strategy, so you don't hand-write scenes. Pass this only to honor an explicit user request."),
-      product_ids: z
-        .array(z.string())
-        .optional()
-        .describe("Catalog product UUIDs aligned with product_image_urls, for grounding."),
       headline_in_image: z
         .string()
         .optional()
@@ -78,13 +71,13 @@ export function createGenerateCreativeTool(ctx) {
       use_image_as_is: z
         .boolean()
         .optional()
-        .describe("TRUE when the user's provided image is already a finished, ad-ready creative they want to run unchanged. Skips Fal image generation (saves credits) and uses product_image_urls[0] directly; only the copy is written. Confirm with the user before setting this."),
-      clean_background: z
+        .describe("TRUE ONLY when the user's image is already a FINISHED, ad-ready creative (the vision read tags it AD-READY — a designed ad with its own composition) that they want to run unchanged. Skips Fal image generation and uses the user's shared image directly; only the copy is written. A plain product photo is NOT ad-ready — it's a seed you generate an ad from, even if its background is clean. Never set this on a product photo you asked the user for. Confirm with the user before setting this."),
+      copy_reference_ad: z
         .boolean()
         .optional()
-        .describe("TRUE when the seed product photo has a BUSY background (the vision read tags it background='busy') that would bleed into the generated ad. Cuts the product out before building the scene so generation starts from a clean subject. Leave off for clean/cutout seeds and for use_image_as_is. Mention to the user in one line that you cleaned the background first."),
+        .describe("TRUE when the user shared an ad (usually a COMPETITOR or designed ad) and wants its LOOK recreated for THEIR product — 'make it look like this', 'copy this style'. The system recreates the shared ad's composition/lighting/mood and places the user's OWN product in it (the product comes from the catalog automatically — you don't pass it). This is the OPPOSITE of use_image_as_is: as-is RUNS the user's finished ad unchanged; copy_reference_ad REBUILDS the look around the user's product. Only set ONE of the two."),
     }),
-    execute: async ({ angle, product_image_urls, ad_index, scene_prompt, product_ids, headline_in_image, use_image_as_is, clean_background }) => {
+    execute: async ({ angle, ad_index, scene_prompt, headline_in_image, use_image_as_is, copy_reference_ad }) => {
       const resolved = resolvePlanId(ctx);
       if (resolved.error) return resolved.error;
       const planId = resolved.planId;
@@ -96,15 +89,39 @@ export function createGenerateCreativeTool(ctx) {
         const plan = auth.plan;
         const product = plan?.plan_data?.product || null;
 
-        // Only the images the user actually shared this conversation — never the
-        // asset library. If the LLM has none to pass, it should have asked first.
-        const seedUrls = Array.isArray(product_image_urls) ? product_image_urls.filter(Boolean) : [];
-        if (seedUrls.length === 0) {
+        // HARD GATE — angles must be locked before ANY creative is generated.
+        // The angle direction is a decision Blot makes WITH the user; locking
+        // (lock_creative_angles) seeds the ad boxes. Generating before that skips
+        // the angle conversation entirely — the exact bug where Blot jumped
+        // straight to building after the user merely shared images. Seeded boxes
+        // (creatives.length > 0) is the reliable signal that lock ran. The prompt
+        // alone proved unreliable here, so enforce it deterministically.
+        const { creatives } = await loadDraft(supabase, userId, planId);
+        if (!Array.isArray(creatives) || creatives.length === 0) {
           return JSON.stringify({
-            error: "No user-shared image to build a creative from.",
-            suggestion: "Ask the user to share a product photo or an ad they like (or @-mention a product), then build the creative. Do not pull from the asset library on your own.",
+            error: "angles_not_locked",
+            suggestion:
+              "STOP — do not generate yet. The angle direction hasn't been locked. Work it out WITH the user first: propose the angle(s), get their explicit agreement, then call lock_creative_angles to seed the boxes. Only after the boxes exist can you build creatives. Sharing images is not agreement on angles.",
           });
         }
+
+        // Seed images are resolved SERVER-SIDE from what the user shared this
+        // conversation (ctx.creativeSeedImages, assembled in runBlot) — the model
+        // never echoes URLs, so it can't corrupt the tool_use JSON with a botched
+        // 200-char signed URL (the bug that 400'd the turn). When nothing was
+        // shared, we do NOT block: generateOneCreative falls back to the
+        // campaign's product image (the base of every creative), so Blot never
+        // has to ask for a product photo it can pull from the catalog. Shared
+        // images, when present, take precedence as the seed.
+        const seeds = Array.isArray(ctx.creativeSeedImages) ? ctx.creativeSeedImages : [];
+        const seedUrls = seeds.map((s) => s.url).filter(Boolean);
+
+        // COPY mode: the shared image is a reference AD to imitate, NOT a product
+        // seed. Pass it as referenceAdUrls and leave productImageUrls empty so
+        // generateOneCreative resolves the campaign's REAL product from the
+        // catalog and locks THAT into the recreated look (the bug was the shared
+        // competitor ad being treated as the product). Needs an actual shared ad.
+        const isCopy = copy_reference_ad === true && seedUrls.length > 0 && use_image_as_is !== true;
 
         const { imageResult, generatedCopy, scene, error } = await generateOneCreative({
           ctx,
@@ -114,18 +131,18 @@ export function createGenerateCreativeTool(ctx) {
           product,
           angle,
           adIndex: ad_index,
-          productImageUrls: seedUrls,
-          productIds: product_ids,
+          productImageUrls: isCopy ? [] : seedUrls,
+          productIds: isCopy ? null : seeds.map((s) => s.productId || null),
+          referenceAdUrls: isCopy ? seedUrls : [],
           scenePrompt: scene_prompt,
           headlineInImage: headline_in_image,
           useImageAsIs: use_image_as_is === true,
-          cleanBackground: clean_background === true,
         });
 
         if (error === "no_product_image") {
           return JSON.stringify({
-            error: "No user-shared image to build a creative from.",
-            suggestion: "Ask the user to share a product photo or an ad they like, then build the creative.",
+            error: "No product image available to build from.",
+            suggestion: "This product has no image on file yet. Ask the user to share a product photo, or add an image to the product in the catalog, then build.",
           });
         }
         if (!imageResult?.ok) {
@@ -135,7 +152,7 @@ export function createGenerateCreativeTool(ctx) {
         // Resolve the concrete box this creative targets (explicit ad_index, else
         // the next open box for the angle) so the card's "Use creative for Ad N"
         // label is definite instead of deferring the choice to click time.
-        const { creatives } = await loadDraft(supabase, userId, planId);
+        // (creatives loaded above at the angles-locked gate — reuse it.)
         const targetAdIndex = resolveTargetAdIndex(creatives, {
           adIndex: Number.isInteger(ad_index) ? ad_index : null,
           angle,
@@ -154,6 +171,8 @@ export function createGenerateCreativeTool(ctx) {
           derivationType: use_image_as_is === true ? "provided" : "generated",
           prompt: scene,
           creativeContext,
+          width: imageResult.width || null,
+          height: imageResult.height || null,
         });
 
         console.log("[creativePhase:tool] generate_creative produced a creative", {

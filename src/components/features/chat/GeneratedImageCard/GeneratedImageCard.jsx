@@ -9,7 +9,7 @@ import {
   isUploadedEntry,
   getCreativeContext,
 } from "@/lib/ai/shared/generatedImagesEnvelope";
-import { bindCreativeFromEntry } from "@/hooks/cohort/bindCreative";
+import { useCreativeWithVariants } from "@/hooks/cohort/useCreativeWithVariants";
 import { useIsUseCreativeSuperseded } from "./SupersededCreativesContext";
 import SavedIndicator from "./SavedIndicator";
 
@@ -76,6 +76,10 @@ export default function GeneratedImageCard({
       derivation_type: entry.derivation_type,
       source_asset_id: entry.source_asset_id || null,
       file_name: entry.file_name || null,
+      // Carry the captured pixel dimensions so the asset records its native
+      // resolution + aspect ratio.
+      width: entry.width || null,
+      height: entry.height || null,
     });
   }
 
@@ -103,12 +107,18 @@ export default function GeneratedImageCard({
     setBusyAction("use");
     setErr(null);
     try {
-      const asset = await persistToAssets();
-      if (!asset?.id) throw new Error("Could not save the image");
-      await bindCreativeFromEntry({ assetId: asset.id, creativeContext });
-      setLocalSavedAssetId(asset.id);
+      // Server saves the preview (1:1), generates the 4:5 + 9:16 variants, and
+      // binds the whole set into the box in one call.
+      const result = await useCreativeWithVariants({
+        messageId,
+        entryId: entry.id,
+        creativeContext,
+      });
+      const savedAssetId = result?.asset?.id || true;
+      setLocalSavedAssetId(savedAssetId);
       setOutcome("used");
-      onSaved?.(asset);
+      onSaved?.(result?.asset || null);
+      if (result?.warning) setErr(result.warning);
       // The ad now lives in the creative tab. Kick a chat turn so Blot picks
       // up the next stage — offer to tweak this ad, build the next one, or let
       // the user share their own. The BUILDING block in the creative-phase
@@ -213,7 +223,7 @@ export default function GeneratedImageCard({
                   }`}
                 >
                   {busyAction === "use"
-                    ? "Adding to ads…"
+                    ? "Generating sizes…"
                     : adNumber
                       ? `Use creative for Ad ${adNumber}`
                       : "Use this creative"}

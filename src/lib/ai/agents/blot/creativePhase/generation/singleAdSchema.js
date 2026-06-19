@@ -79,7 +79,7 @@ export const singleAdCreativeSchema = z.object({
     .describe("Headline (Meta titles[0]). Aim for under 40 chars (the mobile feed truncation point). Use a specific strategy: number anchor, contradiction, question, identity, or counterintuitive — not generic benefit phrases. No identity-claim patterns like 'Transform your X'."),
 
   description: z.string().min(0).max(META_LIMITS.description.api_max).optional()
-    .describe("Optional description (Meta descriptions[0]). Aim for under 27 chars — most placements truncate hard. Often best to skip."),
+    .describe("Description (Meta descriptions[0]) — the support line under the headline on placements that render it. ALWAYS write one: a short, concrete reinforcement (offer, guarantee, specific proof), not a restatement of the headline. Aim for under 27 chars so it survives hard truncation."),
 
   cta: z.enum(META_CTAS)
     .describe("Meta CTA enum value. Match awareness level: SHOP_NOW/ORDER_NOW for product-aware+, LEARN_MORE/SEE_MORE for problem-aware, SIGN_UP/SUBSCRIBE for lead/list."),

@@ -74,7 +74,8 @@ import { effectiveAov, effectiveMargin, effectiveBudget, forceUsePastData, chose
 import { aggregateProductLearnings } from "./loaders/productLearningsLoader";
 import { readPlatformBenchmarkProjection } from "./loaders/platformBenchmarksLoader";
 import { computeBiasMultiplier, widenHighEndByMultiplier } from "./projectionCalibration";
-import { projectCpaFromFunnel, projectCpaRangeFromFunnel } from "@/lib/ads/business/mathHelpers";
+import { projectCpaFromFunnel, projectCpaRangeFromFunnel, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
+import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { deriveProductType } from "@/lib/ads/business/resolveBenchmarks";
 import { deriveBrandRecognition } from "@/lib/ads/business/deriveBrandRecognition";
 import { relevanceMatcher } from "./relevanceMatcher";
@@ -546,8 +547,13 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     return null;
   }
 
-  const breakEvenCpaCents = Math.round((aov.value * margin.value) / 100);
-  const targetCpaCents = Math.round(breakEvenCpaCents * (1 - PROFIT_BUFFER_PCT));
+  // Single source of truth for the CPA anchors — the SAME primitives the plan
+  // itself uses (buildSalesPlan / buildHypothesis), so the budget the user is
+  // recommended and the plan that gets built share one formula. Previously this
+  // reimplemented them inline (round-of-round), which drifted ~1¢ from the
+  // plan's computeTargetCpa (single floor). See BLOT-PIPELINE-UNIFICATION.
+  const breakEvenCpaCents = calculateBreakEvenCPA(aov.value, margin.value);
+  const targetCpaCents = computeTargetCpa(aov.value, margin.value, PROFIT_BUFFER_PCT);
 
   // Projected CPA cascade — best signal first. The point of "best" here is
   // accuracy, not optimism: we'd rather report null than fabricate a number.

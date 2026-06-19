@@ -147,13 +147,7 @@ export function createSimpleProposePlanTool(context) {
         .int()
         .min(1)
         .nullish()
-        .describe("How many distinct ads to TEST — YOUR call, grounded in recommend_test_size (don't exceed max_ads_for_signal; lean conservative so each ad gets enough conversions to read). Decide it from the user's budget + projected cost per result, not a generic rule. Pass it whenever you've decided; omit only if you genuinely couldn't ground it."),
-      angle_count: z
-        .number()
-        .int()
-        .min(1)
-        .nullish()
-        .describe("How many distinct creative ANGLES (directions / messages) to test — YOUR call. Must be ≤ ad_count (every angle needs ≥1 ad; ~2 ads per angle is a healthy head-to-head). Decide it from how many distinct hooks THIS product warrants and the ad count you chose. e.g. 10 ads → 3-4 angles, 3 ads → 1-2 angles. Omit to let the plan derive a conservative split from ad_count."),
+        .describe("OMIT THIS BY DEFAULT — the plan sizes the ad count from the confirmed budget and shows it on the brief. Ad count is NOT something you decide in the planning conversation. Pass a number ONLY when the USER explicitly names how many ads to test, or explicitly asks you to size the test — in that case ground it with recommend_test_size (at or below max_ads_for_signal, lean conservative) and pass their number. Never volunteer it otherwise. The angle count is NOT set here at all — the creative phase decides angles later from the budget + ad count + signal."),
       user_creative_count: z
         .number()
         .int()
@@ -219,16 +213,17 @@ export function createSimpleProposePlanTool(context) {
           stated_at: new Date().toISOString(),
         };
       }
-      // Creative test sizing → proposePlanDocument reads these off the working
-      // draft. ad_count + angle_count are Blot's decisions (grounded in
-      // recommend_test_size); the assembler clamps angle_count ≤ ad_count.
-      // user_creative_count = how many of those ads are the user's own creatives
-      // (the rest get generated in the Creatives step).
+      // Creative test sizing. ad_count is NOT a planning-conversation decision:
+      // the plan sizes it deterministically from the confirmed budget
+      // (proposePlanDocument → budgetCreativeCapacity) and shows it on the brief.
+      // agreed_ad_count is written ONLY as a USER OVERRIDE — when the user
+      // explicitly named a count or asked Blot to size the test. Absent that, it
+      // stays unset and the plan computes the number. The angle count is NOT
+      // decided here either — the creative phase decides it from the budget + ad
+      // count + signal facts. user_creative_count = how many of those ads are the
+      // user's own creatives (the rest get generated in the Creatives step).
       if (args.ad_count != null && args.ad_count > 0) {
         wd.user_inputs.agreed_ad_count = args.ad_count;
-      }
-      if (args.angle_count != null && args.angle_count > 0) {
-        wd.user_inputs.agreed_angle_count = args.angle_count;
       }
       if (args.user_creative_count != null && args.user_creative_count >= 0) {
         wd.user_inputs.user_creative_count = args.user_creative_count;

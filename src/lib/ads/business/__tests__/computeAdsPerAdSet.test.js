@@ -30,24 +30,24 @@ describe("computeAdsPerAdSet", () => {
   });
 
   describe("signal ceiling — high-CPA (conversions are scarce)", () => {
-    it("B2B enterprise: $500/day + $280 CPA → minimum 3 (signal says 0)", () => {
-      // monthlyConv = 500*30/280 = 53.6, /50 = 1 → max(3, 1) = 3
-      expect(computeAdsPerAdSet({ dailyAdSetSpendCents: 50000, targetCpaCents: 28000 })).toBe(3);
+    it("B2B enterprise: $500/day + $280 CPA → floor 2 (signal says ~1)", () => {
+      // monthlyConv = 500*30/280 = 53.6, /50 = 1 → max(2, 1) = 2
+      expect(computeAdsPerAdSet({ dailyAdSetSpendCents: 50000, targetCpaCents: 28000 })).toBe(2);
     });
 
-    it("Mid-AOV SaaS: $500/day + $80 CPA → ~3 ads (signal-limited)", () => {
-      // monthlyConv = 500*30/80 = 187.5, /50 = 3
+    it("Mid-AOV SaaS: $500/day + $80 CPA → 3 ads (signal-limited, above floor)", () => {
+      // monthlyConv = 500*30/80 = 187.5, /50 = 3 (signal ≥ floor, so 3)
       expect(computeAdsPerAdSet({ dailyAdSetSpendCents: 50000, targetCpaCents: 8000 })).toBe(3);
     });
 
-    it("Luxury: $100/day + $87.50 CPA → minimum 3 (signal says 0)", () => {
-      // monthlyConv = 100*30/87.50 = 34.3, /50 = 0 → floor 3
-      expect(computeAdsPerAdSet({ dailyAdSetSpendCents: 10000, targetCpaCents: 8750 })).toBe(3);
+    it("Luxury: $100/day + $87.50 CPA → floor 2 (signal says 0)", () => {
+      // monthlyConv = 100*30/87.50 = 34.3, /50 = 0 → floor 2
+      expect(computeAdsPerAdSet({ dailyAdSetSpendCents: 10000, targetCpaCents: 8750 })).toBe(2);
     });
 
     it("Mid-DTC $500/day + $17.50 CPA → signal limit applies", () => {
       // monthlyConv = 500*30/17.50 = 857, /50 = 17
-      // byBudget=30, bySignal=17 → min(30, max(3, 17)) = 17
+      // byBudget=30, bySignal=17 → min(30, max(2, 17)) = 17
       expect(computeAdsPerAdSet({ dailyAdSetSpendCents: 50000, targetCpaCents: 1750 })).toBe(17);
     });
   });
@@ -90,10 +90,10 @@ describe("computeAdsPerAdSet", () => {
   });
 
   describe("invalid inputs", () => {
-    it("returns 3 for zero / missing daily spend", () => {
-      expect(computeAdsPerAdSet({ dailyAdSetSpendCents: 0, targetCpaCents: 1500 })).toBe(3);
-      expect(computeAdsPerAdSet({ dailyAdSetSpendCents: undefined, targetCpaCents: 1500 })).toBe(3);
-      expect(computeAdsPerAdSet({ dailyAdSetSpendCents: -100, targetCpaCents: 1500 })).toBe(3);
+    it("returns the floor (2) for zero / missing daily spend", () => {
+      expect(computeAdsPerAdSet({ dailyAdSetSpendCents: 0, targetCpaCents: 1500 })).toBe(2);
+      expect(computeAdsPerAdSet({ dailyAdSetSpendCents: undefined, targetCpaCents: 1500 })).toBe(2);
+      expect(computeAdsPerAdSet({ dailyAdSetSpendCents: -100, targetCpaCents: 1500 })).toBe(2);
     });
 
     it("falls back to byBudget when CPA is missing (signal ceiling becomes Infinity)", () => {
@@ -102,9 +102,9 @@ describe("computeAdsPerAdSet", () => {
       expect(computeAdsPerAdSet({ dailyAdSetSpendCents: 50000, targetCpaCents: 0 })).toBe(30);
     });
 
-    it("never returns less than 3 (Meta testing floor)", () => {
-      // Tiny spend + high CPA: byBudget=3 (floor), bySignal=0 → 3
-      expect(computeAdsPerAdSet({ dailyAdSetSpendCents: 500, targetCpaCents: 50000 })).toBe(3);
+    it("never returns less than 2 (hard validity floor — can't A/B test with one)", () => {
+      // Tiny spend + high CPA: byBudget tier=3, bySignal=0 → floored to 2
+      expect(computeAdsPerAdSet({ dailyAdSetSpendCents: 500, targetCpaCents: 50000 })).toBe(2);
     });
 
     it("never returns more than 30 (table cap, preserves headroom under Meta's 50 max)", () => {

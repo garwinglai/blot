@@ -94,6 +94,10 @@ export function bridgeCohortToRows(creatives) {
         asset_id: c.asset_id || null,
         ad_set_id_local: `local_${c.ad_set_role || "cold"}_${c.ad_index}`,
         placements: c.placements || null,
+        // Carry the per-aspect image set forward so the upcoming placements work
+        // can map each ratio onto Meta surfaces. Push still ships the primary
+        // (1:1) asset_id today — variants are recorded, not yet wired to Meta.
+        asset_variants: c.asset_variants || null,
         angle_id: angleId,
       })),
     );
@@ -218,6 +222,7 @@ export async function persistBridge({ supabase, userId, planId, creatives }) {
           asset_id: ad.asset_id,
           angle_id: ad.angle_id,
           placements: ad.placements,
+          asset_variants: ad.asset_variants,
           source: "cohort_bridge",
         },
       });

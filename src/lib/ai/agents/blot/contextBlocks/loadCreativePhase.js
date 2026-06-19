@@ -23,7 +23,7 @@ import { patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/shared
 import { buildCreativePhaseContext } from "@/lib/ai/agents/blot/creativePhase/buildCreativePhaseContext";
 import { describeProvidedImages } from "@/lib/ai/agents/blot/creativePhase/vision/describeProvidedImages";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
-import { getPlanProductName } from "@/lib/ads/plan/planAccessors";
+import { getPlanProduct, getPlanProductName } from "@/lib/ads/plan/planAccessors";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
 // Legacy plans (pre-wizard-collapse) sit in these statuses while in the
@@ -46,6 +46,20 @@ function summarisePlanForBlock(planData) {
     data.audiences?.[0]?.label ||
     data.targeting?.summary ||
     null;
+  // Signal facts the plan sized against — the creative phase reasons from these
+  // when it DECIDES the angle count (the plan only commits the ad count). Pulled
+  // from creative_capacity where proposePlanDocument persists them.
+  const cap = data.creative_capacity || {};
+  const signal = {
+    clearsLearningPhase:
+      typeof cap.clears_learning_phase === "boolean" ? cap.clears_learning_phase : null,
+    projectedConversionsPerWeek:
+      typeof cap.projected_conversions_per_week === "number" ? cap.projected_conversions_per_week : null,
+    affordableCleanCells:
+      typeof cap.affordable_clean_cells === "number" ? cap.affordable_clean_cells : null,
+    projectedCpaCents:
+      typeof cap.projected_cpa_cents === "number" ? cap.projected_cpa_cents : null,
+  };
   return {
     adCount,
     anglesPlanned: angleCount,
@@ -53,27 +67,30 @@ function summarisePlanForBlock(planData) {
     dailyBudget,
     audienceLabel,
     objective: data.objective || "SALES",
+    signal,
   };
 }
 
 async function fetchProductImageCount(supabase, userId, planData) {
+  // Product photos live in the ASSETS table (joined by product_id) — the
+  // products image columns were dropped (migration 20260403). Always query the
+  // assets table rather than the plan snapshot's frozen images[]: the snapshot
+  // goes stale the moment the user adds an image mid-phase, and this count must
+  // match what generation actually finds (resolveProductImages reads the same
+  // table) so the "add a product image" resurface clears the instant they do.
   const planProduct = planData?.product || null;
-  if (Array.isArray(planProduct?.images) && planProduct.images.length > 0) {
-    return planProduct.images.length;
-  }
   const productId =
+    getPlanProduct(planData)?.product_id ||
     planProduct?.id ||
     planProduct?.productId ||
-    planProduct?.shopify_product_id ||
     null;
   if (!productId) return 0;
-  const { data } = await supabase
-    .from("products")
-    .select("images")
-    .or(`id.eq.${productId},shopify_product_id.eq.${productId}`)
+  const { count } = await supabase
+    .from("assets")
+    .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
-    .maybeSingle();
-  return Array.isArray(data?.images) ? data.images.length : 0;
+    .eq("product_id", productId);
+  return count || 0;
 }
 
 async function fetchPlanAssetCount(supabase, userId, planData) {

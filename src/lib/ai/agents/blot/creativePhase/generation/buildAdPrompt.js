@@ -333,7 +333,7 @@ export function renderLengthGuidance() {
     `Meta cuts the feed at ~${META_LIMITS.primary_text.display_max} chars with "...See more". Your HOOK + PAYOFF must BOTH land inside that first ${META_LIMITS.primary_text.display_max} chars — that's the scroll-stopper and the promise, above the fold. PROOF + ASK are the reward for tapping "See more".`,
     `Per-beat targets: HOOK ≤60 chars, PAYOFF ≤80, PROOF ≤90, ASK ≤50. Whole body lands around 200 chars. Hard cap ${META_LIMITS.primary_text.api_max}.`,
     `- headline: aim for ≤${META_LIMITS.headline.display_max} chars. Hard cap ${META_LIMITS.headline.api_max}.`,
-    `- description: aim for ≤${META_LIMITS.description.display_max} chars. Hard cap ${META_LIMITS.description.api_max}.`,
+    `- description: ALWAYS write one — a short, concrete support line under the headline (offer, guarantee, specific proof), not a restatement of it. Aim for ≤${META_LIMITS.description.display_max} chars. Hard cap ${META_LIMITS.description.api_max}.`,
     `Ruthlessly cut filler. One concrete line beats two vague ones. If a beat needs one more word to land, fine — but never pad.`,
   ];
 }
