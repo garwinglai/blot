@@ -7,9 +7,9 @@
  * "creatives_approved"). That keeps the query cost on live-campaign turns
  * (where Blot is in analyst mode) at zero.
  *
- * Returns the shape `renderCreativePhaseBlock` consumes, or null when not
- * in the creative phase. Caller passes the result straight through to
- * runBlot as the `creativePhase` arg.
+ * Returns the creative-phase context, or null when not in the creative phase.
+ * Caller passes the result straight through to runBlot as the `creativePhase`
+ * arg, which feeds buildSimpleCreativePrompt.
  *
 Shares the getAdAndAngleCounts helper so the system-prompt block and the
  * CreativeTab hero stay in sync on counts.

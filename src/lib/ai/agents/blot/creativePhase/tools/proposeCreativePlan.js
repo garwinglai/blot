@@ -1,24 +1,14 @@
 /**
- * propose_creative_plan — Phase 2 angle proposal (discussion-only).
+ * Creative-plan SCHEMAS — the angle-proposal shape Blot fills when locking
+ * angles.
  *
- * After Phase 1 (counts_confirmed gap is closed), Blot iterates with the
- * user on which specific angles to test. This tool captures the proposal as
- * structured output so the LLM thinks clearly and the chat surface can
- * render anchored angles with rationale. It does NOT close any gap and does
- * NOT write to the DB — it's a thinking aid that the user reacts to in chat.
- *
- * Refuses if:
- *   - counts_confirmed gap is still open (Phase 1 not done)
- *   - angles.length !== confirmed_counts.angle_count
- *   - sum of ad_count_in_angle !== confirmed_counts.ad_count
- * These checks keep the angle proposal honest to what the user agreed to
- * in Phase 1 instead of letting Blot quietly drift the numbers.
+ * This file used to also hold the propose/revise/confirm_creative_plan TOOLS
+ * (the "gated trio"), now removed — the live creative phase locks angles via
+ * lock_creative_angles (simple/generateCreativeSet.js), which imports the
+ * schemas below. Kept as a schemas-only module so that import path stays put.
  */
 
-import { tool } from "ai";
 import { z } from "zod";
-import { verifyPlan, readPhaseStateOnly, resolvePlanId } from "./sharedHelpers";
-import { isHardGapOpen, HARD_GAP_IDS } from "../phaseState";
 import { FRAMEWORK_IDS, HEADLINE_STRATEGIES, ANGLE_STRATEGIES } from "../generation/frameworks";
 
 // Anchor source enum — must match the types renderAnchorBlock surfaces in
@@ -106,108 +96,7 @@ export const gapSchema = z.object({
   severity: z.enum(["info", "warn", "blocker"]),
 });
 
-// Schema used by both propose and revise. Counts come from confirmed_counts
-// on phase_state — not from tool input — so the proposal stays honest to
-// Phase 1. plan_id is resolved from ctx, not the model, to prevent the
-// model from passing the wrong UUID (it sometimes substitutes
-// active_product_id or campaign_id).
-export const creativePlanProposalSchema = z.object({
-  rationale: z.string().min(20)
-    .describe("Why this overall angle set — what voice anchors, learnings, and constraints drove it"),
-  // STEP 0 thinking, captured as a field so the model actually does it before
-  // writing angles (mirrors the generator's differentiation_plan). Forces the
-  // model to enumerate the buyer's real purchase drivers + objections, then
-  // map each angle to a DISTINCT one — the antidote to "one benefit, N framings".
-  buyer_reason_map: z.string().min(40)
-    .describe("STEP 0, written BEFORE the angles: the real reasons this audience takes the objective action (functional + emotional) and the top objections that stop them, then one line mapping each angle to the DISTINCT driver/objection it owns. Proves no two angles share a reason."),
-  angles: z.array(angleProposalSchema).min(1).max(8),
-  asset_mapping: z.array(assetMappingSchema).optional()
-    .describe("Optional. Blot can leave this empty and assign assets at generation time."),
-  gaps: z.array(gapSchema).optional(),
-}).refine(
-  (plan) => {
-    // Hard uniqueness guard — the prompt instructs unique angle_strategy per
-    // angle, but instruction alone isn't enforcement. Buffet caps at 8 and
-    // there are 11 strategies, so strict uniqueness is always achievable.
-    const strategies = (plan.angles || []).map((a) => a.angle_strategy);
-    return new Set(strategies).size === strategies.length;
-  },
-  {
-    message:
-      "Each angle must use a UNIQUE angle_strategy — duplicate strategies retest the same hypothesis. Re-aim the duplicate at a different buyer motivation or drop it.",
-    path: ["angles"],
-  },
-);
-
-export function createProposeCreativePlanTool(ctx) {
-  const { supabase, userId } = ctx || {};
-  return tool({
-    description:
-      "Propose specific angles for the test, with rationale and voice-anchor citations. " +
-      "Discussion-only — no DB writes, no gap closes. REFUSES if `counts_confirmed` gap is " +
-      "still open (Phase 1 must complete first via confirm_counts). The angles array length " +
-      "and sum of ad_count_in_angle must match the user's confirmed_counts; mismatches are " +
-      "rejected so the proposal stays honest. Iterate via revise_creative_plan_structure if " +
-      "the user pushes back. When the user agrees, call confirm_creative_plan to lock and " +
-      "kick off generation.",
-    inputSchema: creativePlanProposalSchema,
-    execute: async (input) => {
-      console.log("[creativePhase:tool] propose_creative_plan", {
-        angle_count: input.angles?.length,
-        angles: input.angles?.map((a) => `${a.label} (${a.ad_count_in_angle})`),
-        gaps_count: input.gaps?.length || 0,
-      });
-
-      if (!supabase || !userId) {
-        // Unit test / no-ctx path — let through.
-        return JSON.stringify({ ok: true, proposal: input });
-      }
-
-      const resolved = resolvePlanId(ctx);
-      if (resolved.error) return resolved.error;
-      const planId = resolved.planId;
-
-      try {
-        const auth = await verifyPlan(supabase, userId, planId);
-        if (!auth.ok) return JSON.stringify({ error: auth.error });
-
-        const { phase } = await readPhaseStateOnly(supabase, userId, planId);
-        if (isHardGapOpen(phase.hard_gaps, HARD_GAP_IDS.COUNTS_CONFIRMED)) {
-          return JSON.stringify({
-            error: "counts_not_confirmed",
-            hint: "Phase 1 must finish first — call confirm_counts after the user agrees on ad/angle counts.",
-          });
-        }
-        const counts = phase.confirmed_counts;
-        if (!counts) {
-          return JSON.stringify({
-            error: "confirmed_counts_missing",
-            hint: "phase_state.confirmed_counts is null even though counts_confirmed is closed. Re-call confirm_counts.",
-          });
-        }
-        // Oversupply contract: Blot proposes a buffet, user picks the final N.
-        // Floor is max(angle_count, 3) capped at 8 — even a 1-angle test must
-        // offer at least 3 options so the user always picks from variety.
-        // Ideal target is 2× the confirmed count (also floored at 3, capped
-        // at 8). Reject only if Blot UNDERSUPPLIES below the floor — that
-        // defeats the buffet model. ad_count sum is NOT checked here; sums get
-        // validated at confirm_creative_plan against the user's final picks.
-        const minBuffet = Math.min(Math.max(counts.angle_count, 3), 8);
-        const idealBuffet = Math.min(Math.max(counts.angle_count * 2, 3), 8);
-        if (input.angles.length < minBuffet) {
-          return JSON.stringify({
-            error: "undersupply",
-            hint: `User confirmed ${counts.angle_count} angle(s). Propose AT LEAST ${minBuffet} — ideally ${idealBuffet} — so they have variety to pick from.`,
-          });
-        }
-      } catch (err) {
-        console.warn("[creativePhase:tool] propose_creative_plan precheck threw", {
-          plan_id: planId, error: err?.message,
-        });
-        // Let the proposal through on transient errors — better than blocking the user.
-      }
-
-      return JSON.stringify({ ok: true, proposal: input });
-    },
-  });
-}
+// NOTE: the `creativePlanProposalSchema` wrapper + its propose/revise tools were
+// removed with the gated trio. lock_creative_angles consumes angleProposalSchema
+// directly. If the cross-angle "unique angle_strategy" guard is ever wanted in
+// the live path, re-add it there — don't resurrect a tool to hold it.

@@ -314,7 +314,7 @@ export function useChatOrchestration() {
         // own a chat context (assets/brandkit/settings — passing hint to the AI).
         // active_ad_index — read from `?ad=N` so chat advice scopes to the
         // ad the user has selected in the form. The chat-stream route forwards
-        // it to loadCreativePhaseContext; renderCreativePhaseBlock then tells
+        // it to loadCreativePhaseContext; the creative-phase prompt then tells
         // Blot "active ad in the form: #N" so per-ad questions land correctly.
         const activeAdIndex = (() => {
           if (typeof window === "undefined") return null;
