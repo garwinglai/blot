@@ -9,14 +9,14 @@ const BASE = "p-3 text-[10px] font-medium text-slate/80 uppercase tracking-wide 
  * sorts descending; clicking the active column flips direction. The arrow shows
  * only on the active column (faint on hover elsewhere to hint sortability).
  */
-export default function SortableTh({ label, columnId, sortConfig, onSort, align = "right" }) {
+export default function SortableTh({ label, columnId, sortConfig, onSort, align = "right", className = "" }) {
   const active = sortConfig?.column === columnId;
   const dir = active ? sortConfig.direction : null;
   const next = active && dir === "desc" ? "asc" : "desc";
   const Arrow = dir === "asc" ? ChevronUpIcon : ChevronDownIcon;
 
   return (
-    <th className={`${BASE} ${align === "left" ? "text-left" : "text-right"}`}>
+    <th className={`${BASE} ${align === "left" ? "text-left" : "text-right"} ${className}`}>
       <button
         type="button"
         onClick={() => onSort(columnId, next)}

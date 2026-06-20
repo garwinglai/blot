@@ -7,16 +7,6 @@
 // cap means uncapped, so we hide the row rather than print a garbage number.
 const NO_CAP_SENTINEL = 100_000_000_00; // $100M in cents
 
-export function getDeliveryIssue(campaign) {
-  if (!campaign.hasIssues || !campaign.issuesInfo?.length) return null;
-  const first = campaign.issuesInfo[0];
-  return (
-    first.error_summary ||
-    first.error_message ||
-    "Meta flagged a delivery issue on this campaign."
-  );
-}
-
 export function buildAdjustableRows(campaign) {
   const rows = [];
   rows.push({ label: "Status", value: formatStatus(campaign) });

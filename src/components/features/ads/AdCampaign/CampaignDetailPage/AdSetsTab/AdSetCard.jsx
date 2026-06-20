@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCurrency, formatAdSetBudget, FrequencyBadge, FlowBar, MetricStat, objectiveHeadline } from "../shared";
+import { formatCurrency, formatNumber, FlowBar, MetricStat, objectiveHeadline, objectiveResultLabel, adSetHealth } from "../shared";
 
 // "Custom audience · US · 25–45" — the audience type up front, since the whole
 // reason there are multiple ad sets is usually audience testing.
@@ -22,17 +22,6 @@ function audienceDescriptor(t) {
   return parts.join(" · ");
 }
 
-function healthBadge(adset) {
-  if (adset.hasIssues) return { label: "Issue", tone: "text-apricot-deep" };
-  if (adset.isLearning) {
-    return {
-      label: adset.learningStatus === "LEARNING_LIMITED" ? "Learning limited" : "Learning",
-      tone: "text-slate",
-    };
-  }
-  return null;
-}
-
 function StatusPill({ status }) {
   const active = status === "Active";
   return (
@@ -43,11 +32,11 @@ function StatusPill({ status }) {
   );
 }
 
-export default function AdSetCard({ adset, isTop, objective }) {
+export default function AdSetCard({ adset, isTop, objective, recentSpend }) {
   const { insights } = adset;
   const headline = objectiveHeadline(insights, objective);
   const descriptor = audienceDescriptor(adset.targeting);
-  const badge = healthBadge(adset);
+  const badge = adSetHealth(adset, recentSpend);
 
   return (
     <article className="rounded-xl border border-slate/10 bg-card/50 p-5 space-y-4">
@@ -69,12 +58,9 @@ export default function AdSetCard({ adset, isTop, objective }) {
 
       <div className="grid grid-cols-4 gap-3">
         <MetricStat label="Spend" value={formatCurrency(insights?.spend)} />
-        <MetricStat label="Budget" value={formatAdSetBudget(adset)} />
         <MetricStat label={headline.label} value={headline.value} />
-        <div className="min-w-0">
-          <p className="text-[10px] uppercase tracking-wide text-slate/60 mb-0.5">Frequency</p>
-          <FrequencyBadge frequency={insights?.frequency} />
-        </div>
+        <MetricStat label={objectiveResultLabel(objective)} value={formatNumber(insights?.conversions)} />
+        <MetricStat label="CTR" value={insights?.ctr != null ? `${Number(insights.ctr).toFixed(2)}%` : "—"} />
       </div>
 
       <div className="pt-1 border-t border-slate/10">

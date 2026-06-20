@@ -28,6 +28,19 @@ export function objectiveMetricLabel(objective) {
   return HEADLINE_LABEL[classifyObjective(objective)];
 }
 
+const RESULT_LABEL = {
+  sales: "Purchases",
+  leads: "Leads",
+  traffic: "Link clicks",
+  default: "Results",
+};
+
+// What the "result" count actually is for this objective — purchases, leads,
+// link clicks, or generic results.
+export function objectiveResultLabel(objective) {
+  return RESULT_LABEL[classifyObjective(objective)];
+}
+
 // Raw, sortable value behind the headline metric — ROAS as a number, costs in
 // cents. 0/missing collapses to null so it sorts and renders as "no data yet".
 export function objectiveMetricValue(insights, objective) {

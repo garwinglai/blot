@@ -12,6 +12,7 @@ import { AdsTab } from "../AdsTab";
 import AssetsTab from "../AssetsTab";
 import CampaignSubNav from "./CampaignSubNav";
 import MetaSettingsCard from "./MetaSettingsCard";
+import DeliveryBanner from "./DeliveryBanner";
 
 const VIEWS = [
   { id: "campaign", label: "Campaign" },
@@ -20,7 +21,7 @@ const VIEWS = [
   { id: "assets", label: "Assets" },
 ];
 
-export default function CampaignTabView({ campaign, datePreset, activeView, onViewChange }) {
+export default function CampaignTabView({ campaign, datePreset, activeView, onViewChange, accountStatus }) {
   // Warm the Ad Sets and Ads/Assets caches in the background the moment the
   // Campaign tab opens. The Campaign view renders instantly off the already-
   // loaded `campaign` prop, so these fetches don't block anything visible —
@@ -41,6 +42,7 @@ export default function CampaignTabView({ campaign, datePreset, activeView, onVi
       <div className="flex-1 min-w-0">
         {activeView === "campaign" && (
           <div className="space-y-8">
+            <DeliveryBanner campaign={campaign} accountStatus={accountStatus} />
             <ObjectiveCard campaign={campaign} />
             <TrendChart objectId={campaign.id} level="campaign" datePreset={datePreset} />
             <PerformanceMetrics campaign={campaign} />

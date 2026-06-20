@@ -1,11 +1,11 @@
 import { useState, useMemo } from "react";
-import { ADS_COLUMNS } from "./adsTableColumns";
+import { buildAdsColumns } from "./adsTableColumns";
 
-export { ADS_COLUMNS };
-
-export function useAdsTableState(ads) {
+export function useAdsTableState(ads, objective) {
   const [sortConfig, setSortConfig] = useState({ column: "spend", direction: "desc" });
   const [filters, setFilters] = useState({});
+
+  const columns = useMemo(() => buildAdsColumns(objective), [objective]);
 
   // Get unique values for select filters
   const statusOptions = useMemo(() => {
@@ -20,7 +20,7 @@ export function useAdsTableState(ads) {
     // Apply filters
     Object.entries(filters).forEach(([columnId, filterValue]) => {
       if (!filterValue) return;
-      const column = ADS_COLUMNS.find((c) => c.id === columnId);
+      const column = columns.find((c) => c.id === columnId);
       if (!column) return;
       result = result.filter((ad) => {
         const value = column.accessor(ad);
@@ -32,7 +32,7 @@ export function useAdsTableState(ads) {
 
     // Apply sorting
     if (sortConfig.column) {
-      const column = ADS_COLUMNS.find((c) => c.id === sortConfig.column);
+      const column = columns.find((c) => c.id === sortConfig.column);
       if (column) {
         result.sort((a, b) => {
           const aVal = column.accessor(a);
@@ -52,7 +52,7 @@ export function useAdsTableState(ads) {
     }
 
     return result;
-  }, [ads, filters, sortConfig]);
+  }, [ads, filters, sortConfig, columns]);
 
   const handleSort = (columnId, direction) => setSortConfig({ column: columnId, direction });
   const handleFilter = (columnId, value) => setFilters((prev) => ({ ...prev, [columnId]: value }));

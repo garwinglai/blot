@@ -4,7 +4,7 @@ import { useState, useMemo } from "react";
 import { Squares2X2Icon, TableCellsIcon } from "@heroicons/react/24/outline";
 import { useMetaAds } from "@/hooks";
 import { SelectDropdown } from "@/components/ui";
-import { TableLoading, TableError, TableEmpty, TrendChart, useHorizontalWheelScroll, SortableTh } from "../shared";
+import { TableLoading, TableError, TableEmpty, TrendChart, useHorizontalWheelScroll, SortableTh, objectiveMetricLabel, STICKY_FIRST_COL } from "../shared";
 import { useAdsTableState } from "./useAdsTableState";
 import AdCard from "./AdCard";
 import AdRow from "./AdRow";
@@ -30,7 +30,7 @@ export default function AdsTab({ campaignId, datePreset, objective }) {
   const [adSetFilter, setAdSetFilter] = useState("all");
   const tableScrollRef = useHorizontalWheelScroll();
   const { ads, isLoading, error } = useMetaAds({ campaignId, datePreset });
-  const { processedAds, sortConfig, handleSort, clearAllFilters } = useAdsTableState(ads);
+  const { processedAds, sortConfig, handleSort, clearAllFilters } = useAdsTableState(ads, objective);
 
   // Ad-set filter options — every ad set this campaign's ads belong to, sorted
   // by spend (groupAdsByAdSet already orders that way), plus an "All" default.
@@ -119,14 +119,13 @@ export default function AdsTab({ campaignId, datePreset, objective }) {
           <table className="w-full text-sm min-w-[800px]">
             <thead>
               <tr className="border-b border-slate/10 bg-slate/5">
-                <th className="p-3 text-left text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">Creative</th>
+                <th className={`p-3 text-left text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap ${STICKY_FIRST_COL}`}>Creative</th>
                 <SortableTh label="Ad name" columnId="name" align="left" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Status" columnId="status" align="left" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Spend" columnId="spend" sortConfig={sortConfig} onSort={handleSort} />
-                <SortableTh label="Cost/Result" columnId="costPerResult" sortConfig={sortConfig} onSort={handleSort} />
+                <SortableTh label={objectiveMetricLabel(objective)} columnId="efficiency" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Frequency" columnId="frequency" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="CTR" columnId="ctr" sortConfig={sortConfig} onSort={handleSort} />
-                <SortableTh label="Conv %" columnId="convPct" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Impressions" columnId="impressions" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Reach" columnId="reach" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Clicks" columnId="clicks" sortConfig={sortConfig} onSort={handleSort} />
@@ -135,7 +134,7 @@ export default function AdsTab({ campaignId, datePreset, objective }) {
             </thead>
             <tbody>
               {visibleAds.map((ad) => (
-                <AdRow key={ad.id} ad={ad} />
+                <AdRow key={ad.id} ad={ad} objective={objective} />
               ))}
             </tbody>
           </table>

@@ -2,6 +2,7 @@
 
 import { PauseCircleIcon } from "@heroicons/react/24/solid";
 import StatusDot from "../../CampaignsPage/StatusDot";
+import { getDeliveryReason } from "./deliveryStatus";
 
 // A paused campaign that has never gone live (no `wentLiveAt`) reads as "In Meta
 // drafts"; one that ran and stopped reads as "Paused". The `campaign` object is
@@ -17,8 +18,12 @@ function statusKey(campaign, wentLiveAt) {
 
 export default function CampaignHeader({ campaign, wentLiveAt }) {
   const key = statusKey(campaign, wentLiveAt);
-  const showNotSpending =
-    campaign.status === "Active" && !campaign.spendStatusUnknown && !campaign.isSpending;
+  // Why isn't it delivering, from real signals (effective status + Meta issues)
+  // rather than the lifetime-spend `isSpending` flag, which isn't wired on the
+  // single-campaign fetch. Only surfaced when the user meant it to run (or Meta
+  // flagged an issue) — a deliberately paused campaign needs no callout.
+  const deliveryReason = getDeliveryReason(campaign.effectiveStatus, campaign.hasIssues, campaign.issuesInfo);
+  const showNotSpending = !!deliveryReason && (campaign.configuredStatus === "ACTIVE" || campaign.hasIssues);
 
   return (
     <header className="mb-6 min-w-0">
@@ -30,7 +35,7 @@ export default function CampaignHeader({ campaign, wentLiveAt }) {
             <span className="text-slate/30" aria-hidden>·</span>
             <span className="inline-flex items-center gap-1.5 text-slate">
               <PauseCircleIcon className="w-3.5 h-3.5 text-slate/60" />
-              Not spending
+              {deliveryReason}
             </span>
           </>
         )}

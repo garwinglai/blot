@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCurrency, formatNumber, formatAdSetBudget, FrequencyBadge, objectiveHeadline } from "../shared";
+import { formatCurrency, formatNumber, formatAdSetBudget, FrequencyBadge, objectiveHeadline, adSetHealth, STICKY_FIRST_COL } from "../shared";
 
 function targetingOneLiner(targeting) {
   if (!targeting) return "—";
@@ -13,39 +13,28 @@ function targetingOneLiner(targeting) {
   return locStr ? `${age}, ${locStr}` : age;
 }
 
-// Delivery health that Status alone doesn't show — a "Learning limited" or
-// flagged ad set is a problem the user needs to see in the table, not just the card.
-function healthNote(adset) {
-  if (adset.hasIssues) return { label: "Issue", tone: "text-apricot-deep" };
-  if (adset.isLearning) {
-    return {
-      label: adset.learningStatus === "LEARNING_LIMITED" ? "Learning limited" : "Learning",
-      tone: "text-slate/70",
-    };
-  }
-  return null;
-}
-
-export default function AdSetRow({ adset, objective }) {
+export default function AdSetRow({ adset, objective, recentSpend }) {
   const { insights } = adset;
   const statusColor = adset.status === "Active" ? "text-emerald-600" : "text-amber-600";
   const efficiency = objectiveHeadline(insights, objective);
-  const health = healthNote(adset);
+  const health = adSetHealth(adset, recentSpend);
 
-  const cellClass = "p-3 border-r border-slate/10 last:border-r-0 whitespace-nowrap";
+  // Every cell centers vertically so single-line values sit in the middle of the
+  // taller two-line cells (name + goal, status + health). Text left, numbers right.
+  const cellClass = "p-3 align-middle border-r border-slate/10 last:border-r-0 whitespace-nowrap";
 
   return (
     <tr className="border-b border-slate/5 hover:bg-slate/5">
-      <td className={`${cellClass} align-top`}>
+      <td className={`${cellClass} text-left ${STICKY_FIRST_COL}`}>
         <span className="font-medium text-ink line-clamp-2">{adset.name}</span>
         {adset.optimizationGoalDisplay && (
           <p className="text-[10px] text-slate/70 mt-0.5">{adset.optimizationGoalDisplay}</p>
         )}
       </td>
-      <td className={`${cellClass} text-slate/80 text-xs`} title="Targeting">
+      <td className={`${cellClass} text-left text-slate/80 text-xs`} title="Targeting">
         {targetingOneLiner(adset.targeting)}
       </td>
-      <td className={`${cellClass} align-top`}>
+      <td className={`${cellClass} text-left`}>
         <span className={statusColor}>{adset.status}</span>
         {health && <p className={`text-[10px] mt-0.5 ${health.tone}`}>{health.label}</p>}
       </td>

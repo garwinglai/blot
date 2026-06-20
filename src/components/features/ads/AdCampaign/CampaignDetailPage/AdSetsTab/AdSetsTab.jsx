@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react";
 import { Squares2X2Icon, TableCellsIcon } from "@heroicons/react/24/outline";
 import { useMetaAdSets } from "@/hooks";
-import { TableLoading, TableError, TableEmpty, TrendChart, useHorizontalWheelScroll, SortableTh, objectiveMetricLabel } from "../shared";
+import { TableLoading, TableError, TableEmpty, TrendChart, useHorizontalWheelScroll, SortableTh, objectiveMetricLabel, STICKY_FIRST_COL } from "../shared";
 import AdSetCard from "./AdSetCard";
 import AdSetRow from "./AdSetRow";
 import { useAdSetsTableState } from "./useAdSetsTableState";
@@ -13,6 +13,19 @@ export default function AdSetsTab({ campaignId, datePreset, objective }) {
   const tableScrollRef = useHorizontalWheelScroll();
   const { adsets, isLoading, error } = useMetaAdSets({ campaignId, datePreset });
   const { processedAdSets, sortConfig, handleSort, clearAllFilters } = useAdSetsTableState(adsets, objective);
+
+  // Recent-window spend (yesterday — a full completed day) fetched alongside the
+  // viewed range so the "Not spending" flag holds no matter which date filter is
+  // active, not just when the user happens to be viewing today. Yesterday avoids
+  // intraday noise (a healthy ad set reads $0 at 2am); brand-new ad sets are
+  // excluded by age inside adSetHealth.
+  const { adsets: recentAdsets, isLoading: recentLoading } = useMetaAdSets({ campaignId, datePreset: "yesterday" });
+  const recentSpendById = useMemo(() => {
+    const m = new Map();
+    for (const a of recentAdsets) m.set(a.id, a.insights?.spend ?? 0);
+    return m;
+  }, [recentAdsets]);
+  const recentSpendFor = (id) => (recentLoading ? undefined : recentSpendById.get(id) ?? 0);
 
   // Winner = lowest cost per result among ad sets that actually have results.
   const winnerId = useMemo(() => {
@@ -65,6 +78,7 @@ export default function AdSetsTab({ campaignId, datePreset, objective }) {
               adset={adset}
               objective={objective}
               isTop={adset.id === winnerId}
+              recentSpend={recentSpendFor(adset.id)}
             />
           ))}
         </div>
@@ -73,7 +87,7 @@ export default function AdSetsTab({ campaignId, datePreset, objective }) {
           <table className="w-full text-sm min-w-[800px]">
             <thead>
               <tr className="border-b border-slate/10 bg-slate/5">
-                <SortableTh label="Ad set name" columnId="name" align="left" sortConfig={sortConfig} onSort={handleSort} />
+                <SortableTh label="Ad set name" columnId="name" align="left" sortConfig={sortConfig} onSort={handleSort} className={STICKY_FIRST_COL} />
                 <th className="p-3 text-left text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">Targeting</th>
                 <SortableTh label="Status" columnId="status" align="left" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Budget" columnId="budget" sortConfig={sortConfig} onSort={handleSort} />
@@ -89,7 +103,7 @@ export default function AdSetsTab({ campaignId, datePreset, objective }) {
             </thead>
             <tbody>
               {processedAdSets.map((adset) => (
-                <AdSetRow key={adset.id} adset={adset} objective={objective} />
+                <AdSetRow key={adset.id} adset={adset} objective={objective} recentSpend={recentSpendFor(adset.id)} />
               ))}
             </tbody>
           </table>

@@ -1,13 +1,12 @@
 "use client";
 
-import { buildAdjustableRows, buildLockedRows, getDeliveryIssue } from "./metaSettings";
+import { buildAdjustableRows, buildLockedRows } from "./metaSettings";
 
 // Campaign-level Meta config — the knobs this campaign has, what they're set to,
 // and which you can still change. Read-only: edits happen by asking Blot in chat
 // (human-in-the-loop), never inline. Targeting, placements, and the optimization
 // event are ad-set settings — they live on the Ad Sets tab, not here.
 export default function MetaSettingsCard({ campaign }) {
-  const issue = getDeliveryIssue(campaign);
   const adjustable = buildAdjustableRows(campaign);
   const locked = buildLockedRows(campaign);
 
@@ -15,12 +14,6 @@ export default function MetaSettingsCard({ campaign }) {
     <section>
       <h2 className="text-sm font-semibold text-ink mb-2">Campaign settings</h2>
       <div className="@container rounded-xl border border-slate/10 bg-paper px-5 py-4 space-y-4">
-        {issue && (
-          <p className="text-[13px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-            {issue}
-          </p>
-        )}
-
         <RowGroup rows={adjustable} />
 
         {locked.length > 0 && (

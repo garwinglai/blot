@@ -122,7 +122,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   const showBrief = planView || isDraft;
   const fetchMetaId = showBrief ? null : metaIdForFetch;
 
-  const { campaign: metaCampaign, isLoading: metaLoading, error: metaError } = useMetaCampaign(fetchMetaId, { datePreset });
+  const { campaign: metaCampaign, accountStatus, isLoading: metaLoading, error: metaError } = useMetaCampaign(fetchMetaId, { datePreset });
   const { health, diagnoses, actions, mutate: refreshHealth } = useCampaignHealth(fetchMetaId);
 
   const campaign = showBrief ? dbRecord : metaCampaign;
@@ -604,6 +604,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             datePreset={datePreset}
             activeView={activeView}
             onViewChange={setActiveView}
+            accountStatus={accountStatus}
           />
         )}
         {/* Brief surface (Plan → Creatives → Review). Drafts build here; once
