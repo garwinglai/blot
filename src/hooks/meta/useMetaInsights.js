@@ -1,4 +1,5 @@
 import useSWR from "swr";
+import { setDateParams } from "./dateParams";
 
 const fetcher = (url) => fetch(url).then((r) => r.json());
 
@@ -25,9 +26,7 @@ export function useMetaInsights(options = {}) {
   if (options.breakdowns) {
     params.set("breakdowns", options.breakdowns);
   }
-  if (options.datePreset) {
-    params.set("datePreset", options.datePreset);
-  }
+  setDateParams(params, options.datePreset);
   if (options.timeIncrement) {
     params.set("timeIncrement", options.timeIncrement);
   }
@@ -67,10 +66,17 @@ export function useMetaInsights(options = {}) {
  * Preset hooks for common insight queries
  */
 
-export function useMetaDemographics(objectId, datePreset = "last_30d") {
+// All breakdown hooks default to "maximum" (all-time) to match the campaign /
+// ad set / ad pulls. Callers in the campaign detail flow pass an explicit
+// datePreset from the page filter; this default only guards a missing arg.
+export function useMetaDemographics(objectId, datePreset = "maximum") {
   return useMetaInsights({ objectId, preset: "demographics", datePreset });
 }
 
-export function useMetaCountryBreakdown(objectId, datePreset = "last_30d") {
+export function useMetaCountryBreakdown(objectId, datePreset = "maximum") {
   return useMetaInsights({ objectId, preset: "country", datePreset });
+}
+
+export function useMetaRegionBreakdown(objectId, datePreset = "maximum") {
+  return useMetaInsights({ objectId, breakdowns: "region", datePreset });
 }

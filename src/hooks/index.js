@@ -24,6 +24,7 @@ export {
   useMetaInsights,
   useMetaDemographics,
   useMetaCountryBreakdown,
+  useMetaRegionBreakdown,
 } from "./meta";
 
 // Ads (generated ads, layers, editor)

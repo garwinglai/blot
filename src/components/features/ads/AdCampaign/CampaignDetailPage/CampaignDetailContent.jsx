@@ -122,7 +122,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   const showBrief = planView || isDraft;
   const fetchMetaId = showBrief ? null : metaIdForFetch;
 
-  const { campaign: metaCampaign, isLoading: metaLoading, error: metaError } = useMetaCampaign(fetchMetaId);
+  const { campaign: metaCampaign, isLoading: metaLoading, error: metaError } = useMetaCampaign(fetchMetaId, { datePreset });
   const { health, diagnoses, actions, mutate: refreshHealth } = useCampaignHealth(fetchMetaId);
 
   const campaign = showBrief ? dbRecord : metaCampaign;
@@ -581,6 +581,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             onTabChange={setActiveTab}
             datePreset={datePreset}
             onDatePresetChange={setDatePreset}
+            startDate={campaign?.startTime}
           />
         )}
       </div>

@@ -1,89 +1,91 @@
 "use client";
 
-import { formatCurrency, FrequencyBadge, RowFunnel } from "../shared";
+import { formatCurrency, FrequencyBadge, FlowBar, MetricStat, objectiveHeadline } from "../shared";
 
-const GENDER_LABELS = { 1: "Male", 2: "Female" };
+// "Custom audience · US · 25–45" — the audience type up front, since the whole
+// reason there are multiple ad sets is usually audience testing.
+function audienceDescriptor(t) {
+  if (!t) return null;
+  const parts = [];
+  if (t.customAudiences?.length) parts.push("Custom audience");
+  else if (t.flexibleSpec?.length) {
+    const interests = t.flexibleSpec
+      .flatMap((s) => s.interests || [])
+      .map((i) => i.name)
+      .filter(Boolean);
+    parts.push(interests.length ? `Interests: ${interests.slice(0, 2).join(", ")}` : "Detailed targeting");
+  } else parts.push("Broad");
 
-function targetingOneLiner(targeting) {
-  if (!targeting) return null;
-  const age = `${targeting.ageMin ?? 18}-${targeting.ageMax ?? 65}`;
-  const genders = (targeting.genders || []).map((g) => GENDER_LABELS[g] || g);
-  const genderStr = genders.length ? genders.join(", ") : "All genders";
-  const locs = (targeting.locations || [])
-    .slice(0, 4)
-    .map((l) => l.value || l.key || l.name)
-    .filter(Boolean);
-  const locStr = locs.length ? locs.join(", ") : null;
-  const parts = [age, genderStr];
-  if (locStr) parts.push(locStr);
+  const loc = (t.locations || []).map((l) => l.value || l.name || l.key).filter(Boolean)[0];
+  if (loc) parts.push(loc);
+  parts.push(`${t.ageMin ?? 18}–${t.ageMax ?? 65}`);
   return parts.join(" · ");
 }
 
-function Metric({ label, value, valueClass = "text-ink" }) {
+function formatBudget(adset) {
+  if (adset.dailyBudget) return `${formatCurrency(adset.dailyBudget)}/day`;
+  if (adset.lifetimeBudget) return `${formatCurrency(adset.lifetimeBudget)} total`;
+  return "Campaign"; // CBO — budget lives at the campaign level
+}
+
+function healthBadge(adset) {
+  if (adset.hasIssues) return { label: "Issue", tone: "text-apricot-deep" };
+  if (adset.isLearning) {
+    return {
+      label: adset.learningStatus === "LEARNING_LIMITED" ? "Learning limited" : "Learning",
+      tone: "text-slate",
+    };
+  }
+  return null;
+}
+
+function StatusPill({ status }) {
+  const active = status === "Active";
   return (
-    <div>
-      <p className="text-[10px] text-slate/80 uppercase tracking-wide">{label}</p>
-      <p className={`text-sm font-medium tabular-nums ${valueClass}`}>{value}</p>
-    </div>
+    <span className={`flex items-center gap-1.5 text-xs font-medium ${active ? "text-sage" : "text-slate"}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${active ? "bg-sage" : "bg-slate/40"}`} />
+      {status}
+    </span>
   );
 }
 
-export default function AdSetCard({ adset, isTop }) {
+export default function AdSetCard({ adset, isTop, objective }) {
   const { insights } = adset;
-  const statusColor = adset.status === "Active" ? "text-emerald-600" : "text-amber-600";
-  const targetingLine = targetingOneLiner(adset.targeting);
+  const headline = objectiveHeadline(insights, objective);
+  const descriptor = audienceDescriptor(adset.targeting);
+  const badge = healthBadge(adset);
 
   return (
     <article className="rounded-xl border border-slate/10 bg-card/50 p-5 space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            {isTop && <span title="Top performer">🏆</span>}
+            {isTop && <span title="Best cost per result">🏆</span>}
             <h3 className="font-medium text-ink truncate">{adset.name}</h3>
           </div>
-          {adset.optimizationGoalDisplay && (
-            <p className="text-[10px] text-slate/70 mt-0.5">{adset.optimizationGoalDisplay}</p>
-          )}
-          {targetingLine && (
-            <p className="text-[10px] text-slate/60 mt-0.5 truncate" title="Targeting">{targetingLine}</p>
+          {descriptor && (
+            <p className="text-[11px] text-slate/60 mt-0.5 truncate" title={descriptor}>{descriptor}</p>
           )}
         </div>
-        <div className="shrink-0 flex flex-col items-end gap-0.5">
-          <span className={`text-xs font-medium ${statusColor}`}>{adset.status}</span>
-          <p className="text-sm text-ink tabular-nums mt-2">
-            <span className="text-[10px] text-slate/80 uppercase tracking-wide">Spend: </span>
-            <span className="font-semibold">{formatCurrency(insights?.spend)}</span>
-          </p>
+        <div className="shrink-0 flex items-center gap-3">
+          {badge && <span className={`text-[10px] uppercase tracking-wide ${badge.tone}`}>{badge.label}</span>}
+          <StatusPill status={adset.status} />
         </div>
       </div>
 
-      <div className="flex gap-6">
-        <div className="flex-1 grid grid-cols-2 gap-3 items-start">
-          <Metric label="Cost/Result" value={formatCurrency(insights?.costPerResult)} />
-          <div>
-            <p className="text-[10px] text-slate/80 uppercase tracking-wide">Frequency</p>
-            <span className="text-sm font-medium">
-              <FrequencyBadge frequency={insights?.frequency} />
-            </span>
-          </div>
-          <Metric
-            label="Results %"
-            value={
-              insights?.clicks > 0 && insights?.conversions != null
-                ? `${((insights.conversions / insights.clicks) * 100).toFixed(1)}%`
-                : "—"
-            }
-            valueClass="text-slate"
-          />
-          <Metric
-            label="CTR %"
-            value={insights?.ctr ? `${insights.ctr.toFixed(2)}%` : "—"}
-            valueClass="text-slate"
-          />
+      <div className="grid grid-cols-4 gap-3">
+        <MetricStat label="Spend" value={formatCurrency(insights?.spend)} />
+        <MetricStat label="Budget" value={formatBudget(adset)} />
+        <MetricStat label={headline.label} value={headline.value} />
+        <div className="min-w-0">
+          <p className="text-[10px] uppercase tracking-wide text-slate/60 mb-0.5">Frequency</p>
+          <FrequencyBadge frequency={insights?.frequency} />
         </div>
-        <div className="flex-1 min-w-0 w-full">
-          <RowFunnel insights={insights} />
-        </div>
+      </div>
+
+      <div className="pt-1 border-t border-slate/10">
+        <p className="text-[10px] uppercase tracking-wide text-slate/60 pt-3 mb-2">Conversion flow</p>
+        <FlowBar insights={insights} objective={objective} />
       </div>
     </article>
   );

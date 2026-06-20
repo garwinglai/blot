@@ -1,4 +1,5 @@
 import useSWR, { preload } from "swr";
+import { setDateParams } from "./dateParams";
 
 const fetcher = (url) => fetch(url).then((r) => r.json());
 
@@ -10,7 +11,7 @@ function buildAdsUrl(options = {}) {
   if (options.adsetId) params.set("adsetId", options.adsetId);
   if (options.campaignId) params.set("campaignId", options.campaignId);
   if (options.status) params.set("status", options.status);
-  if (options.datePreset) params.set("datePreset", options.datePreset);
+  setDateParams(params, options.datePreset);
   if (options.includeInsights === false) params.set("includeInsights", "false");
   const queryString = params.toString();
   return `/api/ads/meta/ads${queryString ? `?${queryString}` : ""}`;

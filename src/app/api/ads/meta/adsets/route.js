@@ -10,6 +10,7 @@
 
 import { NextResponse } from "next/server";
 import { getMetaIntegration, handleMetaError } from "@/lib/utils/getMetaIntegration";
+import { readDateOptions } from "@/lib/utils/metaDateRange";
 import { getAdSets, getAdSetsByAccount } from "@/services/meta";
 
 export async function GET(request) {
@@ -22,15 +23,10 @@ export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const campaignId = searchParams.get("campaignId");
   const statusFilter = searchParams.get("status");
-  const datePreset = searchParams.get("datePreset");
   const includeInsights = searchParams.get("includeInsights") !== "false";
 
   try {
-    const options = { includeInsights };
-    
-    if (datePreset) {
-      options.datePreset = datePreset;
-    }
+    const options = { includeInsights, ...readDateOptions(searchParams) };
 
     if (statusFilter) {
       options.status = statusFilter.split(",").map((s) => s.trim().toUpperCase());

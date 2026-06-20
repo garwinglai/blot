@@ -102,6 +102,7 @@ export async function getCampaign(accessToken, campaignId, options = {}) {
   });
   const insights = await getCampaignInsights(accessToken, campaignId, {
     datePreset: options.datePreset,
+    timeRange: options.timeRange,
   });
   return transformCampaign(campaign, insights);
 }

@@ -6,4 +6,5 @@ export {
   useMetaInsights,
   useMetaDemographics,
   useMetaCountryBreakdown,
+  useMetaRegionBreakdown,
 } from "./useMetaInsights";

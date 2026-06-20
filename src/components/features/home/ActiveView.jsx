@@ -2,7 +2,7 @@
 
 import { motion } from "motion/react";
 import { ChatHistory, ChatHistorySkeleton } from "@/components/features/chat";
-import LoadingSpinner from "@/components/ui/LoadingSpinner";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 
 /**
  * Content shown above the chat input when the user is in a conversation.

@@ -2,3 +2,10 @@ export { formatCurrency, formatNumber, formatDate, extractResultsFromInsightRow 
 export { TableLoading, TableError, TableEmpty } from "./TableStates";
 export { default as FrequencyBadge } from "./FrequencyBadge";
 export { default as RowFunnel } from "./RowFunnel";
+export { default as FlowBar } from "./FlowBar";
+export { funnelStages } from "./funnelStages";
+export { default as TrendChart } from "./TrendChart";
+export { useHorizontalWheelScroll } from "./useHorizontalWheelScroll";
+export { TREND_METRICS, buildTrend } from "./trendSeries";
+export { default as MetricStat } from "./MetricStat";
+export { objectiveHeadline } from "./objectiveMetric";

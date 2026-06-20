@@ -12,6 +12,7 @@ export default function CampaignTabs({
   onTabChange,
   datePreset,
   onDatePresetChange,
+  startDate,
 }) {
   // Date range only applies to the raw-data Campaign tab. The Report tab carries
   // its own analyze freshness + reanalyze control.
@@ -38,7 +39,7 @@ export default function CampaignTabs({
       </div>
       <div className="flex items-center gap-3">
         {showDatePicker && (
-          <DatePresetFilter value={datePreset} onChange={onDatePresetChange} />
+          <DatePresetFilter value={datePreset} onChange={onDatePresetChange} startDate={startDate} />
         )}
       </div>
     </div>

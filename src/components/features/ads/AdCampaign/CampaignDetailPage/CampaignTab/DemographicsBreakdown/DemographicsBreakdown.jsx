@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { useMetaDemographics } from "@/hooks";
+import { SelectDropdown } from "@/components/ui";
 import { extractResultsFromInsightRow } from "../../shared";
 import BarChart from "./BarChart";
 
 const METRICS = [
-  { value: "impressions", label: "Impressions" },
-  { value: "clicks", label: "Clicks" },
-  { value: "results", label: "Results" },
+  { key: "impressions", label: "Impressions" },
+  { key: "clicks", label: "Clicks" },
+  { key: "results", label: "Results" },
 ];
 
 function getRowValue(row, metric) {
@@ -28,28 +29,38 @@ function aggregate(insights, metric, getKey) {
     .sort((a, b) => b.value - a.value);
 }
 
+function Frame({ children, action }) {
+  return (
+    <section>
+      <div className="flex items-center justify-between mb-2">
+        <h2 className="text-sm font-semibold text-ink">Demographics</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 export default function DemographicsBreakdown({ campaignId, datePreset }) {
   const [metric, setMetric] = useState("impressions");
   const { insights, isLoading, error } = useMetaDemographics(campaignId, datePreset);
 
   if (isLoading) {
     return (
-      <section>
-        <h2 className="text-lg font-medium text-ink mb-4">Demographics</h2>
-        <div className="rounded-xl border border-slate/10 bg-slate/5 p-8 text-center text-sm text-slate">
+      <Frame>
+        <div className="rounded-xl border border-slate/10 bg-paper px-5 py-8 text-center text-sm text-slate">
           Loading…
         </div>
-      </section>
+      </Frame>
     );
   }
   if (error || !insights?.length) {
     return (
-      <section>
-        <h2 className="text-lg font-medium text-ink mb-4">Demographics</h2>
-        <div className="rounded-xl border border-slate/10 bg-slate/5 p-6 text-center text-sm text-slate">
+      <Frame>
+        <div className="rounded-xl border border-slate/10 bg-paper px-5 py-6 text-center text-sm text-slate">
           {error || "No demographic data for this period."}
         </div>
-      </section>
+      </Frame>
     );
   }
 
@@ -57,30 +68,17 @@ export default function DemographicsBreakdown({ campaignId, datePreset }) {
   const byGender = aggregate(insights, metric, (r) => r.gender);
 
   return (
-    <section>
-      <h2 className="text-lg font-medium text-ink mb-2">Demographics</h2>
-      <div className="flex items-center gap-2 mb-6">
-        <span className="text-sm text-slate">By age and gender:</span>
-        <select
-          value={metric}
-          onChange={(e) => setMetric(e.target.value)}
-          className="text-sm font-medium text-ink bg-paper border border-slate/20 rounded-lg px-3 py-1.5 hover:border-slate/40 focus:outline-none focus:ring-2 focus:ring-plum/30"
-        >
-          {METRICS.map((m) => (
-            <option key={m.value} value={m.value}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        <div className="rounded-xl border border-slate/10 bg-card/50 p-5">
+    <Frame
+      action={
+        <SelectDropdown value={metric} onChange={setMetric} options={METRICS} size="sm" />
+      }
+    >
+      <div className="rounded-xl border border-slate/10 bg-paper px-5 py-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
           <BarChart title="By age" items={byAge} />
-        </div>
-        <div className="rounded-xl border border-slate/10 bg-card/50 p-5">
           <BarChart title="By gender" items={byGender} />
         </div>
       </div>
-    </section>
+    </Frame>
   );
 }

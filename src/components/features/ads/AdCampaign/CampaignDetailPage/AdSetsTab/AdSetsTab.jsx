@@ -1,27 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Squares2X2Icon, TableCellsIcon } from "@heroicons/react/24/outline";
 import { useMetaAdSets } from "@/hooks";
-import { TableLoading, TableError, TableEmpty } from "../shared";
+import { TableLoading, TableError, TableEmpty, TrendChart, useHorizontalWheelScroll } from "../shared";
 import AdSetCard from "./AdSetCard";
 import AdSetRow from "./AdSetRow";
-import AdSetsSortFilterBar from "./AdSetsSortFilterBar";
 import { useAdSetsTableState } from "./useAdSetsTableState";
 
-export default function AdSetsTab({ campaignId, datePreset }) {
-  const [viewMode, setViewMode] = useState("card"); // "card" | "table"
+export default function AdSetsTab({ campaignId, datePreset, objective }) {
+  const [viewMode, setViewMode] = useState("table"); // "card" | "table"
+  const tableScrollRef = useHorizontalWheelScroll();
   const { adsets, isLoading, error } = useMetaAdSets({ campaignId, datePreset });
-  const {
-    processedAdSets,
-    sortConfig,
-    filters,
-    handleSort,
-    handleFilter,
-    clearFilter,
-    clearAllFilters,
-    getOptionsForColumn,
-  } = useAdSetsTableState(adsets);
+  const { processedAdSets, clearAllFilters } = useAdSetsTableState(adsets);
+
+  // Winner = lowest cost per result among ad sets that actually have results.
+  const winnerId = useMemo(() => {
+    let best = null;
+    for (const a of processedAdSets) {
+      const cpr = a.insights?.costPerResult;
+      if (cpr > 0 && (best === null || cpr < best.cpr)) best = { id: a.id, cpr };
+    }
+    return processedAdSets.length > 1 ? best?.id : null;
+  }, [processedAdSets]);
+
+  // Ad sets for the trend's entity filter + line labels (insights rows carry
+  // only ids).
+  const entities = useMemo(() => adsets.map((a) => ({ id: a.id, name: a.name })), [adsets]);
 
   if (isLoading) return <TableLoading message="Loading ad sets..." />;
   if (error) return <TableError message={error} />;
@@ -29,25 +34,10 @@ export default function AdSetsTab({ campaignId, datePreset }) {
 
   return (
     <div>
-      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-        <AdSetsSortFilterBar
-          sortConfig={sortConfig}
-          onSort={handleSort}
-          filters={filters}
-          onFilter={handleFilter}
-          onClearFilter={clearFilter}
-          onClearAllFilters={clearAllFilters}
-          statusOptions={getOptionsForColumn("status")}
-        />
+      <TrendChart objectId={campaignId} level="adset" entities={entities} datePreset={datePreset} className="mb-8" />
+
+      <div className="flex flex-wrap items-center justify-start gap-3 mb-4">
         <div className="flex items-center gap-1 shrink-0 h-[34px]">
-          <button
-            type="button"
-            onClick={() => setViewMode("card")}
-            title="Card view"
-            className={`flex items-center justify-center h-[34px] w-9 rounded-lg transition-colors ${viewMode === "card" ? "bg-plum/15 text-plum" : "text-slate hover:bg-slate/10"}`}
-          >
-            <Squares2X2Icon className="w-5 h-5" />
-          </button>
           <button
             type="button"
             onClick={() => setViewMode("table")}
@@ -56,21 +46,30 @@ export default function AdSetsTab({ campaignId, datePreset }) {
           >
             <TableCellsIcon className="w-5 h-5" />
           </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("card")}
+            title="Card view"
+            className={`flex items-center justify-center h-[34px] w-9 rounded-lg transition-colors ${viewMode === "card" ? "bg-plum/15 text-plum" : "text-slate hover:bg-slate/10"}`}
+          >
+            <Squares2X2Icon className="w-5 h-5" />
+          </button>
         </div>
       </div>
 
       {viewMode === "card" ? (
         <div className="space-y-4">
-          {processedAdSets.map((adset, idx) => (
+          {processedAdSets.map((adset) => (
             <AdSetCard
               key={adset.id}
               adset={adset}
-              isTop={idx === 0 && processedAdSets.length > 1}
+              objective={objective}
+              isTop={adset.id === winnerId}
             />
           ))}
         </div>
       ) : processedAdSets.length > 0 ? (
-        <div className="rounded-xl border border-slate/10 overflow-auto bg-card/50 max-h-[calc(100vh-14rem)] [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-slate/10 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate/30">
+        <div ref={tableScrollRef} className="rounded-xl border border-slate/10 overflow-auto bg-card/50 max-h-[calc(100vh-14rem)] [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-slate/10 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate/30">
           <table className="w-full text-sm min-w-[800px]">
             <thead>
               <tr className="border-b border-slate/10 bg-slate/5">

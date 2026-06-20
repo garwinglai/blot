@@ -4,6 +4,9 @@ import { useEffect } from "react";
 import { preloadMetaAdSets, preloadMetaAds } from "@/hooks";
 import ObjectiveCard from "../CampaignTab/ObjectiveCard";
 import PerformanceMetrics from "../CampaignTab/PerformanceMetrics";
+import DemographicsBreakdown from "../CampaignTab/DemographicsBreakdown";
+import GeographicBreakdown from "../CampaignTab/GeographicBreakdown";
+import { TrendChart } from "../shared";
 import AdSetsTab from "../AdSetsTab";
 import { AdsTab } from "../AdsTab";
 import AssetsTab from "../AssetsTab";
@@ -39,12 +42,15 @@ export default function CampaignTabView({ campaign, datePreset, activeView, onVi
         {activeView === "campaign" && (
           <div className="space-y-8">
             <ObjectiveCard campaign={campaign} />
+            <TrendChart objectId={campaign.id} level="campaign" datePreset={datePreset} />
             <PerformanceMetrics campaign={campaign} />
+            <DemographicsBreakdown campaignId={campaign.id} datePreset={datePreset} />
+            <GeographicBreakdown campaignId={campaign.id} datePreset={datePreset} />
             <MetaSettingsCard campaign={campaign} />
           </div>
         )}
-        {activeView === "adsets" && <AdSetsTab campaignId={campaign.id} datePreset={datePreset} />}
-        {activeView === "ads" && <AdsTab campaignId={campaign.id} datePreset={datePreset} />}
+        {activeView === "adsets" && <AdSetsTab campaignId={campaign.id} datePreset={datePreset} objective={campaign.objective} />}
+        {activeView === "ads" && <AdsTab campaignId={campaign.id} datePreset={datePreset} objective={campaign.objective} />}
         {activeView === "assets" && <AssetsTab campaignId={campaign.id} datePreset={datePreset} />}
       </div>
     </div>

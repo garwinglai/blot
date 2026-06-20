@@ -5,6 +5,7 @@
 
 import { NextResponse } from "next/server";
 import { getMetaIntegration, handleMetaError } from "@/lib/utils/getMetaIntegration";
+import { readDateOptions } from "@/lib/utils/metaDateRange";
 import { getCampaign, getAdAccountSpendingStatus } from "@/services/meta";
 
 export async function GET(request, { params }) {
@@ -21,12 +22,9 @@ export async function GET(request, { params }) {
   }
 
   const { searchParams } = new URL(request.url);
-  const datePreset = searchParams.get("datePreset");
 
   try {
-    const campaign = await getCampaign(integration.access_token, id, {
-      datePreset: datePreset || undefined,
-    });
+    const campaign = await getCampaign(integration.access_token, id, readDateOptions(searchParams));
 
     const accountId = campaign.accountId?.startsWith("act_") ? campaign.accountId : `act_${campaign.accountId}`;
     const accountStatus = await getAdAccountSpendingStatus(integration.access_token, accountId);

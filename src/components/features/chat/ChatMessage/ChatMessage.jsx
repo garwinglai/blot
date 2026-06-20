@@ -31,6 +31,7 @@ import PanelLinkButton from "./PanelLinkButton";
 import { OpenResearchPanelCard } from "../OpenResearchPanelCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
 import { GeneratedVideoList } from "../GeneratedVideoCard";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 
 const USER_MENTION_COLORS = {
@@ -299,6 +300,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   // AI message - left justified, no bubble, just text; show ApprovalCard when pending_action
   const [localCascaded, setLocalCascaded] = useState(null);
   const [rejected, setRejected] = useState(false);
+  const { openPanel } = useWorkspace();
   const cascaded = cascadedPendingAction !== undefined ? cascadedPendingAction : localCascaded;
   const setCascaded = onCascadedPendingActionChange || setLocalCascaded;
   const pendingAction = cascaded || message.metadata?.pending_action;
@@ -415,6 +417,11 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
                 });
               } else {
                 onSendMessage?.(`Review campaign ${name}`, { selectedCampaignId: id });
+                // Open the selected campaign's detail panel alongside the
+                // analysis. The picker carries the Meta campaign id, which the
+                // /api/campaigns/[id] route resolves via meta_campaign_id, so
+                // no UUID lookup is needed here.
+                openPanel("campaigns", { campaignId: id });
               }
               onChoiceSelected?.(message.id);
             }}

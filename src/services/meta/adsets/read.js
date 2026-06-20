@@ -18,7 +18,10 @@ export async function getAdSets(accessToken, campaignId, options = {}) {
     const adsetsWithInsights = await Promise.all(
       adsets.map(async (adset) => {
         try {
-          const insights = await getAdSetInsights(accessToken, adset.id, options.datePreset);
+          const insights = await getAdSetInsights(accessToken, adset.id, {
+            datePreset: options.datePreset,
+            timeRange: options.timeRange,
+          });
           return transformAdSet(adset, insights);
         } catch (err) {
           console.warn(`[Meta] Failed to fetch insights for ad set:`, err.message);
@@ -53,12 +56,19 @@ export async function getAdSet(accessToken, adsetId) {
   return transformAdSet(adset, insights);
 }
 
-export async function getAdSetInsights(accessToken, adsetId, datePreset = "maximum") {
+export async function getAdSetInsights(accessToken, adsetId, options = {}) {
   const client = createMetaClient(accessToken);
   try {
-    const response = await client.request(`/${adsetId}/insights`, {
-      params: { fields: ADSET_INSIGHTS_FIELDS, date_preset: datePreset },
-    });
+    const params = { fields: ADSET_INSIGHTS_FIELDS };
+    if (options.timeRange) {
+      params.time_range = JSON.stringify({
+        since: options.timeRange.since,
+        until: options.timeRange.until,
+      });
+    } else {
+      params.date_preset = options.datePreset || "maximum";
+    }
+    const response = await client.request(`/${adsetId}/insights`, { params });
     return response.data?.[0] || null;
   } catch (err) {
     if (err.code === 100) return null;
