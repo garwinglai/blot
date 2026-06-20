@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react";
 import { Squares2X2Icon, TableCellsIcon } from "@heroicons/react/24/outline";
 import { useMetaAdSets } from "@/hooks";
-import { TableLoading, TableError, TableEmpty, TrendChart, useHorizontalWheelScroll } from "../shared";
+import { TableLoading, TableError, TableEmpty, TrendChart, useHorizontalWheelScroll, SortableTh } from "../shared";
 import AdSetCard from "./AdSetCard";
 import AdSetRow from "./AdSetRow";
 import { useAdSetsTableState } from "./useAdSetsTableState";
@@ -12,7 +12,7 @@ export default function AdSetsTab({ campaignId, datePreset, objective }) {
   const [viewMode, setViewMode] = useState("table"); // "card" | "table"
   const tableScrollRef = useHorizontalWheelScroll();
   const { adsets, isLoading, error } = useMetaAdSets({ campaignId, datePreset });
-  const { processedAdSets, clearAllFilters } = useAdSetsTableState(adsets);
+  const { processedAdSets, sortConfig, handleSort, clearAllFilters } = useAdSetsTableState(adsets);
 
   // Winner = lowest cost per result among ad sets that actually have results.
   const winnerId = useMemo(() => {
@@ -73,18 +73,18 @@ export default function AdSetsTab({ campaignId, datePreset, objective }) {
           <table className="w-full text-sm min-w-[800px]">
             <thead>
               <tr className="border-b border-slate/10 bg-slate/5">
-                <th className="p-3 text-left text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">Ad set name</th>
+                <SortableTh label="Ad set name" columnId="name" align="left" sortConfig={sortConfig} onSort={handleSort} />
                 <th className="p-3 text-left text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">Targeting</th>
-                <th className="p-3 text-left text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">Status</th>
-                <th className="p-3 text-right text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">Spend</th>
-                <th className="p-3 text-right text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">Cost/Result</th>
-                <th className="p-3 text-right text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">Frequency</th>
-                <th className="p-3 text-right text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">Results %</th>
-                <th className="p-3 text-right text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">CTR</th>
-                <th className="p-3 text-right text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">Impressions</th>
-                <th className="p-3 text-right text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">Reach</th>
-                <th className="p-3 text-right text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">Clicks</th>
-                <th className="p-3 text-right text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">Results</th>
+                <SortableTh label="Status" columnId="status" align="left" sortConfig={sortConfig} onSort={handleSort} />
+                <SortableTh label="Spend" columnId="spend" sortConfig={sortConfig} onSort={handleSort} />
+                <SortableTh label="Cost/Result" columnId="costPerResult" sortConfig={sortConfig} onSort={handleSort} />
+                <SortableTh label="Frequency" columnId="frequency" sortConfig={sortConfig} onSort={handleSort} />
+                <SortableTh label="Results %" columnId="resultsPct" sortConfig={sortConfig} onSort={handleSort} />
+                <SortableTh label="CTR" columnId="ctr" sortConfig={sortConfig} onSort={handleSort} />
+                <SortableTh label="Impressions" columnId="impressions" sortConfig={sortConfig} onSort={handleSort} />
+                <SortableTh label="Reach" columnId="reach" sortConfig={sortConfig} onSort={handleSort} />
+                <SortableTh label="Clicks" columnId="clicks" sortConfig={sortConfig} onSort={handleSort} />
+                <SortableTh label="Results" columnId="results" sortConfig={sortConfig} onSort={handleSort} />
               </tr>
             </thead>
             <tbody>

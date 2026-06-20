@@ -6,6 +6,7 @@ export { default as FlowBar } from "./FlowBar";
 export { funnelStages } from "./funnelStages";
 export { default as TrendChart } from "./TrendChart";
 export { useHorizontalWheelScroll } from "./useHorizontalWheelScroll";
+export { default as SortableTh } from "./SortableTh";
 export { TREND_METRICS, buildTrend } from "./trendSeries";
 export { default as MetricStat } from "./MetricStat";
 export { objectiveHeadline } from "./objectiveMetric";

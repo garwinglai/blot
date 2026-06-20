@@ -218,9 +218,25 @@ export default function TrendChart({
   const atCap = series.length >= MAX_TREND_LINES;
   const yMetric = metrics[0];
   const formatYAxis = normalize ? (v) => `${Math.round(v)}%` : (v) => formatAxisValue(yMetric, v);
+  // The axis spans the page's timeframe (padded forward to the current period);
+  // the auto-scroll below brings the latest data to the right edge of the view.
   const chartData = hasData
     ? padTrendToEnd(data, granularity, datePreset)
     : recentDomain(granularity, EMPTY_POINTS).map((date) => ({ date }));
+
+  // Open scrolled so the last point with data sits at the right edge of the
+  // viewport (fully right — the current date — when there's no data). The axis
+  // still reflects the full page timeframe; we just move the view.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const total = chartData.length;
+    if (!total) return;
+    const lastDataIndex = hasData ? data.length - 1 : total - 1;
+    const perPoint = el.scrollWidth / total;
+    const target = (lastDataIndex + 1) * perPoint - el.clientWidth + 32;
+    el.scrollLeft = target > 0 ? target : 0;
+  }, [rows, granularity, datePreset, entity, metrics]);
 
   return (
     <div className={className}>
