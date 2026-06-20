@@ -7,6 +7,15 @@ export function formatCurrency(cents) {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
+// Ad set budget for a glance: per-day, lifetime total, or "Campaign" when the
+// budget lives at the campaign level (CBO). Shared by the table and card so both
+// read the same way.
+export function formatAdSetBudget(adset) {
+  if (adset.dailyBudget) return `${formatCurrency(adset.dailyBudget)}/day`;
+  if (adset.lifetimeBudget) return `${formatCurrency(adset.lifetimeBudget)} total`;
+  return "Campaign";
+}
+
 export function formatNumber(num) {
   if (!num) return "0";
   if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;

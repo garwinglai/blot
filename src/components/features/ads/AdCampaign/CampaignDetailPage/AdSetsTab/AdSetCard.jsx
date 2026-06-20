@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCurrency, FrequencyBadge, FlowBar, MetricStat, objectiveHeadline } from "../shared";
+import { formatCurrency, formatAdSetBudget, FrequencyBadge, FlowBar, MetricStat, objectiveHeadline } from "../shared";
 
 // "Custom audience · US · 25–45" — the audience type up front, since the whole
 // reason there are multiple ad sets is usually audience testing.
@@ -20,12 +20,6 @@ function audienceDescriptor(t) {
   if (loc) parts.push(loc);
   parts.push(`${t.ageMin ?? 18}–${t.ageMax ?? 65}`);
   return parts.join(" · ");
-}
-
-function formatBudget(adset) {
-  if (adset.dailyBudget) return `${formatCurrency(adset.dailyBudget)}/day`;
-  if (adset.lifetimeBudget) return `${formatCurrency(adset.lifetimeBudget)} total`;
-  return "Campaign"; // CBO — budget lives at the campaign level
 }
 
 function healthBadge(adset) {
@@ -75,7 +69,7 @@ export default function AdSetCard({ adset, isTop, objective }) {
 
       <div className="grid grid-cols-4 gap-3">
         <MetricStat label="Spend" value={formatCurrency(insights?.spend)} />
-        <MetricStat label="Budget" value={formatBudget(adset)} />
+        <MetricStat label="Budget" value={formatAdSetBudget(adset)} />
         <MetricStat label={headline.label} value={headline.value} />
         <div className="min-w-0">
           <p className="text-[10px] uppercase tracking-wide text-slate/60 mb-0.5">Frequency</p>

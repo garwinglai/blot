@@ -2,7 +2,7 @@
 
 import { ChoiceList, ChoiceRow } from "@/components/features/chat/ChoiceList";
 
-export default function AdAccountSelectionChoice({ accounts = [], onSelect, onCancel, disabled }) {
+export default function AdAccountSelectionChoice({ accounts = [], onSelect, disabled }) {
   if (!accounts.length) return null;
 
   return (
@@ -22,16 +22,6 @@ export default function AdAccountSelectionChoice({ accounts = [], onSelect, onCa
           </ChoiceRow>
         ))}
       </ChoiceList>
-      {onCancel && (
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={disabled}
-          className={`self-start text-sm text-slate hover:text-ink transition-colors duration-150 ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
-        >
-          Never mind
-        </button>
-      )}
     </div>
   );
 }

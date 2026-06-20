@@ -18,7 +18,7 @@ function getRowValue(row, metric) {
   return extractResultsFromInsightRow(row);
 }
 
-function aggregate(insights, metric, getKey) {
+function aggregate(insights, metric, getKey, compare) {
   const map = {};
   insights.forEach((row) => {
     const key = getKey(row) ?? "Unknown";
@@ -26,7 +26,17 @@ function aggregate(insights, metric, getKey) {
   });
   return Object.entries(map)
     .map(([label, value]) => ({ label, value }))
-    .sort((a, b) => b.value - a.value);
+    .sort(compare ?? ((a, b) => b.value - a.value));
+}
+
+// Oldest bracket first (65+, 55-64, …, 18-24). Sort by the bracket's lower bound
+// descending; non-numeric labels like "Unknown" sink to the bottom.
+function byAgeBracket(a, b) {
+  const lower = (label) => {
+    const n = parseInt(label, 10);
+    return Number.isNaN(n) ? -1 : n;
+  };
+  return lower(b.label) - lower(a.label);
 }
 
 function Frame({ children, action }) {
@@ -64,7 +74,7 @@ export default function DemographicsBreakdown({ campaignId, datePreset }) {
     );
   }
 
-  const byAge = aggregate(insights, metric, (r) => r.age);
+  const byAge = aggregate(insights, metric, (r) => r.age, byAgeBracket);
   const byGender = aggregate(insights, metric, (r) => r.gender);
 
   return (

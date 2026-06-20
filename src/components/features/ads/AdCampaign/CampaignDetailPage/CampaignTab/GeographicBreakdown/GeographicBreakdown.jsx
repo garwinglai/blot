@@ -73,6 +73,14 @@ export default function GeographicBreakdown({ campaignId, datePreset }) {
     );
   }
 
+  // One scale across both columns so a left bar and right bar of equal length
+  // mean equal value. Split the ranked list into two columns (zig-zag: rank 1
+  // left, rank 2 right, …) so the longest bars stay at the top of each column.
+  const max = Math.max(...byRegion.map((i) => i.value), 1);
+  const total = byRegion.reduce((sum, i) => sum + (i.value || 0), 0);
+  const left = byRegion.filter((_, i) => i % 2 === 0);
+  const right = byRegion.filter((_, i) => i % 2 === 1);
+
   return (
     <Frame
       action={
@@ -80,7 +88,11 @@ export default function GeographicBreakdown({ campaignId, datePreset }) {
       }
     >
       <div className="rounded-xl border border-slate/10 bg-paper px-5 py-5">
-        <BarChart title={`Top regions by ${metric}`} items={byRegion} labelClassName="w-28" columns={2} />
+        <p className="text-xs font-medium text-slate mb-3">Top regions by {metric}</p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+          <BarChart items={left} labelClassName="w-24" max={max} total={total} />
+          <BarChart items={right} labelClassName="w-24" max={max} total={total} />
+        </div>
       </div>
     </Frame>
   );

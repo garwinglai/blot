@@ -425,10 +425,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               }
               onChoiceSelected?.(message.id);
             }}
-            onCancel={() => {
-              onSendMessage?.("Never mind");
-              onChoiceSelected?.(message.id);
-            }}
             disabled={!onSendMessage}
           />
         )}
@@ -440,10 +436,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               // selectedAdAccountId rides extraMetadata into the stream route,
               // which points the AI back at list_campaigns for this account.
               onSendMessage?.(`Show me campaigns in ${name}`, { selectedAdAccountId: id });
-              onChoiceSelected?.(message.id);
-            }}
-            onCancel={() => {
-              onSendMessage?.("Never mind");
               onChoiceSelected?.(message.id);
             }}
             disabled={!onSendMessage}

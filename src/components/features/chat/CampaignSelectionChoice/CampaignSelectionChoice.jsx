@@ -14,7 +14,7 @@ function formatSpend(cents) {
   return `$${dollars} spent`;
 }
 
-export default function CampaignSelectionChoice({ campaigns = [], onSelect, onCancel, disabled }) {
+export default function CampaignSelectionChoice({ campaigns = [], onSelect, disabled }) {
   if (!campaigns.length) return null;
 
   return (
@@ -42,16 +42,6 @@ export default function CampaignSelectionChoice({ campaigns = [], onSelect, onCa
           );
         })}
       </ChoiceList>
-      {onCancel && (
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={disabled}
-          className={`self-start text-sm text-slate hover:text-ink transition-colors duration-150 ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
-        >
-          Never mind
-        </button>
-      )}
     </div>
   );
 }

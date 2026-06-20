@@ -1,4 +1,4 @@
-export { formatCurrency, formatNumber, formatDate, extractResultsFromInsightRow } from "./utils";
+export { formatCurrency, formatNumber, formatDate, formatAdSetBudget, extractResultsFromInsightRow } from "./utils";
 export { TableLoading, TableError, TableEmpty } from "./TableStates";
 export { default as FrequencyBadge } from "./FrequencyBadge";
 export { default as RowFunnel } from "./RowFunnel";
@@ -9,4 +9,4 @@ export { useHorizontalWheelScroll } from "./useHorizontalWheelScroll";
 export { default as SortableTh } from "./SortableTh";
 export { TREND_METRICS, buildTrend } from "./trendSeries";
 export { default as MetricStat } from "./MetricStat";
-export { objectiveHeadline } from "./objectiveMetric";
+export { objectiveHeadline, objectiveMetricLabel, objectiveMetricValue } from "./objectiveMetric";

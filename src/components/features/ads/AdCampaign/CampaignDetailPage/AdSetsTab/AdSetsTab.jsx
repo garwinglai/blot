@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react";
 import { Squares2X2Icon, TableCellsIcon } from "@heroicons/react/24/outline";
 import { useMetaAdSets } from "@/hooks";
-import { TableLoading, TableError, TableEmpty, TrendChart, useHorizontalWheelScroll, SortableTh } from "../shared";
+import { TableLoading, TableError, TableEmpty, TrendChart, useHorizontalWheelScroll, SortableTh, objectiveMetricLabel } from "../shared";
 import AdSetCard from "./AdSetCard";
 import AdSetRow from "./AdSetRow";
 import { useAdSetsTableState } from "./useAdSetsTableState";
@@ -12,7 +12,7 @@ export default function AdSetsTab({ campaignId, datePreset, objective }) {
   const [viewMode, setViewMode] = useState("table"); // "card" | "table"
   const tableScrollRef = useHorizontalWheelScroll();
   const { adsets, isLoading, error } = useMetaAdSets({ campaignId, datePreset });
-  const { processedAdSets, sortConfig, handleSort, clearAllFilters } = useAdSetsTableState(adsets);
+  const { processedAdSets, sortConfig, handleSort, clearAllFilters } = useAdSetsTableState(adsets, objective);
 
   // Winner = lowest cost per result among ad sets that actually have results.
   const winnerId = useMemo(() => {
@@ -76,10 +76,10 @@ export default function AdSetsTab({ campaignId, datePreset, objective }) {
                 <SortableTh label="Ad set name" columnId="name" align="left" sortConfig={sortConfig} onSort={handleSort} />
                 <th className="p-3 text-left text-[10px] font-medium text-slate/80 uppercase tracking-wide whitespace-nowrap">Targeting</th>
                 <SortableTh label="Status" columnId="status" align="left" sortConfig={sortConfig} onSort={handleSort} />
+                <SortableTh label="Budget" columnId="budget" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Spend" columnId="spend" sortConfig={sortConfig} onSort={handleSort} />
-                <SortableTh label="Cost/Result" columnId="costPerResult" sortConfig={sortConfig} onSort={handleSort} />
+                <SortableTh label={objectiveMetricLabel(objective)} columnId="efficiency" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Frequency" columnId="frequency" sortConfig={sortConfig} onSort={handleSort} />
-                <SortableTh label="Results %" columnId="resultsPct" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="CTR" columnId="ctr" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Impressions" columnId="impressions" sortConfig={sortConfig} onSort={handleSort} />
                 <SortableTh label="Reach" columnId="reach" sortConfig={sortConfig} onSort={handleSort} />
@@ -89,7 +89,7 @@ export default function AdSetsTab({ campaignId, datePreset, objective }) {
             </thead>
             <tbody>
               {processedAdSets.map((adset) => (
-                <AdSetRow key={adset.id} adset={adset} />
+                <AdSetRow key={adset.id} adset={adset} objective={objective} />
               ))}
             </tbody>
           </table>
