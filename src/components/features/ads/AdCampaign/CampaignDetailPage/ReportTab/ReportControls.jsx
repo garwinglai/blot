@@ -2,30 +2,18 @@
 
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
-import { WINDOWS } from "./reportWindows";
 
 /**
- * Report tab controls — the window filter + Reanalyze button. Rendered in the
- * tabs row (right-aligned) by the parent, so they sit on the same line as the
- * Campaign / Report tabs.
+ * Report tab control — the Reanalyze button. Rendered in the tabs row by the
+ * parent, so it sits on the same line as the Campaign / Report tabs. This is the
+ * one control that affects the whole report; the window filter that only scopes
+ * the numbers lives with the numbers (ReportNumbers), not up here.
  */
-export default function ReportControls({ timeWindow, onWindowChange, running, onReanalyze }) {
+export default function ReportControls({ running, onReanalyze, hasReport }) {
   return (
-    <div className="flex items-center gap-2">
-      <select
-        value={timeWindow}
-        onChange={(e) => onWindowChange(e.target.value)}
-        className="bg-paper border border-slate/20 rounded-md px-2.5 py-1.5 text-sm text-ink focus:outline-none focus:border-plum/50"
-        aria-label="Time window"
-      >
-        {WINDOWS.map((w) => (
-          <option key={w.value} value={w.value}>{w.label}</option>
-        ))}
-      </select>
-      <Button variant="primary" size="sm" onClick={onReanalyze} disabled={running} className="gap-1.5">
-        <ArrowPathIcon className={`w-3.5 h-3.5 ${running ? "animate-spin" : ""}`} />
-        {running ? "Analyzing..." : "Reanalyze"}
-      </Button>
-    </div>
+    <Button variant="primary" size="sm" onClick={onReanalyze} disabled={running} className="gap-1.5">
+      <ArrowPathIcon className={`w-3.5 h-3.5 ${running ? "animate-spin" : ""}`} />
+      {running ? "Analyzing..." : hasReport ? "Reanalyze" : "Analyze"}
+    </Button>
   );
 }

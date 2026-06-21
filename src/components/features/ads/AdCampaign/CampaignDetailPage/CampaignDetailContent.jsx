@@ -597,10 +597,9 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             rightSlot={
               reportActive ? (
                 <ReportControls
-                  timeWindow={report.timeWindow}
-                  onWindowChange={report.setTimeWindow}
                   running={report.running}
                   onReanalyze={report.runReport}
+                  hasReport={!!health}
                 />
               ) : null
             }
@@ -608,8 +607,8 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
         )}
       </div>
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 lg:px-10">
-        {/* Report tab — live campaigns only. The on-demand analysis: a clean
-            2-column read (analysis left, recommended actions right). */}
+        {/* Report tab — live campaigns only. The on-demand analysis as a memo:
+            the read, the recommended moves, then the numbers as collapsed evidence. */}
         {activeTab === "report" && !isDraft && (
           <ReportTab
             campaignId={metaIdForFetch}

@@ -11,7 +11,7 @@ import { ExclamationTriangleIcon } from "@heroicons/react/24/solid";
 export default function ReportAlerts({ alerts = [] }) {
   if (!alerts.length) return null;
   return (
-    <div className="mt-4 space-y-2">
+    <div className="space-y-2">
       {alerts.map((a) => (
         <div key={a.id} className="flex gap-2.5 rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2.5">
           <ExclamationTriangleIcon className="w-4 h-4 text-red-500 shrink-0 mt-0.5" aria-hidden="true" />

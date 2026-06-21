@@ -4,7 +4,7 @@ import DatePresetFilter from "../DatePresetFilter";
 
 const TABS = [
   { id: "campaign", label: "Campaign" },
-  { id: "report", label: "Report" },
+  { id: "report", label: "Blot's Analysis" },
 ];
 
 export default function CampaignTabs({

@@ -1,27 +1,27 @@
 "use client";
 
-import { ChartBarIcon } from "@heroicons/react/24/outline";
+import Image from "next/image";
 
-// Empty state — no report has been run for this campaign yet.
-export function ReportEmpty({ onRun, error, running }) {
+// Empty state — no report has been run for this campaign yet. The Analyze
+// control lives in the tab row (ReportControls); this just explains what it does.
+export function ReportEmpty({ error }) {
   return (
-    <div className="max-w-md mx-auto text-center py-16">
-      <span className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-plum/10 mb-4">
-        <ChartBarIcon className="w-6 h-6 text-plum" />
-      </span>
-      <h3 className="text-[15px] font-semibold text-ink">No report yet</h3>
-      <p className="text-[13px] text-slate/65 mt-1 mb-5">
-        Blot will pull this campaign from Meta, read the full funnel, and tell you what to do next.
-      </p>
-      <button
-        type="button"
-        onClick={onRun}
-        disabled={running}
-        className="text-[13px] font-medium text-paper bg-plum hover:bg-plum/90 transition-colors px-4 py-2 rounded-lg disabled:opacity-60"
-      >
-        {running ? "Analyzing..." : "Analyze this campaign"}
-      </button>
-      {error && <p className="text-[12px] text-apricot mt-3">{error}</p>}
+    <div className="h-full flex flex-col items-center justify-center text-center px-6 -mt-24">
+      <div className="max-w-md">
+        <Image
+          src="/blottie/chart.png"
+          alt=""
+          width={56}
+          height={56}
+          className="mx-auto mb-4 opacity-90"
+          unoptimized
+        />
+        <h3 className="text-[15px] font-semibold text-ink">No report yet</h3>
+        <p className="text-[13px] text-slate/65 mt-1">
+          Click Analyze in the top right. Blot will pull this campaign from Meta, read the full funnel, and tell you what to do next.
+        </p>
+        {error && <p className="text-[12px] text-apricot mt-3">{error}</p>}
+      </div>
     </div>
   );
 }
@@ -67,28 +67,21 @@ export function NumbersSkeleton() {
   );
 }
 
-// Full left-column skeleton — Reanalyze regenerates the verdict + findings too.
+// Full memo skeleton — Reanalyze regenerates the read, recommendations, and
+// findings. Mirrors the single-column layout: verdict, the moves, the rest.
 export function AnalysisSkeleton() {
   return (
-    <div aria-busy="true">
-      <Bar className="h-6 w-40" />
-      <NumbersSkeleton />
-      <div className="mt-8 space-y-3">
-        <Bar className="h-4 w-32" />
-        <Bar className="h-12 w-full" />
-        <Bar className="h-12 w-full" />
+    <div aria-busy="true" className="space-y-8">
+      <div>
+        <Bar className="h-6 w-40" />
+        <Bar className="h-4 w-full mt-3" />
+        <Bar className="h-7 w-32 mt-5" />
       </div>
-    </div>
-  );
-}
-
-// Right-column skeleton — recommendations also regenerate on Reanalyze.
-export function ActionsSkeleton() {
-  return (
-    <div aria-busy="true" className="space-y-3">
-      <Bar className="h-4 w-28" />
-      <Bar className="h-24 w-full rounded-xl" />
-      <Bar className="h-24 w-full rounded-xl" />
+      <div className="space-y-3">
+        <Bar className="h-4 w-28" />
+        <Bar className="h-16 w-full" />
+        <Bar className="h-16 w-full" />
+      </div>
     </div>
   );
 }
