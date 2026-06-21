@@ -23,11 +23,11 @@ import SidebarButton from "./SidebarButton";
 // Everything below the divider only appears once the menu is expanded — the
 // bottom-right arrow signals there's more to reveal.
 const MENU_ITEMS = [
-  { id: "research", icon: MagnifyingGlassIcon, label: "Research", alwaysVisible: true },
-  { id: "assets", icon: PhotoIcon, label: "Assets", alwaysVisible: true },
-  { id: "canvas", icon: SwatchIcon, label: "Canvas", alwaysVisible: true },
-  { id: "plan", icon: ClipboardDocumentListIcon, label: "Plans", alwaysVisible: true },
   { id: "campaigns", icon: RectangleStackIcon, label: "Campaigns", alwaysVisible: true },
+  { id: "plan", icon: ClipboardDocumentListIcon, label: "Plans", alwaysVisible: true },
+  { id: "assets", icon: PhotoIcon, label: "Assets", alwaysVisible: true },
+  { id: "research", icon: MagnifyingGlassIcon, label: "Research", alwaysVisible: true },
+  { id: "canvas", icon: SwatchIcon, label: "Canvas", alwaysVisible: true },
   { id: "divider-1", divider: true },
   { id: "products", icon: ShoppingBagIcon, label: "Products" },
   { id: "brandkit", icon: PaintBrushIcon, label: "Brand Kit" },
