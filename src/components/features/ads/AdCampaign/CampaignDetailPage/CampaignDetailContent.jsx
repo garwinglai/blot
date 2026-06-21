@@ -15,6 +15,8 @@ import { getIndustryByLabel, resolveMetaSpecialCategories } from "@/playbooks/in
 import CampaignHeader from "./CampaignHeader";
 import CampaignTabs from "./CampaignTabs";
 import ReportTab from "./ReportTab";
+import ReportControls from "./ReportTab/ReportControls";
+import { useCampaignReport } from "./ReportTab/useCampaignReport";
 import CampaignTabView from "./CampaignTabView";
 import PlanTab from "./PlanTab";
 import CreativesTab, { useCreativesReadiness } from "./CreativesTab";
@@ -124,6 +126,16 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
 
   const { campaign: metaCampaign, accountStatus, isLoading: metaLoading, error: metaError } = useMetaCampaign(fetchMetaId, { datePreset });
   const { health, diagnoses, actions, mutate: refreshHealth } = useCampaignHealth(fetchMetaId);
+
+  // Report controls (window filter + Reanalyze) live in the tabs row; the body is
+  // ReportTab. The hook owns the state and only acts while the Report tab shows.
+  const reportActive = activeTab === "report" && !isDraft;
+  const report = useCampaignReport({
+    campaignId: metaIdForFetch,
+    health,
+    onRefresh: refreshHealth,
+    enabled: reportActive,
+  });
 
   const campaign = showBrief ? dbRecord : metaCampaign;
   // Loading: drafts wait on dbCampaigns; pushed-via-UUID waits on BOTH the
@@ -582,6 +594,16 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             datePreset={datePreset}
             onDatePresetChange={setDatePreset}
             startDate={campaign?.startTime}
+            rightSlot={
+              reportActive ? (
+                <ReportControls
+                  timeWindow={report.timeWindow}
+                  onWindowChange={report.setTimeWindow}
+                  running={report.running}
+                  onReanalyze={report.runReport}
+                />
+              ) : null
+            }
           />
         )}
       </div>
@@ -590,12 +612,12 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             2-column read (analysis left, recommended actions right). */}
         {activeTab === "report" && !isDraft && (
           <ReportTab
-            campaign={campaign}
             campaignId={metaIdForFetch}
             health={health}
             diagnoses={diagnoses}
             actions={actions}
             onRefresh={refreshHealth}
+            report={report}
           />
         )}
         {activeTab === "campaign" && !isDraft && (

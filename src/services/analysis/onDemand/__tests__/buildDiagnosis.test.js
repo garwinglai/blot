@@ -91,6 +91,20 @@ describe("resolveBenchmarks", () => {
     expect(source).toBe("default");
     expect(bands.ctr).toBe(0.01);
   });
+
+  it("tags account-history stages as 'your average' and an industry CTR as 'industry'", () => {
+    const lifetime = recentWindow({ impressions: 200000, clicks: 3000 }); // usable, 1.5% CTR
+    const { bands, meta } = resolveBenchmarks(lifetime, undefined, { ctr: 0.02, confidence: "high", source: "WordStream 2025" });
+    expect(bands.ctr).toBeCloseTo(0.02, 4); // industry CTR overrides the band
+    expect(meta.ctr.basis).toBe("industry");
+    expect(meta.ctr.source).toBe("WordStream 2025");
+    expect(meta.lpv_per_click.basis).toBe("account"); // mid-funnel = your average
+  });
+
+  it("shows no benchmark badge when there is neither history nor an industry CTR", () => {
+    const { meta } = resolveBenchmarks({ impressions: 100, clicks: 5, funnel: {} });
+    expect(Object.keys(meta).length).toBe(0);
+  });
 });
 
 describe("computeEconomics", () => {
@@ -109,8 +123,9 @@ describe("computeEconomics", () => {
   });
 
   it("computes CPA from spend and conversions", () => {
-    const econ = computeEconomics({ spend: 600, conversions: 30, roas: 2 }, {});
-    expect(econ.cpa_cents).toBe(2000); // $600 / 30 = $20
+    // spend is in cents (60000 = $600); $600 / 30 = $20 per result
+    const econ = computeEconomics({ spend: 60000, conversions: 30, roas: 2 }, {});
+    expect(econ.cpa_cents).toBe(2000);
   });
 });
 

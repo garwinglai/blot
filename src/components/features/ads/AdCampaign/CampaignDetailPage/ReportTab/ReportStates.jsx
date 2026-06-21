@@ -35,6 +35,64 @@ export function ReportLoading() {
   );
 }
 
+function Bar({ className = "" }) {
+  return <div className={`bg-slate/10 rounded animate-pulse ${className}`} />;
+}
+
+/**
+ * Skeleton for the numbers region (KPIs + trend + conversion path + breakdown).
+ * Shown while the window filter re-scopes — the verdict and findings stay put.
+ */
+export function NumbersSkeleton() {
+  return (
+    <div aria-busy="true">
+      <div className="flex gap-8 mt-5">
+        <Bar className="h-9 w-16" />
+        <Bar className="h-9 w-16" />
+        <Bar className="h-9 w-16" />
+      </div>
+      <Bar className="h-14 w-full mt-6 rounded-lg" />
+      <div className="mt-7 space-y-2">
+        <Bar className="h-4 w-28" />
+        <Bar className="h-5 w-full" />
+        <Bar className="h-5 w-full" />
+        <Bar className="h-5 w-3/4" />
+      </div>
+      <div className="mt-7 space-y-2.5">
+        <Bar className="h-4 w-24" />
+        <Bar className="h-4 w-full" />
+        <Bar className="h-4 w-full" />
+      </div>
+    </div>
+  );
+}
+
+// Full left-column skeleton — Reanalyze regenerates the verdict + findings too.
+export function AnalysisSkeleton() {
+  return (
+    <div aria-busy="true">
+      <Bar className="h-6 w-40" />
+      <NumbersSkeleton />
+      <div className="mt-8 space-y-3">
+        <Bar className="h-4 w-32" />
+        <Bar className="h-12 w-full" />
+        <Bar className="h-12 w-full" />
+      </div>
+    </div>
+  );
+}
+
+// Right-column skeleton — recommendations also regenerate on Reanalyze.
+export function ActionsSkeleton() {
+  return (
+    <div aria-busy="true" className="space-y-3">
+      <Bar className="h-4 w-28" />
+      <Bar className="h-24 w-full rounded-xl" />
+      <Bar className="h-24 w-full rounded-xl" />
+    </div>
+  );
+}
+
 export function formatRelative(date) {
   const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
   if (seconds < 60) return "just now";

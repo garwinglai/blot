@@ -9,23 +9,44 @@ import { getCampaign } from "@/services/meta/campaigns";
 import { getAdSets } from "@/services/meta/adsets";
 import { getAdsByCampaign } from "@/services/meta/ads";
 
-export async function fetchFreshCampaignData(accessToken, metaCampaignId) {
+/**
+ * @param {string} accessToken
+ * @param {string} metaCampaignId
+ * @param {object} [options]
+ * @param {string} [options.window="maximum"] - Meta date_preset for the totals
+ *   window. Applied to the campaign totals AND the ad set / ad fetches so the
+ *   funnel and the per-entity breakdown always read the SAME window (no 7d-vs-
+ *   lifetime mismatch). `lifetime` is always fetched separately for the benchmark
+ *   baseline; the 14-day daily series is always fetched for the trend sparklines.
+ */
+export async function fetchFreshCampaignData(accessToken, metaCampaignId, options = {}) {
+  const window = options.window || "maximum";
+  const isAllTime = window === "maximum";
   try {
-    const [lifetimeResult, weekResult, campaignDetail, adSetsResult, adsResult, dailyResult] = await Promise.all([
+    const [lifetimeResult, weekResult, currentResult, campaignDetail, adSetsResult, adsResult, dailyResult] = await Promise.all([
       getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "maximum" }),
       getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "last_7d" }),
+      // Selected-window totals. When all-time, reuse the lifetime fetch (no extra call).
+      isAllTime ? Promise.resolve(null) : getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: window }),
       getCampaign(accessToken, metaCampaignId, { datePreset: "maximum" }).catch(() => null),
-      getAdSets(accessToken, metaCampaignId, { datePreset: "maximum", includeInsights: true }).catch(() => null),
-      getAdsByCampaign(accessToken, metaCampaignId, { datePreset: "maximum", includeInsights: true }).catch(() => null),
-      getDailyInsights(accessToken, metaCampaignId, { datePreset: "last_14d" }).catch(() => ({ data: [] })),
+      getAdSets(accessToken, metaCampaignId, { datePreset: window, includeInsights: true }).catch(() => null),
+      getAdsByCampaign(accessToken, metaCampaignId, { datePreset: window, includeInsights: true }).catch(() => null),
+      // Daily series follows the SELECTED window so the trend line + per-stage
+      // sparklines reflect the same dates the numbers do (all-time on analyze →
+      // full history). Days with no spend are filtered out downstream.
+      getDailyInsights(accessToken, metaCampaignId, { datePreset: window }).catch(() => ({ data: [] })),
     ]);
 
     const lifetime = summarizeInsights(lifetimeResult?.data?.[0]);
     const lastActivityDate = lifetime?.dateStop || null;
+    // The window the report diagnoses on. All-time → lifetime; otherwise the picked window.
+    const current = isAllTime ? lifetime : summarizeInsights(currentResult?.data?.[0]);
 
     return {
       lifetime,
       last7Days: summarizeInsights(weekResult?.data?.[0]),
+      current,
+      window,
       campaignDetail: campaignDetail ? summarizeCampaignDetail(campaignDetail, lifetime?.spend || 0) : null,
       adSetSummaries: adSetsResult?.length ? summarizeAdSets(adSetsResult) : null,
       adSummaries: adsResult?.length ? summarizeAds(adsResult) : null,
@@ -44,9 +65,11 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId) {
  * checkout → purchase) and localize the bottleneck.
  */
 export function extractFunnel(actions) {
-  if (!actions || !Array.isArray(actions)) {
-    return { landing_page_views: 0, add_to_carts: 0, initiate_checkouts: 0, purchases: 0, leads: 0 };
-  }
+  const empty = {
+    landing_page_views: 0, add_to_carts: 0, initiate_checkouts: 0, purchases: 0,
+    leads: 0, engagement: 0, video_views: 0, installs: 0, messaging: 0,
+  };
+  if (!actions || !Array.isArray(actions)) return empty;
   const purchases =
     extractActionValue(actions, ACTION_TYPES.PURCHASE) ||
     extractActionValue(actions, ACTION_TYPES.OMNI_PURCHASE) ||
@@ -57,6 +80,16 @@ export function extractFunnel(actions) {
     initiate_checkouts: extractActionValue(actions, ACTION_TYPES.INITIATE_CHECKOUT),
     purchases,
     leads: extractActionValue(actions, ACTION_TYPES.LEAD),
+    // Non-ecom result events, so the analyzer can score leads/engagement/app
+    // campaigns on the metric they actually optimize for.
+    engagement:
+      extractActionValue(actions, ACTION_TYPES.POST_ENGAGEMENT) ||
+      extractActionValue(actions, ACTION_TYPES.PAGE_ENGAGEMENT),
+    video_views: extractActionValue(actions, ACTION_TYPES.VIDEO_VIEW),
+    installs:
+      extractActionValue(actions, ACTION_TYPES.APP_INSTALL) ||
+      extractActionValue(actions, ACTION_TYPES.MOBILE_APP_INSTALL),
+    messaging: extractActionValue(actions, ACTION_TYPES.MESSAGING_FIRST_REPLY),
   };
 }
 
@@ -134,6 +167,8 @@ function summarizeAdSets(adSets) {
     lifetimeBudget: as.lifetimeBudget,
     targeting: summarizeTargeting(as.targeting),
     spend: as.insights?.spend || 0,
+    impressions: as.insights?.impressions || 0,
+    clicks: as.insights?.clicks || 0,
     conversions: as.insights?.conversions || 0,
     costPerResult: as.insights?.costPerResult || 0,
     ctr: as.insights?.ctr || 0,
@@ -256,6 +291,19 @@ function summarizeDailyTrend(dailyRows, lastActivityDate = null) {
     ? Math.round(((recentAvgRoas - priorAvgRoas) / priorAvgRoas) * 100)
     : null;
 
+  // Per-day rows the analyzer needs to build the funnel-rate sparklines and the
+  // result-metric trend line. spend stays in cents; funnel carries the per-day
+  // mid-funnel event counts.
+  const daily = sorted.map((row, i) => ({
+    date: row.dateStart || row.dateStop || null,
+    impressions: row.impressions || 0,
+    clicks: row.clicks || 0,
+    reach: row.reach || 0,
+    spend: row.spend || 0, // cents
+    value: dailyConversionValue[i] || 0, // dollars
+    funnel: extractFunnel(row.actions || row.raw?.actions || []),
+  }));
+
   return {
     periodDays: sorted.length,
     daysWithSpend,
@@ -269,5 +317,6 @@ function summarizeDailyTrend(dailyRows, lastActivityDate = null) {
     dailyConversions,
     dailyRoas: dailyRoas.filter(r => r != null),
     roasTrend,
+    daily,
   };
 }
