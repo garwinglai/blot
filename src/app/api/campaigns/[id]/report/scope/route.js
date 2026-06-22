@@ -12,7 +12,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 import { createAdminClient } from "@/services/database/admin";
-import { scopeCampaignFacts } from "@/services/analysis/onDemand/runOnDemandReport";
+import { scopeCampaignFacts } from "@/services/analysis/onDemand/analyzeCampaign";
 
 // Allowed Meta date_presets for the filter. Guarded so the param can't request
 // an arbitrary/unsupported window.

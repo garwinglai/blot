@@ -21,8 +21,8 @@ export default function FunnelBreakdown({ funnel }) {
   const leakStage = funnel?.bottleneck?.stage || null;
 
   return (
-    <div className="mt-7">
-      <h3 className="text-[13px] font-semibold text-ink mb-2">Conversion path</h3>
+    <div>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate mb-3">Conversion path</p>
       <div>
         {stages.map((s, i) => (
           <Fragment key={s.key}>
@@ -30,8 +30,8 @@ export default function FunnelBreakdown({ funnel }) {
               <Transition stage={s} prior={stages[i - 1]} band={meta[s.rateKey]} leak={s.key === leakStage} />
             )}
             <div className="flex items-baseline justify-between py-0.5">
-              <span className="text-[13px] text-ink">{s.label}</span>
-              <span className="text-[12px] text-slate/60 tabular-nums">{(s.count || 0).toLocaleString()}</span>
+              <span className="text-[13px] text-ink font-medium">{s.label}</span>
+              <span className="text-[12px] text-ink/70 tabular-nums">{(s.count || 0).toLocaleString()}</span>
             </div>
           </Fragment>
         ))}
@@ -49,7 +49,7 @@ function Transition({ stage, prior, band, leak }) {
   return (
     <div className={`flex items-center gap-2 pl-3 py-1 my-0.5 border-l-2 ${leak ? "border-apricot" : "border-slate/15"}`}>
       <span className={`text-[13px] font-semibold tabular-nums ${leak ? "text-apricot" : "text-ink"}`}>{pct(stage.rate)}</span>
-      <span className="text-[11px] text-slate/55">of {prior.label.toLowerCase()}</span>
+      <span className="text-[11px] text-slate">of {prior.label.toLowerCase()}</span>
       {band && (
         <Tooltip label={tip} className="cursor-default">
           <span className={`text-[10px] ${above ? "text-emerald-600" : "text-apricot"}`}>

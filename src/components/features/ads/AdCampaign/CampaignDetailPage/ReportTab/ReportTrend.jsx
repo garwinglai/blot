@@ -2,7 +2,7 @@
 
 import Sparkline from "./Sparkline";
 
-const TONE = { good: "text-emerald-600", bad: "text-red-500", flat: "text-slate/50" };
+const TONE = { good: "text-emerald-600", bad: "text-red-600", flat: "text-slate" };
 
 /**
  * Result trend — the one metric that matters, over time. ROAS for revenue
@@ -23,14 +23,14 @@ export default function ReportTrend({ trend }) {
       : `target $${Number(trend.target).toFixed(2)}`;
 
   return (
-    <div className="mt-6 flex items-center justify-between rounded-lg bg-slate/[0.04] px-3 py-2.5">
+    <div className="flex items-center justify-between rounded-lg bg-slate/[0.04] px-3.5 py-3">
       <div>
-        <p className="text-[11px] text-slate/55">{trend.label} over time</p>
+        <p className="text-[11px] text-slate">{trend.label} over time</p>
         {delta && <p className={`text-[12px] font-medium ${TONE[trend.tone] || TONE.flat}`}>{delta}</p>}
       </div>
       <div className="flex items-center gap-2 text-plum">
         <Sparkline data={series} target={trend.target} fill width={120} height={30} />
-        {targetLabel && <span className="text-[10px] text-slate/45">{targetLabel}</span>}
+        {targetLabel && <span className="text-[10px] text-slate">{targetLabel}</span>}
       </div>
     </div>
   );

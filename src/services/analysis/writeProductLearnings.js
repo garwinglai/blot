@@ -13,7 +13,7 @@
  * Upserts: preliminary row gets updated to final when wrap_up fires.
  */
 
-import { aggregateActualMetrics } from "@/services/analysis/evaluateCheckpoints";
+import { aggregateActualMetrics } from "@/services/analysis/aggregateActualMetrics";
 import { getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft/getCampaignsFromPlan";
 
 /**

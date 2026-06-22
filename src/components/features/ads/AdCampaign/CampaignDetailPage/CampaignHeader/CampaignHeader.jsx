@@ -2,6 +2,7 @@
 
 import { PauseCircleIcon } from "@heroicons/react/24/solid";
 import StatusDot from "../../CampaignsPage/StatusDot";
+import HeaderProduct from "./HeaderProduct";
 import { getDeliveryReason } from "./deliveryStatus";
 
 // A paused campaign that has never gone live (no `wentLiveAt`) reads as "In Meta
@@ -16,7 +17,7 @@ function statusKey(campaign, wentLiveAt) {
   return s || "draft";
 }
 
-export default function CampaignHeader({ campaign, wentLiveAt }) {
+export default function CampaignHeader({ campaign, product, onLinkProduct, onRemoveProduct, wentLiveAt }) {
   const key = statusKey(campaign, wentLiveAt);
   // Why isn't it delivering, from real signals (effective status + Meta issues)
   // rather than the lifetime-spend `isSpending` flag, which isn't wired on the
@@ -26,20 +27,23 @@ export default function CampaignHeader({ campaign, wentLiveAt }) {
   const showNotSpending = !!deliveryReason && (campaign.configuredStatus === "ACTIVE" || campaign.hasIssues);
 
   return (
-    <header className="mb-6 min-w-0">
-      <h1 className="text-lg font-medium text-ink truncate">{campaign.name}</h1>
-      <div className="mt-1 flex items-center flex-wrap gap-x-2.5 gap-y-1 text-xs text-slate">
-        <StatusDot status={key} />
-        {showNotSpending && (
-          <>
-            <span className="text-slate/30" aria-hidden>·</span>
-            <span className="inline-flex items-center gap-1.5 text-slate">
-              <PauseCircleIcon className="w-3.5 h-3.5 text-slate/60" />
-              {deliveryReason}
-            </span>
-          </>
-        )}
+    <header className="mb-6 min-w-0 flex items-center justify-between gap-4">
+      <div className="min-w-0">
+        <h1 className="text-lg font-medium text-ink truncate">{campaign.name}</h1>
+        <div className="mt-1 flex items-center flex-wrap gap-x-2.5 gap-y-1 text-xs text-slate">
+          <StatusDot status={key} />
+          {showNotSpending && (
+            <>
+              <span className="text-slate/30" aria-hidden>·</span>
+              <span className="inline-flex items-center gap-1.5 text-slate">
+                <PauseCircleIcon className="w-3.5 h-3.5 text-slate/60" />
+                {deliveryReason}
+              </span>
+            </>
+          )}
+        </div>
       </div>
+      {onLinkProduct && <HeaderProduct product={product} onLinkProduct={onLinkProduct} onRemoveProduct={onRemoveProduct} />}
     </header>
   );
 }

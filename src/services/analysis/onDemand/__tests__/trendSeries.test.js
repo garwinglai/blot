@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildResultTrend, funnelStages } from "../buildDiagnosis";
+import { buildResultTrend, funnelStages } from "../gatherFacts";
 import { OBJECTIVE_PROFILES } from "../objectiveProfiles";
 
 describe("buildResultTrend", () => {

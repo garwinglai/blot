@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { buildDiagnosis } from "../buildDiagnosis";
+import { gatherFacts } from "../gatherFacts";
 
-describe("buildDiagnosis — selected window", () => {
+describe("gatherFacts — selected window", () => {
   it("diagnoses on fresh.current (the selected window), not last_7d or lifetime", () => {
     const fresh = {
       current: { impressions: 5000, clicks: 100, conversions: 5, spend: 50000, roas: 1.5, funnel: { purchases: 5 } },
@@ -11,7 +11,7 @@ describe("buildDiagnosis — selected window", () => {
       dailyTrend: {},
       window: "last_30d",
     };
-    const d = buildDiagnosis(fresh, {});
+    const d = gatherFacts(fresh, {});
     expect(d.status).toBe("ok");
     expect(d.window.source).toBe("last_30d");
     expect(d.campaign.impressions).toBe(5000); // current window
@@ -29,7 +29,7 @@ describe("buildDiagnosis — selected window", () => {
       campaignDetail: { effectiveStatus: "ACTIVE", objective: "OUTCOME_SALES" },
       dailyTrend: {},
     };
-    const d = buildDiagnosis(fresh, {});
+    const d = gatherFacts(fresh, {});
     expect(d.status).toBe("no_data");
     expect(d.window.source).toBe("last_7d");
   });
@@ -42,7 +42,7 @@ describe("buildDiagnosis — selected window", () => {
       campaignDetail: { effectiveStatus: "PAUSED", objective: "OUTCOME_SALES" },
       dailyTrend: {},
     };
-    expect(buildDiagnosis(fresh, {}).status).toBe("no_data");
+    expect(gatherFacts(fresh, {}).status).toBe("no_data");
   });
 
   it("falls back to the legacy window pick when fresh.current is absent", () => {
@@ -52,7 +52,7 @@ describe("buildDiagnosis — selected window", () => {
       campaignDetail: { effectiveStatus: "ACTIVE", objective: "OUTCOME_SALES" },
       dailyTrend: {},
     };
-    const d = buildDiagnosis(fresh, {});
+    const d = gatherFacts(fresh, {});
     expect(d.campaign.impressions).toBe(50000); // last_7d, the legacy recent pick
   });
 });

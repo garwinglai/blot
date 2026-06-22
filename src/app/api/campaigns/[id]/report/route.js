@@ -1,18 +1,18 @@
 /**
  * POST /api/campaigns/[id]/report
  *
- * On-demand campaign analysis. [id] is the meta_campaign_id. Runs the lean
- * live-Meta analyzer (runOnDemandReport) and returns the verdict + report ids.
- * Backs the Report tab's "Reanalyze" button; the chat tool calls the service
- * directly. Writes into campaign_health_scores + diagnosis_results +
- * lifecycle_actions so the Report tab + chat continuity read it back.
+ * On-demand campaign analysis. [id] is the meta_campaign_id. Runs the analyzer
+ * (analyzeCampaign) and returns the verdict + report ids. Backs the Report tab's
+ * "Reanalyze" button; the chat tool calls the service directly. Writes into
+ * campaign_health_scores + diagnosis_results + lifecycle_actions so the Report tab
+ * + chat continuity read it back.
  */
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 import { createAdminClient } from "@/services/database/admin";
-import { runOnDemandReport } from "@/services/analysis/onDemand/runOnDemandReport";
+import { analyzeCampaign } from "@/services/analysis/onDemand/analyzeCampaign";
 
 export async function POST(_request, { params }) {
   const { user, error: authError } = await getAuthUser();
@@ -32,7 +32,7 @@ export async function POST(_request, { params }) {
 
   try {
     const adminClient = createAdminClient();
-    const result = await runOnDemandReport({
+    const result = await analyzeCampaign({
       adminClient,
       userId: user.id,
       accessToken: integration.access_token,

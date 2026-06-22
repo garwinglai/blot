@@ -7,12 +7,10 @@ export {
   upsertCoreMetrics, upsertBreakdowns, upsertFunnelMetrics,
   upsertShopifyOrders, upsertHealthScore, upsertDiagnoses,
 } from "./upsertRows";
-export { computeHealthScore } from "./scoring";
-export { runDiagnosis } from "./diagnosis";
+export { analyzeCampaign, scopeCampaignFacts } from "./onDemand/analyzeCampaign";
 export { buildCampaignContext, assembleCampaignContext } from "./buildCampaignContext";
 export { fetchFreshCampaignData } from "./fetchFreshData";
 export { fetchCampaignHealthData } from "./fetchCampaignHealthData";
 export { createNotifications } from "./createNotifications";
-export { recordOutcome } from "./recordOutcome";
 export { processUserPipeline } from "./processUser";
 export { upsertLifecycleResults } from "./lifecycleUpsert";

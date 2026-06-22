@@ -1,11 +1,10 @@
 /**
  * run_campaign_report tool — the primary "analyze my campaign" path.
  *
- * Runs the lean on-demand analyzer (runOnDemandReport) for one Meta campaign:
- * live fetch → deterministic diagnosis → LLM synthesis → persist into
- * campaign_health_scores + diagnosis_results + lifecycle_actions. Returns a
- * `campaign_report` payload; the stream layer turns that into a clickable
- * ReportLinkCard that opens the campaign's Report tab.
+ * Runs the analyzer (analyzeCampaign) for one Meta campaign: live fetch →
+ * gatherFacts → reason (1 LLM) → guard → persist into campaign_health_scores +
+ * diagnosis_results + lifecycle_actions. Returns a `campaign_report` payload; the
+ * stream layer turns that into a clickable ReportLinkCard that opens the Report tab.
  */
 
 import { tool } from "ai";
@@ -33,10 +32,10 @@ function createRunCampaignReportTool() {
         }
 
         const { createAdminClient } = await import("@/services/database/admin");
-        const { runOnDemandReport } = await import("@/services/analysis/onDemand/runOnDemandReport");
+        const { analyzeCampaign } = await import("@/services/analysis/onDemand/analyzeCampaign");
         const adminClient = createAdminClient();
 
-        const result = await runOnDemandReport({
+        const result = await analyzeCampaign({
           adminClient,
           userId: user.id,
           accessToken: integration.access_token,

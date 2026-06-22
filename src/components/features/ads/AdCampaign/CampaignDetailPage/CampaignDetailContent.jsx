@@ -26,6 +26,7 @@ import LaunchReviewView from "./LaunchReviewView";
 import LaunchProgressModal from "./LaunchProgressModal";
 import { INITIAL_STAGES, applyStage, successStages, consumeLaunchStream } from "./LaunchProgressModal/launchSteps";
 import { CampaignLoadingState, CampaignErrorState } from "./CampaignDetailPageStates";
+import LinkProductModal from "./LinkProductModal";
 import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
 import { formatSchedule } from "./PlanBriefView/v5/PlanContext/editors/ScheduleEditor";
 import { pickCurrentCountry } from "./PlanBriefView/v5/PlanContext/planContextHelpers";
@@ -166,6 +167,17 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   const hardGateBlocked = !!launchChecksPlanId && allHardGatesPassed === false;
   const { brandKit } = useBrandKit();
   const { products } = useProducts();
+
+  // The product this campaign sells, resolved from the DB row's product_id. Drives
+  // the header product chip and is what lets the analyzer judge real profit. Read
+  // off dbRecord (the Meta-derived `campaign` object has no product_id).
+  const [linkProductOpen, setLinkProductOpen] = useState(false);
+  const linkedProduct = useMemo(() => {
+    const pid = dbRecord?.product_id;
+    if (!pid) return null;
+    return products.find((p) => p.dbId === pid) || null;
+  }, [dbRecord?.product_id, products]);
+
   const dashboard = usePlanDashboardData(plan?.plan_data || null, brandKit);
   // Fall back to the imported product's default asset image when the plan's
   // product.image_url is null (older plans were generated before product
@@ -467,6 +479,30 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     if (launchedMetaId) navigateToCampaign(launchedMetaId);
   }
 
+  // Link (or change) the product this campaign sells. Persists product_id on the
+  // campaigns row, then ALWAYS re-runs the analysis (regardless of which tab is
+  // open) so the profit verdict + the product context update — the magic moment
+  // behind the "link product" prompt. Re-running from the header on another tab
+  // freshens the persisted report in the background and updates the health cache,
+  // so the Analysis tab is already current next time it opens. mutateCampaign
+  // refreshes the header chip without waiting on a focus.
+  async function handleLinkProduct(productId) {
+    if (!dbRecord?.id) return;
+    try {
+      const res = await fetch(`/api/campaigns/${dbRecord.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ product_id: productId }),
+      });
+      if (!res.ok) throw new Error("Failed to link product");
+      setLinkProductOpen(false);
+      if (typeof mutateCampaign === "function") mutateCampaign();
+      if (typeof report.runReport === "function") report.runReport();
+    } catch (err) {
+      console.warn("[linkProduct]", err?.message);
+    }
+  }
+
   // Cohort emptiness drives which footer confirm shows: build-the-ads (empty)
   // vs launch-to-Meta (creatives staged). Read off the same live cohort the
   // readiness check uses.
@@ -586,7 +622,14 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             : "shadow-[0_1px_2px_-1px_rgba(15,23,42,0.03)]"
         }`}
       >
-        <CampaignHeader campaign={campaign} vm={headerVm} wentLiveAt={dbRecord?.went_live_at} />
+        <CampaignHeader
+          campaign={campaign}
+          vm={headerVm}
+          product={!showBrief ? linkedProduct : null}
+          onLinkProduct={!showBrief ? () => setLinkProductOpen(true) : null}
+          onRemoveProduct={!showBrief && linkedProduct ? () => handleLinkProduct(null) : null}
+          wentLiveAt={dbRecord?.went_live_at}
+        />
         {!showBrief && (
           <CampaignTabs
             activeTab={activeTab}
@@ -616,6 +659,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             diagnoses={diagnoses}
             actions={actions}
             onRefresh={refreshHealth}
+            onLinkProduct={() => setLinkProductOpen(true)}
             report={report}
           />
         )}
@@ -678,6 +722,13 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
         />
       )}
       {launchModal}
+      {linkProductOpen && (
+        <LinkProductModal
+          currentProductId={dbRecord?.product_id || null}
+          onLink={handleLinkProduct}
+          onClose={() => setLinkProductOpen(false)}
+        />
+      )}
     </div>
   );
 }

@@ -18,9 +18,9 @@ export default function ReportBreakdown({ ads = [], econ = {} }) {
   const rows = [...withCost, ...noCost];
 
   return (
-    <div className="mt-7">
-      <h3 className="text-[13px] font-semibold text-ink mb-3">By ad</h3>
-      <div className="space-y-3">
+    <div>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate mb-3.5">By ad</p>
+      <div className="space-y-3.5">
         {rows.map((a, i) => (
           <Row
             key={a.name || i}
@@ -41,14 +41,14 @@ export default function ReportBreakdown({ ads = [], econ = {} }) {
 function Row({ name, spendPct, count, plural, value, hasValue, learned }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="text-[12px] text-ink truncate w-32">{name}</span>
-      <div className="flex-1 h-1.5 rounded-full bg-slate/10 overflow-hidden">
-        {spendPct != null && <div className="h-full rounded-full bg-plum/40" style={{ width: `${spendPct}%` }} />}
+      <span className="text-[12px] text-ink font-medium truncate w-32">{name}</span>
+      <div className="flex-1 h-1.5 rounded-full bg-slate/15 overflow-hidden">
+        {spendPct != null && <div className="h-full rounded-full bg-plum/50" style={{ width: `${spendPct}%` }} />}
       </div>
       <div className="shrink-0 text-right">
-        <p className={`text-[12px] font-medium tabular-nums ${hasValue ? "text-ink" : "text-slate/45 italic"}`}>{value}</p>
-        <p className="text-[10px] text-slate/55">
-          {count.toLocaleString()} {plural} · <span className={learned ? "text-emerald-600" : "text-slate/45"}>{learned ? "Done learning" : "Still learning"}</span>
+        <p className={`text-[12px] font-medium tabular-nums ${hasValue ? "text-ink" : "text-slate italic"}`}>{value}</p>
+        <p className="text-[10px] text-slate">
+          {count.toLocaleString()} {plural} · <span className={learned ? "text-emerald-600" : "text-slate"}>{learned ? "Done learning" : "Still learning"}</span>
         </p>
       </div>
     </div>

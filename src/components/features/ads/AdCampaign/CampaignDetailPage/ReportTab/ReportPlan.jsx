@@ -1,44 +1,31 @@
 "use client";
 
 import ReportActionItem from "./ReportActionItem";
-
-const SEVERITY_DOT = { critical: "bg-red-500", warning: "bg-apricot", watch: "bg-amber-400", info: "bg-slate/40" };
+import ReportPlatformItem from "./ReportPlatformItem";
 
 /**
- * What I'd do — the recommended moves, each with its reason and inline approve/
- * deny/chat (actions and their reasoning fused into one decision list). Findings
- * that don't map to a move drop to a quieter "Also worth knowing" note so the
- * user still sees them without mistaking them for actions.
+ * Layer 2 — what I'd do. The ranked moves, each with its reason and inline act
+ * buttons. Platform moves (link a product, fix something on Blot) lead with a
+ * navigation button, before the Meta moves. This is the point of the report.
  */
-export default function ReportPlan({ actions = [], findings = [], campaignId, onRefresh }) {
+export default function ReportPlan({ actions = [], findings = [], campaignId, onRefresh, onPlatformCta }) {
+  const platformActions = findings.filter((d) => d.signal_data?.platform_cta);
+  const hasMoves = platformActions.length > 0 || actions.length > 0;
+
   return (
     <div>
-      <h3 className="text-[13px] font-semibold text-ink mb-3">What I'd do</h3>
-      {actions.length > 0 ? (
-        <div className="space-y-5">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate mb-4">What I'd do</p>
+      {hasMoves ? (
+        <div className="space-y-6">
+          {platformActions.map((d, i) => (
+            <ReportPlatformItem key={d.id} index={i + 1} finding={d} onAction={onPlatformCta} />
+          ))}
           {actions.map((action, i) => (
-            <ReportActionItem key={action.id} index={i + 1} action={action} campaignId={campaignId} onStatusChange={onRefresh} />
+            <ReportActionItem key={action.id} index={platformActions.length + i + 1} action={action} campaignId={campaignId} onStatusChange={onRefresh} />
           ))}
         </div>
       ) : (
-        <p className="text-[13px] text-slate/55 italic">Nothing to act on right now. This campaign is running as expected.</p>
-      )}
-
-      {findings.length > 0 && (
-        <div className="mt-8">
-          <h3 className="text-[13px] font-semibold text-ink mb-3">Also worth knowing</h3>
-          <div className="space-y-4">
-            {findings.map((d) => (
-              <div key={d.id} className="flex gap-2.5">
-                <span className={`inline-block w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${SEVERITY_DOT[d.severity] || "bg-slate/40"}`} aria-hidden="true" />
-                <div>
-                  <p className="text-[13px] font-medium text-ink">{d.title}</p>
-                  {d.description && <p className="text-[12px] text-slate/70 leading-relaxed mt-0.5">{d.description}</p>}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <p className="text-[13px] text-ink/70">Running as expected. Nothing to act on right now.</p>
       )}
     </div>
   );

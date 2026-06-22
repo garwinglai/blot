@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { buildDiagnosis } from "../buildDiagnosis";
+import { gatherFacts } from "../gatherFacts";
 
 const ACTIVE = { effectiveStatus: "ACTIVE" };
 
-describe("buildDiagnosis — objective-aware funnels", () => {
+describe("gatherFacts — objective-aware funnels", () => {
   it("scores a leads campaign on leads, not an ecom cart funnel", () => {
     const fresh = {
       last7Days: { impressions: 50000, clicks: 750, conversions: 60, spend: 60000, funnel: { leads: 60 } },
@@ -11,7 +11,7 @@ describe("buildDiagnosis — objective-aware funnels", () => {
       campaignDetail: { ...ACTIVE, objective: "OUTCOME_LEADS" },
       dailyTrend: {},
     };
-    const d = buildDiagnosis(fresh, {});
+    const d = gatherFacts(fresh, {});
     expect(d.status).toBe("ok");
     expect(d.objective_profile.key).toBe("leads");
     expect(d.objective_profile.cost_label).toBe("Cost per lead");
@@ -27,7 +27,7 @@ describe("buildDiagnosis — objective-aware funnels", () => {
   });
 
   it("surfaces landing page views for an on-site leads funnel, drops it for instant forms", () => {
-    const onSite = buildDiagnosis(
+    const onSite = gatherFacts(
       {
         current: { impressions: 50000, clicks: 750, conversions: 60, spend: 60000, funnel: { landing_page_views: 400, leads: 60 } },
         window: "maximum",
@@ -39,7 +39,7 @@ describe("buildDiagnosis — objective-aware funnels", () => {
     );
     expect(onSite.funnel.stages.map((s) => s.key)).toEqual(["impressions", "clicks", "landing_page_views", "leads"]);
 
-    const instant = buildDiagnosis(
+    const instant = gatherFacts(
       {
         current: { impressions: 50000, clicks: 750, conversions: 60, spend: 60000, funnel: { landing_page_views: 0, leads: 60 } },
         window: "maximum",
@@ -53,7 +53,7 @@ describe("buildDiagnosis — objective-aware funnels", () => {
   });
 
   it("attaches result_rate_benchmark from the industry CVR for the rate KPI badge", () => {
-    const d = buildDiagnosis(
+    const d = gatherFacts(
       {
         current: { impressions: 50000, clicks: 750, conversions: 60, spend: 60000, funnel: { leads: 60 } },
         window: "maximum",
@@ -74,7 +74,7 @@ describe("buildDiagnosis — objective-aware funnels", () => {
       campaignDetail: { ...ACTIVE, objective: "OUTCOME_TRAFFIC" },
       dailyTrend: {},
     };
-    const d = buildDiagnosis(fresh, {});
+    const d = gatherFacts(fresh, {});
     expect(d.objective_profile.key).toBe("traffic");
     expect(d.funnel.stages.map((s) => s.key)).toEqual(["impressions", "clicks", "landing_page_views"]);
     expect(d.economics.results).toBe(600);
@@ -88,7 +88,7 @@ describe("buildDiagnosis — objective-aware funnels", () => {
       campaignDetail: { ...ACTIVE, objective: "OUTCOME_AWARENESS" },
       dailyTrend: {},
     };
-    const d = buildDiagnosis(fresh, {});
+    const d = gatherFacts(fresh, {});
     expect(d.status).toBe("ok"); // not "data_insufficient" despite only 5 clicks
     expect(d.objective_profile.key).toBe("awareness");
     expect(d.funnel.stages.map((s) => s.key)).toEqual(["impressions", "reach"]);
@@ -106,7 +106,7 @@ describe("buildDiagnosis — objective-aware funnels", () => {
       campaignDetail: { ...ACTIVE, objective: "OUTCOME_SALES" },
       dailyTrend: {},
     };
-    const d = buildDiagnosis(fresh, { margin_pct: 0.5 });
+    const d = gatherFacts(fresh, { margin_pct: 0.5 });
     expect(d.objective_profile.key).toBe("sales");
     expect(d.funnel.stages.length).toBe(6);
     expect(d.economics.revenue).toBe(true);
