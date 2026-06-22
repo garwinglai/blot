@@ -136,6 +136,24 @@ export default function useCanvasStudio() {
     commit((st) => ({ images: [...st.images, entry], activeId: entry.id }));
   }, [commit, clearTransient]);
 
+  // Seed the base image WITHOUT waiting on the session fetch, so the image
+  // starts downloading the moment the studio mounts instead of after the
+  // round-trip to /api/canvas/session. Race-safe: if a saved session hydrates
+  // first (images already present), both the up-front and post-await checks
+  // bail, so a seed can never append onto or clobber a restored session.
+  // `meta` lets a caller skip the dimension pre-load when it's already known.
+  const seedImage = useCallback(async (url, label = "Image", meta = null) => {
+    if (!url || stateRef.current.images.length) return;
+    const m = meta?.width && meta?.height ? meta : await loadMeta(url);
+    if (stateRef.current.images.length) return; // session won the race during the await
+    setError(null);
+    const entry = { id: nextId(), url, ...m, label, source: "imported", layers: [], crop: null };
+    const next = { images: [entry], activeId: entry.id };
+    stateRef.current = next;
+    setState(next);
+    clearTransient();
+  }, [clearTransient]);
+
   // Switch the active image. Its layers/crop come along — they live on the image.
   const selectThumb = useCallback((entry) => {
     setError(null);
@@ -397,7 +415,7 @@ export default function useCanvasStudio() {
 
   return {
     image, layers, crop, history, activeId: state.activeId, busy, error, mode, cropRect, selectedLayerId,
-    addImage, selectThumb, removeFromHistory, selectOrAddBase, renameImage, setError,
+    addImage, seedImage, selectThumb, removeFromHistory, selectOrAddBase, renameImage, setError,
     hydrate, applyEdit, applyAction, applyReshape,
     undo, redo, canUndo, canRedo,
     enterCrop, setCropRect, setCropAspect, exitCrop, cancelCrop,

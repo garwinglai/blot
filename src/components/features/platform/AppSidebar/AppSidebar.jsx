@@ -7,7 +7,6 @@ import {
   MagnifyingGlassIcon,
   ShoppingBagIcon,
   PhotoIcon,
-  SwatchIcon,
   PaintBrushIcon,
   ClipboardDocumentListIcon,
   ArrowDownRightIcon,
@@ -27,7 +26,6 @@ const MENU_ITEMS = [
   { id: "plan", icon: ClipboardDocumentListIcon, label: "Plans", alwaysVisible: true },
   { id: "assets", icon: PhotoIcon, label: "Assets", alwaysVisible: true },
   { id: "research", icon: MagnifyingGlassIcon, label: "Research", alwaysVisible: true },
-  { id: "canvas", icon: SwatchIcon, label: "Canvas", alwaysVisible: true },
   { id: "divider-1", divider: true },
   { id: "products", icon: ShoppingBagIcon, label: "Products" },
   { id: "brandkit", icon: PaintBrushIcon, label: "Brand Kit" },
@@ -76,7 +74,7 @@ function ThemeToggleRow({ isDark, mounted, onToggle }) {
 }
 
 export default function AppSidebar() {
-  const { activePanel, canvasEdit, openPanel, closePanel, isMenuExpanded, toggleMenu } = useWorkspace();
+  const { activePanel, openPanel, closePanel, isMenuExpanded, toggleMenu } = useWorkspace();
   const { isDark, toggle: toggleTheme, mounted } = useTheme();
   const measureRef = useRef(null);
   const [expandedWidth, setExpandedWidth] = useState(null);
@@ -100,14 +98,8 @@ export default function AppSidebar() {
   }, []);
 
   const handlePanelClick = (panelId) => {
-    if (activePanel === panelId) {
-      // While editing a chat creative, the canvas is showing that isolated
-      // session — so the canvas icon means "back to my workspace", not close.
-      if (panelId === "canvas" && canvasEdit) openPanel("canvas");
-      else closePanel();
-    } else {
-      openPanel(panelId);
-    }
+    if (activePanel === panelId) closePanel();
+    else openPanel(panelId);
   };
 
   return (

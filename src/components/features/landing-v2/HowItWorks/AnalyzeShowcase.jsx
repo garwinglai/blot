@@ -32,9 +32,9 @@ function FunnelMetrics() {
           <div key={row.label} className="flex items-center gap-3">
             <span className="w-24 shrink-0 text-[11px] text-slate">{row.label}</span>
             <div className="flex-1 min-w-0">
-              <div className="h-4 rounded bg-plum/15 overflow-hidden">
+              <div className="h-4 rounded bg-slate/10 overflow-hidden">
                 <div
-                  className="h-full rounded bg-plum/55"
+                  className="h-full rounded bg-plum/35"
                   style={{ width: `${row.bar}%` }}
                 />
               </div>
@@ -126,7 +126,7 @@ export default function AnalyzeShowcase() {
   }, [active]);
 
   return (
-    <div className="w-full max-w-md mx-auto bg-paper border border-slate/15 border-l-2 border-l-plum/30 rounded-2xl shadow-xl shadow-ink/5 overflow-hidden">
+    <div className="w-full max-w-md mx-auto bg-paper border border-slate/15 rounded-2xl shadow-sm shadow-ink/5 overflow-hidden">
       <FunnelMetrics />
 
       {/* Recommendation card — fixed height so the flip doesn't jump layout */}

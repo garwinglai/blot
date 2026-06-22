@@ -33,7 +33,7 @@ export default function GeneratedImageCard({
   onSaved = null,        // optional callback: (asset) => void
 }) {
   const { saveGeneratedImage } = useAssets();
-  const { openCreativeEdit } = useWorkspace();
+  const { openCanvasModal } = useWorkspace();
   // Which action is in flight: null | "save" | "use". Lets the two buttons
   // show independent busy labels while both stay disabled during a request.
   const [busyAction, setBusyAction] = useState(null);
@@ -137,14 +137,12 @@ export default function GeneratedImageCard({
     }
   }
 
-  // Open this creative in the Canvas to resize / add text. The chatEdit pointer
-  // lets the canvas commit the edited image back onto this same card via its
-  // "Update creative" button (see CanvasStudio).
+  // Open this creative in the Canvas modal to resize / add text. The chatEdit
+  // pointer lets the canvas commit the edited image back onto this same card via
+  // its "Update creative" button (see CanvasStudio).
   function handleEdit() {
     if (!messageId) return;
-    // Isolated canvas for just this creative — leaves the user's own canvas
-    // workspace untouched and reopenable from the sidebar.
-    openCreativeEdit({
+    openCanvasModal({
       imageUrl: entry.url,
       chatEdit: { messageId, entryId: entry.id },
     });

@@ -13,7 +13,7 @@ const CARD_CATEGORIES = [
 ];
 
 export default function AssetCardCompact({ asset, onRename, onCategoryChange, selected, onToggleSelect }) {
-  const { openPanel } = useWorkspace();
+  const { openCanvasModal } = useWorkspace();
   const [showCategoryMenu, setShowCategoryMenu] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -90,15 +90,15 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
   const isVideo = asset.type === "video";
   const currentCategory = asset.isLogo ? "logo" : (asset.assetCategory || "general");
 
-  // Open this image in the Canvas studio for AI editing.
+  // Open this image in the Canvas studio (modal) for AI editing.
   const handleEdit = useCallback(
     (e) => {
       e?.stopPropagation();
       if (!isImage || !asset.url) return;
       setShowPreview(false);
-      openPanel("canvas", { imageUrl: asset.url, assetId: asset.id });
+      openCanvasModal({ imageUrl: asset.url, assetId: asset.id });
     },
-    [isImage, asset.url, asset.id, openPanel]
+    [isImage, asset.url, asset.id, openCanvasModal]
   );
 
   const handleToggleSelect = useCallback(

@@ -116,7 +116,7 @@ function FeedPreview({ image }) {
       </p>
 
       <div className="relative aspect-square bg-slate/5">
-        <Image src={image} alt="" fill className="object-cover" sizes="164px" />
+        <Image src={image} alt="" fill className="object-cover saturate-[0.9]" sizes="164px" />
       </div>
 
       <div className="flex items-center gap-1.5 px-2 py-1.5 bg-slate/5 border-t border-slate/10">
@@ -205,7 +205,7 @@ export default function PlanBriefShowcase() {
   const ActiveView = TABS[active].View;
 
   return (
-    <div className="w-full max-w-md mx-auto bg-paper border border-slate/15 border-l-2 border-l-plum/30 rounded-2xl shadow-xl shadow-ink/5 overflow-hidden">
+    <div className="w-full max-w-md mx-auto bg-paper border border-slate/15 rounded-2xl shadow-sm shadow-ink/5 overflow-hidden">
       {/* Tabs */}
       <div className="flex items-center gap-5 px-4 pt-3 border-b border-slate/10">
         {TABS.map((t, i) => (

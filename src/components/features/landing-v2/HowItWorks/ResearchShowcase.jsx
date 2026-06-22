@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Image from "next/image";
 import { Square2StackIcon, ChatBubbleOvalLeftIcon } from "@heroicons/react/24/outline";
 import { HeartIcon, CheckBadgeIcon } from "@heroicons/react/24/solid";
 import { RESEARCH_SHOWCASE } from "@/content/landing-v2";
+
+const ROTATE_MS = 3600;
 
 // Card metadata mirrors the app: competitor ads show how long they've run (the
 // public signal Meta exposes) + live variations; Instagram posts show engagement.
@@ -48,7 +50,7 @@ function ResultGrid({ tab }) {
           }`}
         >
           <div className="relative aspect-square w-full bg-slate/5">
-            <Image src={img.src} alt={img.alt} fill className="object-cover" sizes="220px" />
+            <Image src={img.src} alt={img.alt} fill className="object-cover saturate-[0.9]" sizes="220px" />
             {img.pick && (
               <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-md bg-plum px-1.5 py-0.5 text-[9px] font-semibold text-cream shadow-sm">
                 <CheckBadgeIcon className="h-2.5 w-2.5" />
@@ -67,7 +69,7 @@ function ResultGrid({ tab }) {
 // tab. Lives beside the text now (not inside the results card).
 function ResearchChat({ tab }) {
   return (
-    <div className="mt-6 rounded-xl border border-slate/15 bg-paper p-3.5 shadow-lg shadow-ink/5">
+    <div className="mt-6 rounded-xl border border-slate/15 bg-paper p-3.5 shadow-sm shadow-ink/5">
       {/* The user's question */}
       <div className="flex justify-end">
         <div className="rounded-2xl rounded-br-sm bg-coal px-4 py-2.5 text-sm text-cream">
@@ -95,7 +97,7 @@ function ResearchChat({ tab }) {
 // (click to switch — no auto-motion), then the grid and Blot's take.
 function ResultsCard({ tabs, active, setActive, tab }) {
   return (
-    <div className="rounded-2xl border border-slate/15 bg-paper p-5 shadow-xl shadow-ink/5">
+    <div className="rounded-2xl border border-slate/15 bg-paper p-5 shadow-sm shadow-ink/5">
       {/* Tabs */}
       <div className="flex items-center gap-5">
         {tabs.map((t, i) => (
@@ -115,23 +117,57 @@ function ResultsCard({ tabs, active, setActive, tab }) {
       <div className="h-px w-full bg-slate/10" />
 
       <div className="mt-4">
-        <ResultGrid tab={tab} />
+        <div key={tab.key} className="research-grid">
+          <ResultGrid tab={tab} />
+        </div>
       </div>
+
+      <style jsx>{`
+        .research-grid {
+          animation: researchFade 0.4s ease;
+        }
+        @keyframes researchFade {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+      `}</style>
     </div>
   );
 }
 
-// Step 2: results card on the left, copy + chat on the right. The chat under
-// the text stays in sync with the active tab.
+// Step 2: results card on the left, copy + chat on the right. The card auto-
+// cycles between competitor ads and Instagram posts; hover or a manual tab click
+// pauses it. The chat under the text stays in sync with the active tab.
 export default function ResearchShowcase({ step }) {
   const { tabs } = RESEARCH_SHOWCASE;
   const [active, setActive] = useState(0);
+  const [paused, setPaused] = useState(false);
   const tab = tabs[active];
 
+  useEffect(() => {
+    if (paused) return;
+    const t = setTimeout(() => setActive((i) => (i + 1) % tabs.length), ROTATE_MS);
+    return () => clearTimeout(t);
+  }, [active, paused, tabs.length]);
+
+  // A manual tab click stops the auto-cycle so it doesn't fight the user.
+  const pickTab = (i) => {
+    setActive(i);
+    setPaused(true);
+  };
+
   return (
-    <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-2 md:gap-14">
+    <div
+      className="grid grid-cols-1 items-center gap-8 md:grid-cols-2 md:gap-14"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+    >
       <div className="md:order-1">
-        <ResultsCard tabs={tabs} active={active} setActive={setActive} tab={tab} />
+        <ResultsCard tabs={tabs} active={active} setActive={pickTab} tab={tab} />
       </div>
       <div className="md:order-2">
         <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-slate">

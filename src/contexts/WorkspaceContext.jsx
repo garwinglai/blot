@@ -5,13 +5,13 @@ import { useSearchParams } from "next/navigation";
 
 const WorkspaceContext = createContext(null);
 
-const VALID_PANELS = ["campaigns", "research", "products", "assets", "canvas", "brandkit", "defaults", "settings", "plan"];
+const VALID_PANELS = ["campaigns", "research", "products", "assets", "brandkit", "defaults", "settings", "plan"];
 
-// The 4 sidebar panels stay mounted once opened — hiding them via display:none
+// The sidebar panels stay mounted once opened — hiding them via display:none
 // instead of unmounting keeps scroll, filters, SWR cache, and DOM state warm so
 // re-opening is instant. Other panels (chat-card / deep-link openers) mount and
 // unmount as before.
-const PERSISTENT_PANELS = new Set(["campaigns", "research", "products", "assets", "canvas", "brandkit", "plan"]);
+const PERSISTENT_PANELS = new Set(["campaigns", "research", "products", "assets", "brandkit", "plan"]);
 
 export function WorkspaceProvider({ children }) {
   const [activePanel, setActivePanel] = useState(null);
@@ -19,12 +19,12 @@ export function WorkspaceProvider({ children }) {
   // campaignId being viewed) so switching to another panel and back doesn't
   // wipe its sub-view.
   const [panelDataByPanel, setPanelDataByPanel] = useState({});
-  // A chat creative being edited in an ISOLATED canvas session, separate from
-  // the user's own canvas workspace. Shape: { imageUrl, chatEdit } | null. When
-  // set, the canvas panel renders this creative instead of the workspace; it
-  // deliberately never touches panelDataByPanel.canvas or the URL, so the user's
-  // workspace + memory stays intact and reopenable from the sidebar.
-  const [canvasEdit, setCanvasEdit] = useState(null);
+  // The Canvas image editor is a modal, not a sidebar panel — opened on demand
+  // from the Assets "Edit" action and from a chat creative's "Edit" button.
+  // Shape: { imageUrl, assetId?, chatEdit? } | null. A chatEdit pointer
+  // ({ messageId, entryId }) means the edited image is committed back onto that
+  // chat card; without it the modal edits a library asset session.
+  const [canvasModal, setCanvasModal] = useState(null);
   // Monotonic counter incremented on every openPanel call WHERE THE CALLER
   // PASSED EXPLICIT DATA. Consumers (e.g. ProductManagementPanel re-applying
   // a searchQuery prefill) key effects off this so repeat clicks on the same
@@ -65,7 +65,6 @@ export function WorkspaceProvider({ children }) {
     if (panel && VALID_PANELS.includes(panel)) {
       const cid = searchParams.get("cid");
       const pid = searchParams.get("pid");
-      const aid = searchParams.get("aid");
       const tab = searchParams.get("tab");
       const section = searchParams.get("section");
       const next = {};
@@ -77,27 +76,10 @@ export function WorkspaceProvider({ children }) {
       } else if (panel === "products") {
         setChatScope({ panel: "products" });
       }
-      // Canvas source asset — lets the studio restore its session after a refresh.
-      if (aid) next.assetId = aid;
       if (tab) next.tab = tab;
       if (section) next.section = section;
       setActivePanel(panel);
-      setPanelDataByPanel((prev) => {
-        // The canvas workspace seed (a signed source-image URL) lives only in
-        // memory — a signed URL can't ride in the address bar, so the URL carries
-        // just `aid` for asset-backed sessions. Next.js patches
-        // history.replaceState, so syncUrl re-fires this effect; without this,
-        // rebuilding canvas data from the URL alone would wipe a memory-only
-        // canvas (which has no `aid`) and the image would vanish. Preserve the
-        // non-URL imageUrl, but drop it when the URL points at an asset session
-        // (`aid`), which is a different source. (Chat-creative edits live in
-        // canvasEdit, not here, so they never need URL preservation.)
-        const existing = prev[panel] || {};
-        if (panel === "canvas" && !next.assetId && existing.imageUrl) {
-          next.imageUrl = existing.imageUrl;
-        }
-        return { ...prev, [panel]: next };
-      });
+      setPanelDataByPanel((prev) => ({ ...prev, [panel]: next }));
       if (PERSISTENT_PANELS.has(panel)) {
         setOpenedPanels((prev) => (prev.includes(panel) ? prev : [...prev, panel]));
       }
@@ -112,9 +94,6 @@ export function WorkspaceProvider({ children }) {
       else url.searchParams.delete("cid");
       if (data?.planId) url.searchParams.set("pid", data.planId);
       else url.searchParams.delete("pid");
-      // Canvas source asset id — so a refresh can restore the editing session.
-      if (data?.assetId) url.searchParams.set("aid", data.assetId);
-      else url.searchParams.delete("aid");
       // Optional deep-link to a tab inside the campaign details page. When
       // unset, leave any existing tab param alone so CampaignDetailContent's
       // own URL sync can manage it.
@@ -124,7 +103,6 @@ export function WorkspaceProvider({ children }) {
     } else {
       url.searchParams.delete("panel");
       url.searchParams.delete("cid");
-      url.searchParams.delete("aid");
       url.searchParams.delete("tab");
       url.searchParams.delete("section");
       url.searchParams.delete("view");
@@ -134,10 +112,6 @@ export function WorkspaceProvider({ children }) {
 
   const openPanel = useCallback((panel, data) => {
     if (!VALID_PANELS.includes(panel)) return;
-    // Opening the canvas through the normal path (sidebar, asset pick) always
-    // means "show my workspace" — drop any in-flight chat-creative edit so the
-    // workspace wins.
-    if (panel === "canvas") setCanvasEdit(null);
     // Preserve the panel's existing data when caller omits the data arg — this
     // is how the sidebar / chat-card "switch back" returns the user to their
     // last sub-view. Callers that mean "reset this panel" must pass {}.
@@ -161,22 +135,20 @@ export function WorkspaceProvider({ children }) {
   const closePanel = useCallback(() => {
     setActivePanel(null);
     // Keep panelDataByPanel + openedPanels — persistent panels stay warm.
-    // Drop any chat-creative edit so reopening the canvas shows the workspace.
-    setCanvasEdit(null);
     setChatScope(null);
     syncUrl(null, {});
   }, [syncUrl]);
 
-  // Open the canvas to edit a single chat creative in isolation. Unlike
-  // openPanel("canvas", …), this never writes the persistent canvas workspace
-  // slot or the URL — the workspace stays exactly as the user left it and is one
-  // sidebar click away. Bumps openTick so the studio re-seeds on repeat edits.
-  const openCreativeEdit = useCallback((data) => {
-    setCanvasEdit(data || null);
-    setActivePanel("canvas");
-    setOpenTick((t) => t + 1);
-    setOpenedPanels((prev) => (prev.includes("canvas") ? prev : [...prev, "canvas"]));
+  // Open the Canvas image editor as a modal. Source shape:
+  //   { imageUrl, assetId }                       — edit a library asset
+  //   { imageUrl, chatEdit: { messageId, entryId } } — edit a chat creative,
+  //     committed back onto that card on save.
+  // The modal floats over everything; it never claims panel width or the URL.
+  const openCanvasModal = useCallback((data) => {
+    if (!data?.imageUrl) return;
+    setCanvasModal(data);
   }, []);
+  const closeCanvasModal = useCallback(() => setCanvasModal(null), []);
 
   const clearChatScope = useCallback(() => {
     setChatScope(null);
@@ -214,7 +186,7 @@ export function WorkspaceProvider({ children }) {
   return (
     <WorkspaceContext.Provider value={{
       activePanel, panelData, panelDataByPanel, openedPanels, openTick,
-      canvasEdit, openCreativeEdit,
+      canvasModal, openCanvasModal, closeCanvasModal,
       chatScope, isMenuExpanded, newChatSignal, librarySignal,
       activeConversationId, setActiveConversationId,
       checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
@@ -230,7 +202,8 @@ export function useWorkspace() {
     useContext(WorkspaceContext) || {
       openPanel: () => {},
       closePanel: () => {},
-      openCreativeEdit: () => {},
+      openCanvasModal: () => {},
+      closeCanvasModal: () => {},
       clearChatScope: () => {},
       triggerLibrary: () => {},
       setActiveConversationId: () => {},
@@ -238,7 +211,7 @@ export function useWorkspace() {
       chatScope: null,
       panelData: {},
       panelDataByPanel: {},
-      canvasEdit: null,
+      canvasModal: null,
       openedPanels: [],
       openTick: 0,
       activeConversationId: null,

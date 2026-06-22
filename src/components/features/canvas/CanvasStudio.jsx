@@ -3,7 +3,6 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { PhotoIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { useAssets } from "@/hooks";
-import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useCanvasSession } from "@/hooks/canvas/useCanvasSession";
 import AssetPickerModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/CreativesTab/CreativeEditableFields/fields/AssetPickerModal";
 import ShapeToolbar from "./ShapeToolbar";
@@ -71,10 +70,9 @@ function AddImageButton({ onClick }) {
  * X to remove it. Editing is a single instruction box — describe the change and
  * the model localizes it. In-memory session, no schema changes.
  */
-export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = null }) {
+export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = null, onClose }) {
   const s = useCanvasStudio();
   const { rawAssets, isLoading: assetsLoading, updateGeneratedImageUrl } = useAssets();
-  const { openPanel, closePanel } = useWorkspace();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState(null);
   // Set while committing an edited image back onto the chat card it came from.
@@ -92,26 +90,39 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
   const sessionKey = sourceKeyFor(source.assetId, resolvedSeedUrl);
   const { session, isLoading: sessionLoading, saveSession } = useCanvasSession(sessionKey);
 
-  // Seed or restore once the session fetch resolves — restoring wins so the bare
-  // seed never clobbers saved edits. Runs once per source key.
   const hydratedRef = useRef(null);
+  const seededRef = useRef(null);
   const [gaveUp, setGaveUp] = useState(false); // restore done but nothing to show (e.g. deleted asset)
   useEffect(() => { setGaveUp(false); }, [sessionKey]);
+
+  // Show the seed image immediately — DON'T wait on the session fetch. This is
+  // the hot path: most opens have no saved session, so blocking the image
+  // download behind that round-trip just adds dead time. seedImage is race-safe,
+  // so if a saved session does come back (below) it hydrates over this cleanly.
+  useEffect(() => {
+    if (!resolvedSeedUrl || seededRef.current === sessionKey) return;
+    seededRef.current = sessionKey;
+    s.seedImage(resolvedSeedUrl, "Original");
+  }, [resolvedSeedUrl, sessionKey, s.seedImage]);
+
+  // Restore in parallel: once the session fetch resolves, a saved session (with
+  // edits) replaces the bare seed — saved edits still win. No session → keep the
+  // seed. Runs once per source key.
   useEffect(() => {
     if (!sessionKey || sessionLoading || hydratedRef.current === sessionKey) return;
     if (session?.gallery?.length) {
       hydratedRef.current = sessionKey;
       s.hydrate(repoint({ doc: session.doc, gallery: session.gallery }, session.source_image_url, resolvedSeedUrl));
     } else if (resolvedSeedUrl) {
+      // Seed effect already showed it; mark hydration settled so autosave runs.
       hydratedRef.current = sessionKey;
-      s.addImage(resolvedSeedUrl, "Original");
     } else if (!assetsLoading) {
       // No saved session and the source URL can't be resolved (e.g. deleted asset).
       hydratedRef.current = sessionKey;
       setGaveUp(true);
     }
     // else: source URL not resolved yet — wait for assets to load.
-  }, [sessionKey, sessionLoading, session, resolvedSeedUrl, assetsLoading, s.hydrate, s.addImage]);
+  }, [sessionKey, sessionLoading, session, resolvedSeedUrl, assetsLoading, s.hydrate]);
 
   // Restoring: we have a source to load but the image isn't on the canvas yet and
   // we haven't given up. Shows a loading state instead of the empty "add image".
@@ -145,11 +156,9 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
     if (asset?.url) {
       setSelectedAssetId(id);
       if (!source.assetId && !source.url) {
-        // First image in a blank panel becomes the source — the effect then seeds
-        // it or restores its saved session. Reflect it into the URL (aid) so a
-        // refresh can restore this session.
+        // First image when opened blank becomes the source — the effect then
+        // seeds it or restores its saved session.
         setSource({ assetId: id, url: asset.url });
-        openPanel("canvas", { imageUrl: asset.url, assetId: id });
       } else {
         s.addImage(asset.url, asset.file_name || "Image"); // additional image in this session
       }
@@ -194,9 +203,7 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
 
   // Opened from a chat creative's Edit button: flatten the current composite
   // (base + text/shapes + crop) and write it back onto that same card, then
-  // close the panel. The chat refreshes via blot:generation-complete. closePanel
-  // clears the isolated creative edit, so reopening the canvas from the sidebar
-  // returns to the user's own workspace — untouched by this edit.
+  // close the modal. The chat refreshes via blot:generation-complete.
   const canUpdateCreative = !!(chatEdit?.messageId && chatEdit?.entryId && s.image);
   const handleUpdateCreative = async () => {
     if (!canUpdateCreative || updatingCreative) return;
@@ -216,9 +223,8 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("blot:generation-complete"));
       }
-      // Close the isolated creative edit (closePanel clears canvasEdit). The
-      // user's workspace was never touched, so the sidebar reopens it as-is.
-      closePanel();
+      // Close the modal — the edited creative now lives on the chat card.
+      onClose?.();
     } catch (e) {
       s.setError(e?.message || "Couldn't update the creative.");
     } finally {
@@ -269,7 +275,7 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
       {chatEdit && !noteDismissed && (
         <div className="shrink-0 flex items-start gap-2 rounded-lg bg-plum/8 border border-plum/15 px-3 py-2 text-[12px] text-ink/80 leading-snug">
           <span className="min-w-0">
-            You're editing this creative only. Your canvas workspace is saved. Open it anytime from the Canvas icon in the sidebar.
+            You're editing this creative. Save it back to the ad with Update creative, or close to discard your changes.
           </span>
           <button
             type="button"

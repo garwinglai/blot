@@ -10,6 +10,7 @@ import { useOnboarding } from "@/hooks";
 import AppSidebar from "@/components/features/platform/AppSidebar";
 import ChatRailPanel from "@/components/features/platform/ChatRailPanel";
 import WorkspaceShell from "@/components/features/platform/WorkspaceShell";
+import CanvasModal from "@/components/features/platform/CanvasModal";
 import TopBar from "./TopBar";
 import TopBarLogo from "./TopBarLogo";
 
@@ -115,6 +116,7 @@ export default function PlatformLayout({ children }) {
               </div>
             )}
           </div>
+          <CanvasModal />
           <FeedbackWidget />
           {process.env.NODE_ENV === "development" && (
             <button

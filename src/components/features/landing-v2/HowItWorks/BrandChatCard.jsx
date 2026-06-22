@@ -114,7 +114,7 @@ export default function BrandChatCard() {
 
   return (
     <div
-      className="w-full rounded-2xl border border-slate/15 bg-paper p-5 shadow-xl shadow-ink/5"
+      className="w-full rounded-2xl border border-slate/15 bg-paper p-5 shadow-sm shadow-ink/5"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >

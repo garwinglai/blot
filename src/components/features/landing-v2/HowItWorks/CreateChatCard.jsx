@@ -26,7 +26,7 @@ export default function CreateChatCard({ exchange }) {
   const { user, userImages, reply, action, cta } = exchange;
 
   return (
-    <div className="w-full rounded-xl border border-slate/15 bg-paper p-3.5 shadow-lg shadow-ink/5">
+    <div className="w-full rounded-xl border border-slate/15 bg-paper p-3.5 shadow-sm shadow-ink/5">
       {/* User command with attached references */}
       <div className="flex justify-end">
         <div className="max-w-[90%] rounded-2xl rounded-br-sm bg-coal px-3.5 py-3 text-[13px] text-cream">

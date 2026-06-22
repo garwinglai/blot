@@ -12,7 +12,7 @@ function Slide({ src, label }) {
     <div className="relative aspect-[4/5] w-full shrink-0 basis-full overflow-hidden">
       {src ? (
         <>
-          <Image src={src} alt={label} fill className="object-cover" sizes="(min-width: 768px) 420px, 90vw" />
+          <Image src={src} alt={label} fill className="object-cover saturate-[0.9]" sizes="(min-width: 768px) 420px, 90vw" />
           <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-coal/70 px-2 py-0.5 text-[10px] font-medium text-cream backdrop-blur-sm">
             <SparklesIcon className="h-2.5 w-2.5" />
             AI generated
@@ -43,7 +43,7 @@ export default function CreativeCarousel({ slides }) {
   if (!slides?.length) return null;
 
   return (
-    <div className="rounded-2xl border border-slate/15 bg-paper p-3 shadow-xl shadow-ink/5">
+    <div className="rounded-2xl border border-slate/15 bg-paper p-3 shadow-sm shadow-ink/5">
       <div className="overflow-hidden rounded-xl border border-slate/15">
         <div
           className="flex transition-transform duration-700 ease-in-out"
