@@ -652,10 +652,8 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
       </div>
       <div
         ref={scrollRef}
-        className={`flex-1 ${
-          activeTab === "report"
-            ? "overflow-y-auto lg:overflow-hidden px-4 lg:px-6"
-            : "overflow-y-auto px-6 lg:px-10"
+        className={`flex-1 px-6 lg:px-10 ${
+          activeTab === "report" ? "overflow-y-auto lg:overflow-hidden" : "overflow-y-auto"
         }`}
       >
         {/* Report tab — live campaigns only. The on-demand analysis as a memo:
