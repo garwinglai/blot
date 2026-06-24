@@ -36,11 +36,17 @@ const URGENCY_SEVERITY = { now: "warning", soon: "watch", monitor: "info" };
 export function guardRecommendations(recs = [], facts, metaCampaignId) {
   const adsets = facts.ad_sets || [];
   const ads = facts.ads || [];
-  // Not live (thin data or ended) → no live spend/kill actions.
-  const noHardActions = facts.status !== "ok" || facts.campaign_state === "ended";
+  // Not live (thin data, ended, or dormant) → no live spend/kill actions. A dormant
+  // campaign (ACTIVE but not spending) needs a relaunch decision, not a budget/kill
+  // move against months-old delivery.
+  const noHardActions =
+    facts.status !== "ok" || facts.campaign_state === "ended" || facts.campaign_state === "dormant";
   // Profit unconfirmed (revenue campaign, no margin/target) → no spend-up.
   const econ = facts.economics || {};
   const profitUnconfirmed = !!econ.revenue && econ.profitable == null;
+  // A campaign that isn't delivering has no fire to put out today — cap "now" to
+  // "soon" so a dormant/ended report never shows an URGENT badge on a relaunch move.
+  const notDelivering = facts.campaign_state === "dormant" || facts.campaign_state === "ended";
   const seen = new Set();
   const out = [];
 
@@ -86,18 +92,22 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
 
+    const urgency = notDelivering && r.urgency === "now" ? "soon" : r.urgency;
     out.push({
       entityType,
       entityId,
       actionType: r.action_type,
-      severity: mapActionSeverity(URGENCY_SEVERITY[r.urgency] || "info"),
+      severity: mapActionSeverity(URGENCY_SEVERITY[urgency] || "info"),
       reasoning: r.why,
       proposedValue: {},
       signalData: {
         source: "on_demand_report",
         target_ref: r.target_ref || null,
-        confidence: r.confidence || null,
-        urgency: r.urgency || null,
+        urgency: urgency || null,
+        goal: r.goal || null,
+        // Blot's specific card title (distinguishes two moves of the same action_type);
+        // the card falls back to a generic per-action label when absent.
+        title: r.title || null,
       },
     });
   }

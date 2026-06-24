@@ -1,0 +1,64 @@
+"use client";
+
+import BlotMascot from "@/components/ui/Icons/BlotMascot";
+import ReportActionItem from "./ReportActionItem";
+import ReportAdvisoryItem from "./ReportAdvisoryItem";
+import ReportPlatformItem from "./ReportPlatformItem";
+
+const HEADER = "text-[11px] font-semibold uppercase tracking-[0.08em] text-slate";
+
+function Card({ children }) {
+  return <div className="rounded-xl border border-slate/12 bg-paper px-3.5 py-3">{children}</div>;
+}
+
+/**
+ * The actions sidebar (col 2) — every next step the owner can take, as compact cards:
+ * platform moves (link product), executable moves (Approve acts on Meta), and advisory
+ * checks (Ask Blot). Each card shows only the directive; the reasoning lives in chat. While
+ * the analysis streams the moves aren't ready (they need the guard + a DB round-trip), so we
+ * show a Blot working state instead.
+ */
+export default function ReportMoves({ streaming, platform = [], executable = [], advisories = [], campaignId, onRefresh, onPlatformCta }) {
+  if (streaming) {
+    return (
+      <div>
+        <p className={`${HEADER} mb-4`}>Recommended moves</p>
+        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-slate/12 bg-slate/[0.02] px-4 py-12 text-center">
+          <BlotMascot className="w-11 h-11" />
+          <p className="text-[12px] text-slate">Blot is working out your moves…</p>
+        </div>
+      </div>
+    );
+  }
+
+  const total = platform.length + executable.length + advisories.length;
+  if (total === 0) return null;
+
+  return (
+    <div>
+      <div className="mb-4 flex items-center gap-2">
+        <p className={HEADER}>Recommended moves</p>
+        <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-plum/10 px-1.5 text-[11px] font-semibold tabular-nums text-plum">
+          {total}
+        </span>
+      </div>
+      <div className="space-y-3">
+        {platform.map((p) => (
+          <Card key={p.id}>
+            <ReportPlatformItem finding={p} onAction={onPlatformCta} />
+          </Card>
+        ))}
+        {executable.map((a) => (
+          <Card key={a.id}>
+            <ReportActionItem action={a} campaignId={campaignId} onStatusChange={onRefresh} />
+          </Card>
+        ))}
+        {advisories.map((adv, i) => (
+          <Card key={`adv-${i}`}>
+            <ReportAdvisoryItem advisory={adv} campaignId={campaignId} />
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}

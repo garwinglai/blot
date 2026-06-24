@@ -11,9 +11,10 @@
  *   - whether the result carries revenue (ROAS applies) or is judged on cost-per-result
  *   - the plain-language labels the report and UI use
  *
- * buildDiagnosis is profile-driven: add an objective here, the whole pipeline
- * adapts. Benchmarks are coarse fallbacks (used only when the account has no
- * usable own-history baseline) — kept rough on purpose, the synthesis is told so.
+ * buildDiagnosis is profile-driven: add an objective here, the whole pipeline adapts.
+ * Stages carry a `rateKey` naming the rate each step is judged on; the actual
+ * benchmark VALUES come from the campaign's own history or a sourced estimate at
+ * runtime (resolveBenchmarks) — there are no hardcoded benchmark numbers here.
  */
 
 // Each stage: { key, label, rateKey?, from? }. `from` is the prior stage the
@@ -35,7 +36,6 @@ export const OBJECTIVE_PROFILES = {
       { key: "initiate_checkouts", label: "Checkout started", rateKey: "checkout_per_atc", from: "add_to_carts" },
       { key: "purchases", label: "Purchases", rateKey: "purchase_per_checkout", from: "initiate_checkouts" },
     ],
-    benchmarks: { ctr: 0.01, lpv_per_click: 0.8, atc_per_lpv: 0.1, checkout_per_atc: 0.5, purchase_per_checkout: 0.4 },
   },
 
   leads: {
@@ -55,7 +55,6 @@ export const OBJECTIVE_PROFILES = {
       { key: "landing_page_views", label: "Landing page views", rateKey: "lpv_per_click", from: "clicks" },
       { key: "leads", label: "Leads", rateKey: "lead_per_lpv", from: "landing_page_views" },
     ],
-    benchmarks: { ctr: 0.01, lpv_per_click: 0.8, lead_per_lpv: 0.1, lead_per_click: 0.08 },
   },
 
   traffic: {
@@ -71,7 +70,6 @@ export const OBJECTIVE_PROFILES = {
       { key: "clicks", label: "Clicks", rateKey: "ctr", from: "impressions" },
       { key: "landing_page_views", label: "Landing page views", rateKey: "lpv_per_click", from: "clicks" },
     ],
-    benchmarks: { ctr: 0.01, lpv_per_click: 0.8 },
   },
 
   engagement: {
@@ -87,7 +85,6 @@ export const OBJECTIVE_PROFILES = {
       { key: "impressions", label: "Impressions" },
       { key: "engagement", label: "Engagements", rateKey: "engagement_per_impression", from: "impressions" },
     ],
-    benchmarks: { engagement_per_impression: 0.01 },
   },
 
   awareness: {
@@ -103,7 +100,6 @@ export const OBJECTIVE_PROFILES = {
       { key: "impressions", label: "Impressions" },
       { key: "reach", label: "People reached" },
     ],
-    benchmarks: {},
   },
 
   app: {
@@ -119,7 +115,6 @@ export const OBJECTIVE_PROFILES = {
       { key: "clicks", label: "Clicks", rateKey: "ctr", from: "impressions" },
       { key: "installs", label: "Installs", rateKey: "install_per_click", from: "clicks" },
     ],
-    benchmarks: { ctr: 0.01, install_per_click: 0.25 },
   },
 };
 

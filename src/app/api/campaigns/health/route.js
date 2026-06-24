@@ -26,6 +26,7 @@ export async function GET(request) {
     for (const [id, data] of Object.entries(dataMap)) {
       health[id] = {
         compositeHealth: data.health?.composite_health || "unknown",
+        computed_at: data.health?.computed_at || null,
         signals: data.health ? {
           break_even: data.health.break_even_signal,
           benchmark: data.health.benchmark_signal,

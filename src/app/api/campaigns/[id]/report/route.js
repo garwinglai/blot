@@ -30,19 +30,35 @@ export async function POST(_request, { params }) {
     return NextResponse.json({ error: metaErr || "Meta not connected" }, { status: 502 });
   }
 
-  try {
-    const adminClient = createAdminClient();
-    const result = await analyzeCampaign({
-      adminClient,
-      userId: user.id,
-      accessToken: integration.access_token,
-      metaCampaignId,
-    });
-    // result.ok === false carries a user-facing message (e.g. no data yet) —
-    // return 200 so the client renders the message instead of a generic error.
-    return NextResponse.json(result);
-  } catch (err) {
-    console.error("[campaigns/report] failed:", err);
-    return NextResponse.json({ error: err.message || "Analysis failed" }, { status: 500 });
-  }
+  // Stream the analysis as newline-delimited JSON events: `context` (the visuals the
+  // UI anchors insights to), repeated `analysis` (the verdict + insights filling in as
+  // Blot writes), then `done`. The pipeline still persists to the health tables, so
+  // the Report tab reads the same view back on a later load.
+  const adminClient = createAdminClient();
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (obj) => controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
+      try {
+        const result = await analyzeCampaign({
+          adminClient,
+          userId: user.id,
+          accessToken: integration.access_token,
+          metaCampaignId,
+          onEvent: send,
+        });
+        // result.ok === false carries a user-facing message (e.g. no data yet).
+        send({ type: "done", ok: result.ok, status: result.status, error: result.error || null });
+      } catch (err) {
+        console.error("[campaigns/report] failed:", err);
+        send({ type: "error", error: err.message || "Analysis failed" });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-cache, no-transform" },
+  });
 }

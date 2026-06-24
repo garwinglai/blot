@@ -5,6 +5,7 @@ import { ChevronRightIcon } from "@heroicons/react/24/outline";
 import FunnelBreakdown from "./FunnelBreakdown";
 import ReportTrend from "./ReportTrend";
 import ReportBreakdown from "./ReportBreakdown";
+import BenchmarkCompare from "./BenchmarkCompare";
 import { NumbersSkeleton } from "./ReportStates";
 import { WINDOWS } from "./reportWindows";
 
@@ -81,6 +82,7 @@ export default function ReportNumbers({ signals, timeWindow, onWindowChange, sco
                 </div>
               )}
               <ReportTrend trend={trend} />
+              <BenchmarkCompare comparison={s.benchmark?.comparison} />
               <FunnelBreakdown funnel={funnel} />
               <ReportBreakdown ads={s.creative?.ads} econ={econ} />
               {scopedWindow && (

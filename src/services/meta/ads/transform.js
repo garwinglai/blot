@@ -91,6 +91,23 @@ export function extractCreativeDetails(creative) {
       details.body = spec.photo_data.caption || details.body;
     }
   }
+  // Advantage+ / flexible creatives keep their copy and images in asset_feed_spec
+  // (arrays of variants), not object_story_spec. Without this, these ads come back
+  // with a 64x64 thumbnail and null headline/body — pull the first variant of each.
+  if (creative.asset_feed_spec) {
+    const afs = creative.asset_feed_spec;
+    if (afs.titles?.length) details.headline = details.headline || afs.titles[0]?.text || null;
+    if (afs.bodies?.length) details.body = details.body || afs.bodies[0]?.text || null;
+    if (afs.descriptions?.length) details.description = details.description || afs.descriptions[0]?.text || null;
+    if (afs.images?.length) details.imageUrl = afs.images[0]?.url || details.imageUrl;
+    if (afs.link_urls?.length) details.linkUrl = afs.link_urls[0]?.website_url || afs.link_urls[0]?.display_url || details.linkUrl;
+    if (afs.call_to_action_types?.length) {
+      details.callToAction = afs.call_to_action_types[0] || details.callToAction;
+      details.callToActionDisplay = mapCTA(details.callToAction);
+    }
+  }
+  // Normalize: headline always falls back to the creative title.
+  details.headline = details.headline || details.title || null;
   return details;
 }
 

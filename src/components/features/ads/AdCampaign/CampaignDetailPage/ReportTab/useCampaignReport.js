@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 export function useCampaignReport({ campaignId, health, onRefresh, enabled }) {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState(null);
+  const [stream, setStream] = useState(null); // live analysis (verdict + body + visuals) while running
 
   const [timeWindow, setTimeWindow] = useState("maximum");
   const [scoped, setScoped] = useState(null);
@@ -25,16 +26,54 @@ export function useCampaignReport({ campaignId, health, onRefresh, enabled }) {
     if (!campaignId) return;
     setRunning(true);
     setError(null);
+    setStream({ headline: null, body: "", composite_health: null, visuals: null });
     try {
       const res = await fetch(`/api/campaigns/${campaignId}/report`, { method: "POST" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Analysis failed");
-      if (data.ok === false && data.error) setError(data.error);
-      await onRefresh?.();
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Analysis failed");
+      }
+      // Read the NDJSON event stream: `context` (visuals) → repeated `analysis`
+      // (verdict + body filling in as Blot writes) → `done`. Each line is one JSON event.
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() || ""; // keep the trailing partial line
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          let evt;
+          try {
+            evt = JSON.parse(line);
+          } catch {
+            continue;
+          }
+          if (evt.type === "context") {
+            setStream((s) => ({ ...s, visuals: evt.visuals }));
+          } else if (evt.type === "analysis") {
+            setStream((s) => ({
+              ...s,
+              headline: evt.headline ?? s.headline,
+              body: typeof evt.body === "string" ? evt.body : s.body,
+              composite_health: evt.composite_health ?? s.composite_health,
+            }));
+          } else if (evt.type === "done") {
+            if (evt.ok === false && evt.error) setError(evt.error);
+          } else if (evt.type === "error") {
+            setError(evt.error);
+          }
+        }
+      }
+      await onRefresh?.(); // load the persisted view (recommendations + numbers) back
     } catch (e) {
       setError(e.message);
     } finally {
       setRunning(false);
+      setStream(null); // hand off to the persisted health render
     }
   }
 
@@ -71,5 +110,5 @@ export function useCampaignReport({ campaignId, health, onRefresh, enabled }) {
     };
   }, [enabled, timeWindow, campaignId]);
 
-  return { running, error, timeWindow, setTimeWindow, scoped, scoping, scopeEmpty, scopeError, runReport };
+  return { running, error, stream, timeWindow, setTimeWindow, scoped, scoping, scopeEmpty, scopeError, runReport };
 }

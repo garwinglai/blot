@@ -1,8 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { ChatBubbleLeftIcon } from "@heroicons/react/24/outline";
+import {
+  ArrowPathIcon,
+  ArrowTrendingDownIcon,
+  ArrowTrendingUpIcon,
+  ChatBubbleLeftIcon,
+  PauseCircleIcon,
+  TrophyIcon,
+} from "@heroicons/react/24/outline";
 
+// The card is just the directive + the decision. Title = the model's short imperative
+// (signal_data.title), falling back to a generic per-action label. The reasoning
+// (action.reasoning) and goal stay OFF the card and ride into chat when the owner asks Blot.
 const ACTION_LABELS = {
   kill_ad: "Pause this ad",
   kill_adset: "Pause this ad set",
@@ -10,28 +20,27 @@ const ACTION_LABELS = {
   scale_budget: "Increase the budget",
   reduce_budget: "Reduce the budget",
   refresh_creative: "Refresh the creative",
-  test_new_angle: "Test a new angle",
-  test_new_audience: "Test a new audience",
 };
 
-const URGENCY = {
-  now: { label: "Urgent", cls: "text-apricot bg-apricot/10 border-apricot/30" },
-  soon: { label: "Soon", cls: "text-amber-600 bg-amber-400/12 border-amber-500/30" },
-  monitor: { label: "Low priority", cls: "text-slate bg-slate/[0.08] border-slate/25" },
+// Each move type carries a matching icon in the card's left rail, so every card aligns the
+// same way and the glyph signals the move at a glance.
+const ACTION_ICON = {
+  scale_budget: ArrowTrendingUpIcon,
+  reduce_budget: ArrowTrendingDownIcon,
+  kill_ad: PauseCircleIcon,
+  kill_adset: PauseCircleIcon,
+  refresh_creative: ArrowPathIcon,
+  promote_winner: TrophyIcon,
 };
 
-/**
- * One recommended move: the urgency, the move in plain words, its reason (always
- * shown — the explanation is the point), then act inline. Approve executes on
- * Meta + logs the decision; Ask hands the topic to Blot in chat.
- */
-export default function ReportActionItem({ index, action, campaignId, onStatusChange }) {
+export default function ReportActionItem({ action, campaignId, onStatusChange }) {
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(null);
   const [error, setError] = useState(null);
 
-  const title = ACTION_LABELS[action.action_type] || action.action_type;
-  const urgency = URGENCY[action.signal_data?.urgency] || null;
+  const title = action.signal_data?.title || ACTION_LABELS[action.action_type] || action.action_type;
+  const urgent = action.signal_data?.urgency === "now";
+  const Icon = ACTION_ICON[action.action_type] || ArrowPathIcon;
 
   async function handleStatus(status) {
     setLoading(true);
@@ -53,32 +62,31 @@ export default function ReportActionItem({ index, action, campaignId, onStatusCh
     }
   }
 
+  // Reasoning + goal aren't on the card — hand them to Blot so the chat opens informed.
   function handleChat() {
     if (typeof window === "undefined") return;
-    const text = `Let's talk about this recommendation: ${title}.${action.reasoning ? ` ${action.reasoning}` : ""}`;
-    window.dispatchEvent(new CustomEvent("blot:auto-send", { detail: { text, campaignId } }));
+    const parts = [`Tell me about this recommendation: ${title}.`];
+    if (action.reasoning) parts.push(action.reasoning);
+    if (action.signal_data?.goal) parts.push(`Goal: ${action.signal_data.goal}`);
+    window.dispatchEvent(new CustomEvent("blot:auto-send", { detail: { text: parts.join(" "), campaignId } }));
   }
 
   return (
-    <div className="flex gap-3.5">
-      <span className="text-[13px] text-slate tabular-nums mt-px">{index}</span>
+    <div className="flex gap-2.5">
+      <Icon className={`w-4 h-4 shrink-0 mt-px ${urgent ? "text-apricot" : "text-slate/70"}`} aria-hidden="true" />
       <div className="flex-1 min-w-0">
-        <div className="flex items-baseline justify-between gap-3">
-          <p className="text-[14px] font-semibold text-ink">{title}</p>
-          {urgency && <span className={`shrink-0 text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full border ${urgency.cls}`}>{urgency.label}</span>}
-        </div>
-        {action.reasoning && <p className="text-[13px] text-ink/80 leading-relaxed mt-1.5">{action.reasoning}</p>}
-        {error && <p className="text-[11px] text-apricot mt-2">{error}</p>}
-
+        <p className="text-[12px] font-semibold text-ink leading-snug">{title}</p>
+        {action.signal_data?.goal && <p className="mt-1 text-[11px] text-ink/55 leading-relaxed">{action.signal_data.goal}</p>}
+        {error && <p className="text-[11px] text-apricot mt-1.5">{error}</p>}
         {done ? (
-          <p className="text-[12px] text-emerald-600 mt-3">{done} ✓</p>
+          <p className="text-[12px] text-emerald-600 mt-2">{done} ✓</p>
         ) : (
-          <div className="flex items-center gap-1 mt-3">
+          <div className="mt-2.5 flex items-center gap-1">
             <button
               type="button"
               onClick={() => handleStatus("approved")}
               disabled={loading}
-              className="text-[12px] font-medium text-paper bg-plum hover:bg-plum/90 transition-colors px-3.5 py-1.5 rounded-md disabled:opacity-50"
+              className="rounded-md bg-plum px-2.5 py-1 text-[12px] font-medium text-paper transition-colors hover:bg-plum/90 disabled:opacity-50"
             >
               {loading ? "..." : "Approve"}
             </button>
@@ -86,17 +94,17 @@ export default function ReportActionItem({ index, action, campaignId, onStatusCh
               type="button"
               onClick={() => handleStatus("dismissed")}
               disabled={loading}
-              className="text-[12px] font-medium text-slate hover:text-ink hover:bg-slate/5 transition-colors px-3 py-1.5 rounded-md disabled:opacity-50"
+              className="rounded-md px-2 py-1 text-[12px] font-medium text-slate transition-colors hover:text-ink disabled:opacity-50"
             >
               Not now
             </button>
             <button
               type="button"
               onClick={handleChat}
-              className="inline-flex items-center gap-1.5 text-[12px] text-slate hover:text-ink transition-colors px-2.5 py-1.5 rounded-md hover:bg-slate/5 ml-auto"
+              className="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-slate transition-colors hover:text-ink"
             >
               <ChatBubbleLeftIcon className="w-3.5 h-3.5" />
-              Ask
+              Ask Blot
             </button>
           </div>
         )}

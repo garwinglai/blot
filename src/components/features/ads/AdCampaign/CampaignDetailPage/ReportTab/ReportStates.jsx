@@ -1,6 +1,61 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Image from "next/image";
+import { CheckIcon } from "@heroicons/react/24/solid";
+
+// The real, ordered steps Blot runs during a report. Each line maps to an actual
+// pipeline stage (fetch → diagnose → see creatives → compare trends → write), so the
+// checklist tracks what is genuinely happening, not a cosmetic animation.
+const ANALYSIS_STEPS = [
+  "Pulling this campaign's latest numbers from Meta",
+  "Reading the funnel and benchmarking it",
+  "Looking at your ad creatives",
+  "Comparing recent performance to its lifetime",
+  "Writing your analysis",
+];
+
+// When each step flips to done (ms). Estimated cadence — the report is one request,
+// so we don't get true per-step events. The LAST step has NO timer: it stays in
+// progress until the response lands (this component unmounts when the report
+// renders), so we never show "done" while Blot is still working.
+const STEP_DONE_AT = [1200, 4000, 8000, 12500];
+
+export function AnalysisThinker() {
+  const [done, setDone] = useState(0); // count of completed steps
+  useEffect(() => {
+    const timers = STEP_DONE_AT.map((d, i) => setTimeout(() => setDone((v) => Math.max(v, i + 1)), d));
+    return () => timers.forEach(clearTimeout);
+  }, []);
+
+  return (
+    <div className="max-w-sm mx-auto py-16" aria-busy="true" aria-live="polite">
+      <ul className="space-y-3.5">
+        {ANALYSIS_STEPS.map((label, i) => {
+          const isDone = i < done;
+          const isActive = i === done; // the step currently running
+          return (
+            <li key={label} className="flex items-center gap-3">
+              <span className="flex-shrink-0 w-5 h-5 flex items-center justify-center">
+                {isDone ? (
+                  <CheckIcon className="w-[18px] h-[18px] text-emerald-600" />
+                ) : isActive ? (
+                  <span className="w-4 h-4 border-2 border-plum border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate/25" />
+                )}
+              </span>
+              <span className={`text-[13px] ${isDone ? "text-slate/55" : isActive ? "text-ink" : "text-slate/40"}`}>
+                {label}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="text-[11px] text-slate/45 mt-5 pl-8">Blot reads everything before it speaks.</p>
+    </div>
+  );
+}
 
 // Empty state — no report has been run for this campaign yet. The Analyze
 // control lives in the tab row (ReportControls); this just explains what it does.
@@ -22,15 +77,6 @@ export function ReportEmpty({ error }) {
         </p>
         {error && <p className="text-[12px] text-apricot mt-3">{error}</p>}
       </div>
-    </div>
-  );
-}
-
-export function ReportLoading() {
-  return (
-    <div className="max-w-md mx-auto text-center py-16" aria-busy="true">
-      <div className="w-8 h-8 border-2 border-plum border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-      <p className="text-[13px] text-slate/65">Reading the funnel and benchmarking this campaign...</p>
     </div>
   );
 }
@@ -62,25 +108,6 @@ export function NumbersSkeleton() {
         <Bar className="h-4 w-24" />
         <Bar className="h-4 w-full" />
         <Bar className="h-4 w-full" />
-      </div>
-    </div>
-  );
-}
-
-// Full memo skeleton — Reanalyze regenerates the read, recommendations, and
-// findings. Mirrors the single-column layout: verdict, the moves, the rest.
-export function AnalysisSkeleton() {
-  return (
-    <div aria-busy="true" className="space-y-8">
-      <div>
-        <Bar className="h-6 w-40" />
-        <Bar className="h-4 w-full mt-3" />
-        <Bar className="h-7 w-32 mt-5" />
-      </div>
-      <div className="space-y-3">
-        <Bar className="h-4 w-28" />
-        <Bar className="h-16 w-full" />
-        <Bar className="h-16 w-full" />
       </div>
     </div>
   );

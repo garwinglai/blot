@@ -13,13 +13,16 @@
  */
 
 import { fetchFreshCampaignData } from "@/services/analysis/fetchFreshData";
+import { getCreative, getImagesByHashes } from "@/services/meta/ads";
+import sharp from "sharp";
 import { gatherFacts } from "./gatherFacts";
-import { reason } from "./reason";
+import { reason, streamReason } from "./reason";
 import { guardRecommendations } from "./guard";
 import { upsertDiagnoses } from "@/services/analysis/upsertRows";
 import { upsertLifecycleResults } from "@/services/analysis/lifecycleUpsert";
 import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
 import { profileForObjective } from "./objectiveProfiles";
+import { getBusinessEconomics } from "@/lib/db/businessEconomics";
 
 // Objective profile key → Meta optimization event (context for the estimator).
 const OPT_EVENT = {
@@ -40,22 +43,24 @@ const OPT_EVENT = {
  * @param {object} [args.campaign]     - campaigns row { id, name, product_id } if already resolved
  * @returns {Promise<{ ok, campaign_id, campaign_entity_id, headline, summary, composite_health, status, error? }>}
  */
-export async function analyzeCampaign({ adminClient, userId, accessToken, metaCampaignId, campaign = null }) {
+export async function analyzeCampaign({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null }) {
   // 1. Resolve the campaign entity (UUID for the report link) + business context.
   const entity = campaign || (await resolveCampaign(adminClient, userId, metaCampaignId));
-  const business = await resolveBusinessContext(adminClient, userId, entity);
 
-  // 2. Live Meta fetch. The canonical verdict reads a RECENT window (last 14 days —
-  //    how the campaign is doing NOW, the way Meta judges), and widens to lifetime when
-  //    14 days is too thin to read. Revert to the all-time read with ANALYSIS_LIFETIME_VERDICT=1.
+  // 2. Fetch in parallel — business context (DB), the live Meta data, and the synced
+  //    breakdowns (DB) are independent, so we don't wait on them one at a time. The
+  //    canonical verdict reads a RECENT window (last 14 days, the way Meta judges) and
+  //    widens to lifetime when 14 days is too thin. Force all-time with ANALYSIS_LIFETIME_VERDICT=1.
   const recentVerdict = process.env.ANALYSIS_LIFETIME_VERDICT !== "1";
-  let fresh = await fetchFreshCampaignData(accessToken, metaCampaignId, recentVerdict ? { window: "last_14d" } : {});
+  const [business, freshInitial, breakdowns] = await Promise.all([
+    resolveBusinessContext(adminClient, userId, entity),
+    fetchFreshCampaignData(accessToken, metaCampaignId, recentVerdict ? { window: "last_14d" } : {}),
+    fetchCampaignBreakdowns(adminClient, userId, metaCampaignId),
+  ]);
+  let fresh = freshInitial;
   if (!fresh) {
     return fail(entity, metaCampaignId, "Could not reach Meta for this campaign.");
   }
-  // Segment breakdowns (placement / age / gender / device) from the daily sync — read
-  // the table we already have (window-independent), no extra Meta call. Reused on widen.
-  const breakdowns = await fetchCampaignBreakdowns(adminClient, userId, metaCampaignId);
   fresh.breakdowns = breakdowns;
 
   // 3. Product-specific CTR/CVR benchmark (funnel estimator) for the funnel.
@@ -83,15 +88,36 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     return fail(entity, metaCampaignId, "No performance data yet for this campaign.");
   }
 
-  // 5. reason — the single LLM call (verdict + ranked recommendations).
-  const priorResults = await fetchPriorResults(adminClient, userId, entity?.product_id);
-  const result = await reason(facts, {
+  // 4b. Creative context + prior results, in parallel. Creative enrichment (fetch
+  //     the full creative + frames, download, downscale) is the slow one; the prior-
+  //     results DB read rides alongside it.
+  const [creativeImages, priorResults] = await Promise.all([
+    attachCreativeContext(accessToken, adminClient, userId, facts),
+    fetchPriorResults(adminClient, userId, entity?.product_id),
+  ]);
+
+  // Dogfood log: the exact organized fact sheet + creatives handed to the LLM.
+  logFactSheet(entity?.name || metaCampaignId, facts, creativeImages);
+
+  // Emit the visual context up front (benchmarks, creative thumbnails, trend, funnel)
+  // so the streaming UI can render each finding's anchored visual the moment it lands.
+  onEvent?.({ type: "context", visuals: buildStreamVisuals(facts, creativeImages) });
+
+  // 5. reason — the single LLM call. Stream it (findings appear as Blot writes) when
+  //    a consumer is listening; otherwise the plain non-streaming path.
+  const reasonCtx = {
     campaignName: entity?.name || "this campaign",
     objective,
     businessContextNote: business.note,
     product: business.product,
     priorResults,
-  });
+    creativeImages,
+  };
+  const result = onEvent
+    ? await streamReason(facts, reasonCtx, (partial) =>
+        onEvent({ type: "analysis", composite_health: partial.composite_health, headline: partial.headline, body: partial.body }),
+      )
+    : await reason(facts, reasonCtx);
   const analysis = result.ok ? result.analysis : fallbackAnalysis(facts);
 
   // Platform findings — things the OWNER must fix on Blot (not on Meta), computed
@@ -107,8 +133,9 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     ? "critical"
     : analysis.composite_health || "unknown";
 
-  // 6. guard — resolve target refs to real Meta ids, drop unsafe/incoherent recs.
-  const actions = guardRecommendations(analysis.recommendations, facts, metaCampaignId);
+  // 6. guard — pull the paired actions out of the findings (tagged with their finding
+  //    index), resolve target refs to real Meta ids, drop unsafe/incoherent ones.
+  const actions = guardRecommendations(actionsFromRecommendations(analysis.recommendations), facts, metaCampaignId);
 
   // 7. Persist (pre-expire stale rows; append a fresh health row). Operational +
   //    platform findings are merged in deterministically so a budget-stopped or
@@ -125,10 +152,17 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     campaign_id: metaCampaignId,
     campaign_entity_id: entity?.id || null,
     headline: analysis.headline,
-    summary: analysis.summary,
+    summary: analysis.headline,
     composite_health: compositeHealth,
     status: facts.status,
   };
+}
+
+// Normalize the recommendations into the guard's input shape. The guard validates
+// action_type, resolves target_ref → real Meta id, and drops unsafe/incoherent moves;
+// the survivors persist to lifecycle_actions and render as the report's Approve cards.
+function actionsFromRecommendations(recommendations = []) {
+  return (recommendations || []).filter((r) => r?.action_type);
 }
 
 // Recent results for THIS product (what actually happened on past campaigns), so the
@@ -151,6 +185,203 @@ async function fetchPriorResults(adminClient, userId, productId) {
     winning_angles: l.winning_angles || null,
     losing_angles: l.losing_angles || null,
   }));
+}
+
+/**
+ * Join each live Meta ad back to the angle/concept it was built to test. When a
+ * plan is pushed, `generated_ads.meta_ad_id` stores the Meta ad id and links via
+ * `experiment_id` to `creative_experiments` (the angle, hooks, and direction). So
+ * Blot can reason about WHY a creative won, not just that it did. Runtime join, no
+ * schema change. Returns { [metaAdId]: { angle_id, hypothesis, hooks, generated_image_url } }.
+ */
+async function fetchCreativeAngles(adminClient, userId, metaAdIds) {
+  const ids = [...new Set((metaAdIds || []).filter(Boolean))];
+  if (!ids.length) return {};
+  const { data: gen } = await adminClient
+    .from("generated_ads")
+    .select("meta_ad_id, image_url, experiment_id")
+    .eq("user_id", userId)
+    .in("meta_ad_id", ids);
+  if (!gen?.length) return {};
+
+  const expIds = [...new Set(gen.map((g) => g.experiment_id).filter(Boolean))];
+  let expById = {};
+  if (expIds.length) {
+    const { data: exps } = await adminClient
+      .from("creative_experiments")
+      .select("id, angle_id, hooks, creative_direction_notes")
+      .in("id", expIds);
+    expById = Object.fromEntries((exps || []).map((e) => [e.id, e]));
+  }
+
+  const map = {};
+  for (const g of gen) {
+    if (!g.meta_ad_id) continue;
+    const exp = g.experiment_id ? expById[g.experiment_id] : null;
+    const hooks = Array.isArray(exp?.hooks) ? exp.hooks.map((h) => h?.text || h).filter(Boolean) : [];
+    map[g.meta_ad_id] = {
+      angle_id: exp?.angle_id || null,
+      hypothesis: exp?.creative_direction_notes || hooks[0] || null,
+      hooks: hooks.slice(0, 3),
+      generated_image_url: g.image_url || null,
+    };
+  }
+  return map;
+}
+
+/**
+ * Download an image to bytes so we can hand the model the DATA, not a URL. We must
+ * not pass remote URLs to the model: Anthropic fetches image URLs server-side and
+ * respects the host's robots.txt, so a Meta-CDN creative URL throws "disallowed by
+ * robots.txt" and kills the whole call. Bytes sidestep that entirely. Best-effort:
+ * null on any failure / oversize / timeout so a creative never blocks the analysis.
+ */
+async function resolveImageBytes(url, timeoutMs = 5000) {
+  if (!url) return null;
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (!buf.length || buf.length > 15 * 1024 * 1024) return null; // skip empty / absurdly large
+    // Downscale for the vision call. Anthropic resizes anything over ~1568px anyway,
+    // so a 2000px PNG just means we upload (and they process) far more than they use.
+    // Capping the long edge at 1024 and re-encoding as JPEG cuts the payload — and
+    // the latency — by a lot with no loss of analytical detail. Best-effort: send the
+    // original bytes if sharp can't decode it (e.g. an unexpected format).
+    try {
+      const resized = await sharp(buf)
+        .resize(1024, 1024, { fit: "inside", withoutEnlargement: true })
+        .jpeg({ quality: 80 })
+        .toBuffer();
+      return new Uint8Array(resized);
+    } catch {
+      return new Uint8Array(buf);
+    }
+  } catch (err) {
+    console.warn("[analyzer] image fetch failed:", String(url).slice(0, 80), err.message);
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+// How many image frames we'll resolve for a single carousel, and the global cap on
+// images sent to the vision model across all ads (winner's frames are taken first).
+const MAX_FRAMES_PER_AD = 4;
+const MAX_VISION_ADS = 6;
+const MAX_VISION_IMAGES = 8;
+
+// A campaign-level ad fetch returns only a thumbnail (often 64x64) and frequently
+// null copy for post-backed / Advantage+ creatives. For the handful of ads we
+// actually show the model, fetch the FULL creative (real headline/body/cta + every
+// carousel FRAME, not just the first) so Blot judges the whole ad, not a postage
+// stamp or a single card it has to guess around. Best-effort, mutates the ad.
+async function enrichCreative(accessToken, ad) {
+  if (!ad.creativeId) return;
+  const rich = await getCreative(accessToken, ad.creativeId).catch(() => null);
+  if (!rich) return;
+
+  ad.headline = ad.headline || rich.headline || rich.title || null;
+  if (!ad.body && rich.body) ad.body = rich.body.length > 160 ? rich.body.slice(0, 160) + "..." : rich.body;
+  ad.cta = ad.cta || rich.callToActionDisplay || null;
+
+  // Dedupe by the image identity (CDN path before the query string — the same image
+  // is served under many signed URLs). Stops a flexible creative's duplicate assets
+  // from being sent as separate "frames".
+  const baseOf = (u) => String(u).split("?")[0];
+  const dedupe = (arr) => {
+    const seen = new Set();
+    return arr.filter((u) => u && !seen.has(baseOf(u)) && seen.add(baseOf(u)));
+  };
+
+  // A TRUE carousel is link_data.child_attachments with multiple distinct cards.
+  // Everything else (including Advantage+/flexible creatives that carry several
+  // rotated asset_feed_spec images) is a single-image ad — send one image, not
+  // duplicates dressed up as a carousel.
+  const children = rich.objectStorySpec?.link_data?.child_attachments;
+  const carouselPics = dedupe(Array.isArray(children) ? children.map((c) => c.picture).filter(Boolean) : []);
+  let frames = [];
+  if (carouselPics.length > 1) {
+    frames = carouselPics;
+  } else {
+    let single =
+      rich.imageUrl ||
+      rich.objectStorySpec?.link_data?.picture ||
+      rich.assetFeedSpec?.images?.find((i) => i.url)?.url ||
+      null;
+    if (!single) {
+      const hash = rich.imageHash || rich.assetFeedSpec?.images?.[0]?.hash || null;
+      if (hash && ad.accountId) {
+        const map = await getImagesByHashes(accessToken, ad.accountId, [hash]);
+        single = map[hash] || null;
+      }
+    }
+    if (single) frames = [single];
+  }
+  frames = dedupe(frames).slice(0, MAX_FRAMES_PER_AD);
+  if (frames.length) {
+    ad.frameUrls = frames;
+    ad.fullImageUrl = frames[0]; // first frame represents the ad in the persisted signal
+  }
+}
+
+/**
+ * Attach the angle/concept onto each ad in the fact sheet, then pick the creatives
+ * worth showing the model as IMAGES — the highest-spend ads (the ones driving the
+ * result, winners and the big losers). Each pick is enriched with its full creative
+ * (real copy + every carousel frame). We then send the frames to the model within a
+ * GLOBAL image budget, winner's frames first, so a carousel can't blow up latency.
+ * Returns the image list (one entry per frame); mutates facts.ads with angle + copy.
+ */
+async function attachCreativeContext(accessToken, adminClient, userId, facts) {
+  const ads = facts.ads || [];
+  if (!ads.length) return [];
+  const angleMap = await fetchCreativeAngles(adminClient, userId, ads.map((a) => a.id));
+  for (const ad of ads) {
+    const info = ad.id ? angleMap[ad.id] : null;
+    if (!info) continue;
+    ad.angle_id = info.angle_id;
+    ad.hypothesis = info.hypothesis;
+    ad.hooks = info.hooks;
+    if (info.generated_image_url) ad.generatedImageUrl = info.generated_image_url;
+  }
+  const picks = ads
+    .filter((a) => a.generatedImageUrl || a.imageUrl || a.creativeId)
+    .sort((a, b) => (b.spend || 0) - (a.spend || 0))
+    .slice(0, MAX_VISION_ADS);
+  await Promise.all(picks.map((a) => enrichCreative(accessToken, a)));
+
+  // Plan which frames to send within the global budget — highest-spend ad first,
+  // so the winner's full carousel is covered before lower-spend ads get a frame.
+  const plan = [];
+  let budget = MAX_VISION_IMAGES;
+  for (const a of picks) {
+    if (budget <= 0) break;
+    const urls = (a.frameUrls?.length ? a.frameUrls : [a.generatedImageUrl || a.fullImageUrl || a.imageUrl]).filter(Boolean);
+    for (let i = 0; i < urls.length && budget > 0; i++) {
+      plan.push({ ad: a, url: urls[i], frame: i + 1, frameCount: urls.length });
+      budget--;
+    }
+  }
+  const resolved = await Promise.all(
+    plan.map(async (p) => {
+      const image = await resolveImageBytes(p.url);
+      if (!image) return null;
+      return {
+        ref: p.ad.ref,
+        name: p.ad.name,
+        angle_id: p.ad.angle_id || null,
+        spend_cents: Math.round(p.ad.spend || 0),
+        frame: p.frame,
+        frame_count: p.frameCount,
+        url: p.url,
+        image,
+      };
+    }),
+  );
+  return resolved.filter(Boolean);
 }
 
 // Read the last 30 days of segment breakdowns the daily cron already synced for this
@@ -190,6 +421,46 @@ export async function scopeCampaignFacts({ adminClient, userId, accessToken, met
     return { ok: false, window, status: "no_data", error: "No performance data in this window." };
   }
   return { ok: true, window, status: facts.status, signals: factsToSignals(facts) };
+}
+
+// Dogfood visibility — print the organized fact sheet (everything the LLM reads)
+// and the creatives it can SEE, to the server terminal. Wrapped so a logging slip
+// can never break an analysis run.
+function logFactSheet(label, facts, creativeImages = []) {
+  try {
+    console.log(`\n${"=".repeat(72)}\n[BLOT FACT SHEET] ${label} — status: ${facts.status}\n${"=".repeat(72)}`);
+    console.log(JSON.stringify(facts, null, 2));
+    console.log(
+      `\n[BLOT CREATIVES SEEN] ${creativeImages.length} image(s) sent to the model:`,
+      creativeImages.map((c) => ({
+        ref: c.ref,
+        frame: c.frame_count > 1 ? `${c.frame}/${c.frame_count}` : null,
+        angle: c.angle_id,
+        spend_cents: c.spend_cents,
+        url: c.url,
+      })),
+    );
+    console.log(`${"=".repeat(72)}\n[END FACT SHEET]\n${"=".repeat(72)}\n`);
+  } catch (err) {
+    console.warn("[analyzer] fact-sheet log failed:", err.message);
+  }
+}
+
+// The data the streaming UI needs to render an insight's anchored visual: the
+// benchmark comparison, the per-ad creative thumbnails (grouped by ref — a carousel
+// has several frames), and the result trend. Sent once in the `context` event.
+function buildStreamVisuals(facts, creativeImages = []) {
+  const byRef = {};
+  for (const c of creativeImages) {
+    if (!c?.ref || !c.url) continue;
+    (byRef[c.ref] ||= { ref: c.ref, name: c.name || null, urls: [] }).urls.push(c.url);
+  }
+  return {
+    benchmarks: facts.benchmarks || null,
+    creatives: Object.values(byRef),
+    trend: facts.result_trend || null,
+    funnel: facts.funnel || null,
+  };
 }
 
 // ── Resolution helpers ──────────────────────────────────────────────
@@ -235,22 +506,40 @@ async function resolveBusinessContext(adminClient, userId, entity) {
     .maybeSingle();
   const pd = plan?.plan_data || {};
   const sm = pd.success_metrics || {};
+  // Plan-snapshot economics (frozen when the campaign was created).
+  const planMarginPct = pd.margin_pct ?? sm.margin_pct ?? null; // 0..1 fraction
+  const planAovCents = pd.aov_cents ?? sm.aov_cents ?? null;
+
   const context = {
-    margin_pct: pd.margin_pct ?? sm.margin_pct ?? null,
+    margin_pct: null, // set by precedence below
     target_cpa_cents: sm.target_cpa_cents ?? null,
     target_roas: sm.target_roas ?? null,
-    aov_cents: pd.aov_cents ?? sm.aov_cents ?? null,
+    aov_cents: null,
     price_cents: pd.price_cents ?? null,
     industry,
   };
 
+  // Live business economics — the owner's manual brand margin (Brand Kit). Margin is a
+  // RATIO, so the brand value applies fine to any product and is often the only margin
+  // set; we use it over the stale plan margin, under a product-specific one. We do NOT
+  // take the brand AOV here: it's a whole-store average that describes no single
+  // campaign (AOV comes from the campaign's own results instead, see computeEconomics).
+  // Best-effort; the verdict still works from plan/product if this read fails.
+  let econMarginPct = null;
+  try {
+    const econ = await getBusinessEconomics(adminClient, userId);
+    if (econ) econMarginPct = econ.profit_margin_percent > 0 ? econ.profit_margin_percent / 100 : null;
+  } catch (err) {
+    console.warn("[analyzer] business_economics read failed:", err.message);
+  }
+
   // Pull the linked product (when there is one) for TWO purposes:
-  //  1. economics fallback — margin/AOV/price so the profit verdict works for an
-  //     imported campaign that never had a Blot plan (margin → break-even; AOV/
-  //     price → per-order revenue, preferred over price by resolveRevenuePerOrder);
+  //  1. economics — the product-specific margin/AOV/price (most specific signal);
   //  2. CONTEXT — name/type/price/margin fed to the LLM so Blot can SEE what the
   //     campaign is selling and factor it into its read + recommendations.
   let product = null;
+  let prodMarginPct = null;
+  let prodAovCents = null;
   if (entity.product_id) {
     const { data: p } = await adminClient
       .from("products")
@@ -266,16 +555,23 @@ async function resolveBusinessContext(adminClient, userId, entity) {
         price_cents: p.price_cents ?? null,
         margin_pct: p.margin_percent != null ? p.margin_percent / 100 : null,
       };
-      // Economics fallback — fill any field the plan didn't supply.
-      if (context.margin_pct == null && p.margin_percent != null && p.margin_percent > 0) {
-        context.margin_pct = p.margin_percent / 100;
-      }
-      context.aov_cents = context.aov_cents ?? p.aov_cents ?? null;
+      prodMarginPct = p.margin_percent > 0 ? p.margin_percent / 100 : null;
+      prodAovCents = p.aov_cents ?? null;
       context.price_cents = context.price_cents ?? p.price_cents ?? null;
     }
   }
 
-  return { context, product, note: context.margin_pct ? null : PROFIT_UNCONFIRMED_NOTE };
+  // Margin precedence: product-specific → live brand margin → plan snapshot (the
+  // product/brand reflect the owner's CURRENT margin; the plan is frozen at creation).
+  context.margin_pct = prodMarginPct ?? econMarginPct ?? planMarginPct;
+  // AOV is only a FALLBACK here — the real per-order value comes from the campaign's
+  // own results (computeEconomics). When that's unavailable, prefer the product's AOV,
+  // then the plan; never the brand-wide store average.
+  context.aov_cents = prodAovCents ?? planAovCents;
+
+  // Margin is GROSS (Option B): we have product margin but not shipping, payment
+  // fees, or returns — so a profit verdict is gross profit, framed honestly.
+  return { context, product, note: context.margin_pct ? GROSS_MARGIN_NOTE : PROFIT_UNCONFIRMED_NOTE };
 }
 
 // Steers the synthesis when we can't confirm profit (paired with the deterministic
@@ -283,6 +579,12 @@ async function resolveBusinessContext(adminClient, userId, entity) {
 // never recommend scaling on ROAS alone.
 const PROFIT_UNCONFIRMED_NOTE =
   "No product cost or margin is linked, so I can report return on ad spend but cannot confirm real profit after cost of goods. Do not call this campaign profitable or unprofitable, and do not recommend scaling on return on ad spend alone. The link-product step is already surfaced to the owner.";
+
+// Paired with a gross-margin profit verdict (Option B): a margin IS linked, but we
+// track only product margin — NOT shipping, payment fees, or returns. So "profit"
+// here is gross. Tell Blot to give the verdict but frame it as gross, not net.
+const GROSS_MARGIN_NOTE =
+  "A profit margin is linked, so you can give a profit verdict — but it is GROSS margin (revenue minus product cost only). It does NOT subtract shipping, payment fees, or returns. So frame a winning campaign as 'profitable on your margin' and add that true net profit depends on those costs; never state a confirmed net-profit number, and judge scaling on the gross break-even.";
 
 /**
  * Sourced industry benchmark for the conversion path — CTR + CVR per industry ×
@@ -321,13 +623,29 @@ async function resolveProductBenchmark({ context, campaignDetail, metaObjective,
     const mid = (m) => (m && m.mid > 0 ? m.mid : null);
     const ctrPct = mid(est.ctr_pct);
     const cvrPct = mid(est.cvr_pct);
-    if (ctrPct == null && cvrPct == null) return null;
-    const src = est.ctr_pct?.sources?.[0] || est.cvr_pct?.sources?.[0] || null;
+    const cpmCents = mid(est.cpm_cents);
+    if (ctrPct == null && cvrPct == null && cpmCents == null) return null;
+    const srcLabel = (m) => {
+      const s = m?.sources?.[0];
+      return s ? (s.year ? `${s.name} (${s.year})` : s.name) : null;
+    };
+    const range = (m) => (m && m.mid > 0 ? { low: m.low, mid: m.mid, high: m.high, confidence: m.confidence, source: srcLabel(m) } : null);
+    const allSources = [...new Set(
+      [est.cpm_cents, est.ctr_pct, est.cvr_pct]
+        .flatMap((m) => (m?.sources || []).map((s) => (s.year ? `${s.name} (${s.year})` : s.name)))
+        .filter(Boolean),
+    )];
     return {
+      // Existing contract (fractions) for the funnel CTR/CVR bands.
       ctr: ctrPct != null ? ctrPct / 100 : null,
       cvr: cvrPct != null ? cvrPct / 100 : null,
       confidence: est.ctr_pct?.confidence || est.cvr_pct?.confidence || "moderate",
-      source: src ? (src.year ? `${src.name} (${src.year})` : src.name) : "Benchmark estimate",
+      source: srcLabel(est.ctr_pct) || srcLabel(est.cvr_pct) || "Benchmark estimate",
+      // Full sourced ranges + provenance for the benchmark comparison block. These
+      // are LLM-generated industry estimates (the report surfaces that honestly).
+      ranges: { cpm_cents: range(est.cpm_cents), ctr_pct: range(est.ctr_pct), cvr_pct: range(est.cvr_pct) },
+      ai_generated: true,
+      all_sources: allSources,
     };
   } catch (err) {
     console.warn("[onDemand] product benchmark estimate failed:", err.message);
@@ -387,14 +705,14 @@ function buildPlatformFindings(facts, entity) {
             key: "link_product",
             severity: "warning",
             title: "Link your product to confirm profit",
-            detail: "No product is linked, so I can see return on ad spend but not real profit after cost of goods. Link the product you are selling and I will judge profit, not just revenue.",
+            detail: "I can see return on ad spend, but not real profit until I know your cost of goods.",
             platform_cta: { type: "link_product", label: "Link product" },
           }
         : {
             key: "link_product",
             severity: "info",
             title: "Link your product for sharper analysis",
-            detail: "No product is linked to this campaign. Link the product you are promoting so I can see what you are selling and factor it into my read and recommendations.",
+            detail: "So I can see what you're selling and factor it into the read.",
             platform_cta: { type: "link_product", label: "Link product" },
           },
     );
@@ -404,7 +722,7 @@ function buildPlatformFindings(facts, entity) {
       key: "link_product",
       severity: "warning",
       title: "Add your product cost to confirm profit",
-      detail: "This campaign has a product linked but its cost is missing, so I can judge return on ad spend but not real profit after cost of goods. Add the product cost and I will track true profit.",
+      detail: "The product's cost is missing, so I can't confirm real profit after cost of goods yet.",
       platform_cta: { type: "link_product", label: "Add product cost" },
     });
   }
@@ -474,12 +792,30 @@ function segmentSignal(diagnosis) {
   };
 }
 
+// Trajectory signal — how the campaign is MOVING. Carries the legacy trend object
+// (consumed by overview/detectWins) plus the new time blocks the Report renders:
+// `today` (partial-day alert), `snapshots` (today/7d/lifetime), and per-metric trends.
+// All additive — existing consumers read their own keys, the UI reads the rest.
+function trajectorySignal(diagnosis) {
+  return {
+    ...(diagnosis.trend || {}),
+    today: diagnosis.today || null,
+    snapshots: diagnosis.snapshots || null,
+    metric_trends: diagnosis.metric_trends || null,
+  };
+}
+
 function creativeSignal(diagnosis) {
   const ads = diagnosis.ads || [];
   const totalSpend = ads.reduce((s, a) => s + (a.spend || 0), 0);
   return {
     ads: ads.slice(0, 8).map((a) => ({
       name: a.name,
+      ref: a.ref ?? null,
+      angle_id: a.angle_id ?? null,
+      // The creative thumbnail for the report's annotated insights (full image when
+      // we enriched it, else the Meta thumbnail).
+      image_url: a.fullImageUrl || a.imageUrl || a.generatedImageUrl || null,
       ctr: a.ctr,
       conversions: a.conversions,
       cpa_cents: a.cpa_cents ?? null,
@@ -503,8 +839,8 @@ export function factsToSignals(facts) {
     funnel: funnelSignal(facts),
     segment: segmentSignal(facts),
     creative: creativeSignal(facts),
-    trajectory: facts.trend || null,
-    benchmark: facts.benchmark || null,
+    trajectory: trajectorySignal(facts),
+    benchmark: { ...(facts.benchmark || {}), comparison: facts.benchmarks || null },
   };
 }
 
@@ -514,16 +850,25 @@ function toHealthScore(facts, analysis, compositeHealth) {
   return {
     compositeHealth: compositeHealth || analysis.composite_health || "unknown",
     funnel: funnelSignal(facts),
-    // The verdict shown under the status. headline (one line) + summary (the read)
-    // ride break_even so they use the existing JSONB column (no schema change).
-    // ReportRead shows summary; the chat ReportLinkCard reads it too.
+    // The verdict + findings ride break_even so they use the existing JSONB column
+    // (no schema change). The report renders `findings`; the chat ReportLinkCard +
+    // campaign tab read the derived markdown `summary` (kept for those legacy consumers).
     breakEven: {
       ...breakEvenSignal(facts),
       headline: analysis.headline || null,
-      summary: analysis.summary || null,
+      // The written read rides break_even_signal (existing JSONB column, no schema
+      // change). `body` is the markdown the report renders; `summary` (kept for the chat
+      // ReportLinkCard + campaign tab) is the one-line headline. Recommendations are NOT
+      // stored here — they live in lifecycle_actions (guarded) and render as cards.
+      body: analysis.body || null,
+      summary: analysis.headline || null,
+      // Non-executable checks ride here (display-only, no Meta execution, so no
+      // lifecycle_actions row); the report renders them as no-Approve cards beside
+      // the executable moves. No schema change — reuses this JSONB column.
+      advisories: analysis.advisories || [],
     },
-    trajectory: facts.trend || null,
-    benchmark: facts.benchmark || null,
+    trajectory: trajectorySignal(facts),
+    benchmark: { ...(facts.benchmark || {}), comparison: facts.benchmarks || null },
     segment: segmentSignal(facts),
     creative: creativeSignal(facts),
   };
@@ -615,9 +960,9 @@ function fallbackAnalysis(facts) {
   return {
     composite_health: composite,
     headline: "Couldn't finish reading this campaign just now.",
-    summary:
-      "The numbers below are accurate and up to date, but I hit a snag writing the full analysis. Tap Reanalyze to try again.",
+    body: "The numbers below are accurate and up to date, but I hit a snag writing the full read. Tap Reanalyze to try again.",
     recommendations: [],
+    advisories: [],
   };
 }
 

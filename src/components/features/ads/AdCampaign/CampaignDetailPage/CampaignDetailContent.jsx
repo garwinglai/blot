@@ -643,13 +643,21 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
                   running={report.running}
                   onReanalyze={report.runReport}
                   hasReport={!!health}
+                  lastAnalyzed={health?.computed_at}
                 />
               ) : null
             }
           />
         )}
       </div>
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 lg:px-10">
+      <div
+        ref={scrollRef}
+        className={`flex-1 ${
+          activeTab === "report"
+            ? "overflow-y-auto lg:overflow-hidden px-4 lg:px-6"
+            : "overflow-y-auto px-6 lg:px-10"
+        }`}
+      >
         {/* Report tab — live campaigns only. The on-demand analysis as a memo:
             the read, the recommended moves, then the numbers as collapsed evidence. */}
         {activeTab === "report" && !isDraft && (

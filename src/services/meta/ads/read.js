@@ -114,6 +114,32 @@ export async function getCreative(accessToken, creativeId) {
   }
 }
 
+/**
+ * Resolve image hashes to full-resolution URLs via the account's adimages library,
+ * in ONE call. Advantage+ / carousel creatives reference their frames by hash (not
+ * URL), so this recovers real images instead of the 64x64 thumbnail — and a carousel
+ * needs all of its frames at once. Returns { [hash]: url }. Best-effort: {} on failure.
+ */
+export async function getImagesByHashes(accessToken, accountId, hashes = []) {
+  const list = [...new Set((hashes || []).filter(Boolean))];
+  if (!accountId || !list.length) return {};
+  const client = createMetaClient(accessToken);
+  const act = String(accountId).startsWith("act_") ? accountId : `act_${accountId}`;
+  try {
+    const res = await client.request(`/${act}/adimages`, {
+      params: { hashes: JSON.stringify(list), fields: "hash,url,permalink_url" },
+    });
+    const map = {};
+    for (const img of res.data || []) {
+      if (img.hash) map[img.hash] = img.url || img.permalink_url || null;
+    }
+    return map;
+  } catch (err) {
+    console.warn("[Meta] adimages hash lookup failed:", err.message);
+    return {};
+  }
+}
+
 export async function getAdPreviews(accessToken, creativeId, formats = ["DESKTOP_FEED_STANDARD", "MOBILE_FEED_STANDARD", "INSTAGRAM_STANDARD"]) {
   const client = createMetaClient(accessToken);
   try {

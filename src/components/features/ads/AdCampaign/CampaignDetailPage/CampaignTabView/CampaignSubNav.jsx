@@ -4,11 +4,11 @@
 // behaves as a page switcher (replaces content) instead of an in-page anchor.
 // Always visible — unlike the Overview TOC, this is the only navigation
 // affordance for the sub-views.
-export default function CampaignSubNav({ views, active, onChange }) {
+export default function CampaignSubNav({ views, active, onChange, width = "w-20" }) {
   return (
     <nav
       aria-label="Campaign sections"
-      className="sticky top-6 self-start shrink-0 w-20 whitespace-nowrap"
+      className={`sticky top-6 self-start shrink-0 ${width} whitespace-nowrap`}
     >
       <p className="text-[10px] uppercase tracking-wide text-slate mb-2">On this page</p>
       <ul className="space-y-0.5">

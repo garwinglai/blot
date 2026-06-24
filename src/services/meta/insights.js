@@ -476,6 +476,10 @@ export const ACTION_TYPES = {
   PURCHASE: "purchase",
   OMNI_PURCHASE: "omni_purchase",
   LEAD: "lead",
+  // Instant-form (on-Meta) leads and website pixel leads — a campaign may report under
+  // either instead of the bare `lead` aggregate, so the funnel/result count checks all three.
+  ONSITE_LEAD_GROUPED: "onsite_conversion.lead_grouped",
+  OFFSITE_PIXEL_LEAD: "offsite_conversion.fb_pixel_lead",
   COMPLETE_REGISTRATION: "complete_registration",
   ADD_TO_CART: "add_to_cart",
   INITIATE_CHECKOUT: "initiate_checkout",
