@@ -121,7 +121,10 @@ const ACCOUNT_FIELDS = [
 
 export async function getAdAccountSpendingStatus(accessToken, adAccountId) {
   const client = createMetaClient(accessToken);
-  const account = await client.request(`/${adAccountId}`, {
+  // Meta ad-account nodes require the `act_` prefix. Callers may pass the raw numeric id
+  // (e.g. a campaign's `account_id`), so normalize it or the node 404s (GraphMethodException).
+  const nodeId = String(adAccountId).startsWith("act_") ? adAccountId : `act_${adAccountId}`;
+  const account = await client.request(`/${nodeId}`, {
     params: { fields: ACCOUNT_FIELDS },
   });
 

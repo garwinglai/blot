@@ -5,7 +5,7 @@
  */
 
 import { getInsightsWithBreakdowns, getDailyInsights, extractActionValue, ACTION_TYPES } from "@/services/meta/insights";
-import { getCampaign } from "@/services/meta/campaigns";
+import { getCampaign, getAdAccountSpendingStatus } from "@/services/meta/campaigns";
 import { getAdSets } from "@/services/meta/adsets";
 import { getAdsByCampaign } from "@/services/meta/ads";
 
@@ -45,6 +45,13 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
     // The window the report diagnoses on. All-time → lifetime; otherwise the picked window.
     const current = isAllTime ? lifetime : summarizeInsights(currentResult?.data?.[0]);
 
+    // Account-level health — a spend cap reached, no funds, or a disabled account stops
+    // delivery across EVERY campaign even while this one shows "Active". One light call,
+    // keyed off the campaign's account id; never let it break the analysis.
+    const accountStatus = campaignDetail?.accountId
+      ? await getAdAccountSpendingStatus(accessToken, campaignDetail.accountId).catch(() => null)
+      : null;
+
     return {
       lifetime,
       last7Days: summarizeInsights(weekResult?.data?.[0]),
@@ -52,6 +59,7 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
       current,
       window,
       campaignDetail: campaignDetail ? summarizeCampaignDetail(campaignDetail, lifetime?.spend || 0) : null,
+      accountStatus,
       adSetSummaries: adSetsResult?.length ? summarizeAdSets(adSetsResult) : null,
       adSummaries: adsResult?.length ? summarizeAds(adsResult) : null,
       dailyTrend: summarizeDailyTrend(dailyResult?.data || [], lastActivityDate),
@@ -206,12 +214,23 @@ function summarizeCampaignDetail(campaign, lifetimeSpend) {
     activityRatio = { campaignAgeDays, estimatedDaysActive, pct: Math.round((estimatedDaysActive / campaignAgeDays) * 100) };
   }
 
+  // Spend cap = the TOTAL this campaign is allowed to spend, separate from a daily budget.
+  // When lifetime spend reaches it, Meta stops delivery even though status stays "Active" —
+  // a common, silent reason a campaign goes dark. Both values are in cents, so they compare
+  // directly. We carry the cap + a reached flag so the analyzer can name the cause instead of
+  // guessing (a daily-budget campaign has lifetimeBudget 0, so the lifetime-budget check misses it).
+  const spendCap = campaign.spendCap ?? null;
+  const spendCapReached = spendCap > 0 && lifetimeSpend > 0 ? lifetimeSpend >= spendCap * 0.98 : false;
+
   return {
     effectiveStatus: campaign.effectiveStatus,
     objective: campaign.objective,
     dailyBudget,
     lifetimeBudget: campaign.lifetimeBudget,
     budgetRemaining: campaign.budgetRemaining,
+    spendCap,
+    spendCapReached,
+    lifetimeSpend,
     bidStrategy: campaign.bidStrategy,
     // Campaign-level optimization (Advantage+ Shopping carries the event here; for
     // standard campaigns the event lives on each ad set instead).
@@ -234,16 +253,93 @@ function summarizeAdSets(adSets) {
     dailyBudget: as.dailyBudget,
     lifetimeBudget: as.lifetimeBudget,
     targeting: summarizeTargeting(as.targeting),
+    // Automatic (Advantage+) vs manual placements — tells Blot whether a placement cut is
+    // even a sane move (with Advantage+, Meta already reallocates and cuts usually hurt).
+    placements: summarizePlacements(as.targeting),
+    // The window conversions are credited on (e.g. "7-day click, 1-day view"). A short window
+    // under-reports, so ROAS/CPA must be read in its light.
+    attribution_window: formatAttributionWindow(as.attributionSpec),
     // What this ad set optimizes for (the event = the identity of its "result").
     optimization: summarizeOptimization(as),
     spend: as.insights?.spend || 0,
     impressions: as.insights?.impressions || 0,
+    reach: as.insights?.reach || 0,
+    frequency: as.insights?.frequency || 0,
     clicks: as.insights?.clicks || 0,
     conversions: as.insights?.conversions || 0,
     costPerResult: as.insights?.costPerResult || 0,
     ctr: as.insights?.ctr || 0,
+    cpm: as.insights?.cpm || 0,
     roas: as.insights?.purchaseRoas || 0,
+    // This ad set's own funnel, so a leak (audience/placement) localizes here.
+    funnel: entityFunnel(as.insights),
   }));
+}
+
+// Percent to one decimal, null when the denominator is empty — a rate is never faked from
+// zero volume. Used for the per-entity funnel + creative rates the LLM reads.
+function pctRate(num, den) {
+  return den > 0 ? Math.round((num / den) * 1000) / 10 : null;
+}
+
+// Per-entity acquisition funnel — raw counts impressions → results PLUS the rates a media
+// buyer scans for a leak, built from the entity's OWN insights. We surface ALL of it (every
+// stage, every ad and ad set) and let Blot weigh significance by volume; nothing is dropped
+// for a small sample (the prompt steers that — "2 results is noise, say so"). LPV rate divides
+// by LINK clicks (only link clicks load the page), so a low rate here is the landing-page leak,
+// not an artifact of reactions/comments inflating the raw click count.
+function entityFunnel(insights) {
+  if (!insights) return null;
+  const actions = insights.actions || [];
+  const impressions = insights.impressions || 0;
+  const clicks = insights.clicks || 0;
+  const linkClicks = extractActionValue(actions, ACTION_TYPES.LINK_CLICK) || clicks || 0;
+  const f = extractFunnel(actions);
+  return {
+    impressions,
+    clicks,
+    link_clicks: linkClicks,
+    landing_page_views: f.landing_page_views,
+    add_to_carts: f.add_to_carts,
+    initiate_checkouts: f.initiate_checkouts,
+    purchases: f.purchases,
+    leads: f.leads,
+    // The two rates that localize a leak: did the ad earn the click, and did the click load
+    // the page. The rest of the chain (ATC → checkout → purchase) Blot reads off the counts.
+    link_ctr_pct: pctRate(linkClicks, impressions),
+    lpv_rate_pct: pctRate(f.landing_page_views, linkClicks),
+  };
+}
+
+// Video creative read — the leak signals for motion. Hook (thumbstop) = did the first frames
+// stop the scroll; hold = did they keep watching. Stills have no watch-time, so their "hook"
+// is the CTR + Meta's rankings instead (handled on the ad summary, not here).
+function videoCreativeRead(insights) {
+  if (!insights) return null;
+  const impr = insights.impressions || 0;
+  const threeSec = extractActionValue(insights.actions || [], ACTION_TYPES.VIDEO_VIEW);
+  const thru = insights.thruPlays || 0;
+  return {
+    three_sec_views: threeSec,
+    thru_plays: thru,
+    hook_rate_pct: pctRate(threeSec, impr),
+    hold_rate_pct: pctRate(thru, impr),
+  };
+}
+
+// Auto (Advantage+) vs manual placements. Empty publisher_platforms + positions = Meta picks
+// the placements (Advantage+ Placements), the 2026 default where manual exclusions usually
+// RAISE cost. Surfaced so Blot knows whether a "cut this placement" move is even on the table.
+function summarizePlacements(t) {
+  if (!t) return null;
+  const platforms = t.publisherPlatforms || [];
+  const positions = [...(t.facebookPositions || []), ...(t.instagramPositions || [])];
+  const isAuto = platforms.length === 0 && positions.length === 0;
+  return {
+    mode: isAuto ? "advantage_plus_automatic" : "manual",
+    platforms: platforms.length ? platforms : null,
+    positions: positions.length ? positions.slice(0, 8) : null,
+  };
 }
 
 function summarizeAds(ads) {
@@ -270,12 +366,23 @@ function summarizeAds(ads) {
       imageUrl: c.imageUrl || c.thumbnailUrl || null,
       spend: ad.insights?.spend || 0,
       impressions: ad.insights?.impressions || 0,
+      reach: ad.insights?.reach || 0,
+      frequency: ad.insights?.frequency || 0,
       clicks: ad.insights?.clicks || 0,
       ctr: ad.insights?.ctr || 0,
+      cpm: ad.insights?.cpm || 0,
       conversions: ad.insights?.conversions || 0,
       costPerResult: ad.insights?.costPerResult || 0,
+      // Meta's three relative creative grades — for a STILL these are the creative-quality
+      // signal (no watch-time to read), alongside CTR.
       qualityRanking: ad.qualityRankings?.interpretation?.quality || null,
       engagementRanking: ad.qualityRankings?.interpretation?.engagementRate || null,
+      conversionRanking: ad.qualityRankings?.interpretation?.conversionRate || null,
+      // This ad's own funnel, so a leak can be localized to the creative, not just the campaign.
+      funnel: entityFunnel(ad.insights),
+      // Motion-only creative read (hook + hold). null for stills/carousels — their read is
+      // CTR + the rankings above.
+      video: format === "Video" ? videoCreativeRead(ad.insights) : null,
     };
   });
 }

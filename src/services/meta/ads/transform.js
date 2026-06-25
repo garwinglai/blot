@@ -199,6 +199,9 @@ export function transformAd(ad, insights = null, creativeDetails = null) {
           purchaseRoas: insights.purchase_roas?.[0]?.value ? parseFloat(insights.purchase_roas[0].value) : 0,
           costPerResult: calculateCostPerResult(insights),
           videoViews: insights.video_play_actions ? parseInt(insights.video_play_actions[0]?.value || 0, 10) : 0,
+          // ThruPlays (watched to 15s or completion) — the video "hold"/retention signal,
+          // read against impressions. 3-sec hook views ride in the `actions` array.
+          thruPlays: insights.video_thruplay_watched_actions ? parseInt(insights.video_thruplay_watched_actions[0]?.value || 0, 10) : 0,
           qualityRanking: insights.quality_ranking || null,
           engagementRateRanking: insights.engagement_rate_ranking || null,
           conversionRateRanking: insights.conversion_rate_ranking || null,

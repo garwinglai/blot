@@ -928,6 +928,9 @@ export function gatherFacts(fresh, businessContext = {}) {
     significance,
     campaign: compactCampaign(recent, economics),
     detail: fresh.campaignDetail || null,
+    // Ad-account health (spend cap, funds, status). A blocked account stops delivery
+    // across every campaign, so it can be the real reason a campaign looks dormant.
+    account: fresh.accountStatus || null,
     maturity,
     // What Meta is OPTIMIZING this campaign for. The conversion event is the identity
     // of the "result" counted in economics/funnel — so the model can judge whether the

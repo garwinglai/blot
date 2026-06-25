@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   ArrowPathIcon,
+  ArrowRightIcon,
   ArrowTrendingDownIcon,
   ArrowTrendingUpIcon,
   ChatBubbleLeftIcon,
@@ -71,24 +72,34 @@ export default function ReportActionItem({ action, campaignId, onStatusChange })
     window.dispatchEvent(new CustomEvent("blot:auto-send", { detail: { text: parts.join(" "), campaignId } }));
   }
 
+  // "Next steps" is NOT an approval — nothing fires on Meta. It opens the chat seeded to
+  // walk through HOW we'd do this move together; any real change still gets confirmed there.
+  function handleNextSteps() {
+    if (typeof window === "undefined") return;
+    const parts = [`Let's work on this: ${title}. Walk me through the next steps to set it up.`];
+    if (action.reasoning) parts.push(action.reasoning);
+    if (action.signal_data?.goal) parts.push(`Goal: ${action.signal_data.goal}`);
+    window.dispatchEvent(new CustomEvent("blot:auto-send", { detail: { text: parts.join(" "), campaignId } }));
+  }
+
   return (
     <div className="flex gap-2.5">
       <Icon className={`w-4 h-4 shrink-0 mt-px ${urgent ? "text-apricot" : "text-slate/70"}`} aria-hidden="true" />
       <div className="flex-1 min-w-0">
-        <p className="text-[12px] font-semibold text-ink leading-snug">{title}</p>
-        {action.signal_data?.goal && <p className="mt-1 text-[11px] text-ink/55 leading-relaxed">{action.signal_data.goal}</p>}
+        <p className="text-[13px] font-semibold text-ink leading-snug">{title}</p>
+        {action.signal_data?.goal && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">{action.signal_data.goal}</p>}
         {error && <p className="text-[11px] text-apricot mt-1.5">{error}</p>}
         {done ? (
-          <p className="text-[12px] text-emerald-600 mt-2">{done} ✓</p>
+          <p className="text-[12px] text-slate mt-2">{done}</p>
         ) : (
           <div className="mt-2.5 flex items-center gap-1">
             <button
               type="button"
-              onClick={() => handleStatus("approved")}
-              disabled={loading}
-              className="rounded-md bg-plum px-2.5 py-1 text-[12px] font-medium text-paper transition-colors hover:bg-plum/90 disabled:opacity-50"
+              onClick={handleNextSteps}
+              className="inline-flex items-center gap-1 rounded-md bg-plum px-2.5 py-1 text-[12px] font-medium text-paper transition-colors hover:bg-plum/90"
             >
-              {loading ? "..." : "Approve"}
+              Next steps
+              <ArrowRightIcon className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
@@ -96,7 +107,7 @@ export default function ReportActionItem({ action, campaignId, onStatusChange })
               disabled={loading}
               className="rounded-md px-2 py-1 text-[12px] font-medium text-slate transition-colors hover:text-ink disabled:opacity-50"
             >
-              Not now
+              {loading ? "..." : "Not now"}
             </button>
             <button
               type="button"

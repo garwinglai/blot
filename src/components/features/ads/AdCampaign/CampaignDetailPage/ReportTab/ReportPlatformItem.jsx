@@ -12,8 +12,8 @@ export default function ReportPlatformItem({ finding, onAction }) {
     <div className="flex gap-2.5">
       <LinkIcon className="w-4 h-4 shrink-0 mt-px text-slate/70" aria-hidden="true" />
       <div className="flex-1 min-w-0">
-        <p className="text-[12px] font-semibold text-ink leading-snug">{finding.title}</p>
-        {finding.description && <p className="mt-1 text-[11px] text-ink/55 leading-relaxed">{finding.description}</p>}
+        <p className="text-[13px] font-semibold text-ink leading-snug">{finding.title}</p>
+        {finding.description && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">{finding.description}</p>}
         <div className="mt-2.5">
           <button
             type="button"

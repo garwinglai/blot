@@ -13,7 +13,10 @@ import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContaine
 // With memo, a chart whose spec is already complete renders once and stays put. Animation
 // is also off below: a data report wants a stable chart, not a grow-in effect.
 const PLUM = "#7c5cbf";
-const AXIS = "#9a9486";
+// Theme variables (not fixed hex) so axis text adapts to dark mode — they swap in `.dark`.
+const AXIS = "var(--color-slate)";
+const LABEL = "var(--color-ink)";
+const LINE = "rgba(128,128,128,0.18)"; // neutral gridline, legible on cream AND coal
 
 function fmt(v, unit) {
   const n = typeof v === "number" ? v : Number(v);
@@ -51,9 +54,9 @@ function ReportChart({ spec }) {
       // not fade/slide in and out as the cursor crosses bars.
       isAnimationActive={false}
       wrapperStyle={{ pointerEvents: "none" }}
-      contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid rgba(0,0,0,0.08)", padding: "4px 8px" }}
+      contentStyle={{ fontSize: 12, borderRadius: 8, background: "var(--color-paper)", color: "var(--color-ink)", border: "1px solid rgba(128,128,128,0.25)", padding: "4px 8px" }}
       formatter={(v) => [fmt(v, unit), ""]}
-      labelStyle={{ color: "#3d3a34", fontWeight: 600 }}
+      labelStyle={{ color: "var(--color-ink)", fontWeight: 600 }}
     />
   );
 
@@ -63,8 +66,8 @@ function ReportChart({ spec }) {
       <ResponsiveContainer width="100%" height={isLine ? 200 : Math.max(120, data.length * 40)}>
         {isLine ? (
           <LineChart data={data} margin={{ top: 6, right: 12, bottom: 0, left: 4 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.05)" vertical={false} />
-            <XAxis dataKey="label" tick={{ fontSize: 11, fill: AXIS }} tickLine={false} axisLine={{ stroke: "rgba(0,0,0,0.1)" }} />
+            <CartesianGrid strokeDasharray="3 3" stroke={LINE} vertical={false} />
+            <XAxis dataKey="label" tick={{ fontSize: 11, fill: AXIS }} tickLine={false} axisLine={{ stroke: LINE }} />
             <YAxis tick={{ fontSize: 11, fill: AXIS }} tickLine={false} axisLine={false} width={40} tickFormatter={(v) => fmt(v, unit)} />
             {tooltip}
             <Line type="monotone" dataKey="value" stroke={PLUM} strokeWidth={2} dot={{ r: 2.5, fill: PLUM }} isAnimationActive={false} />
@@ -72,7 +75,7 @@ function ReportChart({ spec }) {
         ) : (
           <BarChart data={data} layout="vertical" margin={{ top: 0, right: 28, bottom: 0, left: 4 }}>
             <XAxis type="number" hide tickFormatter={(v) => fmt(v, unit)} />
-            <YAxis type="category" dataKey="label" tick={{ fontSize: 12, fill: "#3d3a34" }} tickLine={false} axisLine={false} width={yWidth} interval={0} tickFormatter={truncate} />
+            <YAxis type="category" dataKey="label" tick={{ fontSize: 12, fill: LABEL }} tickLine={false} axisLine={false} width={yWidth} interval={0} tickFormatter={truncate} />
             {tooltip}
             <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={18} isAnimationActive={false} label={{ position: "right", fontSize: 11, fill: AXIS, formatter: (v) => fmt(v, unit) }}>
               {data.map((d, i) => (

@@ -14,19 +14,14 @@ export default function DeliveryBanner({ campaign, accountStatus }) {
   const alert = resolveDeliveryAlert(campaign, accountStatus, recent?.insights?.spend);
   if (!alert) return null;
 
-  const red = alert.tone === "red";
+  // One calm, on-brand treatment for every delivery problem — apricot is Blot's "needs
+  // attention" color (same as the verdict pill), not an alarming hard red.
   return (
-    <div
-      className={`flex gap-3 rounded-xl border px-4 py-3 ${
-        red ? "border-red-200 bg-red-50" : "border-amber-200 bg-amber-50"
-      }`}
-    >
-      <ExclamationTriangleIcon className={`w-5 h-5 shrink-0 mt-0.5 ${red ? "text-red-600" : "text-amber-600"}`} />
+    <div className="flex gap-3 rounded-xl border border-apricot/30 bg-apricot/[0.06] px-4 py-3">
+      <ExclamationTriangleIcon className="w-5 h-5 shrink-0 mt-px text-apricot" aria-hidden="true" />
       <div className="min-w-0">
-        <p className={`text-sm font-medium ${red ? "text-red-800" : "text-amber-900"}`}>{alert.title}</p>
-        <p className={`text-[13px] mt-0.5 leading-relaxed ${red ? "text-red-700" : "text-amber-800"}`}>
-          {alert.detail}
-        </p>
+        <p className="text-[14px] font-semibold text-ink">{alert.title}</p>
+        <p className="text-[13px] mt-0.5 leading-relaxed text-ink/65">{alert.detail}</p>
       </div>
     </div>
   );

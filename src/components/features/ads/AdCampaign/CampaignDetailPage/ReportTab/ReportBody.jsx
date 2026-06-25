@@ -35,7 +35,7 @@ export default function ReportBody({ body, visuals }) {
   if (!body) return null;
 
   const components = {
-    p: ({ children }) => <p className="text-[12px] text-ink/80 leading-relaxed mb-3 last:mb-0">{children}</p>,
+    p: ({ children }) => <p className="text-[13px] text-ink/80 leading-relaxed mb-3 last:mb-0">{children}</p>,
     // Emphasis is a gentle lift (medium + full ink), not another bold competing with the
     // section headers. Section headers (h2) are the only true bold — the scannable skeleton.
     strong: ({ children }) => <strong className="font-medium text-ink">{children}</strong>,
@@ -48,18 +48,18 @@ export default function ReportBody({ body, visuals }) {
     // Section header — bold + generous top space is the anchor the eye scans for (no
     // divider rule). first:mt-1 keeps the opening header from over-spacing.
     h2: ({ children }) => (
-      <h2 className="text-[13px] font-semibold text-ink tracking-tight mt-7 mb-2 first:mt-1">{children}</h2>
+      <h2 className="text-[14px] font-semibold text-ink tracking-tight mt-7 mb-2 first:mt-1">{children}</h2>
     ),
     // Sub-point within a section — bold, lighter in the hierarchy.
-    h3: ({ children }) => <h3 className="text-[12px] font-semibold text-ink mt-5 mb-1.5">{children}</h3>,
+    h3: ({ children }) => <h3 className="text-[13px] font-semibold text-ink mt-5 mb-1.5">{children}</h3>,
     hr: () => <hr className="my-6 border-0 border-t border-slate/10" />,
     ul: ({ children }) => (
-      <ul className="list-disc list-outside pl-5 my-3 space-y-1.5 text-[12px] text-ink/85 marker:text-plum/50 [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
+      <ul className="list-disc list-outside pl-5 my-3 space-y-1.5 text-[13px] text-ink/85 marker:text-plum/50 [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
         {children}
       </ul>
     ),
     ol: ({ children }) => (
-      <ol className="list-decimal list-outside pl-5 my-3 space-y-1.5 text-[12px] text-ink/85 marker:text-slate [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
+      <ol className="list-decimal list-outside pl-5 my-3 space-y-1.5 text-[13px] text-ink/85 marker:text-slate [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
         {children}
       </ol>
     ),
@@ -67,7 +67,7 @@ export default function ReportBody({ body, visuals }) {
     blockquote: ({ children }) => <blockquote className="border-l-2 border-slate/25 pl-3 my-3 text-ink/70 italic">{children}</blockquote>,
     table: ({ children }) => (
       <div className="my-4 overflow-x-auto">
-        <table className="w-full text-[12px] border-collapse">{children}</table>
+        <table className="w-full text-[13px] border-collapse">{children}</table>
       </div>
     ),
     th: ({ children }) => <th className="text-left font-semibold text-ink/80 border-b border-slate/25 px-2.5 py-1.5 whitespace-nowrap">{children}</th>,

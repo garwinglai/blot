@@ -74,6 +74,38 @@ export function runOperationalChecks(fresh) {
     signals.push("budget_exhausted");
   }
 
+  // 3b. Spending limit reached → Meta stops delivery even while status shows "Active".
+  //     Separate from a daily budget: the spend cap is the TOTAL the campaign may spend.
+  //     This is the silent reason a daily-budget campaign goes dark (the lifetime-budget
+  //     check above misses it because lifetimeBudget is 0).
+  if (detail.spendCapReached && Number(detail.spendCap) > 0) {
+    const cap = "$" + Math.round(Number(detail.spendCap) / 100).toLocaleString();
+    findings.push({
+      key: "spend_cap_reached",
+      severity: "warning",
+      title: "The campaign hit its spending limit",
+      detail: `This campaign reached its spending limit of ${cap}, the total it is allowed to spend, so Meta stopped delivery even though the status still shows "Active". Raise or remove the spending limit to run it again.`,
+    });
+    signals.push("spend_cap_reached");
+  }
+
+  // 3c. Account-level block: a reached account spending limit, no funds, or a disabled
+  //     account stops delivery across ALL campaigns. Surfaced here because it explains a
+  //     dormant campaign that otherwise looks fine (campaign status still says "Active").
+  const account = fresh.accountStatus;
+  if (account && account.canDeliver === false) {
+    const cap = account.spendCap ? "$" + Math.round(account.spendCap / 100).toLocaleString() : null;
+    findings.push({
+      key: "account_blocked",
+      severity: account.isSpendLimitReached ? "warning" : "critical",
+      title: account.isSpendLimitReached ? "Your ad account hit its spending limit" : "Your ad account can't deliver",
+      detail: account.isSpendLimitReached
+        ? `Your ad account reached its spending limit${cap ? ` of ${cap}` : ""}, the total the whole account is allowed to spend. Meta stopped delivery across every campaign, not just this one, so this stays dark until you raise the account limit or add funds.`
+        : `Your ad account cannot deliver right now: ${account.deliveryIssue || "account issue"}. This blocks every campaign until it is resolved.`,
+    });
+    signals.push("account_blocked");
+  }
+
   // 4. Tracking suspect: real traffic, zero conversions AND zero mid-funnel
   //    events, on a conversion objective. Either nobody converted yet or the
   //    Meta pixel is not firing — flag it before judging performance.

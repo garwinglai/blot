@@ -96,7 +96,7 @@ export default function ReportTab({ campaignId, health, diagnoses = [], actions 
             </Tooltip>
           </div>
 
-          {view.headline && <p className="text-[13px] text-ink leading-relaxed mt-3">{withHighlights(view.headline)}</p>}
+          {view.headline && <p className="text-[14px] text-ink leading-relaxed mt-3">{withHighlights(view.headline)}</p>}
 
           {streaming && !hasStreamRead ? (
             <div className="mt-6">
@@ -106,7 +106,7 @@ export default function ReportTab({ campaignId, health, diagnoses = [], actions 
             <div className="mt-7">
               {!streaming && <TodaySoFar trajectory={health?.signals?.trajectory} />}
               {alerts.length > 0 && (
-                <div className="mb-6 space-y-5 rounded-xl border border-apricot/25 bg-apricot/[0.04] px-4 py-4">
+                <div className="mb-6">
                   <ReportAlerts alerts={alerts} />
                 </div>
               )}

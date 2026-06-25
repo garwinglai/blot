@@ -1,6 +1,6 @@
 "use client";
 
-import { ExclamationTriangleIcon } from "@heroicons/react/24/solid";
+import { ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 
 /**
  * Critical / operational alerts — the "is this even working" problems (rejected
@@ -13,11 +13,11 @@ export default function ReportAlerts({ alerts = [] }) {
   return (
     <div className="space-y-2">
       {alerts.map((a) => (
-        <div key={a.id} className="flex gap-2.5 rounded-lg border border-red-500/20 bg-red-500/[0.06] px-3 py-2.5">
-          <ExclamationTriangleIcon className="w-4 h-4 text-red-500 shrink-0 mt-0.5" aria-hidden="true" />
+        <div key={a.id} className="flex gap-2.5 rounded-lg border border-apricot/30 bg-apricot/[0.06] px-3.5 py-3">
+          <ExclamationTriangleIcon className="w-4 h-4 text-apricot shrink-0 mt-px" aria-hidden="true" />
           <div>
-            <p className="text-[13px] font-semibold text-ink">{a.title}</p>
-            {a.description && <p className="text-[12px] text-slate/70 leading-relaxed mt-0.5">{a.description}</p>}
+            <p className="text-[13px] font-semibold text-ink leading-snug">{a.title}</p>
+            {a.description && <p className="text-[12px] text-ink/60 leading-relaxed mt-0.5">{a.description}</p>}
           </div>
         </div>
       ))}
