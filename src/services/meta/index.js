@@ -13,6 +13,7 @@
 // Campaign level operations
 export {
   getCampaigns,
+  getDeletedCampaigns,
   getCampaign,
   getCampaignInsights,
   getAdAccountSpendingStatus,

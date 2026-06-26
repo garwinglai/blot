@@ -5,6 +5,7 @@
 
 export {
   getCampaigns,
+  getDeletedCampaigns,
   getCampaign,
   getCampaignInsights,
   getAdAccountSpendingStatus,

@@ -32,8 +32,16 @@ export default function CampaignsContent({ onSelectCampaign, selectedAccountId: 
     }
   }, [metaAccounts, selectedAccountId, setSelectedAccountId]);
 
+  // Meta excludes ARCHIVED/DELETED campaigns by default. Deleting a campaign in
+  // Meta's Ads Manager actually ARCHIVES it (true DELETED is unrecoverable), so
+  // ARCHIVED is what surfaces the campaigns a user "deleted" — and it comes back
+  // with full config (budget, dates) via the normal edge. DELETED is also
+  // requested for completeness; the route pulls any true-deleted rows from the
+  // Insights endpoint (metrics only). Archived render as "Archived on Meta",
+  // deleted as "Deleted on Meta", both sorted last.
   const { campaigns: metaCampaigns, isLoading: metaLoading, error: metaError, mutate: mutateMeta } = useMetaCampaigns({
     adAccountId: selectedAccountId,
+    status: "ACTIVE,PAUSED,ARCHIVED,DELETED,IN_PROCESS,WITH_ISSUES",
     datePreset: "maximum",
   });
 

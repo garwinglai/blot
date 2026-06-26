@@ -7,16 +7,36 @@ import { createMetaClient } from "@/services/integrations/meta";
 import { CAMPAIGN_FIELDS, INSIGHTS_FIELDS } from "./fields";
 import { transformCampaign } from "./transform";
 
+/**
+ * Fetch every page of a Graph API edge by following cursor pagination.
+ *
+ * Meta paginates list edges (campaigns default to 25/page) and our client does a
+ * single fetch, so without this an account with >25 campaigns silently loses the
+ * tail (e.g. archived campaigns past the first page). We page with the `after`
+ * cursor and a hard page cap as a runaway guard.
+ */
+async function fetchAllPages(client, endpoint, baseParams, { pageSize = 100, maxPages = 25 } = {}) {
+  const all = [];
+  let after = null;
+  for (let page = 0; page < maxPages; page++) {
+    const params = { ...baseParams, limit: pageSize, ...(after ? { after } : {}) };
+    const res = await client.request(endpoint, { params });
+    all.push(...(res.data || []));
+    after = res.paging?.cursors?.after;
+    if (!res.paging?.next || !after) break;
+  }
+  return all;
+}
+
 export async function getCampaigns(accessToken, adAccountId, options = {}) {
   const client = createMetaClient(accessToken);
   const params = { fields: CAMPAIGN_FIELDS };
   if (options.status) params.effective_status = JSON.stringify(options.status);
 
-  const [campaignResponse, recentSpendInfo] = await Promise.all([
-    client.request(`/${adAccountId}/campaigns`, { params }),
+  const [campaigns, recentSpendInfo] = await Promise.all([
+    fetchAllPages(client, `/${adAccountId}/campaigns`, params),
     getRecentlySpendingCampaigns(accessToken, adAccountId),
   ]);
-  const campaigns = campaignResponse.data || [];
 
   const insightsOptions = {};
   if (options.timeRange) insightsOptions.timeRange = options.timeRange;
@@ -38,6 +58,55 @@ export async function getCampaigns(accessToken, adAccountId, options = {}) {
     })
   );
   return campaignsWithInsights;
+}
+
+/**
+ * Fetch DELETED campaigns via the Insights endpoint.
+ *
+ * The management edge (/act_ID/campaigns) rejects requests for truly-deleted
+ * objects (error 100, subcode 1815001) — it only serves config, which Meta won't
+ * return for deleted campaigns. The Insights endpoint, however, DOES return rows
+ * for deleted campaigns when you filter on `campaign.effective_status IN [DELETED]`.
+ *
+ * Caveats baked into the shape this returns:
+ *  - Only metrics are available (spend, clicks, conversions, name, id). Config
+ *    fields (budget, objective, targeting, dates) don't exist for deleted objects,
+ *    so they come back null and render as "—".
+ *  - Insights retention is ~37 months; campaigns deleted before that window return
+ *    nothing.
+ * Degrades gracefully: any failure returns [] so the rest of the list still loads.
+ */
+export async function getDeletedCampaigns(accessToken, adAccountId, options = {}) {
+  const client = createMetaClient(accessToken);
+  const nodeId = String(adAccountId).startsWith("act_") ? adAccountId : `act_${adAccountId}`;
+  const params = {
+    level: "campaign",
+    fields: `campaign_id,campaign_name,${INSIGHTS_FIELDS}`,
+    filtering: JSON.stringify([
+      { field: "campaign.effective_status", operator: "IN", value: ["DELETED"] },
+    ]),
+  };
+  if (options.timeRange) {
+    params.time_range = JSON.stringify({
+      since: options.timeRange.since,
+      until: options.timeRange.until,
+    });
+  } else {
+    params.date_preset = options.datePreset || "maximum";
+  }
+
+  try {
+    const rows = await fetchAllPages(client, `/${nodeId}/insights`, params, { pageSize: 200 });
+    return rows.map((row) =>
+      transformCampaign(
+        { id: row.campaign_id, name: row.campaign_name, effective_status: "DELETED" },
+        row,
+      ),
+    );
+  } catch (err) {
+    console.warn("[Meta] Failed to fetch deleted campaigns:", err.message);
+    return [];
+  }
 }
 
 /**

@@ -12,6 +12,7 @@ const TONES = {
   pushed: "bg-grape",
   paused: "bg-apricot", // on Meta, not delivering
   archived: "bg-slate/40",
+  deleted: "bg-slate/30",
   // In Blot (pre-push) — neutral gray
   planning: "bg-slate/40",
   draft: "bg-slate/30",
@@ -29,6 +30,7 @@ const LABELS = {
   idle: "Idle on Meta",
   paused: "Paused on Meta",
   archived: "Archived on Meta",
+  deleted: "Deleted on Meta",
   planning: "Planning",
   draft: "Draft",
   approved: "Approved",
