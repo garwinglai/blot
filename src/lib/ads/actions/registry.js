@@ -1,0 +1,180 @@
+/**
+ * Action registry — the single source of truth for every lever Blot can recommend.
+ *
+ * The analyzer (what it may surface), the guard (what it may persist + the safety
+ * bounds), and the executor (how it runs on Meta + how we confirm) all read from here,
+ * so a lever is defined ONCE. Keys match the `lifecycle_actions.action_type` CHECK
+ * vocabulary exactly — anything not here cannot reach the DB.
+ *
+ * Honesty rule: `executable` reflects whether a real Meta executor is wired TODAY. A
+ * lever can be in the contract (so the model knows it exists) while routing to a manual
+ * path until its executor is built. We build the contract WIDE, the muscle deep on budget.
+ *
+ * See BLOT-ANALYSIS-CONTINUITY-PLAN.md.
+ */
+
+// Execution class — how a Next/consent resolves the lever.
+export const EXEC_CLASS = {
+  IN_PLACE: "execute_in_place", // edit a live entity (budget, pause)
+  CREATE_NEW: "create_new",     // build a fresh entity, never reset a learned one (new ad/adset)
+  COMPOSITE: "composite",       // orchestration of primitives (reallocate, consolidate)
+  MANUAL_POLL: "manual_poll",   // owner acts on Meta, Blot polls to confirm (spend cap, pixel)
+  INFO_CHECK: "info_check",      // owner answers in chat, Blot records it (LP, lead quality)
+  IN_APP: "in_app",             // an in-Blot action (link product, edit margin)
+};
+
+// Diagnostic lens the lever serves (the analyst's method).
+export const LENS = {
+  MEASUREMENT: "measurement", BUDGET: "budget", AUDIENCE: "audience",
+  CREATIVE: "creative", LIFECYCLE: "lifecycle", OFFER: "offer",
+};
+
+/**
+ * @typedef {Object} Lever
+ * @property {string}  key            action_type (matches lifecycle_actions CHECK)
+ * @property {string}  label          human label
+ * @property {string}  lens
+ * @property {string}  level          'campaign'|'adset'|'ad'|'account'|'external'|'in_app'|'budget_owner'
+ * @property {string}  execClass      one of EXEC_CLASS
+ * @property {boolean} executable     is a real Meta executor wired today
+ * @property {boolean} resetsLearning editing in place re-enters Meta's learning phase
+ * @property {?Object} bestPractice   { maxStepPct, minIntervalHours }
+ * @property {?string} budgetOwnerReq 'adset' (ABO only) | 'campaign' (CBO only) | null
+ * @property {string[]} params        values confirmed live in chat before execution
+ * @property {?string} executor       logical executor name (resolved in runLifecycleAction)
+ * @property {?string} confirm        Meta read-back probe name (the double-check)
+ * @property {boolean} v1             surfaced/handled in the current spine
+ */
+
+/** @type {Record<string, Lever>} */
+export const ACTION_REGISTRY = {
+  // ── Budget (the v1 proof vertical) ──────────────────────────────────────────
+  scale_budget: {
+    key: "scale_budget", label: "Scale budget", lens: LENS.BUDGET, level: "budget_owner",
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false,
+    bestPractice: { maxStepPct: 20, minIntervalHours: 48 }, budgetOwnerReq: null,
+    params: ["step_pct", "new_amount_cents"], executor: "setBudget", confirm: "readBudget", v1: true,
+  },
+  reduce_budget: {
+    key: "reduce_budget", label: "Reduce budget", lens: LENS.BUDGET, level: "budget_owner",
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false,
+    bestPractice: { maxStepPct: 20, minIntervalHours: 48 }, budgetOwnerReq: null,
+    params: ["step_pct", "new_amount_cents"], executor: "setBudget", confirm: "readBudget", v1: true,
+  },
+
+  // ── Lifecycle / status (executable today) ───────────────────────────────────
+  kill_ad: {
+    key: "kill_ad", label: "Pause ad", lens: LENS.CREATIVE, level: "ad",
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,
+    budgetOwnerReq: null, params: [], executor: "pauseEntity", confirm: "readEntityStatus", v1: true,
+  },
+  kill_adset: {
+    key: "kill_adset", label: "Pause ad set", lens: LENS.BUDGET, level: "adset",
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,
+    budgetOwnerReq: null, params: [], executor: "pauseEntity", confirm: "readEntityStatus", v1: true,
+  },
+  pause_campaign: {
+    key: "pause_campaign", label: "Pause campaign", lens: LENS.BUDGET, level: "campaign",
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,
+    budgetOwnerReq: null, params: [], executor: "pauseEntity", confirm: "readEntityStatus", v1: false,
+  },
+  unpause_campaign: {
+    key: "unpause_campaign", label: "Resume campaign", lens: LENS.BUDGET, level: "campaign",
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,
+    budgetOwnerReq: null, params: [], executor: "resumeEntity", confirm: "readEntityStatus", v1: false,
+  },
+  promote_winner: {
+    key: "promote_winner", label: "Promote the winner", lens: LENS.CREATIVE, level: "ad",
+    execClass: EXEC_CLASS.CREATE_NEW, executable: true, resetsLearning: false, bestPractice: null,
+    budgetOwnerReq: null, params: ["target_adset_id"], executor: "duplicateAd", confirm: "readEntityStatus", v1: false,
+  },
+
+  // ── Budget reallocation (ABO only; composite of per-ad-set budget edits) ─────
+  reallocate_budget: {
+    key: "reallocate_budget", label: "Reallocate budget across ad sets", lens: LENS.BUDGET, level: "adset",
+    execClass: EXEC_CLASS.COMPOSITE, executable: false, resetsLearning: false,
+    bestPractice: { maxStepPct: 20, minIntervalHours: 48 }, budgetOwnerReq: "adset",
+    params: ["moves"], executor: null, confirm: "readBudget", v1: false,
+    // NOTE: no own CHECK key — emit as per-ad-set scale_budget/reduce_budget rows when built.
+  },
+
+  // ── Creative (executors deferred; route to manual until built) ───────────────
+  refresh_creative: {
+    key: "refresh_creative", label: "Refresh the creative", lens: LENS.CREATIVE, level: "ad",
+    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: false, bestPractice: null,
+    budgetOwnerReq: null, params: ["adset_id"], executor: null, confirm: "readEntityStatus", v1: false,
+  },
+  add_creative_to_existing_adset: {
+    key: "add_creative_to_existing_adset", label: "Add a new creative", lens: LENS.CREATIVE, level: "adset",
+    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: false, bestPractice: null,
+    budgetOwnerReq: null, params: ["adset_id"], executor: null, confirm: "readEntityStatus", v1: false,
+  },
+
+  // ── Audience / structure (rebuild a new ad set; editing in place resets learning) ──
+  test_new_audience: {
+    key: "test_new_audience", label: "Test a new audience", lens: LENS.AUDIENCE, level: "adset",
+    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true, bestPractice: null,
+    budgetOwnerReq: null, params: [], executor: null, confirm: null, v1: false,
+  },
+  optimization_event_change: {
+    key: "optimization_event_change", label: "Fix the optimization event", lens: LENS.MEASUREMENT, level: "adset",
+    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true, bestPractice: null,
+    budgetOwnerReq: null, params: ["event"], executor: null, confirm: null, v1: false,
+  },
+  bid_strategy_change: {
+    key: "bid_strategy_change", label: "Change the bid strategy", lens: LENS.BUDGET, level: "adset",
+    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true, bestPractice: null,
+    budgetOwnerReq: null, params: ["bid_strategy"], executor: null, confirm: null, v1: false,
+  },
+
+  // ── Account / external (manual + poll, or info-check) ────────────────────────
+  pixel_reconnect: {
+    key: "pixel_reconnect", label: "Reconnect tracking", lens: LENS.MEASUREMENT, level: "account",
+    execClass: EXEC_CLASS.MANUAL_POLL, executable: false, resetsLearning: false, bestPractice: null,
+    budgetOwnerReq: null, params: [], executor: null, confirm: "readPixelHealth", v1: false,
+  },
+  lp_change: {
+    key: "lp_change", label: "Fix the landing page", lens: LENS.OFFER, level: "external",
+    execClass: EXEC_CLASS.INFO_CHECK, executable: false, resetsLearning: false, bestPractice: null,
+    budgetOwnerReq: null, params: [], executor: null, confirm: null, v1: false,
+  },
+  offer_change: {
+    key: "offer_change", label: "Adjust the offer", lens: LENS.OFFER, level: "external",
+    execClass: EXEC_CLASS.INFO_CHECK, executable: false, resetsLearning: false, bestPractice: null,
+    budgetOwnerReq: null, params: [], executor: null, confirm: null, v1: false,
+  },
+};
+
+// Continuity sentinel — not a recommendation; written when Blot detects the owner acted
+// directly on Meta (resolve step). Lives in the CHECK vocabulary for that purpose.
+export const DETECTED_USER_ACTION = "detected_user_action";
+
+/** Every key the guard may persist. */
+export const VALID_ACTION_KEYS = new Set(Object.keys(ACTION_REGISTRY));
+/** What the analyzer may surface in the current spine. */
+export const V1_ACTION_KEYS = new Set(
+  Object.values(ACTION_REGISTRY).filter((l) => l.v1).map((l) => l.key)
+);
+
+export function getLever(key) {
+  return ACTION_REGISTRY[key] || null;
+}
+
+export function isExecutable(key) {
+  return !!ACTION_REGISTRY[key]?.executable;
+}
+
+/**
+ * Resolve where a budget lever acts. CBO (Advantage+ Campaign Budget) → the campaign owns
+ * allocation, so scale at the campaign and NEVER reallocate across ad sets. ABO → ad-set
+ * level. `is_cbo` null means we couldn't tell — return null so the caller suppresses the move
+ * rather than guessing.
+ * @param {{ maturity?: { is_cbo?: ?boolean } }} facts gatherFacts() output
+ * @returns {'campaign'|'adset'|null}
+ */
+export function resolveBudgetLevel(facts) {
+  const isCbo = facts?.maturity?.is_cbo;
+  if (isCbo === true) return "campaign";
+  if (isCbo === false) return "adset";
+  return null;
+}

@@ -9,6 +9,7 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useHomeScroll } from "@/components/features/home/useHomeScroll";
 import { extractImagesFromMessages } from "@/lib/utils/extractImagesFromMessages";
 import { resolveMentionsFromText } from "@/components/features/chat/ChatInput/utils/resolveMentions";
+import { getUserTimeZone } from "@/lib/utils/timezone";
 
 /**
  * Orchestrates conversation lifecycle: hooks, state derivation, handlers.
@@ -162,7 +163,16 @@ export function useChatOrchestration() {
       // hard-pin the conversation to it so the turn — and every later turn, even
       // after the panel closes — stays grounded in that campaign's data.
       const campaignId = e?.detail?.campaignId || null;
-      const extraBody = campaignId ? { pin_campaign_id: campaignId } : null;
+      // A report card also passes the recommendation's id so the route can open the pinned chat
+      // working that exact move (precise entity + the analysis's reasoning), not just the prose.
+      const focusRecommendationId = e?.detail?.focusRecommendationId || null;
+      const extraBody =
+        campaignId || focusRecommendationId
+          ? {
+              ...(campaignId ? { pin_campaign_id: campaignId } : {}),
+              ...(focusRecommendationId ? { focus_recommendation_id: focusRecommendationId } : {}),
+            }
+          : null;
       handleSendRef.current?.(text, {}, null, null, null, [], null, null, null, null, extraBody);
     }
     window.addEventListener("blot:auto-send", onAutoSend);
@@ -340,6 +350,7 @@ export function useChatOrchestration() {
         // blot:auto-send pin_campaign_id path) inject top-level request-body
         // keys for the chat stream route.
         const extraBody = {
+          timeZone: getUserTimeZone(),
           ...(contextImageUrl ? { contextImageUrl } : {}),
           ...(pageContext ? { pageContext } : {}),
           ...(additionalExtraBody || {}),

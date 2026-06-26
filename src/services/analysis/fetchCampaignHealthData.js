@@ -6,6 +6,11 @@
 export async function fetchCampaignHealthData(supabase, userId, campaignIds) {
   if (!campaignIds?.length) return {};
 
+  // Pending recommendations PLUS recently-executed ones (last 7 days), so a card the owner just
+  // acted on stays visible as complete (checkmark) instead of vanishing the moment it executes.
+  // Date-only bound keeps the value safe inside PostgREST's .or() filter grammar.
+  const executedSince = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+
   const [healthResult, diagnosisResult, actionsResult, evalsResult] = await Promise.all([
     // campaign_health_scores is append-only (no unique key) — order newest-first
     // so the per-campaign `.find` below resolves to the latest evaluation.
@@ -16,7 +21,8 @@ export async function fetchCampaignHealthData(supabase, userId, campaignIds) {
       .eq("user_id", userId).in("campaign_id", campaignIds).eq("status", "pending")
       .order("created_at", { ascending: false }).limit(50),
     supabase.from("lifecycle_actions").select("*")
-      .eq("user_id", userId).in("campaign_id", campaignIds).eq("status", "pending")
+      .eq("user_id", userId).in("campaign_id", campaignIds)
+      .or(`status.eq.pending,and(status.eq.executed,executed_at.gte.${executedSince})`)
       .order("created_at", { ascending: false }).limit(50),
     supabase.from("test_evaluations").select("*")
       .eq("user_id", userId).in("campaign_id", campaignIds)

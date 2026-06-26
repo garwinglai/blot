@@ -13,6 +13,7 @@
  */
 
 import { fetchFreshCampaignData } from "@/services/analysis/fetchFreshData";
+import { fetchCampaignBreakdownRows } from "@/services/analysis/syncMetrics";
 import { getCreative, getImagesByHashes } from "@/services/meta/ads";
 import sharp from "sharp";
 import { gatherFacts } from "./gatherFacts";
@@ -23,6 +24,7 @@ import { upsertLifecycleResults } from "@/services/analysis/lifecycleUpsert";
 import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
 import { profileForObjective } from "./objectiveProfiles";
 import { getBusinessEconomics } from "@/lib/db/businessEconomics";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 
 // Objective profile key → Meta optimization event (context for the estimator).
 const OPT_EVENT = {
@@ -43,19 +45,21 @@ const OPT_EVENT = {
  * @param {object} [args.campaign]     - campaigns row { id, name, product_id } if already resolved
  * @returns {Promise<{ ok, campaign_id, campaign_entity_id, headline, summary, composite_health, status, error? }>}
  */
-export async function analyzeCampaign({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null }) {
+export async function analyzeCampaign({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null, timeZone = null }) {
   // 1. Resolve the campaign entity (UUID for the report link) + business context.
   const entity = campaign || (await resolveCampaign(adminClient, userId, metaCampaignId));
 
-  // 2. Fetch in parallel — business context (DB), the live Meta data, and the synced
-  //    breakdowns (DB) are independent, so we don't wait on them one at a time. The
-  //    canonical verdict reads a RECENT window (last 14 days, the way Meta judges) and
-  //    widens to lifetime when 14 days is too thin. Force all-time with ANALYSIS_LIFETIME_VERDICT=1.
+  // 2. Fetch in parallel — business context (DB), the live Meta data, and the live segment
+  //    breakdowns (placement / age / gender / device) are independent, so we don't wait on them
+  //    one at a time. Breakdowns are pulled LIVE from Meta (lifetime), same source as the chat
+  //    analyst — the daily cron that used to populate campaign_metrics_breakdowns isn't live yet.
+  //    The canonical verdict reads a RECENT window (last 14 days, the way Meta judges) and widens
+  //    to lifetime when 14 days is too thin. Force all-time with ANALYSIS_LIFETIME_VERDICT=1.
   const recentVerdict = process.env.ANALYSIS_LIFETIME_VERDICT !== "1";
   const [business, freshInitial, breakdowns] = await Promise.all([
     resolveBusinessContext(adminClient, userId, entity),
     fetchFreshCampaignData(accessToken, metaCampaignId, recentVerdict ? { window: "last_14d" } : {}),
-    fetchCampaignBreakdowns(adminClient, userId, metaCampaignId),
+    fetchCampaignBreakdownRows(accessToken, metaCampaignId, userId),
   ]);
   let fresh = freshInitial;
   if (!fresh) {
@@ -91,13 +95,18 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
   // 4b. Creative context + prior results, in parallel. Creative enrichment (fetch
   //     the full creative + frames, download, downscale) is the slow one; the prior-
   //     results DB read rides alongside it.
-  const [creativeImages, priorResults] = await Promise.all([
+  const [creativeImages, priorResults, priorAnalyses] = await Promise.all([
     attachCreativeContext(accessToken, adminClient, userId, facts),
     fetchPriorResults(adminClient, userId, entity?.product_id),
+    fetchPriorAnalyses(adminClient, userId, metaCampaignId),
   ]);
 
   // Dogfood log: the exact organized fact sheet + creatives handed to the LLM.
   logFactSheet(entity?.name || metaCampaignId, facts, creativeImages);
+  dogfoodLog(
+    `[BLOT DOGFOOD] continuity fed to analyzer for ${entity?.name || metaCampaignId}:`,
+    JSON.stringify(priorAnalyses || { snapshots: [], budget_moves: [] }, null, 2),
+  );
 
   // Emit the visual context up front (benchmarks, creative thumbnails, trend, funnel)
   // so the streaming UI can render each finding's anchored visual the moment it lands.
@@ -111,7 +120,9 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     businessContextNote: business.note,
     product: business.product,
     priorResults,
+    priorAnalyses,
     creativeImages,
+    timeZone,
   };
   const result = onEvent
     ? await streamReason(facts, reasonCtx, (partial) =>
@@ -168,6 +179,101 @@ function actionsFromRecommendations(recommendations = []) {
 // Recent results for THIS product (what actually happened on past campaigns), so the
 // LLM can calibrate against the account's own history, not just generic benchmarks.
 // Compact + capped; null when there's no prior product or no history.
+/**
+ * Within-campaign continuity: Blot's own prior reads of THIS campaign + the budget moves
+ * the owner has taken since, so each analysis threads forward instead of starting blank.
+ * Snapshots come from the append-only health history (always available); budget moves from
+ * the linked plan's scaling_history (best-effort — imported campaigns have no plan). The
+ * newest health row here is the LAST analysis (the new row is written AFTER reason()).
+ */
+async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
+  if (!metaCampaignId) return null;
+  const [healthRes, movesRes] = await Promise.all([
+    adminClient
+      .from("campaign_health_scores")
+      .select("computed_at, composite_health, break_even_signal")
+      .eq("user_id", userId)
+      .eq("campaign_id", metaCampaignId)
+      .order("computed_at", { ascending: false })
+      .limit(4),
+    // Moves the owner actually executed. decision_log is the reliable record — it's
+    // written on every execute and keyed by the meta campaign id. Pull a wide window so
+    // an older action that is STILL under its monitoring window is never dropped just
+    // because newer actions exist (the partitioning below decides what to keep).
+    adminClient
+      .from("decision_log")
+      .select("action_type, entity_type, params, executed_at")
+      .eq("user_id", userId)
+      .eq("campaign_id", metaCampaignId)
+      .not("executed_at", "is", null)
+      .order("executed_at", { ascending: false })
+      .limit(25),
+  ]);
+
+  const snapshots = (healthRes.data || []).map((r) => {
+    const be = r.break_even_signal || {};
+    return {
+      at: r.computed_at,
+      verdict: r.composite_health || null,
+      read: be.headline || null,
+      spend_cents: be.spend_cents ?? null,
+      cpa_cents: be.cpa_cents ?? null,
+      roas: be.roas ?? null,
+    };
+  });
+
+  const actions_taken = buildActionLedger(movesRes.data || [], Date.now());
+
+  if (!snapshots.length && !actions_taken.length) return null;
+  return { snapshots, actions_taken };
+}
+
+// How long each move needs before its effect is readable (settling + learning re-stabilize).
+// An action stays "monitoring" until this window closes; after that it's "evaluated".
+// Keyed by the decision_log action vocabulary (scale/pause/...), which differs from the
+// registry's (scale_budget/...). TODO: unify with the action registry's bestPractice metadata.
+const MONITOR_WINDOWS_DAYS = {
+  scale: 7, reduce: 7, revert: 7, duplicate: 7,
+  pause: 3, resume: 3, archive: 3,
+};
+
+/**
+ * Partition executed moves into what's still under monitoring vs recently evaluated, so the
+ * analysis can build on each ("scaled 2 days ago, give it N more" vs "the cut worked"). Keeps
+ * EVERY still-monitoring action regardless of how many newer ones exist, plus a few recently
+ * evaluated for context. Money as dollar strings (raw cents got misread as dollars).
+ */
+function buildActionLedger(rows, nowMs) {
+  const dollars = (c) => (c == null ? null : `$${(c / 100).toFixed(2)}`);
+  const out = [];
+  let evaluatedKept = 0;
+  for (const d of rows) {
+    const window = MONITOR_WINDOWS_DAYS[d.action_type] ?? 7;
+    const daysSince = Math.max(0, Math.floor((nowMs - Date.parse(d.executed_at)) / 86400000));
+    const monitoring = daysSince < window;
+    if (!monitoring) {
+      if (evaluatedKept >= 3) continue; // keep all monitoring, only the latest few evaluated
+      evaluatedKept += 1;
+    }
+    out.push({
+      action: d.action_type,
+      entity_type: d.entity_type || null,
+      at: d.executed_at,
+      days_since: daysSince,
+      monitor_window_days: window,
+      status: monitoring ? "monitoring" : "evaluated",
+      ...(["scale", "reduce", "revert"].includes(d.action_type)
+        ? {
+            from: dollars(d.params?.current_budget_cents ?? d.params?.previous_budget_cents),
+            to: dollars(d.params?.new_budget_cents),
+            change_pct: d.params?.increase_pct ?? null,
+          }
+        : {}),
+    });
+  }
+  return out;
+}
+
 async function fetchPriorResults(adminClient, userId, productId) {
   if (!productId) return null;
   const { data } = await adminClient
@@ -384,19 +490,6 @@ async function attachCreativeContext(accessToken, adminClient, userId, facts) {
   return resolved.filter(Boolean);
 }
 
-// Read the last 30 days of segment breakdowns the daily cron already synced for this
-// campaign (placement / age / gender / device). No Meta call; returns [] if unsynced.
-async function fetchCampaignBreakdowns(adminClient, userId, metaCampaignId) {
-  const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
-  const { data } = await adminClient
-    .from("campaign_metrics_breakdowns")
-    .select("breakdown_type, breakdown_value, spend_cents, impressions, conversions")
-    .eq("user_id", userId)
-    .eq("entity_id", metaCampaignId)
-    .gte("date", since);
-  return data || [];
-}
-
 /**
  * Deterministic window-scoped facts — the read behind the Report's window filter.
  * Re-fetches Meta at the requested window and runs the diagnosis ONLY (no LLM, no
@@ -410,8 +503,12 @@ export async function scopeCampaignFacts({ adminClient, userId, accessToken, met
   const entity = campaign || (await resolveCampaign(adminClient, userId, metaCampaignId));
   const business = await resolveBusinessContext(adminClient, userId, entity);
 
-  const fresh = await fetchFreshCampaignData(accessToken, metaCampaignId, { window });
+  const [fresh, breakdowns] = await Promise.all([
+    fetchFreshCampaignData(accessToken, metaCampaignId, { window }),
+    fetchCampaignBreakdownRows(accessToken, metaCampaignId, userId, { datePreset: window }),
+  ]);
   if (!fresh) return { ok: false, window, error: "Could not reach Meta for this campaign." };
+  fresh.breakdowns = breakdowns;
 
   // Window-independent benchmark — reuse the canonical run's persisted estimate
   // so toggling the window never fires another LLM call.
@@ -427,6 +524,7 @@ export async function scopeCampaignFacts({ adminClient, userId, accessToken, met
 // and the creatives it can SEE, to the server terminal. Wrapped so a logging slip
 // can never break an analysis run.
 function logFactSheet(label, facts, creativeImages = []) {
+  if (!process.env.BLOT_DOGFOOD_LOGS) return;
   try {
     console.log(`\n${"=".repeat(72)}\n[BLOT FACT SHEET] ${label} — status: ${facts.status}\n${"=".repeat(72)}`);
     console.log(JSON.stringify(facts, null, 2));

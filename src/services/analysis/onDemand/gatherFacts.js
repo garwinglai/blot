@@ -453,6 +453,34 @@ export function isLearningLimited(status) {
   return !!status && (status === "FAIL" || /LIMIT/i.test(status));
 }
 
+// Ad-account health for the prompt — money as dollar strings so the model can't read
+// raw cents (spendCap 20000) as dollars ($20,000). is_spend_limit_reached / can_deliver
+// stay booleans so the model never infers the cap was "raised" from a number alone.
+function formatAccountForPrompt(acct) {
+  if (!acct) return null;
+  const d = (c) => (c == null ? null : `$${(c / 100).toFixed(2)}`);
+  // Room left under the cap, computed here so the model never has to subtract (and never
+  // mistakes a cap that still has headroom for one that's been hit). null when no cap is set.
+  const capRemaining =
+    acct.spendCap != null && acct.amountSpent != null
+      ? Math.max(0, acct.spendCap - acct.amountSpent)
+      : null;
+  return {
+    id: acct.id ?? null,
+    name: acct.name ?? null,
+    account_status: acct.accountStatus ?? null,
+    currency: acct.currency ?? null,
+    spend_cap: d(acct.spendCap),
+    amount_spent: d(acct.amountSpent),
+    cap_remaining: d(capRemaining),
+    balance: d(acct.balance),
+    is_spend_limit_reached: acct.isSpendLimitReached ?? null,
+    can_deliver: acct.canDeliver ?? null,
+    delivery_issue: acct.deliveryIssue ?? null,
+    disable_reason: acct.disableReason ?? null,
+  };
+}
+
 export function summarizeMaturity(fresh) {
   const detail = fresh.campaignDetail || {};
   const adSets = fresh.adSetSummaries || [];
@@ -930,7 +958,9 @@ export function gatherFacts(fresh, businessContext = {}) {
     detail: fresh.campaignDetail || null,
     // Ad-account health (spend cap, funds, status). A blocked account stops delivery
     // across every campaign, so it can be the real reason a campaign looks dormant.
-    account: fresh.accountStatus || null,
+    // Money formatted to dollar strings — the raw cents (spendCap 20000 = $200) was
+    // misread as $20,000 and the model invented a "limit raised, blocker cleared" story.
+    account: formatAccountForPrompt(fresh.accountStatus),
     maturity,
     // What Meta is OPTIMIZING this campaign for. The conversion event is the identity
     // of the "result" counted in economics/funnel — so the model can judge whether the

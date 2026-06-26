@@ -11,9 +11,14 @@
 
 import { fetchCampaignHealthData } from "./fetchCampaignHealthData";
 import { fetchFreshCampaignData } from "./fetchFreshData";
+import { getAdAccountSpendingStatus } from "@/services/meta/campaigns/read";
+import { buildBreakdownSections } from "@/services/meta/campaignContext";
+import { buildAccountSpendBlock } from "./campaignContextFormatters";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { buildLifecycleTimeline } from "./buildLifecycleTimeline";
 import { detectLifecycleStage, getStageRules } from "@/playbooks/campaignLifecyclePlaybook";
 import { isEcomAnalyzerObjective, objectiveAgnosticLabel } from "./objectiveGuard";
+import { formatDate } from "@/lib/utils/dateFormat";
 
 // ── Health-only context (existing) ──────────────────────────────
 
@@ -31,6 +36,10 @@ export async function buildCampaignContext(supabase, userId, campaignId) {
     if (diagnoses?.length) context += fmtDiagnoses(diagnoses);
     if (evaluations?.length) context += fmtEvaluations(evaluations);
     if (actions?.length) context += fmtActions(actions);
+    const be = health?.break_even_signal || {};
+    dogfoodLog(
+      `[BLOT DOGFOOD] pinned health context: verdict=${health?.composite_health || "none"} fact_sheet_read=${be.body ? `${be.body.length} chars` : "MISSING"} advisories=${(be.advisories || []).length}`,
+    );
     return context;
   } catch (err) {
     console.error("[buildCampaignContext] Failed:", err.message);
@@ -49,9 +58,12 @@ export async function buildCampaignContext(supabase, userId, campaignId) {
  * @param {string} userId
  * @param {string} campaignId - UUID from campaigns table or Meta campaign ID
  * @param {string|null} accessToken - Meta API token (optional; enables fresh metrics)
+ * @param {string|null} adAccountId - Meta ad account id (optional; enables account spend-cap read)
+ * @param {object} [options] - { includeBreakdowns } — fetch placement/geo/device splits (analyze turns)
  * @returns {Promise<string>} Formatted context block or empty string
  */
-export async function assembleCampaignContext(supabase, userId, campaignId, accessToken = null) {
+export async function assembleCampaignContext(supabase, userId, campaignId, accessToken = null, adAccountId = null, options = {}) {
+  const timeZone = options.timeZone || null;
   try {
     // campaignId may be a UUID (DB campaigns table) or a numeric Meta campaign ID
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(campaignId);
@@ -64,7 +76,7 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     const metaId = campaign.meta_campaign_id;
 
     // Parallel fetch all related data (DB + optional fresh Meta metrics)
-    const [planResult, healthData, decisionResult, learningsResult, checkpointResult, freshData, dailyMetricsResult, adOutcomesResult] = await Promise.all([
+    const [planResult, healthData, decisionResult, learningsResult, checkpointResult, freshData, dailyMetricsResult, adOutcomesResult, accountStatus, breakdownSections] = await Promise.all([
       supabase.from("campaign_plans")
         .select("id, status, plan_data")
         .eq("campaign_entity_id", campaign.id)
@@ -125,6 +137,18 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
           .order("verdict_at", { ascending: false })
           .limit(20);
       }),
+      // Account-wide spending limit (the cap that throttles EVERY campaign when
+      // hit). Account-level, not in the per-campaign data — inject it so chat can
+      // answer "what's my spend cap?" directly instead of guessing it can't see it.
+      (accessToken && adAccountId)
+        ? getAdAccountSpendingStatus(accessToken, adAccountId).catch(() => null)
+        : Promise.resolve(null),
+      // Placement / geo / device breakdowns — only on analyze turns (extra Meta calls). Without
+      // this, a VIEWED campaign (vs a pinned one) had no breakdowns and Blot couldn't answer
+      // "which placement is wasting budget?".
+      (options.includeBreakdowns && metaId && accessToken)
+        ? buildBreakdownSections(accessToken, metaId, { datePreset: "maximum" }).catch(() => "")
+        : Promise.resolve(""),
     ]);
 
     const plan = planResult?.data;
@@ -138,21 +162,23 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
 
     // Build lifecycle timeline from stored daily metrics (detects start/stop patterns)
     const startDate = freshData?.campaignDetail?.startTime || null;
-    const lifecycle = buildLifecycleTimeline(dailyMetrics, startDate);
+    const lifecycle = buildLifecycleTimeline(dailyMetrics, startDate, timeZone);
 
     // Build formatted context block
     let ctx = `\n\n[CAMPAIGN CONTEXT: ${campaign.name}]`;
     ctx += `\nStatus: ${campaign.status} | Source: ${campaign.source}`;
     if (metaId) ctx += ` | Meta ID: ${metaId}`;
 
-    if (freshData) ctx += fmtFreshMetrics(freshData);
+    if (freshData) ctx += fmtFreshMetrics(freshData, timeZone);
+    if (accountStatus) ctx += "\n\n" + buildAccountSpendBlock(accountStatus, "ACCOUNT SPENDING LIMIT (account-wide — caps EVERY campaign, not just this one):");
+    if (breakdownSections) ctx += "\n\n" + breakdownSections;
     if (lifecycle) ctx += `\n\n[CAMPAIGN LIFECYCLE]\n${lifecycle.summary}`;
     if (pd.campaign_name) ctx += fmtPlanBlock(pd);
     if (health) ctx += `\n\nHEALTH: ${health.composite_health?.toUpperCase() || "UNKNOWN"}\n` + fmtHealthBlock(health);
     if (diagnoses?.length) ctx += fmtDiagnoses(diagnoses);
     if (evaluations?.length) ctx += fmtEvaluations(evaluations);
     if (actions?.length) ctx += fmtActions(actions);
-    if (decisions.length) ctx += fmtDecisions(decisions);
+    if (decisions.length) ctx += fmtDecisions(decisions, timeZone);
     if (checkpoints.length) ctx += fmtCheckpoints(checkpoints);
     if (adOutcomes.length) ctx += fmtAdOutcomes(adOutcomes);
     if (learnings) ctx += fmtLearnings(learnings);
@@ -238,6 +264,16 @@ function fmtSignal(signal) {
 function fmtHealthBlock(health) {
   let s = `Overall: ${health.composite_health?.toUpperCase() || "UNKNOWN"}\n`;
   s += `Signals: break-even=${fmtSignal(health.break_even_signal)}, benchmark=${fmtSignal(health.benchmark_signal)}, trajectory=${fmtSignal(health.trajectory_signal)}, funnel=${fmtSignal(health.funnel_signal)}, segment=${fmtSignal(health.segment_signal)}, creative=${fmtSignal(health.creative_signal)}\n`;
+  // The actual analysis the owner is looking at on the report. fmtSignal above gives only
+  // statuses; this surfaces Blot's own written read so chat can speak to the exact report
+  // (verdict + the markdown body + the checks it flagged) instead of re-deriving it.
+  const be = health.break_even_signal || {};
+  if (be.headline) s += `\nBlot's read (the verdict on screen): ${be.headline}\n`;
+  if (be.body) s += `\nBlot's full analysis (the report the owner is viewing):\n${be.body}\n`;
+  if (Array.isArray(be.advisories) && be.advisories.length) {
+    s += `\nChecks Blot flagged for the owner to confirm:\n`;
+    for (const a of be.advisories) s += `- ${a.title}: ${a.why}\n`;
+  }
   return s;
 }
 
@@ -279,10 +315,10 @@ function fmtPlanBlock(pd) {
   return s;
 }
 
-function fmtDecisions(decisions) {
+function fmtDecisions(decisions, timeZone = null) {
   let s = "\n\nRecent decisions:";
   for (const d of decisions) {
-    const date = new Date(d.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const date = formatDate(d.created_at, timeZone);
     s += `\n- ${date}: ${d.action_taken || d.recommendation || "—"} → ${d.outcome || "pending"}`;
   }
   return s;
@@ -335,9 +371,9 @@ function fmtLearnings(learnings) {
   return s;
 }
 
-function fmtFreshMetrics(data) {
+function fmtFreshMetrics(data, timeZone = null) {
   const dollars = (c) => c != null ? `$${(c / 100).toFixed(2)}` : "—";
-  const fmtDate = (d) => d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null;
+  const fmtDate = (d) => formatDate(d, timeZone, { month: "short", day: "numeric", year: "numeric" });
   let s = "\n\nCURRENT METRICS (live from Meta):";
 
   // Campaign status

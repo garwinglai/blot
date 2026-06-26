@@ -10,7 +10,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 
-function createRunCampaignReportTool() {
+function createRunCampaignReportTool({ timeZone = null } = {}) {
   return tool({
     description:
       "Run a full analysis of one Meta campaign and produce a report the user can open. " +
@@ -40,6 +40,7 @@ function createRunCampaignReportTool() {
           userId: user.id,
           accessToken: integration.access_token,
           metaCampaignId: campaign_id,
+          timeZone,
         });
 
         if (!result.ok) {

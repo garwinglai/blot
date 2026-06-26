@@ -158,13 +158,13 @@ function buildPlanContextLines(cp) {
  * @param {Object} args.creativePhase  the loadCreativePhaseContext result
  * @param {string} [args.businessContext]
  */
-export function buildSimpleCreativePrompt({ creativePhase = null, businessContext = "" } = {}) {
+export function buildSimpleCreativePrompt({ creativePhase = null, businessContext = "", timeZone = null } = {}) {
   const cp = creativePhase || {};
   const parts = [
     BLOT_VOICE,
     BLOT_BEHAVIOR,
     BLOT_FORMAT,
-    buildTodayLine(),
+    buildTodayLine(timeZone),
     CREATIVE_STRATEGY,
     buildPlanContextLines(cp),
   ];

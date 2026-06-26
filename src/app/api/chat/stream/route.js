@@ -5,10 +5,11 @@
  */
 
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 import { getCredits } from "@/lib/billing/credits";
 import { TOPUP_PER_CREDIT_USD } from "@/lib/billing/creditConfig";
 import { generateTitle } from "@/lib/ai";
-import { fetchUserData, formatBrandKitAsContext } from "@/services/data-context";
+import { formatBrandKitAsContext } from "@/services/data-context";
 import { assembleCampaignContext } from "@/services/analysis/buildCampaignContext";
 import { assembleProductContext } from "@/services/analysis/assembleProductContext";
 import { buildBrandKit } from "@/lib/brand";
@@ -18,18 +19,17 @@ import {
 } from "@/lib/ads/business/BusinessProfile";
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
 import { fetchWebSearchResults } from "@/lib/ai/shared/webSearch";
-import { runStreamController } from "./streamHandler";
 import { runBlot } from "@/lib/ai/agents/blot/runBlot";
 import { runNewCampaignChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/newCampaignChoice";
 import { persistAssetMentions } from "@/lib/ai/agents/blot/stateHelpers/persistAssetMentions";
 import { loadCreativePhaseContext } from "@/lib/ai/agents/blot/contextBlocks/loadCreativePhase";
 import { classifyMode } from "@/lib/ai/classification/classifyMode";
-import { buildCampaignAnalystRoute } from "@/lib/ai/agents/analyst/routeHandler";
+import { buildCampaignAnalystContext } from "@/lib/ai/agents/analyst/routeHandler";
 import { buildMultiActionDirective } from "@/lib/ai/shared/multiActionDetector";
-import { buildPlanContextBlock } from "./buildPlanContextBlock";
 import { getKnowledgeBlockForTopic } from "@/lib/ads/business/knowledgeBlocks";
 import { MODES } from "@/lib/ai/classification/modeConstants";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
+import { relativeTime } from "@/lib/utils/dateFormat";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -90,6 +90,12 @@ export async function POST(request) {
       // Hard-pin this conversation to a campaign (set by the Report tab's
       // "Chat with Blot"). Persists campaign grounding beyond the open panel.
       pin_campaign_id,
+      // The exact recommendation the owner clicked on the report (a lifecycle_actions id).
+      // Looked up below so the pinned analyst works THAT move precisely.
+      focus_recommendation_id,
+      // The browser's IANA timezone, so every human-facing date (TODAY anchor, continuity
+      // dates) renders in the user's zone instead of the server's UTC.
+      timeZone = null,
     } = await request.json();
     if (!conversationId || !content) {
       return new Response(JSON.stringify({ error: "conversationId and content are required" }), {
@@ -143,16 +149,13 @@ export async function POST(request) {
       });
     }
 
-    // Hard-pin to a campaign when asked (Report tab "Chat with Blot") and the
-    // conversation isn't already pinned. Mutate the in-memory metadata so the
-    // routing below grounds this turn, and persist so future turns stay grounded.
-    if (
-      pin_campaign_id
-      && /^[\w-]+$/.test(pin_campaign_id)
-      && conversation
-      && !conversation.metadata?.campaign_id
-    ) {
-      conversation.metadata = { ...(conversation.metadata || {}), campaign_id: pin_campaign_id };
+    // Hard-pin to a campaign when asked (Report tab "Chat with Blot" / a recommendation card).
+    // pin_campaign_id is an explicit "talk about THIS campaign" request, so re-pin even when the
+    // chat is already pinned elsewhere — otherwise a card clicked from a different campaign's
+    // report would carry that campaign's focused recommendation into the wrong campaign's context.
+    // Mutate the in-memory metadata so this turn grounds correctly, and persist for later turns.
+    const persistPin = (campaign_id) => {
+      conversation.metadata = { ...(conversation.metadata || {}), campaign_id };
       supabase
         .from("conversations")
         .update({ metadata: conversation.metadata })
@@ -160,6 +163,28 @@ export async function POST(request) {
         .then(({ error }) => {
           if (error) console.error("[chat/stream] pin_campaign_id persist failed:", error.message);
         });
+    };
+    // The campaign the user is actively LOOKING at this turn (campaigns panel open on a campaign).
+    const viewedCampaignId =
+      pageContext?.panel === "campaigns" && typeof pageContext?.campaignId === "string" && /^[\w-]+$/.test(pageContext.campaignId)
+        ? pageContext.campaignId
+        : null;
+    if (
+      pin_campaign_id
+      && /^[\w-]+$/.test(pin_campaign_id)
+      && conversation
+      && conversation.metadata?.campaign_id !== pin_campaign_id
+    ) {
+      persistPin(pin_campaign_id);
+    } else if (
+      conversation?.metadata?.campaign_id
+      && viewedCampaignId
+      && viewedCampaignId !== conversation.metadata.campaign_id
+    ) {
+      // Already pinned, but the user navigated to a DIFFERENT campaign — follow the view so the
+      // chat grounds on what they're looking at, not the campaign pinned earlier. (Only repoints an
+      // existing pin; it never creates one from mere viewing, so the pinned-vs-unpinned path is unchanged.)
+      persistPin(viewedCampaignId);
     }
 
     // Per-conversation ad account. When the user picks an account in the
@@ -302,17 +327,12 @@ export async function POST(request) {
 
     const campaignId = conversation.metadata?.campaign_id;
     const notificationCtx = conversation.metadata?.notification_context || null;
-    // systemPromptOverride is now only populated for the campaign-pinned route
-    // (the one path that still uses runStreamController + buildCampaignAnalystPrompt).
-    // Every other turn flows into runBlot, which composes its own prompt via
-    // buildSimplePrompt. The notification block is rendered inside runBlot from
-    // conversation.metadata.notification_context.
-    let systemPromptOverride;
+    // Every turn flows into runBlot, which composes its own prompt via buildSimplePrompt and
+    // grounds on structured context blocks (brandContext / knowledgeBlocks / campaignContext).
     let brandKit = null;
     let businessProfile = null;
     let shouldWebSearch = false;
     let needsExtendedThinking = false;
-    let needsDataConsult = false;
     let needsHelpResponse = false;
     let classifiedMode = earlyClassifiedMode;
     let metaIntegration = null;
@@ -327,19 +347,16 @@ export async function POST(request) {
     // file" because the prompt had nothing to say otherwise. Loading them
     // here keeps both paths honest.
     {
-      const [kit, { data: metaInt }] = await Promise.all([
+      const [kit, metaRes] = await Promise.all([
         buildBrandKit(supabase, user.id),
-        supabase
-          .from("user_integrations")
-          .select("access_token, ad_account_id, metadata")
-          .eq("user_id", user.id)
-          .eq("platform", "meta")
-          .eq("is_active", true)
-          .not("ad_account_id", "is", null)
-          .maybeSingle(),
+        // Canonical resolver — the same one the campaign-actions execute path uses — so the
+        // chat read and the Meta write target the identical account. The prior inline query
+        // used maybeSingle(), which returns null when a user has multiple active meta
+        // integrations, silently starving tool-time Meta calls (e.g. set_account_spend_cap).
+        getMetaIntegration(),
       ]);
       brandKit = kit;
-      metaIntegration = metaInt || null;
+      metaIntegration = metaRes?.integration || null;
       brandContextForUnified = formatBrandKitAsContext(kit);
       // Surface the saved ad-region default so Blot knows whether geo is set.
       // The plan applies it automatically; this lets Blot use it silently when
@@ -368,18 +385,9 @@ export async function POST(request) {
     }
 
     if (campaignId) {
-      // ── Campaign-pinned route ──
-      // Out of scope for the unified-agent cutover: campaign-pinned chats keep
-      // their strict data-grounded persona (buildCampaignAnalystPrompt) and
-      // run on the legacy stream pipeline. See BLOT-UNIFIED-AGENT-PLAN.md →
-      // "Out of scope (explicitly)" for the rationale.
-      ({ systemPromptOverride } = await buildCampaignAnalystRoute({
-        supabase,
-        userId: user.id,
-        campaignId,
-        notificationCtx,
-        buildNotificationToolDirective,
-      }));
+      // ── Campaign-pinned chat ──
+      // Pinned campaigns always analyze. runBlot composes the analyst persona (the analyze-mode
+      // discipline block) and grounds on the breakdown-rich analyst context built at dispatch.
       classifiedMode = MODES.ANALYZE;
     } else {
       // ── Unified Blot agent assembly ──
@@ -398,7 +406,6 @@ export async function POST(request) {
       // already loaded above, unconditionally for both dispatch paths).
       shouldWebSearch = classification.needs_web_search;
       needsExtendedThinking = classification.needs_extended_thinking || false;
-      needsDataConsult = classification.needs_data_consult || false;
       needsHelpResponse = classification.needs_help_response || false;
       refreshBenchmarksIfStale(supabase, user.id).catch(() => {});
 
@@ -424,6 +431,54 @@ export async function POST(request) {
       }
     }
 
+    // ── Notification → chat directive ──
+    // Clicking a proactive notification opens this chat with the recommendation in metadata.
+    // Inject the situation + a tool-forcing directive so Blot surfaces the approval card
+    // immediately instead of paraphrasing. (Ported from the legacy buildCampaignAnalystRoute.)
+    if (notificationCtx) {
+      const nc = typeof notificationCtx === "string" ? { title: notificationCtx } : notificationCtx;
+      knowledgeBlocksForUnified +=
+        `\n\n[NOTIFICATION CONTEXT]\nThe user opened this chat from a notification.\nType: ${nc.type || "unknown"}\nTitle: ${nc.title}\nDetails: ${nc.body || "None"}\nRespond with specific, actionable advice for this situation. Do not ask what they need help with.${buildNotificationToolDirective(nc.type)}`;
+    }
+
+    // ── Focused recommendation → chat ──
+    // The owner clicked a specific move on the report ("Next"/"Ask Blot"). Look up the exact
+    // recommendation and tell the analyst to work THAT move — precise entity + the analysis's own
+    // reasoning — so it offers the move and runs the right tool on consent instead of guessing from
+    // prose. The budget setup + current_budget_cents are already in the pinned campaign context.
+    if (focus_recommendation_id && /^[0-9a-f-]{36}$/i.test(focus_recommendation_id)) {
+      const { data: rec } = await supabase
+        .from("lifecycle_actions")
+        .select("action_type, entity_type, entity_id, reasoning, signal_data, status, executed_at")
+        .eq("id", focus_recommendation_id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (rec) {
+        const sd = rec.signal_data || {};
+        const move = sd.title || rec.action_type;
+        if (rec.status === "executed") {
+          // The owner is following up on a move they ALREADY approved + executed. Don't re-propose it.
+          // Describe WHEN relatively (elapsed time is timezone-agnostic) — never slice the UTC
+          // timestamp into a date, which reads a day off in the owner's local zone and made Blot
+          // say "yesterday" for a move that just executed.
+          const whenStr = rec.executed_at ? `, executed ${relativeTime(rec.executed_at)}` : "";
+          knowledgeBlocksForUnified +=
+            `\n\n[FOCUSED RECOMMENDATION — ALREADY DONE]\n`
+            + `The owner is following up on a recommendation they ALREADY approved and executed: ${move} (${rec.action_type}) on ${rec.entity_type}${rec.entity_id ? ` (${rec.entity_id})` : ""}${whenStr}. Use that timing as authoritative — do not infer a different date. `
+            + `Do NOT re-propose or re-run it. Speak to how it's tracking since (use the campaign data + any monitoring above), what to watch over the next few days, and the next move only if the data calls for one.`;
+        } else {
+          knowledgeBlocksForUnified +=
+            `\n\n[FOCUSED RECOMMENDATION]\n`
+            + `The owner opened this chat by clicking a specific recommendation on the campaign report. Work THIS move with them:\n`
+            + `- Move: ${move} (${rec.action_type})\n`
+            + `- Applies to: ${rec.entity_type}${rec.entity_id ? ` (${rec.entity_id})` : ""}\n`
+            + `- Why, from your own analysis: ${rec.reasoning || "see the analysis above"}`
+            + (sd.goal ? `\n- Goal: ${sd.goal}` : "")
+            + `\nExplain why it's right for THIS campaign (grounded in the analysis and the numbers above), the one tradeoff that matters, and what it gets them — then on their consent execute it with the matching action tool against that exact entity (the budget setup + current_budget_cents are in the campaign data above). Do NOT ask which campaign or entity; it is this one. Do NOT re-run the report.`;
+        }
+      }
+    }
+
     // ── Campaign picker → action handoff ──
     // When the user tapped a campaign in the picker (ask_campaign_for_action),
     // the client echoes selectedCampaignId + selectedIntent. Point the AI at
@@ -443,8 +498,7 @@ export async function POST(request) {
     ) {
       const tool = ACTION_TOOL_FOR_INTENT[extraMetadata.selectedIntent];
       const actionHandoffDirective = `\n\n[ACTION HANDOFF]\nThe user picked a campaign to ${extraMetadata.selectedIntent}. Call ${tool} against that campaign immediately with the entity context loaded above. Do NOT call ask_campaign_for_action — the picker already ran.`;
-      if (campaignId) systemPromptOverride += actionHandoffDirective;
-      else knowledgeBlocksForUnified += actionHandoffDirective;
+      knowledgeBlocksForUnified += actionHandoffDirective;
     }
 
     // Kick off web search early so it overlaps with DB writes below
@@ -457,8 +511,7 @@ export async function POST(request) {
 
     // Deterministic multi-action detection — see shared/multiActionDetector.js
     const multiActionDirective = buildMultiActionDirective(content);
-    if (campaignId) systemPromptOverride += multiActionDirective;
-    else knowledgeBlocksForUnified += multiActionDirective;
+    knowledgeBlocksForUnified += multiActionDirective;
 
     // Run DB operations in parallel: mode metadata update + user message insert + userData fetch
     const existingMeta = conversation?.metadata || {};
@@ -488,14 +541,9 @@ export async function POST(request) {
       .select()
       .single();
 
-    const userDataPromise = systemPromptOverride
-      ? Promise.resolve(null)
-      : fetchUserData(supabase, user.id, mentions);
-
-    const [_, { data: userMessage, error: userMsgError }, userData] = await Promise.all([
+    const [_, { data: userMessage, error: userMsgError }] = await Promise.all([
       metaUpdatePromise,
       userMessagePromise,
-      userDataPromise,
     ]);
 
     if (userMsgError) {
@@ -510,11 +558,7 @@ export async function POST(request) {
     const stream = new ReadableStream({
       async start(controller) {
         try {
-          // Page context. `finalSystemPrompt` is only meaningful for the
-          // campaign-pinned route (runStreamController). For the runBlot path
-          // we populate the parallel `unified*` variables instead — those are
-          // passed to buildBlotPrompt as structured context blocks.
-          let finalSystemPrompt = systemPromptOverride;
+          // Page context → structured `unified*` blocks passed to buildBlotPrompt as context.
           const VALID_PANELS = ["campaigns", "products", "assets", "canvas", "brandkit", "plan"];
           const hasPlanContext = pageContext?.plan_data && pageContext?.planId;
           const hasValidPanel = pageContext?.panel && VALID_PANELS.includes(pageContext.panel);
@@ -529,7 +573,6 @@ export async function POST(request) {
           let unifiedWebSearchBlock = "";
           if (safeContext) {
             if (hasPlanContext) {
-              if (campaignId) finalSystemPrompt += buildPlanContextBlock(safeContext);
               activePlan = safeContext.plan_data;
               activePlanId = /^[\w-]+$/.test(safeContext.planId) ? safeContext.planId : null;
             }
@@ -539,10 +582,7 @@ export async function POST(request) {
                   ? safeContext.campaignId
                   : null;
               if (safeContext.panel === "campaigns" && safeCid) {
-                const campaignCtx = await assembleCampaignContext(supabase, user.id, safeCid, metaIntegration?.access_token || null);
-                if (campaignId) {
-                  finalSystemPrompt += campaignCtx || `\n\n[PAGE CONTEXT]\nThe user currently has the campaigns panel open. They are viewing campaign ID: ${safeCid}`;
-                }
+                const campaignCtx = await assembleCampaignContext(supabase, user.id, safeCid, metaIntegration?.access_token || null, metaIntegration?.ad_account_id || null, { includeBreakdowns: classifiedMode === MODES.ANALYZE, timeZone });
                 if (campaignCtx) {
                   hasCampaignContext = true;
                   unifiedCampaignContext = campaignCtx;
@@ -558,13 +598,8 @@ export async function POST(request) {
                 };
               } else if (safeContext.panel === "products") {
                 const productCtx = await assembleProductContext(supabase, user.id);
-                if (campaignId) {
-                  finalSystemPrompt += productCtx || `\n\n[PAGE CONTEXT]\nThe user currently has the products panel open.`;
-                }
                 if (productCtx) unifiedProductContext = productCtx;
                 pageContextSnapshot = { panel: "products", label: "Products catalog" };
-              } else if (campaignId) {
-                finalSystemPrompt += `\n\n[PAGE CONTEXT]\nThe user currently has the ${safeContext.panel} panel open.${safeCid ? ` They are viewing campaign ID: ${safeCid}` : ""}`;
               }
             }
           }
@@ -587,9 +622,10 @@ export async function POST(request) {
                 user.id,
                 pickedCid,
                 metaIntegration?.access_token || null,
+                metaIntegration?.ad_account_id || null,
+                { includeBreakdowns: classifiedMode === MODES.ANALYZE, timeZone },
               );
               if (campaignCtx) {
-                if (campaignId) finalSystemPrompt += campaignCtx;
                 hasCampaignContext = true;
                 unifiedCampaignContext = campaignCtx;
               }
@@ -614,16 +650,6 @@ export async function POST(request) {
               (prevCtx.panel !== pageContextSnapshot.panel ||
                 prevCtx.campaignId !== pageContextSnapshot.campaignId);
             if (switched) {
-              if (campaignId) {
-                finalSystemPrompt += [
-                  "",
-                  "",
-                  "[PAGE CONTEXT SWITCH]",
-                  `Previously: ${prevCtx.label || "a different view"}`,
-                  `Now: ${pageContextSnapshot.label}`,
-                  'If the user references "that," "the other one," or something from before, they may mean the previous context. You have the full current context above — when relevant, cross-reference both.',
-                ].join("\n");
-              }
               unifiedPageSwitch = {
                 prevLabel: prevCtx.label || "a different view",
                 nextLabel: pageContextSnapshot.label,
@@ -639,7 +665,6 @@ export async function POST(request) {
             );
             const searchResults = await searchResultsPromise;
             if (searchResults) {
-              if (campaignId) finalSystemPrompt += searchResults;
               unifiedWebSearchBlock = searchResults;
             }
           }
@@ -711,45 +736,28 @@ export async function POST(request) {
           }
 
           // ── Final dispatch ──
-          if (campaignId && !inCreativePhase) {
-            await runStreamController({
-              controller,
-              encoder,
-              userMessage,
-              content,
-              history: history || [],
-              systemPromptOverride: finalSystemPrompt || null,
-              userData,
-              mentions: mentions || {},
-              useTools: Boolean(systemPromptOverride),
-              model: model || null,
-              aspectRatio: aspectRatio || null,
-              layoutId: layoutId || null,
-              imageUrls: imageUrlsForMessage || [],
-              productImages: productImagesFromRequest || [],
-              brandKit,
-              businessProfile,
-              userId: user.id,
-              conversationId,
-              conversation,
-              supabase,
-              userEmail: user.email,
-              metaAccessToken: metaIntegration?.access_token || null,
-              pixelId: metaIntegration?.metadata?.pixel_id || null,
-              adAccountId: metaIntegration?.ad_account_id || null,
-              mode: classifiedMode,
-              needsExtendedThinking,
-              needsDataConsult,
-              activePlan,
-              activePlanId,
-              hasCampaignContext,
-              pageContextSnapshot,
-            });
-          } else {
+          // Every turn runs through runBlot. A pinned campaign (not in creative phase) analyzes:
+          // build the analyst's breakdown-rich context (breakdowns + health) here so nothing
+          // earlier can overwrite it, and force analyze mode so the analyst-discipline block fires.
+          {
             const unifiedKnowledge =
               knowledgeBlocksForUnified
               + (unifiedWebSearchBlock || "")
               + (unifiedProductContext ? `\n\n${unifiedProductContext}` : "");
+
+            let blotCampaignContext = unifiedCampaignContext;
+            let blotHasCampaignContext = hasCampaignContext;
+            let blotMode = classifiedMode;
+            if (campaignId && !inCreativePhase) {
+              const { campaignContext: analystContext } = await buildCampaignAnalystContext({
+                supabase,
+                userId: user.id,
+                campaignId,
+              });
+              blotCampaignContext = analystContext;
+              blotHasCampaignContext = true;
+              blotMode = MODES.ANALYZE;
+            }
 
             await runBlot({
               controller,
@@ -764,15 +772,15 @@ export async function POST(request) {
               conversationId,
               conversation,
               userEmail: user.email,
-              mode: classifiedMode,
+              mode: blotMode,
               mentions: mentions || null,
-              campaignContext: unifiedCampaignContext,
+              campaignContext: blotCampaignContext,
               businessContext: brandContextForUnified,
               knowledgeBlocks: unifiedKnowledge,
               panel: safeContext?.panel || null,
               panelExtras: "",
               pageSwitch: unifiedPageSwitch,
-              hasCampaignContext,
+              hasCampaignContext: blotHasCampaignContext,
               metaAccessToken: metaIntegration?.access_token || null,
               pixelId: metaIntegration?.metadata?.pixel_id || null,
               adAccountId: metaIntegration?.ad_account_id || null,
@@ -787,6 +795,7 @@ export async function POST(request) {
               creativePhase: creativePhaseContext,
               imageUrls: imageUrlsForMessage || [],
               productImages: productImagesFromRequest || [],
+              timeZone,
             });
           }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { getUserTimeZone } from "@/lib/utils/timezone";
 
 /**
  * Report state + side effects, lifted out of ReportTab so the parent can render
@@ -28,7 +29,11 @@ export function useCampaignReport({ campaignId, health, onRefresh, enabled }) {
     setError(null);
     setStream({ headline: null, body: "", composite_health: null, visuals: null });
     try {
-      const res = await fetch(`/api/campaigns/${campaignId}/report`, { method: "POST" });
+      const res = await fetch(`/api/campaigns/${campaignId}/report`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ timeZone: getUserTimeZone() }),
+      });
       if (!res.ok || !res.body) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || "Analysis failed");

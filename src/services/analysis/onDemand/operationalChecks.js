@@ -95,15 +95,27 @@ export function runOperationalChecks(fresh) {
   const account = fresh.accountStatus;
   if (account && account.canDeliver === false) {
     const cap = account.spendCap ? "$" + Math.round(account.spendCap / 100).toLocaleString() : null;
-    findings.push({
-      key: "account_blocked",
-      severity: account.isSpendLimitReached ? "warning" : "critical",
-      title: account.isSpendLimitReached ? "Your ad account hit its spending limit" : "Your ad account can't deliver",
-      detail: account.isSpendLimitReached
-        ? `Your ad account reached its spending limit${cap ? ` of ${cap}` : ""}, the total the whole account is allowed to spend. Meta stopped delivery across every campaign, not just this one, so this stays dark until you raise the account limit or add funds.`
-        : `Your ad account cannot deliver right now: ${account.deliveryIssue || "account issue"}. This blocks every campaign until it is resolved.`,
-    });
-    signals.push("account_blocked");
+    if (account.isSpendLimitReached) {
+      // Account spend cap reached — Blot CAN fix this (set_account_spend_cap). Its own key
+      // so the Report routes it to a dedicated, clickable action card (raise/remove the cap)
+      // instead of a static alert. Separate from the billing case below, which Blot can't fix.
+      findings.push({
+        key: "account_spend_cap_reached",
+        severity: "warning",
+        title: "Your ad account hit its spending limit",
+        detail: `Your ad account reached its spending limit${cap ? ` of ${cap}` : ""}, the total the whole account is allowed to spend. Meta stopped delivery across every campaign, not just this one, so this stays dark until the limit is raised or removed.`,
+      });
+      signals.push("account_spend_cap_reached");
+    } else {
+      // Billing / disabled / no funds — raising the cap won't help; stays a plain alert.
+      findings.push({
+        key: "account_blocked",
+        severity: "critical",
+        title: "Your ad account can't deliver",
+        detail: `Your ad account cannot deliver right now: ${account.deliveryIssue || "account issue"}. This blocks every campaign until it is resolved.`,
+      });
+      signals.push("account_blocked");
+    }
   }
 
   // 4. Tracking suspect: real traffic, zero conversions AND zero mid-funnel

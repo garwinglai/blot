@@ -4,6 +4,7 @@ import BlotMascot from "@/components/ui/Icons/BlotMascot";
 import ReportActionItem from "./ReportActionItem";
 import ReportAdvisoryItem from "./ReportAdvisoryItem";
 import ReportPlatformItem from "./ReportPlatformItem";
+import ReportAccountCapItem from "./ReportAccountCapItem";
 
 const HEADER = "text-[11px] font-semibold uppercase tracking-[0.08em] text-slate";
 
@@ -18,7 +19,7 @@ function Card({ children }) {
  * the analysis streams the moves aren't ready (they need the guard + a DB round-trip), so we
  * show a Blot working state instead.
  */
-export default function ReportMoves({ streaming, platform = [], executable = [], advisories = [], campaignId, onRefresh, onPlatformCta }) {
+export default function ReportMoves({ streaming, accountCap = null, platform = [], executable = [], advisories = [], campaignId, onRefresh, onPlatformCta }) {
   if (streaming) {
     return (
       <div>
@@ -31,7 +32,7 @@ export default function ReportMoves({ streaming, platform = [], executable = [],
     );
   }
 
-  const total = platform.length + executable.length + advisories.length;
+  const total = (accountCap ? 1 : 0) + platform.length + executable.length + advisories.length;
   if (total === 0) return null;
 
   return (
@@ -43,6 +44,7 @@ export default function ReportMoves({ streaming, platform = [], executable = [],
         </span>
       </div>
       <div className="space-y-3">
+        {accountCap && <ReportAccountCapItem finding={accountCap} campaignId={campaignId} />}
         {platform.map((p) => (
           <Card key={p.id}>
             <ReportPlatformItem finding={p} onAction={onPlatformCta} />

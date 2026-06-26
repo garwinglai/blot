@@ -14,6 +14,7 @@
 import { z } from "zod";
 import { streamObject } from "ai";
 import { generateObjectWithFallback, resolveModelConfig } from "@/lib/ai/core/router";
+import { buildTodayLine } from "@/lib/utils/dateFormat";
 import { META_BEST_PRACTICES } from "./metaBestPractices";
 
 // Executable action vocabulary — every value maps to a real move in
@@ -173,6 +174,16 @@ const SYSTEM_PROMPT = [
   "  (check `metric_trends.recent_range` / `prior_range` dates — they can be months",
   "  old). NEVER present those as current 'week over week' momentum. Lead with the fact",
   "  that it is not running.",
+  "- `account`: the AD-ACCOUNT spending state — this cap throttles EVERY campaign, not just",
+  "  this one. `can_deliver` is the truth for RIGHT NOW: true = the account can spend today;",
+  "  false = it cannot. Read CURRENT state from `can_deliver` / `is_spend_limit_reached` /",
+  "  `cap_remaining` (room left under `spend_cap`), NOT from a past 'went dark' event. If",
+  "  can_deliver is TRUE the account is NOT capped now — do NOT tell the owner to clear or",
+  "  raise the cap as a blocker. At most, if a planned scale would spend more than",
+  "  cap_remaining, note it as 'you have $X of room before your $Y cap' (a chance to raise it",
+  "  for headroom), never as 'the account is capped'. Only when can_deliver is FALSE",
+  "  (is_spend_limit_reached, a disabled account, or no funds) is the account a real current",
+  "  blocker — then surface it plainly and offer to fix it.",
   "",
   "YOU CAN SEE THE CREATIVES. The images of the highest-spend ads are attached to this",
   "message, each labelled with its ad ref and angle. A carousel ad arrives as SEVERAL",
@@ -194,6 +205,25 @@ const SYSTEM_PROMPT = [
   "and creative fit it. If a PAST RESULTS block is present, it is what ACTUALLY happened",
   "on this product's recent campaigns — calibrate against it (lean on a known winning",
   "angle, watch tighter if past campaigns overran their projected cost).",
+  "If a CONTINUITY block is present, it is YOUR OWN prior reads of THIS campaign (verdict +",
+  "headline + economics per past check, newest first) and `actions_taken` — the moves the",
+  "owner has executed, each tagged with `days_since`, its `monitor_window_days`, and a",
+  "`status`: 'monitoring' (too soon, still inside its window) or 'evaluated' (window elapsed).",
+  "USE IT — this is what makes you their analyst over time, not a stranger re-reading the",
+  "account each visit:",
+  "- Write a short SECTION on the recent moves and their effect (e.g. '## Since your last",
+  "  changes'). For EACH action say whether it WORKED, did NOT work, or is TOO SOON to tell,",
+  "  judged from the metric trend SINCE the action (compare the days after it to before).",
+  "- A 'monitoring' action has NOT had time to show results — say 'scaled 2 days ago, give it",
+  "  about N more days' (N = monitor_window_days minus days_since), never call it a win or a",
+  "  failure yet. An 'evaluated' action is fair to judge — close the loop on it.",
+  "- Track EVERY open action, not only the most recent: an action stays under monitoring until",
+  "  its window closes even when newer actions exist, so do not drop the older one.",
+  "- Be honest when there is NO data yet: a capped or dormant account means the move could not",
+  "  take effect, so say that plainly ('you scaled to $54, but the account is still capped so",
+  "  it has not had a chance to work') instead of guessing a result.",
+  "- Frame effects as correlation, not proof ('cost per lead fell after the cut'), and judge",
+  "  this read against your last verdict: improved, held, or slid since then.",
   "",
   "HOW TO ANALYZE — the method a top media buyer runs, in order. Follow the ORDER every",
   "time (it is what makes the read trustworthy and consistent); the LENS you reach for in",
@@ -384,6 +414,10 @@ function leanFactsForPrompt(factSheet) {
 // Meta-CDN URL would throw and kill the call. Bytes ride inline.
 function buildReasonRequest(factSheet, context = {}) {
   const textPrompt = [
+    // Anchor every date the model reasons about in the owner's timezone (the server is UTC).
+    // `actions_taken` carry days_since (relative); derive any calendar date from this TODAY,
+    // never from the model's own clock.
+    buildTodayLine(context.timeZone),
     `## CAMPAIGN`,
     `Name: ${context.campaignName || "(unknown)"} | Objective: ${context.objective || "(unknown)"}`,
     context.businessContextNote ? `Note: ${context.businessContextNote}` : "",
@@ -391,6 +425,8 @@ function buildReasonRequest(factSheet, context = {}) {
     context.product ? JSON.stringify(context.product, null, 2) : "",
     context.priorResults ? "## PAST RESULTS (this product's recent campaigns — calibrate against them)" : "",
     context.priorResults ? JSON.stringify(context.priorResults, null, 2) : "",
+    context.priorAnalyses ? "## CONTINUITY — your prior reads of THIS campaign and the actions the owner has taken since" : "",
+    context.priorAnalyses ? JSON.stringify(context.priorAnalyses, null, 2) : "",
     "",
     "## FACT SHEET",
     JSON.stringify(leanFactsForPrompt(factSheet), null, 2),

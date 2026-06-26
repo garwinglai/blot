@@ -14,11 +14,14 @@ import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 import { createAdminClient } from "@/services/database/admin";
 import { analyzeCampaign } from "@/services/analysis/onDemand/analyzeCampaign";
 
-export async function POST(_request, { params }) {
+export async function POST(request, { params }) {
   const { user, error: authError } = await getAuthUser();
   if (authError || !user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  // The browser's IANA timezone, so the analyzer renders dates in the owner's zone (not server UTC).
+  const { timeZone = null } = await request.json().catch(() => ({}));
 
   const { id: metaCampaignId } = await params;
   if (!metaCampaignId) {
@@ -46,6 +49,7 @@ export async function POST(_request, { params }) {
           accessToken: integration.access_token,
           metaCampaignId,
           onEvent: send,
+          timeZone,
         });
         // result.ok === false carries a user-facing message (e.g. no data yet).
         send({ type: "done", ok: result.ok, status: result.status, error: result.error || null });

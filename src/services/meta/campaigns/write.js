@@ -48,6 +48,22 @@ export async function createCampaign(accessToken, adAccountId, params) {
   return { id: res.id };
 }
 
+// Set or remove the AD-ACCOUNT spending limit (the total the whole account may spend).
+// UNIT QUIRK (verified empirically): the account `spend_cap` WRITE takes the whole-currency
+// amount (dollars for USD) even though the READ returns cents — writing 22000 set a $22,000
+// limit, not $220. So we convert the caller's cents to dollars here. "0" removes the limit.
+// This is money-critical: callers MUST read back and verify the stored cap (see executeSetSpendCap).
+export async function setAccountSpendCap(accessToken, adAccountId, capCents) {
+  const client = createMetaClient(accessToken);
+  const accountId = normalizeAdAccountId(adAccountId);
+  const value = capCents == null ? "0" : String(Math.round(capCents / 100));
+  await client.request(`/${accountId}`, {
+    method: "POST",
+    body: { spend_cap: value },
+  });
+  return { success: true };
+}
+
 export async function copyCampaign(accessToken, campaignId, params = {}) {
   const client = createMetaClient(accessToken);
   const body = {};

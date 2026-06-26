@@ -75,12 +75,15 @@ export default function ReportTab({ campaignId, health, diagnoses = [], actions 
 
   // Operational criticals (pixel/delivery broken) stay with the analysis — they invalidate
   // the read, they are not "moves". Platform CTAs (link product) go into the moves sidebar.
+  // The account spend-cap-reached check is the one operational block Blot can fix itself, so
+  // it leaves the col-1 alerts and becomes a dedicated, clickable action card in the moves column.
+  const accountCap = streaming ? null : diagnoses.find((d) => d.signal_data?.key === "account_spend_cap_reached") || null;
   const isAlert = (d) => d.severity === "critical" || d.signal_data?.operational;
-  const alerts = streaming ? [] : diagnoses.filter(isAlert);
+  const alerts = streaming ? [] : diagnoses.filter(isAlert).filter((d) => d.signal_data?.key !== "account_spend_cap_reached");
   const platformFindings = streaming ? [] : diagnoses.filter((d) => d.signal_data?.platform_cta);
   const recs = streaming ? [] : actions || [];
   const advisories = streaming ? [] : view.advisories || [];
-  const nothingToShow = !view.body && !recs.length && !advisories.length && !platformFindings.length && !alerts.length;
+  const nothingToShow = !view.body && !recs.length && !advisories.length && !platformFindings.length && !alerts.length && !accountCap;
 
   return (
     <div className="pt-5 lg:flex lg:h-full lg:flex-col">
@@ -120,6 +123,7 @@ export default function ReportTab({ campaignId, health, diagnoses = [], actions 
         <aside className="mt-8 pb-16 lg:mt-0 lg:h-full lg:overflow-y-auto lg:pb-16">
           <ReportMoves
             streaming={!!streaming}
+            accountCap={accountCap}
             platform={platformFindings}
             executable={recs}
             advisories={advisories}

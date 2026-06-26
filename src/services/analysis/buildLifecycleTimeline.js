@@ -7,6 +7,8 @@
  * (1-day gaps are normal — Meta may skip a day on low budgets.)
  */
 
+import { formatDate } from "@/lib/utils/dateFormat";
+
 const GAP_THRESHOLD_DAYS = 2; // 2+ days of no spend = pause boundary
 const LEARNING_RESET_DAYS = 7; // Pauses >7 days likely reset learning
 
@@ -17,7 +19,7 @@ const LEARNING_RESET_DAYS = 7; // Pauses >7 days likely reset learning
  * @param {string|null} campaignStartDate - Campaign creation date (ISO string)
  * @returns {{ runs: object[], pauses: object[], summary: string }|null}
  */
-export function buildLifecycleTimeline(dailyRows, campaignStartDate = null) {
+export function buildLifecycleTimeline(dailyRows, campaignStartDate = null, timeZone = null) {
   if (!dailyRows?.length) return null;
 
   const sorted = [...dailyRows]
@@ -73,7 +75,7 @@ export function buildLifecycleTimeline(dailyRows, campaignStartDate = null) {
     });
   }
 
-  const summary = buildSummary(runs, pauses, campaignStartDate);
+  const summary = buildSummary(runs, pauses, campaignStartDate, timeZone);
 
   return { runs, pauses, summary };
 }
@@ -112,9 +114,9 @@ function finalizeRun(run) {
   run.hadEnoughForLearning = run.days >= 7 && run.conversions >= 10;
 }
 
-function buildSummary(runs, pauses, campaignStartDate) {
+function buildSummary(runs, pauses, campaignStartDate, timeZone = null) {
   const fmt = (cents) => `$${(cents / 100).toFixed(0)}`;
-  const fmtDate = (d) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const fmtDate = (d) => formatDate(d, timeZone);
   const currentRun = runs[runs.length - 1];
   const totalRuns = runs.length;
   const longestPause = pauses.length ? Math.max(...pauses.map(p => p.durationDays)) : 0;

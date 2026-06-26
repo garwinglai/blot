@@ -7,6 +7,7 @@ function mockSupabase(overrides = {}) {
     select: () => ({
       eq: function () { return this; },
       in: function () { return this; },
+      or: function () { return this; },
       order: function () { return this; },
       limit: function () { return data || defaultData; },
       ...data,
@@ -43,6 +44,7 @@ describe("fetchCampaignHealthData", () => {
           select: () => chain,
           eq: () => chain,
           in: () => chain,
+          or: () => chain,
           order: () => chain,
           limit: () => chain,
           maybeSingle: () => chain,
@@ -64,6 +66,7 @@ describe("fetchCampaignHealthData", () => {
             select: () => makeChain(),
             eq: () => makeChain(),
             in: () => makeChain(),
+            or: () => makeChain(),
             order: () => makeChain(),
             limit: () => ({ data: chain.data, error: chain.error }),
           };
@@ -85,7 +88,7 @@ describe("fetchCampaignHealthData", () => {
     const supabase = {
       from: vi.fn().mockImplementation(() => {
         const chain = {
-          select: () => chain, eq: () => chain, in: () => chain,
+          select: () => chain, eq: () => chain, in: () => chain, or: () => chain,
           order: () => chain, limit: () => ({ data: [], error: null }),
         };
         return chain;

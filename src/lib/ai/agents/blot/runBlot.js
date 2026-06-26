@@ -3,9 +3,9 @@
  *
  * One free-thinking LLM loop: ONE voice prompt + a curated tool set, no phase
  * machine. The LLM drives the conversation; tools ground numbers and keep
- * mutations behind approval. The only turn that does NOT route here is the
- * campaign-pinned route (conversation.metadata.campaign_id set), which keeps its
- * strict data-grounding persona via runStreamController.
+ * mutations behind approval. EVERY chat turn routes here. A campaign-pinned
+ * conversation (conversation.metadata.campaign_id set) runs in analyze mode with
+ * the strict-analyst discipline block + breakdown-rich campaign context.
  *
  * Per turn:
  *   1. computeBlotState — derive hasWorkingDraft / mode.
@@ -311,6 +311,9 @@ export async function runBlot(args) {
     // when a campaign-pinned conversation has an approved plan that hasn't
     // been pushed yet. Drives the [CREATIVE PHASE] system prompt block.
     creativePhase = null,
+    // The user's IANA timezone (from the browser) so the TODAY anchor renders in their zone,
+    // not the server's UTC. null falls back to the server zone.
+    timeZone = null,
   } = args;
 
   const safeEnqueue = (data) => {
@@ -355,12 +358,20 @@ export async function runBlot(args) {
   // the creative phase (campaign-pinned conversation with an approved plan).
   const simpleCreative = !!creativePhase;
   const systemPrompt = simpleCreative
-    ? buildSimpleCreativePrompt({ creativePhase, businessContext })
+    ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone })
     : buildSimplePrompt({
         businessContext,
         campaignContext,
+        timeZone,
+        // Per-turn directives + web-search + product context the route assembled (notification /
+        // action / focused-recommendation handoffs, picker selections, multi-action). Previously
+        // dropped here — buildSimplePrompt never received it — so those handoffs were silent.
+        knowledgeBlocks,
         mentions: hydratedMentions,
         hasCampaignContext,
+        // Mid-plan turns analyze nothing — they plan. Otherwise pass the classified mode so the
+        // analyst discipline fires on "analyze" turns over a live campaign.
+        mode: state.hasWorkingDraft ? "plan" : mode,
       });
 
   const ctx = {
@@ -381,6 +392,7 @@ export async function runBlot(args) {
     adAccountId,
     selectedAdAccountId,
     hasCampaignContext,
+    timeZone,
     userMessage: userMessageContent,
     mentionScope,
     // User-selected reel model id; read by the generate_reel tool.

@@ -51,13 +51,15 @@ describe("runOperationalChecks", () => {
     expect(signals).not.toContain("spend_cap_reached");
   });
 
-  it("flags an ad-account spending limit reached (account-wide block)", () => {
+  it("flags an ad-account spending limit reached (account-wide block) with its own key", () => {
     const { signals, findings } = runOperationalChecks({
       ...base,
       accountStatus: { canDeliver: false, isSpendLimitReached: true, spendCap: 50000 },
     });
-    expect(signals).toContain("account_blocked");
-    expect(findings.find((f) => f.key === "account_blocked").detail).toContain("$500");
+    expect(signals).toContain("account_spend_cap_reached");
+    const f = findings.find((x) => x.key === "account_spend_cap_reached");
+    expect(f.detail).toContain("$500");
+    expect(f.severity).toBe("warning");
   });
 
   it("flags a disabled ad account as critical", () => {

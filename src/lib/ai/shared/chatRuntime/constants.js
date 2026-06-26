@@ -7,6 +7,7 @@ export const CAMPAIGN_ACTION_TOOLS = new Set([
   "duplicate_campaign",
   "recommend_revert_scale",
   "archive_entity",
+  "set_account_spend_cap",
 ]);
 
 export const TOOL_THINKING_STEPS = {
@@ -15,6 +16,7 @@ export const TOOL_THINKING_STEPS = {
   set_budget_clarification: "Confirming budget...",
   ask_product_images: "Asking for product images...",
   list_campaigns: "Loading your campaigns...",
+  get_account_spend_status: "Checking your account spending limit...",
   analyze_ad_performance: "Pulling performance data...",
   propose_plan_document: "Building your campaign plan...",
   propose_plan_edit: "Evaluating your changes...",

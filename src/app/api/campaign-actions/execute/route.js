@@ -18,14 +18,26 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
-import { updateCampaign, copyCampaign, archiveCampaign } from "@/services/meta/campaigns/write";
+import { updateCampaign, copyCampaign, archiveCampaign, setAccountSpendCap } from "@/services/meta/campaigns/write";
+import { getAdAccountSpendingStatus } from "@/services/meta/campaigns/read";
 import { updateAdSet, archiveAdSet } from "@/services/meta/adsets/write";
 import { bulkUpdateAds, archiveAd } from "@/services/meta/ads/write";
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
 
-const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert", "archive", "dismissed"]);
-const VALID_ENTITY_TYPES = new Set(["campaign", "adset", "ad"]);
+const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert", "archive", "set_account_spend_cap", "dismissed"]);
+const VALID_ENTITY_TYPES = new Set(["campaign", "adset", "ad", "account"]);
+
+// Which report-recommendation action_types a given executed action fulfills. When the action
+// lands on Meta, its campaign's matching pending recommendation card(s) get marked executed so
+// the report shows them complete (checkmark) instead of still-actionable — closing the loop.
+const FULFILLS_RECOMMENDATIONS = {
+  scale: ["scale_budget", "reduce_budget", "budget_change_under_20pct", "budget_change_over_20pct"],
+  pause: ["kill_ad", "kill_adset", "pause_campaign"],
+  resume: ["unpause_campaign"],
+  archive: ["kill_ad", "kill_adset"],
+};
 
 export async function POST(request) {
   const startedAt = new Date().toISOString();
@@ -158,6 +170,11 @@ export async function POST(request) {
         });
         break;
 
+      case "set_account_spend_cap":
+        // Always the user's OWN account (adAccountId from their integration), never entity_id.
+        result = await executeSetSpendCap({ accessToken, adAccountId, actionParams: enrichedParams });
+        break;
+
       default:
         return NextResponse.json({ error: "Unhandled action_type" }, { status: 400 });
     }
@@ -165,6 +182,10 @@ export async function POST(request) {
     errorMessage = err?.message || String(err);
     console.error(`[campaign-actions] ${action_type} failed:`, errorMessage);
   }
+
+  dogfoodLog(
+    `[BLOT DOGFOOD] campaign-action executed: ${action_type} ${entity_type} ${entity_id} → ${errorMessage ? `FAILED: ${errorMessage}` : "OK on Meta"}`,
+  );
 
   // Always write a decision_log row — success or failure
   await supabase.from("decision_log").insert({
@@ -197,6 +218,21 @@ export async function POST(request) {
     }
   }
 
+  // Close the recommendation loop: a successful action fulfills its campaign's matching pending
+  // recommendation card(s). Mark them executed so the report renders them complete (checkmark,
+  // Ask-Blot only) instead of still offering Next. Best-effort — never blocks the response.
+  const fulfilledTypes = FULFILLS_RECOMMENDATIONS[action_type];
+  if (!errorMessage && parentMetaCampaignId && fulfilledTypes?.length) {
+    const { error: markErr } = await supabase
+      .from("lifecycle_actions")
+      .update({ status: "executed", executed_at: startedAt })
+      .eq("user_id", user.id)
+      .eq("campaign_id", parentMetaCampaignId)
+      .eq("status", "pending")
+      .in("action_type", fulfilledTypes);
+    if (markErr) console.warn("[campaign-actions] mark recommendation executed failed:", markErr.message);
+  }
+
   if (errorMessage) {
     return NextResponse.json({ success: false, error: errorMessage }, { status: 500 });
   }
@@ -214,6 +250,12 @@ export async function POST(request) {
 // ── Authorization ──────────────────────────────────────────────────────────
 
 async function verifyOwnership(supabase, userId, entityType, entityId) {
+  if (entityType === "account") {
+    // The spend cap is always set on the user's OWN connected account — executeSetSpendCap
+    // uses the integration's ad_account_id, never a client-supplied value — so ownership is
+    // inherent and there's no campaign parent.
+    return { ok: true, parentMetaCampaignId: null, campaignRow: null };
+  }
   if (entityType === "campaign") {
     const { data } = await supabase
       .from("campaigns")
@@ -359,6 +401,43 @@ async function executeArchive({ supabase, userId, accessToken, entity_type, enti
     throw new Error(`Cannot archive entity_type=${entity_type}`);
   }
   return { status: "ARCHIVED" };
+}
+
+// ── Account spend cap ────────────────────────────────────────────────────────
+
+async function executeSetSpendCap({ accessToken, adAccountId, actionParams }) {
+  const { new_cap_cents, remove_cap } = actionParams;
+  if (!remove_cap && (!Number.isInteger(new_cap_cents) || new_cap_cents <= 0)) {
+    throw new Error("new_cap_cents must be a positive integer, or remove_cap must be true");
+  }
+
+  // Capture the current limit first so we can roll back if Meta stores the wrong amount.
+  const before = await getAdAccountSpendingStatus(accessToken, adAccountId);
+
+  await setAccountSpendCap(accessToken, adAccountId, remove_cap ? null : new_cap_cents);
+  const after = await getAdAccountSpendingStatus(accessToken, adAccountId);
+
+  // Money-critical safety check. spend_cap READS in cents, so compare the stored value to what
+  // we intended. If Meta stored something else (a unit surprise, rounding, a min-cap bump),
+  // restore the previous limit and fail loudly — never leave a wrong money cap in place.
+  if (!remove_cap) {
+    const stored = after.spendCap;
+    const tolerance = Math.max(100, Math.round(new_cap_cents * 0.01)); // 1% or 1 dollar
+    if (stored == null || Math.abs(stored - new_cap_cents) > tolerance) {
+      await setAccountSpendCap(accessToken, adAccountId, before.spendCap);
+      throw new Error(
+        `Safety check failed: you asked for $${Math.round(new_cap_cents / 100)} but Meta stored ` +
+        `$${stored == null ? "no limit" : Math.round(stored / 100)}. I reverted it to the previous ` +
+        "limit, so nothing changed. Try again, or set it directly in Meta Ads Manager."
+      );
+    }
+  }
+
+  return {
+    spend_cap_cents: remove_cap ? null : after.spendCap,
+    removed: !!remove_cap,
+    can_deliver: after.canDeliver,
+  };
 }
 
 // ── Scale ──────────────────────────────────────────────────────────────────

@@ -1,0 +1,43 @@
+/**
+ * Timezone-aware date rendering for anything shown to the user or to Blot.
+ *
+ * The server runs in UTC (production), so formatting a date with the server's clock reads a day
+ * off for users in earlier zones (an evening action becomes "tomorrow"/"yesterday"). Every
+ * human-facing date must be rendered in the USER's IANA timezone, captured in the browser and
+ * passed through the request. `timeZone` is an IANA name (e.g. "America/Los_Angeles"); when null
+ * we fall back to the server zone — keep callers passing the user's zone.
+ */
+
+const DEFAULT_DATE_OPTS = { month: "short", day: "numeric" };
+
+/** Absolute calendar date in the user's zone, e.g. "Jun 25" (or "Jun 25, 2026" with year opts). */
+export function formatDate(date, timeZone = null, opts = DEFAULT_DATE_OPTS) {
+  if (date == null) return null;
+  return new Date(date).toLocaleDateString("en-US", { ...opts, ...(timeZone ? { timeZone } : {}) });
+}
+
+/** The "TODAY" anchor line that grounds Blot's date reasoning, rendered in the user's zone. */
+export function buildTodayLine(timeZone = null, now = new Date()) {
+  const dateStr = now.toLocaleDateString("en-US", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    ...(timeZone ? { timeZone } : {}),
+  });
+  return `TODAY: ${dateStr}`;
+}
+
+/**
+ * Elapsed-time phrasing — "just now" / "about 3h ago" / "yesterday" / "5 days ago". A duration is
+ * timezone-agnostic, so this is the safe way to say WHEN something happened (vs slicing a UTC
+ * timestamp into a date, which is off by one across zones).
+ */
+export function relativeTime(date, nowMs = Date.now()) {
+  if (!date) return "";
+  const h = (nowMs - new Date(date).getTime()) / 3600000;
+  if (h < 1) return "just now";
+  if (h < 24) return `about ${Math.round(h)}h ago`;
+  const days = Math.round(h / 24);
+  return days === 1 ? "yesterday" : `${days} days ago`;
+}

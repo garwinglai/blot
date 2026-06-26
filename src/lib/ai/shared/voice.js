@@ -335,16 +335,6 @@ ${CANONICAL_OUTPUTS.threeOptionsBullets}
 Profitability or break-even warning (bold-led metric verdict in prose):
 ${CANONICAL_OUTPUTS.profitabilityHeadsUp}`;
 
-/**
- * Return today's date in Blot's preferred prompt format.
- * Pulled into a helper so every agent stamps dates identically.
- */
-export function buildTodayLine(now = new Date()) {
-  const dateStr = now.toLocaleDateString("en-US", {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-  return `TODAY: ${dateStr}`;
-}
+// The "TODAY" anchor lives in the shared date util so it can render in the user's timezone
+// (the server is UTC in prod). Re-exported here so existing `from voice` imports keep working.
+export { buildTodayLine } from "@/lib/utils/dateFormat";

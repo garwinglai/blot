@@ -13,6 +13,8 @@ import { createScaleBudgetTool } from "./tools/scaleBudget";
 import { createDuplicateCampaignTool } from "./tools/duplicateCampaign";
 import { createRecommendRevertScaleTool } from "./tools/recommendRevertScale";
 import { createArchiveEntityTool } from "./tools/archiveEntity";
+import { createSetAccountSpendCapTool } from "./tools/setAccountSpendCap";
+import { createGetAccountSpendStatusTool } from "./tools/getAccountSpendStatus";
 import { createAskCampaignForActionTool } from "./tools/askCampaignForAction";
 
 /**
@@ -36,6 +38,7 @@ export function buildAnalystTools(mode, context = {}) {
       duplicate_campaign: createDuplicateCampaignTool(context),
       recommend_revert_scale: createRecommendRevertScaleTool(context),
       archive_entity: createArchiveEntityTool(context),
+      set_account_spend_cap: createSetAccountSpendCapTool(context),
     }
     : {};
 
@@ -45,13 +48,20 @@ export function buildAnalystTools(mode, context = {}) {
     ? { ask_campaign_for_action: createAskCampaignForActionTool(context) }
     : {};
 
+  // Account-level read — available whenever Meta is connected. The account spend cap lives in
+  // Meta's billing system, not the injected campaign context, so chat needs to pull it on demand.
+  const accountTools = context.metaAccessToken && context.adAccountId
+    ? { get_account_spend_status: createGetAccountSpendStatusTool(context) }
+    : {};
+
   if (mode === "execute") {
     if (context.hasCampaignContext) {
-      return { ...planEditTool, ...campaignActionTools };
+      return { ...planEditTool, ...campaignActionTools, ...accountTools };
     }
     return {
       analyze_ad_performance: createAnalyzeAdPerformanceTool(),
       ...planEditTool,
+      ...accountTools,
     };
   }
 
@@ -68,8 +78,9 @@ export function buildAnalystTools(mode, context = {}) {
     // statuses, works for ended campaigns) and persists it. Replaces the old
     // analyze_ad_performance tool, which queried level=ad and returned no data
     // for ended campaigns whose ads are archived/deleted.
-    run_campaign_report: createRunCampaignReportTool(),
+    run_campaign_report: createRunCampaignReportTool({ timeZone: context.timeZone }),
     ...planEditTool,
     ...campaignPickerTool,
+    ...accountTools,
   };
 }

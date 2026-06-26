@@ -8,6 +8,7 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   ExclamationCircleIcon,
+  ArrowPathIcon,
 } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
@@ -40,6 +41,7 @@ const VERB_COPY = {
   revert: "Roll back the budget increase",
   duplicate: "Duplicate this campaign",
   archive: "Archive permanently",
+  set_account_spend_cap: "Change account spend limit",
 };
 
 function capitalize(s) {
@@ -285,13 +287,18 @@ export default function CampaignActionApprovalCard({
         <p className="mt-2 text-[11px] text-apricot">{errorMessage}</p>
       )}
 
-      {!showSnooze && (
+      {/* While the message persists (no real id yet), the action can't be approved — so show ONE
+          clear loading state for the whole footer rather than a ready-looking card with a dead
+          button. Buttons appear only once the card is genuinely actionable. */}
+      {!showSnooze && !messageReady && (
+        <div className="mt-4 flex items-center justify-end gap-2 text-[12px] text-slate/55">
+          <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+          Preparing this action…
+        </div>
+      )}
+
+      {!showSnooze && messageReady && (
         <div className="mt-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
-          {!messageReady && (
-            <span className="sm:mr-auto text-[10px] text-slate/50 italic text-center sm:text-left">
-              saving
-            </span>
-          )}
           {confirmation_required && confirmingIrreversible ? (
             <>
               <Button
@@ -309,7 +316,7 @@ export default function CampaignActionApprovalCard({
                 className="!px-3 !py-1.5 !text-[12px] !rounded-md w-full sm:w-auto"
                 onClick={handleApprove}
                 loading={phase === "applying"}
-                disabled={phase === "applying" || !messageReady}
+                disabled={phase === "applying"}
               >
                 Yes, {action_type} permanently
               </Button>
@@ -337,7 +344,7 @@ export default function CampaignActionApprovalCard({
                   else handleApprove();
                 }}
                 loading={phase === "applying"}
-                disabled={phase === "applying" || !messageReady}
+                disabled={phase === "applying"}
               >
                 {confirmation_required ? `${capitalize(action_type)}…` : primaryCta(action_type)}
               </Button>
@@ -462,6 +469,10 @@ function buildTersePrimary(p) {
   if (t === "archive") return "Blot will stop managing it. Data stays in Meta.";
   if (t === "pause") return "Ads stop delivering. Resume anytime.";
   if (t === "resume") return "Ads start delivering again.";
+  if (t === "set_account_spend_cap") {
+    if (p.remove_cap) return "Removes the spending limit on your whole account.";
+    return `Sets the limit on your whole account to $${Math.round((p.new_cap_cents || 0) / 100)}.`;
+  }
   return "";
 }
 
@@ -521,6 +532,14 @@ function buildResultSummary(action_type, payload, data) {
   }
   if (action_type === "revert") {
     return `Reverted to $${Math.round((payload.new_budget_cents || 0) / 100)}.`;
+  }
+  if (action_type === "set_account_spend_cap") {
+    const base = payload.remove_cap
+      ? "Account spending limit removed on Meta."
+      : `Account spending limit set to $${Math.round((payload.new_cap_cents || 0) / 100)} on Meta.`;
+    return data?.result?.can_deliver === false
+      ? `${base} The account still can't deliver — likely a billing issue to resolve in Meta.`
+      : base;
   }
   if (action_type === "duplicate") {
     const result = data?.result || {};
