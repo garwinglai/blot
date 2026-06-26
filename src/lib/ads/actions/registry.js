@@ -44,6 +44,9 @@ export const LENS = {
  * @property {?string} executor       logical executor name (resolved in runLifecycleAction)
  * @property {?string} confirm        Meta read-back probe name (the double-check)
  * @property {boolean} v1             surfaced/handled in the current spine
+ * @property {?{tool: string, how: string}} chat  System-1 execution: the chat tool the pinned
+ *   analyst calls on consent + a one-line how. Present only for levers executable from chat;
+ *   absent means "discuss, don't execute" (the directive routes accordingly).
  */
 
 /** @type {Record<string, Lever>} */
@@ -54,12 +57,14 @@ export const ACTION_REGISTRY = {
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false,
     bestPractice: { maxStepPct: 20, minIntervalHours: 48 }, budgetOwnerReq: null,
     params: ["step_pct", "new_amount_cents"], executor: "setBudget", confirm: "readBudget", v1: true,
+    chat: { tool: "scale_budget", how: "set a HIGHER daily or lifetime budget — pass current_budget_cents from the campaign data plus the new higher amount" },
   },
   reduce_budget: {
     key: "reduce_budget", label: "Reduce budget", lens: LENS.BUDGET, level: "budget_owner",
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false,
     bestPractice: { maxStepPct: 20, minIntervalHours: 48 }, budgetOwnerReq: null,
     params: ["step_pct", "new_amount_cents"], executor: "setBudget", confirm: "readBudget", v1: true,
+    chat: { tool: "scale_budget", how: "set a LOWER daily or lifetime budget — pass current_budget_cents from the campaign data plus the new lower amount" },
   },
 
   // ── Lifecycle / status (executable today) ───────────────────────────────────
@@ -67,11 +72,13 @@ export const ACTION_REGISTRY = {
     key: "kill_ad", label: "Pause ad", lens: LENS.CREATIVE, level: "ad",
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,
     budgetOwnerReq: null, params: [], executor: "pauseEntity", confirm: "readEntityStatus", v1: true,
+    chat: { tool: "pause_entity", how: "pause that ad (entity_type 'ad') — pausing is reversible and keeps its data" },
   },
   kill_adset: {
     key: "kill_adset", label: "Pause ad set", lens: LENS.BUDGET, level: "adset",
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,
     budgetOwnerReq: null, params: [], executor: "pauseEntity", confirm: "readEntityStatus", v1: true,
+    chat: { tool: "pause_entity", how: "pause that ad set (entity_type 'adset') — pausing is reversible and keeps its data" },
   },
   pause_campaign: {
     key: "pause_campaign", label: "Pause campaign", lens: LENS.BUDGET, level: "campaign",

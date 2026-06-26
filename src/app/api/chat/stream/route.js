@@ -30,6 +30,7 @@ import { getKnowledgeBlockForTopic } from "@/lib/ads/business/knowledgeBlocks";
 import { MODES } from "@/lib/ai/classification/modeConstants";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { relativeTime } from "@/lib/utils/dateFormat";
+import { getLever } from "@/lib/ads/actions/registry";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -467,6 +468,15 @@ export async function POST(request) {
             + `The owner is following up on a recommendation they ALREADY approved and executed: ${move} (${rec.action_type}) on ${rec.entity_type}${rec.entity_id ? ` (${rec.entity_id})` : ""}${whenStr}. Use that timing as authoritative — do not infer a different date. `
             + `Do NOT re-propose or re-run it. Speak to how it's tracking since (use the campaign data + any monitoring above), what to watch over the next few days, and the next move only if the data calls for one.`;
         } else {
+          // How Blot executes this exact lever in chat comes from the registry (single source of
+          // truth), so each verb steers to the right tool: budget moves → scale_budget, kill_ad/
+          // kill_adset → pause_entity. A lever with no `chat` entry isn't executable from chat yet
+          // (refresh_creative, promote_winner) — guide the owner, don't claim it ran.
+          const chat = getLever(rec.action_type)?.chat;
+          const entityRef = `${rec.entity_type}${rec.entity_id ? ` ${rec.entity_id}` : ""}`;
+          const execLine = chat
+            ? `\nThe owner clicked to UNDERSTAND this move, not to run it. This turn, explain it in plain terms: why it's right for THIS campaign grounded in the numbers above, what it actually changes, the business goal behind it, and the one tradeoff that matters. Do NOT call any action tool and do NOT surface an approval card on this turn. End by asking if they want you to set it up. ONLY after they clearly say yes in a later message do you call the ${chat.tool} tool to ${chat.how}, against that exact entity (${entityRef}). Never ask which campaign or entity; it is this one. Do NOT re-run the report.`
+            : `\nThe owner clicked to UNDERSTAND this move. Explain it in plain terms: why it's right for THIS campaign grounded in the numbers above, what it would change, and the one tradeoff. You cannot execute this lever from chat yet, so guide them through how to do it and do NOT claim you ran it. Do NOT re-run the report.`;
           knowledgeBlocksForUnified +=
             `\n\n[FOCUSED RECOMMENDATION]\n`
             + `The owner opened this chat by clicking a specific recommendation on the campaign report. Work THIS move with them:\n`
@@ -474,7 +484,7 @@ export async function POST(request) {
             + `- Applies to: ${rec.entity_type}${rec.entity_id ? ` (${rec.entity_id})` : ""}\n`
             + `- Why, from your own analysis: ${rec.reasoning || "see the analysis above"}`
             + (sd.goal ? `\n- Goal: ${sd.goal}` : "")
-            + `\nExplain why it's right for THIS campaign (grounded in the analysis and the numbers above), the one tradeoff that matters, and what it gets them — then on their consent execute it with the matching action tool against that exact entity (the budget setup + current_budget_cents are in the campaign data above). Do NOT ask which campaign or entity; it is this one. Do NOT re-run the report.`;
+            + execLine;
         }
       }
     }

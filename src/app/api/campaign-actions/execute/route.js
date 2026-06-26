@@ -21,7 +21,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 import { updateCampaign, copyCampaign, archiveCampaign, setAccountSpendCap } from "@/services/meta/campaigns/write";
-import { getAdAccountSpendingStatus } from "@/services/meta/campaigns/read";
+import { getAdAccountSpendingStatus, getParentCampaignId } from "@/services/meta/campaigns/read";
 import { updateAdSet, archiveAdSet } from "@/services/meta/adsets/write";
 import { bulkUpdateAds, archiveAd } from "@/services/meta/ads/write";
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
@@ -83,19 +83,21 @@ export async function POST(request) {
     return NextResponse.json({ success: true, action: "dismissed" });
   }
 
-  // Ownership + Meta integration
-  const ownership = await verifyOwnership(supabase, user.id, entity_type, entity_id);
-  if (!ownership.ok) {
-    return NextResponse.json({ error: "Entity not found or not yours" }, { status: 403 });
-  }
-  const { parentMetaCampaignId, campaignRow } = ownership;
-
+  // Meta integration first — ownership resolution for an ad/ad set may need to ask Meta for its
+  // parent campaign (the local metrics cache isn't reliable; e.g. cron hasn't run).
   const { integration, error: metaErr, status: metaStatus } = await getMetaIntegration();
   if (metaErr || !integration) {
     return NextResponse.json({ error: metaErr || "Meta not connected" }, { status: metaStatus || 502 });
   }
   const accessToken = integration.access_token;
   const adAccountId = integration.ad_account_id;
+
+  // Ownership: resolve the entity's parent campaign and confirm it belongs to this user.
+  const ownership = await verifyOwnership(supabase, user.id, entity_type, entity_id, accessToken);
+  if (!ownership.ok) {
+    return NextResponse.json({ error: "Entity not found or not yours" }, { status: 403 });
+  }
+  const { parentMetaCampaignId, campaignRow } = ownership;
 
   // Auto-resolve plan_id from the Blot campaigns row so the AI doesn't need to
   // pass it. Imported campaigns have no linked plan — that's fine, scale/revert
@@ -223,13 +225,18 @@ export async function POST(request) {
   // Ask-Blot only) instead of still offering Next. Best-effort — never blocks the response.
   const fulfilledTypes = FULFILLS_RECOMMENDATIONS[action_type];
   if (!errorMessage && parentMetaCampaignId && fulfilledTypes?.length) {
-    const { error: markErr } = await supabase
+    let markQuery = supabase
       .from("lifecycle_actions")
       .update({ status: "executed", executed_at: startedAt })
       .eq("user_id", user.id)
       .eq("campaign_id", parentMetaCampaignId)
       .eq("status", "pending")
       .in("action_type", fulfilledTypes);
+    // Scope to the exact entity acted on, so pausing one fatigued ad doesn't mark every kill_ad
+    // card in the campaign done. Campaign-level budget recs store entity_id == campaign, so this
+    // still matches them; it only narrows the multi-card (per-ad / per-ad-set) case.
+    if (entity_id) markQuery = markQuery.eq("entity_id", entity_id);
+    const { error: markErr } = await markQuery;
     if (markErr) console.warn("[campaign-actions] mark recommendation executed failed:", markErr.message);
   }
 
@@ -249,7 +256,7 @@ export async function POST(request) {
 
 // ── Authorization ──────────────────────────────────────────────────────────
 
-async function verifyOwnership(supabase, userId, entityType, entityId) {
+async function verifyOwnership(supabase, userId, entityType, entityId, accessToken = null) {
   if (entityType === "account") {
     // The spend cap is always set on the user's OWN connected account — executeSetSpendCap
     // uses the integration's ad_account_id, never a client-supplied value — so ownership is
@@ -293,7 +300,7 @@ async function verifyOwnership(supabase, userId, entityType, entityId) {
   }
 
   // Fallback for fresh entities: scan plan_data.campaigns[].ad_sets[].meta_adset_id
-  // or plan_data.ad_sets (legacy flat). Only runs for adset; ads always have metrics.
+  // or plan_data.ad_sets (legacy flat). Only runs for adset; ads aren't in the plan.
   if (entityType === "adset") {
     const { data: plans } = await supabase
       .from("campaign_plans")
@@ -311,6 +318,24 @@ async function verifyOwnership(supabase, userId, entityType, entityId) {
         if (campaign) {
           return { ok: true, parentMetaCampaignId: campaign.meta_campaign_id, campaignRow: campaign };
         }
+      }
+    }
+  }
+
+  // Source-of-truth fallback: ask Meta for the entity's parent campaign, then confirm that
+  // campaign is one of the user's. Covers ads (and ad sets) that aren't in the local metrics
+  // cache or any plan — e.g. campaigns synced from Meta, or before cron has run.
+  if (accessToken && (entityType === "ad" || entityType === "adset")) {
+    const parentCampaignId = await getParentCampaignId(accessToken, entityId);
+    if (parentCampaignId) {
+      const { data: campaign } = await supabase
+        .from("campaigns")
+        .select("id, meta_campaign_id, name, status, user_id")
+        .eq("meta_campaign_id", parentCampaignId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (campaign) {
+        return { ok: true, parentMetaCampaignId: campaign.meta_campaign_id, campaignRow: campaign };
       }
     }
   }

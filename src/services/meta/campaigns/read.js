@@ -41,6 +41,23 @@ export async function getCampaigns(accessToken, adAccountId, options = {}) {
 }
 
 /**
+ * Resolve an ad or ad-set's parent campaign id from Meta — the source of truth for the entity
+ * hierarchy. Both `ad` and `adset` nodes expose a `campaign_id` field, so one call covers both.
+ * Used for ownership checks that can't rely on locally-cached metrics (e.g. cron not run).
+ * Returns the Meta campaign id, or null if the entity is gone / unreadable.
+ */
+export async function getParentCampaignId(accessToken, entityId) {
+  try {
+    const client = createMetaClient(accessToken);
+    const res = await client.request(`/${entityId}`, { params: { fields: "campaign_id" } });
+    return res?.campaign_id || null;
+  } catch (err) {
+    console.warn("[Meta] getParentCampaignId failed:", err.message);
+    return null;
+  }
+}
+
+/**
  * Single insights call to identify campaigns that have spent in the last 7 days.
  * Returns { spendingIds: Set<campaign_id>, unknown: boolean }.
  *
