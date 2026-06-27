@@ -1,51 +1,45 @@
 /**
- * propose_creative tool — the COMMIT step of the creative-refresh flow.
+ * propose_creative tool — generates the creative AND surfaces it on the approval card.
  *
- * After Blot brainstorms a direction, generates an image (generate_ad), and writes copy, it calls
- * this to surface the CreativeApprovalCard. On approval the shared execute route adds the creative
- * to the live ad set (addCreativeToAdSet).
+ * The approval card is the ONE surface for a refresh creative: it carries the image, the copy
+ * (primary text, headline, description, CTA), the learning-reset warning, and Approve. Blot does
+ * NOT use generate_ad here (that shows a generic save-to-library image card) and does NOT describe
+ * copy in prose — everything lives on the card.
  *
- * Image is referenced by its short envelope id (from generate_ad's result), NOT its URL — the URL
- * is resolved server-side from the conversation's generated images, so the model never echoes a
- * long signed URL through tool JSON (the tool_use.input 400 trap).
+ * Two paths:
+ *   - GENERATE: pass product_image_urls + image_prompt to build a fresh image (first creative, or an
+ *     image change). Reuses the shared generateAdImage core.
+ *   - REUSE: pass reuse_image_id (a prior generated image's id) to keep the same image and only change
+ *     the copy. The id is short, so the model never echoes a long signed URL (the tool_use 400 trap).
  *
- * Per feedback_no_hard_blocks: the learning-reset is a WARNING on the card, never a block.
+ * Each call emits a fresh card; an earlier card for the same ad set disables its Approve
+ * (computeSupersededCreativeCardIds). On approval the execute route adds the ad to the ad set.
+ * Per feedback_no_hard_blocks the learning-reset is a WARNING, never a block.
  */
 
 import { tool } from "ai";
 import { z } from "zod";
 import { chatGeneratedPrefix } from "@/services/assets/persistGeneratedImage";
+import { generateAdImage } from "@/lib/ai/agents/blot/imageTools/generateAdImage";
 
 const SIGNED_TTL = 60 * 60 * 24 * 30; // 30 days — the card may sit before the owner approves
 
+// Resolve a prior generated image id → URL for the REUSE (copy-only) path. Storage is written
+// synchronously at generation, so it's findable in the same turn (the envelope id is the filename).
 async function resolveGeneratedImageUrl(supabase, userId, conversationId, imageId) {
   if (!supabase || !conversationId || !imageId) return null;
-
-  // PRIMARY — storage. generate_ad uploads the image to storage SYNCHRONOUSLY
-  // (persistGeneratedImage), but the assistant message that carries its
-  // generated_images metadata isn't saved until the END of the turn. Blot generates
-  // and proposes in the SAME turn, so a chat_messages scan can't see the image yet —
-  // the storage object can. The envelope id is the filename.
   if (userId) {
     const prefix = chatGeneratedPrefix(userId, conversationId);
     const { data: files } = await supabase.storage.from("assets").list(prefix, { limit: 1000 });
     const file = (files || []).find((f) => f.name.startsWith(imageId));
     if (file) {
-      const { data: signed } = await supabase.storage
-        .from("assets")
-        .createSignedUrl(`${prefix}/${file.name}`, SIGNED_TTL);
+      const { data: signed } = await supabase.storage.from("assets").createSignedUrl(`${prefix}/${file.name}`, SIGNED_TTL);
       if (signed?.signedUrl) return signed.signedUrl;
     }
   }
-
-  // FALLBACK — a prior-turn image whose storage upload failed holds an ephemeral URL
-  // in the message metadata. Rare, but covers the degraded path.
   const { data } = await supabase
-    .from("chat_messages")
-    .select("metadata")
-    .eq("conversation_id", conversationId)
-    .order("created_at", { ascending: false })
-    .limit(30);
+    .from("chat_messages").select("metadata")
+    .eq("conversation_id", conversationId).order("created_at", { ascending: false }).limit(30);
   for (const m of data || []) {
     const hit = (m.metadata?.generated_images || []).find((g) => g.id === imageId);
     if (hit?.url) return hit.url;
@@ -58,31 +52,53 @@ export function createProposeCreativeTool(context) {
 
   return tool({
     description:
-      "Surface the creative for approval — the LAST step of a refresh, after you've brainstormed a " +
-      "direction, generated the image with generate_ad, and written the copy. Pass the generated " +
-      "image's id (from generate_ad's result, NOT its URL), the ad set to add it to (the recommended " +
-      "entity), and the copy. This opens an approval card; on approval the creative is added to the " +
-      "live ad set. Adding a fresh ad RESTARTS the ad set's learning phase (warned on the card).",
+      "Generate the refresh creative AND surface it on the approval card — the deliverable once the " +
+      "owner has agreed on the direction. The card carries the image and the full copy; do NOT use " +
+      "generate_ad and do NOT write the copy in prose. To make a fresh image (the first creative or an " +
+      "image change), pass product_image_urls + image_prompt. To change ONLY the copy, pass " +
+      "reuse_image_id (the prior creative's id) to keep the same image. Each call shows a new card and " +
+      "disables the previous one. Adding the ad RESTARTS the ad set's learning phase (warned on the card).",
     inputSchema: z.object({
       ad_set_id: z.string().describe("Meta ad set ID to add the creative to (the recommended entity)"),
       ad_set_name: z.string().describe("Ad set name, for the card"),
-      image_id: z.string().describe("The generated image's id from generate_ad's result (an envelope id, not a URL)"),
+      product_image_urls: z.array(z.string().url()).optional().describe(
+        "Product / @-mentioned image URLs to build the ad image around. Required when generating a new image.",
+      ),
+      product_ids: z.array(z.string()).optional().describe("Catalog ids aligned with product_image_urls, for grounding"),
+      image_prompt: z.string().optional().describe(
+        "The scene / direction for the image. Provide to generate a new image (first creative or an image change); omit for a copy-only change.",
+      ),
+      reuse_image_id: z.string().optional().describe(
+        "A prior creative's image id (from this tool's previous result) — pass to keep the same image and change only the copy.",
+      ),
       message: z.string().min(1).describe("Primary text (the body copy above the image)"),
-      headline: z.string().min(1).describe("Headline (the bold line under the image)"),
+      headline: z.string().min(1).describe("Headline — also rendered into the image"),
       description: z.string().optional().describe("Optional supporting line under the headline"),
       cta_type: z.string().optional().describe("Meta CTA, e.g. LEARN_MORE, SHOP_NOW, SIGN_UP, GET_OFFER"),
       link: z.string().optional().describe("Destination URL — match the campaign's landing page from context"),
       reason: z.string().min(10).describe("Why this creative direction, grounded in what's fatiguing or winning"),
     }),
-    execute: async ({ ad_set_id, ad_set_name, image_id, message, headline, description, cta_type, link, reason }) => {
+    execute: async ({ ad_set_id, ad_set_name, product_image_urls, product_ids, image_prompt, reuse_image_id, message, headline, description, cta_type, link, reason }) => {
       if (!hasCampaignContext) {
         return JSON.stringify({ error: "Open a campaign first — adding a creative requires a campaign in context." });
       }
-      const image_url = await resolveGeneratedImageUrl(supabase, userId, conversationId, image_id);
-      if (!image_url) {
-        return JSON.stringify({
-          error: "I couldn't find that generated image. Generate the creative with generate_ad first, then propose it.",
-        });
+
+      let image_url;
+      let image_id;
+      if (reuse_image_id) {
+        image_url = await resolveGeneratedImageUrl(supabase, userId, conversationId, reuse_image_id);
+        image_id = reuse_image_id;
+        if (!image_url) {
+          return JSON.stringify({ error: "Couldn't find that image to reuse — generate one first, then change the copy." });
+        }
+      } else {
+        if (!image_prompt || !product_image_urls?.length) {
+          return JSON.stringify({ error: "To make the creative I need the product image(s) and a direction for the scene." });
+        }
+        const gen = await generateAdImage(context, { productImageUrls: product_image_urls, productIds: product_ids, prompt: image_prompt, headline });
+        if (!gen.ok) return JSON.stringify({ error: gen.error, suggestion: gen.suggestion });
+        image_url = gen.entry.url;
+        image_id = gen.entry.id;
       }
 
       const warnings = [
@@ -113,7 +129,8 @@ export function createProposeCreativeTool(context) {
         },
         reason,
       };
-      return JSON.stringify({ pending_action: pendingAction });
+      // generated_image_id lets the model reuse this exact image for a copy-only tweak next turn.
+      return JSON.stringify({ pending_action: pendingAction, generated_image_id: image_id });
     },
   });
 }
