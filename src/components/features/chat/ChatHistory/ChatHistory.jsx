@@ -2,8 +2,8 @@
 
 import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { ChatMessage } from "../ChatMessage";
-import { computeSupersededUseCreativeIds, computeSupersededCreativeCardIds } from "../GeneratedImageCard/computeSuperseded";
-import { SupersededCreativesProvider, SupersededCreativeCardsProvider } from "../GeneratedImageCard/SupersededCreativesContext";
+import { computeSupersededUseCreativeIds } from "../GeneratedImageCard/computeSuperseded";
+import { SupersededCreativesProvider } from "../GeneratedImageCard/SupersededCreativesContext";
 
 function getLatestPendingMessageId(messages) {
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -44,12 +44,6 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
   // Save to library; only their Use-creative button is disabled.
   const supersededUseCreativeIds = useMemo(
     () => computeSupersededUseCreativeIds(messages),
-    [messages],
-  );
-  // Creative approval cards (add_creative): when Blot regenerates a refresh creative,
-  // the newer card supersedes the older one, disabling the older card's Approve.
-  const supersededCreativeCardIds = useMemo(
-    () => computeSupersededCreativeCardIds(messages),
     [messages],
   );
   // Index of the most recent user message. Assistant messages older than this
@@ -133,7 +127,6 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
 
   return (
     <SupersededCreativesProvider value={supersededUseCreativeIds}>
-    <SupersededCreativeCardsProvider value={supersededCreativeCardIds}>
     <div className="min-h-0 overflow-y-auto space-y-1 pt-4 pb-12">
         {messages.map((message, index) => (
           <ChatMessage
@@ -233,7 +226,6 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
         <ChatMessage key="thinking" isThinking thinkingStep={thinkingStep} thinkingContent={thinkingContent} pipelineSteps={pipelineSteps} />
       )}
     </div>
-    </SupersededCreativeCardsProvider>
     </SupersededCreativesProvider>
   );
 }

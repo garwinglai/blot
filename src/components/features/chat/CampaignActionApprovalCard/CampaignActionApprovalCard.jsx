@@ -43,6 +43,7 @@ const VERB_COPY = {
   archive: "Archive permanently",
   edit_adset: "Change where this ad set runs",
   set_account_spend_cap: "Change account spend limit",
+  add_creative: "Add a new creative",
 };
 
 // Meta platform codes → plain label, with the all-four = Advantage+ shorthand.
@@ -250,6 +251,17 @@ export default function CampaignActionApprovalCard({
 
   return (
     <Shell action_type={action_type} entity_name={entity_name}>
+      {action_type === "add_creative" && payload.image_url && (
+        <div className="mb-2.5 flex items-start gap-2.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={payload.image_url} alt={payload.headline || "Creative"} className="w-14 h-14 rounded-md object-cover border border-slate/10 shrink-0" />
+          <div className="min-w-0">
+            {payload.headline && <p className="text-[12px] font-medium text-ink truncate">{payload.headline}</p>}
+            {payload.message && <p className="text-[11px] text-slate/65 line-clamp-2 leading-snug">{payload.message}</p>}
+          </div>
+        </div>
+      )}
+
       {terse && <p className="text-[13px] text-ink/85 leading-snug">{terse}</p>}
 
       {warnings.length > 0 && (
@@ -472,6 +484,7 @@ function buildTersePrimary(p) {
     return `New plan: "${p.new_name || "Copy"}". Launches paused so you can review.`;
   }
   if (t === "edit_adset") return `${p.change_summary || `Run on ${humanizePlatforms(p.publisher_platforms)}`}. Restarts Meta's learning phase.`;
+  if (t === "add_creative") return `Adds this as a new ad in ${p.entity_name || "the ad set"}, running alongside your current ads.`;
   if (t === "archive") return "Blot will stop managing it. Data stays in Meta.";
   if (t === "pause") return "Ads stop delivering. Resume anytime.";
   if (t === "resume") return "Ads start delivering again.";
@@ -526,6 +539,7 @@ function buildResultSummary(action_type, payload, data) {
   if (action_type === "resume") return `Resumed ${payload.entity_type} on Meta.`;
   if (action_type === "archive") return `Archived ${payload.entity_type} on Meta. This is permanent.`;
   if (action_type === "edit_adset") return `Now running on ${humanizePlatforms(data?.result?.publisher_platforms || payload.publisher_platforms)}. Meta is re-learning.`;
+  if (action_type === "add_creative") return `Added to ${payload.entity_name || "the ad set"}. Meta is reviewing it now and it starts delivering once that clears.`;
   if (action_type === "scale") {
     return `Scaled to $${Math.round((payload.new_budget_cents || 0) / 100)}. Blot will watch CPA for 48h.`;
   }

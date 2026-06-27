@@ -213,11 +213,6 @@ export async function* chatStreamUnified({
         } else if (part.toolName === "propose_plan_edit" && parsed.pending_action) {
           pendingAction = parsed.pending_action;
           yield { pendingAction };
-        } else if (parsed.pending_action?.action === "add_creative") {
-          // A creative refresh surfaces its own rich card (image + copy) — single, never batched
-          // with the campaign-action multi-card.
-          pendingAction = parsed.pending_action;
-          yield { pendingAction };
         } else if (parsed.pending_action?.action === "campaign_action") {
           // Any tool that returns a campaign_action pending_action surfaces an approval card —
           // detected by the payload's own shape, so new action tools work without an allowlist.

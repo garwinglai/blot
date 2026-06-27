@@ -25,23 +25,3 @@ export function useIsUseCreativeSuperseded(entryId) {
   const set = useContext(SupersededCreativesContext);
   return Boolean(set && entryId && set.has(entryId));
 }
-
-/**
- * Parallel context for creative APPROVAL cards (add_creative pending_actions),
- * keyed by message id. When the owner asks Blot to tweak a refresh creative, a
- * newer card supersedes the older one, which disables the older card's Approve.
- */
-const SupersededCreativeCardsContext = createContext(null);
-
-export function SupersededCreativeCardsProvider({ value, children }) {
-  return (
-    <SupersededCreativeCardsContext.Provider value={value}>
-      {children}
-    </SupersededCreativeCardsContext.Provider>
-  );
-}
-
-export function useIsCreativeCardSuperseded(messageId) {
-  const set = useContext(SupersededCreativeCardsContext);
-  return Boolean(set && messageId && set.has(messageId));
-}
