@@ -432,7 +432,7 @@ function fmtFreshMetrics(data, timeZone = null) {
   if (data.adSetSummaries?.length) {
     s += `\n\nAD SETS (${data.adSetSummaries.length}):`;
     for (const as of data.adSetSummaries) {
-      let line = `\n- ${as.name}: ${as.effectiveStatus}`;
+      let line = `\n- ${as.name}${as.id ? ` [id: ${as.id}]` : ""}: ${as.effectiveStatus}`;
       if (as.isLearning) line += ` [LEARNING]`;
       else if (as.learningStatus === "LEARNING_LIMITED") line += ` [LIMITED]`;
       if (as.dailyBudget) line += ` | ${dollars(as.dailyBudget)}/d`;
