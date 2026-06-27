@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Drive the `dark:` variant off the `.dark` class the ThemeProvider sets,
+   not `prefers-color-scheme`. The theme is otherwise variable-swap driven
+   (see the @theme block below); this lets a usage opt into a true
+   per-mode override when a swapped token can't express it — e.g. text that
+   must be plum on light but white on dark. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* ==========================================================================
    Theme (light default + dark)
    This uses a plain `@theme` block (not `@theme inline`): Tailwind emits every

@@ -41,9 +41,9 @@ export default function OpenResearchPanelCard({ research }) {
     <button
       type="button"
       onClick={handleClick}
-      className="mt-3 inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate/15 text-sm font-medium text-ink hover:bg-slate/5 active:bg-slate/10 transition-colors"
+      className="mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-plum/40 bg-plum/10 text-sm font-medium text-plum hover:bg-plum/15 active:bg-plum/20 transition-colors dark:border-plum/60 dark:bg-plum/30 dark:text-cream"
     >
-      <MagnifyingGlassIcon className="w-4 h-4 text-slate" />
+      <MagnifyingGlassIcon className="w-4 h-4 text-plum dark:text-cream" />
       {label}
     </button>
   );
