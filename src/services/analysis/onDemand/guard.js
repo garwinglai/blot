@@ -9,22 +9,20 @@
 
 import { MIN_IMPRESSIONS } from "./gatherFacts";
 import { mapActionSeverity } from "@/services/analysis/lifecycleUpsert";
+import {
+  RECOMMENDABLE_ACTION_KEYS as VALID_ACTIONS,
+  ENTITY_REQUIRED_ACTION_KEYS as ENTITY_REQUIRED_ACTIONS,
+  LIVE_ONLY_ACTION_KEYS as HARD_ACTIONS,
+  SPEND_UP_ACTION_KEYS as SCALE_UP_ACTIONS,
+} from "@/lib/ads/actions/registry";
 
-// The executable action vocabulary (matches the lifecycle_actions CHECK + the
-// reason() prompt). action_type is a free string in the schema now, so the guard
-// is the gate: anything outside this set is dropped before it can hit the DB.
-const VALID_ACTIONS = new Set([
-  "scale_budget", "reduce_budget", "kill_ad", "kill_adset",
-  "refresh_creative", "promote_winner",
-]);
-const ENTITY_REQUIRED_ACTIONS = new Set(["kill_ad", "kill_adset"]);
-// Live spend/kill moves: incoherent on a campaign that isn't live (ended → it's a
-// retrospective) and unsafe on thin data.
-const HARD_ACTIONS = new Set(["scale_budget", "reduce_budget", "kill_ad", "kill_adset", "promote_winner"]);
-// Spend-UP moves: never on a revenue campaign whose profit we can't confirm (no
-// margin/target). Scaling or amplifying a "winner" that might be losing money is
-// the exact mistake the link-product step exists to stop. Cuts stay allowed.
-const SCALE_UP_ACTIONS = new Set(["scale_budget", "promote_winner"]);
+// The action vocabulary + safety classifications all come from the registry (single source) —
+// see ACTION_REGISTRY. The guard is the gate: action_type outside the recommendable set is
+// dropped before it can hit the DB.
+//   VALID_ACTIONS          = recommendable levers (emit gate)
+//   ENTITY_REQUIRED_ACTIONS = must resolve a specific ad/ad-set target (kill_ad, kill_adset)
+//   HARD_ACTIONS            = live spend/kill moves, incoherent on a non-delivering campaign
+//   SCALE_UP_ACTIONS        = raise spend, blocked when profit is unconfirmed
 const URGENCY_SEVERITY = { now: "warning", soon: "watch", monitor: "info" };
 
 /**

@@ -44,10 +44,6 @@ const VERB_COPY = {
   set_account_spend_cap: "Change account spend limit",
 };
 
-function capitalize(s) {
-  return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
-}
-
 export default function CampaignActionApprovalCard({
   pendingAction,
   messageId,
@@ -346,7 +342,7 @@ export default function CampaignActionApprovalCard({
                 loading={phase === "applying"}
                 disabled={phase === "applying"}
               >
-                {confirmation_required ? `${capitalize(action_type)}…` : primaryCta(action_type)}
+                {confirmation_required ? "Approve…" : "Approve"}
               </Button>
             </>
           )}
@@ -497,14 +493,6 @@ function buildDetail(p) {
   return p.reason || "";
 }
 
-function primaryCta(t) {
-  if (t === "pause") return "Pause";
-  if (t === "resume") return "Resume";
-  if (t === "scale") return "Scale";
-  if (t === "revert") return "Revert";
-  if (t === "duplicate") return "Duplicate";
-  return "Approve";
-}
 
 function shortenText(text) {
   if (!text) return "";

@@ -471,12 +471,15 @@ export async function POST(request) {
           // How Blot executes this exact lever in chat comes from the registry (single source of
           // truth), so each verb steers to the right tool: budget moves → scale_budget, kill_ad/
           // kill_adset → pause_entity. A lever with no `chat` entry isn't executable from chat yet
-          // (refresh_creative, promote_winner) — guide the owner, don't claim it ran.
+          // (advisory levers like promote_winner) — guide the owner, don't fake an approval card.
           const chat = getLever(rec.action_type)?.chat;
           const entityRef = `${rec.entity_type}${rec.entity_id ? ` ${rec.entity_id}` : ""}`;
+          // chat.tool present = one-shot (call that tool). Absent but chat.how present = an
+          // orchestrated move (e.g. creative refresh) Blot runs with the tools it has.
+          const doStep = chat?.tool ? `call the ${chat.tool} tool to ${chat.how}` : chat?.how;
           const execLine = chat
-            ? `\nThe owner clicked to UNDERSTAND this move, not to run it. This turn, explain it in plain terms: why it's right for THIS campaign grounded in the numbers above, what it actually changes, the business goal behind it, and the one tradeoff that matters. Do NOT call any action tool and do NOT surface an approval card on this turn. End by asking if they want you to set it up. ONLY after they clearly say yes in a later message do you call the ${chat.tool} tool to ${chat.how}, against that exact entity (${entityRef}). Never ask which campaign or entity; it is this one. Do NOT re-run the report.`
-            : `\nThe owner clicked to UNDERSTAND this move. Explain it in plain terms: why it's right for THIS campaign grounded in the numbers above, what it would change, and the one tradeoff. You cannot execute this lever from chat yet, so guide them through how to do it and do NOT claim you ran it. Do NOT re-run the report.`;
+            ? `\nThe owner clicked to UNDERSTAND this move, not to run it. This turn, explain it in plain terms: why it's right for THIS campaign grounded in the numbers above, what it actually changes, the business goal behind it, and the one tradeoff that matters. Do NOT call any action tool and do NOT surface an approval card on this turn. End by asking if they want you to set it up. ONLY after they clearly say yes in a later message do you ${doStep}, for that exact entity (${entityRef}). Never ask which campaign or entity; it is this one. Do NOT re-run the report.`
+            : `\nThe owner clicked to UNDERSTAND this move. Explain it in plain terms: why it's right for THIS campaign grounded in the numbers above, what it would change, and the one tradeoff. This is an insight, not a one-click action — there is no approval card for it. If they want to act, help with the tools you do have (for example, scaling the budget so Meta concentrates spend on the winner), and say plainly when a step has to happen outside Blot. Never surface an approval card claiming THIS move ran. Do NOT re-run the report.`;
           knowledgeBlocksForUnified +=
             `\n\n[FOCUSED RECOMMENDATION]\n`
             + `The owner opened this chat by clicking a specific recommendation on the campaign report. Work THIS move with them:\n`

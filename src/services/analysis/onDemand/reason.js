@@ -15,19 +15,14 @@ import { z } from "zod";
 import { streamObject } from "ai";
 import { generateObjectWithFallback, resolveModelConfig } from "@/lib/ai/core/router";
 import { buildTodayLine } from "@/lib/utils/dateFormat";
+import { RECOMMENDABLE_ACTION_KEYS } from "@/lib/ads/actions/registry";
 import { META_BEST_PRACTICES } from "./metaBestPractices";
 
 // Executable action vocabulary — every value maps to a real move in
 // runLifecycleAction (kill_* pause on Meta) and the lifecycle_actions CHECK.
 // Platform moves (link_product, fix_pixel) are deterministic findings, not here.
-const ACTION_TYPES = [
-  "scale_budget",
-  "reduce_budget",
-  "kill_ad",
-  "kill_adset",
-  "refresh_creative",
-  "promote_winner",
-];
+// The recommendation vocabulary is the registry's single source — add a lever there, not here.
+const ACTION_TYPES = [...RECOMMENDABLE_ACTION_KEYS];
 
 const COMPOSITE = ["healthy", "watch", "warning", "critical", "unknown"];
 const CONFIDENCE = ["high", "medium", "low"];
@@ -375,9 +370,7 @@ const SYSTEM_PROMPT = [
   "  reports have 0 to 2.",
   "",
   "Use these EXACT enum strings (any other value is invalid and will be rejected):",
-  "- action_type: scale_budget | reduce_budget | kill_ad | kill_adset |",
-  "  refresh_creative | promote_winner. (kill_ad / kill_adset pause the entity on",
-  "  Meta; refresh_creative covers any new-creative or new-angle direction.)",
+  `- action_type: ${ACTION_TYPES.join(" | ")}. (kill_ad / kill_adset pause the entity on Meta; refresh_creative covers any new-creative or new-angle direction.)`,
   "- composite_health: healthy | watch | warning | critical | unknown.",
   "- urgency: now (act today) | soon (this week) | monitor (watch).",
   "",

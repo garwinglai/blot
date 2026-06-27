@@ -44,9 +44,15 @@ export const LENS = {
  * @property {?string} executor       logical executor name (resolved in runLifecycleAction)
  * @property {?string} confirm        Meta read-back probe name (the double-check)
  * @property {boolean} v1             surfaced/handled in the current spine
- * @property {?{tool: string, how: string}} chat  System-1 execution: the chat tool the pinned
- *   analyst calls on consent + a one-line how. Present only for levers executable from chat;
- *   absent means "discuss, don't execute" (the directive routes accordingly).
+ * @property {boolean} recommendable  the analyzer may surface this as a recommendation card
+ * @property {boolean} advisory       guidance, not a one-click action — no approval card, Blot guides
+ * @property {boolean} liveOnly       a live spend/kill move — incoherent on a non-delivering campaign
+ * @property {boolean} increasesSpend raises spend — never on a campaign whose profit we can't confirm
+ * @property {boolean} requiresEntity must resolve a specific ad/ad-set target before it can persist
+ * @property {?{tool?: string, how: string}} chat  System-1 execution the pinned analyst runs on
+ *   consent. `how` is the one-line instruction. `tool` names the single tool for one-shot levers
+ *   (budget, pause); multi-step levers (creative refresh) omit it and orchestrate via `how`.
+ *   Absent `chat` means "guide, don't execute" — the directive routes accordingly.
  */
 
 /** @type {Record<string, Lever>} */
@@ -57,6 +63,7 @@ export const ACTION_REGISTRY = {
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false,
     bestPractice: { maxStepPct: 20, minIntervalHours: 48 }, budgetOwnerReq: null,
     params: ["step_pct", "new_amount_cents"], executor: "setBudget", confirm: "readBudget", v1: true,
+    recommendable: true, liveOnly: true, increasesSpend: true,
     chat: { tool: "scale_budget", how: "set a HIGHER daily or lifetime budget — pass current_budget_cents from the campaign data plus the new higher amount" },
   },
   reduce_budget: {
@@ -64,6 +71,7 @@ export const ACTION_REGISTRY = {
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false,
     bestPractice: { maxStepPct: 20, minIntervalHours: 48 }, budgetOwnerReq: null,
     params: ["step_pct", "new_amount_cents"], executor: "setBudget", confirm: "readBudget", v1: true,
+    recommendable: true, liveOnly: true,
     chat: { tool: "scale_budget", how: "set a LOWER daily or lifetime budget — pass current_budget_cents from the campaign data plus the new lower amount" },
   },
 
@@ -72,12 +80,14 @@ export const ACTION_REGISTRY = {
     key: "kill_ad", label: "Pause ad", lens: LENS.CREATIVE, level: "ad",
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,
     budgetOwnerReq: null, params: [], executor: "pauseEntity", confirm: "readEntityStatus", v1: true,
+    recommendable: true, liveOnly: true, requiresEntity: true,
     chat: { tool: "pause_entity", how: "pause that ad (entity_type 'ad') — pausing is reversible and keeps its data" },
   },
   kill_adset: {
     key: "kill_adset", label: "Pause ad set", lens: LENS.BUDGET, level: "adset",
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,
     budgetOwnerReq: null, params: [], executor: "pauseEntity", confirm: "readEntityStatus", v1: true,
+    recommendable: true, liveOnly: true, requiresEntity: true,
     chat: { tool: "pause_entity", how: "pause that ad set (entity_type 'adset') — pausing is reversible and keeps its data" },
   },
   pause_campaign: {
@@ -90,10 +100,15 @@ export const ACTION_REGISTRY = {
     execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: false, bestPractice: null,
     budgetOwnerReq: null, params: [], executor: "resumeEntity", confirm: "readEntityStatus", v1: false,
   },
+  // FOLDED OUT of the recommendation vocabulary (2026-06-26). "Promote the winner" is not a
+  // distinct move: in CBO/Advantage+ Meta already concentrates spend on the winner, so it IS just
+  // scale_budget — and duplicating the winner would reset its learning. The insight now rides as a
+  // scale_budget card titled around the winner. Kept here as advisory documentation so it isn't
+  // re-added; NOT `recommendable`, so reason + guard no longer surface it. See BLOT-ACTION-TAXONOMY.md.
   promote_winner: {
     key: "promote_winner", label: "Promote the winner", lens: LENS.CREATIVE, level: "ad",
-    execClass: EXEC_CLASS.CREATE_NEW, executable: true, resetsLearning: false, bestPractice: null,
-    budgetOwnerReq: null, params: ["target_adset_id"], executor: "duplicateAd", confirm: "readEntityStatus", v1: false,
+    execClass: EXEC_CLASS.IN_PLACE, executable: false, resetsLearning: false, bestPractice: null,
+    budgetOwnerReq: null, params: [], executor: null, confirm: null, v1: false, advisory: true,
   },
 
   // ── Budget reallocation (ABO only; composite of per-ad-set budget edits) ─────
@@ -110,6 +125,8 @@ export const ACTION_REGISTRY = {
     key: "refresh_creative", label: "Refresh the creative", lens: LENS.CREATIVE, level: "ad",
     execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: false, bestPractice: null,
     budgetOwnerReq: null, params: ["adset_id"], executor: null, confirm: "readEntityStatus", v1: false,
+    recommendable: true,
+    chat: { how: "generate 2-3 fresh creative variations on the proven angle using the image tools (generate_ad), show them for review, then offer to put them live by duplicating the campaign as a paused draft with the new ads dropped in" },
   },
   add_creative_to_existing_adset: {
     key: "add_creative_to_existing_adset", label: "Add a new creative", lens: LENS.CREATIVE, level: "adset",
@@ -138,17 +155,17 @@ export const ACTION_REGISTRY = {
   pixel_reconnect: {
     key: "pixel_reconnect", label: "Reconnect tracking", lens: LENS.MEASUREMENT, level: "account",
     execClass: EXEC_CLASS.MANUAL_POLL, executable: false, resetsLearning: false, bestPractice: null,
-    budgetOwnerReq: null, params: [], executor: null, confirm: "readPixelHealth", v1: false,
+    budgetOwnerReq: null, params: [], executor: null, confirm: "readPixelHealth", v1: false, advisory: true,
   },
   lp_change: {
     key: "lp_change", label: "Fix the landing page", lens: LENS.OFFER, level: "external",
     execClass: EXEC_CLASS.INFO_CHECK, executable: false, resetsLearning: false, bestPractice: null,
-    budgetOwnerReq: null, params: [], executor: null, confirm: null, v1: false,
+    budgetOwnerReq: null, params: [], executor: null, confirm: null, v1: false, advisory: true,
   },
   offer_change: {
     key: "offer_change", label: "Adjust the offer", lens: LENS.OFFER, level: "external",
     execClass: EXEC_CLASS.INFO_CHECK, executable: false, resetsLearning: false, bestPractice: null,
-    budgetOwnerReq: null, params: [], executor: null, confirm: null, v1: false,
+    budgetOwnerReq: null, params: [], executor: null, confirm: null, v1: false, advisory: true,
   },
 };
 
@@ -162,6 +179,21 @@ export const VALID_ACTION_KEYS = new Set(Object.keys(ACTION_REGISTRY));
 export const V1_ACTION_KEYS = new Set(
   Object.values(ACTION_REGISTRY).filter((l) => l.v1).map((l) => l.key)
 );
+
+// Derived sets — the SINGLE source for the analyzer's emit gate (reason.js) and the guard's
+// safety classifications (guard.js). Add a lever + its flags here and both pick it up; nothing
+// downstream hardcodes action-type lists.
+const keysWhere = (flag) =>
+  new Set(Object.values(ACTION_REGISTRY).filter((l) => l[flag]).map((l) => l.key));
+
+/** The recommendation vocabulary — what the analyzer may surface as a card. */
+export const RECOMMENDABLE_ACTION_KEYS = keysWhere("recommendable");
+/** Live spend/kill moves — incoherent on a campaign that isn't delivering. */
+export const LIVE_ONLY_ACTION_KEYS = keysWhere("liveOnly");
+/** Spend-up moves — never on a campaign whose profit we can't confirm. */
+export const SPEND_UP_ACTION_KEYS = keysWhere("increasesSpend");
+/** Moves that must resolve a specific ad/ad-set target before persisting. */
+export const ENTITY_REQUIRED_ACTION_KEYS = keysWhere("requiresEntity");
 
 export function getLever(key) {
   return ACTION_REGISTRY[key] || null;
