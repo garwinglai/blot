@@ -44,6 +44,11 @@ describe("action registry — honesty invariants", () => {
     expect(pw.executor).toBeNull();
     expect(pw.recommendable).toBeFalsy(); // folded into scale_budget — no longer surfaced
   });
+  it("refresh_creative resets learning (feeds the analyzer's learning-cost guidance)", () => {
+    // Adding a fresh ad to a live ad set is a Meta significant edit → restarts learning.
+    // If this flips to false, the prompt silently drops the learning-phase warning.
+    expect(getLever("refresh_creative").resetsLearning).toBe(true);
+  });
   it("external levers are advisory (never a fake Approve)", () => {
     for (const key of ["lp_change", "offer_change", "pixel_reconnect"]) {
       expect(getLever(key).advisory, `${key} should be advisory`).toBe(true);

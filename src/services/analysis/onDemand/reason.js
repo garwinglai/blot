@@ -15,7 +15,7 @@ import { z } from "zod";
 import { streamObject } from "ai";
 import { generateObjectWithFallback, resolveModelConfig } from "@/lib/ai/core/router";
 import { buildTodayLine } from "@/lib/utils/dateFormat";
-import { RECOMMENDABLE_ACTION_KEYS } from "@/lib/ads/actions/registry";
+import { RECOMMENDABLE_ACTION_KEYS, getLever } from "@/lib/ads/actions/registry";
 import { META_BEST_PRACTICES } from "./metaBestPractices";
 
 // Executable action vocabulary — every value maps to a real move in
@@ -23,6 +23,9 @@ import { META_BEST_PRACTICES } from "./metaBestPractices";
 // Platform moves (link_product, fix_pixel) are deterministic findings, not here.
 // The recommendation vocabulary is the registry's single source — add a lever there, not here.
 const ACTION_TYPES = [...RECOMMENDABLE_ACTION_KEYS];
+// The subset that restarts Meta's learning phase (registry `resetsLearning`), so the prompt can
+// teach the model to weigh that cost. Data-driven: a new resetting lever shows up here for free.
+const LEARNING_RESET_MOVES = ACTION_TYPES.filter((t) => getLever(t)?.resetsLearning);
 
 const COMPOSITE = ["healthy", "watch", "warning", "critical", "unknown"];
 const CONFIDENCE = ["high", "medium", "low"];
@@ -371,6 +374,7 @@ const SYSTEM_PROMPT = [
   "",
   "Use these EXACT enum strings (any other value is invalid and will be rejected):",
   `- action_type: ${ACTION_TYPES.join(" | ")}. (kill_ad / kill_adset pause the entity on Meta; refresh_creative covers any new-creative or new-angle direction.)`,
+  `  Learning-phase cost: ${LEARNING_RESET_MOVES.join(", ")} RESTART Meta's learning phase — the ad set must re-earn ~50 conversions over 7 days, and delivery is rougher until it does. Recommend one only when the gain clearly beats restarting that clock; if a non-resetting move (a budget change or a pause) gets the same result, prefer it. The cost is HIGHER on an ad set that has already EXITED learning (it has real optimization to lose) than on one still in it.`,
   "- composite_health: healthy | watch | warning | critical | unknown.",
   "- urgency: now (act today) | soon (this week) | monitor (watch).",
   "",

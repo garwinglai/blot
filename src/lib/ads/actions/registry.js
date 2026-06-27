@@ -123,7 +123,7 @@ export const ACTION_REGISTRY = {
   // ── Creative (executors deferred; route to manual until built) ───────────────
   refresh_creative: {
     key: "refresh_creative", label: "Refresh the creative", lens: LENS.CREATIVE, level: "ad",
-    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: false, bestPractice: null,
+    execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true, bestPractice: null,
     budgetOwnerReq: null, params: ["adset_id"], executor: null, confirm: "readEntityStatus", v1: false,
     recommendable: true,
     chat: { how: "generate 2-3 fresh creative variations on the proven angle using the image tools (generate_ad), show them for review, then offer to put them live by duplicating the campaign as a paused draft with the new ads dropped in" },
