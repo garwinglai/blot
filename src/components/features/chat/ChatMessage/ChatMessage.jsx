@@ -11,6 +11,7 @@ import { parseContent } from "./parseContent";
 import { ApprovalCard } from "../ApprovalCard";
 import PlanEditApprovalCard from "../PlanEditApprovalCard";
 import CampaignActionApprovalCard from "../CampaignActionApprovalCard";
+import CreativeApprovalCard from "../CreativeApprovalCard";
 import MultiActionApprovalCard from "../MultiActionApprovalCard";
 import FieldRevisionApprovalCard from "../FieldRevisionApprovalCard";
 import AssetUploadPromptCard from "../AssetUploadPromptCard";
@@ -562,6 +563,16 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           onRefetchMessages={onRefetchMessages}
         />
       )}
+      {pendingAction && pendingAction.action === "add_creative" && (
+        <CreativeApprovalCard
+          pendingAction={pendingAction}
+          messageId={message.id}
+          appliedStatus={message.metadata?.pending_action_status || null}
+          onApplied={handleApprovalSuccess}
+          onDismissed={handleReject}
+          onRefetchMessages={onRefetchMessages}
+        />
+      )}
       {pendingAction && pendingAction.action === "multi_action" && (
         <MultiActionApprovalCard
           pendingAction={pendingAction}
@@ -623,6 +634,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         && pendingAction.action !== "update_plan"
         && pendingAction.action !== "campaign_action"
         && pendingAction.action !== "multi_action"
+        && pendingAction.action !== "add_creative"
         && pendingAction.action !== "propose_field_revision"
         && pendingAction.action !== "request_asset_upload"
         && isLatestPendingMessage && (

@@ -24,10 +24,11 @@ import { updateCampaign, copyCampaign, archiveCampaign, setAccountSpendCap } fro
 import { getAdAccountSpendingStatus, getParentCampaignId } from "@/services/meta/campaigns/read";
 import { updateAdSet, archiveAdSet } from "@/services/meta/adsets/write";
 import { getAdSet } from "@/services/meta/adsets/read";
-import { bulkUpdateAds, archiveAd } from "@/services/meta/ads/write";
+import { bulkUpdateAds, archiveAd, addCreativeToAdSet } from "@/services/meta/ads/write";
+import { fetchPageId, fetchInstagramUserId } from "@/services/meta/campaigns/push";
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
 
-const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert", "archive", "edit_adset", "set_account_spend_cap", "dismissed"]);
+const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert", "archive", "edit_adset", "add_creative", "set_account_spend_cap", "dismissed"]);
 const VALID_ENTITY_TYPES = new Set(["campaign", "adset", "ad", "account"]);
 
 // Which report-recommendation action_types a given executed action fulfills. When the action
@@ -39,6 +40,7 @@ const FULFILLS_RECOMMENDATIONS = {
   resume: ["unpause_campaign"],
   archive: ["kill_ad", "kill_adset"],
   edit_adset: ["placement_edit"],
+  add_creative: ["refresh_creative"],
 };
 
 export async function POST(request) {
@@ -176,6 +178,10 @@ export async function POST(request) {
 
       case "edit_adset":
         result = await executeEditAdSet({ accessToken, entity_id, actionParams: enrichedParams });
+        break;
+
+      case "add_creative":
+        result = await executeAddCreative({ accessToken, adAccountId, entity_id, actionParams: enrichedParams });
         break;
 
       case "set_account_spend_cap":
@@ -478,6 +484,31 @@ async function executeEditAdSet({ accessToken, entity_id, actionParams }) {
     throw new Error(`Meta accepted the change but placements still show ${applied.join(", ") || "unchanged"}. Try again or change it in Ads Manager.`);
   }
   return { edit: "placements", previous_platforms, publisher_platforms: applied };
+}
+
+// ── Add a fresh creative to a live ad set (the creative-refresh executor) ────
+// Reuses addCreativeToAdSet (upload image → createCreative → createAd). Resolves the page/IG
+// identity the same way the launch path does (fetchPageId / fetchInstagramUserId) so the new ad
+// runs under the right Page. Adding an ad is a Meta significant edit → the ad set re-learns
+// (warned on the card). The image is uploaded as a durable hash inside addCreativeToAdSet.
+
+async function executeAddCreative({ accessToken, adAccountId, entity_id, actionParams }) {
+  const { image_url, message, headline, description, link, cta_type, page_id, instagram_user_id, name, status } = actionParams;
+  if (!image_url) throw new Error("add_creative requires an image.");
+
+  const pageId = page_id || (await fetchPageId(accessToken, adAccountId));
+  if (!pageId) throw new Error("Couldn't resolve a Facebook Page to run the ad under. Connect a page in Settings.");
+  const igUserId = instagram_user_id || (await fetchInstagramUserId(accessToken, pageId));
+
+  const { adId, creativeId } = await addCreativeToAdSet(accessToken, adAccountId, {
+    adSetId: entity_id,
+    imageUrl: image_url,
+    message, headline, description, link, ctaType: cta_type,
+    pageId, igUserId,
+    name: name || headline || "Refresh creative",
+    status: status || "ACTIVE",
+  });
+  return { adId, creativeId, adSetId: entity_id };
 }
 
 // ── Account spend cap ────────────────────────────────────────────────────────
