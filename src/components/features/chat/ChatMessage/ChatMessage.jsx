@@ -99,15 +99,28 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
     );
   },
   strong: ({ children }) => <strong className="font-semibold text-ink">{children}</strong>,
-  code: ({ children }) => (
-    // Inline `code` (single-backtick) — used for UI affordances the user
-    // needs to scan, like the @ in "Type `@` in chat to reference a product".
-    // Default browser <code> styling is invisible inside chat bubbles;
-    // give it a plum-tinted chip so it reads as a UI feature, not prose.
-    <code className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded-md bg-plum/12 text-plum font-mono text-[0.9em] font-medium border border-plum/15">
+  em: ({ children }) => <em className="italic">{children}</em>,
+  del: ({ children }) => <del className="line-through text-ink/50">{children}</del>,
+  pre: ({ children }) => (
+    // Fenced code block (```). The box lives here; the inner <code> renders plain
+    // monospace so it doesn't pick up the inline-chip styling below.
+    <pre className="my-3 overflow-x-auto rounded-lg border border-silver/40 bg-ink/[0.03] p-3 text-[12px] leading-relaxed text-ink/90 font-mono whitespace-pre">
       {children}
-    </code>
+    </pre>
   ),
+  code: ({ className, children }) => {
+    // Block code (fenced) is wrapped in <pre> above — render it plain so the box,
+    // not a chip, carries the styling. Inline `code` (single-backtick) is a UI
+    // affordance the user scans (the @ in "Type `@` to reference a product");
+    // default browser <code> is invisible in chat, so give it a plum chip.
+    const isBlock = /language-/.test(className || "") || String(children).includes("\n");
+    if (isBlock) return <code className={`${className || ""} font-mono`}>{children}</code>;
+    return (
+      <code className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded-md bg-plum/12 text-plum font-mono text-[0.9em] font-medium border border-plum/15">
+        {children}
+      </code>
+    );
+  },
   ul: ({ children }) => (
     <ul className="list-disc list-outside pl-5 my-3 space-y-2 text-ink [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
       {children}
@@ -119,8 +132,10 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
     </ol>
   ),
   li: ({ children }) => <li className="pl-1">{children}</li>,
+  h1: ({ children }) => <h1 className="text-[15px] font-semibold mt-6 mb-3 text-ink leading-tight">{children}</h1>,
   h2: ({ children }) => <h2 className="text-[14px] font-semibold mt-6 mb-2.5 text-ink leading-tight">{children}</h2>,
   h3: ({ children }) => <h3 className="text-[12px] font-semibold mt-5 mb-2 text-ink leading-tight">{children}</h3>,
+  h4: ({ children }) => <h4 className="text-[12px] font-semibold mt-4 mb-1.5 text-ink/90 leading-tight">{children}</h4>,
   hr: () => <hr className="my-4 border-slate/20" />,
   table: ({ children }) => (
     <div className="my-3 overflow-x-auto rounded-lg border border-silver/40">
