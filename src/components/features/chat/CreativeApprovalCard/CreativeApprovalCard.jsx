@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { mutate } from "swr";
 import { ExclamationCircleIcon, ArrowPathIcon } from "@heroicons/react/24/outline";
+import { CheckCircleIcon } from "@heroicons/react/24/solid";
 import { Button } from "@/components/ui/Button";
 
 /**
@@ -115,9 +116,17 @@ export default function CreativeApprovalCard({
       {phase !== "done" && warnings.map((w, i) => <Warning key={i} warning={w} />)}
 
       {phase === "done" && (
-        <p className="mt-3 text-[12px] text-ink/80">
-          Added to {entity_name || "the ad set"}. Meta is reviewing it; it starts delivering once approved.
-        </p>
+        <>
+          <p className="mt-3 text-[12px] text-ink/80">
+            Meta is reviewing it now. It starts delivering once that clears.
+          </p>
+          <div className="mt-4 flex justify-end">
+            {/* The Approve button settles into a finished state so the click has feedback. */}
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600/10 text-emerald-700 text-[12px] font-medium">
+              <CheckCircleIcon className="w-4 h-4" aria-hidden="true" /> Pushed
+            </span>
+          </div>
+        </>
       )}
 
       {errorMessage && <p className="mt-2 text-[11px] text-apricot">{errorMessage}</p>}
