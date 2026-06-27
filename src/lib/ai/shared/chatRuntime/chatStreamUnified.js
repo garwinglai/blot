@@ -12,7 +12,6 @@ import { stepCountIs } from "ai";
 import { streamTextWithFallback } from "../../core";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import {
-  CAMPAIGN_ACTION_TOOLS,
   TOOL_THINKING_STEPS,
   THINKING_INTENTS,
   toMessages,
@@ -214,7 +213,9 @@ export async function* chatStreamUnified({
         } else if (part.toolName === "propose_plan_edit" && parsed.pending_action) {
           pendingAction = parsed.pending_action;
           yield { pendingAction };
-        } else if (CAMPAIGN_ACTION_TOOLS.has(part.toolName) && parsed.pending_action) {
+        } else if (parsed.pending_action?.action === "campaign_action") {
+          // Any tool that returns a campaign_action pending_action surfaces an approval card —
+          // detected by the payload's own shape, so new action tools work without an allowlist.
           campaignActionPayloads.push(parsed.pending_action);
           if (campaignActionPayloads.length === 1) {
             pendingAction = campaignActionPayloads[0];

@@ -41,8 +41,17 @@ const VERB_COPY = {
   revert: "Roll back the budget increase",
   duplicate: "Duplicate this campaign",
   archive: "Archive permanently",
+  edit_adset: "Change where this ad set runs",
   set_account_spend_cap: "Change account spend limit",
 };
+
+// Meta platform codes → plain label, with the all-four = Advantage+ shorthand.
+const PLATFORM_LABEL = { facebook: "Facebook", instagram: "Instagram", audience_network: "Audience Network", messenger: "Messenger" };
+function humanizePlatforms(list) {
+  if (!Array.isArray(list) || !list.length) return "the selected placements";
+  if (list.length >= 4) return "all placements (Advantage+)";
+  return list.map((p) => PLATFORM_LABEL[p] || p).join(", ");
+}
 
 export default function CampaignActionApprovalCard({
   pendingAction,
@@ -462,6 +471,7 @@ function buildTersePrimary(p) {
   if (t === "duplicate") {
     return `New plan: "${p.new_name || "Copy"}". Launches paused so you can review.`;
   }
+  if (t === "edit_adset") return `${p.change_summary || `Run on ${humanizePlatforms(p.publisher_platforms)}`}. Restarts Meta's learning phase.`;
   if (t === "archive") return "Blot will stop managing it. Data stays in Meta.";
   if (t === "pause") return "Ads stop delivering. Resume anytime.";
   if (t === "resume") return "Ads start delivering again.";
@@ -515,6 +525,7 @@ function buildResultSummary(action_type, payload, data) {
   if (action_type === "pause") return `Paused ${payload.entity_type} on Meta.`;
   if (action_type === "resume") return `Resumed ${payload.entity_type} on Meta.`;
   if (action_type === "archive") return `Archived ${payload.entity_type} on Meta. This is permanent.`;
+  if (action_type === "edit_adset") return `Now running on ${humanizePlatforms(data?.result?.publisher_platforms || payload.publisher_platforms)}. Meta is re-learning.`;
   if (action_type === "scale") {
     return `Scaled to $${Math.round((payload.new_budget_cents || 0) / 100)}. Blot will watch CPA for 48h.`;
   }

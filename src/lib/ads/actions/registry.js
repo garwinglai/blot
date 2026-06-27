@@ -140,10 +140,25 @@ export const ACTION_REGISTRY = {
     execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true, bestPractice: null,
     budgetOwnerReq: null, params: [], executor: null, confirm: null, v1: false,
   },
+  // ADVISORY (not executable in place). Live Meta testing (2026-06-26) proved the conversion event is
+  // IMMUTABLE on a published ad set — updateAdSet(promoted_object) is rejected [3260011] even for valid
+  // alternative events. Changing it requires REBUILDING the ad set. Blot may explain the switch in
+  // analysis; it becomes recommendable again once a duplicate-rebuild executor exists.
   optimization_event_change: {
     key: "optimization_event_change", label: "Fix the optimization event", lens: LENS.MEASUREMENT, level: "adset",
     execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true, bestPractice: null,
-    budgetOwnerReq: null, params: ["event"], executor: null, confirm: null, v1: false,
+    budgetOwnerReq: null, params: ["new_conversion_event"], executor: null, confirm: null, v1: false,
+    advisory: true,
+  },
+  // First edit_ad_set lever (the proof). Placements (targeting.publisher_platforms / positions) ARE
+  // editable in place — verified live (switch to Advantage+ and drop-a-placement both validate OK).
+  // A placement change is a Meta significant edit, so it restarts learning.
+  placement_edit: {
+    key: "placement_edit", label: "Adjust where ads run", lens: LENS.AUDIENCE, level: "adset",
+    execClass: EXEC_CLASS.IN_PLACE, executable: true, resetsLearning: true, bestPractice: null,
+    budgetOwnerReq: null, params: ["publisher_platforms"], executor: "editAdSet", confirm: "readAdSet", v1: false,
+    recommendable: true, liveOnly: true, requiresEntity: true,
+    chat: { tool: "edit_ad_set", how: "change the ad set's placements (targeting.publisher_platforms / positions) — e.g. switch to Advantage+ (all placements) when manual restrictions are limiting delivery, or drop a placement that's wasting spend in the breakdown. This RESTARTS the ad set's learning phase" },
   },
   bid_strategy_change: {
     key: "bid_strategy_change", label: "Change the bid strategy", lens: LENS.BUDGET, level: "adset",

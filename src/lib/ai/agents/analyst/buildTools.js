@@ -13,6 +13,7 @@ import { createScaleBudgetTool } from "./tools/scaleBudget";
 import { createDuplicateCampaignTool } from "./tools/duplicateCampaign";
 import { createRecommendRevertScaleTool } from "./tools/recommendRevertScale";
 import { createArchiveEntityTool } from "./tools/archiveEntity";
+import { createEditAdSetTool } from "./tools/editAdSet";
 import { createSetAccountSpendCapTool } from "./tools/setAccountSpendCap";
 import { createGetAccountSpendStatusTool } from "./tools/getAccountSpendStatus";
 import { createAskCampaignForActionTool } from "./tools/askCampaignForAction";
@@ -35,6 +36,7 @@ export function buildAnalystTools(mode, context = {}) {
       pause_entity: createPauseEntityTool(context),
       resume_entity: createResumeEntityTool(context),
       scale_budget: createScaleBudgetTool(context),
+      edit_ad_set: createEditAdSetTool(context),
       duplicate_campaign: createDuplicateCampaignTool(context),
       recommend_revert_scale: createRecommendRevertScaleTool(context),
       archive_entity: createArchiveEntityTool(context),

@@ -2,15 +2,11 @@
 
 import { useState } from "react";
 import {
-  ArrowPathIcon,
   ArrowRightIcon,
-  ArrowTrendingDownIcon,
-  ArrowTrendingUpIcon,
   ChatBubbleLeftIcon,
   CheckCircleIcon,
-  PauseCircleIcon,
-  TrophyIcon,
 } from "@heroicons/react/24/outline";
+import { CheckCircleIcon as CheckCircleSolidIcon } from "@heroicons/react/24/solid";
 
 // The card is just the directive + the decision. Title = the model's short imperative
 // (signal_data.title), falling back to a generic per-action label. The reasoning
@@ -24,17 +20,6 @@ const ACTION_LABELS = {
   refresh_creative: "Refresh the creative",
 };
 
-// Each move type carries a matching icon in the card's left rail, so every card aligns the
-// same way and the glyph signals the move at a glance.
-const ACTION_ICON = {
-  scale_budget: ArrowTrendingUpIcon,
-  reduce_budget: ArrowTrendingDownIcon,
-  kill_ad: PauseCircleIcon,
-  kill_adset: PauseCircleIcon,
-  refresh_creative: ArrowPathIcon,
-  promote_winner: TrophyIcon,
-};
-
 export default function ReportActionItem({ action, campaignId, onStatusChange }) {
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(null);
@@ -45,7 +30,9 @@ export default function ReportActionItem({ action, campaignId, onStatusChange })
   // The owner already approved + executed this move (via the chat approval card). Show it complete:
   // a green check, no Next/Not now, just Ask Blot to follow up — and chat opens knowing it's done.
   const isExecuted = action.status === "executed";
-  const Icon = isExecuted ? CheckCircleIcon : ACTION_ICON[action.action_type] || ArrowPathIcon;
+  // Cards read like a to-do list: one empty check while pending, a filled green check once done —
+  // not a different icon per move type.
+  const Icon = isExecuted ? CheckCircleSolidIcon : CheckCircleIcon;
 
   async function handleStatus(status) {
     setLoading(true);
@@ -91,7 +78,7 @@ export default function ReportActionItem({ action, campaignId, onStatusChange })
 
   return (
     <div className="flex gap-2.5">
-      <Icon className={`w-4 h-4 shrink-0 mt-px ${isExecuted ? "text-emerald-600" : urgent ? "text-apricot" : "text-slate/70"}`} aria-hidden="true" />
+      <Icon className={`w-4 h-4 shrink-0 mt-px ${isExecuted ? "text-emerald-600" : urgent ? "text-apricot" : "text-slate/35"}`} aria-hidden="true" />
       <div className="flex-1 min-w-0">
         <p className={`text-[13px] font-semibold leading-snug ${isExecuted ? "text-ink/70" : "text-ink"}`}>{title}</p>
         {action.signal_data?.goal && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">{action.signal_data.goal}</p>}

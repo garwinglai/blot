@@ -1,15 +1,3 @@
-// Phase 4E: tool names whose results return { pending_action } for the
-// unified CampaignActionApprovalCard. Keep this in sync with buildToolsForMode.
-export const CAMPAIGN_ACTION_TOOLS = new Set([
-  "pause_entity",
-  "resume_entity",
-  "scale_budget",
-  "duplicate_campaign",
-  "recommend_revert_scale",
-  "archive_entity",
-  "set_account_spend_cap",
-]);
-
 export const TOOL_THINKING_STEPS = {
   ask_audience_type: "Asking audience type...",
   ask_budget_confirm: "Confirming budget...",
@@ -17,6 +5,7 @@ export const TOOL_THINKING_STEPS = {
   ask_product_images: "Asking for product images...",
   list_campaigns: "Loading your campaigns...",
   get_account_spend_status: "Checking your account spending limit...",
+  edit_ad_set: "Preparing the ad set change...",
   analyze_ad_performance: "Pulling performance data...",
   propose_plan_document: "Building your campaign plan...",
   propose_plan_edit: "Evaluating your changes...",

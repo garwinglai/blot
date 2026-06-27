@@ -2,6 +2,11 @@
 
 The complete Meta optimization action surface a high-level analyst recommends, classified into **executable verbs** (Blot does it, behind an approval card) vs **advisory verbs** (Blot guides, the owner acts). Written 2026-06-26. Pairs with BLOT-ACTION-CAPABILITY-AUDIT.md (current-state gaps) and the registry (the load-bearing contract).
 
+> ⚠️ **LIVE-VERIFIED CORRECTION (2026-06-26).** Dogfooding `edit_ad_set` against real published ad sets corrected two classifications below that the desk research got wrong:
+> - **Optimization / conversion event is NOT editable in place.** `updateAdSet(promoted_object)` with a different `custom_event_type` is rejected [3260011 "Can't Make Edits to Published Ad Set"] even for *valid* alternative events. It belongs in bucket 3 (rebuild required), not bucket 2. → `optimization_event_change` is **advisory** until a duplicate-rebuild executor exists.
+> - **Attribution window is NOT editable in place** either [1504040 "Attribution Window Update Is No Longer Supported"]. Also bucket 3.
+> - **Verified editable in place:** placements (`publisher_platforms`/positions — both Advantage+ and drop-placement validate OK), name, targeting (specific values may hit category rules). → `edit_ad_set`'s first shipped lever is **`placement_edit`**.
+
 ## The core insight
 
 The Meta Marketing API is **mostly `updateX` POSTs to a live entity.** So the executable surface does NOT need 16 narrow tools — it **collapses into ~7 general tools**, each parameterized, each surfacing the right human-in-the-loop warning (the big one being "this resets Meta's learning phase"). A wide recommendation vocabulary maps onto these few tools via the registry's `chat` field.

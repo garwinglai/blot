@@ -23,10 +23,11 @@ import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 import { updateCampaign, copyCampaign, archiveCampaign, setAccountSpendCap } from "@/services/meta/campaigns/write";
 import { getAdAccountSpendingStatus, getParentCampaignId } from "@/services/meta/campaigns/read";
 import { updateAdSet, archiveAdSet } from "@/services/meta/adsets/write";
+import { getAdSet } from "@/services/meta/adsets/read";
 import { bulkUpdateAds, archiveAd } from "@/services/meta/ads/write";
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
 
-const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert", "archive", "set_account_spend_cap", "dismissed"]);
+const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert", "archive", "edit_adset", "set_account_spend_cap", "dismissed"]);
 const VALID_ENTITY_TYPES = new Set(["campaign", "adset", "ad", "account"]);
 
 // Which report-recommendation action_types a given executed action fulfills. When the action
@@ -37,6 +38,7 @@ const FULFILLS_RECOMMENDATIONS = {
   pause: ["kill_ad", "kill_adset", "pause_campaign"],
   resume: ["unpause_campaign"],
   archive: ["kill_ad", "kill_adset"],
+  edit_adset: ["placement_edit"],
 };
 
 export async function POST(request) {
@@ -170,6 +172,10 @@ export async function POST(request) {
           supabase, userId: user.id, accessToken,
           entity_type, entity_id, campaignRow,
         });
+        break;
+
+      case "edit_adset":
+        result = await executeEditAdSet({ accessToken, entity_id, actionParams: enrichedParams });
         break;
 
       case "set_account_spend_cap":
@@ -426,6 +432,52 @@ async function executeArchive({ supabase, userId, accessToken, entity_type, enti
     throw new Error(`Cannot archive entity_type=${entity_type}`);
   }
   return { status: "ARCHIVED" };
+}
+
+// ── Edit ad set settings (first lever: placements) ──────────────────────────
+// Placements (targeting.publisher_platforms / positions) ARE editable in place — a Meta
+// "significant edit", so the ad set re-enters learning. (The conversion event is NOT editable in
+// place — immutable on a published ad set, verified live — so it's advisory, handled elsewhere.)
+// Meta replaces targeting wholesale on update, so we read the LIVE targeting, apply the placement
+// change to the full spec, validate, write, then read back to confirm.
+
+const PLACEMENT_POSITION_KEYS = {
+  facebook: "facebook_positions",
+  instagram: "instagram_positions",
+  audience_network: "audience_network_positions",
+  messenger: "messenger_positions",
+};
+
+async function executeEditAdSet({ accessToken, entity_id, actionParams }) {
+  const { edit, publisher_platforms } = actionParams;
+  if (edit !== "placements") throw new Error(`Unsupported ad-set edit: ${edit}`);
+  if (!Array.isArray(publisher_platforms) || publisher_platforms.length === 0) {
+    throw new Error("publisher_platforms must be a non-empty list");
+  }
+
+  const before = await getAdSet(accessToken, entity_id);
+  const current = before.targeting?.raw;
+  if (!current) throw new Error("Couldn't read the ad set's current targeting.");
+  const previous_platforms = current.publisher_platforms || [];
+
+  // Set the platform list; keep positions for platforms that stay, drop them for platforms being
+  // removed (send the full targeting spec since Meta replaces it wholesale).
+  const targeting = { ...current, publisher_platforms };
+  for (const [platform, key] of Object.entries(PLACEMENT_POSITION_KEYS)) {
+    if (!publisher_platforms.includes(platform)) delete targeting[key];
+  }
+
+  // Pre-flight: Meta validates the placement spec without applying.
+  await updateAdSet(accessToken, entity_id, { targeting }, { validateOnly: true });
+  // Apply for real, then read back to confirm.
+  await updateAdSet(accessToken, entity_id, { targeting });
+  const after = await getAdSet(accessToken, entity_id);
+  const applied = after.targeting?.raw?.publisher_platforms || [];
+  const ok = applied.length === publisher_platforms.length && publisher_platforms.every((p) => applied.includes(p));
+  if (!ok) {
+    throw new Error(`Meta accepted the change but placements still show ${applied.join(", ") || "unchanged"}. Try again or change it in Ads Manager.`);
+  }
+  return { edit: "placements", previous_platforms, publisher_platforms: applied };
 }
 
 // ── Account spend cap ────────────────────────────────────────────────────────

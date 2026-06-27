@@ -66,7 +66,7 @@ export async function createAdSet(accessToken, adAccountId, params) {
   return { id: res.id };
 }
 
-export async function updateAdSet(accessToken, adsetId, updates) {
+export async function updateAdSet(accessToken, adsetId, updates, options = {}) {
   const client = createMetaClient(accessToken);
   const body = {};
   if (updates.name != null) body.name = updates.name;
@@ -77,6 +77,9 @@ export async function updateAdSet(accessToken, adsetId, updates) {
   if (updates.endTime != null) body.end_time = updates.endTime;
   if (updates.targeting != null) body.targeting = typeof updates.targeting === "string" ? updates.targeting : JSON.stringify(updates.targeting);
   if (Object.keys(body).length === 0) return { success: true };
+  // Meta validate-only mode: check the edit (e.g. placement validity) WITHOUT applying it —
+  // lets us reject an invalid change before the user approves, not after.
+  if (options.validateOnly) body.execution_options = ["validate_only"];
   await client.request(`/${adsetId}`, { method: "POST", body });
   return { success: true };
 }
