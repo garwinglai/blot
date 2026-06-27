@@ -72,7 +72,7 @@ function AddImageButton({ onClick }) {
  */
 export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = null, onClose }) {
   const s = useCanvasStudio();
-  const { rawAssets, isLoading: assetsLoading, updateGeneratedImageUrl } = useAssets();
+  const { rawAssets, isLoading: assetsLoading, updateGeneratedImageUrl, saveGeneratedImage } = useAssets();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState(null);
   // Set while committing an edited image back onto the chat card it came from.
@@ -220,6 +220,20 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
         entry_id: chatEdit.entryId,
         image_data_url: dataUrl,
       });
+      // Opened from a chat creative card (saveToAssets): the edit isn't just a
+      // swap on the card, it should land a real, referenceable asset in the
+      // library too. update-generated swapped entry.url to the edited bytes, so
+      // save-generated now promotes that same image and stamps saved_to_asset_id.
+      if (chatEdit.saveToAssets && res?.url) {
+        await saveGeneratedImage({
+          message_id: chatEdit.messageId,
+          entry_id: chatEdit.entryId,
+          url: res.url,
+          derivation_type: chatEdit.derivation_type,
+          source_asset_id: chatEdit.source_asset_id || null,
+          file_name: chatEdit.file_name || null,
+        });
+      }
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("blot:generation-complete"));
       }

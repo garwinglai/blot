@@ -139,12 +139,21 @@ export default function GeneratedImageCard({
 
   // Open this creative in the Canvas modal to resize / add text. The chatEdit
   // pointer lets the canvas commit the edited image back onto this same card via
-  // its "Update creative" button (see CanvasStudio).
+  // its "Update creative" button (see CanvasStudio). saveToAssets tells the
+  // canvas that, on this path, committing should ALSO promote the edited image
+  // into the library — the fields below are what save-generated needs to do it.
   function handleEdit() {
     if (!messageId) return;
     openCanvasModal({
       imageUrl: entry.url,
-      chatEdit: { messageId, entryId: entry.id },
+      chatEdit: {
+        messageId,
+        entryId: entry.id,
+        saveToAssets: true,
+        derivation_type: entry.derivation_type,
+        source_asset_id: entry.source_asset_id || null,
+        file_name: entry.file_name || null,
+      },
     });
   }
 
@@ -230,22 +239,34 @@ export default function GeneratedImageCard({
             </div>
           </>
         ) : (
-          <div className="px-3 py-2.5 flex items-center justify-between gap-2">
-            <p className="flex-1 min-w-0 text-[11px] text-slate uppercase tracking-wide truncate">
-              {derivationLabel(entry.derivation_type)}
-            </p>
-            {saved ? (
-              <SavedIndicator variant={savedVariant} />
-            ) : (
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={busy}
-                className="shrink-0 text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
-              >
-                {busyAction === "save" ? "Saving…" : "Save to library"}
-              </button>
-            )}
+          <div className="px-3 py-2.5 flex items-center justify-between gap-3">
+            {/* Edit opens this image in the Canvas (resize, add text); the
+                canvas commits the result back onto this card. */}
+            <button
+              type="button"
+              onClick={handleEdit}
+              disabled={!messageId}
+              className="shrink-0 text-[11px] font-medium text-slate hover:text-ink disabled:text-slate/50 disabled:cursor-not-allowed"
+            >
+              Edit
+            </button>
+            <div className="flex items-center gap-3 min-w-0">
+              <p className="min-w-0 text-[11px] text-slate uppercase tracking-wide truncate">
+                {derivationLabel(entry.derivation_type)}
+              </p>
+              {saved ? (
+                <SavedIndicator variant={savedVariant} />
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={busy}
+                  className="shrink-0 text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
+                >
+                  {busyAction === "save" ? "Saving…" : "Save to library"}
+                </button>
+              )}
+            </div>
           </div>
         )}
         {err && (
