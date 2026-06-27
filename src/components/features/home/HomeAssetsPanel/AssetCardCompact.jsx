@@ -12,10 +12,46 @@ const CARD_CATEGORIES = [
   { value: "general", label: "General" },
 ];
 
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+
+// Reduce W×H to a clean ratio label. Snaps to a simple integer ratio when the
+// reduced sides stay small (16:9, 4:5); otherwise falls back to a decimal so we
+// never show something like 1031:617.
+function aspectLabel(w, h) {
+  if (!w || !h) return null;
+  const d = gcd(w, h) || 1;
+  const rw = w / d;
+  const rh = h / d;
+  if (rw <= 32 && rh <= 32) return `${rw}:${rh}`;
+  return `${(w / h).toFixed(2)}:1`;
+}
+
+// Human file-type label: prefer the name's extension, fall back to the mime
+// subtype. "photo.png" -> "PNG", "image/svg+xml" -> "SVG".
+function fileTypeLabel(name, mimeType) {
+  const ext = name?.includes(".") ? name.split(".").pop() : null;
+  if (ext && ext.length <= 5) return ext.toUpperCase();
+  const sub = mimeType?.split("/")[1];
+  if (sub) return sub.split("+")[0].toUpperCase();
+  return "—";
+}
+
+// Stacked label/value cell for the details grid. Hidden when there's no value.
+function DetailItem({ label, value }) {
+  if (!value) return null;
+  return (
+    <div className="min-w-0">
+      <dt className="text-[10px] uppercase tracking-wide text-slate/50">{label}</dt>
+      <dd className="text-xs text-ink truncate">{value}</dd>
+    </div>
+  );
+}
+
 export default function AssetCardCompact({ asset, onRename, onCategoryChange, selected, onToggleSelect }) {
   const { openCanvasModal } = useWorkspace();
   const [showCategoryMenu, setShowCategoryMenu] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
+  const [dims, setDims] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
   const menuRef = useRef(null);
@@ -254,7 +290,7 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
 
       <Modal
         isOpen={showPreview}
-        onClose={() => setShowPreview(false)}
+        onClose={() => { setShowPreview(false); setDims(null); }}
         title={asset.name}
         showCloseButton
         darkBackdrop
@@ -266,23 +302,36 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
             controls
             autoPlay
             playsInline
+            onLoadedMetadata={(e) => setDims({ w: e.target.videoWidth, h: e.target.videoHeight })}
             className="w-full max-h-[70vh] rounded-lg bg-coal"
           />
         ) : (
           <img
             src={asset.url}
             alt={asset.name}
+            onLoad={(e) => setDims({ w: e.target.naturalWidth, h: e.target.naturalHeight })}
             className="w-full max-h-[70vh] object-contain rounded-lg"
           />
         )}
-        {isImage && asset.url && (
-          <div className="flex justify-end mt-4">
-            <Button variant="primary" size="sm" onClick={handleEdit}>
+
+        {/* Footer: details in a 3-col 2-row grid, edit button on the right. */}
+        <div className="mt-4 flex items-end justify-between gap-6 border-t border-slate/15 pt-4">
+          <dl className="grid grid-cols-3 gap-x-6 gap-y-3 flex-1 min-w-0">
+            <DetailItem label="Resolution" value={dims ? `${dims.w} × ${dims.h} px` : null} />
+            <DetailItem label="Aspect" value={dims ? aspectLabel(dims.w, dims.h) : null} />
+            <DetailItem label="Type" value={fileTypeLabel(asset.name, asset.mimeType)} />
+            <DetailItem label="Size" value={asset.size} />
+            <DetailItem label="Category" value={currentCategory ? currentCategory[0].toUpperCase() + currentCategory.slice(1) : null} />
+            <DetailItem label="Added" value={asset.date} />
+          </dl>
+
+          {isImage && asset.url && (
+            <Button variant="primary" size="sm" onClick={handleEdit} className="shrink-0">
               <PencilSquareIcon className="w-4 h-4 mr-1.5" />
               Edit image
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </Modal>
     </div>
   );
