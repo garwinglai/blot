@@ -29,7 +29,9 @@ export function createGenerateAdTool(context) {
       "when products were @-mentioned so the scene fits the real products. " +
       "Optionally a short headline to bake in, quoted exactly. For placing a " +
       "product into a background image the user provided, use compose_images. " +
-      "For editing an existing image, use edit_image.",
+      "For editing an existing image, use edit_image. For making a creative to ADD " +
+      "to a live ad set (a refresh), use propose_creative instead — it surfaces the " +
+      "approval card with the copy; generate_ad's image has no card and never reaches the ad set.",
     inputSchema: z.object({
       product_image_urls: z.array(z.string().url()).min(1).describe(
         "URLs of the product images to build the ad around. Pass one for a " +
