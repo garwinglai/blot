@@ -38,7 +38,7 @@ export async function buildCampaignContext(supabase, userId, campaignId) {
     if (actions?.length) context += fmtActions(actions);
     const be = health?.break_even_signal || {};
     dogfoodLog(
-      `[BLOT DOGFOOD] pinned health context: verdict=${health?.composite_health || "none"} fact_sheet_read=${be.body ? `${be.body.length} chars` : "MISSING"} advisories=${(be.advisories || []).length}`,
+      `[BLOT DOGFOOD] pinned health context: verdict=${health?.composite_health || "none"} read_body=${be.body ? `${be.body.length} chars` : "MISSING"} fact_sheet=${be.fact_sheet ? `${JSON.stringify(be.fact_sheet).length} chars (continuity grounding injected)` : "MISSING (pre-change row — reanalyze to populate)"} advisories=${(be.advisories || []).length}`,
     );
     return context;
   } catch (err) {
@@ -273,6 +273,12 @@ function fmtHealthBlock(health) {
   if (Array.isArray(be.advisories) && be.advisories.length) {
     s += `\nChecks Blot flagged for the owner to confirm:\n`;
     for (const a of be.advisories) s += `- ${a.title}: ${a.why}\n`;
+  }
+  // The EXACT fact sheet the analysis was built on — so when the owner clicks Next / Ask Blot
+  // from a recommendation, chat reasons from the IDENTICAL grounding the analyzer used, with no
+  // drift or void. Any CURRENT METRICS block elsewhere shows what's moved since (the live state).
+  if (be.fact_sheet) {
+    s += `\n[ANALYSIS FACT SHEET — the exact data Blot's read and recommendations above were built on. Reason from this so your answers stay consistent with the report. If a CURRENT METRICS block appears, that's the live state; flag any meaningful drift from these figures rather than silently re-deriving.]\n${JSON.stringify(be.fact_sheet)}\n`;
   }
   return s;
 }

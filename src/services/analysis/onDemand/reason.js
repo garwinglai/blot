@@ -395,7 +395,7 @@ const SYSTEM_PROMPT = [
 // (recent-vs-prior per metric), `snapshots`, and `result_trend` — so the raw arrays
 // are pure token cost for the model. They stay in the persisted signals for the UI
 // charts; this only leans the prompt, which trims latency with no loss of judgment.
-function leanFactsForPrompt(factSheet) {
+export function leanFactsForPrompt(factSheet) {
   const ads = factSheet.ads
     ? factSheet.ads.map(({ imageUrl, generatedImageUrl, thumbnailUrl, frameUrls, fullImageUrl, ...a }) => a)
     : factSheet.ads;

@@ -17,7 +17,7 @@ import { fetchCampaignBreakdownRows } from "@/services/analysis/syncMetrics";
 import { getCreative, getImagesByHashes } from "@/services/meta/ads";
 import sharp from "sharp";
 import { gatherFacts } from "./gatherFacts";
-import { reason, streamReason } from "./reason";
+import { reason, streamReason, leanFactsForPrompt } from "./reason";
 import { guardRecommendations } from "./guard";
 import { upsertDiagnoses } from "@/services/analysis/upsertRows";
 import { upsertLifecycleResults } from "@/services/analysis/lifecycleUpsert";
@@ -964,6 +964,11 @@ function toHealthScore(facts, analysis, compositeHealth) {
       // lifecycle_actions row); the report renders them as no-Approve cards beside
       // the executable moves. No schema change — reuses this JSONB column.
       advisories: analysis.advisories || [],
+      // The EXACT fact sheet the analyzer's LLM reasoned from (same shape it saw in the
+      // prompt). Persisted so the campaign-pinned chat injects the identical grounding when
+      // the owner clicks Next / Ask Blot from a recommendation — no drift between the analysis
+      // and the follow-up. Rides break_even_signal (existing JSONB column, no schema change).
+      fact_sheet: leanFactsForPrompt(facts),
     },
     trajectory: trajectorySignal(facts),
     benchmark: { ...(facts.benchmark || {}), comparison: facts.benchmarks || null },
