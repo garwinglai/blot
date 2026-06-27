@@ -6,6 +6,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { normalizeAdAccountId } from "@/services/meta/utils";
 
 const DATE_PRESET_MAP = {
   last_7d: "last_7d",
@@ -68,7 +69,7 @@ export function createConsultCampaignSummaryTool(context) {
         // Single campaign → return its data directly
         const { getAccountInsights } = await import("@/services/meta/insights");
         const accountInsights = await getAccountInsights(
-          metaAccessToken, `act_${adAccountId}`,
+          metaAccessToken, normalizeAdAccountId(adAccountId),
           { datePreset: DATE_PRESET_MAP[date_range] }
         ).catch(() => ({ data: [] }));
 
