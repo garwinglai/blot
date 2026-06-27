@@ -5,6 +5,7 @@ import { mutate } from "swr";
 import { ExclamationCircleIcon, ArrowPathIcon } from "@heroicons/react/24/outline";
 import { CheckCircleIcon } from "@heroicons/react/24/solid";
 import { Button } from "@/components/ui/Button";
+import { useIsCreativeCardSuperseded } from "../GeneratedImageCard/SupersededCreativesContext";
 
 /**
  * CreativeApprovalCard — HITL approval for adding a fresh creative to a live ad set
@@ -32,6 +33,9 @@ export default function CreativeApprovalCard({
   const [phase, setPhase] = useState(initialPhase);
   const [errorMessage, setErrorMessage] = useState(null);
   const messageReady = Boolean(messageId) && !String(messageId).startsWith("temp-");
+  // A newer creative card for the same ad set disables this one's Approve — the owner
+  // acts on the latest version, not a stale one.
+  const superseded = useIsCreativeCardSuperseded(messageId);
 
   async function persistStatus(status, extra = {}) {
     if (!messageReady) return;
@@ -137,7 +141,11 @@ export default function CreativeApprovalCard({
         </div>
       )}
 
-      {phase !== "done" && phase !== "dismissed" && messageReady && (
+      {phase !== "done" && phase !== "dismissed" && messageReady && superseded && (
+        <p className="mt-4 text-right text-[11px] text-slate/45">Replaced by a newer version below.</p>
+      )}
+
+      {phase !== "done" && phase !== "dismissed" && messageReady && !superseded && (
         <div className="mt-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
           <Button
             variant="ghost" size="sm"
