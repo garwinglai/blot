@@ -75,6 +75,78 @@ export async function bulkUpdateAdsByCampaign(accessToken, campaignId, updates) 
   return bulkUpdateAds(accessToken, ids, updates);
 }
 
+/**
+ * The single-image link-ad object_story_spec. One builder so the launch path and the
+ * creative-refresh executor construct the creative identically. Takes an image_hash (durable,
+ * preferred) or a picture URL (what the launch path passes). CTA only rides when there's a link.
+ */
+export function buildLinkAdSpec({ pageId, igUserId, imageUrl, imageHash, link, message, headline, description, ctaType }) {
+  return {
+    page_id: pageId,
+    ...(igUserId && { instagram_user_id: igUserId }),
+    link_data: {
+      ...(imageHash ? { image_hash: imageHash } : { picture: imageUrl }),
+      link: link || undefined,
+      message,
+      name: headline,
+      ...(description && { description }),
+      ...(link && ctaType && { call_to_action: { type: ctaType, value: { link } } }),
+    },
+  };
+}
+
+/** Download an image to bytes for upload. */
+export async function fetchImageBytes(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Couldn't download the creative image (HTTP ${res.status}).`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
+/**
+ * Upload image bytes to the account's Meta image library → a durable image_hash. Verified
+ * necessary: a raw picture URL is unreliable (Meta's downloader fails on signed/expiring/
+ * redirecting URLs), so we upload the bytes and reference the hash, which never expires.
+ */
+export async function uploadAdImage(accessToken, adAccountId, imageBytes) {
+  const client = createMetaClient(accessToken);
+  const accountId = normalizeAdAccountId(adAccountId);
+  const res = await client.request(`/${accountId}/adimages`, {
+    method: "POST",
+    body: { bytes: Buffer.from(imageBytes).toString("base64") },
+  });
+  const hash = res.images ? Object.values(res.images)[0]?.hash : null;
+  if (!hash) throw new Error("Image upload to Meta returned no hash.");
+  return hash;
+}
+
+/**
+ * Add a fresh ad (new creative) to an EXISTING ad set — the creative-refresh executor.
+ * Uploads the image to Meta (durable hash), then reuses buildLinkAdSpec + createCreative +
+ * createAd (the same primitives the launch path runs). Proven Meta territory; created PAUSED
+ * by default. The caller resolves pageId/igUserId/link/ctaType (e.g. via fetchPageId + the ad
+ * set's existing ad) so this stays a low-level write with no cross-layer imports.
+ */
+export async function addCreativeToAdSet(accessToken, adAccountId, params) {
+  const { adSetId, imageUrl, message, headline, description, link, ctaType, pageId, igUserId, name, status } = params;
+  if (!adSetId) throw new Error("addCreativeToAdSet requires adSetId");
+  if (!imageUrl) throw new Error("addCreativeToAdSet requires imageUrl");
+  if (!pageId) throw new Error("addCreativeToAdSet requires pageId");
+
+  const imageHash = await uploadAdImage(accessToken, adAccountId, await fetchImageBytes(imageUrl));
+  const objectStorySpec = buildLinkAdSpec({ pageId, igUserId, imageHash, link, message, headline, description, ctaType });
+  const creative = await createCreative(accessToken, adAccountId, {
+    name: name ? `${name} — creative` : "Refresh creative",
+    objectStorySpec,
+  });
+  const ad = await createAd(accessToken, adAccountId, {
+    name: name || headline || "Refresh ad",
+    adsetId: adSetId,
+    creativeId: creative.id,
+    status: status || "PAUSED",
+  });
+  return { adId: ad.id, creativeId: creative.id };
+}
+
 export async function createCreative(accessToken, adAccountId, params) {
   const client = createMetaClient(accessToken);
   const accountId = normalizeAdAccountId(adAccountId);

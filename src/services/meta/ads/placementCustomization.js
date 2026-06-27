@@ -71,6 +71,11 @@ const GROUP_RATIO_PREFERENCE = {
 /**
  * Pull the resolvable image URL for a ratio from a variant map.
  * Variant entries look like { asset_id, width, height, image_url }.
+ *
+ * TODO(durable-hashes): this multi-ratio path still uses transient variant URLs and is the one
+ * remaining spot not covered by Option B (ensureMetaImageHashes only hashes the main image_url).
+ * When multi-ratio placement customization ships, upload each variant + cache a per-ratio hash
+ * (e.g. metadata.asset_variants[ratio].image_hash) and prefer it here, same as the main image.
  */
 function variantUrl(variants, ratio) {
   const v = variants?.[ratio];

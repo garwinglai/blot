@@ -12,6 +12,7 @@ import { runPreLaunchChecks } from "@/lib/ads/business/preLaunchChecks";
 import { resolveInstagramIdentity } from "@/lib/ads/business/instagramIdentity";
 import { fetchOrCreatePageBackedInstagramAccount } from "@/services/meta/instagram/pageBackedInstagram";
 import { pushPlanToMeta } from "@/services/meta/campaigns/push";
+import { ensureMetaImageHashes } from "@/services/meta/ads/ensureImageHash";
 import { archiveCampaign } from "@/services/meta/campaigns/write";
 import { createPushLogger } from "@/services/meta/campaigns/pushLogger";
 import { buildAnglesFromExperiments } from "@/lib/ads/plan/v5/buildAnglesFromExperiments";
@@ -331,6 +332,10 @@ export async function POST(request, { params }) {
 
         try {
           log("push_to_meta_start", { campaignName, pixelId, landingPageUrl: landingPageUrl || null });
+          // Durable image hashes (Option B): upload each creative image to Meta once and cache
+          // the hash on generated_ads, so the push references hashes, not transient URLs Meta
+          // may fail to download. Best-effort — falls back to the URL per ad on any failure.
+          await ensureMetaImageHashes(supabase, accessToken, adAccountId, generatedAds);
           const result = await pushPlanToMeta({
             accessToken, adAccountId,
             planData: plan.plan_data, campaignName,

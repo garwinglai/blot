@@ -9,7 +9,7 @@
 
 import { createCampaign, archiveCampaign } from "./write";
 import { createAdSet } from "@/services/meta/adsets/write";
-import { createAd, createCreative } from "@/services/meta/ads/write";
+import { createAd, createCreative, buildLinkAdSpec } from "@/services/meta/ads/write";
 import { createMetaClient } from "@/services/integrations/meta";
 import { normalizeAdAccountId } from "@/services/meta/utils";
 import { toPlatformObjective } from "@/lib/ads/business/objectiveMapping";
@@ -600,18 +600,10 @@ async function pushFixedCreatives({
         }
       : {
           name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
-          objectStorySpec: {
-            page_id: pageId,
-            ...(igUserId && { instagram_user_id: igUserId }),
-            link_data: {
-              picture: ad.image_url,
-              link: adLinkUrl || undefined,
-              message,
-              name: headline,
-              ...(description && { description }),
-              ...(adLinkUrl && { call_to_action: { type: ctaType, value: { link: adLinkUrl } } }),
-            },
-          },
+          objectStorySpec: buildLinkAdSpec({
+            pageId, igUserId, imageHash: ad.metadata?.meta_image_hash, imageUrl: ad.image_url, link: adLinkUrl,
+            message, headline, description, ctaType,
+          }),
         };
     const creative = await createCreative(accessToken, adAccountId, creativeParams);
     log("creative_created", {
