@@ -14,9 +14,32 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { chatGeneratedPrefix } from "@/services/assets/persistGeneratedImage";
 
-async function resolveGeneratedImageUrl(supabase, conversationId, imageId) {
+const SIGNED_TTL = 60 * 60 * 24 * 30; // 30 days — the card may sit before the owner approves
+
+async function resolveGeneratedImageUrl(supabase, userId, conversationId, imageId) {
   if (!supabase || !conversationId || !imageId) return null;
+
+  // PRIMARY — storage. generate_ad uploads the image to storage SYNCHRONOUSLY
+  // (persistGeneratedImage), but the assistant message that carries its
+  // generated_images metadata isn't saved until the END of the turn. Blot generates
+  // and proposes in the SAME turn, so a chat_messages scan can't see the image yet —
+  // the storage object can. The envelope id is the filename.
+  if (userId) {
+    const prefix = chatGeneratedPrefix(userId, conversationId);
+    const { data: files } = await supabase.storage.from("assets").list(prefix, { limit: 1000 });
+    const file = (files || []).find((f) => f.name.startsWith(imageId));
+    if (file) {
+      const { data: signed } = await supabase.storage
+        .from("assets")
+        .createSignedUrl(`${prefix}/${file.name}`, SIGNED_TTL);
+      if (signed?.signedUrl) return signed.signedUrl;
+    }
+  }
+
+  // FALLBACK — a prior-turn image whose storage upload failed holds an ephemeral URL
+  // in the message metadata. Rare, but covers the degraded path.
   const { data } = await supabase
     .from("chat_messages")
     .select("metadata")
@@ -31,7 +54,7 @@ async function resolveGeneratedImageUrl(supabase, conversationId, imageId) {
 }
 
 export function createProposeCreativeTool(context) {
-  const { hasCampaignContext, supabase, conversationId } = context || {};
+  const { hasCampaignContext, supabase, userId, conversationId } = context || {};
 
   return tool({
     description:
@@ -55,7 +78,7 @@ export function createProposeCreativeTool(context) {
       if (!hasCampaignContext) {
         return JSON.stringify({ error: "Open a campaign first — adding a creative requires a campaign in context." });
       }
-      const image_url = await resolveGeneratedImageUrl(supabase, conversationId, image_id);
+      const image_url = await resolveGeneratedImageUrl(supabase, userId, conversationId, image_id);
       if (!image_url) {
         return JSON.stringify({
           error: "I couldn't find that generated image. Generate the creative with generate_ad first, then propose it.",
