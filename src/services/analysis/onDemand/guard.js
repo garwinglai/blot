@@ -14,6 +14,7 @@ import {
   ENTITY_REQUIRED_ACTION_KEYS as ENTITY_REQUIRED_ACTIONS,
   LIVE_ONLY_ACTION_KEYS as HARD_ACTIONS,
   SPEND_UP_ACTION_KEYS as SCALE_UP_ACTIONS,
+  getLever,
 } from "@/lib/ads/actions/registry";
 
 // The action vocabulary + safety classifications all come from the registry (single source) —
@@ -67,6 +68,22 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
         entityType = kind === "adset" ? "adset" : "ad";
         entityId = targetEntity.id;
       }
+    }
+
+    // Creative-add levers (registry `params` include adset_id) land a NEW ad in an existing
+    // AD SET. The model refs the fatiguing or winning AD, but the move targets that ad's PARENT
+    // ad set — consolidation: the fresh creative joins the existing ad set so Meta rotates
+    // between them. Resolve the card's entity to that landing ad set so the propose_creative flow
+    // gets it directly. Drop the rec if no real ad set resolves — you can't add a creative to nothing.
+    if (getLever(r.action_type)?.params?.includes("adset_id") && entityType !== "adset") {
+      let landing = entityType === "ad"
+        ? adsets.find((as) => as.ref === targetEntity?.adset_ref)
+        : null;
+      if (!landing && adsets.length === 1) landing = adsets[0]; // single ad set → unambiguous
+      if (!landing?.id) continue;
+      entityType = "adset";
+      entityId = landing.id;
+      targetEntity = landing;
     }
 
     // Action / entity coherence.
