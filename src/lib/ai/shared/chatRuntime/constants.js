@@ -6,6 +6,7 @@ export const TOOL_THINKING_STEPS = {
   list_campaigns: "Loading your campaigns...",
   get_account_spend_status: "Checking your account spending limit...",
   edit_ad_set: "Preparing the ad set change...",
+  propose_creative: "Putting the creative together...",
   analyze_ad_performance: "Pulling performance data...",
   propose_plan_document: "Building your campaign plan...",
   propose_plan_edit: "Evaluating your changes...",

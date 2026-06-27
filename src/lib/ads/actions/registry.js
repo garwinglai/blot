@@ -126,7 +126,7 @@ export const ACTION_REGISTRY = {
     execClass: EXEC_CLASS.CREATE_NEW, executable: false, resetsLearning: true, bestPractice: null,
     budgetOwnerReq: null, params: ["adset_id"], executor: null, confirm: "readEntityStatus", v1: false,
     recommendable: true,
-    chat: { how: "generate 2-3 fresh creative variations on the proven angle using the image tools (generate_ad), show them for review, then offer to put them live by duplicating the campaign as a paused draft with the new ads dropped in" },
+    chat: { how: "brainstorm ONE creative direction with the owner first, grounded in the data — if a creative is fatiguing, go a fresh angle built off the product image; if one is winning, vary that winner. Once they agree, generate ONE strong image with generate_ad and write the primary text + headline, iterate with edit_image if they want changes, then call propose_creative to add it straight to the recommended ad set (the CreativeApprovalCard handles approval). No duplicate-draft detour" },
   },
   add_creative_to_existing_adset: {
     key: "add_creative_to_existing_adset", label: "Add a new creative", lens: LENS.CREATIVE, level: "adset",
