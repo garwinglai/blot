@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import DatePresetFilter from "../DatePresetFilter";
 
 const TABS = [
@@ -19,19 +20,54 @@ export default function CampaignTabs({
   // its own analyze freshness + reanalyze control.
   const showDatePicker = activeTab === "campaign";
 
+  // Sliding pill: a single plum indicator that slides between tabs on click.
+  // Tabs have different widths ("Campaign" vs "Blot's Analysis"), so we measure
+  // the active button's live offset/width and animate the indicator's transform
+  // + width to match — fluid left-to-right motion instead of a hard swap.
+  const btnRefs = useRef({});
+  const [pill, setPill] = useState({ left: 0, width: 0, ready: false });
+
+  useLayoutEffect(() => {
+    const el = btnRefs.current[activeTab];
+    if (!el) return;
+    setPill({ left: el.offsetLeft, width: el.offsetWidth, ready: true });
+  }, [activeTab]);
+
+  // Re-measure on resize so the pill stays aligned if the row reflows.
+  useEffect(() => {
+    function remeasure() {
+      const el = btnRefs.current[activeTab];
+      if (el) setPill({ left: el.offsetLeft, width: el.offsetWidth, ready: true });
+    }
+    window.addEventListener("resize", remeasure);
+    return () => window.removeEventListener("resize", remeasure);
+  }, [activeTab]);
+
   return (
     <div className="flex items-center justify-between py-2">
-      <div className="inline-flex items-center bg-slate/5 rounded-lg p-0.5">
+      <div className="relative inline-flex items-center gap-1 rounded-xl bg-slate/10 p-1">
+        <span
+          aria-hidden="true"
+          className="absolute left-0 top-1 bottom-1 rounded-lg bg-plum shadow-sm transition-[transform,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          style={{
+            transform: `translateX(${pill.left}px)`,
+            width: pill.width,
+            opacity: pill.ready ? 1 : 0,
+          }}
+        />
         {TABS.map((tab) => (
           <button
             key={tab.id}
+            ref={(el) => {
+              btnRefs.current[tab.id] = el;
+            }}
             type="button"
             onClick={() => onTabChange(tab.id)}
             aria-current={activeTab === tab.id ? "page" : undefined}
-            className={`px-3 py-1 text-sm rounded-md transition-all ${
+            className={`relative z-10 px-4 py-1.5 text-sm font-medium rounded-lg transition-colors duration-300 ${
               activeTab === tab.id
-                ? "bg-paper text-ink shadow-sm"
-                : "text-slate/60 hover:text-ink"
+                ? "text-white"
+                : "text-slate hover:text-ink"
             }`}
           >
             {tab.label}
