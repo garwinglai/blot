@@ -317,6 +317,9 @@ export async function runBlot(args) {
     // The report recommendation the owner opened ("Ask Blot"). Threaded into ctx so the
     // restore_recommendation tool can un-dismiss THIS exact card on the owner's say-so.
     focusRecommendationId = null,
+    // The ledger item the owner opened (a check / question / manual task). Threaded into
+    // ctx so record_analysis_outcome resolves THIS exact row when they answer.
+    ledgerItemId = null,
   } = args;
 
   const safeEnqueue = (data) => {
@@ -412,6 +415,8 @@ export async function runBlot(args) {
     activeAdIndex: typeof creativePhase?.activeAdIndex === "number" ? creativePhase.activeAdIndex : null,
     // In-focus report recommendation — gates + targets the restore_recommendation tool.
     focusRecommendationId,
+    // In-focus ledger item — default target for the record_analysis_outcome tool.
+    ledgerItemId,
   };
 
   const tools = simpleCreative ? buildSimpleCreativeTools(ctx) : buildSimpleTools(ctx);

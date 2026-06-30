@@ -39,6 +39,8 @@ export async function GET(request) {
         actions: data.actions,
         dismissed: data.dismissed,
         evaluations: data.evaluations,
+        ledger: data.ledger || [],
+        ledgerDismissed: data.ledgerDismissed || [],
       };
     }
 

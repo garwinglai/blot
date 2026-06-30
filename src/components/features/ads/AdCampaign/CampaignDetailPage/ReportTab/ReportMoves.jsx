@@ -2,7 +2,7 @@
 
 import BlotMascot from "@/components/ui/Icons/BlotMascot";
 import ReportActionItem from "./ReportActionItem";
-import ReportAdvisoryItem from "./ReportAdvisoryItem";
+import ReportLedgerItem from "./ReportLedgerItem";
 import ReportPlatformItem from "./ReportPlatformItem";
 import ReportAccountCapItem from "./ReportAccountCapItem";
 import ReportDismissed from "./ReportDismissed";
@@ -20,7 +20,7 @@ function Card({ children }) {
  * the analysis streams the moves aren't ready (they need the guard + a DB round-trip), so we
  * show a Blot working state instead.
  */
-export default function ReportMoves({ streaming, accountCap = null, platform = [], executable = [], advisories = [], dismissed = [], campaignId, onRefresh, onPlatformCta }) {
+export default function ReportMoves({ streaming, accountCap = null, platform = [], executable = [], ledger = [], dismissed = [], ledgerDismissed = [], campaignId, onRefresh, onPlatformCta }) {
   if (streaming) {
     return (
       <div>
@@ -33,9 +33,9 @@ export default function ReportMoves({ streaming, accountCap = null, platform = [
     );
   }
 
-  const total = (accountCap ? 1 : 0) + platform.length + executable.length + advisories.length;
+  const total = (accountCap ? 1 : 0) + platform.length + executable.length + ledger.length;
   // Nothing to show at all — no live moves and no dismissed history.
-  if (total === 0 && dismissed.length === 0) return null;
+  if (total === 0 && dismissed.length === 0 && ledgerDismissed.length === 0) return null;
 
   return (
     <div>
@@ -59,15 +59,15 @@ export default function ReportMoves({ streaming, accountCap = null, platform = [
                 <ReportActionItem action={a} campaignId={campaignId} onStatusChange={onRefresh} />
               </Card>
             ))}
-            {advisories.map((adv, i) => (
-              <Card key={`adv-${i}`}>
-                <ReportAdvisoryItem advisory={adv} campaignId={campaignId} />
+            {ledger.map((item) => (
+              <Card key={item.id}>
+                <ReportLedgerItem item={item} campaignId={campaignId} onStatusChange={onRefresh} />
               </Card>
             ))}
           </div>
         </>
       )}
-      <ReportDismissed items={dismissed} campaignId={campaignId} />
+      <ReportDismissed items={dismissed} ledgerItems={ledgerDismissed} campaignId={campaignId} />
     </div>
   );
 }

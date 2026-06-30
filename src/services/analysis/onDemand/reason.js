@@ -49,13 +49,25 @@ const RecommendationSchema = z.object({
   urgency: z.string().optional(), // coerced to now|soon|monitor downstream
 });
 
-// A non-executable next-step — a check or confirmation the owner should do that is NOT
-// a Meta action (e.g. "confirm lead quality downstream"). Renders as a card with no
-// Approve button, beside the executable moves, so ALL next-steps live in one place and
-// Blot never has to write a to-do list in the body.
+// A non-executable next-step — a check, a question, or a manual task the owner should do
+// that is NOT a Meta action. Renders as a card with no Approve button, beside the executable
+// moves, so ALL next-steps live in one place and Blot never has to write a to-do list in the
+// body. Each becomes an analysis_ledger row Blot can track and feed forward (the owner answers
+// or marks it done in chat). Schema stays PERMISSIVE (strings, no z.enum) for the same reason
+// the rest of this file does — a stray value must never fail the whole object; we coerce
+// `kind` downstream and the prompt teaches the vocabulary.
 const AdvisorySchema = z.object({
-  title: z.string().min(1), // the check, short
-  why: z.string().min(1), // what to confirm + why it matters
+  title: z.string().min(1), // the check / question / task, short
+  why: z.string().min(1), // what to confirm or why it matters
+  // 'check' (confirm something) | 'question' (you need a number only the owner has) |
+  // 'manual_task' (an off-Meta fix Blot can't execute). Defaults to 'check' downstream.
+  kind: z.string().optional(),
+  // For a question whose answer changes the math, name the durable fact it captures
+  // (e.g. 'lead_close_rate', 'avg_sale_value_cents') and the shape of the answer.
+  fact_key: z.string().nullable().optional(),
+  answer_kind: z.string().optional(), // ratio | currency | number | text
+  // For a manual_task: what to watch once it's done (rides into monitoring next run).
+  monitor: z.string().nullable().optional(),
 });
 
 export const AnalysisSchema = z.object({
@@ -135,7 +147,12 @@ const SYSTEM_PROMPT = [
   "  when `profitable` is null — give the break-even read, never claim profit or scale on an",
   "  estimate. When `margin_known` is true you CAN give a profit verdict, but it is GROSS (product",
   "  cost only, not shipping/fees/returns): say 'profitable on your margin' and note net depends",
-  "  on those. Follow the business note if one is present.",
+  "  on those. Follow the business note if one is present. On a LEAD campaign, a `close_rate`",
+  "  (the owner's confirmed lead-to-sale rate) plus `break_even_result_cost_cents` means cost per",
+  "  lead is now judged as cost per real customer — read it that way ('$7 a lead at a 30% close rate",
+  "  is $23 a customer, under your $40 break-even') and say the verdict rests on the owner's close",
+  "  rate. When `close_rate` is null on a lead campaign and you can't confirm profit, that is exactly",
+  "  when to ask for it as a question advisory (see advisories).",
   "- `optimization`: what Meta optimizes for — `goal` and `conversion_event`. The conversion_event",
   "  is the IDENTITY of the 'result' counted in economics and the funnel's last stage, so judge",
   "  whether it fits the objective: a Sales campaign optimizing for a shallow event (Add to cart,",
@@ -219,6 +236,17 @@ const SYSTEM_PROMPT = [
   "  so). Frame effects as correlation, not proof. If `declined_moves` is present, those are moves the",
   "  owner passed on — do NOT re-pitch one as new; only raise it again if the data has materially",
   "  worsened since, and then acknowledge they passed before and say what changed.",
+  "  The CONTINUITY block also carries what the owner has ANSWERED and DONE — treat these as known:",
+  "  - `confirmed_facts`: questions/checks the owner already answered (a lead-to-sale close rate, the",
+  "    true AOV, lead quality). These are FACTS now — use them in the read and NEVER ask them again as",
+  "    a new advisory. A close rate the owner gave already flows into the economics (cost per lead → cost",
+  "    per real customer); speak to that, don't re-request it.",
+  "  - `completed_tasks`: off-Meta fixes the owner finished (a landing-page change, an offer change),",
+  "    each with how long ago and a `monitor` note. Judge the metric it names from the trend SINCE the",
+  "    change (correlation, not proof — too soon if it was days ago), and KEEP it on the worklist as a",
+  "    watch until there's enough data to call it. Do NOT re-issue the same manual task.",
+  "  - `declined_checks`: checks the owner passed on — same rule as declined_moves (don't re-raise",
+  "    without new evidence).",
   "",
   "── THE METHOD ──",
   "Run these in order (it is what makes the read trustworthy and consistent); the LENS you reach for",
@@ -302,6 +330,20 @@ const SYSTEM_PROMPT = [
   "      ad:3",
   "      ```",
   "",
+  "── THE LANDING PAGE (only when a `## LANDING PAGE` block is present) ──",
+  "The worst landing-or-deeper leak has been localized to one ad and its destination scraped: you get",
+  "the page's TEXT (markdown) and a full-page SCREENSHOT in top-to-bottom sections (section 1 = above the",
+  "fold). AUDIT it as a buyer would: does the page deliver what the ad promised — the SAME offer, claim,",
+  "and price; is the value and a clear call-to-action visible above the fold (section 1); does the page's",
+  "message match the ad's angle; are trust signals (reviews, guarantees, returns) present where the drop",
+  "happens. A landing-to-cart leak with an ad-to-page mismatch or a buried/missing offer is now a",
+  "DIAGNOSIS you can SEE — name the specific thing on the page losing the visitor and cite the section",
+  "('the price and Add to Cart sit three screens down, under brand story'). BUT a page change is NOT a",
+  "Meta action and Blot cannot execute it — route EVERY page fix to an ADVISORY of kind 'manual_task'",
+  "(the owner makes the change) with a `monitor` note for the metric to watch after, never a",
+  "recommendation. If the block says the page could not be read but a leak exists, emit a manual_task",
+  "advisory to open and check the page.",
+  "",
   "recommendations: the executable moves, as an array — the ONLY rigid structure, because each renders",
   "  as a card with an Approve button that acts on Meta. Most important first; a healthy campaign may",
   "  have ZERO (never invent one). Do NOT restate operational alerts. Each object:",
@@ -320,12 +362,22 @@ const SYSTEM_PROMPT = [
   "      per lead working.'",
   "    - urgency: now | soon | monitor.",
   "",
-  "advisories: NON-executable next-steps, as an array — checks with no Approve button (confirm lead",
-  "  quality or the lead-to-sale rate, verify the offer/landing page is live, sanity-check",
-  "  pricing/margin). This is where a 'before you relaunch, also confirm X' belongs, NOT the body. Each:",
-  "  { title (the check, short), why (one plain sentence: what to confirm and why it matters, e.g.",
-  "  'Cheap leads only count if they become customers, so confirm these are converting.') }. Use only",
-  "  for genuine checks; most reports have 0-2.",
+  "advisories: NON-executable next-steps, as an array — anything the OWNER must do off Meta, each",
+  "  rendered as a card the owner answers or marks done in chat (Blot records it and feeds it",
+  "  forward, so do NOT re-ask something CONTINUITY says is already answered). Pick the `kind`:",
+  "  - 'question' — you need a NUMBER only the owner has and it changes the read or the math: the",
+  "    lead-to-sale close rate, the true average order value, the refund rate. If the answer feeds the",
+  "    economics, set `fact_key` (e.g. 'lead_close_rate', 'avg_sale_value_cents') and `answer_kind`",
+  "    (ratio|currency|number|text). A close rate is the highest-value question on a LEAD campaign — it",
+  "    is what turns cost per lead into real cost per customer; ask it whenever profit can't be judged.",
+  "  - 'manual_task' — an off-Meta FIX Blot can't execute (a landing-page change, an offer change). Set",
+  "    `monitor` to the metric to watch once it's done (e.g. 'the landing-to-lead rate after the change')",
+  "    so the next analysis closes the loop. EVERY landing-page fix from the page audit is a manual_task.",
+  "  - 'check' — a confirmation with no number to capture (confirm the leads are real, sanity-check",
+  "    pricing). Default when none of the above fits.",
+  "  Each: { title (short imperative the owner reads in a glance), why (one plain sentence), kind, and",
+  "  fact_key/answer_kind or monitor when they apply }. This is where a 'before you relaunch, also",
+  "  confirm X' belongs, NOT the body. Use only for genuine next-steps; most reports have 0-2.",
   "",
   "Use these EXACT enum strings (any other value is invalid and will be rejected):",
   `- action_type: ${ACTION_TYPES.join(" | ")}. (kill_ad / kill_adset pause the entity on Meta; refresh_creative covers any new-creative or new-angle direction.)`,
@@ -362,6 +414,26 @@ export function leanFactsForPrompt(factSheet) {
 // send the model EXACTLY the same thing. Images are raw BYTES (Uint8Array), never
 // URLs — Anthropic fetches image URLs server-side and honors robots.txt, so a
 // Meta-CDN URL would throw and kill the call. Bytes ride inline.
+// The text half of the landing-page audit (the screenshot tiles ride as image parts). When the
+// page couldn't be read, we still say so + which leak it was, so the model advises a manual check.
+function buildLandingPageBlock(lp) {
+  if (!lp) return "";
+  const who = lp.ad_name || lp.ad_ref || "the worst-leaking ad";
+  const stage = lp.weak_stage || "landing";
+  if (!lp.scrapeable) {
+    return [
+      "## LANDING PAGE — could not be read",
+      `${who} leaks at the ${stage} stage, but its destination (${lp.url || "no URL on the ad"}) could not be opened (${lp.skipped_reason}). You cannot see the page — emit an ADVISORY telling the owner to open it and check the leak themselves (does it deliver the ad's promise, is the offer + CTA clear, does it load fast).`,
+    ].join("\n");
+  }
+  return [
+    `## LANDING PAGE — destination for ${who} (${lp.url})`,
+    `This ad leaks at the ${stage} stage. Below is the page's TEXT; a full-page SCREENSHOT (top-to-bottom sections, section 1 = above the fold) is attached. Audit the page against the ad's promise and diagnose the leak.${lp.markdown_truncated ? " (text truncated to the top of the page; the screenshot covers the rest)" : ""}`,
+    "",
+    lp.markdown || "(no text extracted — rely on the screenshot sections)",
+  ].join("\n");
+}
+
 function buildReasonRequest(factSheet, context = {}) {
   const textPrompt = [
     // Anchor every date the model reasons about in the owner's timezone (the server is UTC).
@@ -381,6 +453,7 @@ function buildReasonRequest(factSheet, context = {}) {
     "## FACT SHEET",
     JSON.stringify(leanFactsForPrompt(factSheet), null, 2),
     "",
+    context.landingPage ? buildLandingPageBlock(context.landingPage) : "",
     factSheet.status === "data_insufficient"
       ? "Data is below the significance floor. The honest verdict is 'give it more time': use the body to say what is missing and what to watch, and emit NO hard scale/kill recommendations. If the `operational` array is non-empty (for example tracking may not be firing), let that drive the verdict even though data is thin."
       : factSheet.campaign_state === "ended"
@@ -403,6 +476,19 @@ function buildReasonRequest(factSheet, context = {}) {
       text: `Creative for ${c.ref}${c.angle_id ? ` (angle: ${c.angle_id})` : ""}${frameLabel} — "${c.name || "ad"}", $${((c.spend_cents || 0) / 100).toFixed(0)} spent:`,
     });
     content.push({ type: "image", image: c.image });
+  }
+  // Landing-page screenshot, sliced top-to-bottom so the whole page stays legible to the
+  // vision model (section 1 = above the fold). The page's TEXT already rode in the text prompt.
+  const lp = context.landingPage;
+  if (lp?.scrapeable && lp.tiles?.length) {
+    content.push({
+      type: "text",
+      text: `LANDING PAGE screenshot — destination for ${lp.ad_name || lp.ad_ref || "the leaking ad"} (${lp.url}), full page in ${lp.tiles.length} section${lp.tiles.length > 1 ? "s" : ""} top to bottom${lp.tiles_truncated ? " (page continues below the last section)" : ""}:`,
+    });
+    lp.tiles.forEach((tile, i) => {
+      content.push({ type: "text", text: `Landing page section ${i + 1} of ${lp.tiles.length} (top to bottom):` });
+      content.push({ type: "image", image: tile });
+    });
   }
   return {
     system: SYSTEM_PROMPT,
@@ -509,4 +595,4 @@ export async function streamReason(factSheet, context = {}, onPartial) {
   }
 }
 
-export const __test__ = { ACTION_TYPES, COMPOSITE, CONFIDENCE, URGENCY };
+export const __test__ = { ACTION_TYPES, COMPOSITE, CONFIDENCE, URGENCY, buildLandingPageBlock };

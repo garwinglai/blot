@@ -12,6 +12,7 @@ import { NextResponse } from "next/server";
 import { getMetaIntegration, handleMetaError } from "@/lib/utils/getMetaIntegration";
 import { readDateOptions } from "@/lib/utils/metaDateRange";
 import { getAdSets, getAdSetsByAccount } from "@/services/meta";
+import { isSyntheticCampaignId, syntheticEnabled } from "@/services/analysis/onDemand/__fixtures__/syntheticCampaign";
 
 export async function GET(request) {
   const { integration, supabase, error, status } = await getMetaIntegration();
@@ -24,6 +25,12 @@ export async function GET(request) {
   const campaignId = searchParams.get("campaignId");
   const statusFilter = searchParams.get("status");
   const includeInsights = searchParams.get("includeInsights") !== "false";
+
+  // Synthetic dev/test campaign isn't a real Meta object — serve an empty list instead of calling
+  // Meta (which 500s on the fake id), so its detail page (and the analysis tab) renders.
+  if (campaignId && isSyntheticCampaignId(campaignId) && syntheticEnabled()) {
+    return NextResponse.json({ adsets: [], count: 0, campaignId });
+  }
 
   try {
     const options = { includeInsights, ...readDateOptions(searchParams) };

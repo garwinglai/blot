@@ -166,11 +166,15 @@ export function useChatOrchestration() {
       // A report card also passes the recommendation's id so the route can open the pinned chat
       // working that exact move (precise entity + the analysis's reasoning), not just the prose.
       const focusRecommendationId = e?.detail?.focusRecommendationId || null;
+      // A ledger card (a check / question / manual task) passes its id so the
+      // record_analysis_outcome tool resolves THIS exact row when the owner answers.
+      const ledgerItemId = e?.detail?.ledgerItemId || null;
       const extraBody =
-        campaignId || focusRecommendationId
+        campaignId || focusRecommendationId || ledgerItemId
           ? {
               ...(campaignId ? { pin_campaign_id: campaignId } : {}),
               ...(focusRecommendationId ? { focus_recommendation_id: focusRecommendationId } : {}),
+              ...(ledgerItemId ? { ledger_item_id: ledgerItemId } : {}),
             }
           : null;
       handleSendRef.current?.(text, {}, null, null, null, [], null, null, null, null, extraBody);

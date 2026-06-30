@@ -24,6 +24,12 @@ export function syntheticEnabled() {
 const DAYS = 28;
 const DAY_MS = 86400000;
 
+// Real landing page the leaky ad (Studio Hero) points at, so the analyzer's LP audit can scrape
+// and SEE a real page on Reanalyze. Default is on-theme (a real glow-serum product page); override
+// with SYNTHETIC_LANDING_URL to dogfood the audit against your own store/page.
+const SYNTHETIC_LANDING_URL =
+  process.env.SYNTHETIC_LANDING_URL || "https://glowrecipe.com/products/watermelon-glow-niacinamide-dew-drops";
+
 // Per-active-day shape for one ad. Rates are fractions of the prior funnel stage.
 const ADS = [
   {
@@ -39,6 +45,7 @@ const ADS = [
     quality: "average", engagement: "above_average", conversion: "below_average_35",
     impr: 1300, ctr: 0.026, lpv: 0.80, atc: 0.045, checkout: 0.60, purchase: 0.70, aov: 58, cpm: 24,
     activeFrom: 0, ctrTrend: 0,
+    landingUrl: SYNTHETIC_LANDING_URL, // the add-to-cart leak — give the LP audit a real page to read
   },
   {
     name: "Founder Story", adset: 1, format: "Video", headline: "Why I started this brand",
@@ -174,6 +181,7 @@ export function buildSyntheticFresh() {
       id: `synthad_${a.spec.name.replace(/\s+/g, "_").toLowerCase()}`,
       name: a.spec.name, adsetName: AD_SETS[a.spec.adset].name, effectiveStatus: "ACTIVE",
       format: a.spec.format, headline: a.spec.headline, body: a.spec.body, cta: a.spec.cta, imageUrl: null,
+      linkUrl: a.spec.landingUrl || null,
       spend: t.spendCents, impressions: t.impressions, reach: round(t.impressions / 2.3),
       frequency: 2.3, clicks: t.clicks,
       ctr: t.impressions > 0 ? Math.round((t.clicks / t.impressions) * 10000) / 100 : 0,

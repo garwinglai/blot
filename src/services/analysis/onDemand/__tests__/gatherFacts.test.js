@@ -15,6 +15,7 @@ import {
   isLearningLimited,
   buildBenchmarkComparison,
 } from "../gatherFacts";
+import { OBJECTIVE_PROFILES } from "../objectiveProfiles";
 
 // Helper: a healthy-ish recent window with a full funnel.
 function recentWindow(overrides = {}) {
@@ -168,6 +169,34 @@ describe("computeEconomics", () => {
     );
     expect(econ.breakeven_cpa_cents).toBeNull();
     expect(econ.profitable).toBeNull();
+  });
+
+  it("judges a LEAD campaign on a confirmed close rate (cost per lead → cost per customer)", () => {
+    // $300 spend, 30 leads → $10 cost per lead. Product $200 at 50% margin = $100 gross
+    // profit per sale. A 30% close rate → each lead is worth $30 of gross profit, so
+    // break-even cost per lead is $30. $10 <= $30 → profitable, judged on the owner's close rate.
+    const econ = computeEconomics(
+      { spend: 30000, impressions: 50000, clicks: 750, funnel: { leads: 30 } },
+      { margin_pct: 0.5, price_cents: 20000, lead_close_rate: 0.3, close_rate_source: "owner_provided" },
+      OBJECTIVE_PROFILES.leads,
+    );
+    expect(econ.revenue).toBe(false);
+    expect(econ.cpa_cents).toBe(1000); // $10 per lead
+    expect(econ.break_even_result_cost_cents).toBe(3000); // $30 break-even per lead
+    expect(econ.close_rate).toBe(0.3);
+    expect(econ.close_rate_source).toBe("owner_provided");
+    expect(econ.profitable).toBe(true);
+  });
+
+  it("leaves a LEAD campaign's profit null when no close rate is confirmed", () => {
+    const econ = computeEconomics(
+      { spend: 30000, impressions: 50000, clicks: 750, funnel: { leads: 30 } },
+      { margin_pct: 0.5, price_cents: 20000 },
+      OBJECTIVE_PROFILES.leads,
+    );
+    expect(econ.profitable).toBeNull();
+    expect(econ.break_even_result_cost_cents).toBeNull();
+    expect(econ.close_rate).toBeNull();
   });
 
   it("computes CPA from spend and conversions", () => {

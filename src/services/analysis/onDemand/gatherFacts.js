@@ -391,6 +391,9 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
   let breakevenRoas = null;
   let breakevenCpaCents = null;
   let profitable = null;
+  // For a NON-revenue objective (leads), a confirmed lead-to-sale close rate turns cost
+  // per lead into real cost per customer — set when that math is what produced the verdict.
+  let closeRateUsed = null;
   if (profile.revenue) {
     roas = window.roas ?? null;
     // True break-even is set by margin (1 / margin). Without margin there is no
@@ -411,8 +414,22 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
       // profit each purchase earns. This is where AOV/price do their work.
       profitable = resultCostCents <= breakevenCpaCents;
     }
-  } else if (targetCpaCents != null && resultCostCents != null) {
-    profitable = resultCostCents <= targetCpaCents; // hitting the target cost per result
+  } else {
+    // Non-revenue objective (leads / traffic / app). Judge profit two ways, best first:
+    //  1. A confirmed lead-to-sale CLOSE RATE + per-sale gross profit (revenue × margin) gives a
+    //     REAL break-even cost per result — e.g. $7 a lead is profitable if a lead is worth $23 of
+    //     gross profit at a 30% close rate. This is what the owner's answered close-rate fact unlocks.
+    //  2. Otherwise, a target cost per result if one is set.
+    const closeRate = businessContext.lead_close_rate ?? null; // 0..1
+    const perSaleRevenueCents = businessContext.aov_cents ?? businessContext.price_cents ?? null;
+    if (closeRate > 0 && marginKnown && perSaleRevenueCents != null) {
+      const grossProfitPerSaleCents = perSaleRevenueCents * marginPct;
+      breakevenCpaCents = Math.round(grossProfitPerSaleCents * closeRate); // break-even cost per result
+      closeRateUsed = closeRate;
+      if (resultCostCents != null) profitable = resultCostCents <= breakevenCpaCents;
+    } else if (targetCpaCents != null && resultCostCents != null) {
+      profitable = resultCostCents <= targetCpaCents; // hitting the target cost per result
+    }
   }
 
   return {
@@ -423,6 +440,10 @@ export function computeEconomics(window, businessContext = {}, profile = SALES) 
     roas,
     breakeven_roas: breakevenRoas,
     breakeven_cpa_cents: breakevenCpaCents,
+    // Break-even cost per result for a non-revenue objective, when a close rate made it computable.
+    break_even_result_cost_cents: !profile.revenue ? breakevenCpaCents : null,
+    close_rate: closeRateUsed,
+    close_rate_source: closeRateUsed != null ? (businessContext.close_rate_source || "owner_provided") : null,
     revenue_per_order_cents: revenuePerOrderCents,
     revenue_per_order_source: revenue?.source ?? null,
     target_cpa_cents: targetCpaCents,
@@ -600,7 +621,10 @@ export function gradeEntityFunnel(rawFunnel, profile = SALES, benchmarks = {}) {
       if (!weak || shortfall > weak.shortfall) weak = { stage: st.key, shortfall };
     }
   });
-  return { stages, weak_stage: weak ? weak.stage : null };
+  // weak_shortfall = how far below benchmark the weak step is (0-1). Lets callers rank a SEVERE
+  // leak above a marginal one — e.g. the landing-page audit targets the biggest money-leak, not
+  // just the highest spender (a winner's worst relative step shouldn't win that race).
+  return { stages, weak_stage: weak ? weak.stage : null, weak_shortfall: weak ? weak.shortfall : null };
 }
 
 /**

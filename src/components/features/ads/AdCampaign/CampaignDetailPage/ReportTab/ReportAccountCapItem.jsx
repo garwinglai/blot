@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRightIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
+import { sendToBlot } from "./reportMoveParts";
 
 /**
  * Account spending-limit card — the account-wide cap that throttles EVERY campaign when hit,
@@ -11,9 +12,8 @@ import { ArrowRightIcon, ExclamationTriangleIcon } from "@heroicons/react/24/out
  */
 export default function ReportAccountCapItem({ finding, campaignId }) {
   function handleSetUp() {
-    if (typeof window === "undefined") return;
     const text = `Let's work on this: raise my ad account's spending limit. ${finding.description || "The account hit its spending limit, so Meta stopped delivery across every campaign."} Walk me through it and the impact on my other campaigns before changing anything.`;
-    window.dispatchEvent(new CustomEvent("blot:auto-send", { detail: { text, campaignId } }));
+    sendToBlot({ text, campaignId });
   }
 
   return (

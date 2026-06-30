@@ -41,3 +41,15 @@ export function relativeTime(date, nowMs = Date.now()) {
   const days = Math.round(h / 24);
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
+
+/**
+ * Whole days elapsed since `at` (a Date, ISO string, or epoch ms), floored, never negative.
+ * Null when `at` is missing/unparseable. The duration is timezone-agnostic, so this is the
+ * safe "how long ago, in days" used across the analyzer's continuity ledgers.
+ */
+export function daysSince(at, nowMs = Date.now()) {
+  if (!at) return null;
+  const t = typeof at === "number" ? at : Date.parse(at);
+  if (Number.isNaN(t)) return null;
+  return Math.max(0, Math.floor((nowMs - t) / 86400000));
+}

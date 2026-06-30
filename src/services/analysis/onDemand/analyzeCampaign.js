@@ -15,16 +15,20 @@
 import { fetchFreshCampaignData } from "@/services/analysis/fetchFreshData";
 import { fetchCampaignBreakdownRows } from "@/services/analysis/syncMetrics";
 import { getCreative, getImagesByHashes } from "@/services/meta/ads";
-import sharp from "sharp";
+import { resolveImageBytes } from "./imageBytes";
+import { resolveLandingPage } from "./landingPage";
 import { gatherFacts } from "./gatherFacts";
 import { reason, streamReason, leanFactsForPrompt } from "./reason";
 import { guardRecommendations } from "./guard";
 import { upsertDiagnoses } from "@/services/analysis/upsertRows";
 import { upsertLifecycleResults } from "@/services/analysis/lifecycleUpsert";
+import { upsertLedgerItems } from "@/services/analysis/ledgerUpsert";
+import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
 import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
 import { profileForObjective } from "./objectiveProfiles";
 import { getBusinessEconomics } from "@/lib/db/businessEconomics";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
+import { daysSince } from "@/lib/utils/dateFormat";
 import { buildSyntheticFresh, syntheticContext, syntheticEntity, isSyntheticCampaignId, syntheticEnabled } from "./__fixtures__/syntheticCampaign";
 
 // Objective profile key → Meta optimization event (context for the estimator).
@@ -102,13 +106,17 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
   // 4b. Creative context + prior results, in parallel. Creative enrichment (fetch
   //     the full creative + frames, download, downscale) is the slow one; the prior-
   //     results DB read rides alongside it.
-  const [creativeImages, priorResults, priorAnalyses] = await Promise.all([
+  const [creativeImages, priorResults, priorAnalyses, landingPage] = await Promise.all([
     // Synthetic ads have no real Meta creative ids, so skip the image fetch (the read
     // works text-only); prior results need a real product. Prior analyses still apply
     // (they read persisted health rows by id), so the continuity loop is testable.
     synthetic ? Promise.resolve([]) : attachCreativeContext(accessToken, adminClient, userId, facts),
     synthetic ? Promise.resolve(null) : fetchPriorResults(adminClient, userId, entity?.product_id),
     fetchPriorAnalyses(adminClient, userId, metaCampaignId),
+    // Landing-page audit — fires when there's a landing-or-deeper leak (picks the worst ad +
+    // scrapes its destination). Self-contained, runs alongside creative enrichment. Runs for the
+    // synthetic too — its Studio Hero ad carries SYNTHETIC_LANDING_URL — so the audit is dogfoodable.
+    resolveLandingPage(accessToken, facts),
   ]);
 
   // Dogfood log: the exact organized fact sheet + creatives handed to the LLM.
@@ -132,6 +140,7 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     priorResults,
     priorAnalyses,
     creativeImages,
+    landingPage,
     timeZone,
   };
   const result = onEvent
@@ -174,6 +183,11 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     const stampedActions = actions.map((a) => ({ ...a, signalData: { ...a.signalData, analysis_at: runAt } }));
     await upsertLifecycleResults(adminClient, userId, metaCampaignId, { actions: stampedActions });
   }
+  // The non-executable next-steps (checks, questions, manual tasks) become open
+  // ledger rows the owner answers / marks done in chat. expireStaleOnDemand above
+  // already cleared the prior run's OPEN rows, so this is a clean worklist; resolved
+  // rows (answers, completed tasks, durable facts) survive as history + continuity.
+  await upsertLedgerItems(adminClient, userId, metaCampaignId, analysis.advisories || [], runAt);
 
   return {
     ok: true,
@@ -205,7 +219,7 @@ function actionsFromRecommendations(recommendations = []) {
  */
 async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
   if (!metaCampaignId) return null;
-  const [healthRes, movesRes, dismissedRes] = await Promise.all([
+  const [healthRes, movesRes, dismissedRes, ledgerRes] = await Promise.all([
     adminClient
       .from("campaign_health_scores")
       .select("computed_at, composite_health, break_even_signal")
@@ -236,6 +250,18 @@ async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
       .eq("status", "dismissed")
       .order("created_at", { ascending: false })
       .limit(15),
+    // Resolved ledger items — what the owner ANSWERED (a close rate, lead quality),
+    // FINISHED (a landing-page fix, with a monitor note), or PASSED ON. These thread
+    // forward so the analyzer never re-asks an answered question, keeps watching a
+    // completed manual task, and respects a declined check.
+    adminClient
+      .from("analysis_ledger")
+      .select("kind, title, status, answer_text, monitor_note, fact_value, fact_unit, fact_key, signal_data, resolved_at, created_at")
+      .eq("user_id", userId)
+      .eq("campaign_id", metaCampaignId)
+      .in("status", ["answered", "completed", "dismissed"])
+      .order("resolved_at", { ascending: false, nullsFirst: false })
+      .limit(25),
   ]);
 
   const snapshots = (healthRes.data || []).map((r) => {
@@ -252,12 +278,17 @@ async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
 
   const actions_taken = buildActionLedger(movesRes.data || [], Date.now());
   const declined_moves = buildDismissedLedger(dismissedRes.data || [], Date.now());
+  const { confirmed_facts, completed_tasks, declined_checks } = buildLedgerContinuity(ledgerRes.data || [], Date.now());
 
-  if (!snapshots.length && !actions_taken.length && !declined_moves.length) return null;
+  const hasLedger = confirmed_facts.length || completed_tasks.length || declined_checks.length;
+  if (!snapshots.length && !actions_taken.length && !declined_moves.length && !hasLedger) return null;
   return {
     snapshots,
     actions_taken,
     ...(declined_moves.length ? { declined_moves } : {}),
+    ...(confirmed_facts.length ? { confirmed_facts } : {}),
+    ...(completed_tasks.length ? { completed_tasks } : {}),
+    ...(declined_checks.length ? { declined_checks } : {}),
   };
 }
 
@@ -269,13 +300,11 @@ async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
 function buildDismissedLedger(rows, nowMs) {
   return rows.map((r) => {
     const sd = r.signal_data || {};
-    const at = sd.dismissed_at || r.created_at;
-    const daysSince = at ? Math.max(0, Math.floor((nowMs - Date.parse(at)) / 86400000)) : null;
     return {
       move: sd.title || r.action_type,
       action_type: r.action_type,
       entity_type: r.entity_type || null,
-      days_since: daysSince,
+      days_since: daysSince(sd.dismissed_at || r.created_at, nowMs),
     };
   });
 }
@@ -301,8 +330,8 @@ function buildActionLedger(rows, nowMs) {
   let evaluatedKept = 0;
   for (const d of rows) {
     const window = MONITOR_WINDOWS_DAYS[d.action_type] ?? 7;
-    const daysSince = Math.max(0, Math.floor((nowMs - Date.parse(d.executed_at)) / 86400000));
-    const monitoring = daysSince < window;
+    const elapsed = daysSince(d.executed_at, nowMs) ?? 0;
+    const monitoring = elapsed < window;
     if (!monitoring) {
       if (evaluatedKept >= 3) continue; // keep all monitoring, only the latest few evaluated
       evaluatedKept += 1;
@@ -311,7 +340,7 @@ function buildActionLedger(rows, nowMs) {
       action: d.action_type,
       entity_type: d.entity_type || null,
       at: d.executed_at,
-      days_since: daysSince,
+      days_since: elapsed,
       monitor_window_days: window,
       status: monitoring ? "monitoring" : "evaluated",
       ...(["scale", "reduce", "revert"].includes(d.action_type)
@@ -385,44 +414,6 @@ async function fetchCreativeAngles(adminClient, userId, metaAdIds) {
     };
   }
   return map;
-}
-
-/**
- * Download an image to bytes so we can hand the model the DATA, not a URL. We must
- * not pass remote URLs to the model: Anthropic fetches image URLs server-side and
- * respects the host's robots.txt, so a Meta-CDN creative URL throws "disallowed by
- * robots.txt" and kills the whole call. Bytes sidestep that entirely. Best-effort:
- * null on any failure / oversize / timeout so a creative never blocks the analysis.
- */
-async function resolveImageBytes(url, timeoutMs = 5000) {
-  if (!url) return null;
-  const controller = new AbortController();
-  const t = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (!buf.length || buf.length > 15 * 1024 * 1024) return null; // skip empty / absurdly large
-    // Downscale for the vision call. Anthropic resizes anything over ~1568px anyway,
-    // so a 2000px PNG just means we upload (and they process) far more than they use.
-    // Capping the long edge at 1024 and re-encoding as JPEG cuts the payload — and
-    // the latency — by a lot with no loss of analytical detail. Best-effort: send the
-    // original bytes if sharp can't decode it (e.g. an unexpected format).
-    try {
-      const resized = await sharp(buf)
-        .resize(1024, 1024, { fit: "inside", withoutEnlargement: true })
-        .jpeg({ quality: 80 })
-        .toBuffer();
-      return new Uint8Array(resized);
-    } catch {
-      return new Uint8Array(buf);
-    }
-  } catch (err) {
-    console.warn("[analyzer] image fetch failed:", String(url).slice(0, 80), err.message);
-    return null;
-  } finally {
-    clearTimeout(t);
-  }
 }
 
 // How many image frames we'll resolve for a single carousel, and the global cap on
@@ -719,9 +710,27 @@ async function resolveBusinessContext(adminClient, userId, entity) {
   // then the plan; never the brand-wide store average.
   context.aov_cents = prodAovCents ?? planAovCents;
 
+  // Durable facts the owner answered (a lead-to-sale close rate, a true average sale value)
+  // fold into the economics so a LEAD campaign gets a real cost-per-customer verdict, not just
+  // cost per lead. Best-effort; absent facts leave today's behavior unchanged. `factsList` is
+  // passed to the LLM so it can cite them in the read.
+  let factsList = [];
+  try {
+    const { byKey, list } = await loadConfirmedFacts(adminClient, userId, entity?.meta_campaign_id || null);
+    factsList = list;
+    if (byKey.lead_close_rate?.value > 0) {
+      context.lead_close_rate = byKey.lead_close_rate.value; // 0..1
+      context.close_rate_source = "owner_provided";
+    }
+    // An owner-stated average sale value is the most accurate per-sale revenue — prefer it.
+    if (byKey.avg_sale_value_cents?.value > 0) context.aov_cents = byKey.avg_sale_value_cents.value;
+  } catch (err) {
+    console.warn("[analyzer] confirmed-facts read failed:", err.message);
+  }
+
   // Margin is GROSS (Option B): we have product margin but not shipping, payment
   // fees, or returns — so a profit verdict is gross profit, framed honestly.
-  return { context, product, note: context.margin_pct ? GROSS_MARGIN_NOTE : PROFIT_UNCONFIRMED_NOTE };
+  return { context, product, note: context.margin_pct ? GROSS_MARGIN_NOTE : PROFIT_UNCONFIRMED_NOTE, confirmedFacts: factsList };
 }
 
 // Steers the synthesis when we can't confirm profit (paired with the deterministic
@@ -911,6 +920,10 @@ function breakEvenSignal(diagnosis) {
     roas: econ.roas ?? null,
     breakeven_roas: econ.breakeven_roas ?? null,
     breakeven_cpa_cents: econ.breakeven_cpa_cents ?? null,
+    // Non-revenue (lead) break-even cost per result, unlocked by an owner-confirmed close rate.
+    break_even_result_cost_cents: econ.break_even_result_cost_cents ?? null,
+    close_rate: econ.close_rate ?? null,
+    close_rate_source: econ.close_rate_source ?? null,
     revenue_per_order_cents: econ.revenue_per_order_cents ?? null,
     revenue_per_order_source: econ.revenue_per_order_source ?? null,
     profitable: econ.profitable ?? null,
@@ -1107,6 +1120,20 @@ async function expireStaleOnDemand(adminClient, userId, metaCampaignId) {
     .eq("user_id", userId)
     .eq("campaign_id", metaCampaignId)
     .in("status", ["pending", "dismissed"])
+    .eq("signal_data->>source", "on_demand_report");
+
+  // Expire the prior run's OPEN ledger items (a reanalyze is a fresh worklist) so an
+  // un-answered question isn't duplicated when the analyzer re-emits it. RESOLVED rows
+  // (answered/completed/dismissed) are never touched — they are history, durable facts,
+  // and the continuity the new run already read in fetchPriorAnalyses (which runs BEFORE
+  // this expiry). A still-relevant question simply re-appears as a fresh open row; an
+  // already-answered one is suppressed by the prompt (CONTINUITY.confirmed_facts).
+  await adminClient
+    .from("analysis_ledger")
+    .update({ status: "expired" })
+    .eq("user_id", userId)
+    .eq("campaign_id", metaCampaignId)
+    .eq("status", "open")
     .eq("signal_data->>source", "on_demand_report");
 }
 

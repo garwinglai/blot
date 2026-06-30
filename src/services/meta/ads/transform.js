@@ -84,6 +84,9 @@ export function extractCreativeDetails(creative) {
       details.description = spec.video_data.description || details.description;
       details.thumbnailUrl = spec.video_data.image_url || details.thumbnailUrl;
       details.callToAction = spec.video_data.call_to_action?.type || details.callToAction;
+      // Video ads stash the destination on the CTA, not in link_data — read it so the
+      // landing-page audit can resolve a video ad's page too.
+      details.linkUrl = spec.video_data.call_to_action?.value?.link || details.linkUrl;
       details.callToActionDisplay = mapCTA(details.callToAction);
     }
     if (spec.photo_data) {

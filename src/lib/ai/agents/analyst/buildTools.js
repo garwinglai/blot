@@ -18,6 +18,8 @@ import { createProposeCreativeTool } from "./tools/proposeCreative";
 import { createSetAccountSpendCapTool } from "./tools/setAccountSpendCap";
 import { createGetAccountSpendStatusTool } from "./tools/getAccountSpendStatus";
 import { createAskCampaignForActionTool } from "./tools/askCampaignForAction";
+import { createInspectLandingPageTool } from "./tools/inspectLandingPage";
+import { createRecordAnalysisOutcomeTool } from "./tools/recordAnalysisOutcome";
 
 /**
  * @param {"analyze"|"execute"} mode
@@ -43,6 +45,12 @@ export function buildAnalystTools(mode, context = {}) {
       recommend_revert_scale: createRecommendRevertScaleTool(context),
       archive_entity: createArchiveEntityTool(context),
       set_account_spend_cap: createSetAccountSpendCapTool(context),
+      // Read-only: open + see an ad's landing page (page text + full-page screenshot) so Blot can
+      // diagnose a landing/cart leak from the actual page, not just the URL. No approval card.
+      inspect_landing_page: createInspectLandingPageTool(context),
+      // Record what the owner did / answered for a ledger item (a check, a question, a manual
+      // task) so it greens out on the report and feeds the next analysis. Captures durable facts.
+      record_analysis_outcome: createRecordAnalysisOutcomeTool(context),
     }
     : {};
 

@@ -25,7 +25,7 @@ import { formatDate } from "@/lib/utils/dateFormat";
 export async function buildCampaignContext(supabase, userId, campaignId) {
   try {
     const dataMap = await fetchCampaignHealthData(supabase, userId, [campaignId]);
-    const { health, diagnoses, actions, evaluations } = dataMap[campaignId] || {};
+    const { health, diagnoses, actions, evaluations, ledger } = dataMap[campaignId] || {};
 
     if (!health && !diagnoses?.length && !actions?.length) {
       return "\n[CAMPAIGN HEALTH] Data still collecting — scores appear after 48 hours of running.\n";
@@ -36,6 +36,7 @@ export async function buildCampaignContext(supabase, userId, campaignId) {
     if (diagnoses?.length) context += fmtDiagnoses(diagnoses);
     if (evaluations?.length) context += fmtEvaluations(evaluations);
     if (actions?.length) context += fmtActions(actions);
+    if (ledger?.length) context += fmtLedger(ledger);
     const be = health?.break_even_signal || {};
     dogfoodLog(
       `[BLOT DOGFOOD] pinned health context: verdict=${health?.composite_health || "none"} read_body=${be.body ? `${be.body.length} chars` : "MISSING"} fact_sheet=${be.fact_sheet ? `${JSON.stringify(be.fact_sheet).length} chars (continuity grounding injected)` : "MISSING (pre-change row — reanalyze to populate)"} advisories=${(be.advisories || []).length}`,
@@ -153,7 +154,7 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
 
     const plan = planResult?.data;
     const pd = plan?.plan_data || {};
-    const { health, diagnoses, actions, evaluations } = metaId ? (healthData[metaId] || {}) : {};
+    const { health, diagnoses, actions, evaluations, ledger } = metaId ? (healthData[metaId] || {}) : {};
     const decisions = decisionResult?.data || [];
     const learnings = learningsResult?.data || null;
     const checkpoints = checkpointResult?.data || [];
@@ -178,6 +179,7 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     if (diagnoses?.length) ctx += fmtDiagnoses(diagnoses);
     if (evaluations?.length) ctx += fmtEvaluations(evaluations);
     if (actions?.length) ctx += fmtActions(actions);
+    if (ledger?.length) ctx += fmtLedger(ledger);
     if (decisions.length) ctx += fmtDecisions(decisions, timeZone);
     if (checkpoints.length) ctx += fmtCheckpoints(checkpoints);
     if (adOutcomes.length) ctx += fmtAdOutcomes(adOutcomes);
@@ -270,10 +272,8 @@ function fmtHealthBlock(health) {
   const be = health.break_even_signal || {};
   if (be.headline) s += `\nBlot's read (the verdict on screen): ${be.headline}\n`;
   if (be.body) s += `\nBlot's full analysis (the report the owner is viewing):\n${be.body}\n`;
-  if (Array.isArray(be.advisories) && be.advisories.length) {
-    s += `\nChecks Blot flagged for the owner to confirm:\n`;
-    for (const a of be.advisories) s += `- ${a.title}: ${a.why}\n`;
-  }
+  // The checks/questions/tasks Blot flagged now ride the analysis ledger (with status), rendered
+  // by fmtLedger below — not be.advisories, which is the raw emit with no resolution state.
   // The EXACT fact sheet the analysis was built on — so when the owner clicks Next / Ask Blot
   // from a recommendation, chat reasons from the IDENTICAL grounding the analyzer used, with no
   // drift or void. Any CURRENT METRICS block elsewhere shows what's moved since (the live state).
@@ -301,6 +301,27 @@ function fmtEvaluations(evaluations) {
 function fmtActions(actions) {
   let s = `\nPending recommendations (${actions.length}):\n`;
   for (const a of actions) s += `- [${a.severity}] ${a.action_type} on ${a.entity_type} ${a.entity_id}: ${a.reasoning}\n`;
+  return s;
+}
+
+// The non-executable ledger (checks, questions, manual tasks) with their state, so the pinned
+// analyst knows what it's still waiting on — and what's already answered, so it never re-asks.
+// When the owner answers/confirms/finishes one of the OPEN items, call record_analysis_outcome.
+function fmtLedger(ledger) {
+  const open = ledger.filter((l) => l.status === "open");
+  const resolved = ledger.filter((l) => l.status === "answered" || l.status === "completed");
+  let s = "";
+  if (open.length) {
+    s += `\nOpen checks/questions Blot is waiting on (record with record_analysis_outcome when the owner answers or finishes one):\n`;
+    for (const l of open) s += `- [${l.kind}] ${l.title}${l.detail ? `: ${l.detail}` : ""}\n`;
+  }
+  if (resolved.length) {
+    s += `\nAlready answered or done — do NOT re-ask these:\n`;
+    for (const l of resolved) {
+      const what = l.answer_text || (l.fact_value != null ? String(l.fact_value) : null);
+      s += `- ${l.title}${what ? ` → ${what}` : " (done)"}${l.monitor_note ? ` (monitoring: ${l.monitor_note})` : ""}\n`;
+    }
+  }
   return s;
 }
 

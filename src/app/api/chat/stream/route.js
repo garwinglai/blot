@@ -94,6 +94,9 @@ export async function POST(request) {
       // The exact recommendation the owner clicked on the report (a lifecycle_actions id).
       // Looked up below so the pinned analyst works THAT move precisely.
       focus_recommendation_id,
+      // The exact ledger item the owner clicked (an analysis_ledger id) — threaded so the
+      // record_analysis_outcome tool resolves THIS check/question/task when they answer.
+      ledger_item_id,
       // The browser's IANA timezone, so every human-facing date (TODAY anchor, continuity
       // dates) renders in the user's zone instead of the server's UTC.
       timeZone = null,
@@ -831,6 +834,10 @@ export async function POST(request) {
               focusRecommendationId:
                 focus_recommendation_id && /^[0-9a-f-]{36}$/i.test(focus_recommendation_id)
                   ? focus_recommendation_id
+                  : null,
+              ledgerItemId:
+                ledger_item_id && /^[0-9a-f-]{36}$/i.test(ledger_item_id)
+                  ? ledger_item_id
                   : null,
             });
           }
