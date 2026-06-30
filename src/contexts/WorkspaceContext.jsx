@@ -5,13 +5,16 @@ import { useSearchParams } from "next/navigation";
 
 const WorkspaceContext = createContext(null);
 
-const VALID_PANELS = ["campaigns", "research", "products", "assets", "brandkit", "defaults", "settings", "plan"];
+// "research" intentionally omitted — the Research feature is disconnected for MVP.
+// openPanel() and the ?panel= deep-link both gate on this list, so dropping it
+// here makes the Research panel unreachable from every entry point at once.
+const VALID_PANELS = ["campaigns", "products", "assets", "brandkit", "defaults", "settings", "plan"];
 
 // The sidebar panels stay mounted once opened — hiding them via display:none
 // instead of unmounting keeps scroll, filters, SWR cache, and DOM state warm so
 // re-opening is instant. Other panels (chat-card / deep-link openers) mount and
 // unmount as before.
-const PERSISTENT_PANELS = new Set(["campaigns", "research", "products", "assets", "brandkit", "plan"]);
+const PERSISTENT_PANELS = new Set(["campaigns", "products", "assets", "brandkit", "plan"]);
 
 export function WorkspaceProvider({ children }) {
   const [activePanel, setActivePanel] = useState(null);

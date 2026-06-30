@@ -94,6 +94,11 @@ export const INTEGRATIONS = {
   instagram: {
     id: "instagram",
     name: "Instagram",
+    // Hidden from the Settings integrations UI for MVP — the only thing it fed
+    // was the Research panel's Instagram view, which is disconnected. The OAuth
+    // routes and identity code stay intact so it can be re-enabled later by
+    // flipping this flag.
+    hidden: true,
     description: "Connect your account to read posts and insights",
     logo: "/integrations/greyscale/instagram_greyscale.svg",
     connectUrl: "/api/integrations/instagram/connect",
@@ -173,6 +178,9 @@ export function groupIntegrations(userIntegrations = []) {
   const comingSoon = [];
 
   Object.values(INTEGRATIONS).forEach((integration) => {
+    // Hidden integrations are kept in the registry (so their code/routes still
+    // resolve) but never surface in the Settings UI.
+    if (integration.hidden) return;
     if (integration.comingSoon) {
       comingSoon.push({ ...integration, status: "coming_soon" });
       return;

@@ -28,7 +28,6 @@ import { ReportLinkCard } from "../ReportLinkCard";
 import NewCampaignSuggestion from "./NewCampaignSuggestion";
 import NewCampaignChoice from "./NewCampaignChoice";
 import PanelLinkButton from "./PanelLinkButton";
-import { OpenResearchPanelCard } from "../OpenResearchPanelCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
 import { GeneratedVideoList } from "../GeneratedVideoCard";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
@@ -485,9 +484,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         )}
         {hasPlanDocument && (!latestPlanMessageId || message.id === latestPlanMessageId) && planRevising && (
           <p className="mt-3 text-xs text-slate/60 italic">Revising plan...</p>
-        )}
-        {message.metadata?.research_results && (
-          <OpenResearchPanelCard research={message.metadata.research_results} />
         )}
         {message.metadata?.tool_error && (() => {
           // When the error maps to a known integration-missing state (Meta not

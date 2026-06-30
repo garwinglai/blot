@@ -3,7 +3,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import {
   RectangleStackIcon,
-  MagnifyingGlassIcon,
   ShoppingBagIcon,
   PhotoIcon,
   PaintBrushIcon,
@@ -23,7 +22,6 @@ const MENU_ITEMS = [
   { id: "campaigns", icon: RectangleStackIcon, label: "Campaigns", alwaysVisible: true },
   { id: "plan", icon: ClipboardDocumentListIcon, label: "Plans", alwaysVisible: true },
   { id: "assets", icon: PhotoIcon, label: "Assets", alwaysVisible: true },
-  { id: "research", icon: MagnifyingGlassIcon, label: "Research", alwaysVisible: true },
   { id: "products", icon: ShoppingBagIcon, label: "Products" },
   { id: "brandkit", icon: PaintBrushIcon, label: "Brand Kit" },
 ];

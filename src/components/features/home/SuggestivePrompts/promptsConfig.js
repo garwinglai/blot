@@ -18,9 +18,4 @@ export const SUGGESTIVE_PROMPTS = [
     description: "From a product, or copy a competitor's ad or post",
     suffix: " @",
   },
-  {
-    text: "Research competitors",
-    description: "Their ads, plus Facebook posts",
-    suffix: " selling: ",
-  },
 ];

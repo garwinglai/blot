@@ -23,7 +23,6 @@ import { createConsultProductCatalogTool } from "@/lib/ai/agents/converse/tools/
 import { createConsultBudgetAssessmentTool } from "@/lib/ai/agents/converse/tools/consultBudgetAssessment";
 import { createConsultBrandContextTool } from "@/lib/ai/agents/converse/tools/consultBrandContext";
 import { createConsultCampaignSummaryTool } from "@/lib/ai/agents/converse/tools/consultCampaignSummary";
-import { createResearchCompetitorAdsTool } from "@/lib/ai/agents/converse/tools/researchCompetitorAds";
 import { webSearchTool } from "@/lib/ai/shared/webSearch";
 import { buildImageTools } from "@/lib/ai/agents/blot/imageTools/buildImageTools";
 import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
@@ -51,8 +50,8 @@ export function buildSimpleTools(ctx = {}) {
     save_product_details: createSaveProductDetailsTool(ctx),
   };
 
-  // 3. Real work — research, web, image gen/edit, Meta reads + mutations.
-  const research = { research_competitor_ads: createResearchCompetitorAdsTool() };
+  // 3. Real work — web, image gen/edit, Meta reads + mutations.
+  // Competitor ad research is disconnected for MVP.
   const search = { web_search: webSearchTool };
   const images = buildImageTools(ctx);
   // Analyst: list_campaigns + run_campaign_report, plus action tools (pause /
@@ -73,7 +72,6 @@ export function buildSimpleTools(ctx = {}) {
     ...math,
     ...drilldowns,
     ...consult,
-    ...research,
     ...search,
     ...images,
     ...analyst,
