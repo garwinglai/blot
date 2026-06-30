@@ -161,11 +161,18 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
   // 7. Persist (pre-expire stale rows; append a fresh health row). Operational +
   //    platform findings are merged in deterministically so a budget-stopped or
   //    pixel-not-firing alert can never be dropped by the model.
+  // One timestamp for this analysis run. It stamps the health row's computed_at AND every move
+  // this run produces (signal_data.analysis_at), so a future history view can group a past
+  // verdict with the EXACT moves it recommended — including the ones the owner dismissed. The
+  // expiry above only flips status to keep the CURRENT worklist fresh; the rows, their
+  // dismissed_at, and this analysis_at all survive, so history reads them back by run.
+  const runAt = new Date().toISOString();
   await expireStaleOnDemand(adminClient, userId, metaCampaignId);
-  await insertHealthScore(adminClient, userId, metaCampaignId, toHealthScore(facts, analysis, compositeHealth));
+  await insertHealthScore(adminClient, userId, metaCampaignId, toHealthScore(facts, analysis, compositeHealth), runAt);
   await upsertDiagnoses(adminClient, userId, metaCampaignId, toDiagnoses(operational, platform));
   if (actions.length) {
-    await upsertLifecycleResults(adminClient, userId, metaCampaignId, { actions });
+    const stampedActions = actions.map((a) => ({ ...a, signalData: { ...a.signalData, analysis_at: runAt } }));
+    await upsertLifecycleResults(adminClient, userId, metaCampaignId, { actions: stampedActions });
   }
 
   return {
@@ -837,13 +844,18 @@ function buildPlatformFindings(facts, entity) {
   const prof = facts.objective_profile || {};
   const hasProduct = !!entity?.product_id;
   const revenue = !!prof.revenue;
+  // Profit is confirmable whenever margin is KNOWN — and margin can come from the Brand Kit or
+  // the plan, not only a linked product. A revenue campaign whose margin is known already got a
+  // profit verdict in the read, so do NOT contradict it with a "can't confirm profit" card just
+  // because no product row is linked. Reserve that framing for when margin is genuinely unknown.
+  const profitConfirmed = econ.margin_known === true;
 
   if (!hasProduct) {
-    // No product linked → prompt to link one, regardless of objective. Required
-    // for sales (warning — it's what unblocks the profit verdict); a recommendation
-    // for everything else (info — it gives Blot context on what's being sold).
+    // No product linked → still prompt to link one (it sharpens the read), but only frame it as
+    // "confirm profit" when profit truly can't be confirmed yet (revenue campaign, margin unknown).
+    // Otherwise it's the info-level "link for sharper context" nudge.
     out.push(
-      revenue
+      revenue && !profitConfirmed
         ? {
             key: "link_product",
             severity: "warning",
@@ -1054,14 +1066,14 @@ function mapFindingSeverity(s) {
 // campaign_health_scores is append-only (no unique key — upsertRows.upsertHealthScore's
 // onConflict is a no-op error against this schema). Insert a fresh evaluation row;
 // fetchCampaignHealthData reads newest-first.
-async function insertHealthScore(adminClient, userId, campaignId, score) {
-  const now = new Date();
+async function insertHealthScore(adminClient, userId, campaignId, score, computedAt = new Date().toISOString()) {
   const { error } = await adminClient.from("campaign_health_scores").insert({
     user_id: userId,
     campaign_id: campaignId,
     // `date` is NOT NULL (append-only: one row per user/campaign/day, v5 migration).
-    date: now.toISOString().slice(0, 10),
-    computed_at: now.toISOString(),
+    // computedAt is shared with this run's moves (signal_data.analysis_at) so history can join them.
+    date: computedAt.slice(0, 10),
+    computed_at: computedAt,
     composite_health: score.compositeHealth,
     funnel_signal: score.funnel,
     break_even_signal: score.breakEven,
@@ -1084,12 +1096,17 @@ async function expireStaleOnDemand(adminClient, userId, metaCampaignId) {
     .eq("campaign_id", metaCampaignId)
     .eq("status", "pending")
     .like("rule_key", "ondemand_%");
+  // Expire BOTH pending and dismissed on-demand moves. A reanalyze produces a fresh worklist,
+  // so the prior run's cards (pending OR the ones the owner passed on) are stale and should not
+  // bleed into the new report's Moves / Dismissed sections. The just-passed dismissals already
+  // informed THIS run's read — fetchPriorAnalyses reads them as `declined_moves` BEFORE reason()
+  // runs, and this expiry happens after — so the "don't re-pitch" signal is honored, then cleared.
   await adminClient
     .from("lifecycle_actions")
     .update({ status: "expired" })
     .eq("user_id", userId)
     .eq("campaign_id", metaCampaignId)
-    .eq("status", "pending")
+    .in("status", ["pending", "dismissed"])
     .eq("signal_data->>source", "on_demand_report");
 }
 
