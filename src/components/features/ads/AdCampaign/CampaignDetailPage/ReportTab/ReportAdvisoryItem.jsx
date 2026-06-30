@@ -15,7 +15,7 @@ export default function ReportAdvisoryItem({ advisory, campaignId }) {
 
   return (
     <div className="flex gap-2.5">
-      <CheckCircleIcon className="w-4 h-4 shrink-0 mt-px text-slate/70" aria-hidden="true" />
+      <CheckCircleIcon className="w-4 h-4 shrink-0 mt-px text-slate/35" aria-hidden="true" />
       <div className="flex-1 min-w-0">
         <p className="text-[13px] font-semibold text-ink leading-snug">{advisory.title}</p>
         {advisory.why && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">{advisory.why}</p>}

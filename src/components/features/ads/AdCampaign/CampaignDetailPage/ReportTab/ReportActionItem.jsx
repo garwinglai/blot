@@ -30,20 +30,17 @@ export default function ReportActionItem({ action, campaignId, onStatusChange })
   const [error, setError] = useState(null);
 
   const title = action.signal_data?.title || ACTION_LABELS[action.action_type] || action.action_type;
-  const urgent = action.signal_data?.urgency === "now";
   // The owner already approved + executed this move (via the chat approval card). Show it complete:
   // a green check, no Next/Not now, just Ask Blot to follow up — and chat opens knowing it's done.
   const isExecuted = action.status === "executed";
-  // Cards read like a to-do list: one empty check while pending, a filled green check once done,
-  // a red ✕ once passed on — not a different icon per move type.
+  // Cards read like a to-do list: a gray empty check while pending (universal, regardless of
+  // urgency), a filled green check once done, a red ✕ once passed on.
   const Icon = isExecuted ? CheckCircleSolidIcon : dismissed ? XCircleSolidIcon : CheckCircleIcon;
   const iconColor = isExecuted
     ? "text-emerald-600"
     : dismissed
       ? "text-red-500"
-      : urgent
-        ? "text-apricot"
-        : "text-slate/35";
+      : "text-slate/35";
 
   async function handleDismiss() {
     setLoading(true);
