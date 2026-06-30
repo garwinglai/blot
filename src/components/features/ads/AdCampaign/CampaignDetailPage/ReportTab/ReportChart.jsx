@@ -59,6 +59,14 @@ function ReportChart({ spec }) {
   const longest = data.reduce((m, d) => Math.max(m, d.label.length), 0);
   const yWidth = Math.min(132, Math.max(44, Math.round(longest * 6.8)));
   const truncate = (v) => (String(v).length > 18 ? `${String(v).slice(0, 17)}…` : v);
+
+  // The value label sits to the RIGHT of each bar. The longest bar would otherwise fill
+  // the whole track and push its label off the edge. Reserve right margin for the widest
+  // value label, and give the X domain headroom so the longest bar stops short of it.
+  const maxValue = data.reduce((m, d) => Math.max(m, d.value), 0);
+  const widestValueLabel = data.reduce((m, d) => Math.max(m, fmt(d.value, unit).length), 0);
+  const barRightMargin = Math.min(72, Math.max(28, Math.round(widestValueLabel * 7) + 10));
+  const xDomainMax = maxValue > 0 ? maxValue * 1.08 : 1;
   const tooltip = (
     <Tooltip
       cursor={{ fill: "rgba(124,92,191,0.06)" }}
@@ -84,8 +92,8 @@ function ReportChart({ spec }) {
             <Line type="monotone" dataKey="value" stroke={PLUM} strokeWidth={2} dot={{ r: 2.5, fill: PLUM }} isAnimationActive={false} />
           </LineChart>
         ) : (
-          <BarChart data={data} layout="vertical" margin={{ top: 0, right: 28, bottom: 0, left: 4 }}>
-            <XAxis type="number" hide tickFormatter={(v) => fmt(v, unit)} />
+          <BarChart data={data} layout="vertical" margin={{ top: 0, right: barRightMargin, bottom: 0, left: 4 }}>
+            <XAxis type="number" hide domain={[0, xDomainMax]} tickFormatter={(v) => fmt(v, unit)} />
             <YAxis type="category" dataKey="label" tick={{ fontSize: 12, fill: LABEL }} tickLine={false} axisLine={false} width={yWidth} interval={0} tickFormatter={truncate} />
             {tooltip}
             <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={18} isAnimationActive={false} label={{ position: "right", fontSize: 11, fill: AXIS, formatter: (v) => fmt(v, unit) }}>
