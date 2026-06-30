@@ -256,6 +256,9 @@ function summarizeAdSets(adSets) {
     // Automatic (Advantage+) vs manual placements — tells Blot whether a placement cut is
     // even a sane move (with Advantage+, Meta already reallocates and cuts usually hurt).
     placements: summarizePlacements(as.targeting),
+    // Advantage+ Audience on/off — tells Blot whether the age/gender SEGMENTS are Meta's AI
+    // allocation (the ad-set age/gender were only a suggestion) or a dial the owner actually set.
+    audience: summarizeAudience(as.targeting),
     // The window conversions are credited on (e.g. "7-day click, 1-day view"). A short window
     // under-reports, so ROAS/CPA must be read in its light.
     attribution_window: formatAttributionWindow(as.attributionSpec),
@@ -340,6 +343,21 @@ function summarizePlacements(t) {
     platforms: platforms.length ? platforms : null,
     positions: positions.length ? positions.slice(0, 8) : null,
   };
+}
+
+// Advantage+ Audience on/off, read off targeting_automation.advantage_audience (1 = on, the
+// 2026 prospecting default and what Blot's own plan builders set). When ON, the ad set's age and
+// gender are a SUGGESTION/floor Meta can deliver past — so the age/gender breakdown in `segments`
+// is Meta's allocation, NOT a target the owner picked. Surfaced so Blot knows a "re-weight by
+// age/gender" move means overriding the algorithm, and can weigh that tradeoff itself. The raw
+// Meta targeting object rides on `targeting.raw` (extractTargetingSummary keeps it). null when the
+// flag isn't present (older campaigns / objectives that don't expose it).
+function summarizeAudience(t) {
+  if (!t) return null;
+  const aa = t.raw?.targeting_automation?.advantage_audience;
+  const mode = aa === 1 ? "advantage_plus" : aa === 0 ? "manual" : null;
+  if (mode == null) return null;
+  return { mode };
 }
 
 function summarizeAds(ads) {
