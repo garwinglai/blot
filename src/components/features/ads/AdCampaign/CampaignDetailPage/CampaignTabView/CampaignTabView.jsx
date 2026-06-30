@@ -36,7 +36,7 @@ export default function CampaignTabView({ campaign, datePreset, activeView, onVi
   }, [campaign?.id, datePreset]);
 
   return (
-    <div className="flex gap-8 pb-12">
+    <div className="flex gap-8 pt-5 pb-12">
       <CampaignSubNav views={VIEWS} active={activeView} onChange={onViewChange} />
 
       <div className="flex-1 min-w-0">

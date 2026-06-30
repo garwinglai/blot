@@ -27,6 +27,7 @@ import LaunchProgressModal from "./LaunchProgressModal";
 import { INITIAL_STAGES, applyStage, successStages, consumeLaunchStream } from "./LaunchProgressModal/launchSteps";
 import { CampaignLoadingState, CampaignErrorState } from "./CampaignDetailPageStates";
 import LinkProductModal from "./LinkProductModal";
+import { Modal, Button } from "@/components/ui";
 import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
 import { formatSchedule } from "./PlanBriefView/v5/PlanContext/editors/ScheduleEditor";
 import { pickCurrentCountry } from "./PlanBriefView/v5/PlanContext/planContextHelpers";
@@ -172,6 +173,10 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // the header product chip and is what lets the analyzer judge real profit. Read
   // off dbRecord (the Meta-derived `campaign` object has no product_id).
   const [linkProductOpen, setLinkProductOpen] = useState(false);
+  // After linking a product we ask before re-running the analysis (the product
+  // context changes the profit verdict, but the user may not want to spend a
+  // run right now). Holds the just-linked product so the confirm copy can name it.
+  const [reanalyzeAfterLink, setReanalyzeAfterLink] = useState(null);
   const linkedProduct = useMemo(() => {
     const pid = dbRecord?.product_id;
     if (!pid) return null;
@@ -480,12 +485,12 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   }
 
   // Link (or change) the product this campaign sells. Persists product_id on the
-  // campaigns row, then ALWAYS re-runs the analysis (regardless of which tab is
-  // open) so the profit verdict + the product context update — the magic moment
-  // behind the "link product" prompt. Re-running from the header on another tab
-  // freshens the persisted report in the background and updates the health cache,
-  // so the Analysis tab is already current next time it opens. mutateCampaign
-  // refreshes the header chip without waiting on a focus.
+  // campaigns row and refreshes the header chip. We no longer auto-run the
+  // analysis: linking a product changes the profit verdict, but re-running costs
+  // a full analysis pass, so when a product is actually linked we ask first (see
+  // the reanalyze confirm modal below). Removing a product (productId === null)
+  // never prompts — there's no new context to fold in. mutateCampaign refreshes
+  // the header chip without waiting on a focus.
   async function handleLinkProduct(productId) {
     if (!dbRecord?.id) return;
     try {
@@ -497,10 +502,21 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
       if (!res.ok) throw new Error("Failed to link product");
       setLinkProductOpen(false);
       if (typeof mutateCampaign === "function") mutateCampaign();
-      if (typeof report.runReport === "function") report.runReport();
+      if (productId) {
+        const linked = products.find((p) => p.dbId === productId) || null;
+        setReanalyzeAfterLink({ id: productId, name: linked?.title || null });
+      }
     } catch (err) {
       console.warn("[linkProduct]", err?.message);
     }
+  }
+
+  // User confirmed re-running the analysis after linking a product. Kicks off the
+  // same report pass the link used to trigger automatically, then dismisses the
+  // prompt regardless of which tab is open.
+  function confirmReanalyze() {
+    if (typeof report.runReport === "function") report.runReport();
+    setReanalyzeAfterLink(null);
   }
 
   // Cohort emptiness drives which footer confirm shows: build-the-ads (empty)
@@ -736,6 +752,29 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           onClose={() => setLinkProductOpen(false)}
         />
       )}
+      <Modal
+        isOpen={!!reanalyzeAfterLink}
+        onClose={() => setReanalyzeAfterLink(null)}
+        title="Re-run the analysis?"
+      >
+        <p className="text-sm text-slate mb-6 text-center">
+          {reanalyzeAfterLink?.name
+            ? `Blot can re-analyze this campaign now that it knows you're selling ${reanalyzeAfterLink.name}. That refreshes the profit verdict with real margin. Run it now?`
+            : "Blot can re-analyze this campaign now that it has product context. That refreshes the profit verdict with real margin. Run it now?"}
+        </p>
+        <div className="flex gap-3">
+          <Button
+            variant="secondary"
+            className="flex-1"
+            onClick={() => setReanalyzeAfterLink(null)}
+          >
+            Not now
+          </Button>
+          <Button variant="primary" className="flex-1" onClick={confirmReanalyze}>
+            Re-analyze
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }
