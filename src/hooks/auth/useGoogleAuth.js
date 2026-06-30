@@ -12,7 +12,7 @@ export function useGoogleAuth() {
     try {
       const supabase = createClient();
       const callbackUrl = new URL("/auth/callback", window.location.origin);
-      if (next) callbackUrl.searchParams.set("next", next);
+      if (typeof next === "string" && next) callbackUrl.searchParams.set("next", next);
       const { error: authError } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {

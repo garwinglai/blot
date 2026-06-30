@@ -16,6 +16,16 @@ export async function middleware(request) {
     return NextResponse.next();
   }
 
+  // OAuth code can land on the Site URL (root) instead of /auth/callback,
+  // depending on how Supabase resolves the redirect. Forward it to the callback
+  // route, which exchanges the code for a session. The PKCE verifier cookie is
+  // same-origin, so it survives this hop.
+  if (pathname === "/" && request.nextUrl.searchParams.has("code")) {
+    const callbackUrl = new URL("/auth/callback", request.url);
+    callbackUrl.search = request.nextUrl.search;
+    return NextResponse.redirect(callbackUrl);
+  }
+
   // Create Supabase client for auth checking
   let response = NextResponse.next({
     request: { headers: request.headers },

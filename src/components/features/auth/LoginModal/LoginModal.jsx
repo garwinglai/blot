@@ -170,7 +170,7 @@ export default function LoginModal({ isOpen, onClose, authError, defaultSignUp =
           <div className="relative">
             <AnimatedBorder />
             <button
-              onClick={signInWithGoogle}
+              onClick={() => signInWithGoogle()}
               disabled={isLoading}
               className="relative w-full flex items-center justify-center gap-3 px-4 py-3 rounded-md hover:bg-coal/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
