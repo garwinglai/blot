@@ -171,6 +171,111 @@ export function buildResultTrend(daily = [], profile = SALES, economics = {}, wi
   };
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// Format a "YYYY-MM-DD" calendar date as "Jun 23" WITHOUT going through a Date
+// (the date is already in the advertiser's calendar — UTC-slicing it would shift
+// the day, the timezone bug we've hit before).
+function shortDate(d) {
+  if (!d) return "";
+  const [, m, day] = d.split("-").map(Number);
+  return `${MONTHS[(m || 1) - 1]} ${day}`;
+}
+
+const WEEK_MS = 86400000 * 7;
+
+// The funnel metrics worth watching over time, per objective: the delivery rates
+// (click rate, landing-page rate) settle same-day; the outcome metrics (result
+// rate, ROAS / cost per result) lag ~2 days, so the renderer dashes the tail.
+function overTimeMetricDefs(profile) {
+  const hasLpv = (profile.stages || []).some((s) => s.key === "landing_page_views");
+  return [
+    { key: "ctr", label: "Click rate", unit: "%", lower_is_better: false, settles: false, rate: (b) => safeRate(b.clicks, b.impressions) },
+    hasLpv && { key: "lpv_rate", label: "Landing page rate", unit: "%", lower_is_better: false, settles: false, rate: (b) => safeRate(b.lpv, b.clicks) },
+    profile.resultRateLabel && { key: "result_rate", label: profile.resultRateLabel, unit: "%", lower_is_better: false, settles: true, rate: (b) => safeRate(b.results, b.clicks) },
+    profile.revenue
+      ? { key: "roas", label: "Return on ad spend", unit: "x", lower_is_better: false, settles: true, rate: (b) => (b.spend > 0 ? b.value / (b.spend / 100) : null) }
+      : { key: "cpa", label: profile.costLabel, unit: "$", lower_is_better: true, settles: true, rate: (b) => (b.results > 0 ? b.spend / 100 / b.results : null) },
+  ].filter(Boolean);
+}
+
+function emptyBucket(ts, label) {
+  return { ts, label, spend: 0, value: 0, impressions: 0, clicks: 0, lpv: 0, results: 0, days: 0 };
+}
+function addToBucket(b, d, profile) {
+  b.spend += d.spend || 0;
+  b.value += d.value || 0;
+  b.impressions += d.impressions || 0;
+  b.clicks += stageCount(d, "clicks");
+  b.lpv += stageCount(d, "landing_page_views");
+  b.results += stageCount(d, profile.resultStage);
+  b.days += 1;
+}
+
+/**
+ * Funnel performance OVER TIME — the day-over-day (last 7 days) and week-over-week
+ * (last 4 weeks) view the owner asked for. Buckets the daily series, sums counts
+ * per bucket, then computes each funnel rate from the sums (aggregating counts, not
+ * averaging daily ratios, so a partial bucket stays honest). Outcome metrics carry a
+ * settling tail; the most recent week is flagged partial when it isn't a full 7 days.
+ * Weekly is omitted until there are two weeks to compare (WoW on one week is noise).
+ */
+export function buildFunnelOverTime(daily = [], profile = SALES) {
+  const rows = (daily || []).filter((d) => d?.date).sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+  if (rows.length < 2) return null;
+  const defs = overTimeMetricDefs(profile);
+  const SETTLING_DAYS = 2;
+
+  // Daily: the last 7 calendar days present in the series.
+  const dailyBuckets = rows.slice(-7).map((d) => {
+    const b = emptyBucket(Date.parse(d.date), shortDate(d.date));
+    addToBucket(b, d, profile);
+    return b;
+  });
+
+  // Weekly: TRAILING 7-day windows anchored on the most recent day (window 0 = the
+  // last 7 days, window 1 = the 7 before that ...) — cleaner than calendar weeks,
+  // which would split a young campaign across a mid-week boundary and show a WoW
+  // delta on what is really one week. Keep the last 4 windows. Gated below.
+  const lastTs = Date.parse(rows[rows.length - 1].date);
+  const weekMap = new Map();
+  for (const d of rows) {
+    const ts = Date.parse(d.date);
+    const key = Math.floor((lastTs - ts) / WEEK_MS); // 0 = most recent window
+    if (key > 3) continue; // only the last 4 windows
+    if (!weekMap.has(key)) weekMap.set(key, emptyBucket(ts, null));
+    const b = weekMap.get(key);
+    addToBucket(b, d, profile);
+    if (ts < b.ts) b.ts = ts; // earliest day in the window, for the label
+  }
+  // Oldest window first (left to right on the chart). key 0 (most recent) is last.
+  const weekBuckets = [...weekMap.entries()].sort((a, b) => b[0] - a[0]).map(([, b]) => b);
+  weekBuckets.forEach((b) => { b.label = `Wk ${shortDate(rows.find((r) => Date.parse(r.date) === b.ts)?.date)}`; });
+
+  const series = (buckets, isDaily) =>
+    defs.map((def) => {
+      const lastIdx = buckets.length - 1;
+      const points = buckets.map((b, i) => {
+        const v = def.rate(b);
+        const val = v == null ? null : def.unit === "%" ? Math.round(v * 1000) / 10 : Math.round(v * 100) / 100;
+        // Outcome metrics lag: the last ~2 days daily, or the most recent trailing
+        // week (it still contains those un-settled days). Delivery rates never lag.
+        const settling = def.settles && (isDaily ? i > lastIdx - SETTLING_DAYS : i === lastIdx);
+        return { label: b.label, value: val, settling };
+      });
+      return { key: def.key, label: def.label, unit: def.unit, lower_is_better: def.lower_is_better, points };
+    });
+
+  // Week over week is noise until there are two full weeks of data — gate on span,
+  // not bucket count, so a 5-day campaign never shows a weekly delta.
+  const showWeekly = rows.length >= 14 && weekBuckets.length >= 2;
+
+  return {
+    settling_days: SETTLING_DAYS,
+    daily: series(dailyBuckets, true),
+    weekly: showWeekly ? series(weekBuckets, false) : null,
+  };
+}
+
 /**
  * Localize the leak: the stage whose observed rate is furthest BELOW its
  * benchmark, measured as relative shortfall. Stages with no benchmark or no
@@ -440,6 +545,62 @@ export function attachEntityFacts(entities = [], breakevenRoas = null) {
       },
     };
   });
+}
+
+// Resolve a funnel stage key to its count on an ENTITY's own raw funnel (the
+// entityFunnel shape: counts + link_clicks). Mirrors stageCount but reads the
+// entity object, using LINK clicks for the click stage (only link clicks load
+// the page), so a per-ad lpv rate isn't deflated by reactions/comments.
+function entityStageCount(rf, key) {
+  switch (key) {
+    case "impressions": return rf.impressions || 0;
+    case "clicks": return rf.link_clicks || rf.clicks || 0;
+    case "purchases": return rf.purchases || 0;
+    default: return rf[key] || 0;
+  }
+}
+
+/**
+ * Grade a single entity's (ad or ad set) OWN funnel — the data behind the per-ad
+ * worklist. Stages the entity's raw counts against the objective's stage template,
+ * computes the rate from the prior stage, grades each step against the SAME campaign
+ * benchmark band (above / below), and flags whether the step had enough inflow to
+ * judge (so a rate off 3 clicks reads as 'too thin', never a leak). `weak_stage` is
+ * the worst benchmarked step with real volume — the localized leak for THIS entity.
+ * Facts, not decisions: the model decides the move (feedback_surface_the_llm).
+ */
+export function gradeEntityFunnel(rawFunnel, profile = SALES, benchmarks = {}) {
+  if (!rawFunnel) return null;
+  const meta = benchmarks.meta || {};
+  const defs = profile.stages;
+  const stages = [];
+  let weak = null;
+  defs.forEach((st, i) => {
+    const count = entityStageCount(rawFunnel, st.key);
+    const prev = i > 0 ? defs[i - 1] : null;
+    const prevCount = prev ? entityStageCount(rawFunnel, prev.key) : null;
+    const rate = prevCount && prevCount > 0 ? count / prevCount : null;
+    // Benchmark applies only to the canonical transition (prior stage is the one the
+    // rate is defined against); otherwise show the rate without a grade.
+    const rateKey = prev && prev.key === st.from ? st.rateKey || null : null;
+    const band = rateKey ? meta[rateKey] : null;
+    const enoughVolume = prevCount != null && prevCount >= MIN_STAGE_VOLUME;
+    const position = band && rate != null && enoughVolume ? (rate >= band.value ? "above" : "below") : null;
+    stages.push({
+      key: st.key,
+      label: st.label,
+      count,
+      rate,
+      rateKey,
+      benchmark: band ? { value: band.value, basis: band.basis || null, position } : null,
+      enough_volume: enoughVolume,
+    });
+    if (position === "below") {
+      const shortfall = (band.value - rate) / band.value;
+      if (!weak || shortfall > weak.shortfall) weak = { stage: st.key, shortfall };
+    }
+  });
+  return { stages, weak_stage: weak ? weak.stage : null };
 }
 
 /**
@@ -933,6 +1094,11 @@ export function gatherFacts(fresh, businessContext = {}) {
   // LABEL the prompt uses to set the right tone (and the guard uses to block hard
   // moves on thin data) — it no longer strips data out from under the model.
   const { adSets, ads } = buildEntityHierarchy(fresh, economics);
+  // Per-entity GRADED funnel — stage each ad/ad set's own funnel, grade each step
+  // against the campaign benchmark, flag thin steps. This is the spine of the per-ad
+  // worklist: it localizes the leak to the specific ad/ad set instead of the campaign.
+  for (const e of adSets) e.funnel_graded = gradeEntityFunnel(e.funnel, profile, benchmarks);
+  for (const e of ads) e.funnel_graded = gradeEntityFunnel(e.funnel, profile, benchmarks);
   const metricTrends = buildMetricTrends(daily, profile);
   const dailySeries = buildDailySeries(daily, profile);
   const learningState = summarizeLearningState(maturity, recent, profile);
@@ -988,6 +1154,10 @@ export function gatherFacts(fresh, businessContext = {}) {
     // not a pre-judged "fatigue" flag — the model decides what the movement means).
     metric_trends: metricTrends,
     daily_series: dailySeries,
+    // Funnel performance over time — day-over-day (7d) and week-over-week (4wk)
+    // rates the Report renders as small trend charts. Bounded (≤7 + ≤4 points per
+    // metric), so it's cheap to persist alongside the other trajectory signals.
+    funnel_over_time: buildFunnelOverTime(daily, profile),
     result_trend: resultTrend,
     result_rate_benchmark: resultRateBenchmark,
     operational: operational.findings,
