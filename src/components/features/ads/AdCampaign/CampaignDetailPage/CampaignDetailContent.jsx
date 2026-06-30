@@ -616,7 +616,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   return (
     <div className="flex flex-col h-full min-h-0">
       <div
-        className={`sticky top-0 bg-paper/70 z-10 px-6 lg:px-10 transition-shadow duration-200 ${
+        className={`sticky top-0 bg-paper/70 z-10 px-3 transition-shadow duration-200 ${
           scrolled
             ? "shadow-[0_2px_8px_-2px_rgba(15,23,42,0.06)]"
             : "shadow-[0_1px_2px_-1px_rgba(15,23,42,0.03)]"
@@ -652,7 +652,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
       </div>
       <div
         ref={scrollRef}
-        className={`flex-1 px-6 lg:px-10 ${
+        className={`flex-1 px-3 ${
           activeTab === "report" ? "overflow-y-auto lg:overflow-hidden" : "overflow-y-auto"
         }`}
       >

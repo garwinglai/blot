@@ -173,8 +173,8 @@ export default function PlanPanel({ campaignId }) {
       </div>
 
       {showingDetail && (
-        <div className="absolute inset-0 flex flex-col overflow-hidden pt-3 px-3">
-          <div className="shrink-0 mb-3 px-1">
+        <div className="absolute inset-0 flex flex-col overflow-hidden pt-3">
+          <div className="shrink-0 mb-3 px-3">
             <button
               type="button"
               onClick={() => openPanel("plan", {})}
