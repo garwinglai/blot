@@ -49,7 +49,7 @@ export default function IdleView({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
-      className="flex-1 flex flex-col items-center justify-center px-6 overflow-hidden"
+      className="flex-1 flex flex-col items-center justify-center pl-2 overflow-hidden"
     >
       <div className="w-full max-w-2xl min-w-0">
         {showWelcomeSkeleton ? (

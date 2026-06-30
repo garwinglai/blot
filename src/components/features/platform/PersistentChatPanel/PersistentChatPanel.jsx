@@ -105,7 +105,7 @@ function ChatView({ o }) {
       {/* Fade so chat messages dissolve into the input area as they scroll
           behind it, instead of clipping at a hard edge above the bg-paper block. */}
       <div className="pointer-events-none absolute -top-16 left-0 right-0 h-16 bg-gradient-to-t from-paper to-transparent" />
-      <div className="px-6 pt-2 pb-3 bg-paper">
+      <div className="px-3 pt-2 pb-3 bg-paper">
         {o.error && (
           <div className="max-w-2xl mx-auto px-4 py-2 pr-10 mb-4 text-sm text-apricot bg-apricot/10 rounded-lg relative">
             <p>{o.error}</p>

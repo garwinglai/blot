@@ -15,7 +15,7 @@ const DEFAULT_PANEL_PCT = 50;
 // drag to resize once it's open — this is just the initial value each
 // time the panel opens.
 const PANEL_OPEN_DEFAULTS = {
-  campaigns: 63, // campaign detail has dense plan/launch tables
+  campaigns: 70, // campaign detail has dense plan/launch tables
   plan: 63, // plan brief has the same dense math/table layout
 };
 
