@@ -7,18 +7,28 @@ import { NextResponse } from "next/server";
 import { getMetaIntegration, handleMetaError } from "@/lib/utils/getMetaIntegration";
 import { readDateOptions } from "@/lib/utils/metaDateRange";
 import { getCampaign, getAdAccountSpendingStatus } from "@/services/meta";
+import { isSyntheticCampaignId, syntheticEnabled, syntheticMetaCampaign } from "@/services/analysis/onDemand/__fixtures__/syntheticCampaign";
 
 export async function GET(request, { params }) {
-  const { integration, supabase, error, status } = await getMetaIntegration();
-
-  if (error) {
-    return NextResponse.json({ error }, { status });
-  }
-
   const { id } = await params;
 
   if (!id) {
     return NextResponse.json({ error: "Campaign ID is required" }, { status: 400 });
+  }
+
+  // Synthetic dev/test campaign — serve the fixture so its detail page opens without a
+  // live Meta call. Gated by the sentinel id + ENABLE_SYNTHETIC_CAMPAIGNS=1.
+  if (isSyntheticCampaignId(id) && syntheticEnabled()) {
+    return NextResponse.json({
+      campaign: syntheticMetaCampaign(),
+      accountStatus: { canDeliver: true, deliveryIssue: null, isSpendLimitReached: false, spendCap: null, amountSpent: 0, accountStatus: 1 },
+    });
+  }
+
+  const { integration, supabase, error, status } = await getMetaIntegration();
+
+  if (error) {
+    return NextResponse.json({ error }, { status });
   }
 
   const { searchParams } = new URL(request.url);

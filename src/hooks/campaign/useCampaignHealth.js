@@ -15,6 +15,7 @@ export function useCampaignHealth(campaignId) {
     compositeHealth: campaignData.compositeHealth || "unknown",
     diagnoses: campaignData.diagnoses || [],
     actions: campaignData.actions || [],
+    dismissed: campaignData.dismissed || [],
     evaluations: campaignData.evaluations || [],
     isLoading,
     error,

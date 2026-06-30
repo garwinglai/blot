@@ -53,7 +53,7 @@ function deriveView({ health, stream }) {
  * disturbing the other. Operational criticals stay with the analysis since they invalidate the
  * read; platform CTAs (link product) live in the moves sidebar as an action.
  */
-export default function ReportTab({ campaignId, health, diagnoses = [], actions = [], onRefresh, onLinkProduct, report }) {
+export default function ReportTab({ campaignId, health, diagnoses = [], actions = [], dismissed = [], onRefresh, onLinkProduct, report }) {
   const { running, error, stream } = report;
 
   // Follow the analysis to the bottom as it streams — scrolls col 1's own container
@@ -107,7 +107,11 @@ export default function ReportTab({ campaignId, health, diagnoses = [], actions 
             </div>
           ) : (
             <div className="mt-7">
-              {!streaming && <TodaySoFar trajectory={health?.signals?.trajectory} />}
+              {!streaming && (
+                <div className="mb-9">
+                  <TodaySoFar trajectory={health?.signals?.trajectory} />
+                </div>
+              )}
               {alerts.length > 0 && (
                 <div className="mb-6">
                   <ReportAlerts alerts={alerts} />
@@ -127,6 +131,7 @@ export default function ReportTab({ campaignId, health, diagnoses = [], actions 
             platform={platformFindings}
             executable={recs}
             advisories={advisories}
+            dismissed={streaming ? [] : dismissed}
             campaignId={campaignId}
             onRefresh={onRefresh}
             onPlatformCta={handlePlatformCta}

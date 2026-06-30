@@ -314,6 +314,9 @@ export async function runBlot(args) {
     // The user's IANA timezone (from the browser) so the TODAY anchor renders in their zone,
     // not the server's UTC. null falls back to the server zone.
     timeZone = null,
+    // The report recommendation the owner opened ("Ask Blot"). Threaded into ctx so the
+    // restore_recommendation tool can un-dismiss THIS exact card on the owner's say-so.
+    focusRecommendationId = null,
   } = args;
 
   const safeEnqueue = (data) => {
@@ -407,6 +410,8 @@ export async function runBlot(args) {
     creativePhase: !!creativePhase,
     creativePhasePlanId: creativePhase?.planId || null,
     activeAdIndex: typeof creativePhase?.activeAdIndex === "number" ? creativePhase.activeAdIndex : null,
+    // In-focus report recommendation — gates + targets the restore_recommendation tool.
+    focusRecommendationId,
   };
 
   const tools = simpleCreative ? buildSimpleCreativeTools(ctx) : buildSimpleTools(ctx);

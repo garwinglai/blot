@@ -467,6 +467,21 @@ export async function POST(request) {
             `\n\n[FOCUSED RECOMMENDATION — ALREADY DONE]\n`
             + `The owner is following up on a recommendation they ALREADY approved and executed: ${move} (${rec.action_type}) on ${rec.entity_type}${rec.entity_id ? ` (${rec.entity_id})` : ""}${whenStr}. Use that timing as authoritative — do not infer a different date. `
             + `Do NOT re-propose or re-run it. Speak to how it's tracking since (use the campaign data + any monitoring above), what to watch over the next few days, and the next move only if the data calls for one.`;
+        } else if (rec.status === "dismissed") {
+          // The owner is reopening a move they DISMISSED ("Not now"). Don't re-pitch it as new —
+          // acknowledge they passed on it, explain it, and (only on their say-so) restore it via
+          // restore_recommendation before working it. dismissed_at lives in signal_data (no schema
+          // change); describe WHEN relatively so the owner's local zone never reads a day off.
+          const whenStr = sd.dismissed_at ? ` ${relativeTime(sd.dismissed_at)}` : " earlier";
+          const entityRef = `${rec.entity_type}${rec.entity_id ? ` ${rec.entity_id}` : ""}`;
+          knowledgeBlocksForUnified +=
+            `\n\n[FOCUSED RECOMMENDATION — PREVIOUSLY DISMISSED]\n`
+            + `The owner is reopening a recommendation they DISMISSED${whenStr}. Work THIS move with them, but lead by acknowledging they passed on it before — do NOT re-pitch it as brand new:\n`
+            + `- Move: ${move} (${rec.action_type})\n`
+            + `- Applies to: ${rec.entity_type}${rec.entity_id ? ` (${rec.entity_id})` : ""}\n`
+            + `- Why, from your own analysis: ${rec.reasoning || "see the analysis above"}`
+            + (sd.goal ? `\n- Goal: ${sd.goal}` : "")
+            + `\nOpen by noting they dismissed this${whenStr}, then talk it through like a sharp analyst — lead with the answer and ground it in THIS campaign's real numbers (the metric that drove the call, which way it's trending, what it means in dollars or customers). Show the evidence, don't assert it. This turn is explain-and-discuss ONLY: do NOT call any action tool and do NOT surface a card. The move is OFF their active list because they dismissed it. ONLY if they say they want to act on it after all, FIRST call restore_recommendation (it takes no arguments and acts on this exact card) to put it back on their recommended moves, THEN continue the normal flow — confirm the move and run it on their explicit go-ahead, for that exact entity (${entityRef}). If they're still not interested, leave it dismissed. Never restore silently or without their go-ahead. Do NOT re-run the report.`;
         } else {
           // How Blot executes this exact lever in chat comes from the registry (single source of
           // truth), so each verb steers to the right tool: budget moves → scale_budget, kill_ad/
@@ -811,6 +826,12 @@ export async function POST(request) {
               imageUrls: imageUrlsForMessage || [],
               productImages: productImagesFromRequest || [],
               timeZone,
+              // The exact report card the owner opened ("Ask Blot"). Lets the restore_recommendation
+              // tool act on THIS recommendation without the LLM ever handling the raw id.
+              focusRecommendationId:
+                focus_recommendation_id && /^[0-9a-f-]{36}$/i.test(focus_recommendation_id)
+                  ? focus_recommendation_id
+                  : null,
             });
           }
 

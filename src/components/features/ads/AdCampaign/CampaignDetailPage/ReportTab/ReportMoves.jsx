@@ -5,6 +5,7 @@ import ReportActionItem from "./ReportActionItem";
 import ReportAdvisoryItem from "./ReportAdvisoryItem";
 import ReportPlatformItem from "./ReportPlatformItem";
 import ReportAccountCapItem from "./ReportAccountCapItem";
+import ReportDismissed from "./ReportDismissed";
 
 const HEADER = "text-[11px] font-semibold uppercase tracking-[0.08em] text-slate";
 
@@ -19,7 +20,7 @@ function Card({ children }) {
  * the analysis streams the moves aren't ready (they need the guard + a DB round-trip), so we
  * show a Blot working state instead.
  */
-export default function ReportMoves({ streaming, accountCap = null, platform = [], executable = [], advisories = [], campaignId, onRefresh, onPlatformCta }) {
+export default function ReportMoves({ streaming, accountCap = null, platform = [], executable = [], advisories = [], dismissed = [], campaignId, onRefresh, onPlatformCta }) {
   if (streaming) {
     return (
       <div>
@@ -33,34 +34,40 @@ export default function ReportMoves({ streaming, accountCap = null, platform = [
   }
 
   const total = (accountCap ? 1 : 0) + platform.length + executable.length + advisories.length;
-  if (total === 0) return null;
+  // Nothing to show at all — no live moves and no dismissed history.
+  if (total === 0 && dismissed.length === 0) return null;
 
   return (
     <div>
-      <div className="mb-4 flex items-center gap-2">
-        <p className={HEADER}>Recommended moves</p>
-        <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-plum/10 px-1.5 text-[11px] font-semibold tabular-nums text-plum">
-          {total}
-        </span>
-      </div>
-      <div className="space-y-3">
-        {accountCap && <ReportAccountCapItem finding={accountCap} campaignId={campaignId} />}
-        {platform.map((p) => (
-          <Card key={p.id}>
-            <ReportPlatformItem finding={p} onAction={onPlatformCta} />
-          </Card>
-        ))}
-        {executable.map((a) => (
-          <Card key={a.id}>
-            <ReportActionItem action={a} campaignId={campaignId} onStatusChange={onRefresh} />
-          </Card>
-        ))}
-        {advisories.map((adv, i) => (
-          <Card key={`adv-${i}`}>
-            <ReportAdvisoryItem advisory={adv} campaignId={campaignId} />
-          </Card>
-        ))}
-      </div>
+      {total > 0 && (
+        <>
+          <div className="mb-4 flex items-center gap-2">
+            <p className={HEADER}>Recommended moves</p>
+            <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-plum/10 px-1.5 text-[11px] font-semibold tabular-nums text-plum">
+              {total}
+            </span>
+          </div>
+          <div className="space-y-3">
+            {accountCap && <ReportAccountCapItem finding={accountCap} campaignId={campaignId} />}
+            {platform.map((p) => (
+              <Card key={p.id}>
+                <ReportPlatformItem finding={p} onAction={onPlatformCta} />
+              </Card>
+            ))}
+            {executable.map((a) => (
+              <Card key={a.id}>
+                <ReportActionItem action={a} campaignId={campaignId} onStatusChange={onRefresh} />
+              </Card>
+            ))}
+            {advisories.map((adv, i) => (
+              <Card key={`adv-${i}`}>
+                <ReportAdvisoryItem advisory={adv} campaignId={campaignId} />
+              </Card>
+            ))}
+          </div>
+        </>
+      )}
+      <ReportDismissed items={dismissed} campaignId={campaignId} />
     </div>
   );
 }

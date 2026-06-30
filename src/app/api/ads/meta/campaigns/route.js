@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server";
 import { getMetaIntegration, handleMetaError } from "@/lib/utils/getMetaIntegration";
 import { getCampaigns, getDeletedCampaigns, getAdAccountSpendingStatus } from "@/services/meta";
+import { syntheticEnabled, syntheticMetaCampaign } from "@/services/analysis/onDemand/__fixtures__/syntheticCampaign";
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
@@ -52,7 +53,11 @@ export async function GET(request) {
       getAdAccountSpendingStatus(integration.access_token, integration.ad_account_id),
     ]);
 
-    const allCampaigns = [...campaigns, ...deletedCampaigns];
+    // Surface the synthetic dev/test campaign at the top of the list (flag-gated) so it
+    // is clickable in the Campaigns panel without a real Meta campaign.
+    const allCampaigns = syntheticEnabled()
+      ? [syntheticMetaCampaign(), ...campaigns, ...deletedCampaigns]
+      : [...campaigns, ...deletedCampaigns];
 
     return NextResponse.json({
       campaigns: allCampaigns,

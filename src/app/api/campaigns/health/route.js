@@ -37,6 +37,7 @@ export async function GET(request) {
         } : null,
         diagnoses: data.diagnoses,
         actions: data.actions,
+        dismissed: data.dismissed,
         evaluations: data.evaluations,
       };
     }

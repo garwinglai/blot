@@ -22,8 +22,16 @@ export async function PATCH(request) {
     }
 
     if (status === "dismissed") {
+      // Stamp WHEN the owner passed on this move (inside signal_data — no schema change) so the
+      // next analysis can read it back and avoid re-pitching a move the owner already declined.
+      const { data: existing } = await supabase
+        .from("lifecycle_actions").select("signal_data")
+        .eq("id", actionId).eq("user_id", user.id).maybeSingle();
       const { error } = await supabase
-        .from("lifecycle_actions").update({ status: "dismissed" })
+        .from("lifecycle_actions").update({
+          status: "dismissed",
+          signal_data: { ...(existing?.signal_data || {}), dismissed_at: new Date().toISOString() },
+        })
         .eq("id", actionId).eq("user_id", user.id);
       if (error) return NextResponse.json({ error: "Failed to dismiss action" }, { status: 500 });
       return NextResponse.json({ success: true, status: "dismissed" });

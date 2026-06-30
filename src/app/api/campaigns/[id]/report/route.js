@@ -13,6 +13,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 import { createAdminClient } from "@/services/database/admin";
 import { analyzeCampaign } from "@/services/analysis/onDemand/analyzeCampaign";
+import { isSyntheticCampaignId, syntheticEnabled } from "@/services/analysis/onDemand/__fixtures__/syntheticCampaign";
 
 export async function POST(request, { params }) {
   const { user, error: authError } = await getAuthUser();
@@ -28,9 +29,15 @@ export async function POST(request, { params }) {
     return NextResponse.json({ error: "Missing campaign id" }, { status: 400 });
   }
 
-  const { integration, error: metaErr } = await getMetaIntegration();
-  if (metaErr || !integration) {
-    return NextResponse.json({ error: metaErr || "Meta not connected" }, { status: 502 });
+  // Synthetic dev/test campaign analyzes off the fixture, so it needs no Meta connection.
+  const synthetic = isSyntheticCampaignId(metaCampaignId) && syntheticEnabled();
+  let accessToken = null;
+  if (!synthetic) {
+    const { integration, error: metaErr } = await getMetaIntegration();
+    if (metaErr || !integration) {
+      return NextResponse.json({ error: metaErr || "Meta not connected" }, { status: 502 });
+    }
+    accessToken = integration.access_token;
   }
 
   // Stream the analysis as newline-delimited JSON events: `context` (the visuals the
@@ -46,7 +53,7 @@ export async function POST(request, { params }) {
         const result = await analyzeCampaign({
           adminClient,
           userId: user.id,
-          accessToken: integration.access_token,
+          accessToken,
           metaCampaignId,
           onEvent: send,
           timeZone,

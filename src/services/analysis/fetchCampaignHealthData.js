@@ -11,7 +11,7 @@ export async function fetchCampaignHealthData(supabase, userId, campaignIds) {
   // Date-only bound keeps the value safe inside PostgREST's .or() filter grammar.
   const executedSince = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
 
-  const [healthResult, diagnosisResult, actionsResult, evalsResult] = await Promise.all([
+  const [healthResult, diagnosisResult, actionsResult, dismissedResult, evalsResult] = await Promise.all([
     // campaign_health_scores is append-only (no unique key) — order newest-first
     // so the per-campaign `.find` below resolves to the latest evaluation.
     supabase.from("campaign_health_scores").select("*")
@@ -24,6 +24,11 @@ export async function fetchCampaignHealthData(supabase, userId, campaignIds) {
       .eq("user_id", userId).in("campaign_id", campaignIds)
       .or(`status.eq.pending,and(status.eq.executed,executed_at.gte.${executedSince})`)
       .order("created_at", { ascending: false }).limit(50),
+    // Moves the owner passed on ("Not now"). Kept as a separate history list (rendered in a
+    // collapsed "Dismissed" section), newest-first, so the owner can revisit what they declined.
+    supabase.from("lifecycle_actions").select("*")
+      .eq("user_id", userId).in("campaign_id", campaignIds).eq("status", "dismissed")
+      .order("created_at", { ascending: false }).limit(25),
     supabase.from("test_evaluations").select("*")
       .eq("user_id", userId).in("campaign_id", campaignIds)
       .order("evaluated_at", { ascending: false }).limit(25),
@@ -32,6 +37,7 @@ export async function fetchCampaignHealthData(supabase, userId, campaignIds) {
   const healthRows = healthResult.data || [];
   const diagnosisRows = diagnosisResult.data || [];
   const actionRows = actionsResult.data || [];
+  const dismissedRows = dismissedResult.data || [];
   const evalRows = evalsResult.data || [];
 
   const result = {};
@@ -40,6 +46,7 @@ export async function fetchCampaignHealthData(supabase, userId, campaignIds) {
       health: healthRows.find((h) => h.campaign_id === id) || null,
       diagnoses: diagnosisRows.filter((d) => d.campaign_id === id),
       actions: actionRows.filter((a) => a.campaign_id === id),
+      dismissed: dismissedRows.filter((a) => a.campaign_id === id),
       evaluations: evalRows.filter((e) => e.campaign_id === id),
     };
   }

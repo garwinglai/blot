@@ -67,14 +67,16 @@ export default function ReportBody({ body, visuals }) {
     blockquote: ({ children }) => <blockquote className="border-l-2 border-slate/25 pl-3 my-3 text-ink/70 italic">{children}</blockquote>,
     table: ({ children }) => (
       <div className="my-4 overflow-x-auto rounded-lg border border-silver/40">
-        <table className="w-full text-[13px] text-ink border-collapse">{children}</table>
+        <table className="w-full text-[12.5px] text-ink border-collapse">{children}</table>
       </div>
     ),
     thead: ({ children }) => <thead className="bg-silver/30 text-left">{children}</thead>,
     tbody: ({ children }) => <tbody>{children}</tbody>,
-    tr: ({ children }) => <tr className="border-b border-silver/30 last:border-b-0 align-top">{children}</tr>,
-    th: ({ children }) => <th className="px-3 py-2 font-semibold text-ink/90 text-left whitespace-nowrap">{children}</th>,
-    td: ({ children }) => <td className="px-3 py-2 text-ink/85 leading-relaxed align-top">{children}</td>,
+    tr: ({ children }) => <tr className="border-b border-silver/30 last:border-b-0 align-middle">{children}</tr>,
+    th: ({ children }) => (
+      <th className="px-2.5 py-1.5 font-semibold text-[11px] uppercase tracking-[0.04em] text-slate/80 text-left whitespace-nowrap">{children}</th>
+    ),
+    td: ({ children }) => <td className="px-2.5 py-2 text-ink/85 align-middle whitespace-nowrap">{children}</td>,
     // Block fences render bare (no gray code box) so chart/creative sit cleanly in the flow.
     pre: ({ children }) => <>{children}</>,
     code: ({ className, children }) => {

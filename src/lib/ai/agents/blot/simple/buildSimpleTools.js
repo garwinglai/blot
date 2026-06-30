@@ -30,6 +30,7 @@ import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createSimpleProposePlanTool } from "./proposeCampaignPlan";
 import { createSaveProductDetailsTool } from "./saveProductDetails";
+import { createRestoreRecommendationTool } from "./restoreRecommendation";
 
 export function buildSimpleTools(ctx = {}) {
   // 1. Ground a number — math is always available, every phase, no gate.
@@ -63,6 +64,11 @@ export function buildSimpleTools(ctx = {}) {
   const planEdit =
     ctx.plan && ctx.planId ? { propose_plan_edit: createProposePlanEditTool(ctx) } : {};
 
+  // Restore a dismissed recommendation back to the active moves — only when a specific
+  // recommendation is in focus this turn (the owner clicked "Ask Blot" on a report card).
+  const restore =
+    ctx.focusRecommendationId ? { restore_recommendation: createRestoreRecommendationTool(ctx) } : {};
+
   return {
     ...math,
     ...drilldowns,
@@ -72,6 +78,7 @@ export function buildSimpleTools(ctx = {}) {
     ...images,
     ...analyst,
     ...planEdit,
+    ...restore,
     // Registered under the strategist's tool name so chatStreamUnified lifts the
     // result into a planDocument chunk with no shared-file edit. The strategist's
     // v5 version is never registered in this path — no collision.

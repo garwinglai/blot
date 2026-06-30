@@ -73,7 +73,12 @@ export function useCampaignReport({ campaignId, health, onRefresh, enabled }) {
           }
         }
       }
-      await onRefresh?.(); // load the persisted view (recommendations + numbers) back
+      // Load the persisted view (recommendations + numbers) back. The moves are
+      // written server-side just before the stream closes, but SWR can occasionally
+      // revalidate against a read that hasn't surfaced them yet, so we refresh again a
+      // beat later — that guarantees the recommended moves land without a manual reload.
+      await onRefresh?.();
+      setTimeout(() => onRefresh?.(), 800);
     } catch (e) {
       setError(e.message);
     } finally {

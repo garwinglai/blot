@@ -25,6 +25,7 @@ import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
 import { profileForObjective } from "./objectiveProfiles";
 import { getBusinessEconomics } from "@/lib/db/businessEconomics";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
+import { buildSyntheticFresh, syntheticContext, syntheticEntity, isSyntheticCampaignId, syntheticEnabled } from "./__fixtures__/syntheticCampaign";
 
 // Objective profile key → Meta optimization event (context for the estimator).
 const OPT_EVENT = {
@@ -46,48 +47,54 @@ const OPT_EVENT = {
  * @returns {Promise<{ ok, campaign_id, campaign_entity_id, headline, summary, composite_health, status, error? }>}
  */
 export async function analyzeCampaign({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null, timeZone = null }) {
+  // Synthetic dev/test specimen — a fake LIVE campaign that flows through the REAL
+  // pipeline (gatherFacts → reason → persist) with the live-Meta inputs faked. Gated by
+  // a sentinel id AND ENABLE_SYNTHETIC_CAMPAIGNS=1 so it can never touch a real campaign.
+  const synthetic = isSyntheticCampaignId(metaCampaignId) && syntheticEnabled();
+
   // 1. Resolve the campaign entity (UUID for the report link) + business context.
-  const entity = campaign || (await resolveCampaign(adminClient, userId, metaCampaignId));
+  const entity = campaign || (synthetic ? syntheticEntity() : await resolveCampaign(adminClient, userId, metaCampaignId));
 
-  // 2. Fetch in parallel — business context (DB), the live Meta data, and the live segment
-  //    breakdowns (placement / age / gender / device) are independent, so we don't wait on them
-  //    one at a time. Breakdowns are pulled LIVE from Meta (lifetime), same source as the chat
-  //    analyst — the daily cron that used to populate campaign_metrics_breakdowns isn't live yet.
-  //    The canonical verdict reads a RECENT window (last 14 days, the way Meta judges) and widens
-  //    to lifetime when 14 days is too thin. Force all-time with ANALYSIS_LIFETIME_VERDICT=1.
-  const recentVerdict = process.env.ANALYSIS_LIFETIME_VERDICT !== "1";
-  const [business, freshInitial, breakdowns] = await Promise.all([
-    resolveBusinessContext(adminClient, userId, entity),
-    fetchFreshCampaignData(accessToken, metaCampaignId, recentVerdict ? { window: "last_14d" } : {}),
-    fetchCampaignBreakdownRows(accessToken, metaCampaignId, userId),
-  ]);
-  let fresh = freshInitial;
-  if (!fresh) {
-    return fail(entity, metaCampaignId, "Could not reach Meta for this campaign.");
-  }
-  fresh.breakdowns = breakdowns;
-
-  // 3. Product-specific CTR/CVR benchmark (funnel estimator) for the funnel.
-  const objective = fresh.campaignDetail?.objective || null;
-  const industryBenchmark = await resolveProductBenchmark({
-    context: business.context,
-    campaignDetail: fresh.campaignDetail,
-    metaObjective: objective,
-    isoDate: new Date().toISOString().slice(0, 10),
-  });
-  const ctx = { ...business.context, industry_benchmark: industryBenchmark };
-
-  // 4. gatherFacts — the deterministic hierarchical fact sheet. Widen the window to
-  //    lifetime when the recent read is too thin to judge.
-  let facts = gatherFacts(fresh, ctx);
-  if (recentVerdict && (facts.status === "no_data" || facts.status === "data_insufficient")) {
-    const wide = await fetchFreshCampaignData(accessToken, metaCampaignId);
-    if (wide) {
-      wide.breakdowns = breakdowns;
-      fresh = wide;
-      facts = gatherFacts(fresh, ctx);
+  // 2. Gather the inputs. Live path fetches Meta + DB in parallel; the synthetic path
+  //    feeds the fixture straight in (no Meta, no DB benchmark estimator).
+  let fresh, ctx, objective, business;
+  if (synthetic) {
+    fresh = buildSyntheticFresh();
+    ctx = syntheticContext();
+    objective = fresh.campaignDetail.objective;
+    business = { context: ctx, note: null, product: { name: "Glow Serum", type: "Skincare", price_cents: ctx.price_cents, margin_pct: ctx.margin_pct } };
+  } else {
+    // Breakdowns are pulled LIVE from Meta (lifetime), same source as the chat analyst.
+    // The canonical verdict reads a RECENT window (last 14 days, the way Meta judges) and
+    // widens to lifetime when 14 days is too thin. Force all-time with ANALYSIS_LIFETIME_VERDICT=1.
+    const recentVerdict = process.env.ANALYSIS_LIFETIME_VERDICT !== "1";
+    const [biz, freshInitial, breakdowns] = await Promise.all([
+      resolveBusinessContext(adminClient, userId, entity),
+      fetchFreshCampaignData(accessToken, metaCampaignId, recentVerdict ? { window: "last_14d" } : {}),
+      fetchCampaignBreakdownRows(accessToken, metaCampaignId, userId),
+    ]);
+    if (!freshInitial) return fail(entity, metaCampaignId, "Could not reach Meta for this campaign.");
+    business = biz;
+    fresh = freshInitial;
+    fresh.breakdowns = breakdowns;
+    objective = fresh.campaignDetail?.objective || null;
+    const industryBenchmark = await resolveProductBenchmark({
+      context: business.context,
+      campaignDetail: fresh.campaignDetail,
+      metaObjective: objective,
+      isoDate: new Date().toISOString().slice(0, 10),
+    });
+    ctx = { ...business.context, industry_benchmark: industryBenchmark };
+    // Widen the window to lifetime when the recent read is too thin to judge.
+    const probe = gatherFacts(fresh, ctx);
+    if (recentVerdict && (probe.status === "no_data" || probe.status === "data_insufficient")) {
+      const wide = await fetchFreshCampaignData(accessToken, metaCampaignId);
+      if (wide) { wide.breakdowns = breakdowns; fresh = wide; }
     }
   }
+
+  // 4. gatherFacts — the deterministic hierarchical fact sheet.
+  let facts = gatherFacts(fresh, ctx);
   if (facts.status === "no_data") {
     return fail(entity, metaCampaignId, "No performance data yet for this campaign.");
   }
@@ -96,8 +103,11 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
   //     the full creative + frames, download, downscale) is the slow one; the prior-
   //     results DB read rides alongside it.
   const [creativeImages, priorResults, priorAnalyses] = await Promise.all([
-    attachCreativeContext(accessToken, adminClient, userId, facts),
-    fetchPriorResults(adminClient, userId, entity?.product_id),
+    // Synthetic ads have no real Meta creative ids, so skip the image fetch (the read
+    // works text-only); prior results need a real product. Prior analyses still apply
+    // (they read persisted health rows by id), so the continuity loop is testable.
+    synthetic ? Promise.resolve([]) : attachCreativeContext(accessToken, adminClient, userId, facts),
+    synthetic ? Promise.resolve(null) : fetchPriorResults(adminClient, userId, entity?.product_id),
     fetchPriorAnalyses(adminClient, userId, metaCampaignId),
   ]);
 
@@ -188,7 +198,7 @@ function actionsFromRecommendations(recommendations = []) {
  */
 async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
   if (!metaCampaignId) return null;
-  const [healthRes, movesRes] = await Promise.all([
+  const [healthRes, movesRes, dismissedRes] = await Promise.all([
     adminClient
       .from("campaign_health_scores")
       .select("computed_at, composite_health, break_even_signal")
@@ -208,6 +218,17 @@ async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
       .not("executed_at", "is", null)
       .order("executed_at", { ascending: false })
       .limit(25),
+    // Moves the owner DECLINED (clicked "Not now" on a recommended move). The analysis
+    // should not re-pitch a move the owner already passed on without new evidence, so
+    // surface these as continuity too.
+    adminClient
+      .from("lifecycle_actions")
+      .select("action_type, entity_type, reasoning, signal_data, created_at")
+      .eq("user_id", userId)
+      .eq("campaign_id", metaCampaignId)
+      .eq("status", "dismissed")
+      .order("created_at", { ascending: false })
+      .limit(15),
   ]);
 
   const snapshots = (healthRes.data || []).map((r) => {
@@ -223,9 +244,33 @@ async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
   });
 
   const actions_taken = buildActionLedger(movesRes.data || [], Date.now());
+  const declined_moves = buildDismissedLedger(dismissedRes.data || [], Date.now());
 
-  if (!snapshots.length && !actions_taken.length) return null;
-  return { snapshots, actions_taken };
+  if (!snapshots.length && !actions_taken.length && !declined_moves.length) return null;
+  return {
+    snapshots,
+    actions_taken,
+    ...(declined_moves.length ? { declined_moves } : {}),
+  };
+}
+
+/**
+ * Recommendations the owner declined ("Not now"). Each carries the move, the entity it
+ * targeted, and how long ago it was passed on — enough for the analysis to avoid re-pitching
+ * the same move without fresh evidence, while still flagging it if the data has since worsened.
+ */
+function buildDismissedLedger(rows, nowMs) {
+  return rows.map((r) => {
+    const sd = r.signal_data || {};
+    const at = sd.dismissed_at || r.created_at;
+    const daysSince = at ? Math.max(0, Math.floor((nowMs - Date.parse(at)) / 86400000)) : null;
+    return {
+      move: sd.title || r.action_type,
+      action_type: r.action_type,
+      entity_type: r.entity_type || null,
+      days_since: daysSince,
+    };
+  });
 }
 
 // How long each move needs before its effect is readable (settling + learning re-stabilize).
