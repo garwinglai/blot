@@ -116,17 +116,24 @@ export async function generateObjectWithFallback(tier, options) {
   // parse attempt before AI SDK throws NoObjectGeneratedError. Catches the
   // "almost-valid JSON" class of failures without a full retry round-trip.
   // Only used when the caller didn't already pass their own.
+  // `providerOptionsFor(modelKey)` lets the caller pick provider options PER candidate model
+  // (e.g. dialect-aware thinking: Sonnet's enabled+budget vs Opus's adaptive+effort). It wins
+  // over a static `providerOptions`; a null return means "no provider options for this model".
+  const { providerOptionsFor, ...staticOptions } = options;
   const enrichedOptions = {
     experimental_repairText: defaultRepairText,
-    ...options,
+    ...staticOptions,
   };
 
   let lastError;
   for (const key of chain) {
     const config = MODELS[key];
     if (!config) continue;
+    const callOptions = providerOptionsFor
+      ? { ...enrichedOptions, providerOptions: providerOptionsFor(key) || undefined }
+      : enrichedOptions;
     try {
-      const result = await generateObject({ ...enrichedOptions, model: config.model });
+      const result = await generateObject({ ...callOptions, model: config.model });
       return result;
     } catch (err) {
       lastError = err;

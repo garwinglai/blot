@@ -7,8 +7,12 @@
  * intelligence; this is a mechanical mapping).
  *
  * Routing:
- *   - plan / analyze, or a turn that needs extended thinking → flagship reasoning
- *     + reliable tool-calling (Claude Sonnet).
+ *   - analyze (campaign-pinned follow-ups + "how's my campaign" turns) → the strongest
+ *     reasoning model (Claude Opus 4.8), so the chat shares the analyzer's brain and the
+ *     report + the conversation feel like one analyst. Thinking is disabled on these turns
+ *     anyway (tool-bearing turns disable it in chatStreamUnified), keeping replies snappy.
+ *   - plan, or a turn that needs extended thinking → flagship reasoning + reliable
+ *     tool-calling (Claude Sonnet).
  *   - everything else (light converse) → the fast/cheap tier (Gemini Flash).
  *
  * Deliberately does NOT key off "hasTools": the image tools are always registered,
@@ -20,7 +24,7 @@
  * @returns {string} a chat model id present in modelRegistry (MODELS)
  */
 export function resolveChatModel({ mode, needsExtendedThinking = false } = {}) {
-  if (mode === "plan" || mode === "analyze") return "claude-sonnet";
-  if (needsExtendedThinking) return "claude-sonnet";
+  if (mode === "analyze") return "claude-opus";
+  if (mode === "plan" || needsExtendedThinking) return "claude-sonnet";
   return "gemini-2.5-flash";
 }

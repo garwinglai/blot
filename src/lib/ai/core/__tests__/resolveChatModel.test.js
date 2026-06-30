@@ -6,8 +6,8 @@ describe("resolveChatModel", () => {
     expect(resolveChatModel({ mode: "plan" })).toBe("claude-sonnet");
   });
 
-  it("routes analysis turns to the flagship", () => {
-    expect(resolveChatModel({ mode: "analyze" })).toBe("claude-sonnet");
+  it("routes analysis turns to the strongest reasoning model", () => {
+    expect(resolveChatModel({ mode: "analyze" })).toBe("claude-opus");
   });
 
   it("routes light converse to the fast/cheap tier", () => {
@@ -25,6 +25,7 @@ describe("resolveChatModel", () => {
 
   it("returns ids that exist in the model registry", async () => {
     const { MODELS } = await import("../modelRegistry");
+    expect(MODELS["claude-opus"]).toBeTruthy();
     expect(MODELS["claude-sonnet"]).toBeTruthy();
     expect(MODELS["gemini-2.5-flash"]).toBeTruthy();
   });
