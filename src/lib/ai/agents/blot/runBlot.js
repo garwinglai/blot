@@ -511,9 +511,17 @@ export async function runBlot(args) {
   // this turn's mode + thinking signals (Sonnet for planning/analysis/thinking,
   // Gemini Flash for light converse). Manual picks pass straight through.
   const effectiveMode = state.hasWorkingDraft ? "plan" : mode;
-  const resolvedModel = model === "auto"
-    ? resolveChatModel({ mode: effectiveMode, needsExtendedThinking })
-    : model;
+  // Campaign analysis is the crown jewel: force the analyst's brain (Opus 4.8) on analyze turns
+  // REGARDLESS of the user's chat-model pick or the Auto toggle, so the report and the follow-up
+  // conversation are one analyst. Auto's smart routing already maps analyze→opus, but Auto defaults
+  // OFF, so a manual pick would otherwise silently downgrade the analysis to Sonnet/Flash. Thinking
+  // is disabled on tool-bearing turns (chatStreamUnified), so this runs Opus as a strong BASE model
+  // — snappy, no thinking+tools risk.
+  const resolvedModel = effectiveMode === "analyze"
+    ? "claude-opus"
+    : model === "auto"
+      ? resolveChatModel({ mode: effectiveMode, needsExtendedThinking })
+      : model;
 
   try {
     const stream = chatStreamUnified({
