@@ -6,7 +6,6 @@ import Tooltip from "@/components/ui/Tooltip";
 import ReportBody from "./ReportBody";
 import ReportMoves from "./ReportMoves";
 import ReportAlerts from "./ReportAlerts";
-import TodaySoFar from "./TodaySoFar";
 import { ReportEmpty, AnalysisThinker } from "./ReportStates";
 import { useStreamAutoScroll } from "./useStreamAutoScroll";
 
@@ -107,11 +106,6 @@ export default function ReportTab({ campaignId, health, diagnoses = [], actions 
             </div>
           ) : (
             <div className="mt-7">
-              {!streaming && (
-                <div className="mb-9">
-                  <TodaySoFar trajectory={health?.signals?.trajectory} />
-                </div>
-              )}
               {alerts.length > 0 && (
                 <div className="mb-6">
                   <ReportAlerts alerts={alerts} />
