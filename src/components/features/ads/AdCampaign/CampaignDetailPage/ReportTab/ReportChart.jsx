@@ -26,6 +26,19 @@ function fmt(v, unit) {
   return `${n.toLocaleString()}`;
 }
 
+// Single-row tooltip: "label · value" on one line. The default recharts content stacks
+// the label over the value and prepends a stray ": " (empty series name) — cramped and
+// hard to scan. One row, label muted, value emphasized, reads at a glance.
+function ChartTooltip({ active, payload, label, unit }) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-slate/20 bg-paper px-2.5 py-1.5 text-[12px] shadow-sm">
+      <span className="text-ink/60">{label}</span>
+      <span className="font-semibold text-ink tabular-nums">{fmt(payload[0].value, unit)}</span>
+    </div>
+  );
+}
+
 function ReportChart({ spec }) {
   let parsed;
   try {
@@ -54,9 +67,7 @@ function ReportChart({ spec }) {
       // not fade/slide in and out as the cursor crosses bars.
       isAnimationActive={false}
       wrapperStyle={{ pointerEvents: "none" }}
-      contentStyle={{ fontSize: 12, borderRadius: 8, background: "var(--color-paper)", color: "var(--color-ink)", border: "1px solid rgba(128,128,128,0.25)", padding: "4px 8px" }}
-      formatter={(v) => [fmt(v, unit), ""]}
-      labelStyle={{ color: "var(--color-ink)", fontWeight: 600 }}
+      content={<ChartTooltip unit={unit} />}
     />
   );
 
