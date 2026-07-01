@@ -12,6 +12,8 @@ import { generateTitle } from "@/lib/ai";
 import { formatBrandKitAsContext } from "@/services/data-context";
 import { assembleCampaignContext } from "@/services/analysis/buildCampaignContext";
 import { assembleProductContext } from "@/services/analysis/assembleProductContext";
+import { buildCampaignSwapBoundary, resolveCampaignName } from "@/services/analysis/campaignSwapBoundary";
+import { evaluateFreshChatNudge } from "@/services/analysis/freshChatNudge";
 import { buildBrandKit } from "@/lib/brand";
 import {
   buildBusinessProfile,
@@ -440,9 +442,28 @@ export async function POST(request) {
         }
       }
 
-      // Campaign selection directive (analyze mode + picker handoff)
-      if (classifiedMode === MODES.ANALYZE && extraMetadata?.selectedCampaignId) {
-        knowledgeBlocksForUnified += `\n\n[CAMPAIGN SELECTED] The user selected campaign_id: ${extraMetadata.selectedCampaignId}. Call run_campaign_report with this campaign_id directly. Do NOT call list_campaigns again. Do NOT call analyze_ad_performance.`;
+      // Campaign selection → open the report panel; do NOT auto-run the analysis.
+      // The client opens the campaign's panel to the "Blot's Analysis" tab. Blot's
+      // only job this turn is a one-line pointer to the Analyze/Reanalyze button —
+      // running the report is the user's call. "Reanalyze" iff a prior analysis
+      // (a campaign_health_scores row) already exists for this campaign.
+      if (extraMetadata?.selectedCampaignId && !extraMetadata?.selectedIntent) {
+        const pickedCid = /^[\w-]+$/.test(extraMetadata.selectedCampaignId)
+          ? extraMetadata.selectedCampaignId
+          : null;
+        let hasPriorAnalysis = false;
+        if (pickedCid) {
+          const { data: priorHealth } = await supabase
+            .from("campaign_health_scores")
+            .select("id")
+            .eq("user_id", user.id)
+            .eq("campaign_id", pickedCid)
+            .limit(1)
+            .maybeSingle();
+          hasPriorAnalysis = !!priorHealth;
+        }
+        const btn = hasPriorAnalysis ? "Reanalyze" : "Analyze";
+        knowledgeBlocksForUnified += `\n\n[CAMPAIGN OPENED — DO NOT ANALYZE] The user picked a campaign to look at; its panel is now open to the "Blot's Analysis" tab. Do NOT call run_campaign_report, analyze_ad_performance, list_campaigns, or any analysis/data tool this turn — running the analysis is the user's call, made with the button in the panel. Reply in ONE short, plain sentence telling them to click **${btn}** in the top right to ${hasPriorAnalysis ? "refresh your read of this campaign" : "get your read of this campaign"}. No preamble, no metrics, no analysis.`;
       }
 
       // Ad account selection directive (analyze mode + account picker handoff).
@@ -661,7 +682,6 @@ export async function POST(request) {
           let pageContextSnapshot = null;
           let unifiedCampaignContext = "";
           let unifiedProductContext = "";
-          let unifiedPageSwitch = null;
           let unifiedWebSearchBlock = "";
           if (safeContext) {
             if (hasPlanContext) {
@@ -721,31 +741,6 @@ export async function POST(request) {
                 hasCampaignContext = true;
                 unifiedCampaignContext = campaignCtx;
               }
-            }
-          }
-
-          // Panel-switch detection — when the user moves between a campaign
-          // and a product (or between two campaigns) mid-conversation, surface
-          // a cross-reference hint.
-          if (pageContextSnapshot && conversationId) {
-            const { data: prevMsg } = await supabase
-              .from("chat_messages")
-              .select("metadata")
-              .eq("conversation_id", conversationId)
-              .eq("role", "assistant")
-              .order("created_at", { ascending: false })
-              .limit(1)
-              .maybeSingle();
-            const prevCtx = prevMsg?.metadata?.page_context || null;
-            const switched =
-              prevCtx &&
-              (prevCtx.panel !== pageContextSnapshot.panel ||
-                prevCtx.campaignId !== pageContextSnapshot.campaignId);
-            if (switched) {
-              unifiedPageSwitch = {
-                prevLabel: prevCtx.label || "a different view",
-                nextLabel: pageContextSnapshot.label,
-              };
             }
           }
 
@@ -851,6 +846,68 @@ export async function POST(request) {
               blotMode = MODES.ANALYZE;
             }
 
+            // ── Campaign-swap boundary (covers BOTH entry modes) ──
+            // The campaign in context this turn: the pin wins (analyst path), else the open panel
+            // (chatScope → pageContextSnapshot). If it changed from the last turn, the chat history
+            // above is about a DIFFERENT campaign — prepend a hard boundary so Blot grounds only on
+            // the new campaign and never bleeds the prior one's ads/numbers in. Covers the report
+            // "Chat with Blot" pin AND the panel-scoped case (open A, close, open B in one thread).
+            // The active campaign is stamped on this turn's assistant message (below) so the next
+            // turn can compare; a first swap right after deploy simply no-ops (self-heals).
+            const activeCampaignId = (campaignId && !inCreativePhase)
+              ? campaignId
+              : (pageContextSnapshot?.campaignId || null);
+            if (activeCampaignId && conversationId) {
+              const { data: prevAssistant } = await supabase
+                .from("chat_messages")
+                .select("metadata")
+                .eq("conversation_id", conversationId)
+                .eq("role", "assistant")
+                .order("created_at", { ascending: false })
+                .limit(1)
+                .maybeSingle();
+              const prevActiveCampaignId = prevAssistant?.metadata?.active_campaign_id || null;
+              if (prevActiveCampaignId && prevActiveCampaignId !== activeCampaignId) {
+                const boundary = await buildCampaignSwapBoundary(supabase, prevActiveCampaignId, activeCampaignId);
+                if (boundary) {
+                  blotCampaignContext = boundary + (blotCampaignContext || "");
+                  blotHasCampaignContext = true;
+                }
+              }
+            }
+
+            // ── Fresh-chat nudge (breadth, not length) ──
+            // A thread that has juggled many campaigns is expensive (whole history re-sent each turn)
+            // and hard to navigate — even though the swap boundary keeps it correct. When it's spanned
+            // 3+ distinct campaigns AND run long, offer a fresh chat focused on the current campaign.
+            // Because the analysis (fact sheet, read, plan, ledger) is persisted, the new chat inherits
+            // full grounding — no continuity lost. Deterministic + free: distinct campaigns come from
+            // the active_campaign_id stamps already on prior assistant messages. Debounced by breadth so
+            // it fires once at 3, and again only if the thread keeps sprawling — never every turn, never
+            // on a long single-campaign deep-dive.
+            let newChatNudge = null;
+            {
+              const { distinctCampaigns, shouldNudge } = evaluateFreshChatNudge({
+                history: history || [],
+                activeCampaignId,
+                shownAtBreadth: conversation.metadata?.new_chat_nudge_shown_at_breadth || 0,
+              });
+              if (shouldNudge) {
+                const label = await resolveCampaignName(supabase, activeCampaignId);
+                newChatNudge = { campaign_count: distinctCampaigns, campaign_id: activeCampaignId, campaign_label: label };
+                // Debounce: remember the breadth we nudged at so we don't re-ask until a NEW campaign
+                // enters the thread. Fire-and-forget; a failed write just means one extra nudge later.
+                conversation.metadata = { ...(conversation.metadata || {}), new_chat_nudge_shown_at_breadth: distinctCampaigns };
+                supabase
+                  .from("conversations")
+                  .update({ metadata: conversation.metadata })
+                  .eq("id", conversationId)
+                  .then(({ error }) => {
+                    if (error) console.error("[chat/stream] new_chat_nudge debounce persist failed:", error.message);
+                  });
+              }
+            }
+
             await runBlot({
               controller,
               encoder,
@@ -871,7 +928,8 @@ export async function POST(request) {
               knowledgeBlocks: unifiedKnowledge,
               panel: safeContext?.panel || null,
               panelExtras: "",
-              pageSwitch: unifiedPageSwitch,
+              activeCampaignId,
+              newChatNudge,
               hasCampaignContext: blotHasCampaignContext,
               metaAccessToken: metaIntegration?.access_token || null,
               pixelId: metaIntegration?.metadata?.pixel_id || null,

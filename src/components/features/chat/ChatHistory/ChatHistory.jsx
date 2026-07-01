@@ -172,7 +172,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             assets={assets}
           />
         ))}
-        {(ackContent || streamingContent || streamingPromptForChoice || streamingPlanData) && (
+        {(ackContent || streamingContent || streamingPlanData) && (
           <ChatMessage
             key="streaming"
             message={{
@@ -185,7 +185,15 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
                 ? `${ackContent}\n\n${streamingContent}`
                 : (ackContent || streamingContent || ""),
               metadata: {
-                ...(streamingPromptForChoice && { prompt_for_choice: streamingPromptForChoice }),
+                // Choice cards (account/campaign pickers, budget/audience/product
+                // choices) are deliberately NOT rendered on the streaming bubble.
+                // The prompt_for_choice event arrives mid-stream — before the LLM
+                // text finishes — so rendering it here let the user click an option
+                // while the turn was still in flight, which raced the send and made
+                // the first pick behave like a stray input. The card instead lands
+                // with the persisted message on `done` (it carries prompt_for_choice
+                // in its metadata), so options only appear once the reply is complete.
+                //
                 // plan_id/plan_data drive the "Revising plan..." status text on
                 // the bubble. The View Plan pill above the composer (gated on
                 // hasPlan) is the affordance for opening the plan itself.
@@ -195,7 +203,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
                 }),
               },
             }}
-            isStreaming={!!streamingContent && !streamingPromptForChoice}
+            isStreaming={!!streamingContent}
             variant={variant}
             conversationId={conversationId}
             onRefetchMessages={onRefetchMessages}
@@ -222,7 +230,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             chatImages={chatImages}
           />
         )}
-      {isLoading && (pipelineSteps?.length > 0 || (!streamingContent && !streamingPromptForChoice)) && (
+      {isLoading && (pipelineSteps?.length > 0 || !streamingContent) && (
         <ChatMessage key="thinking" isThinking thinkingStep={thinkingStep} thinkingContent={thinkingContent} pipelineSteps={pipelineSteps} />
       )}
     </div>

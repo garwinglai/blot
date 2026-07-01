@@ -26,6 +26,7 @@ import AdAccountSelectionChoice from "../AdAccountSelectionChoice";
 import { SeeCampaignCard } from "../SeeCampaignCard";
 import { ReportLinkCard } from "../ReportLinkCard";
 import NewCampaignSuggestion from "./NewCampaignSuggestion";
+import FreshChatSuggestion from "./FreshChatSuggestion";
 import NewCampaignChoice from "./NewCampaignChoice";
 import PanelLinkButton from "./PanelLinkButton";
 import { GeneratedImageList } from "../GeneratedImageCard";
@@ -421,7 +422,8 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               // (intent set on the prompt_for_choice), ship the selected
               // campaign + intent through extraMetadata so the stream route
               // assembles its context and calls the real action tool. Without
-              // an intent, fall back to the analyze-mode "Review campaign" flow.
+              // an intent, open the campaign's Blot's Analysis panel and let the
+              // user run the report from the Analyze/Reanalyze button.
               const intent = message.metadata?.prompt_for_choice?.intent;
               if (intent) {
                 const verb = INTENT_MESSAGE_VERB[intent] || intent;
@@ -430,12 +432,14 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
                   selectedIntent: intent,
                 });
               } else {
-                onSendMessage?.(`Review campaign ${name}`, { selectedCampaignId: id });
-                // Open the selected campaign's detail panel alongside the
-                // analysis. The picker carries the Meta campaign id, which the
-                // /api/campaigns/[id] route resolves via meta_campaign_id, so
-                // no UUID lookup is needed here.
-                openPanel("campaigns", { campaignId: id });
+                // View-only handoff: don't jump into an analysis. Send a one-line
+                // turn (the stream route turns selectedCampaignId into a directive
+                // that has Blot point the user at the Analyze/Reanalyze button,
+                // NOT run the report), then open the campaign panel straight to
+                // Blot's Analysis. The picker carries the Meta campaign id, which
+                // the /api/campaigns/[id] route resolves via meta_campaign_id.
+                onSendMessage?.(`Open ${name}`, { selectedCampaignId: id });
+                openPanel("campaigns", { campaignId: id, tab: "report" });
               }
               onChoiceSelected?.(message.id);
             }}
@@ -464,6 +468,12 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         {message.metadata?.suggest_new_chat && onNewChat && (
           <NewCampaignSuggestion
             product={message.metadata.detected_product}
+            onStartNew={onNewChat}
+          />
+        )}
+        {message.metadata?.new_chat_nudge && onNewChat && (
+          <FreshChatSuggestion
+            nudge={message.metadata.new_chat_nudge}
             onStartNew={onNewChat}
           />
         )}
