@@ -24,12 +24,13 @@ import { upsertDiagnoses } from "@/services/analysis/upsertRows";
 import { upsertLifecycleResults, lifecycleDedupeKey } from "@/services/analysis/lifecycleUpsert";
 import { upsertLedgerItems, ledgerDedupeKey } from "@/services/analysis/ledgerUpsert";
 import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
+import { buildPlanSummary } from "./planSummary";
 import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
 import { profileForObjective } from "./objectiveProfiles";
 import { getBusinessEconomics } from "@/lib/db/businessEconomics";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { daysSince } from "@/lib/utils/dateFormat";
-import { buildSyntheticFresh, syntheticContext, syntheticEntity, isSyntheticCampaignId, syntheticEnabled } from "./__fixtures__/syntheticCampaign";
+import { buildSyntheticFresh, syntheticContext, syntheticEntity, syntheticRawPlan, isSyntheticCampaignId, syntheticEnabled } from "./__fixtures__/syntheticCampaign";
 
 // Objective profile key → Meta optimization event (context for the estimator).
 const OPT_EVENT = {
@@ -66,7 +67,9 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     fresh = buildSyntheticFresh();
     ctx = syntheticContext();
     objective = fresh.campaignDetail.objective;
-    business = { context: ctx, note: null, product: { name: "Glow Serum", type: "Skincare", price_cents: ctx.price_cents, margin_pct: ctx.margin_pct } };
+    // The synthetic campaign carries a Blot-built plan (run through the REAL extractor) so the
+    // plan-vs-actual read is dogfoodable end to end without touching a live campaign.
+    business = { context: ctx, note: null, product: { name: "Glow Serum", type: "Skincare", price_cents: ctx.price_cents, margin_pct: ctx.margin_pct }, plan: buildPlanSummary(syntheticRawPlan()) };
   } else {
     // Breakdowns are pulled LIVE from Meta (lifetime), same source as the chat analyst.
     // The canonical verdict reads a RECENT window (last 14 days, the way Meta judges) and
@@ -133,6 +136,10 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     `[BLOT DOGFOOD] continuity fed to analyzer for ${entity?.name || metaCampaignId}:`,
     JSON.stringify(priorAnalysesForPrompt || { snapshots: [], budget_moves: [] }, null, 2),
   );
+  dogfoodLog(
+    `[BLOT DOGFOOD] plan fed to analyzer for ${entity?.name || metaCampaignId}:`,
+    business.plan ? JSON.stringify(business.plan, null, 2) : "(no plan — imported campaign, judged on its own merits)",
+  );
 
   // Emit the visual context up front (benchmarks, creative thumbnails, trend, funnel)
   // so the streaming UI can render each finding's anchored visual the moment it lands.
@@ -145,6 +152,7 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     objective,
     businessContextNote: business.note,
     product: business.product,
+    plan: business.plan,
     priorResults,
     priorAnalyses: priorAnalysesForPrompt,
     creativeImages,
@@ -682,16 +690,20 @@ async function resolveBusinessContext(adminClient, userId, entity) {
     .maybeSingle();
   const pd = plan?.plan_data || {};
   const sm = pd.success_metrics || {};
-  // Plan-snapshot economics (frozen when the campaign was created).
-  const planMarginPct = pd.margin_pct ?? sm.margin_pct ?? null; // 0..1 fraction
-  const planAovCents = pd.aov_cents ?? sm.aov_cents ?? null;
+  const pf = pd.product_focus || {};
+  // Plan-snapshot economics (frozen when the campaign was created). v5 stores the CPA bar at the
+  // top level and product margin/price under product_focus; v4 kept them in success_metrics /
+  // top-level margin_pct. Read v4 first (back-compat), then v5, so both shapes populate the snapshot.
+  const pfMarginPct = pf.margin_percent != null ? pf.margin_percent / 100 : null; // percent → 0..1
+  const planMarginPct = pd.margin_pct ?? sm.margin_pct ?? pfMarginPct ?? null; // 0..1 fraction
+  const planAovCents = pd.aov_cents ?? sm.aov_cents ?? pf.price_cents ?? null;
 
   const context = {
     margin_pct: null, // set by precedence below
-    target_cpa_cents: sm.target_cpa_cents ?? null,
+    target_cpa_cents: sm.target_cpa_cents ?? pd.target_cpa_cents ?? null,
     target_roas: sm.target_roas ?? null,
     aov_cents: null,
-    price_cents: pd.price_cents ?? null,
+    price_cents: pd.price_cents ?? pf.price_cents ?? null,
     industry,
   };
 
@@ -765,7 +777,7 @@ async function resolveBusinessContext(adminClient, userId, entity) {
 
   // Margin is GROSS (Option B): we have product margin but not shipping, payment
   // fees, or returns — so a profit verdict is gross profit, framed honestly.
-  return { context, product, note: context.margin_pct ? GROSS_MARGIN_NOTE : PROFIT_UNCONFIRMED_NOTE, confirmedFacts: factsList };
+  return { context, product, plan: buildPlanSummary(pd), note: context.margin_pct ? GROSS_MARGIN_NOTE : PROFIT_UNCONFIRMED_NOTE, confirmedFacts: factsList };
 }
 
 // Steers the synthesis when we can't confirm profit (paired with the deterministic

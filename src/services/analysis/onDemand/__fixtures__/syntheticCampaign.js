@@ -262,7 +262,9 @@ function syntheticBreakdownRows(t) {
 // Business context (skips DB + funnelEstimator). Margin known → a real profit verdict.
 export function syntheticContext() {
   return {
-    margin_pct: 0.55, aov_cents: 5800, price_cents: 5900,
+    // target_cpa mirrors what resolveBusinessContext now pulls from a real v5 plan's top-level
+    // target_cpa_cents, so the synthetic economics fact sheet matches production behavior.
+    margin_pct: 0.55, aov_cents: 5800, price_cents: 5900, target_cpa_cents: 2500,
     industry_benchmark: {
       ctr: 0.014, cvr: 0.025, cpm: 2200, source: "WordStream Meta Ads Benchmarks 2025",
       confidence: "moderate", ai_generated: true,
@@ -278,6 +280,96 @@ export function syntheticContext() {
 
 export function syntheticEntity() {
   return { id: SYNTHETIC_CAMPAIGN_ID, name: "Glow Serum — Summer Scale Test", product_id: null };
+}
+
+// A Blot-built plan for the synthetic campaign, in the REAL persisted v5 plan_data shape
+// (llmPlanToPlanData output): CPA fields at top level, ad sets under campaigns[], risks in
+// decision_notes. Run through buildPlanSummary at analysis time. The bet is deliberately a
+// LOW-confidence one: a $22 expected CPA under a $31.90 break-even (projected profitable, but
+// off category benchmarks, not the campaign's own data). Actuals land at $24.58 — slightly
+// above the $22 estimate but well under the break-even bar — so the analyzer must honor the
+// reframe: judge profit off the real break-even, weight the estimate by its low confidence, and
+// check whether the flagged risks (thin pixel, low-confidence estimate) came true.
+export function syntheticRawPlan() {
+  return {
+    plan_version: "5.0",
+    built_at: "2026-06-17T00:00:00.000Z",
+    objective: "OUTCOME_SALES",
+
+    // The bar + the one projection, carried with its confidence + provenance.
+    target_cpa_cents: 2500,
+    break_even_cpa_cents: 3190,
+    expected_cpa_cents: 2200,
+    expected_cpa_confidence: "low",
+    expected_cpa_source: "funnel_estimator_sourced",
+
+    daily_budget_cents: 11000,
+    budget_cents: 11000,
+    budget_period: "daily",
+    schedule: { start_date: "2026-06-17", duration_days: 30 },
+    geo_summary: "United States",
+
+    product_focus: {
+      product_id: "syn_glow_serum",
+      name: "Glow Serum",
+      price_cents: 5900,
+      margin_percent: 55,
+      image_url: null,
+      landing_url: "https://glow.example/products/serum",
+    },
+
+    campaigns: [
+      {
+        purpose: "prospecting",
+        campaign_role: "acquisition",
+        delivery_type: "MANUAL",
+        objective: "OUTCOME_SALES",
+        budget_cents: 11000,
+        budget_period: "daily",
+        ad_sets: [
+          {
+            name: "Broad Advantage+",
+            role: "cold",
+            audience_type: "cold",
+            targeting: {
+              countries: ["US"],
+              regions: [],
+              custom_locations: [],
+              age_min: 18,
+              age_max: 65,
+              advantage_audience: true,
+              interests: [],
+            },
+            optimization_event: "PURCHASE",
+            creative_brief: {
+              angle: "Real results in 14 days",
+              rationale: "UGC before/after beat the studio shot in the last test, so lead with proof.",
+            },
+            kill_rules: null,
+            refresh_cadence_days: 14,
+          },
+        ],
+      },
+    ],
+
+    // The risks Blot flagged at launch — the read checks whether they materialized.
+    decision_notes: [
+      {
+        key: "profitability_estimate_low_confidence",
+        severity: "warn",
+        title: "The $22 projected cost per sale is a low-confidence estimate",
+        detail: "It comes from category benchmarks, not this product's own data, so treat it as a starting point we tighten once real delivery lands. The real bar is the $31.90 break-even.",
+      },
+      {
+        key: "pixel_low_signal",
+        severity: "warn",
+        title: "Pixel has thin purchase history",
+        detail: "Your pixel has 8 purchase events in the last 28 days. Meta typically needs at least 10 to optimize reliably on purchases — below that, CPAs are unstable in the first week.",
+      },
+    ],
+
+    audit: { created_at: "2026-06-17T00:00:00.000Z", generated_by: "llm_plan_articulator" },
+  };
 }
 
 // Shape the campaign-detail route (/api/ads/meta/campaigns/[id]) returns, so the
