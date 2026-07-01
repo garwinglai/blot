@@ -33,8 +33,8 @@ import { runAdaptiveArticulation } from "./adaptiveStrategist/runAdaptiveArticul
  * @returns {Promise<{ workingDraft: Object, ok: boolean, source: string|null }>}
  */
 export async function articulateProposedPlan({ workingDraft, contextSnapshot, budgetRec }) {
-  // Adaptive Strategist (flag-gated, off by default). When enabled, the LLM
-  // CHOOSES the strategy and routeObjective builds the structure
+  // Adaptive Strategist (ON by default; kill switch ADAPTIVE_STRATEGIST_ENABLED=false).
+  // When enabled, the LLM CHOOSES the strategy and routeObjective builds the structure
   // deterministically — no LLM-articulated numbers. On any failure it returns
   // ok:false and we fall through to the deterministic articulation below, so
   // the flag can never produce a dead end.

@@ -8,20 +8,20 @@ afterEach(() => {
 });
 
 describe("isAdaptiveStrategistEnabled", () => {
-  it("defaults OFF when unset", () => {
+  it("defaults ON when unset (adaptive is the standing plan path)", () => {
     delete process.env.ADAPTIVE_STRATEGIST_ENABLED;
+    expect(isAdaptiveStrategistEnabled()).toBe(true);
+  });
+
+  it("OFF only for the exact kill-switch string 'false'", () => {
+    process.env.ADAPTIVE_STRATEGIST_ENABLED = "false";
     expect(isAdaptiveStrategistEnabled()).toBe(false);
   });
 
-  it("OFF for any value other than the exact string 'true'", () => {
-    for (const v of ["false", "1", "TRUE", "yes", ""]) {
+  it("ON for any other value (including 'true', '1', '')", () => {
+    for (const v of ["true", "1", "TRUE", "yes", ""]) {
       process.env.ADAPTIVE_STRATEGIST_ENABLED = v;
-      expect(isAdaptiveStrategistEnabled()).toBe(false);
+      expect(isAdaptiveStrategistEnabled()).toBe(true);
     }
-  });
-
-  it("ON only for the exact string 'true'", () => {
-    process.env.ADAPTIVE_STRATEGIST_ENABLED = "true";
-    expect(isAdaptiveStrategistEnabled()).toBe(true);
   });
 });

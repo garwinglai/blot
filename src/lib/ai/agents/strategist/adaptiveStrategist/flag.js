@@ -1,17 +1,18 @@
 /**
  * Feature flag for the Adaptive Strategist invert (BLOT-GENERIC-STRATEGIST-PLAN.md §0 A1).
  *
- * When OFF (default), every plan path is byte-identical to the deterministic
- * SALES/ecom engine that exists today — the golden SALES net guards this.
- * When ON, plan generation routes through the LLM-strategist invert that works
- * for any business model.
+ * ON by default (2026-07-01): the adaptive LLM-strategist invert is the standing
+ * plan path, working for any business model. When adaptive DECLINES a turn, plan
+ * generation still falls through to the deterministic SALES/ecom engine
+ * (see proposeAndEmit.js) — so the legacy engine remains the LIVE fallback and
+ * must NOT be deleted until adaptive essentially never declines and the T1 eval
+ * harness is green across objectives.
  *
- * Decision A1: flag-gate the invert with the deterministic engine as the
- * fallback; flip on per-objective only once the T1 eval harness is green; delete
- * the legacy engine LAST. One-line revert if anything regresses.
- *
- * Modeled on the existing REEL_GENERATION_ENABLED env pattern (buildImageTools.js).
+ * Kept as a one-line KILL SWITCH: set ADAPTIVE_STRATEGIST_ENABLED=false to force
+ * the deterministic path if a regression shows up. Defaulting to on (instead of
+ * requiring the env var) removes the footgun where a fresh or mis-configured
+ * environment silently reverts plan generation to the legacy engine.
  */
 export function isAdaptiveStrategistEnabled() {
-  return process.env.ADAPTIVE_STRATEGIST_ENABLED === "true";
+  return process.env.ADAPTIVE_STRATEGIST_ENABLED !== "false";
 }
