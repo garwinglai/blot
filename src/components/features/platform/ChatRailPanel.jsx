@@ -1,6 +1,6 @@
 "use client";
 
-import { PlusIcon, ClockIcon } from "@heroicons/react/24/outline";
+import { ChatBubbleOvalLeftIcon, ClockIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 // Single glass panel in the left rail holding two stacked rows: a plus button
@@ -12,8 +12,8 @@ export default function ChatRailPanel() {
   const { triggerNewChat, triggerLibrary } = useWorkspace();
 
   return (
-    <div className="w-full shrink-0 flex flex-col bg-paper/70 backdrop-blur-md border border-slate/20 rounded-2xl shadow-sm overflow-hidden">
-      <RailRow icon={PlusIcon} label="New chat" onClick={triggerNewChat} />
+    <div className="w-full shrink-0 flex flex-col bg-paper/70 backdrop-blur-md border border-slate/20 rounded-xl shadow-sm overflow-hidden">
+      <RailRow icon={ChatBubbleOvalLeftIcon} label="New" onClick={triggerNewChat} />
       <RailRow icon={ClockIcon} label="History" onClick={triggerLibrary} />
     </div>
   );
@@ -25,10 +25,10 @@ function RailRow({ icon: Icon, label, onClick }) {
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="w-full flex flex-col items-center gap-1 px-1 py-2.5 text-slate hover:text-ink hover:bg-paper/90 transition-colors duration-200"
+      className="w-full flex flex-col items-center gap-1 px-2 py-2.5 text-slate hover:text-ink hover:bg-paper/90 transition-colors duration-200"
     >
-      <Icon className="w-5 h-5 shrink-0" />
-      <span className="w-full text-center text-[10px] font-light leading-tight tracking-tight whitespace-nowrap">
+      <Icon className="w-[22px] h-[22px] shrink-0" />
+      <span className="w-full text-center text-[11px] font-light leading-tight tracking-tight whitespace-nowrap">
         {label}
       </span>
     </button>

@@ -16,8 +16,8 @@ export default function SidebarButton({ icon: Icon, label, active, onClick, disa
       {active && (
         <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-3 rounded-r nav-glow-dot" />
       )}
-      <Icon className="w-4 h-4 shrink-0" />
-      <span className="w-full text-center text-[9px] font-light leading-tight tracking-tight whitespace-nowrap">
+      <Icon className="w-[18px] h-[18px] shrink-0" />
+      <span className="w-full text-center text-[10px] font-light leading-tight tracking-tight whitespace-nowrap">
         {label}
       </span>
     </button>

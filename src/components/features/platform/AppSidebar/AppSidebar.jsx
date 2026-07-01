@@ -19,7 +19,7 @@ import SidebarButton from "./SidebarButton";
 // `alwaysVisible` items stay pinned. Everything below the divider only appears
 // once the menu is expanded — the chevron pulls the extra rows down/up.
 const MENU_ITEMS = [
-  { id: "campaigns", icon: RectangleStackIcon, label: "Campaigns", alwaysVisible: true },
+  { id: "campaigns", icon: RectangleStackIcon, label: "Ads", alwaysVisible: true },
   { id: "plan", icon: ClipboardDocumentListIcon, label: "Plans", alwaysVisible: true },
   { id: "assets", icon: PhotoIcon, label: "Assets", alwaysVisible: true },
   { id: "products", icon: ShoppingBagIcon, label: "Products" },
@@ -43,8 +43,8 @@ function ThemeToggleButton({ isDark, mounted, onToggle }) {
       onClick={onToggle}
       className="relative flex flex-col items-center gap-0.5 w-full rounded-md px-0.5 py-1 text-sm text-slate transition-colors hover:text-ink"
     >
-      <Icon className="w-4 h-4 shrink-0" />
-      <span className="w-full text-center text-[9px] font-light leading-tight tracking-tight whitespace-nowrap">
+      <Icon className="w-[18px] h-[18px] shrink-0" />
+      <span className="w-full text-center text-[10px] font-light leading-tight tracking-tight whitespace-nowrap">
         {on ? "Dark" : "Light"}
       </span>
     </button>
@@ -61,7 +61,7 @@ export default function AppSidebar() {
   };
 
   return (
-    <nav className="shrink-0 w-fit flex flex-col bg-paper/70 backdrop-blur-md border border-slate/20 rounded-xl shadow-sm py-2 px-1 overflow-hidden">
+    <nav className="shrink-0 w-full flex flex-col bg-paper/70 backdrop-blur-md border border-slate/20 rounded-xl shadow-sm py-2 px-2 overflow-hidden">
       <div className="flex flex-col gap-0.5">
         {/* Pinned items — always visible. */}
         {MENU_ITEMS.filter((item) => item.alwaysVisible).map((item) => (
