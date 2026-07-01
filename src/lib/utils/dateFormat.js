@@ -44,6 +44,19 @@ export function relativeTime(date, nowMs = Date.now()) {
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
 
+// Absolute date + time in the viewer's own timezone (the browser's), no seconds — e.g.
+// "Jul 1, 2026, 10:42 PM". Used where an exact timestamp is clearer than "2 days ago".
+export function formatDateTime(date) {
+  if (!date) return "";
+  return new Date(date).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 /**
  * Whole days elapsed since `at` (a Date, ISO string, or epoch ms), floored, never negative.
  * Null when `at` is missing/unparseable. The duration is timezone-agnostic, so this is the

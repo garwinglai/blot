@@ -21,6 +21,7 @@ export function useCampaignHealth(campaignId) {
     ledgerDismissed: campaignData.ledgerDismissed || [],
     completed: campaignData.completed || [],
     ledgerCompleted: campaignData.ledgerCompleted || [],
+    analysisHistory: campaignData.analysisHistory || [],
     isLoading,
     error,
     mutate,

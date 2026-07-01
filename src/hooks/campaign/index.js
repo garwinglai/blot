@@ -1,6 +1,7 @@
 export { useCampaigns } from "./useCampaigns";
 export { useCampaign } from "./useCampaign";
 export { useCampaignHealth } from "./useCampaignHealth";
+export { useCampaignAnalysis } from "./useCampaignAnalysis";
 export { useCampaignsHealth } from "./useCampaignsHealth";
 export { useCampaignBenchmarks } from "./useCampaignBenchmarks";
 export { useCampaignPlan } from "./useCampaignPlan";

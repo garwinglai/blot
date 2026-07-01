@@ -2,15 +2,15 @@
 
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { motion } from "motion/react";
-import { formatRelative } from "./ReportStates";
+import AnalysisHistoryDropdown from "./AnalysisHistoryDropdown";
 
 /**
- * Report tab control — "Last analyzed" timestamp + the Reanalyze button, on one row,
- * rendered in the tabs row by the parent. The button matches the creative tab's Regenerate
- * action: a coal pill inside an animated plum→apricot→grape gradient border (faster while
- * analyzing). This is the one control that affects the whole report.
+ * Report tab control — the analysis-history picker + the Reanalyze button, on one row, rendered in
+ * the tabs row by the parent. The picker (left) replaces the old "Last analyzed" label: it lets the
+ * owner read any past analysis while the moves column stays live. The button matches the creative
+ * tab's Regenerate action: a coal button inside an animated plum→apricot→grape gradient border.
  */
-export default function ReportControls({ running, refreshing = false, onReanalyze, nudge = false, hasReport, lastAnalyzed }) {
+export default function ReportControls({ running, refreshing = false, onReanalyze, nudge = false, hasReport, analysisHistory = [], selectedAnalysisId = null, onSelectAnalysis }) {
   // While a chat save is being pulled in, the report is mid-update — block Reanalyze so the
   // owner can't re-read against half-applied state, and say so on the button.
   const busy = running || refreshing;
@@ -22,10 +22,8 @@ export default function ReportControls({ running, refreshing = false, onReanalyz
   const spinDuration = spinning ? 1.4 : nudging ? 2 : 3.5;
   return (
     <div className="flex items-center gap-3">
-      {hasReport && !busy && lastAnalyzed && (
-        <span className="text-[12px] text-slate">
-          Last analyzed: <span className="text-ink/70">{formatRelative(new Date(lastAnalyzed))}</span>
-        </span>
+      {hasReport && !busy && analysisHistory.length > 0 && (
+        <AnalysisHistoryDropdown history={analysisHistory} selectedId={selectedAnalysisId} onSelect={onSelectAnalysis} />
       )}
       <motion.div
         animate={{

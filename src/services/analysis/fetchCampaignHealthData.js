@@ -59,8 +59,9 @@ export async function fetchCampaignHealthData(supabase, userId, campaignIds) {
 
   const result = {};
   for (const id of campaignIds) {
+    const campaignHealth = healthRows.filter((h) => h.campaign_id === id);
     result[id] = {
-      health: healthRows.find((h) => h.campaign_id === id) || null,
+      health: campaignHealth[0] || null, // newest (healthRows is computed_at DESC)
       diagnoses: diagnosisRows.filter((d) => d.campaign_id === id),
       actions: actionRows.filter((a) => a.campaign_id === id),
       dismissed: dismissedRows.filter((a) => a.campaign_id === id),
@@ -69,6 +70,13 @@ export async function fetchCampaignHealthData(supabase, userId, campaignIds) {
       ledgerDismissed: ledgerDismissedRows.filter((l) => l.campaign_id === id),
       completed: completedActionRows.filter((a) => a.campaign_id === id),
       ledgerCompleted: completedLedgerRows.filter((l) => l.campaign_id === id),
+      // Lightweight list of past analyses (newest first) for the report's history dropdown. The
+      // full read for a picked one is fetched on demand (GET /api/campaigns/analysis/[id]).
+      analysisHistory: campaignHealth.slice(0, 30).map((h) => ({
+        id: h.id,
+        computed_at: h.computed_at,
+        composite_health: h.composite_health,
+      })),
     };
   }
   return result;

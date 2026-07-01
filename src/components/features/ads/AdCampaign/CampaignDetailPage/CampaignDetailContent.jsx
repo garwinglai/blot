@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useMetaCampaign, useCampaignHealth, useProducts } from "@/hooks";
-import { useCampaign, useCampaignPlan } from "@/hooks/campaign";
+import { useCampaign, useCampaignPlan, useCampaignAnalysis } from "@/hooks/campaign";
 import { useBrandKit } from "@/hooks/brand";
 import { usePlanDashboardData } from "@/hooks/plan";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
@@ -127,7 +127,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   const fetchMetaId = showBrief ? null : metaIdForFetch;
 
   const { campaign: metaCampaign, accountStatus, isLoading: metaLoading, error: metaError } = useMetaCampaign(fetchMetaId, { datePreset });
-  const { health, diagnoses, actions, dismissed, ledger, ledgerDismissed, completed, ledgerCompleted, mutate: refreshHealth } = useCampaignHealth(fetchMetaId);
+  const { health, diagnoses, actions, dismissed, ledger, ledgerDismissed, completed, ledgerCompleted, analysisHistory, mutate: refreshHealth } = useCampaignHealth(fetchMetaId);
 
   // Report controls (window filter + Reanalyze) live in the tabs row; the body is
   // ReportTab. The hook owns the state and only acts while the Report tab shows.
@@ -148,6 +148,9 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // that cue lands. Set from the same dirty event (suggests_reanalysis), cleared once they click
   // it or a run starts, so it never pulses forever.
   const [reanalyzeNudge, setReanalyzeNudge] = useState(false);
+  // Which past analysis the report's READ column shows. null = the latest (default). The moves
+  // column always stays on the live worklist — only the read follows this selection.
+  const [selectedAnalysisId, setSelectedAnalysisId] = useState(null);
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     function onDirty(e) {
@@ -164,8 +167,20 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   }, [report.running]);
   const handleReanalyze = useCallback(() => {
     setReanalyzeNudge(false);
+    setSelectedAnalysisId(null); // a new run always shows the fresh read, not a history view
     return report.runReport?.();
   }, [report]);
+
+  // Resolve the read the report renders. The lightweight history list gives the picked run's id +
+  // timestamp; its full read (headline/body/charts) is fetched on demand — only when browsing a
+  // past run, never for the latest (that's already in `health`). A fresh analysis (new computed_at)
+  // clears the selection so the report snaps back to the latest read.
+  const latestAnalysisId = analysisHistory?.[0]?.id || null;
+  const viewingHistory = !!selectedAnalysisId && selectedAnalysisId !== latestAnalysisId;
+  const { analysis: historicalAnalysis, isLoading: historicalLoading } = useCampaignAnalysis(viewingHistory ? selectedAnalysisId : null);
+  const readHealth = viewingHistory ? historicalAnalysis : health;
+  const selectedAnalysisAt = viewingHistory ? analysisHistory.find((h) => h.id === selectedAnalysisId)?.computed_at || null : null;
+  useEffect(() => { setSelectedAnalysisId(null); }, [health?.computed_at]);
 
   const campaign = showBrief ? dbRecord : metaCampaign;
   // Loading: drafts wait on dbCampaigns; pushed-via-UUID waits on BOTH the
@@ -689,7 +704,9 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
                   onReanalyze={handleReanalyze}
                   nudge={reanalyzeNudge}
                   hasReport={!!health}
-                  lastAnalyzed={health?.computed_at}
+                  analysisHistory={analysisHistory}
+                  selectedAnalysisId={selectedAnalysisId}
+                  onSelectAnalysis={setSelectedAnalysisId}
                 />
               ) : null
             }
@@ -707,7 +724,11 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
         {activeTab === "report" && !isDraft && (
           <ReportTab
             campaignId={metaIdForFetch}
-            health={health}
+            health={readHealth}
+            analyzedAt={health?.computed_at}
+            readLoading={viewingHistory && historicalLoading}
+            historicalAt={selectedAnalysisAt}
+            onBackToLatest={() => setSelectedAnalysisId(null)}
             diagnoses={diagnoses}
             actions={actions}
             dismissed={dismissed}

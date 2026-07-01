@@ -43,6 +43,7 @@ export async function GET(request) {
         ledgerDismissed: data.ledgerDismissed || [],
         completed: data.completed || [],
         ledgerCompleted: data.ledgerCompleted || [],
+        analysisHistory: data.analysisHistory || [],
       };
     }
 

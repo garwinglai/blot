@@ -8,6 +8,7 @@ import ReportMoves from "./ReportMoves";
 import ReportAlerts from "./ReportAlerts";
 import { ReportEmpty, AnalysisThinker } from "./ReportStates";
 import { useStreamAutoScroll } from "./useStreamAutoScroll";
+import { formatDateTime } from "@/lib/utils/dateFormat";
 
 const VERDICT = {
   healthy: { label: "On track", dot: "bg-emerald-500", text: "text-emerald-600", tip: "Working and efficient. No action needed right now." },
@@ -51,7 +52,7 @@ function deriveView({ health, stream }) {
  * disturbing the other. Operational criticals stay with the analysis since they invalidate the
  * read; platform CTAs (link product) live in the moves sidebar as an action.
  */
-export default function ReportTab({ campaignId, health, diagnoses = [], actions = [], dismissed = [], ledger = [], ledgerDismissed = [], completed = [], ledgerCompleted = [], refreshing = false, onRefresh, onLinkProduct, report }) {
+export default function ReportTab({ campaignId, health, analyzedAt = null, readLoading = false, historicalAt = null, onBackToLatest, diagnoses = [], actions = [], dismissed = [], ledger = [], ledgerDismissed = [], completed = [], ledgerCompleted = [], refreshing = false, onRefresh, onLinkProduct, report }) {
   const { running, error, stream } = report;
 
   // Follow the analysis to the bottom as it streams — scrolls col 1's own container
@@ -63,7 +64,7 @@ export default function ReportTab({ campaignId, health, diagnoses = [], actions 
     if (cta?.type === "link_product") onLinkProduct?.();
   }
 
-  if (!health && !running) return <ReportEmpty error={error} />;
+  if (!health && !running && !readLoading) return <ReportEmpty error={error} />;
 
   const streaming = running && stream;
   const hasStreamRead = streaming && (stream.headline || stream.body);
@@ -93,24 +94,43 @@ export default function ReportTab({ campaignId, health, diagnoses = [], actions 
       <div className="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-6">
         {/* Col 1 — verdict + analysis, scrolls independently */}
         <div ref={analysisRef} className="min-w-0 lg:h-full lg:overflow-y-auto lg:pb-16 lg:pr-4">
+          {historicalAt && (
+            <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-slate/12 bg-slate/[0.03] px-3 py-2">
+              <span className="text-[12px] text-slate">Viewing your analysis from {formatDateTime(historicalAt)}</span>
+              <button type="button" onClick={onBackToLatest} className="shrink-0 text-[12px] font-medium text-plum transition-colors hover:text-plum/80">
+                Back to latest
+              </button>
+            </div>
+          )}
           <h2 className="text-[18px] font-semibold text-ink tracking-tight">Blot&apos;s read</h2>
 
-          {view.headline && <p className="text-[14px] text-ink leading-relaxed mt-3">{withHighlights(view.headline)}</p>}
-
-          {streaming && !hasStreamRead ? (
-            <div className="mt-6">
-              <AnalysisThinker />
+          {readLoading ? (
+            <div className="mt-6 space-y-3" aria-busy="true" aria-label="Loading analysis">
+              <div className="h-4 w-3/4 animate-pulse rounded bg-slate/10" />
+              <div className="h-3 w-full animate-pulse rounded bg-slate/10" />
+              <div className="h-3 w-5/6 animate-pulse rounded bg-slate/10" />
+              <div className="h-3 w-2/3 animate-pulse rounded bg-slate/10" />
             </div>
           ) : (
-            <div className="mt-7">
-              {alerts.length > 0 && (
-                <div className="mb-6">
-                  <ReportAlerts alerts={alerts} />
+            <>
+              {view.headline && <p className="text-[14px] text-ink leading-relaxed mt-3">{withHighlights(view.headline)}</p>}
+
+              {streaming && !hasStreamRead ? (
+                <div className="mt-6">
+                  <AnalysisThinker />
+                </div>
+              ) : (
+                <div className="mt-7">
+                  {alerts.length > 0 && (
+                    <div className="mb-6">
+                      <ReportAlerts alerts={alerts} />
+                    </div>
+                  )}
+                  <ReportBody body={view.body} visuals={view.visuals} />
+                  {nothingToShow && <p className="text-[13px] text-ink/70">Running as expected. Nothing to flag right now.</p>}
                 </div>
               )}
-              <ReportBody body={view.body} visuals={view.visuals} />
-              {nothingToShow && <p className="text-[13px] text-ink/70">Running as expected. Nothing to flag right now.</p>}
-            </div>
+            </>
           )}
         </div>
 
@@ -127,7 +147,7 @@ export default function ReportTab({ campaignId, health, diagnoses = [], actions 
             ledgerDismissed={ledgerDismissedItems}
             completed={completedItems}
             ledgerCompleted={ledgerCompletedItems}
-            analyzedAt={health?.computed_at}
+            analyzedAt={analyzedAt}
             campaignId={campaignId}
             onRefresh={onRefresh}
             onPlatformCta={handlePlatformCta}
