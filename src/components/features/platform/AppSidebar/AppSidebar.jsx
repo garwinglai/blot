@@ -41,9 +41,9 @@ function ThemeToggleButton({ isDark, mounted, onToggle }) {
       aria-checked={on}
       aria-label="Toggle dark mode"
       onClick={onToggle}
-      className="relative flex flex-col items-center gap-0.5 w-full rounded-md px-0.5 py-1 text-sm text-slate transition-colors hover:text-ink"
+      className="relative flex flex-col items-center gap-1 w-full rounded-md px-0.5 py-2 text-sm text-slate transition-colors hover:text-ink"
     >
-      <Icon className="w-[18px] h-[18px] shrink-0" />
+      <Icon className="w-5 h-5 shrink-0" />
       <span className="w-full text-center text-[10px] font-light leading-tight tracking-tight whitespace-nowrap">
         {on ? "Dark" : "Light"}
       </span>

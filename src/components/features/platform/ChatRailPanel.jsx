@@ -12,9 +12,11 @@ export default function ChatRailPanel() {
   const { triggerNewChat, triggerLibrary } = useWorkspace();
 
   return (
-    <div className="w-full shrink-0 flex flex-col bg-paper/70 backdrop-blur-md border border-slate/20 rounded-xl shadow-sm overflow-hidden">
-      <RailRow icon={ChatBubbleOvalLeftIcon} label="New" onClick={triggerNewChat} />
-      <RailRow icon={ClockIcon} label="History" onClick={triggerLibrary} />
+    <div className="w-full shrink-0 flex flex-col bg-paper/70 backdrop-blur-md border border-slate/20 rounded-xl shadow-sm py-2 px-2 overflow-hidden">
+      <div className="flex flex-col gap-0.5">
+        <RailRow icon={ChatBubbleOvalLeftIcon} label="New" onClick={triggerNewChat} />
+        <RailRow icon={ClockIcon} label="History" onClick={triggerLibrary} />
+      </div>
     </div>
   );
 }
@@ -25,10 +27,10 @@ function RailRow({ icon: Icon, label, onClick }) {
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="w-full flex flex-col items-center gap-1 px-2 py-2.5 text-slate hover:text-ink hover:bg-paper/90 transition-colors duration-200"
+      className="relative flex flex-col items-center gap-1 w-full rounded-md px-0.5 py-2 text-sm text-slate transition-colors hover:text-ink"
     >
-      <Icon className="w-[22px] h-[22px] shrink-0" />
-      <span className="w-full text-center text-[11px] font-light leading-tight tracking-tight whitespace-nowrap">
+      <Icon className="w-5 h-5 shrink-0" />
+      <span className="w-full text-center text-[10px] font-light leading-tight tracking-tight whitespace-nowrap">
         {label}
       </span>
     </button>
