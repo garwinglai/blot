@@ -128,6 +128,120 @@ export function computeAdSetCount({
 }
 
 /**
+ * Feasibility + validity clamp for a retention ad set — gates 4 + 5 only
+ * (match quality + budget-sustains-both). These are MATH/PLATFORM facts, not
+ * the "is retention worth it?" judgment (gates 1–3, which is the strategist's
+ * call). The unified model lets the LLM decide worth-it and uses this to clamp:
+ * even when the strategist wants retention, we can't build it if the matched
+ * audience is too low-quality or the budget can't clear learning on both.
+ *
+ * @returns {{ feasible: boolean, reason?: string }}
+ */
+export function isRetentionFeasible({
+  cohortMatchCount,
+  cohortSize,
+  dailyBudgetCents,
+  targetCpaCents,
+  launchDate,
+  durationDays,
+}) {
+  const match = Number(cohortMatchCount);
+  const size = Number(cohortSize);
+  const daily = Number(dailyBudgetCents);
+  const cpa = Number(targetCpaCents);
+
+  // Gate 4 — match quality (only enforced when match count is actually known).
+  if (Number.isFinite(match) && match > 0 && Number.isFinite(size) && size > 0) {
+    if (match / size < MATCH_RATE_VETO_THRESHOLD) {
+      return { feasible: false, reason: AdSetCountReason.LOW_MATCH_QUALITY };
+    }
+  }
+
+  // Gate 5 — budget clears the learning phase on BOTH ad sets independently.
+  if (!Number.isFinite(daily) || !Number.isFinite(cpa) || cpa <= 0 || daily <= 0) {
+    return { feasible: false, reason: AdSetCountReason.BUDGET_INSUFFICIENT };
+  }
+  const { multiplier: seasonMult } = launchDate
+    ? getAverageSeasonalityForRange({ startDate: launchDate, durationDays })
+    : { multiplier: 1.0 };
+  const minPerAdSet = calculateMinBudgetForLearning(cpa, LEARNING_EVENTS_PER_WEEK, seasonMult);
+  if (daily * (1 - RETENTION_BUDGET_SPLIT) < minPerAdSet || daily * RETENTION_BUDGET_SPLIT < minPerAdSet) {
+    return { feasible: false, reason: AdSetCountReason.BUDGET_INSUFFICIENT };
+  }
+  return { feasible: true };
+}
+
+/**
+ * resolveAdSetCount — the unified "1 or 2 ad sets?" decision.
+ *
+ * The clean model: the STRATEGIST (LLM) owns the worth-it judgment via
+ * `structureApproach` ("prospecting_only" | "prospecting_plus_retention"), and
+ * this resolver applies the deterministic VALIDITY + FEASIBILITY clamps on top
+ * (a retention ad set needs a usable past-customers audience AND a budget that
+ * clears learning on both).
+ *
+ * Backward-compatible: when `structureApproach` is omitted (the deterministic
+ * fallback / flag-off path), it falls back to computeAdSetCount's full gate
+ * tree — byte-identical to the pre-unification behavior, which the golden
+ * snapshots lock.
+ *
+ * @returns {{ count: 1|2, retentionEligible: boolean, reason: string, downgraded: boolean }}
+ */
+export function resolveAdSetCount({
+  structureApproach,
+  cohortRepeatRate,
+  cohortSize,
+  cohortMatchCount,
+  dailyBudgetCents,
+  targetCpaCents,
+  hasRetentionAudience,
+  launchDate,
+  durationDays,
+}) {
+  // Deterministic worth-it decision — used as the fallback when the strategist
+  // didn't choose, and for its rationale code in that case.
+  const det = computeAdSetCount({
+    cohortRepeatRate,
+    cohortSize,
+    cohortMatchCount,
+    dailyBudgetCents,
+    targetCpaCents,
+    launchDate,
+    durationDays,
+  });
+
+  const wantsRetention = structureApproach
+    ? structureApproach === "prospecting_plus_retention"
+    : det.count === 2;
+
+  if (!wantsRetention) {
+    return {
+      count: 1,
+      retentionEligible: false,
+      reason: structureApproach ? "strategist_prospecting_only" : det.reason,
+      downgraded: false,
+    };
+  }
+
+  // Strategist wants retention → apply validity + feasibility clamps.
+  if (!hasRetentionAudience) {
+    return { count: 1, retentionEligible: false, reason: "retention_no_audience", downgraded: true };
+  }
+  const feas = isRetentionFeasible({
+    cohortMatchCount,
+    cohortSize,
+    dailyBudgetCents,
+    targetCpaCents,
+    launchDate,
+    durationDays,
+  });
+  if (!feas.feasible) {
+    return { count: 1, retentionEligible: false, reason: feas.reason, downgraded: true };
+  }
+  return { count: 2, retentionEligible: true, reason: AdSetCountReason.RETENTION_JUSTIFIED, downgraded: false };
+}
+
+/**
  * Convenience helper — returns just the daily spend per ad set given the
  * count. Used by the ads-per-ad-set downstream step so creative volume
  * matches the budget each ad set actually receives.

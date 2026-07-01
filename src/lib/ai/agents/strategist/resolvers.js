@@ -130,11 +130,12 @@ export function productEconomicsIncomplete(draft, contextSnapshot) {
     typeof product.landing_page_url === "string" && product.landing_page_url.trim().length > 0;
   if (!urlFilled) return true;
 
-  // Product type: hard-required and must be one of the v5 valid values.
-  if (!(typeof product.product_type === "string" && VALID_PRODUCT_TYPES.has(product.product_type))) {
-    return true;
-  }
-
+  // Product type is NOT an economics field and NOT a gate. It's derived from the
+  // business's industry (deriveProductType, default physical_product) wherever the
+  // plan needs it — see computeBudgetRecommendation.buildCampaignIntent. A Shopify
+  // import with a null type must NOT read as "economically incomplete"; that was
+  // the missing_economics bug on fully-priced products. Matches the PRODUCT_TYPE
+  // contract in buildSimplePrompt ("never ask; the system derives it").
   return false;
 }
 

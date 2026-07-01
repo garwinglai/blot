@@ -3,21 +3,17 @@
 import { ArrowUpIcon, StopIcon } from "@heroicons/react/24/outline";
 import ProductHintButton from "../controls/ProductHintButton";
 import AssetHintButton from "../controls/AssetHintButton";
-import ModelSelector from "../controls/ModelSelector";
-import PlanCampaignButton from "../controls/PlanCampaignButton";
+import AIModelsSelector from "../controls/AIModelsSelector";
 
 export default function ChatInputToolbar({
-  autoMode,
-  onAutoModeChange,
-  selectedModel,
+  modelSelections,
   onSelectModel,
+  onToggleModelAuto,
   onSubmit,
   canSubmit,
   isStreaming = false,
   onAbort = null,
   onInsertTrigger,
-  onStartPlanning = null,
-  isPlanning = false,
   compact = false,
 }) {
   const showStop = isStreaming && typeof onAbort === "function";
@@ -32,20 +28,12 @@ export default function ChatInputToolbar({
         <div className="flex items-center gap-2">
           <ProductHintButton onClick={() => onInsertTrigger?.("@")} />
           <AssetHintButton onClick={() => onInsertTrigger?.("#")} />
-          {onStartPlanning && (
-            <PlanCampaignButton
-              onStartPlanning={onStartPlanning}
-              isPlanning={isPlanning}
-              disabled={isStreaming}
-            />
-          )}
         </div>
         <div className={`flex items-center ${compact ? "gap-1.5" : "gap-2"}`}>
-          <ModelSelector
-            autoMode={autoMode}
-            onAutoModeChange={onAutoModeChange}
-            selectedModel={selectedModel}
-            onSelectModel={onSelectModel}
+          <AIModelsSelector
+            selections={modelSelections}
+            onSelect={onSelectModel}
+            onToggleAuto={onToggleModelAuto}
           />
           <button
             type="button"

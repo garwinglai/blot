@@ -56,7 +56,7 @@ export function BrandKitSection({ initialTab = "business" }) {
 
   return (
     <div className="relative flex flex-col min-h-full px-1">
-      <div className="space-y-2 p-8 mb-4 border-b border-silver/20">
+      <div className="space-y-2 p-4 @min-[480px]:p-8 mb-4 border-b border-silver/20">
         {showImport ? (
           <div className="nav-glow-border relative rounded-md px-4 py-3">
             <ImportHero
@@ -101,7 +101,7 @@ export function BrandKitSection({ initialTab = "business" }) {
         )}
       </div>
 
-      <div className="px-8 flex items-center gap-5 mb-6">
+      <div className="px-4 @min-[480px]:px-8 flex items-center gap-5 mb-6 overflow-x-auto">
         {TABS.map((tab) => (
           <button
             key={tab.key}
@@ -119,11 +119,11 @@ export function BrandKitSection({ initialTab = "business" }) {
 
       <div className="pb-12">
         {showSkeleton ? (
-          <div className="px-8">
+          <div className="px-4 @min-[480px]:px-8">
             <BrandKitSkeleton />
           </div>
         ) : (
-          <div className="px-8">
+          <div className="px-4 @min-[480px]:px-8">
             {activeTab === "business" && <BusinessTab brandKit={brandKit} />}
             {activeTab === "brand" && <BrandTab brandKit={brandKit} />}
             {activeTab === "creative" && <CreativeTab brandKit={brandKit} />}

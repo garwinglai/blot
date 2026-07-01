@@ -9,13 +9,15 @@
 
 import { createCampaign, archiveCampaign } from "./write";
 import { createAdSet } from "@/services/meta/adsets/write";
-import { createAd, createCreative } from "@/services/meta/ads/write";
+import { createAd, createCreative, buildLinkAdSpec } from "@/services/meta/ads/write";
 import { createMetaClient } from "@/services/integrations/meta";
 import { normalizeAdAccountId } from "@/services/meta/utils";
 import { toPlatformObjective } from "@/lib/ads/business/objectiveMapping";
 import { getCampaignsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 import { buildAssetFeedSpec } from "@/services/meta/ads/buildAssetFeedSpec";
+import { buildPlacementCustomizedSpec } from "@/services/meta/ads/placementCustomization";
 import { resolveSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
+import { resolveUsStateRegionKeys } from "@/services/meta/geo/resolveRegionKeys";
 import { noopPushLog } from "./pushLogger";
 
 /** Fetch a Facebook Page the ad account can promote through. */
@@ -39,6 +41,26 @@ export async function fetchPageId(accessToken, adAccountId) {
     console.warn("[fetchPageId] /me/accounts failed:", e.message);
   }
   return null;
+}
+
+/**
+ * Resolve the Instagram account that represents the business for ads. Needed on
+ * any creative that explicitly targets Instagram placements (placement asset
+ * customization does — without it Meta rejects with subcode 1772103). Reads the
+ * Page's connected/business IG account live so we never ship a stale id.
+ */
+export async function fetchInstagramUserId(accessToken, pageId) {
+  if (!pageId) return null;
+  const client = createMetaClient(accessToken);
+  try {
+    const res = await client.request(`/${pageId}`, {
+      params: { fields: "instagram_business_account{id},connected_instagram_account{id}" },
+    });
+    return res.instagram_business_account?.id || res.connected_instagram_account?.id || null;
+  } catch (e) {
+    console.warn("[fetchInstagramUserId] failed:", e.message);
+    return null;
+  }
 }
 
 /** Map Blot objective to Meta optimization_goal + promoted_object. */
@@ -92,7 +114,7 @@ function appendUtms(url, campaignName, angleId) {
 export async function pushPlanToMeta({
   accessToken, adAccountId, planData, campaignName,
   experiments, generatedAds, pixelId, landingPageUrl,
-  pageId: pageIdOverride, brandKit,
+  pageId: pageIdOverride, instagramUserId: igUserIdOverride, brandKit,
   // Defensive net for past-customer exclusion. The strategist SHOULD wire this
   // into plan_data ad_set targeting; this catches the case where the plan was
   // generated before exclusion-wiring shipped or the LLM forgot. Pass the user's
@@ -111,6 +133,14 @@ export async function pushPlanToMeta({
     if (!pageId) {
       throw new Error("No Facebook Page found. Connect a Facebook Page to your ad account before pushing ads.");
     }
+    // Instagram identity for creatives that target IG placements (placement
+    // asset customization does). Prefer the id captured at connect-time (right
+    // token/scopes); only re-fetch live when the caller didn't supply one
+    // (reading instagram_business_account off a Page node needs the page token
+    // or instagram_basic scope, so the live path often returns null). Null is
+    // tolerated downstream — it only matters for IG placements.
+    const igUserId = igUserIdOverride || (await fetchInstagramUserId(accessToken, pageId));
+    log("instagram_resolved", { igUserId: igUserId || null, fromOverride: !!igUserIdOverride });
 
     const metaObjective = toPlatformObjective(planData.objective, "meta");
     const { optimizationGoal, billingEvent, promotedObject } = resolveOptimization(planData, pixelId);
@@ -131,7 +161,7 @@ export async function pushPlanToMeta({
 
     for (const campaignEntry of campaigns) {
       const result = await pushSingleCampaign({
-        accessToken, adAccountId, pageId, campaignEntry, planData, campaignName,
+        accessToken, adAccountId, pageId, igUserId, campaignEntry, planData, campaignName,
         metaObjective, optimizationGoal, billingEvent, promotedObject,
         ctaType, specialAdCategories, isLifetime,
         experiments, generatedAds, landingPageUrl,
@@ -161,7 +191,7 @@ export async function pushPlanToMeta({
  * Push a single campaign entry to Meta.
  */
 async function pushSingleCampaign({
-  accessToken, adAccountId, pageId, campaignEntry, planData, campaignName,
+  accessToken, adAccountId, pageId, igUserId, campaignEntry, planData, campaignName,
   metaObjective, optimizationGoal, billingEvent, promotedObject,
   ctaType, specialAdCategories, isLifetime,
   experiments, generatedAds, landingPageUrl,
@@ -174,8 +204,15 @@ async function pushSingleCampaign({
     : campaignName;
 
   // ── Create campaign ──
+  // special_ad_categories is decided at plan-build (proposePlanDocument) and
+  // stored per campaign — READ it. The passed `specialAdCategories` (resolved
+  // once in pushPlanToMeta) is only the fallback for legacy plans built before
+  // SAC was persisted on plan_data.
+  const campaignSac = campaignEntry.special_ad_categories?.length
+    ? campaignEntry.special_ad_categories
+    : specialAdCategories;
   const campaignParams = {
-    name: label, objective: metaObjective, status: "PAUSED", specialAdCategories,
+    name: label, objective: metaObjective, status: "PAUSED", specialAdCategories: campaignSac,
   };
   // Translate the LLM-articulated delivery_type to Meta API params. ASC requires
   // a catalog_id to attach as promoted_object — sanityCheck.checkCatalogForAsc
@@ -230,7 +267,7 @@ async function pushSingleCampaign({
   // and the user gets stranded with a paused-but-broken draft on Meta.
   try {
     return await pushAdSetsAndAds({
-      accessToken, adAccountId, pageId, campaignEntry, planData,
+      accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
       ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
       optimizationGoal, billingEvent, promotedObject,
       experiments, generatedAds, landingPageUrl,
@@ -245,7 +282,7 @@ async function pushSingleCampaign({
 }
 
 async function pushAdSetsAndAds({
-  accessToken, adAccountId, pageId, campaignEntry, planData,
+  accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
   ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
   optimizationGoal, billingEvent, promotedObject,
   experiments, generatedAds, landingPageUrl,
@@ -255,19 +292,49 @@ async function pushAdSetsAndAds({
   const adSets = campaignEntry.ad_sets || [];
   const metaAdSetIds = [];
 
+  // Resolve any state targeting to Meta region keys up front (one cached lookup
+  // for the unique set of states across every ad set). plan_data stores states
+  // as bare codes ("CA"); Meta's geo_locations.regions needs opaque region keys
+  // ({ key: "3847" }), looked up live so we never ship hardcoded/stale numbers.
+  const allRegionEntries = adSets.flatMap((a) => a.targeting?.regions || []);
+  let regionKeyByCode = new Map();
+  if (allRegionEntries.length) {
+    const { resolved, unresolved } = await resolveUsStateRegionKeys(accessToken, allRegionEntries);
+    if (unresolved.length) {
+      // Fail loud — silently dropping states would target the wrong area.
+      throw new Error(
+        `Couldn't match these states to Meta regions: ${unresolved.join(", ")}. ` +
+        `Re-save your region in Settings → Ad Defaults and try again.`,
+      );
+    }
+    regionKeyByCode = resolved;
+  }
+
   for (const adSet of adSets) {
-    // Geo targeting supports three Meta location types:
-    //   - countries: nationwide or multi-country
-    //   - regions: specific US states (or other country subdivisions)
-    //   - custom_locations: radius targeting around a specific lat/lng (for
-    //     local businesses; takes precedence over countries when present).
+    // Geo targeting uses exactly ONE Meta location type per ad set (they're
+    // mutually exclusive in our UI — Near my business / Nationwide / Specific
+    // states / Multiple countries):
+    //   - custom_locations: radius targeting around a lat/lng (local businesses)
+    //   - regions: specific US states, as resolved Meta region keys
+    //   - countries: nationwide or multi-country (the default)
     const targeting = { geo_locations: {} };
-    if (adSet.targeting?.custom_locations?.length) {
-      targeting.geo_locations.custom_locations = adSet.targeting.custom_locations;
+    const t = adSet.targeting || {};
+    if (t.custom_locations?.length) {
+      targeting.geo_locations.custom_locations = t.custom_locations;
+    } else if (t.regions?.length) {
+      // Map each region entry to { key } — already-keyed entries pass through,
+      // bare codes resolve via the lookup above. Regions are exclusive: no
+      // countries, or Meta would broaden the target to the whole country.
+      targeting.geo_locations.regions = t.regions
+        .map((r) => {
+          if (r && typeof r === "object" && r.key) return { key: String(r.key) };
+          const code = (typeof r === "string" ? r : r?.code || "").toUpperCase();
+          const hit = regionKeyByCode.get(code);
+          return hit ? { key: hit.key } : null;
+        })
+        .filter(Boolean);
     } else {
-      const geoCountries = adSet.targeting?.countries?.length ? adSet.targeting.countries : ["US"];
-      targeting.geo_locations.countries = geoCountries;
-      if (adSet.targeting?.regions?.length) targeting.geo_locations.regions = adSet.targeting.regions;
+      targeting.geo_locations.countries = t.countries?.length ? t.countries : ["US"];
     }
 
     // Pull planned exclusions + Advantage+ Audience flag from plan_data. The
@@ -331,7 +398,17 @@ async function pushAdSetsAndAds({
     if (planData.schedule?.start_date) params.startTime = new Date(planData.schedule.start_date).toISOString();
     if (planData.schedule?.end_date) params.endTime = new Date(planData.schedule.end_date).toISOString();
 
-    if (promotedObject) params.promotedObject = promotedObject;
+    // promotedObject is campaign-wide, but for SALES the conversion event can
+    // vary per ad set (buildSalesPlan cascades PURCHASE→ATC on a thin ad set).
+    // READ the ad set's own optimization_event when present and honor it; else
+    // fall back to the campaign-wide promotedObject. Single-event plans resolve
+    // identically. LEADS/awareness keep the campaign-wide object (LEAD is fixed).
+    if (promotedObject) {
+      const adSetEvent = planData.objective === "SALES" ? (adSet.optimization_event || null) : null;
+      params.promotedObject = adSetEvent
+        ? { ...promotedObject, custom_event_type: adSetEvent }
+        : promotedObject;
+    }
     log("adset_create_start", {
       metaCampaignId, name: adSet.name,
       dailyBudgetCents: params.dailyBudget || null,
@@ -368,13 +445,13 @@ async function pushAdSetsAndAds({
   try {
     if (isDCO) {
       await pushDcoCreatives({
-        accessToken, adAccountId, pageId, metaAdSetIds,
+        accessToken, adAccountId, pageId, igUserId, metaAdSetIds,
         generatedAds, experiments, landingPageUrl, ctaType, label,
         createdAds, log,
       });
     } else {
       await pushFixedCreatives({
-        accessToken, adAccountId, pageId, metaAdSetIds, adSetIdLocalToMeta,
+        accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
         generatedAds, experiments, landingPageUrl, ctaType, label,
         createdAds, log,
       });
@@ -413,7 +490,7 @@ async function pushAdSetsAndAds({
 
 /** Create DCO creative with asset_feed_spec and attach to ad sets. */
 async function pushDcoCreatives({
-  accessToken, adAccountId, pageId, metaAdSetIds,
+  accessToken, adAccountId, pageId, igUserId, metaAdSetIds,
   generatedAds, experiments, landingPageUrl, ctaType, label,
   createdAds, log = noopPushLog,
 }) {
@@ -432,6 +509,8 @@ async function pushDcoCreatives({
   const { assetFeedSpec, objectStorySpec } = buildAssetFeedSpec({
     generatedAds: readyAds, experiments, landingPageUrl, ctaType, pageId,
   });
+  // Give IG placements an identity (DCO serves across IG too). Harmless when null.
+  if (igUserId) objectStorySpec.instagram_user_id = igUserId;
 
   const creative = await createCreative(accessToken, adAccountId, {
     name: `${label} — DCO Creative`,
@@ -455,7 +534,7 @@ async function pushDcoCreatives({
 
 /** Create fixed creatives (one per generated ad) and attach to ad sets. */
 async function pushFixedCreatives({
-  accessToken, adAccountId, pageId, metaAdSetIds, adSetIdLocalToMeta,
+  accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
   generatedAds, experiments, landingPageUrl, ctaType, label,
   createdAds, log = noopPushLog,
 }) {
@@ -476,6 +555,11 @@ async function pushFixedCreatives({
     };
     const message = pickText(exp.primary_text) || pickText(exp.hooks) || "";
     const headline = pickText(exp.headlines) || ad.title || label;
+    // Meta's optional `description` (link_data.description / Meta descriptions[0]).
+    // We generate + store it; the DCO path already ships it via asset_feed_spec,
+    // but the fixed path used to drop it. Send it when present so the ad's
+    // supporting line actually fills on placements that render it.
+    const description = pickText(exp.descriptions) || "";
     const adLinkUrl = appendUtms(landingPageUrl, label, angleId);
 
     // Resolve which Meta ad set this ad belongs to. Manual-assigned ads carry
@@ -489,20 +573,44 @@ async function pushFixedCreatives({
     if (targetMetaAdSetIds.length === 0) continue;
 
     log("creative_create_start", { generatedAdId: ad.id, angleId, adSets: targetMetaAdSetIds.length });
-    const creative = await createCreative(accessToken, adAccountId, {
-      name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
-      objectStorySpec: {
-        page_id: pageId,
-        link_data: {
-          picture: ad.image_url,
-          link: adLinkUrl || undefined,
-          message,
-          name: headline,
-          ...(adLinkUrl && { call_to_action: { type: ctaType, value: { link: adLinkUrl } } }),
-        },
-      },
+
+    // Placement asset customization: when the ad carries ≥2 aspect-ratio
+    // variants, serve the right crop per Meta surface (9:16 → Stories/Reels,
+    // 4:5 → feeds, 1:1 → the rest) instead of letting Meta auto-crop one square.
+    // Returns null (→ single-image creative below) when the ad has only one
+    // usable ratio, so ads without a full variant set are unaffected. Creative
+    // failures are already caught upstream (campaign + ad sets still land,
+    // surfaced as creativeWarning) — that try/catch is the safety net here.
+    const placementSpec = buildPlacementCustomizedSpec({
+      variants: ad.metadata?.asset_variants,
+      pageId,
+      instagramUserId: igUserId,
+      message,
+      headline,
+      description,
+      linkUrl: adLinkUrl,
+      ctaType,
     });
-    log("creative_created", { creativeId: creative.id, generatedAdId: ad.id });
+
+    const creativeParams = placementSpec
+      ? {
+          name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
+          objectStorySpec: placementSpec.objectStorySpec,
+          assetFeedSpec: placementSpec.assetFeedSpec,
+        }
+      : {
+          name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
+          objectStorySpec: buildLinkAdSpec({
+            pageId, igUserId, imageHash: ad.metadata?.meta_image_hash, imageUrl: ad.image_url, link: adLinkUrl,
+            message, headline, description, ctaType,
+          }),
+        };
+    const creative = await createCreative(accessToken, adAccountId, creativeParams);
+    log("creative_created", {
+      creativeId: creative.id,
+      generatedAdId: ad.id,
+      placementCustomized: Boolean(placementSpec),
+    });
 
     for (const adSetId of targetMetaAdSetIds) {
       const metaAd = await createAd(accessToken, adAccountId, {

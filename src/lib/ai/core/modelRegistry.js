@@ -19,19 +19,6 @@ const openrouter = createOpenRouter({
 // ── Model definitions ────────────────────────────────────────────────
 
 export const MODELS = {
-  // ── Auto (OpenRouter meta-router — picks the best model per prompt) ──
-
-  "auto": {
-    model: openrouter("openrouter/auto"),
-    label: "Auto",
-    provider: "OpenRouter",
-    providerOptions: {
-      openrouter: { reasoning: { max_tokens: 10000 } },
-    },
-    reasoningStreams: true,
-    tier: "auto",
-  },
-
   // ── Anthropic ──
 
   "claude-sonnet": {
@@ -40,6 +27,21 @@ export const MODELS = {
     provider: "Anthropic",
     providerOptions: {
       anthropic: { thinking: { type: "enabled", budgetTokens: 4000 } },
+    },
+    reasoningStreams: true,
+    tier: "flagship",
+  },
+
+  "claude-opus": {
+    model: anthropic("claude-opus-4-8"),
+    label: "Claude Opus 4.8",
+    provider: "Anthropic",
+    // Opus 4.8 uses ADAPTIVE thinking + an effort knob (NOT Sonnet's enabled+budgetTokens —
+    // passing `enabled` 400s on this model). This is the CHAT default used by campaign-pinned
+    // follow-ups (via preferredModel): kept at medium effort so replies stay responsive. The
+    // analyzer's one-shot read overrides effort to high for a deeper diagnosis.
+    providerOptions: {
+      anthropic: { thinking: { type: "adaptive" }, effort: "medium" },
     },
     reasoningStreams: true,
     tier: "flagship",
@@ -106,6 +108,11 @@ export const MODELS = {
 // ── Fallback chains (ordered by preference) ──────────────────────────
 
 export const CHAINS = {
+  // The campaign analyzer's crown-jewel reasoning call — strongest model first, Sonnet as the
+  // load-shed fallback. Decoupled from `chat` so the analysis brain and the conversational
+  // brain can be tuned independently. Both entries are Anthropic (the analyzer forces the
+  // native output_format path, which the per-model thinking dialect rides on).
+  analysis: ["claude-opus", "claude-sonnet"],
   chat:    ["claude-sonnet", "gpt-5.2", "gemini-2.5-pro"],
   fast:    ["o4-mini", "gemini-2.5-flash", "claude-haiku"],
   vision:  ["gpt-5.2", "gemini-2.5-pro", "claude-sonnet"],

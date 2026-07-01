@@ -302,7 +302,7 @@ export default function AudienceDefault({ onSwitchTab }) {
                   type="button"
                   onClick={() => requireTos(handleShopifyPull)}
                   disabled={pullingFromShopify}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-coal text-white text-[13px] font-medium hover:bg-coal/90 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-coal text-cream text-[13px] font-medium hover:bg-coal/90 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {pullingFromShopify ? (
                     <>
@@ -321,7 +321,7 @@ export default function AudienceDefault({ onSwitchTab }) {
                 <button
                   type="button"
                   onClick={() => onSwitchTab?.("integrations")}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-coal text-white text-[13px] font-medium hover:bg-coal/90 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-coal text-cream text-[13px] font-medium hover:bg-coal/90 transition-colors"
                 >
                   <LinkIcon className="w-3.5 h-3.5" />
                   Connect Shopify
@@ -330,7 +330,7 @@ export default function AudienceDefault({ onSwitchTab }) {
               <button
                 type="button"
                 onClick={() => requireTos(() => setUploadOpen(true))}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-ink/25 bg-transparent text-ink text-[13px] font-medium hover:bg-coal/5 hover:border-ink/40 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-ink/25 bg-transparent text-ink text-[13px] font-medium hover:bg-ink/5 hover:border-ink/40 transition-colors"
               >
                 <ArrowUpTrayIcon className="w-3.5 h-3.5" />
                 Upload CSV
@@ -368,7 +368,7 @@ export default function AudienceDefault({ onSwitchTab }) {
           <button
             type="button"
             onClick={() => onSwitchTab?.("integrations")}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-coal text-white text-[12px] font-medium hover:bg-coal/90 transition-colors shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-coal text-cream text-[12px] font-medium hover:bg-coal/90 transition-colors shrink-0"
           >
             Connect Meta
           </button>
@@ -389,7 +389,7 @@ export default function AudienceDefault({ onSwitchTab }) {
       )}
 
       {error && (
-        <div className="mb-4 px-3 py-2 rounded-md border border-amber-200/60 bg-amber-50/50 text-[12px] text-ink/80">
+        <div className="mb-4 px-3 py-2 rounded-md border border-apricot/20 bg-apricot/10 text-[12px] text-ink/80">
           {error}
         </div>
       )}
@@ -446,7 +446,7 @@ export default function AudienceDefault({ onSwitchTab }) {
               type="button"
               onClick={handleSetDefault}
               disabled={savingDefault || !selectedId || selectedId === savedId}
-              className="inline-flex items-center px-3 py-1.5 rounded-md bg-coal text-white text-[13px] font-medium hover:bg-coal/90 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center px-3 py-1.5 rounded-md bg-coal text-cream text-[13px] font-medium hover:bg-coal/90 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
             >
               {savingDefault ? "Saving…" : "Set default"}
             </button>
@@ -487,7 +487,7 @@ export default function AudienceDefault({ onSwitchTab }) {
                 type="button"
                 onClick={handleDelete}
                 disabled={!!deletingId}
-                className="px-3 py-1.5 text-[13px] font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                className="px-3 py-1.5 text-[13px] font-medium text-cream bg-rose-600 hover:bg-rose-700 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {deletingId ? "Deleting…" : "Delete list"}
               </button>
@@ -569,7 +569,7 @@ export default function AudienceDefault({ onSwitchTab }) {
                 href={metaTosUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-coal text-white text-[12px] font-medium hover:bg-coal/90 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-coal text-cream text-[12px] font-medium hover:bg-coal/90 transition-colors"
               >
                 Accept Terms on Meta
               </a>
@@ -577,7 +577,7 @@ export default function AudienceDefault({ onSwitchTab }) {
           )}
 
           {error && (
-            <div className="rounded-md border border-amber-200/60 bg-amber-50/50 px-3 py-2 text-[12px] text-ink/80">
+            <div className="rounded-md border border-apricot/20 bg-apricot/10 px-3 py-2 text-[12px] text-ink/80">
               {error}
             </div>
           )}
@@ -587,7 +587,7 @@ export default function AudienceDefault({ onSwitchTab }) {
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
-            className="w-full px-4 py-5 rounded-lg border border-dashed border-slate/30 hover:border-ink/50 hover:bg-coal/[0.03] transition-colors text-[13px] text-ink/70 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="w-full px-4 py-5 rounded-lg border border-dashed border-slate/30 hover:border-ink/50 hover:bg-ink/[0.03] transition-colors text-[13px] text-ink/70 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {uploading ? (
               <>
@@ -710,7 +710,7 @@ function AudienceRow({
     <div className={resyncing || deleting ? "opacity-60" : ""}>
       <div
         className={`flex items-center gap-3 px-2.5 py-2.5 rounded-md transition-colors
-          ${isSelected ? "bg-coal/5" : !rowDisabled ? "hover:bg-slate/5" : ""}`}
+          ${isSelected ? "bg-ink/5" : !rowDisabled ? "hover:bg-slate/5" : ""}`}
       >
         {/* Whole row is the click target — clicking stages the selection. */}
         <button
@@ -729,7 +729,7 @@ function AudienceRow({
             </p>
           </div>
           {isDefault ? (
-            <span className="inline-flex items-center gap-1 text-[10px] rounded-full px-1.5 py-0.5 shrink-0 text-ink bg-coal/10 border border-ink/15">
+            <span className="inline-flex items-center gap-1 text-[10px] rounded-full px-1.5 py-0.5 shrink-0 text-ink bg-ink/10 border border-ink/15">
               <CheckCircleIcon className="w-2.5 h-2.5" /> Default
             </span>
           ) : (
@@ -744,7 +744,7 @@ function AudienceRow({
           onClick={() => onDelete(list)}
           disabled={deleting || resyncing}
           aria-label="Delete audience"
-          className="p-1.5 rounded-md text-slate/50 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:cursor-not-allowed shrink-0"
+          className="p-1.5 rounded-md text-slate/50 hover:text-rose-600 hover:bg-rose-500/10 transition-colors disabled:cursor-not-allowed shrink-0"
         >
           <XMarkIcon className="w-4 h-4" />
         </button>
@@ -811,15 +811,15 @@ function renderStateBadge(state) {
   const base = "inline-flex items-center gap-1 text-[10px] rounded-full px-1.5 py-0.5 shrink-0";
   if (state === "ready") {
     return (
-      <span className={`${base} text-emerald-700 bg-emerald-50 border border-emerald-200/60`}>
+      <span className={`${base} text-sage bg-sage/10 border border-sage/30`}>
         <CheckCircleIcon className="w-2.5 h-2.5" /> Ready
       </span>
     );
   }
   if (state === "matching") return <span className={`${base} text-slate/60 bg-slate/10`}>Matching…</span>;
-  if (state === "too_small") return <span className={`${base} text-amber-700 bg-amber-50 border border-amber-200/60`}>Too small</span>;
-  if (state === "tos_pending") return <span className={`${base} text-amber-700 bg-amber-50 border border-amber-200/60`}>Paused</span>;
-  if (state === "failed") return <span className={`${base} text-red-700 bg-red-50 border border-red-200/60`}>Failed</span>;
+  if (state === "too_small") return <span className={`${base} text-apricot bg-apricot/10 border border-apricot/30`}>Too small</span>;
+  if (state === "tos_pending") return <span className={`${base} text-apricot bg-apricot/10 border border-apricot/30`}>Paused</span>;
+  if (state === "failed") return <span className={`${base} text-red-600 bg-red-500/10 border border-red-500/20`}>Failed</span>;
   return null;
 }
 
@@ -860,7 +860,7 @@ function getBuiltAudiences(list) {
 function ActionBanner({ icon: Icon, title, body, cta }) {
   const isExternal = !!cta.external;
   const buttonClass =
-    "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-coal text-white text-[12px] font-medium hover:bg-coal/90 transition-colors mt-1";
+    "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-coal text-cream text-[12px] font-medium hover:bg-coal/90 transition-colors mt-1";
 
   return (
     <div className="mb-4 flex items-start gap-3 px-3.5 py-3 rounded-lg border border-plum/25 bg-plum/[0.03]">

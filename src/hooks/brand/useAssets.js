@@ -3,6 +3,16 @@
 import { useState, useMemo, useRef, useCallback } from "react";
 import useSWR, { mutate as globalMutate } from "swr";
 import { transformAssetForDisplay, filterAssets, sortAssets } from "@/lib/utils/assetTransforms";
+import { createClient } from "@/services/database/client";
+
+const VIDEO_MIME_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
+const MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100MB
+
+function isVideoFile(file) {
+  if (VIDEO_MIME_TYPES.includes(file.type)) return true;
+  const ext = "." + (file.name?.split(".").pop() ?? "").toLowerCase();
+  return [".mp4", ".mov", ".webm"].includes(ext);
+}
 
 const fetchAssets = async () => {
   const response = await fetch("/api/assets");
@@ -58,20 +68,81 @@ export function useAssets() {
     }
   }, [mutate]);
 
+  // Videos upload straight to Supabase storage via a signed upload URL so the
+  // bytes never hit the Vercel API body limit. Flow: mint URL -> direct upload
+  // -> finalize (records the asset row + returns a signed read URL).
+  const uploadVideo = useCallback(async (file) => {
+    if (!file) return null;
+    if (file.size > MAX_VIDEO_SIZE) {
+      throw new Error("Video exceeds 100MB limit");
+    }
+    const ext = (file.name?.split(".").pop() ?? "").toLowerCase();
+    const extMime = { mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm" }[ext];
+    const mimeType = VIDEO_MIME_TYPES.includes(file.type) ? file.type : extMime || "video/mp4";
+
+    try {
+      setIsUploading(true);
+
+      const urlRes = await fetch("/api/assets/video-upload-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileName: file.name, fileType: mimeType, fileSize: file.size }),
+      });
+      const urlData = await urlRes.json();
+      if (!urlRes.ok) throw new Error(urlData.error || "Failed to prepare upload");
+
+      const supabase = createClient();
+      const { error: uploadError } = await supabase.storage
+        .from("videos")
+        .uploadToSignedUrl(urlData.path, urlData.token, file, { contentType: mimeType });
+      if (uploadError) throw new Error(uploadError.message || "Upload failed");
+
+      const finalizeRes = await fetch("/api/assets/video-finalize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          storage_path: urlData.path,
+          file_name: urlData.fileName,
+          file_size: file.size,
+          mime_type: mimeType,
+        }),
+      });
+      const finalizeData = await finalizeRes.json();
+      if (!finalizeRes.ok || !finalizeData.asset) {
+        throw new Error(finalizeData.error || "Failed to save video");
+      }
+
+      mutate((prev) => [finalizeData.asset, ...(prev || [])], false);
+      if (urlData.wasRenamed) {
+        alert(`A file named "${urlData.originalName}" already exists. Saved as "${urlData.fileName}" instead.`);
+      }
+      return finalizeData.asset;
+    } catch (error) {
+      console.error("Video upload error:", error);
+      throw error;
+    } finally {
+      setIsUploading(false);
+    }
+  }, [mutate]);
+
   const handleFileChange = useCallback(
     async (event) => {
       const files = Array.from(event.target.files || []);
       if (files.length === 0) return;
       for (const file of files) {
         try {
-          await uploadFile(file);
+          if (isVideoFile(file)) {
+            await uploadVideo(file);
+          } else {
+            await uploadFile(file);
+          }
         } catch (error) {
           console.error("Upload error:", error.message);
         }
       }
       if (fileInputRef.current) fileInputRef.current.value = "";
     },
-    [uploadFile]
+    [uploadFile, uploadVideo]
   );
 
   const handleRename = useCallback(async (assetId, newName) => {
@@ -130,6 +201,8 @@ export function useAssets() {
     source_asset_id = null,
     file_name = null,
     asset_category = null,
+    width = null,
+    height = null,
   }) => {
     const res = await fetch("/api/assets/save-generated", {
       method: "POST",
@@ -142,6 +215,8 @@ export function useAssets() {
         source_asset_id,
         file_name,
         asset_category,
+        width,
+        height,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -155,6 +230,48 @@ export function useAssets() {
     }
     return data.asset;
   }, [mutate]);
+
+  /**
+   * Promote an AI-generated reel clip (generated_videos envelope entry) into the
+   * asset library. Mirrors saveGeneratedImage; hits /api/assets/save-generated-video,
+   * which copies the clip into the videos bucket, inserts a video assets row, and
+   * marks the chat envelope's saved_to_asset_id.
+   */
+  const saveGeneratedVideo = useCallback(async ({ message_id, entry_id, url, source_asset_id = null, file_name = null }) => {
+    const res = await fetch("/api/assets/save-generated-video", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message_id, entry_id, url, source_asset_id, file_name }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || `Save failed (${res.status})`);
+    }
+    if (data.asset) {
+      mutate((prev) => [data.asset, ...(prev || [])], false);
+    }
+    return data.asset;
+  }, [mutate]);
+
+  /**
+   * Replace the image of a chat generated-image envelope entry with an edited
+   * version from the Canvas (a data URL). Swaps entry.url in place — same entry,
+   * same creative_context, new pixels. Used by the canvas "Update creative"
+   * button. Does NOT touch the asset library, so callers don't mutate the assets
+   * cache; the chat surface refreshes via the blot:generation-complete event.
+   */
+  const updateGeneratedImageUrl = useCallback(async ({ message_id, entry_id, image_data_url }) => {
+    const res = await fetch("/api/assets/update-generated", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message_id, entry_id, image_data_url }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error || `Update failed (${res.status})`);
+    }
+    return data;
+  }, []);
 
   const handleCategoryChange = useCallback(async (assetId, newCategory) => {
     // Optimistic update
@@ -182,8 +299,8 @@ export function useAssets() {
     assets: filteredAssets,
     rawAssets: assets,
     isLoading, isUploading, error,
-    handleFileChange, uploadFile, handleRename, handleDelete, handleOpen, handleCategoryChange,
-    saveGeneratedImage,
+    handleFileChange, uploadFile, uploadVideo, handleRename, handleDelete, handleOpen, handleCategoryChange,
+    saveGeneratedImage, saveGeneratedVideo, updateGeneratedImageUrl,
     refetch: mutate,
     fileInputRef,
   };

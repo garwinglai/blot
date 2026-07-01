@@ -17,14 +17,19 @@
  * @param {string} args.derivationType — envelope derivation_type
  * @param {string|null} [args.prompt]
  * @param {string|null} [args.sourceAssetId]
+ * @param {Object|null} [args.creativeContext] — creative-phase only; carries the
+ *   angle + copy this image was generated with so the card can render
+ *   "Use this creative" and bind a whole ad box in one click. See
+ *   generatedImagesEnvelope CREATIVE CONTEXT.
  * @returns {Promise<Object>} a generatedImagesEnvelope entry
  */
 
 import { randomUUID } from "crypto";
 import { makeGeneratedImage } from "@/lib/ai/shared/generatedImagesEnvelope";
 import { persistGeneratedImage } from "@/services/assets/persistGeneratedImage";
+import { resolveImageCreativeContext } from "./resolveCreativeContext";
 
-export async function emitGeneratedImage({ ctx, sourceUrl, derivationType, prompt = null, sourceAssetId = null }) {
+export async function emitGeneratedImage({ ctx, sourceUrl, derivationType, prompt = null, sourceAssetId = null, creativeContext = null, sourceImageUrl = null, width = null, height = null }) {
   const id = randomUUID();
   const { supabase, userId, conversationId } = ctx;
 
@@ -40,11 +45,22 @@ export async function emitGeneratedImage({ ctx, sourceUrl, derivationType, promp
     }
   }
 
+  // During the creative phase, every Blot-generated image is a usable creative.
+  // generate_creative passes an explicit context (with copy + angle); the generic
+  // image tools don't, so synthesize a minimal one from ctx (plan + target box)
+  // so their cards still render "Use creative for Ad N". Pass sourceImageUrl (the
+  // original image an edit acts on) so the result inherits the SAME ad box it was
+  // built for instead of resetting to Ad 1. Null outside the phase.
+  const resolvedContext = creativeContext || (await resolveImageCreativeContext(ctx, sourceImageUrl));
+
   return makeGeneratedImage({
     id,
     url,
     derivation_type: derivationType,
     source_asset_id: sourceAssetId,
+    width,
+    height,
     prompt,
+    creative_context: resolvedContext,
   });
 }

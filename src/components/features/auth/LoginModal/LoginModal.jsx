@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { GoogleIcon, AnimatedBorder, Modal, ErrorMessage, Input } from "@/components/ui";
 import { useGoogleAuth, useEmailAuth } from "@/hooks";
 
-export default function LoginModal({ isOpen, onClose, authError }) {
+export default function LoginModal({ isOpen, onClose, authError, defaultSignUp = false }) {
   const {
     signInWithGoogle,
     loading: googleLoading,
@@ -22,9 +22,14 @@ export default function LoginModal({ isOpen, onClose, authError }) {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [isSignUp, setIsSignUp] = useState(false);
+  const [isSignUp, setIsSignUp] = useState(defaultSignUp);
   const [signUpSuccess, setSignUpSuccess] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
+
+  // Sync to the requested mode each time the modal opens.
+  useEffect(() => {
+    if (isOpen) setIsSignUp(defaultSignUp);
+  }, [isOpen, defaultSignUp]);
 
   const isExpiredLink = authError === "otp_expired";
   const isUnconfirmed = authError === "email_not_confirmed" || emailError?.code === "email_not_confirmed";
@@ -165,7 +170,7 @@ export default function LoginModal({ isOpen, onClose, authError }) {
           <div className="relative">
             <AnimatedBorder />
             <button
-              onClick={signInWithGoogle}
+              onClick={() => signInWithGoogle()}
               disabled={isLoading}
               className="relative w-full flex items-center justify-center gap-3 px-4 py-3 rounded-md hover:bg-coal/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >

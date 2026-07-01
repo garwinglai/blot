@@ -9,10 +9,16 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { runPreLaunchChecks } from "@/lib/ads/business/preLaunchChecks";
+import { resolveInstagramIdentity } from "@/lib/ads/business/instagramIdentity";
+import { fetchOrCreatePageBackedInstagramAccount } from "@/services/meta/instagram/pageBackedInstagram";
 import { pushPlanToMeta } from "@/services/meta/campaigns/push";
+import { ensureMetaImageHashes } from "@/services/meta/ads/ensureImageHash";
+import { archiveCampaign } from "@/services/meta/campaigns/write";
 import { createPushLogger } from "@/services/meta/campaigns/pushLogger";
 import { buildAnglesFromExperiments } from "@/lib/ads/plan/v5/buildAnglesFromExperiments";
 import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
+import { runCreativeBridge } from "@/lib/ads/cohortDraft/runCreativeBridge";
+import { generateAngleTestFraming } from "@/lib/ai/agents/strategist/generateAngleTestFraming";
 
 // Map an internal push-pipeline log step to a client-facing checklist stage.
 // Returns null for steps the UI doesn't surface as a stage transition.
@@ -63,12 +69,15 @@ export async function POST(request, { params }) {
       planVersion: plan.plan_data?.plan_version || null,
       objective: plan.plan_data?.objective || null,
     });
-    // Push requires the user to have walked through the Launch Review step
-    // and clicked Approve creatives. status === "approved" means creatives
-    // exist but haven't been confirmed yet.
-    if (plan.status !== "creatives_approved") {
+    // Wizard collapse (§4.5): the plan is a single live panel that goes
+    // draft → pushed. Push no longer requires a separate "approve creatives"
+    // step to have flipped status — push runs the cohort→Meta bridge itself
+    // (below) from the CURRENT creatives. The only status that blocks is the
+    // terminal "pushed" (already live — don't double-push). Legacy "approved"
+    // / "creatives_approved" plans push fine too.
+    if (plan.status === "pushed") {
       return NextResponse.json(
-        { error: `Plan must reach the Launch step before pushing. Current status: "${plan.status}"` },
+        { error: "This plan is already live on Meta." },
         { status: 400 }
       );
     }
@@ -76,7 +85,7 @@ export async function POST(request, { params }) {
     // ── Meta credentials ──
     const { data: integration } = await supabase
       .from("user_integrations")
-      .select("access_token, ad_account_id")
+      .select("access_token, ad_account_id, metadata")
       .eq("user_id", user.id)
       .eq("platform", "meta")
       .eq("is_active", true)
@@ -95,8 +104,28 @@ export async function POST(request, { params }) {
     const { access_token: accessToken, ad_account_id: adAccountId } = integration;
     log("meta_creds_resolved", { adAccountId, hasToken: !!accessToken });
 
+    // ── Instagram identity ── (which IG account the ads run under)
+    // Load the research "instagram" integration so a connected IG linked to the
+    // ads Page counts as the identity too. resolveInstagramIdentity ranks the
+    // sources; status drives the pre-launch warning below.
+    const adsPageId = integration.metadata?.page_id || null;
+    const { data: instagramIntegration } = await supabase
+      .from("user_integrations")
+      .select("metadata")
+      .eq("user_id", user.id)
+      .eq("platform", "instagram")
+      .eq("is_active", true)
+      .limit(1)
+      .maybeSingle();
+    const igIdentity = resolveInstagramIdentity({
+      metaMetadata: integration.metadata,
+      instagramIntegration,
+      pageId: adsPageId,
+    });
+    log("instagram_identity", { status: igIdentity.status, source: igIdentity.source });
+
     // ── Pre-launch checks ──
-    const checks = await runPreLaunchChecks(plan.plan_data, { accessToken, adAccountId });
+    const checks = await runPreLaunchChecks(plan.plan_data, { accessToken, adAccountId, igIdentity });
     log("prelaunch_checks", {
       pass: checks.pass, blockers: checks.blockers?.length || 0,
       warnings: checks.warnings?.length || 0,
@@ -119,10 +148,43 @@ export async function POST(request, { params }) {
       });
     }
 
+    // Past the confirm gate: lock in the IG identity. Use the real account when
+    // we have one; otherwise (user chose to launch anyway) create/reuse a
+    // Page-Backed Instagram account so IG ads run under the Facebook Page.
+    let instagramUserId = igIdentity.identityId;
+    if (!instagramUserId) {
+      const pbia = await fetchOrCreatePageBackedInstagramAccount({
+        pageAccessToken: integration.metadata?.page_access_token || null,
+        pageId: adsPageId,
+      });
+      instagramUserId = pbia.id;
+      log("pbia_resolved", { id: pbia.id || null, created: pbia.created });
+    }
+
+    // ── Bridge the current cohort → Meta rows (wizard collapse) ──
+    // Previously /approve-creatives did this as a separate wizard step and push
+    // only read the result. Now push owns it: run the gate + bridge from the
+    // CURRENT creative_cohort_drafts so we always push what the user last edited.
+    // Idempotent (persistBridge wipes + rebuilds); spends no Fal credits (images
+    // were generated in chat and are referenced by the cohort). Runs only after
+    // the confirm gate above, so an unconfirmed first click never bridges.
+    const bridge = await runCreativeBridge({ supabase, userId: user.id, planId: id });
+    if (!bridge.ok) {
+      log("blocked_bridge", { httpStatus: bridge.httpStatus });
+      return NextResponse.json(
+        { error: bridge.error, ...(bridge.incomplete_ad_indices ? { incomplete_ad_indices: bridge.incomplete_ad_indices } : {}) },
+        { status: bridge.httpStatus }
+      );
+    }
+    log("bridged", { experiments: bridge.bridged?.experiment_count || 0, ads: bridge.bridged?.ad_count || 0 });
+
     // ── Fetch creative experiments + generated ads ──
     const { data: experiments } = await supabase
       .from("creative_experiments")
-      .select("id, angle_id, primary_text, headlines, hooks, ctas")
+      // descriptions is required: without it the push sends no Meta description,
+      // and Meta backfills one by scraping the landing page's homepage meta tag
+      // (generic/off-product copy). See pushFixedCreatives → link_data.description.
+      .select("id, angle_id, primary_text, headlines, hooks, ctas, descriptions")
       .eq("plan_id", id);
 
     const expIds = (experiments || []).map((e) => e.id);
@@ -146,18 +208,30 @@ export async function POST(request, { params }) {
       );
     }
 
-    // ── v5 pre-push angle backfill (safety net) ──
-    // Approve-creatives is the primary place this runs — it freezes the
-    // selected angles + LLM-generated test-framing hypothesis into
-    // plan_data.test_structure. We re-run here so that if approve-creatives
-    // didn't (older flow, partial failure) the analyzer still has angle
-    // attribution. buildAnglesFromExperiments preserves any prior hypothesis
-    // text on the plan, so this is safe to re-run.
+    // ── v5 angle backfill + per-angle test-framing hypothesis ──
+    // Wizard collapse: push is now the single commit point, so it owns this
+    // step (the old /approve-creatives route is retired). Freeze the selected
+    // angles into plan_data.test_structure and generate a one-sentence
+    // test-framing hypothesis per angle so future Blot reading the plan can
+    // interpret results in the user's intended terms. The LLM call is
+    // NON-FATAL — if it fails, buildAnglesFromExperiments still attributes the
+    // angles deterministically; we never block the launch on it.
     if (plan.plan_data?.plan_version === "5.0" && plan.plan_data?.test_structure) {
+      let hypothesisByAngle = null;
+      try {
+        hypothesisByAngle = await generateAngleTestFraming({
+          creatives: bridge.creatives,
+          experiments,
+          planData: plan.plan_data,
+        });
+      } catch (framingErr) {
+        console.warn("[plans/push:test-framing] non-fatal:", framingErr?.message);
+      }
       const backfilled = buildAnglesFromExperiments({
         planData: plan.plan_data,
         experiments,
         generatedAds,
+        hypothesisByAngle,
       });
       const { error: backfillErr } = await supabase
         .from("campaign_plans")
@@ -188,6 +262,12 @@ export async function POST(request, { params }) {
     // Landing page URL: canonical product landing URL, then business homepage.
     let landingPageUrl = getPlanLandingUrl(plan.plan_data) || "";
     if (!landingPageUrl) landingPageUrl = businessProfile?.source_url || "";
+    // Meta rejects a scheme-less link ("nomohaus.com") — new URL() throws on it,
+    // so appendUtms silently passed it through bare and the creative link was
+    // invalid. Force https:// when the stored URL omits the scheme.
+    if (landingPageUrl && !/^https?:\/\//i.test(landingPageUrl)) {
+      landingPageUrl = `https://${landingPageUrl.replace(/^\/+/, "")}`;
+    }
 
     // ── Push to Meta (Phase 4B: multi-campaign) ──
     const pixelId = checks.pixelResolution?.pixel?.id || null;
@@ -252,25 +332,74 @@ export async function POST(request, { params }) {
 
         try {
           log("push_to_meta_start", { campaignName, pixelId, landingPageUrl: landingPageUrl || null });
+          // Durable image hashes (Option B): upload each creative image to Meta once and cache
+          // the hash on generated_ads, so the push references hashes, not transient URLs Meta
+          // may fail to download. Best-effort — falls back to the URL per ad on any failure.
+          await ensureMetaImageHashes(supabase, accessToken, adAccountId, generatedAds);
           const result = await pushPlanToMeta({
             accessToken, adAccountId,
             planData: plan.plan_data, campaignName,
             experiments: experiments || [], generatedAds: generatedAds || [],
             pixelId, landingPageUrl,
             brandKit: brandKitForPush,
+            // Identity resolved above: real IG account, the research IG (if
+            // linked to this Page), or a Page-Backed IG created on confirm.
+            pageId: adsPageId,
+            instagramUserId,
             defensiveExclusionAudienceId, log: streamLog,
           });
+
+          // All-or-nothing guard. The campaign + ad sets may have landed while
+          // every creative/ad failed (e.g. Meta couldn't fetch the image). That
+          // is a FAILED push — never mark the plan "pushed" (it would lock retry)
+          // and never report success. Roll back the empty campaign(s) so a retry
+          // starts clean, then surface the real error.
+          const adsCreatedCount = result.campaignResults.reduce((s, r) => s + r.createdAds.length, 0);
+          const creativeFailures = result.campaignResults.map((r) => r.creativeWarning).filter(Boolean);
+          if (adsCreatedCount === 0 && creativeFailures.length > 0) {
+            for (const r of result.campaignResults) {
+              if (!r.metaCampaignId) continue;
+              try {
+                await archiveCampaign(accessToken, r.metaCampaignId);
+              } catch (e) {
+                console.warn("[plans/push] rollback archive failed", { campaign: r.metaCampaignId, err: e.message });
+              }
+            }
+            log("push_rolled_back", { reason: "zero_ads_created", failures: creativeFailures.length });
+            const msg = creativeFailures[0]?.message || "Meta could not create the ad creatives.";
+            throw new Error(`No ads were created — ${msg} The empty campaign was rolled back, so you can fix it and push again.`);
+          }
 
           send({ type: "stage", key: "finalize", state: "active" });
 
           // ── Store Meta IDs in DB (multi-campaign) ──
+          // push.js carries campaignEntityId only when plan_data.campaigns[] has
+          // a campaign_entity_id. Many plans don't (the id lives on the plan as
+          // campaign_entity_id / campaign_entity_ids), which left the campaigns
+          // row unlinked — status stuck on "planning", meta_campaign_id null.
+          // Fall back to the plan's single campaign entity so the row reliably
+          // reflects the launch.
+          const planEntityFallback =
+            plan.campaign_entity_id ||
+            (Array.isArray(plan.campaign_entity_ids)
+              ? (plan.campaign_entity_ids[0]?.id ||
+                 (typeof plan.campaign_entity_ids[0] === "string" ? plan.campaign_entity_ids[0] : null))
+              : null);
           const campaignEntityIds = [];
           for (const campaignResult of result.campaignResults) {
-            if (campaignResult.campaignEntityId) {
+            const entityId =
+              campaignResult.campaignEntityId ||
+              (result.campaignResults.length === 1 ? planEntityFallback : null);
+            if (entityId) {
               await supabase.from("campaigns")
-                .update({ meta_campaign_id: campaignResult.metaCampaignId, status: "paused" })
-                .eq("id", campaignResult.campaignEntityId);
-              campaignEntityIds.push({ id: campaignResult.campaignEntityId, role: campaignResult.campaignRole });
+                // Paused on Meta, never been live. went_live_at stays null, which
+                // is what makes the UI derive the "In Meta drafts" label (vs a
+                // "Paused" campaign that ran then stopped). go-live sets "live".
+                // pushed_at opens the ad-review approval poll window (Meta reviews
+                // ads on creation, even while paused — see cron/sync-ad-review).
+                .update({ meta_campaign_id: campaignResult.metaCampaignId, status: "paused", pushed_at: new Date().toISOString() })
+                .eq("id", entityId);
+              campaignEntityIds.push({ id: entityId, role: campaignResult.campaignRole });
             }
           }
 
@@ -311,17 +440,9 @@ export async function POST(request, { params }) {
               })),
             };
           });
-          // Also update the legacy flat ad_sets field for consistency.
-          const flatMappings = result.campaignResults.flatMap((r) => r.adSetMappings || []);
-          const planAdSetsFlat = (plan.plan_data?.ad_sets || []).map((as, i) => ({
-            ...as,
-            meta_adset_id: flatMappings[i]?.meta_adset_id || as.meta_adset_id || null,
-          }));
-
           const updatedPlanData = {
             ...plan.plan_data,
             campaigns: planCampaigns.length > 0 ? planCampaigns : plan.plan_data?.campaigns,
-            ad_sets: planAdSetsFlat.length > 0 ? planAdSetsFlat : plan.plan_data?.ad_sets,
             game_plan: {
               ...gamePlan,
               launch_date: new Date().toISOString(),

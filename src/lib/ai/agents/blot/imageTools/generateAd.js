@@ -15,24 +15,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { editImage as runEditImage } from "@/services/fal";
-import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
-import { emitGeneratedImage } from "./emitGeneratedImage";
-
-async function fetchProductGrounding(supabase, userId, productId) {
-  if (!productId || !supabase || !userId) return null;
-  const { data, error } = await supabase
-    .from("products")
-    .select("title, description, image_url")
-    .eq("id", productId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (error) {
-    console.warn("[generate_ad] product lookup failed:", error.message);
-    return null;
-  }
-  return data || null;
-}
+import { generateAdImage } from "./generateAdImage";
 
 export function createGenerateAdTool(context) {
   return tool({
@@ -46,7 +29,9 @@ export function createGenerateAdTool(context) {
       "when products were @-mentioned so the scene fits the real products. " +
       "Optionally a short headline to bake in, quoted exactly. For placing a " +
       "product into a background image the user provided, use compose_images. " +
-      "For editing an existing image, use edit_image.",
+      "For editing an existing image, use edit_image. This is the right tool for a " +
+      "refresh creative too — generate here, then once the owner okays it, call " +
+      "propose_creative with this image's id to add it to the live ad set.",
     inputSchema: z.object({
       product_image_urls: z.array(z.string().url()).min(1).describe(
         "URLs of the product images to build the ad around. Pass one for a " +
@@ -67,42 +52,14 @@ export function createGenerateAdTool(context) {
     }),
     execute: async ({ product_image_urls, prompt, product_ids, headline }) => {
       try {
-        // One grounding slot per product image; resolve catalog title/description
-        // for any that came with an aligned product_id (others stay ungrounded —
-        // the image is still the source of truth for how the product looks).
-        const products = await Promise.all(
-          product_image_urls.map(async (url, i) => {
-            const product = await fetchProductGrounding(context.supabase, context.userId, product_ids?.[i]);
-            return {
-              url: url || product?.image_url || null,
-              title: product?.title || null,
-              description: product?.description || null,
-            };
-          }),
-        );
-
-        const referenceUrls = products.map((p) => p.url).filter(Boolean);
-        if (referenceUrls.length === 0) {
-          return JSON.stringify({
-            error: "No product image to build an ad from.",
-            suggestion: "Attach a product photo or @-mention a product with an image.",
-          });
-        }
-
-        const instruction = buildAdInstruction({ prompt, products, headline: headline || null });
-
-        const result = await runEditImage({ imageUrls: referenceUrls, instruction });
-        if (!result.ok) {
-          return JSON.stringify({ error: result.error, suggestion: result.suggestion });
-        }
-
-        const entry = await emitGeneratedImage({
-          ctx: context,
-          sourceUrl: result.url,
-          derivationType: "generated",
+        const gen = await generateAdImage(context, {
+          productImageUrls: product_image_urls,
+          productIds: product_ids,
           prompt,
+          headline,
         });
-        return JSON.stringify({ generated_images: [entry] });
+        if (!gen.ok) return JSON.stringify({ error: gen.error, suggestion: gen.suggestion });
+        return JSON.stringify({ generated_images: [gen.entry] });
       } catch (err) {
         return JSON.stringify({
           error: "Couldn't generate that ad.",

@@ -67,7 +67,10 @@ export default function PlanTab({ campaign, isDraft = false, showComplianceAck =
   // The wizard footer (Approve plan / Push to Meta) is rendered by
   // CampaignDetailContent at the panel level so it sits flush against the
   // panel bottom. PlanBrief just renders the plan content.
-  const briefProps = { showComplianceAck, onComplianceAck };
+  // cacheCampaignId is the SAME id useCampaignPlan keyed the SWR fetch on, so
+  // plan edits write back to the key the plan was loaded under (otherwise the
+  // PATCH persists but the UI shows stale values until reload).
+  const briefProps = { showComplianceAck, onComplianceAck, cacheCampaignId: metaCampaignId };
 
   // v5 plans always render through PlanBrief → PlanBriefV5, regardless of
   // source. Meta-imported v5 plans should see the same diagnostic surface

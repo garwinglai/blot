@@ -5,6 +5,8 @@
  * differently than data from before the change.
  */
 
+import { getAdSetsFromPlan } from "@/lib/ads/draft";
+
 const BUDGET_CHANGE_THRESHOLD = 0.20; // 20% budget change = version bump
 
 /**
@@ -12,14 +14,15 @@ const BUDGET_CHANGE_THRESHOLD = 0.20; // 20% budget change = version bump
  */
 export async function appendAuditEntry(supabase, planId, entry) {
   const timestamped = { timestamp: new Date().toISOString(), ...entry };
-  const { error } = await supabase.rpc("jsonb_array_append", {
-    p_table: "campaign_plans",
-    p_id: planId,
-    p_column: "audit_log",
-    p_value: JSON.stringify(timestamped),
+  // Atomic single-statement append (see 20260609_append_plan_audit_entry_fn.sql).
+  // p_entry is jsonb — pass the object, not a JSON string.
+  const { error } = await supabase.rpc("append_plan_audit_entry", {
+    p_plan_id: planId,
+    p_entry: timestamped,
   });
 
-  // Fallback if RPC doesn't exist: read-modify-write
+  // Fallback for the window before the migration is applied: read-modify-write.
+  // Not atomic, but correctness-equivalent for a single writer.
   if (error) {
     const { data } = await supabase
       .from("campaign_plans")
@@ -54,8 +57,8 @@ export function checkVersionBump(oldPlanData, newPlanData) {
     return { shouldBump: true, trigger: "creative_angles_changed" };
   }
 
-  const oldAdSetCount = oldPlanData.ad_sets?.length || 0;
-  const newAdSetCount = newPlanData.ad_sets?.length || 0;
+  const oldAdSetCount = getAdSetsFromPlan(oldPlanData).length;
+  const newAdSetCount = getAdSetsFromPlan(newPlanData).length;
   if (oldAdSetCount !== newAdSetCount) {
     return { shouldBump: true, trigger: "ad_set_structure_changed" };
   }
@@ -82,7 +85,7 @@ export function buildStrategicSnapshot(planData) {
     objective: planData.objective,
     budget_cents: planData.budget_cents,
     audience_type: planData.audience?.type || "cold",
-    ad_set_count: planData.ad_sets?.length || 0,
+    ad_set_count: getAdSetsFromPlan(planData).length,
     creative_angles: planData.creative_direction?.angles || [],
     target_roas: planData.success_metrics?.target_roas || null,
     target_cpa_cents: planData.success_metrics?.target_cpa_cents || null,

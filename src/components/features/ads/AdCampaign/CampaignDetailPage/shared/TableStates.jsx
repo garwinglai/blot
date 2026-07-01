@@ -11,7 +11,7 @@ export function TableLoading({ message = "Loading..." }) {
 
 export function TableError({ message }) {
   return (
-    <div className="bg-red-50 rounded-xl p-4 text-center">
+    <div className="bg-red-500/10 rounded-xl p-4 text-center">
       <p className="text-sm text-red-600">{message}</p>
     </div>
   );

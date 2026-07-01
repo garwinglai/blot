@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { useMetaDemographics } from "@/hooks";
+import { SelectDropdown } from "@/components/ui";
 import { extractResultsFromInsightRow } from "../../shared";
 import BarChart from "./BarChart";
 
 const METRICS = [
-  { value: "impressions", label: "Impressions" },
-  { value: "clicks", label: "Clicks" },
-  { value: "results", label: "Results" },
+  { key: "impressions", label: "Impressions" },
+  { key: "clicks", label: "Clicks" },
+  { key: "results", label: "Results" },
 ];
 
 function getRowValue(row, metric) {
@@ -17,7 +18,7 @@ function getRowValue(row, metric) {
   return extractResultsFromInsightRow(row);
 }
 
-function aggregate(insights, metric, getKey) {
+function aggregate(insights, metric, getKey, compare) {
   const map = {};
   insights.forEach((row) => {
     const key = getKey(row) ?? "Unknown";
@@ -25,7 +26,29 @@ function aggregate(insights, metric, getKey) {
   });
   return Object.entries(map)
     .map(([label, value]) => ({ label, value }))
-    .sort((a, b) => b.value - a.value);
+    .sort(compare ?? ((a, b) => b.value - a.value));
+}
+
+// Oldest bracket first (65+, 55-64, …, 18-24). Sort by the bracket's lower bound
+// descending; non-numeric labels like "Unknown" sink to the bottom.
+function byAgeBracket(a, b) {
+  const lower = (label) => {
+    const n = parseInt(label, 10);
+    return Number.isNaN(n) ? -1 : n;
+  };
+  return lower(b.label) - lower(a.label);
+}
+
+function Frame({ children, action }) {
+  return (
+    <section>
+      <div className="flex items-center justify-between mb-2">
+        <h2 className="text-sm font-semibold text-ink">Demographics</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
 }
 
 export default function DemographicsBreakdown({ campaignId, datePreset }) {
@@ -34,53 +57,38 @@ export default function DemographicsBreakdown({ campaignId, datePreset }) {
 
   if (isLoading) {
     return (
-      <section>
-        <h2 className="text-lg font-medium text-ink mb-4">Demographics</h2>
-        <div className="rounded-xl border border-slate/10 bg-slate/5 p-8 text-center text-sm text-slate">
+      <Frame>
+        <div className="rounded-xl border border-slate/10 bg-paper px-5 py-8 text-center text-sm text-slate">
           Loading…
         </div>
-      </section>
+      </Frame>
     );
   }
   if (error || !insights?.length) {
     return (
-      <section>
-        <h2 className="text-lg font-medium text-ink mb-4">Demographics</h2>
-        <div className="rounded-xl border border-slate/10 bg-slate/5 p-6 text-center text-sm text-slate">
+      <Frame>
+        <div className="rounded-xl border border-slate/10 bg-paper px-5 py-6 text-center text-sm text-slate">
           {error || "No demographic data for this period."}
         </div>
-      </section>
+      </Frame>
     );
   }
 
-  const byAge = aggregate(insights, metric, (r) => r.age);
+  const byAge = aggregate(insights, metric, (r) => r.age, byAgeBracket);
   const byGender = aggregate(insights, metric, (r) => r.gender);
 
   return (
-    <section>
-      <h2 className="text-lg font-medium text-ink mb-2">Demographics</h2>
-      <div className="flex items-center gap-2 mb-6">
-        <span className="text-sm text-slate">By age and gender:</span>
-        <select
-          value={metric}
-          onChange={(e) => setMetric(e.target.value)}
-          className="text-sm font-medium text-ink bg-paper border border-slate/20 rounded-lg px-3 py-1.5 hover:border-slate/40 focus:outline-none focus:ring-2 focus:ring-plum/30"
-        >
-          {METRICS.map((m) => (
-            <option key={m.value} value={m.value}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        <div className="rounded-xl border border-slate/10 bg-white/50 p-5">
+    <Frame
+      action={
+        <SelectDropdown value={metric} onChange={setMetric} options={METRICS} size="sm" />
+      }
+    >
+      <div className="rounded-xl border border-slate/10 bg-paper px-5 py-5">
+        <div className="grid grid-cols-1 @min-[520px]:grid-cols-2 gap-6 @min-[520px]:gap-8">
           <BarChart title="By age" items={byAge} />
-        </div>
-        <div className="rounded-xl border border-slate/10 bg-white/50 p-5">
           <BarChart title="By gender" items={byGender} />
         </div>
       </div>
-    </section>
+    </Frame>
   );
 }

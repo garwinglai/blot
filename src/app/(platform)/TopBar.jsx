@@ -1,25 +1,59 @@
 "use client";
 
-import Link from "next/link";
-import Image from "next/image";
-import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useEffect, useRef } from "react";
+import Link, { useLinkStatus } from "next/link";
 
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { useGettingStarted } from "@/hooks/getting-started";
+import { GettingStartedChecklist } from "@/components/features/home/GettingStartedChecklist";
 import { NotificationBell } from "@/components/features/platform/NotificationBell";
 import ChatContextChip from "./ChatContextChip";
 
-export default function TopBar() {
-  const { activePanel, closePanel, triggerNewChat } = useWorkspace();
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+function GettingStarted() {
+  const { checklist, isChecklistVisible, dismissChecklist, markItemComplete } = useGettingStarted();
+  const { activePanel } = useWorkspace();
+  const [isCelebrating, setIsCelebrating] = useState(false);
 
-  const handleLogoClick = (e) => {
-    e.preventDefault();
-    closePanel();
-    triggerNewChat();
-    startTransition(() => router.push("/home"));
-  };
+  // Auto-mark "Review brand kit" when user visits brandkit panel
+  const brandKitMarkedRef = useRef(false);
+  useEffect(() => {
+    if (activePanel === "brandkit" && isChecklistVisible && !checklist?.items?.brand_kit_reviewed && !brandKitMarkedRef.current) {
+      brandKitMarkedRef.current = true;
+      markItemComplete("brand_kit_reviewed");
+    }
+  }, [activePanel, isChecklistVisible, checklist?.items?.brand_kit_reviewed, markItemComplete]);
+
+  if (!isChecklistVisible && !isCelebrating) return null;
+
+  return (
+    <GettingStartedChecklist
+      checklist={checklist}
+      onDismiss={dismissChecklist}
+      onMarkComplete={markItemComplete}
+      onCelebrationStart={() => setIsCelebrating(true)}
+      onCelebrationEnd={() => setIsCelebrating(false)}
+    />
+  );
+}
+
+// Renders inside the Settings <Link> so it can read the navigation status.
+// React runs Link navigations as a transition, which keeps the old screen
+// painted until the route is ready — without this the click feels dead.
+// `pending` flips true the instant navigation starts, giving immediate feedback.
+function SettingsLabel() {
+  const { pending } = useLinkStatus();
+  return (
+    <span className="flex items-center gap-1.5 text-sm">
+      <span>Settings</span>
+      {pending && (
+        <span className="h-3 w-3 rounded-full border-2 border-ink/30 border-t-transparent animate-spin" />
+      )}
+    </span>
+  );
+}
+
+export default function TopBar() {
+  const { activePanel } = useWorkspace();
 
   const handleSettingsClick = () => {
     try {
@@ -32,39 +66,15 @@ export default function TopBar() {
   };
 
   return (
-    <div className={`relative z-30 flex items-center px-5 pt-2 pb-0.5 transition-opacity ${isPending ? "opacity-60" : ""}`}>
-      <div className="flex-1 flex items-center">
-        <Link href="/home" onClick={handleLogoClick} className="flex items-center gap-2 hover:opacity-80 transition-opacity">
-          {/* Both marks render; the `.dark` class (set pre-paint in the
-              layout's theme script) shows the right one via CSS — same
-              mechanism that themes the rest of the app, so no flash and no
-              dependency on React hydration. See `.logo-light`/`.logo-dark`
-              in globals.css. */}
-          <Image
-            src="/logo/primary.svg"
-            alt="Blot"
-            width={24}
-            height={24}
-            className="logo-light h-5 w-auto"
-            unoptimized
-            priority
-          />
-          <Image
-            src="/logo/primary_white.svg"
-            alt="Blot"
-            width={24}
-            height={24}
-            className="logo-dark h-5 w-auto"
-            unoptimized
-            priority
-          />
-          <span className="text-sm text-ink/70">Ready to work</span>
-        </Link>
-      </div>
+    <div className="relative z-30 flex items-center px-5 pt-2 pb-0.5">
+      {/* Logo lives in the layout, pinned to the screen's left edge. This empty
+          spacer keeps the center chip balanced against the right controls. */}
+      <div className="flex-1 flex items-center" />
       <div className="flex-1 flex justify-center">
         <ChatContextChip />
       </div>
       <div className="flex-1 flex items-center justify-end gap-2">
+        <GettingStarted />
         <NotificationBell />
         <Link
           href="/settings"
@@ -72,7 +82,7 @@ export default function TopBar() {
           prefetch
           className="p-1.5 rounded-lg text-ink/70 hover:text-ink/50 active:text-ink/40 transition-colors"
         >
-          <span className="text-sm">Settings</span>
+          <SettingsLabel />
         </Link>
       </div>
     </div>

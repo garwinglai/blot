@@ -4,12 +4,26 @@
  *
  * Responsibilities (pure, no side effects):
  *  1. Convert flat [{ field: "schedule.duration_days", new_value: 21 }] into a
- *     nested updates object the PATCH route can shallow-merge.
- *  2. Compute the right `regenerate` flags based on which fields changed, so the
+ *     nested updates object the PATCH route can deep-merge.
+ *  2. Translate the semantic fields (region, optimization_event, aov_cents,
+ *     test_angles/test_ads, objective) into the SAME structural plan_data writes
+ *     the manual brief editors produce — so chat edits and manual edits are
+ *     byte-identical. These need the current plan_data to fan out across ad-set
+ *     trees, so callers pass `planData`.
+ *  3. Compute the right `regenerate` flags based on which fields changed, so the
  *     rationale ledger and viability stay fresh after the edit.
- *  3. When the user picked their own value over Blot's recommendation, build a
+ *  4. When the user picked their own value over Blot's recommendation, build a
  *     user_overrides[] entry to record the preference signal for future-Blot.
  */
+
+import {
+  buildRegionUpdate,
+  buildOptimizationEventUpdate,
+  buildObjectiveUpdate,
+  buildAovUpdate,
+  buildTestStructureUpdate,
+  deepMergePlanData,
+} from "@/lib/ads/plan/planEditTransforms";
 
 const REGEN_RULES = {
   budget_cents: ["budget", "decision_whys", "learning_phase", "structure"],
@@ -33,7 +47,51 @@ const REGEN_RULES = {
   campaign_name: [],
   hypothesis: [],
   rationale: [],
+  // Semantic fields (parity with the brief editors). Region / optimization /
+  // testing match the manual editors, which pass NO budget/goal regenerate —
+  // critical for optimization_event, since a "budget"/"goal" regen recomputes
+  // and would clobber the user's explicit event choice.
+  aov_cents: ["decision_whys"],
+  region: ["decision_whys"],
+  optimization_event: ["decision_whys"],
+  test_angles: ["decision_whys"],
+  test_ads: ["decision_whys"],
 };
+
+// Fields that don't map to a flat plan_data path — they translate to a
+// structural partial (fan-out across ad-sets, nested economics) computed
+// against the current plan_data.
+const SEMANTIC_FIELDS = new Set([
+  "region",
+  "optimization_event",
+  "objective",
+  "aov_cents",
+  "test_angles",
+  "test_ads",
+]);
+
+// Translate one semantic field into its plan_data partial, given the plan as it
+// stands AFTER prior changes in the same batch (so multi-field edits compose —
+// e.g. "leads in Canada" fans optimization over ad-sets that already carry the
+// new geo).
+function semanticPartial(field, value, mergedPlan) {
+  switch (field) {
+    case "region":
+      return buildRegionUpdate(mergedPlan, value);
+    case "optimization_event":
+      return buildOptimizationEventUpdate(mergedPlan, value);
+    case "objective":
+      return buildObjectiveUpdate(mergedPlan, value);
+    case "aov_cents":
+      return buildAovUpdate(value);
+    case "test_angles":
+      return buildTestStructureUpdate(mergedPlan, { angles: value });
+    case "test_ads":
+      return buildTestStructureUpdate(mergedPlan, { ads: value });
+    default:
+      return {};
+  }
+}
 
 /**
  * Build the PATCH payload from a list of changes.
@@ -42,15 +100,25 @@ const REGEN_RULES = {
  * @param {Array<{field: string, new_value: any, user_reason?: string}>} args.changes - Card's changes array
  * @param {Object} [args.evaluation] - The evaluator output (used to detect overrides)
  * @param {boolean} [args.useBlotVersion] - True if user clicked "Apply Blot's version"
+ * @param {Object} [args.planData] - Current plan_data, required to fan out semantic fields
  * @returns {{ updates: Object, regenerate: string[] }}
  */
-export function buildPlanEditPayload({ changes, evaluation, useBlotVersion = false }) {
-  const updates = {};
+export function buildPlanEditPayload({ changes, evaluation, useBlotVersion = false, planData = null }) {
+  let updates = {};
   const regenerateSet = new Set();
 
-  // Convert flat changes to nested updates
+  // Convert changes to a nested updates object. Flat fields set directly;
+  // semantic fields translate to structural partials against the plan as it
+  // stands after prior changes in this batch, then deep-merge so fan-out edits
+  // compose instead of clobbering each other's ad-set arrays.
   for (const c of changes) {
-    setNested(updates, c.field, c.new_value);
+    if (SEMANTIC_FIELDS.has(c.field)) {
+      const mergedPlan = deepMergePlanData(planData || {}, updates);
+      const partial = semanticPartial(c.field, c.new_value, mergedPlan);
+      updates = deepMergePlanData(updates, partial);
+    } else {
+      setNested(updates, c.field, c.new_value);
+    }
     const fieldRegen = REGEN_RULES[c.field] || [];
     fieldRegen.forEach((flag) => regenerateSet.add(flag));
   }

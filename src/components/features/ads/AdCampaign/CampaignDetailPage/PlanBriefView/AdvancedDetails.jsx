@@ -660,22 +660,28 @@ function ReasoningTabV5({ v5 }) {
         </div>
       )}
 
-      {(v5.decisionNotes?.length ?? 0) > 0 && (
-        <div>
-          <p className="text-[11px] uppercase tracking-wide text-slate mb-2">Decisions &amp; trade-offs</p>
-          <div className="space-y-3">
-            {v5.decisionNotes.map((note, i) => (
-              <div key={note.key || i} className={severityClass(note.severity)}>
-                <p className="text-[10px] uppercase tracking-wide text-slate/70">{severityLabel(note.severity)}</p>
-                <p className="text-[13px] font-medium text-ink leading-snug mt-0.5">{note.title}</p>
-                {note.detail && (
-                  <p className="text-[12px] text-ink/65 leading-relaxed mt-1">{note.detail}</p>
-                )}
-              </div>
-            ))}
+      {(() => {
+        // Pixel lives on the Review page (pre-launch gates), not the plan brief.
+        // Filter its heads-up out here so the plan page doesn't double-surface it.
+        const notes = (v5.decisionNotes || []).filter((n) => n.key !== "pixel_required_missing");
+        if (!notes.length) return null;
+        return (
+          <div>
+            <p className="text-[11px] uppercase tracking-wide text-slate mb-2">Decisions &amp; trade-offs</p>
+            <div className="space-y-3">
+              {notes.map((note, i) => (
+                <div key={note.key || i} className={severityClass(note.severity)}>
+                  <p className="text-[10px] uppercase tracking-wide text-slate/70">{severityLabel(note.severity)}</p>
+                  <p className="text-[13px] font-medium text-ink leading-snug mt-0.5">{note.title}</p>
+                  {note.detail && (
+                    <p className="text-[12px] text-ink/65 leading-relaxed mt-1">{note.detail}</p>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {(v5.restraintReasons?.length ?? 0) > 0 && (
         <div>
@@ -696,14 +702,24 @@ function ReasoningTabV5({ v5 }) {
   );
 }
 
+// Plain-English label for the cascade's projected_source enum
+// (computeBudgetRecommendation). Kept in sync with legendNoteFor in
+// ExpectedOutcomes.jsx — both describe the same source codes.
 function expectedCpaSourceLabel(source) {
   if (!source) return null;
-  if (source === "layer_1_past_meta_ad_sets") return "Your past Meta ad sets";
-  if (source === "layer_2_past_meta_account") return "Your Meta account history";
-  if (source === "layer_3_blot_platform_data") return "Blot platform data for similar campaigns";
-  if (source === "layer_4_industry_blended") return "Industry-blended baseline";
-  if (source === "layer_5_industry_objective") return "Industry baseline";
-  return source.replace(/_/g, " ");
+  switch (source) {
+    case "user_stated": return "The numbers you shared";
+    case "layer_0_product_learnings": return "Your past results for this product";
+    case "calibrated_past_campaigns": return "Your past campaign results";
+    case "relevance_matched_funnel": return "Your similar past ad sets";
+    case "relevance_matched_partial": return "Your past ad sets, blended with industry data";
+    case "layer_2_blot_network": return "Blot results from similar businesses";
+    case "funnel_estimator_sourced": return "Your category benchmarks";
+    case "funnel_estimator_grounded": return "Your category benchmarks (current web data)";
+    case "benchmarks_funnel":
+    case "benchmarks_published_cpa": return "Published industry benchmarks";
+    default: return source.replace(/_/g, " ");
+  }
 }
 
 // ── Meta hierarchy tab (v5 / strategist) ─────────────────────────────

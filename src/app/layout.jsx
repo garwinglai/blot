@@ -1,6 +1,7 @@
 import localFont from "next/font/local";
 import Script from "next/script";
 import { Analytics } from "@vercel/analytics/react";
+import ReferralCapture from "@/components/features/billing/ReferralCapture";
 import "./globals.css";
 
 const gtWalsheim = localFont({
@@ -123,6 +124,7 @@ export default function RootLayout({ children }) {
           crossOrigin="anonymous"
         />
         <main className="h-screen">{children}</main>
+        <ReferralCapture />
         <Analytics />
       </body>
     </html>

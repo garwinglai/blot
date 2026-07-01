@@ -3,13 +3,12 @@
 import { AnimatePresence } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { ChatInput } from "@/components/features/chat";
-import { PlanningPill } from "@/components/features/chat/PlanningPill";
+import ViewPlanPill from "@/components/features/chat/ViewPlanPill";
 import IdleView from "@/components/features/home/IdleView";
 import ActiveView from "@/components/features/home/ActiveView";
-import HomeFooter from "@/components/features/home/HomeFooter";
 import HomeChatLibrary from "@/components/features/home/HomeChatLibrary";
-import UsageCapModal from "@/components/features/home/UsageCapModal";
-import { useEffect, useRef, useState } from "react";
+import OutOfCreditsModal from "@/components/features/billing/OutOfCreditsModal";
+import { useEffect, useRef } from "react";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useChatOrchestration } from "./useChatOrchestration";
 import { useGettingStarted } from "@/hooks/getting-started";
@@ -64,8 +63,6 @@ export default function PersistentChatPanel() {
             compact={!!o.plan}
             welcomeFlow={o.welcomeFlow}
             checklistLoading={isChecklistLoading}
-            onStartPlanning={o.handleStartPlanning}
-            isPlanning={!!o.workingDraft}
           />
         ) : (
           <ChatView o={o} />
@@ -86,41 +83,73 @@ export default function PersistentChatPanel() {
         hasMore={o.conversationsHasMore}
         onLoadMore={o.loadMoreConversations}
       />
-      <UsageCapModal
-        isOpen={o.usageCapModal.open}
-        onClose={() => o.setUsageCapModal({ open: false, used: 0, cap: 0 })}
-        used={o.usageCapModal.used}
-        cap={o.usageCapModal.cap}
+      <OutOfCreditsModal
+        isOpen={o.outOfCredits.open}
+        plan={o.outOfCredits.plan}
+        heldBack={o.outOfCredits.heldBack}
+        purchasedDollars={o.outOfCredits.purchasedDollars}
+        onClose={() => o.setOutOfCredits({ open: false, plan: "free" })}
       />
     </div>
   );
 }
 
 function ChatView({ o }) {
-  // Measure the bottom overlay (PlanningPill + ChatInput + HomeFooter) so the
-  // scroll content can reserve exactly that much bottom padding. With a static
-  // padding, the latest message / intake card ends up behind the input bar
-  // because the overlay is taller than the reserved space.
   const overlayRef = useRef(null);
-  const [overlayHeight, setOverlayHeight] = useState(0);
 
-  useEffect(() => {
-    const el = overlayRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([entry]) => {
-      setOverlayHeight(entry.contentRect.height);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  // The input region is rendered inside ActiveView's scroll container as a
+  // sticky-bottom element so the conversation scrolls natively even when the
+  // cursor is over the input or its image row.
+  const footer = (
+    <div ref={overlayRef} className="sticky bottom-0 z-20">
+      {/* Fade so chat messages dissolve into the input area as they scroll
+          behind it, instead of clipping at a hard edge above the bg-paper block. */}
+      <div className="pointer-events-none absolute -top-16 left-0 right-0 h-16 bg-gradient-to-t from-paper to-transparent" />
+      {/* pr-4 mirrors the message list's right padding (ActiveView) so the
+          composer's animated border ring clears the scroll container's
+          right-side scrollbar + overflow-x-hidden clip when a panel narrows
+          the chat column. Left stays at 12px to keep the composer aligned. */}
+      <div className="pl-3 pr-4 pt-2 pb-3 bg-paper">
+        {o.error && (
+          <div className="max-w-2xl mx-auto px-4 py-2 pr-10 mb-4 text-sm text-apricot bg-apricot/10 rounded-lg relative">
+            <p>{o.error}</p>
+            <button type="button" onClick={o.clearError} className="absolute top-2 right-2 p-0.5 rounded hover:bg-apricot/20 text-apricot transition-colors" aria-label="Dismiss error">
+              <XMarkIcon className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+        <div className="max-w-2xl mx-auto">
+          <ChatInput
+            conversationId={o.currentId}
+            onSubmit={o.handleSend}
+            onAbort={o.handleStop}
+            assets={o.assets}
+            products={o.products}
+            isLoading={o.isLoading}
+            onUploadFile={o.uploadFile}
+            compact={!!o.plan}
+            prefillText={o.prefillText}
+            onPrefillConsumed={() => o.setPrefillText(null)}
+            planAction={
+              o.hasPlan ? (
+                <ViewPlanPill onClick={o.handleViewPlan} viewed={o.planViewed} />
+              ) : null
+            }
+          />
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div key={`active-${o.homeResetKey}`} className="flex flex-col flex-1 min-h-0 overflow-hidden relative">
       <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
         <ActiveView
-          bottomOffset={overlayHeight}
+          footer={footer}
           messages={o.msgs}
           isLoading={o.showLoading}
+          isLoadingHistory={o.isLoadingHistory}
+          isLoadingOlder={o.isLoadingOlder}
           streamingContent={o.streamingContent}
           ackContent={o.ackContent}
           streamingPromptForChoice={o.streamingPromptForChoice}
@@ -152,56 +181,7 @@ function ChatView({ o }) {
           currentPlan={o.plan}
           products={o.products}
           assets={o.assets}
-          onStartPlanning={o.handleStartPlanning}
-          isPlanning={!!o.workingDraft}
         />
-      </div>
-
-      <div ref={overlayRef} className="absolute bottom-0 left-0 right-0 z-20">
-        <div className="px-6 pt-2">
-          {o.error && (
-            <div className="max-w-2xl mx-auto px-4 py-2 pr-10 mb-4 text-sm text-apricot bg-apricot/10 rounded-lg relative">
-              <p>{o.error}</p>
-              <button type="button" onClick={o.clearError} className="absolute top-2 right-2 p-0.5 rounded hover:bg-apricot/20 text-apricot transition-colors" aria-label="Dismiss error">
-                <XMarkIcon className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-          <div className="max-w-2xl mx-auto">
-            <PlanningPill
-              workingDraft={o.workingDraft}
-              workingDraftInputs={o.workingDraftInputs}
-              messages={o.msgs}
-              industryLabel={o.industryLabel}
-              onCancel={o.handlePlanCancel}
-              onViewPlan={o.hasPlan ? o.handleViewPlan : null}
-              overlayHeight={overlayHeight}
-            />
-            <ChatInput
-              conversationId={o.currentId}
-              onSubmit={o.handleSend}
-              onAbort={o.handleStop}
-              assets={o.assets}
-              products={o.products}
-              isLoading={o.isLoading}
-              onUploadFile={o.uploadFile}
-              compact={!!o.plan}
-              prefillText={o.prefillText}
-              onPrefillConsumed={() => o.setPrefillText(null)}
-              onStartPlanning={o.handleStartPlanning}
-              isPlanning={!!o.workingDraft}
-            />
-          </div>
-        </div>
-        <div className="bg-paper px-6 pt-3 pb-1">
-          <div className="max-w-2xl mx-auto">
-            <HomeFooter
-              hasActiveConversation
-              showSuggestivePrompts={false}
-              onNewChat={o.handleNewChat}
-            />
-          </div>
-        </div>
       </div>
     </div>
   );

@@ -194,6 +194,44 @@ describe("buildDecisionNotes", () => {
     };
   }
 
+  it("no-pixel LINK_CLICK: pixel note fires, learning-floor substitution note is suppressed (right cause leads)", () => {
+    const ctx = notesCtx({
+      primaryPath: { optimization_event: "LINK_CLICK" },
+      meta: { pixels: [], audiences: [] },
+      userInputs: { pixel_id_choice: null, customer_list_choice: "cold_prospecting" },
+    });
+    const notes = buildDecisionNotes(ctx);
+    expect(notes.find((n) => n.key === "pixel_required_missing")).toBeDefined();
+    // The learning-floor note would misattribute the cause — suppressed here.
+    expect(notes.find((n) => n.key === "optimization_event_substituted")).toBeUndefined();
+  });
+
+  it("with a pixel, a learning-floor downgrade (ADD_TO_CART) still fires the substitution note", () => {
+    const ctx = notesCtx({
+      primaryPath: { optimization_event: "ADD_TO_CART" },
+      meta: { pixels: [{ id: "px_1" }], audiences: [] },
+      userInputs: { pixel_id_choice: "px_1", customer_list_choice: "cold_prospecting" },
+    });
+    const notes = buildDecisionNotes(ctx);
+    expect(notes.find((n) => n.key === "optimization_event_substituted")).toBeDefined();
+    expect(notes.find((n) => n.key === "pixel_required_missing")).toBeUndefined();
+  });
+
+  it("objective_advisory fires at severity 'info' when the strategist honored-but-advised", () => {
+    const notes = buildDecisionNotes(notesCtx({
+      primaryPath: { objective_advisory: "You asked for Traffic; Sales usually returns more for a product at this price." },
+    }));
+    const note = notes.find((n) => n.key === "objective_advisory");
+    expect(note).toBeDefined();
+    expect(note.severity).toBe("info");
+    expect(note.detail).toMatch(/Sales usually returns more/);
+  });
+
+  it("objective_advisory does NOT fire when there's no advisory (no explicit ask / no conflict)", () => {
+    const notes = buildDecisionNotes(notesCtx());
+    expect(notes.find((n) => n.key === "objective_advisory")).toBeUndefined();
+  });
+
   it("no_meta_connection fires at severity 'critical' when Meta isn't connected", () => {
     const notes = buildDecisionNotes(notesCtx({ setupState: { has_meta: false }, meta: { pixels: [], audiences: [] } }));
     const note = notes.find((n) => n.key === "no_meta_connection");

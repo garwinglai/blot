@@ -16,6 +16,8 @@ export default function useIntegrationActions() {
   const [accountSelector, setAccountSelector] = useState(null); // Integration needing account selection
   const [pixelSelector, setPixelSelector] = useState(null); // Integration needing pixel selection
   const [preConnectModal, setPreConnectModal] = useState(null); // Integration to show pre-connect info for
+  const [instagramError, setInstagramError] = useState(null); // Instagram OAuth succeeded but no business account found
+  const [instagramConnectedOpen, setInstagramConnectedOpen] = useState(false); // Instagram connected — show success modal
   const [syncing, setSyncing] = useState({});
   const [connecting, setConnecting] = useState({});
   const [disconnecting, setDisconnecting] = useState({});
@@ -112,10 +114,20 @@ export default function useIntegrationActions() {
       setCanvaSyncOpen(true);
     }
 
+    // Instagram connected — offer a jump to the Research panel's Instagram view.
+    if (integration === "instagram" && status === "connected" && !error) {
+      setInstagramConnectedOpen(true);
+    }
+
     // Handle errors with user-friendly notifications
     if (error) {
       if (error === "meta_denied" || message === "user_denied") {
         showNotification("Connection cancelled", "info");
+      } else if (error === "instagram_no_account") {
+        // OAuth succeeded but the account is personal or has no linked Facebook
+        // Page — surface an actionable modal with setup steps instead of a toast.
+        // `message` carries the precise reason (no Page granted vs no IG linked).
+        setInstagramError({ integration: INTEGRATIONS.instagram, message });
       } else {
         console.error("[OAuth] Error:", error, message);
         showNotification(`Connection failed: ${message || error}`, "error");
@@ -234,6 +246,12 @@ export default function useIntegrationActions() {
     }, 500);
   }, [showNotification, handleOAuthMessage]);
 
+  // Retry Instagram connect after the user fixes their account setup.
+  const handleInstagramRetry = useCallback(() => {
+    setInstagramError(null);
+    startOAuth(INTEGRATIONS.instagram);
+  }, [startOAuth]);
+
   // Handle connect button click - show pre-connect modal if needed, otherwise start OAuth
   const handleConnect = useCallback((integration, options = {}) => {
     if (integration.preConnectInfo && !options.fromModal) {
@@ -311,6 +329,11 @@ export default function useIntegrationActions() {
     handleSelectPixel,
     preConnectModal,
     setPreConnectModal,
+    instagramError,
+    setInstagramError,
+    handleInstagramRetry,
+    instagramConnectedOpen,
+    setInstagramConnectedOpen,
     startOAuth,
     notification,
     syncing,

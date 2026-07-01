@@ -12,7 +12,6 @@ import { stepCountIs } from "ai";
 import { streamTextWithFallback } from "../../core";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import {
-  CAMPAIGN_ACTION_TOOLS,
   TOOL_THINKING_STEPS,
   THINKING_INTENTS,
   toMessages,
@@ -26,11 +25,11 @@ export async function* chatStreamUnified({
   model: preferredModel = null,
   mode = "converse",
   needsExtendedThinking = false,
+  // Client-disconnect signal. Forwarded to streamText so the model stops the
+  // moment the browser drops the connection, and used to skip the token-spending
+  // continuation fallbacks below once the client is gone.
+  abortSignal = null,
 }) {
-  // openrouter/auto doesn't reliably support tool calling — fall back to the
-  // chat chain's primary when "auto" is requested.
-  const toolSafeModel = preferredModel === "auto" ? null : preferredModel;
-
   const hasTools = Object.keys(tools).length > 0;
   // Same gating as chatStreamWithTools: tool-bearing turns disable thinking
   // (extended thinking + tool use + maxSteps causes silent post-tool failures
@@ -59,13 +58,21 @@ export async function* chatStreamUnified({
       // finishes after the first tool, content stays at 0 chars, the
       // multi-step fallback fires, and the fallback can't call any more tools
       // because it explicitly tells the LLM not to. End result: budget
-      // answers come from training data instead of the funnelEstimator. This
-      // sets the real ceiling.
-      ...(hasTools && { tools, stopWhen: stepCountIs(5) }),
+      // answers come from training data instead of the funnelEstimator.
+      //
+      // The ceiling must clear a full PLANNING turn: when the user commits a
+      // budget, the model re-grounds (product economics → budget assessment →
+      // learning viability → outcome projection → recommend_test_size) and THEN
+      // calls propose_plan_document — 6+ tool steps. At 5 the SDK forced a final
+      // text generation before propose_plan_document could run, so the closing
+      // "review the brief / Build the ads" message rendered with NO plan card.
+      // 12 leaves headroom for the grounding chain plus the propose call.
+      ...(hasTools && { tools, stopWhen: stepCountIs(12) }),
       maxTokens: 16000,
       ...(providerOptions && { providerOptions }),
+      ...(abortSignal && { abortSignal }),
     },
-    toolSafeModel,
+    preferredModel,
   );
 
   let fullContent = "";
@@ -75,6 +82,7 @@ export async function* chatStreamUnified({
   let budgetClarification = null;
   let planDocument = null;
   let analystCampaignId = null;
+  let reportCard = null;
   let lastToolCalls = [];
   let lastToolResults = {};
   let fallbackTokens = null;
@@ -125,7 +133,16 @@ export async function* chatStreamUnified({
       try {
         const parsed = JSON.parse(output);
 
-        if (parsed.error) {
+        if (parsed.error && !parsed.say_to_user) {
+          // A tool result carrying `say_to_user` is a CONVERSATIONAL BOUNCE, not
+          // a user-facing failure: the tool is handing the LLM a script to speak
+          // (e.g. propose_plan_document → budget_not_confirmed asks the user to
+          // confirm a budget before building). The AI SDK feeds the full tool
+          // output back into the model loop, so the LLM narrates say_to_user as
+          // its reply. Surfacing a red "Couldn't complete" card next to that
+          // reply double-renders the turn as broken. Only errors WITHOUT a
+          // say_to_user script (auth/Meta-API/articulation failures the LLM
+          // can't narrate) become tool_error cards.
           yield {
             tool_error: {
               toolName: part.toolName,
@@ -143,18 +160,33 @@ export async function* chatStreamUnified({
             count: parsed.generated_images.length,
           });
           yield { generatedImages: parsed.generated_images };
+        } else if (Array.isArray(parsed.generated_videos) && parsed.generated_videos.length) {
+          // generate_reel returns persisted, durable video envelope entries.
+          // Same lift as images → runBlot stamps messageMetadata.generated_videos;
+          // ChatMessage renders GeneratedVideoList from there.
+          console.info("[blot:diag] chatStreamUnified: yielding generated_videos chunk", {
+            toolName: part.toolName,
+            count: parsed.generated_videos.length,
+          });
+          yield { generatedVideos: parsed.generated_videos };
         } else if (
           (part.toolName === "list_campaigns"
             || part.toolName === "consult_campaign_summary"
             || part.toolName === "ask_campaign_for_action")
           && parsed.prompt_for_choice
         ) {
-          promptForChoice = {
-            type: parsed.prompt_for_choice,
-            campaigns: parsed.campaigns || [],
-            display_text: parsed.display_text || "Which campaign do you want to review?",
-            ...(parsed.intent && { intent: parsed.intent }),
-          };
+          promptForChoice = parsed.prompt_for_choice === "ad_account_selection"
+            ? {
+                type: parsed.prompt_for_choice,
+                accounts: parsed.accounts || [],
+                display_text: parsed.display_text || "Which ad account do you want to use?",
+              }
+            : {
+                type: parsed.prompt_for_choice,
+                campaigns: parsed.campaigns || [],
+                display_text: parsed.display_text || "Which campaign do you want to review?",
+                ...(parsed.intent && { intent: parsed.intent }),
+              };
           yield { promptForChoice };
         } else if (part.toolName === "ask_audience_type" && parsed.prompt_for_choice) {
           promptForChoice = {
@@ -186,7 +218,9 @@ export async function* chatStreamUnified({
         } else if (part.toolName === "propose_plan_edit" && parsed.pending_action) {
           pendingAction = parsed.pending_action;
           yield { pendingAction };
-        } else if (CAMPAIGN_ACTION_TOOLS.has(part.toolName) && parsed.pending_action) {
+        } else if (parsed.pending_action?.action === "campaign_action") {
+          // Any tool that returns a campaign_action pending_action surfaces an approval card —
+          // detected by the payload's own shape, so new action tools work without an allowlist.
           campaignActionPayloads.push(parsed.pending_action);
           if (campaignActionPayloads.length === 1) {
             pendingAction = campaignActionPayloads[0];
@@ -234,8 +268,9 @@ export async function* chatStreamUnified({
           });
           yield { planIntentDetected: parsed.plan_intent_detected };
         } else if (part.toolName === "research_competitor_ads" && parsed.research_results) {
-          // research_competitor_ads returned the top-N longest-running ads
-          // from the Meta Ad Library. Lift to a synthetic chunk so runBlot
+          // research_competitor_ads returned a full page of Meta Ad Library
+          // matches (longest-running first, spread across brands). Lift to a
+          // synthetic chunk so runBlot
           // can stamp it onto messageMetadata; ChatMessage renders the
           // OpenResearchPanelCard, which opens the Research panel pre-loaded
           // with these ads.
@@ -275,6 +310,18 @@ export async function* chatStreamUnified({
             fullContent += summary;
             yield { content: summary, done: false };
           }
+        } else if (parsed.type === "campaign_report") {
+          // On-demand analysis ran + persisted. Pin the conversation to the
+          // campaign and carry the report ids so ChatMessage renders the
+          // ReportLinkCard (which opens the Report tab).
+          if (parsed.campaign_id) analystCampaignId = parsed.campaign_id;
+          if (parsed.campaign_entity_id) {
+            reportCard = {
+              campaign_entity_id: parsed.campaign_entity_id,
+              campaign_id: parsed.campaign_id || null,
+              headline: parsed.headline || null,
+            };
+          }
         }
       } catch (_) {}
     } else if (part.type === "tool-error") {
@@ -282,6 +329,12 @@ export async function* chatStreamUnified({
       console.error(`[ChatUnified] tool-error: tool=${part.toolName}`, errMsg);
       yield { tool_error: { toolName: part.toolName, error: errMsg } };
     } else if (part.type === "error") {
+      // A provider that surfaces a client abort as an error event (rather than an
+      // `abort` part) would otherwise flash a spurious "stream" error card. Treat
+      // it as the abort it is: throw so runBlot runs the partial-persist path.
+      if (abortSignal?.aborted) {
+        throw Object.assign(new Error("stream aborted"), { name: "AbortError" });
+      }
       console.error(`[ChatUnified] stream error:`, part.error);
       yield {
         tool_error: {
@@ -293,6 +346,12 @@ export async function* chatStreamUnified({
       if (part.finishReason === "tool-calls") {
         yield { thinking: "Processing..." };
       }
+    } else if (part.type === "abort") {
+      // AI SDK v6 emits an `abort` part when abortSignal fires mid-stream. Throw
+      // so runBlot's catch runs the abort path (persist the partial as `stopped`)
+      // rather than falling through to the fallbacks + a clean `done`, which would
+      // mislabel a cut-short reply as complete.
+      throw Object.assign(new Error("stream aborted"), { name: "AbortError" });
     }
   }
 
@@ -309,7 +368,8 @@ export async function* chatStreamUnified({
   const contentTooShort = fullContent.trim().length < 150;
 
   const needsFallback =
-    lastToolCalls.length > 0
+    !abortSignal?.aborted
+    && lastToolCalls.length > 0
     && !pendingAction
     && !promptForChoice
     && !planDocument
@@ -342,6 +402,7 @@ export async function* chatStreamUnified({
           messages: toMessages(history, message),
           maxTokens: 1000,
           ...(providerOptions && { providerOptions }),
+          ...(abortSignal && { abortSignal }),
         },
         "claude-haiku",
       );
@@ -366,7 +427,8 @@ export async function* chatStreamUnified({
 
   // ── No-output retry ─────────────────────────────────────────────────
   if (
-    !fullContent.trim()
+    !abortSignal?.aborted
+    && !fullContent.trim()
     && lastToolCalls.length === 0
     && !pendingAction
     && !promptForChoice
@@ -381,8 +443,9 @@ export async function* chatStreamUnified({
           messages: toMessages(history, message),
           maxTokens: 16000,
           ...(providerOptions && { providerOptions }),
+          ...(abortSignal && { abortSignal }),
         },
-        toolSafeModel,
+        preferredModel,
       );
 
       let retryContent = "";
@@ -415,7 +478,12 @@ export async function* chatStreamUnified({
   }
 
   if (planDocument && !fullContent.trim()) {
-    const fallbackText = "Let me know if you have questions or would like to change anything.";
+    // The model called propose_plan_document but produced no follow-up prose
+    // (the known extended-thinking + multi-step silent failure). This fallback
+    // IS the post-plan message the user sees, so it carries the same three
+    // beats the prompt asks for: review, ask/adjust, then "Build the ads".
+    const fallbackText =
+      'Your plan is ready below. Review it, ask me anything or tell me what to change, and when it looks right click "Build the ads" to start the creatives.';
     fullContent += fallbackText;
     yield { content: fallbackText, done: false };
   }
@@ -460,6 +528,7 @@ export async function* chatStreamUnified({
     budgetClarification: budgetClarification || undefined,
     planDocument: planDocument || undefined,
     analystCampaignId: analystCampaignId || undefined,
+    reportCard: reportCard || undefined,
     ...(!fullContent?.trim() && { emptyResponse: true }),
   };
 }

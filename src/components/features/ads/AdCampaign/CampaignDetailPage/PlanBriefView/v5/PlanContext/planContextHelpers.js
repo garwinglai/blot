@@ -7,101 +7,17 @@
 import { toDailyCents } from "@/lib/utils/budget";
 import { getPlanProduct, getPlanProductName } from "@/lib/ads/plan/planAccessors";
 
-/**
- * Return the country code rendered by the Summary's Region row. Falls back
- * to "US" — matches normalizeGeo's default so the brief never reads blank.
- */
-export function pickCurrentCountry(planData) {
-  const adSets = collectAllAdSets(planData);
-  for (const adSet of adSets) {
-    const country = adSet?.targeting?.geo_locations?.countries?.[0]
-      || adSet?.targeting?.countries?.[0];
-    if (country) return country;
-  }
-  return "US";
-}
-
-/**
- * Apply a per-ad-set transform across every ad-set structure on plan_data.
- * v5 carries up to three parallel trees (v4 flat `ad_sets`, first-wave
- * `audience.ad_sets`, strategist `campaigns[].ad_sets`); the PATCH
- * deep-merge overwrites arrays wholesale, so an edit has to return every
- * tree that exists, fully rebuilt. Shared by the geo / audience /
- * optimization-event update builders below.
- */
-export function fanOutAdSets(planData, transform) {
-  const update = {};
-  if (Array.isArray(planData.ad_sets)) {
-    update.ad_sets = planData.ad_sets.map(transform);
-  }
-  if (Array.isArray(planData.audience?.ad_sets)) {
-    update.audience = {
-      ...(planData.audience || {}),
-      ad_sets: planData.audience.ad_sets.map(transform),
-    };
-  }
-  if (Array.isArray(planData.campaigns)) {
-    update.campaigns = planData.campaigns.map((c) => ({
-      ...c,
-      ad_sets: Array.isArray(c.ad_sets) ? c.ad_sets.map(transform) : c.ad_sets,
-    }));
-  }
-  return update;
-}
-
-/**
- * Build a partial plan_data update that sets every ad-set's geo_locations.
- * countryCode is required; regions is an optional array of Meta region
- * keys (e.g. US state keys) targeted within that country.
- */
-export function buildRegionUpdate(planData, countryCode, regions = []) {
-  const geo = { countries: [countryCode], regions, custom_locations: [] };
-  return fanOutAdSets(planData, (a) => applyGeo(a, geo));
-}
-
-function applyGeo(adSet, geo) {
-  return {
-    ...adSet,
-    targeting: { ...(adSet?.targeting || {}), geo_locations: geo },
-  };
-}
-
-/**
- * Toggle Advantage+ audience across every ad set. Writes the v5 flat
- * boolean `targeting.advantage_audience` (what the brief reads) so the
- * Audience row re-derives immediately after save.
- */
-export function buildAdvantageAudienceUpdate(planData, enabled) {
-  return fanOutAdSets(planData, (a) => ({
-    ...a,
-    targeting: { ...(a?.targeting || {}), advantage_audience: enabled },
-  }));
-}
-
-/**
- * Set the optimization (conversion) event. Writes both the plan-level
- * `optimization_event` (what Meta push + analyzer read) and every ad-set's
- * copy so the Campaign-setup row and downstream stay consistent.
- */
-export function buildOptimizationEventUpdate(planData, event) {
-  return {
-    optimization_event: event,
-    ...fanOutAdSets(planData, (a) => ({ ...a, optimization_event: event })),
-  };
-}
-
-/**
- * Set the campaign objective. Writes top-level `objective` plus every
- * campaign's copy. Callers should pair this with the PATCH `regenerate`
- * flag so the optimization-event cascade re-runs for the new objective.
- */
-export function buildObjectiveUpdate(planData, objective) {
-  const update = { objective };
-  if (Array.isArray(planData.campaigns)) {
-    update.campaigns = planData.campaigns.map((c) => ({ ...c, objective }));
-  }
-  return update;
-}
+// Pure ad-set transforms moved to a shared lib so the chat edit path can reuse
+// the exact same writes as these brief editors. Re-exported here so the editor
+// import sites stay unchanged.
+export {
+  fanOutAdSets,
+  buildRegionUpdate,
+  buildAdvantageAudienceUpdate,
+  buildOptimizationEventUpdate,
+  buildObjectiveUpdate,
+  pickCurrentCountry,
+} from "@/lib/ads/plan/planEditTransforms";
 
 /**
  * Resolve the product context the Summary's Product row renders.
@@ -191,22 +107,4 @@ export function pickBudgetContext({ planData, vm }) {
         : null);
 
   return { dailyCents: dailyCents || null, durationDays };
-}
-
-/**
- * Walk every ad-set structure on plan_data and return them flat. Used by
- * pickCurrentCountry and by the customer-list resolver to know which ad-sets
- * carry audience refs.
- */
-function collectAllAdSets(planData) {
-  if (!planData) return [];
-  const out = [];
-  if (Array.isArray(planData.ad_sets)) out.push(...planData.ad_sets);
-  if (Array.isArray(planData.audience?.ad_sets)) out.push(...planData.audience.ad_sets);
-  if (Array.isArray(planData.campaigns)) {
-    for (const c of planData.campaigns) {
-      if (Array.isArray(c.ad_sets)) out.push(...c.ad_sets);
-    }
-  }
-  return out;
 }

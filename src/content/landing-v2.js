@@ -2,19 +2,36 @@
 // Strategist + operator framing. No creative claims (v2).
 
 export const HERO_V2 = {
-  banner: {
-    badge: "FREE",
-    label: "early access · join before",
-    deadline: "2026-06-05T23:59:59",
-    socialProof: "200+ businesses joined",
-  },
   scopeLine: "Research, creatives, advertising. All in one chat.",
-  headline: "Making Advertising Easy",
-  headlineFoil: "Your AI Copilot for Meta Ads",
-  subhead: "Setup, optimization, and reporting. All in one chat.",
-  emailPlaceholder: "your@email.com",
-  ctaLabel: "Get early access",
-  successMessage: "You're in. Check your email for the next steps.",
+  headline:
+    "Automate your entire Meta ads workflow in seconds.",
+  headlineParts: [
+    { text: "Automate your entire Meta ads" },
+    { text: "workflow in seconds." },
+    // { text: "in seconds, and start driving more sales today." },
+  ],
+  // One support line: the agency price struck, then the payoff. Renders as
+  // pre + (strike) + mid + emphasis = "A $3,000/mo ad agency at your fingertips."
+  subhead: {
+    pre: "A ",
+  },
+  // Eyebrow above the headline: "Your AI [Meta] Meta Ads Copilot"
+  metaEyebrow: { pre: "Your AI", post: "Meta Ads Copilot" },
+  valueLine: {
+    strike: "$3,000/mo",
+    mid: " ad agency ",
+    emphasis: "at your fingertips.",
+  },
+  // Outcome pills above the chat input: the metrics Blot moves, with the
+  // direction of a good result. CPA down is good, so it shows a down arrow.
+  metrics: [
+    { label: "Sales", direction: "up" },
+    { label: "ROAS", direction: "up" },
+    { label: "CPA", direction: "down" },
+  ],
+  // Signup CTA (direct signup, 1,000 free credits)
+  ctaPrimary: "Get my agent now",
+  creditsNote: "Get 1,000 free credits instantly. 30 seconds to get started.",
 };
 
 export const PILLARS = [
@@ -48,43 +65,84 @@ export const FOUNDER = {
   closer: "Now my campaigns run on autopilot.",
 };
 
-export const TESTIMONIALS = [
+// Problem → result showcase. Each case opens with a pain in the customer's
+// own words (Reddit-grounded) and shows the real Blot output that solves it.
+// `visual` maps to a coded, on-brand replica component in ProblemResult/visuals.
+export const PROBLEM_RESULT = [
   {
-    quote: "I was the guy pasting screenshots into ChatGPT. Blot just does it for me now.",
-    name: "Sarah K.",
-    brand: "Sage & Stone",
+    id: "diagnose",
+    problem: "Getting clicks but no sales?",
+    result:
+      "Blot finds the leak and hands you the exact fix, with the reasoning behind every call.",
+    visual: "recommendation",
   },
   {
-    quote: "Spent 4 hours a week on Meta. Now it's 15 minutes and my ROAS is up.",
-    name: "Mike R.",
-    brand: "Northwoods Goods",
+    id: "waste",
+    problem: "Watching money disappear?",
+    result:
+      "Blot checks your ads every day and catches a loser before your budget is gone. You make the call.",
+    visual: "approval",
   },
   {
-    quote: "Cancelled my agency the week I joined. Wish I'd done it sooner.",
-    name: "Alex P.",
-    brand: "Linen & Loom",
+    id: "plan",
+    problem: "Not sure what campaign to run?",
+    result:
+      "Tell Blot your goal. It builds the audience, budget, and targets, grounded in your real numbers.",
+    visual: "plan",
   },
   {
-    quote: "Finally know what to do when a campaign tanks. Blot just tells me.",
-    name: "Priya S.",
-    brand: "Sun Salt Co.",
-  },
-  {
-    quote: "Setup took 10 minutes. First campaign launched the same afternoon.",
-    name: "Jordan T.",
-    brand: "Field Day",
-  },
-  {
-    quote: "I stopped second-guessing every budget change. Blot has the math.",
-    name: "Marcus L.",
-    brand: "Drift Supply",
-  },
-  {
-    quote: "It's like having a media buyer on Slack. Without the retainer.",
-    name: "Lena W.",
-    brand: "Ember Goods",
+    id: "memory",
+    problem: "Re-explaining your brand to every tool?",
+    result:
+      "Blot remembers your brand, products, and what has worked. On-brand ads, no re-briefing.",
+    visual: "creative",
   },
 ];
+
+// "Your whole marketing team" wow section: the full-stack breadth + the
+// agency-replacement value stack. Image-gen is the visual star.
+export const MARKETING_TEAM = {
+  eyebrow: "One chat. Every role.",
+  headline: "Your whole marketing team.",
+  sub: "Blot does the work of the strategist, designer, media buyer, and analyst an agency charges $3,000 a month for.",
+  roles: [
+    { id: "strategist", label: "Strategist", icon: "lightbulb" },
+    { id: "designer", label: "Designer", icon: "swatch" },
+    { id: "buyer", label: "Media buyer", icon: "megaphone" },
+    { id: "analyst", label: "Analyst", icon: "chart" },
+  ],
+  agencyPrice: "$3,000/mo",
+  imageGen: {
+    title: "Drop a product photo. Get ads that sell.",
+    body: "Blot turns one photo into on-brand ad variations. Or rebuilds a competitor's winning ad with your product in it.",
+  },
+  capabilities: [
+    {
+      id: "research",
+      icon: "search",
+      title: "Researches what's winning",
+      body: "Pulls the competitor ads already working in your market.",
+    },
+    {
+      id: "context",
+      icon: "globe",
+      title: "Knows your business",
+      body: "Drop your URL. Blot learns your brand, products, and voice.",
+    },
+    {
+      id: "launch",
+      icon: "rocket",
+      title: "Launches to Meta",
+      body: "Live on Facebook and Instagram in one click, once you approve.",
+    },
+    {
+      id: "memory",
+      icon: "bookmark",
+      title: "Remembers everything",
+      body: "Your brand, products, and past results. It never starts fresh.",
+    },
+  ],
+};
 
 // Three value points, shown as chat prompt → result. Reads left-to-right
 // as the workflow: research → create → run.
@@ -109,110 +167,256 @@ export const CAPABILITIES_V2 = [
   },
 ];
 
-// Per-logo size override: Shopify PNG has extra top whitespace,
-// so we render it slightly larger to match the others' visual weight.
+// All logos are monochrome simple-icons SVGs filled with the same slate grey
+// (#64748b), rendered at one size for a consistent ribbon. Add `size` to a row
+// only if a specific glyph needs visual-weight tuning.
 export const INTEGRATIONS_V2 = [
-  { name: "Meta", icon: "/integrations/greyscale/meta_greyscale.png" },
-  { name: "Shopify", icon: "/integrations/greyscale/shopify_greyscale.png", size: 24 },
-  { name: "Canva", icon: "/integrations/greyscale/canva_greyscale.png" },
-  { name: "Figma", icon: "/integrations/greyscale/figma_greyscale.png" },
-  { name: "Google", icon: "/integrations/greyscale/google_greyscale.png" },
+  { name: "Meta", icon: "/integrations/svg/meta_greyscale.svg" },
+  { name: "Shopify", icon: "/integrations/svg/shopify_greyscale.svg" },
+  { name: "Canva", icon: "/integrations/svg/canva_greyscale.svg" },
+  { name: "Dropbox", icon: "/integrations/svg/dropbox_greyscale.svg" },
+  { name: "Google Drive", icon: "/integrations/svg/googledrive_greyscale.svg" },
 ];
 
-export const HOW_IT_WORKS = [
+// How it works = the proof walkthrough. Five steps, each shown with a real
+// product screenshot/asset (the `asset` path). `prompt` is the chat line that
+// triggers the step; `badge` flags not-yet-live capability (IG analysis).
+// Asset slots render labeled placeholders until the real export is dropped in.
+export const HOW_IT_WORKS_V2 = [
   {
     id: "brand",
-    image: "/blottie/coffee.png",
-    alt: "Blottie learning your brand",
-    title: "Learn your brand",
-    caption: "Drop your URL. I pull your colors, logo, and voice into a brand kit.",
+    eyebrow: "Step 1",
+    title: "Blot learns about your business once, remembers forever.",
+    caption:
+      "No need to re-brief each time, and no AI slop. Blot learns your business and becomes your brand ambassador forever. Your business, your voice.",
+    prompt: "here's my store: nomohaus.com",
+  },
+  {
+    id: "research",
+    eyebrow: "Step 2",
+    title: "Find and use already winning ads.",
+    caption:
+      "Replicate succesful competitor ads or boost a popular Instagram posts. Blot will find, analyze, and recommend.",
+    prompt: "show me competitor ads for pet brands",
+    asset: null,
+    assetLabel: "Competitor ad research results in chat",
+  },
+  {
+    id: "create",
+    eyebrow: "Step 3",
+    title: "Generate winning, on-brand ads in seconds.",
+    caption:
+      "Share a product photo and/or competitor ad: Blot builds and/or replicates for you, instantly.",
+    prompt: "generate a similar ad for me with my product",
+    asset: null,
+    assetLabel: "Image-gen grid (see CreativeShowcase)",
+    exchange: {
+      user: "Generate 3 similar ads with my product, like this competitor's",
+      userImages: [
+        { label: "Your product", src: "/products/couch/couch_test.webp" },
+        { label: "Competitor ad", src: "/products/couch/Venicasa.jpg" },
+      ],
+      reply: "On it. Building 3 on-brand variations from your product and that reference.",
+      action: "3 ads ready",
+      cta: "Review",
+    },
+    // The ads Blot generates from the product photo + competitor reference.
+    generated: [
+      { label: "On-brand ad 1", src: "/products/couch/generated_1781049715164.png" },
+      { label: "On-brand ad 2", src: "/products/couch/generated_1781049945080.png" },
+      { label: "On-brand ad 3", src: "/products/couch/generated_1781049945953.png" },
+    ],
   },
   {
     id: "plan",
-    image: "/blottie/tilting.png",
-    // tilting.png is square (454×452) vs the others' 650×510 with whitespace,
-    // so render it smaller to match their visual weight.
-    imgClassName: "w-[60px] h-[60px] object-contain mb-[12px]",
-    alt: "Blottie planning with you",
-    title: "Plan your campaigns",
-    caption: "Audience, budget, and targets. You sign off before anything runs.",
+    eyebrow: "Step 4",
+    title: "Blot strategizes, plans, and creates your campaigns directly in Meta.",
+    caption: "Blot creates, you approve. That's it.",
+    prompt: "Create a campaign for my product with my $100/day budget.",
+    asset: null,
+    assetLabel: "Campaign plan brief + ad setup summary",
   },
   {
-    id: "execute",
-    image: "/blottie/construction.png",
-    alt: "Blottie launching campaigns",
-    title: "Execute on approval",
-    caption: "I push them straight to Meta. Live in one click, once you approve.",
-  },
-  {
-    id: "monitor",
-    image: "/blottie/chart.png",
-    alt: "Blottie monitoring performance",
-    title: "Monitor, scale, recommend",
-    caption: "Daily checks. I bring you the next move with the reasoning attached.",
+    id: "analyze",
+    eyebrow: "Step 5",
+    title: "Blot monitors your campaign, surface findings, and recommends action.",
+    caption:
+      "Set Blot to monitor your campaigns daily or hourly, it's your choice. Or, turn off monitoring and ask Blot when you want.",
+    prompt: "how are my ads doing?",
+    asset: null,
+    assetLabel: "Daily report + growth recommendation approval card",
   },
 ];
 
+// Real research data for the Step 2 showcase. Two auto-rotating tabs:
+// Competitor Ads (real ads pulled from the Meta Ad Library for NomoHaus's
+// market) and Instagram Posts (NomoHaus's own posts, ranked by engagement).
+// Card metadata mirrors what the app actually surfaces: for competitor ads,
+// Meta hides spend/CTR, so the signal is how long an ad has run + how many
+// variations are live. For Instagram, the signal is post engagement.
+export const RESEARCH_SHOWCASE = {
+  tabs: [
+    {
+      key: "competitors",
+      label: "Competitor Ads",
+      prompt: "What are competitors running right now?",
+      reply:
+        "Here are the ads live in your market right now. The pet-portrait ad has run over a year. That longevity means it converts. Rebuild it with your product.",
+      recommendation:
+        "The pet-portrait ad has run over a year. That longevity means it converts. Rebuild it with your product.",
+      images: [
+        {
+          src: "/landing/research/competitors/comp-crate-doodle.jpg",
+          alt: "Competitor ad: modern pet crate",
+          running: "Running 7mo",
+          variations: 6,
+        },
+        {
+          src: "/landing/research/competitors/comp-lifestyle.jpg",
+          alt: "Competitor ad: pet lifestyle",
+          running: "Running 3mo",
+          variations: 4,
+        },
+        {
+          src: "/landing/research/competitors/comp-portrait.jpg",
+          alt: "Competitor ad: pet portrait",
+          running: "Running 1.2y",
+          variations: 9,
+          pick: true,
+        },
+        {
+          src: "/landing/research/competitors/comp-crate-poodles.jpg",
+          alt: "Competitor ad: modern pet crate",
+          running: "Running 5mo",
+          variations: 3,
+        },
+      ],
+    },
+    {
+      key: "instagram",
+      label: "Instagram Posts",
+      prompt: "Which posts should I turn into ads?",
+      reply:
+        "Here are your posts, ranked by engagement. Your bed and cat posts pull the most engagement and stay on-brand. Turn these two into ads first.",
+      recommendation:
+        "Your bed and cat posts pull the most engagement and stay on-brand. Turn these two into ads first.",
+      images: [
+        {
+          src: "/landing/research/instagram/ig-bed-dog.jpg",
+          alt: "NomoHaus bed in a styled room",
+          likes: "2,318",
+          comments: 153,
+          pick: true,
+        },
+        {
+          src: "/landing/research/instagram/ig-bed-cat.jpg",
+          alt: "Cat lounging on a NomoHaus bed",
+          likes: "1,204",
+          comments: 86,
+          pick: true,
+        },
+        {
+          src: "/landing/research/instagram/ig-pad-poodle.jpg",
+          alt: "One pad, multiple uses",
+          likes: "968",
+          comments: 64,
+        },
+        {
+          src: "/landing/research/instagram/ig-pad-dachshund.jpg",
+          alt: "The multi-use washable pad",
+          likes: "742",
+          comments: 41,
+        },
+      ],
+    },
+  ],
+};
+
+// Real brand-kit data for the Step 1 showcase (NomoHaus, a live customer).
+// Mirrors the app's three brand-kit tabs: Business, Brand, Creative Voice.
+// Pulled from production business_profiles + branding.
+export const NOMOHAUS_BRAND = {
+  url: "nomohaus.com",
+  href: "https://nomohaus.com",
+  tabs: [
+    {
+      key: "business",
+      label: "Business",
+      name: "NomoHaus",
+      industry: "Pets & Animals",
+      description:
+        "Stylish pet accessories — washable pee pads, elevated beds, and memory jars — that blend into modern homes.",
+      audience:
+        "Design-conscious pet parents who want premium, functional accessories that match their decor.",
+    },
+    {
+      key: "brand",
+      label: "Brand",
+      tagline: "Playful pet goods for the design-obsessed",
+      colors: [
+        { hex: "#EFE3D6", label: "Sand" },
+        { hex: "#BF605B", label: "Clay" },
+      ],
+      typography: ["Sans-serif", "Modern", "Minimal"],
+    },
+    {
+      key: "creative",
+      label: "Creative Voice",
+      voice: ["Playful", "Conversational", "Approachable", "Refined"],
+      valueProps: [
+        "Ultra-absorbent core",
+        "Machine washable & reusable",
+        "Leak-proof protection",
+        "Design-forward aesthetics",
+      ],
+      wordsToAvoid: ["cheap", "boring", "plastic", "clinical"],
+    },
+  ],
+};
+
 export const FAQS_V2 = [
   {
-    question: "Why not just use Claude and Meta MCP?",
+    question: "Why not just use Claude, an MCP, or Manus?",
     answer:
-      "Claude with Meta MCP can take actions, but it starts fresh every time. Blot is built around your account:",
+      "General agents like Claude, Meta's MCP, or Manus can take actions, but they start fresh every time and aren't built for ads. Blot is:",
     bullets: [
       {
-        lead: "It learns over time.",
-        text: "Blot calibrates to your account and gets sharper with every campaign.",
+        lead: "Built around your account.",
+        text: "It learns your business, holds your campaign history, and gets sharper with every campaign.",
       },
       {
-        lead: "It stays focused on ads.",
-        text: "It holds your business context and campaign history, so it never drifts off task.",
+        lead: "Focused on ads.",
+        text: "It never drifts off task the way a general assistant does.",
       },
       {
         lead: "One workspace.",
         text: "Your Meta, Shopify, and Canva connected in a single place.",
       },
       {
-        lead: "It monitors for you.",
-        text: "Blot watches performance over time and surfaces problems and next moves before you would catch them.",
+        lead: "Always watching.",
+        text: "It monitors performance and surfaces problems and next moves before you would catch them.",
       },
     ],
     shimmer: { delay: 0, duration: 8 },
   },
   {
-    question: "Who is Blot for?",
+    question: "Does Blot use a lot of tokens?",
     answer:
-      "Right now Blot serves DTC brands running their own Meta ads. We're expanding soon, and service businesses are next. Anyone can join the waitlist today, and we'll reach out as we open up to your space.",
-    shimmer: { delay: 0, duration: 8 },
-  },
-  {
-    question: "Is Blot on autopilot?",
-    answer:
-      "Blot only does what you want. It surfaces recommendations, but never launches, changes, or kills anything without your approval. And it won't run 24/7 on its own.",
+      "No. Blot isn't a 24/7 agent burning usage in the background. You tell it when to run, on a schedule or only when you ask, so it works when there's a reason to and nothing more.",
+    pricingLink: true,
     shimmer: { delay: 3.4, duration: 7 },
   },
   {
-    question: "Does Blot have control of my budget?",
+    question: "Which ad platforms does Blot run?",
     answer:
-      "No. Blot recommends budget moves grounded in your business, your product margins, your market research, and how your campaigns are performing, never generic rules. You approve every one. When to scale a winner or cut a loser is always your call, and your spend never changes without your sign-off.",
-    shimmer: { delay: 5.2, duration: 9 },
-  },
-  {
-    question: "Does Blot generate creatives?",
-    answer:
-      "Yes, but not from a blank prompt. Blot is strong at working from what you have. Remove or swap backgrounds, turn a product photo into ad variations, and polish existing assets. You can also upload your own images or import them from Canva.",
-    shimmer: { delay: 2.5, duration: 6 },
-  },
-  {
-    question: "Does Blot only work for Meta?",
-    answer:
-      "For now, yes. Blot runs Meta ads (Facebook and Instagram) at launch. It connects to Shopify for product and order data, and Canva for assets. More ad platforms are coming after launch.",
+      "Meta (Facebook and Instagram) today. Google is coming in V2. Blot also connects to Shopify for product and order data, and Canva for assets.",
     shimmer: { delay: 1.8, duration: 7 },
   },
   {
-    question: "Will Blot rack up costs running nonstop?",
+    question: "Can I try Blot for free?",
     answer:
-      "No. Blot isn't an always-on agent that sits in the background and burns through usage. It only works when there's a reason to. Run it on demand, or set a schedule like twice a day, and Blot checks in then and nothing more. No idle compute, no runaway bills.",
-    shimmer: { delay: 4.1, duration: 8 },
+      "Yes. For a limited time, every account starts with 1,000 free credits and no credit card required. Use them to research competitors, build a brand kit, generate ads, and plan a campaign.",
+    shimmer: { delay: 0, duration: 8 },
   },
 ];
 
@@ -228,3 +432,23 @@ export const POWERED_BY = [
   { name: "Claude", logo: "/integrations/poweredby/claude.png" },
   { name: "OpenAI", logo: "/integrations/poweredby/openai.png" },
 ];
+
+// Pricing section. Dollar + credit numbers are NOT hardcoded here — the Pricing
+// component reads them from creditConfig (PLANS.pro, PRO_SIGNUP_BONUS) so the
+// page can never drift from billing. This holds the copy + feature list only.
+export const PRICING_V2 = {
+  eyebrow: "Pricing",
+  heading: "One plan. Everything Blot does.",
+  features: [
+    "Top AI models: Claude, GPT-5.2, Gemini",
+    "Unlimited campaign plans",
+    "AI ad images from your product photos",
+    "Performance analysis: scale, kill, refresh",
+    "Connect Meta, Shopify, Canva, Dropbox, Google Drive",
+    "Your approval before anything goes live",
+    "Buy more credits anytime, never expire",
+  ],
+  cta: "Start free",
+  // Footnote ties the free tier to the paid one. {signup} is filled in-component.
+  footnote: "Start with {signup} free credits. Upgrade to Pro when you're ready.",
+};

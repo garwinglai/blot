@@ -29,6 +29,7 @@ import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
 import { projectCpaRangeFromFunnel } from "@/lib/ads/business/mathHelpers";
 import { normalizeProductType } from "@/constants/productTypes";
 import { buildMissingInputsRows } from "@/lib/ai/agents/strategist/buildRecommendations";
+import { deriveBrandRecognition } from "@/lib/ads/business/deriveBrandRecognition";
 import { enrichSourcesWithUrls } from "@/lib/ads/business/benchmarkSourceUrls";
 
 const OBJECTIVE_MAP = {
@@ -76,7 +77,11 @@ async function buildFunnelProjection({
       type: normalizedType,
       name: productName || null,
       price_cents: priceCents ?? null,
-      aov_cents: aovCents ?? priceCents ?? null,
+      // Funnel/CVR keys on the ADVERTISED PRICE (what the customer evaluates),
+      // not AOV — a $35 product with a $105 basket still converts like a $35
+      // product. Keeping this on AOV inflated the projected CPA + learning
+      // floor. AOV stays on the VALUE side (break-even, below).
+      aov_cents: priceCents ?? aovCents ?? null,
       margin_pct: marginPct ?? null,
       landing_url: null,
     },
@@ -113,10 +118,17 @@ async function buildFunnelProjection({
   });
   if (!range) return null;
 
-  // Conservative anchor: high end of CPA range (same convention as Path B
-  // Layer 3 — sizes the budget to survive landing in the expensive auction).
-  const projectedCpaCents = range.high;
-  const recommendedDailyCents = Math.ceil((projectedCpaCents * LEARNING_EVENTS) / LEARNING_DAYS);
+  // Budget sizing uses the CONSERVATIVE high end of the CPA range — the daily
+  // floor should survive landing in the expensive auction so we don't under-fund
+  // the learning phase. (Same convention as Path B Layer 3.)
+  const budgetAnchorCpaCents = range.high;
+  const recommendedDailyCents = Math.ceil((budgetAnchorCpaCents * LEARNING_EVENTS) / LEARNING_DAYS);
+
+  // The NARRATED projected CPA is the MIDPOINT — the honest central estimate of
+  // what a sale costs. The high end is the budgeting safety margin, NOT what we
+  // tell the user to expect. Quoting range.high as "the middle" was the bug
+  // where the stated middle always equaled the top of the range.
+  const projectedCpaCents = range.mid;
 
   // Confidence = lowest per-metric confidence (chain only as strong as weakest link).
   const order = { high: 3, moderate: 2, low: 1 };
@@ -154,7 +166,7 @@ async function buildFunnelProjection({
 }
 
 export function createConsultBudgetAssessmentTool(context) {
-  const { brandKit } = context;
+  const { brandKit, supabase, userId } = context;
 
   return tool({
     description:
@@ -162,7 +174,7 @@ export function createConsultBudgetAssessmentTool(context) {
       "Also returns industry benchmarks, break-even metrics, and optional learning phase viability. " +
       "Call with no budget for benchmark-only questions ('what's a good ROAS?'). " +
       "Call with budget for adequacy questions ('is $1000/month enough?'). " +
-      "For a personalized projection that matches campaign planning, chain consult_product_catalog first and pass product_type + aov_cents (or price_cents) + margin_percent.",
+      "For a personalized projection that matches campaign planning, chain consult_product_catalog first and pass product_type + margin_percent + BOTH price_cents AND aov_cents. price_cents drives the cost projection + learning floor (the customer converts against the advertised price); aov_cents drives break-even. Always pass price_cents — omitting it makes the floor wrong.",
     inputSchema: z.object({
       daily_budget_cents: z.number().int().positive().optional()
         .describe("Daily budget in cents. Omit for benchmark-only questions. Provide for budget adequacy checks."),
@@ -171,9 +183,11 @@ export function createConsultBudgetAssessmentTool(context) {
       margin_percent: z.number().min(0).max(100).optional()
         .describe("Profit margin %. Get from consult_product_catalog if available."),
       aov_cents: z.number().int().positive().optional()
-        .describe("Average order value in cents. Get from consult_product_catalog if available."),
+        .describe("Average order value in cents — the VALUE side, used for break-even / bidding headroom. Get from consult_product_catalog."),
       price_cents: z.number().int().positive().optional()
-        .describe("Product price in cents. Used as AOV fallback for the funnel projection. Get from consult_product_catalog."),
+        .describe("Advertised unit price in cents — the ACQUISITION side. The cost-per-sale projection and learning floor key on THIS, because the customer converts against the price they see in the ad. ALWAYS pass it from consult_product_catalog; omitting it makes the floor too high."),
+      actual_cpa_cents: z.number().int().positive().optional()
+        .describe("The user's REAL cost per sale from their OWN past/live campaigns, if they reported one (e.g. 4400 = $44). When provided, the projected CPA and daily budget floor anchor to THIS number instead of category estimates — matching exactly how the plan is built. Only pass a number the user actually reported, never an estimate."),
       product_type: z.enum(["physical_product", "digital_product", "service", "subscription"]).optional()
         .describe("Product type enum. Pass from consult_product_catalog. Enables the funnel projection."),
       product_name: z.string().optional()
@@ -193,10 +207,33 @@ export function createConsultBudgetAssessmentTool(context) {
       product_name,
       audience_role,
       country,
+      actual_cpa_cents,
     }) => {
       try {
         const industryCategory = brandKit?.industry || null;
         const metaObjective = OBJECTIVE_MAP[objective] || "OUTCOME_SALES";
+
+        // Brand recognition from Shopify traction — derived the SAME way the plan
+        // engine does (deriveBrandRecognition) so chat and the plan card land on
+        // the same funnel cache bucket and quote the same cost. Read-only, one
+        // query; falls back to "unknown" (the prior behavior) on any miss.
+        let brandRecognition = "unknown";
+        if (supabase && userId) {
+          const { data: econRow } = await supabase
+            .from("business_economics")
+            .select("monthly_revenue_cents, monthly_order_count, repeat_purchase_rate_pct")
+            .eq("user_id", userId)
+            .maybeSingle();
+          brandRecognition = deriveBrandRecognition({
+            monthlyRevenueCents: econRow?.monthly_revenue_cents ?? null,
+            monthlyOrderCount: econRow?.monthly_order_count ?? null,
+            repeatRatePct: econRow?.repeat_purchase_rate_pct != null ? Number(econRow.repeat_purchase_rate_pct) : null,
+          });
+        }
+        // The user's real reported CPA, when present, beats every estimate — it
+        // anchors the projection + budget floor here exactly as LAYER U does in
+        // the plan's computeBudgetRecommendation, so chat and plan never diverge.
+        const userReportedCpaCents = actual_cpa_cents && actual_cpa_cents > 0 ? actual_cpa_cents : null;
         console.info("[blot:diag] consult_budget_assessment: inputs", {
           daily_budget_cents: daily_budget_cents || null,
           objective,
@@ -244,9 +281,13 @@ export function createConsultBudgetAssessmentTool(context) {
             audienceRole: audience_role,
             country,
             metaObjective,
-            // Brand kit is the only signal we have on this surface — match
-            // strategist's buildFunnelEstimatorContext mapping.
-            brandRecognition: brandKit ? "established" : "new",
+            // MUST match the plan engine's buildFunnelEstimatorContext exactly,
+            // or chat and the plan card project different costs. Both now derive
+            // recognition from the same Shopify traction via deriveBrandRecognition
+            // (above) — same input, same bucket, same funnel cache key. pixel is
+            // still null on both surfaces until a real pixel-volume signal is
+            // wired through.
+            brandRecognition,
             pixelEventCount: null,
           });
         } catch (err) {
@@ -268,7 +309,8 @@ export function createConsultBudgetAssessmentTool(context) {
             metaObjective,
             industryCategory,
             brandKit,
-            forcedEffectiveCpaCents: funnelProjection?.projected_cpa_cents || null,
+            // User's real CPA wins; fall back to the funnel projection.
+            forcedEffectiveCpaCents: userReportedCpaCents ?? funnelProjection?.projected_cpa_cents ?? null,
           });
           viability = {
             learningPhaseRisk: result.learningPhaseRisk,
@@ -291,7 +333,12 @@ export function createConsultBudgetAssessmentTool(context) {
         let precision = null;
         const missingInputs = [];
 
-        if (funnelProjection?.recommended_daily_cents) {
+        if (userReportedCpaCents) {
+          // Anchor the floor to the user's real CPA: cpa × 50 events / 7 days,
+          // identical to the plan's LAYER U → recommended_daily.
+          dailyRecommendationCents = Math.ceil((userReportedCpaCents * LEARNING_EVENTS) / LEARNING_DAYS);
+          precision = "user_reported";
+        } else if (funnelProjection?.recommended_daily_cents) {
           dailyRecommendationCents = funnelProjection.recommended_daily_cents;
           precision = "personalized";
         } else if (benchmarks?.cpa_cents) {
@@ -312,7 +359,7 @@ export function createConsultBudgetAssessmentTool(context) {
         // product_price only fires when BOTH aov_cents and price_cents are
         // missing. AOV is soft — the card detail tells the user it's OK
         // to leave blank when there's no bundle behavior.
-        if (precision !== "personalized") {
+        if (precision !== "personalized" && precision !== "user_reported") {
           if (!industryCategory) missingInputs.push({ key: "industry" });
           if (!product_type) missingInputs.push({ key: "product_type" });
           if (!effectiveAov) missingInputs.push({ key: "product_price" });
@@ -344,10 +391,13 @@ export function createConsultBudgetAssessmentTool(context) {
                 ? "borderline"
                 : "inadequate";
         }
+        // Unit economics compare the EFFECTIVE projected CPA (user's real number
+        // when given, else the funnel midpoint) against break-even.
+        const effectiveProjectedCpaCents = userReportedCpaCents ?? funnelProjection?.projected_cpa_cents ?? null;
         let unit_economics = null;
-        if (funnelProjection?.projected_cpa_cents && breakEvenCPA) {
+        if (effectiveProjectedCpaCents && breakEvenCPA) {
           unit_economics =
-            funnelProjection.projected_cpa_cents <= breakEvenCPA
+            effectiveProjectedCpaCents <= breakEvenCPA
               ? "profitable_at_projection"
               : "loss_making_at_projection";
         }
@@ -388,10 +438,34 @@ export function createConsultBudgetAssessmentTool(context) {
           : null;
         const break_even_cpa_display = breakEvenCPA ? formatDollarsPrecise(breakEvenCPA) : null;
 
+        // Budget recommendation as a RANGE: low end = EXPECTED cost-per-sale
+        // (range.mid) × 50 ÷ 7, high end = CONSERVATIVE cost (range.high) × 50 ÷ 7.
+        // We anchor the low end on the EXPECTED cost, NOT the optimistic low —
+        // because the conversion projection at a given budget also uses the
+        // expected cost. Using range.low here advertised a budget that only
+        // exits learning in the best-case, then the projection said the user
+        // would fall short at that same budget (the "$251 → 34 sales" contradiction).
+        // With the expected cost, the low end is the budget where you'd actually
+        // hit ~50/week. It's a TOOL output, so Blot quotes it verbatim.
+        const recommendedDailyLowCents = funnelProjection?.range?.mid
+          ? Math.ceil((funnelProjection.range.mid * LEARNING_EVENTS) / LEARNING_DAYS)
+          : null;
+        const recommended_daily_range_display =
+          recommendedDailyLowCents && dailyRecommendationCents
+            ? `${formatDollars(recommendedDailyLowCents)} to ${daily_recommendation_display}`
+            : daily_recommendation_display;
+
         return JSON.stringify({
           daily_recommendation_cents: dailyRecommendationCents,
           daily_recommendation_display,
+          recommended_daily_low_cents: recommendedDailyLowCents,
+          recommended_daily_range_display,
           precision,
+          ...(userReportedCpaCents && {
+            projection_anchor: "user_reported_cpa",
+            user_reported_cpa_cents: userReportedCpaCents,
+            user_reported_cpa_display: formatDollars(userReportedCpaCents),
+          }),
           ...(budget_verdict && {
             budget_verdict,
             budget_verdict_ratio,

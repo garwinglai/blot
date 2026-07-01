@@ -18,7 +18,10 @@ export async function getAds(accessToken, adsetId, options = {}) {
     const adsWithInsights = await Promise.all(
       ads.map(async (ad) => {
         try {
-          const insights = await getAdInsights(accessToken, ad.id, options.datePreset);
+          const insights = await getAdInsights(accessToken, ad.id, {
+            datePreset: options.datePreset,
+            timeRange: options.timeRange,
+          });
           return transformAd(ad, insights);
         } catch (err) {
           console.warn(`[Meta] Failed to fetch insights for ad:`, err.message);
@@ -43,7 +46,10 @@ export async function getAdsByCampaign(accessToken, campaignId, options = {}) {
     const adsWithInsights = await Promise.all(
       ads.map(async (ad) => {
         try {
-          const insights = await getAdInsights(accessToken, ad.id, options.datePreset);
+          const insights = await getAdInsights(accessToken, ad.id, {
+            datePreset: options.datePreset,
+            timeRange: options.timeRange,
+          });
           return transformAd(ad, insights);
         } catch (err) {
           console.warn(`[Meta] Failed to fetch insights for ad:`, err.message);
@@ -75,12 +81,19 @@ export async function getAd(accessToken, adId) {
   return transformAd(ad, insights, creativeDetails);
 }
 
-export async function getAdInsights(accessToken, adId, datePreset = "maximum") {
+export async function getAdInsights(accessToken, adId, options = {}) {
   const client = createMetaClient(accessToken);
   try {
-    const response = await client.request(`/${adId}/insights`, {
-      params: { fields: AD_INSIGHTS_FIELDS, date_preset: datePreset },
-    });
+    const params = { fields: AD_INSIGHTS_FIELDS };
+    if (options.timeRange) {
+      params.time_range = JSON.stringify({
+        since: options.timeRange.since,
+        until: options.timeRange.until,
+      });
+    } else {
+      params.date_preset = options.datePreset || "maximum";
+    }
+    const response = await client.request(`/${adId}/insights`, { params });
     return response.data?.[0] || null;
   } catch (err) {
     if (err.code === 100) return null;
@@ -98,6 +111,32 @@ export async function getCreative(accessToken, creativeId) {
   } catch (err) {
     console.warn(`[Meta] Failed to fetch creative:`, err.message);
     return null;
+  }
+}
+
+/**
+ * Resolve image hashes to full-resolution URLs via the account's adimages library,
+ * in ONE call. Advantage+ / carousel creatives reference their frames by hash (not
+ * URL), so this recovers real images instead of the 64x64 thumbnail — and a carousel
+ * needs all of its frames at once. Returns { [hash]: url }. Best-effort: {} on failure.
+ */
+export async function getImagesByHashes(accessToken, accountId, hashes = []) {
+  const list = [...new Set((hashes || []).filter(Boolean))];
+  if (!accountId || !list.length) return {};
+  const client = createMetaClient(accessToken);
+  const act = String(accountId).startsWith("act_") ? accountId : `act_${accountId}`;
+  try {
+    const res = await client.request(`/${act}/adimages`, {
+      params: { hashes: JSON.stringify(list), fields: "hash,url,permalink_url" },
+    });
+    const map = {};
+    for (const img of res.data || []) {
+      if (img.hash) map[img.hash] = img.url || img.permalink_url || null;
+    }
+    return map;
+  } catch (err) {
+    console.warn("[Meta] adimages hash lookup failed:", err.message);
+    return {};
   }
 }
 

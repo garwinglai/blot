@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useIntegrations, useMetaAccounts, useMetaCampaigns } from "@/hooks";
+import { useCampaigns } from "@/hooks/campaign";
 import AdAccountSwitcher from "../AdAccountSwitcher";
 import CampaignsEmptyState from "./CampaignsEmptyState";
 import MetaCampaignsTable from "./MetaCampaignsTable";
@@ -31,10 +32,31 @@ export default function CampaignsContent({ onSelectCampaign, selectedAccountId: 
     }
   }, [metaAccounts, selectedAccountId, setSelectedAccountId]);
 
+  // Meta excludes ARCHIVED/DELETED campaigns by default. Deleting a campaign in
+  // Meta's Ads Manager actually ARCHIVES it (true DELETED is unrecoverable), so
+  // ARCHIVED is what surfaces the campaigns a user "deleted" — and it comes back
+  // with full config (budget, dates) via the normal edge. DELETED is also
+  // requested for completeness; the route pulls any true-deleted rows from the
+  // Insights endpoint (metrics only). Archived render as "Archived on Meta",
+  // deleted as "Deleted on Meta", both sorted last.
   const { campaigns: metaCampaigns, isLoading: metaLoading, error: metaError, mutate: mutateMeta } = useMetaCampaigns({
     adAccountId: selectedAccountId,
+    status: "ACTIVE,PAUSED,ARCHIVED,DELETED,IN_PROCESS,WITH_ISSUES",
     datePreset: "maximum",
   });
+
+  // Meta's API can't tell a pushed-but-never-live campaign apart from a paused
+  // one (both report PAUSED). Merge went_live_at from the campaigns table by
+  // meta_campaign_id so the list can derive "In Meta drafts" vs "Paused".
+  const { campaigns: dbCampaigns } = useCampaigns();
+  const enrichedCampaigns = useMemo(() => {
+    const byMetaId = new Map(
+      (dbCampaigns || [])
+        .filter((c) => c.meta_campaign_id)
+        .map((c) => [String(c.meta_campaign_id), c.went_live_at || null]),
+    );
+    return (metaCampaigns || []).map((c) => ({ ...c, wentLiveAt: byMetaId.get(String(c.id)) || null }));
+  }, [metaCampaigns, dbCampaigns]);
 
   const handleRefresh = useCallback(async () => {
     setSyncing(true);
@@ -51,27 +73,27 @@ export default function CampaignsContent({ onSelectCampaign, selectedAccountId: 
   return (
     <div>
       {isConnected && (
-        <div className="flex items-center justify-end">
-          <div className="pb-1 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleRefresh}
-              disabled={syncing}
-              title={lastSynced ? `Last synced ${lastSynced.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : undefined}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs text-slate hover:text-ink border border-slate/20 rounded-md hover:bg-slate/5 transition-colors disabled:opacity-50"
-            >
-              <ArrowPathIcon className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
-              {syncing ? "Syncing..." : "Refresh"}
-            </button>
-            {metaAccounts.length > 0 && (
-              <AdAccountSwitcher
-                accounts={metaAccounts}
-                selectedAccountId={selectedAccountId}
-                onSelect={setSelectedAccountId}
-                isLoading={accountsLoading}
-              />
-            )}
-          </div>
+        <div className="pb-1 flex items-center justify-between gap-2">
+          {metaAccounts.length > 0 ? (
+            <AdAccountSwitcher
+              accounts={metaAccounts}
+              selectedAccountId={selectedAccountId}
+              onSelect={setSelectedAccountId}
+              isLoading={accountsLoading}
+            />
+          ) : (
+            <span />
+          )}
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={syncing}
+            title={lastSynced ? `Last synced ${lastSynced.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : undefined}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-sm text-slate hover:text-ink border border-slate/20 rounded-lg hover:bg-slate/5 transition-colors disabled:opacity-50"
+          >
+            <ArrowPathIcon className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
+            {syncing ? "Syncing..." : "Refresh"}
+          </button>
         </div>
       )}
 
@@ -80,7 +102,7 @@ export default function CampaignsContent({ onSelectCampaign, selectedAccountId: 
           isConnected={isConnected}
           isLoading={metaLoading}
           error={metaError}
-          campaigns={metaCampaigns}
+          campaigns={enrichedCampaigns}
           onSelect={onSelectCampaign}
           onConnect={() => openPanel("settings")}
         />

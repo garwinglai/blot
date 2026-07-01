@@ -1,4 +1,5 @@
 import useSWR from "swr";
+import { setDateParams } from "./dateParams";
 
 const fetcher = (url) => fetch(url).then((r) => r.json());
 
@@ -19,15 +20,7 @@ export function useMetaCampaigns(options = {}) {
   if (options.status) {
     params.set("status", options.status);
   }
-  if (options.datePreset) {
-    if (typeof options.datePreset === "object") {
-      // Custom date range
-      params.set("since", options.datePreset.start);
-      params.set("until", options.datePreset.end);
-    } else {
-      params.set("datePreset", options.datePreset);
-    }
-  }
+  setDateParams(params, options.datePreset);
 
   const queryString = params.toString();
   const url = options.adAccountId
@@ -62,13 +55,11 @@ export function useMetaCampaigns(options = {}) {
  */
 export function useMetaCampaign(campaignId, options = {}) {
   const params = new URLSearchParams();
-  
-  if (options.datePreset) {
-    params.set("datePreset", options.datePreset);
-  }
-  
+
+  setDateParams(params, options.datePreset);
+
   const queryString = params.toString();
-  const url = campaignId 
+  const url = campaignId
     ? `/api/ads/meta/campaigns/${campaignId}${queryString ? `?${queryString}` : ""}`
     : null;
 

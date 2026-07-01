@@ -36,11 +36,13 @@
  * with the editor without re-implementing.
  */
 
+import { getAdSetsFromPlan } from "./getCampaignsFromPlan";
+
 export function getAdAndAngleCounts(planData) {
   const data = planData || {};
 
   const v5AdCount = Number(data.test_structure?.ad_count) || 0;
-  const adSets = Array.isArray(data.ad_sets) ? data.ad_sets : [];
+  const adSets = getAdSetsFromPlan(data);
   const v4AdsPerSet = adSets.reduce((sum, s) => sum + (Number(s?.ads_per_ad_set) || 0), 0);
   const v4CreativeBrief = adSets.reduce((sum, s) => sum + (Number(s?.creative_brief?.ad_count) || 0), 0);
   const v4Capacity = Number(data.creative_capacity?.total_creatives) || 0;
@@ -48,12 +50,25 @@ export function getAdAndAngleCounts(planData) {
 
   const v5Angles = data.test_structure?.angles_planned;
   const v4Angles = data.creative_capacity?.suggested_angles;
-  const angleCount = Number(v5Angles) || Number(v4Angles) || 0;
+  const rawAngleCount = Number(v5Angles) || Number(v4Angles) || 0;
 
+  // INVARIANT: you can't test more angles than you have ads — every angle needs
+  // at least one ad. ad_count and angle_count are read from DIFFERENT stored
+  // fields, fed upstream by two different calculators (computeAdsPerAdSet for
+  // ads vs computeCreativeCapacity for angles) that can disagree. Without this
+  // clamp the brief renders the impossible "4 angles, 3 ads". Clamp at this
+  // single read SoT so no surface can show it, whatever the stored shape.
+  const angleCount = adCount > 0 ? Math.min(rawAngleCount, adCount) : rawAngleCount;
+
+  // Always DERIVE ads-per-angle from the totals we're showing, rather than
+  // trusting a stored variants_per_angle that can disagree with ad_count /
+  // angle_count (the "3 angles · 3 ads (~2 per angle)" contradiction — 3/3 = 1,
+  // not 2). Falling back to the stored fields only when we can't derive (no
+  // angle count) keeps a number for shapes that only carry the split.
   const v5AdsPerAngle = Number(data.test_structure?.ads_per_angle) || 0;
   const v4AdsPerAngle = Number(data.creative_capacity?.variants_per_angle) || 0;
   const derivedAdsPerAngle = adCount > 0 && angleCount > 0 ? Math.ceil(adCount / angleCount) : 0;
-  const adsPerAngle = v5AdsPerAngle || v4AdsPerAngle || derivedAdsPerAngle || 0;
+  const adsPerAngle = derivedAdsPerAngle || v5AdsPerAngle || v4AdsPerAngle || 0;
 
   return { adCount, angleCount, adsPerAngle };
 }

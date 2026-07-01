@@ -120,19 +120,22 @@ function collectCampaignEntityIds(plan) {
 // Light reset to re-test the "Launch to Meta" button. KEEPS creatives; only
 // undoes the push-side state so the wizard footer + launch button come back.
 async function runRelaunchReset(plan) {
-  // 1. Plan → creatives_approved + strip Meta ids from plan_data.
+  // 1. Plan → draft + strip Meta ids from plan_data.
+  //    (Status taxonomy was collapsed to just draft|pushed — the old
+  //    "creatives_approved" now violates campaign_plans_status_check. "draft"
+  //    is the pre-push state that brings the launch button back.)
   const nextPlanData = stripMetaIdsFromPlanData(plan.plan_data);
   const { error: planErr } = await supabase
     .from("campaign_plans")
     .update({
-      status: "creatives_approved",
+      status: "draft",
       plan_data: nextPlanData,
       campaign_entity_ids: null,
       updated_at: new Date().toISOString(),
     })
     .eq("id", plan.id);
   if (planErr) throw new Error(`Plan relaunch update failed: ${planErr.message}`);
-  console.log(`✓ campaign_plans.status ${plan.status} → creatives_approved (Meta ids stripped from plan_data)`);
+  console.log(`✓ campaign_plans.status ${plan.status} → draft (Meta ids stripped from plan_data)`);
 
   // 2. Clear meta_campaign_id on every campaign entity row. This is the line
   //    that brings the launch button back — resolveCampaignFetchTarget reads a
@@ -185,9 +188,11 @@ async function main() {
   // Relaunch mode also picks up "pushed" plans (so you can re-test the launch
   // button after a successful push). The default full reset only handles
   // pre-push statuses.
+  // Status taxonomy is now just draft|pushed. Relaunch targets a pushed plan to
+  // re-test the launch button; the explicit plan_id path below bypasses this.
   const selectableStatuses = relaunch
-    ? ["creatives_approved", "pushed"]
-    : ["approved", "creatives_approved"];
+    ? ["pushed"]
+    : ["draft", "pushed"];
 
   let plan;
   if (planIdArg) {

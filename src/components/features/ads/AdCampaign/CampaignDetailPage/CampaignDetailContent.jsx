@@ -1,52 +1,68 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useMetaCampaign, useCampaignHealth, useProducts } from "@/hooks";
-import { useCampaign, useCampaignPlan, useOverviewSynthesis } from "@/hooks/campaign";
+import { useCampaign, useCampaignPlan, useCampaignAnalysis } from "@/hooks/campaign";
 import { useBrandKit } from "@/hooks/brand";
 import { usePlanDashboardData } from "@/hooks/plan";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
+import { PHASE_STATE_KEY } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
 import { resolveListFromPlan } from "@/lib/audiences/resolveListFromPlan";
 import { getIndustryByLabel, resolveMetaSpecialCategories } from "@/playbooks/industriesMeta";
 import CampaignHeader from "./CampaignHeader";
 import CampaignTabs from "./CampaignTabs";
-import { CampaignTab } from "./CampaignTab";
+import ReportTab from "./ReportTab";
+import ReportControls from "./ReportTab/ReportControls";
+import { useCampaignReport } from "./ReportTab/useCampaignReport";
 import CampaignTabView from "./CampaignTabView";
 import PlanTab from "./PlanTab";
 import CreativesTab, { useCreativesReadiness } from "./CreativesTab";
-import DraftOverviewTab from "./DraftOverviewTab";
 import WizardFooter from "./PlanBriefView/WizardFooter";
 import { useLaunchChecks } from "@/hooks/launch/useLaunchChecks";
 import LaunchReviewView from "./LaunchReviewView";
 import LaunchProgressModal from "./LaunchProgressModal";
 import { INITIAL_STAGES, applyStage, successStages, consumeLaunchStream } from "./LaunchProgressModal/launchSteps";
 import { CampaignLoadingState, CampaignErrorState } from "./CampaignDetailPageStates";
+import LinkProductModal from "./LinkProductModal";
+import { Modal, Button } from "@/components/ui";
 import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
+import { formatSchedule } from "./PlanBriefView/v5/PlanContext/editors/ScheduleEditor";
+import { pickCurrentCountry } from "./PlanBriefView/v5/PlanContext/planContextHelpers";
 
-const VALID_TABS = ["overview", "campaign", "plan"];
+// Plan-step completeness — mirrors the per-row `complete` conditions the v5
+// brief renders (CampaignSetupBlock + PlanBlock). The always-present rows
+// (objective, optimization event, structure, audience, testing) are complete by
+// construction; the three that can be empty are budget, schedule (needs a start
+// date), and region. The footer's Plan check only lights when all three pass.
+function isPlanComplete(planData) {
+  if (!planData) return false;
+  const budgetOk = Number(planData.daily_budget_cents || planData.budget_cents || 0) > 0;
+  const scheduleOk = formatSchedule(planData.schedule) !== "—";
+  const regionOk = !!pickCurrentCountry(planData);
+  return budgetOk && scheduleOk && regionOk;
+}
+
+const VALID_TABS = ["campaign", "report"];
 const VALID_VIEWS = ["campaign", "adsets", "ads", "assets"];
 const VALID_STEPS = ["plan", "creative", "launch"];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Furthest wizard step the user has unlocked. Mirrors the same function in
-// WizardFooter — kept duplicated to avoid forcing the footer to import from
-// the parent.
-function furthestUnlockedStepIdx(status) {
-  if (status === "draft") return 0;
-  if (status === "approved") return 1;
-  if (status === "creatives_approved" || status === "pushed") return 2;
-  return 0;
-}
-
-function defaultViewedStep(status) {
-  return VALID_STEPS[furthestUnlockedStepIdx(status)] || "plan";
+// Wizard collapse (§4.5): the locked 4-state ladder is gone. A draft plan is a
+// single live panel — every section (Plan / Creatives / Review) is always
+// reachable, the plan stays editable until push, and the two real confirm
+// points (build-the-ads, launch-to-Meta) live in the footer. No section is
+// locked behind a status, so there's nothing to "unlock" and nothing to rewind.
+function defaultViewedStep() {
+  return "plan";
 }
 
 function normalizeBlocker(blocker, fallbackBlocked) {
   if (blocker && typeof blocker === "object") {
     return {
+      type: blocker.type || null,
       title: blocker.title || "Push was blocked",
       reason: blocker.reason || null,
       steps: Array.isArray(blocker.steps) ? blocker.steps : [],
@@ -59,12 +75,16 @@ function normalizeBlocker(blocker, fallbackBlocked) {
   return { title: text, reason: null, steps: [] };
 }
 
-export default function CampaignDetailContent({ campaignId }) {
+export default function CampaignDetailContent({ campaignId, initialTab, navTick, planView = false }) {
   const searchParams = useSearchParams();
+  const { navigateToCampaign, setChatScopeCampaignName } = useWorkspace();
 
   const [activeTab, setActiveTab] = useState(() => {
+    // initialTab (from the opening panelData, e.g. the chat "View report" card)
+    // wins over the URL so we land on the requested tab immediately.
+    if (VALID_TABS.includes(initialTab)) return initialTab;
     const t = searchParams?.get("tab");
-    return VALID_TABS.includes(t) ? t : "overview";
+    return VALID_TABS.includes(t) ? t : "campaign";
   });
   const [activeView, setActiveView] = useState(() => {
     const v = searchParams?.get("view");
@@ -73,6 +93,13 @@ export default function CampaignDetailContent({ campaignId }) {
   const [viewedStep, setViewedStep] = useState(() => {
     const s = searchParams?.get("step");
     return VALID_STEPS.includes(s) ? s : null;
+  });
+  // The Review step (launch-readiness checklist) stays hidden until the user
+  // advances to it — the default wizard view is two steps (Plan · Creatives).
+  // Revealed once the user clicks "Review", or immediately if the URL deep-links
+  // to the launch step.
+  const [reviewRevealed, setReviewRevealed] = useState(() => {
+    return searchParams?.get("step") === "launch";
   });
   const [datePreset, setDatePreset] = useState("maximum");
   const [scrolled, setScrolled] = useState(false);
@@ -84,17 +111,78 @@ export default function CampaignDetailContent({ campaignId }) {
   // only needs one row and shouldn't block the panel render on the full
   // list + health-scores join.
   const isUuid = typeof campaignId === "string" && UUID_RE.test(campaignId);
-  const { campaign: dbRecord, isLoading: dbLoading, isValidating: dbValidating } = useCampaign(campaignId);
+  const { campaign: dbRecord, isLoading: dbLoading, isValidating: dbValidating, mutate: mutateCampaign } = useCampaign(campaignId);
 
   const { metaIdForFetch, isDraft } = useMemo(
     () => resolveCampaignFetchTarget(campaignId, dbRecord),
     [campaignId, dbRecord],
   );
 
-  const { campaign: metaCampaign, isLoading: metaLoading, error: metaError } = useMetaCampaign(metaIdForFetch);
-  const { health, diagnoses, actions, mutate: refreshHealth } = useCampaignHealth(metaIdForFetch);
+  // The Plan panel (planView) keeps showing the brief even after launch — the
+  // live campaign lives in the Campaigns panel, reached via "View Campaign".
+  // So we render the brief whenever planView is set, regardless of whether the
+  // campaign now has a Meta id, and skip the Meta fetch (the brief reads
+  // plan_data + the DB row, not live Meta insights).
+  const showBrief = planView || isDraft;
+  const fetchMetaId = showBrief ? null : metaIdForFetch;
 
-  const campaign = isDraft ? dbRecord : metaCampaign;
+  const { campaign: metaCampaign, accountStatus, isLoading: metaLoading, error: metaError } = useMetaCampaign(fetchMetaId, { datePreset });
+  const { health, diagnoses, actions, dismissed, ledger, ledgerDismissed, completed, ledgerCompleted, analysisHistory, mutate: refreshHealth } = useCampaignHealth(fetchMetaId);
+
+  // Report controls (window filter + Reanalyze) live in the tabs row; the body is
+  // ReportTab. The hook owns the state and only acts while the Report tab shows.
+  const reportActive = activeTab === "report" && !isDraft;
+  const report = useCampaignReport({
+    campaignId: metaIdForFetch,
+    health,
+    onRefresh: refreshHealth,
+    enabled: reportActive,
+  });
+
+  // When a chat tool (record_analysis_outcome) saves a ledger outcome, it fires a
+  // blot:campaign-health-dirty event over the live stream. Refetch health right then so the
+  // card greens out mid-reply instead of 5-10s later, and hold a `healthRefreshing` flag so
+  // the Reanalyze button + moves column show "updating" and Reanalyze can't fire mid-write.
+  const [healthRefreshing, setHealthRefreshing] = useState(false);
+  // When a save changes the read, Blot tells the owner to hit Reanalyze — pulse the button so
+  // that cue lands. Set from the same dirty event (suggests_reanalysis), cleared once they click
+  // it or a run starts, so it never pulses forever.
+  const [reanalyzeNudge, setReanalyzeNudge] = useState(false);
+  // Which past analysis the report's READ column shows. null = the latest (default). The moves
+  // column always stays on the live worklist — only the read follows this selection.
+  const [selectedAnalysisId, setSelectedAnalysisId] = useState(null);
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    function onDirty(e) {
+      if (e?.detail?.suggests_reanalysis) setReanalyzeNudge(true);
+      setHealthRefreshing(true);
+      Promise.resolve(refreshHealth?.()).finally(() => setHealthRefreshing(false));
+    }
+    window.addEventListener("blot:campaign-health-dirty", onDirty);
+    return () => window.removeEventListener("blot:campaign-health-dirty", onDirty);
+  }, [refreshHealth]);
+  // Stop pulsing the moment a run kicks off — the owner acted on the cue.
+  useEffect(() => {
+    if (report.running) setReanalyzeNudge(false);
+  }, [report.running]);
+  const handleReanalyze = useCallback(() => {
+    setReanalyzeNudge(false);
+    setSelectedAnalysisId(null); // a new run always shows the fresh read, not a history view
+    return report.runReport?.();
+  }, [report]);
+
+  // Resolve the read the report renders. The lightweight history list gives the picked run's id +
+  // timestamp; its full read (headline/body/charts) is fetched on demand — only when browsing a
+  // past run, never for the latest (that's already in `health`). A fresh analysis (new computed_at)
+  // clears the selection so the report snaps back to the latest read.
+  const latestAnalysisId = analysisHistory?.[0]?.id || null;
+  const viewingHistory = !!selectedAnalysisId && selectedAnalysisId !== latestAnalysisId;
+  const { analysis: historicalAnalysis, isLoading: historicalLoading } = useCampaignAnalysis(viewingHistory ? selectedAnalysisId : null);
+  const readHealth = viewingHistory ? historicalAnalysis : health;
+  const selectedAnalysisAt = viewingHistory ? analysisHistory.find((h) => h.id === selectedAnalysisId)?.computed_at || null : null;
+  useEffect(() => { setSelectedAnalysisId(null); }, [health?.computed_at]);
+
+  const campaign = showBrief ? dbRecord : metaCampaign;
   // Loading: drafts wait on dbCampaigns; pushed-via-UUID waits on BOTH the
   // db lookup (to resolve the Meta ID) and the Meta fetch itself; pushed-via-
   // Meta-ID just waits on Meta.
@@ -103,26 +191,49 @@ export default function CampaignDetailContent({ campaignId }) {
   // background-refetches /api/campaigns (e.g. on window focus after a macOS
   // Space switch), wiping PlanBriefV5 off-screen until the fetch lands.
   const dbBusy = dbLoading || (dbValidating && !dbRecord);
-  const isLoading = isDraft
+  const isLoading = showBrief
     ? dbBusy
     : (isUuid ? dbBusy || metaLoading : metaLoading);
-  const error = isDraft ? null : metaError;
+  const error = showBrief ? null : metaError;
+
+  // Backfill the chat-scope chip with this campaign's real name. Every open path lands here (table
+  // click, chat card, deep link, notification, synthetic), so this is the one place that reliably has
+  // the name even for campaigns not in the campaigns list. The setter is a no-op unless the chip is
+  // still scoped to this exact campaign, so it never clobbers a scope the user has moved off.
+  useEffect(() => {
+    if (campaign?.name) setChatScopeCampaignName(campaignId, campaign.name);
+  }, [campaignId, campaign?.name, setChatScopeCampaignName]);
 
   // Hoisted so the Reanalyze control can live in the tab row. SWR dedupes by
   // key, so OverviewTab calling these hooks again is free (shared cache).
   // Synthesis only fetches when a plan exists — preserves cost gate. Drafts
   // skip synthesis entirely (it operates on Meta insights).
   const { plan, isLoading: isPlanLoading, mutate: mutatePlan } = useCampaignPlan(campaign?.id);
-  const synthesis = useOverviewSynthesis(!isDraft && plan ? campaign?.id : null);
   // Phase 6: pre-launch hard-gate state. Drives the launch button disable
-  // on WizardFooter when Meta account / page / funding source aren't ready.
-  // Only fires once the plan reaches creatives_approved (and not after push).
+  // on the footer when Meta account / page / funding source aren't ready.
+  // Wizard collapse: fires for any live (non-pushed) plan now, since launch is
+  // available throughout draft rather than only at a "creatives_approved" gate.
   const launchChecksPlanId =
-    plan?.status === "creatives_approved" && plan?.id ? plan.id : null;
+    plan?.id && plan?.status && plan.status !== "pushed" ? plan.id : null;
   const { allHardGatesPassed } = useLaunchChecks(launchChecksPlanId);
   const hardGateBlocked = !!launchChecksPlanId && allHardGatesPassed === false;
   const { brandKit } = useBrandKit();
   const { products } = useProducts();
+
+  // The product this campaign sells, resolved from the DB row's product_id. Drives
+  // the header product chip and is what lets the analyzer judge real profit. Read
+  // off dbRecord (the Meta-derived `campaign` object has no product_id).
+  const [linkProductOpen, setLinkProductOpen] = useState(false);
+  // After linking a product we ask before re-running the analysis (the product
+  // context changes the profit verdict, but the user may not want to spend a
+  // run right now). Holds the just-linked product so the confirm copy can name it.
+  const [reanalyzeAfterLink, setReanalyzeAfterLink] = useState(null);
+  const linkedProduct = useMemo(() => {
+    const pid = dbRecord?.product_id;
+    if (!pid) return null;
+    return products.find((p) => p.dbId === pid) || null;
+  }, [dbRecord?.product_id, products]);
+
   const dashboard = usePlanDashboardData(plan?.plan_data || null, brandKit);
   // Fall back to the imported product's default asset image when the plan's
   // product.image_url is null (older plans were generated before product
@@ -143,6 +254,11 @@ export default function CampaignDetailContent({ campaignId }) {
   // sibling of the scroll container — that lets it sit flush against the panel
   // bottom with no scroll-container padding between it and the panel edge.
   const [busy, setBusy] = useState(false);
+  // Build-the-ads has its own loading flag (separate from `busy`, which push
+  // also uses). It stays true from the click until the creative phase is
+  // observed started — so the button can't be re-fired in the gap between the
+  // start request returning and the cohort/chat actually spinning up.
+  const [startingCreatives, setStartingCreatives] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [pushBlocked, setPushBlocked] = useState(null);
   const [pushWarning, setPushWarning] = useState(null);
@@ -155,14 +271,26 @@ export default function CampaignDetailContent({ campaignId }) {
   const [launchPhase, setLaunchPhase] = useState("running");
   const [launchError, setLaunchError] = useState(null);
   const [launchStages, setLaunchStages] = useState(INITIAL_STAGES);
+  // Go-live: the success modal lets the user flip the paused campaign tree to
+  // ACTIVE on Meta. "idle" | "busy" | "done" | "error".
+  const [goLiveStatus, setGoLiveStatus] = useState("idle");
+  const [goLiveError, setGoLiveError] = useState(null);
 
   // Creatives readiness — chat-driven model: every cohort row must reach
   // "complete" status before approve-creatives unlocks. Generated_ads only
   // exist post-bridge (at approve-creatives time) so we read directly from
   // creative_cohort_drafts.
-  const { draft: readinessCohort } = useCohortDraft(
-    isDraft && plan?.id ? plan.id : null,
+  // Load for any brief surface (incl. a launched plan in the Plan panel) so the
+  // Creatives step + dot stay accurate post-launch, not just during draft.
+  const { draft: readinessCohort, refresh: refreshReadinessCohort } = useCohortDraft(
+    showBrief && plan?.id ? plan.id : null,
   );
+  // The creative phase has begun once the start route has written phase_state
+  // onto the cohort draft (it does this server-side before the request
+  // returns). This is persisted and survives refresh — unlike cohortEmpty,
+  // which stays true until Blot fills the first box during chat. It's what
+  // flips the footer off "Build the ads" and onto the disabled "Review" step.
+  const creativePhaseStarted = !!readinessCohort?.locked_state?.[PHASE_STATE_KEY];
   const {
     ready: creativesReady,
     missing: missingAdSets,
@@ -172,19 +300,14 @@ export default function CampaignDetailContent({ campaignId }) {
     cohortCreatives: readinessCohort?.creatives || [],
   });
 
-  // viewedStep drives which body the panel renders (Plan / Creatives /
-  // Launch). It's independent of plan.status — the user can click backward to
-  // any unlocked step. unlockedIdx is the cap; the auto-rewind effect below
-  // snaps viewedStep down if a chat edit demotes status while the user is
-  // ahead of their new ceiling.
-  const unlockedIdx = furthestUnlockedStepIdx(plan?.status);
-  const resolvedStep = viewedStep || defaultViewedStep(plan?.status);
+  // viewedStep drives which section the panel renders (Plan / Creatives /
+  // Review). Every section is always reachable now — viewedStep is pure
+  // navigation, not a status-gated lock.
+  const resolvedStep = viewedStep || defaultViewedStep();
 
-  // Pre-launch audience check fires only when the user has unlocked Launch
-  // and is on it. The list cache is SWR-shared but gating keeps the call off
-  // earlier surfaces.
-  const wantsAudienceCheck =
-    isDraft && !!plan && plan?.status === "creatives_approved";
+  // Pre-launch audience check fires for any live draft with a plan (launch is
+  // reachable throughout draft now). The list cache is SWR-shared.
+  const wantsAudienceCheck = isDraft && !!plan;
   const { lists: customerLists, refresh: refreshCustomerLists } =
     useCustomerLists(wantsAudienceCheck);
   const planAudience = useMemo(
@@ -204,103 +327,97 @@ export default function CampaignDetailContent({ campaignId }) {
 
   const complianceBlocksPush = complianceRequired && !complianceAck;
 
-  async function handleApprove() {
-    if (!plan?.id) return;
+  // Start the creative phase (the "build the ads" confirm point). No status
+  // flip — the plan stays draft (wizard collapse). Initializes phase_state on
+  // cohort_drafts via the creative-phase-start route (deterministic asset
+  // reconciliation so Blot's first reply cites real numbers), then dispatches
+  // the directive through the standard chat orchestration. Idempotent: hitting
+  // it again on an existing cohort just re-opens the discussion.
+  async function handleStartCreatives() {
+    if (!plan?.id || startingCreatives) return;
     setActionError(null);
-    setBusy(true);
+    // Hold the loading state — cleared by the effect below once phase_state is
+    // observed on the cohort draft, NOT here. Setting it false right after the
+    // dispatch (the old finally block) re-enabled the button before the cohort
+    // and chat had spun up, which let the user fire "Build the ads" twice.
+    setStartingCreatives(true);
     try {
-      const res = await fetch(`/api/plans/${plan.id}/approve`, { method: "POST" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || `Failed to approve plan (${res.status}).`);
-      // Seed the cache with the returned plan (status now approved) before
-      // advancing, so the auto-rewind effect doesn't bounce the step back.
-      if (data?.plan) await mutatePlan({ plan: data.plan }, { revalidate: false });
-      else await mutatePlan();
-      // Auto-advance the user into the Creatives step.
+      // Show the Creatives section so the user watches the build happen.
       setViewedStep("creative");
-      // First-time approves: initialize phase_state on cohort_drafts via the
-      // creative-phase-start route, then dispatch the directive text it
-      // returns through the standard chat orchestration. The route computes
-      // asset reconciliation deterministically so Blot's first response
-      // references real numbers instead of generic copy. Re-approves skip
-      // the kickoff so chat doesn't see repeat openers.
-      if (data?.is_first_approve && typeof window !== "undefined") {
-        console.log("[creativePhase:client] is_first_approve, calling /api/blot/creative-phase/start", { plan_id: plan.id });
-        try {
-          const startRes = await fetch("/api/blot/creative-phase/start", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ plan_id: plan.id }),
-          });
-          const startData = await startRes.json().catch(() => ({}));
-          console.log("[creativePhase:client] start response", {
-            status: startRes.status,
-            ok: startData?.ok,
-            has_directive: !!startData?.directive,
-            directive_preview: (startData?.directive || "").slice(0, 120),
-            reconciliation: startData?.reconciliation,
-          });
-          const directive = startData?.directive || "Let's build the ads.";
-          window.dispatchEvent(
-            new CustomEvent("blot:auto-send", { detail: { text: directive } }),
-          );
-          console.log("[creativePhase:client] dispatched blot:auto-send");
-        } catch (e) {
-          console.warn("[creativePhase:client] start fetch threw, falling back", e?.message);
-          window.dispatchEvent(
-            new CustomEvent("blot:auto-send", { detail: { text: "Let's build the ads." } }),
-          );
-        }
-      } else if (typeof window !== "undefined") {
-        console.log("[creativePhase:client] re-approve (is_first_approve=false) — skipping creative phase start");
+      if (typeof window === "undefined") return;
+      let directive = "Let's build the ads.";
+      try {
+        const startRes = await fetch("/api/blot/creative-phase/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ plan_id: plan.id }),
+        });
+        const startData = await startRes.json().catch(() => ({}));
+        if (startData?.directive) directive = startData.directive;
+      } catch (e) {
+        console.warn("[creativePhase:client] start fetch threw, falling back", e?.message);
       }
+      window.dispatchEvent(
+        new CustomEvent("blot:auto-send", { detail: { text: directive } }),
+      );
+      // Pull the freshly-written phase_state so the footer flips to the disabled
+      // "Review" step right away instead of waiting on the next poll tick.
+      refreshReadinessCohort?.();
     } catch (err) {
-      setActionError(err?.message || "Failed to approve plan.");
-    } finally {
-      setBusy(false);
+      setActionError(err?.message || "Failed to start building creatives.");
+      setStartingCreatives(false);
     }
   }
 
-  async function handleApproveCreatives() {
-    if (!plan?.id) return;
-    setActionError(null);
-    setBusy(true);
-    try {
-      const res = await fetch(`/api/plans/${plan.id}/approve-creatives`, { method: "POST" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || `Failed to approve creatives (${res.status}).`);
-      // Seed the cache with the returned plan (status now creatives_approved)
-      // BEFORE advancing. A bare refetch races the auto-rewind effect: if the
-      // new status isn't in `plan` yet when viewedStep flips to "launch",
-      // unlockedIdx is still 1 and the rewind snaps the user back to creative.
-      if (data?.plan) await mutatePlan({ plan: data.plan }, { revalidate: false });
-      else await mutatePlan();
-      setViewedStep("launch");
-    } catch (err) {
-      setActionError(err?.message || "Failed to approve creatives.");
-    } finally {
-      setBusy(false);
+  // Clear the build-the-ads loading flag once the creative phase is observed
+  // started (phase_state written + chat dispatched) — this is the handoff into
+  // the disabled "Review" step. A 15s fallback guards against the cohort
+  // refresh never surfacing phase_state (so the button can't stay stuck).
+  useEffect(() => {
+    if (!startingCreatives) return undefined;
+    if (creativePhaseStarted) {
+      setStartingCreatives(false);
+      return undefined;
     }
+    const t = setTimeout(() => setStartingCreatives(false), 15_000);
+    return () => clearTimeout(t);
+  }, [startingCreatives, creativePhaseStarted]);
+
+  // Advance to the Review step (the "Review" footer confirm). Reveals the third
+  // wizard dot — the launch-readiness checklist (pixel, Meta account, funding)
+  // only matters once the ads are staged, so it stays hidden until here.
+  function handleReview() {
+    setReviewRevealed(true);
+    setViewedStep("launch");
   }
 
-  async function handlePush() {
+  // `confirmed` is the user's explicit "Launch anyway" from inside the modal —
+  // it tells the server to skip the soft-warn gate. The footer's Launch button
+  // ALWAYS calls this with confirmed=false, so every launch from the footer
+  // re-runs the checks and re-shows any warning. Only the modal's confirm button
+  // passes confirmed=true. This is why dismissing the warning and clicking
+  // Launch again can't silently launch.
+  async function handlePush({ confirmed = false } = {}) {
     if (!plan?.id) return;
     setActionError(null);
     setPushBlocked(null);
-    if (complianceBlocksPush) {
-      setPushBlocked(normalizeBlocker("Acknowledge the special category notice before launching."));
+    // Catch hard blockers before the modal: if a pre-launch gate or the special
+    // category ack is unmet, route the user to the Review step where each gate
+    // carries its own one-click fix — never open a launch modal that can't
+    // succeed. The footer already disables Launch in these states; this is the
+    // belt-and-suspenders for any path that reaches push anyway.
+    if (hardGateBlocked || complianceBlocksPush) {
+      handleReview();
       return;
     }
-    // If a warning is already on screen, this click is the user's explicit
-    // confirmation — send `confirmed: true` so the server skips the soft-warn
-    // gate and pushes for real.
-    const confirmed = !!pushWarning;
     // Open the modal in its running state. The fast gates (auth, checks,
     // warnings) come back as JSON; the real Meta push streams SSE so the
     // checklist tracks actual server progress.
     setLaunchError(null);
     setLaunchStages(INITIAL_STAGES);
     setLaunchPhase("running");
+    setGoLiveStatus("idle");
+    setGoLiveError(null);
     setLaunchModalOpen(true);
     setBusy(true);
     try {
@@ -327,10 +444,12 @@ export default function CampaignDetailContent({ campaignId }) {
       // JSON path — one of the fast gates fired before we reached Meta.
       const data = await res.json().catch(() => ({}));
       if (data?.blocked) {
-        // Hard blocker — close the modal and let the Launch tab gates surface it.
+        // Hard blocker the server caught (raced past the Review gates). Keep the
+        // modal open in its "blocked" state — plain reason + a route back to the
+        // gates, where the one-click fix lives — instead of vanishing silently.
         setPushBlocked(normalizeBlocker(data.blockers?.[0], data.blocked));
         setPushWarning(null);
-        setLaunchModalOpen(false);
+        setLaunchPhase("blocked");
       } else if (data?.requires_confirm) {
         // Soft warning — flip the modal to its confirm state. "Launch anyway"
         // re-runs handlePush with confirmed=true (pushWarning is now set).
@@ -369,22 +488,98 @@ export default function CampaignDetailContent({ campaignId }) {
     setLaunchStages(successStages(success, stages));
     setLaunchPhase("success");
     mutatePlan();
+    // Refresh the DB row so the status badge + meta link reflect the launch
+    // (push linked the campaigns row server-side) without waiting on a focus.
+    if (typeof mutateCampaign === "function") mutateCampaign();
   }
 
-  const showWizardFooter = activeTab === "plan" && isDraft && !!plan;
-  const showComplianceAck = complianceBlocksPush && plan?.status === "approved";
-
-  // Auto-rewind: when SWR refetches after a chat edit (or creative change in
-  // another tab) and status demotes the plan, snap viewedStep down so the
-  // user doesn't sit on a now-locked step. The footer's button label flips
-  // independently via the same status — that's the user's signal.
-  useEffect(() => {
-    if (viewedStep == null) return;
-    const idx = VALID_STEPS.indexOf(viewedStep);
-    if (idx > unlockedIdx) {
-      setViewedStep(VALID_STEPS[unlockedIdx] || "plan");
+  // Take the launched-but-paused campaign tree live on Meta (campaign + ad sets
+  // + ads → ACTIVE). Invoked from the success modal's "Go live now". On success
+  // the modal flips to its "You're live" state; the plan + health refresh so the
+  // panel reflects the live campaign.
+  async function handleGoLive() {
+    if (!plan?.id) return;
+    setGoLiveError(null);
+    setGoLiveStatus("busy");
+    try {
+      const res = await fetch(`/api/plans/${plan.id}/go-live`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || "Couldn't take the campaign live. Try turning it on in Meta.");
+      }
+      setGoLiveStatus("done");
+      mutatePlan();
+      if (typeof mutateCampaign === "function") mutateCampaign();
+      if (typeof refreshHealth === "function") refreshHealth();
+    } catch (err) {
+      setGoLiveError(err?.message || "Couldn't take the campaign live.");
+      setGoLiveStatus("error");
     }
-  }, [unlockedIdx, viewedStep]);
+  }
+
+  // The launched campaign's Meta id — prefer the DB row, then the id push wrote
+  // back into plan_data, then this session's success payload. Drives the
+  // post-launch "View Campaign" jump to the live campaign in the Campaigns panel.
+  const launchedMetaId =
+    dbRecord?.meta_campaign_id ||
+    plan?.plan_data?.campaigns?.[0]?.meta_campaign_id ||
+    pushSuccess?.metaCampaignId ||
+    null;
+
+  // Once launched, the footer's terminal action navigates to the live campaign
+  // (a different surface) rather than dead-ending on a disabled "Launched".
+  function handleViewCampaign() {
+    if (launchedMetaId) navigateToCampaign(launchedMetaId);
+  }
+
+  // Link (or change) the product this campaign sells. Persists product_id on the
+  // campaigns row and refreshes the header chip. We no longer auto-run the
+  // analysis: linking a product changes the profit verdict, but re-running costs
+  // a full analysis pass, so when a product is actually linked we ask first (see
+  // the reanalyze confirm modal below). Removing a product (productId === null)
+  // never prompts — there's no new context to fold in. mutateCampaign refreshes
+  // the header chip without waiting on a focus.
+  async function handleLinkProduct(productId) {
+    if (!dbRecord?.id) return;
+    try {
+      const res = await fetch(`/api/campaigns/${dbRecord.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ product_id: productId }),
+      });
+      if (!res.ok) throw new Error("Failed to link product");
+      setLinkProductOpen(false);
+      if (typeof mutateCampaign === "function") mutateCampaign();
+      if (productId) {
+        const linked = products.find((p) => p.dbId === productId) || null;
+        setReanalyzeAfterLink({ id: productId, name: linked?.title || null });
+      }
+    } catch (err) {
+      console.warn("[linkProduct]", err?.message);
+    }
+  }
+
+  // User confirmed re-running the analysis after linking a product. Kicks off the
+  // same report pass the link used to trigger automatically, then dismisses the
+  // prompt regardless of which tab is open.
+  function confirmReanalyze() {
+    if (typeof report.runReport === "function") report.runReport();
+    setReanalyzeAfterLink(null);
+  }
+
+  // Cohort emptiness drives which footer confirm shows: build-the-ads (empty)
+  // vs launch-to-Meta (creatives staged). Read off the same live cohort the
+  // readiness check uses.
+  const cohortEmpty = (readinessCohort?.creatives?.length || 0) === 0;
+
+  const showWizardFooter = activeTab === "plan" && showBrief && !!plan;
+  // Compliance ack surfaces inline on the live plan panel for any draft that
+  // needs it (the same ack also appears in the Review section's pre-launch
+  // gates). No status gate — drafts are always editable now.
+  const showComplianceAck = complianceBlocksPush && isDraft;
 
   // Header has a subtle resting shadow; scrolling deepens it so the user
   // gets a clear "there's more above" cue without the resting state feeling
@@ -406,31 +601,39 @@ export default function CampaignDetailContent({ campaignId }) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const url = new URL(window.location.href);
-    if (activeTab === "overview") {
-      url.searchParams.delete("tab");
-      url.searchParams.delete("view");
+    url.searchParams.set("tab", activeTab);
+    if (activeTab === "campaign") {
+      url.searchParams.set("view", activeView);
     } else {
-      url.searchParams.set("tab", activeTab);
-      if (activeTab === "campaign") {
-        url.searchParams.set("view", activeView);
-      } else {
-        url.searchParams.delete("view");
-      }
+      url.searchParams.delete("view");
     }
-    if (isDraft && viewedStep) {
+    if (showBrief && viewedStep) {
       url.searchParams.set("step", viewedStep);
     } else {
       url.searchParams.delete("step");
     }
     window.history.replaceState(null, "", url.toString());
-  }, [activeTab, activeView, viewedStep, isDraft]);
+  }, [activeTab, activeView, viewedStep, showBrief]);
 
-  // Drafts hide the tab row entirely — the WizardFooter drives progression
-  // (Plan → Creatives → Launch), so force the plan tab so PlanTab renders
-  // and the wizard footer is visible.
+  // The brief surface (drafts, and launched plans in the Plan panel) hides the
+  // tab row — the WizardFooter drives the view, so force the plan tab so the
+  // brief renders and the footer is visible.
   useEffect(() => {
-    if (isDraft && activeTab !== "plan") setActiveTab("plan");
-  }, [isDraft, activeTab]);
+    if (showBrief && activeTab !== "plan") setActiveTab("plan");
+  }, [showBrief, activeTab]);
+
+  // Once launched, the Review step is part of the record — keep its dot visible.
+  useEffect(() => {
+    if (plan?.status === "pushed" || pushSuccess) setReviewRevealed(true);
+  }, [plan?.status, pushSuccess]);
+
+  // When a fresh open requests a tab (e.g. the chat "View report" card while the
+  // campaign panel is already open), switch to it. Keyed on navTick so each
+  // click re-applies; ignored for drafts and invalid tabs (e.g. "Back to list").
+  useEffect(() => {
+    if (!isDraft && VALID_TABS.includes(initialTab)) setActiveTab(initialTab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navTick]);
 
   // Rendered in every branch so a successful push keeps the modal mounted even
   // if a background revalidation flips the plan to "pushed" and trips the
@@ -444,10 +647,15 @@ export default function CampaignDetailContent({ campaignId }) {
       result={pushSuccess}
       adAccountId={pushSuccess?.adAccountId}
       warning={pushWarning}
+      blocker={pushBlocked}
       errorMessage={launchError}
       busy={busy}
-      onConfirm={handlePush}
-      onRetry={handlePush}
+      goLiveStatus={goLiveStatus}
+      goLiveError={goLiveError}
+      onGoLive={handleGoLive}
+      onConfirm={() => handlePush({ confirmed: true })}
+      onRetry={() => handlePush({ confirmed: true })}
+      onReviewGates={() => { setLaunchModalOpen(false); handleReview(); }}
       onClose={() => setLaunchModalOpen(false)}
     />
   );
@@ -473,44 +681,78 @@ export default function CampaignDetailContent({ campaignId }) {
   }
 
   return (
-    <div className="flex flex-col h-full min-h-0">
+    // @container establishes the width-query context for the whole detail tree.
+    // Panels live in a drag-resizable column whose width is independent of the
+    // viewport, so descendants use @min-[...] container queries (not md:/lg:
+    // viewport breakpoints) to reshape as the panel is dragged narrower/wider.
+    <div className="@container flex flex-col h-full min-h-0">
       <div
-        className={`sticky top-0 bg-paper/70 z-10 px-6 lg:px-10 transition-shadow duration-200 ${
+        className={`sticky top-0 bg-paper/70 z-10 px-3 transition-shadow duration-200 ${
           scrolled
             ? "shadow-[0_2px_8px_-2px_rgba(15,23,42,0.06)]"
             : "shadow-[0_1px_2px_-1px_rgba(15,23,42,0.03)]"
         }`}
       >
-        <CampaignHeader campaign={campaign} vm={headerVm} />
-        {!isDraft && (
+        <CampaignHeader
+          campaign={campaign}
+          vm={headerVm}
+          product={!showBrief ? linkedProduct : null}
+          onLinkProduct={!showBrief ? () => setLinkProductOpen(true) : null}
+          onRemoveProduct={!showBrief && linkedProduct ? () => handleLinkProduct(null) : null}
+          wentLiveAt={dbRecord?.went_live_at}
+        />
+        {!showBrief && (
           <CampaignTabs
             activeTab={activeTab}
             onTabChange={setActiveTab}
             datePreset={datePreset}
             onDatePresetChange={setDatePreset}
-            showReanalyze={!!plan}
-            lastAnalyzedAt={synthesis.lastAnalyzedAt || plan?.last_analyzed_at}
-            onReanalyze={synthesis.refresh}
-            isRefreshing={synthesis.isRefreshing}
-            draftMode={false}
+            startDate={campaign?.startTime}
+            rightSlot={
+              reportActive ? (
+                <ReportControls
+                  running={report.running}
+                  refreshing={healthRefreshing}
+                  onReanalyze={handleReanalyze}
+                  nudge={reanalyzeNudge}
+                  hasReport={!!health}
+                  analysisHistory={analysisHistory}
+                  selectedAnalysisId={selectedAnalysisId}
+                  onSelectAnalysis={setSelectedAnalysisId}
+                />
+              ) : null
+            }
           />
         )}
       </div>
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 lg:px-10">
-        {activeTab === "overview" && (
-          isDraft ? (
-            <DraftOverviewTab campaign={campaign} onSwitchToPlan={() => setActiveTab("plan")} />
-          ) : (
-            <CampaignTab
-              campaign={campaign}
-              datePreset={datePreset}
-              health={health}
-              diagnoses={diagnoses}
-              actions={actions}
-              onActionStatusChange={refreshHealth}
-              scrollContainerRef={scrollRef}
-            />
-          )
+      <div
+        ref={scrollRef}
+        className={`flex-1 px-3 ${
+          activeTab === "report" ? "overflow-y-auto @min-[760px]:overflow-hidden" : "overflow-y-auto"
+        }`}
+      >
+        {/* Report tab — live campaigns only. The on-demand analysis as a memo:
+            the read, the recommended moves, then the numbers as collapsed evidence. */}
+        {activeTab === "report" && !isDraft && (
+          <ReportTab
+            campaignId={metaIdForFetch}
+            health={readHealth}
+            analyzedAt={health?.computed_at}
+            readLoading={viewingHistory && historicalLoading}
+            historicalAt={selectedAnalysisAt}
+            onBackToLatest={() => setSelectedAnalysisId(null)}
+            diagnoses={diagnoses}
+            actions={actions}
+            dismissed={dismissed}
+            ledger={ledger}
+            ledgerDismissed={ledgerDismissed}
+            completed={completed}
+            ledgerCompleted={ledgerCompleted}
+            refreshing={healthRefreshing}
+            onRefresh={refreshHealth}
+            onLinkProduct={() => setLinkProductOpen(true)}
+            report={report}
+          />
         )}
         {activeTab === "campaign" && !isDraft && (
           <CampaignTabView
@@ -518,32 +760,28 @@ export default function CampaignDetailContent({ campaignId }) {
             datePreset={datePreset}
             activeView={activeView}
             onViewChange={setActiveView}
+            accountStatus={accountStatus}
           />
         )}
-        {activeTab === "plan" && (
-          isDraft ? (
-            resolvedStep === "launch" ? (
-              <LaunchReviewView
-                plan={plan}
-                planAudience={planAudience}
-                complianceRequired={complianceRequired}
-                complianceAck={complianceAck}
-                onComplianceAck={() => setComplianceAck(true)}
-                onAudienceRefresh={refreshCustomerLists}
-                creativesReady={creativesReady}
-                creativesCompleteCount={creativesCompleteCount}
-                creativesTotal={creativesTotal}
-              />
-            ) : resolvedStep === "creative" ? (
-              <CreativesTab campaign={campaign} />
-            ) : (
-              <PlanTab
-                campaign={campaign}
-                isDraft={isDraft}
-                showComplianceAck={showComplianceAck}
-                onComplianceAck={() => setComplianceAck(true)}
-              />
-            )
+        {/* Brief surface (Plan → Creatives → Review). Drafts build here; once
+            launched, the Plan panel keeps showing it (read-only) with a "View
+            Campaign" footer. The tab row is hidden; activeTab is forced to
+            "plan" by the effect above. */}
+        {activeTab === "plan" && showBrief && (
+          resolvedStep === "launch" ? (
+            <LaunchReviewView
+              plan={plan}
+              planAudience={planAudience}
+              complianceRequired={complianceRequired}
+              complianceAck={complianceAck}
+              onComplianceAck={() => setComplianceAck(true)}
+              onAudienceRefresh={refreshCustomerLists}
+              creativesReady={creativesReady}
+              creativesCompleteCount={creativesCompleteCount}
+              creativesTotal={creativesTotal}
+            />
+          ) : resolvedStep === "creative" ? (
+            <CreativesTab campaign={campaign} />
           ) : (
             <PlanTab
               campaign={campaign}
@@ -557,19 +795,54 @@ export default function CampaignDetailContent({ campaignId }) {
       {showWizardFooter && (
         <WizardFooter
           status={plan.status || "draft"}
-          onApprove={handleApprove}
-          onApproveCreatives={handleApproveCreatives}
+          onStartCreatives={handleStartCreatives}
+          onReview={handleReview}
           onPush={handlePush}
-          busy={busy}
-          warning={pushWarning}
+          onViewCampaign={handleViewCampaign}
+          busy={busy || startingCreatives}
           success={pushSuccess}
           creativesReady={creativesReady}
+          cohortEmpty={cohortEmpty}
+          creativePhaseStarted={creativePhaseStarted}
+          planComplete={isPlanComplete(plan.plan_data)}
           viewedStep={resolvedStep}
           onStepClick={setViewedStep}
+          reviewRevealed={reviewRevealed}
           hardGateBlocked={hardGateBlocked}
+          complianceBlocked={complianceBlocksPush}
         />
       )}
       {launchModal}
+      {linkProductOpen && (
+        <LinkProductModal
+          currentProductId={dbRecord?.product_id || null}
+          onLink={handleLinkProduct}
+          onClose={() => setLinkProductOpen(false)}
+        />
+      )}
+      <Modal
+        isOpen={!!reanalyzeAfterLink}
+        onClose={() => setReanalyzeAfterLink(null)}
+        title="Re-run the analysis?"
+      >
+        <p className="text-sm text-slate mb-6 text-center">
+          {reanalyzeAfterLink?.name
+            ? `Blot can re-analyze this campaign now that it knows you're selling ${reanalyzeAfterLink.name}. That refreshes the profit verdict with real margin. Run it now?`
+            : "Blot can re-analyze this campaign now that it has product context. That refreshes the profit verdict with real margin. Run it now?"}
+        </p>
+        <div className="flex gap-3">
+          <Button
+            variant="secondary"
+            className="flex-1"
+            onClick={() => setReanalyzeAfterLink(null)}
+          >
+            Not now
+          </Button>
+          <Button variant="primary" className="flex-1" onClick={confirmReanalyze}>
+            Re-analyze
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }

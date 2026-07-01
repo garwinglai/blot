@@ -1,12 +1,11 @@
 "use client";
 
-import { ArrowPathIcon } from "@heroicons/react/24/outline";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import DatePresetFilter from "../DatePresetFilter";
 
 const TABS = [
-  { id: "overview", label: "Overview" },
   { id: "campaign", label: "Campaign" },
-  { id: "plan", label: "Plan" },
+  { id: "report", label: "Blot's Analysis" },
 ];
 
 export default function CampaignTabs({
@@ -14,28 +13,61 @@ export default function CampaignTabs({
   onTabChange,
   datePreset,
   onDatePresetChange,
-  showReanalyze,
-  lastAnalyzedAt,
-  onReanalyze,
-  isRefreshing,
-  draftMode = false,
+  startDate,
+  rightSlot,
 }) {
-  const showDatePicker = !draftMode && activeTab !== "overview";
-  const visibleTabs = draftMode ? TABS.filter((t) => t.id !== "campaign") : TABS;
+  // Date range only applies to the raw-data Campaign tab. The Report tab carries
+  // its own analyze freshness + reanalyze control.
+  const showDatePicker = activeTab === "campaign";
+
+  // Sliding pill: a single plum indicator that slides between tabs on click.
+  // Tabs have different widths ("Campaign" vs "Blot's Analysis"), so we measure
+  // the active button's live offset/width and animate the indicator's transform
+  // + width to match — fluid left-to-right motion instead of a hard swap.
+  const btnRefs = useRef({});
+  const [pill, setPill] = useState({ left: 0, width: 0, ready: false });
+
+  useLayoutEffect(() => {
+    const el = btnRefs.current[activeTab];
+    if (!el) return;
+    setPill({ left: el.offsetLeft, width: el.offsetWidth, ready: true });
+  }, [activeTab]);
+
+  // Re-measure on resize so the pill stays aligned if the row reflows.
+  useEffect(() => {
+    function remeasure() {
+      const el = btnRefs.current[activeTab];
+      if (el) setPill({ left: el.offsetLeft, width: el.offsetWidth, ready: true });
+    }
+    window.addEventListener("resize", remeasure);
+    return () => window.removeEventListener("resize", remeasure);
+  }, [activeTab]);
 
   return (
-    <div className="flex items-center justify-between py-2">
-      <div className="inline-flex items-center bg-slate/5 rounded-lg p-0.5">
-        {visibleTabs.map((tab) => (
+    <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+      <div className="relative inline-flex items-center gap-1 rounded-xl bg-slate/10 p-1">
+        <span
+          aria-hidden="true"
+          className="absolute left-0 top-1 bottom-1 rounded-lg bg-plum shadow-sm transition-[transform,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          style={{
+            transform: `translateX(${pill.left}px)`,
+            width: pill.width,
+            opacity: pill.ready ? 1 : 0,
+          }}
+        />
+        {TABS.map((tab) => (
           <button
             key={tab.id}
+            ref={(el) => {
+              btnRefs.current[tab.id] = el;
+            }}
             type="button"
             onClick={() => onTabChange(tab.id)}
             aria-current={activeTab === tab.id ? "page" : undefined}
-            className={`px-3 py-1 text-sm rounded-md transition-all ${
+            className={`relative z-10 px-4 py-1.5 text-sm font-medium rounded-lg transition-colors duration-300 ${
               activeTab === tab.id
-                ? "bg-paper text-ink shadow-sm"
-                : "text-slate/60 hover:text-ink"
+                ? "text-white"
+                : "text-slate hover:text-ink"
             }`}
           >
             {tab.label}
@@ -44,49 +76,10 @@ export default function CampaignTabs({
       </div>
       <div className="flex items-center gap-3">
         {showDatePicker && (
-          <DatePresetFilter value={datePreset} onChange={onDatePresetChange} />
+          <DatePresetFilter value={datePreset} onChange={onDatePresetChange} startDate={startDate} />
         )}
-        {showReanalyze && (
-          <ReanalyzeControl
-            lastAnalyzedAt={lastAnalyzedAt}
-            onReanalyze={onReanalyze}
-            isRefreshing={isRefreshing}
-          />
-        )}
+        {rightSlot}
       </div>
     </div>
   );
-}
-
-function ReanalyzeControl({ lastAnalyzedAt, onReanalyze, isRefreshing }) {
-  const relative = lastAnalyzedAt ? formatRelative(new Date(lastAnalyzedAt)) : "never";
-  return (
-    <div className="flex items-center gap-3">
-      <span className="text-[12px] text-slate/60">
-        Last analyzed <span className="text-ink/80">{relative}</span>
-      </span>
-      <button
-        type="button"
-        onClick={onReanalyze}
-        disabled={isRefreshing}
-        className="inline-flex items-center gap-1.5 text-[12px] font-medium text-plum bg-plum/10 hover:bg-plum/15 transition-colors px-2.5 py-1 rounded-md disabled:opacity-60"
-      >
-        <ArrowPathIcon className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
-        {isRefreshing ? "Reanalyzing..." : "Reanalyze"}
-      </button>
-    </div>
-  );
-}
-
-function formatRelative(date) {
-  const diffMs = Date.now() - date.getTime();
-  const seconds = Math.floor(diffMs / 1000);
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }

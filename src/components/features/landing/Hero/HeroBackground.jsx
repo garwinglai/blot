@@ -1,17 +1,17 @@
 /**
- * HeroBackground - Background for the landing page hero section
- * Gradient radius matches the CapabilitiesDivider bar width (max-w-7xl with px-6)
- * Uses CSS min() for responsive sizing: min(50vw - 24px, 640px)
- * - On mobile: 50% of viewport minus padding
- * - On desktop: caps at 640px (half of max-w-7xl 1280px)
+ * HeroBackground - soft warm glow for the landing hero.
+ * A single low-opacity radial anchored at the bottom center: warm apricot core
+ * with a faint plum mid-tone, fading fully to transparent so the paper shows
+ * through. Kept subtle on purpose — a glow that grounds the CTA, not a blob.
  */
 export default function HeroBackground() {
   return (
-    <div className="absolute inset-0 pointer-events-none">
+    <div className="absolute inset-0 pointer-events-none overflow-hidden">
       <div
         className="absolute inset-0"
         style={{
-          background: `radial-gradient(circle min(50vw - 24px, 640px) at 50% 100%, var(--color-grape) 0%, var(--color-apricot) 40%, var(--color-paper) 85%)`,
+          background:
+            "radial-gradient(ellipse 82% 66% at 50% 104%, rgba(244,167,152,0.58) 0%, rgba(187,168,207,0.36) 34%, rgba(244,167,152,0.16) 56%, transparent 76%)",
         }}
       />
     </div>

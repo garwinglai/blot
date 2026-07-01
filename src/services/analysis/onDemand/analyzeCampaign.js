@@ -1,0 +1,1267 @@
+/**
+ * Campaign analyzer — orchestrator (the one analysis brain). See BLOT-ANALYSIS-DESIGN.md.
+ *
+ * Both surfaces call this: on-demand (Report tab "Reanalyze" + chat) and the daily
+ * cron. It runs the three-step pipeline and writes into the EXISTING persistence
+ * tables (campaign_health_scores, diagnosis_results, lifecycle_actions) so the
+ * Report tab (useCampaignHealth), the approve/deny + execute-on-Meta path
+ * (PATCH /api/lifecycle-actions), cross-session chat continuity, and notifications
+ * all work for free. No schema change.
+ *
+ * Pipeline:  fetch (live Meta) → gatherFacts (deterministic) → reason (1 LLM)
+ *            → guard (resolve refs, drop unsafe/incoherent) → persist.
+ */
+
+import { fetchFreshCampaignData } from "@/services/analysis/fetchFreshData";
+import { fetchCampaignBreakdownRows } from "@/services/analysis/syncMetrics";
+import { getCreative, getImagesByHashes } from "@/services/meta/ads";
+import { resolveImageBytes } from "./imageBytes";
+import { resolveLandingPage } from "./landingPage";
+import { gatherFacts } from "./gatherFacts";
+import { reason, streamReason, leanFactsForPrompt } from "./reason";
+import { guardRecommendations } from "./guard";
+import { upsertDiagnoses } from "@/services/analysis/upsertRows";
+import { upsertLifecycleResults, lifecycleDedupeKey } from "@/services/analysis/lifecycleUpsert";
+import { upsertLedgerItems, ledgerDedupeKey } from "@/services/analysis/ledgerUpsert";
+import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
+import { buildPlanSummary } from "./planSummary";
+import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
+import { profileForObjective } from "./objectiveProfiles";
+import { getBusinessEconomics } from "@/lib/db/businessEconomics";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
+import { daysSince } from "@/lib/utils/dateFormat";
+import { buildSyntheticFresh, syntheticContext, syntheticEntity, syntheticRawPlan, isSyntheticCampaignId, syntheticEnabled } from "./__fixtures__/syntheticCampaign";
+
+// Objective profile key → Meta optimization event (context for the estimator).
+const OPT_EVENT = {
+  sales: "PURCHASE",
+  leads: "LEAD",
+  traffic: "LINK_CLICKS",
+  engagement: "POST_ENGAGEMENT",
+  awareness: "REACH",
+  app: "APP_INSTALLS",
+};
+
+/**
+ * @param {object} args
+ * @param {object} args.adminClient   - Supabase admin client (RLS bypass, matches cron writers)
+ * @param {string} args.userId
+ * @param {string} args.accessToken   - Meta access token
+ * @param {string} args.metaCampaignId
+ * @param {object} [args.campaign]     - campaigns row { id, name, product_id } if already resolved
+ * @returns {Promise<{ ok, campaign_id, campaign_entity_id, headline, summary, composite_health, status, error? }>}
+ */
+export async function analyzeCampaign({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null, timeZone = null }) {
+  // Synthetic dev/test specimen — a fake LIVE campaign that flows through the REAL
+  // pipeline (gatherFacts → reason → persist) with the live-Meta inputs faked. Gated by
+  // a sentinel id AND ENABLE_SYNTHETIC_CAMPAIGNS=1 so it can never touch a real campaign.
+  const synthetic = isSyntheticCampaignId(metaCampaignId) && syntheticEnabled();
+
+  // 1. Resolve the campaign entity (UUID for the report link) + business context.
+  const entity = campaign || (synthetic ? syntheticEntity() : await resolveCampaign(adminClient, userId, metaCampaignId));
+
+  // 2. Gather the inputs. Live path fetches Meta + DB in parallel; the synthetic path
+  //    feeds the fixture straight in (no Meta, no DB benchmark estimator).
+  let fresh, ctx, objective, business;
+  if (synthetic) {
+    fresh = buildSyntheticFresh();
+    ctx = syntheticContext();
+    objective = fresh.campaignDetail.objective;
+    // The synthetic campaign carries a Blot-built plan (run through the REAL extractor) so the
+    // plan-vs-actual read is dogfoodable end to end without touching a live campaign.
+    business = { context: ctx, note: null, product: { name: "Glow Serum", type: "Skincare", price_cents: ctx.price_cents, margin_pct: ctx.margin_pct }, plan: buildPlanSummary(syntheticRawPlan()) };
+  } else {
+    // Breakdowns are pulled LIVE from Meta (lifetime), same source as the chat analyst.
+    // The canonical verdict reads a RECENT window (last 14 days, the way Meta judges) and
+    // widens to lifetime when 14 days is too thin. Force all-time with ANALYSIS_LIFETIME_VERDICT=1.
+    const recentVerdict = process.env.ANALYSIS_LIFETIME_VERDICT !== "1";
+    const [biz, freshInitial, breakdowns] = await Promise.all([
+      resolveBusinessContext(adminClient, userId, entity),
+      fetchFreshCampaignData(accessToken, metaCampaignId, recentVerdict ? { window: "last_14d" } : {}),
+      fetchCampaignBreakdownRows(accessToken, metaCampaignId, userId),
+    ]);
+    if (!freshInitial) return fail(entity, metaCampaignId, "Could not reach Meta for this campaign.");
+    business = biz;
+    fresh = freshInitial;
+    fresh.breakdowns = breakdowns;
+    objective = fresh.campaignDetail?.objective || null;
+    const industryBenchmark = await resolveProductBenchmark({
+      context: business.context,
+      campaignDetail: fresh.campaignDetail,
+      metaObjective: objective,
+      isoDate: new Date().toISOString().slice(0, 10),
+    });
+    ctx = { ...business.context, industry_benchmark: industryBenchmark };
+    // Widen the window to lifetime when the recent read is too thin to judge.
+    const probe = gatherFacts(fresh, ctx);
+    if (recentVerdict && (probe.status === "no_data" || probe.status === "data_insufficient")) {
+      const wide = await fetchFreshCampaignData(accessToken, metaCampaignId);
+      if (wide) { wide.breakdowns = breakdowns; fresh = wide; }
+    }
+  }
+
+  // 4. gatherFacts — the deterministic hierarchical fact sheet.
+  let facts = gatherFacts(fresh, ctx);
+  if (facts.status === "no_data") {
+    return fail(entity, metaCampaignId, "No performance data yet for this campaign.");
+  }
+
+  // 4b. Creative context + prior results, in parallel. Creative enrichment (fetch
+  //     the full creative + frames, download, downscale) is the slow one; the prior-
+  //     results DB read rides alongside it.
+  const [creativeImages, priorResults, priorAnalyses, landingPage, openWorklist] = await Promise.all([
+    // Synthetic ads have no real Meta creative ids, so skip the image fetch (the read
+    // works text-only); prior results need a real product. Prior analyses still apply
+    // (they read persisted health rows by id), so the continuity loop is testable.
+    synthetic ? Promise.resolve([]) : attachCreativeContext(accessToken, adminClient, userId, facts),
+    synthetic ? Promise.resolve(null) : fetchPriorResults(adminClient, userId, entity?.product_id),
+    fetchPriorAnalyses(adminClient, userId, metaCampaignId),
+    // Landing-page audit — fires when there's a landing-or-deeper leak (picks the worst ad +
+    // scrapes its destination). Self-contained, runs alongside creative enrichment. Runs for the
+    // synthetic too — its Studio Hero ad carries SYNTHETIC_LANDING_URL — so the audit is dogfoodable.
+    resolveLandingPage(accessToken, facts),
+    // The cards still open on the owner's board — the persistent worklist Blot re-ranks + clears.
+    loadOpenWorklist(adminClient, userId, metaCampaignId),
+  ]);
+
+  // Fold the open worklist into CONTINUITY so the analyzer sees exactly what the owner still has
+  // open (by short handle) and can re-rank or clear each — the read that makes the board persist.
+  const priorAnalysesForPrompt = openWorklist.items.length
+    ? { ...(priorAnalyses || {}), open_worklist: openWorklist.items }
+    : priorAnalyses;
+
+  // Dogfood log: the exact organized fact sheet + creatives handed to the LLM.
+  logFactSheet(entity?.name || metaCampaignId, facts, creativeImages);
+  dogfoodLog(
+    `[BLOT DOGFOOD] continuity fed to analyzer for ${entity?.name || metaCampaignId}:`,
+    JSON.stringify(priorAnalysesForPrompt || { snapshots: [], budget_moves: [] }, null, 2),
+  );
+  dogfoodLog(
+    `[BLOT DOGFOOD] plan fed to analyzer for ${entity?.name || metaCampaignId}:`,
+    business.plan ? JSON.stringify(business.plan, null, 2) : "(no plan — imported campaign, judged on its own merits)",
+  );
+
+  // Emit the visual context up front (benchmarks, creative thumbnails, trend, funnel)
+  // so the streaming UI can render each finding's anchored visual the moment it lands.
+  onEvent?.({ type: "context", visuals: buildStreamVisuals(facts, creativeImages) });
+
+  // 5. reason — the single LLM call. Stream it (findings appear as Blot writes) when
+  //    a consumer is listening; otherwise the plain non-streaming path.
+  const reasonCtx = {
+    campaignName: entity?.name || "this campaign",
+    objective,
+    businessContextNote: business.note,
+    product: business.product,
+    plan: business.plan,
+    priorResults,
+    priorAnalyses: priorAnalysesForPrompt,
+    creativeImages,
+    landingPage,
+    timeZone,
+  };
+  const result = onEvent
+    ? await streamReason(facts, reasonCtx, (partial) =>
+        onEvent({ type: "analysis", composite_health: partial.composite_health, headline: partial.headline, body: partial.body }),
+      )
+    : await reason(facts, reasonCtx);
+  const analysis = result.ok ? result.analysis : fallbackAnalysis(facts);
+
+  // Platform findings — things the OWNER must fix on Blot (not on Meta), computed
+  // deterministically so they always surface. Right now: "link your product" when
+  // a revenue campaign has no margin and we can't confirm profit. Each carries a
+  // platform_cta the Report renders as a navigation button, not a Meta action.
+  const platform = buildPlatformFindings(facts, entity);
+
+  // A critical operational issue (rejected, delivery stopped) is a hard fact —
+  // the verdict is critical no matter what the model returned.
+  const operational = facts.operational || [];
+  const compositeHealth = operational.some((o) => o.severity === "critical")
+    ? "critical"
+    : analysis.composite_health || "unknown";
+
+  // 6. guard — pull the paired actions out of the findings (tagged with their finding
+  //    index), resolve target refs to real Meta ids, drop unsafe/incoherent ones.
+  const actions = guardRecommendations(actionsFromRecommendations(analysis.recommendations), facts, metaCampaignId);
+
+  // 7. Persist (pre-expire stale rows; append a fresh health row). Operational +
+  //    platform findings are merged in deterministically so a budget-stopped or
+  //    pixel-not-firing alert can never be dropped by the model.
+  // One timestamp for this analysis run. It stamps the health row's computed_at AND every move
+  // this run produces (signal_data.analysis_at), so a future history view can group a past
+  // verdict with the EXACT moves it recommended — including the ones the owner dismissed. The
+  // expiry above only flips status to keep the CURRENT worklist fresh; the rows, their
+  // dismissed_at, and this analysis_at all survive, so history reads them back by run.
+  const runAt = new Date().toISOString();
+  await expireStaleOnDemand(adminClient, userId, metaCampaignId);
+  await insertHealthScore(adminClient, userId, metaCampaignId, toHealthScore(facts, analysis, compositeHealth, business.plan), runAt);
+  await upsertDiagnoses(adminClient, userId, metaCampaignId, toDiagnoses(operational, platform));
+  // Reconcile the persistent worklist. First apply Blot's re-rank / clear decisions to the cards
+  // the owner already had open, then insert only the genuinely-NEW moves + advisories (a card Blot
+  // kept is updated in place, never duplicated; one it didn't mention persists untouched — nothing
+  // drops by omission). openWorklist.moveKeys/ledgerKeys skip re-inserting what's already open.
+  await applyWorklistDecisions(adminClient, userId, analysis.worklist, openWorklist.byRef, runAt);
+  if (actions.length) {
+    const stampedActions = actions.map((a) => ({ ...a, signalData: { ...a.signalData, analysis_at: runAt } }));
+    await upsertLifecycleResults(adminClient, userId, metaCampaignId, { actions: stampedActions }, openWorklist.moveKeys);
+  }
+  await upsertLedgerItems(adminClient, userId, metaCampaignId, analysis.advisories || [], runAt, openWorklist.ledgerKeys);
+
+  return {
+    ok: true,
+    campaign_id: metaCampaignId,
+    campaign_entity_id: entity?.id || null,
+    headline: analysis.headline,
+    summary: analysis.headline,
+    composite_health: compositeHealth,
+    status: facts.status,
+  };
+}
+
+// Normalize the recommendations into the guard's input shape. The guard validates
+// action_type, resolves target_ref → real Meta id, and drops unsafe/incoherent moves;
+// the survivors persist to lifecycle_actions and render as the report's Approve cards.
+function actionsFromRecommendations(recommendations = []) {
+  return (recommendations || []).filter((r) => r?.action_type);
+}
+
+// Recent results for THIS product (what actually happened on past campaigns), so the
+// LLM can calibrate against the account's own history, not just generic benchmarks.
+// Compact + capped; null when there's no prior product or no history.
+/**
+ * Within-campaign continuity: Blot's own prior reads of THIS campaign + the budget moves
+ * the owner has taken since, so each analysis threads forward instead of starting blank.
+ * Snapshots come from the append-only health history (always available); budget moves from
+ * the linked plan's scaling_history (best-effort — imported campaigns have no plan). The
+ * newest health row here is the LAST analysis (the new row is written AFTER reason()).
+ */
+// A written read carries embedded ```chart / ```creative fences that reference THAT run's data
+// and images (absent now), so strip them before threading the read forward, and trim it to keep
+// the continuity context lean. Returns null when nothing readable remains.
+function stripReadEmbeds(md, max = 2000) {
+  if (!md) return null;
+  const cleaned = md
+    .replace(/```chart[\s\S]*?```/g, "")
+    .replace(/```creative[\s\S]*?```/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return cleaned ? cleaned.slice(0, max) : null;
+}
+
+async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
+  if (!metaCampaignId) return null;
+  const [healthRes, movesRes, dismissedRes, ledgerRes] = await Promise.all([
+    adminClient
+      .from("campaign_health_scores")
+      .select("computed_at, composite_health, break_even_signal")
+      .eq("user_id", userId)
+      .eq("campaign_id", metaCampaignId)
+      .order("computed_at", { ascending: false })
+      .limit(4),
+    // Moves the owner actually executed. decision_log is the reliable record — it's
+    // written on every execute and keyed by the meta campaign id. Pull a wide window so
+    // an older action that is STILL under its monitoring window is never dropped just
+    // because newer actions exist (the partitioning below decides what to keep).
+    adminClient
+      .from("decision_log")
+      .select("action_type, entity_type, params, executed_at")
+      .eq("user_id", userId)
+      .eq("campaign_id", metaCampaignId)
+      .not("executed_at", "is", null)
+      .order("executed_at", { ascending: false })
+      .limit(25),
+    // Moves the owner DECLINED (clicked "Not now" on a recommended move). The analysis
+    // should not re-pitch a move the owner already passed on without new evidence, so
+    // surface these as continuity too.
+    adminClient
+      .from("lifecycle_actions")
+      .select("action_type, entity_type, reasoning, signal_data, created_at")
+      .eq("user_id", userId)
+      .eq("campaign_id", metaCampaignId)
+      .eq("status", "dismissed")
+      .order("created_at", { ascending: false })
+      .limit(15),
+    // Resolved ledger items — what the owner ANSWERED (a close rate, lead quality),
+    // FINISHED (a landing-page fix, with a monitor note), or PASSED ON. These thread
+    // forward so the analyzer never re-asks an answered question, keeps watching a
+    // completed manual task, and respects a declined check.
+    adminClient
+      .from("analysis_ledger")
+      .select("kind, title, status, answer_text, monitor_note, fact_value, fact_unit, fact_key, signal_data, resolved_at, created_at")
+      .eq("user_id", userId)
+      .eq("campaign_id", metaCampaignId)
+      .in("status", ["answered", "completed", "dismissed"])
+      .order("resolved_at", { ascending: false, nullsFirst: false })
+      .limit(25),
+  ]);
+
+  const snapshots = (healthRes.data || []).map((r) => {
+    const be = r.break_even_signal || {};
+    return {
+      at: r.computed_at,
+      verdict: r.composite_health || null,
+      read: be.headline || null,
+      spend_cents: be.spend_cents ?? null,
+      cpa_cents: be.cpa_cents ?? null,
+      roas: be.roas ?? null,
+    };
+  });
+
+  // The last couple of runs' FULL written reads — the reasoning + conclusion you reached, not just
+  // the verdict — so this reanalysis builds on your prior thinking instead of re-deriving it. Newest
+  // first; embeds stripped, body trimmed. The prompt frames these as PAST reads to reaffirm or revise.
+  const prior_reads = (healthRes.data || [])
+    .slice(0, 2)
+    .map((r) => {
+      const be = r.break_even_signal || {};
+      const written = stripReadEmbeds(be.body);
+      return written ? { at: r.computed_at, verdict: r.composite_health || null, headline: be.headline || null, written_read: written } : null;
+    })
+    .filter(Boolean);
+
+  const actions_taken = buildActionLedger(movesRes.data || [], Date.now());
+  const declined_moves = buildDismissedLedger(dismissedRes.data || [], Date.now());
+  const { confirmed_facts, completed_tasks, declined_checks } = buildLedgerContinuity(ledgerRes.data || [], Date.now());
+
+  const hasLedger = confirmed_facts.length || completed_tasks.length || declined_checks.length;
+  if (!snapshots.length && !actions_taken.length && !declined_moves.length && !hasLedger) return null;
+  return {
+    snapshots,
+    ...(prior_reads.length ? { prior_reads } : {}),
+    actions_taken,
+    ...(declined_moves.length ? { declined_moves } : {}),
+    ...(confirmed_facts.length ? { confirmed_facts } : {}),
+    ...(completed_tasks.length ? { completed_tasks } : {}),
+    ...(declined_checks.length ? { declined_checks } : {}),
+  };
+}
+
+/**
+ * Recommendations the owner declined ("Not now"). Each carries the move, the entity it
+ * targeted, and how long ago it was passed on — enough for the analysis to avoid re-pitching
+ * the same move without fresh evidence, while still flagging it if the data has since worsened.
+ */
+function buildDismissedLedger(rows, nowMs) {
+  return rows.map((r) => {
+    const sd = r.signal_data || {};
+    return {
+      move: sd.title || r.action_type,
+      action_type: r.action_type,
+      entity_type: r.entity_type || null,
+      days_since: daysSince(sd.dismissed_at || r.created_at, nowMs),
+    };
+  });
+}
+
+// How long each move needs before its effect is readable (settling + learning re-stabilize).
+// An action stays "monitoring" until this window closes; after that it's "evaluated".
+// Keyed by the decision_log action vocabulary (scale/pause/...), which differs from the
+// registry's (scale_budget/...). TODO: unify with the action registry's bestPractice metadata.
+const MONITOR_WINDOWS_DAYS = {
+  scale: 7, reduce: 7, revert: 7, duplicate: 7,
+  pause: 3, resume: 3, archive: 3,
+};
+
+/**
+ * Partition executed moves into what's still under monitoring vs recently evaluated, so the
+ * analysis can build on each ("scaled 2 days ago, give it N more" vs "the cut worked"). Keeps
+ * EVERY still-monitoring action regardless of how many newer ones exist, plus a few recently
+ * evaluated for context. Money as dollar strings (raw cents got misread as dollars).
+ */
+function buildActionLedger(rows, nowMs) {
+  const dollars = (c) => (c == null ? null : `$${(c / 100).toFixed(2)}`);
+  const out = [];
+  let evaluatedKept = 0;
+  for (const d of rows) {
+    const window = MONITOR_WINDOWS_DAYS[d.action_type] ?? 7;
+    const elapsed = daysSince(d.executed_at, nowMs) ?? 0;
+    const monitoring = elapsed < window;
+    if (!monitoring) {
+      if (evaluatedKept >= 3) continue; // keep all monitoring, only the latest few evaluated
+      evaluatedKept += 1;
+    }
+    out.push({
+      action: d.action_type,
+      entity_type: d.entity_type || null,
+      at: d.executed_at,
+      days_since: elapsed,
+      monitor_window_days: window,
+      status: monitoring ? "monitoring" : "evaluated",
+      ...(["scale", "reduce", "revert"].includes(d.action_type)
+        ? {
+            from: dollars(d.params?.current_budget_cents ?? d.params?.previous_budget_cents),
+            to: dollars(d.params?.new_budget_cents),
+            change_pct: d.params?.increase_pct ?? null,
+          }
+        : {}),
+    });
+  }
+  return out;
+}
+
+async function fetchPriorResults(adminClient, userId, productId) {
+  if (!productId) return null;
+  const { data } = await adminClient
+    .from("product_learnings")
+    .select("actual_metrics, variance, winning_angles, losing_angles")
+    .eq("user_id", userId)
+    .eq("product_id", productId)
+    .order("created_at", { ascending: false })
+    .limit(3);
+  if (!data?.length) return null;
+  return data.map((l) => ({
+    cpa_cents: l.actual_metrics?.cpa_cents ?? null,
+    roas: l.actual_metrics?.roas ?? null,
+    variance: l.variance ?? null,
+    winning_angles: l.winning_angles || null,
+    losing_angles: l.losing_angles || null,
+  }));
+}
+
+/**
+ * Join each live Meta ad back to the angle/concept it was built to test. When a
+ * plan is pushed, `generated_ads.meta_ad_id` stores the Meta ad id and links via
+ * `experiment_id` to `creative_experiments` (the angle, hooks, and direction). So
+ * Blot can reason about WHY a creative won, not just that it did. Runtime join, no
+ * schema change. Returns { [metaAdId]: { angle_id, hypothesis, hooks, generated_image_url } }.
+ */
+async function fetchCreativeAngles(adminClient, userId, metaAdIds) {
+  const ids = [...new Set((metaAdIds || []).filter(Boolean))];
+  if (!ids.length) return {};
+  const { data: gen } = await adminClient
+    .from("generated_ads")
+    .select("meta_ad_id, image_url, experiment_id")
+    .eq("user_id", userId)
+    .in("meta_ad_id", ids);
+  if (!gen?.length) return {};
+
+  const expIds = [...new Set(gen.map((g) => g.experiment_id).filter(Boolean))];
+  let expById = {};
+  if (expIds.length) {
+    const { data: exps } = await adminClient
+      .from("creative_experiments")
+      .select("id, angle_id, hooks, creative_direction_notes")
+      .in("id", expIds);
+    expById = Object.fromEntries((exps || []).map((e) => [e.id, e]));
+  }
+
+  const map = {};
+  for (const g of gen) {
+    if (!g.meta_ad_id) continue;
+    const exp = g.experiment_id ? expById[g.experiment_id] : null;
+    const hooks = Array.isArray(exp?.hooks) ? exp.hooks.map((h) => h?.text || h).filter(Boolean) : [];
+    map[g.meta_ad_id] = {
+      angle_id: exp?.angle_id || null,
+      hypothesis: exp?.creative_direction_notes || hooks[0] || null,
+      hooks: hooks.slice(0, 3),
+      generated_image_url: g.image_url || null,
+    };
+  }
+  return map;
+}
+
+// How many image frames we'll resolve for a single carousel, and the global cap on
+// images sent to the vision model across all ads (winner's frames are taken first).
+const MAX_FRAMES_PER_AD = 4;
+const MAX_VISION_ADS = 6;
+const MAX_VISION_IMAGES = 8;
+
+// A campaign-level ad fetch returns only a thumbnail (often 64x64) and frequently
+// null copy for post-backed / Advantage+ creatives. For the handful of ads we
+// actually show the model, fetch the FULL creative (real headline/body/cta + every
+// carousel FRAME, not just the first) so Blot judges the whole ad, not a postage
+// stamp or a single card it has to guess around. Best-effort, mutates the ad.
+async function enrichCreative(accessToken, ad) {
+  if (!ad.creativeId) return;
+  const rich = await getCreative(accessToken, ad.creativeId).catch(() => null);
+  if (!rich) return;
+
+  ad.headline = ad.headline || rich.headline || rich.title || null;
+  if (!ad.body && rich.body) ad.body = rich.body.length > 160 ? rich.body.slice(0, 160) + "..." : rich.body;
+  ad.cta = ad.cta || rich.callToActionDisplay || null;
+
+  // Dedupe by the image identity (CDN path before the query string — the same image
+  // is served under many signed URLs). Stops a flexible creative's duplicate assets
+  // from being sent as separate "frames".
+  const baseOf = (u) => String(u).split("?")[0];
+  const dedupe = (arr) => {
+    const seen = new Set();
+    return arr.filter((u) => u && !seen.has(baseOf(u)) && seen.add(baseOf(u)));
+  };
+
+  // A TRUE carousel is link_data.child_attachments with multiple distinct cards.
+  // Everything else (including Advantage+/flexible creatives that carry several
+  // rotated asset_feed_spec images) is a single-image ad — send one image, not
+  // duplicates dressed up as a carousel.
+  const children = rich.objectStorySpec?.link_data?.child_attachments;
+  const carouselPics = dedupe(Array.isArray(children) ? children.map((c) => c.picture).filter(Boolean) : []);
+  let frames = [];
+  if (carouselPics.length > 1) {
+    frames = carouselPics;
+  } else {
+    let single =
+      rich.imageUrl ||
+      rich.objectStorySpec?.link_data?.picture ||
+      rich.assetFeedSpec?.images?.find((i) => i.url)?.url ||
+      null;
+    if (!single) {
+      const hash = rich.imageHash || rich.assetFeedSpec?.images?.[0]?.hash || null;
+      if (hash && ad.accountId) {
+        const map = await getImagesByHashes(accessToken, ad.accountId, [hash]);
+        single = map[hash] || null;
+      }
+    }
+    if (single) frames = [single];
+  }
+  frames = dedupe(frames).slice(0, MAX_FRAMES_PER_AD);
+  if (frames.length) {
+    ad.frameUrls = frames;
+    ad.fullImageUrl = frames[0]; // first frame represents the ad in the persisted signal
+  }
+}
+
+/**
+ * Attach the angle/concept onto each ad in the fact sheet, then pick the creatives
+ * worth showing the model as IMAGES — the highest-spend ads (the ones driving the
+ * result, winners and the big losers). Each pick is enriched with its full creative
+ * (real copy + every carousel frame). We then send the frames to the model within a
+ * GLOBAL image budget, winner's frames first, so a carousel can't blow up latency.
+ * Returns the image list (one entry per frame); mutates facts.ads with angle + copy.
+ */
+async function attachCreativeContext(accessToken, adminClient, userId, facts) {
+  const ads = facts.ads || [];
+  if (!ads.length) return [];
+  const angleMap = await fetchCreativeAngles(adminClient, userId, ads.map((a) => a.id));
+  for (const ad of ads) {
+    const info = ad.id ? angleMap[ad.id] : null;
+    if (!info) continue;
+    ad.angle_id = info.angle_id;
+    ad.hypothesis = info.hypothesis;
+    ad.hooks = info.hooks;
+    if (info.generated_image_url) ad.generatedImageUrl = info.generated_image_url;
+  }
+  const picks = ads
+    .filter((a) => a.generatedImageUrl || a.imageUrl || a.creativeId)
+    .sort((a, b) => (b.spend || 0) - (a.spend || 0))
+    .slice(0, MAX_VISION_ADS);
+  await Promise.all(picks.map((a) => enrichCreative(accessToken, a)));
+
+  // Plan which frames to send within the global budget — highest-spend ad first,
+  // so the winner's full carousel is covered before lower-spend ads get a frame.
+  const plan = [];
+  let budget = MAX_VISION_IMAGES;
+  for (const a of picks) {
+    if (budget <= 0) break;
+    const urls = (a.frameUrls?.length ? a.frameUrls : [a.generatedImageUrl || a.fullImageUrl || a.imageUrl]).filter(Boolean);
+    for (let i = 0; i < urls.length && budget > 0; i++) {
+      plan.push({ ad: a, url: urls[i], frame: i + 1, frameCount: urls.length });
+      budget--;
+    }
+  }
+  const resolved = await Promise.all(
+    plan.map(async (p) => {
+      const image = await resolveImageBytes(p.url);
+      if (!image) return null;
+      return {
+        ref: p.ad.ref,
+        name: p.ad.name,
+        angle_id: p.ad.angle_id || null,
+        spend_cents: Math.round(p.ad.spend || 0),
+        frame: p.frame,
+        frame_count: p.frameCount,
+        url: p.url,
+        image,
+      };
+    }),
+  );
+  return resolved.filter(Boolean);
+}
+
+/**
+ * Deterministic window-scoped facts — the read behind the Report's window filter.
+ * Re-fetches Meta at the requested window and runs the diagnosis ONLY (no LLM, no
+ * DB write). Returns facts in the health API's `signals` shape so the UI can swap
+ * the numbers while keeping the persisted all-time AI analysis. The canonical
+ * report (notifications, approve/execute) is unaffected.
+ *
+ * @returns {Promise<{ ok, window, status?, signals?, error? }>}
+ */
+export async function scopeCampaignFacts({ adminClient, userId, accessToken, metaCampaignId, window, campaign = null }) {
+  const entity = campaign || (await resolveCampaign(adminClient, userId, metaCampaignId));
+  const business = await resolveBusinessContext(adminClient, userId, entity);
+
+  const [fresh, breakdowns] = await Promise.all([
+    fetchFreshCampaignData(accessToken, metaCampaignId, { window }),
+    fetchCampaignBreakdownRows(accessToken, metaCampaignId, userId, { datePreset: window }),
+  ]);
+  if (!fresh) return { ok: false, window, error: "Could not reach Meta for this campaign." };
+  fresh.breakdowns = breakdowns;
+
+  // Window-independent benchmark — reuse the canonical run's persisted estimate
+  // so toggling the window never fires another LLM call.
+  const industryBenchmark = await readPersistedBenchmark(adminClient, userId, metaCampaignId);
+  const facts = gatherFacts(fresh, { ...business.context, industry_benchmark: industryBenchmark });
+  if (facts.status === "no_data") {
+    return { ok: false, window, status: "no_data", error: "No performance data in this window." };
+  }
+  return { ok: true, window, status: facts.status, signals: factsToSignals(facts) };
+}
+
+// Dogfood visibility — print the organized fact sheet (everything the LLM reads)
+// and the creatives it can SEE, to the server terminal. Wrapped so a logging slip
+// can never break an analysis run.
+function logFactSheet(label, facts, creativeImages = []) {
+  if (!process.env.BLOT_DOGFOOD_LOGS) return;
+  try {
+    console.log(`\n${"=".repeat(72)}\n[BLOT FACT SHEET] ${label} — status: ${facts.status}\n${"=".repeat(72)}`);
+    console.log(JSON.stringify(facts, null, 2));
+    console.log(
+      `\n[BLOT CREATIVES SEEN] ${creativeImages.length} image(s) sent to the model:`,
+      creativeImages.map((c) => ({
+        ref: c.ref,
+        frame: c.frame_count > 1 ? `${c.frame}/${c.frame_count}` : null,
+        angle: c.angle_id,
+        spend_cents: c.spend_cents,
+        url: c.url,
+      })),
+    );
+    console.log(`${"=".repeat(72)}\n[END FACT SHEET]\n${"=".repeat(72)}\n`);
+  } catch (err) {
+    console.warn("[analyzer] fact-sheet log failed:", err.message);
+  }
+}
+
+// The data the streaming UI needs to render an insight's anchored visual: the
+// benchmark comparison, the per-ad creative thumbnails (grouped by ref — a carousel
+// has several frames), and the result trend. Sent once in the `context` event.
+function buildStreamVisuals(facts, creativeImages = []) {
+  const byRef = {};
+  for (const c of creativeImages) {
+    if (!c?.ref || !c.url) continue;
+    (byRef[c.ref] ||= { ref: c.ref, name: c.name || null, urls: [] }).urls.push(c.url);
+  }
+  return {
+    benchmarks: facts.benchmarks || null,
+    creatives: Object.values(byRef),
+    trend: facts.result_trend || null,
+    funnel: facts.funnel || null,
+  };
+}
+
+// ── Resolution helpers ──────────────────────────────────────────────
+
+async function resolveCampaign(adminClient, userId, metaCampaignId) {
+  const { data } = await adminClient
+    .from("campaigns")
+    .select("id, name, product_id, meta_campaign_id")
+    .eq("user_id", userId)
+    .eq("meta_campaign_id", metaCampaignId)
+    .maybeSingle();
+  return data || null;
+}
+
+/**
+ * Best-effort business context. Imported campaigns usually have no Blot plan, so
+ * margin/AOV/targets are often unknown — we degrade gracefully and tell the
+ * synthesis to hedge on profitability rather than guess.
+ */
+async function resolveBusinessContext(adminClient, userId, entity) {
+  // Industry powers the sourced CTR/CVR benchmark even when there's no Blot plan.
+  const { data: profile } = await adminClient
+    .from("business_profiles")
+    .select("industry")
+    .eq("user_id", userId)
+    .maybeSingle();
+  const industry = profile?.industry || null;
+
+  if (!entity?.id) {
+    return {
+      context: { industry },
+      product: null,
+      note: PROFIT_UNCONFIRMED_NOTE,
+    };
+  }
+  const { data: plan } = await adminClient
+    .from("campaign_plans")
+    .select("plan_data")
+    .eq("user_id", userId)
+    .eq("campaign_entity_id", entity.id)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const pd = plan?.plan_data || {};
+  const sm = pd.success_metrics || {};
+  const pf = pd.product_focus || {};
+  // Plan-snapshot economics (frozen when the campaign was created). v5 stores the CPA bar at the
+  // top level and product margin/price under product_focus; v4 kept them in success_metrics /
+  // top-level margin_pct. Read v4 first (back-compat), then v5, so both shapes populate the snapshot.
+  const pfMarginPct = pf.margin_percent != null ? pf.margin_percent / 100 : null; // percent → 0..1
+  const planMarginPct = pd.margin_pct ?? sm.margin_pct ?? pfMarginPct ?? null; // 0..1 fraction
+  const planAovCents = pd.aov_cents ?? sm.aov_cents ?? pf.price_cents ?? null;
+
+  const context = {
+    margin_pct: null, // set by precedence below
+    target_cpa_cents: sm.target_cpa_cents ?? pd.target_cpa_cents ?? null,
+    target_roas: sm.target_roas ?? null,
+    aov_cents: null,
+    price_cents: pd.price_cents ?? pf.price_cents ?? null,
+    industry,
+  };
+
+  // Live business economics — the owner's manual brand margin (Brand Kit). Margin is a
+  // RATIO, so the brand value applies fine to any product and is often the only margin
+  // set; we use it over the stale plan margin, under a product-specific one. We do NOT
+  // take the brand AOV here: it's a whole-store average that describes no single
+  // campaign (AOV comes from the campaign's own results instead, see computeEconomics).
+  // Best-effort; the verdict still works from plan/product if this read fails.
+  let econMarginPct = null;
+  try {
+    const econ = await getBusinessEconomics(adminClient, userId);
+    if (econ) econMarginPct = econ.profit_margin_percent > 0 ? econ.profit_margin_percent / 100 : null;
+  } catch (err) {
+    console.warn("[analyzer] business_economics read failed:", err.message);
+  }
+
+  // Pull the linked product (when there is one) for TWO purposes:
+  //  1. economics — the product-specific margin/AOV/price (most specific signal);
+  //  2. CONTEXT — name/type/price/margin fed to the LLM so Blot can SEE what the
+  //     campaign is selling and factor it into its read + recommendations.
+  let product = null;
+  let prodMarginPct = null;
+  let prodAovCents = null;
+  if (entity.product_id) {
+    const { data: p } = await adminClient
+      .from("products")
+      .select("title, product_type, description, price_cents, aov_cents, margin_percent")
+      .eq("user_id", userId)
+      .eq("id", entity.product_id)
+      .maybeSingle();
+    if (p) {
+      product = {
+        name: p.title || null,
+        type: p.product_type || null,
+        description: p.description ? p.description.slice(0, 300) : null,
+        price_cents: p.price_cents ?? null,
+        margin_pct: p.margin_percent != null ? p.margin_percent / 100 : null,
+      };
+      prodMarginPct = p.margin_percent > 0 ? p.margin_percent / 100 : null;
+      prodAovCents = p.aov_cents ?? null;
+      context.price_cents = context.price_cents ?? p.price_cents ?? null;
+    }
+  }
+
+  // Margin precedence: product-specific → live brand margin → plan snapshot (the
+  // product/brand reflect the owner's CURRENT margin; the plan is frozen at creation).
+  context.margin_pct = prodMarginPct ?? econMarginPct ?? planMarginPct;
+  // AOV is only a FALLBACK here — the real per-order value comes from the campaign's
+  // own results (computeEconomics). When that's unavailable, prefer the product's AOV,
+  // then the plan; never the brand-wide store average.
+  context.aov_cents = prodAovCents ?? planAovCents;
+
+  // Durable facts the owner answered (a lead-to-sale close rate, a true average sale value)
+  // fold into the economics so a LEAD campaign gets a real cost-per-customer verdict, not just
+  // cost per lead. Best-effort; absent facts leave today's behavior unchanged. `factsList` is
+  // passed to the LLM so it can cite them in the read.
+  let factsList = [];
+  try {
+    const { byKey, list } = await loadConfirmedFacts(adminClient, userId, entity?.meta_campaign_id || null);
+    factsList = list;
+    if (byKey.lead_close_rate?.value > 0) {
+      context.lead_close_rate = byKey.lead_close_rate.value; // 0..1
+      context.close_rate_source = "owner_provided";
+    }
+    // An owner-stated average sale value is the most accurate per-sale revenue — prefer it.
+    if (byKey.avg_sale_value_cents?.value > 0) context.aov_cents = byKey.avg_sale_value_cents.value;
+  } catch (err) {
+    console.warn("[analyzer] confirmed-facts read failed:", err.message);
+  }
+
+  // Margin is GROSS (Option B): we have product margin but not shipping, payment
+  // fees, or returns — so a profit verdict is gross profit, framed honestly.
+  return { context, product, plan: buildPlanSummary(pd), note: context.margin_pct ? GROSS_MARGIN_NOTE : PROFIT_UNCONFIRMED_NOTE, confirmedFacts: factsList };
+}
+
+// Steers the synthesis when we can't confirm profit (paired with the deterministic
+// link-product finding). Keep it explicit: report ROAS, withhold a profit verdict,
+// never recommend scaling on ROAS alone.
+const PROFIT_UNCONFIRMED_NOTE =
+  "No product cost or margin is linked, so I can report return on ad spend but cannot confirm real profit after cost of goods. Do not call this campaign profitable or unprofitable, and do not recommend scaling on return on ad spend alone. The link-product step is already surfaced to the owner.";
+
+// Paired with a gross-margin profit verdict (Option B): a margin IS linked, but we
+// track only product margin — NOT shipping, payment fees, or returns. So "profit"
+// here is gross. Tell Blot to give the verdict but frame it as gross, not net.
+const GROSS_MARGIN_NOTE =
+  "A profit margin is linked, so you can give a profit verdict — but it is GROSS margin (revenue minus product cost only). It does NOT subtract shipping, payment fees, or returns. So frame a winning campaign as 'profitable on your margin' and add that true net profit depends on those costs; never state a confirmed net-profit number, and judge scaling on the gross break-even.";
+
+/**
+ * Sourced industry benchmark for the conversion path — CTR + CVR per industry ×
+ * objective via the shared 7-layer dispatcher (cited research at L5-L7; your own
+ * platform/learnings data at L1-L4 once it exists). Rates are returned as
+ * fractions to match the funnel bands. Best-effort: returns null on any failure
+ * so the report still renders (it falls back to account-history "your average").
+ */
+/**
+ * Product-specific CTR/CVR benchmark for the conversion path, via the funnel
+ * estimator (LLM, cited, globally cached) — reasons about THIS product (industry
+ * + AOV + margin + season), not a generic industry bucket. Returns rates as
+ * fractions (mid of the estimator's range). Best-effort: null on decline/failure
+ * so the funnel still falls back to "your average". Runs only on the canonical
+ * report (Reanalyze), never on the window-scope path.
+ */
+async function resolveProductBenchmark({ context, campaignDetail, metaObjective, isoDate }) {
+  if (!context?.industry) return null;
+  const profile = profileForObjective(metaObjective);
+  try {
+    const est = await funnelEstimator({
+      product: {
+        industry: context.industry,
+        aov_cents: context.aov_cents ?? null,
+        margin_pct: context.margin_pct ?? null,
+        price_cents: context.price_cents ?? null,
+      },
+      intent: {
+        planned_audience_role: "all",
+        planned_optimization_event: OPT_EVENT[profile.key] || null,
+        planned_daily_budget_cents: campaignDetail?.dailyBudget ?? null,
+        current_iso_date: isoDate,
+      },
+    });
+    if (!est || est.declined) return null;
+    const mid = (m) => (m && m.mid > 0 ? m.mid : null);
+    const ctrPct = mid(est.ctr_pct);
+    const cvrPct = mid(est.cvr_pct);
+    const cpmCents = mid(est.cpm_cents);
+    if (ctrPct == null && cvrPct == null && cpmCents == null) return null;
+    const srcLabel = (m) => {
+      const s = m?.sources?.[0];
+      return s ? (s.year ? `${s.name} (${s.year})` : s.name) : null;
+    };
+    const range = (m) => (m && m.mid > 0 ? { low: m.low, mid: m.mid, high: m.high, confidence: m.confidence, source: srcLabel(m) } : null);
+    const allSources = [...new Set(
+      [est.cpm_cents, est.ctr_pct, est.cvr_pct]
+        .flatMap((m) => (m?.sources || []).map((s) => (s.year ? `${s.name} (${s.year})` : s.name)))
+        .filter(Boolean),
+    )];
+    return {
+      // Existing contract (fractions) for the funnel CTR/CVR bands.
+      ctr: ctrPct != null ? ctrPct / 100 : null,
+      cvr: cvrPct != null ? cvrPct / 100 : null,
+      confidence: est.ctr_pct?.confidence || est.cvr_pct?.confidence || "moderate",
+      source: srcLabel(est.ctr_pct) || srcLabel(est.cvr_pct) || "Benchmark estimate",
+      // Full sourced ranges + provenance for the benchmark comparison block. These
+      // are LLM-generated industry estimates (the report surfaces that honestly).
+      ranges: { cpm_cents: range(est.cpm_cents), ctr_pct: range(est.ctr_pct), cvr_pct: range(est.cvr_pct) },
+      ai_generated: true,
+      all_sources: allSources,
+    };
+  } catch (err) {
+    console.warn("[onDemand] product benchmark estimate failed:", err.message);
+    return null;
+  }
+}
+
+/**
+ * The benchmark is window-independent (it's the product's expected CTR/CVR), so
+ * the window-scope path reuses what the canonical run already persisted instead
+ * of firing another LLM estimate. Keeps window toggles instant and LLM-free.
+ */
+async function readPersistedBenchmark(adminClient, userId, metaCampaignId) {
+  const { data } = await adminClient
+    .from("campaign_health_scores")
+    .select("funnel_signal, break_even_signal")
+    .eq("user_id", userId)
+    .eq("campaign_id", metaCampaignId)
+    .order("computed_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!data) return null;
+  const ctrMeta = data.funnel_signal?.band_meta?.ctr;
+  const rrb = data.break_even_signal?.result_rate_benchmark;
+  const ctr = ctrMeta?.basis === "industry" ? ctrMeta.value : null;
+  const cvr = rrb?.value ?? null;
+  if (ctr == null && cvr == null) return null;
+  return { ctr, cvr, source: ctrMeta?.source || rrb?.source || null, confidence: ctrMeta?.confidence || rrb?.confidence || "moderate" };
+}
+
+// ── Platform findings (owner acts on Blot, not on Meta) ─────────────
+
+/**
+ * Deterministic findings the OWNER resolves on the Blot platform. Unlike lifecycle
+ * actions (which execute on Meta), these carry a `platform_cta` the Report renders
+ * as a navigation button. Guaranteed to surface — the model never sees or drops them.
+ *
+ * Today: "link your product" whenever no product is linked (any objective — it ties
+ * results to what's being sold, and for a revenue campaign it's what unblocks the
+ * profit verdict), or "add product cost" when a revenue campaign has a product but
+ * no margin so profit can't be confirmed.
+ */
+function buildPlatformFindings(facts, entity) {
+  const out = [];
+  const econ = facts.economics || {};
+  const prof = facts.objective_profile || {};
+  const hasProduct = !!entity?.product_id;
+  const revenue = !!prof.revenue;
+  // Profit is confirmable whenever margin is KNOWN — and margin can come from the Brand Kit or
+  // the plan, not only a linked product. A revenue campaign whose margin is known already got a
+  // profit verdict in the read, so do NOT contradict it with a "can't confirm profit" card just
+  // because no product row is linked. Reserve that framing for when margin is genuinely unknown.
+  const profitConfirmed = econ.margin_known === true;
+
+  if (!hasProduct) {
+    // No product linked → still prompt to link one (it sharpens the read), but only frame it as
+    // "confirm profit" when profit truly can't be confirmed yet (revenue campaign, margin unknown).
+    // Otherwise it's the info-level "link for sharper context" nudge.
+    out.push(
+      revenue && !profitConfirmed
+        ? {
+            key: "link_product",
+            severity: "warning",
+            title: "Link your product to confirm profit",
+            detail: "I can see return on ad spend, but not real profit until I know your cost of goods.",
+            platform_cta: { type: "link_product", label: "Link product" },
+          }
+        : {
+            key: "link_product",
+            severity: "info",
+            title: "Link your product for sharper analysis",
+            detail: "So I can see what you're selling and factor it into the read.",
+            platform_cta: { type: "link_product", label: "Link product" },
+          },
+    );
+  } else if (revenue && econ.profitable == null && econ.margin_known === false) {
+    // Product linked but its cost/margin is missing → can't confirm profit.
+    out.push({
+      key: "link_product",
+      severity: "warning",
+      title: "Add your product cost to confirm profit",
+      detail: "The product's cost is missing, so I can't confirm real profit after cost of goods yet.",
+      platform_cta: { type: "link_product", label: "Add product cost" },
+    });
+  }
+  return out;
+}
+
+// ── Signal builders (shared by persistence + the deterministic scope view) ──
+
+function funnelSignal(diagnosis) {
+  const funnel = diagnosis.funnel || {};
+  return {
+    // Keep the per-stage rate sparkline series for the conversion-path view.
+    stages: (funnel.stages || []).map((s) => ({ key: s.key, label: s.label, count: s.count, rate: s.rate, rateKey: s.rateKey || null, series: s.series || [] })),
+    cvr: funnel.cvr ?? null,
+    bottleneck: funnel.bottleneck || null,
+    bands: (diagnosis.benchmark || {}).bands || {},
+    // Per-stage benchmark provenance (value/basis/source/confidence) for the UI.
+    band_meta: (diagnosis.benchmark || {}).meta || {},
+    source: "on_demand_report",
+  };
+}
+
+function breakEvenSignal(diagnosis) {
+  const econ = diagnosis.economics || {};
+  const prof = diagnosis.objective_profile || {};
+  return {
+    // Totals for the report's trust line ("All time · 66 leads · $470 spent").
+    spend_cents: econ.spend_cents ?? null,
+    results: econ.results ?? null,
+    cpa_cents: econ.cpa_cents ?? null,
+    roas: econ.roas ?? null,
+    breakeven_roas: econ.breakeven_roas ?? null,
+    breakeven_cpa_cents: econ.breakeven_cpa_cents ?? null,
+    // Non-revenue (lead) break-even cost per result, unlocked by an owner-confirmed close rate.
+    break_even_result_cost_cents: econ.break_even_result_cost_cents ?? null,
+    close_rate: econ.close_rate ?? null,
+    close_rate_source: econ.close_rate_source ?? null,
+    revenue_per_order_cents: econ.revenue_per_order_cents ?? null,
+    revenue_per_order_source: econ.revenue_per_order_source ?? null,
+    profitable: econ.profitable ?? null,
+    margin_known: econ.margin_known ?? false,
+    // Objective context so the UI labels the right metric (cost per lead vs
+    // cost per purchase) and only shows ROAS for revenue objectives.
+    revenue: prof.revenue ?? true,
+    result_label: prof.result_label || "Result",
+    result_rate_label: prof.result_rate_label ?? null,
+    cost_label: prof.cost_label || "Cost per result",
+    objective_label: prof.label || null,
+    // The one-metric trend line (ROAS or cost per result over time).
+    result_trend: diagnosis.result_trend || null,
+    // Sourced benchmark for the result rate (Lead rate / Buy rate = CVR).
+    result_rate_benchmark: diagnosis.result_rate_benchmark || null,
+  };
+}
+
+function segmentSignal(diagnosis) {
+  const adSets = diagnosis.ad_sets || [];
+  const totalSpend = adSets.reduce((s, a) => s + (a.spend || 0), 0);
+  return {
+    ad_sets: adSets.map((a) => ({
+      name: a.name,
+      roas: a.roas,
+      costPerResult: a.costPerResult,
+      cpa_cents: a.cpa_cents ?? null,
+      profitable: a.profitable ?? null,
+      sufficient: a.significance?.sufficient ?? null,
+      // Spend share drives the breakdown bar (how much budget each ad set holds).
+      spend_pct: totalSpend > 0 ? Math.round(((a.spend || 0) / totalSpend) * 100) : null,
+      status: a.effectiveStatus || null,
+    })),
+  };
+}
+
+// Trajectory signal — how the campaign is MOVING. Carries the legacy trend object
+// (consumed by overview/detectWins) plus the new time blocks the Report renders:
+// `today` (partial-day alert), `snapshots` (today/7d/lifetime), and per-metric trends.
+// All additive — existing consumers read their own keys, the UI reads the rest.
+function trajectorySignal(diagnosis) {
+  return {
+    ...(diagnosis.trend || {}),
+    today: diagnosis.today || null,
+    snapshots: diagnosis.snapshots || null,
+    metric_trends: diagnosis.metric_trends || null,
+  };
+}
+
+function creativeSignal(diagnosis) {
+  const ads = diagnosis.ads || [];
+  const totalSpend = ads.reduce((s, a) => s + (a.spend || 0), 0);
+  return {
+    ads: ads.slice(0, 8).map((a) => ({
+      name: a.name,
+      ref: a.ref ?? null,
+      angle_id: a.angle_id ?? null,
+      // The creative thumbnail for the report's annotated insights (full image when
+      // we enriched it, else the Meta thumbnail).
+      image_url: a.fullImageUrl || a.imageUrl || a.generatedImageUrl || null,
+      ctr: a.ctr,
+      conversions: a.conversions,
+      cpa_cents: a.cpa_cents ?? null,
+      profitable: a.profitable ?? null,
+      sufficient: a.significance?.sufficient ?? null,
+      // Spend share drives the breakdown bar (how much budget each ad holds).
+      spend_pct: totalSpend > 0 ? Math.round(((a.spend || 0) / totalSpend) * 100) : null,
+      status: a.effectiveStatus || null,
+    })),
+  };
+}
+
+/**
+ * Deterministic FACTS in the same shape the health API returns under `signals`.
+ * Used by the window-scope view (no LLM, no persistence) so a window toggle can
+ * re-scope the numbers without regenerating the AI analysis.
+ */
+export function factsToSignals(facts) {
+  return {
+    break_even: breakEvenSignal(facts),
+    funnel: funnelSignal(facts),
+    segment: segmentSignal(facts),
+    creative: creativeSignal(facts),
+    trajectory: trajectorySignal(facts),
+    benchmark: { ...(facts.benchmark || {}), comparison: facts.benchmarks || null },
+  };
+}
+
+// ── Persistence mappers ─────────────────────────────────────────────
+
+function toHealthScore(facts, analysis, compositeHealth, plan = null) {
+  return {
+    compositeHealth: compositeHealth || analysis.composite_health || "unknown",
+    funnel: funnelSignal(facts),
+    // The verdict + findings ride break_even so they use the existing JSONB column
+    // (no schema change). The report renders `findings`; the chat ReportLinkCard +
+    // campaign tab read the derived markdown `summary` (kept for those legacy consumers).
+    breakEven: {
+      ...breakEvenSignal(facts),
+      headline: analysis.headline || null,
+      // The written read rides break_even_signal (existing JSONB column, no schema
+      // change). `body` is the markdown the report renders; `summary` (kept for the chat
+      // ReportLinkCard + campaign tab) is the one-line headline. Recommendations are NOT
+      // stored here — they live in lifecycle_actions (guarded) and render as cards.
+      body: analysis.body || null,
+      summary: analysis.headline || null,
+      // Non-executable checks ride here (display-only, no Meta execution, so no
+      // lifecycle_actions row); the report renders them as no-Approve cards beside
+      // the executable moves. No schema change — reuses this JSONB column.
+      advisories: analysis.advisories || [],
+      // The EXACT fact sheet the analyzer's LLM reasoned from (same shape it saw in the
+      // prompt). Persisted so the campaign-pinned chat injects the identical grounding when
+      // the owner clicks Next / Ask Blot from a recommendation — no drift between the analysis
+      // and the follow-up. Rides break_even_signal (existing JSONB column, no schema change).
+      fact_sheet: leanFactsForPrompt(facts),
+      // The Blot-built plan summary the analyzer judged actual-vs-plan against (buildPlanSummary
+      // output, or null for imported campaigns). Persisted alongside the fact sheet so the pinned
+      // chat reasons about the plan from the IDENTICAL object the report used — it cannot drift.
+      plan: plan || null,
+    },
+    trajectory: trajectorySignal(facts),
+    benchmark: { ...(facts.benchmark || {}), comparison: facts.benchmarks || null },
+    segment: segmentSignal(facts),
+    creative: creativeSignal(facts),
+  };
+}
+
+function toDiagnoses(operational = [], platform = []) {
+  // Operational findings (deterministic, guaranteed) — validity issues that must
+  // never be dropped. The read narrates them; they are NOT recommendations.
+  const opRows = operational.map((o) => ({
+    ruleKey: `ondemand_op_${o.key}`,
+    severity: mapFindingSeverity(o.severity),
+    title: o.title,
+    description: o.detail,
+    prescription: null,
+    signalData: { source: "on_demand_report", operational: true, key: o.key },
+  }));
+  // Platform findings — owner acts on Blot. The platform_cta rides signal_data so
+  // the Report can render a navigation button (no Meta execution path).
+  const platformRows = platform.map((p) => ({
+    ruleKey: `ondemand_platform_${p.key}`,
+    severity: mapFindingSeverity(p.severity),
+    title: p.title,
+    description: p.detail,
+    prescription: null,
+    signalData: { source: "on_demand_report", platform: true, key: p.key, platform_cta: p.platform_cta },
+  }));
+  return [...opRows, ...platformRows];
+}
+
+// diagnosis_results CHECK admits info|watch|warning|critical.
+function mapFindingSeverity(s) {
+  return ["info", "watch", "warning", "critical"].includes(s) ? s : "info";
+}
+
+// campaign_health_scores is append-only (no unique key — upsertRows.upsertHealthScore's
+// onConflict is a no-op error against this schema). Insert a fresh evaluation row;
+// fetchCampaignHealthData reads newest-first.
+async function insertHealthScore(adminClient, userId, campaignId, score, computedAt = new Date().toISOString()) {
+  const { error } = await adminClient.from("campaign_health_scores").insert({
+    user_id: userId,
+    campaign_id: campaignId,
+    // `date` is NOT NULL (append-only: one row per user/campaign/day, v5 migration).
+    // computedAt is shared with this run's moves (signal_data.analysis_at) so history can join them.
+    date: computedAt.slice(0, 10),
+    computed_at: computedAt,
+    composite_health: score.compositeHealth,
+    funnel_signal: score.funnel,
+    break_even_signal: score.breakEven,
+    trajectory_signal: score.trajectory,
+    benchmark_signal: score.benchmark,
+    segment_signal: score.segment,
+    creative_signal: score.creative,
+  });
+  // Throw (not swallow): a failed health write means an empty Report tab. Surface
+  // it so the tool reports failure instead of a hollow "report ready".
+  if (error) throw new Error(`health write failed: ${error.message}`);
+}
+
+// Only the DETERMINISTIC findings are wiped each run — operational/platform diagnoses are
+// re-detected from scratch every analysis, so the prior run's pending ones are stale. The
+// executable moves and ledger items are NOT touched here: they are a persistent worklist,
+// reconciled (re-ranked / cleared / added) against the new read, so an open card the owner
+// hasn't acted on survives a reanalyze instead of being wiped and possibly re-minted.
+async function expireStaleOnDemand(adminClient, userId, metaCampaignId) {
+  const nowIso = new Date().toISOString();
+  await adminClient
+    .from("diagnosis_results")
+    .update({ status: "expired", resolved_at: nowIso })
+    .eq("user_id", userId)
+    .eq("campaign_id", metaCampaignId)
+    .eq("status", "pending")
+    .like("rule_key", "ondemand_%");
+}
+
+// The cards still OPEN on the owner's board — the persistent worklist Blot reconciles each run.
+// Returns compact `items` (with short handles the analyzer re-ranks/clears), a `byRef` map to
+// resolve a handle back to its row, and the natural keys of open moves/ledger items so the
+// upserts skip re-inserting one Blot is keeping. Best-effort: any failure yields an empty board.
+async function loadOpenWorklist(adminClient, userId, metaCampaignId) {
+  const empty = { items: [], byRef: {}, moveKeys: new Set(), ledgerKeys: new Set() };
+  try {
+    const [moves, ledger] = await Promise.all([
+      adminClient
+        .from("lifecycle_actions")
+        .select("id, entity_type, entity_id, action_type, priority_rank, signal_data, created_at")
+        .eq("user_id", userId)
+        .eq("campaign_id", metaCampaignId)
+        .eq("status", "pending")
+        .eq("signal_data->>source", "on_demand_report"),
+      adminClient
+        .from("analysis_ledger")
+        .select("id, kind, title, fact_key, priority_rank, created_at")
+        .eq("user_id", userId)
+        .eq("campaign_id", metaCampaignId)
+        .eq("status", "open")
+        .eq("signal_data->>source", "on_demand_report"),
+    ]);
+    const items = [];
+    const byRef = {};
+    const moveKeys = new Set();
+    const ledgerKeys = new Set();
+    let n = 0;
+    for (const m of moves.data || []) {
+      const ref = `w${++n}`;
+      byRef[ref] = { id: m.id, table: "lifecycle_actions" };
+      moveKeys.add(lifecycleDedupeKey(m.entity_type, m.entity_id, m.action_type));
+      items.push({ ref, type: "move", title: m.signal_data?.title || m.action_type, priority_rank: m.priority_rank ?? null, age_days: daysSince(m.created_at) });
+    }
+    for (const l of ledger.data || []) {
+      const ref = `w${++n}`;
+      byRef[ref] = { id: l.id, table: "analysis_ledger" };
+      ledgerKeys.add(ledgerDedupeKey(l));
+      const type = l.kind === "question" ? "question" : l.kind === "manual_task" ? "task" : "check";
+      items.push({ ref, type, title: l.title, priority_rank: l.priority_rank ?? null, age_days: daysSince(l.created_at) });
+    }
+    return { items, byRef, moveKeys, ledgerKeys };
+  } catch (err) {
+    console.warn("[analyzeCampaign] loadOpenWorklist failed:", err.message);
+    return empty;
+  }
+}
+
+// Apply Blot's re-rank / clear decisions (analysis.worklist) to the open cards it was shown.
+// A cleared card leaves the active board with a reason (kept as history); a kept card gets its
+// new rank. A card Blot ruled on nothing for is left untouched — the board never drops by omission.
+async function applyWorklistDecisions(adminClient, userId, worklist = [], byRef = {}, runAt) {
+  for (const w of worklist || []) {
+    const target = byRef[w?.ref];
+    if (!target) continue;
+    const update = {};
+    if (Number.isFinite(w.priority_rank)) update.priority_rank = w.priority_rank;
+    if (w.cleared) {
+      update.status = "cleared";
+      update.resolved_at = runAt;
+      if (w.clear_reason) update.resolution_reason = w.clear_reason;
+    }
+    if (!Object.keys(update).length) continue;
+    const { error } = await adminClient.from(target.table).update(update).eq("id", target.id).eq("user_id", userId);
+    if (error) console.error("[analyzeCampaign] worklist decision failed:", error.message);
+  }
+}
+
+// ── Fallbacks ───────────────────────────────────────────────────────
+
+// Used ONLY when the LLM call fails. Be honest that the written read is missing —
+// the numbers below are still accurate (deterministic) — instead of faking a
+// confident "nothing to do" verdict. Recommendations stay empty (we don't guess).
+function fallbackAnalysis(facts) {
+  const econ = facts.economics || {};
+  let composite = "unknown";
+  if (facts.status !== "data_insufficient") {
+    if (econ.profitable === true) composite = "healthy";
+    else if (econ.profitable === false) composite = "warning";
+  }
+  return {
+    composite_health: composite,
+    headline: "Couldn't finish reading this campaign just now.",
+    body: "The numbers below are accurate and up to date, but I hit a snag writing the full read. Tap Reanalyze to try again.",
+    recommendations: [],
+    advisories: [],
+  };
+}
+
+function fail(entity, metaCampaignId, message) {
+  return {
+    ok: false,
+    campaign_id: metaCampaignId,
+    campaign_entity_id: entity?.id || null,
+    error: message,
+    status: "error",
+  };
+}

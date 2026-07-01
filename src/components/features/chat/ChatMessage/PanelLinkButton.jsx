@@ -36,11 +36,11 @@ export default function PanelLinkButton({ panel, panelData, children }) {
     <button
       type="button"
       onClick={() => openPanel(entry?.panel ?? panel, panelData ?? entry?.data)}
-      className="inline-flex align-middle items-center gap-1.5 mx-0.5 my-0.5 px-2.5 py-1 rounded-md border border-silver/40 bg-transparent text-sm font-medium text-ink/85 hover:bg-coal/[0.04] hover:border-silver/65 transition-colors cursor-pointer"
+      className="inline-flex align-middle items-center gap-1.5 mx-0.5 my-0.5 px-2.5 py-1 rounded-md border border-apricot-deep/45 bg-apricot-deep/[0.08] text-sm font-medium text-ink hover:bg-apricot-deep/[0.16] hover:border-apricot-deep/70 transition-colors cursor-pointer"
     >
-      {Icon && <Icon className="w-4 h-4 text-apricot-deep/60" />}
+      {Icon && <Icon className="w-4 h-4 text-apricot-deep" />}
       <span>{children}</span>
-      <ChevronRightIcon className="w-3.5 h-3.5 text-ink/40" />
+      <ChevronRightIcon className="w-3.5 h-3.5 text-apricot-deep/70" />
     </button>
   );
 }

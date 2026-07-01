@@ -5,6 +5,7 @@
 
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createAnalyzeAdPerformanceTool } from "./tools/analyzeAdPerformance";
+import { createRunCampaignReportTool } from "./tools/runCampaignReport";
 import { createListCampaignsTool } from "./tools/listCampaigns";
 import { createPauseEntityTool } from "./tools/pauseEntity";
 import { createResumeEntityTool } from "./tools/resumeEntity";
@@ -12,7 +13,13 @@ import { createScaleBudgetTool } from "./tools/scaleBudget";
 import { createDuplicateCampaignTool } from "./tools/duplicateCampaign";
 import { createRecommendRevertScaleTool } from "./tools/recommendRevertScale";
 import { createArchiveEntityTool } from "./tools/archiveEntity";
+import { createEditAdSetTool } from "./tools/editAdSet";
+import { createProposeCreativeTool } from "./tools/proposeCreative";
+import { createSetAccountSpendCapTool } from "./tools/setAccountSpendCap";
+import { createGetAccountSpendStatusTool } from "./tools/getAccountSpendStatus";
 import { createAskCampaignForActionTool } from "./tools/askCampaignForAction";
+import { createInspectLandingPageTool } from "./tools/inspectLandingPage";
+import { createRecordAnalysisOutcomeTool } from "./tools/recordAnalysisOutcome";
 
 /**
  * @param {"analyze"|"execute"} mode
@@ -32,9 +39,18 @@ export function buildAnalystTools(mode, context = {}) {
       pause_entity: createPauseEntityTool(context),
       resume_entity: createResumeEntityTool(context),
       scale_budget: createScaleBudgetTool(context),
+      edit_ad_set: createEditAdSetTool(context),
+      propose_creative: createProposeCreativeTool(context),
       duplicate_campaign: createDuplicateCampaignTool(context),
       recommend_revert_scale: createRecommendRevertScaleTool(context),
       archive_entity: createArchiveEntityTool(context),
+      set_account_spend_cap: createSetAccountSpendCapTool(context),
+      // Read-only: open + see an ad's landing page (page text + full-page screenshot) so Blot can
+      // diagnose a landing/cart leak from the actual page, not just the URL. No approval card.
+      inspect_landing_page: createInspectLandingPageTool(context),
+      // Record what the owner did / answered for a ledger item (a check, a question, a manual
+      // task) so it greens out on the report and feeds the next analysis. Captures durable facts.
+      record_analysis_outcome: createRecordAnalysisOutcomeTool(context),
     }
     : {};
 
@@ -44,27 +60,42 @@ export function buildAnalystTools(mode, context = {}) {
     ? { ask_campaign_for_action: createAskCampaignForActionTool(context) }
     : {};
 
+  // Account-level read — available whenever Meta is connected. The account spend cap lives in
+  // Meta's billing system, not the injected campaign context, so chat needs to pull it on demand.
+  const accountTools = context.metaAccessToken && context.adAccountId
+    ? { get_account_spend_status: createGetAccountSpendStatusTool(context) }
+    : {};
+
   if (mode === "execute") {
     if (context.hasCampaignContext) {
-      return { ...planEditTool, ...campaignActionTools };
+      return { ...planEditTool, ...campaignActionTools, ...accountTools };
     }
     return {
       analyze_ad_performance: createAnalyzeAdPerformanceTool(),
       ...planEditTool,
+      ...accountTools,
     };
   }
 
   // analyze mode
-  // When campaign context is already injected into the system prompt
-  // (via assembleCampaignContext), the AI has all campaign/ad set/ad data.
-  // Skip data-reading tools to prevent redundant fetches and conflicting results.
+  // When campaign context is already injected into the system prompt (via
+  // assembleCampaignContext), the AI has all campaign/ad set/ad data, so we skip the
+  // data-reading tools. We deliberately do NOT register run_campaign_report here: the owner
+  // is already viewing this report, so a re-read should update it IN PLACE via the panel's
+  // Reanalyze control, not spawn a fresh report + link card in chat. Blot records new info
+  // (record_analysis_outcome) and points the owner to Reanalyze — see CAMPAIGN_ANALYST_DISCIPLINE.
   if (context.hasCampaignContext) {
     return { ...planEditTool, ...campaignActionTools };
   }
   return {
-    list_campaigns: createListCampaignsTool(),
-    analyze_ad_performance: createAnalyzeAdPerformanceTool(),
+    list_campaigns: createListCampaignsTool(context),
+    // The analysis path — runs the full report (campaign-level lifetime, all ad
+    // statuses, works for ended campaigns) and persists it. Replaces the old
+    // analyze_ad_performance tool, which queried level=ad and returned no data
+    // for ended campaigns whose ads are archived/deleted.
+    run_campaign_report: createRunCampaignReportTool({ timeZone: context.timeZone }),
     ...planEditTool,
     ...campaignPickerTool,
+    ...accountTools,
   };
 }

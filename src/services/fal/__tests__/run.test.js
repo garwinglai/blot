@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const { mockSubscribe } = vi.hoisted(() => ({ mockSubscribe: vi.fn() }));
 vi.mock("../client", () => ({ getFalClient: () => ({ subscribe: mockSubscribe }) }));
 
-import { runFalOp, extractImageUrl } from "../run";
+import { runFalOp, extractImageUrl, extractImageMeta, extractVideoUrl } from "../run";
 
 beforeEach(() => {
   mockSubscribe.mockReset();
@@ -56,7 +56,22 @@ describe("runFalOp", () => {
   });
 
   it("unknown op throws (loud, not silent)", async () => {
-    await expect(runFalOp({ op: "nope", input: {} })).rejects.toThrow(/Unknown image op/);
+    await expect(runFalOp({ op: "nope", input: {} })).rejects.toThrow(/Unknown op/);
+  });
+});
+
+describe("extractVideoUrl", () => {
+  it("pulls the url from the standard { video: { url } } shape", () => {
+    expect(extractVideoUrl({ video: { url: "https://x/clip.mp4" } })).toBe("https://x/clip.mp4");
+  });
+  it("handles loose fallbacks (string video, videos[], video_url)", () => {
+    expect(extractVideoUrl({ video: "https://x/a.mp4" })).toBe("https://x/a.mp4");
+    expect(extractVideoUrl({ videos: [{ url: "https://x/b.mp4" }] })).toBe("https://x/b.mp4");
+    expect(extractVideoUrl({ video_url: "https://x/c.mp4" })).toBe("https://x/c.mp4");
+  });
+  it("returns null when no video is present", () => {
+    expect(extractVideoUrl(null)).toBeNull();
+    expect(extractVideoUrl({ image: { url: "https://x/i.png" } })).toBeNull();
   });
 });
 
@@ -70,5 +85,30 @@ describe("extractImageUrl", () => {
   it("returns null when neither present", () => {
     expect(extractImageUrl({})).toBeNull();
     expect(extractImageUrl(null)).toBeNull();
+  });
+});
+
+describe("extractImageMeta", () => {
+  it("reads dims from { images: [{ width, height }] }", () => {
+    expect(extractImageMeta({ images: [{ url: "b", width: 1024, height: 1280 }] })).toEqual({
+      width: 1024,
+      height: 1280,
+    });
+  });
+  it("reads dims from { image: { width, height } }", () => {
+    expect(extractImageMeta({ image: { url: "a", width: 1024, height: 1024 } })).toEqual({
+      width: 1024,
+      height: 1024,
+    });
+  });
+  it("rounds fractional dims and rejects non-positive values", () => {
+    expect(extractImageMeta({ images: [{ url: "a", width: 1024.6, height: 0 }] })).toEqual({
+      width: 1025,
+      height: null,
+    });
+  });
+  it("returns nulls when dims are absent", () => {
+    expect(extractImageMeta({ images: [{ url: "a" }] })).toEqual({ width: null, height: null });
+    expect(extractImageMeta(null)).toEqual({ width: null, height: null });
   });
 });

@@ -12,8 +12,8 @@ import { runFalOp, extractImageUrl } from "./run";
  * @param {string} imageUrl - URL of the source image
  * @returns {Promise<string|null>} Transparent image URL, or null on failure
  */
-export async function removeBackground(imageUrl) {
-  const result = await runFalOp({ op: "remove_bg", input: { image_url: imageUrl } });
+export async function removeBackground(imageUrl, { meter } = {}) {
+  const result = await runFalOp({ op: "remove_bg", input: { image_url: imageUrl }, meter });
   if (!result.ok) {
     console.warn("[removeBackground] failed:", result.error);
     return null;

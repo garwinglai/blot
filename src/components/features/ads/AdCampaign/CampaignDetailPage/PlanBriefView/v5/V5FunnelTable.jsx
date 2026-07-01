@@ -82,7 +82,7 @@ export default function V5FunnelTable({ bands, perAdSetBands, funnelStates, vm }
   const cpaRange = deriveCpaRange(bands, vm);
   return (
     <div className="rounded-xl border border-slate/15 bg-paper px-4 py-3">
-      <div className="grid grid-cols-[1fr_auto_auto] gap-x-5 items-baseline pb-2 border-b border-slate/15">
+      <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 @min-[420px]:gap-x-5 items-baseline pb-2 border-b border-slate/15">
         {hasHook ? <ViewToggle view={view} onChange={setView} /> : <span />}
         <span className="text-[10px] uppercase tracking-wide text-slate text-right">Projected range</span>
         <span className="text-[10px] uppercase tracking-wide text-slate text-right w-16">Actuals</span>

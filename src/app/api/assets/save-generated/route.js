@@ -27,34 +27,13 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { sanitizeFilename, getUniqueFilename } from "@/lib/utils/filename";
+import { saveImageUrlToAssets } from "@/services/assets/saveImageUrlToAssets";
 import {
   markEntrySaved,
   validateGeneratedImages,
 } from "@/lib/ai/shared/generatedImagesEnvelope";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_FETCH_BYTES = 15 * 1024 * 1024; // 15MB ceiling — matches upload limit + headroom
-
-const ALLOWED_MIMES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-]);
-
-function _inferExtension(mimeType) {
-  if (mimeType === "image/png") return "png";
-  if (mimeType === "image/gif") return "gif";
-  if (mimeType === "image/webp") return "webp";
-  return "jpg";
-}
-
-function _defaultFilename(derivation_type, ext) {
-  const ts = Date.now();
-  const prefix = derivation_type || "generated";
-  return `${prefix}_${ts}.${ext}`;
-}
 
 export async function POST(request) {
   try {
@@ -78,6 +57,8 @@ export async function POST(request) {
       source_asset_id = null,
       file_name = null,
       asset_category = null,
+      width = null,
+      height = null,
     } = body || {};
 
     if (!message_id || !UUID_PATTERN.test(message_id)) {
@@ -148,85 +129,27 @@ export async function POST(request) {
       // Fall through to re-save if the asset row was deleted.
     }
 
-    // ── Fetch the image from the source URL
-    const fetchRes = await fetch(url);
-    if (!fetchRes.ok) {
-      return NextResponse.json(
-        { error: `Source fetch failed: ${fetchRes.status}` },
-        { status: 502 },
-      );
-    }
-    const mimeType = fetchRes.headers.get("content-type")?.split(";")[0] || "image/jpeg";
-    if (!ALLOWED_MIMES.has(mimeType)) {
-      return NextResponse.json(
-        { error: `Unsupported mime type: ${mimeType}` },
-        { status: 415 },
-      );
-    }
-    const contentLengthHeader = Number(fetchRes.headers.get("content-length") || "0");
-    if (contentLengthHeader > MAX_FETCH_BYTES) {
-      return NextResponse.json(
-        { error: `Source image exceeds ${MAX_FETCH_BYTES} bytes` },
-        { status: 413 },
-      );
-    }
-
-    const arrayBuffer = await fetchRes.arrayBuffer();
-    if (arrayBuffer.byteLength > MAX_FETCH_BYTES) {
-      return NextResponse.json(
-        { error: `Source image exceeds ${MAX_FETCH_BYTES} bytes (post-fetch)` },
-        { status: 413 },
-      );
-    }
-    const buffer = Buffer.from(arrayBuffer);
-
-    // ── Upload to Storage
-    const ext = _inferExtension(mimeType);
-    const desired = file_name ? sanitizeFilename(file_name) : _defaultFilename(derivation_type, ext);
-    const { filename: uniqueName } = await getUniqueFilename(supabase, user.id, desired);
-    const storagePath = `${user.id}/${Date.now()}_${uniqueName}`;
-
-    const { error: uploadErr } = await supabase.storage
-      .from("assets")
-      .upload(storagePath, buffer, {
-        contentType: mimeType,
-        upsert: false,
+    // ── Fetch → Storage → assets row (shared with the use-creative variant path).
+    //    Pass through any pixel dimensions the caller captured at generation
+    //    time so the asset records its native resolution + aspect ratio.
+    let asset;
+    try {
+      asset = await saveImageUrlToAssets({
+        supabase,
+        userId: user.id,
+        url,
+        derivationType: derivation_type,
+        width,
+        height,
+        fileName: file_name,
+        assetCategory: asset_category,
       });
-    if (uploadErr) {
-      console.error("[save-generated] storage upload:", uploadErr.message);
-      return NextResponse.json({ error: "Storage upload failed" }, { status: 500 });
-    }
-
-    const { data: signedUrlData, error: signErr } = await supabase.storage
-      .from("assets")
-      .createSignedUrl(storagePath, 31536000);
-    if (signErr) {
-      await supabase.storage.from("assets").remove([storagePath]);
-      console.error("[save-generated] sign url:", signErr.message);
-      return NextResponse.json({ error: "Failed to sign URL" }, { status: 500 });
-    }
-
-    // ── Insert assets row
-    const { data: asset, error: insertErr } = await supabase
-      .from("assets")
-      .insert({
-        user_id: user.id,
-        file_name: uniqueName,
-        file_type: "image",
-        file_size: buffer.byteLength,
-        storage_path: storagePath,
-        mime_type: mimeType,
-        source_url: signedUrlData.signedUrl,
-        description: derivation_type ? `AI-generated (${derivation_type})` : "AI-generated",
-        ...(asset_category && { asset_category }),
-      })
-      .select()
-      .single();
-
-    if (insertErr) {
-      await supabase.storage.from("assets").remove([storagePath]);
-      console.error("[save-generated] db insert:", insertErr.message);
-      return NextResponse.json({ error: "Failed to save asset row" }, { status: 500 });
+    } catch (saveErr) {
+      console.error("[save-generated] save asset:", saveErr.message);
+      return NextResponse.json(
+        { error: saveErr.message || "Failed to save asset" },
+        { status: saveErr.status || 500 },
+      );
     }
 
     // ── Update chat_messages.metadata.generated_images[entry_id].saved_to_asset_id
@@ -245,15 +168,12 @@ export async function POST(request) {
       console.warn("[save-generated] envelope update failed:", updateMsgErr.message);
       return NextResponse.json({
         success: true,
-        asset: { ...asset, url: signedUrlData.signedUrl },
+        asset,
         envelopeUpdateFailed: true,
       });
     }
 
-    return NextResponse.json({
-      success: true,
-      asset: { ...asset, url: signedUrlData.signedUrl },
-    });
+    return NextResponse.json({ success: true, asset });
   } catch (err) {
     console.error("[save-generated] error:", err);
     return NextResponse.json(

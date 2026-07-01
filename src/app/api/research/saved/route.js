@@ -6,6 +6,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { storeCreativeThumbnail } from "@/lib/research/thumbnailStore";
 
 export async function GET() {
   try {
@@ -47,6 +48,28 @@ export async function POST(request) {
     }
     if (!ad_data || typeof ad_data !== "object") {
       return NextResponse.json({ error: "ad_data required" }, { status: 400 });
+    }
+
+    // Copy the creative into our own bucket so the saved ad survives Meta's
+    // signed-url expiry (ads carry creative_image_url; the image_url fallback
+    // covers legacy rows). Best-effort: on failure we save with the live url.
+    const isAd = typeof ad_data.creative_image_url === "string" && ad_data.creative_image_url;
+    const srcUrl = isAd ? ad_data.creative_image_url : ad_data.image_url;
+    if (srcUrl) {
+      const stored = await storeCreativeThumbnail(supabase, user.id, {
+        key: meta_ad_id,
+        imageUrl: srcUrl,
+      });
+      if (stored) {
+        if (isAd) {
+          ad_data.creative_image_url_original = srcUrl;
+          ad_data.creative_image_url = stored.url;
+        } else {
+          ad_data.image_url_original = srcUrl;
+          ad_data.image_url = stored.url;
+        }
+        ad_data.thumb_path = stored.path; // for GC on unsave
+      }
     }
 
     // Idempotent: re-saving the same ad returns the existing row instead of

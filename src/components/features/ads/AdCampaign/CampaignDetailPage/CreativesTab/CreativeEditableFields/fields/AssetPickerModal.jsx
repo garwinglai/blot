@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { CheckCircleIcon } from "@heroicons/react/24/solid";
-import { MagnifyingGlassIcon, PhotoIcon } from "@heroicons/react/24/outline";
+import { MagnifyingGlassIcon, PhotoIcon, ArrowUpTrayIcon } from "@heroicons/react/24/outline";
 import { Modal } from "@/components/ui";
 import { useAssets } from "@/hooks/brand";
 
@@ -15,8 +15,22 @@ import { useAssets } from "@/hooks/brand";
  * Selecting an asset closes the modal and calls onSelect with the asset id.
  */
 export default function AssetPickerModal({ isOpen, onClose, onSelect, selectedId }) {
-  const { rawAssets, isLoading } = useAssets();
+  const { rawAssets, isLoading, uploadFile, isUploading } = useAssets();
   const [query, setQuery] = useState("");
+  const fileRef = useRef(null);
+
+  // Upload a file straight into the user's asset library (saved to the DB),
+  // then select it so it's used immediately.
+  const handleUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const asset = await uploadFile(file);
+      if (asset?.id) onSelect(asset.id);
+    } finally {
+      e.target.value = "";
+    }
+  };
 
   const imageAssets = useMemo(() => {
     const list = (rawAssets || []).filter((a) => {
@@ -36,16 +50,28 @@ export default function AssetPickerModal({ isOpen, onClose, onSelect, selectedId
       maxWidth="max-w-3xl"
       showCloseButton
     >
-      {/* Search */}
-      <div className="relative mb-4">
-        <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate/55" />
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search assets…"
-          className="w-full text-[13px] pl-9 pr-3 py-2 rounded-md border border-slate/25 focus:outline-none focus:ring-2 focus:ring-plum/30"
-        />
+      {/* Search + upload */}
+      <div className="flex items-center gap-2 mb-4">
+        <div className="relative flex-1">
+          <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate/55" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search assets…"
+            className="w-full text-[13px] pl-9 pr-3 py-2 rounded-md border border-slate/25 bg-card text-ink focus:outline-none focus:ring-2 focus:ring-plum/30"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          disabled={isUploading}
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-[13px] font-medium rounded-md bg-plum text-cream hover:bg-plum/90 transition-colors disabled:opacity-50"
+        >
+          <ArrowUpTrayIcon className="w-4 h-4" />
+          {isUploading ? "Uploading…" : "Upload"}
+        </button>
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleUpload} />
       </div>
 
       {/* Grid */}
@@ -78,9 +104,18 @@ export default function AssetPickerModal({ isOpen, onClose, onSelect, selectedId
                   }`}
                   title={asset.file_name}
                 >
-                  <img src={asset.url} alt="" className="w-full h-full object-cover" />
+                  <img
+                    src={asset.thumb_url || asset.url}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      if (asset.url && e.currentTarget.src !== asset.url) e.currentTarget.src = asset.url;
+                    }}
+                  />
                   {isSelected && (
-                    <div className="absolute top-1 right-1 bg-white rounded-full">
+                    <div className="absolute top-1 right-1 bg-card rounded-full">
                       <CheckCircleIcon className="w-5 h-5 text-plum" />
                     </div>
                   )}

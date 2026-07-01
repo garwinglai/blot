@@ -1,208 +1,209 @@
 /**
- * POST /api/billing/webhook
- * Stripe webhook handler for subscription lifecycle events.
- * Uses raw body for signature verification and admin Supabase client (bypasses RLS).
+ * POST /api/billing/webhook — Stripe events (source of truth for payment state).
+ *
+ *   checkout.session.completed  → link subscription, or grant top-up credits
+ *   invoice.paid                → grant monthly credits + record revenue
+ *   customer.subscription.deleted → drop to free plan
+ *   charge.refunded             → claw back UNCONSUMED credits, record refund
+ *
+ * Signature-verified; reads the raw body. Idempotent at two layers: a claimed
+ * event id (processed_stripe_events) skips redelivered events, and each handler
+ * dedupes on its own object (payment PI/invoice id, ledger markers, clawback
+ * accounting) so a released-and-retried event can't double-apply.
  */
 
-import { stripe } from "@/services/stripe";
+import { NextResponse } from "next/server";
+import { getStripe } from "@/services/stripe";
 import { createAdminClient } from "@/services/database/admin";
-import { getPlan } from "@/data/plans";
+import {
+  recordTopupPayment,
+  recordSubscriptionInvoice,
+  markSubscriptionCanceled,
+  clawbackCredits,
+} from "@/lib/billing/credits";
+import { sendRefundClearedEmail } from "@/services/email";
 
 export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
 
-/** Safely convert a Stripe unix timestamp to ISO string, or null if missing. */
-function toISO(ts) {
-  if (!ts) return null;
-  const d = new Date(ts * 1000);
-  return isNaN(d.getTime()) ? null : d.toISOString();
+async function userIdForCustomer(admin, customerId) {
+  if (!customerId) return null;
+  const { data } = await admin
+    .from("user_credits").select("user_id").eq("stripe_customer_id", customerId).maybeSingle();
+  return data?.user_id || null;
 }
 
 export async function POST(request) {
-  const body = await request.text();
-  const signature = request.headers.get("stripe-signature");
-
-  let event;
+  let stripe;
   try {
-    event = stripe.webhooks.constructEvent(body, signature, process.env.STRIPE_WEBHOOK_SECRET);
-  } catch (err) {
-    console.error("Webhook signature verification failed:", err.message);
-    return new Response(`Webhook Error: ${err.message}`, { status: 400 });
+    stripe = getStripe();
+  } catch {
+    return NextResponse.json({ error: "Billing not configured" }, { status: 503 });
   }
 
-  const supabase = createAdminClient();
+  const sig = request.headers.get("stripe-signature");
+  const body = await request.text();
+  let event;
+  try {
+    event = stripe.webhooks.constructEvent(body, sig, process.env.STRIPE_WEBHOOK_SECRET);
+  } catch (err) {
+    console.error("[stripe/webhook] signature verification failed:", err.message);
+    return NextResponse.json({ error: "invalid signature" }, { status: 400 });
+  }
+
+  const admin = createAdminClient();
+
+  // Idempotency: Stripe delivers at-least-once. Claim the event id first (the PK
+  // makes the claim atomic); a duplicate delivery finds it already claimed and
+  // skips. If the handler throws below, we release the claim so Stripe's retry
+  // reprocesses it.
+  const { data: claim } = await admin
+    .from("processed_stripe_events")
+    .upsert({ event_id: event.id, type: event.type }, { onConflict: "event_id", ignoreDuplicates: true })
+    .select("event_id");
+  if (!claim || claim.length === 0) {
+    return NextResponse.json({ received: true, duplicate: true });
+  }
 
   try {
     switch (event.type) {
-      case "checkout.session.completed":
-        await handleCheckoutCompleted(event.data.object, supabase);
-        break;
+      case "checkout.session.completed": {
+        const s = event.data.object;
+        const userId = s.client_reference_id || s.metadata?.userId;
+        if (!userId) break;
 
-      case "customer.subscription.updated":
-        await handleSubscriptionUpdated(event.data.object, supabase);
+        if (s.mode === "subscription") {
+          // Link the subscription; the credit grant lands on invoice.paid.
+          await admin.from("user_credits").update({
+            stripe_subscription_id: s.subscription,
+            subscription_status: "active",
+            updated_at: new Date().toISOString(),
+          }).eq("user_id", userId);
+        } else if (s.mode === "payment" && s.metadata?.type === "topup") {
+          await recordTopupPayment({
+            userId,
+            paymentIntentId: s.payment_intent,
+            amountUsd: (s.amount_total || 0) / 100,
+            credits: Number(s.metadata.credits) || 0,
+            metadata: { session: s.id },
+          });
+        }
         break;
+      }
 
-      case "customer.subscription.deleted":
-        await handleSubscriptionDeleted(event.data.object, supabase);
-        break;
+      case "invoice.paid": {
+        const inv = event.data.object;
+        const userId = await userIdForCustomer(admin, inv.customer);
+        if (!userId) break;
 
-      case "invoice.payment_failed":
-        await handlePaymentFailed(event.data.object, supabase);
+        const line = inv.lines?.data?.[0];
+        await recordSubscriptionInvoice({
+          userId,
+          invoiceId: inv.id,
+          amountUsd: (inv.amount_paid || 0) / 100,
+          periodStart: line?.period?.start ? new Date(line.period.start * 1000).toISOString() : null,
+          periodEnd: line?.period?.end ? new Date(line.period.end * 1000).toISOString() : null,
+        });
         break;
+      }
+
+      case "customer.subscription.deleted": {
+        const sub = event.data.object;
+        const userId = await userIdForCustomer(admin, sub.customer);
+        if (userId) await markSubscriptionCanceled(userId);
+        break;
+      }
+
+      case "charge.refunded": {
+        const charge = event.data.object;
+        // Matching a refunded charge to our payment row:
+        //  1. By the real PaymentIntent — stored on every row (stripe_pi_id), and
+        //     also the dedup key for top-ups (stripe_payment_intent_id). This is
+        //     the deterministic match for both payment types.
+        //  2. Legacy/edge: the charge carries the invoice id directly.
+        //  3. Last-ditch for legacy rows with no stored PI: customer + amount.
+        let pay = null;
+        const pi = charge.payment_intent;
+        if (pi) {
+          ({ data: pay } = await admin
+            .from("payments").select("*")
+            .or(`stripe_payment_intent_id.eq.${pi},stripe_pi_id.eq.${pi}`)
+            .maybeSingle());
+        }
+        if (!pay && charge.invoice) {
+          ({ data: pay } = await admin
+            .from("payments").select("*").eq("stripe_invoice_id", charge.invoice).maybeSingle());
+        }
+        if (!pay && charge.customer) {
+          const { data: u } = await admin
+            .from("user_credits").select("user_id").eq("stripe_customer_id", charge.customer).maybeSingle();
+          if (u?.user_id) {
+            const { data: cands } = await admin
+              .from("payments").select("*")
+              .eq("user_id", u.user_id).eq("type", "subscription").neq("status", "refunded")
+              .order("created_at", { ascending: false });
+            pay = (cands || []).find((p) => Math.round(Number(p.amount_usd) * 100) === (charge.amount || 0)) || null;
+            if (pay) console.warn(`[stripe/webhook] charge.refunded matched by customer+amount → payment ${pay.id}`);
+          }
+        }
+        if (pay) {
+          const refundUsd = (charge.amount_refunded || 0) / 100;
+          const fullyRefunded = refundUsd >= Number(pay.amount_usd);
+          await admin.from("payments").update({
+            refunded_usd: refundUsd,
+            status: fullyRefunded ? "refunded" : "partially_refunded",
+          }).eq("id", pay.id);
+
+          if (pay.type === "subscription" && fullyRefunded) {
+            // A fully refunded subscription means the user no longer has Pro. End it
+            // now (not at period end) and drop to free, forfeiting plan credits.
+            // Purchased credits are untouched. markSubscriptionCanceled nulls the
+            // sub id, so cancel in Stripe first.
+            const { data: uc } = await admin
+              .from("user_credits").select("stripe_subscription_id").eq("user_id", pay.user_id).maybeSingle();
+            if (uc?.stripe_subscription_id) {
+              try { await getStripe().subscriptions.cancel(uc.stripe_subscription_id); }
+              catch (e) { console.error("[stripe/webhook] cancel-on-refund failed:", e.message); }
+            }
+            await markSubscriptionCanceled(pay.user_id);
+            // Tell the user their refund cleared and Pro ended (best-effort).
+            try {
+              const { data: au } = await admin.auth.admin.getUserById(pay.user_id);
+              if (au?.user?.email) await sendRefundClearedEmail({ email: au.user.email });
+            } catch (e) {
+              console.error("[stripe/webhook] refund-cleared email failed:", e?.message);
+            }
+          } else {
+            // Top-ups (and partial subscription refunds) claw back proportionally.
+            // amount_refunded is CUMULATIVE, and we subtract what's already clawed
+            // so partials and Stripe redeliveries never double-claw.
+            const frac = charge.amount ? charge.amount_refunded / charge.amount : 0;
+            const targetClaw = Math.round((pay.credits_granted || 0) * frac);
+            const { data: priorRefunds } = await admin
+              .from("credit_ledger")
+              .select("delta")
+              .eq("user_id", pay.user_id)
+              .eq("reason", "refund")
+              .filter("metadata->>paymentId", "eq", pay.id);
+            const alreadyClawed = (priorRefunds || []).reduce((s, r) => s + Math.max(0, -(r.delta || 0)), 0);
+            const toClaw = Math.max(0, targetClaw - alreadyClawed);
+            if (toClaw > 0) {
+              const bucket = pay.type === "topup" ? "rollover" : "subscription";
+              await clawbackCredits({ userId: pay.user_id, credits: toClaw, bucket, metadata: { paymentId: pay.id } });
+            }
+          }
+        }
+        break;
+      }
 
       default:
-        console.log(`[Webhook] Unhandled event: ${event.type}`);
+        break;
     }
   } catch (err) {
-    console.error(`[Webhook] Error handling ${event.type}:`, err);
-    return new Response("Webhook handler error", { status: 500 });
+    console.error(`[stripe/webhook] handler error for ${event.type}:`, err.message);
+    // Release the idempotency claim so Stripe's retry reprocesses this event.
+    await admin.from("processed_stripe_events").delete().eq("event_id", event.id);
+    return NextResponse.json({ error: "handler error" }, { status: 500 });
   }
 
-  return new Response("ok", { status: 200 });
-}
-
-// ── Event handlers ──────────────────────────────────────────────────
-
-async function handleCheckoutCompleted(session, supabase) {
-  const customerId = session.customer;
-  const subscriptionId = session.subscription;
-
-  if (!subscriptionId) return; // one-time payment, not subscription
-
-  // Fetch full subscription from Stripe
-  const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-  const userId = subscription.metadata?.supabase_user_id;
-  const selectedPlanId = subscription.metadata?.selected_plan_id;
-
-  if (!userId) {
-    console.error("[Webhook] No supabase_user_id in subscription metadata");
-    return;
-  }
-
-  const plan = getPlan(selectedPlanId);
-  const isTrialing = subscription.status === "trialing";
-
-  // Update user_profiles
-  const profileUpdate = {
-    stripe_customer_id: customerId,
-    stripe_subscription_id: subscriptionId,
-    subscription_status: subscription.status,
-    subscription_plan: plan.isTrialPlan ? plan.convertsTo : selectedPlanId,
-  };
-
-  if (isTrialing && plan.isTrialPlan) {
-    profileUpdate.trial_plan = selectedPlanId;
-    profileUpdate.trial_started_at = toISO(subscription.trial_start);
-    profileUpdate.trial_ends_at = toISO(subscription.trial_end);
-  }
-
-  await supabase
-    .from("user_profiles")
-    .update(profileUpdate)
-    .eq("user_id", userId);
-
-  // Upsert subscriptions table
-  const priceItem = subscription.items?.data?.[0];
-  await supabase
-    .from("subscriptions")
-    .upsert({
-      user_id: userId,
-      stripe_subscription_id: subscriptionId,
-      stripe_customer_id: customerId,
-      stripe_price_id: priceItem?.price?.id || "",
-      plan_name: plan.isTrialPlan ? plan.convertsTo : selectedPlanId,
-      status: subscription.status,
-      base_price: priceItem?.price?.unit_amount ? priceItem.price.unit_amount / 100 : 0,
-      current_period_start: toISO(subscription.current_period_start),
-      current_period_end: toISO(subscription.current_period_end),
-      cancel_at_period_end: subscription.cancel_at_period_end,
-      metadata: { selected_plan_id: selectedPlanId },
-    }, { onConflict: "stripe_subscription_id" });
-
-  console.log(`[Webhook] Checkout completed for user ${userId}, plan: ${selectedPlanId}`);
-}
-
-async function handleSubscriptionUpdated(subscription, supabase) {
-  const userId = subscription.metadata?.supabase_user_id;
-  if (!userId) return;
-
-  const selectedPlanId = subscription.metadata?.selected_plan_id;
-  const plan = selectedPlanId ? getPlan(selectedPlanId) : null;
-
-  const profileUpdate = {
-    subscription_status: subscription.status,
-    stripe_subscription_id: subscription.id,
-  };
-
-  // If trial ended (status went from trialing to active), set paid plan and clear trial fields
-  if (subscription.status === "active" && plan?.isTrialPlan) {
-    profileUpdate.subscription_plan = plan.convertsTo;
-    profileUpdate.trial_plan = null;
-    profileUpdate.trial_ends_at = null;
-  } else if (!plan?.isTrialPlan && selectedPlanId) {
-    profileUpdate.subscription_plan = selectedPlanId;
-  }
-
-  await supabase
-    .from("user_profiles")
-    .update(profileUpdate)
-    .eq("user_id", userId);
-
-  // Update subscriptions table
-  const priceItem = subscription.items?.data?.[0];
-  await supabase
-    .from("subscriptions")
-    .update({
-      status: subscription.status,
-      current_period_start: toISO(subscription.current_period_start),
-      current_period_end: toISO(subscription.current_period_end),
-      cancel_at_period_end: subscription.cancel_at_period_end,
-      canceled_at: toISO(subscription.canceled_at),
-    })
-    .eq("stripe_subscription_id", subscription.id);
-
-  console.log(`[Webhook] Subscription updated for user ${userId}: ${subscription.status}`);
-}
-
-async function handleSubscriptionDeleted(subscription, supabase) {
-  const userId = subscription.metadata?.supabase_user_id;
-  if (!userId) return;
-
-  await supabase
-    .from("user_profiles")
-    .update({
-      subscription_status: "canceled",
-      subscription_plan: "free_trial_week",
-      stripe_subscription_id: null,
-      trial_plan: null,
-      trial_ends_at: null,
-    })
-    .eq("user_id", userId);
-
-  await supabase
-    .from("subscriptions")
-    .update({ status: "canceled" })
-    .eq("stripe_subscription_id", subscription.id);
-
-  console.log(`[Webhook] Subscription deleted for user ${userId}`);
-}
-
-async function handlePaymentFailed(invoice, supabase) {
-  const customerId = invoice.customer;
-
-  // Find user by stripe_customer_id
-  const { data: profile } = await supabase
-    .from("user_profiles")
-    .select("user_id")
-    .eq("stripe_customer_id", customerId)
-    .single();
-
-  if (!profile) return;
-
-  await supabase
-    .from("user_profiles")
-    .update({ subscription_status: "past_due" })
-    .eq("user_id", profile.user_id);
-
-  console.log(`[Webhook] Payment failed for user ${profile.user_id}`);
+  return NextResponse.json({ received: true });
 }

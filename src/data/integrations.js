@@ -91,6 +91,38 @@ export const INTEGRATIONS = {
     disconnectUrl: "/api/integrations/canva/disconnect",
     requiresAdAccount: false,
   },
+  instagram: {
+    id: "instagram",
+    name: "Instagram",
+    // Hidden from the Settings integrations UI for MVP — the only thing it fed
+    // was the Research panel's Instagram view, which is disconnected. The OAuth
+    // routes and identity code stay intact so it can be re-enabled later by
+    // flipping this flag.
+    hidden: true,
+    description: "Connect your account to read posts and insights",
+    logo: "/integrations/greyscale/instagram_greyscale.svg",
+    connectUrl: "/api/integrations/instagram/connect",
+    disconnectUrl: "/api/integrations/instagram/disconnect",
+    requiresAdAccount: false,
+    preConnectInfo: {
+      title: "Before you connect",
+      description: "To connect Instagram, you'll need the following:",
+      requirements: [
+        {
+          title: "An Instagram business or creator account",
+          description: "Personal accounts can't connect. Switch in the Instagram app under Settings.",
+          link: "https://help.instagram.com/502981923235522",
+          linkText: "How to switch account type",
+        },
+        {
+          title: "A linked Facebook Page",
+          description: "Your Instagram account must be linked to a Facebook Page you manage.",
+          link: "https://www.facebook.com/business/help/connect-instagram-to-page",
+          linkText: "Link Instagram to a Page",
+        },
+      ],
+    },
+  },
   google: {
     id: "google",
     name: "Google Ads",
@@ -146,6 +178,9 @@ export function groupIntegrations(userIntegrations = []) {
   const comingSoon = [];
 
   Object.values(INTEGRATIONS).forEach((integration) => {
+    // Hidden integrations are kept in the registry (so their code/routes still
+    // resolve) but never surface in the Settings UI.
+    if (integration.hidden) return;
     if (integration.comingSoon) {
       comingSoon.push({ ...integration, status: "coming_soon" });
       return;

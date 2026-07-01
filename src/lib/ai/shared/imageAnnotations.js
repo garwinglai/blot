@@ -12,24 +12,43 @@
 
 /**
  * Annotate the current user message with its attached image URLs.
- * Uses the @product name from productImages when available so the LLM can
- * match "edit @MyProduct" to the right image.
+ *
+ * Leads with the selection NUMBER ("image 1", "image 2", ...) so the user can
+ * reference an image by the same number shown on its row badge — imageUrls is
+ * built in the row's pick order (multiSelectOrder), so position i+1 is exactly
+ * that badge number. Keeps "(@name)" alongside it when present so "@MyProduct"
+ * references still resolve. Both reference schemes work off one annotation.
  *
  * @param {string} content
- * @param {string[]} imageUrls
+ * @param {string[]} imageUrls — in the row's pick order (badge order)
  * @param {Array<{url: string, imageName?: string}>} [productImages]
  * @returns {string} content, with an appended annotation if images are present
  */
+/**
+ * Storage path of a (possibly signed) image URL — the stable identity across
+ * re-signing, since signed-URL tokens rotate but the path doesn't. Use it to
+ * dedup or match the same image across turns. Falls back to the raw string for
+ * non-URLs. Shared by the creative seed resolver and the image-edit context
+ * resolver so the "same image?" check isn't reimplemented.
+ */
+export function storagePathKey(u) {
+  try {
+    return new URL(u).pathname;
+  } catch {
+    return u || null;
+  }
+}
+
 export function annotateMessageWithImages(content, imageUrls, productImages = []) {
   if (!imageUrls?.length) return content;
   const list = imageUrls
     .map((url, i) => {
       const product = (productImages || []).find((p) => p.url === url);
-      const label = product?.imageName ? `@${product.imageName}` : `image_${i + 1}`;
-      return `${label}: ${url}`;
+      const namePart = product?.imageName ? ` (@${product.imageName})` : "";
+      return `image ${i + 1}${namePart}: ${url}`;
     })
     .join(", ");
-  return `${content}\n\n[User attached ${imageUrls.length} image(s): ${list}]`;
+  return `${content}\n\n[User attached ${imageUrls.length} image(s), numbered to match the picker row the user sees — when they say "image N", use the one labeled "image N" here: ${list}]`;
 }
 
 /**
@@ -46,7 +65,7 @@ export function enrichHistoryWithImages(history) {
       return { role: msg.role, content: msg.content };
     }
     const imageList = msg.metadata.image_urls
-      .map((url, i) => `image_${i + 1}: ${url}`)
+      .map((url, i) => `image ${i + 1}: ${url}`)
       .join(", ");
     return { role: msg.role, content: `${msg.content}\n\n[Images attached to this message: ${imageList}]` };
   });
@@ -82,18 +101,34 @@ export function findLatestGeneratedImageUrl(history) {
  * @param {string} content
  * @param {Object} refs
  * @param {Array<{label?: string, url: string}>} [refs.assets] — #-mentioned assets with URLs
+ * @param {Array<{label?: string, url: string}>} [refs.products] — @-mentioned products' images. These are PRODUCT REFERENCE images (for editing/placing the product), NOT creatives the user is supplying.
  * @param {string|null} [refs.latestGeneratedUrl]
  * @returns {string}
  */
-export function annotateReferenceableImages(content, { assets = [], latestGeneratedUrl = null } = {}) {
+export function annotateReferenceableImages(content, { assets = [], products = [], latestGeneratedUrl = null } = {}) {
   const lines = [];
+  for (const p of products) {
+    if (p?.url) lines.push(`@${p.label || "product"} (product reference image, not a user creative): ${p.url}`);
+  }
   for (const a of assets) {
     if (a?.url) lines.push(`#${a.label || "asset"}: ${a.url}`);
   }
-  if (latestGeneratedUrl) lines.push(`most recently generated image: ${latestGeneratedUrl}`);
+  if (latestGeneratedUrl) {
+    lines.push(`the ad you just made — the latest creative shown in chat: ${latestGeneratedUrl}`);
+  }
   if (!lines.length) return content;
+  // When a creative exists, a bare reference ("the ad", "it", "this", "that
+  // one") or an edit with no named source means THAT generated creative — not
+  // the source/row image the user built it from. Source images are only the
+  // target when the user explicitly points at one (#-asset, @-product, or a
+  // numbered "image N"). This resolves the common "remove the cat from the ad"
+  // case, where Blot would otherwise edit the uploaded reference instead.
+  const editTargetRule = latestGeneratedUrl
+    ? ` When the user says "the ad", "it", "this", "that one", or asks for an edit without naming a source, operate on the ad they just made (above) — NOT a source/row image. Use a #-asset, @-product, or numbered "image N" only when they explicitly point at it.`
+    : "";
   return (
     `${content}\n\n[Image URLs you can pass to image tools (edit_image, ` +
-    `remove_background, upscale_image, generate_ad, compose_images): ${lines.join(", ")}]`
+    `remove_background, upscale_image, generate_ad, compose_images, ` +
+    `replicate_ad): ${lines.join(", ")}.${editTargetRule}]`
   );
 }

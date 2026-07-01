@@ -15,6 +15,7 @@ import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
 import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
 import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildGamePlan";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
+import { getCampaignsFromPlan, getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 import { planRequiresReapproval } from "@/lib/ads/business/planRequiresReapproval";
@@ -97,7 +98,7 @@ export async function PATCH(request, { params }) {
         pd.daily_budget_cents = dailyCents;
         pd.budget_tier = getBudgetTier(dailyCents);
         const metaObj = pd.objective?.startsWith("OUTCOME_") ? pd.objective : `OUTCOME_${pd.objective || "LEADS"}`;
-        const adSetCount = pd.ad_sets?.length || 1;
+        const adSetCount = getAdSetsFromPlan(pd).length || 1;
 
         // ── Fix #4: Recompute budget_display ──
         pd.budget_display = formatBudgetDisplay(pd.budget_cents, pd.budget_period, durationDays);
@@ -129,7 +130,13 @@ export async function PATCH(request, { params }) {
           else if (blotObj === "ENGAGEMENT") { optimizationEvent = "POST_ENGAGEMENT"; }
           else { optimizationEvent = "PURCHASE"; }
         }
-        // For SALES: step PURCHASE ↔ ADD_TO_CART based on budget adequacy
+        // For SALES: KEEP the optimization event the strategist/user already
+        // decided (stored on the plan). A budget edit does NOT silently flip it —
+        // that's the LLM's call, made once at build and honored here. We still
+        // recompute projected weekly purchases/ATC so the brief's "why" reflects
+        // the new budget; if the new budget no longer feeds the chosen event's
+        // ~50/week, the viability recompute below surfaces that as a
+        // learning-limited warning rather than overriding the decision.
         let weeklyPurchases = null;
         let weeklyAtc = null;
         if (blotObj === "SALES") {
@@ -139,14 +146,13 @@ export async function PATCH(request, { params }) {
               priceCents: aovCents, marginPercent,
               industryCategory: pd.industry || null,
               // Plan already has cascade-resolved benchmarks persisted from
-              // intake. Reusing them here keeps PURCHASE↔ADC switching
-              // calibrated to the same numbers the user saw at intake time.
+              // intake. Reusing them keeps the projected numbers calibrated to
+              // the same figures the user saw at intake time.
               resolvedBenchmarks: pd.resolved_benchmarks || null,
             });
             weeklyPurchases = Math.round(impact.estimatedWeeklyEvents || 0);
             weeklyAtc = Math.round(weeklyPurchases * 4);
-            optimizationEvent = weeklyPurchases >= 5 ? "PURCHASE" : "ADD_TO_CART";
-          } catch { /* keep current event if computation fails */ }
+          } catch { /* keep current event + null projections if computation fails */ }
         }
         pd.optimization_event = optimizationEvent;
 
@@ -228,7 +234,7 @@ export async function PATCH(request, { params }) {
           objective: pd.objective,
           optimizationEventDetail: pd.optimization_event_detail,
           viability: pd.viability,
-          structure: { ad_sets: pd.ad_sets || [] },
+          structure: { ad_sets: getAdSetsFromPlan(pd) },
           audienceConfig: null,
           dailyBudgetCents: dailyCents,
           targetCpaCents,
@@ -240,7 +246,7 @@ export async function PATCH(request, { params }) {
         // Recompute game plan — Phase 4D: pass target_cpa_cents, expected_cpa_cents,
         // objective so scaling_rules and pausing_rules recompute when break-even
         // shifts (margin/AOV edits) or objective changes.
-        const audienceStrategy = deriveAudienceStrategy(pd.ad_sets || []);
+        const audienceStrategy = deriveAudienceStrategy(getAdSetsFromPlan(pd));
         pd.game_plan = buildGamePlan({
           durationDays,
           userExperienceLevel: pd.user_experience_level || "new",
@@ -270,7 +276,33 @@ export async function PATCH(request, { params }) {
           businessProfile: { isColdStart: false },
           audienceConfig: null,
         });
-        pd.ad_sets = structure.ad_sets;
+        // Canonical source of truth is campaigns[]. buildCampaignStructure
+        // returns the legacy ad-set shape (audience_type/role, optimization_goal);
+        // map it onto the canonical shape (audience_role; optimization_goal is
+        // derived at push, never stored) and preserve per-ad-set creative_brief /
+        // kill_rules / refresh_cadence from the existing campaign by index so a
+        // budget/objective edit doesn't wipe creative direction. getCampaignsFromPlan
+        // synthesizes a single combined campaign for legacy plans that have no
+        // campaigns[] yet, so this always writes the canonical shape.
+        const prevCampaigns = getCampaignsFromPlan(pd);
+        const prevAdSets = prevCampaigns[0]?.ad_sets || [];
+        const canonicalAdSets = structure.ad_sets.map((leg, i) => {
+          const prev = prevAdSets[i] || {};
+          return {
+            ...prev,
+            name: leg.name ?? prev.name,
+            audience_role: getAdSetAudienceRole(leg),
+            targeting: leg.targeting ?? prev.targeting,
+            optimization_event: leg.optimization_event ?? prev.optimization_event,
+            budget_split_pct: leg.budget_split_pct ?? prev.budget_split_pct,
+            budget_cents: leg.budget_cents ?? prev.budget_cents,
+          };
+        });
+        pd.campaigns = [
+          { ...(prevCampaigns[0] || {}), ad_sets: canonicalAdSets },
+          ...prevCampaigns.slice(1),
+        ];
+        delete pd.ad_sets; // canonical campaigns[] is the only ad-set store now
         pd.structure_decision = {
           structure: structure.campaignType,
           reasoning: structure.reasoning,

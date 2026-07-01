@@ -15,6 +15,7 @@
 
 import { composePrefilledFromWorkingDraft } from "./composePrefilled";
 import { createProposePlanDocumentTool } from "./proposePlanDocument";
+import { effectiveLeadValueCents } from "./campaignMode";
 import { refreshProductBands } from "@/services/benchmarks/refreshProductBands";
 import {
   bold,
@@ -40,6 +41,44 @@ function ageDaysFromIso(iso) {
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return "never";
   return Math.floor((Date.now() - t) / (1000 * 60 * 60 * 24));
+}
+
+// Campaign names follow a structured convention so they stay unique and
+// scannable in both Blot's campaign list and Meta Ads Manager:
+//   {Product} | {Objective} | {Funnel} | {Mon D, YYYY}
+//   e.g. "Blue Widget | Sales | Prospecting | Jun 12, 2026"
+// Structured beats creative here: predictable, sortable, filterable. The date
+// versions the name so two campaigns for the same product don't collide.
+const CAMPAIGN_NAME_MONTHS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+function formatCampaignDate(startDate) {
+  // startDate is an optional "YYYY-MM-DD" string from budget_intent. Parse the
+  // parts directly rather than new Date(str), which reads it as UTC midnight
+  // and can shift the day across timezones. Fall back to today when absent.
+  const match =
+    typeof startDate === "string" && startDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  let y, m, d;
+  if (match) {
+    y = Number(match[1]);
+    m = Number(match[2]);
+    d = Number(match[3]);
+  } else {
+    const now = new Date();
+    y = now.getFullYear();
+    m = now.getMonth() + 1;
+    d = now.getDate();
+  }
+  return `${CAMPAIGN_NAME_MONTHS[m - 1]} ${d}, ${y}`;
+}
+
+function buildCampaignName({ productName, leadGen, audienceType, startDate }) {
+  if (!productName || productName === "Campaign") return "Campaign";
+  const objective = leadGen ? "Leads" : "Sales";
+  const funnel = audienceType === "warm" ? "Retargeting" : "Prospecting";
+  return `${productName} | ${objective} | ${funnel} | ${formatCampaignDate(startDate)}`;
 }
 
 export async function persistWorkingDraft(supabase, conversationId, userId, baseMeta, draft) {
@@ -395,6 +434,15 @@ export async function fusedEmitPlanDocument({
   if (ui.margin_override_pct != null) marginPct = ui.margin_override_pct;
   else if (product?.margin_pct != null && product.margin_pct > 0) marginPct = product.margin_pct;
 
+  // Lead-gen campaigns value a conversion at the lead value (deal × close rate),
+  // not a product's AOV, and run the LEADS objective. campaign_mode (inputs-only)
+  // is the same signal the gap systems branch on. Margin already resolves from
+  // ui.margin_override_pct above (no product row for a lead-gen business).
+  const leadGen = ui.campaign_mode === "lead_gen";
+  if (leadGen) {
+    aovCents = effectiveLeadValueCents({ user_inputs: ui });
+  }
+
   const audienceType =
     !ui.customer_list_choice || ui.customer_list_choice === "cold_prospecting"
       ? "cold"
@@ -411,12 +459,17 @@ export async function fusedEmitPlanDocument({
         : "Past buyers";
 
   const productName = product?.name || ui.product_id_choice || "Campaign";
-  const campaignName = productName === "Campaign" ? "Campaign" : `${productName} — Campaign`;
+  const campaignName = buildCampaignName({
+    productName,
+    leadGen,
+    audienceType,
+    startDate: budget.start_date,
+  });
 
   const args = {
     restraint_reasons: Array.isArray(proposedPlan.restraint_reasons) ? proposedPlan.restraint_reasons : undefined,
     campaign_name: campaignName,
-    objective: "SALES",
+    objective: leadGen ? "LEADS" : "SALES",
     budget_cents: budget.amount_cents || 0,
     budget_period: budget.period || "daily",
     schedule: {

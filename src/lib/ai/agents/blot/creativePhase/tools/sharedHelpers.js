@@ -101,3 +101,61 @@ export async function patchPhaseState(supabase, userId, planId, patch) {
   await writeDraft(supabase, userId, planId, creatives, nextLocks);
   return getPhaseState(nextLocks);
 }
+
+/**
+ * Propagate the creative phase's confirmed ad + angle counts back into the
+ * plan's canonical fields so the brief, budget math, and the cohort never
+ * disagree. This is the wire that fixes the "1 angle in the brief, 2 angles
+ * after generation" drift: whenever the creative phase settles on counts
+ * (confirm_counts, confirm_creative_plan, add_ads) that differ from what the
+ * plan promised, the plan is updated to match instead of silently diverging.
+ *
+ * Writes the v5 native `test_structure` fields when present AND the v4
+ * `creative_capacity` fields when present. getAdAndAngleCounts reads
+ * test_structure first and creative_capacity as fallback, so updating both
+ * keeps every read path consistent whatever shape the plan is. `ads_per_angle`
+ * is always DERIVED from the reconciled totals (ceil(ads/angles)) so it can't
+ * contradict them, and angles are clamped ≤ ads (the standing invariant).
+ *
+ * Best-effort by contract: callers should not block the user flow on a sync
+ * failure — confirmed_counts on the cohort remains the live source for the
+ * creative phase even if this write fails.
+ */
+export async function syncPlanCounts(supabase, userId, planId, planData, { adCount, angleCount }) {
+  const ads = Number(adCount);
+  const anglesRaw = Number(angleCount);
+  if (!Number.isInteger(ads) || ads < 1 || !Number.isInteger(anglesRaw) || anglesRaw < 1) return;
+  const angles = Math.min(anglesRaw, ads); // invariant: never more angles than ads
+  const adsPerAngle = Math.ceil(ads / angles);
+
+  const data = planData || {};
+  const nextData = { ...data };
+  let touched = false;
+
+  if (data.test_structure && typeof data.test_structure === "object") {
+    nextData.test_structure = {
+      ...data.test_structure,
+      ad_count: ads,
+      angles_planned: angles,
+      ads_per_angle: adsPerAngle,
+    };
+    touched = true;
+  }
+  if (data.creative_capacity && typeof data.creative_capacity === "object") {
+    nextData.creative_capacity = {
+      ...data.creative_capacity,
+      total_creatives: ads,
+      suggested_angles: angles,
+      variants_per_angle: adsPerAngle,
+    };
+    touched = true;
+  }
+  if (!touched) return;
+
+  const { error } = await supabase
+    .from("campaign_plans")
+    .update({ plan_data: nextData })
+    .eq("id", planId)
+    .eq("user_id", userId);
+  if (error) throw new Error(error.message);
+}

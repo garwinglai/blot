@@ -5,11 +5,15 @@
  */
 
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
+import { getCredits } from "@/lib/billing/credits";
+import { TOPUP_PER_CREDIT_USD } from "@/lib/billing/creditConfig";
 import { generateTitle } from "@/lib/ai";
-import { checkUserDailyLimit } from "@/lib/utils/rateLimit";
-import { fetchUserData, formatBrandKitAsContext } from "@/services/data-context";
+import { formatBrandKitAsContext } from "@/services/data-context";
 import { assembleCampaignContext } from "@/services/analysis/buildCampaignContext";
-import { assembleProductContext } from "@/services/analysis/assembleProductContext";
+import { assemblePanelContext } from "@/services/analysis/assemblePanelContext";
+import { buildCampaignSwapBoundary, resolveCampaignName } from "@/services/analysis/campaignSwapBoundary";
+import { evaluateFreshChatNudge } from "@/services/analysis/freshChatNudge";
 import { buildBrandKit } from "@/lib/brand";
 import {
   buildBusinessProfile,
@@ -17,18 +21,19 @@ import {
 } from "@/lib/ads/business/BusinessProfile";
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
 import { fetchWebSearchResults } from "@/lib/ai/shared/webSearch";
-import { runStreamController } from "./streamHandler";
 import { runBlot } from "@/lib/ai/agents/blot/runBlot";
-import { runPlanStartTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/planStart";
+import { isStreamAbortOnDisconnectEnabled } from "@/lib/ai/agents/blot/streamAbortFlag";
+import { runNewCampaignChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/newCampaignChoice";
 import { persistAssetMentions } from "@/lib/ai/agents/blot/stateHelpers/persistAssetMentions";
 import { loadCreativePhaseContext } from "@/lib/ai/agents/blot/contextBlocks/loadCreativePhase";
 import { classifyMode } from "@/lib/ai/classification/classifyMode";
-import { buildCampaignAnalystRoute } from "@/lib/ai/agents/analyst/routeHandler";
+import { buildCampaignAnalystContext } from "@/lib/ai/agents/analyst/routeHandler";
 import { buildMultiActionDirective } from "@/lib/ai/shared/multiActionDetector";
-import { buildPlanContextBlock } from "./buildPlanContextBlock";
 import { getKnowledgeBlockForTopic } from "@/lib/ads/business/knowledgeBlocks";
 import { MODES } from "@/lib/ai/classification/modeConstants";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
+import { relativeTime } from "@/lib/utils/dateFormat";
+import { getLever } from "@/lib/ads/actions/registry";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -80,14 +85,24 @@ export async function POST(request) {
       layoutId,
       imageUrls = [],
       productImages: productImagesFromRequest = [],
+      // User-selected reel video model id ("seedance" | "kling3" | "veo3").
+      videoModel = null,
+      // User-selected image-gen model id ("nanobanana" | "seedream4" | "fluxkontext").
+      imageModel = null,
       extraMetadata,
       pageContext,
-      // Synthetic-trigger signal — set by StrategistCardShell after a
-      // successful intake-submit. Routes this turn to runSyntheticTrigger
-      // (deterministic, no conversational LLM) instead of runStrategist.
-      // See src/lib/ai/agents/strategist/syntheticTrigger/.
-      source,
-      card_type,
+      // Hard-pin this conversation to a campaign (set by the Report tab's
+      // "Chat with Blot"). Persists campaign grounding beyond the open panel.
+      pin_campaign_id,
+      // The exact recommendation the owner clicked on the report (a lifecycle_actions id).
+      // Looked up below so the pinned analyst works THAT move precisely.
+      focus_recommendation_id,
+      // The exact ledger item the owner clicked (an analysis_ledger id) — threaded so the
+      // record_analysis_outcome tool resolves THIS check/question/task when they answer.
+      ledger_item_id,
+      // The browser's IANA timezone, so every human-facing date (TODAY anchor, continuity
+      // dates) renders in the user's zone instead of the server's UTC.
+      timeZone = null,
     } = await request.json();
     if (!conversationId || !content) {
       return new Response(JSON.stringify({ error: "conversationId and content are required" }), {
@@ -96,10 +111,10 @@ export async function POST(request) {
       });
     }
 
-    // Parallelize rate limit + conversation + history fetches (saves ~200-300ms)
-    const [userLimit, { data: conversation, error: convError }, { data: history }] =
+    // Parallelize credit check + conversation + history fetches (saves ~200-300ms)
+    const [credits, { data: conversation, error: convError }, { data: history }] =
       await Promise.all([
-        checkUserDailyLimit(user.id, supabase),
+        getCredits(user.id, supabase),
         supabase
           .from("conversations")
           .select("id, title, total_tokens, metadata")
@@ -113,16 +128,24 @@ export async function POST(request) {
           .order("created_at", { ascending: true }),
       ]);
 
-    if (!userLimit.allowed) {
+    // Out of credits — block the turn and let the UI surface the upgrade CTA.
+    // Gate on SPENDABLE, not total balance: an active-sub user who turned
+    // auto-spend off has purchased credits that are deliberately held back, so a
+    // turn they can't actually pay for must not run (and then debit nothing).
+    if ((credits.spendable ?? 0) <= 0) {
+      // Held back = they HAVE purchased credits but auto-spend is off, so the turn
+      // can't draw from them. That's a toggle away from working, not a purchase.
+      const heldBack = (credits.purchasedLeft ?? 0) > 0;
       return new Response(
         JSON.stringify({
-          error: "daily_limit_reached",
-          message: `You've used ${userLimit.used.toLocaleString()} of your ${userLimit.cap.toLocaleString()} daily tokens.`,
-          used: userLimit.used,
-          cap: userLimit.cap,
-          plan: userLimit.plan,
+          error: "out_of_credits",
+          message: "You're out of credits.",
+          balance: credits.balance ?? 0,
+          plan: credits.plan || "free",
+          heldBack,
+          purchasedDollars: (credits.purchasedLeft ?? 0) * TOPUP_PER_CREDIT_USD,
         }),
-        { status: 429, headers: { "Content-Type": "application/json" } }
+        { status: 402, headers: { "Content-Type": "application/json" } }
       );
     }
 
@@ -133,137 +156,93 @@ export async function POST(request) {
       });
     }
 
-    // ── Plan-start synthetic trigger (Phase 2 Day 9) ──
-    // Fired by the toolbar PlanCampaignButton + inline PlanIntentSuggestion.
-    // Deterministically initializes working_draft + surfaces the first intake
-    // card with NO LLM call. Routed here so the classifier doesn't see it —
-    // the button click is explicit user intent and needs no inference.
-    if (extraMetadata?.intent === "plan_start") {
-      console.log("[blot:route] plan_start detected", {
-        conversationId,
-        userId: user.id,
-        mentionedProducts: (mentions?.products || []).length,
-        hasExistingDraft: !!conversation?.metadata?.working_draft,
-      });
-      const planStartBrandKit = await buildBrandKit(supabase, user.id);
-      const { data: planStartMetaIntegration } = await supabase
-        .from("user_integrations")
-        .select("access_token, ad_account_id, metadata")
-        .eq("user_id", user.id)
-        .eq("platform", "meta")
-        .eq("is_active", true)
-        .maybeSingle();
-
-      // Persist the user message so it stays in chat history. The visible
-      // "Plan a campaign" bubble is intentional: it gives the user a clear
-      // anchor for what kicked off the planning flow.
-      const { data: planStartUserMessage } = await supabase
-        .from("chat_messages")
-        .insert({
-          conversation_id: conversationId,
-          role: "user",
-          content,
-          metadata: { mentions, intent: "plan_start" },
-        })
-        .select()
-        .single();
-
-      const planStartEncoder = new TextEncoder();
-      const planStartStream = new ReadableStream({
-        async start(controller) {
-          try {
-            await runPlanStartTrigger({
-              controller,
-              encoder: planStartEncoder,
-              userMessageRow: planStartUserMessage,
-              conversation,
-              brandKit: planStartBrandKit,
-              metaIntegration: planStartMetaIntegration || null,
-              mentions: mentions || {},
-              supabase,
-              userId: user.id,
-              conversationId,
-            });
-          } catch (err) {
-            console.error("[plan_start trigger] error:", err);
-            try {
-              controller.enqueue(
-                planStartEncoder.encode(`data: ${JSON.stringify({ type: "error", error: err.message })}\n\n`)
-              );
-              controller.close();
-            } catch (_) {}
-          }
-        },
-      });
-      return new Response(planStartStream, { headers: SSE_HEADERS });
+    // Hard-pin to a campaign when asked (Report tab "Chat with Blot" / a recommendation card).
+    // pin_campaign_id is an explicit "talk about THIS campaign" request, so re-pin even when the
+    // chat is already pinned elsewhere — otherwise a card clicked from a different campaign's
+    // report would carry that campaign's focused recommendation into the wrong campaign's context.
+    // Mutate the in-memory metadata so this turn grounds correctly, and persist for later turns.
+    const persistPin = (campaign_id) => {
+      conversation.metadata = { ...(conversation.metadata || {}), campaign_id };
+      supabase
+        .from("conversations")
+        .update({ metadata: conversation.metadata })
+        .eq("id", conversationId)
+        .then(({ error }) => {
+          if (error) console.error("[chat/stream] pin_campaign_id persist failed:", error.message);
+        });
+    };
+    // The campaign the user is actively LOOKING at this turn (campaigns panel open on a campaign).
+    const viewedCampaignId =
+      pageContext?.panel === "campaigns" && typeof pageContext?.campaignId === "string" && /^[\w-]+$/.test(pageContext.campaignId)
+        ? pageContext.campaignId
+        : null;
+    if (
+      pin_campaign_id
+      && /^[\w-]+$/.test(pin_campaign_id)
+      && conversation
+      && conversation.metadata?.campaign_id !== pin_campaign_id
+    ) {
+      persistPin(pin_campaign_id);
+    } else if (
+      conversation?.metadata?.campaign_id
+      && viewedCampaignId
+      && viewedCampaignId !== conversation.metadata.campaign_id
+    ) {
+      // Already pinned, but the user navigated to a DIFFERENT campaign — follow the view so the
+      // chat grounds on what they're looking at, not the campaign pinned earlier. (Only repoints an
+      // existing pin; it never creates one from mere viewing, so the pinned-vs-unpinned path is unchanged.)
+      persistPin(viewedCampaignId);
     }
 
-    // ── Intake-submit synthetic trigger ──
-    // Frontend sends `source: "intake-submit"` + `card_type` after an intake
-    // card commits. That's an explicit, deterministic state transition — no
-    // need for a conversational LLM. runSyntheticTrigger reuses the strategist
-    // module's state-computation helpers (still in src/lib/ai/agents/strategist/)
-    // but never invokes the legacy LLM loop.
-    const reqUrl = new URL(request.url);
+    // Focused LEDGER item — persist across turns. A ledger card (a check / question / manual task)
+    // opens chat, but Blot usually needs several follow-up turns before it can record the outcome —
+    // by then the per-request id is long gone (only the seeding turn carries it). Mirror the pin:
+    // stash it on the conversation so record_analysis_outcome resolves THIS row on a later turn.
+    // The tool clears it once it records, so a stale focus can't mis-record a later answer.
+    const validLedgerId = ledger_item_id && /^[0-9a-f-]{36}$/i.test(ledger_item_id) ? ledger_item_id : null;
+    if (validLedgerId && conversation.metadata?.focus_ledger_item_id !== validLedgerId) {
+      conversation.metadata = { ...(conversation.metadata || {}), focus_ledger_item_id: validLedgerId };
+      supabase
+        .from("conversations")
+        .update({ metadata: conversation.metadata })
+        .eq("id", conversationId)
+        .then(({ error }) => {
+          if (error) console.error("[chat/stream] focus_ledger persist failed:", error.message);
+        });
+    }
+    const effectiveLedgerItemId = validLedgerId || conversation.metadata?.focus_ledger_item_id || null;
+
+    // Per-conversation ad account. When the user picks an account in the
+    // in-chat picker, remember it on the conversation so Blot scopes to it for
+    // the rest of this chat instead of re-asking. A fresh pick overrides the
+    // stored one; the value is validated since it round-trips through the client.
+    const pickedAdAccountId =
+      extraMetadata?.selectedAdAccountId && /^[\w-]+$/.test(extraMetadata.selectedAdAccountId)
+        ? extraMetadata.selectedAdAccountId
+        : null;
+    if (
+      pickedAdAccountId
+      && conversation
+      && conversation.metadata?.selected_ad_account_id !== pickedAdAccountId
+    ) {
+      conversation.metadata = {
+        ...(conversation.metadata || {}),
+        selected_ad_account_id: pickedAdAccountId,
+      };
+      supabase
+        .from("conversations")
+        .update({ metadata: conversation.metadata })
+        .eq("id", conversationId)
+        .then(({ error }) => {
+          if (error) console.error("[chat/stream] selected_ad_account_id persist failed:", error.message);
+        });
+    }
+    // A fresh pick wins, else the conversation's remembered account, else null
+    // (single-account users + the first multi-account turn, which triggers the picker).
+    const effectiveAdAccountId =
+      pickedAdAccountId || conversation?.metadata?.selected_ad_account_id || null;
+
     const campaignIdForRouting = conversation?.metadata?.campaign_id || null;
-    const effectiveCardType = card_type || null;
-    const isIntakeSubmit = source === "intake-submit" && !!card_type;
-
-    if (isIntakeSubmit) {
-      const intakeBrandKit = await buildBrandKit(supabase, user.id);
-      const intakeBusinessProfile = await buildBusinessProfile(supabase, user.id, {
-        brandKit: intakeBrandKit,
-        conversationMetadata: conversation?.metadata || {},
-      });
-
-      const { data: intakeUserMessage } = await supabase
-        .from("chat_messages")
-        .insert({
-          conversation_id: conversationId,
-          role: "user",
-          content,
-          metadata: { path: "intake-submit", card_type },
-        })
-        .select()
-        .single();
-
-      const intakeEncoder = new TextEncoder();
-      const intakeStream = new ReadableStream({
-        async start(controller) {
-          try {
-            const { runSyntheticTrigger } = await import("@/lib/ai/agents/strategist/syntheticTrigger");
-            await runSyntheticTrigger({
-              controller,
-              encoder: intakeEncoder,
-              userMessage: intakeUserMessage || { id: `temp-${reqUrl}`, role: "user", content },
-              userMessageContent: content,
-              cardType: effectiveCardType,
-              brandKit: intakeBrandKit,
-              businessProfile: intakeBusinessProfile,
-              supabase,
-              userId: user.id,
-              conversationId,
-              conversation,
-              userEmail: user.email,
-              objective: "SALES",
-              pageContext: pageContext || null,
-              mentions: mentions || {},
-            });
-          } catch (err) {
-            console.error("[intake-submit trigger] error:", err);
-            try {
-              controller.enqueue(
-                intakeEncoder.encode(
-                  `data: ${JSON.stringify({ type: "error", error: err.message })}\n\n`
-                )
-              );
-              controller.close();
-            } catch (_) {}
-          }
-        },
-      });
-      return new Response(intakeStream, { headers: SSE_HEADERS });
-    }
 
     // ── Mode classification ──
     // Deterministic overrides skip the classifier:
@@ -279,6 +258,11 @@ export async function POST(request) {
     const midPlanLock =
       !!stratWorkingDraft?.user_inputs?.product_id_choice &&
       !stratWorkingDraft?.user_inputs?.proposed_at;
+    // A plan already exists in this conversation when one was generated
+    // (active_plan_id) OR an intake draft is present. Unlocks the
+    // new_campaign_intent discrimination + the deterministic two-button card.
+    const hasPlanInConversation =
+      !!conversation?.metadata?.active_plan_id || !!stratWorkingDraft;
     const mentionedProductsForRouting = Array.isArray(mentions?.products) ? mentions.products : [];
     const hasProductMention = mentionedProductsForRouting.length > 0;
 
@@ -294,6 +278,7 @@ export async function POST(request) {
         recentMessages: (history || []).slice(-5),
         metadata: {
           active_plan_id: conversation.metadata?.active_plan_id,
+          has_plan_in_conversation: hasPlanInConversation,
           plan_status: conversation.metadata?.plan_status,
           campaign_id: conversation.metadata?.campaign_id,
         },
@@ -305,6 +290,47 @@ export async function POST(request) {
       // propose_campaign_start tool, which surfaces an inline button the
       // user clicks to enter the planning flow (human-in-the-loop).
       earlyClassifiedMode = earlyClassification?.mode || MODES.CONVERSE;
+    }
+
+    // ── New-campaign-while-a-plan-exists short-circuit ──
+    // A plan already lives in this conversation and the classifier judged the
+    // user wants a SEPARATE/new campaign (not an edit of the current plan).
+    // Surface a deterministic "Edit current plan / Start new campaign" card
+    // instead of running runBlot — so the decision never depends on the LLM
+    // honoring a prompt guard (which it does not when intake context competes).
+    // Skipped mid-intake (midPlanLock) and on campaign-pinned chats so we never
+    // interrupt an in-progress flow.
+    if (
+      hasPlanInConversation &&
+      !campaignIdForRouting &&
+      !midPlanLock &&
+      earlyClassification?.new_campaign_intent === true
+    ) {
+      const ncEncoder = new TextEncoder();
+      const ncStream = new ReadableStream({
+        async start(controller) {
+          try {
+            await runNewCampaignChoiceTrigger({
+              controller,
+              encoder: ncEncoder,
+              supabase,
+              userId: user.id,
+              conversationId,
+              content,
+              mentions: mentions || {},
+            });
+          } catch (err) {
+            console.error("[new-campaign-choice trigger] error:", err);
+            try {
+              controller.enqueue(
+                ncEncoder.encode(`data: ${JSON.stringify({ type: "error", error: err.message })}\n\n`)
+              );
+              controller.close();
+            } catch (_) {}
+          }
+        },
+      });
+      return new Response(ncStream, { headers: SSE_HEADERS });
     }
 
     // Normalize image URLs from request
@@ -326,17 +352,12 @@ export async function POST(request) {
 
     const campaignId = conversation.metadata?.campaign_id;
     const notificationCtx = conversation.metadata?.notification_context || null;
-    // systemPromptOverride is now only populated for the campaign-pinned route
-    // (the one path that still uses runStreamController + buildCampaignAnalystPrompt).
-    // Every other turn flows into runBlot, which composes its own prompt via
-    // buildBlotPrompt — see src/lib/ai/agents/blot/systemPrompt.js. The notification
-    // block is rendered inside runBlot from conversation.metadata.notification_context.
-    let systemPromptOverride;
+    // Every turn flows into runBlot, which composes its own prompt via buildSimplePrompt and
+    // grounds on structured context blocks (brandContext / knowledgeBlocks / campaignContext).
     let brandKit = null;
     let businessProfile = null;
     let shouldWebSearch = false;
     let needsExtendedThinking = false;
-    let needsDataConsult = false;
     let needsHelpResponse = false;
     let classifiedMode = earlyClassifiedMode;
     let metaIntegration = null;
@@ -351,20 +372,37 @@ export async function POST(request) {
     // file" because the prompt had nothing to say otherwise. Loading them
     // here keeps both paths honest.
     {
-      const [kit, { data: metaInt }] = await Promise.all([
+      const [kit, metaRes] = await Promise.all([
         buildBrandKit(supabase, user.id),
-        supabase
-          .from("user_integrations")
-          .select("access_token, ad_account_id, metadata")
-          .eq("user_id", user.id)
-          .eq("platform", "meta")
-          .eq("is_active", true)
-          .not("ad_account_id", "is", null)
-          .maybeSingle(),
+        // Canonical resolver — the same one the campaign-actions execute path uses — so the
+        // chat read and the Meta write target the identical account. The prior inline query
+        // used maybeSingle(), which returns null when a user has multiple active meta
+        // integrations, silently starving tool-time Meta calls (e.g. set_account_spend_cap).
+        getMetaIntegration(),
       ]);
       brandKit = kit;
-      metaIntegration = metaInt || null;
+      metaIntegration = metaRes?.integration || null;
       brandContextForUnified = formatBrandKitAsContext(kit);
+      // Surface the saved ad-region default so Blot knows whether geo is set.
+      // The plan applies it automatically; this lets Blot use it silently when
+      // set and point the user to Settings only when it's missing (no re-asking).
+      try {
+        const { data: bpGeo } = await supabase
+          .from("business_profiles")
+          .select("campaign_defaults")
+          .eq("user_id", user.id)
+          .order("last_scraped_at", { ascending: false, nullsFirst: false })
+          .limit(1)
+          .maybeSingle();
+        const geoLabel = bpGeo?.campaign_defaults?.geo?.intent?.label || null;
+        brandContextForUnified =
+          (brandContextForUnified || "") +
+          (geoLabel
+            ? `\nSaved ad region (already applied to plans): ${geoLabel}`
+            : `\nSaved ad region: NOT SET — recommend one for this business and tell the user to set it in Settings → Ad Defaults → Ad region, then come back.`);
+      } catch {
+        /* non-fatal — Blot falls back to its general geo guidance */
+      }
       businessProfile = await buildBusinessProfile(supabase, user.id, {
         brandKit: kit,
         conversationMetadata: conversation?.metadata || {},
@@ -372,18 +410,9 @@ export async function POST(request) {
     }
 
     if (campaignId) {
-      // ── Campaign-pinned route ──
-      // Out of scope for the unified-agent cutover: campaign-pinned chats keep
-      // their strict data-grounded persona (buildCampaignAnalystPrompt) and
-      // run on the legacy stream pipeline. See BLOT-UNIFIED-AGENT-PLAN.md →
-      // "Out of scope (explicitly)" for the rationale.
-      ({ systemPromptOverride } = await buildCampaignAnalystRoute({
-        supabase,
-        userId: user.id,
-        campaignId,
-        notificationCtx,
-        buildNotificationToolDirective,
-      }));
+      // ── Campaign-pinned chat ──
+      // Pinned campaigns always analyze. runBlot composes the analyst persona (the analyze-mode
+      // discipline block) and grounds on the breakdown-rich analyst context built at dispatch.
       classifiedMode = MODES.ANALYZE;
     } else {
       // ── Unified Blot agent assembly ──
@@ -402,7 +431,6 @@ export async function POST(request) {
       // already loaded above, unconditionally for both dispatch paths).
       shouldWebSearch = classification.needs_web_search;
       needsExtendedThinking = classification.needs_extended_thinking || false;
-      needsDataConsult = classification.needs_data_consult || false;
       needsHelpResponse = classification.needs_help_response || false;
       refreshBenchmarksIfStale(supabase, user.id).catch(() => {});
 
@@ -415,9 +443,153 @@ export async function POST(request) {
         }
       }
 
-      // Campaign selection directive (analyze mode + picker handoff)
-      if (classifiedMode === MODES.ANALYZE && extraMetadata?.selectedCampaignId) {
-        knowledgeBlocksForUnified += `\n\n[CAMPAIGN SELECTED] The user selected campaign_id: ${extraMetadata.selectedCampaignId}. Call analyze_ad_performance with this campaign_id directly. Do NOT call list_campaigns again.`;
+      // Campaign selection → open the report panel; do NOT auto-run the analysis.
+      // The client opens the campaign's panel to the "Blot's Analysis" tab. Blot's
+      // only job this turn is a one-line pointer to the Analyze/Reanalyze button —
+      // running the report is the user's call. "Reanalyze" iff a prior analysis
+      // (a campaign_health_scores row) already exists for this campaign.
+      if (extraMetadata?.selectedCampaignId && !extraMetadata?.selectedIntent) {
+        const pickedCid = /^[\w-]+$/.test(extraMetadata.selectedCampaignId)
+          ? extraMetadata.selectedCampaignId
+          : null;
+        let hasPriorAnalysis = false;
+        if (pickedCid) {
+          const { data: priorHealth } = await supabase
+            .from("campaign_health_scores")
+            .select("id")
+            .eq("user_id", user.id)
+            .eq("campaign_id", pickedCid)
+            .limit(1)
+            .maybeSingle();
+          hasPriorAnalysis = !!priorHealth;
+        }
+        const btn = hasPriorAnalysis ? "Reanalyze" : "Analyze";
+        knowledgeBlocksForUnified += `\n\n[CAMPAIGN OPENED — DO NOT ANALYZE] The user picked a campaign to look at; its panel is now open to the "Blot's Analysis" tab. Do NOT call run_campaign_report, analyze_ad_performance, list_campaigns, or any analysis/data tool this turn — running the analysis is the user's call, made with the button in the panel. Reply in ONE short, plain sentence telling them to click **${btn}** in the top right to ${hasPriorAnalysis ? "refresh your read of this campaign" : "get your read of this campaign"}. No preamble, no metrics, no analysis.`;
+      }
+
+      // Ad account selection directive (analyze mode + account picker handoff).
+      // The user tapped an account in the in-chat picker; list_campaigns reads
+      // the chosen account from ctx and scopes to it — just point the AI at it.
+      if (classifiedMode === MODES.ANALYZE && pickedAdAccountId) {
+        knowledgeBlocksForUnified += `\n\n[AD ACCOUNT SELECTED] The user picked ad account ${pickedAdAccountId}. Call list_campaigns to show that account's campaigns. Do NOT ask which account again.`;
+      }
+    }
+
+    // ── Notification → chat directive ──
+    // Clicking a proactive notification opens this chat with the recommendation in metadata.
+    // Inject the situation + a tool-forcing directive so Blot surfaces the approval card
+    // immediately instead of paraphrasing. (Ported from the legacy buildCampaignAnalystRoute.)
+    if (notificationCtx) {
+      const nc = typeof notificationCtx === "string" ? { title: notificationCtx } : notificationCtx;
+      knowledgeBlocksForUnified +=
+        `\n\n[NOTIFICATION CONTEXT]\nThe user opened this chat from a notification.\nType: ${nc.type || "unknown"}\nTitle: ${nc.title}\nDetails: ${nc.body || "None"}\nRespond with specific, actionable advice for this situation. Do not ask what they need help with.${buildNotificationToolDirective(nc.type)}`;
+    }
+
+    // ── Focused recommendation → chat ──
+    // The owner clicked a specific move on the report ("Next"/"Ask Blot"). Look up the exact
+    // recommendation and tell the analyst to work THAT move — precise entity + the analysis's own
+    // reasoning — so it offers the move and runs the right tool on consent instead of guessing from
+    // prose. The budget setup + current_budget_cents are already in the pinned campaign context.
+    if (focus_recommendation_id && /^[0-9a-f-]{36}$/i.test(focus_recommendation_id)) {
+      const { data: rec } = await supabase
+        .from("lifecycle_actions")
+        .select("action_type, entity_type, entity_id, reasoning, signal_data, status, executed_at")
+        .eq("id", focus_recommendation_id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (rec) {
+        const sd = rec.signal_data || {};
+        const move = sd.title || rec.action_type;
+        if (rec.status === "executed") {
+          // The owner is following up on a move they ALREADY approved + executed. Don't re-propose it.
+          // Describe WHEN relatively (elapsed time is timezone-agnostic) — never slice the UTC
+          // timestamp into a date, which reads a day off in the owner's local zone and made Blot
+          // say "yesterday" for a move that just executed.
+          const whenStr = rec.executed_at ? `, executed ${relativeTime(rec.executed_at)}` : "";
+          knowledgeBlocksForUnified +=
+            `\n\n[FOCUSED RECOMMENDATION — ALREADY DONE]\n`
+            + `The owner is following up on a recommendation they ALREADY approved and executed: ${move} (${rec.action_type}) on ${rec.entity_type}${rec.entity_id ? ` (${rec.entity_id})` : ""}${whenStr}. Use that timing as authoritative — do not infer a different date. `
+            + `Do NOT re-propose or re-run it. Speak to how it's tracking since (use the campaign data + any monitoring above), what to watch over the next few days, and the next move only if the data calls for one.`;
+        } else if (rec.status === "dismissed") {
+          // The owner is reopening a move they DISMISSED ("Not now"). Don't re-pitch it as new —
+          // acknowledge they passed on it, explain it, and (only on their say-so) restore it via
+          // restore_recommendation before working it. dismissed_at lives in signal_data (no schema
+          // change); describe WHEN relatively so the owner's local zone never reads a day off.
+          const whenStr = sd.dismissed_at ? ` ${relativeTime(sd.dismissed_at)}` : " earlier";
+          const entityRef = `${rec.entity_type}${rec.entity_id ? ` ${rec.entity_id}` : ""}`;
+          knowledgeBlocksForUnified +=
+            `\n\n[FOCUSED RECOMMENDATION — PREVIOUSLY DISMISSED]\n`
+            + `The owner is reopening a recommendation they DISMISSED${whenStr}. Work THIS move with them, but lead by acknowledging they passed on it before — do NOT re-pitch it as brand new:\n`
+            + `- Move: ${move} (${rec.action_type})\n`
+            + `- Applies to: ${rec.entity_type}${rec.entity_id ? ` (${rec.entity_id})` : ""}\n`
+            + `- Why, from your own analysis: ${rec.reasoning || "see the analysis above"}`
+            + (sd.goal ? `\n- Goal: ${sd.goal}` : "")
+            + `\nOpen by noting they dismissed this${whenStr}, then talk it through like a sharp analyst — lead with the answer and ground it in THIS campaign's real numbers (the metric that drove the call, which way it's trending, what it means in dollars or customers). Show the evidence, don't assert it. This turn is explain-and-discuss ONLY: do NOT call any action tool and do NOT surface a card. The move is OFF their active list because they dismissed it. ONLY if they say they want to act on it after all, FIRST call restore_recommendation (it takes no arguments and acts on this exact card) to put it back on their recommended moves, THEN continue the normal flow — confirm the move and run it on their explicit go-ahead, for that exact entity (${entityRef}). If they're still not interested, leave it dismissed. Never restore silently or without their go-ahead. Do NOT re-run the report.`;
+        } else {
+          // How Blot executes this exact lever in chat comes from the registry (single source of
+          // truth), so each verb steers to the right tool: budget moves → scale_budget, kill_ad/
+          // kill_adset → pause_entity. A lever with no `chat` entry isn't executable from chat yet
+          // (advisory levers like promote_winner) — guide the owner, don't fake an approval card.
+          const chat = getLever(rec.action_type)?.chat;
+          const entityRef = `${rec.entity_type}${rec.entity_id ? ` ${rec.entity_id}` : ""}`;
+          // chat.tool present = one-shot (call that tool). Absent but chat.how present = an
+          // orchestrated move (e.g. creative refresh) Blot runs with the tools it has.
+          const doStep = chat?.tool ? `call the ${chat.tool} tool to ${chat.how}` : chat?.how;
+          const groundingSteer =
+            " Ground it in THIS ad's real numbers — pull the specific figures from your analysis that drove the call (the metric that's off, which way it's trending, how it compares to healthy) and tie each to what it means for their results in dollars or customers. Show the evidence, don't gesture at it: 'frequency hit 3.1 and your cost per lead climbed from $5.10 to $7.57 this week' earns the move, 'the creative is fatiguing' just asserts it. This is steering, not a script — pick the numbers that actually matter for THIS move and say them in your own voice, however the explanation naturally flows.";
+          const execLine = chat
+            ? `\nThe owner clicked to UNDERSTAND this move, not to run it. Talk it through the way a sharp analyst would in chat: lead with the answer, and let the shape of the reply fit the move, not a fixed template.${groundingSteer} Give them enough to decide — what it changes, why these numbers call for it, and the one tradeoff worth knowing. This turn is explain-and-discuss ONLY: do NOT call any action tool, do NOT generate or build anything (no images, no creative, no copy to ship), and do NOT surface a card. Generating a creative counts as building — it waits for their go-ahead, it is not part of explaining. End by asking if they want you to set it up. ONLY after they clearly say yes in a later message do you ${doStep}, for that exact entity (${entityRef}). Never ask which campaign or entity; it is this one. Do NOT re-run the report.`
+            : `\nThe owner clicked to UNDERSTAND this move. Talk it through like a sharp analyst in chat — lead with the answer.${groundingSteer} Cover what it would change, why these numbers call for it, and the tradeoff. This is an insight, not a one-click action — there is no approval card for it. If they want to act, help with the tools you do have (for example, scaling the budget so Meta concentrates spend on the winner), and say plainly when a step has to happen outside Blot. Never surface an approval card claiming THIS move ran. Do NOT re-run the report.`;
+          knowledgeBlocksForUnified +=
+            `\n\n[FOCUSED RECOMMENDATION]\n`
+            + `The owner opened this chat by clicking a specific recommendation on the campaign report. Work THIS move with them:\n`
+            + `- Move: ${move} (${rec.action_type})\n`
+            + `- Applies to: ${rec.entity_type}${rec.entity_id ? ` (${rec.entity_id})` : ""}\n`
+            + `- Why, from your own analysis: ${rec.reasoning || "see the analysis above"}`
+            + (sd.goal ? `\n- Goal: ${sd.goal}` : "")
+            + execLine;
+        }
+      }
+    }
+
+    // ── Focused ledger item → chat ──
+    // The owner clicked "Next" or "Ask Blot" on a report INFO card (a check, a question, or a
+    // manual task). Inject its context so the analyst opens by explaining exactly what it needs and
+    // why it matters for the campaign — and can COMPLETE it right here (answer + record on consent),
+    // so the owner never has to bounce back to a button. Same id whether they clicked Next or Ask
+    // Blot (the seed text sets the tone); this directive supports both understanding and acting.
+    if (ledger_item_id && /^[0-9a-f-]{36}$/i.test(ledger_item_id)) {
+      const { data: li } = await supabase
+        .from("analysis_ledger")
+        .select("kind, title, detail, status, answer_text, monitor_note, signal_data")
+        .eq("id", ledger_item_id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (li) {
+        const sd = li.signal_data || {};
+        if (li.status === "answered" || li.status === "completed") {
+          knowledgeBlocksForUnified +=
+            `\n\n[FOCUSED CHECK — ALREADY HANDLED]\n`
+            + `The owner is following up on a ${li.kind} they already handled: "${li.title}"${li.answer_text ? ` (they said: ${li.answer_text})` : ""}${li.monitor_note ? `, monitoring ${li.monitor_note}` : ""}. Do NOT re-ask it. Speak to what it means for the campaign now and what to watch. If it changed the read and they want a fresh one, tell them to hit the **REANALYZE** button.`;
+        } else if (li.status === "dismissed") {
+          knowledgeBlocksForUnified +=
+            `\n\n[FOCUSED CHECK — PREVIOUSLY DISMISSED]\n`
+            + `The owner is reopening a ${li.kind} they passed on: "${li.title}". Explain what it is and why it matters, and acknowledge they dismissed it — don't re-pitch it as new. If they now want to handle it, help them do it right here (answer + record on their go-ahead).`;
+        } else {
+          const kindLine =
+            li.kind === "question"
+              ? `This is a QUESTION you need answered${sd.fact_key ? ` (it captures ${sd.fact_key})` : ""}. In a sentence or two, say what number you need and why it matters for THIS campaign's economics, grounded in its real figures. If they give it, follow the save flow — restate, ask to save, record on their yes — so they can answer right here, no button needed.`
+              : li.kind === "manual_task"
+                ? `This is a MANUAL TASK the owner does off Meta. Explain the specific change and why it helps${sd.monitor ? `, and that you'll watch ${sd.monitor} after` : ""}. When they report doing it, record it completed on their confirmation. They can handle it from here.`
+                : `This is a CHECK to confirm. Explain what to verify and why it matters for the campaign. When they confirm it, record it on their go-ahead. They can do it right here.`;
+          knowledgeBlocksForUnified +=
+            `\n\n[FOCUSED CHECK]\n`
+            + `The owner opened this info card on the campaign report. Work THIS item with them:\n`
+            + `- Item: "${li.title}" (${li.kind})\n`
+            + (li.detail ? `- Why it matters: ${li.detail}\n` : "")
+            + `${kindLine}\n`
+            + `Lead with a short, direct answer (a sentence or two, no preamble or scenario math — see HOW YOU SOUND). They may have clicked to understand it OR to handle it; either way, help them do it here without sending them back to a button. Do NOT re-run the report — once it's recorded, point them to the **REANALYZE** button.`;
+        }
       }
     }
 
@@ -440,8 +612,7 @@ export async function POST(request) {
     ) {
       const tool = ACTION_TOOL_FOR_INTENT[extraMetadata.selectedIntent];
       const actionHandoffDirective = `\n\n[ACTION HANDOFF]\nThe user picked a campaign to ${extraMetadata.selectedIntent}. Call ${tool} against that campaign immediately with the entity context loaded above. Do NOT call ask_campaign_for_action — the picker already ran.`;
-      if (campaignId) systemPromptOverride += actionHandoffDirective;
-      else knowledgeBlocksForUnified += actionHandoffDirective;
+      knowledgeBlocksForUnified += actionHandoffDirective;
     }
 
     // Kick off web search early so it overlaps with DB writes below
@@ -454,8 +625,7 @@ export async function POST(request) {
 
     // Deterministic multi-action detection — see shared/multiActionDetector.js
     const multiActionDirective = buildMultiActionDirective(content);
-    if (campaignId) systemPromptOverride += multiActionDirective;
-    else knowledgeBlocksForUnified += multiActionDirective;
+    knowledgeBlocksForUnified += multiActionDirective;
 
     // Run DB operations in parallel: mode metadata update + user message insert + userData fetch
     const existingMeta = conversation?.metadata || {};
@@ -485,14 +655,9 @@ export async function POST(request) {
       .select()
       .single();
 
-    const userDataPromise = systemPromptOverride
-      ? Promise.resolve(null)
-      : fetchUserData(supabase, user.id, mentions);
-
-    const [_, { data: userMessage, error: userMsgError }, userData] = await Promise.all([
+    const [_, { data: userMessage, error: userMsgError }] = await Promise.all([
       metaUpdatePromise,
       userMessagePromise,
-      userDataPromise,
     ]);
 
     if (userMsgError) {
@@ -503,15 +668,18 @@ export async function POST(request) {
       });
     }
 
+    // Client-disconnect signal. Next.js aborts request.signal when the browser
+    // drops the connection (navigate away, refresh, switch chats, or Stop). Wired
+    // into streamText below (via runBlot → chatStreamUnified) so the LLM stops the
+    // moment the client leaves instead of running to completion for a reply nobody
+    // reads. Gated by a kill switch; undefined = legacy run-to-completion behavior.
+    const abortSignal = isStreamAbortOnDisconnectEnabled() ? request.signal : undefined;
+
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
       async start(controller) {
         try {
-          // Page context. `finalSystemPrompt` is only meaningful for the
-          // campaign-pinned route (runStreamController). For the runBlot path
-          // we populate the parallel `unified*` variables instead — those are
-          // passed to buildBlotPrompt as structured context blocks.
-          let finalSystemPrompt = systemPromptOverride;
+          // Page context → structured `unified*` blocks passed to buildBlotPrompt as context.
           const VALID_PANELS = ["campaigns", "products", "assets", "canvas", "brandkit", "plan"];
           const hasPlanContext = pageContext?.plan_data && pageContext?.planId;
           const hasValidPanel = pageContext?.panel && VALID_PANELS.includes(pageContext.panel);
@@ -521,48 +689,34 @@ export async function POST(request) {
           let hasCampaignContext = false;
           let pageContextSnapshot = null;
           let unifiedCampaignContext = "";
-          let unifiedProductContext = "";
-          let unifiedPageSwitch = null;
+          // Informational panel context (product/asset catalogs, campaigns/plans list overviews),
+          // folded into the prompt knowledge. One string — assemblePanelContext picks the builder.
+          let unifiedPanelKnowledge = "";
           let unifiedWebSearchBlock = "";
           if (safeContext) {
             if (hasPlanContext) {
-              if (campaignId) finalSystemPrompt += buildPlanContextBlock(safeContext);
               activePlan = safeContext.plan_data;
               activePlanId = /^[\w-]+$/.test(safeContext.planId) ? safeContext.planId : null;
             }
-            if (hasValidPanel && safeContext.panel !== "plan") {
+            if (hasValidPanel) {
               const safeCid =
                 safeContext.campaignId && /^[\w-]+$/.test(safeContext.campaignId)
                   ? safeContext.campaignId
                   : null;
-              if (safeContext.panel === "campaigns" && safeCid) {
-                const campaignCtx = await assembleCampaignContext(supabase, user.id, safeCid, metaIntegration?.access_token || null);
-                if (campaignId) {
-                  finalSystemPrompt += campaignCtx || `\n\n[PAGE CONTEXT]\nThe user currently has the campaigns panel open. They are viewing campaign ID: ${safeCid}`;
-                }
-                if (campaignCtx) {
-                  hasCampaignContext = true;
-                  unifiedCampaignContext = campaignCtx;
-                }
-                const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(safeCid);
-                const { data: camp } = isUuid
-                  ? await supabase.from("campaigns").select("name").eq("id", safeCid).maybeSingle()
-                  : await supabase.from("campaigns").select("name").eq("meta_campaign_id", safeCid).maybeSingle();
-                pageContextSnapshot = {
-                  panel: "campaigns",
-                  campaignId: safeCid,
-                  label: camp?.name ? `Campaign "${camp.name}"` : "Campaign view",
-                };
-              } else if (safeContext.panel === "products") {
-                const productCtx = await assembleProductContext(supabase, user.id);
-                if (campaignId) {
-                  finalSystemPrompt += productCtx || `\n\n[PAGE CONTEXT]\nThe user currently has the products panel open.`;
-                }
-                if (productCtx) unifiedProductContext = productCtx;
-                pageContextSnapshot = { panel: "products", label: "Products catalog" };
-              } else if (campaignId) {
-                finalSystemPrompt += `\n\n[PAGE CONTEXT]\nThe user currently has the ${safeContext.panel} panel open.${safeCid ? ` They are viewing campaign ID: ${safeCid}` : ""}`;
-              }
+              const panelResult = await assemblePanelContext({
+                supabase,
+                userId: user.id,
+                panel: safeContext.panel,
+                campaignId: safeCid,
+                accessToken: metaIntegration?.access_token || null,
+                adAccountId: metaIntegration?.ad_account_id || null,
+                includeBreakdowns: classifiedMode === MODES.ANALYZE,
+                timeZone,
+              });
+              unifiedCampaignContext = panelResult.campaignContext;
+              unifiedPanelKnowledge = panelResult.knowledge;
+              hasCampaignContext = panelResult.hasCampaignContext;
+              pageContextSnapshot = panelResult.snapshot;
             }
           }
 
@@ -584,47 +738,13 @@ export async function POST(request) {
                 user.id,
                 pickedCid,
                 metaIntegration?.access_token || null,
+                metaIntegration?.ad_account_id || null,
+                { includeBreakdowns: classifiedMode === MODES.ANALYZE, timeZone },
               );
               if (campaignCtx) {
-                if (campaignId) finalSystemPrompt += campaignCtx;
                 hasCampaignContext = true;
                 unifiedCampaignContext = campaignCtx;
               }
-            }
-          }
-
-          // Panel-switch detection — when the user moves between a campaign
-          // and a product (or between two campaigns) mid-conversation, surface
-          // a cross-reference hint.
-          if (pageContextSnapshot && conversationId) {
-            const { data: prevMsg } = await supabase
-              .from("chat_messages")
-              .select("metadata")
-              .eq("conversation_id", conversationId)
-              .eq("role", "assistant")
-              .order("created_at", { ascending: false })
-              .limit(1)
-              .maybeSingle();
-            const prevCtx = prevMsg?.metadata?.page_context || null;
-            const switched =
-              prevCtx &&
-              (prevCtx.panel !== pageContextSnapshot.panel ||
-                prevCtx.campaignId !== pageContextSnapshot.campaignId);
-            if (switched) {
-              if (campaignId) {
-                finalSystemPrompt += [
-                  "",
-                  "",
-                  "[PAGE CONTEXT SWITCH]",
-                  `Previously: ${prevCtx.label || "a different view"}`,
-                  `Now: ${pageContextSnapshot.label}`,
-                  'If the user references "that," "the other one," or something from before, they may mean the previous context. You have the full current context above — when relevant, cross-reference both.',
-                ].join("\n");
-              }
-              unifiedPageSwitch = {
-                prevLabel: prevCtx.label || "a different view",
-                nextLabel: pageContextSnapshot.label,
-              };
             }
           }
 
@@ -636,18 +756,21 @@ export async function POST(request) {
             );
             const searchResults = await searchResultsPromise;
             if (searchResults) {
-              if (campaignId) finalSystemPrompt += searchResults;
               unifiedWebSearchBlock = searchResults;
             }
           }
 
-          // ── Capture #-mentioned assets into working_draft ──
-          // The user can drop assets throughout the plan chat; persistAssetMentions
-          // accumulates the asset_ids onto working_draft so the creative phase
-          // sees the full set (not just whatever was mentioned on the kickoff
-          // turn that planStart's composePrefilled saw). No-op when there's no
-          // active working_draft or no new assets in this turn.
-          if (mentions?.assets?.length) {
+          // ── Capture shared images into working_draft ──
+          // The user can keep sharing images throughout the chat — #-mentioned
+          // library assets AND drag-drop uploads (the client now carries each
+          // upload's asset_id through productImages). persistAssetMentions
+          // accumulates them onto working_draft.user_inputs.asset_ids so the
+          // creative phase sees the FULL live set, not just the snapshot frozen
+          // into the plan. No-op when there's no working_draft or nothing new.
+          const uploadedAssetIds = (Array.isArray(productImagesFromRequest) ? productImagesFromRequest : [])
+            .map((p) => p?.assetId)
+            .filter((id) => typeof id === "string" && id);
+          if (mentions?.assets?.length || uploadedAssetIds.length) {
             try {
               await persistAssetMentions({
                 supabase,
@@ -655,6 +778,7 @@ export async function POST(request) {
                 conversationId,
                 conversation,
                 mentions,
+                extraAssetIds: uploadedAssetIds,
               });
             } catch (persistErr) {
               console.warn("[chat/stream] persistAssetMentions failed:", persistErr?.message);
@@ -681,6 +805,11 @@ export async function POST(request) {
                 campaignId,
                 brandKit,
                 activeAdIndex,
+                // Live set of every image shared in this conversation (kept
+                // current by persistAssetMentions above, including uploads).
+                // The loader unions this with the plan's frozen asset_ids so
+                // mid-flow shares get classified + bound too.
+                sharedAssetIds: conversation?.metadata?.working_draft?.user_inputs?.asset_ids || [],
               });
             } catch (err) {
               console.warn("[chat/stream] loadCreativePhaseContext failed:", err?.message);
@@ -698,45 +827,90 @@ export async function POST(request) {
           }
 
           // ── Final dispatch ──
-          if (campaignId && !inCreativePhase) {
-            await runStreamController({
-              controller,
-              encoder,
-              userMessage,
-              content,
-              history: history || [],
-              systemPromptOverride: finalSystemPrompt || null,
-              userData,
-              mentions: mentions || {},
-              useTools: Boolean(systemPromptOverride),
-              model: model || null,
-              aspectRatio: aspectRatio || null,
-              layoutId: layoutId || null,
-              imageUrls: imageUrlsForMessage || [],
-              productImages: productImagesFromRequest || [],
-              brandKit,
-              businessProfile,
-              userId: user.id,
-              conversationId,
-              conversation,
-              supabase,
-              userEmail: user.email,
-              metaAccessToken: metaIntegration?.access_token || null,
-              pixelId: metaIntegration?.metadata?.pixel_id || null,
-              adAccountId: metaIntegration?.ad_account_id || null,
-              mode: classifiedMode,
-              needsExtendedThinking,
-              needsDataConsult,
-              activePlan,
-              activePlanId,
-              hasCampaignContext,
-              pageContextSnapshot,
-            });
-          } else {
+          // Every turn runs through runBlot. A pinned campaign (not in creative phase) analyzes:
+          // build the analyst's breakdown-rich context (breakdowns + health) here so nothing
+          // earlier can overwrite it, and force analyze mode so the analyst-discipline block fires.
+          {
             const unifiedKnowledge =
               knowledgeBlocksForUnified
               + (unifiedWebSearchBlock || "")
-              + (unifiedProductContext ? `\n\n${unifiedProductContext}` : "");
+              + (unifiedPanelKnowledge ? `\n\n${unifiedPanelKnowledge}` : "");
+
+            let blotCampaignContext = unifiedCampaignContext;
+            let blotHasCampaignContext = hasCampaignContext;
+            let blotMode = classifiedMode;
+            if (campaignId && !inCreativePhase) {
+              const { campaignContext: analystContext } = await buildCampaignAnalystContext({
+                supabase,
+                userId: user.id,
+                campaignId,
+              });
+              blotCampaignContext = analystContext;
+              blotHasCampaignContext = true;
+              blotMode = MODES.ANALYZE;
+            }
+
+            // ── Campaign-swap boundary (covers BOTH entry modes) ──
+            // The campaign in context this turn: the pin wins (analyst path), else the open panel
+            // (chatScope → pageContextSnapshot). If it changed from the last turn, the chat history
+            // above is about a DIFFERENT campaign — prepend a hard boundary so Blot grounds only on
+            // the new campaign and never bleeds the prior one's ads/numbers in. Covers the report
+            // "Chat with Blot" pin AND the panel-scoped case (open A, close, open B in one thread).
+            // The active campaign is stamped on this turn's assistant message (below) so the next
+            // turn can compare; a first swap right after deploy simply no-ops (self-heals).
+            const activeCampaignId = (campaignId && !inCreativePhase)
+              ? campaignId
+              : (pageContextSnapshot?.campaignId || null);
+            if (activeCampaignId && conversationId) {
+              const { data: prevAssistant } = await supabase
+                .from("chat_messages")
+                .select("metadata")
+                .eq("conversation_id", conversationId)
+                .eq("role", "assistant")
+                .order("created_at", { ascending: false })
+                .limit(1)
+                .maybeSingle();
+              const prevActiveCampaignId = prevAssistant?.metadata?.active_campaign_id || null;
+              if (prevActiveCampaignId && prevActiveCampaignId !== activeCampaignId) {
+                const boundary = await buildCampaignSwapBoundary(supabase, prevActiveCampaignId, activeCampaignId);
+                if (boundary) {
+                  blotCampaignContext = boundary + (blotCampaignContext || "");
+                  blotHasCampaignContext = true;
+                }
+              }
+            }
+
+            // ── Fresh-chat nudge (breadth, not length) ──
+            // A thread that has juggled many campaigns is expensive (whole history re-sent each turn)
+            // and hard to navigate — even though the swap boundary keeps it correct. When it's spanned
+            // 3+ distinct campaigns AND run long, offer a fresh chat focused on the current campaign.
+            // Because the analysis (fact sheet, read, plan, ledger) is persisted, the new chat inherits
+            // full grounding — no continuity lost. Deterministic + free: distinct campaigns come from
+            // the active_campaign_id stamps already on prior assistant messages. Debounced by breadth so
+            // it fires once at 3, and again only if the thread keeps sprawling — never every turn, never
+            // on a long single-campaign deep-dive.
+            let newChatNudge = null;
+            {
+              const { distinctCampaigns, shouldNudge } = evaluateFreshChatNudge({
+                history: history || [],
+                activeCampaignId,
+                shownAtBreadth: conversation.metadata?.new_chat_nudge_shown_at_breadth || 0,
+              });
+              if (shouldNudge) {
+                const label = await resolveCampaignName(supabase, activeCampaignId);
+                newChatNudge = { campaign_count: distinctCampaigns, campaign_id: activeCampaignId, campaign_label: label };
+                // Debounce: remember the breadth we nudged at so we don't re-ask until a NEW campaign
+                // enters the thread. Fire-and-forget; a failed write just means one extra nudge later.
+                conversation.metadata = { ...(conversation.metadata || {}), new_chat_nudge_shown_at_breadth: distinctCampaigns };
+                supabase
+                  .from("conversations")
+                  .update({ metadata: conversation.metadata })
+                  .eq("id", conversationId)
+                  .then(({ error }) => {
+                    if (error) console.error("[chat/stream] new_chat_nudge debounce persist failed:", error.message);
+                  });
+              }
+            }
 
             await runBlot({
               controller,
@@ -751,26 +925,39 @@ export async function POST(request) {
               conversationId,
               conversation,
               userEmail: user.email,
-              mode: classifiedMode,
+              mode: blotMode,
               mentions: mentions || null,
-              campaignContext: unifiedCampaignContext,
+              campaignContext: blotCampaignContext,
               businessContext: brandContextForUnified,
               knowledgeBlocks: unifiedKnowledge,
               panel: safeContext?.panel || null,
               panelExtras: "",
-              pageSwitch: unifiedPageSwitch,
-              hasCampaignContext,
+              activeCampaignId,
+              newChatNudge,
+              hasCampaignContext: blotHasCampaignContext,
               metaAccessToken: metaIntegration?.access_token || null,
               pixelId: metaIntegration?.metadata?.pixel_id || null,
               adAccountId: metaIntegration?.ad_account_id || null,
+              selectedAdAccountId: effectiveAdAccountId,
               activePlan,
               activePlanId,
               pageContextSnapshot,
               needsExtendedThinking,
               model: model || null,
+              videoModel: videoModel || null,
+              imageModel: imageModel || null,
               creativePhase: creativePhaseContext,
               imageUrls: imageUrlsForMessage || [],
               productImages: productImagesFromRequest || [],
+              timeZone,
+              // The exact report card the owner opened ("Ask Blot"). Lets the restore_recommendation
+              // tool act on THIS recommendation without the LLM ever handling the raw id.
+              focusRecommendationId:
+                focus_recommendation_id && /^[0-9a-f-]{36}$/i.test(focus_recommendation_id)
+                  ? focus_recommendation_id
+                  : null,
+              ledgerItemId: effectiveLedgerItemId,
+              abortSignal,
             });
           }
 

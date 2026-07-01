@@ -21,6 +21,7 @@ import { getBudgetTier } from "@/lib/ads/business/tiers";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
 import { detectCascadedChanges } from "@/lib/ads/business/detectCascadedChanges";
+import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 
 const FIELD_LABELS = {
   budget_cents: "budget",
@@ -32,6 +33,11 @@ const FIELD_LABELS = {
   "success_metrics.target_roas": "target ROAS",
   "success_metrics.target_cpa_cents": "target CPA",
   margin_percent: "profit margin",
+  aov_cents: "average order value",
+  region: "region",
+  optimization_event: "optimization event",
+  test_angles: "creative angles",
+  test_ads: "ads tested",
 };
 
 const VERDICT_RANK = { good: 0, neutral: 1, risky: 2, bad: 3 };
@@ -159,6 +165,8 @@ function evaluateField(field, newValue, plan, hypothetical, brandKit) {
       return { field, ...handleTargetMetric(field, newValue, hypothetical, brandKit) };
     case "margin_percent":
       return { field, ...handleMargin(newValue) };
+    case "aov_cents":
+      return { field, ...handleAov(newValue) };
     default:
       return {
         field,
@@ -196,7 +204,7 @@ function handleBudgetOrDuration(field, newValue, hypothetical, brandKit) {
   const viability = learningPhaseViabilityCheck({
     dailyBudgetCents,
     targetCpaCents: hypothetical.success_metrics?.target_cpa_cents || null,
-    adSetCount: hypothetical.ad_sets?.length || 1,
+    adSetCount: getAdSetsFromPlan(hypothetical).length || 1,
     metaObjective,
     industryCategory: industry,
     brandKit: { industry },
@@ -327,7 +335,7 @@ function handleTargetMetric(field, newValue, hypothetical, brandKit) {
   const viability = learningPhaseViabilityCheck({
     dailyBudgetCents,
     targetCpaCents,
-    adSetCount: hypothetical.ad_sets?.length || 1,
+    adSetCount: getAdSetsFromPlan(hypothetical).length || 1,
     metaObjective,
     industryCategory: industry,
     brandKit: { industry },
@@ -363,6 +371,21 @@ function handleMargin(newValue) {
     reasoning:
       `Updating profit margin to ${newValue}%. ` +
       `This changes break-even ROAS and CPA targets — those numbers will be regenerated when you apply the change.`,
+    sources: ["mathHelpers"],
+    recommendedValue: null,
+    recommendedReasoning: null,
+    needsWebSearch: false,
+    webSearchQuery: null,
+  };
+}
+
+function handleAov(newValue) {
+  const dollars = newValue != null ? `$${Math.round(newValue / 100)}` : "this value";
+  return {
+    verdict: "neutral",
+    reasoning:
+      `Setting average order value to ${dollars}. ` +
+      `AOV drives every profitability projection — break-even ROAS, target CPA, and how much budget a sale can support.`,
     sources: ["mathHelpers"],
     recommendedValue: null,
     recommendedReasoning: null,

@@ -1,89 +1,71 @@
 "use client";
 
-import { formatCurrency, FrequencyBadge, RowFunnel } from "../shared";
+import { formatCurrency, formatNumber, FlowBar, MetricStat, objectiveHeadline, objectiveResultLabel, adSetHealth } from "../shared";
 
-const GENDER_LABELS = { 1: "Male", 2: "Female" };
+// "Custom audience · US · 25–45" — the audience type up front, since the whole
+// reason there are multiple ad sets is usually audience testing.
+function audienceDescriptor(t) {
+  if (!t) return null;
+  const parts = [];
+  if (t.customAudiences?.length) parts.push("Custom audience");
+  else if (t.flexibleSpec?.length) {
+    const interests = t.flexibleSpec
+      .flatMap((s) => s.interests || [])
+      .map((i) => i.name)
+      .filter(Boolean);
+    parts.push(interests.length ? `Interests: ${interests.slice(0, 2).join(", ")}` : "Detailed targeting");
+  } else parts.push("Broad");
 
-function targetingOneLiner(targeting) {
-  if (!targeting) return null;
-  const age = `${targeting.ageMin ?? 18}-${targeting.ageMax ?? 65}`;
-  const genders = (targeting.genders || []).map((g) => GENDER_LABELS[g] || g);
-  const genderStr = genders.length ? genders.join(", ") : "All genders";
-  const locs = (targeting.locations || [])
-    .slice(0, 4)
-    .map((l) => l.value || l.key || l.name)
-    .filter(Boolean);
-  const locStr = locs.length ? locs.join(", ") : null;
-  const parts = [age, genderStr];
-  if (locStr) parts.push(locStr);
+  const loc = (t.locations || []).map((l) => l.value || l.name || l.key).filter(Boolean)[0];
+  if (loc) parts.push(loc);
+  parts.push(`${t.ageMin ?? 18}–${t.ageMax ?? 65}`);
   return parts.join(" · ");
 }
 
-function Metric({ label, value, valueClass = "text-ink" }) {
+function StatusPill({ status }) {
+  const active = status === "Active";
   return (
-    <div>
-      <p className="text-[10px] text-slate/80 uppercase tracking-wide">{label}</p>
-      <p className={`text-sm font-medium tabular-nums ${valueClass}`}>{value}</p>
-    </div>
+    <span className={`flex items-center gap-1.5 text-xs font-medium ${active ? "text-sage" : "text-slate"}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${active ? "bg-sage" : "bg-slate/40"}`} />
+      {status}
+    </span>
   );
 }
 
-export default function AdSetCard({ adset, isTop }) {
+export default function AdSetCard({ adset, isTop, objective, recentSpend }) {
   const { insights } = adset;
-  const statusColor = adset.status === "Active" ? "text-emerald-600" : "text-amber-600";
-  const targetingLine = targetingOneLiner(adset.targeting);
+  const headline = objectiveHeadline(insights, objective);
+  const descriptor = audienceDescriptor(adset.targeting);
+  const badge = adSetHealth(adset, recentSpend);
 
   return (
-    <article className="rounded-xl border border-slate/10 bg-white/50 p-5 space-y-4">
+    <article className="rounded-xl border border-slate/10 bg-card/50 p-5 space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            {isTop && <span title="Top performer">🏆</span>}
+            {isTop && <span title="Best cost per result">🏆</span>}
             <h3 className="font-medium text-ink truncate">{adset.name}</h3>
           </div>
-          {adset.optimizationGoalDisplay && (
-            <p className="text-[10px] text-slate/70 mt-0.5">{adset.optimizationGoalDisplay}</p>
-          )}
-          {targetingLine && (
-            <p className="text-[10px] text-slate/60 mt-0.5 truncate" title="Targeting">{targetingLine}</p>
+          {descriptor && (
+            <p className="text-[11px] text-slate/60 mt-0.5 truncate" title={descriptor}>{descriptor}</p>
           )}
         </div>
-        <div className="shrink-0 flex flex-col items-end gap-0.5">
-          <span className={`text-xs font-medium ${statusColor}`}>{adset.status}</span>
-          <p className="text-sm text-ink tabular-nums mt-2">
-            <span className="text-[10px] text-slate/80 uppercase tracking-wide">Spend: </span>
-            <span className="font-semibold">{formatCurrency(insights?.spend)}</span>
-          </p>
+        <div className="shrink-0 flex items-center gap-3">
+          {badge && <span className={`text-[10px] uppercase tracking-wide ${badge.tone}`}>{badge.label}</span>}
+          <StatusPill status={adset.status} />
         </div>
       </div>
 
-      <div className="flex gap-6">
-        <div className="flex-1 grid grid-cols-2 gap-3 items-start">
-          <Metric label="Cost/Result" value={formatCurrency(insights?.costPerResult)} />
-          <div>
-            <p className="text-[10px] text-slate/80 uppercase tracking-wide">Frequency</p>
-            <span className="text-sm font-medium">
-              <FrequencyBadge frequency={insights?.frequency} />
-            </span>
-          </div>
-          <Metric
-            label="Results %"
-            value={
-              insights?.clicks > 0 && insights?.conversions != null
-                ? `${((insights.conversions / insights.clicks) * 100).toFixed(1)}%`
-                : "—"
-            }
-            valueClass="text-slate"
-          />
-          <Metric
-            label="CTR %"
-            value={insights?.ctr ? `${insights.ctr.toFixed(2)}%` : "—"}
-            valueClass="text-slate"
-          />
-        </div>
-        <div className="flex-1 min-w-0 w-full">
-          <RowFunnel insights={insights} />
-        </div>
+      <div className="grid grid-cols-2 @min-[440px]:grid-cols-4 gap-3">
+        <MetricStat label="Spend" value={formatCurrency(insights?.spend)} />
+        <MetricStat label={headline.label} value={headline.value} />
+        <MetricStat label={objectiveResultLabel(objective)} value={formatNumber(insights?.conversions)} />
+        <MetricStat label="CTR" value={insights?.ctr != null ? `${Number(insights.ctr).toFixed(2)}%` : "—"} />
+      </div>
+
+      <div className="pt-1 border-t border-slate/10">
+        <p className="text-[10px] uppercase tracking-wide text-slate/60 pt-3 mb-2">Conversion flow</p>
+        <FlowBar insights={insights} objective={objective} />
       </div>
     </article>
   );

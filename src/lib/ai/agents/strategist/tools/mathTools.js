@@ -17,7 +17,7 @@ import {
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { computeProfitabilityCheck } from "@/lib/ads/business/profitabilityCheck";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
-import { computeOptimizationEvent } from "@/lib/ads/business/computeOptimizationEventCascade";
+import { computeTestSize } from "@/lib/ads/business/computeTestSize";
 import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { resolveBenchmarks, deriveGeoRegion } from "@/lib/ads/business/resolveBenchmarks";
 import { rollupMetricsFromCampaigns, buildCalibratedMetricsPayload } from "@/lib/ads/business/rollupMetricsFromCampaigns";
@@ -31,22 +31,35 @@ const err = (message, hint = null) => JSON.stringify({ ok: false, error: message
 export function createMathTools(ctx) {
   return {
     compute_break_even: tool({
-      description: "Compute break-even CPA and ROAS for the CURRENT plan. Reads " +
-        "AOV + margin directly from working_draft + brand_kit — you do NOT pass " +
-        "values. The tool single-sources from the same resolvers as the budget " +
-        "recommendation block to guarantee math consistency.",
-      inputSchema: z.object({}),
-      execute: async () => {
-        const aov = effectiveAov(ctx.workingDraft, ctx.contextSnapshot);
-        const margin = effectiveMargin(ctx.workingDraft, ctx.contextSnapshot);
-        if (aov.value == null || margin.value == null) {
-          return err("AOV or margin not yet known — surface product_pricing card first.", "missing_economics");
+      description: "Compute break-even CPA and ROAS. By default reads AOV + margin " +
+        "from working_draft + brand_kit (strategist flow) — but you MAY pass " +
+        "aov_cents + margin_pct explicitly when you already have them from " +
+        "consult_product_catalog (the conversational flow has no working_draft " +
+        "snapshot, so pass them there). Explicit values win; omit them to read " +
+        "from context.",
+      inputSchema: z.object({
+        aov_cents: z.number().int().positive().optional()
+          .describe("Average order value in CENTS. Pass when you have it (e.g. from consult_product_catalog); omit to read from working_draft."),
+        margin_pct: z.number().min(0).max(100).optional()
+          .describe("Gross margin percent 0-100. Pass alongside aov_cents; omit to read from context."),
+      }),
+      execute: async ({ aov_cents, margin_pct } = {}) => {
+        // Explicit args win (conversational flow passes them); fall back to the
+        // working_draft/brand_kit resolvers (strategist flow) when omitted.
+        const ctxAov = effectiveAov(ctx.workingDraft, ctx.contextSnapshot);
+        const ctxMargin = effectiveMargin(ctx.workingDraft, ctx.contextSnapshot);
+        const aovValue = aov_cents != null ? aov_cents : ctxAov.value;
+        const marginValue = margin_pct != null ? margin_pct : ctxMargin.value;
+        const aovSource = aov_cents != null ? "explicit_arg" : ctxAov.source;
+        const marginSource = margin_pct != null ? "explicit_arg" : ctxMargin.source;
+        if (aovValue == null || marginValue == null) {
+          return err("AOV or margin not yet known — pass aov_cents + margin_pct, or set them on the product first.", "missing_economics");
         }
-        const cpa = Math.round(calculateBreakEvenCPA(aov.value, margin.value));
-        const roas = calculateBreakEvenROAS(margin.value);
+        const cpa = Math.round(calculateBreakEvenCPA(aovValue, marginValue));
+        const roas = calculateBreakEvenROAS(marginValue);
         return ok({
           break_even_cpa_cents: cpa, break_even_roas: roas,
-          inputs: { aov_cents: aov.value, margin_pct: margin.value, aov_source: aov.source, margin_source: margin.source },
+          inputs: { aov_cents: aovValue, margin_pct: marginValue, aov_source: aovSource, margin_source: marginSource },
         });
       },
     }),
@@ -61,6 +74,32 @@ export function createMathTools(ctx) {
       execute: async ({ target_cpa_cents }) => {
         const min = calculateMinBudgetForLearning(target_cpa_cents);
         return ok({ min_daily_budget_cents: min });
+      },
+    }),
+
+    recommend_test_size: tool({
+      description: "Grounded facts for deciding HOW MANY ADS and ANGLES to test — derived from " +
+        "THIS user's budget and projected cost per result, not generic per-ad dollar rules. " +
+        "Returns how many conversions the flight will produce and the MOST ads each of which " +
+        "can still accumulate enough conversions to read as a winner (max_ads_for_signal). " +
+        "YOU decide the final ad and angle counts from these, leaning conservative: fewer ads = " +
+        "more signal each; each angle needs ~2 ads to compare within it; angles can never exceed " +
+        "ads. Pass the projected cost per result from consult_budget_assessment (projected_cpa_cents).",
+      inputSchema: z.object({
+        daily_budget_cents: z.number().int().positive(),
+        projected_cpa_cents: z.number().int().positive()
+          .describe("Projected cost per result (consult_budget_assessment's projected_cpa_cents — the funnel midpoint). Drives how many conversions the flight produces."),
+        duration_days: z.number().int().positive().default(14),
+        ad_set_count: z.number().int().positive().default(1)
+          .describe("How many ad sets the budget splits across. Usually 1 for a cold-start prospecting plan."),
+      }),
+      execute: async ({ daily_budget_cents, projected_cpa_cents, duration_days = 14, ad_set_count = 1 }) => {
+        return ok(computeTestSize({
+          dailyBudgetCents: daily_budget_cents,
+          projectedCpaCents: projected_cpa_cents,
+          durationDays: duration_days,
+          adSetCount: ad_set_count,
+        }));
       },
     }),
 
@@ -114,16 +153,32 @@ export function createMathTools(ctx) {
     }),
 
     pick_optimization_event: tool({
-      description: "Choose the right Meta optimization event given projected daily " +
-        "budget and target CPA. Cascades PURCHASE → ADD_TO_CART → VIEW_CONTENT based " +
-        "on whether each event will hit Meta's learning threshold (50 events / 7 days).",
+      description:
+        "Project how many conversions a budget yields per week — FACTS to inform " +
+        "(not dictate) the Meta optimization event. Returns projected weekly purchases " +
+        "vs Meta's ~50/week learning threshold; YOU choose the event using the " +
+        "conversion-event posture (default Purchase even on a modest budget or cold " +
+        "pixel; step to Initiate Checkout only when truly starved). The PLAN makes the " +
+        "binding call factoring the pixel's real purchase history — so don't promise the " +
+        "user a different event than the plan will choose.",
       inputSchema: z.object({
         daily_budget_cents: z.number().int().positive(),
         target_cpa_cents: z.number().int().positive(),
       }),
       execute: async ({ daily_budget_cents, target_cpa_cents }) => {
-        const out = computeOptimizationEvent(daily_budget_cents, target_cpa_cents);
-        return ok({ optimization_event: out });
+        const projectedWeeklyPurchases = Math.round((daily_budget_cents * 7) / target_cpa_cents);
+        return ok({
+          projected_weekly_purchases: projectedWeeklyPurchases,
+          learning_phase_weekly_threshold: 50,
+          clears_learning_on_purchase: projectedWeeklyPurchases >= 50,
+          note:
+            "Purchase optimizes well even below 50/week by leaning on the pixel's history " +
+            "+ Meta's broad signal, so staying on Purchase is the default. Add-to-Cart fires " +
+            "roughly 4x more often (rough DTC average) so it clears learning at a lower budget, " +
+            "but optimizes toward cart-adders, not buyers. Initiate Checkout sits between, " +
+            "closest to real purchase intent. The plan factors the pixel's actual purchase " +
+            "history when it finalizes the event.",
+        });
       },
     }),
 
@@ -208,24 +263,33 @@ export function createMathTools(ctx) {
     }),
 
     compute_target_cpa: tool({
-      description: "Compute target CPA for the CURRENT plan. Reads AOV + margin " +
-        "from working_draft + brand_kit — you do NOT pass values. Optional " +
-        "buffer override for advanced cases (default 30% leaves room for " +
-        "contribution profit). Single-sourced from the same resolvers as the " +
-        "budget recommendation block to guarantee math consistency.",
+      description: "Compute target CPA. By default reads AOV + margin from " +
+        "working_draft + brand_kit (strategist flow) — but you MAY pass " +
+        "aov_cents + margin_pct explicitly when you have them from " +
+        "consult_product_catalog (the conversational flow has no working_draft " +
+        "snapshot). Explicit values win; omit to read from context. Optional " +
+        "buffer override (default 30% leaves room for contribution profit).",
       inputSchema: z.object({
         contribution_buffer_pct: z.number().min(0).max(0.9).default(0.30).optional(),
+        aov_cents: z.number().int().positive().optional()
+          .describe("Average order value in CENTS. Pass when you have it; omit to read from working_draft."),
+        margin_pct: z.number().min(0).max(100).optional()
+          .describe("Gross margin percent 0-100. Pass alongside aov_cents; omit to read from context."),
       }),
-      execute: async ({ contribution_buffer_pct = 0.30 }) => {
-        const aov = effectiveAov(ctx.workingDraft, ctx.contextSnapshot);
-        const margin = effectiveMargin(ctx.workingDraft, ctx.contextSnapshot);
-        if (aov.value == null || margin.value == null) {
-          return err("AOV or margin not yet known — surface product_pricing card first.", "missing_economics");
+      execute: async ({ contribution_buffer_pct = 0.30, aov_cents, margin_pct } = {}) => {
+        const ctxAov = effectiveAov(ctx.workingDraft, ctx.contextSnapshot);
+        const ctxMargin = effectiveMargin(ctx.workingDraft, ctx.contextSnapshot);
+        const aovValue = aov_cents != null ? aov_cents : ctxAov.value;
+        const marginValue = margin_pct != null ? margin_pct : ctxMargin.value;
+        const aovSource = aov_cents != null ? "explicit_arg" : ctxAov.source;
+        const marginSource = margin_pct != null ? "explicit_arg" : ctxMargin.source;
+        if (aovValue == null || marginValue == null) {
+          return err("AOV or margin not yet known — pass aov_cents + margin_pct, or set them on the product first.", "missing_economics");
         }
-        const cpa = computeTargetCpa(aov.value, margin.value, contribution_buffer_pct);
+        const cpa = computeTargetCpa(aovValue, marginValue, contribution_buffer_pct);
         return ok({
           target_cpa_cents: cpa,
-          inputs: { aov_cents: aov.value, margin_pct: margin.value, contribution_buffer_pct, aov_source: aov.source, margin_source: margin.source },
+          inputs: { aov_cents: aovValue, margin_pct: marginValue, contribution_buffer_pct, aov_source: aovSource, margin_source: marginSource },
         });
       },
     }),

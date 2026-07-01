@@ -1,0 +1,77 @@
+/**
+ * Aspect-ratio helpers for ad creatives.
+ *
+ * Meta serves a handful of canonical shapes — square feed (1:1), portrait feed
+ * (4:5), and full-screen vertical (9:16) are the three we generate per ad. This
+ * maps raw pixel dimensions to the nearest canonical label (within a tolerance)
+ * so the variant map, the asset thumbnails, and the preview chips all speak the
+ * same vocabulary from one source of truth.
+ *
+ * Pure + dependency-free so the API routes, the UI, and tests can all share it.
+ */
+
+// The three ratios we generate for a creative, in display order. Each canonical
+// entry carries its decimal ratio (width / height) for nearest-match scoring.
+export const CREATIVE_ASPECTS = ["1:1", "4:5", "9:16"];
+
+// Broader catalog for labeling arbitrary uploads (not just the three we make).
+const CANONICAL = [
+  { label: "1:1", ratio: 1 / 1 },
+  { label: "4:5", ratio: 4 / 5 },
+  { label: "9:16", ratio: 9 / 16 },
+  { label: "16:9", ratio: 16 / 9 },
+  { label: "4:3", ratio: 4 / 3 },
+  { label: "3:4", ratio: 3 / 4 },
+  { label: "2:3", ratio: 2 / 3 },
+  { label: "3:2", ratio: 3 / 2 },
+];
+
+// Relative tolerance for snapping to a canonical ratio. nano-banana renders at
+// the requested ratio but can be a pixel or two off (e.g. 1024x1280 = exactly
+// 4:5, but 1080x1349 is ~0.4% off 4:5). 4% comfortably absorbs that without
+// bleeding into a neighbouring shape.
+const TOLERANCE = 0.04;
+
+/**
+ * Map pixel dimensions to the nearest canonical aspect label, or "custom" when
+ * nothing is close. Returns null when dimensions are missing/invalid.
+ *
+ * @param {number|null|undefined} width
+ * @param {number|null|undefined} height
+ * @returns {"1:1"|"4:5"|"9:16"|"16:9"|"4:3"|"3:4"|"2:3"|"3:2"|"custom"|null}
+ */
+export function aspectRatioLabel(width, height) {
+  const w = Number(width);
+  const h = Number(height);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
+  const ratio = w / h;
+  let best = null;
+  let bestDelta = Infinity;
+  for (const c of CANONICAL) {
+    // Relative difference so the tolerance behaves consistently across shapes.
+    const delta = Math.abs(ratio - c.ratio) / c.ratio;
+    if (delta < bestDelta) {
+      bestDelta = delta;
+      best = c.label;
+    }
+  }
+  return bestDelta <= TOLERANCE ? best : "custom";
+}
+
+/**
+ * CSS aspect-ratio string ("1 / 1") for a creative aspect label, for sizing
+ * preview frames. Falls back to square for unknown labels.
+ */
+export function aspectToCss(label) {
+  switch (label) {
+    case "4:5":
+      return "4 / 5";
+    case "9:16":
+      return "9 / 16";
+    case "16:9":
+      return "16 / 9";
+    case "1:1":
+    default:
+      return "1 / 1";
+  }
+}

@@ -60,6 +60,9 @@ export async function parseSSEStream(reader, handlers) {
           handlers.onPromptForChoice?.(data.data);
         } else if (data.type === "image_result") {
           handlers.onImageResult?.(data.data);
+        } else if (data.type === "campaign_health_dirty") {
+          // A chat tool just wrote campaign health/ledger data — the open report should refetch.
+          handlers.onCampaignHealthDirty?.(data);
         } else if (data.type === "done") {
           assistantMessage = data.message;
           handlers.onDone?.(data.message);

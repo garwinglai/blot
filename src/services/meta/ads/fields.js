@@ -12,7 +12,7 @@ export const AD_FIELDS = [
   "status",
   "configured_status",
   "effective_status",
-  "creative{id,name,title,body,image_url,thumbnail_url,call_to_action_type,object_story_spec}",
+  "creative{id,name,title,body,image_url,image_hash,thumbnail_url,call_to_action_type,link_url,video_id,object_story_spec,asset_feed_spec,effective_object_story_id}",
   "preview_shareable_link",
   "tracking_specs",
   "conversion_specs",

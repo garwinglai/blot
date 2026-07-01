@@ -1,3 +1,12 @@
 // Email services - Resend
-export { sendWaitlistConfirmationEmail, sendVerificationEmail } from "./resend";
+export {
+  sendWaitlistConfirmationEmail,
+  sendWaitlistAdminNotification,
+  sendVerificationEmail,
+  sendReferralInviteEmail,
+  sendContactQuestionEmail,
+  sendRefundRequestEmail,
+  sendSubscriptionCanceledEmail,
+  sendRefundClearedEmail,
+} from "./resend";
 export { sendCriticalAlert, maybeSendAlert } from "./campaignAlerts";

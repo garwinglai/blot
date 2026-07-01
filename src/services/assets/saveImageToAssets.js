@@ -3,6 +3,8 @@
  * Used by brand-kit import (scraped images) and Shopify hydration (product images).
  */
 
+import { uploadThumbnail } from "./thumbnails";
+
 const MIME_TO_EXT = {
   "image/png": ".png",
   "image/jpeg": ".jpg",
@@ -110,6 +112,14 @@ export async function saveImageToAssets({
       console.error("[Asset Save] Storage upload error:", uploadError);
       return { success: false, data: null, error: uploadError.message };
     }
+
+    // Pre-generate a small thumbnail for fast grid rendering (best-effort).
+    await uploadThumbnail({
+      supabase,
+      storagePath,
+      sourceBuffer: buffer,
+      mimeType: contentType,
+    });
 
     // Generate signed URL (1 year)
     const { data: signedUrlData, error: urlError } = await supabase.storage

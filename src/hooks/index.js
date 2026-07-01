@@ -7,7 +7,7 @@
 export { useUser, useGoogleAuth, useEmailAuth } from "./auth";
 
 // Chat
-export { useChat, useConversations } from "./chat";
+export { useChat, useConversations, useDesktopNotification } from "./chat";
 
 // Brand
 export { useBrandKit, useAssets, useShopifyConnectPrompt } from "./brand";
@@ -18,10 +18,13 @@ export {
   useMetaCampaigns,
   useMetaCampaign,
   useMetaAdSets,
+  preloadMetaAdSets,
   useMetaAds,
+  preloadMetaAds,
   useMetaInsights,
   useMetaDemographics,
   useMetaCountryBreakdown,
+  useMetaRegionBreakdown,
 } from "./meta";
 
 // Ads (generated ads, layers, editor)
@@ -45,9 +48,6 @@ export { useExecuteBlotAction } from "./actions";
 
 // UI utilities
 export { useClickOutside, useTypewriter } from "./ui";
-
-// Billing
-export { useSubscription, useUsage } from "./billing";
 
 // Feedback
 export { useFeedback } from "./feedback";

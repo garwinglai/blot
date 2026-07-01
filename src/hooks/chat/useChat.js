@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
-import useSWR, { mutate as globalMutate } from "swr";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import useSWR from "swr";
 import { parseSSEStream } from "@/lib/utils";
 import { useStreamReveal } from "./useStreamReveal";
 
@@ -12,7 +12,15 @@ const fetcher = (url) => fetch(url).then((r) => r.json());
  * @param {string|null} conversationId - Active conversation ID
  */
 export function useChat(conversationId) {
+  // `messages` holds the recent window the server returns by default (newest
+  // N). `olderMessages` holds earlier pages the user scrolls back to load.
+  // The exposed list is the two concatenated, oldest-first. Keeping them
+  // separate means all the streaming/optimistic/sync logic below can keep
+  // operating on the window untouched — new turns are always in the window.
   const [messages, setMessages] = useState([]);
+  const [olderMessages, setOlderMessages] = useState([]);
+  const [hasMoreOlder, setHasMoreOlder] = useState(false);
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [streamingPromptForChoice, setStreamingPromptForChoice] = useState(null);
   const reveal = useStreamReveal();
@@ -58,12 +66,17 @@ export function useChat(conversationId) {
     const isSwitch = prevConvId && prevConvId !== conversationId;
 
     if (!conversationId || isSwitch) {
-      // Evict SWR cache for the conversation we're leaving so navigating
-      // back always fetches fresh data (the server may have finished
-      // processing a response while the user was away)
-      if (prevConvId) {
-        globalMutate(`/api/conversations/${prevConvId}`, undefined, { revalidate: false });
-      }
+      // We intentionally DON'T evict the leaving conversation's SWR cache.
+      // Keeping it warm lets a revisit paint its messages instantly from
+      // cache; SWR revalidates on remount (the key becomes active again) so
+      // anything the server finished while the user was away still lands
+      // (stale-while-revalidate). The old eviction forced blank → spinner →
+      // refetch on every revisit.
+
+      // Drop any older-message pages we paged in for the conversation we're
+      // leaving — the next conversation rebuilds its own scrollback window.
+      setOlderMessages([]);
+      setHasMoreOlder(false);
 
       // Abort any in-flight SSE stream so old callbacks stop writing state
       abortControllerRef.current?.abort();
@@ -126,6 +139,11 @@ export function useChat(conversationId) {
     // When switching conversations, always overwrite
     if (isConversationSwitch) {
       setMessages(conversationData.messages);
+      // The server returns the recent window; reset scrollback paging state to
+      // match it. hasMoreOlder tells the UI whether a "load earlier" affordance
+      // is warranted for this conversation.
+      setOlderMessages([]);
+      setHasMoreOlder(Boolean(conversationData.hasMoreOlder));
       // Restore active plan from conversation metadata
       const metaPlanId = conversationData.conversation?.metadata?.active_plan_id;
       if (metaPlanId) setActivePlanId(metaPlanId);
@@ -226,20 +244,25 @@ export function useChat(conversationId) {
         if (!response.ok) {
           let errorMessage = "Failed to send message";
           let errorType = null;
-          let errorData = {};
+          let errorPlan = null;
+          let errorHeldBack = false;
+          let errorPurchasedDollars = 0;
           try {
-            errorData = await response.json();
+            const errorData = await response.json();
             errorMessage = errorData.message || errorData.error || errorMessage;
             errorType = errorData.error;
+            errorPlan = errorData.plan;
+            errorHeldBack = errorData.heldBack || false;
+            errorPurchasedDollars = errorData.purchasedDollars || 0;
           } catch (_) {
             // Non-JSON or empty body
           }
           const err = new Error(errorMessage);
-          if (errorType === "daily_limit_reached") {
-            err.type = "daily_limit_reached";
-            err.used = errorData.used;
-            err.cap = errorData.cap;
-            err.plan = errorData.plan;
+          if (errorType === "out_of_credits") {
+            err.type = "out_of_credits";
+            err.plan = errorPlan;
+            err.heldBack = errorHeldBack;
+            err.purchasedDollars = errorPurchasedDollars;
           }
           throw err;
         }
@@ -304,6 +327,14 @@ export function useChat(conversationId) {
             if (isStale()) return;
             setStreamingPromptForChoice(data);
           },
+          onCampaignHealthDirty: (data) => {
+            // A chat tool (record_analysis_outcome) just wrote ledger/health data. Tell the
+            // open report panel to refetch NOW so the card greens out mid-stream instead of
+            // waiting on SWR's next revalidation. Fires during the stream, scoped to real writes.
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent("blot:campaign-health-dirty", { detail: data || {} }));
+            }
+          },
           onAck: (content) => {
             // Pre-LLM ack. Renders as an instant text bubble while the LLM
             // is still warming up. Crucially: does NOT touch streamingContent
@@ -351,6 +382,16 @@ export function useChat(conversationId) {
             );
             // Revalidate to fetch updated conversation metadata (e.g. hasNoImages, hasProductImages)
             mutate();
+            // Let the desktop-notification hook know a reply landed. It fires an
+            // OS notification only when the tab/window isn't visible. Decoupled
+            // event keeps this hook free of any notification concerns.
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("blot:assistant-response-done", {
+                  detail: { message, conversationId: conversationIdRef.current },
+                })
+              );
+            }
           },
         });
 
@@ -361,10 +402,12 @@ export function useChat(conversationId) {
         const stale = conversationIdRef.current !== activeConversationId;
         if (stale) return null;
 
-        // User-initiated Stop: persist the partial assistant content as a real
-        // (client-only) message so the chat keeps what was already streamed.
-        // Not written to the DB — survives only until reload, matching the
-        // "you stopped me mid-thought" mental model.
+        // User-initiated Stop (Stop button or Esc): keep whatever streamed as a
+        // client-only message tagged `stopped` so the UI shows a small
+        // "Interrupted" marker. Always append it — even when the user stopped
+        // during thinking (nothing streamed yet), the marker stands alone so the
+        // stop is acknowledged. Not written to the DB — survives only until
+        // reload, matching the "you stopped me mid-thought" mental model.
         if (isAbort && userStopRef.current) {
           setThinkingStep(null);
           setThinkingContent("");
@@ -374,16 +417,14 @@ export function useChat(conversationId) {
           setStreamingPromptForChoice(null);
           setStreamingPlanData(null);
           setStreamingPlanPending(false);
-          if (streamedContent) {
-            const partialMessage = {
-              id: `partial-${Date.now()}`,
-              role: "assistant",
-              content: streamedContent,
-              metadata: { partial: true, stopped_at: new Date().toISOString() },
-              created_at: new Date().toISOString(),
-            };
-            setMessages((prev) => [...prev, partialMessage]);
-          }
+          const interruptedMessage = {
+            id: `partial-${Date.now()}`,
+            role: "assistant",
+            content: streamedContent || "",
+            metadata: { partial: true, stopped: true, stopped_at: new Date().toISOString() },
+            created_at: new Date().toISOString(),
+          };
+          setMessages((prev) => [...prev, interruptedMessage]);
           return null;
         }
 
@@ -401,8 +442,8 @@ export function useChat(conversationId) {
         if (!isAbort) {
           setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
         }
-        // Re-throw usage cap errors so the parent can show the modal
-        if (err.type === "daily_limit_reached") throw err;
+        // Re-throw out-of-credits so the parent can surface the upgrade CTA.
+        if (err.type === "out_of_credits") throw err;
         return null;
       } finally {
         // Only clean up refs/loading if this send still owns the current conversation
@@ -450,11 +491,53 @@ export function useChat(conversationId) {
 
   const clearMessages = useCallback(() => {
     setMessages([]);
+    setOlderMessages([]);
+    setHasMoreOlder(false);
     setError(null);
   }, []);
 
   const clearError = useCallback(() => setError(null), []);
   const refetchMessages = useCallback(() => mutate?.(), [mutate]);
+
+  // Page in the next batch of earlier messages (scrollback). Cursors on the
+  // oldest message we currently hold and prepends strictly-older rows. No-ops
+  // while a page is in flight or once the history is exhausted.
+  const loadOlder = useCallback(async () => {
+    if (!conversationId || isLoadingOlder || !hasMoreOlder) return;
+    const cursor = (olderMessages[0] || messagesRef.current[0])?.created_at;
+    if (!cursor) return;
+    setIsLoadingOlder(true);
+    try {
+      const res = await fetch(
+        `/api/conversations/${conversationId}?before=${encodeURIComponent(cursor)}`,
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      const page = Array.isArray(data?.messages) ? data.messages : [];
+      if (page.length > 0) {
+        setOlderMessages((prev) => {
+          // Dedupe against everything already displayed — defensive against any
+          // created_at tie at the page boundary.
+          const seen = new Set([...prev, ...messagesRef.current].map((m) => m.id));
+          const fresh = page.filter((m) => !seen.has(m.id));
+          return [...fresh, ...prev];
+        });
+      }
+      setHasMoreOlder(Boolean(data?.hasMoreOlder));
+    } catch (_) {
+      // Network blip — leave hasMoreOlder set so a later scroll can retry.
+    } finally {
+      setIsLoadingOlder(false);
+    }
+  }, [conversationId, isLoadingOlder, hasMoreOlder, olderMessages]);
+
+  // The full chronological list the UI renders: earlier pages first, then the
+  // live window. Concatenation only — both halves are already ordered and
+  // non-overlapping (older pages are strictly older than the window).
+  const allMessages = useMemo(
+    () => (olderMessages.length === 0 ? messages : [...olderMessages, ...messages]),
+    [olderMessages, messages],
+  );
 
   // Listen for cross-component refresh signals. Specifically:
   //   `blot:generation-complete` — fired by useCohortDraft when its polling
@@ -483,7 +566,10 @@ export function useChat(conversationId) {
   }, []);
 
   return {
-    messages,
+    messages: allMessages,
+    loadOlder,
+    hasMoreOlder,
+    isLoadingOlder,
     conversationData,
     isLoading,
     isFetchingConversation,

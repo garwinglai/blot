@@ -8,8 +8,8 @@ import CampaignDetailContent from "@/components/features/ads/AdCampaign/Campaign
 
 const STORAGE_KEY = "blot.campaigns.selectedAccountId";
 
-export default function CampaignsPanel({ campaignId }) {
-  const { navigateToCampaign, openPanel } = useWorkspace();
+export default function CampaignsPanel({ campaignId, initialTab }) {
+  const { navigateToCampaign, openPanel, openTick } = useWorkspace();
   const [selectedAccountId, setSelectedAccountId] = useState(null);
 
   useEffect(() => {
@@ -52,8 +52,8 @@ export default function CampaignsPanel({ campaignId }) {
       </div>
 
       {showingDetail && (
-        <div className="absolute inset-0 flex flex-col overflow-hidden pt-3 px-3">
-          <div className="shrink-0 mb-3 px-1">
+        <div className="absolute inset-0 flex flex-col overflow-hidden pt-3">
+          <div className="shrink-0 mb-3 px-3">
             <button
               type="button"
               onClick={() => openPanel("campaigns", {})}
@@ -65,7 +65,7 @@ export default function CampaignsPanel({ campaignId }) {
             </button>
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto">
-            <CampaignDetailContent key={campaignId} campaignId={campaignId} />
+            <CampaignDetailContent key={campaignId} campaignId={campaignId} initialTab={initialTab} navTick={openTick} />
           </div>
         </div>
       )}

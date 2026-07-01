@@ -1,0 +1,124 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { getUserTimeZone } from "@/lib/utils/timezone";
+
+/**
+ * Report state + side effects, lifted out of ReportTab so the parent can render
+ * the window filter + Reanalyze controls in the tabs row while ReportTab renders
+ * the body. `enabled` gates the effects so they only run while the Report tab is
+ * actually showing (the hook is always called, per the rules of hooks).
+ *
+ * Returns the canonical run controls (running/error/runReport) and the window
+ * filter state (deterministic re-scope: scoped/scoping/scopeEmpty/scopeError).
+ */
+export function useCampaignReport({ campaignId, health, onRefresh, enabled }) {
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState(null);
+  const [stream, setStream] = useState(null); // live analysis (verdict + body + visuals) while running
+
+  const [timeWindow, setTimeWindow] = useState("maximum");
+  const [scoped, setScoped] = useState(null);
+  const [scoping, setScoping] = useState(false);
+  const [scopeEmpty, setScopeEmpty] = useState(false); // window had no delivery
+  const [scopeError, setScopeError] = useState(null); // a real failure (not "no data")
+
+  async function runReport() {
+    if (!campaignId) return;
+    setRunning(true);
+    setError(null);
+    setStream({ headline: null, body: "", composite_health: null, visuals: null });
+    try {
+      const res = await fetch(`/api/campaigns/${campaignId}/report`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ timeZone: getUserTimeZone() }),
+      });
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Analysis failed");
+      }
+      // Read the NDJSON event stream: `context` (visuals) → repeated `analysis`
+      // (verdict + body filling in as Blot writes) → `done`. Each line is one JSON event.
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() || ""; // keep the trailing partial line
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          let evt;
+          try {
+            evt = JSON.parse(line);
+          } catch {
+            continue;
+          }
+          if (evt.type === "context") {
+            setStream((s) => ({ ...s, visuals: evt.visuals }));
+          } else if (evt.type === "analysis") {
+            setStream((s) => ({
+              ...s,
+              headline: evt.headline ?? s.headline,
+              body: typeof evt.body === "string" ? evt.body : s.body,
+              composite_health: evt.composite_health ?? s.composite_health,
+            }));
+          } else if (evt.type === "done") {
+            if (evt.ok === false && evt.error) setError(evt.error);
+          } else if (evt.type === "error") {
+            setError(evt.error);
+          }
+        }
+      }
+      // Load the persisted view (recommendations + numbers) back. The moves are
+      // written server-side just before the stream closes, but SWR can occasionally
+      // revalidate against a read that hasn't surfaced them yet, so we refresh again a
+      // beat later — that guarantees the recommended moves land without a manual reload.
+      await onRefresh?.();
+      setTimeout(() => onRefresh?.(), 800);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setRunning(false);
+      setStream(null); // hand off to the persisted health render
+    }
+  }
+
+  // Window re-scope (deterministic facts, no AI, no persist).
+  useEffect(() => {
+    if (!enabled) return;
+    if (timeWindow === "maximum" || !campaignId) {
+      setScoped(null);
+      setScopeEmpty(false);
+      setScopeError(null);
+      return;
+    }
+    let cancelled = false;
+    setScoping(true);
+    setScopeEmpty(false);
+    setScopeError(null);
+    fetch(`/api/campaigns/${campaignId}/report/scope?window=${timeWindow}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (cancelled) return;
+        if (d.ok) setScoped(d.signals);
+        else if (d.status === "no_data") {
+          setScoped(null);
+          setScopeEmpty(true);
+        } else {
+          setScoped(null);
+          setScopeError(d.error || "Could not load this window.");
+        }
+      })
+      .catch((e) => !cancelled && setScopeError(e.message))
+      .finally(() => !cancelled && setScoping(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, timeWindow, campaignId]);
+
+  return { running, error, stream, timeWindow, setTimeWindow, scoped, scoping, scopeEmpty, scopeError, runReport };
+}

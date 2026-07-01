@@ -90,9 +90,6 @@ export async function POST(request) {
         conversation_id: conversationId,
         role: "assistant",
         content: response.content,
-        tokens_prompt: response.tokens.prompt,
-        tokens_completion: response.tokens.completion,
-        tokens_total: response.tokens.total,
       })
       .select()
       .single();
@@ -101,11 +98,10 @@ export async function POST(request) {
       console.error("Failed to save assistant message:", aiMsgError);
     }
 
-    // Update conversation total tokens
+    // Touch conversation timestamp
     await supabase
       .from("conversations")
       .update({
-        total_tokens: (conversation.total_tokens || 0) + response.tokens.total,
         updated_at: new Date().toISOString(),
       })
       .eq("id", conversationId);

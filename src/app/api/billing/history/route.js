@@ -1,0 +1,66 @@
+/**
+ * GET /api/billing/history — unified billing history for the current user:
+ * real payments (Pro subscriptions, credit top-ups) plus promotional credit
+ * grants (signup gift, referral reward, Pro bonus). Paid payments are
+ * downloadable via /api/billing/invoice/[id]; grants have no invoice.
+ */
+
+import { NextResponse } from "next/server";
+import { getAuthUser } from "@/lib/utils/withAuth";
+import { createAdminClient } from "@/services/database/admin";
+
+export const runtime = "nodejs";
+
+const GRANT_LABELS = {
+  grant_signup: "Signup gift",
+  grant_referral: "Referral reward",
+  grant_pro_bonus: "Pro bonus",
+};
+
+export async function GET() {
+  const { user, error: authError } = await getAuthUser();
+  if (authError || !user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const admin = createAdminClient();
+  const [{ data: pays }, { data: grants }] = await Promise.all([
+    admin
+      .from("payments")
+      .select("id, type, amount_usd, credits_granted, status, created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false }),
+    admin
+      .from("credit_ledger")
+      .select("delta, reason, created_at")
+      .eq("user_id", user.id)
+      .in("reason", ["grant_signup", "grant_referral", "grant_pro_bonus"])
+      .order("created_at", { ascending: false }),
+  ]);
+
+  const items = [];
+  for (const p of pays || []) {
+    items.push({
+      kind: "payment",
+      id: p.id,
+      label: p.type === "subscription" ? "Pro subscription" : "Credit top-up",
+      amountUsd: Number(p.amount_usd) || 0,
+      credits: p.credits_granted || 0,
+      status: p.status,
+      date: p.created_at,
+      downloadable: p.status === "paid" || p.status === "partially_refunded",
+    });
+  }
+  for (const g of grants || []) {
+    items.push({
+      kind: "grant",
+      label: GRANT_LABELS[g.reason] || "Credit",
+      credits: g.delta || 0,
+      date: g.created_at,
+      downloadable: false,
+    });
+  }
+  items.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  return NextResponse.json({ items });
+}

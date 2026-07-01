@@ -1,0 +1,453 @@
+/**
+ * Server-side credit metering — thin wrappers over the debit_credits /
+ * grant_credits Postgres RPCs. Server-only (grants use the service role to
+ * bypass RLS). Credit costs come from creditConfig.js (the pricing source).
+ */
+
+import { createAdminClient } from "@/services/database/admin";
+import { getStripe } from "@/services/stripe";
+import {
+  SIGNUP_GRANT,
+  PLANS,
+  PRO_SIGNUP_BONUS,
+  REFERRAL_REWARD,
+  creditsForGeneration,
+  costUsdForGeneration,
+  creditsForLLM,
+  costUsdForLLM,
+} from "./creditConfig";
+
+/**
+ * Build a `meter` object for a Fal generation from a tool's context. Returns
+ * undefined when there's no user (e.g. background/creative-phase jobs) so those
+ * paths run unmetered.
+ */
+export const meterFor = (context, action) =>
+  context?.userId && context?.supabase
+    ? { userId: context.userId, supabase: context.supabase, action }
+    : undefined;
+
+/**
+ * Current credits + plan. `balance` is the total held across both pools;
+ * `spendable` is what the user can actually spend right now — it honors the
+ * auto-spend rule (purchased credits are held back only for active-sub users who
+ * turned auto-spend off). Gate on `spendable`, not `balance`. `planLeft` /
+ * `purchasedLeft` break the total down for display.
+ *
+ * `spendable` comes from the spendable_credits SQL function — the SAME rule
+ * debit_credits enforces — so the pre-flight check and the atomic gate can never
+ * disagree.
+ */
+export async function getCredits(userId, supabase) {
+  const empty = {
+    balance: 0, spendable: 0, planLeft: 0, purchasedLeft: 0,
+    plan: "free", subscription_status: "inactive",
+  };
+  if (!userId) return empty;
+  const [{ data }, { data: spendable }] = await Promise.all([
+    supabase
+      .from("user_credits")
+      .select("balance, subscription_balance, plan, subscription_status")
+      .eq("user_id", userId)
+      .maybeSingle(),
+    supabase.rpc("spendable_credits", { p_user_id: userId }),
+  ]);
+  if (!data) return empty;
+  return {
+    balance: (data.subscription_balance || 0) + (data.balance || 0),
+    spendable: spendable || 0,
+    planLeft: data.subscription_balance || 0,
+    purchasedLeft: data.balance || 0,
+    plan: data.plan,
+    subscription_status: data.subscription_status,
+  };
+}
+
+/** True if the user has any credits left to spend (honors the auto-spend rule). */
+export async function hasCredits(userId, supabase) {
+  const { spendable } = await getCredits(userId, supabase);
+  return spendable > 0;
+}
+
+/**
+ * Reserve credits for one generation BEFORE the Fal call (atomic, no overspend).
+ * ok=false means insufficient — the caller must NOT run the generation.
+ */
+export async function reserveGeneration({ userId, slug, action, metadata = {} }) {
+  const credits = creditsForGeneration(slug);
+  // An RPC error (or a thrown client) is NOT "insufficient funds" — surface it as
+  // `failed` so the caller never tells the user they're out of credits when the
+  // debit itself broke. (A swallowed RPC error here once masked a SQL bug as
+  // "out of credits".)
+  try {
+    // Service role only — debit_credits EXECUTE is revoked from anon/authenticated
+    // so a user can't call it directly (e.g. a negative amount to mint credits).
+    const admin = createAdminClient();
+    const { data, error } = await admin.rpc("debit_credits", {
+      p_user_id: userId,
+      p_amount: credits,
+      p_action: action,
+      p_model: slug,
+      p_est_cost_usd: costUsdForGeneration(slug),
+      p_metadata: metadata,
+    });
+    if (error) {
+      console.error("[credits] debit_credits RPC failed:", error.message);
+      return { ok: false, failed: true, balance: 0, credits, error: error.message };
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    return { ok: !!row?.ok, balance: row?.balance ?? 0, credits };
+  } catch (e) {
+    console.error("[credits] reserveGeneration threw:", e?.message);
+    return { ok: false, failed: true, balance: 0, credits, error: e?.message };
+  }
+}
+
+/** Refund a reserved generation when the Fal call fails (back to the allotment pool). */
+export async function refundGeneration({ userId, slug, metadata = {} }) {
+  const credits = creditsForGeneration(slug);
+  const admin = createAdminClient();
+  await admin.rpc("grant_credits", {
+    p_user_id: userId,
+    p_amount: credits,
+    p_reason: "refund",
+    p_bucket: "subscription",
+    p_metadata: { ...metadata, slug, kind: "generation_failed" },
+  });
+}
+
+/**
+ * Post-paid debit for one LLM/chat turn. The turn already ran, so we never
+ * reject — we debit the cost and floor at 0 (a final turn may run slightly past
+ * the balance; the real cost is still recorded for COGS).
+ */
+export async function debitLLM({ userId, model, tokens, metadata = {} }) {
+  if (!userId || !tokens || !(tokens.total > 0)) return;
+  const usage = {
+    prompt: tokens.prompt || 0,
+    // `total` includes thinking tokens — bill everything above input as output.
+    completion: Math.max(tokens.completion || 0, (tokens.total || 0) - (tokens.prompt || 0)),
+  };
+  const credits = creditsForLLM(model, usage);
+  if (credits <= 0) return;
+  const cost = costUsdForLLM(model, usage);
+
+  // Post-paid: the turn already ran, so a metering failure must never bubble up
+  // and break the response. Log and move on.
+  try {
+    // Service role only — debit_credits EXECUTE is revoked from anon/authenticated.
+    const admin = createAdminClient();
+    const { data, error } = await admin.rpc("debit_credits", {
+      p_user_id: userId, p_amount: credits, p_action: "chat", p_model: model,
+      p_est_cost_usd: cost, p_metadata: metadata,
+    });
+    if (error) {
+      console.error("[credits] debitLLM debit_credits RPC failed:", error.message);
+      return;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row?.ok && (row?.balance ?? 0) > 0) {
+      // Couldn't afford the full turn — floor to the remaining balance.
+      await admin.rpc("debit_credits", {
+        p_user_id: userId, p_amount: row.balance, p_action: "chat", p_model: model,
+        p_est_cost_usd: cost, p_metadata: { ...metadata, floored: true },
+      });
+    }
+  } catch (e) {
+    console.error("[credits] debitLLM threw:", e?.message);
+  }
+}
+
+/**
+ * One-time signup gift (idempotent). Lands in the ROLLOVER bucket (balance) — the
+ * same pool the "purchased credits" section shows — so it never expires, rolls
+ * over, and survives both upgrading to Pro and canceling. Waitlist members are
+ * flagged early_bird.
+ */
+export async function grantSignupCredits(userId, email) {
+  if (!userId) return;
+  const admin = createAdminClient();
+
+  const { data: existing } = await admin
+    .from("user_credits").select("user_id").eq("user_id", userId).maybeSingle();
+  if (existing) return false; // already granted
+
+  let earlyBird = false;
+  if (email) {
+    const { data: wl } = await admin
+      .from("waitlist").select("email").eq("email", email.toLowerCase().trim()).maybeSingle();
+    earlyBird = !!wl;
+  }
+
+  const { error } = await admin.from("user_credits").insert({
+    user_id: userId, plan: "free", balance: SIGNUP_GRANT, early_bird: earlyBird,
+  });
+  if (error) {
+    if (error.code === "23505") return false; // race — another request already created it
+    throw error;
+  }
+  await admin.from("credit_ledger").insert({
+    user_id: userId, delta: SIGNUP_GRANT, reason: "grant_signup",
+    balance_after: SIGNUP_GRANT, metadata: { early_bird: earlyBird, bucket: "rollover" },
+  });
+  return true; // newly created — caller may attribute a referral
+}
+
+/**
+ * Attribute a referral at signup (idempotent). Records that referredUserId was
+ * referred by referrerId. No-op if the referrer is missing, equals the referred
+ * user, or this user was already attributed. The reward is granted later, when
+ * the referred user's first Pro invoice is paid (see grantReferralReward).
+ */
+export async function attributeReferral({ referrerId, referredUserId }) {
+  if (!referrerId || !referredUserId || referrerId === referredUserId) return;
+  const admin = createAdminClient();
+
+  // Referrer must be a real account.
+  const { data: referrer } = await admin
+    .from("user_credits").select("user_id").eq("user_id", referrerId).maybeSingle();
+  if (!referrer) return;
+
+  await admin
+    .from("referrals")
+    .upsert(
+      { referrer_id: referrerId, referred_user_id: referredUserId, status: "pending" },
+      { onConflict: "referred_user_id", ignoreDuplicates: true }
+    );
+}
+
+/**
+ * Reward the referrer when a referred user converts to Pro (first paid invoice).
+ * Grants REFERRAL_REWARD into the referrer's rollover (purchased) pool, once.
+ * Idempotent: only the call that flips the row pending->rewarded grants, so the
+ * webhook and the client confirm can both run safely.
+ */
+export async function grantReferralReward(referredUserId) {
+  if (!referredUserId) return 0;
+  const admin = createAdminClient();
+
+  const { data: ref } = await admin
+    .from("referrals")
+    .select("id, referrer_id, status")
+    .eq("referred_user_id", referredUserId)
+    .maybeSingle();
+  if (!ref || ref.status !== "pending") return 0;
+
+  const { data: claimed } = await admin
+    .from("referrals")
+    .update({ status: "rewarded", reward_credits: REFERRAL_REWARD, rewarded_at: new Date().toISOString() })
+    .eq("id", ref.id)
+    .eq("status", "pending")
+    .select("id");
+  if (!claimed || claimed.length === 0) return 0;
+
+  await admin.rpc("grant_credits", {
+    p_user_id: ref.referrer_id, p_amount: REFERRAL_REWARD, p_reason: "grant_referral",
+    p_bucket: "rollover", p_metadata: { referred_user_id: referredUserId },
+  });
+  return REFERRAL_REWARD;
+}
+
+/**
+ * Grant a subscription's monthly credits and set the billing period. The monthly
+ * bucket is RESET (use-it-or-lose-it — leftover monthly credits expire on
+ * renewal); purchased top-up credits are untouched and roll over. Returns the
+ * granted amount. (Upgrading to Pro also grants a separate one-time bonus — see
+ * grantProSignupBonus — not a recurring boost here.)
+ */
+export async function grantMonthlyCredits({ userId, periodStart, periodEnd }) {
+  if (!userId) return 0;
+  const admin = createAdminClient();
+
+  const amount = PLANS.pro.monthlyGrant;
+
+  await admin.rpc("reset_monthly_credits", {
+    p_user_id: userId, p_amount: amount,
+    p_metadata: { period_start: periodStart, period_end: periodEnd },
+  });
+  await admin.from("user_credits").update({
+    plan: "pro",
+    monthly_grant: amount,
+    period_start: periodStart,
+    period_end: periodEnd,
+    subscription_status: "active",
+    refund_requested_at: null, // fresh period — a prior refund request no longer applies
+    updated_at: new Date().toISOString(),
+  }).eq("user_id", userId);
+  return amount;
+}
+
+/**
+ * One-time bonus, granted on the FIRST Pro upgrade for any user. Lands in the
+ * purchased (rollover) pool so it never expires. Idempotent — a ledger marker
+ * (reason "grant_pro_bonus") guarantees it lands at most once, even if the
+ * webhook and the client confirm both run. Renewals skip it.
+ */
+export async function grantProSignupBonus(userId) {
+  if (!userId) return 0;
+  const admin = createAdminClient();
+
+  const { data: prior } = await admin
+    .from("credit_ledger")
+    .select("id").eq("user_id", userId).eq("reason", "grant_pro_bonus").limit(1);
+  if (prior && prior.length > 0) return 0; // already granted
+
+  await admin.rpc("grant_credits", {
+    p_user_id: userId, p_amount: PRO_SIGNUP_BONUS, p_reason: "grant_pro_bonus",
+    p_bucket: "rollover", p_metadata: { kind: "pro_signup_bonus" },
+  });
+  return PRO_SIGNUP_BONUS;
+}
+
+/**
+ * Resolve the PaymentIntent that paid an invoice. Modern Stripe doesn't expose the
+ * PI on the invoice/charge directly — the InvoicePayment object is the supported
+ * bridge. We store the PI on the payment row so refunds (which only carry the PI)
+ * match deterministically. Returns null if it can't be resolved (the refund
+ * handler then falls back to customer+amount for that row).
+ */
+async function resolveInvoicePaymentIntent(invoiceId) {
+  try {
+    const stripe = getStripe();
+    const { data } = await stripe.invoicePayments.list({ invoice: invoiceId, limit: 1 });
+    const pi = data?.[0]?.payment?.payment_intent;
+    return typeof pi === "string" ? pi : pi?.id || null;
+  } catch (e) {
+    console.error("[credits] resolveInvoicePaymentIntent failed:", e?.message);
+    return null;
+  }
+}
+
+/** Add purchased top-up credits (one-time PAYG pack — rolls over, never expires). */
+export async function grantTopupCredits({ userId, credits, metadata = {} }) {
+  if (!userId || !credits) return;
+  const admin = createAdminClient();
+  await admin.rpc("grant_credits", {
+    p_user_id: userId, p_amount: credits, p_reason: "topup", p_bucket: "rollover", p_metadata: metadata,
+  });
+}
+
+/**
+ * Idempotently record a top-up payment and grant its credits. The payments row
+ * (unique on stripe_payment_intent_id) is the dedup lock — the webhook and the
+ * client confirm endpoint can both call this and credits are granted exactly
+ * once. Grants only when the payment row is newly inserted.
+ */
+export async function recordTopupPayment({ userId, paymentIntentId, amountUsd, credits, metadata = {} }) {
+  if (!userId || !paymentIntentId || !credits) return;
+  const admin = createAdminClient();
+  const { data: inserted } = await admin
+    .from("payments")
+    .upsert(
+      {
+        user_id: userId,
+        type: "topup",
+        stripe_payment_intent_id: paymentIntentId,
+        stripe_pi_id: paymentIntentId, // top-ups already have the real PI
+        amount_usd: amountUsd,
+        credits_granted: credits,
+        status: "paid",
+      },
+      { onConflict: "stripe_payment_intent_id", ignoreDuplicates: true }
+    )
+    .select("id");
+  if (inserted && inserted.length > 0) {
+    await grantTopupCredits({ userId, credits, metadata });
+  }
+}
+
+/**
+ * Idempotently record a subscription invoice payment and grant the monthly
+ * credits + the one-time Pro upgrade bonus. Deduped on the INVOICE id, which is
+ * always present and unique per invoice/renewal — unlike a PaymentIntent, which
+ * recent Stripe API versions no longer expose on the Invoice object. (Invoice ids
+ * are `in_…` and PaymentIntent ids `pi_…`, so they never collide in the shared
+ * unique column.)
+ */
+export async function recordSubscriptionInvoice({ userId, invoiceId, amountUsd, periodStart, periodEnd }) {
+  if (!userId || !invoiceId) return;
+  const admin = createAdminClient();
+  // Resolve + store the real PI so a future refund (which only carries the PI)
+  // matches this row exactly. Dedup stays on the invoice id.
+  const piId = await resolveInvoicePaymentIntent(invoiceId);
+  const { data: inserted } = await admin
+    .from("payments")
+    .upsert(
+      {
+        user_id: userId,
+        type: "subscription",
+        stripe_payment_intent_id: invoiceId,
+        stripe_invoice_id: invoiceId,
+        stripe_pi_id: piId,
+        amount_usd: amountUsd,
+        credits_granted: 0,
+        status: "paid",
+      },
+      { onConflict: "stripe_payment_intent_id", ignoreDuplicates: true }
+    )
+    .select("id");
+  if (inserted && inserted.length > 0) {
+    const granted = await grantMonthlyCredits({ userId, periodStart, periodEnd });
+    await admin
+      .from("payments")
+      .update({ credits_granted: granted || 0 })
+      .eq("stripe_invoice_id", invoiceId);
+    // One-time bonus on the first Pro upgrade (idempotent, no-op after).
+    await grantProSignupBonus(userId);
+    // Reward whoever referred this user, now that they've converted to Pro.
+    await grantReferralReward(userId);
+  }
+}
+
+/**
+ * Reverse credits on refund — claws back only what's UNCONSUMED from the bucket
+ * the purchase landed in (top-up refund → rollover pool; subscription refund →
+ * subscription pool). Never drives a bucket negative. Returns credits clawed back.
+ */
+export async function clawbackCredits({ userId, credits, bucket = "rollover", metadata = {} }) {
+  if (!userId || !credits) return 0;
+  const admin = createAdminClient();
+  const col = bucket === "subscription" ? "subscription_balance" : "balance";
+  const { data: uc } = await admin
+    .from("user_credits").select(col).eq("user_id", userId).maybeSingle();
+  const clawable = Math.min(credits, uc?.[col] ?? 0);
+  if (clawable <= 0) return 0;
+  await admin.rpc("grant_credits", {
+    p_user_id: userId, p_amount: -clawable, p_reason: "refund", p_bucket: bucket,
+    p_metadata: { ...metadata, requested: credits },
+  });
+  return clawable;
+}
+
+/**
+ * Subscription ended — drop to free and forfeit the remaining plan (expiring)
+ * credits. Purchased credits (the rollover `balance`) are untouched. Idempotent:
+ * once subscription_balance is 0 there's nothing left to forfeit, so a second
+ * call (e.g. the webhook after the cancel endpoint) is a no-op.
+ */
+export async function markSubscriptionCanceled(userId) {
+  if (!userId) return;
+  const admin = createAdminClient();
+
+  const { data: uc } = await admin
+    .from("user_credits").select("subscription_balance, balance").eq("user_id", userId).maybeSingle();
+  const forfeited = uc?.subscription_balance || 0;
+
+  await admin.from("user_credits").update({
+    plan: "free",
+    subscription_status: "canceled",
+    monthly_grant: 0,
+    subscription_balance: 0,
+    stripe_subscription_id: null,
+    period_end: null,
+    refund_requested_at: null,
+    updated_at: new Date().toISOString(),
+  }).eq("user_id", userId);
+
+  if (forfeited > 0) {
+    await admin.from("credit_ledger").insert({
+      user_id: userId, delta: -forfeited, reason: "cancel_forfeit",
+      balance_after: uc?.balance || 0, metadata: { bucket: "subscription" },
+    });
+  }
+}

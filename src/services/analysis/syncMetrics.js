@@ -77,3 +77,46 @@ export async function syncMetaMetrics(accessToken, adAccountId, userId, isFirstR
 
   return { coreRows, breakdownRows, funnelRows };
 }
+
+/**
+ * Live breakdown rows for a SINGLE campaign (placement / age / gender / device), in the same
+ * shape as the cron sync (campaign_metrics_breakdowns) — but pulled fresh from Meta and RETURNED,
+ * not written. The on-demand report analyzer uses this so placement/segment analysis works without
+ * the daily cron (not live yet). Mirrors the breakdown logic in syncMetaMetrics, scoped to one
+ * campaign and one window. Returns [] on failure so the report degrades to "no segment data".
+ *
+ * @param {string} accessToken
+ * @param {string} metaCampaignId
+ * @param {string} userId
+ * @param {object} [options] - { datePreset } (default "maximum") or { timeRange }
+ * @returns {Promise<object[]>}
+ */
+export async function fetchCampaignBreakdownRows(accessToken, metaCampaignId, userId, options = {}) {
+  if (!accessToken || !metaCampaignId) return [];
+  const opts = options.timeRange
+    ? { timeRange: options.timeRange }
+    : { datePreset: options.datePreset || "maximum" };
+
+  const [demos, placements, devices] = await Promise.allSettled([
+    getInsightsByDemographics(accessToken, metaCampaignId, opts),
+    getInsightsByPlacement(accessToken, metaCampaignId, opts),
+    getInsightsByDevice(accessToken, metaCampaignId, opts),
+  ]);
+
+  const rows = [];
+  const breakdownMap = [
+    { result: demos, types: ["age", "gender"] },
+    { result: placements, types: ["placement"] },
+    { result: devices, types: ["device"] },
+  ];
+  for (const { result, types } of breakdownMap) {
+    if (result.status !== "fulfilled") continue;
+    for (const row of result.value.data || []) {
+      for (const type of types) {
+        const br = transformBreakdownRow(row, userId, "campaign", type);
+        if (br) rows.push(br);
+      }
+    }
+  }
+  return rows;
+}

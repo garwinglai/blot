@@ -1,5 +1,7 @@
 import { createServerClient } from "@/services";
 import { NextResponse } from "next/server";
+import { safeRedirect } from "@/lib/utils/safeRedirect";
+import { grantSignupCredits, attributeReferral } from "@/lib/billing/credits";
 
 export async function GET(request) {
   const { searchParams, origin } = new URL(request.url);
@@ -14,14 +16,44 @@ export async function GET(request) {
         data: { user },
       } = await supabase.auth.getUser();
 
-      // Check onboarding status
-      const { data: profile } = await supabase
-        .from("user_profiles")
-        .select("onboarding_completed")
-        .eq("user_id", user.id)
-        .single();
+      // First-touch credit grant (idempotent — only the first time per user).
+      // Waitlist members get flagged for the early-bird bonus. Never blocks auth.
+      let isNewUser = false;
+      try {
+        isNewUser = await grantSignupCredits(user.id, user.email);
+      } catch (err) {
+        console.error("[auth/callback] signup credit grant failed:", err?.message);
+      }
 
-      const destination = profile?.onboarding_completed ? "/home" : "/onboarding";
+      // Attribute a referral on first signup only (the ?ref= link sets this cookie).
+      // The reward is granted later, when this user subscribes to Pro.
+      if (isNewUser) {
+        const ref = request.cookies.get("blot_ref")?.value;
+        if (ref) {
+          try {
+            await attributeReferral({ referrerId: ref, referredUserId: user.id });
+          } catch (err) {
+            console.error("[auth/callback] referral attribution failed:", err?.message);
+          }
+        }
+      }
+
+      // An explicit, validated `next` (e.g. from the admin login) wins over the
+      // default onboarding routing — navigation intent is independent of identity.
+      const next = searchParams.get("next");
+      let destination;
+      if (next) {
+        destination = safeRedirect(next, "/home");
+      } else {
+        // Check onboarding status
+        const { data: profile } = await supabase
+          .from("user_profiles")
+          .select("onboarding_completed")
+          .eq("user_id", user.id)
+          .single();
+
+        destination = profile?.onboarding_completed ? "/home" : "/onboarding";
+      }
 
       // Check for forwarded host (production behind proxy)
       const forwardedHost = request.headers.get("x-forwarded-host");
@@ -36,7 +68,9 @@ export async function GET(request) {
         redirectUrl = `${origin}${destination}`;
       }
 
-      return NextResponse.redirect(redirectUrl);
+      const response = NextResponse.redirect(redirectUrl);
+      response.cookies.delete("blot_ref");
+      return response;
     }
   }
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDownIcon, CalendarIcon } from "@heroicons/react/24/outline";
 
 const PRESETS = [
@@ -15,61 +16,95 @@ const PRESETS = [
   { id: "custom", label: "Custom Range" },
 ];
 
-export default function DatePresetFilter({ value, onChange }) {
+const MENU_WIDTH = 200;
+
+export default function DatePresetFilter({ value, onChange, startDate }) {
   const [isOpen, setIsOpen] = useState(false);
   const [showCustom, setShowCustom] = useState(false);
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
-  const dropdownRef = useRef(null);
+  const [menuPos, setMenuPos] = useState(null);
+  const triggerRef = useRef(null);
+  const menuRef = useRef(null);
 
   const selectedPreset = PRESETS.find((p) => p.id === value) || PRESETS[0];
 
+  // "All Time" pulls from the campaign's first day of delivery, so anchor it to
+  // the start date — Meta only retains insights ~37 months back, but for a live
+  // campaign the start date is how far back its data actually goes.
+  const sinceLabel = startDate ? `Since ${formatFullDate(startDate)}` : null;
+
+  // The menu renders in a portal (below) so the campaign panel's overflow-hidden
+  // can't clip it. Fixed positioning means we anchor it to the trigger's
+  // viewport rect — right-aligned so it never spills past the panel edge, and
+  // clamped to the viewport left.
+  const updatePosition = useCallback(() => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    setMenuPos({ top: r.bottom + 4, left: Math.max(8, r.right - MENU_WIDTH) });
+  }, []);
+
+  const toggleOpen = () => {
+    if (!isOpen) updatePosition();
+    setIsOpen((o) => !o);
+  };
+
+  const close = () => {
+    setIsOpen(false);
+    setShowCustom(false);
+  };
+
   useEffect(() => {
+    if (!isOpen) return;
+
     const handleClickOutside = (e) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        setIsOpen(false);
-        setShowCustom(false);
+      if (
+        !triggerRef.current?.contains(e.target) &&
+        !menuRef.current?.contains(e.target)
+      ) {
+        close();
       }
     };
+    // Capture phase catches scrolls inside the nested panel containers, not just
+    // the window, so the menu tracks the trigger as the panel scrolls.
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", updatePosition);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", updatePosition);
+    };
+  }, [isOpen, updatePosition]);
 
   const handleSelect = (preset) => {
     if (preset.id === "custom") {
       setShowCustom(true);
     } else {
       onChange(preset.id);
-      setIsOpen(false);
-      setShowCustom(false);
+      close();
     }
   };
 
   const handleCustomApply = () => {
     if (customStart && customEnd) {
       onChange({ start: customStart, end: customEnd });
-      setIsOpen(false);
-      setShowCustom(false);
+      close();
     }
   };
 
-  const displayLabel = typeof value === "object" 
+  const displayLabel = typeof value === "object"
     ? `${formatDate(value.start)} - ${formatDate(value.end)}`
     : selectedPreset.label;
 
-  return (
-    <div className="relative" ref={dropdownRef}>
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 px-3 py-1.5 text-sm text-slate hover:text-ink bg-slate/5 hover:bg-slate/10 rounded-lg transition-colors"
-      >
-        <CalendarIcon className="w-4 h-4" />
-        <span>{displayLabel}</span>
-        <ChevronDownIcon className={`w-3 h-3 transition-transform ${isOpen ? "rotate-180" : ""}`} />
-      </button>
-
-      {isOpen && (
-        <div className="absolute top-full left-0 mt-1 bg-paper border border-slate/20 rounded-lg shadow-lg z-50 overflow-hidden min-w-[180px]">
+  const menu = isOpen && menuPos
+    ? createPortal(
+        <div
+          ref={menuRef}
+          style={{ position: "fixed", top: menuPos.top, left: menuPos.left, width: MENU_WIDTH }}
+          className="z-[200] bg-paper border border-slate/20 rounded-lg shadow-lg overflow-hidden"
+        >
           {!showCustom ? (
             <div className="py-1">
               {PRESETS.map((preset) => (
@@ -80,7 +115,12 @@ export default function DatePresetFilter({ value, onChange }) {
                     value === preset.id ? "text-plum font-medium" : "text-ink"
                   }`}
                 >
-                  {preset.label}
+                  <span className="flex flex-col">
+                    <span>{preset.label}</span>
+                    {preset.id === "maximum" && sinceLabel && (
+                      <span className="text-xs font-normal text-slate/60">{sinceLabel}</span>
+                    )}
+                  </span>
                 </button>
               ))}
             </div>
@@ -121,8 +161,23 @@ export default function DatePresetFilter({ value, onChange }) {
               </div>
             </div>
           )}
-        </div>
-      )}
+        </div>,
+        document.body
+      )
+    : null;
+
+  return (
+    <div className="relative">
+      <button
+        ref={triggerRef}
+        onClick={toggleOpen}
+        className="flex items-center gap-2 px-3 py-1.5 text-sm text-slate hover:text-ink bg-slate/5 hover:bg-slate/10 rounded-lg transition-colors"
+      >
+        <CalendarIcon className="w-4 h-4" />
+        <span>{displayLabel}</span>
+        <ChevronDownIcon className={`w-3 h-3 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+      </button>
+      {menu}
     </div>
   );
 }
@@ -131,4 +186,11 @@ function formatDate(dateStr) {
   if (!dateStr) return "";
   const date = new Date(dateStr);
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function formatFullDate(dateStr) {
+  if (!dateStr) return "";
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }

@@ -28,8 +28,9 @@ export function useSavedCompetitorAds() {
 
 /**
  * Save an ad. Idempotent — saving an already-saved ad returns the existing row.
+ * Returns the saved row so callers can populate their cache optimistically.
  */
-export async function saveCompetitorAd({ meta_ad_id, search_term, ad_data }, mutate) {
+export async function saveCompetitorAd({ meta_ad_id, search_term, ad_data }) {
   const res = await fetch("/api/research/saved", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -37,18 +38,16 @@ export async function saveCompetitorAd({ meta_ad_id, search_term, ad_data }, mut
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Failed to save ad");
-  if (mutate) mutate();
   return data.ad;
 }
 
 /**
  * Unsave by row id (the saved_competitor_ads.id, not the meta ad id).
  */
-export async function unsaveCompetitorAd(id, mutate) {
+export async function unsaveCompetitorAd(id) {
   const res = await fetch(`/api/research/saved/${id}`, { method: "DELETE" });
   if (!res.ok) {
     const data = await res.json();
     throw new Error(data.error || "Failed to unsave ad");
   }
-  if (mutate) mutate();
 }

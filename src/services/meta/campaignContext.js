@@ -9,6 +9,9 @@
  */
 
 import { getMetaIntegration, handleMetaError } from "@/lib/utils/getMetaIntegration";
+import { getAdAccountSpendingStatus } from "./campaigns/read";
+import { buildAccountSpendBlock } from "@/services/analysis/campaignContextFormatters";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { getCampaign } from "./campaigns";
 import { getAdSets } from "./adsets";
 import { getAdsByCampaign } from "./ads";
@@ -18,6 +21,8 @@ import {
   getInsightsByRegion,
   getInsightsByPlacement,
   getInsightsByDevice,
+  extractActionValue,
+  ACTION_TYPES,
 } from "./insights";
 
 /**
@@ -48,6 +53,7 @@ export async function fetchCampaignContext(campaignId, options = {}) {
       regionRes,
       placementRes,
       deviceRes,
+      accountSpend,
     ] = await Promise.all([
       getCampaign(token, campaignId, { datePreset }),
       getAdSets(token, campaignId, { datePreset, includeInsights: true }),
@@ -57,7 +63,19 @@ export async function fetchCampaignContext(campaignId, options = {}) {
       getInsightsByRegion(token, campaignId, { datePreset }).catch(() => ({ data: [] })),
       getInsightsByPlacement(token, campaignId, { datePreset }).catch(() => ({ data: [] })),
       getInsightsByDevice(token, campaignId, { datePreset }).catch(() => ({ data: [] })),
+      // Account-wide spend cap — the limit that throttles every campaign when hit.
+      // Injected so chat answers "what's my spend cap?" from data, not a tool call.
+      integration.ad_account_id
+        ? getAdAccountSpendingStatus(token, integration.ad_account_id).catch(() => null)
+        : Promise.resolve(null),
     ]);
+
+    // Diagnostic: breakdown row counts. 0 across the board on a campaign that DID deliver points at
+    // an empty/failed live breakdown fetch (e.g. a dormant "In Meta drafts" campaign) — distinct
+    // from a thrown error, which getInsightsWithBreakdowns logs as "[Meta] Failed to fetch insights".
+    dogfoodLog(
+      `[BLOT DOGFOOD] breakdown rows for ${campaignId}: demo=${demographicsRes?.data?.length || 0} country=${countryRes?.data?.length || 0} region=${regionRes?.data?.length || 0} placement=${placementRes?.data?.length || 0} device=${deviceRes?.data?.length || 0} | adSets=${(adSets || []).length} ads=${(ads || []).length}`,
+    );
 
     const summary = buildFullContextSummary(campaign, adSets || [], ads || [], {
       demographics: demographicsRes?.data || [],
@@ -67,6 +85,7 @@ export async function fetchCampaignContext(campaignId, options = {}) {
       },
       placement: placementRes?.data || [],
       device: deviceRes?.data || [],
+      accountSpend,
     });
     return { summary };
   } catch (err) {
@@ -75,36 +94,100 @@ export async function fetchCampaignContext(campaignId, options = {}) {
   }
 }
 
-const fmt = (n) => (n == null || n === "" ? "—" : String(n));
-
-/** Extract results (conversions/leads) from insights actions for breakdown rows. */
-function extractResultsFromActions(actions) {
-  if (!actions || !Array.isArray(actions)) return 0;
-  const priorityTypes = [
-    ["purchase", "omni_purchase"],
-    ["lead", "complete_registration"],
-    ["link_click", "landing_page_view"],
-  ];
-  for (const types of priorityTypes) {
-    const count = actions
-      .filter((a) => types.some((t) => a.action_type === t || (a.action_type && a.action_type.includes(t))))
-      .reduce((sum, a) => sum + parseInt(a.value || 0, 10), 0);
-    if (count > 0) return count;
+/**
+ * Fetch + render JUST the breakdown sections (demographics, geo, placement, device) for a campaign.
+ * Shared so the runBlot context builder (assembleCampaignContext) can include placement/geo/device
+ * data when analyzing — without it, a campaign you're VIEWING (vs one you pinned via a card) had no
+ * breakdowns and Blot would say "I don't have placement data." Returns "" if nothing loads.
+ */
+export async function buildBreakdownSections(accessToken, campaignId, options = {}) {
+  if (!accessToken || !campaignId) return "";
+  const datePreset = options.datePreset || "maximum";
+  try {
+    const [demoRes, countryRes, regionRes, placementRes, deviceRes] = await Promise.all([
+      getInsightsByDemographics(accessToken, campaignId, { datePreset }).catch(() => ({ data: [] })),
+      getInsightsByCountry(accessToken, campaignId, { datePreset }).catch(() => ({ data: [] })),
+      getInsightsByRegion(accessToken, campaignId, { datePreset }).catch(() => ({ data: [] })),
+      getInsightsByPlacement(accessToken, campaignId, { datePreset }).catch(() => ({ data: [] })),
+      getInsightsByDevice(accessToken, campaignId, { datePreset }).catch(() => ({ data: [] })),
+    ]);
+    const demo = demoRes?.data || [];
+    const country = countryRes?.data || [];
+    const region = regionRes?.data || [];
+    const placement = placementRes?.data || [];
+    const device = deviceRes?.data || [];
+    dogfoodLog(
+      `[BLOT DOGFOOD] breakdown rows for ${campaignId}: demo=${demo.length} country=${country.length} region=${region.length} placement=${placement.length} device=${device.length}`,
+    );
+    const parts = [];
+    if (demo.length) parts.push(buildDemographicsSection(demo));
+    if (country.length || region.length) parts.push(buildGeographicReport(country, region));
+    if (placement.length) parts.push(buildPlacementSection(placement));
+    if (device.length) parts.push(buildDeviceSection(device));
+    return parts.join("\n\n");
+  } catch (err) {
+    console.error("[buildBreakdownSections] Failed:", err.message);
+    return "";
   }
-  return 0;
 }
 
-/** Extract cost per result (cents) from cost_per_action_type for breakdown rows. */
-function extractCostPerResultFromCPA(costPerActionType) {
-  if (!costPerActionType || !Array.isArray(costPerActionType)) return null;
-  const priority = ["purchase", "lead", "complete_registration"];
-  for (const type of priority) {
-    const action = costPerActionType.find((a) => a.action_type && a.action_type.includes(type));
-    if (action) return Math.round(parseFloat(action.value || 0) * 100);
+const fmt = (n) => (n == null || n === "" ? "—" : String(n));
+
+// Result action_types grouped into TIERS by priority (purchase > lead > registration > click > view).
+// Two bugs this fixes:
+//  1) Double-counting: Meta reports the same conversion under several aliases within a tier (e.g.
+//     "lead" and "onsite_conversion.lead_grouped"). The old code SUMMED everything matching a
+//     substring (`.includes("lead")`), inflating results ~5x. We take the FIRST alias present
+//     (exact match via extractActionValue), never summed.
+//  2) Metric mixing: the old per-row fallback let one placement count leads and another count
+//     link-clicks, all under a "Cost/Lead" label — so a cheap-click placement looked like a $0.05
+//     lead. We resolve ONE tier for the whole breakdown (the campaign's actual result) and count
+//     THAT for every row, so a placement that spent but produced no leads shows 0.
+const RESULT_TIERS = [
+  { noun: "purchases", types: [ACTION_TYPES.PURCHASE, ACTION_TYPES.OMNI_PURCHASE] },
+  { noun: "leads", types: [ACTION_TYPES.LEAD, ACTION_TYPES.ONSITE_LEAD_GROUPED, ACTION_TYPES.OFFSITE_PIXEL_LEAD] },
+  { noun: "registrations", types: [ACTION_TYPES.COMPLETE_REGISTRATION] },
+  { noun: "link clicks", types: [ACTION_TYPES.LINK_CLICK] },
+  { noun: "landing page views", types: [ACTION_TYPES.LANDING_PAGE_VIEW] },
+];
+
+const rowActions = (row) => row.actions ?? row.raw?.actions ?? [];
+
+/** Highest-priority result tier present in ANY row — the breakdown's shared result metric. */
+function resolveResultTier(rows = []) {
+  for (const tier of RESULT_TIERS) {
+    for (const row of rows) {
+      for (const type of tier.types) {
+        if (extractActionValue(rowActions(row), type) > 0) return tier;
+      }
+    }
   }
-  if (costPerActionType.length > 0 && costPerActionType[0].value)
-    return Math.round(parseFloat(costPerActionType[0].value) * 100);
   return null;
+}
+
+/** One-line note telling the model exactly what "Results" means for this breakdown, and that 0 is real. */
+const resultsNote = (tier) =>
+  `Results below = ${tier ? tier.noun : "the campaign's primary result"} — the SAME metric on every row. A row with spend but 0 produced none of them (it did not convert; don't read its clicks as conversions).`;
+
+/**
+ * { results, costPerResultCents } for a row within a FIXED tier (so every row in a breakdown uses
+ * the same metric). Picks the first alias present (never summed); cost anchored to that alias,
+ * falling back to spend ÷ results so the row reconciles. Returns 0 when the row has none of the tier.
+ */
+function extractRowResult(row, tier) {
+  const actions = rowActions(row);
+  const cpa = row.costPerActionType ?? row.raw?.cost_per_action_type ?? [];
+  const spendCents = typeof row.spend === "number" ? row.spend : null;
+  for (const type of (tier ? tier.types : RESULT_TIERS.flatMap((t) => t.types))) {
+    const results = extractActionValue(actions, type);
+    if (results > 0) {
+      const c = (cpa || []).find((x) => x.action_type === type);
+      const metaCost = c && c.value != null ? Math.round(parseFloat(c.value) * 100) : null;
+      const cost = metaCost ?? (spendCents != null ? Math.round(spendCents / results) : null);
+      return { results, costPerResultCents: cost };
+    }
+  }
+  return { results: 0, costPerResultCents: null };
 }
 
 /**
@@ -116,12 +199,16 @@ function buildFullContextSummary(campaign, adSets, ads, breakdowns = {}) {
     geographic = {},
     placement = [],
     device = [],
+    accountSpend = null,
   } = breakdowns;
   const { country: countryRows = [], region: regionRows = [] } = geographic;
   const parts = [];
 
   if (campaign) {
-    parts.push(buildCampaignSection(campaign));
+    parts.push(buildCampaignSection(campaign, adSets || []));
+  }
+  if (accountSpend) {
+    parts.push(buildAccountSpendBlock(accountSpend, "### Account spending limit (account-wide — caps EVERY campaign, not just this one)"));
   }
 
   if (demographics.length) {
@@ -153,19 +240,18 @@ function buildFullContextSummary(campaign, adSets, ads, breakdowns = {}) {
 
 /** Single geographic performance report: country + region (state/province) for AI geo analysis. */
 function buildGeographicReport(countryRows, regionRows) {
+  const tier = resolveResultTier([...(countryRows || []), ...(regionRows || [])]);
   const lines = [
     "## Geographic performance report (user location)",
     "Use this to see where users are (country and region/state/province), who converts best by location, and efficiency by geography.",
+    resultsNote(tier),
     "",
   ];
   if (countryRows.length) {
     lines.push("### By country", "");
     countryRows.forEach((row) => {
       const country = row.country ?? row.raw?.country ?? "—";
-      const actions = row.actions ?? row.raw?.actions ?? [];
-      const cpa = row.costPerActionType ?? row.raw?.cost_per_action_type ?? [];
-      const results = extractResultsFromActions(actions);
-      const cpr = extractCostPerResultFromCPA(cpa);
+      const { results, costPerResultCents: cpr } = extractRowResult(row, tier);
       const spend = row.spend != null ? `$${(row.spend / 100).toFixed(2)}` : "—";
       const cprStr = cpr != null ? `$${(cpr / 100).toFixed(2)}` : "—";
       const ctrStr = row.ctr != null ? `${Number(row.ctr).toFixed(2)}%` : "—";
@@ -179,10 +265,7 @@ function buildGeographicReport(countryRows, regionRows) {
     lines.push("### By region (state / province)", "");
     regionRows.forEach((row) => {
       const region = row.region ?? row.raw?.region ?? "—";
-      const actions = row.actions ?? row.raw?.actions ?? [];
-      const cpa = row.costPerActionType ?? row.raw?.cost_per_action_type ?? [];
-      const results = extractResultsFromActions(actions);
-      const cpr = extractCostPerResultFromCPA(cpa);
+      const { results, costPerResultCents: cpr } = extractRowResult(row, tier);
       const spend = row.spend != null ? `$${(row.spend / 100).toFixed(2)}` : "—";
       const cprStr = cpr != null ? `$${(cpr / 100).toFixed(2)}` : "—";
       const ctrStr = row.ctr != null ? `${Number(row.ctr).toFixed(2)}%` : "—";
@@ -195,18 +278,17 @@ function buildGeographicReport(countryRows, regionRows) {
 }
 
 function buildPlacementSection(rows) {
+  const tier = resolveResultTier(rows);
   const lines = [
     "## Campaign performance by placement (platform + position)",
     "e.g. Facebook Feed, Instagram Stories, Audience Network.",
+    resultsNote(tier),
     "",
   ];
   rows.forEach((row) => {
     const platform = row.publisherPlatform ?? row.raw?.publisher_platform ?? "—";
     const position = row.platformPosition ?? row.raw?.platform_position ?? "—";
-    const actions = row.actions ?? row.raw?.actions ?? [];
-    const cpa = row.costPerActionType ?? row.raw?.cost_per_action_type ?? [];
-    const results = extractResultsFromActions(actions);
-    const cpr = extractCostPerResultFromCPA(cpa);
+    const { results, costPerResultCents: cpr } = extractRowResult(row, tier);
     const spend = row.spend != null ? `$${(row.spend / 100).toFixed(2)}` : "—";
     const cprStr = cpr != null ? `$${(cpr / 100).toFixed(2)}` : "—";
     lines.push(
@@ -217,13 +299,11 @@ function buildPlacementSection(rows) {
 }
 
 function buildDeviceSection(rows) {
-  const lines = ["## Campaign performance by device", ""];
+  const tier = resolveResultTier(rows);
+  const lines = ["## Campaign performance by device", resultsNote(tier), ""];
   rows.forEach((row) => {
     const deviceName = row.devicePlatform ?? row.raw?.device_platform ?? "—";
-    const actions = row.actions ?? row.raw?.actions ?? [];
-    const cpa = row.costPerActionType ?? row.raw?.cost_per_action_type ?? [];
-    const results = extractResultsFromActions(actions);
-    const cpr = extractCostPerResultFromCPA(cpa);
+    const { results, costPerResultCents: cpr } = extractRowResult(row, tier);
     const spend = row.spend != null ? `$${(row.spend / 100).toFixed(2)}` : "—";
     const cprStr = cpr != null ? `$${(cpr / 100).toFixed(2)}` : "—";
     lines.push(
@@ -234,18 +314,17 @@ function buildDeviceSection(rows) {
 }
 
 function buildDemographicsSection(rows) {
+  const tier = resolveResultTier(rows);
   const lines = [
     "## Campaign performance by demographics (age, gender)",
     "Use this to see who converts best (results/leads) and impression efficiency (CTR) by segment.",
+    resultsNote(tier),
     "",
   ];
   rows.forEach((row) => {
     const age = row.age ?? row.raw?.age ?? "—";
     const gender = row.gender ?? row.raw?.gender ?? "—";
-    const actions = row.actions ?? row.raw?.actions ?? [];
-    const cpa = row.costPerActionType ?? row.raw?.cost_per_action_type ?? [];
-    const results = extractResultsFromActions(actions);
-    const cpr = extractCostPerResultFromCPA(cpa);
+    const { results, costPerResultCents: cpr } = extractRowResult(row, tier);
     const spend = row.spend != null ? `$${(row.spend / 100).toFixed(2)}` : "—";
     const cprStr = cpr != null ? `$${(cpr / 100).toFixed(2)}` : "—";
     const ctrStr = row.ctr != null ? `${Number(row.ctr).toFixed(2)}%` : "—";
@@ -256,8 +335,21 @@ function buildDemographicsSection(rows) {
   return lines.join("\n");
 }
 
-function buildCampaignSection(campaign) {
-  const { name, id, objective, status, effectiveStatus, insights, hasIssues, issuesInfo } = campaign;
+function buildCampaignSection(campaign, adSets = []) {
+  const { name, id, objective, status, effectiveStatus, insights, hasIssues, issuesInfo, dailyBudget, lifetimeBudget } = campaign;
+  const money = (c) => (c != null ? `$${(c / 100).toFixed(2)}` : "—");
+
+  // Budget model decides where a scale acts. CBO (Advantage+ Campaign Budget) holds budget
+  // at the campaign and no ad set carries its own; ABO holds budget per ad set. On CBO you
+  // scale the campaign and NEVER reallocate across ad sets (Meta already auto-allocates).
+  const campaignHasBudget = (dailyBudget || 0) > 0 || (lifetimeBudget || 0) > 0;
+  const adSetHasBudget = (adSets || []).some((a) => (a.dailyBudget || 0) > 0 || (a.lifetimeBudget || 0) > 0);
+  const isCbo = campaignHasBudget ? !adSetHasBudget : adSetHasBudget ? false : null;
+  const budgetCents = dailyBudget || lifetimeBudget || null;
+  const budgetPeriod = dailyBudget ? "daily" : lifetimeBudget ? "lifetime" : null;
+  dogfoodLog(
+    `[BLOT DOGFOOD] pinned budget-setup: model=${isCbo === true ? "CBO" : isCbo === false ? "ABO" : "unknown"} campaign_budget_cents=${budgetCents ?? "none"} ad_sets=${(adSets || []).length}`,
+  );
 
   const lines = [
     "## Campaign",
@@ -266,6 +358,15 @@ function buildCampaignSection(campaign) {
     `Objective: ${objective || "—"}`,
     `Status: ${status} (effective: ${effectiveStatus || "—"})`,
     hasIssues && issuesInfo?.length ? `Delivery issues: ${issuesInfo.map((i) => i.error_summary || i.error_message).filter(Boolean).join("; ") || "Yes"}` : null,
+    "",
+    "### Budget setup (use this for any budget move)",
+    `Budget model: ${isCbo === true ? "CBO — Advantage+ Campaign Budget (budget at the campaign; Meta allocates across ad sets)" : isCbo === false ? "ABO — budget set per ad set" : "unknown"}`,
+    campaignHasBudget ? `Campaign ${budgetPeriod} budget: ${money(budgetCents)} (current_budget_cents: ${budgetCents})` : "Campaign carries no budget (it is on the ad sets)",
+    isCbo === true
+      ? "To scale: change the CAMPAIGN budget (entity_type=campaign, entity_id is the ID above, current_budget_cents as shown). NEVER reallocate across ad sets — Meta already does that."
+      : isCbo === false
+        ? "To scale: change the winning AD SET's budget (entity_type=adset). Reallocating budget between ad sets is valid here."
+        : "Budget model unclear — confirm CBO vs ABO with the owner before any budget move.",
     "",
     "### Campaign performance (lifetime / maximum)",
   ].filter(Boolean);
@@ -292,8 +393,11 @@ function buildCampaignSection(campaign) {
 
 function buildAdSetsSection(adSets) {
   const lines = ["## Ad sets", ""];
+  const money = (c) => (c != null ? `$${(c / 100).toFixed(2)}` : "—");
 
   adSets.forEach((as, i) => {
+    const asBudgetCents = as.dailyBudget || as.lifetimeBudget || null;
+    const asBudgetPeriod = as.dailyBudget ? "daily" : as.lifetimeBudget ? "lifetime" : null;
     const t = as.targeting;
     let targetingLine = "";
     if (t) {
@@ -312,6 +416,7 @@ function buildAdSetsSection(adSets) {
       `### Ad set ${i + 1}: ${as.name}`,
       `ID: ${as.id}`,
       `Status: ${as.status}`,
+      asBudgetCents ? `Budget: ${asBudgetPeriod} ${money(asBudgetCents)} (current_budget_cents: ${asBudgetCents})` : "Budget: none on this ad set (campaign-level / CBO)",
       targetingLine,
       `Spend: ${spend} | Results: ${fmt(ins?.conversions)} | Cost/result: ${cpr}`,
       ""

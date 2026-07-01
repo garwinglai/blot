@@ -1,3 +1,5 @@
+import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
+
 /**
  * plan_data schema — the contract between Blot's planning layer (Phase 4)
  * and its downstream consumers (Phase 5 plan brief UI, Phase 8 Meta push).
@@ -682,11 +684,14 @@ export const FUNNEL_TAXONOMY_V5 = "ecom_dtc_v1";
  * @property {Object} revisit_at
  */
 
-/** Valid objectives in Phase 4 V1 scope. */
+/** Objectives with a live plan builder (routeObjective dispatches these). */
 export const SUPPORTED_OBJECTIVES = Object.freeze([
   "OUTCOME_SALES",
   "OUTCOME_LEADS",
   "OUTCOME_APP_PROMOTION",
+  "OUTCOME_TRAFFIC",
+  "OUTCOME_ENGAGEMENT",
+  "OUTCOME_AWARENESS",
 ]);
 
 /** Constraint regimes. */
@@ -700,6 +705,12 @@ export const ADVANTAGE_STATE_BY_OBJECTIVE = Object.freeze({
   OUTCOME_SALES: "ADVANTAGE_PLUS_SALES",
   OUTCOME_LEADS: "ADVANTAGE_PLUS_LEADS",
   OUTCOME_APP_PROMOTION: "ADVANTAGE_PLUS_APP",
+  // Upper-funnel objectives don't have a branded Advantage+ campaign type; they
+  // use Advantage+ audience (broad targeting automation). Display/expected-state
+  // value — the actual Meta delivery config is set at push time.
+  OUTCOME_TRAFFIC: "ADVANTAGE_AUDIENCE",
+  OUTCOME_ENGAGEMENT: "ADVANTAGE_AUDIENCE",
+  OUTCOME_AWARENESS: "ADVANTAGE_AUDIENCE",
 });
 
 /** Ad set role enum. */
@@ -734,7 +745,13 @@ export function validatePlanDataShape(planData) {
   for (const key of required) {
     if (!(key in planData)) missing.push(key);
   }
-  if (Array.isArray(planData.ad_sets) && planData.ad_sets.length === 0) {
+  // Canonical ad sets live under campaigns[]; flat ad_sets is the legacy
+  // duplicate. Flag empty only when a structure container exists but flattens
+  // to zero ad sets (a bare draft with neither container is not flagged here).
+  if (
+    (Array.isArray(planData.ad_sets) || Array.isArray(planData.campaigns)) &&
+    getAdSetsFromPlan(planData).length === 0
+  ) {
     missing.push("ad_sets (empty — must contain 1 or 2)");
   }
   if (planData.plan_version && planData.plan_version !== PLAN_VERSION && planData.plan_version !== PLAN_VERSION_V5) {

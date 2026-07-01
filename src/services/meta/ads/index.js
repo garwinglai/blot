@@ -9,6 +9,7 @@ export {
   getAd,
   getAdInsights,
   getCreative,
+  getImagesByHashes,
   getAdPreviews,
 } from "./read";
 

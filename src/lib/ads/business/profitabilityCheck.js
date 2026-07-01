@@ -26,6 +26,7 @@
  */
 
 import { getAverageSeasonalityForRange } from "./seasonality";
+import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "./mathHelpers";
 
 /** Buffer above break-even ROAS to count as "comfortably profitable" (green). */
 const VERDICT_BUFFER = 0.15;
@@ -110,8 +111,11 @@ export function computeProfitabilityCheck(inputs) {
 
   // ROAS comparison — independent of budget because revenue scales linearly with spend
   const projectedRoas = revenueCentsExact / totalSpendCents;
-  const breakEvenRoas = 100 / marginPercent;
-  const breakEvenCpaCents = Math.round(aovCents * (marginPercent / 100));
+  // Break-even via the canonical mathHelpers (single source of truth). Inputs are
+  // guaranteed positive by the guard above, so these match the prior inline
+  // `100 / marginPercent` and `Math.round(aovCents * margin/100)` exactly.
+  const breakEvenRoas = calculateBreakEvenROAS(marginPercent);
+  const breakEvenCpaCents = calculateBreakEvenCPA(aovCents, marginPercent);
 
   // Verdict — compare projected ROAS to break-even with buffer
   const greenThreshold = breakEvenRoas * (1 + VERDICT_BUFFER);

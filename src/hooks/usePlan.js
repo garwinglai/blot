@@ -1,7 +1,8 @@
 "use client";
 
-import useSWR from "swr";
+import useSWR, { mutate as globalMutate } from "swr";
 import { useCallback } from "react";
+import { campaignPlanKey, planCacheId } from "@/hooks/campaign/campaignPlanKey";
 
 const fetcher = (url) =>
   fetch(url).then((r) => {
@@ -73,18 +74,18 @@ export function usePlan(planId) {
         throw new Error(data?.error || `Failed to update plan (${res.status})`);
       }
       mutate(data.plan);
+      // A chat edit writes to this hook's own `/api/plans/${planId}` cache, but
+      // the plan brief reads a different SWR key (useCampaignPlan →
+      // /api/campaigns/${id}/plan) and the plans list keys on "campaigns-list".
+      // Push the fresh row into the brief's cache and refetch the list so an
+      // open brief reflects the edit and the plan re-sorts to the top.
+      const briefKey = campaignPlanKey(planCacheId({ plan: data.plan }));
+      if (briefKey) globalMutate(briefKey, { plan: data.plan }, { revalidate: false });
+      globalMutate("campaigns-list");
       return data.plan;
     },
     [planId, plan, mutate]
   );
-
-  const approvePlan = useCallback(async () => {
-    if (!planId) return null;
-    const res = await fetch(`/api/plans/${planId}/approve`, { method: "POST" });
-    const data = await res.json();
-    if (data.plan) mutate(data.plan);
-    return data;
-  }, [planId, mutate]);
 
   const pushToMeta = useCallback(async () => {
     if (!planId) return null;
@@ -94,5 +95,5 @@ export function usePlan(planId) {
     return data;
   }, [planId, mutate]);
 
-  return { plan, isLoading, error, updatePlan, approvePlan, pushToMeta, mutate };
+  return { plan, isLoading, error, updatePlan, pushToMeta, mutate };
 }

@@ -1,15 +1,12 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef } from "react";
-import { PlusIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import { Modal, Button } from "@/components/ui";
+import { PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { mutate } from "swr";
 import { PRODUCT_TYPE_OPTIONS, normalizeProductType } from "@/constants/productTypes";
-import ReviewSummaryChip from "./ReviewSummaryChip";
 
 const fmt = (cents) => (cents != null && cents > 0 ? (cents / 100).toFixed(2) : "0.00");
 const AUTOSAVE_DELAY = 800;
-const SKIP_CONFIRM_KEY = "blot-products-delete-skip-confirm";
 
 // Format dollar amount with thousands separators (1234.5 → "1,234.50"). Blank → blank.
 const formatMoney = (val) => {
@@ -22,18 +19,32 @@ const formatMoney = (val) => {
 // Borderless cell — reveals as editable on hover/focus. Same look across cells.
 const CELL = "w-full px-1.5 py-1 rounded border border-transparent bg-transparent hover:border-slate/15 hover:bg-paper focus:border-plum focus:bg-paper focus:ring-1 focus:ring-plum/15 outline-none transition-colors";
 
-// Numeric cells use a flex wrapper so $/% sit adjacent to the right-aligned value.
-// focus-within drives the focus ring since the input is no longer the wrapper.
-const CELL_WRAPPER = "flex items-center justify-end gap-1 py-1 pr-1.5 rounded border border-transparent bg-transparent hover:border-slate/15 hover:bg-paper focus-within:border-plum focus-within:bg-paper focus-within:ring-1 focus-within:ring-plum/15 transition-colors";
+// Numeric cells use a flex wrapper so $/% sit adjacent to the value. The
+// flex-direction/justify/align differ between the narrow card (stacked label +
+// left value) and the wide table row (right value), so those live in the
+// .product-row-grid @container rules in globals.css, not here.
+const CELL_WRAPPER = "flex gap-1 py-1 px-1.5 rounded border border-transparent bg-transparent hover:border-slate/15 hover:bg-paper focus-within:border-plum focus-within:bg-paper focus-within:ring-1 focus-within:ring-plum/15 transition-colors";
 
 const NUM_INPUT = "bg-transparent text-[12px] text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 
-// Grid layout — must stay in sync with the header in ProductManagementPanel.
-// Numeric column widths fit the header label + sort arrow at uppercase 10px,
-// and the largest realistic value ($9999.99 / 100%).
-export const PRODUCT_GRID = "grid grid-cols-[28px_minmax(0,1fr)_76px_76px_72px_92px] gap-x-1.5 items-center";
+// Wide-layout column template — the header (ProductManagementPanel) and each row
+// share it so their columns stay aligned. Numeric widths fit the uppercase label
+// + sort arrow and the largest realistic value ($9999.99 / 100%).
+export const PRODUCT_COLS = "grid-cols-[28px_minmax(0,1fr)_76px_76px_72px_92px]";
 
-export default function ProductRow({ product, images = [], onAddImages, onDelete, onSetDefaultImage, onRemoveImage, trackSave, onOpenReviews }) {
+// Row layout is `.product-row-grid` (globals.css): a compact card on narrow
+// panels (image + name, then a 2x2 of the economics fields) and the aligned
+// 6-column table row on wide ones. It's CSS-driven via the @container/prow on the
+// panel scroll wrapper because a custom grid-template with a comma can't go
+// through a Tailwind CQ variant. Children are placed by their data-cell attribute
+// (img/name/price/aov/margin/type).
+
+// Inline field label — only shown in the narrow stacked card, where it sits as a
+// tiny uppercase caption above its value (flex-basis:100% in globals.css drops
+// the value to the next line). Hidden on the wide row, which has a column header.
+const FIELD_LABEL = "product-field-label text-[10px] uppercase tracking-wide text-slate/45 leading-none select-none";
+
+export default function ProductRow({ product, images = [], onAddImages, selected = false, onToggleSelect, onSetDefaultImage, onRemoveImage, trackSave }) {
   const [name, setName] = useState(product.title || product.product_name || "");
   const [url, setUrl] = useState(product.product_url || "");
   const [price, setPrice] = useState(fmt(product.price_cents));
@@ -50,12 +61,15 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
   const [isEditingUrl, setIsEditingUrl] = useState(false);
   const [priceFocused, setPriceFocused] = useState(false);
   const [aovFocused, setAovFocused] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showImagePopover, setShowImagePopover] = useState(false);
-  const [dontAskAgain, setDontAskAgain] = useState(false);
   const timerRef = useRef(null);
   const mountedRef = useRef(false);
   const imageRef = useRef(null);
+  // True only after the user edits a field by hand. Autosave gates on this so a
+  // prop-driven reset (SWR revalidation below) can't fire a PATCH that clobbers
+  // values written elsewhere — e.g. economics saved by chat (save_product_details).
+  const userEditedRef = useRef(false);
+  const markEdited = () => { userEditedRef.current = true; };
 
   useEffect(() => {
     if (!mountedRef.current) return;
@@ -66,6 +80,9 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
     setMargin(String(product.margin_percent ?? 0));
     setProductType(normalizeProductType(product.product_type) || "");
     setDescription(product.description || "");
+    // A prop-driven reset is not a user edit — clear the flag so the autosave
+    // effect below skips the state changes this reset is about to trigger.
+    userEditedRef.current = false;
   }, [product.price_cents, product.aov_cents, product.margin_percent, product.product_url, product.title, product.product_name, product.product_type, product.description]);
 
   const priceCents = Math.round(parseFloat(price || 0) * 100);
@@ -100,6 +117,10 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
 
   useEffect(() => {
     if (!mountedRef.current) { mountedRef.current = true; return; }
+    // Only autosave changes the user made by hand. Without this, a revalidation
+    // that resets local state (effect above) would PATCH stale/blank values and
+    // overwrite economics saved by chat (the AOV/type null-out bug).
+    if (!userEditedRef.current) return;
     clearTimeout(timerRef.current);
     timerRef.current = setTimeout(save, AUTOSAVE_DELAY);
     return () => clearTimeout(timerRef.current);
@@ -124,20 +145,23 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
     e.dataTransfer.effectAllowed = "copy";
   };
 
-  const requestDelete = () => {
-    try { if (localStorage.getItem(SKIP_CONFIRM_KEY) === "true") { onDelete?.(productId); return; } } catch (_) {}
-    setShowDeleteConfirm(true);
-  };
-
   return (
     <div className="border-b border-slate/10 group relative">
       <div
         draggable
         onDragStart={handleDragStart}
-        className={`${PRODUCT_GRID} px-3 py-2.5 hover:bg-slate/4 relative cursor-grab active:cursor-grabbing`}
+        className={`product-row-grid px-3 py-3 relative cursor-grab active:cursor-grabbing ${selected ? "bg-plum/5" : "hover:bg-slate/4"}`}
       >
-      {/* Image */}
-      <div className="relative" ref={imageRef}>
+      {/* Image + selection */}
+      <div data-cell="img" className="relative" ref={imageRef}>
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={onToggleSelect}
+          onClick={(e) => e.stopPropagation()}
+          className={`absolute -top-1.5 -left-1.5 z-20 w-3.5 h-3.5 rounded border-slate/40 accent-plum cursor-pointer transition-opacity ${selected ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
+          aria-label="Select product"
+        />
         <button
           type="button"
           onClick={() => setShowImagePopover((v) => !v)}
@@ -146,10 +170,15 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
         >
           {primary ? (
             <img
-              src={primary.url}
+              src={primary.thumb_url || primary.url}
               alt={primary.name}
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover opacity-0 transition-opacity"
               onLoad={(e) => e.target.classList.replace("opacity-0", "opacity-100")}
+              onError={(e) => {
+                if (primary.url && e.currentTarget.src !== primary.url) e.currentTarget.src = primary.url;
+              }}
             />
           ) : (
             <PlusIcon className="w-3 h-3 text-slate/40" />
@@ -174,7 +203,16 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
                         className={`w-full aspect-square rounded overflow-hidden ${isDefault ? "ring-1 ring-plum" : "border border-slate/15 hover:border-plum/40"}`}
                         title={isDefault ? "Default image" : "Set as default"}
                       >
-                        <img src={img.url} alt={img.name} className="w-full h-full object-cover" />
+                        <img
+                          src={img.thumb_url || img.url}
+                          alt={img.name}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover"
+                          onError={(e) => {
+                            if (img.url && e.currentTarget.src !== img.url) e.currentTarget.src = img.url;
+                          }}
+                        />
                       </button>
                       <button
                         type="button"
@@ -204,12 +242,12 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
       </div>
 
       {/* Product (name + URL) */}
-      <div className="min-w-0">
+      <div data-cell="name" className="min-w-0">
         {isEditingName ? (
           <input
             type="text"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => { markEdited(); setName(e.target.value); }}
             onBlur={() => setIsEditingName(false)}
             onKeyDown={(e) => e.key === "Enter" && setIsEditingName(false)}
             autoFocus
@@ -223,15 +261,6 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
             >
               {name || "Untitled product"}
             </span>
-            {onOpenReviews && product.id && (
-              <ReviewSummaryChip
-                summary={product.review_summary}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenReviews(product.id);
-                }}
-              />
-            )}
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); setShowDescription((v) => !v); }}
@@ -250,7 +279,7 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
           <input
             type="url"
             value={url}
-            onChange={(e) => setUrl(e.target.value)}
+            onChange={(e) => { markEdited(); setUrl(e.target.value); }}
             onBlur={() => setIsEditingUrl(false)}
             onKeyDown={(e) => e.key === "Enter" && setIsEditingUrl(false)}
             autoFocus
@@ -269,7 +298,8 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
       </div>
 
       {/* Price */}
-      <label className={CELL_WRAPPER} title="List price per unit">
+      <label data-cell="price" className={CELL_WRAPPER} title="List price per unit">
+        <span className={FIELD_LABEL}>Price</span>
         <span className="text-[11px] text-slate/40 select-none">$</span>
         <input
           type="text"
@@ -280,13 +310,14 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
             setPriceFocused(false);
             setPrice(parseFloat(price || 0).toFixed(2));
           }}
-          onChange={(e) => setPrice(e.target.value.replace(/[^0-9.]/g, ""))}
-          className={`${NUM_INPUT} w-14 text-right`}
+          onChange={(e) => { markEdited(); setPrice(e.target.value.replace(/[^0-9.]/g, "")); }}
+          className={`${NUM_INPUT} w-14`}
         />
       </label>
 
       {/* AOV */}
-      <label className={CELL_WRAPPER} title="Average order value when this product converts. Leave blank to use Price.">
+      <label data-cell="aov" className={CELL_WRAPPER} title="Average order value when this product converts. Leave blank to use Price.">
+        <span className={FIELD_LABEL}>AOV</span>
         <span className="text-[11px] text-slate/40 select-none">$</span>
         <input
           type="text"
@@ -297,52 +328,49 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
             setAovFocused(false);
             setAov(aov.trim() === "" ? "" : parseFloat(aov || 0).toFixed(2));
           }}
-          onChange={(e) => setAov(e.target.value.replace(/[^0-9.]/g, ""))}
-          className={`${NUM_INPUT} w-14 text-right`}
+          onChange={(e) => { markEdited(); setAov(e.target.value.replace(/[^0-9.]/g, "")); }}
+          className={`${NUM_INPUT} w-14`}
         />
       </label>
 
       {/* Margin */}
-      <label className={CELL_WRAPPER} title={profitDollars ? `$${profitDollars} profit per sale` : "Profit margin"}>
+      <label data-cell="margin" className={CELL_WRAPPER} title={profitDollars ? `$${profitDollars} profit per sale` : "Profit margin"}>
+        <span className={FIELD_LABEL}>Margin</span>
         <input
           type="number"
           min="0"
           max="100"
           value={margin}
-          onChange={(e) => setMargin(e.target.value)}
-          className={`${NUM_INPUT} w-8 text-right`}
+          onChange={(e) => { markEdited(); setMargin(e.target.value); }}
+          className={`${NUM_INPUT} w-8`}
         />
         <span className="text-[11px] text-slate/40 select-none">%</span>
       </label>
 
-      {/* Type */}
-      <select
-        value={productType}
-        onChange={(e) => setProductType(e.target.value)}
-        className={`${CELL} text-[11px] text-slate cursor-pointer truncate text-center`}
-      >
-        <option value="">—</option>
-        {PRODUCT_TYPE_OPTIONS.map((t) => (
-          <option key={t.value} value={t.value}>{t.label}</option>
-        ))}
-      </select>
+      {/* Type — same cell wrapper as the numeric fields (label + hover-editable
+          control) so the four economics fields read as one consistent set. The
+          select is borderless; the wrapper carries the border/focus affordance. */}
+      <label data-cell="type" className={CELL_WRAPPER}>
+        <span className={FIELD_LABEL}>Type</span>
+        <select
+          value={productType}
+          onChange={(e) => { markEdited(); setProductType(e.target.value); }}
+          className="product-type-select bg-transparent outline-none text-[11px] text-slate cursor-pointer truncate"
+        >
+          <option value="">—</option>
+          {PRODUCT_TYPE_OPTIONS.map((t) => (
+            <option key={t.value} value={t.value}>{t.label}</option>
+          ))}
+        </select>
+      </label>
 
-      {/* Delete on row hover */}
-      <button
-        type="button"
-        onClick={requestDelete}
-        className="absolute right-0.5 top-1/2 -translate-y-1/2 p-1 rounded bg-paper border border-slate/10 text-slate/60 hover:bg-apricot hover:text-cream hover:border-apricot shadow-sm opacity-0 group-hover:opacity-100 transition-opacity"
-        aria-label="Delete product"
-      >
-        <TrashIcon className="w-3 h-3" />
-      </button>
       </div>
 
       {showDescription && (
         <div className="px-3 pb-3 -mt-0.5">
           <textarea
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={(e) => { markEdited(); setDescription(e.target.value); }}
             rows={3}
             placeholder="What it is, in plain words — Blot writes ad copy from this. e.g. A 3D-printed jar that holds your pet's whiskers as a keepsake."
             className="w-full px-2.5 py-2 text-[12px] bg-paper border border-slate/15 rounded-lg text-ink placeholder:text-slate/35 outline-none focus:border-plum/40 transition-colors resize-y"
@@ -350,28 +378,6 @@ export default function ProductRow({ product, images = [], onAddImages, onDelete
         </div>
       )}
 
-      <Modal isOpen={showDeleteConfirm} onClose={() => setShowDeleteConfirm(false)} title="Delete product?" showCloseButton darkBackdrop maxWidth="max-w-sm">
-        <p className="text-slate mb-4">
-          Delete &quot;{name || "Untitled product"}&quot;? This cannot be undone.
-        </p>
-        <label className="flex items-center gap-2 mb-6 text-sm text-ink">
-          <input
-            type="checkbox"
-            checked={dontAskAgain}
-            onChange={(e) => setDontAskAgain(e.target.checked)}
-            className="rounded border-slate/40 text-plum focus:ring-plum"
-          />
-          <span>Don&apos;t ask again</span>
-        </label>
-        <div className="flex gap-3 justify-end">
-          <Button variant="ghost" onClick={() => { setShowDeleteConfirm(false); setDontAskAgain(false); }}>Cancel</Button>
-          <Button variant="danger" onClick={() => {
-            try { if (dontAskAgain) localStorage.setItem(SKIP_CONFIRM_KEY, "true"); } catch (_) {}
-            onDelete?.(productId);
-            setShowDeleteConfirm(false);
-          }}>Delete</Button>
-        </div>
-      </Modal>
     </div>
   );
 }

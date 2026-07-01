@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useCallback } from "react";
+import usePlatformModKey from "@/hooks/usePlatformModKey";
 
 /**
  * Returns the correct mention string for an image:
@@ -26,6 +27,9 @@ export default function useChatImageRow({
     [draftImages]
   );
 
+  // Platform-aware modifier label for the multi-select hint (⌘ on Mac, Ctrl else).
+  const modKeyLabel = usePlatformModKey();
+
   // Keep selection consistent with the persistent working set: drop ids for
   // images that have left the row, and always keep one image selected as the
   // reference whenever the row is non-empty.
@@ -49,10 +53,10 @@ export default function useChatImageRow({
     (image, event) => {
       const id = image.id;
 
-      // Modifier key → toggle in/out of the multi-select (Alt on PC, Cmd on
-      // Mac), preserving pick order. Never deselect the last image — the row
-      // always keeps one reference.
-      if (event.altKey || event.metaKey) {
+      // Modifier key → toggle in/out of the multi-select (Cmd on Mac, Ctrl on
+      // Windows; Alt also works), preserving pick order. Never deselect the last
+      // image — the row always keeps one reference.
+      if (event.altKey || event.metaKey || event.ctrlKey) {
         setMultiSelectOrder((prev) => {
           if (prev.includes(id)) return prev.length === 1 ? prev : prev.filter((x) => x !== id);
           return [...prev, id];
@@ -69,11 +73,19 @@ export default function useChatImageRow({
         return;
       }
 
-      // Plain click → make this the sole reference image.
+      // Plain click → make this the sole reference image. When it's the only
+      // image in the row and already active, allow unchecking it so the user
+      // can send with no reference image. (The keep-one-selected effect only
+      // re-runs when the image set changes, so this deselect persists.)
+      if (combinedImages.length === 1 && activeImageIds.has(id)) {
+        setActiveImageIds(new Set());
+        setMultiSelectOrder([]);
+        return;
+      }
       setActiveImageIds(new Set([id]));
       setMultiSelectOrder([id]);
     },
-    [setActiveImageIds, setMultiSelectOrder]
+    [combinedImages, activeImageIds, setActiveImageIds, setMultiSelectOrder]
   );
 
   const handleRemoveDraft = useCallback(
@@ -115,5 +127,6 @@ export default function useChatImageRow({
     handleThumbnailClick,
     handleRemoveDraft,
     getSelectionNumber,
+    modKeyLabel,
   };
 }

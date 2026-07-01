@@ -5,7 +5,9 @@ import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import CreativeNavList from "./CreativeNavList";
 import CreativePreviewArea from "./CreativePreviewArea";
+import CreativeEmptyPane from "./CreativeEmptyPane";
 import BlobbyHeader from "@/components/features/home/WelcomeMessage/BlobbyHeader";
+import { isCreativeStarted } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
 /**
  * Merge the live (in-progress, un-PATCHed) form values onto a creative
@@ -132,7 +134,7 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
             total={progressTotal}
             currentAngle={currentAngle}
           />
-        ) : (
+        ) : isCreativeStarted(focused) ? (
           <CreativePreviewArea
             creative={focused}
             brand={brand}
@@ -142,6 +144,11 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
             liveOverlay={liveOverlay}
             onPreviewChange={onPreviewChange}
           />
+        ) : (
+          // Box seeded with an angle but nothing built into it yet — keep the
+          // body a clean empty state (Blottie + chat invite) instead of an
+          // empty form. The left nav still lists the angles + ads.
+          <CreativeEmptyPane />
         )}
       </div>
     </div>

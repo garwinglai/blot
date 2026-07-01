@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import { FAQS_V2 } from "@/content/landing-v2";
+import { CTAV2 } from "../CTA";
 
 function ShimmerDivider({ delay, duration }) {
   return (
@@ -15,7 +16,7 @@ function ShimmerDivider({ delay, duration }) {
   );
 }
 
-function FAQItem({ number, question, answer, bullets, shimmer, isLast }) {
+function FAQItem({ number, question, answer, bullets, pricingLink, onOpenPricing, shimmer, isLast }) {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -40,7 +41,21 @@ function FAQItem({ number, question, answer, bullets, shimmer, isLast }) {
           isOpen ? "max-h-96 pb-5" : "max-h-0"
         }`}
       >
-        <p className="text-slate text-sm leading-relaxed">{answer}</p>
+        <p className="text-slate text-sm leading-relaxed">
+          {answer}
+          {pricingLink && onOpenPricing && (
+            <>
+              {" "}
+              <button
+                type="button"
+                onClick={onOpenPricing}
+                className="text-grape font-medium underline underline-offset-2 hover:text-ink transition-colors"
+              >
+                See pricing
+              </button>
+            </>
+          )}
+        </p>
         {bullets && (
           <ul className="mt-2.5 space-y-1.5">
             {bullets.map((b, i) => (
@@ -60,7 +75,7 @@ function FAQItem({ number, question, answer, bullets, shimmer, isLast }) {
   );
 }
 
-function FAQList() {
+function FAQList({ onOpenPricing }) {
   return (
     <div className="relative p-6 rounded-2xl border border-silver/30">
       <h2 className="text-sm text-slate mb-8">Questions? We've got answers.</h2>
@@ -73,6 +88,8 @@ function FAQList() {
             question={faq.question}
             answer={faq.answer}
             bullets={faq.bullets}
+            pricingLink={faq.pricingLink}
+            onOpenPricing={onOpenPricing}
             shimmer={faq.shimmer}
             isLast={i === FAQS_V2.length - 1}
           />
@@ -82,24 +99,13 @@ function FAQList() {
   );
 }
 
-function ClosingBlurb() {
-  return (
-    <div className="flex h-full items-center justify-center px-6 py-10">
-      <p className="text-lg md:text-xl font-medium text-ink leading-snug text-center">
-        It&apos;s 2026. Running ads should be easy,{" "}
-        <span className="text-slate">and Blot makes you better at it than ever.</span>
-      </p>
-    </div>
-  );
-}
-
-export default function FAQV2() {
+export default function FAQV2({ onOpenPricing, onOpenSignup, onOpenContact }) {
   return (
     <section className="pt-16 pb-8 px-6">
       <div className="max-w-5xl mx-auto">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <FAQList />
-          <ClosingBlurb />
+          <FAQList onOpenPricing={onOpenPricing} />
+          <CTAV2 onOpenSignup={onOpenSignup} onOpenContact={onOpenContact} />
         </div>
       </div>
     </section>

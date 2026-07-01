@@ -8,6 +8,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { removeStoredThumbnail } from "@/lib/research/thumbnailStore";
 
 export async function DELETE(_request, { params }) {
   try {
@@ -21,6 +22,14 @@ export async function DELETE(_request, { params }) {
       return NextResponse.json({ error: "Ad id required" }, { status: 400 });
     }
 
+    // Grab the stored-thumbnail path before deleting so we can GC the object.
+    const { data: row } = await supabase
+      .from("saved_competitor_ads")
+      .select("ad_data")
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+
     const { error } = await supabase
       .from("saved_competitor_ads")
       .delete()
@@ -31,6 +40,8 @@ export async function DELETE(_request, { params }) {
       console.error("[research/saved DELETE] DB error:", error);
       return NextResponse.json({ error: "Failed to unsave ad" }, { status: 500 });
     }
+
+    await removeStoredThumbnail(supabase, row?.ad_data?.thumb_path);
 
     return NextResponse.json({ ok: true });
   } catch (err) {

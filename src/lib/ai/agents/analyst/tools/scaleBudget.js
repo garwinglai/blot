@@ -15,6 +15,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { getRevertRules, computeAdaptiveCooldownHours } from "@/playbooks/scalingDecisionPlaybook";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 
 const ENTITY_TYPES = ["campaign", "adset"];
 const LARGE_INCREASE_PCT = 20;  // Meta documented: >20% triggers learning reset
@@ -181,6 +182,10 @@ export function createScaleBudgetTool(context) {
           });
         }
       }
+
+      dogfoodLog(
+        `[BLOT DOGFOOD] scale_budget tool called: ${entity_type} ${entity_id} ${current_budget_cents}→${new_budget_cents} cents (${increase_pct >= 0 ? "+" : ""}${increase_pct}%) warnings=${warnings.length}`,
+      );
 
       const pendingAction = {
         action: "campaign_action",

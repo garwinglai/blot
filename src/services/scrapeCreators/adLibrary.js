@@ -32,13 +32,29 @@ function extractCreative(snapshot = {}) {
   return { creative_image_url, creative_video_url: null };
 }
 
+/**
+ * Public profile links for the advertiser, so the card/modal platform glyphs can
+ * deep-link to their pages. Facebook always resolves via the numeric page id;
+ * Instagram needs the handle, which the snapshot carries on ads that ran there.
+ */
+function extractProfileLinks(s = {}, pageId = null) {
+  const igHandle = s.instagram_actor_name || s.ig_username || null;
+  return {
+    page_url: s.page_profile_uri || (pageId ? `https://www.facebook.com/${pageId}` : null),
+    instagram_url: igHandle
+      ? `https://www.instagram.com/${String(igHandle).replace(/^@/, "")}/`
+      : null,
+  };
+}
+
 /** ScrapeCreators ad → the Meta-shaped object CompetitorAdCard / save flow expect. */
 export function normalizeAd(raw) {
   const s = raw.snapshot || {};
   const startSec = raw.start_date;
+  const pageId = raw.page_id || s.page_id || null;
   return {
     id: raw.ad_archive_id,
-    page_id: raw.page_id || s.page_id || null,
+    page_id: pageId,
     page_name: raw.page_name || s.page_name || "Unknown brand",
     ad_creative_bodies: [s.body?.text].filter(Boolean),
     ad_creative_link_titles: [s.title].filter(Boolean),
@@ -51,6 +67,7 @@ export function normalizeAd(raw) {
     // is investing in this angle (Meta never exposes spend/impressions/CTR).
     variations: raw.collation_count || null,
     cta_text: s.cta_text || null,
+    ...extractProfileLinks(s, pageId),
     ...extractCreative(s),
   };
 }

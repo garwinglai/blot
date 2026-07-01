@@ -2,13 +2,14 @@
 
 import { useEffect, useCallback, useState, useMemo, useRef, } from "react";
 import { useParams } from "next/navigation";
-import { useUser, useAssets, useChat, useConversations, useProducts } from "@/hooks";
+import { useUser, useAssets, useChat, useConversations, useProducts, useDesktopNotification } from "@/hooks";
 import { usePlan } from "@/hooks/usePlan";
 import { useBrandKit } from "@/hooks/brand";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useHomeScroll } from "@/components/features/home/useHomeScroll";
 import { extractImagesFromMessages } from "@/lib/utils/extractImagesFromMessages";
 import { resolveMentionsFromText } from "@/components/features/chat/ChatInput/utils/resolveMentions";
+import { getUserTimeZone } from "@/lib/utils/timezone";
 
 /**
  * Orchestrates conversation lifecycle: hooks, state derivation, handlers.
@@ -27,9 +28,10 @@ export function useChatOrchestration() {
   const { userName } = useUser();
   const { assets, uploadFile } = useAssets();
   const { products } = useProducts();
-  const { activePanel, panelData, chatScope, newChatSignal, librarySignal, openPanel, closePanel, setActiveConversationId } = useWorkspace();
+  const { activePanel, panelData, chatScope, newChatSignal, librarySignal, openConvRequest, openPanel, closePanel, setActiveConversationId } = useWorkspace();
   const newChatSignalRef = useRef(newChatSignal);
   const librarySignalRef = useRef(librarySignal);
+  const openConvSeqRef = useRef(openConvRequest?.seq ?? 0);
 
   const {
     conversations, currentId, createConversation, navigateToConversation,
@@ -52,15 +54,20 @@ export function useChatOrchestration() {
     pipelineSteps, error, activePlanId, streamingPlanData, streamingPlanPending,
     sendMessage, abort: abortChat, clearError, refetchMessages,
     latestPlanMessageId, planRevising, updateMessagePlanData,
+    loadOlder, hasMoreOlder, isLoadingOlder,
   } = useChat(currentId);
+
+  // Desktop notifications for finished replies when the user is on another tab/app.
+  // Mounted once here (PersistentChatPanel is the single persistent chat surface);
+  // it listens for the blot:assistant-response-done event useChat dispatches.
+  const { ensurePermission: ensureNotifyPermission } = useDesktopNotification();
 
   const [showLibrary, setShowLibrary] = useState(false);
   const [prefillText, setPrefillText] = useState(null);
   const [pendingMessage, setPendingMessage] = useState(null);
-  const [usageCapModal, setUsageCapModal] = useState({ open: false, used: 0, cap: 0 });
+  const [outOfCredits, setOutOfCredits] = useState({ open: false, plan: "free" });
   const [homeResetKey, setHomeResetKey] = useState(0);
   const [planViewed, _setPlanViewed] = useState(false);
-  const [planThumbnailAnimated, setPlanThumbnailAnimated] = useState(false);
 
   // Persist planViewed per conversation so it survives reload
   const setPlanViewed = useCallback((val) => {
@@ -94,7 +101,7 @@ export function useChatOrchestration() {
   }, [messages, pendingMessage, assets]);
 
   const resolvedPlanId = activePlanId || conversationData?.conversation?.metadata?.active_plan_id || null;
-  const { plan, isLoading: isPlanLoading, error: planError, updatePlan, approvePlan, pushToMeta, mutate: mutatePlan } = usePlan(resolvedPlanId);
+  const { plan, isLoading: isPlanLoading, error: planError, updatePlan, pushToMeta, mutate: mutatePlan } = usePlan(resolvedPlanId);
   const { brandKit } = useBrandKit();
 
   const handlePlanUpdate = useCallback(async (updates, options) => {
@@ -109,15 +116,6 @@ export function useChatOrchestration() {
   const hasProductImages = Array.isArray(bp?.productImages) && bp.productImages.length > 0;
   const hasAudienceTypeSelected = Boolean(bp?.audienceType);
   const hasProductImagesSelected = Boolean(bp?.hasNoImages || hasProductImages);
-  // Exposed for ActiveCardPill so it can hide once the user has submitted
-  // the card (working_draft.user_inputs has the corresponding field filled).
-  // Without this signal the pill loops back to a submitted card whenever the
-  // next assistant turn doesn't surface a new card of its own.
-  const workingDraftInputs = conversationData?.conversation?.metadata?.working_draft?.user_inputs || null;
-  // Full working_draft — consumed by PlanningPill to show overall plan progress
-  // (title, N/M fields filled, status). ActiveCardPill only needs user_inputs;
-  // PlanningPill needs the full doc for title + detour count.
-  const workingDraft = conversationData?.conversation?.metadata?.working_draft || null;
   const productImagesSelectionStatus = bp?.hasNoImages ? "no_images" : hasProductImages ? "has_images" : "pending";
   const hasBudgetAndObjective = (bp?.budgetCents ?? bp?.budgetAmount) > 0;
 
@@ -130,7 +128,6 @@ export function useChatOrchestration() {
 
   useEffect(() => {
     setOptimisticProductImagesResolved(false);
-    setPlanThumbnailAnimated(false);
     // Restore planViewed from localStorage for this conversation
     try {
       _setPlanViewed(currentId ? localStorage.getItem(`blot:planViewed:${currentId}`) === "1" : false);
@@ -152,24 +149,6 @@ export function useChatOrchestration() {
     return () => window.removeEventListener("blot:chat-prefill", onPrefill);
   }, []);
 
-  // Plan-continue event from PlanContinueButton on setup-card messages. Same
-  // decoupled-dispatch pattern as blot:chat-prefill — keeps ChatMessage from
-  // needing a direct handler prop. handlePlanResume is the right destination
-  // because it already does "surface the next intake card given current
-  // working_draft state" (with the API-fallback path used here since the
-  // assistant turn that triggered Continue has setup_card but no
-  // intake_card_request, so scroll-to-card has nothing to target).
-  useEffect(() => {
-    function onPlanContinue() {
-      // Read latest handler via ref so this listener stays stable across
-      // re-renders without re-subscribing.
-      handlePlanContinueRef.current?.();
-    }
-    window.addEventListener("blot:plan-continue", onPlanContinue);
-    return () => window.removeEventListener("blot:plan-continue", onPlanContinue);
-  }, []);
-  const handlePlanContinueRef = useRef(null);
-
   // Auto-send: callers (e.g. CampaignDetailContent's handleApprove on first-
   // time plan approval) dispatch `blot:auto-send` with `detail.text` to
   // post a user message and trigger a normal chat turn — gives the user
@@ -180,19 +159,43 @@ export function useChatOrchestration() {
     function onAutoSend(e) {
       const text = e?.detail?.text;
       if (typeof text !== "string" || text.length === 0) return;
-      handleSendRef.current?.(text, {}, null, null, null, []);
+      // When the caller names a campaign (e.g. the Report tab's "Chat with Blot"),
+      // hard-pin the conversation to it so the turn — and every later turn, even
+      // after the panel closes — stays grounded in that campaign's data.
+      const campaignId = e?.detail?.campaignId || null;
+      // A report card also passes the recommendation's id so the route can open the pinned chat
+      // working that exact move (precise entity + the analysis's reasoning), not just the prose.
+      const focusRecommendationId = e?.detail?.focusRecommendationId || null;
+      // A ledger card (a check / question / manual task) passes its id so the
+      // record_analysis_outcome tool resolves THIS exact row when the owner answers.
+      const ledgerItemId = e?.detail?.ledgerItemId || null;
+      const extraBody =
+        campaignId || focusRecommendationId || ledgerItemId
+          ? {
+              ...(campaignId ? { pin_campaign_id: campaignId } : {}),
+              ...(focusRecommendationId ? { focus_recommendation_id: focusRecommendationId } : {}),
+              ...(ledgerItemId ? { ledger_item_id: ledgerItemId } : {}),
+            }
+          : null;
+      handleSendRef.current?.(text, {}, null, null, null, [], null, null, null, null, extraBody);
     }
     window.addEventListener("blot:auto-send", onAutoSend);
     return () => window.removeEventListener("blot:auto-send", onAutoSend);
   }, []);
 
-  const handleNewChat = useCallback(() => {
+  const handleNewChat = useCallback((scopeCampaignId = null) => {
     setPendingMessage(null);
     setPrefillText(null);
     setShowLibrary(false);
     resetConversation();
     setHomeResetKey((k) => k + 1);
-  }, [resetConversation]);
+    // The fresh-chat nudge passes the current campaign id (a string) so the new chat stays focused on
+    // it — opening the panel sets chatScope, which grounds the new conversation from persisted
+    // analysis. Other callers pass no arg (or a click event), which is ignored by the string guard.
+    if (typeof scopeCampaignId === "string" && scopeCampaignId) {
+      openPanel("campaigns", { campaignId: scopeCampaignId });
+    }
+  }, [resetConversation, openPanel]);
 
   const handleDeleteConversation = useCallback(async (id) => {
     const isDeletingCurrent = currentId === id;
@@ -248,9 +251,14 @@ export function useChatOrchestration() {
   const handleSend = useCallback(
     async (content, mentions, model, _ar, _layoutId, imageUrls = [], _agentType = null, _suggestion = null, extraMetadata = null, contextImageUrl = null, additionalExtraBody = null) => {
       // Fill in mentions from the message text when the caller didn't pass
-      // any (synthetic-trigger paths in StrategistCardShell ship `null`/{}).
+      // any (some callers ship `null`/{}).
       // Idempotent for organic sends — they pass already-resolved mentions
       // and the resolver yields the same ids.
+      // Tie the notification permission prompt to this real user gesture —
+      // browsers reject requestPermission outside one. No-ops after the first
+      // grant/deny, so it only ever prompts once.
+      ensureNotifyPermission();
+
       const hasResolvedMentions =
         mentions && Object.values(mentions).some((arr) => Array.isArray(arr) && arr.length > 0);
       const effectiveMentions = hasResolvedMentions
@@ -283,13 +291,17 @@ export function useChatOrchestration() {
           navigateToConversation(convId);
           // Set a preview title from the message so the library never shows "Untitled"
           const previewTitle = content.length > 50 ? content.substring(0, 50) + "..." : content;
+          // `refresh` is useSWRInfinite's mutate — `pages` is the array of page
+          // objects, not a single { conversations, nextCursor }. Map the title
+          // update across whichever page holds the new conversation.
           refresh(
-            (current) => ({
-              ...current,
-              conversations: (current?.conversations || []).map((c) =>
-                c.id === convId ? { ...c, title: previewTitle } : c
-              ),
-            }),
+            (pages) =>
+              pages?.map((p) => ({
+                ...p,
+                conversations: (p?.conversations || []).map((c) =>
+                  c.id === convId ? { ...c, title: previewTitle } : c
+                ),
+              })),
             { revalidate: false }
           );
         }
@@ -322,7 +334,7 @@ export function useChatOrchestration() {
         // own a chat context (assets/brandkit/settings — passing hint to the AI).
         // active_ad_index — read from `?ad=N` so chat advice scopes to the
         // ad the user has selected in the form. The chat-stream route forwards
-        // it to loadCreativePhaseContext; renderCreativePhaseBlock then tells
+        // it to loadCreativePhaseContext; the creative-phase prompt then tells
         // Blot "active ad in the form: #N" so per-ad questions land correctly.
         const activeAdIndex = (() => {
           if (typeof window === "undefined") return null;
@@ -344,12 +356,11 @@ export function useChatOrchestration() {
             ...(activeAdIndex != null ? { active_ad_index: activeAdIndex } : {}),
           };
         }
-        // additionalExtraBody is how callers (e.g. handleSendQuickReply →
-        // StrategistCardShell) inject top-level request-body keys for the
-        // chat stream route. Used by the synthetic-trigger handshake to pass
-        // { source: "intake-submit", card_type } so the route can branch to
-        // runSyntheticTrigger.
+        // additionalExtraBody is how callers (e.g. handleSendQuickReply, the
+        // blot:auto-send pin_campaign_id path) inject top-level request-body
+        // keys for the chat stream route.
         const extraBody = {
+          timeZone: getUserTimeZone(),
           ...(contextImageUrl ? { contextImageUrl } : {}),
           ...(pageContext ? { pageContext } : {}),
           ...(additionalExtraBody || {}),
@@ -362,8 +373,13 @@ export function useChatOrchestration() {
           setTimeout(() => refresh(), 2000);
         }
       } catch (err) {
-        if (err?.type === "daily_limit_reached") {
-          setUsageCapModal({ open: true, used: err.used || 0, cap: err.cap || 0 });
+        if (err?.type === "out_of_credits") {
+          setOutOfCredits({
+            open: true,
+            plan: err.plan || "free",
+            heldBack: err.heldBack || false,
+            purchasedDollars: err.purchasedDollars || 0,
+          });
         }
       } finally {
         setPendingMessage(null);
@@ -384,7 +400,7 @@ export function useChatOrchestration() {
         }
       }
     },
-    [currentId, createConversation, navigateToConversation, sendMessage, activePanel, panelData, chatScope, refresh, plan, resolvedPlanId, brandKit, products, assets]
+    [currentId, createConversation, navigateToConversation, sendMessage, activePanel, panelData, chatScope, refresh, plan, resolvedPlanId, brandKit, products, assets, ensureNotifyPermission]
   );
 
   // Keep the self-ref pointed at the latest closure so the queue-flush in
@@ -414,9 +430,19 @@ export function useChatOrchestration() {
     setShowLibrary(false);
   }, [selectConversation]);
 
+  // Workspace bridge — a panel (e.g. the Plan list) asked to open a specific
+  // conversation. Switch to it unless it's already the active chat.
+  useEffect(() => {
+    if (!openConvRequest || openConvRequest.seq === openConvSeqRef.current) return;
+    openConvSeqRef.current = openConvRequest.seq;
+    if (openConvRequest.id && openConvRequest.id !== currentId) {
+      handleSelectConversation(openConvRequest.id);
+    }
+  }, [openConvRequest, currentId, handleSelectConversation]);
+
   const handleSendQuickReply = useCallback(
-    // Third arg (extraBody) lets callers like StrategistCardShell pass
-    // top-level keys to the chat stream route — see synthetic-trigger flow.
+    // Third arg (extraBody) lets callers pass top-level keys to the chat
+    // stream route.
     (text, extraMeta, extraBody) => handleSend(text, {}, null, null, null, [], null, null, extraMeta, null, extraBody),
     [handleSend]
   );
@@ -429,9 +455,23 @@ export function useChatOrchestration() {
   const hasActiveConversation = !!pendingMessage || !!currentId;
   const msgs = displayMessages();
   const showLoading = isLoading || isFetchingConversation || !!pendingMessage;
+  // First-time fetch of a previous conversation's history (not an in-flight
+  // send) and nothing rendered yet → show a skeleton instead of the "Blot is
+  // thinking" mascot, which reads wrong for a plain load. Warm-cache revisits
+  // have messages immediately and skip this.
+  const isLoadingHistory =
+    isFetchingConversation && !isLoading && !pendingMessage && msgs.length === 0;
   const effectiveThinkingStep = pendingMessage && !thinkingStep ? "Thinking" : thinkingStep;
 
-  useHomeScroll({ scrollContainerEl, innerContentEl, isLoading, conversationId: currentId });
+  useHomeScroll({
+    scrollContainerEl,
+    innerContentEl,
+    isLoading,
+    conversationId: currentId,
+    onLoadOlder: loadOlder,
+    hasMoreOlder,
+    isLoadingOlder,
+  });
 
   const hasPlan = Boolean(resolvedPlanId);
 
@@ -494,100 +534,6 @@ export function useChatOrchestration() {
     autoOpenedRef.current = null;
   }, [currentId]);
 
-  // Plan-start entry — fired by the toolbar PlanCampaignButton and the inline
-  // "Plan a campaign" suggestion below assistant messages. Posts a synthetic
-  // plan-start trigger; the route handler creates working_draft and surfaces
-  // the first intake card. Conversation metadata refetch hydrates the
-  // PlanningPill on the next render.
-  const handleStartPlanning = useCallback(
-    (productContext = null) => {
-      console.log("[blot:client:plan-start] click", {
-        currentId,
-        hasProductContext: !!productContext,
-        mentionedProducts: productContext?.mentions?.products?.length || 0,
-      });
-      const meta = { intent: "plan_start" };
-      if (productContext) meta.product_context = productContext;
-      handleSend(
-        "Plan a campaign",
-        productContext?.mentions || null,
-        null,
-        null,
-        null,
-        [],
-        null,
-        null,
-        meta
-      );
-    },
-    [handleSend, currentId]
-  );
-
-  // PlanningPill resume/cancel handlers — POST directly to deterministic
-  // /api/blot/plan/* endpoints. No LLM call. Server mutates working_draft
-  // and inserts the assistant message; client refetches to pick up the
-  // change. refetchMessages() refreshes both chat history and conversation
-  // metadata (the same SWR call), so the pill state stays in sync.
-  const handlePlanResume = useCallback(async () => {
-    console.log("[blot:client:plan-resume] click", { currentId });
-    if (!currentId) {
-      console.warn("[blot:client:plan-resume] no currentId — aborting");
-      return;
-    }
-    try {
-      const res = await fetch("/api/blot/plan/resume", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationId: currentId }),
-      });
-      console.log("[blot:client:plan-resume] response", { status: res.status, ok: res.ok });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        console.error("[blot:client:plan-resume] failed", body);
-        return;
-      }
-      const body = await res.json().catch(() => ({}));
-      console.log("[blot:client:plan-resume] body", body);
-      await refetchMessages();
-    } catch (err) {
-      console.error("[blot:client:plan-resume] error", err);
-    }
-  }, [currentId, refetchMessages]);
-
-  // Bind the ref so the always-on blot:plan-continue listener calls the
-  // current closure of handlePlanResume (which captures currentId +
-  // refetchMessages). Without this, the event listener would close over a
-  // stale handler from first render.
-  handlePlanContinueRef.current = handlePlanResume;
-
-  // Confirmation lives in PlanningPill's Modal now — by the time this fires
-  // the user has already confirmed in-UI. Don't double-confirm.
-  const handlePlanCancel = useCallback(async () => {
-    console.log("[blot:client:plan-cancel] click", { currentId });
-    if (!currentId) {
-      console.warn("[blot:client:plan-cancel] no currentId — aborting");
-      return;
-    }
-    try {
-      const res = await fetch("/api/blot/plan/cancel", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationId: currentId }),
-      });
-      console.log("[blot:client:plan-cancel] response", { status: res.status, ok: res.ok });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        console.error("[blot:client:plan-cancel] failed", body);
-        return;
-      }
-      const body = await res.json().catch(() => ({}));
-      console.log("[blot:client:plan-cancel] body", body);
-      await refetchMessages();
-    } catch (err) {
-      console.error("[blot:client:plan-cancel] error", err);
-    }
-  }, [currentId, refetchMessages]);
-
   const handleViewPlan = useCallback(() => {
     if (!resolvedPlanId) return;
     // Drafts (Blot's plans) live in the Plan panel. Open it with the linked
@@ -633,36 +579,25 @@ export function useChatOrchestration() {
     conversations, currentId, isConversationsLoading,
     isConversationsLoadingMore, conversationsHasMore, loadMoreConversations,
     conversationCount: conversations.length,
-    hasActiveConversation, msgs, showLoading, chatImages,
+    hasActiveConversation, msgs, showLoading, chatImages, isLoadingOlder, isLoadingHistory,
     // Chat streaming
     streamingContent, ackContent, streamingPromptForChoice, effectiveThinkingStep, thinkingContent,
     pipelineSteps, error, clearError, streamingPlanData, streamingPlanPending,
     scrollContainerRef: setScrollContainerEl,
     innerContentRef: setInnerContentEl,
     // Plan
-    plan, isPlanLoading, planError, updatePlan: handlePlanUpdate, approvePlan, pushToMeta, mutatePlan, latestPlanMessageId, planRevising,
+    plan, isPlanLoading, planError, updatePlan: handlePlanUpdate, pushToMeta, mutatePlan, latestPlanMessageId, planRevising,
     // Business profile derivations
     hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus,
     optimisticProductImagesResolved, hasBudgetAndObjective,
-    // Working-draft signals.
-    // workingDraftInputs → consumed by ActiveCardPill to hide submitted cards.
-    // workingDraft (full) → consumed by PlanningPill to render plan progress.
-    // industryLabel → PlanningPill uses it to decide whether to show the
-    //                 conditional sub_niche row (industries with SAC
-    //                 disambiguation need it; everyone else gets the base
-    //                 5-row checklist).
-    workingDraftInputs,
-    workingDraft,
-    industryLabel: brandKit?.business?.industry || brandKit?.industry || null,
-    handlePlanResume, handlePlanCancel, handleStartPlanning,
     // Handlers
     handleSend, handleStop, handleCancelQueued, queuedMessage, handleNewChat, handleSelectConversation, handleRejectWithFollowUp,
     handleSendQuickReply, handleConfirmProductSelection, handleViewPlan, refetchMessages,
     // Plan panel state
-    planViewed, hasPlan, planThumbnailAnimated, setPlanThumbnailAnimated,
+    planViewed, hasPlan,
     // UI state
     showLibrary, setShowLibrary, prefillText, setPrefillText,
-    usageCapModal, setUsageCapModal, homeResetKey,
+    outOfCredits, setOutOfCredits, homeResetKey,
     deleteConversation: handleDeleteConversation, deleteAllConversations: handleDeleteAllConversations, updateConversationTitle,
     isLoading,
     welcomeFlow, setWelcomeFlow,

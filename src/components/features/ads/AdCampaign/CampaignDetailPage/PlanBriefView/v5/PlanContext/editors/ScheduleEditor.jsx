@@ -127,7 +127,14 @@ function diffDays(startIso, endIso) {
 
 export function formatSchedule(schedule) {
   const n = normalize(schedule);
-  if (!n.startDate) return "—";
+  if (!n.startDate) {
+    // No explicit start date is the COMMON, complete case: campaigns push to
+    // Meta paused and begin when the user activates them. A duration alone is a
+    // real schedule ("starts on launch, runs N days") — only show "—" when
+    // there's no duration either (genuinely unset).
+    if (n.durationDays != null) return `Starts when you launch · ${n.durationDays} days`;
+    return "—";
+  }
   if (n.isOngoing) return `${formatHuman(n.startDate)} · runs until you pause`;
   if (n.endDate) return `${formatHuman(n.startDate)} – ${formatHuman(n.endDate)} · ${n.durationDays} days`;
   return `${formatHuman(n.startDate)} · ${n.durationDays} days`;

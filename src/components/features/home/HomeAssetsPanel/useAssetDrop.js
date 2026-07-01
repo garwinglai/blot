@@ -1,6 +1,6 @@
 import { useState, useCallback } from "react";
 
-const ACCEPTED = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".pdf"];
+const ACCEPTED = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".pdf", ".mp4", ".mov", ".webm"];
 
 function isAccepted(file) {
   const ext = "." + (file.name?.split(".").pop() ?? "").toLowerCase();

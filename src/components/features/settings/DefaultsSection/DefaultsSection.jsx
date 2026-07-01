@@ -80,7 +80,7 @@ function SubNav({ active, onSelect }) {
           >
             {s.label}
             {isActive && (
-              <span className="absolute left-2 right-2 -bottom-px h-[2px] bg-coal rounded-full" />
+              <span className="absolute left-2 right-2 -bottom-px h-[2px] bg-ink rounded-full" />
             )}
           </button>
         );

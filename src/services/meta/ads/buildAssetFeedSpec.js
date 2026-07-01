@@ -21,11 +21,12 @@ export function buildAssetFeedSpec({ generatedAds, experiments, landingPageUrl, 
   const descriptions = [];
   const seen = { images: new Set(), bodies: new Set(), titles: new Set(), descriptions: new Set() };
 
-  // Collect images from generated ads (deduplicated)
+  // Collect images from generated ads (deduplicated). Prefer the durable Meta image_hash
+  // (cached by ensureMetaImageHashes) over the transient URL, which Meta may fail to download.
   for (const ad of (generatedAds || [])) {
     if (ad.image_url && !seen.images.has(ad.image_url)) {
       seen.images.add(ad.image_url);
-      images.push({ url: ad.image_url });
+      images.push(ad.metadata?.meta_image_hash ? { hash: ad.metadata.meta_image_hash } : { url: ad.image_url });
     }
   }
 

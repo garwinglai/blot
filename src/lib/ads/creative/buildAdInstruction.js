@@ -29,12 +29,16 @@
  *        one entry per product image (grounding optional per entry); length sets
  *        singular vs plural phrasing
  * @param {string|null} [args.headline] — short in-image text to bake (optional)
+ * @param {boolean} [args.styleReference] — when true, a brand STYLE-anchor image
+ *        rides LAST in the model's reference set. The instruction tells the model
+ *        to match its look/feel (palette, lighting, treatment) but never copy its
+ *        contents. The caller guarantees the style image is the final reference.
  * @returns {string}
  */
 
 const MAX_DESCRIPTION_CHARS = 500; // enough to ground, not enough to bloat
 
-export function buildAdInstruction({ prompt, products = [], headline = null }) {
+export function buildAdInstruction({ prompt, products = [], headline = null, styleReference = false }) {
   const scene = (prompt || "").trim();
   if (!scene) return "";
 
@@ -74,6 +78,19 @@ export function buildAdInstruction({ prompt, products = [], headline = null }) {
 
   // The scene — the ONLY creative direction, straight from the user. No examples.
   parts.push(`Scene: ${scene}. Build only this; do not add unrelated subjects or props.`);
+
+  // Optional STYLE anchor — a real brand image appended LAST in the reference
+  // set so the ad inherits the brand's actual aesthetic instead of the model's
+  // generic default. Look/feel only; never its contents (it may be a homepage
+  // screenshot with UI, or a lifestyle photo of a different subject).
+  if (styleReference) {
+    parts.push(
+      "Style reference: the FINAL image provided is a STYLE reference only — match its " +
+      "color palette, lighting, photographic treatment, and overall mood so the ad looks " +
+      "on-brand. Do not copy its contents, layout, text, UI, products, or any subject from " +
+      "it; take only the look and feel.",
+    );
+  }
 
   // Optional short in-image text — quoted verbatim so it renders accurately.
   if (headline && headline.trim()) {

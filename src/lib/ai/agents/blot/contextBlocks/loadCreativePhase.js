@@ -7,9 +7,9 @@
  * "creatives_approved"). That keeps the query cost on live-campaign turns
  * (where Blot is in analyst mode) at zero.
  *
- * Returns the shape `renderCreativePhaseBlock` consumes, or null when not
- * in the creative phase. Caller passes the result straight through to
- * runBlot as the `creativePhase` arg.
+ * Returns the creative-phase context, or null when not in the creative phase.
+ * Caller passes the result straight through to runBlot as the `creativePhase`
+ * arg, which feeds buildSimpleCreativePrompt.
  *
 Shares the getAdAndAngleCounts helper so the system-prompt block and the
  * CreativeTab hero stay in sync on counts.
@@ -18,10 +18,18 @@ Shares the getAdAndAngleCounts helper so the system-prompt block and the
 import { findApplicableRules, rulesBySeverity } from "@/playbooks/compliancePolicy";
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
-import { getPhaseState } from "@/lib/ai/agents/blot/creativePhase/phaseState";
+import { getPhaseState, hasStartedCreativePhase } from "@/lib/ai/agents/blot/creativePhase/phaseState";
+import { patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
 import { buildCreativePhaseContext } from "@/lib/ai/agents/blot/creativePhase/buildCreativePhaseContext";
-import { getPlanProductName } from "@/lib/ads/plan/planAccessors";
+import { describeProvidedImages } from "@/lib/ai/agents/blot/creativePhase/vision/describeProvidedImages";
+import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
+import { getPlanProduct, getPlanProductName } from "@/lib/ads/plan/planAccessors";
+import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
+// Legacy plans (pre-wizard-collapse) sit in these statuses while in the
+// creative editor. Post-collapse, plans stay "draft" until push — the creative
+// phase is instead signalled by an initialized phase_state on the cohort draft
+// (see the draft branch in loadCreativePhaseContext).
 const CREATIVE_PHASE_STATUSES = new Set(["approved", "creatives_approved"]);
 
 function summarisePlanForBlock(planData) {
@@ -38,6 +46,20 @@ function summarisePlanForBlock(planData) {
     data.audiences?.[0]?.label ||
     data.targeting?.summary ||
     null;
+  // Signal facts the plan sized against — the creative phase reasons from these
+  // when it DECIDES the angle count (the plan only commits the ad count). Pulled
+  // from creative_capacity where proposePlanDocument persists them.
+  const cap = data.creative_capacity || {};
+  const signal = {
+    clearsLearningPhase:
+      typeof cap.clears_learning_phase === "boolean" ? cap.clears_learning_phase : null,
+    projectedConversionsPerWeek:
+      typeof cap.projected_conversions_per_week === "number" ? cap.projected_conversions_per_week : null,
+    affordableCleanCells:
+      typeof cap.affordable_clean_cells === "number" ? cap.affordable_clean_cells : null,
+    projectedCpaCents:
+      typeof cap.projected_cpa_cents === "number" ? cap.projected_cpa_cents : null,
+  };
   return {
     adCount,
     anglesPlanned: angleCount,
@@ -45,27 +67,30 @@ function summarisePlanForBlock(planData) {
     dailyBudget,
     audienceLabel,
     objective: data.objective || "SALES",
+    signal,
   };
 }
 
 async function fetchProductImageCount(supabase, userId, planData) {
+  // Product photos live in the ASSETS table (joined by product_id) — the
+  // products image columns were dropped (migration 20260403). Always query the
+  // assets table rather than the plan snapshot's frozen images[]: the snapshot
+  // goes stale the moment the user adds an image mid-phase, and this count must
+  // match what generation actually finds (resolveProductImages reads the same
+  // table) so the "add a product image" resurface clears the instant they do.
   const planProduct = planData?.product || null;
-  if (Array.isArray(planProduct?.images) && planProduct.images.length > 0) {
-    return planProduct.images.length;
-  }
   const productId =
+    getPlanProduct(planData)?.product_id ||
     planProduct?.id ||
     planProduct?.productId ||
-    planProduct?.shopify_product_id ||
     null;
   if (!productId) return 0;
-  const { data } = await supabase
-    .from("products")
-    .select("images")
-    .or(`id.eq.${productId},shopify_product_id.eq.${productId}`)
+  const { count } = await supabase
+    .from("assets")
+    .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
-    .maybeSingle();
-  return Array.isArray(data?.images) ? data.images.length : 0;
+    .eq("product_id", productId);
+  return count || 0;
 }
 
 async function fetchPlanAssetCount(supabase, userId, planData) {
@@ -79,6 +104,51 @@ async function fetchPlanAssetCount(supabase, userId, planData) {
     .eq("user_id", userId)
     .in("id", ids);
   return count || 0;
+}
+
+/**
+ * Resolve the user's shared images (live conversation set ∪ plan_data.asset_ids)
+ * into a vision catalog Blot can actually reason about: per image, whether it's ad-ready, what it
+ * depicts, etc. The chat runtime is text-only, so without this Blot only sees
+ * URLs and can't match angles to images or detect an ad-ready creative.
+ *
+ * Incremental + cached: results live in phase_state.provided_images keyed by
+ * asset_id, so each image is described by the vision pass exactly once per
+ * creative phase. Returns the catalog with a freshly-resolved url attached.
+ */
+async function resolveProvidedImages({ supabase, userId, planId, planData, lockedState, sharedAssetIds = [] }) {
+  // Union the LIVE shared-image set (every image shared in the conversation,
+  // including mid-phase uploads) with the plan's frozen asset_ids snapshot.
+  // The live set is the real source; plan_data is a fallback for older plans.
+  const planAssetIds = Array.isArray(planData?.asset_ids) ? planData.asset_ids : [];
+  const live = Array.isArray(sharedAssetIds) ? sharedAssetIds : [];
+  const assetIds = Array.from(new Set([...live, ...planAssetIds]))
+    .filter((id) => typeof id === "string" && id);
+  if (assetIds.length === 0) return [];
+
+  const phase = getPhaseState(lockedState);
+  const cached = Array.isArray(phase.provided_images) ? phase.provided_images : [];
+  const cachedById = new Map(cached.map((c) => [c.asset_id, c]));
+
+  const urlById = await resolveAssetUrls(supabase, userId, assetIds);
+
+  // Catalog only images we haven't seen yet — steady-state cost is zero.
+  const undescribed = assetIds.filter((id) => !cachedById.has(id) && urlById[id]);
+  let catalog = cached.filter((c) => assetIds.includes(c.asset_id)); // drop removed
+  if (undescribed.length > 0) {
+    const fresh = await describeProvidedImages(
+      undescribed.map((id) => ({ asset_id: id, url: urlById[id] })),
+    );
+    catalog = [...catalog, ...fresh];
+    // Best-effort cache write — a failure just means we describe again next
+    // turn, never a hard error on the user's turn.
+    await patchPhaseState(supabase, userId, planId, { provided_images: catalog }).catch((err) => {
+      console.warn("[creativePhase:context] provided_images cache write failed:", err?.message);
+    });
+  }
+
+  // URLs aren't persisted (they can rotate); asset_id is the durable key.
+  return catalog.map((c) => ({ ...c, url: urlById[c.asset_id] || null }));
 }
 
 async function fetchTotalAssetCount(supabase, userId) {
@@ -157,13 +227,52 @@ function buildComplianceDigest(brandKit) {
   };
 }
 
-async function fetchCohortStateAndPhase(supabase, userId, planId) {
-  const { data } = await supabase
-    .from("creative_cohort_drafts")
-    .select("creatives, locked_state")
-    .eq("plan_id", planId)
-    .eq("user_id", userId)
-    .maybeSingle();
+/**
+ * Per-box view of which seeded boxes have one of the user's images bound to
+ * them (set at angle lock via confirm_creative_plan). Joins the box's
+ * provided_image.asset_id back to the vision catalog for the live url +
+ * description so BUILDING knows, as a hard fact, which ad has a user image,
+ * whether it's ad-ready, and the url to pass to generate_creative. Only
+ * surfaces not-yet-complete boxes — the actionable ones.
+ */
+function buildBoxProvidedImages(creatives, providedImages) {
+  const byId = new Map((providedImages || []).map((p) => [p.asset_id, p]));
+  return (Array.isArray(creatives) ? creatives : [])
+    .filter((c) => c?.provided_image?.asset_id && c.status !== "complete")
+    .map((c) => {
+      const v = byId.get(c.provided_image.asset_id) || {};
+      return {
+        ad_index: c.ad_index,
+        ad_ready: c.provided_image.ad_ready === true,
+        background: v.background || null,
+        depicts: v.depicts || null,
+        leads_with: v.leads_with || null,
+        url: v.url || null,
+      };
+    });
+}
+
+/**
+ * Ordered build plan: every box by ad_index with its angle + status, plus the
+ * next box to build (lowest-index non-complete). Boxes are seeded contiguous
+ * per angle, so ad_index order == "finish angle 1's ads, then angle 2's". This
+ * drives the BUILD ORDER block so Blot fills boxes in sequence instead of
+ * jumping to a later angle while an earlier angle still has an empty ad.
+ */
+function buildBoxPlan(creatives) {
+  const rows = (Array.isArray(creatives) ? creatives : [])
+    .slice()
+    .sort((a, b) => (a?.ad_index ?? 0) - (b?.ad_index ?? 0))
+    .map((c) => ({
+      ad_index: c?.ad_index ?? 0,
+      angle_label: c?.angle?.label || null,
+      status: deriveStatus(c),
+    }));
+  const next = rows.find((r) => r.status !== "complete") || null;
+  return { rows, nextAdIndex: next ? next.ad_index : null };
+}
+
+function summariseCohortRow(data) {
   const creatives = Array.isArray(data?.creatives) ? data.creatives : [];
   const total = creatives.length;
   const complete = creatives.filter((c) => c?.status === "complete").length;
@@ -175,6 +284,16 @@ async function fetchCohortStateAndPhase(supabase, userId, planId) {
   };
 }
 
+async function fetchCohortRow(supabase, userId, planId) {
+  const { data } = await supabase
+    .from("creative_cohort_drafts")
+    .select("creatives, locked_state")
+    .eq("plan_id", planId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  return data || null;
+}
+
 /**
  * @param {Object} params
  * @param {import("@supabase/supabase-js").SupabaseClient} params.supabase
@@ -184,7 +303,7 @@ async function fetchCohortStateAndPhase(supabase, userId, planId) {
  * @param {number|null} [params.activeAdIndex] — from pageContext, scopes chat to one ad
  * @returns {Promise<Object|null>} creativePhase arg shape, or null when not applicable
  */
-export async function loadCreativePhaseContext({ supabase, userId, campaignId, brandKit = null, activeAdIndex = null }) {
+export async function loadCreativePhaseContext({ supabase, userId, campaignId, brandKit = null, activeAdIndex = null, sharedAssetIds = [] }) {
   if (!supabase || !userId || !campaignId) return null;
 
   // Pull the latest plan for this campaign entity. Drafts return null
@@ -198,7 +317,18 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
     .limit(1)
     .maybeSingle();
 
-  if (!plan || !CREATIVE_PHASE_STATUSES.has(plan.status)) return null;
+  if (!plan || plan.status === "pushed") return null;
+
+  // Gate: legacy creative-phase statuses proceed directly. For a draft plan
+  // (wizard collapse — status stays "draft" until push), the creative phase is
+  // active only once it's been started — signalled by an initialized
+  // phase_state on the cohort draft. We fetch the cohort row up front so this
+  // gate is one query, and reuse it in the fan-out below (no double-fetch).
+  const cohortRow = await fetchCohortRow(supabase, userId, plan.id).catch(() => null);
+  const inCreativePhase =
+    CREATIVE_PHASE_STATUSES.has(plan.status) ||
+    hasStartedCreativePhase(cohortRow?.locked_state);
+  if (!inCreativePhase) return null;
 
   // Fan out the data fetches in parallel — independent reads, each scoped
   // to user_id so RLS still gates. anchorsResult pulls voice_anchors + gaps
@@ -206,21 +336,18 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
   // brand signal (brand voice examples, scraped page excerpts, past winners,
   // product description, optionally reviews when populated). Without this,
   // Phase 2 angle proposals run on LLM general knowledge alone.
+  const cohortAndPhase = summariseCohortRow(cohortRow);
   const [
     productImageCount,
     planAssetCount,
     totalAssetCount,
-    cohortAndPhase,
     pastLearnings,
     anchorsResult,
+    providedImages,
   ] = await Promise.all([
     fetchProductImageCount(supabase, userId, plan.plan_data).catch(() => 0),
     fetchPlanAssetCount(supabase, userId, plan.plan_data).catch(() => 0),
     fetchTotalAssetCount(supabase, userId).catch(() => 0),
-    fetchCohortStateAndPhase(supabase, userId, plan.id).catch(() => ({
-      cohortState: { total: 0, complete: 0, inProgress: 0, empty: 0 },
-      phaseState: null,
-    })),
     fetchPastLearnings(supabase, userId, plan.plan_data).catch(() => null),
     buildCreativePhaseContext({
       supabase,
@@ -235,6 +362,17 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
         console.warn("[creativePhase:context] buildCreativePhaseContext failed:", err?.message);
         return { voiceAnchors: [], gaps: [] };
       }),
+    resolveProvidedImages({
+      supabase,
+      userId,
+      planId: plan.id,
+      planData: plan.plan_data,
+      lockedState: cohortRow?.locked_state,
+      sharedAssetIds,
+    }).catch((err) => {
+      console.warn("[creativePhase:context] resolveProvidedImages failed:", err?.message);
+      return [];
+    }),
   ]);
 
   const out = {
@@ -248,6 +386,9 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
     productImageCount,
     totalAssetCount,
     pastLearnings,
+    providedImages,
+    boxPlan: buildBoxPlan(cohortRow?.creatives),
+    boxProvidedImages: buildBoxProvidedImages(cohortRow?.creatives, providedImages),
     compliance: buildComplianceDigest(brandKit),
     voiceAnchors: anchorsResult.voiceAnchors,
     anchorGaps: anchorsResult.gaps,
@@ -259,6 +400,7 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
     active_ad_index: out.activeAdIndex,
     cohort: out.cohortState,
     asset_counts: { plan: planAssetCount, product: productImageCount, total: totalAssetCount },
+    provided_images: providedImages.map((p) => ({ id: p.asset_id, ad_ready: p.ad_ready, kind: p.image_kind })),
     past_learnings_count: pastLearnings?.campaignCount || 0,
     compliance_rules: (out.compliance?.critical?.length || 0) + (out.compliance?.warning?.length || 0),
     anchor_types: out.voiceAnchors.map((a) => a.type),

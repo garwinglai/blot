@@ -11,15 +11,25 @@
 
 import { fetchCampaignHealthData } from "./fetchCampaignHealthData";
 import { fetchFreshCampaignData } from "./fetchFreshData";
+import { buildPlanSummary } from "./onDemand/planSummary";
+import { getAdAccountSpendingStatus } from "@/services/meta/campaigns/read";
+import { buildBreakdownSections } from "@/services/meta/campaignContext";
+import { buildAccountSpendBlock } from "./campaignContextFormatters";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { buildLifecycleTimeline } from "./buildLifecycleTimeline";
 import { detectLifecycleStage, getStageRules } from "@/playbooks/campaignLifecyclePlaybook";
+import { isEcomAnalyzerObjective, objectiveAgnosticLabel } from "./objectiveGuard";
+import { formatDate } from "@/lib/utils/dateFormat";
 
 // ── Health-only context (existing) ──────────────────────────────
 
 export async function buildCampaignContext(supabase, userId, campaignId) {
   try {
     const dataMap = await fetchCampaignHealthData(supabase, userId, [campaignId]);
-    const { health, diagnoses, actions, evaluations } = dataMap[campaignId] || {};
+    const { health, diagnoses, actions, evaluations, ledger, ledgerCompleted } = dataMap[campaignId] || {};
+    // The live board splits open items from resolved history; chat wants BOTH — open items to
+    // work, resolved ones so Blot never re-asks an answered question. fmtLedger filters by status.
+    const allLedger = [...(ledger || []), ...(ledgerCompleted || [])];
 
     if (!health && !diagnoses?.length && !actions?.length) {
       return "\n[CAMPAIGN HEALTH] Data still collecting — scores appear after 48 hours of running.\n";
@@ -30,6 +40,11 @@ export async function buildCampaignContext(supabase, userId, campaignId) {
     if (diagnoses?.length) context += fmtDiagnoses(diagnoses);
     if (evaluations?.length) context += fmtEvaluations(evaluations);
     if (actions?.length) context += fmtActions(actions);
+    if (allLedger.length) context += fmtLedger(allLedger);
+    const be = health?.break_even_signal || {};
+    dogfoodLog(
+      `[BLOT DOGFOOD] pinned health context: verdict=${health?.composite_health || "none"} read_body=${be.body ? `${be.body.length} chars` : "MISSING"} fact_sheet=${be.fact_sheet ? `${JSON.stringify(be.fact_sheet).length} chars (continuity grounding injected)` : "MISSING (pre-change row — reanalyze to populate)"} advisories=${(be.advisories || []).length}`,
+    );
     return context;
   } catch (err) {
     console.error("[buildCampaignContext] Failed:", err.message);
@@ -48,22 +63,41 @@ export async function buildCampaignContext(supabase, userId, campaignId) {
  * @param {string} userId
  * @param {string} campaignId - UUID from campaigns table or Meta campaign ID
  * @param {string|null} accessToken - Meta API token (optional; enables fresh metrics)
+ * @param {string|null} adAccountId - Meta ad account id (optional; enables account spend-cap read)
+ * @param {object} [options] - { includeBreakdowns } — fetch placement/geo/device splits (analyze turns)
  * @returns {Promise<string>} Formatted context block or empty string
  */
-export async function assembleCampaignContext(supabase, userId, campaignId, accessToken = null) {
+export async function assembleCampaignContext(supabase, userId, campaignId, accessToken = null, adAccountId = null, options = {}) {
+  const timeZone = options.timeZone || null;
   try {
     // campaignId may be a UUID (DB campaigns table) or a numeric Meta campaign ID
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(campaignId);
     const { data: campaign } = isUuid
-      ? await supabase.from("campaigns").select("id, name, status, source, meta_campaign_id, product_id").eq("id", campaignId).single()
-      : await supabase.from("campaigns").select("id, name, status, source, meta_campaign_id, product_id").eq("meta_campaign_id", campaignId).single();
+      ? await supabase.from("campaigns").select("id, name, status, source, meta_campaign_id, product_id").eq("id", campaignId).maybeSingle()
+      : await supabase.from("campaigns").select("id, name, status, source, meta_campaign_id, product_id").eq("meta_campaign_id", campaignId).maybeSingle();
 
-    if (!campaign) return "";
+    // No DB row = a Meta-account campaign Blot never imported (or a stale id). NEVER return "" — the
+    // owner has this campaign open, so chat must know it's in view and read its empty state instead of
+    // acting like no campaign is selected. Give the live Meta metrics when the id is a reachable Meta
+    // campaign; otherwise say plainly there's nothing yet. Either way Blot grounds on truth, not a void.
+    if (!campaign) {
+      const metaOnlyId = isUuid ? null : campaignId;
+      if (metaOnlyId && accessToken) {
+        const freshData = await fetchFreshCampaignData(accessToken, metaOnlyId).catch(() => null);
+        if (freshData) {
+          let ctx = `\n\n[CAMPAIGN CONTEXT]\nMeta ID: ${metaOnlyId}`;
+          ctx += `\nNote: This campaign isn't tracked in Blot yet — no saved analysis, plan, or health. Reason ONLY from the live Meta metrics below. If the owner asks for analysis, tell them there's no Blot analysis for this campaign yet and offer to run one. Never invent numbers you don't see here.`;
+          ctx += fmtFreshMetrics(freshData, timeZone);
+          return ctx;
+        }
+      }
+      return `\n\n[CAMPAIGN CONTEXT]\nThe owner has a campaign open, but Blot has no saved data or live metrics for it yet. If they ask about it, say plainly there's no analysis for this campaign yet (it may be new, still collecting data, or not managed by Blot) and offer to run one — do not invent numbers or a verdict.`;
+    }
 
     const metaId = campaign.meta_campaign_id;
 
     // Parallel fetch all related data (DB + optional fresh Meta metrics)
-    const [planResult, healthData, decisionResult, learningsResult, checkpointResult, freshData, dailyMetricsResult, adOutcomesResult] = await Promise.all([
+    const [planResult, healthData, decisionResult, learningsResult, checkpointResult, freshData, dailyMetricsResult, adOutcomesResult, accountStatus, breakdownSections] = await Promise.all([
       supabase.from("campaign_plans")
         .select("id, status, plan_data")
         .eq("campaign_entity_id", campaign.id)
@@ -124,11 +158,24 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
           .order("verdict_at", { ascending: false })
           .limit(20);
       }),
+      // Account-wide spending limit (the cap that throttles EVERY campaign when
+      // hit). Account-level, not in the per-campaign data — inject it so chat can
+      // answer "what's my spend cap?" directly instead of guessing it can't see it.
+      (accessToken && adAccountId)
+        ? getAdAccountSpendingStatus(accessToken, adAccountId).catch(() => null)
+        : Promise.resolve(null),
+      // Placement / geo / device breakdowns — only on analyze turns (extra Meta calls). Without
+      // this, a VIEWED campaign (vs a pinned one) had no breakdowns and Blot couldn't answer
+      // "which placement is wasting budget?".
+      (options.includeBreakdowns && metaId && accessToken)
+        ? buildBreakdownSections(accessToken, metaId, { datePreset: "maximum" }).catch(() => "")
+        : Promise.resolve(""),
     ]);
 
     const plan = planResult?.data;
     const pd = plan?.plan_data || {};
-    const { health, diagnoses, actions, evaluations } = metaId ? (healthData[metaId] || {}) : {};
+    const { health, diagnoses, actions, evaluations, ledger, ledgerCompleted } = metaId ? (healthData[metaId] || {}) : {};
+    const allLedger = [...(ledger || []), ...(ledgerCompleted || [])];
     const decisions = decisionResult?.data || [];
     const learnings = learningsResult?.data || null;
     const checkpoints = checkpointResult?.data || [];
@@ -137,21 +184,30 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
 
     // Build lifecycle timeline from stored daily metrics (detects start/stop patterns)
     const startDate = freshData?.campaignDetail?.startTime || null;
-    const lifecycle = buildLifecycleTimeline(dailyMetrics, startDate);
+    const lifecycle = buildLifecycleTimeline(dailyMetrics, startDate, timeZone);
 
     // Build formatted context block
     let ctx = `\n\n[CAMPAIGN CONTEXT: ${campaign.name}]`;
     ctx += `\nStatus: ${campaign.status} | Source: ${campaign.source}`;
     if (metaId) ctx += ` | Meta ID: ${metaId}`;
 
-    if (freshData) ctx += fmtFreshMetrics(freshData);
+    if (freshData) ctx += fmtFreshMetrics(freshData, timeZone);
+    if (accountStatus) ctx += "\n\n" + buildAccountSpendBlock(accountStatus, "ACCOUNT SPENDING LIMIT (account-wide — caps EVERY campaign, not just this one):");
+    if (breakdownSections) ctx += "\n\n" + breakdownSections;
     if (lifecycle) ctx += `\n\n[CAMPAIGN LIFECYCLE]\n${lifecycle.summary}`;
-    if (pd.campaign_name) ctx += fmtPlanBlock(pd);
+    // Plan: prefer the plan the analysis persisted — it renders inside fmtHealthBlock below,
+    // identical to what the report used. Only when there's no analysis yet do we render the live
+    // plan_data here, so the campaigns-panel view still shows the strategy it launched on.
+    if (!health?.break_even_signal?.plan) {
+      const planSummary = buildPlanSummary(pd);
+      if (planSummary) ctx += fmtPlanContext(planSummary);
+    }
     if (health) ctx += `\n\nHEALTH: ${health.composite_health?.toUpperCase() || "UNKNOWN"}\n` + fmtHealthBlock(health);
     if (diagnoses?.length) ctx += fmtDiagnoses(diagnoses);
     if (evaluations?.length) ctx += fmtEvaluations(evaluations);
     if (actions?.length) ctx += fmtActions(actions);
-    if (decisions.length) ctx += fmtDecisions(decisions);
+    if (allLedger.length) ctx += fmtLedger(allLedger);
+    if (decisions.length) ctx += fmtDecisions(decisions, timeZone);
     if (checkpoints.length) ctx += fmtCheckpoints(checkpoints);
     if (adOutcomes.length) ctx += fmtAdOutcomes(adOutcomes);
     if (learnings) ctx += fmtLearnings(learnings);
@@ -159,8 +215,15 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     const hasAnyData = freshData || health || diagnoses?.length || plan || decisions.length || checkpoints.length || adOutcomes.length || learnings;
     if (!hasAnyData) ctx += "\nNote: Data still collecting. Detailed metrics appear after 48+ hours of running.";
 
-    // Strategic framework injection — lifecycle detection + stage-specific rules
-    if (freshData) {
+    // Strategic framework injection — lifecycle detection + stage-specific rules.
+    // The lifecycle engine is purchase-funnel-coupled (M1): for a non-ecom
+    // objective it would misread the stage, so we skip it and tell the user
+    // deep diagnostics for their business type are coming. The live Meta metrics
+    // above (spend, cost per result, delivery, frequency) are objective-agnostic.
+    if (!isEcomAnalyzerObjective(pd.objective)) {
+      const label = objectiveAgnosticLabel(pd.objective);
+      ctx += `\n\n[ANALYSIS]\nDeep diagnostics for ${label} campaigns are coming. For now, judge this campaign on the live metrics above: spend pacing, cost per result against your target, delivery, and frequency. Funnel and ROAS diagnostics are purchase-campaign-specific and do not apply here.`;
+    } else if (freshData) {
       ctx += fmtStrategicFramework(freshData, pd);
     } else if (hasAnyData) {
       ctx += "\n\n[STRATEGIC FRAMEWORK]\nLive metrics unavailable — analysis based on stored data only. Lifecycle stage cannot be determined without fresh Meta data.";
@@ -230,7 +293,57 @@ function fmtSignal(signal) {
 function fmtHealthBlock(health) {
   let s = `Overall: ${health.composite_health?.toUpperCase() || "UNKNOWN"}\n`;
   s += `Signals: break-even=${fmtSignal(health.break_even_signal)}, benchmark=${fmtSignal(health.benchmark_signal)}, trajectory=${fmtSignal(health.trajectory_signal)}, funnel=${fmtSignal(health.funnel_signal)}, segment=${fmtSignal(health.segment_signal)}, creative=${fmtSignal(health.creative_signal)}\n`;
+  // The actual analysis the owner is looking at on the report. fmtSignal above gives only
+  // statuses; this surfaces Blot's own written read so chat can speak to the exact report
+  // (verdict + the markdown body + the checks it flagged) instead of re-deriving it.
+  const be = health.break_even_signal || {};
+  if (be.headline) s += `\nBlot's read (the verdict on screen): ${be.headline}\n`;
+  if (be.body) s += `\nBlot's full analysis (the report the owner is viewing):\n${be.body}\n`;
+  // The checks/questions/tasks Blot flagged now ride the analysis ledger (with status), rendered
+  // by fmtLedger below — not be.advisories, which is the raw emit with no resolution state.
+  // The EXACT fact sheet the analysis was built on — so when the owner clicks Next / Ask Blot
+  // from a recommendation, chat reasons from the IDENTICAL grounding the analyzer used, with no
+  // drift or void. Any CURRENT METRICS block elsewhere shows what's moved since (the live state).
+  if (be.fact_sheet) {
+    s += `\n[ANALYSIS FACT SHEET — the exact data Blot's read and recommendations above were built on. Reason from this so your answers stay consistent with the report. If a CURRENT METRICS block appears, that's the live state; flag any meaningful drift from these figures rather than silently re-deriving.]\n${JSON.stringify(be.fact_sheet)}\n`;
+  }
+  // The Blot-built plan the analysis judged actual-vs-plan against — identical object the report
+  // used, so chat answers "how are we tracking to the plan?" consistently instead of re-deriving.
+  if (be.plan) s += fmtPlanContext(be.plan);
   return s;
+}
+
+// The Blot-built plan (strategy + the ONE bar) for chat, framed exactly like the analyzer steering
+// so plan-vs-actual answers match the report: break-even is the profit line, the expected cost is a
+// confidence-weighted estimate (never a grade), and the flagged risks get checked against reality.
+export function fmtPlanContext(plan) {
+  if (!plan) return "";
+  const d = (c) => (c != null ? `$${Math.round(c / 100)}` : null);
+  let s = "\n[CAMPAIGN PLAN — the strategy + bar this campaign launched on (Blot-built). Judge profit against the break-even bar (the real profit line); the expected cost is a launch estimate, so weight it by its confidence and never grade against it. Check whether the flagged risks came true.]";
+  const head = [plan.objective && `Objective: ${plan.objective}`, plan.budget && `Budget: ${plan.budget}`].filter(Boolean).join(" | ");
+  if (head) s += `\n- ${head}`;
+  if (plan.product) {
+    const p = plan.product;
+    const bits = [p.name, d(p.price_cents), p.margin_percent != null && `${p.margin_percent}% margin`].filter(Boolean).join(", ");
+    s += `\n- Product: ${bits}${plan.geo ? ` | Geo: ${plan.geo}` : ""}`;
+  } else if (plan.geo) {
+    s += `\n- Geo: ${plan.geo}`;
+  }
+  if (plan.angle) s += `\n- Angle: ${plan.angle}`;
+  if (plan.break_even_cpa_cents != null) s += `\n- Break-even cost per result: ${d(plan.break_even_cpa_cents)} (the profit line — judge profit against this)`;
+  const bar = [
+    plan.target_cpa_cents != null && `Target: ${d(plan.target_cpa_cents)}`,
+    plan.expected_cpa_cents != null && `Expected: ${d(plan.expected_cpa_cents)}${plan.expected_cpa_confidence ? ` (confidence: ${plan.expected_cpa_confidence}${plan.expected_cpa_source ? `, source: ${plan.expected_cpa_source}` : ""})` : ""}`,
+  ].filter(Boolean).join(" | ");
+  if (bar) s += `\n- ${bar}`;
+  if (Array.isArray(plan.audience) && plan.audience.length) {
+    const aud = plan.audience.map((a) => [a.role, a.age, Array.isArray(a.geo) ? a.geo.join("/") : null].filter(Boolean).join(" ")).join("; ");
+    if (aud) s += `\n- Audience: ${aud}`;
+  }
+  if (Array.isArray(plan.flagged_risks) && plan.flagged_risks.length) {
+    s += `\n- Flagged at launch (check each against reality): ` + plan.flagged_risks.map((r) => `[${r.severity}] ${r.title}`).join("; ");
+  }
+  return s + "\n";
 }
 
 function fmtDiagnoses(diagnoses) {
@@ -254,27 +367,31 @@ function fmtActions(actions) {
   return s;
 }
 
-function fmtPlanBlock(pd) {
-  const dollars = (c) => c != null ? `$${Math.round(c / 100)}` : null;
-  let s = "\n\nPLAN:";
-  s += `\n- Objective: ${pd.objective || "—"}`;
-  s += `\n- Budget: ${pd.budget_display || "—"}`;
-  s += `\n- Audience: ${pd.audience?.description || pd.audience?.type || "—"}`;
-  if (pd.aov_cents) s += `\n- Product price: ${dollars(pd.aov_cents)}`;
-  if (pd.success_metrics?.target_roas) s += `\n- Target ROAS: ${pd.success_metrics.target_roas}x`;
-  if (pd.success_metrics?.target_cpa_cents) s += `\n- Target CPA: ${dollars(pd.success_metrics.target_cpa_cents)}`;
-  const p = pd.predictions;
-  if (p) {
-    s += `\n- Verdict: ${p.verdict} (${p.gapPct >= 0 ? "+" : ""}${p.gapPct}% vs break-even)`;
-    s += `\n- Projected ROAS: ${p.projectedRoas}x | Break-even: ${p.breakEvenRoas}x`;
+// The non-executable ledger (checks, questions, manual tasks) with their state, so the pinned
+// analyst knows what it's still waiting on — and what's already answered, so it never re-asks.
+// When the owner answers/confirms/finishes one of the OPEN items, call record_analysis_outcome.
+function fmtLedger(ledger) {
+  const open = ledger.filter((l) => l.status === "open");
+  const resolved = ledger.filter((l) => l.status === "answered" || l.status === "completed");
+  let s = "";
+  if (open.length) {
+    s += `\nOpen checks/questions Blot is waiting on (when the owner answers one, restate it and ask to save, then record with record_analysis_outcome only after they agree — never in the same turn):\n`;
+    for (const l of open) s += `- [${l.kind}] ${l.title}${l.detail ? `: ${l.detail}` : ""}\n`;
+  }
+  if (resolved.length) {
+    s += `\nAlready answered or done — do NOT re-ask these:\n`;
+    for (const l of resolved) {
+      const what = l.answer_text || (l.fact_value != null ? String(l.fact_value) : null);
+      s += `- ${l.title}${what ? ` → ${what}` : " (done)"}${l.monitor_note ? ` (monitoring: ${l.monitor_note})` : ""}\n`;
+    }
   }
   return s;
 }
 
-function fmtDecisions(decisions) {
+function fmtDecisions(decisions, timeZone = null) {
   let s = "\n\nRecent decisions:";
   for (const d of decisions) {
-    const date = new Date(d.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const date = formatDate(d.created_at, timeZone);
     s += `\n- ${date}: ${d.action_taken || d.recommendation || "—"} → ${d.outcome || "pending"}`;
   }
   return s;
@@ -327,9 +444,9 @@ function fmtLearnings(learnings) {
   return s;
 }
 
-function fmtFreshMetrics(data) {
+function fmtFreshMetrics(data, timeZone = null) {
   const dollars = (c) => c != null ? `$${(c / 100).toFixed(2)}` : "—";
-  const fmtDate = (d) => d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null;
+  const fmtDate = (d) => formatDate(d, timeZone, { month: "short", day: "numeric", year: "numeric" });
   let s = "\n\nCURRENT METRICS (live from Meta):";
 
   // Campaign status
@@ -382,7 +499,7 @@ function fmtFreshMetrics(data) {
   if (data.adSetSummaries?.length) {
     s += `\n\nAD SETS (${data.adSetSummaries.length}):`;
     for (const as of data.adSetSummaries) {
-      let line = `\n- ${as.name}: ${as.effectiveStatus}`;
+      let line = `\n- ${as.name}${as.id ? ` [id: ${as.id}]` : ""}: ${as.effectiveStatus}`;
       if (as.isLearning) line += ` [LEARNING]`;
       else if (as.learningStatus === "LEARNING_LIMITED") line += ` [LIMITED]`;
       if (as.dailyBudget) line += ` | ${dollars(as.dailyBudget)}/d`;

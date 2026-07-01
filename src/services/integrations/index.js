@@ -28,6 +28,16 @@ export {
   decodeOAuthState,
 } from "./canva";
 
+// Instagram (connects via the shared Meta app through Facebook Pages)
+export {
+  buildInstagramAuthUrl,
+  exchangeInstagramCode,
+  getLongLivedInstagramToken,
+  fetchInstagramAccounts,
+  encodeInstagramState,
+  decodeInstagramState,
+} from "./instagram";
+
 // Google (future)
 // export { ... } from "./google";
 

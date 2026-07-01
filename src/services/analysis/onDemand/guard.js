@@ -1,0 +1,131 @@
+/**
+ * Analyzer — step 3: guard (the deterministic safety net). See BLOT-ANALYSIS-DESIGN.md.
+ *
+ * The LLM is trusted for judgment, not for safety. This filters its recommendations
+ * down to ones that are valid and executable GIVEN the facts, and resolves each
+ * target ref to a real Meta id. These are the moves that cost money if the model
+ * gets them wrong, so they are code, not prose.
+ */
+
+import { MIN_IMPRESSIONS } from "./gatherFacts";
+import { mapActionSeverity } from "@/services/analysis/lifecycleUpsert";
+import {
+  RECOMMENDABLE_ACTION_KEYS as VALID_ACTIONS,
+  ENTITY_REQUIRED_ACTION_KEYS as ENTITY_REQUIRED_ACTIONS,
+  LIVE_ONLY_ACTION_KEYS as HARD_ACTIONS,
+  SPEND_UP_ACTION_KEYS as SCALE_UP_ACTIONS,
+  getLever,
+} from "@/lib/ads/actions/registry";
+
+// The action vocabulary + safety classifications all come from the registry (single source) —
+// see ACTION_REGISTRY. The guard is the gate: action_type outside the recommendable set is
+// dropped before it can hit the DB.
+//   VALID_ACTIONS          = recommendable levers (emit gate)
+//   ENTITY_REQUIRED_ACTIONS = must resolve a specific ad/ad-set target (kill_ad, kill_adset)
+//   HARD_ACTIONS            = live spend/kill moves, incoherent on a non-delivering campaign
+//   SCALE_UP_ACTIONS        = raise spend, blocked when profit is unconfirmed
+const URGENCY_SEVERITY = { now: "warning", soon: "watch", monitor: "info" };
+
+/**
+ * @param {Array} recs - reason() recommendations [{ action_type, target_ref, why, confidence, urgency }]
+ * @param {object} facts - gatherFacts() output
+ * @param {string} metaCampaignId
+ * @returns {Array} persistence-shaped actions for upsertLifecycleResults
+ */
+export function guardRecommendations(recs = [], facts, metaCampaignId) {
+  const adsets = facts.ad_sets || [];
+  const ads = facts.ads || [];
+  // Not live (thin data, ended, or dormant) → no live spend/kill actions. A dormant
+  // campaign (ACTIVE but not spending) needs a relaunch decision, not a budget/kill
+  // move against months-old delivery.
+  const noHardActions =
+    facts.status !== "ok" || facts.campaign_state === "ended" || facts.campaign_state === "dormant";
+  // Profit unconfirmed (revenue campaign, no margin/target) → no spend-up.
+  const econ = facts.economics || {};
+  const profitUnconfirmed = !!econ.revenue && econ.profitable == null;
+  // A campaign that isn't delivering has no fire to put out today — cap "now" to
+  // "soon" so a dormant/ended report never shows an URGENT badge on a relaunch move.
+  const notDelivering = facts.campaign_state === "dormant" || facts.campaign_state === "ended";
+  const seen = new Set();
+  const out = [];
+
+  for (const r of recs) {
+    if (!VALID_ACTIONS.has(r.action_type)) continue; // unknown/hallucinated action → drop
+    if (noHardActions && HARD_ACTIONS.has(r.action_type)) continue;
+    if (profitUnconfirmed && SCALE_UP_ACTIONS.has(r.action_type)) continue;
+
+    let entityType = "campaign";
+    let entityId = metaCampaignId;
+    let targetEntity = null;
+
+    if (r.target_ref) {
+      const [kind, idxStr] = String(r.target_ref).split(":");
+      const idx = Number.parseInt(idxStr, 10);
+      const pool = kind === "adset" ? adsets : kind === "ad" ? ads : null;
+      targetEntity = pool && Number.isInteger(idx) ? pool[idx] : null;
+      if (kind === "adset" || kind === "ad") {
+        if (!targetEntity?.id) continue; // unresolvable / hallucinated target → drop
+        entityType = kind === "adset" ? "adset" : "ad";
+        entityId = targetEntity.id;
+      }
+    }
+
+    // Creative-add levers (registry `params` include adset_id) land a NEW ad in an existing
+    // AD SET. The model refs the fatiguing or winning AD, but the move targets that ad's PARENT
+    // ad set — consolidation: the fresh creative joins the existing ad set so Meta rotates
+    // between them. Resolve the card's entity to that landing ad set so the propose_creative flow
+    // gets it directly. Drop the rec if no real ad set resolves — you can't add a creative to nothing.
+    if (getLever(r.action_type)?.params?.includes("adset_id") && entityType !== "adset") {
+      let landing = entityType === "ad"
+        ? adsets.find((as) => as.ref === targetEntity?.adset_ref)
+        : null;
+      if (!landing && adsets.length === 1) landing = adsets[0]; // single ad set → unambiguous
+      if (!landing?.id) continue;
+      entityType = "adset";
+      entityId = landing.id;
+      targetEntity = landing;
+    }
+
+    // Action / entity coherence.
+    if (r.action_type === "kill_ad" && entityType !== "ad") continue;
+    if (r.action_type === "kill_adset" && entityType !== "adset") continue;
+    if (ENTITY_REQUIRED_ACTIONS.has(r.action_type) && !targetEntity) continue;
+
+    // Per-entity significance: don't kill an ad that hasn't been seen enough.
+    if (r.action_type === "kill_ad" && (targetEntity?.impressions || 0) < MIN_IMPRESSIONS) continue;
+
+    // Money safety: never kill an entity Meta is still LEARNING on — pausing resets
+    // the learning phase and burns the spend already invested. The model is told this
+    // too (the best-practices policy), but a money-losing miss must be 0%, not rare.
+    if (r.action_type === "kill_adset" && targetEntity?.isLearning) continue;
+    if (r.action_type === "kill_ad") {
+      const parent = adsets.find((as) => as.ref === targetEntity?.adset_ref);
+      if (parent?.isLearning) continue;
+    }
+
+    const dedupeKey = `${entityType}:${entityId}:${r.action_type}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    const urgency = notDelivering && r.urgency === "now" ? "soon" : r.urgency;
+    out.push({
+      entityType,
+      entityId,
+      actionType: r.action_type,
+      severity: mapActionSeverity(URGENCY_SEVERITY[urgency] || "info"),
+      reasoning: r.why,
+      priorityRank: Number.isFinite(r.priority_rank) ? r.priority_rank : null,
+      proposedValue: {},
+      signalData: {
+        source: "on_demand_report",
+        target_ref: r.target_ref || null,
+        urgency: urgency || null,
+        goal: r.goal || null,
+        // Blot's specific card title (distinguishes two moves of the same action_type);
+        // the card falls back to a generic per-action label when absent.
+        title: r.title || null,
+      },
+    });
+  }
+  return out;
+}

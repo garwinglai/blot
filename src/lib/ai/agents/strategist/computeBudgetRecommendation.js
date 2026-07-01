@@ -74,7 +74,10 @@ import { effectiveAov, effectiveMargin, effectiveBudget, forceUsePastData, chose
 import { aggregateProductLearnings } from "./loaders/productLearningsLoader";
 import { readPlatformBenchmarkProjection } from "./loaders/platformBenchmarksLoader";
 import { computeBiasMultiplier, widenHighEndByMultiplier } from "./projectionCalibration";
-import { projectCpaFromFunnel, projectCpaRangeFromFunnel } from "@/lib/ads/business/mathHelpers";
+import { projectCpaFromFunnel, projectCpaRangeFromFunnel, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
+import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
+import { deriveProductType } from "@/lib/ads/business/resolveBenchmarks";
+import { deriveBrandRecognition } from "@/lib/ads/business/deriveBrandRecognition";
 import { relevanceMatcher } from "./relevanceMatcher";
 import { funnelEstimator } from "./funnelEstimator";
 import { funnelEstimatorGrounded } from "./funnelEstimatorGrounded";
@@ -384,7 +387,7 @@ function projectRangeFromBenchmarks(benchmarks) {
  * @property {number} break_even_cpa_cents
  * @property {number} target_cpa_cents
  * @property {number|null} projected_cpa_cents — null when no source resolves
- * @property {"layer_0_product_learnings"|"calibrated_past_campaigns"|"relevance_matched_funnel"|"relevance_matched_partial"|"layer_2_blot_network"|"funnel_estimator_sourced"|"funnel_estimator_grounded"|"benchmarks_funnel"|"benchmarks_published_cpa"|null} projected_source
+ * @property {"user_stated"|"layer_0_product_learnings"|"calibrated_past_campaigns"|"relevance_matched_funnel"|"relevance_matched_partial"|"layer_2_blot_network"|"funnel_estimator_sourced"|"funnel_estimator_grounded"|"benchmarks_funnel"|"benchmarks_published_cpa"|null} projected_source
  * @property {string|null} projected_confidence — "high"|"moderate"|"low"|null
  * @property {number|null} projected_layer — benchmarks layer (L1..L7) when source is static benchmarks
  * @property {CpaRange|null} projected_cpa_range_cents
@@ -449,9 +452,20 @@ function buildCampaignIntent({ workingDraft, contextSnapshot, aov, margin }) {
     product: {
       id: product?.id || null,
       name: product?.name || product?.title || null,
-      type: product?.product_type || null,
+      // product_type is derivable from the business's industry (physical_product
+      // for ecommerce) — it doesn't change the plan structure, benchmarks already
+      // default it, and it's a minor funnel-CVR input. So we never block on it or
+      // ask the user; default it here so the funnel always has a stable value.
+      type: product?.product_type || deriveProductType(business?.industry),
       price_cents: product?.price_cents ?? null,
-      aov_cents: aov.value,
+      // ACQUISITION side keys on the ADVERTISED PRICE, not AOV. The customer
+      // evaluates the price they see in the ad ($34.95 pad), and that price
+      // drives click-through + conversion rate — so the funnel estimator (CPM ×
+      // CTR × CVR → projected CPA → learning floor) must bracket on price. Using
+      // AOV here mis-classified a $35 product with a $105 basket as a premium
+      // $105 product, lowered the CVR estimate, and inflated the floor. AOV is
+      // the VALUE side (break-even / headroom, line ~533) — kept on aov.value.
+      aov_cents: product?.price_cents ?? aov.value,
       margin_pct: margin.value,
       landing_url: product?.landing_page_url || product?.product_url || null,
       industry: business?.industry || null,
@@ -491,13 +505,16 @@ function buildFunnelEstimatorContext({ contextSnapshot }) {
   const meta = contextSnapshot?.meta || null;
   return {
     brand: {
-      // "unknown" until proper brand-recognition signal exists (domain age,
-      // social reach, press, repeat-purchase rate). The has_brand_kit proxy
-      // wasn't reliable — having a brand kit doesn't mean the brand is
-      // recognized — and the field path was also wrong (has_brand_kit lives
-      // on setup_state, not business). Joining `domain_age_days` and
-      // `has_social_presence` which already use the "unknown" stub pattern.
-      recognition_signal: "unknown",
+      // Derived from real Shopify traction (monthly orders/revenue + repeat
+      // rate) — a brand with buyers converts better, so it shouldn't be scored
+      // at the most conservative "unknown" bucket. Returns "unknown" when there's
+      // no traction data, preserving prior behavior. The has_brand_kit proxy
+      // (deleted) was unreliable — a brand kit doesn't mean the brand is known.
+      recognition_signal: deriveBrandRecognition({
+        monthlyRevenueCents: economics?.monthly_revenue_cents ?? null,
+        monthlyOrderCount: economics?.monthly_order_count ?? null,
+        repeatRatePct: economics?.repeat_rate_pct ?? null,
+      }),
       // Stub — no derivation pipeline today. Pass literal "unknown" so
       // downstream prompt + cache treat as not-researched, not "0 days".
       domain_age_days: "unknown",
@@ -530,8 +547,13 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     return null;
   }
 
-  const breakEvenCpaCents = Math.round((aov.value * margin.value) / 100);
-  const targetCpaCents = Math.round(breakEvenCpaCents * (1 - PROFIT_BUFFER_PCT));
+  // Single source of truth for the CPA anchors — the SAME primitives the plan
+  // itself uses (buildSalesPlan / buildHypothesis), so the budget the user is
+  // recommended and the plan that gets built share one formula. Previously this
+  // reimplemented them inline (round-of-round), which drifted ~1¢ from the
+  // plan's computeTargetCpa (single floor). See BLOT-PIPELINE-UNIFICATION.
+  const breakEvenCpaCents = calculateBreakEvenCPA(aov.value, margin.value);
+  const targetCpaCents = computeTargetCpa(aov.value, margin.value, PROFIT_BUFFER_PCT);
 
   // Projected CPA cascade — best signal first. The point of "best" here is
   // accuracy, not optimism: we'd rather report null than fabricate a number.
@@ -578,15 +600,17 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
   // for the break-even math. Mirror that contract here: accept aov_cents OR
   // price_cents > 0 as "AOV available enough to run the cascade."
   //
-  // Still gated on: a chosen product, a margin, and a product_type (cache-
-  // key stability). Break-even + target_cpa are always computed regardless.
+  // Still gated on: a chosen product, a margin, and (aov OR price). product_type
+  // is NO LONGER a gate — it's derived from the business's industry in
+  // buildCampaignIntent (stable default = physical_product), so it never blocks
+  // the projection and the cache key stays stable without forcing the user to
+  // set it. Break-even + target_cpa are always computed regardless.
   const product = chosenProduct(workingDraft, contextSnapshot);
   const hasAovOrPriceFallback = (product?.aov_cents != null && product.aov_cents > 0)
     || (product?.price_cents != null && product.price_cents > 0);
   const productEconomicsComplete = product
     && hasAovOrPriceFallback
-    && product.margin_pct != null && product.margin_pct > 0
-    && typeof product.product_type === "string" && product.product_type.length > 0;
+    && product.margin_pct != null && product.margin_pct > 0;
 
   // Projection readiness = product economics ONLY. Audience role + geo are
   // NON-BLOCKING in the conversational flow: buildCampaignIntent already
@@ -621,7 +645,29 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
   }, { depth: null, colors: true });
 
   if (!intentDimensionsComplete) {
-    console.log(`[cpa-debug:cascade] AI CALLS GATED — product economics incomplete (margin + product_type + (aov_cents OR price_cents)). No projection until confirmed.`);
+    console.log(`[cpa-debug:cascade] AI CALLS GATED — product economics incomplete (margin + (aov_cents OR price_cents)). No projection until confirmed.`);
+  }
+
+  // ── Layer U: user-stated performance (highest priority) ──
+  // The user reported a real cost-per-sale from their OWN campaigns (passed via
+  // propose_plan_document's stated_cpa_cents). Their measured number beats every
+  // model we have, so it short-circuits the whole cascade. We still gate on
+  // product economics being complete (need AOV + margin for the profitability
+  // read) and band it ±20% to reflect that it's a single self-reported figure,
+  // not a verified distribution — confidence stays "moderate", and
+  // buildDecisionNotes surfaces a "connect your campaign to verify" note off
+  // this source. If they later connect Meta, Layer 0/1 real data supersedes it.
+  const statedCpaCents = workingDraft?.user_inputs?.stated_performance?.cpa_cents;
+  if (projectedCpaCents == null && intentDimensionsComplete && statedCpaCents > 0) {
+    projectedCpaCents = statedCpaCents;
+    projectedRange = {
+      low: Math.round(statedCpaCents * 0.8),
+      high: Math.round(statedCpaCents * 1.2),
+    };
+    projectedSource = "user_stated";
+    projectedConfidence = "moderate";
+    projectedLayer = -1;
+    console.log(`[cpa-debug:cascade] LAYER U FIRED — user_stated ($${(projectedCpaCents / 100).toFixed(2)} CPA reported by user, range $${(projectedRange.low / 100).toFixed(2)}-$${(projectedRange.high / 100).toFixed(2)})`);
   }
 
   // ── Layer 0: per-product Blot history (product_learnings) ──

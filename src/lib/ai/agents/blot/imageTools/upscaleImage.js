@@ -7,6 +7,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { upscaleImage as runUpscaleImage } from "@/services/fal";
 import { emitGeneratedImage } from "./emitGeneratedImage";
+import { meterFor } from "@/lib/billing/credits";
 
 export function createUpscaleImageTool(context) {
   return tool({
@@ -18,7 +19,7 @@ export function createUpscaleImageTool(context) {
     }),
     execute: async ({ image_url }) => {
       try {
-        const result = await runUpscaleImage({ imageUrl: image_url });
+        const result = await runUpscaleImage({ imageUrl: image_url, meter: meterFor(context, "image") });
         if (!result.ok) {
           return JSON.stringify({ error: result.error, suggestion: result.suggestion });
         }
@@ -26,6 +27,7 @@ export function createUpscaleImageTool(context) {
           ctx: context,
           sourceUrl: result.url,
           derivationType: "upscaled",
+          sourceImageUrl: image_url, // inherit the source creative's ad box
         });
         return JSON.stringify({ generated_images: [entry] });
       } catch (err) {

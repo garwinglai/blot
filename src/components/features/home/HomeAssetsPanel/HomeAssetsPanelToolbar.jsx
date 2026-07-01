@@ -2,12 +2,15 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { MagnifyingGlassIcon, ArrowUpTrayIcon, FunnelIcon } from "@heroicons/react/24/outline";
+import { MagnifyingGlassIcon, ArrowUpTrayIcon, FunnelIcon, ArrowDownTrayIcon, TrashIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { SearchInput } from "@/components/ui";
+import Tooltip from "@/components/ui/Tooltip";
 import UploadSourcesPopover from "./UploadSourcesPopover";
 
 const CATEGORY_OPTIONS = [
   { key: "all", label: "All" },
+  { key: "image", label: "Images" },
+  { key: "video", label: "Videos" },
   { key: "logo", label: "Logos" },
   { key: "product", label: "Products" },
   { key: "lifestyle", label: "Lifestyle" },
@@ -30,6 +33,10 @@ export default function HomeAssetsPanelToolbar({
   shopifyConnected,
   highlightUpload,
   onUploadClicked,
+  selectedCount = 0,
+  onBulkDownload,
+  onBulkDelete,
+  onClearSelection,
 }) {
   const [showSearch, setShowSearch] = useState(false);
   const [popoutPos, setPopoutPos] = useState(null);
@@ -109,18 +116,18 @@ export default function HomeAssetsPanelToolbar({
       ref={uploadBtnRef}
       type="button"
       onClick={() => { toggleUpload(); onUploadClicked?.(); }}
-      className={`shrink-0 flex items-center justify-center p-1.5 rounded-lg transition-colors ${
-        isUploading ? "bg-slate/30 text-slate cursor-not-allowed"
-          : highlightUpload ? "bg-plum text-cream animate-pulse"
-          : "bg-coal text-cream hover:bg-coal/90"
+      className={`shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors ${
+        isUploading ? "border-slate/15 text-slate/35 cursor-not-allowed"
+          : highlightUpload ? "border-plum text-plum animate-pulse"
+          : "border-slate/15 text-slate hover:text-ink"
       }`}
       disabled={isUploading}
       aria-label="Upload"
     >
       {isUploading ? (
-        <span className="w-3.5 h-3.5 border-2 border-cream/30 border-t-paper rounded-full animate-spin" />
+        <span className="w-4 h-4 border-2 border-slate/30 border-t-ink rounded-full animate-spin" />
       ) : (
-        <ArrowUpTrayIcon className="w-3.5 h-3.5" />
+        <ArrowUpTrayIcon className="w-4 h-4" />
       )}
     </button>
   );
@@ -131,11 +138,47 @@ export default function HomeAssetsPanelToolbar({
       type="file"
       ref={fileInputRef}
       onChange={onUpload}
-      accept=".jpg,.jpeg,.png,.gif,.webp,.svg,.pdf"
+      accept=".jpg,.jpeg,.png,.gif,.webp,.svg,.pdf,.mp4,.mov,.webm"
       multiple
       disabled={isUploading}
       className="sr-only"
     />
+  );
+
+  // Bulk actions — appear right of Upload once one or more assets are selected.
+  const bulkActions = selectedCount > 0 && (
+    <div className="shrink-0 flex items-center gap-1 pl-1.5 ml-0.5 border-l border-slate/15">
+      <Tooltip label="Download">
+        <button
+          type="button"
+          onClick={onBulkDownload}
+          className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-apricot/40 text-apricot hover:bg-apricot hover:text-cream transition-colors"
+          aria-label={`Download ${selectedCount} selected`}
+        >
+          <ArrowDownTrayIcon className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      <Tooltip label="Trash">
+        <button
+          type="button"
+          onClick={onBulkDelete}
+          className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-apricot/40 text-apricot hover:bg-apricot hover:text-cream transition-colors"
+          aria-label={`Delete ${selectedCount} selected`}
+        >
+          <TrashIcon className="w-4 h-4" />
+        </button>
+      </Tooltip>
+      <Tooltip label="Clear">
+        <button
+          type="button"
+          onClick={onClearSelection}
+          className="inline-flex items-center justify-center w-7 h-9 rounded-lg text-slate/60 hover:text-ink transition-colors"
+          aria-label="Clear selection"
+        >
+          <XMarkIcon className="w-4 h-4" />
+        </button>
+      </Tooltip>
+    </div>
   );
 
   if (isCollapsed) {
@@ -165,12 +208,12 @@ export default function HomeAssetsPanelToolbar({
             ref={filterBtnRef}
             type="button"
             onClick={toggleFilter}
-            className={`flex items-center justify-center p-1.5 rounded-lg transition-colors ${
-              category !== "all" ? "bg-coal text-cream" : "text-slate hover:text-ink hover:bg-slate/10"
+            className={`inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors ${
+              category !== "all" ? "border-ink text-ink" : "border-slate/15 text-slate hover:text-ink"
             }`}
             aria-label="Filter by category"
           >
-            <FunnelIcon className="w-3 h-3" />
+            <FunnelIcon className="w-4 h-4" />
           </button>
           {showFilter && filterPopoutPos && createPortal(
             <div
@@ -204,6 +247,7 @@ export default function HomeAssetsPanelToolbar({
               position={uploadPopoutPos}
             />
           )}
+          {bulkActions}
           {hiddenInput}
         </div>
       </div>
@@ -224,12 +268,12 @@ export default function HomeAssetsPanelToolbar({
           <button
             type="button"
             onClick={() => setShowFilter((v) => !v)}
-            className={`shrink-0 flex items-center justify-center p-1.5 rounded-lg transition-colors ${
-              category !== "all" ? "bg-coal text-cream" : "text-slate hover:text-ink hover:bg-slate/10"
+            className={`shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors ${
+              category !== "all" ? "border-ink text-ink" : "border-slate/15 text-slate hover:text-ink"
             }`}
             aria-label="Filter by category"
           >
-            <FunnelIcon className="w-3.5 h-3.5" />
+            <FunnelIcon className="w-4 h-4" />
           </button>
           {showFilter && (
             <div className="absolute right-0 top-full mt-1 z-50 min-w-[120px] bg-paper border border-slate/20 rounded-xl shadow-lg py-1">
@@ -261,6 +305,7 @@ export default function HomeAssetsPanelToolbar({
             />
           )}
         </div>
+        {bulkActions}
         {hiddenInput}
       </div>
     </div>

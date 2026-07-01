@@ -23,3 +23,104 @@ export function getDeliveryReason(effectiveStatus, hasIssues, issuesInfo) {
   }
   return null;
 }
+
+// Per-effective-status copy for the detail-view banner — a plain-language
+// headline + what to do. Keyed by Meta effective_status for a campaign whose
+// configured status is ACTIVE (i.e. the user meant for it to run).
+const EFFECTIVE_STATUS_ALERTS = {
+  ADSET_PAUSED: {
+    tone: "amber",
+    title: "Active but not spending",
+    detail:
+      "You set this campaign to active, but it isn't delivering because its ad set (where the budget lives) is paused. Turn the ad set back on to resume spending.",
+  },
+  PENDING_REVIEW: {
+    tone: "amber",
+    title: "In review, not delivering yet",
+    detail:
+      "Meta is reviewing this campaign. It starts delivering once approved, usually within 24 hours.",
+  },
+  IN_PROCESS: {
+    tone: "amber",
+    title: "Still setting up",
+    detail: "Meta is finishing setup for this campaign. Delivery starts once it's ready.",
+  },
+  DISAPPROVED: {
+    tone: "red",
+    title: "Rejected by Meta",
+    detail:
+      "Meta disapproved this campaign, so it isn't delivering. Fix the flagged policy issue and resubmit.",
+  },
+  PENDING_BILLING_INFO: {
+    tone: "red",
+    title: "Billing issue",
+    detail: "Add or update a payment method in Meta to start delivering.",
+  },
+  CAMPAIGN_PAUSED: {
+    tone: "amber",
+    title: "Active but not spending",
+    detail:
+      "This campaign is set to active but Meta has it paused, so it isn't delivering. Resume it in Meta to start spending again.",
+  },
+};
+
+/**
+ * The single "why isn't this delivering" alert for the campaign detail view.
+ * Checks the account block first (it stops every campaign), then Meta's flagged
+ * issues, then an effective-status that disagrees with the user's ACTIVE intent.
+ * Returns null when the campaign is delivering, or was paused on purpose.
+ */
+// A campaign younger than this has no prior full day to be "not spending" over.
+const MIN_AGE_MS = 24 * 60 * 60 * 1000;
+
+function isEstablished(campaign) {
+  if (!campaign.createdTime) return true;
+  const created = new Date(campaign.createdTime).getTime();
+  if (Number.isNaN(created)) return true;
+  return Date.now() - created > MIN_AGE_MS;
+}
+
+export function resolveDeliveryAlert(campaign, accountStatus, recentSpend) {
+  if (!campaign) return null;
+
+  if (accountStatus && accountStatus.canDeliver === false) {
+    return {
+      tone: "red",
+      title: accountStatus.deliveryIssue || "Ad account can't deliver",
+      detail: accountStatus.isSpendLimitReached
+        ? "Your ad account hit its spend limit, so none of your campaigns are delivering. Raise or remove the limit in Meta to resume."
+        : "Meta has paused delivery at the account level. Check your account status and payment method in Meta.",
+    };
+  }
+
+  if (campaign.hasIssues && campaign.issuesInfo?.length > 0) {
+    const issue = campaign.issuesInfo[0];
+    return {
+      tone: "red",
+      title: "Not delivering, Meta flagged an issue",
+      detail: issue.error_summary || issue.error_message || "Meta flagged a delivery issue on this campaign.",
+    };
+  }
+
+  // Only alarm when the user set the campaign live but Meta isn't running it.
+  // A deliberately paused campaign (configured PAUSED) needs no banner.
+  const configuredActive = campaign.configuredStatus === "ACTIVE";
+  const eff = campaign.effectiveStatus;
+  if (configuredActive && eff && eff !== "ACTIVE" && EFFECTIVE_STATUS_ALERTS[eff]) {
+    return EFFECTIVE_STATUS_ALERTS[eff];
+  }
+
+  // Active and Meta isn't blocking it, but it hasn't spent in the recent window
+  // (yesterday) — the paused-budget / stalled-delivery case Meta doesn't flag in
+  // status. `recentSpend` is undefined until that fetch resolves, so we never
+  // alarm while loading; brand-new campaigns are excluded by age.
+  if (configuredActive && eff === "ACTIVE" && recentSpend === 0 && isEstablished(campaign)) {
+    return {
+      tone: "amber",
+      title: "Active but not spending",
+      detail:
+        "This campaign is set to active and Meta isn't blocking it, but it hasn't spent in the last day. Check that an ad set is on with budget, and that your audience is large enough to deliver.",
+    };
+  }
+  return null;
+}

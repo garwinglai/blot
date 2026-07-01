@@ -8,6 +8,7 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   ExclamationCircleIcon,
+  ArrowPathIcon,
 } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
@@ -40,10 +41,17 @@ const VERB_COPY = {
   revert: "Roll back the budget increase",
   duplicate: "Duplicate this campaign",
   archive: "Archive permanently",
+  edit_adset: "Change where this ad set runs",
+  set_account_spend_cap: "Change account spend limit",
+  add_creative: "Add a new creative",
 };
 
-function capitalize(s) {
-  return s ? s.charAt(0).toUpperCase() + s.slice(1) : "";
+// Meta platform codes → plain label, with the all-four = Advantage+ shorthand.
+const PLATFORM_LABEL = { facebook: "Facebook", instagram: "Instagram", audience_network: "Audience Network", messenger: "Messenger" };
+function humanizePlatforms(list) {
+  if (!Array.isArray(list) || !list.length) return "the selected placements";
+  if (list.length >= 4) return "all placements (Advantage+)";
+  return list.map((p) => PLATFORM_LABEL[p] || p).join(", ");
 }
 
 export default function CampaignActionApprovalCard({
@@ -243,6 +251,17 @@ export default function CampaignActionApprovalCard({
 
   return (
     <Shell action_type={action_type} entity_name={entity_name}>
+      {action_type === "add_creative" && payload.image_url && (
+        <div className="mb-2.5 flex items-start gap-2.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={payload.image_url} alt={payload.headline || "Creative"} className="w-14 h-14 rounded-md object-cover border border-slate/10 shrink-0" />
+          <div className="min-w-0">
+            {payload.headline && <p className="text-[12px] font-medium text-ink truncate">{payload.headline}</p>}
+            {payload.message && <p className="text-[11px] text-slate/65 line-clamp-2 leading-snug">{payload.message}</p>}
+          </div>
+        </div>
+      )}
+
       {terse && <p className="text-[13px] text-ink/85 leading-snug">{terse}</p>}
 
       {warnings.length > 0 && (
@@ -285,13 +304,18 @@ export default function CampaignActionApprovalCard({
         <p className="mt-2 text-[11px] text-apricot">{errorMessage}</p>
       )}
 
-      {!showSnooze && (
+      {/* While the message persists (no real id yet), the action can't be approved — so show ONE
+          clear loading state for the whole footer rather than a ready-looking card with a dead
+          button. Buttons appear only once the card is genuinely actionable. */}
+      {!showSnooze && !messageReady && (
+        <div className="mt-4 flex items-center justify-end gap-2 text-[12px] text-slate/55">
+          <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+          Preparing this action…
+        </div>
+      )}
+
+      {!showSnooze && messageReady && (
         <div className="mt-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
-          {!messageReady && (
-            <span className="sm:mr-auto text-[10px] text-slate/50 italic text-center sm:text-left">
-              saving
-            </span>
-          )}
           {confirmation_required && confirmingIrreversible ? (
             <>
               <Button
@@ -309,7 +333,7 @@ export default function CampaignActionApprovalCard({
                 className="!px-3 !py-1.5 !text-[12px] !rounded-md w-full sm:w-auto"
                 onClick={handleApprove}
                 loading={phase === "applying"}
-                disabled={phase === "applying" || !messageReady}
+                disabled={phase === "applying"}
               >
                 Yes, {action_type} permanently
               </Button>
@@ -337,9 +361,9 @@ export default function CampaignActionApprovalCard({
                   else handleApprove();
                 }}
                 loading={phase === "applying"}
-                disabled={phase === "applying" || !messageReady}
+                disabled={phase === "applying"}
               >
-                {confirmation_required ? `${capitalize(action_type)}…` : primaryCta(action_type)}
+                {confirmation_required ? "Approve…" : "Approve"}
               </Button>
             </>
           )}
@@ -459,9 +483,15 @@ function buildTersePrimary(p) {
   if (t === "duplicate") {
     return `New plan: "${p.new_name || "Copy"}". Launches paused so you can review.`;
   }
+  if (t === "edit_adset") return `${p.change_summary || `Run on ${humanizePlatforms(p.publisher_platforms)}`}. Restarts Meta's learning phase.`;
+  if (t === "add_creative") return `Adds this as a new ad in ${p.entity_name || "the ad set"}, running alongside your current ads.`;
   if (t === "archive") return "Blot will stop managing it. Data stays in Meta.";
   if (t === "pause") return "Ads stop delivering. Resume anytime.";
   if (t === "resume") return "Ads start delivering again.";
+  if (t === "set_account_spend_cap") {
+    if (p.remove_cap) return "Removes the spending limit on your whole account.";
+    return `Sets the limit on your whole account to $${Math.round((p.new_cap_cents || 0) / 100)}.`;
+  }
   return "";
 }
 
@@ -486,14 +516,6 @@ function buildDetail(p) {
   return p.reason || "";
 }
 
-function primaryCta(t) {
-  if (t === "pause") return "Pause";
-  if (t === "resume") return "Resume";
-  if (t === "scale") return "Scale";
-  if (t === "revert") return "Revert";
-  if (t === "duplicate") return "Duplicate";
-  return "Approve";
-}
 
 function shortenText(text) {
   if (!text) return "";
@@ -516,11 +538,21 @@ function buildResultSummary(action_type, payload, data) {
   if (action_type === "pause") return `Paused ${payload.entity_type} on Meta.`;
   if (action_type === "resume") return `Resumed ${payload.entity_type} on Meta.`;
   if (action_type === "archive") return `Archived ${payload.entity_type} on Meta. This is permanent.`;
+  if (action_type === "edit_adset") return `Now running on ${humanizePlatforms(data?.result?.publisher_platforms || payload.publisher_platforms)}. Meta is re-learning.`;
+  if (action_type === "add_creative") return `Added to ${payload.entity_name || "the ad set"}. Meta is reviewing it now and it starts delivering once that clears.`;
   if (action_type === "scale") {
     return `Scaled to $${Math.round((payload.new_budget_cents || 0) / 100)}. Blot will watch CPA for 48h.`;
   }
   if (action_type === "revert") {
     return `Reverted to $${Math.round((payload.new_budget_cents || 0) / 100)}.`;
+  }
+  if (action_type === "set_account_spend_cap") {
+    const base = payload.remove_cap
+      ? "Account spending limit removed on Meta."
+      : `Account spending limit set to $${Math.round((payload.new_cap_cents || 0) / 100)} on Meta.`;
+    return data?.result?.can_deliver === false
+      ? `${base} The account still can't deliver — likely a billing issue to resolve in Meta.`
+      : base;
   }
   if (action_type === "duplicate") {
     const result = data?.result || {};

@@ -17,7 +17,7 @@ import PlanBriefV5 from "./v5/PlanBriefV5";
 // against the panel bottom. ComplianceAck is rendered here inline (it's
 // content-flow UI), driven by the lifted ack state passed in via
 // showComplianceAck/onComplianceAck.
-export default function PlanBrief({ plan, showComplianceAck = false, onComplianceAck }) {
+export default function PlanBrief({ plan, showComplianceAck = false, onComplianceAck, cacheCampaignId }) {
   const { brandKit } = useBrandKit();
   const pd = plan?.plan_data || {};
   const dashboard = usePlanDashboardData(pd, brandKit);
@@ -28,7 +28,7 @@ export default function PlanBrief({ plan, showComplianceAck = false, onComplianc
 
   return (
     <div className="min-w-0 mx-auto w-full pb-8 max-w-2xl">
-      {v5 ? <PlanBriefV5 plan={plan} vm={vm} v5={v5} metaCampaignId={plan.campaign_id} auditLog={plan.audit_log} brandKit={brandKit} /> : (
+      {v5 ? <PlanBriefV5 plan={plan} vm={vm} v5={v5} cacheCampaignId={cacheCampaignId} brandKit={brandKit} /> : (
         <>
           <section id="summary" className="scroll-mt-6">
             <h2 className="text-[15px] font-semibold text-ink mb-2">Summary</h2>

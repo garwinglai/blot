@@ -19,6 +19,63 @@ export const getAppUrl = () => {
 };
 
 /**
+ * Send a referral invite — an email with the sender's referral link.
+ * @param {{ to: string, link: string, fromName?: string }} args
+ * @returns {Promise<{success: boolean, error?: string}>}
+ */
+export async function sendReferralInviteEmail({ to, link, fromName }) {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.warn("RESEND_API_KEY not configured, skipping referral email");
+      return { success: false, error: "Email service not configured" };
+    }
+    const appUrl = getAppUrl();
+    const inviter = fromName ? `${fromName} uses Blot` : "A friend uses Blot";
+    const { error } = await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
+      to: [to],
+      subject: "You've been invited to Blot",
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+          <body style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background-color:#ffffff;">
+            <table role="presentation" style="width:100%;border-collapse:collapse;">
+              <tr><td style="padding:40px 20px;">
+                <table role="presentation" style="max-width:600px;margin:0 auto;width:100%;">
+                  <tr><td>
+                    <h1 style="font-size:24px;font-weight:600;color:#1a1a1a;margin:0 0 16px 0;line-height:1.3;">
+                      ${inviter} and thinks you'd like it too
+                    </h1>
+                    <p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0 0 28px 0;">
+                      Blot is an AI creative strategist and media buyer that runs your ads end to end. Sign up to try it.
+                    </p>
+                    <a href="${link}" style="display:inline-block;background-color:#7c5cff;color:#ffffff;text-decoration:none;font-size:16px;font-weight:500;padding:12px 24px;border-radius:10px;">
+                      Try Blot
+                    </a>
+                    <p style="font-size:13px;line-height:1.6;color:#8a8a8a;margin:28px 0 0 0;">
+                      Or open this link: <a href="${link}" style="color:#7c5cff;">${link}</a>
+                    </p>
+                    <p style="font-size:13px;line-height:1.6;color:#8a8a8a;margin:24px 0 0 0;">
+                      <a href="${appUrl}" style="color:#8a8a8a;">Blot</a>
+                    </p>
+                  </td></tr>
+                </table>
+              </td></tr>
+            </table>
+          </body>
+        </html>
+      `,
+    });
+    if (error) return { success: false, error: error.message };
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
+}
+
+/**
  * Send a welcome email to a user who joins the waitlist
  * @param {string} email - The user's email address
  * @returns {Promise<{success: boolean, error?: string}>}
@@ -164,6 +221,290 @@ You're receiving this because you signed up for the Blot waitlist.
     return { success: true, data };
   } catch (error) {
     console.error("Error sending waitlist confirmation email:", error);
+    return { success: false, error: error.message };
+  }
+}
+
+/**
+ * Notify the Blot team when someone joins the waitlist
+ * @param {string} email - The new signup's email address
+ * @returns {Promise<{success: boolean, error?: string}>}
+ */
+export async function sendWaitlistAdminNotification(email) {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.warn("RESEND_API_KEY not configured, skipping waitlist admin notification");
+      return { success: false, error: "Email service not configured" };
+    }
+
+    const to = process.env.WAITLIST_NOTIFY_EMAIL || "garwing@blot.dev";
+
+    const { data, error } = await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
+      to: [to],
+      replyTo: email,
+      subject: `New waitlist signup: ${email}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          </head>
+          <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #ffffff;">
+            <table role="presentation" style="width: 100%; border-collapse: collapse;">
+              <tr>
+                <td style="padding: 40px 20px;">
+                  <table role="presentation" style="max-width: 600px; margin: 0 auto; width: 100%;">
+                    <tr>
+                      <td>
+                        <h1 style="font-size: 22px; font-weight: 600; color: #1a1a1a; margin: 0 0 16px 0;">New waitlist signup</h1>
+                        <p style="font-size: 16px; line-height: 1.6; color: #4a4a4a; margin: 0;">
+                          <strong style="color: #1a1a1a;">${email}</strong> just joined the waitlist.
+                        </p>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </body>
+        </html>
+      `,
+      text: `New waitlist signup\n\n${email} just joined the waitlist.`,
+    });
+
+    if (error) {
+      console.error("Resend waitlist admin notification error:", error);
+      return { success: false, error: error.message };
+    }
+
+    return { success: true, data };
+  } catch (error) {
+    console.error("Error sending waitlist admin notification:", error);
+    return { success: false, error: error.message };
+  }
+}
+
+/**
+ * Send a question from the landing page contact form to the Blot team.
+ * @param {{ email: string, message: string }} args
+ * @returns {Promise<{success: boolean, error?: string}>}
+ */
+export async function sendContactQuestionEmail({ email, message }) {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.warn("RESEND_API_KEY not configured, skipping contact email");
+      return { success: false, error: "Email service not configured" };
+    }
+
+    const to = process.env.CONTACT_NOTIFY_EMAIL || "team@blot.dev";
+    const safeMessage = String(message)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\n/g, "<br />");
+
+    const { data, error } = await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
+      to: [to],
+      replyTo: email,
+      subject: `New question from ${email}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          </head>
+          <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #ffffff;">
+            <table role="presentation" style="width: 100%; border-collapse: collapse;">
+              <tr>
+                <td style="padding: 40px 20px;">
+                  <table role="presentation" style="max-width: 600px; margin: 0 auto; width: 100%;">
+                    <tr>
+                      <td>
+                        <h1 style="font-size: 22px; font-weight: 600; color: #1a1a1a; margin: 0 0 16px 0;">New question from the landing page</h1>
+                        <p style="font-size: 16px; line-height: 1.6; color: #4a4a4a; margin: 0 0 8px 0;">
+                          From: <strong style="color: #1a1a1a;">${email}</strong>
+                        </p>
+                        <div style="background-color: #f8f8f8; border-radius: 8px; padding: 20px; margin: 16px 0 0 0;">
+                          <p style="font-size: 16px; line-height: 1.6; color: #1a1a1a; margin: 0;">${safeMessage}</p>
+                        </div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+          </body>
+        </html>
+      `,
+      text: `New question from the landing page\n\nFrom: ${email}\n\n${message}`,
+    });
+
+    if (error) {
+      console.error("Resend contact email error:", error);
+      return { success: false, error: error.message };
+    }
+
+    return { success: true, data };
+  } catch (error) {
+    console.error("Error sending contact question email:", error);
+    return { success: false, error: error.message };
+  }
+}
+
+/**
+ * Refund request from a user via the cancel modal. Sends to the founder/support
+ * inbox with the user's email as reply-to (so a reply goes straight to them) and
+ * the server-computed usage + policy verdict so the refund decision is grounded
+ * in real data, not the user's claim. Does NOT issue a refund — that stays manual.
+ */
+export async function sendRefundRequestEmail({ email, plan, creditsUsed, creditsCap, daysOnPlan, dayWindow, eligible, verdict, userReason, lastCharge }) {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.warn("RESEND_API_KEY not configured, skipping refund request email");
+      return { success: false, error: "Email service not configured" };
+    }
+
+    const to = process.env.REFUND_NOTIFY_EMAIL || process.env.CONTACT_NOTIFY_EMAIL || "team@blot.dev";
+    const badge = eligible ? "✅ Within policy" : "⚠️ Out of policy";
+    const days = daysOnPlan === null ? "unknown" : `${daysOnPlan}`;
+    const chargeLine = lastCharge
+      ? `$${Number(lastCharge.amountUsd).toFixed(2)} on ${new Date(lastCharge.date).toLocaleDateString()} · ${lastCharge.id}`
+      : "no subscription payment on record";
+    const safeReason = userReason
+      ? String(userReason).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br />")
+      : "";
+
+    const { data, error } = await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
+      to: [to],
+      replyTo: email,
+      subject: `Refund request from ${email}${eligible ? "" : " (out of policy)"}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+          <body style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;background:#fff;">
+            <table role="presentation" style="width:100%;border-collapse:collapse;"><tr><td style="padding:40px 20px;">
+              <table role="presentation" style="max-width:600px;margin:0 auto;width:100%;"><tr><td>
+                <h1 style="font-size:22px;font-weight:600;color:#1a1a1a;margin:0 0 16px;">Refund request</h1>
+                <p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0 0 16px;">
+                  From: <strong style="color:#1a1a1a;">${email}</strong> · Plan: ${plan || "—"}
+                </p>
+                <div style="background:#f8f8f8;border-radius:8px;padding:20px;margin:0 0 16px;font-size:15px;line-height:1.8;color:#1a1a1a;">
+                  <div><strong>${badge}</strong> — ${verdict}</div>
+                  <div>Credits used this period: <strong>${creditsUsed}</strong> (cap ${creditsCap})</div>
+                  <div>Days on plan: <strong>${days}</strong> (window ${dayWindow})</div>
+                  <div>Charge to refund: <strong>${chargeLine}</strong></div>
+                </div>
+                ${safeReason ? `<div style="background:#f8f8f8;border-radius:8px;padding:20px;margin:0 0 16px;"><div style="font-size:13px;color:#6a6a6a;margin:0 0 6px;">Why they're leaving</div><div style="font-size:15px;line-height:1.6;color:#1a1a1a;">${safeReason}</div></div>` : ""}
+                <p style="font-size:14px;line-height:1.6;color:#6a6a6a;margin:0;">
+                  Their subscription is already set to cancel at period end. Reply here to reach
+                  ${email}. To refund, issue it in Stripe — the webhook claws back the credits.
+                </p>
+              </td></tr></table>
+            </td></tr></table>
+          </body>
+        </html>
+      `,
+      text: `Refund request from ${email} (plan: ${plan || "—"})\n\n${badge} — ${verdict}\nCredits used this period: ${creditsUsed} (cap ${creditsCap})\nDays on plan: ${days} (window ${dayWindow})\nCharge to refund: ${chargeLine}\n${userReason ? `\nWhy they're leaving: ${userReason}\n` : ""}\nSubscription already set to cancel at period end. Reply to reach the user. Refund in Stripe; the webhook claws back credits.`,
+    });
+
+    if (error) {
+      console.error("Resend refund request email error:", error);
+      return { success: false, error: error.message };
+    }
+    return { success: true, data };
+  } catch (error) {
+    console.error("Error sending refund request email:", error);
+    return { success: false, error: error.message };
+  }
+}
+
+/** To the user: their Pro subscription is set to cancel. */
+export async function sendSubscriptionCanceledEmail({ email, periodEnd }) {
+  try {
+    const resend = getResendClient();
+    if (!resend || !email) {
+      if (!resend) console.warn("RESEND_API_KEY not configured, skipping subscription-canceled email");
+      return { success: false, error: "Email service not configured" };
+    }
+    const endsOn = periodEnd
+      ? new Date(periodEnd).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })
+      : null;
+    const { data, error } = await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
+      to: [email],
+      subject: "Your Blot Pro subscription is canceling",
+      html: `
+        <!DOCTYPE html><html><head><meta charset="utf-8"></head>
+        <body style="margin:0;padding:40px 20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background:#fff;color:#1a1a1a;">
+          <div style="max-width:560px;margin:0 auto;">
+            <h1 style="font-size:22px;font-weight:600;margin:0 0 16px;">Your subscription is canceling</h1>
+            <p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0 0 12px;">
+              Your Blot Pro subscription is set to end ${endsOn ? `on <strong style="color:#1a1a1a;">${endsOn}</strong>` : "at the end of your current billing period"}.
+              You'll keep Pro and your remaining plan credits until then, then move to the free plan.
+            </p>
+            <p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0;">
+              Your purchased credits always stay. Changed your mind? You can resubscribe anytime from Settings.
+            </p>
+          </div>
+        </body></html>`,
+      text: `Your Blot Pro subscription is set to end ${endsOn ? `on ${endsOn}` : "at the end of your current billing period"}. You'll keep Pro and your remaining plan credits until then, then move to the free plan. Purchased credits always stay. You can resubscribe anytime from Settings.`,
+    });
+    if (error) {
+      console.error("Resend subscription-canceled email error:", error);
+      return { success: false, error: error.message };
+    }
+    return { success: true, data };
+  } catch (error) {
+    console.error("Error sending subscription-canceled email:", error);
+    return { success: false, error: error.message };
+  }
+}
+
+/** To the user: their refund has been processed and Pro has ended. */
+export async function sendRefundClearedEmail({ email }) {
+  try {
+    const resend = getResendClient();
+    if (!resend || !email) {
+      if (!resend) console.warn("RESEND_API_KEY not configured, skipping refund-cleared email");
+      return { success: false, error: "Email service not configured" };
+    }
+    const { data, error } = await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
+      to: [email],
+      subject: "Your Blot refund has been processed",
+      html: `
+        <!DOCTYPE html><html><head><meta charset="utf-8"></head>
+        <body style="margin:0;padding:40px 20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background:#fff;color:#1a1a1a;">
+          <div style="max-width:560px;margin:0 auto;">
+            <h1 style="font-size:22px;font-weight:600;margin:0 0 16px;">Your refund is on its way</h1>
+            <p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0 0 12px;">
+              We've processed your refund. It should appear on your statement within a few business days,
+              depending on your bank.
+            </p>
+            <p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0;">
+              Your Pro plan has ended and you're now on the free plan. Your purchased credits are still
+              available. Thanks for giving Blot a try.
+            </p>
+          </div>
+        </body></html>`,
+      text: `We've processed your refund. It should appear on your statement within a few business days. Your Pro plan has ended and you're now on the free plan. Your purchased credits are still available. Thanks for giving Blot a try.`,
+    });
+    if (error) {
+      console.error("Resend refund-cleared email error:", error);
+      return { success: false, error: error.message };
+    }
+    return { success: true, data };
+  } catch (error) {
+    console.error("Error sending refund-cleared email:", error);
     return { success: false, error: error.message };
   }
 }

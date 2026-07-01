@@ -1,0 +1,132 @@
+/**
+ * generateReplicationConcept — the vision-driven art director for the COPY path.
+ *
+ * The replicate flow's weakness was a generic template ("imitate the reference's
+ * look") that no LLM ever grounded against the actual images. This gives Blot
+ * EYES on BOTH the competitor/reference ad AND the user's real product, and lets
+ * it reason out a concrete art direction: what specifically makes the reference
+ * work (composition, framing, lighting, palette, mood, energy) and exactly how to
+ * stage THIS product in that style to serve THIS angle.
+ *
+ * The output is the creative direction only. The mechanical rails — keep the
+ * product identity-locked, imitate the reference's LOOK not its content/logos —
+ * stay in buildReplicationInstruction (the caller wraps this scene with them).
+ * So: LLM + vision do the creative work; the deterministic layer only guarantees
+ * identity + IP safety.
+ *
+ * Mirrors generateVisualConcept: returns { scene, reasoning } or null (a null
+ * lets the caller fall back rather than block image gen on a flaky text call).
+ */
+
+import { z } from "zod";
+import { generateObjectWithFallback } from "@/lib/ai";
+import { angleStrategyGuidance } from "./frameworks.js";
+
+const REPLICATION_CONCEPT_TIMEOUT_MS = 30000;
+const MAX_PRODUCT_IMAGES = 3;
+
+export const replicationConceptSchema = z.object({
+  visual_reasoning: z
+    .string()
+    .min(20)
+    .describe(
+      "FIRST: read the reference ad — its composition, framing, camera angle, lighting, color palette, mood, and energy — then say how you'll stage the user's product in that same style to serve the angle. Then write the scene.",
+    ),
+  scene: z
+    .string()
+    .min(20)
+    .max(600)
+    .describe(
+      "A concrete art direction for an image model that RECREATES the reference ad's look with the user's product as the hero. Name the composition, framing, lighting, palette, mood, and exactly how the product is placed or used — translated to THIS product, not the reference's. Describe only how to stage the world; the product's appearance is locked from its own photo, and the reference's text, logos, and its own product are NOT reproduced. One vivid, shootable paragraph. No text, headlines, or logos in the image.",
+    ),
+});
+
+/**
+ * Pure prompt builder (testable without a model call). Grounds the art director
+ * in the angle + product; the actual look comes from the attached reference ad,
+ * which the model sees as an image.
+ */
+export function buildReplicationConceptPrompt({ creativeCtx = {}, angle = {}, product = null }) {
+  const business = creativeCtx.business || {};
+  const angleStrategy = angle.angle_strategy || null;
+
+  return [
+    "You are the art director for ONE Meta ad image. Produce a single JSON object matching the schema.",
+    "",
+    "The user shared a reference ad whose LOOK they want, and you must recreate that look featuring the user's OWN product. Two images are attached below: first the REFERENCE AD (the style to imitate), then the PRODUCT (the hero that must appear in the new ad). STUDY BOTH before you write.",
+    "",
+    "## What to take from the reference ad (and what not to)",
+    "TAKE its style: composition, subject placement, camera angle and distance, lighting direction and quality, color palette, mood, and energy. NAME these specifics in your scene so the image model can hit them — don't just say 'imitate the look'.",
+    "DO NOT take its content: never reproduce the reference's text, headlines, logos, brand marks, or the specific product/person IT shows. You're imitating the look, not cloning the ad.",
+    "",
+    "## What to do with the product",
+    "The attached product is the hero of the new ad — keep it the unmistakable subject. Its real appearance is locked from its photo (the image model preserves it), so don't describe how it looks; describe how it's STAGED in the reference's style: where it sits, how it's lit, what surrounds it, how it's framed.",
+    "Translate the reference's staging to THIS product honestly — if the reference hero is held in-hand and yours sits on a surface, adapt the idea so it fits the real object, don't force a mismatch.",
+    "",
+    "## Serve the angle",
+    `Angle: ${angle.label || "(unspecified)"}`,
+    angle.buyer_reason ? `The buyer's real reason to act: ${angle.buyer_reason}` : null,
+    angleStrategy ? `Motivation lever: ${angleStrategy} — ${angleStrategyGuidance(angleStrategy)}` : null,
+    "Recreate the reference's look, but bend the staging so it also makes this angle's reason to buy land.",
+    "",
+    "## Grounding",
+    product?.title
+      ? `Product: ${product.title}${product.description ? ` — ${String(product.description).slice(0, 300)}` : ""}`
+      : null,
+    business.industry ? `Industry: ${business.industry}` : null,
+    business.target_audience ? `Audience: ${business.target_audience}` : null,
+    "",
+    "## Hard rules",
+    "- Describe the staging/scene only — never the product's own design (its photo is the source of truth for how it looks).",
+    "- No text, headlines, captions, logos, or watermarks in the image — the words live in the ad copy, generated separately.",
+    "- One vivid, shootable paragraph. Name what's actually in frame; don't stack empty adjectives ('premium, beautiful').",
+    "",
+    "Think first in visual_reasoning (read the reference, then plan the staging), then write the scene.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+export async function generateReplicationConcept({
+  creativeCtx,
+  angle,
+  product = null,
+  productImageUrls = [],
+  referenceAdUrl = null,
+}) {
+  if (!referenceAdUrl) return null;
+  try {
+    const prompt = buildReplicationConceptPrompt({ creativeCtx, angle, product });
+    const productImages = (Array.isArray(productImageUrls) ? productImageUrls : [])
+      .filter(Boolean)
+      .slice(0, MAX_PRODUCT_IMAGES);
+
+    // Vision input: the reference ad first (the look to imitate), then the
+    // product (the hero). Every model in the "chat" chain is vision-capable.
+    const content = [
+      { type: "text", text: prompt },
+      { type: "text", text: "REFERENCE AD — imitate this look only; do not copy its text, logos, or its product:" },
+      { type: "image", image: referenceAdUrl },
+    ];
+    if (productImages.length > 0) {
+      content.push({ type: "text", text: "PRODUCT — the hero that must appear in the new ad:" });
+      for (const url of productImages) content.push({ type: "image", image: url });
+    }
+
+    const callPromise = generateObjectWithFallback("chat", {
+      schema: replicationConceptSchema,
+      messages: [{ role: "user", content }],
+      temperature: 0.8,
+    });
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error("replication_concept_timeout")), REPLICATION_CONCEPT_TIMEOUT_MS),
+    );
+    const { object } = await Promise.race([callPromise, timeoutPromise]);
+    const scene = typeof object?.scene === "string" ? object.scene.trim() : "";
+    if (!scene) return null;
+    return { scene, reasoning: object.visual_reasoning || null };
+  } catch (err) {
+    console.warn("[generateReplicationConcept] failed:", err?.message, { angle: angle?.label });
+    return null;
+  }
+}

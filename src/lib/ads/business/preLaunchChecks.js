@@ -37,13 +37,27 @@ const REMEDIATION_STEPS = {
   ],
 };
 
+const INSTAGRAM_CONNECT_STEPS = [
+  "Go to Settings → Integrations and connect your Instagram account.",
+  "If Instagram is already linked to your Facebook Page, reconnect Meta Ads there so Blot picks it up.",
+  "Or launch now — Blot will run your Instagram ads using your Facebook Page identity.",
+];
+
+const INSTAGRAM_LINK_STEPS = [
+  "In Meta Business Settings, open the Facebook Page these ads run from.",
+  "Under the Page's Linked accounts (Instagram), connect your Instagram account to that Page.",
+  "Reconnect Meta Ads in Settings so Blot picks up the linked account.",
+  "Or launch now — Blot will run your Instagram ads using your Facebook Page identity.",
+];
+
 /**
  * Run all pre-launch checks for a plan.
  * @param {Object} planData - plan_data from campaign_plans
- * @param {Object} meta - { accessToken, adAccountId }
+ * @param {Object} meta - { accessToken, adAccountId, igIdentity }
+ * @param {Object} [meta.igIdentity] - resolveInstagramIdentity() result { status }
  * @returns {Promise<{ pass: boolean, blockers: Array<{type, title, reason, steps}>, warnings: Array<{type, message}>, pixelResolution: Object|null }>}
  */
-export async function runPreLaunchChecks(planData, { accessToken, adAccountId }) {
+export async function runPreLaunchChecks(planData, { accessToken, adAccountId, igIdentity = null }) {
   const blockers = [];
   const warnings = [];
   let pixelResolution = null;
@@ -90,6 +104,28 @@ export async function runPreLaunchChecks(planData, { accessToken, adAccountId })
       title: "Meta not connected",
       reason: "A Meta connection is required to push Sales campaigns. Connect your Meta account in Settings.",
       steps: ["Go to Settings and connect your Meta ad account."],
+    });
+  }
+
+  // Instagram identity: warn (never block — matches our no-hard-blocks rule)
+  // when there's no real IG account linked to the ads Page. The user can connect
+  // one for a clickable profile, or launch with the Facebook Page identity — on
+  // confirm the push creates a Page-Backed Instagram account so IG ads still run.
+  if (igIdentity?.status === "ig_wrong_page") {
+    warnings.push({
+      type: "instagram_identity",
+      title: "Instagram not linked to your ads Page",
+      reason:
+        "Your connected Instagram account isn't linked to the Facebook Page these ads run from, so Meta can't use it. Link it to that Page for a clickable Instagram profile, or launch now and Blot will run your Instagram ads using your Facebook Page identity.",
+      steps: INSTAGRAM_LINK_STEPS,
+    });
+  } else if (igIdentity?.status === "no_ig") {
+    warnings.push({
+      type: "instagram_identity",
+      title: "No Instagram account connected",
+      reason:
+        "Your ads can still run on Instagram using your Facebook Page as the profile, but the profile name won't be clickable. Connect an Instagram account for a clickable profile and better engagement, or launch now with your Facebook Page identity.",
+      steps: INSTAGRAM_CONNECT_STEPS,
     });
   }
 

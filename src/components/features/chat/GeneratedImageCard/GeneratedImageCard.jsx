@@ -2,11 +2,15 @@
 
 import { useState } from "react";
 import { useAssets } from "@/hooks/brand";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import {
   derivationLabel,
   isEntrySaved,
   isUploadedEntry,
+  getCreativeContext,
 } from "@/lib/ai/shared/generatedImagesEnvelope";
+import { useCreativeWithVariants } from "@/hooks/cohort/useCreativeWithVariants";
+import { useIsUseCreativeSuperseded } from "./SupersededCreativesContext";
 import SavedIndicator from "./SavedIndicator";
 
 /**
@@ -29,44 +33,146 @@ export default function GeneratedImageCard({
   onSaved = null,        // optional callback: (asset) => void
 }) {
   const { saveGeneratedImage } = useAssets();
-  const [busy, setBusy] = useState(false);
+  const { openCanvasModal } = useWorkspace();
+  // Which action is in flight: null | "save" | "use". Lets the two buttons
+  // show independent busy labels while both stay disabled during a request.
+  const [busyAction, setBusyAction] = useState(null);
   const [err, setErr] = useState(null);
   // Image renders large by default; click to shrink, click again to expand.
   const [expanded, setExpanded] = useState(true);
   // Local override for the saved state — when the server returns success,
   // we flip this without waiting for a chat message refetch.
   const [localSavedAssetId, setLocalSavedAssetId] = useState(null);
+  // Which outcome happened this session, so the badge reads correctly:
+  // null | "saved" (library only) | "used" (committed into a cohort box).
+  const [outcome, setOutcome] = useState(null);
+  const busy = busyAction !== null;
 
   if (!entry?.id || !entry?.url) return null;
 
   const uploaded = isUploadedEntry(entry);
   const saved = isEntrySaved(entry) || Boolean(localSavedAssetId);
+  // Creative-phase images carry the angle + copy they were generated with.
+  // When present, the card's primary action commits the whole ad box in one
+  // click ("Use this creative") instead of just saving to the library.
+  const creativeContext = getCreativeContext(entry);
+  // Box index is 0-based; the user reads ads as 1-based ("Ad 1"). When the
+  // target box is known, name it on the button so the user sees which ad the
+  // creative fills. Null index (no open box) falls back to the plain label.
+  const adNumber = Number.isInteger(creativeContext?.ad_index)
+    ? creativeContext.ad_index + 1
+    : null;
+  // A newer card exists for this same ad box (e.g. the user edited this image),
+  // so this card's Use-creative is locked out — but Edit + Save stay open.
+  const useSuperseded = useIsUseCreativeSuperseded(entry.id);
+
+  // Save the ephemeral generated image into the assets library. Returns the
+  // saved asset row (with a stable id) — the bind needs that uuid.
+  async function persistToAssets() {
+    return saveGeneratedImage({
+      message_id: messageId,
+      entry_id: entry.id,
+      url: entry.url,
+      derivation_type: entry.derivation_type,
+      source_asset_id: entry.source_asset_id || null,
+      file_name: entry.file_name || null,
+      // Carry the captured pixel dimensions so the asset records its native
+      // resolution + aspect ratio.
+      width: entry.width || null,
+      height: entry.height || null,
+    });
+  }
 
   async function handleSave() {
     if (busy || saved) return;
-    setBusy(true);
+    setBusyAction("save");
     setErr(null);
     try {
-      const asset = await saveGeneratedImage({
-        message_id: messageId,
-        entry_id: entry.id,
-        url: entry.url,
-        derivation_type: entry.derivation_type,
-        source_asset_id: entry.source_asset_id || null,
-        file_name: entry.file_name || null,
-      });
+      const asset = await persistToAssets();
       setLocalSavedAssetId(asset?.id || true);
+      setOutcome("saved");
       onSaved?.(asset);
     } catch (e) {
       setErr(e?.message || "Save failed");
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
+  // "Use this creative": save the image to assets (so it's a real, referenceable
+  // asset_id AND surfaces in ChatImageRow), then bind that asset + the generated
+  // copy/angle into a cohort box. One click → a filled ad in the creative tab.
+  async function handleUseCreative() {
+    if (busy || saved) return;
+    setBusyAction("use");
+    setErr(null);
+    try {
+      // Server saves the preview (1:1), generates the 4:5 + 9:16 variants, and
+      // binds the whole set into the box in one call.
+      const result = await useCreativeWithVariants({
+        messageId,
+        entryId: entry.id,
+        creativeContext,
+      });
+      const savedAssetId = result?.asset?.id || true;
+      setLocalSavedAssetId(savedAssetId);
+      setOutcome("used");
+      onSaved?.(result?.asset || null);
+      if (result?.warning) setErr(result.warning);
+      // The ad now lives in the creative tab. Kick a chat turn so Blot picks
+      // up the next stage — offer to tweak this ad, build the next one, or let
+      // the user share their own. The BUILDING block in the creative-phase
+      // prompt drives the fork; this just hands control back to Blot.
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("blot:auto-send", {
+            detail: { text: "I added that creative to the campaign." },
+          }),
+        );
+      }
+    } catch (e) {
+      setErr(e?.message || "Could not use this creative");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  // Open this creative in the Canvas modal to resize / add text. The chatEdit
+  // pointer lets the canvas commit the edited image back onto this same card via
+  // its "Update creative" button (see CanvasStudio). saveToAssets tells the
+  // canvas that, on this path, committing should ALSO promote the edited image
+  // into the library — the fields below are what save-generated needs to do it.
+  function handleEdit() {
+    if (!messageId) return;
+    openCanvasModal({
+      imageUrl: entry.url,
+      chatEdit: {
+        messageId,
+        entryId: entry.id,
+        saveToAssets: true,
+        derivation_type: entry.derivation_type,
+        source_asset_id: entry.source_asset_id || null,
+        file_name: entry.file_name || null,
+      },
+    });
+  }
+
+  // Which badge to show once saved. In-session we know exactly what happened
+  // (outcome). On reload we only know the entry was saved, not whether it was
+  // bound — fall back to the curate-flow assumption (creativeContext → used).
+  const savedVariant = uploaded
+    ? "uploaded"
+    : outcome === "used"
+      ? "used"
+      : outcome === "saved"
+        ? "saved"
+        : creativeContext
+          ? "used"
+          : "saved";
+
   return (
     <div
-      className={`border border-slate/15 rounded-xl overflow-hidden bg-white transition-[max-width] duration-200 ${
+      className={`border border-slate/15 rounded-xl overflow-hidden bg-card transition-[max-width] duration-200 ${
         expanded ? "max-w-[450px]" : "max-w-[260px]"
       }`}
     >
@@ -78,26 +184,95 @@ export default function GeneratedImageCard({
       >
         <img src={entry.url} alt={derivationLabel(entry.derivation_type)} className="w-full h-full object-contain" />
       </button>
-      <div className="px-3 py-2 flex items-center justify-between gap-2">
-        <p className="text-[11px] text-slate uppercase tracking-wide truncate">
-          {derivationLabel(entry.derivation_type)}
-        </p>
-        {saved ? (
-          <SavedIndicator variant={uploaded ? "uploaded" : "saved"} />
+      {/* Action bar on a recessed paper surface. bg-paper sits one step below
+          bg-card, so the bar reads as inset in BOTH themes — no hardcoded
+          white that turns into a glaring block in dark mode. */}
+      <div className="border-t border-slate/10 bg-paper">
+        {creativeContext && !saved ? (
+          // Curate flow: the user is never forced to commit. Save the image to
+          // the library OR use it (which builds the full ad). Both paths stay
+          // open, with the caption explaining what each does.
+          <>
+            <p className="px-3 pt-2.5 text-[11px] text-slate/75 leading-snug">
+              {useSuperseded
+                ? "You made a newer version of this ad. Use that one — you can still save this image to your library or keep editing this one."
+                : "Save the image to your library if you like it. Or click Use this creative and I'll generate the rest of the copy and build the full ad."}
+            </p>
+            <div className="px-3 py-2.5 flex items-center justify-between gap-3">
+              {/* Edit opens this image in the Canvas (resize, add text); the
+                  canvas commits the result back onto this card. */}
+              <button
+                type="button"
+                onClick={handleEdit}
+                disabled={busy || !messageId}
+                className="shrink-0 text-[11px] font-medium text-slate hover:text-ink disabled:text-slate/50 disabled:cursor-not-allowed"
+              >
+                Edit
+              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={busy}
+                  className="shrink-0 text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
+                >
+                  {busyAction === "save" ? "Saving…" : "Save to library"}
+                </button>
+                {/* Primary commit action — filled plum pill. cream-on-plum is a
+                    fixed-contrast brand pairing that holds up on light + dark. */}
+                <button
+                  type="button"
+                  onClick={handleUseCreative}
+                  disabled={busy || useSuperseded}
+                  title={useSuperseded ? "A newer version of this ad is available" : undefined}
+                  className={`shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-full bg-plum text-cream hover:bg-plum/90 disabled:opacity-60 ${
+                    useSuperseded ? "disabled:cursor-not-allowed" : "disabled:cursor-wait"
+                  }`}
+                >
+                  {busyAction === "use"
+                    ? "Generating sizes…"
+                    : adNumber
+                      ? `Use creative for Ad ${adNumber}`
+                      : "Use this creative"}
+                </button>
+              </div>
+            </div>
+          </>
         ) : (
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={busy}
-            className="text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
-          >
-            {busy ? "Saving…" : "Save to library"}
-          </button>
+          <div className="px-3 py-2.5 flex items-center justify-between gap-3">
+            {/* Edit opens this image in the Canvas (resize, add text); the
+                canvas commits the result back onto this card. */}
+            <button
+              type="button"
+              onClick={handleEdit}
+              disabled={!messageId}
+              className="shrink-0 text-[11px] font-medium text-slate hover:text-ink disabled:text-slate/50 disabled:cursor-not-allowed"
+            >
+              Edit
+            </button>
+            <div className="flex items-center gap-3 min-w-0">
+              <p className="min-w-0 text-[11px] text-slate uppercase tracking-wide truncate">
+                {derivationLabel(entry.derivation_type)}
+              </p>
+              {saved ? (
+                <SavedIndicator variant={savedVariant} />
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={busy}
+                  className="shrink-0 text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
+                >
+                  {busyAction === "save" ? "Saving…" : "Save to library"}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {err && (
+          <p className="text-[10px] text-apricot-deep px-3 pb-2.5 -mt-1">{err}</p>
         )}
       </div>
-      {err && (
-        <p className="text-[10px] text-apricot px-3 pb-2">{err}</p>
-      )}
     </div>
   );
 }

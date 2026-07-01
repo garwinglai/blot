@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MagnifyingGlassIcon, BookmarkIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { MagnifyingGlassIcon, XMarkIcon, BookmarkIcon } from "@heroicons/react/24/outline";
+import { BookmarkIcon as BookmarkSolidIcon } from "@heroicons/react/24/solid";
 import EmptyState from "@/components/ui/EmptyState/EmptyState";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import {
@@ -9,9 +10,12 @@ import {
   saveCompetitorAd,
   unsaveCompetitorAd,
 } from "@/hooks/research/useSavedCompetitorAds";
-import ResearchTabs from "./ResearchTabs";
+import ResearchViewTabs from "./ResearchViewTabs";
+import ResearchTip from "./ResearchTip";
+import SavedLibrary from "./SavedLibrary";
 import CompetitorAdCard from "./CompetitorAdCard";
 import CompetitorAdModal from "./CompetitorAdModal";
+import InstagramResearch from "./InstagramResearch";
 
 export default function ResearchPanel() {
   const { panelData, openTick, activeConversationId } = useWorkspace();
@@ -25,6 +29,13 @@ export default function ResearchPanel() {
   const convIdRef = useRef(convId);
   convIdRef.current = convId;
 
+  // Top-level view: "meta" (competitor ad research) or "instagram" (own posts).
+  // Deep-links from settings (?panel=research&tab=instagram) arrive via panelData.tab.
+  const [view, setView] = useState("meta");
+  useEffect(() => {
+    if (panelData?.tab === "instagram" || panelData?.tab === "meta") setView(panelData.tab);
+  }, [panelData?.tab]);
+
   const [activeTab, setActiveTab] = useState("search");
   const [searchAds, setSearchAds] = useState([]);
   const [searchTerm, setSearchTerm] = useState(null);
@@ -33,6 +44,10 @@ export default function ResearchPanel() {
   const [selectedAd, setSelectedAd] = useState(null);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+
+  // After "Find more" appends a page, scroll the user to where it starts.
+  const gridRef = useRef(null);
+  const [scrollToIndex, setScrollToIndex] = useState(null);
 
   // Per-conversation research, kept for the session so returning to a chat shows
   // its results — including everything pulled via "Find 10 more". The panel is a
@@ -63,14 +78,28 @@ export default function ResearchPanel() {
     setSelectedAd(null);
   }, []);
 
-  // Clear results: empty the panel AND the conversation's cached set so it stays
-  // empty on the next visit (until new research runs).
+  // Durably persist the conversation's research set onto its research message so
+  // it survives reload (find-more pages live only in client state otherwise).
+  // Fire-and-forget: the session cache already reflects the change.
+  const persistResearch = useCallback((ads, nextCursor) => {
+    const id = convIdRef.current;
+    if (!id) return;
+    fetch("/api/research/latest", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversationId: id, ads, cursor: nextCursor ?? null }),
+    }).catch(() => {});
+  }, []);
+
+  // Clear results: empty the panel, its session cache, and the persisted set so
+  // it stays empty on the next visit and after reload (until new research runs).
   const clearSearch = useCallback(() => {
     clearDisplay();
     if (convIdRef.current) {
       cacheRef.current.set(convIdRef.current, { ads: [], searchTerm: null, country: "US", cursor: null });
     }
-  }, [clearDisplay]);
+    persistResearch([], null);
+  }, [clearDisplay, persistResearch]);
 
   // A chat "View competitor ads" card opens the panel with a specific payload —
   // show it immediately (no DB round-trip) and cache it for this conversation.
@@ -99,12 +128,12 @@ export default function ResearchPanel() {
 
     if (!convId) { clearDisplay(); setLoading(false); return; }
 
-    const cached = cacheRef.current.get(convId);
-    if (cached) {
-      setSearchAds(cached.ads || []);
-      setSearchTerm(cached.searchTerm ?? null);
-      setCountry(cached.country || "US");
-      setCursor(cached.cursor ?? null);
+    const cachedAds = cacheRef.current.get(convId);
+    if (cachedAds) {
+      setSearchAds(cachedAds.ads || []);
+      setSearchTerm(cachedAds.searchTerm ?? null);
+      setCountry(cachedAds.country || "US");
+      setCursor(cachedAds.cursor ?? null);
       setLoading(false);
       return;
     }
@@ -132,26 +161,58 @@ export default function ResearchPanel() {
       .finally(() => { if (forConv === convIdRef.current) setLoading(false); });
   }, [convId, clearDisplay, setResearch]);
 
+  // Optimistic save: drop a placeholder row into the SWR cache immediately so
+  // the bookmark flips filled the instant the user clicks (no wait on the POST),
+  // then swap in the real row. rollbackOnError restores the cache if the save
+  // fails. revalidate:false — the POST returns the authoritative row, so no refetch.
   const handleSave = async (ad) => {
+    const optimisticRow = {
+      id: `optimistic-${ad.id}`,
+      meta_ad_id: ad.id,
+      search_term: searchTerm,
+      ad_data: ad,
+    };
     try {
-      await saveCompetitorAd(
-        {
-          meta_ad_id: ad.id,
-          search_term: searchTerm,
-          ad_data: ad,
+      await mutate(
+        async (current) => {
+          const saved = await saveCompetitorAd({ meta_ad_id: ad.id, search_term: searchTerm, ad_data: ad });
+          const others = (current?.ads || []).filter((r) => r.meta_ad_id !== ad.id);
+          return { ...current, ads: [saved, ...others] };
         },
-        mutate,
+        {
+          optimisticData: (current) => {
+            const others = (current?.ads || []).filter((r) => r.meta_ad_id !== ad.id);
+            return { ...current, ads: [optimisticRow, ...others] };
+          },
+          rollbackOnError: true,
+          revalidate: false,
+        },
       );
     } catch (err) {
       console.error("[ResearchPanel] save failed:", err.message);
     }
   };
 
+  // Optimistic unsave by row id — remove the row from the cache right away.
+  const removeRowOptimistically = async (rowId) => {
+    await mutate(
+      async (current) => {
+        await unsaveCompetitorAd(rowId);
+        return { ...current, ads: (current?.ads || []).filter((r) => r.id !== rowId) };
+      },
+      {
+        optimisticData: (current) => ({ ...current, ads: (current?.ads || []).filter((r) => r.id !== rowId) }),
+        rollbackOnError: true,
+        revalidate: false,
+      },
+    );
+  };
+
   const handleUnsaveByMetaId = async (metaAdId) => {
     const row = savedAds.find((a) => a.meta_ad_id === metaAdId);
     if (!row) return;
     try {
-      await unsaveCompetitorAd(row.id, mutate);
+      await removeRowOptimistically(row.id);
     } catch (err) {
       console.error("[ResearchPanel] unsave failed:", err.message);
     }
@@ -159,18 +220,19 @@ export default function ResearchPanel() {
 
   const handleUnsaveByRowId = async (rowId) => {
     try {
-      await unsaveCompetitorAd(rowId, mutate);
+      await removeRowOptimistically(rowId);
     } catch (err) {
       console.error("[ResearchPanel] unsave failed:", err.message);
     }
   };
 
-  // Pull the next page of competitor ads for the current term and append the
-  // fresh ones at the bottom (cursor pages don't overlap; dedup is a safety net).
-  // setResearch persists the grown list to this conversation's cache so it's
-  // there when the user navigates back.
+  // Pull the next full page and append it at the bottom (cursor pages don't
+  // overlap; dedup is a safety net). Capture the current length first so we can
+  // scroll the user to the first new ad once it renders. setResearch persists
+  // the grown list to this conversation's cache so it's there on return.
   const handleFindMore = async () => {
     if (!searchTerm || loadingMore) return;
+    const startIndex = searchAds.length;
     setLoadingMore(true);
     try {
       const qs = new URLSearchParams({ query: searchTerm, country });
@@ -178,19 +240,26 @@ export default function ResearchPanel() {
       const res = await fetch(`/api/research/search?${qs.toString()}`);
       const data = await res.json();
       const seen = new Set(searchAds.map((a) => a.id));
-      const fresh = (data.ads || []).filter((a) => !seen.has(a.id)).slice(0, 10);
-      setResearch({
-        ads: [...searchAds, ...fresh],
-        searchTerm,
-        country,
-        cursor: data.cursor || null,
-      });
+      const fresh = (data.ads || []).filter((a) => !seen.has(a.id));
+      if (!fresh.length) return;
+      const combined = [...searchAds, ...fresh];
+      setResearch({ ads: combined, searchTerm, country, cursor: data.cursor || null });
+      persistResearch(combined, data.cursor || null); // survive reload
+      setScrollToIndex(startIndex); // jump to the first new ad after it renders
     } catch (err) {
       console.error("[ResearchPanel] find more failed:", err.message);
     } finally {
       setLoadingMore(false);
     }
   };
+
+  // Once the appended page has rendered, smooth-scroll its first card into view.
+  // The grid's direct children line up 1:1 with searchAds, so index → DOM node.
+  useEffect(() => {
+    if (scrollToIndex == null) return;
+    gridRef.current?.children?.[scrollToIndex]?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setScrollToIndex(null);
+  }, [scrollToIndex]);
 
   // Unified favorite toggle for the detail modal — works whether the ad was
   // opened from the Search or Saved grid (savedIds is the source of truth).
@@ -201,17 +270,38 @@ export default function ResearchPanel() {
     else handleSave(selectedAd);
   };
 
-  const isSearchEmpty = activeTab === "search" && searchAds.length === 0 && !loading;
-  const isSavedEmpty = activeTab === "saved" && savedAds.length === 0;
+  // Saved (competitor ads) lives in the Meta Ads view; clicking it from the
+  // Instagram view jumps back to Meta + Saved so the bookmark works everywhere.
+  const showingSaved = view === "meta" && activeTab === "saved";
 
   return (
     <div className="flex flex-col h-full overflow-hidden p-3">
-      <div className="flex items-center gap-2 mb-3 px-1">
+      {/* pr-9 keeps the right-aligned actions clear of the panel's close X (absolute top-3 right-3). */}
+      <div className="flex items-center gap-2 mb-3 pl-1 pr-9">
         <h2 className="text-lg font-semibold text-ink">Research</h2>
-        {searchTerm && activeTab === "search" && (
+        {view === "meta" && searchTerm && activeTab === "search" && (
           <span className="text-sm text-slate truncate min-w-0">&middot; &ldquo;{searchTerm}&rdquo;</span>
         )}
-        {activeTab === "search" && searchAds.length > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            if (showingSaved) setActiveTab("search");
+            else { setView("meta"); setActiveTab("saved"); }
+          }}
+          className={`ml-auto shrink-0 inline-flex items-center gap-1 text-xs transition-colors ${
+            showingSaved ? "text-plum" : "text-slate hover:text-ink"
+          }`}
+          aria-label="View saved ads"
+        >
+          {showingSaved ? (
+            <BookmarkSolidIcon className="w-3.5 h-3.5" />
+          ) : (
+            <BookmarkIcon className="w-3.5 h-3.5" />
+          )}
+          Saved
+          {savedAds.length > 0 && <span className="text-slate/65">{savedAds.length}</span>}
+        </button>
+        {view === "meta" && activeTab === "search" && searchAds.length > 0 && (
           <button
             type="button"
             onClick={clearSearch}
@@ -224,76 +314,75 @@ export default function ResearchPanel() {
         )}
       </div>
 
-      <ResearchTabs
-        activeTab={activeTab}
-        onChange={setActiveTab}
-        searchCount={searchAds.length}
-        savedCount={savedAds.length}
-      />
-
-      <div className="flex-1 min-h-0 overflow-y-auto mt-3">
-        {activeTab === "search" && loading && searchAds.length === 0 && (
-          <p className="text-sm text-slate/65 text-center mt-8">Loading research…</p>
-        )}
-        {isSearchEmpty && (
-          <EmptyState
-            icon={<MagnifyingGlassIcon className="w-10 h-10" />}
-            title="Find competitor ads"
-            description="Ask Blot in chat to find competitors with keywords. The top ads will appear here."
-          />
-        )}
-        {isSavedEmpty && (
-          <EmptyState
-            icon={<BookmarkIcon className="w-10 h-10" />}
-            title="No saved ads yet"
-            description="Save ads from Search to keep them here for later."
-          />
-        )}
-        {activeTab === "search" && searchAds.length > 0 && (
-          <>
-            <p className="text-xs text-slate/65 leading-relaxed mb-3 px-1">
-              {"Meta doesn't share competitors' spend or results. The best public signal is how long an ad has run, so these are sorted longest-running first."}
-            </p>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
-              {searchAds.map((ad) => (
-                <CompetitorAdCard
-                  key={ad.id}
-                  ad={ad}
-                  saved={savedIds.has(ad.id)}
-                  onSave={() => handleSave(ad)}
-                  onUnsave={() => handleUnsaveByMetaId(ad.id)}
-                  onOpen={() => setSelectedAd(ad)}
-                />
-              ))}
-            </div>
-          </>
-        )}
-        {activeTab === "saved" && savedAds.length > 0 && (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">
-            {savedAds.map((row) => (
-              <CompetitorAdCard
-                key={row.id}
-                ad={row.ad_data}
-                saved
-                onUnsave={() => handleUnsaveByRowId(row.id)}
-                onOpen={() => setSelectedAd(row.ad_data)}
-              />
-            ))}
-          </div>
-        )}
+      <div className="mb-3">
+        <ResearchViewTabs view={view} onChange={setView} />
       </div>
 
-      {activeTab === "search" && searchTerm && searchAds.length > 0 && (
-        <div className="shrink-0 pt-3 mt-1 border-t border-slate/15">
-          <button
-            type="button"
-            onClick={handleFindMore}
-            disabled={loadingMore}
-            className="w-full inline-flex items-center justify-center px-3 py-2 rounded-lg border border-slate/15 text-sm font-medium text-ink hover:bg-slate/5 active:bg-slate/10 disabled:opacity-50 disabled:cursor-default transition-colors"
-          >
-            {loadingMore ? "Finding…" : "Find 10 more"}
-          </button>
+      {view === "instagram" ? (
+        <div className="@container flex-1 min-h-0 overflow-y-auto">
+          <InstagramResearch />
         </div>
+      ) : (
+        <>
+          <div className="mb-3">
+            <ResearchTip />
+          </div>
+
+          <div className="@container flex-1 min-h-0 overflow-y-auto mt-3">
+            {activeTab === "saved" ? (
+              <SavedLibrary
+                rows={savedAds}
+                onUnsave={handleUnsaveByRowId}
+                onOpenAd={setSelectedAd}
+              />
+            ) : (
+              <>
+                {loading && searchAds.length === 0 && (
+                  <p className="text-sm text-slate/65 text-center mt-8">Loading research…</p>
+                )}
+                {!loading && searchAds.length === 0 && (
+                  <EmptyState
+                    icon={<MagnifyingGlassIcon className="w-10 h-10" />}
+                    title="Find competitor ads"
+                    description="Ask Blot in chat to find competitors with keywords. The top ads will appear here."
+                  />
+                )}
+                {searchAds.length > 0 && (
+                  <>
+                    <p className="text-xs text-slate/65 leading-relaxed mb-3 px-1">
+                      {"Meta doesn't share competitors' spend or results. The best public signal is how long an ad has run, so longer-running ads come first, spread across brands so you see a range."}
+                    </p>
+                    <div ref={gridRef} className="grid grid-cols-1 @min-[360px]:grid-cols-2 @min-[520px]:grid-cols-3 @min-[860px]:grid-cols-4 gap-3">
+                      {searchAds.map((ad) => (
+                        <CompetitorAdCard
+                          key={ad.id}
+                          ad={ad}
+                          saved={savedIds.has(ad.id)}
+                          onSave={() => handleSave(ad)}
+                          onUnsave={() => handleUnsaveByMetaId(ad.id)}
+                          onOpen={() => setSelectedAd(ad)}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+
+          {activeTab === "search" && searchTerm && searchAds.length > 0 && (
+            <div className="shrink-0 pt-3 mt-1 border-t border-slate/15">
+              <button
+                type="button"
+                onClick={handleFindMore}
+                disabled={loadingMore}
+                className="w-full inline-flex items-center justify-center px-3 py-2 rounded-lg border border-slate/15 text-sm font-medium text-ink hover:bg-slate/5 active:bg-slate/10 disabled:opacity-50 disabled:cursor-default transition-colors"
+              >
+                {loadingMore ? "Finding…" : "Find more"}
+              </button>
+            </div>
+          )}
+        </>
       )}
 
       <CompetitorAdModal

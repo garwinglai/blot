@@ -38,8 +38,10 @@ export default function ChatInput({
   onPrefillConsumed = null,
   onUploadFile = null,
   compact = false,
-  onStartPlanning = null,
-  isPlanning = false,
+  // Rendered right-aligned on the same row as the image thumbnails, so the
+  // View Plan pill sits inline with draft images instead of stacked above
+  // the composer.
+  planAction = null,
 }) {
   const { openPanel } = useWorkspace();
   const { isDark } = useTheme();
@@ -59,6 +61,9 @@ export default function ChatInput({
     onPrefillConsumed,
     onUploadFile,
     onAddNew: handleAddNew,
+    // Enter can't submit mid-reply; Esc stops the stream instead.
+    isLoading,
+    onStop: onAbort,
   });
 
   const imageRow = useChatImageRow({
@@ -144,22 +149,25 @@ export default function ChatInput({
 
   return (
     <>
-      <div className="flex items-end gap-3 mb-2">
-        <div className="min-w-0">
-          <ChatImageRow
-            images={imageRow.combinedImages}
-            activeImageIds={imageRow.activeImageIds}
-            multiSelectOrder={imageRow.multiSelectOrder}
-            onThumbnailClick={imageRow.handleThumbnailClick}
-            onRemove={imageRow.handleRemoveDraft}
-            getSelectionNumber={imageRow.getSelectionNumber}
-          />
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="min-w-0">
+            <ChatImageRow
+              images={imageRow.combinedImages}
+              activeImageIds={imageRow.activeImageIds}
+              multiSelectOrder={imageRow.multiSelectOrder}
+              onThumbnailClick={imageRow.handleThumbnailClick}
+              onRemove={imageRow.handleRemoveDraft}
+              getSelectionNumber={imageRow.getSelectionNumber}
+            />
+          </div>
+          {imageRow.combinedImages.length > 1 && (
+            <p className="text-[11px] text-ink/50 select-none whitespace-nowrap shrink-0">
+              {imageRow.modKeyLabel} + click
+            </p>
+          )}
         </div>
-        {imageRow.combinedImages.length > 1 && (
-          <p className="text-[11px] text-ink/50 select-none whitespace-nowrap shrink-0 pb-1.5">
-            cmd/alt + click
-          </p>
-        )}
+        {planAction && <div className="shrink-0">{planAction}</div>}
       </div>
       <div className="relative" ref={ui.containerRef}>
         {/* Rotating rainbow clipped to a thin ring: the glow fills this layer,
@@ -190,17 +198,27 @@ export default function ChatInput({
         >
           <ChatInputUploadOverlay isUploading={ui.isUploadingDrop} />
           <ChatInputToolbar
-            autoMode={ui.autoMode}
-            onAutoModeChange={ui.setAutoMode}
-            selectedModel={ui.selectedModel}
-            onSelectModel={ui.setSelectedModel}
+            modelSelections={{
+              image: { model: ui.imageModel, auto: ui.imageAuto },
+              video: { model: ui.videoModel, auto: ui.videoAuto },
+              chat: { model: ui.selectedModel, auto: ui.chatAuto },
+            }}
+            onSelectModel={(category, id) => {
+              // Picking an explicit model turns Auto off for that category.
+              if (category === "image") { ui.setImageModel(id); ui.setImageAuto(false); }
+              else if (category === "video") { ui.setVideoModel(id); ui.setVideoAuto(false); }
+              else if (category === "chat") { ui.setSelectedModel(id); ui.setChatAuto(false); }
+            }}
+            onToggleModelAuto={(category) => {
+              if (category === "image") ui.setImageAuto((v) => !v);
+              else if (category === "video") ui.setVideoAuto((v) => !v);
+              else if (category === "chat") ui.setChatAuto((v) => !v);
+            }}
             onSubmit={ui.handleSubmit}
             canSubmit={ui.canSubmit}
             isStreaming={isLoading}
             onAbort={onAbort}
             onInsertTrigger={ui.insertTrigger}
-            onStartPlanning={onStartPlanning}
-            isPlanning={isPlanning}
             compact={compact}
           />
           <ChatInputField
@@ -235,7 +253,7 @@ export default function ChatInput({
       <MentionSearchModal
         isOpen={ui.searchModalOpen}
         onClose={ui.closeSearchModal}
-        onSelect={ui.handleModalSelect}
+        onCommit={ui.handleModalCommit}
         triggerType={ui.searchModalType}
         assets={assets}
         products={products}

@@ -51,6 +51,26 @@ describe("buildAdInstruction", () => {
     expect(out).not.toContain("Product:");
   });
 
+  describe("style reference", () => {
+    it("appends a style-only instruction when styleReference is true", () => {
+      const out = buildAdInstruction({ prompt: "on a kitchen counter", styleReference: true });
+      expect(out.toLowerCase()).toContain("style reference");
+      expect(out.toLowerCase()).toContain("take only the look and feel");
+      // Must NOT let the model copy the reference's contents.
+      expect(out.toLowerCase()).toContain("do not copy its contents");
+    });
+
+    it("omits the style block entirely by default", () => {
+      const out = buildAdInstruction({ prompt: "on a kitchen counter" });
+      expect(out.toLowerCase()).not.toContain("style reference");
+    });
+
+    it("still locks the product identity even with a style reference", () => {
+      const out = buildAdInstruction({ prompt: "warm scene", styleReference: true }).toLowerCase();
+      expect(out).toContain("keep the product exactly as shown");
+    });
+  });
+
   describe("multiple products", () => {
     it("pluralizes the identity lock and tells the model to feature them together", () => {
       const out = buildAdInstruction({

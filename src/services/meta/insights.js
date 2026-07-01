@@ -154,9 +154,19 @@ export const DATE_PRESETS = {
 export async function getInsightsWithBreakdowns(accessToken, objectId, options = {}) {
   const client = createMetaClient(accessToken);
 
+  // When aggregating by ad / ad set, request the id + name fields too. Meta
+  // omits them unless asked, which collapses every row to an unidentifiable
+  // group (one line instead of one per ad / ad set).
+  let fields = options.fields || ALL_METRICS;
+  if (!options.fields && options.level === "ad") {
+    fields = `ad_id,ad_name,adset_id,adset_name,${ALL_METRICS}`;
+  } else if (!options.fields && options.level === "adset") {
+    fields = `adset_id,adset_name,${ALL_METRICS}`;
+  }
+
   const params = {
-    fields: options.fields || ALL_METRICS,
-    date_preset: options.datePreset || DATE_PRESETS.LAST_30_DAYS,
+    fields,
+    date_preset: options.datePreset || DATE_PRESETS.MAXIMUM,
   };
 
   // Add breakdowns if specified
@@ -466,6 +476,10 @@ export const ACTION_TYPES = {
   PURCHASE: "purchase",
   OMNI_PURCHASE: "omni_purchase",
   LEAD: "lead",
+  // Instant-form (on-Meta) leads and website pixel leads — a campaign may report under
+  // either instead of the bare `lead` aggregate, so the funnel/result count checks all three.
+  ONSITE_LEAD_GROUPED: "onsite_conversion.lead_grouped",
+  OFFSITE_PIXEL_LEAD: "offsite_conversion.fb_pixel_lead",
   COMPLETE_REGISTRATION: "complete_registration",
   ADD_TO_CART: "add_to_cart",
   INITIATE_CHECKOUT: "initiate_checkout",

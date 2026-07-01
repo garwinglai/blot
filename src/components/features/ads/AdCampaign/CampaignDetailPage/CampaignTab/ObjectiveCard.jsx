@@ -1,5 +1,6 @@
 "use client";
 
+import { useMetaCampaign } from "@/hooks";
 import { formatCurrency, formatDate } from "../shared";
 
 const OBJECTIVE_EXPLAINERS = {
@@ -22,6 +23,11 @@ export default function ObjectiveCard({ campaign }) {
     OBJECTIVE_EXPLAINERS[campaign.objective] ||
     "Meta is optimizing delivery based on your campaign settings.";
 
+  // Today's spend isn't part of the lifetime insights the overview loads, so
+  // pull a today-scoped copy of this campaign just for the daily-spend stat.
+  const { campaign: todayCampaign } = useMetaCampaign(campaign.id, { datePreset: "today" });
+  const todaySpend = todayCampaign?.insights?.spend;
+
   const dateLabel = campaign.startTime
     ? `${formatDate(campaign.startTime)} – ${campaign.endTime ? formatDate(campaign.endTime) : "ongoing"}`
     : "—";
@@ -35,21 +41,27 @@ export default function ObjectiveCard({ campaign }) {
           <p className="text-sm text-slate leading-relaxed">{explainer}</p>
         </div>
 
-        <div className="grid grid-cols-3 gap-4 pt-3 border-t border-slate/10">
-          <Stat label="Daily" value={campaign.dailyBudget ? formatCurrency(campaign.dailyBudget) : "—"} />
-          <Stat label="Spent" value={campaign.insights?.spend ? formatCurrency(campaign.insights.spend) : "—"} />
-          <Stat label="Dates" value={dateLabel} />
+        <div className="grid grid-cols-4 gap-4 pt-3 border-t border-slate/10">
+          <Stat label="Daily Budget" value={campaign.dailyBudget ? formatCurrency(campaign.dailyBudget) : "—"} />
+          <Stat label="Daily Spent" value={todaySpend != null ? formatCurrency(todaySpend) : "—"} />
+          <Stat label="Total Spent" value={campaign.insights?.spend ? formatCurrency(campaign.insights.spend) : "—"} />
+          <Stat label="Dates" value={dateLabel} wrap />
         </div>
       </div>
     </section>
   );
 }
 
-function Stat({ label, value }) {
+function Stat({ label, value, wrap }) {
   return (
     <div className="min-w-0">
       <p className="text-[10px] uppercase tracking-wide text-slate/60 mb-0.5">{label}</p>
-      <p className="text-sm text-ink tabular-nums truncate" title={value}>{value}</p>
+      <p
+        className={`text-sm text-ink tabular-nums ${wrap ? "whitespace-normal break-words" : "truncate"}`}
+        title={value}
+      >
+        {value}
+      </p>
     </div>
   );
 }

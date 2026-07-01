@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { mutate } from "swr";
-import { ChevronDownIcon, ChevronUpIcon, CheckIcon, ExclamationCircleIcon } from "@heroicons/react/24/outline";
+import { ChevronDownIcon, ChevronUpIcon, CheckIcon, ExclamationCircleIcon, ArrowPathIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
@@ -24,6 +24,7 @@ const VERB_COPY = {
   revert: "Roll back the budget increase",
   duplicate: "Duplicate this campaign",
   archive: "Archive permanently",
+  set_account_spend_cap: "Change account spend limit",
 };
 
 export default function MultiActionApprovalCard({
@@ -198,32 +199,37 @@ export default function MultiActionApprovalCard({
         <p className="mt-2 text-[11px] text-apricot">{errorMessage}</p>
       )}
 
-      <div className="mt-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
-        {!messageReady && (
-          <span className="sm:mr-auto text-[10px] text-slate/50 italic text-center sm:text-left">
-            saving
-          </span>
-        )}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="!px-3 !py-1.5 !text-[12px] !rounded-md w-full sm:w-auto"
-          onClick={handleCancel}
-          disabled={phase === "applying"}
-        >
-          Cancel
-        </Button>
-        <Button
-          variant="primary"
-          size="sm"
-          className="!px-3 !py-1.5 !text-[12px] !rounded-md w-full sm:w-auto"
-          onClick={handleSubmit}
-          loading={phase === "applying"}
-          disabled={phase === "applying" || !messageReady}
-        >
-          Run {approvedCount} {approvedCount === 1 ? "action" : "actions"}
-        </Button>
-      </div>
+      {/* One clear loading state while the message persists — no half-ready buttons. */}
+      {!messageReady && (
+        <div className="mt-4 flex items-center justify-end gap-2 text-[12px] text-slate/55">
+          <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+          Preparing these actions…
+        </div>
+      )}
+
+      {messageReady && (
+        <div className="mt-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="!px-3 !py-1.5 !text-[12px] !rounded-md w-full sm:w-auto"
+            onClick={handleCancel}
+            disabled={phase === "applying"}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            className="!px-3 !py-1.5 !text-[12px] !rounded-md w-full sm:w-auto"
+            onClick={handleSubmit}
+            loading={phase === "applying"}
+            disabled={phase === "applying"}
+          >
+            Run {approvedCount} {approvedCount === 1 ? "action" : "actions"}
+          </Button>
+        </div>
+      )}
     </Shell>
   );
 }
@@ -458,6 +464,10 @@ function buildTersePrimary(p) {
   if (t === "archive") return "Blot will stop managing it. Data stays in Meta.";
   if (t === "pause") return "Ads stop delivering. Resume anytime.";
   if (t === "resume") return "Ads start delivering again.";
+  if (t === "set_account_spend_cap") {
+    if (p.remove_cap) return "Removes the spending limit on your whole account.";
+    return `Sets the limit on your whole account to $${Math.round((p.new_cap_cents || 0) / 100)}.`;
+  }
   return null;
 }
 
@@ -508,6 +518,11 @@ function buildResultSummary(action, data) {
   }
   if (action.action_type === "revert") {
     return `Reverted to $${Math.round((action.new_budget_cents || 0) / 100)}.`;
+  }
+  if (action.action_type === "set_account_spend_cap") {
+    return action.remove_cap
+      ? "Account spending limit removed on Meta."
+      : `Account spending limit set to $${Math.round((action.new_cap_cents || 0) / 100)} on Meta.`;
   }
   if (action.action_type === "archive") return "Archived on Meta.";
   if (action.action_type === "duplicate") {

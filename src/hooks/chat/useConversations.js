@@ -103,6 +103,27 @@ export function useConversations(initialId = null) {
     if (hasMore && !isLoadingMore) setSize((s) => s + 1);
   }, [hasMore, isLoadingMore, setSize]);
 
+  // Refresh the library when a chat turn completes. On a conversation's first
+  // turn the server generates a title (concurrent with the stream) and writes
+  // it to the DB — without this refetch the sidebar keeps showing the "New
+  // conversation" fallback until the next manual reload. The title write is an
+  // LLM call that can land a beat after the client sees the stream close, so we
+  // mutate immediately and again shortly after to catch a slow write. SWR
+  // dedupes the requests, so firing on every turn is cheap.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let timer = null;
+    const onTurnComplete = () => {
+      mutate();
+      timer = setTimeout(() => mutate(), 1500);
+    };
+    window.addEventListener("blot:chat-turn-complete", onTurnComplete);
+    return () => {
+      window.removeEventListener("blot:chat-turn-complete", onTurnComplete);
+      if (timer) clearTimeout(timer);
+    };
+  }, [mutate]);
+
   const createConversation = useCallback(async ({ navigate = true } = {}) => {
     try {
       const response = await fetch("/api/conversations", {
@@ -150,7 +171,9 @@ export function useConversations(initialId = null) {
     if (typeof window !== "undefined") {
       try {
         sessionStorage.setItem("blot:pendingConvId", id);
-        window.history.replaceState(null, "", `/home/${id}`);
+        // Preserve workspace panel state (panel/cid/aid) so switching conversations
+        // doesn't close an open panel or drop the canvas source.
+        window.history.replaceState(null, "", `/home/${id}${window.location.search}`);
       } catch (_) {}
     }
   }, []);
@@ -167,7 +190,7 @@ export function useConversations(initialId = null) {
     // so we can't rely on the useEffect sync alone.
     navigatingToRef.current = id;
     setCurrentId(id);
-    router.push(`/home/${id}`);
+    router.push(`/home/${id}${typeof window !== "undefined" ? window.location.search : ""}`);
   }, [router, mutate]);
 
   const updateConversationTitle = useCallback(

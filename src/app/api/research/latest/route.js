@@ -1,16 +1,27 @@
 /**
- * GET /api/research/latest?conversationId=ID
+ * Competitor-ad research persistence, keyed to a conversation's chat messages
+ * (the durable source — survives reload, sessions, and devices).
  *
- * Returns the most recent competitor-ad research run in a conversation, so
- * reopening the Research panel on a previous chat restores what was found there.
- * Source of truth is the durable chat message metadata (research_results), not
- * client state — this works across sessions and devices.
+ * GET  /api/research/latest?conversationId=ID
+ *   → { research: { search_term, country, ads, cursor, fetched_at } | null }
  *
- * Returns { research: { search_term, country, ads, fetched_at } | null }.
+ * PUT  /api/research/latest  { conversationId, ads, cursor }
+ *   Persists the panel's current set (e.g. after "Find 10 more") onto the most
+ *   recent research message so it reloads in full. Empty ads = cleared.
  */
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+
+// Confirm the user owns the conversation before reading/writing its messages.
+async function ownsConversation(supabase, conversationId, userId) {
+  const { data, error } = await supabase
+    .from("conversations")
+    .select("id, user_id")
+    .eq("id", conversationId)
+    .single();
+  return !error && data && data.user_id === userId;
+}
 
 export async function GET(request) {
   try {
@@ -22,13 +33,7 @@ export async function GET(request) {
     const conversationId = request.nextUrl.searchParams.get("conversationId");
     if (!conversationId) return NextResponse.json({ research: null });
 
-    // Verify the conversation belongs to the user before reading its messages.
-    const { data: conv, error: convErr } = await supabase
-      .from("conversations")
-      .select("id, user_id")
-      .eq("id", conversationId)
-      .single();
-    if (convErr || !conv || conv.user_id !== user.id) {
+    if (!(await ownsConversation(supabase, conversationId, user.id))) {
       return NextResponse.json({ research: null });
     }
 
@@ -54,5 +59,68 @@ export async function GET(request) {
   } catch (err) {
     console.error("[research/latest] error:", err);
     return NextResponse.json({ research: null });
+  }
+}
+
+export async function PUT(request) {
+  try {
+    const { user, error: authError, supabase } = await getAuthUser();
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const body = await request.json();
+    const { conversationId, ads, cursor } = body || {};
+    if (!conversationId) {
+      return NextResponse.json({ error: "conversationId required" }, { status: 400 });
+    }
+    if (!(await ownsConversation(supabase, conversationId, user.id))) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    if (!Array.isArray(ads)) {
+      return NextResponse.json({ error: "ads[] required" }, { status: 400 });
+    }
+
+    // Update the most recent message that carries research (by key presence, so
+    // a previously-cleared message is still the one we extend, not an older one).
+    const { data: rows, error: findErr } = await supabase
+      .from("chat_messages")
+      .select("id, metadata")
+      .eq("conversation_id", conversationId)
+      .not("metadata->research_results", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (findErr) {
+      console.error("[research/latest PUT] find error:", findErr);
+      return NextResponse.json({ error: "Persist failed" }, { status: 500 });
+    }
+    const row = rows?.[0];
+    // No research message yet (e.g. the originating message is still being
+    // written). Not fatal — the panel keeps its session copy; persistence
+    // catches up on the next find-more once the message exists.
+    if (!row) return NextResponse.json({ ok: false, reason: "no_research_message" });
+
+    const nextMetadata = {
+      ...(row.metadata || {}),
+      research_results: {
+        ...(row.metadata?.research_results || {}),
+        ads,
+        cursor: cursor ?? null,
+      },
+    };
+    const { error: updateErr } = await supabase
+      .from("chat_messages")
+      .update({ metadata: nextMetadata })
+      .eq("id", row.id);
+    if (updateErr) {
+      console.error("[research/latest PUT] update error:", updateErr);
+      return NextResponse.json({ error: "Persist failed" }, { status: 500 });
+    }
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("[research/latest PUT] error:", err);
+    return NextResponse.json({ error: "Persist failed" }, { status: 500 });
   }
 }

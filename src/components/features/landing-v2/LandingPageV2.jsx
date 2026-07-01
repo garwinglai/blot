@@ -3,23 +3,18 @@
 import { useState } from "react";
 
 import { TopNav } from "../landing/TopNav";
-import { HeroBackground } from "../landing/Hero";
 import { Footer } from "../landing/Footer";
 import { CookieBanner } from "../landing/CookieBanner";
-import { CapabilitiesDivider } from "../landing/Capabilities";
 
 import { HeroV2 } from "./Hero";
-import { ChatDemoV2 } from "./ChatDemo";
 import { IntegrationsRibbon } from "./IntegrationsRibbon";
-import { CapabilitiesV2 } from "./Capabilities";
+import { HowItWorksV2 } from "./HowItWorks";
 import { TaglineV2 } from "./Tagline";
 import { FAQV2 } from "./FAQ";
-import { HowItWorksV2 } from "./HowItWorks";
-import { CTAV2 } from "./CTA";
-import { WaitlistModal } from "../landing/WaitlistModal";
+import { PricingV2 } from "./Pricing";
+import { BackToTop } from "./BackToTop";
+import { AskQuestionModal } from "./AskQuestion";
 import { LoginModal } from "@/components/features/auth";
-
-const BELOW_FOLD_HEIGHT = 116;
 
 function PaperTexture() {
   return (
@@ -35,56 +30,94 @@ function PaperTexture() {
   );
 }
 
-function HeroSection({ onOpenWaitlist }) {
+function HeroSection({ onOpenSignup }) {
   return (
-    <div className="relative">
-      <HeroBackground />
-      <div
-        className="relative z-30 flex flex-col"
-        style={{ minHeight: `calc(100vh - ${BELOW_FOLD_HEIGHT}px)` }}
-      >
-        <div className="flex-1 min-h-20" />
-        <HeroV2 />
-        <ChatDemoV2 onOpenWaitlist={onOpenWaitlist} />
-        <div className="flex-[0.3] min-h-4 max-h-8 md:flex-[0.5] md:max-h-16" />
+    <div className="relative flex min-h-screen flex-col px-6 pt-24 pb-10">
+      <div className="relative z-30 mx-auto flex w-full max-w-6xl flex-1 flex-col">
+        {/* Hero: grows to fill the viewport so the logo strip drops to the
+            bottom. Gradient is clipped to end with a clean line above it. */}
+        <div className="relative flex flex-1 flex-col overflow-hidden">
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              // Brand aurora glow: plum core for depth, grape carries the
+              // visible band, apricot adds warmth before fading to paper.
+              background:
+                "radial-gradient(ellipse 84% 80% at 50% 118%, rgba(121,93,165,0.34) 0%, rgba(187,168,207,0.36) 30%, rgba(244,167,152,0.24) 52%, rgba(244,167,152,0.10) 68%, transparent 82%)",
+              // Feather the left/right edges so the clip reads as a fade, not a hard cut.
+              WebkitMaskImage:
+                "linear-gradient(to right, transparent 0%, #000 16%, #000 84%, transparent 100%)",
+              maskImage:
+                "linear-gradient(to right, transparent 0%, #000 16%, #000 84%, transparent 100%)",
+            }}
+          />
+          <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-6">
+            <HeroV2 onOpenSignup={onOpenSignup} />
+          </div>
+        </div>
+
+        {/* Top border with rounded corners only — no vertical side legs. */}
+        <div className="relative shrink-0 rounded-t-[2rem] border-t border-ink/15">
+          <IntegrationsRibbon />
+        </div>
       </div>
     </div>
   );
 }
 
 export default function LandingPageV2() {
-  const [isWaitlistOpen, setIsWaitlistOpen] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [loginDefaultSignUp, setLoginDefaultSignUp] = useState(true);
+  const [isContactOpen, setIsContactOpen] = useState(false);
 
-  const openWaitlist = () => setIsWaitlistOpen(true);
-  const closeWaitlist = () => setIsWaitlistOpen(false);
-  const openLogin = () => setIsLoginOpen(true);
+  // Pricing lives in-page now: nav + FAQ links smooth-scroll to the section.
+  const openPricing = () =>
+    document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" });
+  const openContact = () => setIsContactOpen(true);
+
+  // Signup-first: hero, nav, and CTA open the modal in sign-up mode.
+  const openSignup = () => {
+    setLoginDefaultSignUp(true);
+    setIsLoginOpen(true);
+  };
   const closeLogin = () => setIsLoginOpen(false);
 
   return (
     <>
-      <TopNav onOpenWaitlist={openWaitlist} />
+      <TopNav
+        onOpenSignup={openSignup}
+        onOpenContact={openContact}
+        onOpenPricing={openPricing}
+      />
 
       <div className="bg-paper relative">
         <PaperTexture />
 
-        <HeroSection onOpenWaitlist={openWaitlist} />
+        <HeroSection onOpenSignup={openSignup} />
 
-        <div className="relative z-20 bg-paper">
-          <CapabilitiesDivider />
-          <IntegrationsRibbon />
-        </div>
-
-        <CapabilitiesV2 />
-        <TaglineV2 />
         <HowItWorksV2 />
-        <FAQV2 />
-        <CTAV2 onOpenWaitlist={openWaitlist} />
-        <Footer onOpenLogin={openLogin} />
+        <TaglineV2 />
+        <FAQV2
+          onOpenPricing={openPricing}
+          onOpenSignup={openSignup}
+          onOpenContact={openContact}
+        />
+        <PricingV2 onOpenSignup={openSignup} />
+        <Footer />
       </div>
 
-      <WaitlistModal isOpen={isWaitlistOpen} onClose={closeWaitlist} />
-      <LoginModal isOpen={isLoginOpen} onClose={closeLogin} />
+      <LoginModal
+        isOpen={isLoginOpen}
+        onClose={closeLogin}
+        defaultSignUp={loginDefaultSignUp}
+      />
+
+      <AskQuestionModal
+        isOpen={isContactOpen}
+        onClose={() => setIsContactOpen(false)}
+      />
+
+      <BackToTop />
       <CookieBanner />
     </>
   );

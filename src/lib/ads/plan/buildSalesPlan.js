@@ -17,7 +17,7 @@
 import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { computeOptimizationEvent, OptimizationEvent } from "@/lib/ads/business/computeOptimizationEventCascade";
 import { calculateMinBudgetForLearning } from "@/lib/ads/business/mathHelpers";
-import { computeAdSetCount, splitDailyBudgetByCount } from "@/lib/ads/business/computeAdSetCount";
+import { resolveAdSetCount, splitDailyBudgetByCount } from "@/lib/ads/business/computeAdSetCount";
 import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
 import { PLAN_VERSION, ADVANTAGE_STATE_BY_OBJECTIVE, AD_SET_ROLE } from "./planDataSchema";
 import { buildAdSet } from "./helpers/buildAdSet";
@@ -25,9 +25,23 @@ import { buildProspectingTargeting, buildRetentionTargeting } from "./helpers/bu
 
 const OPTIMIZATION_EVENT_TO_META = {
   PURCHASE: "PURCHASE",
+  INITIATE_CHECKOUT: "INITIATE_CHECKOUT",
   ADD_TO_CART: "ADD_TO_CART",
   VIEW_CONTENT: "VIEW_CONTENT",
   LINK_CLICK: "LINK_CLICK",
+};
+
+// Conversion-event "depth" — closer to a purchase = deeper. The feasibility
+// cascade sets a CEILING (the deepest event the budget can feed ~50/week); the
+// strategist may choose that or anything SHALLOWER (e.g. optimize on add-to-cart
+// to gather signal faster on a cold pixel), but a choice DEEPER than feasible is
+// clamped down so Meta can actually exit the learning phase.
+const EVENT_DEPTH = {
+  PURCHASE: 4,
+  INITIATE_CHECKOUT: 3,
+  ADD_TO_CART: 2,
+  VIEW_CONTENT: 1,
+  LINK_CLICK: 0,
 };
 
 /**
@@ -76,6 +90,11 @@ export function buildSalesPlan(input) {
     cohort,
     contribution_buffer_pct = 0.30,
     aov_cents_override = null,
+    // The strategist's choice (merged into input by runAdaptiveStrategist).
+    // Undefined on the deterministic / flag-off path → builder computes its own
+    // (golden-locked behavior). When present, the LLM drives, clamped by math.
+    optimization_event: chosen_event = null,
+    structure_approach = null,
   } = input;
 
   const auditEntries = [];
@@ -162,15 +181,36 @@ export function buildSalesPlan(input) {
   // a pixel to track. Force LINK_CLICK in that case, and log the pixel gap
   // separately so the user sees "connect a pixel" rather than a budget scold.
   const hasPixel = !!pixel_id;
+  const feasibleCeiling = computeOptimizationEvent(daily_budget_cents, target_cpa_cents);
+  const chosenDepth = chosen_event != null ? EVENT_DEPTH[chosen_event] : null;
   let optimization_event;
   let optEventReasonCode;
   let optEventExplanation;
-  if (!hasPixel) {
+  if (chosenDepth != null) {
+    // Strategist chose the event → it IS the recommendation. A missing pixel or
+    // a budget below the learning floor are GATES/NOTES, never a silent downgrade
+    // to Link Click. The pixel requirement is objective-driven (planNeedsPixel)
+    // and blocks LAUNCH in Review until a pixel is connected — the plan still
+    // recommends the conversion event the strategist chose. This keeps the plan,
+    // its reasoning, and the push intent in agreement.
+    optimization_event = chosen_event;
+    optEventReasonCode = "strategist_choice";
+    if (!hasPixel) {
+      optEventExplanation = `Optimizing for ${humanEvent(chosen_event)}. A Meta pixel is needed before launch so Meta can track and learn on this event — that's a Review step, not a reason to change the plan.`;
+    } else if (chosenDepth > EVENT_DEPTH[feasibleCeiling]) {
+      optEventExplanation = `Optimizing for ${humanEvent(chosen_event)} — the strategist's call. At $${(daily_budget_cents / 100).toFixed(0)}/day this is below the ~50 events/week Meta wants to exit learning, so expect a learning-limited start. More budget, or a cheaper event like ${humanEvent(feasibleCeiling)}, would speed learning.`;
+    } else {
+      optEventExplanation = `Optimizing for ${humanEvent(chosen_event)} — your budget supports ~50+/week, enough for Meta to learn directly on it.`;
+    }
+  } else if (!hasPixel) {
+    // Deterministic path (no strategist choice), no pixel → keep the historical
+    // Link Click fallback. The golden fixtures exercise this branch.
     optimization_event = OptimizationEvent.LINK_CLICK;
     optEventReasonCode = "no_pixel_fallback";
     optEventExplanation = "No Meta pixel connected — Meta can't optimize for purchases without conversion tracking. Falling back to Link Click: you'll pay for traffic to your landing page, not purchases. Connect a pixel to enable Purchase optimization.";
   } else {
-    optimization_event = computeOptimizationEvent(daily_budget_cents, target_cpa_cents);
+    // Deterministic feasibility cascade (byte-identical to before).
+    optimization_event = feasibleCeiling;
     optEventReasonCode = eventReasonCode(optimization_event, projected_weekly_conversions);
     optEventExplanation = eventExplanation(optimization_event, projected_weekly_conversions);
   }
@@ -183,13 +223,22 @@ export function buildSalesPlan(input) {
   });
 
   // ─ Ad set count decision ────────────────────────────────────────────────
-  const ad_set_decision = computeAdSetCount({
+  // Unified model: the strategist's structure_approach owns the "is retention
+  // worth it?" judgment; resolveAdSetCount applies the validity (audience must
+  // exist) + feasibility (budget clears learning on both) clamps. With no
+  // strategist input it falls back to the full deterministic gate tree, so the
+  // golden fixtures (which pass no structure_approach) are byte-identical.
+  const hasRetentionAudience = !!customer_list_audiences?.past_customers_audience_id;
+  const adSetCount = resolveAdSetCount({
+    structureApproach: structure_approach,
     cohortRepeatRate: cohort?.repeat_rate,
     cohortSize: cohort?.size,
     cohortMatchCount: cohort?.match_count,
     dailyBudgetCents: daily_budget_cents,
     targetCpaCents: target_cpa_cents,
+    hasRetentionAudience,
   });
+  const effectiveCount = adSetCount.count;
   auditEntries.push({
     key: "ad_set_count",
     inputs: {
@@ -198,13 +247,13 @@ export function buildSalesPlan(input) {
       daily_budget_cents,
       target_cpa_cents,
     },
-    output: { count: ad_set_decision.count, retention_eligible: ad_set_decision.retentionEligible },
-    reason_code: ad_set_decision.reason,
-    explanation: adSetCountExplanation(ad_set_decision, cohort, daily_budget_cents),
+    output: { count: effectiveCount, retention_eligible: adSetCount.retentionEligible },
+    reason_code: adSetCount.reason,
+    explanation: adSetCountExplanation(adSetCount, cohort, daily_budget_cents),
   });
 
   // ─ Budget split ─────────────────────────────────────────────────────────
-  const split = splitDailyBudgetByCount(daily_budget_cents, ad_set_decision.count);
+  const split = splitDailyBudgetByCount(daily_budget_cents, effectiveCount);
 
   // ─ Build ad sets ────────────────────────────────────────────────────────
   const ad_sets = [];
@@ -214,7 +263,7 @@ export function buildSalesPlan(input) {
   ad_sets.push(buildAdSet({
     role: AD_SET_ROLE.PROSPECTING,
     name: `Prospecting — ${primaryGeoLabel(geo)}`,
-    budget_split_pct: ad_set_decision.count === 2 ? 75 : 100,
+    budget_split_pct: effectiveCount === 2 ? 75 : 100,
     campaign_daily_budget_cents: daily_budget_cents,
     optimization_goal: optimization_event === "LINK_CLICK" ? "LINK_CLICKS" : "OFFSITE_CONVERSIONS",
     optimization_event: metaEvent,
@@ -224,7 +273,7 @@ export function buildSalesPlan(input) {
   }));
 
   // Retention ad set (conditional)
-  if (ad_set_decision.count === 2) {
+  if (effectiveCount === 2) {
     ad_sets.push(buildAdSet({
       role: AD_SET_ROLE.RETENTION,
       name: "Retention — Past Customers",
@@ -351,7 +400,23 @@ function adSetCountExplanation(decision, cohort, dailyBudget) {
       return "Match rate on Meta is below 40% — list quality is too low for a viable retention ad set. Running prospecting only.";
     case "budget_insufficient":
       return `Budget of $${(dailyBudget / 100).toFixed(0)}/day can't sustain both ad sets through Meta's learning phase. Running prospecting only — increase budget to split.`;
+    case "retention_no_audience":
+      return "Your cohort could support a retention ad set, but no past-customers audience is connected yet, so we're running prospecting only. Upload or connect your customer list to unlock a dedicated retention ad set.";
+    case "strategist_prospecting_only":
+      return "Running a single broad prospecting ad set — Advantage+ Audience finds the right people inside one ad set, and the budget stays focused on learning.";
     default:
       return "Running a single prospecting ad set.";
+  }
+}
+
+// Plain-language label for a Meta optimization event (audit copy).
+function humanEvent(event) {
+  switch (event) {
+    case "PURCHASE": return "Purchase";
+    case "INITIATE_CHECKOUT": return "Checkout";
+    case "ADD_TO_CART": return "Add to Cart";
+    case "VIEW_CONTENT": return "Landing Page View";
+    case "LINK_CLICK": return "Link Click";
+    default: return event;
   }
 }

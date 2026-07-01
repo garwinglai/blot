@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { PhotoIcon, DocumentIcon, ChevronDownIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { PhotoIcon, DocumentIcon, ChevronDownIcon, PlayIcon, PencilSquareIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { Modal, Button } from "@/components/ui";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 const CARD_CATEGORIES = [
   { value: "logo", label: "Logo" },
@@ -11,12 +12,46 @@ const CARD_CATEGORIES = [
   { value: "general", label: "General" },
 ];
 
-const STORAGE_KEY = "blot-assets-delete-skip-confirm";
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 
-export default function AssetCardCompact({ asset, onRename, onDelete, onCategoryChange }) {
+// Reduce W×H to a clean ratio label. Snaps to a simple integer ratio when the
+// reduced sides stay small (16:9, 4:5); otherwise falls back to a decimal so we
+// never show something like 1031:617.
+function aspectLabel(w, h) {
+  if (!w || !h) return null;
+  const d = gcd(w, h) || 1;
+  const rw = w / d;
+  const rh = h / d;
+  if (rw <= 32 && rh <= 32) return `${rw}:${rh}`;
+  return `${(w / h).toFixed(2)}:1`;
+}
+
+// Human file-type label: prefer the name's extension, fall back to the mime
+// subtype. "photo.png" -> "PNG", "image/svg+xml" -> "SVG".
+function fileTypeLabel(name, mimeType) {
+  const ext = name?.includes(".") ? name.split(".").pop() : null;
+  if (ext && ext.length <= 5) return ext.toUpperCase();
+  const sub = mimeType?.split("/")[1];
+  if (sub) return sub.split("+")[0].toUpperCase();
+  return "—";
+}
+
+// Stacked label/value cell for the details grid. Hidden when there's no value.
+function DetailItem({ label, value }) {
+  if (!value) return null;
+  return (
+    <div className="min-w-0">
+      <dt className="text-[10px] uppercase tracking-wide text-slate/50">{label}</dt>
+      <dd className="text-xs text-ink truncate">{value}</dd>
+    </div>
+  );
+}
+
+export default function AssetCardCompact({ asset, onRename, onCategoryChange, selected, onToggleSelect }) {
+  const { openCanvasModal } = useWorkspace();
   const [showCategoryMenu, setShowCategoryMenu] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [dontAskAgain, setDontAskAgain] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
+  const [dims, setDims] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
   const menuRef = useRef(null);
@@ -78,34 +113,6 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
     [handleNameSave, handleNameCancel]
   );
 
-  const handleDeleteClick = useCallback(
-    (e) => {
-      e.stopPropagation();
-      try {
-        if (localStorage.getItem(STORAGE_KEY) === "true") {
-          onDelete?.(asset.id);
-          return;
-        }
-      } catch (_) {}
-      setShowDeleteConfirm(true);
-      setDontAskAgain(false);
-    },
-    [asset.id, onDelete]
-  );
-
-  const handleConfirmDelete = useCallback(() => {
-    try {
-      if (dontAskAgain) localStorage.setItem(STORAGE_KEY, "true");
-    } catch (_) {}
-    onDelete?.(asset.id);
-    setShowDeleteConfirm(false);
-  }, [asset.id, dontAskAgain, onDelete]);
-
-  const handleCancelDelete = useCallback(() => {
-    setShowDeleteConfirm(false);
-    setDontAskAgain(false);
-  }, []);
-
   const handleCategoryChange = async (newCategory) => {
     setShowCategoryMenu(false);
     try {
@@ -116,7 +123,27 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
   };
 
   const isImage = asset.type === "image";
+  const isVideo = asset.type === "video";
   const currentCategory = asset.isLogo ? "logo" : (asset.assetCategory || "general");
+
+  // Open this image in the Canvas studio (modal) for AI editing.
+  const handleEdit = useCallback(
+    (e) => {
+      e?.stopPropagation();
+      if (!isImage || !asset.url) return;
+      setShowPreview(false);
+      openCanvasModal({ imageUrl: asset.url, assetId: asset.id });
+    },
+    [isImage, asset.url, asset.id, openCanvasModal]
+  );
+
+  const handleToggleSelect = useCallback(
+    (e) => {
+      e.stopPropagation();
+      onToggleSelect?.(asset.id);
+    },
+    [asset.id, onToggleSelect]
+  );
 
   const handleDragStart = (e) => {
     if (!isImage || !asset.url) return;
@@ -130,25 +157,66 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
       className={`flex flex-col rounded-lg group overflow-visible ${showCategoryMenu ? "relative z-[100]" : ""}`}
     >
       <div
-        className={`relative aspect-square bg-silver/30 rounded-lg overflow-visible ${isImage && asset.url ? "cursor-grab active:cursor-grabbing" : ""}`}
+        className={`relative aspect-square bg-silver/30 rounded-lg overflow-visible ${
+          (isImage || isVideo) && asset.url ? "cursor-pointer" : ""
+        } ${isImage && asset.url ? "active:cursor-grabbing" : ""} ${
+          selected ? "ring-2 ring-plum" : ""
+        }`}
         draggable={isImage && !!asset.url}
         onDragStart={handleDragStart}
+        onClick={() => { if ((isImage || isVideo) && asset.url) setShowPreview(true); }}
       >
         <div className="absolute inset-0 rounded-lg overflow-hidden">
           {isImage && asset.url ? (
             <img
-              src={asset.url}
+              src={asset.thumbUrl || asset.url}
               alt={asset.name}
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover opacity-0 transition-opacity duration-200"
               onLoad={(e) => e.target.classList.replace("opacity-0", "opacity-100")}
+              onError={(e) => {
+                if (asset.url && e.currentTarget.src !== asset.url) e.currentTarget.src = asset.url;
+              }}
             />
           ) : isImage ? (
             <PhotoIcon className="w-10 h-10 text-slate absolute inset-0 m-auto" />
+          ) : isVideo && asset.url ? (
+            <>
+              <video
+                src={`${asset.url}#t=0.1`}
+                muted
+                playsInline
+                preload="metadata"
+                className="w-full h-full object-cover"
+              />
+              <span className="absolute inset-0 m-auto flex items-center justify-center w-7 h-7 rounded-full bg-coal/60">
+                <PlayIcon className="w-4 h-4 text-cream" />
+              </span>
+            </>
+          ) : isVideo ? (
+            <PlayIcon className="w-10 h-10 text-slate absolute inset-0 m-auto" />
           ) : (
             <DocumentIcon className="w-10 h-10 text-slate absolute inset-0 m-auto" />
           )}
         </div>
 
+        {/* Top-left: selection checkbox. */}
+        <button
+          type="button"
+          onClick={handleToggleSelect}
+          aria-label={selected ? "Deselect" : "Select"}
+          aria-pressed={selected}
+          className={`absolute top-1 left-1 z-10 w-4 h-4 rounded flex items-center justify-center border shadow-sm transition-colors ${
+            selected
+              ? "bg-plum border-plum hover:border-plum/70 text-cream opacity-100"
+              : "bg-white/90 border-slate/30 hover:border-plum text-transparent opacity-0 group-hover:opacity-100"
+          }`}
+        >
+          <CheckIcon className="w-3 h-3" strokeWidth={3} />
+        </button>
+
+        {/* Top-right: category tag. */}
         <div className="absolute top-1 right-1 flex items-center gap-0.5 z-10">
           <div ref={menuRef} className="relative">
             <button
@@ -177,14 +245,17 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleDeleteClick}
-          className="absolute bottom-1 right-1 p-1.5 rounded bg-white/90 text-slate hover:bg-apricot hover:text-cream transition-colors opacity-0 group-hover:opacity-100 shadow-sm"
-          aria-label="Delete"
-        >
-          <TrashIcon className="w-3.5 h-3.5" />
-        </button>
+        {/* Bottom-right: edit in Canvas (images only). */}
+        {isImage && asset.url && (
+          <button
+            type="button"
+            onClick={handleEdit}
+            className="absolute bottom-1 right-1 p-1.5 rounded bg-white/90 text-slate hover:bg-plum hover:text-cream transition-colors opacity-0 group-hover:opacity-100 shadow-sm z-10"
+            aria-label="Edit in Canvas"
+          >
+            <PencilSquareIcon className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
       <div className="mt-1.5 min-h-[10px] px-0.5 space-y-0">
         {/* Name row */}
@@ -218,32 +289,48 @@ export default function AssetCardCompact({ asset, onRename, onDelete, onCategory
       </div>
 
       <Modal
-        isOpen={showDeleteConfirm}
-        onClose={handleCancelDelete}
-        title="Delete asset?"
+        isOpen={showPreview}
+        onClose={() => { setShowPreview(false); setDims(null); }}
+        title={asset.name}
         showCloseButton
         darkBackdrop
-        maxWidth="max-w-sm"
+        maxWidth="max-w-3xl"
       >
-        <p className="text-slate mb-4">
-          Delete &quot;{asset.name}&quot;? This cannot be undone.
-        </p>
-        <label className="flex items-center gap-2 mb-6  text-sm text-ink">
-          <input
-            type="checkbox"
-            checked={dontAskAgain}
-            onChange={(e) => setDontAskAgain(e.target.checked)}
-            className="rounded border-slate/40 text-plum focus:ring-plum"
+        {isVideo ? (
+          <video
+            src={asset.url}
+            controls
+            autoPlay
+            playsInline
+            onLoadedMetadata={(e) => setDims({ w: e.target.videoWidth, h: e.target.videoHeight })}
+            className="w-full max-h-[70vh] rounded-lg bg-coal"
           />
-          <span>Don&apos;t ask again</span>
-        </label>
-        <div className="flex gap-3 justify-end">
-          <Button variant="ghost" onClick={handleCancelDelete}>
-            Cancel
-          </Button>
-          <Button variant="danger" onClick={handleConfirmDelete}>
-            Delete
-          </Button>
+        ) : (
+          <img
+            src={asset.url}
+            alt={asset.name}
+            onLoad={(e) => setDims({ w: e.target.naturalWidth, h: e.target.naturalHeight })}
+            className="w-full max-h-[70vh] object-contain rounded-lg"
+          />
+        )}
+
+        {/* Footer: details in a 3-col 2-row grid, edit button on the right. */}
+        <div className="mt-4 flex items-end justify-between gap-6 border-t border-slate/15 pt-4">
+          <dl className="grid grid-cols-3 gap-x-6 gap-y-3 flex-1 min-w-0">
+            <DetailItem label="Resolution" value={dims ? `${dims.w} × ${dims.h} px` : null} />
+            <DetailItem label="Aspect" value={dims ? aspectLabel(dims.w, dims.h) : null} />
+            <DetailItem label="Type" value={fileTypeLabel(asset.name, asset.mimeType)} />
+            <DetailItem label="Size" value={asset.size} />
+            <DetailItem label="Category" value={currentCategory ? currentCategory[0].toUpperCase() + currentCategory.slice(1) : null} />
+            <DetailItem label="Added" value={asset.date} />
+          </dl>
+
+          {isImage && asset.url && (
+            <Button variant="primary" size="sm" onClick={handleEdit} className="shrink-0">
+              <PencilSquareIcon className="w-4 h-4 mr-1.5" />
+              Edit image
+            </Button>
+          )}
         </div>
       </Modal>
     </div>

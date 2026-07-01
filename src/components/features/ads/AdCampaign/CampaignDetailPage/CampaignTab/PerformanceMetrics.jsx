@@ -2,8 +2,8 @@
 
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import { useBrandKit, useCampaignBenchmarks } from "@/hooks";
-import { formatCurrency, formatNumber } from "../shared";
-import { buildFunnel, buildBenchmarks } from "./performanceLogic";
+import { FlowBar } from "../shared";
+import { buildBenchmarks } from "./performanceLogic";
 
 export default function PerformanceMetrics({ campaign }) {
   const { business } = useBrandKit();
@@ -18,7 +18,6 @@ export default function PerformanceMetrics({ campaign }) {
     dailyBudgetCents: campaign.dailyBudget || null,
   });
 
-  const funnel = buildFunnel(campaign, insights);
   const benchmarks = buildBenchmarks(campaign, insights, bench);
 
   return (
@@ -29,8 +28,11 @@ export default function PerformanceMetrics({ campaign }) {
       </div>
 
       <div className="rounded-xl border border-slate/10 bg-paper px-5 py-5 space-y-5">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
-          <Funnel stages={funnel} />
+        <div className="grid grid-cols-1 @min-[520px]:grid-cols-2 gap-6 @min-[520px]:gap-8">
+          <div>
+            <h3 className="text-[11px] uppercase tracking-wide text-slate/70 mb-3">Funnel</h3>
+            <FlowBar insights={insights} objective={campaign.objective} />
+          </div>
           <Benchmarks
             bars={benchmarks}
             industryName={business?.industry}
@@ -45,38 +47,6 @@ export default function PerformanceMetrics({ campaign }) {
   );
 }
 
-function Funnel({ stages }) {
-  if (!stages.length) return null;
-  // Bars sized as % of the first non-zero stage so drop-off reads at a glance.
-  const reachAnchor = stages.find((s) => s.count > 0)?.count || 1;
-
-  return (
-    <div>
-      <h3 className="text-[11px] uppercase tracking-wide text-slate/70 mb-3">Funnel</h3>
-      <ol className="space-y-3">
-        {stages.map((s) => {
-          const widthPct = Math.max(4, ((s.count || 0) / reachAnchor) * 100);
-          return (
-            <li key={s.label}>
-              <div className="flex items-baseline justify-between gap-3 mb-1">
-                <span className="text-sm text-ink">{s.label}</span>
-                <span className="flex items-baseline gap-2">
-                  {s.rateLabel && (
-                    <span className="text-slate/60 text-xs">({s.rateLabel})</span>
-                  )}
-                  <span className="text-sm tabular-nums text-ink">{s.display}</span>
-                </span>
-              </div>
-              <div className="h-1.5 bg-slate/8 rounded-full overflow-hidden">
-                <div className={`h-full rounded-full ${s.tone || "bg-plum/40"}`} style={{ width: `${widthPct}%` }} />
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
-}
 
 function Benchmarks({ bars, industryName, objectiveName, industrySet, available, sourceMeta }) {
   if (!available) {

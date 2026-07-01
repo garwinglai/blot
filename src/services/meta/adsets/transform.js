@@ -29,12 +29,12 @@ function mapStatus(effectiveStatus) {
     ARCHIVED: "Archived",
     IN_PROCESS: "Processing",
     WITH_ISSUES: "Issues",
-    CAMPAIGN_PAUSED: "Campaign Paused",
+    CAMPAIGN_PAUSED: "Paused",
     ADSET_PAUSED: "Paused",
-    PENDING_REVIEW: "In Review",
+    PENDING_REVIEW: "Review",
     DISAPPROVED: "Rejected",
-    PREAPPROVED: "Preapproved",
-    PENDING_BILLING_INFO: "Billing Required",
+    PREAPPROVED: "Approved",
+    PENDING_BILLING_INFO: "Billing",
   };
   return statusMap[effectiveStatus] || "Unknown";
 }

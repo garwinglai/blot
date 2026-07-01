@@ -6,6 +6,7 @@ import {
   makeGeneratedImage,
   makeUploadedImage,
   markEntrySaved,
+  updateEntryUrl,
   isEntrySaved,
   isUploadedEntry,
   derivationLabel,
@@ -142,6 +143,31 @@ describe("markEntrySaved", () => {
     const arr = [makeGeneratedImage({ id: "g1", url: "https://x.com/a", derivation_type: "x" })];
     const next = markEntrySaved(arr, "ghost", "a");
     expect(next[0].saved_to_asset_id).toBeNull();
+  });
+});
+
+// ── updateEntryUrl ────────────────────────────────────────────────────────
+
+describe("updateEntryUrl", () => {
+  it("swaps only the matching entry's url, preserving every other field", () => {
+    const arr = [
+      { ...makeGeneratedImage({ id: "g1", url: "https://x.com/a", derivation_type: "generated" }), creative_context: { plan_id: "p1" } },
+      makeGeneratedImage({ id: "g2", url: "https://x.com/b", derivation_type: "generated" }),
+    ];
+    const next = updateEntryUrl(arr, "g1", "https://x.com/edited");
+    expect(next[0].url).toBe("https://x.com/edited");
+    expect(next[0].creative_context).toEqual({ plan_id: "p1" }); // context kept
+    expect(next[0].id).toBe("g1");
+    expect(next[1].url).toBe("https://x.com/b"); // untouched
+  });
+
+  it("does not mutate input and no-ops on unknown id / non-array", () => {
+    const arr = [makeGeneratedImage({ id: "g1", url: "https://x.com/a", derivation_type: "x" })];
+    const snap = JSON.parse(JSON.stringify(arr));
+    updateEntryUrl(arr, "g1", "https://x.com/new");
+    expect(arr).toEqual(snap);
+    expect(updateEntryUrl(arr, "ghost", "https://x.com/new")[0].url).toBe("https://x.com/a");
+    expect(updateEntryUrl(null, "g1", "u")).toBeNull();
   });
 });
 

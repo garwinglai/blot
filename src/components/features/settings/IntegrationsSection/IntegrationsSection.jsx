@@ -14,6 +14,8 @@ import PixelSelectorModal from "./PixelSelectorModal";
 import { ShopifyHydrationModal } from "./ShopifyHydrationModal";
 import { CanvaSyncModal } from "./CanvaSyncModal";
 import { MetaConnectedModal } from "./MetaConnectedModal";
+import InstagramAccountErrorModal from "./InstagramAccountErrorModal";
+import InstagramConnectedModal from "./InstagramConnectedModal";
 
 export default function IntegrationsSection() {
   const router = useRouter();
@@ -25,6 +27,7 @@ export default function IntegrationsSection() {
   // mount, so a clean push to /home?panel=<x> just works.
   const goToAssets = () => { router.push("/home?panel=assets"); };
   const goToCampaigns = () => { router.push("/home?panel=campaigns"); };
+  const goToResearchInstagram = () => { router.push("/home?panel=research&tab=instagram"); };
   const { brandKit } = useBrandKit();
   const {
     connected,
@@ -41,6 +44,11 @@ export default function IntegrationsSection() {
     handleSelectPixel,
     preConnectModal,
     setPreConnectModal,
+    instagramError,
+    setInstagramError,
+    handleInstagramRetry,
+    instagramConnectedOpen,
+    setInstagramConnectedOpen,
     startOAuth,
     notification,
     syncing,
@@ -139,6 +147,19 @@ export default function IntegrationsSection() {
         onClose={() => setMetaConnectedOpen(false)}
         onGoToCampaigns={() => { setMetaConnectedOpen(false); goToCampaigns(); }}
         account={metaConnectedAccount}
+      />
+
+      <InstagramAccountErrorModal
+        integration={instagramError?.integration}
+        message={instagramError?.message}
+        onRetry={handleInstagramRetry}
+        onClose={() => setInstagramError(null)}
+      />
+
+      <InstagramConnectedModal
+        isOpen={instagramConnectedOpen}
+        onClose={() => setInstagramConnectedOpen(false)}
+        onGoToResearch={() => { setInstagramConnectedOpen(false); goToResearchInstagram(); }}
       />
     </div>
   );

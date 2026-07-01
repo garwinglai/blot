@@ -1,0 +1,400 @@
+/**
+ * Simplified propose-plan tool — the ONE structured output in the "bring the
+ * LLM back" path.
+ *
+ * The LLM has reasoned freely with the user and grounded its numbers with the
+ * math/consult tools. Now it commits: it passes the campaign shape it decided
+ * on (product, daily budget, duration, audience) and this tool turns that into a
+ * complete plan and persists it, rendering the campaign card the user approves.
+ *
+ * Division of labor (matches CLAUDE.md "deterministic over AI"):
+ *   - The LLM owns the STRATEGY INPUTS: which product, budget, duration,
+ *     audience. It earned those during the conversation.
+ *   - The production plan assembler owns the PLAN MATH + SHAPE: target CPA, the
+ *     optimization-event feasibility clamp, ad-set structure, projected funnel
+ *     bands, learning-phase outlook. We package the LLM's inputs into the
+ *     working_draft the assembler expects, then run the exact same pipeline the
+ *     rest of the app uses (budget cascade → articulation → emit). So the plan
+ *     is the real, Meta-push-ready one and renders through the standard brief —
+ *     we just drove it from a free conversation instead of the intake cards.
+ *   - Product price/margin resolve from the product record inside the assembler,
+ *     never from the LLM, so the cents-division class of bug can't reach the plan.
+ *
+ * Registered under the key `propose_plan_document` so the existing
+ * chatStreamUnified branch lifts { plan_id, plan_data } into a planDocument
+ * chunk with no shared-file edits. The strategist's tool of the same name is
+ * never registered in this path, so there is no collision.
+ */
+
+import { tool } from "ai";
+import { z } from "zod";
+import { emptyWorkingDraft } from "@/lib/ai/agents/strategist/schema";
+import { loadStrategistContext } from "@/lib/ai/agents/strategist/loadContext";
+import { computeBudgetRecommendation } from "@/lib/ai/agents/strategist/computeBudgetRecommendation";
+import { articulateProposedPlan } from "@/lib/ai/agents/strategist/proposeAndEmit";
+import { fusedEmitPlanDocument } from "@/lib/ai/agents/strategist/sharedHelpers";
+
+/**
+ * Translate a saved Ad-Defaults geo intent (Settings → Ad region) into the
+ * targeting shape the plan pipeline / normalizeGeo understands. The settings UI
+ * stores: local (address with lat/lng + radius), countries, states, nationwide.
+ * Local addresses were geocoded client-side by the Places widget at save time,
+ * so the coordinates are already on the address — no server geocoding here.
+ * Returns null when there's nothing usable to apply (caller leaves geo unset →
+ * pipeline defaults to US).
+ */
+function translateSavedGeoIntent(intent) {
+  if (!intent || typeof intent !== "object") return null;
+  switch (intent.type) {
+    case "local": {
+      const a = intent.address || {};
+      if (!(Number.isFinite(a.lat) && Number.isFinite(a.lng))) return null;
+      const radius = Math.min(50, Math.max(1, Math.round(intent.radius || 25)));
+      return {
+        type: "custom_locations",
+        countries: [],
+        regions: [],
+        custom_locations: [
+          {
+            latitude: a.lat,
+            longitude: a.lng,
+            radius,
+            distance_unit: intent.unit === "kilometer" ? "kilometer" : "mile",
+          },
+        ],
+      };
+    }
+    case "countries":
+      return Array.isArray(intent.countries) && intent.countries.length
+        ? { countries: intent.countries, regions: [], custom_locations: [] }
+        : null;
+    case "states":
+      return Array.isArray(intent.states) && intent.states.length
+        ? { type: "states", countries: [], regions: intent.states, custom_locations: [] }
+        : null;
+    case "nationwide":
+      return { countries: [intent.country || "US"], regions: [], custom_locations: [] };
+    default:
+      return null;
+  }
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function createSimpleProposePlanTool(context) {
+  const { supabase, userId, conversationId, conversation, brandKit, businessProfile, mentionScope } = context;
+
+  return tool({
+    description:
+      "Generate the structured campaign plan once you and the user are aligned on the product, budget, and audience. Renders a campaign card the user reviews and approves — nothing launches automatically. Call this AFTER you've grounded the budget and target cost with the math/consult tools. Pass the campaign shape you decided on; the plan engine computes the ad-set structure, target CPA, feasibility-clamped optimization event, and projected outcomes from it. Product price and margin are read from the product record, so pass product_id whenever you have it.",
+    inputSchema: z.object({
+      product_id: z
+        .string()
+        .optional()
+        .describe("UUID of the product from the [MENTIONS] block or a tool result. Resolves price + margin + landing page."),
+      product_name: z
+        .string()
+        .optional()
+        .describe("Fallback product name when no product_id is available."),
+      objective: z.enum(["SALES", "LEADS"]).default("SALES"),
+      daily_budget_cents: z
+        .number()
+        .int()
+        .positive()
+        .describe("The daily budget in cents you and the user landed on (e.g. 10000 = $100/day). You grounded this with consult_budget_assessment / check_learning_viability."),
+      budget_origin: z
+        .enum(["user_stated", "user_deferred", "blot_inferred"])
+        .default("blot_inferred")
+        .describe(
+          "How daily_budget_cents was decided — be honest, the plan won't build on an unconfirmed budget. " +
+          "'user_stated' = the user named a specific budget number this conversation. " +
+          "'user_deferred' = the user explicitly told you to pick/recommend/proceed (e.g. 'you decide', 'go with your rec', 'build it'). " +
+          "'blot_inferred' = you chose a number the user hasn't seen or responded to yet. A bare 'generate/build a plan for X' with no budget discussed is blot_inferred, NOT a deferral.",
+        ),
+      duration_days: z.number().int().min(1).default(14),
+      audience_type: z
+        .enum(["cold", "warm"])
+        .default("cold")
+        .describe("cold = prospecting (Advantage+ Audience). warm = a past-customers list (pass customer_list_id)."),
+      customer_list_id: z
+        .string()
+        .optional()
+        .describe("When audience_type is warm: the custom audience id of the past-customers list to target."),
+      // Geo is NOT an arg here — it comes from the user's saved Ad Defaults
+      // (business_profiles.campaign_defaults.geo, set via Settings → Ad region
+      // using the working Places widget). This tool reads + applies that default
+      // below. If none is set, the geo defaults to US and Blot points the user to
+      // Settings to set their region (see the GEO rules in buildSimplePrompt).
+      // Economics fallbacks — only used when there is no product_id to resolve from.
+      aov_cents: z.number().int().min(0).nullish().describe("Only if no product_id: average order value in cents."),
+      margin_percent: z.number().min(0).max(100).nullish().describe("Only if no product_id: profit margin percent."),
+      // User-stated performance override. Pass ONLY when the user explicitly told
+      // you a real cost-per-sale / CPA from their OWN live or past campaigns
+      // (e.g. "my CPA is $44"). Their real number beats Blot's estimate, so the
+      // plan projects from it instead of category benchmarks. Do NOT pass a number
+      // you estimated or that the user merely hoped for — only one they reported as
+      // actual. Before passing it, confirm it's real and reasonably current (see
+      // the PLANNING block). The plan surfaces a "verify by connecting your
+      // campaign" note automatically when you use this.
+      stated_cpa_cents: z
+        .number()
+        .int()
+        .positive()
+        .nullish()
+        .describe("The user's actual cost per sale (CPA) in cents from their own campaigns, e.g. 4400 = $44. Only when they reported a real number."),
+      ad_count: z
+        .number()
+        .int()
+        .min(1)
+        .nullish()
+        .describe("OMIT THIS BY DEFAULT — the plan sizes the ad count from the confirmed budget and shows it on the brief. Ad count is NOT something you decide in the planning conversation. Pass a number ONLY when the USER explicitly names how many ads to test, or explicitly asks you to size the test — in that case ground it with recommend_test_size (at or below max_ads_for_signal, lean conservative) and pass their number. Never volunteer it otherwise. The angle count is NOT set here at all — the creative phase decides angles later from the budget + ad count + signal."),
+      user_creative_count: z
+        .number()
+        .int()
+        .min(0)
+        .nullish()
+        .describe("How many of the ads will use the user's OWN creatives (assets they shared). The rest are generated in the Creatives step. Exclude assets that don't match the product. 0 or omit if they shared none."),
+    }),
+    execute: async (args) => {
+      if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
+      if (!conversationId) return JSON.stringify({ error: "No conversation context to attach the plan to." });
+
+      // BUDGET GATE — never build on a budget the user hasn't chosen. Budget is
+      // a human-in-the-loop decision: the user either names a number or
+      // explicitly defers ("you pick"). A budget Blot inferred on its own — e.g.
+      // a bare "generate a plan for X" with no budget discussed — must NOT go
+      // straight to a built plan. Bounce so Blot presents the recommended range
+      // and asks first. This is the deterministic backstop to the prompt's
+      // "ASK and WAIT" rule (prose alone let it skip the budget conversation).
+      if (args.budget_origin === "blot_inferred") {
+        return JSON.stringify({
+          error: "budget_not_confirmed",
+          say_to_user:
+            "Before I build, I need a budget from you. Call consult_budget_assessment, then in one reply: name the single daily budget you'd run (the expected-cost end of the recommended range), show the full range so they see the ceiling, and ask them to confirm that number or give their own. Build only after they answer — or if they tell you to pick, call this again with budget_origin 'user_deferred'.",
+        });
+      }
+
+      // Resolve the product the same way save_product_details does: the LLM
+      // often calls this after a bare "yes" / "build it" without re-passing
+      // product_id, so fall back to the product in focus this conversation
+      // (mentionScope.activeProductId). Without this, a fully-priced product
+      // resolved to no product → economics came back null → missing_economics
+      // even though price/margin/AOV were saved on the row.
+      const resolvedProductId =
+        args.product_id && UUID_RE.test(args.product_id)
+          ? args.product_id
+          : mentionScope?.activeProductId || null;
+
+      // ── Package the decided inputs into the working_draft the assembler reads ──
+      const wd = emptyWorkingDraft();
+      wd.user_inputs.objective_choice = args.objective === "LEADS" ? "OUTCOME_LEADS" : "OUTCOME_SALES";
+      wd.user_inputs.product_id_choice = resolvedProductId;
+      wd.user_inputs.budget_intent = {
+        amount_cents: args.daily_budget_cents,
+        period: "daily",
+        duration_days: args.duration_days || 14,
+        confirmed_at: new Date().toISOString(),
+      };
+      wd.user_inputs.schedule_intent = { duration_days: args.duration_days || 14 };
+      wd.user_inputs.customer_list_choice =
+        args.audience_type === "warm" && args.customer_list_id ? args.customer_list_id : "cold_prospecting";
+      // Economics overrides only when there's no product row to resolve from.
+      if (!resolvedProductId) {
+        if (args.aov_cents != null) wd.user_inputs.aov_override_cents = args.aov_cents;
+        if (args.margin_percent != null) wd.user_inputs.margin_override_pct = args.margin_percent;
+      }
+      // User-stated CPA → top-priority projection layer in the budget cascade.
+      // Their real number beats every estimate. The cascade attaches a
+      // "user_stated" source so the brief labels it and surfaces a verify note.
+      if (args.stated_cpa_cents != null && args.stated_cpa_cents > 0) {
+        wd.user_inputs.stated_performance = {
+          cpa_cents: args.stated_cpa_cents,
+          source: "user_stated",
+          stated_at: new Date().toISOString(),
+        };
+      }
+      // Creative test sizing. ad_count is NOT a planning-conversation decision:
+      // the plan sizes it deterministically from the confirmed budget
+      // (proposePlanDocument → budgetCreativeCapacity) and shows it on the brief.
+      // agreed_ad_count is written ONLY as a USER OVERRIDE — when the user
+      // explicitly named a count or asked Blot to size the test. Absent that, it
+      // stays unset and the plan computes the number. The angle count is NOT
+      // decided here either — the creative phase decides it from the budget + ad
+      // count + signal facts. user_creative_count = how many of those ads are the
+      // user's own creatives (the rest get generated in the Creatives step).
+      if (args.ad_count != null && args.ad_count > 0) {
+        wd.user_inputs.agreed_ad_count = args.ad_count;
+      }
+      if (args.user_creative_count != null && args.user_creative_count >= 0) {
+        wd.user_inputs.user_creative_count = args.user_creative_count;
+      }
+
+      // ── Load business context (products, economics, meta, benchmarks) ──
+      let contextSnapshot = null;
+      try {
+        const ctxResult = await loadStrategistContext({
+          supabase,
+          userId,
+          conversationId,
+          conversation,
+          brandKit,
+          businessProfile,
+          mode: "plan",
+          objective: "SALES",
+          chosenProductIdHint: resolvedProductId,
+        });
+        contextSnapshot = ctxResult?.context_snapshot || null;
+      } catch (err) {
+        return JSON.stringify({ error: `Could not load business context: ${err.message}` });
+      }
+      if (!contextSnapshot) {
+        return JSON.stringify({ error: "Could not load business context to build the plan." });
+      }
+      wd.context_snapshot = contextSnapshot;
+
+      // Geo comes from the user's saved Ad Defaults (Settings → Ad region), which
+      // captured it via the client-side Places widget — so a local address already
+      // carries lat/lng (no server geocoding needed here). Translate the saved
+      // intent into the targeting shape the pipeline understands. Unset → leave
+      // geo_intent null → defaults to US, and Blot points the user to Settings.
+      const savedGeoIntent = contextSnapshot?.business?.campaign_defaults?.geo?.intent || null;
+      const savedGeo = translateSavedGeoIntent(savedGeoIntent);
+      if (savedGeo) {
+        wd.user_inputs.geo_intent = savedGeo;
+        // Human label for the plan brief ("Within 25 mi of Berkeley, CA"). The
+        // normalized geo carries only lat/lng/codes, so we keep the settings
+        // label for display — see geo_summary in llmPlanToPlanData.
+        if (savedGeoIntent?.label) wd.user_inputs.geo_label = savedGeoIntent.label;
+      }
+
+      // ── Budget recommendation cascade (same engine the chat budget tool uses) ──
+      let budgetRec = null;
+      try {
+        budgetRec = await computeBudgetRecommendation({
+          workingDraft: wd,
+          contextSnapshot,
+          cache: conversation?.metadata?.strategist_cache || {},
+          cacheUpdates: {},
+          supabase,
+          userId,
+        });
+      } catch (err) {
+        console.warn("[simple:propose] budgetRec compute failed:", err?.message);
+      }
+      if (!budgetRec) {
+        // The budget cascade gates on price + margin (AOV falls back to price).
+        // Figure out what's ACTUALLY missing on the resolved product so Blot asks
+        // only for that — and never tells the user to re-share numbers the row
+        // already has. If the economics are present, the failure is something
+        // else (benchmarks/projection), not missing data.
+        const prod = (contextSnapshot?.business?.products || []).find(
+          (p) => p.id === resolvedProductId || p.shopify_product_id === resolvedProductId,
+        );
+        const missing = [];
+        if (!resolvedProductId || !prod) {
+          missing.push("which product this campaign is for");
+        } else {
+          if (!(prod.price_cents > 0)) missing.push("price");
+          if (!(prod.margin_pct > 0)) missing.push("profit margin");
+        }
+        if (missing.length) {
+          const detail = missing.join(" and ");
+          return JSON.stringify({
+            error: "missing_economics",
+            missing_fields: missing,
+            resolved_product_id: resolvedProductId,
+            say_to_user: `I need ${detail} before I can size the plan. Share that and I'll save it and build.`,
+          });
+        }
+        // Economics are present — don't ask the user for numbers they already
+        // gave. This was a sizing/projection hiccup.
+        return JSON.stringify({
+          error: "could_not_size",
+          say_to_user:
+            "I have the product economics but couldn't size the plan just then — give me a moment and ask me to build again.",
+        });
+      }
+      wd.blot_decisions.budget_recommendation = budgetRec;
+
+      // ── Articulate the plan structure from the decided inputs + projection ──
+      let articulated;
+      try {
+        articulated = await articulateProposedPlan({ workingDraft: wd, contextSnapshot, budgetRec });
+      } catch (err) {
+        return JSON.stringify({ error: `Plan articulation failed: ${err.message}` });
+      }
+      if (!articulated?.ok || !articulated.workingDraft?.blot_decisions?.proposed_plan) {
+        return JSON.stringify({ error: "Couldn't articulate a plan from those inputs. Try restating the budget and product." });
+      }
+
+      // ── Emit: composes plan_data, persists campaign + plan, returns the card ──
+      const fused = await fusedEmitPlanDocument({
+        supabase,
+        userId,
+        conversationId,
+        brandKit,
+        businessProfile,
+        workingDraft: articulated.workingDraft,
+        contextSnapshot,
+      });
+      if (!fused.planDocument) {
+        return JSON.stringify({ error: fused.error || "Plan emit failed." });
+      }
+
+      // ── Readable plan summary (so dogfood logs show the decision, not a blob) ──
+      // NOTE: this reads the PERSISTED plan_data (proposePlanDocument's shape),
+      // which stores CPAs under success_metrics + a hypothesis CPA RANGE, not a
+      // single top-level expected_cpa. We read those real locations so the log
+      // matches what's actually saved + rendered, not an intermediate.
+      const pd = fused.planDocument.plan_data || {};
+      const fmt = (c) => (typeof c === "number" ? `$${(c / 100).toFixed(2)}` : "n/a");
+      const sm = pd.success_metrics || {};
+      const cpaRange = pd.hypothesis?.projected_outcomes?.per_sale
+        || pd.hypothesis?.projected_outcomes?.projected_cpa_range_cents
+        || null;
+      const expectedRange = cpaRange
+        ? `${fmt(cpaRange.cpa_low_cents ?? cpaRange.low)}–${fmt(cpaRange.cpa_high_cents ?? cpaRange.high)}`
+        : "n/a";
+      const adSets = (pd.campaigns?.[0]?.ad_sets || []).map((a) => ({
+        role: a.role || a.audience_type,
+        event: a.optimization_event,
+        budget: fmt(a.budget_cents),
+      }));
+      const gates = (pd.decision_notes || [])
+        .filter((n) => n.severity === "critical")
+        .map((n) => n.key);
+      // Geo trace — so dogfood logs prove whether the saved Ad-Defaults region
+      // actually reached the plan (vs silently defaulting to US). Reads the
+      // SAVED intent that was applied and the resulting first ad set's targeting.
+      const adSetGeo = pd.campaigns?.[0]?.ad_sets?.[0]?.targeting || {};
+      const geoTrace = {
+        saved_intent_type: savedGeoIntent?.type || "none",
+        saved_label: savedGeoIntent?.label || null,
+        applied: adSetGeo.custom_locations?.length
+          ? `local radius (${adSetGeo.custom_locations.length} location${adSetGeo.custom_locations.length > 1 ? "s" : ""})`
+          : adSetGeo.regions?.length
+            ? `states: ${adSetGeo.regions.join(", ")}`
+            : `countries: ${(adSetGeo.countries || []).join(", ") || "US (default)"}`,
+      };
+      console.info("[blot:simple] PLAN EMITTED", {
+        plan_id: fused.planDocument.plan_id,
+        campaign: fused.planDocument.campaign_name,
+        objective: pd.objective,
+        geo: geoTrace,
+        daily_budget: fmt(pd.daily_budget_cents),
+        break_even_cpa: fmt(pd.break_even_cpa_cents ?? sm.target_cpa_cents),
+        expected_cpa_range: expectedRange,
+        ad_sets: adSets,
+        blocking_gates: gates.length ? gates : "none (not merged into persisted plan_data)",
+        restraint_count: (pd.restraint_reasons || []).length,
+      });
+
+      return JSON.stringify({
+        plan_id: fused.planDocument.plan_id,
+        plan_data: fused.planDocument.plan_data,
+        campaign_entity_id: fused.planDocument.campaign_entity_id,
+        campaign_name: fused.planDocument.campaign_name,
+      });
+    },
+  });
+}

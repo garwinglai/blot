@@ -12,20 +12,29 @@ describe("annotateMessageWithImages", () => {
     expect(annotateMessageWithImages("hi", undefined)).toBe("hi");
   });
 
-  it("appends image URLs so the LLM can pass them to tools", () => {
+  it("appends image URLs numbered to match the picker row", () => {
     const out = annotateMessageWithImages("remove the bg", ["https://x/a.png"]);
     expect(out).toContain("remove the bg");
     expect(out).toContain("https://x/a.png");
-    expect(out).toContain("image_1");
+    expect(out).toContain("image 1");
   });
 
-  it("uses the @product label when available", () => {
+  it("numbers images by position so 'image 2' resolves to the second", () => {
+    const out = annotateMessageWithImages("compare these", [
+      "https://x/a.png",
+      "https://x/b.png",
+    ]);
+    expect(out).toContain("image 1: https://x/a.png");
+    expect(out).toContain("image 2: https://x/b.png");
+  });
+
+  it("keeps the @product name alongside the number when available", () => {
     const out = annotateMessageWithImages(
       "edit this",
       ["https://x/a.png"],
       [{ url: "https://x/a.png", imageName: "PetBed" }],
     );
-    expect(out).toContain("@PetBed: https://x/a.png");
+    expect(out).toContain("image 1 (@PetBed): https://x/a.png");
   });
 });
 
@@ -75,10 +84,21 @@ describe("annotateReferenceableImages", () => {
     expect(out).toContain("upscale_image");
   });
 
-  it("surfaces the most recently generated image for follow-up edits", () => {
+  it("surfaces the latest creative as the default edit target for bare references", () => {
     const out = annotateReferenceableImages("make it warmer", {
       latestGeneratedUrl: "https://x/gen.png",
     });
-    expect(out).toContain("most recently generated image: https://x/gen.png");
+    expect(out).toContain("the ad you just made");
+    expect(out).toContain("https://x/gen.png");
+    // carries the rule that "the ad"/"it"/"this" means the generated creative
+    expect(out).toContain('"the ad"');
+  });
+
+  it("omits the edit-target rule when there is no generated creative yet", () => {
+    const out = annotateReferenceableImages("upscale #logo", {
+      assets: [{ label: "logo", url: "https://x/logo.png" }],
+    });
+    expect(out).toContain("#logo: https://x/logo.png");
+    expect(out).not.toContain("the ad you just made");
   });
 });

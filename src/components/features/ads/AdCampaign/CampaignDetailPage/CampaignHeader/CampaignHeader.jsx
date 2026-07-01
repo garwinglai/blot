@@ -2,33 +2,48 @@
 
 import { PauseCircleIcon } from "@heroicons/react/24/solid";
 import StatusDot from "../../CampaignsPage/StatusDot";
+import HeaderProduct from "./HeaderProduct";
+import { getDeliveryReason } from "./deliveryStatus";
 
-function statusKey(campaign) {
+// A paused campaign that has never gone live (no `wentLiveAt`) reads as "In Meta
+// drafts"; one that ran and stopped reads as "Paused". The `campaign` object is
+// Meta-derived (status "Paused"/"Active") for live campaigns and the DB row
+// (lowercase status) in the Plan-panel brief, so handle both casings.
+function statusKey(campaign, wentLiveAt) {
   if (campaign.status === "Active") return campaign.isSpending ? "live" : "idle";
-  if (campaign.status === "Paused") return "paused";
-  return (campaign.status || "").toLowerCase() || "draft";
+  if (campaign.status === "Paused") return wentLiveAt ? "paused" : "in_meta_drafts";
+  const s = (campaign.status || "").toLowerCase();
+  if (s === "paused") return wentLiveAt ? "paused" : "in_meta_drafts";
+  return s || "draft";
 }
 
-export default function CampaignHeader({ campaign }) {
-  const key = statusKey(campaign);
-  const showNotSpending =
-    campaign.status === "Active" && !campaign.spendStatusUnknown && !campaign.isSpending;
+export default function CampaignHeader({ campaign, product, onLinkProduct, onRemoveProduct, wentLiveAt }) {
+  const key = statusKey(campaign, wentLiveAt);
+  // Why isn't it delivering, from real signals (effective status + Meta issues)
+  // rather than the lifetime-spend `isSpending` flag, which isn't wired on the
+  // single-campaign fetch. Only surfaced when the user meant it to run (or Meta
+  // flagged an issue) — a deliberately paused campaign needs no callout.
+  const deliveryReason = getDeliveryReason(campaign.effectiveStatus, campaign.hasIssues, campaign.issuesInfo);
+  const showNotSpending = !!deliveryReason && (campaign.configuredStatus === "ACTIVE" || campaign.hasIssues);
 
   return (
-    <header className="mb-6 min-w-0">
-      <h1 className="text-lg font-medium text-ink truncate">{campaign.name}</h1>
-      <div className="mt-1 flex items-center flex-wrap gap-x-2.5 gap-y-1 text-xs text-slate">
-        <StatusDot status={key} />
-        {showNotSpending && (
-          <>
-            <span className="text-slate/30" aria-hidden>·</span>
-            <span className="inline-flex items-center gap-1.5 text-slate">
-              <PauseCircleIcon className="w-3.5 h-3.5 text-slate/60" />
-              Not spending
-            </span>
-          </>
-        )}
+    <header className="mb-6 min-w-0 flex flex-col items-start gap-2 @min-[420px]:flex-row @min-[420px]:items-center @min-[420px]:justify-between @min-[420px]:gap-4">
+      <div className="min-w-0 max-w-full">
+        <h1 className="text-lg font-medium text-ink truncate">{campaign.name}</h1>
+        <div className="mt-1 flex items-center flex-wrap gap-x-2.5 gap-y-1 text-xs text-slate">
+          <StatusDot status={key} />
+          {showNotSpending && (
+            <>
+              <span className="text-slate/30" aria-hidden>·</span>
+              <span className="inline-flex items-center gap-1.5 text-slate">
+                <PauseCircleIcon className="w-3.5 h-3.5 text-slate/60" />
+                {deliveryReason}
+              </span>
+            </>
+          )}
+        </div>
       </div>
+      {onLinkProduct && <HeaderProduct product={product} onLinkProduct={onLinkProduct} onRemoveProduct={onRemoveProduct} />}
     </header>
   );
 }

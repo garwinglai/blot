@@ -39,7 +39,7 @@ export async function syncMetaCampaignsToDb(supabase, userId, accessToken, adAcc
   const metaIds = metaCampaigns.map((c) => c.id);
   const { data: existing } = await supabase
     .from("campaigns")
-    .select("id, name, status, meta_campaign_id")
+    .select("id, name, status, meta_campaign_id, source, went_live_at")
     .eq("user_id", userId)
     .in("meta_campaign_id", metaIds);
 
@@ -74,11 +74,23 @@ export async function syncMetaCampaignsToDb(supabase, userId, accessToken, adAcc
     if (!dbRow) continue;
 
     const metaStatus = STATUS_MAP[metaCampaign.effective_status];
-    if (!metaStatus || metaStatus === dbRow.status) continue;
+    if (!metaStatus) continue;
+
+    // The "In Meta drafts" vs "Paused" distinction is DERIVED at display time
+    // from went_live_at (the status column is a fixed vocabulary that has no
+    // draft state). Here we just keep status in sync with Meta and stamp
+    // went_live_at the first time we observe the campaign live (incl. activated
+    // directly in Meta) so a later pause reads as "Paused", not "In Meta drafts".
+    const patch = {};
+    if (metaStatus !== dbRow.status) patch.status = metaStatus;
+    if (metaStatus === "live" && !dbRow.went_live_at) {
+      patch.went_live_at = new Date().toISOString();
+    }
+    if (Object.keys(patch).length === 0) continue;
 
     const { error } = await supabase
       .from("campaigns")
-      .update({ status: metaStatus })
+      .update(patch)
       .eq("id", dbRow.id);
 
     if (error) {
@@ -86,12 +98,14 @@ export async function syncMetaCampaignsToDb(supabase, userId, accessToken, adAcc
       continue;
     }
 
-    statusChanges.push({
-      campaignId: dbRow.id,
-      name: dbRow.name || metaCampaign.name,
-      oldStatus: dbRow.status,
-      newStatus: metaStatus,
-    });
+    if (patch.status) {
+      statusChanges.push({
+        campaignId: dbRow.id,
+        name: dbRow.name || metaCampaign.name,
+        oldStatus: dbRow.status,
+        newStatus: metaStatus,
+      });
+    }
   }
 
   return { imported, statusChanges };

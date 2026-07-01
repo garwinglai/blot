@@ -28,10 +28,13 @@ function isAgedOut(c) {
   return Date.now() - new Date(ref).getTime() > RETENTION_MS;
 }
 
-const STATUS_RANK = { live: 0, idle: 1, paused: 2, archived: 3 };
+const STATUS_RANK = { live: 0, idle: 1, in_meta_drafts: 2, paused: 3, archived: 4, deleted: 5 };
 function statusKey(c) {
   if (c.status === "Active") return c.isSpending ? "live" : "idle";
-  if (c.status === "Paused") return "paused";
+  // Meta reports PAUSED for both never-live drafts and paused campaigns; the
+  // merged went_live_at (from the DB row) tells them apart.
+  if (c.status === "Paused") return c.wentLiveAt ? "paused" : "in_meta_drafts";
+  if (c.status === "Deleted") return "deleted";
   return "archived";
 }
 
@@ -124,7 +127,7 @@ export default function MetaCampaignsTable({ campaigns, onSelect }) {
             return (
               <tr
                 key={c.id}
-                onClick={() => onSelect?.(c.id)}
+                onClick={() => onSelect?.(c.id, c.name)}
                 className={`border-b border-slate/10 last:border-b-0 cursor-pointer hover:bg-slate/5 transition-colors ${aged ? "opacity-60" : ""}`}
               >
                 <td className="px-4 py-3 whitespace-nowrap"><StatusDot status={key} /></td>

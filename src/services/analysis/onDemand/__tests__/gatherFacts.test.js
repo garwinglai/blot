@@ -1,0 +1,462 @@
+import { describe, it, expect } from "vitest";
+import {
+  gatherFacts,
+  funnelStages,
+  detectBottleneck,
+  resolveBenchmarks,
+  computeEconomics,
+  computeSignificance,
+  summarizeTrend,
+  detectSignals,
+  buildMetricTrends,
+  metricSnapshot,
+  summarizeLearningState,
+  buildTodaySnapshot,
+  isLearningLimited,
+  buildBenchmarkComparison,
+} from "../gatherFacts";
+import { OBJECTIVE_PROFILES } from "../objectiveProfiles";
+
+// Helper: a healthy-ish recent window with a full funnel.
+function recentWindow(overrides = {}) {
+  return {
+    impressions: 50000,
+    clicks: 750, // 1.5% CTR
+    conversions: 30,
+    conversionValue: 3000,
+    roas: 2.5,
+    ctr: 1.5,
+    frequency: 1.8,
+    funnel: {
+      landing_page_views: 600, // 80% of clicks
+      add_to_carts: 90, // 15% of LPV
+      initiate_checkouts: 45, // 50% of ATC
+      purchases: 30, // ~67% of checkout
+    },
+    ...overrides,
+  };
+}
+
+describe("funnelStages", () => {
+  it("computes per-stage rates from the prior stage", () => {
+    const stages = funnelStages(recentWindow());
+    const byKey = Object.fromEntries(stages.map((s) => [s.key, s]));
+    expect(byKey.impressions.rate).toBeNull();
+    expect(byKey.clicks.rate).toBeCloseTo(0.015, 4); // 750 / 50000
+    expect(byKey.landing_page_views.rate).toBeCloseTo(0.8, 4); // 600 / 750
+    expect(byKey.add_to_carts.rate).toBeCloseTo(0.15, 4); // 90 / 600
+    expect(byKey.initiate_checkouts.rate).toBeCloseTo(0.5, 4); // 45 / 90
+    expect(byKey.purchases.rate).toBeCloseTo(30 / 45, 4);
+  });
+
+  it("returns null rate when the prior stage has zero volume", () => {
+    const stages = funnelStages({ impressions: 0, clicks: 0, funnel: {} });
+    expect(stages.find((s) => s.key === "clicks").rate).toBeNull();
+  });
+});
+
+describe("detectBottleneck", () => {
+  it("flags the stage with the largest relative shortfall vs benchmark", () => {
+    const stages = funnelStages(
+      recentWindow({ funnel: { landing_page_views: 600, add_to_carts: 12, initiate_checkouts: 6, purchases: 4 } }),
+    );
+    // atc_per_lpv = 12/600 = 0.02 vs default 0.10 → 80% shortfall, the worst leak.
+    const b = detectBottleneck(stages, {
+      ctr: 0.01,
+      lpv_per_click: 0.8,
+      atc_per_lpv: 0.1,
+      checkout_per_atc: 0.5,
+      purchase_per_checkout: 0.4,
+    });
+    expect(b.stage).toBe("add_to_carts");
+    expect(b.shortfallPct).toBeGreaterThan(0.5);
+  });
+
+  it("returns null when every stage meets or beats benchmark", () => {
+    const stages = funnelStages(recentWindow());
+    const b = detectBottleneck(stages, {
+      ctr: 0.005,
+      lpv_per_click: 0.5,
+      atc_per_lpv: 0.05,
+      checkout_per_atc: 0.3,
+      purchase_per_checkout: 0.3,
+    });
+    expect(b).toBeNull();
+  });
+});
+
+describe("resolveBenchmarks", () => {
+  it("uses the campaign's own lifetime rates when volume is sufficient", () => {
+    const lifetime = recentWindow({ impressions: 200000, clicks: 3000 }); // keep 1.5% CTR
+    const { source, bands } = resolveBenchmarks(lifetime);
+    expect(source).toBe("account_history");
+    expect(bands.ctr).toBeCloseTo(0.015, 4);
+  });
+
+  it("seeds NO coarse defaults — a low-volume campaign with no sourced benchmark has no grounded bands", () => {
+    const { source, bands } = resolveBenchmarks({ impressions: 100, clicks: 5, funnel: {} });
+    expect(source).toBe("default");
+    expect(bands.ctr).toBeUndefined();
+    expect(Object.keys(bands).length).toBe(0); // nothing to detect a leak against → LLM judges
+  });
+
+  it("tags account-history stages as 'your average' and an industry CTR as 'industry'", () => {
+    const lifetime = recentWindow({ impressions: 200000, clicks: 3000 }); // usable, 1.5% CTR
+    const { bands, meta } = resolveBenchmarks(lifetime, undefined, { ctr: 0.02, confidence: "high", source: "WordStream 2025" });
+    expect(bands.ctr).toBeCloseTo(0.02, 4); // industry CTR overrides the band
+    expect(meta.ctr.basis).toBe("industry");
+    expect(meta.ctr.source).toBe("WordStream 2025");
+    expect(meta.lpv_per_click.basis).toBe("account"); // mid-funnel = your average
+  });
+
+  it("shows no benchmark badge when there is neither history nor an industry CTR", () => {
+    const { meta } = resolveBenchmarks({ impressions: 100, clicks: 5, funnel: {} });
+    expect(Object.keys(meta).length).toBe(0);
+  });
+});
+
+describe("computeEconomics", () => {
+  it("judges profitability against break-even when margin is known", () => {
+    const econ = computeEconomics(recentWindow({ roas: 2.5 }), { margin_pct: 0.3 });
+    expect(econ.margin_known).toBe(true);
+    expect(econ.breakeven_roas).toBeCloseTo(3.333, 2);
+    expect(econ.profitable).toBe(false); // 2.5 < 3.33 break-even
+  });
+
+  it("withholds a profit verdict when margin is unknown (no false 'profitable')", () => {
+    const econ = computeEconomics(recentWindow({ roas: 2.5 }), {});
+    expect(econ.margin_known).toBe(false);
+    expect(econ.breakeven_roas).toBeNull();
+    // No margin and no ROAS target = no real break-even. ROAS 1.0 only recovers
+    // revenue (not cost of goods), so we must NOT default to "profitable" — that
+    // would green-light scaling a money-losing campaign. Profitable stays null.
+    expect(econ.profitable).toBeNull();
+  });
+
+  it("judges profitability against an explicit ROAS target when margin is unknown", () => {
+    const econ = computeEconomics(recentWindow({ roas: 2.5 }), { target_roas: 2 });
+    expect(econ.margin_known).toBe(false);
+    expect(econ.profitable).toBe(true); // 2.5 >= 2.0 target
+  });
+
+  it("falls back to break-even CPA (revenue per order × margin) when ROAS is untracked", () => {
+    // $200 spend, 10 purchases → $20 cost per purchase. Price $50, 50% margin →
+    // break-even CPA $25. $20 <= $25 → profitable, judged WITHOUT a ROAS number.
+    const econ = computeEconomics(
+      { spend: 20000, conversions: 10, funnel: { purchases: 10 } },
+      { margin_pct: 0.5, price_cents: 5000 },
+    );
+    expect(econ.roas).toBeNull();
+    expect(econ.breakeven_cpa_cents).toBe(2500);
+    expect(econ.profitable).toBe(true);
+  });
+
+  it("prefers AOV over list price for per-order revenue", () => {
+    // AOV $80 (basket) beats the $50 unit price: break-even CPA = $80 × 50% = $40.
+    const econ = computeEconomics(
+      { spend: 20000, conversions: 10, funnel: { purchases: 10 } },
+      { margin_pct: 0.5, price_cents: 5000, aov_cents: 8000 },
+    );
+    expect(econ.revenue_per_order_cents).toBe(8000);
+    expect(econ.revenue_per_order_source).toBe("product_basket_aov");
+    expect(econ.breakeven_cpa_cents).toBe(4000);
+  });
+
+  it("cannot confirm profit when margin is unknown even if price is known", () => {
+    const econ = computeEconomics(
+      { spend: 20000, conversions: 10, funnel: { purchases: 10 } },
+      { price_cents: 5000 },
+    );
+    expect(econ.breakeven_cpa_cents).toBeNull();
+    expect(econ.profitable).toBeNull();
+  });
+
+  it("judges a LEAD campaign on a confirmed close rate (cost per lead → cost per customer)", () => {
+    // $300 spend, 30 leads → $10 cost per lead. Product $200 at 50% margin = $100 gross
+    // profit per sale. A 30% close rate → each lead is worth $30 of gross profit, so
+    // break-even cost per lead is $30. $10 <= $30 → profitable, judged on the owner's close rate.
+    const econ = computeEconomics(
+      { spend: 30000, impressions: 50000, clicks: 750, funnel: { leads: 30 } },
+      { margin_pct: 0.5, price_cents: 20000, lead_close_rate: 0.3, close_rate_source: "owner_provided" },
+      OBJECTIVE_PROFILES.leads,
+    );
+    expect(econ.revenue).toBe(false);
+    expect(econ.cpa_cents).toBe(1000); // $10 per lead
+    expect(econ.break_even_result_cost_cents).toBe(3000); // $30 break-even per lead
+    expect(econ.close_rate).toBe(0.3);
+    expect(econ.close_rate_source).toBe("owner_provided");
+    expect(econ.profitable).toBe(true);
+  });
+
+  it("leaves a LEAD campaign's profit null when no close rate is confirmed", () => {
+    const econ = computeEconomics(
+      { spend: 30000, impressions: 50000, clicks: 750, funnel: { leads: 30 } },
+      { margin_pct: 0.5, price_cents: 20000 },
+      OBJECTIVE_PROFILES.leads,
+    );
+    expect(econ.profitable).toBeNull();
+    expect(econ.break_even_result_cost_cents).toBeNull();
+    expect(econ.close_rate).toBeNull();
+  });
+
+  it("computes CPA from spend and conversions", () => {
+    // spend is in cents (60000 = $600); $600 / 30 = $20 per result
+    const econ = computeEconomics({ spend: 60000, conversions: 30, roas: 2 }, {});
+    expect(econ.cpa_cents).toBe(2000);
+  });
+});
+
+describe("computeSignificance", () => {
+  it("is insufficient below the impression/click floors", () => {
+    const sig = computeSignificance({ impressions: 200, clicks: 5 });
+    expect(sig.sufficient).toBe(false);
+    expect(sig.reasons.length).toBe(2);
+  });
+
+  it("is sufficient above the floors", () => {
+    const sig = computeSignificance(recentWindow());
+    expect(sig.sufficient).toBe(true);
+  });
+});
+
+describe("summarizeTrend", () => {
+  it("detects creative fatigue from rising frequency + decaying ROAS", () => {
+    const t = summarizeTrend({ frequencyRecent: 3.2, frequencyPrior: 2.6, roasTrend: -25, daysDormant: 0 });
+    expect(t.fatigue).toBe(true);
+  });
+
+  it("does not flag fatigue when frequency is low", () => {
+    const t = summarizeTrend({ frequencyRecent: 1.5, frequencyPrior: 1.4, roasTrend: -30 });
+    expect(t.fatigue).toBe(false);
+  });
+
+  it("flags dormancy", () => {
+    expect(summarizeTrend({ daysDormant: 6 }).dormant).toBe(true);
+  });
+});
+
+describe("detectSignals", () => {
+  const benchmarks = { source: "default", bands: { ctr: 0.01, lpv_per_click: 0.8, atc_per_lpv: 0.1, checkout_per_atc: 0.5, purchase_per_checkout: 0.4 } };
+
+  it("flags low_ctr when CTR is well below benchmark", () => {
+    const win = recentWindow({ clicks: 200, impressions: 50000 }); // 0.4% CTR
+    const stages = funnelStages(win);
+    const signals = detectSignals({
+      stages,
+      bottleneck: detectBottleneck(stages, benchmarks.bands),
+      economics: computeEconomics(win, {}),
+      trend: summarizeTrend({}),
+      benchmarks,
+      significance: computeSignificance(win),
+    });
+    expect(signals).toContain("low_ctr");
+  });
+
+  it("flags high_ctr_downstream_leak when hook lands but a later stage leaks", () => {
+    const win = recentWindow({ funnel: { landing_page_views: 600, add_to_carts: 10, initiate_checkouts: 4, purchases: 2 } });
+    const stages = funnelStages(win);
+    const signals = detectSignals({
+      stages,
+      bottleneck: detectBottleneck(stages, benchmarks.bands),
+      economics: computeEconomics(win, {}),
+      trend: summarizeTrend({}),
+      benchmarks,
+      significance: computeSignificance(win),
+    });
+    expect(signals).toContain("high_ctr_downstream_leak");
+    expect(signals).toContain("leak_add_to_carts");
+  });
+
+  it("flags scale_candidate when profitable, significant, and trending up", () => {
+    const win = recentWindow({ roas: 4 });
+    const stages = funnelStages(win);
+    const signals = detectSignals({
+      stages,
+      bottleneck: detectBottleneck(stages, benchmarks.bands),
+      economics: computeEconomics(win, { margin_pct: 0.5 }), // breakeven 2.0, roas 4 → profitable
+      trend: summarizeTrend({ roasTrend: 5 }),
+      benchmarks,
+      significance: computeSignificance(win),
+    });
+    expect(signals).toContain("profitable_stable");
+    expect(signals).toContain("scale_candidate");
+  });
+});
+
+describe("buildMetricTrends", () => {
+  // 14 days: prior week 1% CTR / 1.5 frequency, recent week 2% CTR / 2.5 frequency.
+  const daily = Array.from({ length: 14 }, (_, i) => {
+    const recent = i >= 7;
+    return {
+      date: `2026-06-${String(i + 1).padStart(2, "0")}`,
+      impressions: 1000,
+      clicks: recent ? 20 : 10,
+      reach: recent ? 400 : 660,
+      frequency: recent ? 2.5 : 1.5,
+      spend: 5000, // cents
+      value: 150, // dollars
+      funnel: { purchases: recent ? 3 : 2 },
+    };
+  });
+
+  it("compares the last 7 days to the prior 7 and labels the direction", () => {
+    const t = buildMetricTrends(daily);
+    expect(t.delivery.ctr_pct.recent_7d).toBeCloseTo(2, 1);
+    expect(t.delivery.ctr_pct.prior_7d).toBeCloseTo(1, 1);
+    expect(t.delivery.ctr_pct.direction).toBe("rising");
+    expect(t.delivery.frequency.direction).toBe("rising"); // 2.5 vs 1.5
+  });
+
+  it("returns null when there aren't enough days", () => {
+    expect(buildMetricTrends(daily.slice(0, 2))).toBeNull();
+  });
+});
+
+describe("metricSnapshot", () => {
+  it("builds an objective-aware compact snapshot", () => {
+    const snap = metricSnapshot(
+      { impressions: 1000, clicks: 20, reach: 400, frequency: 2.5, ctr: 2, cpm: 500, cpc: 250, spend: 5000, roas: 3, funnel: { purchases: 5 } },
+    );
+    expect(snap.results).toBe(5);
+    expect(snap.result_cost_cents).toBe(1000); // 5000c / 5
+    expect(snap.roas).toBe(3);
+  });
+});
+
+describe("summarizeLearningState", () => {
+  it("flags a young campaign as still learning", () => {
+    const ls = summarizeLearningState({ campaign_age_days: 3, ad_sets_learning: 0 }, { funnel: { purchases: 2 } });
+    expect(ls.is_learning).toBe(true);
+  });
+
+  it("clears learning for a mature campaign with volume", () => {
+    const ls = summarizeLearningState({ campaign_age_days: 30, ad_sets_learning: 0 }, { funnel: { purchases: 80 } });
+    expect(ls.is_learning).toBe(false);
+  });
+});
+
+describe("buildTodaySnapshot", () => {
+  it("flags the day as partial and computes pace vs the trailing daily average", () => {
+    // $40 spent today so far against a $100/day trailing average → pace 0.4.
+    const t = buildTodaySnapshot({ impressions: 800, clicks: 12, spend: 4000, ctr: 1.5, cpm: 500, frequency: 1.4, funnel: { purchases: 1 } }, 10000);
+    expect(t.partial).toBe(true);
+    expect(t.pace_vs_avg).toBeCloseTo(0.4, 2);
+    expect(t.spend_cents).toBe(4000);
+  });
+
+  it("returns null when there is no delivery today", () => {
+    expect(buildTodaySnapshot({ impressions: 0, spend: 0, funnel: {} }, 10000)).toBeNull();
+    expect(buildTodaySnapshot(null, 10000)).toBeNull();
+  });
+});
+
+describe("learning limited", () => {
+  it("detects Meta's FAIL status as learning limited", () => {
+    expect(isLearningLimited("FAIL")).toBe(true);
+    expect(isLearningLimited("LEARNING_LIMITED")).toBe(true);
+    expect(isLearningLimited("SUCCESS")).toBe(false);
+    expect(isLearningLimited("LEARNING")).toBe(false);
+    expect(isLearningLimited(null)).toBe(false);
+  });
+
+  it("surfaces learning_limited in the learning state", () => {
+    const ls = summarizeLearningState({ campaign_age_days: 30, ad_sets_learning: 0, ad_sets_limited: 1 }, { funnel: { purchases: 40 } });
+    expect(ls.learning_limited).toBe(true);
+    expect(ls.ad_sets_limited).toBe(1);
+    expect(ls.reason).toMatch(/LEARNING LIMITED/);
+  });
+});
+
+describe("buildBenchmarkComparison", () => {
+  const ib = {
+    ai_generated: true,
+    all_sources: ["WordStream (2025)"],
+    ranges: {
+      cpm_cents: { low: 450, mid: 700, high: 1020, confidence: "moderate" },
+      ctr_pct: { low: 0.8, mid: 1.4, high: 2.1, confidence: "moderate" },
+      cvr_pct: { low: 5.5, mid: 10, high: 16, confidence: "low" },
+    },
+  };
+
+  it("places each metric against its range and carries the AI provenance", () => {
+    const snap = metricSnapshot({ impressions: 1000, clicks: 60, spend: 7330, cpm: 7330, ctr: 6, funnel: { purchases: 10 } });
+    const cmp = buildBenchmarkComparison(snap, undefined, ib);
+    const cpm = cmp.metrics.find((m) => m.key === "cpm");
+    expect(cpm.position).toBe("above"); // $73 CPM is way above the $4.50-$10.20 range
+    expect(cpm.lower_is_better).toBe(true);
+    const ctr = cmp.metrics.find((m) => m.key === "ctr");
+    expect(ctr.position).toBe("above"); // 6% CTR beats the 0.8-2.1% range
+    expect(cmp.ai_generated).toBe(true);
+    expect(cmp.sources).toContain("WordStream (2025)");
+  });
+
+  it("returns null without ranges", () => {
+    expect(buildBenchmarkComparison(metricSnapshot({ impressions: 100, clicks: 5, spend: 100, cpm: 1000 }), undefined, null)).toBeNull();
+  });
+});
+
+describe("gatherFacts (integration)", () => {
+  it("returns data_insufficient for a low-volume campaign", () => {
+    const fresh = { last7Days: { impressions: 200, clicks: 5, funnel: {} }, lifetime: { impressions: 200, clicks: 5, funnel: {} } };
+    const d = gatherFacts(fresh, {});
+    expect(d.status).toBe("data_insufficient");
+    expect(d.significance.sufficient).toBe(false);
+  });
+
+  it("returns a full ok diagnosis with funnel + signals for a real campaign", () => {
+    const fresh = {
+      last7Days: recentWindow(),
+      lifetime: recentWindow({ impressions: 300000 }),
+      adSetSummaries: [{ name: "AS1", spend: 300, conversions: 20, roas: 3 }],
+      adSummaries: [{ name: "Ad1", ctr: 1.5, spend: 200 }],
+      dailyTrend: { roasTrend: 2, frequencyRecent: 1.8, frequencyPrior: 1.7, daysDormant: 0 },
+      campaignDetail: { effectiveStatus: "ACTIVE" },
+    };
+    const d = gatherFacts(fresh, { margin_pct: 0.5 });
+    expect(d.status).toBe("ok");
+    expect(d.funnel.stages.length).toBe(6);
+    expect(Array.isArray(d.signals)).toBe(true);
+    expect(d.economics.profitable).toBe(true);
+  });
+
+  it("returns no_data when Meta returns nothing", () => {
+    expect(gatherFacts(null, {}).status).toBe("no_data");
+    expect(gatherFacts({}, {}).status).toBe("no_data");
+  });
+
+  it("marks a non-delivering campaign as ended (retrospective)", () => {
+    const fresh = {
+      lifetime: recentWindow({ impressions: 300000 }),
+      last7Days: { impressions: 0, clicks: 0, funnel: {} }, // ended → no recent delivery
+      campaignDetail: { effectiveStatus: "PAUSED" },
+      dailyTrend: {},
+    };
+    const d = gatherFacts(fresh, {});
+    expect(d.status).toBe("ok"); // lifetime has plenty of data
+    expect(d.campaign_state).toBe("ended");
+  });
+
+  it("marks an actively-delivering campaign as live", () => {
+    const fresh = {
+      lifetime: recentWindow({ impressions: 300000 }),
+      last7Days: recentWindow(),
+      campaignDetail: { effectiveStatus: "ACTIVE" },
+      dailyTrend: {},
+    };
+    expect(gatherFacts(fresh, {}).campaign_state).toBe("live");
+  });
+
+  it("marks an ACTIVE campaign with no recent delivery as dormant", () => {
+    const fresh = {
+      lifetime: recentWindow({ impressions: 300000 }),
+      last7Days: null, // no spend in the last 7 days
+      today: null,
+      campaignDetail: { effectiveStatus: "ACTIVE" },
+      dailyTrend: { daysDormant: 228, lastSpendDate: "2025-11-06" },
+    };
+    const d = gatherFacts(fresh, {});
+    expect(d.campaign_state).toBe("dormant");
+    expect(d.recency.delivering_now).toBe(false);
+    expect(d.recency.days_since_last_delivery).toBe(228);
+  });
+});

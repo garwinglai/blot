@@ -1,0 +1,1217 @@
+/**
+ * On-demand analyzer — deterministic diagnosis layer (pure, no LLM, no I/O).
+ *
+ * Turns a live Meta fetch (fetchFreshCampaignData) + business context into a
+ * structured `diagnosis` object: full acquisition funnel with rates, the leak
+ * (bottleneck) localized against benchmarks, unit economics, trend/fatigue,
+ * statistical-significance gates, and a set of categorical signals.
+ *
+ * Division of labor (see project_layered_llm_architecture): this layer owns ALL
+ * the math. The LLM never computes a rate or invents a threshold — it only
+ * synthesizes the narrative + recommendations from this object. Signals are
+ * categorical flags, NOT a multiplied impact score (see feedback_no_invented_scores).
+ */
+
+import { runOperationalChecks } from "./operationalChecks";
+import { OBJECTIVE_PROFILES, profileForObjective } from "./objectiveProfiles";
+import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
+
+// Default profile when an objective is not given (most exported helpers take a
+// profile; sales is the richest, revenue-aware funnel and Blot's core case).
+const SALES = OBJECTIVE_PROFILES.sales;
+
+// Significance floors — reused from the analyze_ad_performance tool so the
+// whole product speaks one language about "enough data to decide".
+export const MIN_IMPRESSIONS = 500;
+export const MIN_CLICKS = 20;
+// Below this many conversions a CVR / CPA read is directionally weak — we still
+// report it but flag low confidence so the LLM hedges instead of acting hard.
+export const MIN_CONVERSIONS_FOR_ECON = 10;
+// A funnel step needs at least this many people reaching it before its drop-off
+// rate is trustworthy enough to be called "the leak". A 0-out-of-3 step looks
+// catastrophic but is noise — without this floor the bottleneck lands on it.
+export const MIN_STAGE_VOLUME = 20;
+
+function safeRate(numerator, denominator) {
+  if (!denominator || denominator <= 0) return null;
+  return numerator / denominator;
+}
+
+/**
+ * Resolve a funnel stage key to its raw count from a metrics window. Entry
+ * metrics (impressions/clicks/reach) live at the top level; everything else is
+ * a mid-funnel event inside `funnel`. purchases falls back to `conversions`.
+ */
+function stageCount(window, key) {
+  const f = window.funnel || {};
+  switch (key) {
+    case "impressions": return window.impressions || 0;
+    // The funnel's "clicks" are LINK clicks (clicks to the site) — the meaningful
+    // denominator for the landing-page step. Falls back to all clicks if Meta omits
+    // link clicks (older data / some objectives), never to 0.
+    case "clicks": return window.linkClicks || window.clicks || 0;
+    case "reach": return window.reach || 0;
+    case "purchases": return f.purchases || window.conversions || 0;
+    default: return f[key] || 0; // landing_page_views, add_to_carts, leads, engagement, installs, ...
+  }
+}
+
+// Result rate for the snapshot's headline rate (e.g. buy rate = purchases /
+// clicks). Null for objectives with no meaningful "conversion rate" (awareness).
+function resultRate(window, profile) {
+  if (!profile.resultRateLabel) return null;
+  // Divide by the funnel's click basis (link clicks when Meta provides them) so the
+  // headline result rate matches the funnel and the benchmark comparison.
+  return safeRate(stageCount(window, profile.resultStage), stageCount(window, "clicks"));
+}
+
+/**
+ * Build the ordered funnel for an objective. Each stage carries its raw count
+ * and the conversion rate FROM its prior stage (the entry stage has no rate).
+ * Driven by the objective profile so a leads/traffic/awareness campaign gets
+ * its real funnel, not the ecom purchase funnel.
+ */
+export function funnelStages(window, profile = SALES, daily = []) {
+  const defs = profile.stages;
+  const counts = defs.map((st) => stageCount(window, st.key));
+  const lastIdx = defs.length - 1;
+
+  // Surface the stages that matter: always the entry + the result, plus any
+  // intermediate that has volume. An intermediate with zero count is dropped ONLY
+  // when a later stage has volume (the event just isn't tracked, e.g. instant-form
+  // leads have no landing page view). If nothing downstream has volume we keep the
+  // skeleton rather than collapse the whole funnel.
+  const kept = defs.filter((st, i) => {
+    if (!st.from || i === lastIdx || counts[i] > 0) return true;
+    return !counts.slice(i + 1).some((c) => c > 0);
+  });
+
+  return kept.map((st, i) => {
+    const prev = i > 0 ? kept[i - 1] : null;
+    const count = stageCount(window, st.key);
+    const rate = prev ? safeRate(count, stageCount(window, prev.key)) : null;
+    // Benchmark only applies when the shown transition is the canonical one (no
+    // upstream stage was dropped); otherwise we show the rate without a grade.
+    const standard = prev && prev.key === st.from;
+    const series =
+      prev && daily.length
+        ? daily.map((d) => safeRate(stageCount(d, st.key), stageCount(d, prev.key))).filter((v) => v != null)
+        : [];
+    // Inbound volume (the rate's denominator) — used to gate the bottleneck so a
+    // step too few people reached can't be flagged as the leak on noise.
+    const inflow = prev ? stageCount(window, prev.key) : null;
+    return { key: st.key, label: st.label, count, rate, rateKey: standard ? st.rateKey || null : null, series, inflow };
+  });
+}
+
+// Growth comparison granularity follows the window: all-time → month over month,
+// two weeks or more → week over week, a week or less → day over day.
+function trendComparison(window) {
+  if (window === "last_7d") return { unit: "day", compareLabel: "vs yesterday" };
+  if (window === "maximum") return { unit: "month", compareLabel: "vs last month" };
+  return { unit: "week", compareLabel: "vs last week" };
+}
+
+/**
+ * The one metric that matters, over time. Revenue objectives trend ROAS
+ * (value / spend); cost objectives trend cost per result (spend / results).
+ * Returns the daily series (for the sparkline), the target line, and a calendar
+ * period-over-period growth delta sized to the window.
+ */
+export function buildResultTrend(daily = [], profile = SALES, economics = {}, window = "maximum") {
+  // Per-day series for the sparkline. Days with no spend/results are dropped.
+  const series = daily
+    .map((d) => {
+      const spendDollars = (d.spend || 0) / 100;
+      if (profile.revenue) return spendDollars > 0 ? (d.value || 0) / spendDollars : null;
+      const results = stageCount(d, profile.resultStage);
+      return results > 0 ? spendDollars / results : null;
+    })
+    .filter((v) => v != null);
+
+  // Period-over-period growth: bucket the days into months / weeks / days, sum
+  // spend + results per bucket, then compare the last two buckets that have data.
+  // Aggregating per period (not averaging daily ratios) keeps it accurate when a
+  // period is partial, and the labels match what is actually compared.
+  const { unit, compareLabel } = trendComparison(window);
+  const buckets = new Map();
+  for (const d of daily) {
+    const ts = d.date ? Date.parse(d.date) : NaN;
+    if (Number.isNaN(ts)) continue;
+    const key = unit === "day" ? d.date : unit === "month" ? d.date.slice(0, 7) : Math.floor(ts / (86400000 * 7));
+    const b = buckets.get(key) || { spend: 0, results: 0, value: 0, ts };
+    b.spend += d.spend || 0;
+    b.results += stageCount(d, profile.resultStage);
+    b.value += d.value || 0;
+    if (ts < b.ts) b.ts = ts;
+    buckets.set(key, b);
+  }
+  const periodMetric = (b) =>
+    profile.revenue ? (b.spend > 0 ? b.value / (b.spend / 100) : null) : b.results > 0 ? b.spend / 100 / b.results : null;
+  const periods = [...buckets.values()].sort((a, b) => a.ts - b.ts).map(periodMetric).filter((v) => v != null);
+  const last = periods.length ? periods[periods.length - 1] : null;
+  const prev = periods.length > 1 ? periods[periods.length - 2] : null;
+  const trendPct = prev != null && prev > 0 && last != null ? Math.round(((last - prev) / prev) * 100) : null;
+
+  // Revenue: up is good. Cost: down is good.
+  const tone = trendPct == null ? "flat" : (profile.revenue ? trendPct >= 0 : trendPct <= 0) ? "good" : "bad";
+
+  const target = profile.revenue
+    ? economics.breakeven_roas ?? null
+    : economics.target_cpa_cents != null ? economics.target_cpa_cents / 100 : null;
+
+  return {
+    label: profile.revenue ? "Return on ad spend" : profile.costLabel,
+    revenue: profile.revenue,
+    series,
+    target,
+    trend_pct: trendPct,
+    compare_label: compareLabel,
+    tone,
+  };
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// Format a "YYYY-MM-DD" calendar date as "Jun 23" WITHOUT going through a Date
+// (the date is already in the advertiser's calendar — UTC-slicing it would shift
+// the day, the timezone bug we've hit before).
+function shortDate(d) {
+  if (!d) return "";
+  const [, m, day] = d.split("-").map(Number);
+  return `${MONTHS[(m || 1) - 1]} ${day}`;
+}
+
+const WEEK_MS = 86400000 * 7;
+
+// The funnel metrics worth watching over time, per objective: the delivery rates
+// (click rate, landing-page rate) settle same-day; the outcome metrics (result
+// rate, ROAS / cost per result) lag ~2 days, so the renderer dashes the tail.
+function overTimeMetricDefs(profile) {
+  const hasLpv = (profile.stages || []).some((s) => s.key === "landing_page_views");
+  return [
+    { key: "ctr", label: "Click rate", unit: "%", lower_is_better: false, settles: false, rate: (b) => safeRate(b.clicks, b.impressions) },
+    hasLpv && { key: "lpv_rate", label: "Landing page rate", unit: "%", lower_is_better: false, settles: false, rate: (b) => safeRate(b.lpv, b.clicks) },
+    profile.resultRateLabel && { key: "result_rate", label: profile.resultRateLabel, unit: "%", lower_is_better: false, settles: true, rate: (b) => safeRate(b.results, b.clicks) },
+    profile.revenue
+      ? { key: "roas", label: "Return on ad spend", unit: "x", lower_is_better: false, settles: true, rate: (b) => (b.spend > 0 ? b.value / (b.spend / 100) : null) }
+      : { key: "cpa", label: profile.costLabel, unit: "$", lower_is_better: true, settles: true, rate: (b) => (b.results > 0 ? b.spend / 100 / b.results : null) },
+  ].filter(Boolean);
+}
+
+function emptyBucket(ts, label) {
+  return { ts, label, spend: 0, value: 0, impressions: 0, clicks: 0, lpv: 0, results: 0, days: 0 };
+}
+function addToBucket(b, d, profile) {
+  b.spend += d.spend || 0;
+  b.value += d.value || 0;
+  b.impressions += d.impressions || 0;
+  b.clicks += stageCount(d, "clicks");
+  b.lpv += stageCount(d, "landing_page_views");
+  b.results += stageCount(d, profile.resultStage);
+  b.days += 1;
+}
+
+/**
+ * Funnel performance OVER TIME — the day-over-day (last 7 days) and week-over-week
+ * (last 4 weeks) view the owner asked for. Buckets the daily series, sums counts
+ * per bucket, then computes each funnel rate from the sums (aggregating counts, not
+ * averaging daily ratios, so a partial bucket stays honest). Outcome metrics carry a
+ * settling tail; the most recent week is flagged partial when it isn't a full 7 days.
+ * Weekly is omitted until there are two weeks to compare (WoW on one week is noise).
+ */
+export function buildFunnelOverTime(daily = [], profile = SALES) {
+  const rows = (daily || []).filter((d) => d?.date).sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+  if (rows.length < 2) return null;
+  const defs = overTimeMetricDefs(profile);
+  const SETTLING_DAYS = 2;
+
+  // Daily: the last 7 calendar days present in the series.
+  const dailyBuckets = rows.slice(-7).map((d) => {
+    const b = emptyBucket(Date.parse(d.date), shortDate(d.date));
+    addToBucket(b, d, profile);
+    return b;
+  });
+
+  // Weekly: TRAILING 7-day windows anchored on the most recent day (window 0 = the
+  // last 7 days, window 1 = the 7 before that ...) — cleaner than calendar weeks,
+  // which would split a young campaign across a mid-week boundary and show a WoW
+  // delta on what is really one week. Keep the last 4 windows. Gated below.
+  const lastTs = Date.parse(rows[rows.length - 1].date);
+  const weekMap = new Map();
+  for (const d of rows) {
+    const ts = Date.parse(d.date);
+    const key = Math.floor((lastTs - ts) / WEEK_MS); // 0 = most recent window
+    if (key > 3) continue; // only the last 4 windows
+    if (!weekMap.has(key)) weekMap.set(key, emptyBucket(ts, null));
+    const b = weekMap.get(key);
+    addToBucket(b, d, profile);
+    if (ts < b.ts) b.ts = ts; // earliest day in the window, for the label
+  }
+  // Oldest window first (left to right on the chart). key 0 (most recent) is last.
+  const weekBuckets = [...weekMap.entries()].sort((a, b) => b[0] - a[0]).map(([, b]) => b);
+  weekBuckets.forEach((b) => { b.label = `Wk ${shortDate(rows.find((r) => Date.parse(r.date) === b.ts)?.date)}`; });
+
+  const series = (buckets, isDaily) =>
+    defs.map((def) => {
+      const lastIdx = buckets.length - 1;
+      const points = buckets.map((b, i) => {
+        const v = def.rate(b);
+        const val = v == null ? null : def.unit === "%" ? Math.round(v * 1000) / 10 : Math.round(v * 100) / 100;
+        // Outcome metrics lag: the last ~2 days daily, or the most recent trailing
+        // week (it still contains those un-settled days). Delivery rates never lag.
+        const settling = def.settles && (isDaily ? i > lastIdx - SETTLING_DAYS : i === lastIdx);
+        return { label: b.label, value: val, settling };
+      });
+      return { key: def.key, label: def.label, unit: def.unit, lower_is_better: def.lower_is_better, points };
+    });
+
+  // Week over week is noise until there are two full weeks of data — gate on span,
+  // not bucket count, so a 5-day campaign never shows a weekly delta.
+  const showWeekly = rows.length >= 14 && weekBuckets.length >= 2;
+
+  return {
+    settling_days: SETTLING_DAYS,
+    daily: series(dailyBuckets, true),
+    weekly: showWeekly ? series(weekBuckets, false) : null,
+  };
+}
+
+/**
+ * Localize the leak: the stage whose observed rate is furthest BELOW its
+ * benchmark, measured as relative shortfall. Stages with no benchmark or no
+ * inbound volume are skipped (can't judge a rate on zero denominator).
+ */
+export function detectBottleneck(stages, benchmarks) {
+  let worst = null;
+  for (const s of stages) {
+    if (!s.rateKey || s.rate == null) continue;
+    // Don't localize the leak on a step too few people reached: a 0/3 drop-off
+    // reads as the worst in the funnel but is just thin data, not a real leak.
+    if (s.inflow != null && s.inflow < MIN_STAGE_VOLUME) continue;
+    const baseline = benchmarks[s.rateKey];
+    if (!baseline || baseline <= 0) continue;
+    const shortfall = (baseline - s.rate) / baseline; // >0 means below benchmark
+    if (shortfall <= 0) continue;
+    if (!worst || shortfall > worst.shortfallPct) {
+      worst = {
+        stage: s.key,
+        label: s.label,
+        observed: s.rate,
+        baseline,
+        shortfallPct: shortfall,
+      };
+    }
+  }
+  return worst;
+}
+
+/**
+ * Resolve benchmarks: account-history-first. If the campaign's own lifetime
+ * has enough volume, its lifetime rates ARE the baseline (best possible — "good
+ * for this business"). Otherwise fall back to coarse defaults.
+ */
+export function resolveBenchmarks(lifetime, profile = SALES, industryBenchmark = null) {
+  // Account-history rates (this campaign's lifetime) — the "vs your average"
+  // comparator. Only trusted when there's enough volume to be a real baseline.
+  const accountBands = {};
+  if ((lifetime?.impressions || 0) >= MIN_IMPRESSIONS * 4) {
+    for (const s of funnelStages(lifetime, profile)) {
+      if (s.rateKey && s.rate != null && s.rate > 0) accountBands[s.rateKey] = s.rate;
+    }
+  }
+
+  // Detection bands (used to localize the leak) are GROUNDED ONLY: the campaign's own
+  // history plus a sourced industry CTR when available. We deliberately do NOT seed the
+  // coarse `profile.benchmarks` defaults — a leak is only called against a benchmark we
+  // can stand behind, never a hardcoded guess. A stage with no grounded benchmark isn't
+  // flagged deterministically; the LLM still judges it from the raw rates.
+  const bands = { ...accountBands };
+
+  // Display meta — ONLY benchmarks we can stand behind get a visible badge:
+  //   - account-history stages → "vs your average" (sound, relative)
+  //   - the click rate → sourced industry CTR if available (cited, "vs industry")
+  // Coarse hardcoded defaults are intentionally NOT given a meta entry.
+  const meta = {};
+  for (const [rateKey, value] of Object.entries(accountBands)) {
+    meta[rateKey] = { value, basis: "account", source: "Your account average", confidence: "high" };
+  }
+  if (industryBenchmark?.ctr != null && industryBenchmark.ctr > 0) {
+    bands.ctr = industryBenchmark.ctr;
+    meta.ctr = {
+      value: industryBenchmark.ctr,
+      basis: "industry",
+      source: industryBenchmark.source || "Industry average",
+      confidence: industryBenchmark.confidence || "moderate",
+    };
+  }
+
+  const source = Object.keys(accountBands).length ? "account_history" : "default";
+  return { source, bands, meta };
+}
+
+/**
+ * Unit economics, objective-aware. Revenue objectives (sales) judge ROAS vs a
+ * margin break-even. Cost objectives (leads, traffic, app, engagement, awareness)
+ * have no revenue, so they are judged on cost per result against a target when
+ * one is known; otherwise profitability is left null and the synthesis reports
+ * cost + volume without inventing a profit verdict.
+ */
+export function computeEconomics(window, businessContext = {}, profile = SALES) {
+  const results = stageCount(window, profile.resultStage);
+  // window.spend is ALREADY in cents (transformInsightsData converts dollars→cents).
+  // Multiplying by 100 here was a 100x bug (see generateInferredPlan.js note).
+  const spendCents = Math.round(window.spend || 0);
+  const resultCostCents = results > 0 ? Math.round(spendCents / results) : null;
+
+  const marginPct = businessContext.margin_pct ?? null; // 0..1
+  const marginKnown = marginPct != null && marginPct > 0;
+  const targetCpaCents = businessContext.target_cpa_cents ?? null;
+  const targetRoas = businessContext.target_roas ?? null;
+
+  // Per-order revenue for the dollars-based profit view + the break-even-CPA
+  // fallback: basket AOV (preferred) → list price (conservative floor). Margin
+  // alone is enough for the ROAS verdict (ROAS already carries revenue); AOV/price
+  // only matter for the per-order story and for confirming profit when ROAS is
+  // missing/untracked.
+  // This campaign's OWN realized order value — actual Meta conversion value ÷ purchases.
+  // Ground truth for THIS campaign, better than any stored or store-average AOV. Only
+  // when there are real purchases; otherwise fall back to the product's AOV (then price).
+  const actualAovCents =
+    profile.revenue && results > 0 && (window.conversionValue || 0) > 0
+      ? Math.round((window.conversionValue / results) * 100)
+      : null;
+  const revenue = actualAovCents
+    ? { cents: actualAovCents, source: "campaign_actual_aov" }
+    : resolveRevenuePerOrder({
+        product: { aov_cents: businessContext.aov_cents ?? null, price_cents: businessContext.price_cents ?? null },
+      });
+  const revenuePerOrderCents = revenue?.cents ?? null;
+
+  let roas = null;
+  let breakevenRoas = null;
+  let breakevenCpaCents = null;
+  let profitable = null;
+  // For a NON-revenue objective (leads), a confirmed lead-to-sale close rate turns cost
+  // per lead into real cost per customer — set when that math is what produced the verdict.
+  let closeRateUsed = null;
+  if (profile.revenue) {
+    roas = window.roas ?? null;
+    // True break-even is set by margin (1 / margin). Without margin there is no
+    // real break-even — a ">= 1" default is wrong (ROAS 1.0 only recovers revenue,
+    // not cost of goods, so it would green-light scaling a money-losing campaign).
+    breakevenRoas = marginKnown ? 1 / marginPct : null;
+    // Break-even cost per purchase = the gross profit each order earns
+    // (revenue per order × margin). Spend more than this per purchase and you
+    // lose money. Needs margin AND per-order revenue (AOV → price).
+    breakevenCpaCents =
+      marginKnown && revenuePerOrderCents != null ? Math.round(revenuePerOrderCents * marginPct) : null;
+
+    const roasBar = breakevenRoas ?? targetRoas ?? null;
+    if (roas != null && roasBar != null) {
+      profitable = roas >= roasBar;
+    } else if (resultCostCents != null && breakevenCpaCents != null) {
+      // ROAS missing/untracked → judge profit on cost per purchase vs the gross
+      // profit each purchase earns. This is where AOV/price do their work.
+      profitable = resultCostCents <= breakevenCpaCents;
+    }
+  } else {
+    // Non-revenue objective (leads / traffic / app). Judge profit two ways, best first:
+    //  1. A confirmed lead-to-sale CLOSE RATE + per-sale gross profit (revenue × margin) gives a
+    //     REAL break-even cost per result — e.g. $7 a lead is profitable if a lead is worth $23 of
+    //     gross profit at a 30% close rate. This is what the owner's answered close-rate fact unlocks.
+    //  2. Otherwise, a target cost per result if one is set.
+    const closeRate = businessContext.lead_close_rate ?? null; // 0..1
+    const perSaleRevenueCents = businessContext.aov_cents ?? businessContext.price_cents ?? null;
+    if (closeRate > 0 && marginKnown && perSaleRevenueCents != null) {
+      const grossProfitPerSaleCents = perSaleRevenueCents * marginPct;
+      breakevenCpaCents = Math.round(grossProfitPerSaleCents * closeRate); // break-even cost per result
+      closeRateUsed = closeRate;
+      if (resultCostCents != null) profitable = resultCostCents <= breakevenCpaCents;
+    } else if (targetCpaCents != null && resultCostCents != null) {
+      profitable = resultCostCents <= targetCpaCents; // hitting the target cost per result
+    }
+  }
+
+  return {
+    spend_cents: spendCents,
+    results,
+    cpa_cents: resultCostCents, // cost per result (name kept for back-compat with health/UI)
+    result_cost_cents: resultCostCents,
+    roas,
+    breakeven_roas: breakevenRoas,
+    breakeven_cpa_cents: breakevenCpaCents,
+    // Break-even cost per result for a non-revenue objective, when a close rate made it computable.
+    break_even_result_cost_cents: !profile.revenue ? breakevenCpaCents : null,
+    close_rate: closeRateUsed,
+    close_rate_source: closeRateUsed != null ? (businessContext.close_rate_source || "owner_provided") : null,
+    revenue_per_order_cents: revenuePerOrderCents,
+    revenue_per_order_source: revenue?.source ?? null,
+    target_cpa_cents: targetCpaCents,
+    target_roas: targetRoas,
+    margin_known: marginKnown,
+    revenue: profile.revenue,
+    profitable,
+    low_confidence: results < MIN_CONVERSIONS_FOR_ECON,
+  };
+}
+
+/**
+ * Significance gate. Click volume only matters when clicks are part of the
+ * funnel — awareness/engagement (shallow) campaigns are judged on impression
+ * volume alone, so they are not wrongly marked "not enough data" for low clicks.
+ */
+export function computeSignificance(window, profile = SALES) {
+  const impressions = window.impressions || 0;
+  const clicks = window.clicks || 0;
+  const results = stageCount(window, profile.resultStage);
+  const needClicks = !profile.shallow;
+  const reasons = [];
+  if (impressions < MIN_IMPRESSIONS) reasons.push(`only ${impressions} impressions (need ${MIN_IMPRESSIONS}+)`);
+  if (needClicks && clicks < MIN_CLICKS) reasons.push(`only ${clicks} clicks (need ${MIN_CLICKS}+)`);
+  return {
+    impressions,
+    clicks,
+    conversions: results,
+    sufficient: impressions >= MIN_IMPRESSIONS && (!needClicks || clicks >= MIN_CLICKS),
+    conversions_sufficient: results >= MIN_CONVERSIONS_FOR_ECON,
+    reasons,
+  };
+}
+
+/**
+ * Categorical signals — hints for the LLM, never a score. Each is a plain flag
+ * derived from the math above.
+ */
+export function detectSignals({ stages, bottleneck, economics, trend, benchmarks, significance }) {
+  // profile is implicit in `stages`/`benchmarks`; signals below are objective-safe
+  // because revenue/cost verdicts ride on economics.profitable (null when a cost
+  // objective has no target → scale/kill signals simply don't fire).
+  const signals = [];
+  const ctrStage = stages.find((s) => s.key === "clicks");
+  const ctr = ctrStage?.rate ?? null;
+  const ctrBench = benchmarks.bands.ctr;
+
+  const ctrLow = ctr != null && ctrBench && ctr < ctrBench * 0.6;
+  const ctrOk = ctr != null && ctrBench && ctr >= ctrBench * 0.9;
+
+  if (ctrLow) signals.push("low_ctr"); // hook/audience problem
+  // Hook is landing but downstream leaks → don't touch creative, fix page/offer.
+  if (ctrOk && bottleneck && bottleneck.stage !== "clicks") signals.push("high_ctr_downstream_leak");
+  if (bottleneck) signals.push(`leak_${bottleneck.stage}`);
+
+  if (trend?.dormant) signals.push("dormant");
+  if (trend?.fatigue) signals.push("fatigue"); // rising frequency + decaying performance
+
+  if (economics.profitable === true && significance.sufficient && (trend?.roasTrend ?? 0) >= -10) {
+    signals.push("profitable_stable");
+    if ((trend?.roasTrend ?? 0) >= 0) signals.push("scale_candidate");
+  }
+  if (economics.profitable === false && significance.sufficient && significance.conversions_sufficient) {
+    signals.push("unprofitable");
+    if (!ctrLow && bottleneck) signals.push("kill_or_fix_candidate");
+  }
+  // Revenue campaign we cannot judge for profit — no margin and no ROAS target.
+  // Tells the synthesis to report ROAS but withhold a profit verdict and to lead
+  // toward linking the product, never toward scaling on ROAS alone.
+  if (economics.revenue && economics.profitable == null && economics.margin_known === false) {
+    signals.push("profit_unconfirmed_no_margin");
+  }
+  return signals;
+}
+
+export function summarizeTrend(dailyTrend = {}) {
+  const frequencyRecent = dailyTrend.frequencyRecent ?? null;
+  const frequencyPrior = dailyTrend.frequencyPrior ?? null;
+  const roasTrend = dailyTrend.roasTrend ?? null;
+  const daysDormant = dailyTrend.daysDormant ?? null;
+  const fatigue =
+    frequencyRecent != null && frequencyPrior != null &&
+    frequencyRecent > 2.5 && frequencyRecent > frequencyPrior * 1.1 &&
+    (roasTrend == null || roasTrend < -10);
+  return {
+    spendTrendPct: dailyTrend.spendTrendPct ?? null,
+    roasTrend,
+    frequencyRecent,
+    frequencyPrior,
+    daysDormant,
+    dormant: daysDormant != null && daysDormant > 3,
+    fatigue,
+  };
+}
+
+/**
+ * Per-entity facts. The campaign-level diagnosis says "the campaign leaks at
+ * ATC"; to recommend scaling THIS ad set or killing THIS ad the synthesis needs
+ * the same facts one level down: CPA, ROAS, profitability, and whether the
+ * entity has enough data to judge. Facts, not decisions (feedback_surface_the_llm).
+ */
+export function attachEntityFacts(entities = [], breakevenRoas = null) {
+  return entities.map((e) => {
+    const impressions = e.impressions || 0;
+    const clicks = e.clicks || 0;
+    const conversions = e.conversions || 0;
+    const roas = e.roas ?? null;
+    let profitable = null;
+    if (roas && roas > 0) profitable = breakevenRoas != null ? roas >= breakevenRoas : roas >= 1;
+    return {
+      ...e,
+      cpa_cents: e.costPerResult || null,
+      profitable,
+      significance: {
+        impressions,
+        clicks,
+        conversions,
+        sufficient: impressions >= MIN_IMPRESSIONS && clicks >= MIN_CLICKS,
+        conversions_sufficient: conversions >= MIN_CONVERSIONS_FOR_ECON,
+      },
+    };
+  });
+}
+
+// Resolve a funnel stage key to its count on an ENTITY's own raw funnel (the
+// entityFunnel shape: counts + link_clicks). Mirrors stageCount but reads the
+// entity object, using LINK clicks for the click stage (only link clicks load
+// the page), so a per-ad lpv rate isn't deflated by reactions/comments.
+function entityStageCount(rf, key) {
+  switch (key) {
+    case "impressions": return rf.impressions || 0;
+    case "clicks": return rf.link_clicks || rf.clicks || 0;
+    case "purchases": return rf.purchases || 0;
+    default: return rf[key] || 0;
+  }
+}
+
+/**
+ * Grade a single entity's (ad or ad set) OWN funnel — the data behind the per-ad
+ * worklist. Stages the entity's raw counts against the objective's stage template,
+ * computes the rate from the prior stage, grades each step against the SAME campaign
+ * benchmark band (above / below), and flags whether the step had enough inflow to
+ * judge (so a rate off 3 clicks reads as 'too thin', never a leak). `weak_stage` is
+ * the worst benchmarked step with real volume — the localized leak for THIS entity.
+ * Facts, not decisions: the model decides the move (feedback_surface_the_llm).
+ */
+export function gradeEntityFunnel(rawFunnel, profile = SALES, benchmarks = {}) {
+  if (!rawFunnel) return null;
+  const meta = benchmarks.meta || {};
+  const defs = profile.stages;
+  const stages = [];
+  let weak = null;
+  defs.forEach((st, i) => {
+    const count = entityStageCount(rawFunnel, st.key);
+    const prev = i > 0 ? defs[i - 1] : null;
+    const prevCount = prev ? entityStageCount(rawFunnel, prev.key) : null;
+    const rate = prevCount && prevCount > 0 ? count / prevCount : null;
+    // Benchmark applies only to the canonical transition (prior stage is the one the
+    // rate is defined against); otherwise show the rate without a grade.
+    const rateKey = prev && prev.key === st.from ? st.rateKey || null : null;
+    const band = rateKey ? meta[rateKey] : null;
+    const enoughVolume = prevCount != null && prevCount >= MIN_STAGE_VOLUME;
+    const position = band && rate != null && enoughVolume ? (rate >= band.value ? "above" : "below") : null;
+    stages.push({
+      key: st.key,
+      label: st.label,
+      count,
+      rate,
+      rateKey,
+      benchmark: band ? { value: band.value, basis: band.basis || null, position } : null,
+      enough_volume: enoughVolume,
+    });
+    if (position === "below") {
+      const shortfall = (band.value - rate) / band.value;
+      if (!weak || shortfall > weak.shortfall) weak = { stage: st.key, shortfall };
+    }
+  });
+  // weak_shortfall = how far below benchmark the weak step is (0-1). Lets callers rank a SEVERE
+  // leak above a marginal one — e.g. the landing-page audit targets the biggest money-leak, not
+  // just the highest spender (a winner's worst relative step shouldn't win that race).
+  return { stages, weak_stage: weak ? weak.stage : null, weak_shortfall: weak ? weak.shortfall : null };
+}
+
+/**
+ * Maturity / running-time context. A 2-day-old campaign in the learning phase
+ * and a 30-day-old mature one need opposite advice (wait vs act), so the
+ * synthesis gets age + learning state explicitly.
+ */
+// Meta's learning_stage_info.status: LEARNING (in learning) / SUCCESS (exited) /
+// FAIL (Learning Limited — never hit ~50 conv/week, stuck under-optimized).
+export function isLearningLimited(status) {
+  return !!status && (status === "FAIL" || /LIMIT/i.test(status));
+}
+
+// Ad-account health for the prompt — money as dollar strings so the model can't read
+// raw cents (spendCap 20000) as dollars ($20,000). is_spend_limit_reached / can_deliver
+// stay booleans so the model never infers the cap was "raised" from a number alone.
+function formatAccountForPrompt(acct) {
+  if (!acct) return null;
+  const d = (c) => (c == null ? null : `$${(c / 100).toFixed(2)}`);
+  // Room left under the cap, computed here so the model never has to subtract (and never
+  // mistakes a cap that still has headroom for one that's been hit). null when no cap is set.
+  const capRemaining =
+    acct.spendCap != null && acct.amountSpent != null
+      ? Math.max(0, acct.spendCap - acct.amountSpent)
+      : null;
+  return {
+    id: acct.id ?? null,
+    name: acct.name ?? null,
+    account_status: acct.accountStatus ?? null,
+    currency: acct.currency ?? null,
+    spend_cap: d(acct.spendCap),
+    amount_spent: d(acct.amountSpent),
+    cap_remaining: d(capRemaining),
+    balance: d(acct.balance),
+    is_spend_limit_reached: acct.isSpendLimitReached ?? null,
+    can_deliver: acct.canDeliver ?? null,
+    delivery_issue: acct.deliveryIssue ?? null,
+    disable_reason: acct.disableReason ?? null,
+  };
+}
+
+export function summarizeMaturity(fresh) {
+  const detail = fresh.campaignDetail || {};
+  const adSets = fresh.adSetSummaries || [];
+  const learning = adSets.filter((a) => a.isLearning).length;
+  const limited = adSets.filter((a) => isLearningLimited(a.learningStatus)).length;
+  // Budget structure: CBO (Advantage+ Campaign Budget) = budget lives at the campaign
+  // and no ad set carries its own. Drives whether scaling is a campaign- or ad-set-level
+  // move (Meta best practice). null when we can't tell.
+  const campaignBudget = (detail.dailyBudget || 0) > 0 || (detail.lifetimeBudget || 0) > 0;
+  const adSetBudget = adSets.some((a) => (a.dailyBudget || 0) > 0 || (a.lifetimeBudget || 0) > 0);
+  return {
+    campaign_age_days: detail.activityRatio?.campaignAgeDays ?? null,
+    days_with_spend: fresh.dailyTrend?.daysWithSpend ?? null,
+    ad_sets_total: adSets.length,
+    ad_sets_learning: learning,
+    ad_sets_limited: limited,
+    effective_status: detail.effectiveStatus || null,
+    is_cbo: campaignBudget ? !adSetBudget : null,
+    bid_strategy: detail.bidStrategy || null,
+  };
+}
+
+/**
+ * Per-entity hierarchy with budget share. Ad sets carry their share of campaign
+ * spend (exposes misallocation) + learning state; ads carry their share of their
+ * ad set's spend and a ref to the parent ad set (matched by name — the only
+ * linkage Meta's per-ad insights give us). reason() groups ads under their ad set
+ * from adset_ref to present the tree; guard() resolves refs off the flat arrays.
+ */
+function buildEntityHierarchy(fresh, economics) {
+  const campaignSpend = economics.spend_cents || 0;
+  const adSets = attachEntityFacts(
+    (fresh.adSetSummaries || []).slice(0, 8).map((as, i) => ({ ref: `adset:${i}`, ...as })),
+    economics.breakeven_roas,
+  ).map((as) => ({
+    ...as,
+    pct_of_campaign_spend: campaignSpend > 0 ? Math.round(((as.spend || 0) / campaignSpend) * 100) : null,
+    learning_state: as.learningStatus || (as.isLearning ? "learning" : null),
+  }));
+  const ads = attachEntityFacts(
+    (fresh.adSummaries || []).slice(0, 12).map((ad, i) => ({ ref: `ad:${i}`, ...ad })),
+    economics.breakeven_roas,
+  ).map((ad) => {
+    const parent = adSets.find((as) => as.name && ad.adsetName && as.name === ad.adsetName) || null;
+    const parentSpend = parent?.spend || 0;
+    return {
+      ...ad,
+      adset_ref: parent?.ref || null,
+      // The event this ad's results count, inherited from its ad set — so the model
+      // reads "$2 per Purchase" directly, no ad → ad set lookup, and never mixes up
+      // events when sibling ad sets optimize for different ones.
+      conversion_event: parent?.optimization?.conversion_event || null,
+      pct_of_adset_spend: parentSpend > 0 ? Math.round(((ad.spend || 0) / parentSpend) * 100) : null,
+    };
+  });
+  return { adSets, ads };
+}
+
+/**
+ * Campaign-level optimization rollup. The conversion event lives per ad set (or on
+ * the campaign for Advantage+ Shopping). Surfaces the dominant event + whether every
+ * ad set agrees — when they don't, the result counts mix different events (some
+ * purchases, some add-to-carts) and aren't comparable across ad sets.
+ */
+function buildOptimizationSummary(campaignDetail, adSets = []) {
+  const perAdSet = (adSets || []).map((as) => as.optimization).filter(Boolean);
+  const events = perAdSet.map((o) => o.conversion_event).filter(Boolean);
+  const goals = perAdSet.map((o) => o.goal).filter(Boolean);
+  const campaignOpt = campaignDetail?.optimization || null;
+  const uniqEvents = [...new Set(events)];
+  const dominantEvent = uniqEvents[0] || campaignOpt?.conversion_event || null;
+  const dominantGoal = [...new Set(goals)][0] || campaignOpt?.goal || null;
+  const attributionWindow = perAdSet.find((o) => o.attribution_window)?.attribution_window || null;
+  if (!dominantEvent && !dominantGoal) return null;
+  return {
+    objective: campaignDetail?.objective || null,
+    goal: dominantGoal,
+    conversion_event: dominantEvent, // the identity of the campaign's "result"
+    attribution_window: attributionWindow,
+    consistent: uniqEvents.length <= 1,
+    per_adset_events:
+      uniqEvents.length > 1
+        ? adSets.map((as) => ({ ref: as.ref, event: as.optimization?.conversion_event || null }))
+        : undefined,
+  };
+}
+
+/**
+ * Per-segment facts from the daily breakdown sync (placement, age, gender, device).
+ * Each segment carries its spend share, cost per result, and significance, so the
+ * LLM can localize WHERE to optimize (shift to the cheaper placement, flag the
+ * audience burning budget). Facts only — the LLM judges. null when no breakdowns.
+ */
+export function summarizeSegments(rows = []) {
+  if (!Array.isArray(rows) || !rows.length) return null;
+  const byType = {};
+  for (const r of rows) {
+    if (!r.breakdown_type || !r.breakdown_value) continue;
+    const t = (byType[r.breakdown_type] ||= {});
+    const seg = (t[r.breakdown_value] ||= { value: r.breakdown_value, spend_cents: 0, impressions: 0, conversions: 0 });
+    seg.spend_cents += r.spend_cents || 0;
+    seg.impressions += r.impressions || 0;
+    seg.conversions += r.conversions || 0;
+  }
+  const out = {};
+  for (const [type, segs] of Object.entries(byType)) {
+    const list = Object.values(segs);
+    const total = list.reduce((s, x) => s + x.spend_cents, 0);
+    if (total <= 0) continue;
+    out[type] = list
+      .map((x) => ({
+        value: x.value,
+        spend_pct: Math.round((x.spend_cents / total) * 100),
+        cpa_cents: x.conversions > 0 ? Math.round(x.spend_cents / x.conversions) : null,
+        conversions: x.conversions,
+        significant: x.impressions >= MIN_IMPRESSIONS && x.conversions >= MIN_CONVERSIONS_FOR_ECON,
+      }))
+      .sort((a, b) => b.spend_pct - a.spend_pct)
+      .slice(0, 6);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+const round2 = (n) => (n == null ? null : Math.round(n * 100) / 100);
+
+/**
+ * A compact metric snapshot for one window (lifetime / last 7 days / diagnosed
+ * window). Pure numbers, objective-aware results — so the LLM always sees the
+ * overall picture AND the recent picture side by side and judges the relationship
+ * itself. ctr is a percent; cpm/cpc/spend/cost are cents; frequency is a ratio.
+ */
+export function metricSnapshot(window, profile = SALES) {
+  if (!window) return null;
+  const results = stageCount(window, profile.resultStage);
+  const spendCents = Math.round(window.spend || 0);
+  // Use LINK clicks (clicks to the site) as the click basis when Meta provides them,
+  // so CTR / clicks / CPC match the funnel (which counts link clicks). Falls back to
+  // all clicks / Meta's reported CTR + CPC when link clicks are absent (older data, tests).
+  const hasLink = window.linkClicks != null;
+  const clicks = hasLink ? window.linkClicks : window.clicks || 0;
+  const ctr_pct = hasLink ? (window.impressions ? round2((clicks / window.impressions) * 100) : 0) : round2(window.ctr || 0);
+  const cpc_cents = hasLink ? (clicks > 0 ? Math.round(spendCents / clicks) : 0) : Math.round(window.cpc || 0);
+  return {
+    spend_cents: spendCents,
+    impressions: window.impressions || 0,
+    reach: window.reach || 0,
+    clicks,
+    frequency: round2(window.frequency || 0),
+    ctr_pct,
+    cpm_cents: Math.round(window.cpm || 0),
+    cpc_cents,
+    results,
+    result_cost_cents: results > 0 ? Math.round(spendCents / results) : null,
+    roas: profile.revenue ? window.roas ?? null : null,
+    date_start: window.dateStart || null,
+    date_stop: window.dateStop || null,
+  };
+}
+
+/**
+ * How this campaign's delivery metrics compare to typical ranges for its business.
+ * The ranges come from the same estimator the strategist uses (account history /
+ * product learnings first, then an LLM that generates sourced, season-aware ranges
+ * for THIS business). We surface your value, the range, and where you land — and
+ * carry `ai_generated` so the read can be honest that an estimate is an estimate.
+ * Facts only: position is "below/in_range/above" + lower_is_better; the LLM judges.
+ */
+export function buildBenchmarkComparison(snapshot, profile = SALES, ib = null) {
+  if (!snapshot || !ib?.ranges) return null;
+  const r = ib.ranges;
+  const position = (val, low, high) =>
+    val == null || low == null || high == null ? null : val < low ? "below" : val > high ? "above" : "in_range";
+  const metrics = [];
+  if (r.cpm_cents && snapshot.cpm_cents != null) {
+    metrics.push({
+      key: "cpm", label: "Cost per 1,000 views (CPM)", unit: "cents",
+      your_value: snapshot.cpm_cents, low: Math.round(r.cpm_cents.low), high: Math.round(r.cpm_cents.high),
+      lower_is_better: true, position: position(snapshot.cpm_cents, r.cpm_cents.low, r.cpm_cents.high),
+      confidence: r.cpm_cents.confidence || null,
+    });
+  }
+  if (r.ctr_pct && snapshot.ctr_pct != null) {
+    metrics.push({
+      key: "ctr", label: "Click rate (CTR)", unit: "pct",
+      your_value: snapshot.ctr_pct, low: r.ctr_pct.low, high: r.ctr_pct.high,
+      lower_is_better: false, position: position(snapshot.ctr_pct, r.ctr_pct.low, r.ctr_pct.high),
+      confidence: r.ctr_pct.confidence || null,
+    });
+  }
+  const resultRatePct = snapshot.clicks > 0 ? round2((snapshot.results / snapshot.clicks) * 100) : null;
+  if (r.cvr_pct && resultRatePct != null) {
+    metrics.push({
+      key: "result_rate", label: `${profile.resultRateLabel || "Conversion rate"} (CVR)`, unit: "pct",
+      your_value: resultRatePct, low: r.cvr_pct.low, high: r.cvr_pct.high,
+      lower_is_better: false, position: position(resultRatePct, r.cvr_pct.low, r.cvr_pct.high),
+      confidence: r.cvr_pct.confidence || null,
+    });
+  }
+  if (!metrics.length) return null;
+  return {
+    ai_generated: !!ib.ai_generated,
+    basis_label: ib.ai_generated ? "AI estimate for your industry and season" : "Your account history",
+    disclaimer: ib.ai_generated
+      ? "These typical ranges are an AI estimate from published industry benchmarks for your business and season, not your own past results."
+      : null,
+    sources: ib.all_sources || [],
+    metrics,
+  };
+}
+
+/**
+ * Per-metric recent-vs-prior trend — the "snapshot in relation to recent growth"
+ * read. For each metric it compares the last 7 days to the prior 7 days and gives
+ * the numeric direction. Aggregates are sum-based (sum clicks / sum impressions),
+ * not an average of daily ratios, so a partial day can't skew them.
+ *
+ * Delivery metrics (ctr / cpm / cpc / frequency) settle same-day and trend clean.
+ * Outcome metrics (cost per result / roas / result rate) lag — Meta back-fills
+ * conversions for a few days — so the LAST ~2 days are still settling. We hand the
+ * model the settling note + the raw daily series and let it discount the tail
+ * itself rather than masking data (the fact sheet organizes, it never gates).
+ */
+export function buildMetricTrends(daily = [], profile = SALES) {
+  if (!Array.isArray(daily) || daily.length < 4) return null;
+  const recent = daily.slice(-7);
+  const prior = daily.slice(-14, -7);
+  const results = (r) => stageCount(r, profile.resultStage);
+  const sum = (rows, fn) => rows.reduce((s, r) => s + (fn(r) || 0), 0);
+
+  const agg = (rows) => {
+    const impr = sum(rows, (r) => r.impressions);
+    // Link clicks when present (per-row fallback to all clicks) — keeps the CTR /
+    // CPC / result-rate trends on the same basis as the snapshot and the funnel.
+    const clicks = sum(rows, (r) => r.linkClicks || r.clicks);
+    const spend = sum(rows, (r) => r.spend); // cents
+    const value = sum(rows, (r) => r.value); // dollars
+    const res = sum(rows, results);
+    const freqRows = rows.filter((r) => r.frequency > 0);
+    return {
+      ctr_pct: impr > 0 ? (clicks / impr) * 100 : null,
+      cpm_cents: impr > 0 ? (spend / impr) * 1000 : null,
+      cpc_cents: clicks > 0 ? spend / clicks : null,
+      frequency: freqRows.length ? freqRows.reduce((s, r) => s + r.frequency, 0) / freqRows.length : null,
+      cost_per_result_cents: res > 0 ? spend / res : null,
+      roas: profile.revenue ? (spend > 0 ? value / (spend / 100) : null) : null,
+      result_rate_pct: clicks > 0 ? (res / clicks) * 100 : null,
+    };
+  };
+
+  const r = agg(recent);
+  const p = prior.length ? agg(prior) : {};
+  const trend = (recentVal, priorVal) => {
+    const rv = recentVal ?? null;
+    const pv = priorVal ?? null;
+    const delta = pv != null && pv !== 0 && rv != null ? Math.round(((rv - pv) / Math.abs(pv)) * 100) : null;
+    const direction = delta == null ? "flat" : delta > 5 ? "rising" : delta < -5 ? "falling" : "flat";
+    return { recent_7d: round2(rv), prior_7d: round2(pv), delta_pct: delta, direction };
+  };
+
+  const rangeOf = (rows) => (rows.length ? { from: rows[0].date, to: rows[rows.length - 1].date } : null);
+  return {
+    days_available: daily.length,
+    // The actual calendar span of each bucket. "recent"/"prior" are the last and
+    // prior 7 days WITH DELIVERY — when a campaign is dormant or runs in bursts these
+    // can be weeks or months old, so always read the trend against these dates.
+    recent_range: rangeOf(recent),
+    prior_range: rangeOf(prior),
+    settling_note:
+      "Outcome metrics (cost_per_result, roas, result_rate) for the last ~2 days are still settling because Meta back-fills conversions for several days. Discount a decline confined to the final 1-2 days; trust the delivery metrics (ctr, cpm, cpc, frequency) which settle same-day.",
+    delivery: {
+      ctr_pct: trend(r.ctr_pct, p.ctr_pct),
+      cpm_cents: trend(r.cpm_cents, p.cpm_cents),
+      cpc_cents: trend(r.cpc_cents, p.cpc_cents),
+      frequency: trend(r.frequency, p.frequency),
+    },
+    outcome: {
+      cost_per_result_cents: trend(r.cost_per_result_cents, p.cost_per_result_cents),
+      roas: profile.revenue ? trend(r.roas, p.roas) : null,
+      result_rate_pct: trend(r.result_rate_pct, p.result_rate_pct),
+    },
+  };
+}
+
+// Compact day-by-day series — the raw shape behind the trends, so the analyst can
+// see the actual daily movement (not just the 7v7 delta). Numbers only, rounded.
+export function buildDailySeries(daily = [], profile = SALES) {
+  if (!Array.isArray(daily) || !daily.length) return null;
+  return daily.map((d) => {
+    const impr = d.impressions || 0;
+    const clicks = d.clicks || 0;
+    const spend = d.spend || 0; // cents
+    const res = stageCount(d, profile.resultStage);
+    return {
+      date: d.date || null,
+      spend_cents: spend,
+      impressions: impr,
+      clicks,
+      ctr_pct: impr > 0 ? round2((clicks / impr) * 100) : null,
+      frequency: round2(d.frequency || 0),
+      results: res,
+      roas: profile.revenue && spend > 0 ? round2((d.value || 0) / (spend / 100)) : null,
+    };
+  });
+}
+
+/**
+ * Explicit learning-phase read (Meta's ~50-conversions / ~7-day bar). A fact, not
+ * a gate: the guard uses it to block hard kills/scales, and the LLM is told to set
+ * expectations instead of judging when the campaign is still stabilizing.
+ */
+export function summarizeLearningState(maturity = {}, recent = {}, profile = SALES) {
+  const ageDays = maturity.campaign_age_days ?? null;
+  const adSetsLearning = maturity.ad_sets_learning ?? 0;
+  const adSetsLimited = maturity.ad_sets_limited ?? 0;
+  const recentResults = stageCount(recent, profile.resultStage);
+  const youngByAge = ageDays != null && ageDays < 7;
+  const thinByVolume = recentResults < 50; // ~50 conversions/week to exit learning
+  const isLearning = !!adSetsLearning || youngByAge || (thinByVolume && ageDays != null && ageDays < 14);
+  return {
+    is_learning: isLearning,
+    // Learning Limited (Meta FAIL): the ad set never reached ~50 conv/week and is
+    // stuck delivering under-optimized — a real problem, NOT the same as "in learning".
+    learning_limited: adSetsLimited > 0,
+    ad_sets_learning: adSetsLearning,
+    ad_sets_limited: adSetsLimited,
+    campaign_age_days: ageDays,
+    recent_results: recentResults,
+    reason: adSetsLimited > 0
+      ? `${adSetsLimited} ad set(s) are LEARNING LIMITED — they never reached ~50 conversions/week, so Meta cannot optimize them well`
+      : isLearning
+        ? adSetsLearning
+          ? `${adSetsLearning} ad set(s) still in Meta's learning phase`
+          : youngByAge
+            ? `campaign is ${ageDays} days old (under the ~7-day learning window)`
+            : `under ~50 conversions in the recent window (${recentResults})`
+        : null,
+  };
+}
+
+/**
+ * Today so far — an in-progress, PARTIAL day. It is an alert layer (pacing + acute
+ * breakage), never a verdict driver: a partial day's spend/results sit below a full
+ * day by definition, and today's ROAS is noise (attribution hasn't landed). We hand
+ * the raw numbers + the trailing daily-spend baseline + a pace ratio and let the LLM
+ * judge — flagging only extremes (no delivery today, overspending pace, CPM/frequency
+ * spike). `pace_vs_avg` < 1 is normal mid-day; we do NOT time-normalize (avoids an
+ * ad-account-timezone bug), so the model is told a low pace early in the day is fine.
+ */
+export function buildTodaySnapshot(today, trailingAvgDailySpendCents, profile = SALES) {
+  if (!today || (!(today.impressions > 0) && !(today.spend > 0))) return null;
+  const snap = metricSnapshot(today, profile);
+  const avg = trailingAvgDailySpendCents > 0 ? trailingAvgDailySpendCents : null;
+  return {
+    partial: true,
+    note:
+      "Today is an in-progress, partial day. Spend, impressions, and results so far will be BELOW a full day — that is expected, not a decline, and pace_vs_avg below 1 is normal mid-day. Read today ONLY for pacing and acute breakage (no delivery today, an overspending pace, a sharp CPM or frequency jump vs the recent baseline). Do NOT judge ROAS, cost per result, or profit on today.",
+    ...snap,
+    trailing_avg_daily_spend_cents: avg != null ? Math.round(avg) : null,
+    pace_vs_avg: avg != null ? round2(snap.spend_cents / avg) : null,
+  };
+}
+
+/**
+ * Main entry (step 1 of the analyzer, see BLOT-ANALYSIS-DESIGN.md) — assemble the
+ * deterministic fact sheet from a fetchFreshCampaignData result. Pure: no LLM, no
+ * I/O. The LLM judges over exactly these facts; it never recomputes them.
+ *
+ * @param {object} fresh   - fetchFreshCampaignData() output (lifetime, last7Days, adSetSummaries, adSummaries, dailyTrend, campaignDetail)
+ * @param {object} businessContext - { margin_pct, target_cpa_cents, target_roas, aov_cents, price_cents } (any may be null)
+ * @returns {object} factSheet
+ */
+export function gatherFacts(fresh, businessContext = {}) {
+  if (!fresh || (!fresh.lifetime && !fresh.last7Days && !fresh.current)) {
+    return { status: "no_data", reason: "No metrics returned from Meta." };
+  }
+
+  // Objective profile drives the whole diagnosis: funnel, benchmarks, what counts
+  // as a "result", and whether revenue/ROAS even applies.
+  const profile = profileForObjective(fresh.campaignDetail?.objective);
+
+  // The window the report reads. When the fetch ran for an explicit window,
+  // `current` is set (the key is present even if the window had no delivery, in
+  // which case it is null). We must NOT fall back to lifetime then, or a window
+  // with no spend would silently show all-time numbers mislabeled as that window.
+  const hasWindow = Object.prototype.hasOwnProperty.call(fresh, "current");
+  const recent = hasWindow ? fresh.current : (fresh.last7Days?.impressions ? fresh.last7Days : fresh.lifetime);
+  // A selected window with no delivery (null OR a zero-filled row from Meta) is
+  // "no data in this window" — never fall back to lifetime, or a stopped campaign
+  // would show all-time numbers under a recent window.
+  const windowEmpty =
+    hasWindow && (!recent || ((recent.impressions || 0) === 0 && (recent.clicks || 0) === 0 && (recent.spend || 0) === 0));
+  if (windowEmpty || !recent) {
+    return {
+      status: "no_data",
+      reason: hasWindow ? "No delivery in the selected window." : "No metrics returned from Meta.",
+      window: { source: fresh.window || null },
+    };
+  }
+  const lifetime = fresh.lifetime || recent;
+
+  const daily = fresh.dailyTrend?.daily || [];
+  const significance = computeSignificance(recent, profile);
+  const benchmarks = resolveBenchmarks(lifetime, profile, businessContext.industry_benchmark);
+  const stages = funnelStages(recent, profile, daily);
+  const bottleneck = detectBottleneck(stages, benchmarks.bands);
+  const economics = computeEconomics(recent, businessContext, profile);
+  const trend = summarizeTrend(fresh.dailyTrend);
+  const resultTrend = buildResultTrend(daily, profile, economics, fresh.window || "maximum");
+
+  // State drives the read. PAUSED/finished → retrospective. A campaign Meta still
+  // lists ACTIVE but that has had NO spend in the last 7 days (and none today) is
+  // DORMANT, not live: when the recent window is empty the analyzer widens to
+  // lifetime, so its "recent" trends are really its last ACTIVE days — often months
+  // old. We must label that state so the read does not present stale numbers as
+  // current momentum. `last7Days`/`today` are the reliable "is it delivering now"
+  // signals (Meta returns no row when there was no spend).
+  const effectiveStatus = fresh.campaignDetail?.effectiveStatus || null;
+  const deliveringNow = (fresh.last7Days?.impressions || 0) > 0 || (fresh.today?.impressions || 0) > 0;
+  const daysSinceDelivery = fresh.dailyTrend?.daysDormant ?? null;
+  const campaignState =
+    effectiveStatus && effectiveStatus !== "ACTIVE" ? "ended" : !deliveringNow ? "dormant" : "live";
+  const recency = {
+    delivering_now: deliveringNow,
+    days_since_last_delivery: daysSinceDelivery,
+    last_delivery_date: fresh.dailyTrend?.lastSpendDate || lifetime?.dateStop || null,
+  };
+
+  // Operational / critical checks run regardless of significance — a rejected
+  // ad or a pixel that is not firing matters even on thin data.
+  const operational = runOperationalChecks(fresh);
+  const maturity = summarizeMaturity(fresh);
+  // Sourced benchmark for the result rate (CVR) — badges the Lead/Buy rate KPI.
+  const ib = businessContext.industry_benchmark;
+  const resultRateBenchmark =
+    ib?.cvr != null && ib.cvr > 0
+      ? { value: ib.cvr, source: ib.source || "Benchmark estimate", confidence: ib.confidence || "moderate" }
+      : null;
+  const objectiveProfile = {
+    key: profile.key,
+    label: profile.label,
+    revenue: profile.revenue,
+    result_label: profile.resultLabel,
+    result_rate_label: profile.resultRateLabel,
+    cost_label: profile.costLabel,
+  };
+
+  // The fact sheet ORGANIZES, it never gates. We always assemble the full picture
+  // (lifetime + recent snapshots, per-metric trends, the day-by-day series, the
+  // whole entity tree, segments, economics) and hand it over whole. `status` is a
+  // LABEL the prompt uses to set the right tone (and the guard uses to block hard
+  // moves on thin data) — it no longer strips data out from under the model.
+  const { adSets, ads } = buildEntityHierarchy(fresh, economics);
+  // Per-entity GRADED funnel — stage each ad/ad set's own funnel, grade each step
+  // against the campaign benchmark, flag thin steps. This is the spine of the per-ad
+  // worklist: it localizes the leak to the specific ad/ad set instead of the campaign.
+  for (const e of adSets) e.funnel_graded = gradeEntityFunnel(e.funnel, profile, benchmarks);
+  for (const e of ads) e.funnel_graded = gradeEntityFunnel(e.funnel, profile, benchmarks);
+  const metricTrends = buildMetricTrends(daily, profile);
+  const dailySeries = buildDailySeries(daily, profile);
+  const learningState = summarizeLearningState(maturity, recent, profile);
+  const snapshots = {
+    lifetime: metricSnapshot(lifetime, profile),
+    last_7d: metricSnapshot(fresh.last7Days, profile),
+    window: metricSnapshot(recent, profile),
+  };
+  const benchmarkComparison = buildBenchmarkComparison(snapshots.window, profile, businessContext.industry_benchmark);
+  // Trailing daily-spend baseline for today's pacing read (last 7 complete days).
+  const trailingAvgDailySpend = fresh.last7Days?.spend > 0 ? fresh.last7Days.spend / 7 : null;
+  const today = buildTodaySnapshot(fresh.today, trailingAvgDailySpend, profile);
+
+  const status = significance.sufficient ? "ok" : "data_insufficient";
+
+  return {
+    status,
+    campaign_state: campaignState,
+    objective_profile: objectiveProfile,
+    window: { source: fresh.window || (recent === fresh.last7Days ? "last_7d" : "maximum") },
+    significance,
+    campaign: compactCampaign(recent, economics),
+    detail: fresh.campaignDetail || null,
+    // Ad-account health (spend cap, funds, status). A blocked account stops delivery
+    // across every campaign, so it can be the real reason a campaign looks dormant.
+    // Money formatted to dollar strings — the raw cents (spendCap 20000 = $200) was
+    // misread as $20,000 and the model invented a "limit raised, blocker cleared" story.
+    account: formatAccountForPrompt(fresh.accountStatus),
+    maturity,
+    // What Meta is OPTIMIZING this campaign for. The conversion event is the identity
+    // of the "result" counted in economics/funnel — so the model can judge whether the
+    // setup fits the objective (a Sales campaign optimizing for Add to Cart, not
+    // Purchase, buys cheap shallow events that look efficient but don't drive revenue).
+    optimization: buildOptimizationSummary(fresh.campaignDetail, adSets),
+    learning_state: learningState,
+    // Is it delivering NOW, and when did it last spend. When delivering_now is false
+    // the campaign is dormant — its "recent" trends below are its last active days.
+    recency,
+    // Overall vs recent, side by side — so the model reads the current snapshot in
+    // relation to the campaign's whole history without doing any math.
+    snapshots,
+    // Today so far (partial day) — pacing + acute-breakage alert layer, not a verdict
+    // driver. null when there's no delivery today.
+    today,
+    funnel: { stages, cvr: resultRate(recent, profile), bottleneck },
+    benchmark: benchmarks,
+    // How delivery metrics (CPM / CTR / result rate) compare to typical ranges for
+    // this business — your value vs the range, with the source/AI-estimate provenance.
+    benchmarks: benchmarkComparison,
+    economics,
+    trend,
+    // Per-metric recent-vs-prior 7-day trends + the raw daily series (every metric,
+    // not a pre-judged "fatigue" flag — the model decides what the movement means).
+    metric_trends: metricTrends,
+    daily_series: dailySeries,
+    // Funnel performance over time — day-over-day (7d) and week-over-week (4wk)
+    // rates the Report renders as small trend charts. Bounded (≤7 + ≤4 points per
+    // metric), so it's cheap to persist alongside the other trajectory signals.
+    funnel_over_time: buildFunnelOverTime(daily, profile),
+    result_trend: resultTrend,
+    result_rate_benchmark: resultRateBenchmark,
+    operational: operational.findings,
+    // Stable `ref` lets the LLM target an entity without emitting (and possibly
+    // hallucinating) a raw Meta id — analyzeCampaign resolves ref → real id.
+    // Each entity carries its own facts (CPA, ROAS, profitability, significance,
+    // budget share) so scale/kill/promote calls are grounded, not eyeballed.
+    ad_sets: adSets,
+    ads,
+    // Spend broken down by placement / age / gender / device (from the daily sync),
+    // so the LLM can localize WHERE the budget is winning or wasting. null if unsynced.
+    segments: summarizeSegments(fresh.breakdowns),
+    // Validity flags only (rejected, budget out, tracking suspect). The performance
+    // JUDGMENT — fatigue, weak CTR, scale/kill — is the LLM's call from the facts
+    // above, no longer pre-decided here (see feedback_surface_the_llm).
+    signals: operational.signals,
+  };
+}
+
+function compactCampaign(c, economics) {
+  return {
+    spend_cents: economics.spend_cents,
+    impressions: c.impressions || 0,
+    clicks: c.clicks || 0,
+    reach: c.reach || 0,
+    results: economics.results,
+    conversions: economics.results, // back-compat alias; "results" is objective-correct
+    conversion_value: c.conversionValue || 0,
+    roas: economics.roas ?? null,
+    cpa_cents: economics.cpa_cents,
+    frequency: c.frequency || 0,
+  };
+}

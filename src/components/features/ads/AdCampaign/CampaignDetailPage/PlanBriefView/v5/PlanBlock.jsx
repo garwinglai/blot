@@ -4,11 +4,11 @@ import { useState } from "react";
 import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
 import { resolveListFromPlan } from "@/lib/audiences/resolveListFromPlan";
 import PlanContextRow from "./PlanContext/PlanContextRow";
-import { formatRegion } from "./PlanContext/editors/RegionEditor";
 import CustomerListEditor, { formatCustomerList } from "./PlanContext/editors/CustomerListEditor";
 import TestingEditor from "./PlanContext/editors/TestingEditor";
-import { pickCurrentCountry } from "./PlanContext/planContextHelpers";
+import RegionEditor from "./PlanContext/editors/RegionEditor";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
+import { formatGeoSummary } from "@/lib/ads/plan/helpers/geoSummary";
 
 // "Plan" block — the strategy: what's being tested (Testing), against whom
 // (Structure + Audience), and where (Region). Customer list is folded into
@@ -25,20 +25,40 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
 
   const campaign = v5?.campaigns?.[0];
   const adSets = Array.isArray(campaign?.ad_sets) ? campaign.ad_sets : [];
-  const currentCountry = pickCurrentCountry(planData);
+  const geoSummary = formatGeoSummary(planData);
 
-  const { adCount, angleCount, adsPerAngle } = getAdAndAngleCounts(planData);
+  const { adCount, angleCount } = getAdAndAngleCounts(planData);
   const perAdSet = adSets
     .map((a) => ({ role: a.role || a.audience_type, count: Number(a?.creative_brief?.ad_count) || 0 }))
     .filter((s) => s.count > 0);
-  const testingValue = buildTestingValue({ angleCount, adCount, adsPerAngle });
+  // ad_count is the strategic test size (budget-recommended). When the user
+  // brought some of their own creatives, show the breakdown — how many ads are
+  // theirs vs. how many Blot will generate — and point them to the Creatives
+  // step. With none shared, show the budget-recommended angle/ad split.
+  const userCreativeCount = Number(planData.user_creative_count) || 0;
+  const generatedCount = Math.max(0, adCount - userCreativeCount);
   const distribution = buildDistributionLabel(perAdSet);
-  const testingAside = (
-    <>
-      Each angle is a different creative pitch — Blot tests them in parallel to find which one resonates.
-      {distribution && <div className="mt-1 text-slate/70">{distribution}</div>}
-    </>
-  );
+  let testingValue;
+  let testingAside;
+  if (userCreativeCount > 0) {
+    testingValue = generatedCount > 0
+      ? `${adCount} ads — ${userCreativeCount} yours, ${generatedCount} to generate`
+      : `${adCount} ad${adCount === 1 ? "" : "s"} (yours)`;
+    testingAside = "Keep, swap, or add to these in the Creatives step.";
+  } else {
+    testingValue = buildTestingValue({ angleCount, adCount });
+    testingAside = angleCount > 0 ? (
+      <>
+        Each angle is a different creative pitch — Blot tests them in parallel to find which one resonates.
+        {distribution && <div className="mt-1 text-slate/70">{distribution}</div>}
+      </>
+    ) : (
+      <>
+        The angles these ads test get chosen when you build the creatives, sized to your budget.
+        {distribution && <div className="mt-1 text-slate/70">{distribution}</div>}
+      </>
+    );
+  }
 
   const structureLabel = buildStructureLabel(adSets);
   const audienceApproach = pickAudienceApproach(adSets);
@@ -50,7 +70,7 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
     <div>
       <div className="rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper overflow-hidden [&>*]:px-4">
         {structureLabel && (
-          <PlanContextRow label="Structure">
+          <PlanContextRow label="Structure" complete>
             <span className="text-ink">{structureLabel}</span>
           </PlanContextRow>
         )}
@@ -58,6 +78,7 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
           <PlanContextRow
             label="Audience"
             aside={audienceApproach.aside}
+            complete
           >
             <span className="text-ink">{audienceApproach.label}</span>
             {attachedList && (
@@ -79,12 +100,12 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
           </PlanContextRow>
         )}
         {testingValue && (
-          <PlanContextRow label="Testing" aside={testingAside} onEdit={isEditable ? open("testing") : null}>
+          <PlanContextRow label="Testing" aside={testingAside} onEdit={isEditable ? open("testing") : null} complete>
             <span className="text-ink">{testingValue}</span>
           </PlanContextRow>
         )}
-        <PlanContextRow label="Region">
-          <span className="text-ink">{formatRegion(currentCountry)}</span>
+        <PlanContextRow label="Region" onEdit={isEditable ? open("region") : null} complete={!!geoSummary}>
+          <span className="text-ink">{geoSummary}</span>
         </PlanContextRow>
       </div>
 
@@ -97,25 +118,23 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
       <TestingEditor
         isOpen={openModal === "testing"}
         onClose={close}
-        angleCount={angleCount}
         adCount={adCount}
+        onSave={updatePlan}
+      />
+      <RegionEditor
+        isOpen={openModal === "region"}
+        onClose={close}
+        planData={planData}
         onSave={updatePlan}
       />
     </div>
   );
 }
 
-function buildTestingValue({ angleCount, adCount, adsPerAngle }) {
+function buildTestingValue({ angleCount, adCount }) {
   const parts = [];
   if (angleCount > 0) parts.push(`${angleCount} angle${angleCount === 1 ? "" : "s"}`);
-  if (adCount > 0) {
-    const adsLabel = `${adCount} ad${adCount === 1 ? "" : "s"}`;
-    if (adsPerAngle > 0 && angleCount > 0) {
-      parts.push(`${adsLabel} (~${adsPerAngle} per angle)`);
-    } else {
-      parts.push(adsLabel);
-    }
-  }
+  if (adCount > 0) parts.push(`${adCount} ad${adCount === 1 ? "" : "s"}`);
   return parts.join(" · ") || null;
 }
 

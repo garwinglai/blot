@@ -2,7 +2,7 @@
 
 import { CheckIcon } from "@heroicons/react/24/solid";
 import { ChevronDoubleLeftIcon, ChevronDoubleRightIcon } from "@heroicons/react/24/outline";
-import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { deriveStatus, isCreativeStarted } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
 /**
  * Nav for the chat-driven creative editor. Two layouts, switched via the
@@ -42,10 +42,19 @@ export default function CreativeNavList({
   // of waiting for the 600ms PATCH debounce + SWR revalidate to roundtrip.
   // Other ads use the server-truth status as-is.
   const liveStatusFor = (c) => {
-    if (c.ad_index !== focusedAdIndex) return c.status;
-    if (!liveOverlay || !applyOverlay) return c.status;
-    if (Object.keys(liveOverlay).length === 0) return c.status;
-    return deriveStatus(applyOverlay(c, liveOverlay));
+    const overlaid =
+      c.ad_index === focusedAdIndex &&
+      liveOverlay &&
+      applyOverlay &&
+      Object.keys(liveOverlay).length > 0
+        ? applyOverlay(c, liveOverlay)
+        : c;
+    // A seeded box carries an angle + landing_url before anything is built
+    // into it, which deriveStatus reports as "in_progress". Show those as
+    // not-started (empty dot) so the nav reads as a clean menu of angles +
+    // ads, not a wall of false in-progress markers.
+    if (!isCreativeStarted(overlaid)) return "empty";
+    return deriveStatus(overlaid);
   };
 
   // Collapsed wide-layout: render just the expand chevron at the top.

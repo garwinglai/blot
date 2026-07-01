@@ -4,14 +4,15 @@
  * economics, audit } fragment; the caller (prefillPlanFields) wraps this
  * with the top-level plan_data fields and applies constraint regime.
  *
- * Phase 4 V1 scope: Sales, Leads, App. Traffic / Awareness / Engagement
- * throw a clear error so the intake-side guardrail (Chunk 8) can redirect
- * the user before reaching this code path.
+ * Live builders: Sales, Leads, App (conversion objectives, per-objective
+ * builders), and Traffic / Engagement / Awareness (upper-funnel, one shared
+ * builder). App stays blocked at the supportedObjectives layer.
  */
 
 import { buildSalesPlan } from "./buildSalesPlan";
 import { buildLeadsPlan } from "./buildLeadsPlan";
 import { buildAppPlan } from "./buildAppPlan";
+import { buildUpperFunnelPlan } from "./buildUpperFunnelPlan";
 import { SUPPORTED_OBJECTIVES } from "./planDataSchema";
 
 /**
@@ -30,6 +31,10 @@ export function routeObjective(objective, input) {
     case "OUTCOME_SALES": return buildSalesPlan(input);
     case "OUTCOME_LEADS": return buildLeadsPlan(input);
     case "OUTCOME_APP_PROMOTION":   return buildAppPlan(input);
+    case "OUTCOME_TRAFFIC":
+    case "OUTCOME_ENGAGEMENT":
+    case "OUTCOME_AWARENESS":
+      return buildUpperFunnelPlan(objective, input);
     default:
       // Defensive: covered by SUPPORTED_OBJECTIVES check above.
       throw new UnsupportedObjectiveError(`No builder registered for ${objective}`);

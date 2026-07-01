@@ -7,9 +7,11 @@
  * machine. Helpers below read/write only that slot, never touch other keys.
  *
  * Status machine:
- *   discussing         → Blot is iterating on counts + angles with user
+ *   discussing         → Blot is iterating on material + angles with user
+ *   building           → angles locked, boxes seeded; the curate gear fills
+ *                        them one creative at a time ("Use this creative")
  *   awaiting_approval  → legacy, no longer transitioned through
- *   generating         → batch generation in progress
+ *   generating         → batch generation in progress (the generate-all gear)
  *   ready_for_edit     → all ads generated, user edits in form
  *   approved           → final approve-creatives gate passed
  *
@@ -44,6 +46,7 @@ export const PHASE_STATE_KEY = "phase_state";
 
 export const PHASE_STATUSES = {
   DISCUSSING: "discussing",
+  BUILDING: "building",
   AWAITING_APPROVAL: "awaiting_approval",
   GENERATING: "generating",
   READY_FOR_EDIT: "ready_for_edit",
@@ -71,6 +74,10 @@ export function getPhaseState(lockedState) {
     generation_progress: ps.generation_progress || null,
     approved_plan_hash: ps.approved_plan_hash || null,
     last_active_ad_index: typeof ps.last_active_ad_index === "number" ? ps.last_active_ad_index : 0,
+    // Vision catalog of the user's shared images, keyed by asset_id. Cached
+    // here (migration-free JSONB) so each image is described by the vision
+    // pass once per creative phase. See describeProvidedImages.js.
+    provided_images: Array.isArray(ps.provided_images) ? ps.provided_images : [],
   };
 }
 
@@ -81,6 +88,23 @@ function normalizeConfirmedCounts(input) {
   if (!Number.isFinite(ad) || ad <= 0) return null;
   if (!Number.isFinite(angle) || angle <= 0) return null;
   return { ad_count: Math.floor(ad), angle_count: Math.floor(angle) };
+}
+
+/**
+ * True when the creative phase has actually been initialized on this cohort
+ * draft — i.e. creativePhaseStart wrote a phase_state object into locked_state.
+ * getPhaseState() can't answer this (it defaults a status when the key is
+ * absent), so this checks raw key presence. The wizard collapse uses it as the
+ * "is this draft in the creative editor?" signal in place of plan.status,
+ * which now stays "draft" until push.
+ */
+export function hasStartedCreativePhase(lockedState) {
+  return !!(
+    lockedState &&
+    typeof lockedState === "object" &&
+    lockedState[PHASE_STATE_KEY] &&
+    typeof lockedState[PHASE_STATE_KEY] === "object"
+  );
 }
 
 export function setPhaseState(lockedState, patch) {

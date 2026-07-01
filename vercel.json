@@ -13,12 +13,12 @@
       "schedule": "0 7 * * *"
     },
     {
-      "path": "/api/cron/sync-pixel-health",
-      "schedule": "0 5 * * 1"
+      "path": "/api/cron/sync-ad-review",
+      "schedule": "0 * * * *"
     },
     {
-      "path": "/api/cron/sync-folklore-validation",
-      "schedule": "0 8 * * 1"
+      "path": "/api/cron/sync-pixel-health",
+      "schedule": "0 5 * * 1"
     },
     {
       "path": "/api/cron/sync-audience-matching",

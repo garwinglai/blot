@@ -16,6 +16,7 @@ import { z } from "zod";
 import { editImage as runEditImage } from "@/services/fal";
 import { buildEditInstruction } from "@/lib/ads/creative/buildEditInstruction";
 import { emitGeneratedImage } from "./emitGeneratedImage";
+import { meterFor } from "@/lib/billing/credits";
 
 export function createEditImageTool(context) {
   return tool({
@@ -37,6 +38,8 @@ export function createEditImageTool(context) {
         const result = await runEditImage({
           imageUrls: [image_url],
           instruction: buildEditInstruction(instruction),
+          model: context?.imageModel,
+          meter: meterFor(context, "image"),
         });
         if (!result.ok) {
           return JSON.stringify({ error: result.error, suggestion: result.suggestion });
@@ -46,6 +49,7 @@ export function createEditImageTool(context) {
           sourceUrl: result.url,
           derivationType: "edited",
           prompt: instruction,
+          sourceImageUrl: image_url, // inherit the edited creative's ad box
         });
         return JSON.stringify({ generated_images: [entry] });
       } catch (err) {

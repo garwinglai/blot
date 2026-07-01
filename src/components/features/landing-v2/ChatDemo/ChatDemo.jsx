@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { ArrowUpIcon } from "@heroicons/react/24/outline";
+import { HERO_V2 } from "@/content/landing-v2";
 import PopoverButton from "./PopoverButton";
 import ChatAnimation from "./ChatAnimation";
 import ChatInput from "./ChatInput";
@@ -31,13 +32,13 @@ export default function ChatDemoV2({ onOpenWaitlist }) {
   }, [activePopover]);
 
   return (
-    <section className="pb-24 px-6">
+    <section className="pb-10 px-6">
       <div className="max-w-3xl mx-auto">
         <div
           ref={chatBubbleRef}
-          className="chat-bubble bg-coal px-6 pt-4 pb-3 flex flex-col border border-slate relative"
+          className="chat-bubble bg-coal px-6 pt-4 pb-3 flex flex-col border border-slate relative shadow-xl shadow-ink/10"
         >
-          <div onClick={handleClick} className="cursor-text min-h-[72px] md:min-h-[56px]">
+          <div onClick={handleClick} className="cursor-text min-h-[56px] md:min-h-[40px]">
             {isUserTyping ? (
               <ChatInput
                 containerRef={chatBubbleRef}
@@ -49,7 +50,7 @@ export default function ChatDemoV2({ onOpenWaitlist }) {
             )}
           </div>
 
-          <div className="flex items-center justify-between mt-8">
+          <div className="flex items-center justify-between mt-5">
             <div ref={popoverRowRef} className="flex items-center gap-2">
               <PopoverButton
                 type="product"
@@ -67,18 +68,19 @@ export default function ChatDemoV2({ onOpenWaitlist }) {
               />
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate px-2 py-1">Blot 4.5</span>
-              <button
-                onClick={handleSubmitClick}
-                className="flex items-center justify-center w-9 h-9 rounded-full bg-paper text-ink transition-opacity hover:opacity-90"
-                aria-label="Submit"
-              >
-                <ArrowUpIcon className="w-5 h-5" />
-              </button>
-            </div>
+            <button
+              onClick={handleSubmitClick}
+              className="flex items-center justify-center w-9 h-9 rounded-full bg-paper text-ink transition-opacity hover:opacity-90"
+              aria-label="Submit"
+            >
+              <ArrowUpIcon className="w-5 h-5" />
+            </button>
           </div>
         </div>
+
+        <p className="mt-4 text-center text-xs md:text-sm text-slate">
+          {HERO_V2.assurance}
+        </p>
       </div>
 
       <style jsx>{`

@@ -94,6 +94,10 @@ export function bridgeCohortToRows(creatives) {
         asset_id: c.asset_id || null,
         ad_set_id_local: `local_${c.ad_set_role || "cold"}_${c.ad_index}`,
         placements: c.placements || null,
+        // Carry the per-aspect image set forward so the upcoming placements work
+        // can map each ratio onto Meta surfaces. Push still ships the primary
+        // (1:1) asset_id today — variants are recorded, not yet wired to Meta.
+        asset_variants: c.asset_variants || null,
         angle_id: angleId,
       })),
     );
@@ -144,12 +148,30 @@ export async function persistBridge({ supabase, userId, planId, creatives }) {
   if (expDelErr) throw new Error(`experiments wipe failed: ${expDelErr.message}`);
 
   // 2. Resolve asset_ids → image_url for every ad that references one. One
-  //    batched select; map by id for lookup. Assets without a public url get
-  //    a constructed signed url from storage_path.
-  const assetIds = adsPerExperimentIndex
-    .flat()
-    .map((a) => a.asset_id)
-    .filter((id) => typeof id === "string" && id);
+  //    batched select; map by id for lookup.
+  //
+  //    The "assets" bucket is PRIVATE, so a public URL 400s when Meta tries to
+  //    download it at creative-create time ("Image Wasn't Downloaded", subcode
+  //    3858258) — which silently drops every ad while the campaign + ad set
+  //    still create. A SIGNED url carries a token that grants Meta the fetch.
+  //    Long TTL (the bridge re-runs on every push, so these are always fresh,
+  //    but the margin covers a delayed retry).
+  const SIGNED_URL_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+  // Collect the primary asset_id AND every per-ratio variant asset_id so Meta
+  // gets a signed URL for each aspect. Placement asset customization (in push)
+  // serves the 4:5 to feeds and the 9:16 to Stories/Reels, so those variants
+  // need resolvable URLs too — not just the 1:1 primary.
+  const flatAds = adsPerExperimentIndex.flat();
+  const assetIds = [
+    ...new Set(
+      flatAds
+        .flatMap((a) => [
+          a.asset_id,
+          ...Object.values(a.asset_variants || {}).map((v) => v?.asset_id),
+        ])
+        .filter((id) => typeof id === "string" && id),
+    ),
+  ];
   let assetById = {};
   if (assetIds.length > 0) {
     const { data: rows = [] } = await supabase
@@ -157,11 +179,19 @@ export async function persistBridge({ supabase, userId, planId, creatives }) {
       .select("id, storage_path, file_name")
       .eq("user_id", userId)
       .in("id", assetIds);
-    for (const row of rows) {
-      // storage_path lives under the "assets" Supabase storage bucket; the
-      // public-URL helper produces the canonical url push.js can stream from.
-      const { data: pub } = supabase.storage.from("assets").getPublicUrl(row.storage_path);
-      assetById[row.id] = pub?.publicUrl || null;
+    const withPaths = (rows || []).filter((r) => r?.storage_path);
+    const paths = withPaths.map((r) => r.storage_path);
+    if (paths.length > 0) {
+      const { data: signed = [], error: signErr } = await supabase.storage
+        .from("assets")
+        .createSignedUrls(paths, SIGNED_URL_TTL_SECONDS);
+      if (signErr) {
+        console.warn("[bridge] createSignedUrls failed:", signErr.message);
+      }
+      // createSignedUrls preserves input order — align by index back to asset id.
+      (signed || []).forEach((s, i) => {
+        if (s?.signedUrl && !s.error) assetById[withPaths[i].id] = s.signedUrl;
+      });
     }
   }
 
@@ -203,6 +233,9 @@ export async function persistBridge({ supabase, userId, planId, creatives }) {
           asset_id: ad.asset_id,
           angle_id: ad.angle_id,
           placements: ad.placements,
+          // Attach the signed URL to each ratio so the push's placement asset
+          // customization can map them onto Meta surfaces without re-signing.
+          asset_variants: signVariantUrls(ad.asset_variants, assetById),
           source: "cohort_bridge",
         },
       });
@@ -219,6 +252,22 @@ export async function persistBridge({ supabase, userId, planId, creatives }) {
 }
 
 // ── helpers ──────────────────────────────────────────────────────────────
+
+/**
+ * Attach the signed `image_url` to each aspect-ratio variant from the batched
+ * asset lookup. Keeps the original { asset_id, width, height } and adds
+ * image_url (null when the asset didn't resolve). Returns null when there are
+ * no variants, so the metadata shape is unchanged for single-image ads.
+ */
+function signVariantUrls(variants, assetById) {
+  if (!variants || typeof variants !== "object") return variants || null;
+  const out = {};
+  for (const [ratio, v] of Object.entries(variants)) {
+    if (!v || typeof v !== "object") continue;
+    out[ratio] = { ...v, image_url: v.asset_id ? assetById[v.asset_id] || null : null };
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
 
 function deriveAngleId(angle) {
   if (!angle) return "unspecified";

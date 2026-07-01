@@ -6,25 +6,16 @@
 
 export const SUGGESTIVE_PROMPTS = [
   {
-    text: "How do I use Blot?",
-    description: "A quick tour of what Blot can do",
+    text: "Analyze a campaign",
+    description: "See how a past Meta campaign performed",
   },
   {
-    text: "Research my competitors",
-    description: "Their ads, plus Facebook and Instagram posts",
-    suffix: " selling: ",
+    text: "Generate a campaign",
+    description: "Strategy, budget, audience, and creative",
   },
   {
     text: "Generate an ad",
     description: "From a product, or copy a competitor's ad or post",
     suffix: " @",
-  },
-  {
-    text: "Analyze a previous campaign",
-    description: "See how a past Meta campaign performed",
-  },
-  {
-    text: "Generate a campaign plan",
-    description: "Strategy, budget, audience, and creative",
   },
 ];

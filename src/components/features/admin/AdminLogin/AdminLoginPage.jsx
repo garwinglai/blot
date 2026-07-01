@@ -5,7 +5,7 @@ import Image from "next/image";
 import { Input, GoogleIcon, AnimatedBorder, ErrorMessage } from "@/components/ui";
 import { useGoogleAuth, useEmailAuth } from "@/hooks";
 
-export default function AdminLoginPage() {
+export default function AdminLoginPage({ next = "/admin/playbooks" }) {
   const { signInWithGoogle, loading: googleLoading, error: googleError } = useGoogleAuth();
   const { signIn, loading: emailLoading, error: emailError, clearError } = useEmailAuth();
   const [email, setEmail] = useState("");
@@ -17,7 +17,7 @@ export default function AdminLoginPage() {
     e.preventDefault();
     if (!email || !password) return;
     clearError();
-    await signIn(email, password);
+    await signIn(email, password, next);
   };
 
   return (
@@ -53,7 +53,7 @@ export default function AdminLoginPage() {
         <div className="relative">
           <AnimatedBorder />
           <button
-            onClick={signInWithGoogle}
+            onClick={() => signInWithGoogle(next)}
             disabled={isLoading}
             className="relative w-full flex items-center justify-center gap-3 px-4 py-3 rounded-md hover:bg-coal/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >

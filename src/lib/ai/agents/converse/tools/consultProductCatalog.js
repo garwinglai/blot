@@ -93,17 +93,61 @@ export function createConsultProductCatalogTool(context) {
           query = query.ilike("title", `%${product_name}%`);
         }
 
-        const { data: rows, error } = await query.limit(product_id ? 1 : product_name ? 5 : 50);
+        let { data: rows, error } = await query.limit(product_id ? 1 : product_name ? 5 : 50);
 
         if (error) return JSON.stringify({ error: error.message });
+
+        // Self-heal: a valid-UUID product_id that matches no product is almost
+        // always an ASSET id the model grabbed from the [MENTIONS] block (assets
+        // and products are both UUIDs, so the syntax guard above doesn't catch
+        // it), or a stale id from a prior turn. When the conversation has an
+        // anchored active product, resolve to it instead of erroring — the
+        // user's intent is the product in focus. This keeps "build it" working
+        // when the product wasn't re-@-mentioned this turn.
+        let resolvedViaActive = false;
+        const activeProductId = context.mentionScope?.activeProductId || null;
+        if ((!rows || rows.length === 0) && product_id && activeProductId && activeProductId !== product_id) {
+          const { data: activeRows } = await supabase
+            .from("products")
+            .select(columns)
+            .eq("user_id", userId)
+            .eq("selected_for_import", true)
+            .eq("id", activeProductId)
+            .limit(1);
+          if (activeRows?.length) {
+            rows = activeRows;
+            resolvedViaActive = true;
+            console.info("[blot:diag] consult_product_catalog: self-healed bad product_id → active product", {
+              passed_id: product_id,
+              active_product_id: activeProductId,
+            });
+          }
+        }
+
         if (!rows?.length) {
           return JSON.stringify({
             error: product_id
-              ? `No product with id "${product_id}". Verify the id from the [MENTIONS] block or ask the user to re-mention the product.`
+              ? `No product with id "${product_id}". This may be an asset id, not a product id — product ids come from the [MENTIONS] block's product_id lines or the [ACTIVE PRODUCT] block. Retry with the correct product_id, or with product_name="<title>".`
               : product_name
                 ? `No product matching "${product_name}". Ask the user to clarify.`
                 : "No products found. Import products from Shopify or add them manually.",
           });
+        }
+
+        // Image presence — products store photos in the ASSETS table (joined by
+        // product_id), never on the product row. The creatives step can't build
+        // an ad without one, so report has_image per product; the planner asks
+        // for it (via the product panel) when it's missing. Presence-only query —
+        // no signed URLs needed, so it's cheap even on compare_all.
+        const rowIds = rows.map((r) => r.id).filter(Boolean);
+        const withImage = new Set();
+        if (rowIds.length) {
+          const { data: imgAssets } = await supabase
+            .from("assets")
+            .select("product_id")
+            .eq("user_id", userId)
+            .in("product_id", rowIds);
+          for (const a of imgAssets || []) if (a.product_id) withImage.add(a.product_id);
         }
 
         // Format money fields as display strings so the LLM never has to do
@@ -116,6 +160,7 @@ export function createConsultProductCatalogTool(context) {
             : null;
         const enrichedRows = rows.map((r) => ({
           ...r,
+          has_image: withImage.has(r.id),
           ...(typeof r.price_cents === "number" && { price_display: formatDollars(r.price_cents) }),
           ...(typeof r.aov_cents === "number" && r.aov_cents > 0 && { aov_display: formatDollars(r.aov_cents) }),
           ...(typeof r.revenue_30d_cents === "number" && { revenue_30d_display: formatDollars(r.revenue_30d_cents) }),
@@ -128,6 +173,10 @@ export function createConsultProductCatalogTool(context) {
           return JSON.stringify({
             products: enrichedRows,
             count: rows.length,
+            ...(resolvedViaActive && {
+              resolved_via_active_product: true,
+              note: `The id you passed didn't match a product (it may have been an asset id), so this resolved to the active product in focus, "${enrichedRows[0]?.title}". Use product_id "${enrichedRows[0]?.id}" going forward.`,
+            }),
             ...(typeof totalMatching === "number" && { total_matching: totalMatching }),
             ...(truncated && {
               truncated: true,
@@ -135,6 +184,9 @@ export function createConsultProductCatalogTool(context) {
             }),
             has_margins: rows.some((r) => r.margin_percent > 0),
             has_sales: rows.some((r) => r.units_sold_30d > 0),
+            // Single focal product with no photo on file → the planner asks for
+            // one FIRST, via the product panel deep link (see PLANNING block).
+            ...(enrichedRows.length === 1 && !enrichedRows[0].has_image && { needs_product_image: true }),
           });
         }
 

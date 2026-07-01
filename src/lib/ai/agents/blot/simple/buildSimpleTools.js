@@ -1,0 +1,85 @@
+/**
+ * Curated tool set for the Simplified Chat path — the "bring the LLM back" spike.
+ *
+ * The full pipeline composes 62 tools across 5 builders, gated by a phase machine.
+ * This is the deliberate opposite: ~15 tools, no phase gates, all of one of three
+ * kinds —
+ *   1. GROUND A NUMBER (math + benchmarks) — so budget/CPA/viability stay honest.
+ *   2. PERSONALIZE (consult the user's products, economics, brand, live campaign).
+ *   3. DO REAL WORK (competitor research, web search, image gen/edit, Meta reads +
+ *      mutations behind approval cards) and the ONE propose_plan output.
+ *
+ * Deliberately DROPPED vs. the full registry: request_intake_card (the slot-card
+ * sequence), propose_campaign_start (the button handshake), ask_user / update_* /
+ * extract_* (working_draft plumbing), acknowledge_* (phase transitions). The LLM
+ * asks its own questions and decides its own next step.
+ *
+ * Same ctx contract as buildBlotTools, so it drops into runBlot unchanged.
+ */
+
+import { createMathTools } from "@/lib/ai/agents/strategist/tools/mathTools";
+import { createDrilldownTools } from "@/lib/ai/agents/strategist/tools/drilldownTools";
+import { createConsultProductCatalogTool } from "@/lib/ai/agents/converse/tools/consultProductCatalog";
+import { createConsultBudgetAssessmentTool } from "@/lib/ai/agents/converse/tools/consultBudgetAssessment";
+import { createConsultBrandContextTool } from "@/lib/ai/agents/converse/tools/consultBrandContext";
+import { createConsultCampaignSummaryTool } from "@/lib/ai/agents/converse/tools/consultCampaignSummary";
+import { webSearchTool } from "@/lib/ai/shared/webSearch";
+import { buildImageTools } from "@/lib/ai/agents/blot/imageTools/buildImageTools";
+import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
+import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
+import { createSimpleProposePlanTool } from "./proposeCampaignPlan";
+import { createSaveProductDetailsTool } from "./saveProductDetails";
+import { createRestoreRecommendationTool } from "./restoreRecommendation";
+
+export function buildSimpleTools(ctx = {}) {
+  // 1. Ground a number — math is always available, every phase, no gate.
+  const math = createMathTools(ctx);
+  const drilldowns = createDrilldownTools(ctx);
+
+  // 2. Personalize — read the user's products, economics, brand, live campaign.
+  const consult = {
+    consult_product_catalog: createConsultProductCatalogTool(ctx),
+    consult_budget_assessment: createConsultBudgetAssessmentTool(ctx),
+    consult_brand_context: createConsultBrandContextTool(ctx),
+    ...(ctx.metaAccessToken && {
+      consult_campaign_summary: createConsultCampaignSummaryTool(ctx),
+    }),
+    // Write-back: persist economics the user states (margin/AOV/price/cost/etc.)
+    // to the product record so the deterministic math tools stop reading 0%
+    // placeholders and dead-ending at plan-build.
+    save_product_details: createSaveProductDetailsTool(ctx),
+  };
+
+  // 3. Real work — web, image gen/edit, Meta reads + mutations.
+  // Competitor ad research is disconnected for MVP.
+  const search = { web_search: webSearchTool };
+  const images = buildImageTools(ctx);
+  // Analyst: list_campaigns + run_campaign_report, plus action tools (pause /
+  // scale / resume / duplicate / archive) when a campaign is in scope, else the
+  // picker. Mutations all surface as approval cards (human-in-the-loop).
+  const analyst = buildAnalystTools("analyze", ctx);
+
+  // The single structured output. Edit-an-open-plan stays available too.
+  const planEdit =
+    ctx.plan && ctx.planId ? { propose_plan_edit: createProposePlanEditTool(ctx) } : {};
+
+  // Restore a dismissed recommendation back to the active moves — only when a specific
+  // recommendation is in focus this turn (the owner clicked "Ask Blot" on a report card).
+  const restore =
+    ctx.focusRecommendationId ? { restore_recommendation: createRestoreRecommendationTool(ctx) } : {};
+
+  return {
+    ...math,
+    ...drilldowns,
+    ...consult,
+    ...search,
+    ...images,
+    ...analyst,
+    ...planEdit,
+    ...restore,
+    // Registered under the strategist's tool name so chatStreamUnified lifts the
+    // result into a planDocument chunk with no shared-file edit. The strategist's
+    // v5 version is never registered in this path — no collision.
+    propose_plan_document: createSimpleProposePlanTool(ctx),
+  };
+}

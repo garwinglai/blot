@@ -21,19 +21,21 @@ export default function ReelsAdPreview({
   brand = {},
   copy = {},
   cta = "LEARN_MORE",
+  fit = "cover",          // "cover" (fill+crop) | "contain" (letterbox in frame)
   width = 220,
 }) {
   const isImage = asset?.url && !(asset?.mime_type || "").startsWith("video/");
+  const objectFit = fit === "contain" ? "object-contain" : "object-cover";
   const { text: captionText, truncated: captionTruncated } = truncateForDisplay("primary_text", copy?.primary_text || "");
 
   return (
     <div
-      className="relative bg-black rounded-2xl overflow-hidden text-white shadow-sm"
+      className="relative bg-black border border-slate/15 rounded-2xl overflow-hidden text-white shadow-sm"
       style={{ width, aspectRatio: "9/16" }}
     >
       {/* Background */}
       {isImage ? (
-        <img src={asset.url} alt="" className="absolute inset-0 w-full h-full object-cover" />
+        <img src={asset.url} alt="" className={`absolute inset-0 w-full h-full ${objectFit}`} />
       ) : (
         <div className="absolute inset-0">
           <PreviewEmptyState aspectRatio="9/16" hint="Reels needs a 9:16 asset (or video)" />

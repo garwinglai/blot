@@ -274,17 +274,20 @@ export function learningPhaseViabilityCheck({
   // the bar. Authoritative framing lives in voice.js's delivery_outcome rule;
   // the strings here are secondary scaffolding the LLM may quote, so they
   // must not contradict the rule.
+  // Best-practice framing: fund to the floor so the campaign exits learning.
+  // Running below it is a fallback the user can CHOOSE when budget is capped —
+  // pixel signal is the one consolation, NOT a reason to spend less on purpose.
   const stayCourseDetail =
     deliveryOutcome === "learning_limited_indefinite"
-      ? `Below the learning floor you'll stay in Learning Limited indefinitely — not slow learning, signal-starved. Expect elevated CPAs, volatile delivery, and rising frequency. The upside is purchase pixel signal that's useful for future lookalike and retargeting campaigns. Defensible if your goal is signal-building; not defensible if you're trying to read clean performance at scale.`
+      ? `Below the learning floor you'll stay in Learning Limited for the full run — not slow learning, signal-starved. Expect elevated CPAs, volatile delivery, and rising frequency. Best practice is to fund to the floor so the campaign actually exits learning. If your budget is genuinely capped here, the one consolation is the purchase pixel signal you can reuse in future lookalike/retargeting campaigns — a fallback, not a reason to choose this on purpose.`
       : `Close to the learning floor — a modest budget or audience adjustment can push the ad set out of Learning Limited. Optimizing for the right buyer signal is more valuable than fast-learning on clicks here.`;
   const remedies = [
-    // For product/mixed with no alternative: recommend staying the course
-    (!recommendedObjective && isProductBusiness) ? {
-      type: "stay_course",
-      label: `Stay with ${metaObjective === "OUTCOME_SALES" ? "Sales" : "Leads"}`,
-      detail: stayCourseDetail,
-    } : null,
+    // Best practice leads: fund to the floor so the campaign exits learning.
+    {
+      type: "increase_budget",
+      label: `Raise daily to $${recommendedDaily}`,
+      detail: `hits 50 ${eventNamePlural}/week so Meta exits learning.`,
+    },
     recommendedObjective ? {
       type: "objective",
       label: recommendedObjective.label,
@@ -295,11 +298,13 @@ export function learningPhaseViabilityCheck({
       label: "Combine ad sets into one",
       detail: `Your $${dailyDollars}/day is split across ${safeAdSetCount}. One ad set doubles the data Meta gets.`,
     } : null,
-    {
-      type: "increase_budget",
-      label: `Raise daily to $${recommendedDaily}`,
-      detail: `hits 50 ${eventNamePlural}/week so Meta exits learning.`,
-    },
+    // Last: the user-choosable fallback when budget is genuinely capped. Framed
+    // as a tradeoff to accept, never as Blot's recommended path.
+    (!recommendedObjective && isProductBusiness) ? {
+      type: "stay_course",
+      label: `Stay with ${metaObjective === "OUTCOME_SALES" ? "Sales" : "Leads"}`,
+      detail: stayCourseDetail,
+    } : null,
   ].filter(Boolean);
 
   return {

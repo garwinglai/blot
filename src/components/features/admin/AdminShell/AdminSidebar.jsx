@@ -6,6 +6,7 @@ import Link from "next/link";
 import { motion } from "motion/react";
 import {
   BookOpenIcon,
+  ChartBarIcon,
   ChevronRightIcon,
   ChevronLeftIcon,
   ChevronDownIcon,
@@ -28,6 +29,20 @@ export default function AdminSidebar() {
       transition={{ duration: 0.2, ease: "easeInOut" }}
       className="shrink-0 flex flex-col bg-paper/70 backdrop-blur-md border border-slate/20 rounded-2xl shadow-sm py-3 px-1.5 overflow-hidden"
     >
+      {/* Revenue */}
+      <Link
+        href="/admin/revenue"
+        className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
+          pathname.startsWith("/admin/revenue") ? "nav-glow-text" : "text-slate hover:text-ink"
+        }`}
+      >
+        {pathname.startsWith("/admin/revenue") && (
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r nav-glow-dot" />
+        )}
+        <ChartBarIcon className="w-5 h-5 shrink-0" />
+        {expanded && <span className="flex-1 text-left truncate">Revenue</span>}
+      </Link>
+
       {/* Playbooks directory */}
       <button
         type="button"

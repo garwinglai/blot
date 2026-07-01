@@ -29,8 +29,6 @@ export default function IdleView({
   compact = false,
   welcomeFlow = false,
   checklistLoading = false,
-  onStartPlanning = null,
-  isPlanning = false,
 }) {
   // Welcome prompts launch a new conversation immediately instead of just
   // prefilling the input — saves the user the extra click to hit enter.
@@ -51,7 +49,7 @@ export default function IdleView({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
-      className="flex-1 flex flex-col items-center justify-center px-6 overflow-hidden"
+      className="flex-1 flex flex-col items-center justify-center pl-2 overflow-hidden"
     >
       <div className="w-full max-w-2xl min-w-0">
         {showWelcomeSkeleton ? (
@@ -75,8 +73,6 @@ export default function IdleView({
                 onPrefillConsumed={onPrefillConsumed}
                 onUploadFile={onUploadFile}
                 compact={compact}
-                onStartPlanning={onStartPlanning}
-                isPlanning={isPlanning}
               />
               <div className="mt-3">
                 <HomeFooter

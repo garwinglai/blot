@@ -1,9 +1,11 @@
 import { useState, useMemo } from "react";
-import { ADSETS_COLUMNS } from "./adsetsTableColumns";
+import { buildAdsetsColumns } from "./adsetsTableColumns";
 
-export function useAdSetsTableState(adsets) {
+export function useAdSetsTableState(adsets, objective) {
   const [sortConfig, setSortConfig] = useState({ column: "spend", direction: "desc" });
   const [filters, setFilters] = useState({});
+
+  const columns = useMemo(() => buildAdsetsColumns(objective), [objective]);
 
   const statusOptions = useMemo(() => {
     if (!adsets.length) return [];
@@ -15,7 +17,7 @@ export function useAdSetsTableState(adsets) {
 
     Object.entries(filters).forEach(([columnId, filterValue]) => {
       if (!filterValue) return;
-      const column = ADSETS_COLUMNS.find((c) => c.id === columnId);
+      const column = columns.find((c) => c.id === columnId);
       if (!column) return;
       result = result.filter((adset) => {
         const value = column.accessor(adset);
@@ -26,7 +28,7 @@ export function useAdSetsTableState(adsets) {
     });
 
     if (sortConfig.column) {
-      const column = ADSETS_COLUMNS.find((c) => c.id === sortConfig.column);
+      const column = columns.find((c) => c.id === sortConfig.column);
       if (column) {
         result.sort((a, b) => {
           const aVal = column.accessor(a);
@@ -45,7 +47,7 @@ export function useAdSetsTableState(adsets) {
     }
 
     return result;
-  }, [adsets, filters, sortConfig]);
+  }, [adsets, filters, sortConfig, columns]);
 
   const handleSort = (columnId, direction) => setSortConfig({ column: columnId, direction });
   const handleFilter = (columnId, value) => setFilters((prev) => ({ ...prev, [columnId]: value }));

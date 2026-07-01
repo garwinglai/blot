@@ -17,6 +17,7 @@
 
 import { NextResponse } from "next/server";
 import { getMetaIntegration, handleMetaError } from "@/lib/utils/getMetaIntegration";
+import { readDateOptions } from "@/lib/utils/metaDateRange";
 import {
   getInsightsWithBreakdowns,
   getInsightsByDemographics,
@@ -38,14 +39,17 @@ export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const objectId = searchParams.get("objectId") || integration.ad_account_id;
   const breakdowns = searchParams.get("breakdowns");
-  const datePreset = searchParams.get("datePreset") || DATE_PRESETS.LAST_30_DAYS;
   const timeIncrement = searchParams.get("timeIncrement");
   const level = searchParams.get("level");
   const preset = searchParams.get("preset"); // Shortcut for common queries
 
+  // Custom range (since/until) wins; otherwise a preset, defaulting to all-time.
+  const dateOptions = readDateOptions(searchParams);
+  const datePreset = dateOptions.datePreset || DATE_PRESETS.MAXIMUM;
+
   try {
     let insights;
-    const baseOptions = { datePreset };
+    const baseOptions = dateOptions.timeRange ? { timeRange: dateOptions.timeRange } : { datePreset };
 
     // Handle preset shortcuts
     if (preset) {

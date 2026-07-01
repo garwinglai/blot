@@ -20,6 +20,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { editImage as runEditImage } from "@/services/fal";
 import { buildCompositionInstruction } from "@/lib/ads/creative/buildCompositionInstruction";
+import { meterFor } from "@/lib/billing/credits";
 import { emitGeneratedImage } from "./emitGeneratedImage";
 
 export function createComposeImagesTool(context) {
@@ -54,6 +55,8 @@ export function createComposeImagesTool(context) {
         const result = await runEditImage({
           imageUrls: [subject_image_url, background_image_url],
           instruction,
+          model: context?.imageModel,
+          meter: meterFor(context, "image"),
         });
         if (!result.ok) {
           return JSON.stringify({ error: result.error, suggestion: result.suggestion });
@@ -63,6 +66,7 @@ export function createComposeImagesTool(context) {
           sourceUrl: result.url,
           derivationType: "composed",
           prompt: prompt || null,
+          sourceImageUrl: subject_image_url, // inherit the subject creative's ad box
         });
         return JSON.stringify({ generated_images: [entry] });
       } catch (err) {

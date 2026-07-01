@@ -84,6 +84,9 @@ export function extractCreativeDetails(creative) {
       details.description = spec.video_data.description || details.description;
       details.thumbnailUrl = spec.video_data.image_url || details.thumbnailUrl;
       details.callToAction = spec.video_data.call_to_action?.type || details.callToAction;
+      // Video ads stash the destination on the CTA, not in link_data — read it so the
+      // landing-page audit can resolve a video ad's page too.
+      details.linkUrl = spec.video_data.call_to_action?.value?.link || details.linkUrl;
       details.callToActionDisplay = mapCTA(details.callToAction);
     }
     if (spec.photo_data) {
@@ -91,6 +94,23 @@ export function extractCreativeDetails(creative) {
       details.body = spec.photo_data.caption || details.body;
     }
   }
+  // Advantage+ / flexible creatives keep their copy and images in asset_feed_spec
+  // (arrays of variants), not object_story_spec. Without this, these ads come back
+  // with a 64x64 thumbnail and null headline/body — pull the first variant of each.
+  if (creative.asset_feed_spec) {
+    const afs = creative.asset_feed_spec;
+    if (afs.titles?.length) details.headline = details.headline || afs.titles[0]?.text || null;
+    if (afs.bodies?.length) details.body = details.body || afs.bodies[0]?.text || null;
+    if (afs.descriptions?.length) details.description = details.description || afs.descriptions[0]?.text || null;
+    if (afs.images?.length) details.imageUrl = afs.images[0]?.url || details.imageUrl;
+    if (afs.link_urls?.length) details.linkUrl = afs.link_urls[0]?.website_url || afs.link_urls[0]?.display_url || details.linkUrl;
+    if (afs.call_to_action_types?.length) {
+      details.callToAction = afs.call_to_action_types[0] || details.callToAction;
+      details.callToActionDisplay = mapCTA(details.callToAction);
+    }
+  }
+  // Normalize: headline always falls back to the creative title.
+  details.headline = details.headline || details.title || null;
   return details;
 }
 
@@ -182,6 +202,9 @@ export function transformAd(ad, insights = null, creativeDetails = null) {
           purchaseRoas: insights.purchase_roas?.[0]?.value ? parseFloat(insights.purchase_roas[0].value) : 0,
           costPerResult: calculateCostPerResult(insights),
           videoViews: insights.video_play_actions ? parseInt(insights.video_play_actions[0]?.value || 0, 10) : 0,
+          // ThruPlays (watched to 15s or completion) — the video "hold"/retention signal,
+          // read against impressions. 3-sec hook views ride in the `actions` array.
+          thruPlays: insights.video_thruplay_watched_actions ? parseInt(insights.video_thruplay_watched_actions[0]?.value || 0, 10) : 0,
           qualityRanking: insights.quality_ranking || null,
           engagementRateRanking: insights.engagement_rate_ranking || null,
           conversionRateRanking: insights.conversion_rate_ranking || null,

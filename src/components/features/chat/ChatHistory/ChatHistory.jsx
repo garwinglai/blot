@@ -1,7 +1,9 @@
 "use client";
 
-import { useRef, useEffect, useState, useCallback } from "react";
+import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { ChatMessage } from "../ChatMessage";
+import { computeSupersededUseCreativeIds } from "../GeneratedImageCard/computeSuperseded";
+import { SupersededCreativesProvider } from "../GeneratedImageCard/SupersededCreativesContext";
 
 function getLatestPendingMessageId(messages) {
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -34,69 +36,16 @@ function getLatestActivePlanEditId(messages) {
   return null;
 }
 
-/**
- * Set of setup_card assistant message IDs whose Continue affordance is
- * stale because a later assistant message already exists. Used to hide the
- * PlanContinueButton once the user's Continue click has been answered —
- * scrolling back to an old setup card shouldn't re-offer the button, and
- * a stuck "Setting up..." button shouldn't linger after the reply lands.
- */
-function getSetupCardsWithReply(messages) {
-  const result = new Set();
-  for (let i = 0; i < messages.length; i++) {
-    const m = messages[i];
-    if (m?.role !== "assistant") continue;
-    if (!m?.metadata?.setup_card || !m?.metadata?.plan_continue) continue;
-    for (let j = i + 1; j < messages.length; j++) {
-      if (messages[j]?.role === "assistant") {
-        result.add(m.id);
-        break;
-      }
-    }
-  }
-  return result;
-}
-
-/**
- * Find the most recent assistant message that surfaced an intake card.
- * Earlier surfaces in the same conversation are considered SUPERSEDED — they
- * render as stale (greyed + "Replaced" badge, submit disabled). The latest
- * is the only actionable surface. Recomputed every render; no DB state.
- */
-function getLatestIntakeCardId(messages) {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (m?.role !== "assistant") continue;
-    if (m?.metadata?.intake_card_request) {
-      return m.id;
-    }
-  }
-  return null;
-}
-
-/**
- * Find the most recent assistant message that surfaced a recommendations
- * card. Earlier surfaces are SUPERSEDED — their "Proceed to plan" button
- * is hidden so a scroll-back click can't re-trigger the acknowledge flow.
- * Same pattern as getLatestIntakeCardId.
- */
-function getLatestRecommendationsCardId(messages) {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (m?.role !== "assistant") continue;
-    if (m?.metadata?.recommendations) {
-      return m.id;
-    }
-  }
-  return null;
-}
-
-export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", ackContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, streamingPlanPending = false, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onPlanEditApply, currentPlan, products = [], assets = [], onStartPlanning, isPlanning = false }) {
+export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", ackContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, streamingPlanPending = false, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onPlanEditApply, currentPlan, products = [], assets = [] }) {
   const latestPendingId = getLatestPendingMessageId(messages);
   const latestActivePlanEditId = getLatestActivePlanEditId(messages);
-  const latestIntakeCardId = getLatestIntakeCardId(messages);
-  const latestRecommendationsCardId = getLatestRecommendationsCardId(messages);
-  const setupCardsWithReply = getSetupCardsWithReply(messages);
+  // Entry ids whose "Use creative" is superseded by a newer card for the same ad
+  // box (e.g. after the user edits a generated creative). Those cards keep Edit +
+  // Save to library; only their Use-creative button is disabled.
+  const supersededUseCreativeIds = useMemo(
+    () => computeSupersededUseCreativeIds(messages),
+    [messages],
+  );
   // Index of the most recent user message. Assistant messages older than this
   // index are "stale for inline action chips" — specifically the [Go] chip the
   // intro-summary turn writes into prose. Once the user has typed anything in
@@ -145,9 +94,14 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
       mcSubmitFlagRef.current = false;
       return;
     }
-    // Find active (unhidden) MC plan_questions messages and hide them
+    // Find active (unhidden) choice cards and hide them — MC plan_questions and
+    // the new-campaign choice. If the user types instead of clicking a button,
+    // the stale card dismisses.
     const activeMCIds = messages.filter(
-      (m) => m.role === "assistant" && m.metadata?.prompt_for_choice?.type === "plan_questions" && !hiddenChoiceMessageIds.has(m.id)
+      (m) =>
+        m.role === "assistant" &&
+        (m.metadata?.prompt_for_choice?.type === "plan_questions" || m.metadata?.new_campaign_choice) &&
+        !hiddenChoiceMessageIds.has(m.id)
     ).map((m) => m.id);
     if (activeMCIds.length > 0) {
       setHiddenChoiceMessageIds((prev) => {
@@ -172,7 +126,8 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
   }, []);
 
   return (
-    <div className="min-h-0 overflow-y-auto space-y-1 px-1 pt-4 pb-12">
+    <SupersededCreativesProvider value={supersededUseCreativeIds}>
+    <div className="min-h-0 overflow-y-auto space-y-1 pt-4 pb-12">
         {messages.map((message, index) => (
           <ChatMessage
             key={message.id}
@@ -185,21 +140,6 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
               message.role === "assistant"
               && latestUserMessageIndex >= 0
               && index < latestUserMessageIndex
-            }
-            intakeCardSuperseded={
-              message.role === "assistant"
-              && !!message.metadata?.intake_card_request
-              && latestIntakeCardId != null
-              && message.id !== latestIntakeCardId
-            }
-            recommendationsCardSuperseded={
-              message.role === "assistant"
-              && !!message.metadata?.recommendations
-              && latestRecommendationsCardId != null
-              && message.id !== latestRecommendationsCardId
-            }
-            planContinueHidden={
-              message.role === "assistant" && setupCardsWithReply.has(message.id)
             }
             onPlanEditApply={onPlanEditApply}
             currentPlan={currentPlan}
@@ -230,11 +170,9 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             chatImages={chatImages}
             products={products}
             assets={assets}
-            onStartPlanning={onStartPlanning}
-            isPlanning={isPlanning}
           />
         ))}
-        {(ackContent || streamingContent || streamingPromptForChoice || streamingPlanData || streamingPlanPending) && (
+        {(ackContent || streamingContent || streamingPlanData) && (
           <ChatMessage
             key="streaming"
             message={{
@@ -247,28 +185,25 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
                 ? `${ackContent}\n\n${streamingContent}`
                 : (ackContent || streamingContent || ""),
               metadata: {
-                ...(streamingPromptForChoice && { prompt_for_choice: streamingPromptForChoice }),
-                // streamingPlanPending fires on the plan_pending SSE event,
-                // BEFORE plan_document lands. We tag the streaming bubble so
-                // CampaignLinkCard renders the loading skeleton at the top —
-                // the user sees the anchor from the start of the message
-                // instead of a dead cursor while the articulator runs.
-                ...(streamingPlanPending && !streamingPlanData?.campaign_entity_id && {
-                  plan_pending: true,
-                }),
+                // Choice cards (account/campaign pickers, budget/audience/product
+                // choices) are deliberately NOT rendered on the streaming bubble.
+                // The prompt_for_choice event arrives mid-stream — before the LLM
+                // text finishes — so rendering it here let the user click an option
+                // while the turn was still in flight, which raced the send and made
+                // the first pick behave like a stray input. The card instead lands
+                // with the persisted message on `done` (it carries prompt_for_choice
+                // in its metadata), so options only appear once the reply is complete.
+                //
+                // plan_id/plan_data drive the "Revising plan..." status text on
+                // the bubble. The View Plan pill above the composer (gated on
+                // hasPlan) is the affordance for opening the plan itself.
                 ...(streamingPlanData?.plan_id && {
                   plan_id: streamingPlanData.plan_id,
                   plan_data: streamingPlanData.plan_data,
-                  // Once plan_document SSE lands, swap the skeleton for the
-                  // real (clickable) card by surfacing campaign_entity_id.
-                  ...(streamingPlanData.campaign_entity_id && {
-                    campaign_entity_id: streamingPlanData.campaign_entity_id,
-                    campaign_name: streamingPlanData.campaign_name,
-                  }),
                 }),
               },
             }}
-            isStreaming={!!streamingContent && !streamingPromptForChoice}
+            isStreaming={!!streamingContent}
             variant={variant}
             conversationId={conversationId}
             onRefetchMessages={onRefetchMessages}
@@ -295,9 +230,10 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             chatImages={chatImages}
           />
         )}
-      {isLoading && (pipelineSteps?.length > 0 || (!streamingContent && !streamingPromptForChoice)) && (
+      {isLoading && (pipelineSteps?.length > 0 || !streamingContent) && (
         <ChatMessage key="thinking" isThinking thinkingStep={thinkingStep} thinkingContent={thinkingContent} pipelineSteps={pipelineSteps} />
       )}
     </div>
+    </SupersededCreativesProvider>
   );
 }

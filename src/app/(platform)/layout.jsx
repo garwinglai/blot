@@ -1,18 +1,18 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useState, useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { FeedbackWidget } from "@/components/features/feedback";
-import { WorkspaceProvider, useWorkspace } from "@/contexts/WorkspaceContext";
+import { WorkspaceProvider } from "@/contexts/WorkspaceContext";
 import { CanvasProvider } from "@/contexts/CanvasContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { useOnboarding } from "@/hooks";
-import { useGettingStarted } from "@/hooks/getting-started";
-import { GettingStartedChecklist } from "@/components/features/home/GettingStartedChecklist";
 import AppSidebar from "@/components/features/platform/AppSidebar";
-import ChatHistoryButton from "@/components/features/platform/ChatHistoryButton";
+import ChatRailPanel from "@/components/features/platform/ChatRailPanel";
 import WorkspaceShell from "@/components/features/platform/WorkspaceShell";
+import CanvasModal from "@/components/features/platform/CanvasModal";
 import TopBar from "./TopBar";
+import TopBarLogo from "./TopBarLogo";
 
 // Runs from the SSR'd HTML before the platform paints, so dark mode never
 // flashes light first. Only platform routes render this layout, so the public
@@ -60,33 +60,6 @@ function OnboardingGuard({ children }) {
   return children;
 }
 
-function FloatingChecklist() {
-  const { checklist, isChecklistVisible, dismissChecklist, markItemComplete } = useGettingStarted();
-  const { activePanel } = useWorkspace();
-  const [isCelebrating, setIsCelebrating] = useState(false);
-
-  // Auto-mark "Review brand kit" when user visits brandkit panel
-  const brandKitMarkedRef = useRef(false);
-  useEffect(() => {
-    if (activePanel === "brandkit" && isChecklistVisible && !checklist?.items?.brand_kit_reviewed && !brandKitMarkedRef.current) {
-      brandKitMarkedRef.current = true;
-      markItemComplete("brand_kit_reviewed");
-    }
-  }, [activePanel, isChecklistVisible, checklist?.items?.brand_kit_reviewed, markItemComplete]);
-
-  if (!isChecklistVisible && !isCelebrating) return null;
-
-  return (
-    <GettingStartedChecklist
-      checklist={checklist}
-      onDismiss={dismissChecklist}
-      onMarkComplete={markItemComplete}
-      onCelebrationStart={() => setIsCelebrating(true)}
-      onCelebrationEnd={() => setIsCelebrating(false)}
-    />
-  );
-}
-
 export default function PlatformLayout({ children }) {
   const pathname = usePathname();
   const isSettings = pathname.startsWith("/settings");
@@ -120,12 +93,15 @@ export default function PlatformLayout({ children }) {
         <OnboardingGuard>
           <div className="bg-paper h-screen relative flex">
             <PaperTexture />
+            {/* Pinned to the screen's top-left, outside the rail/workspace
+                columns, so the logo aligns flush to the device's left edge. */}
+            <TopBarLogo />
             {/* Full-height left rail — history button + sidebar centered as one
                 unit against the full viewport height. In-flow + shrink-0 so it
                 reserves horizontal space and any opened panel renders to its
                 right, never beneath it. TopBar sits above the workspace only. */}
-            <div className="flex flex-col items-stretch justify-center gap-3 pl-4 shrink-0">
-              <ChatHistoryButton />
+            <div className="flex flex-col items-stretch justify-center gap-3 pl-5 pr-2.5 shrink-0 w-[calc(68px+1.875rem)]">
+              <ChatRailPanel />
               <AppSidebar />
             </div>
             <div className="flex flex-col flex-1 min-w-0">
@@ -139,8 +115,8 @@ export default function PlatformLayout({ children }) {
                 {children}
               </div>
             )}
-            <FloatingChecklist />
           </div>
+          <CanvasModal />
           <FeedbackWidget />
           {process.env.NODE_ENV === "development" && (
             <button

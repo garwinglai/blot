@@ -18,14 +18,30 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
-import { updateCampaign, copyCampaign, archiveCampaign } from "@/services/meta/campaigns/write";
+import { updateCampaign, copyCampaign, archiveCampaign, setAccountSpendCap } from "@/services/meta/campaigns/write";
+import { getAdAccountSpendingStatus, getParentCampaignId } from "@/services/meta/campaigns/read";
 import { updateAdSet, archiveAdSet } from "@/services/meta/adsets/write";
-import { bulkUpdateAds, archiveAd } from "@/services/meta/ads/write";
+import { getAdSet } from "@/services/meta/adsets/read";
+import { bulkUpdateAds, archiveAd, addCreativeToAdSet } from "@/services/meta/ads/write";
+import { fetchPageId, fetchInstagramUserId } from "@/services/meta/campaigns/push";
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
 
-const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert", "archive", "dismissed"]);
-const VALID_ENTITY_TYPES = new Set(["campaign", "adset", "ad"]);
+const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert", "archive", "edit_adset", "add_creative", "set_account_spend_cap", "dismissed"]);
+const VALID_ENTITY_TYPES = new Set(["campaign", "adset", "ad", "account"]);
+
+// Which report-recommendation action_types a given executed action fulfills. When the action
+// lands on Meta, its campaign's matching pending recommendation card(s) get marked executed so
+// the report shows them complete (checkmark) instead of still-actionable — closing the loop.
+const FULFILLS_RECOMMENDATIONS = {
+  scale: ["scale_budget", "reduce_budget", "budget_change_under_20pct", "budget_change_over_20pct"],
+  pause: ["kill_ad", "kill_adset", "pause_campaign"],
+  resume: ["unpause_campaign"],
+  archive: ["kill_ad", "kill_adset"],
+  edit_adset: ["placement_edit"],
+  add_creative: ["refresh_creative"],
+};
 
 export async function POST(request) {
   const startedAt = new Date().toISOString();
@@ -71,19 +87,21 @@ export async function POST(request) {
     return NextResponse.json({ success: true, action: "dismissed" });
   }
 
-  // Ownership + Meta integration
-  const ownership = await verifyOwnership(supabase, user.id, entity_type, entity_id);
-  if (!ownership.ok) {
-    return NextResponse.json({ error: "Entity not found or not yours" }, { status: 403 });
-  }
-  const { parentMetaCampaignId, campaignRow } = ownership;
-
+  // Meta integration first — ownership resolution for an ad/ad set may need to ask Meta for its
+  // parent campaign (the local metrics cache isn't reliable; e.g. cron hasn't run).
   const { integration, error: metaErr, status: metaStatus } = await getMetaIntegration();
   if (metaErr || !integration) {
     return NextResponse.json({ error: metaErr || "Meta not connected" }, { status: metaStatus || 502 });
   }
   const accessToken = integration.access_token;
   const adAccountId = integration.ad_account_id;
+
+  // Ownership: resolve the entity's parent campaign and confirm it belongs to this user.
+  const ownership = await verifyOwnership(supabase, user.id, entity_type, entity_id, accessToken);
+  if (!ownership.ok) {
+    return NextResponse.json({ error: "Entity not found or not yours" }, { status: 403 });
+  }
+  const { parentMetaCampaignId, campaignRow } = ownership;
 
   // Auto-resolve plan_id from the Blot campaigns row so the AI doesn't need to
   // pass it. Imported campaigns have no linked plan — that's fine, scale/revert
@@ -158,6 +176,19 @@ export async function POST(request) {
         });
         break;
 
+      case "edit_adset":
+        result = await executeEditAdSet({ accessToken, entity_id, actionParams: enrichedParams });
+        break;
+
+      case "add_creative":
+        result = await executeAddCreative({ accessToken, adAccountId, entity_id, actionParams: enrichedParams });
+        break;
+
+      case "set_account_spend_cap":
+        // Always the user's OWN account (adAccountId from their integration), never entity_id.
+        result = await executeSetSpendCap({ accessToken, adAccountId, actionParams: enrichedParams });
+        break;
+
       default:
         return NextResponse.json({ error: "Unhandled action_type" }, { status: 400 });
     }
@@ -165,6 +196,10 @@ export async function POST(request) {
     errorMessage = err?.message || String(err);
     console.error(`[campaign-actions] ${action_type} failed:`, errorMessage);
   }
+
+  dogfoodLog(
+    `[BLOT DOGFOOD] campaign-action executed: ${action_type} ${entity_type} ${entity_id} → ${errorMessage ? `FAILED: ${errorMessage}` : "OK on Meta"}`,
+  );
 
   // Always write a decision_log row — success or failure
   await supabase.from("decision_log").insert({
@@ -197,6 +232,26 @@ export async function POST(request) {
     }
   }
 
+  // Close the recommendation loop: a successful action fulfills its campaign's matching pending
+  // recommendation card(s). Mark them executed so the report renders them complete (checkmark,
+  // Ask-Blot only) instead of still offering Next. Best-effort — never blocks the response.
+  const fulfilledTypes = FULFILLS_RECOMMENDATIONS[action_type];
+  if (!errorMessage && parentMetaCampaignId && fulfilledTypes?.length) {
+    let markQuery = supabase
+      .from("lifecycle_actions")
+      .update({ status: "executed", executed_at: startedAt })
+      .eq("user_id", user.id)
+      .eq("campaign_id", parentMetaCampaignId)
+      .eq("status", "pending")
+      .in("action_type", fulfilledTypes);
+    // Scope to the exact entity acted on, so pausing one fatigued ad doesn't mark every kill_ad
+    // card in the campaign done. Campaign-level budget recs store entity_id == campaign, so this
+    // still matches them; it only narrows the multi-card (per-ad / per-ad-set) case.
+    if (entity_id) markQuery = markQuery.eq("entity_id", entity_id);
+    const { error: markErr } = await markQuery;
+    if (markErr) console.warn("[campaign-actions] mark recommendation executed failed:", markErr.message);
+  }
+
   if (errorMessage) {
     return NextResponse.json({ success: false, error: errorMessage }, { status: 500 });
   }
@@ -213,7 +268,13 @@ export async function POST(request) {
 
 // ── Authorization ──────────────────────────────────────────────────────────
 
-async function verifyOwnership(supabase, userId, entityType, entityId) {
+async function verifyOwnership(supabase, userId, entityType, entityId, accessToken = null) {
+  if (entityType === "account") {
+    // The spend cap is always set on the user's OWN connected account — executeSetSpendCap
+    // uses the integration's ad_account_id, never a client-supplied value — so ownership is
+    // inherent and there's no campaign parent.
+    return { ok: true, parentMetaCampaignId: null, campaignRow: null };
+  }
   if (entityType === "campaign") {
     const { data } = await supabase
       .from("campaigns")
@@ -251,7 +312,7 @@ async function verifyOwnership(supabase, userId, entityType, entityId) {
   }
 
   // Fallback for fresh entities: scan plan_data.campaigns[].ad_sets[].meta_adset_id
-  // or plan_data.ad_sets (legacy flat). Only runs for adset; ads always have metrics.
+  // or plan_data.ad_sets (legacy flat). Only runs for adset; ads aren't in the plan.
   if (entityType === "adset") {
     const { data: plans } = await supabase
       .from("campaign_plans")
@@ -269,6 +330,24 @@ async function verifyOwnership(supabase, userId, entityType, entityId) {
         if (campaign) {
           return { ok: true, parentMetaCampaignId: campaign.meta_campaign_id, campaignRow: campaign };
         }
+      }
+    }
+  }
+
+  // Source-of-truth fallback: ask Meta for the entity's parent campaign, then confirm that
+  // campaign is one of the user's. Covers ads (and ad sets) that aren't in the local metrics
+  // cache or any plan — e.g. campaigns synced from Meta, or before cron has run.
+  if (accessToken && (entityType === "ad" || entityType === "adset")) {
+    const parentCampaignId = await getParentCampaignId(accessToken, entityId);
+    if (parentCampaignId) {
+      const { data: campaign } = await supabase
+        .from("campaigns")
+        .select("id, meta_campaign_id, name, status, user_id")
+        .eq("meta_campaign_id", parentCampaignId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (campaign) {
+        return { ok: true, parentMetaCampaignId: campaign.meta_campaign_id, campaignRow: campaign };
       }
     }
   }
@@ -359,6 +438,114 @@ async function executeArchive({ supabase, userId, accessToken, entity_type, enti
     throw new Error(`Cannot archive entity_type=${entity_type}`);
   }
   return { status: "ARCHIVED" };
+}
+
+// ── Edit ad set settings (first lever: placements) ──────────────────────────
+// Placements (targeting.publisher_platforms / positions) ARE editable in place — a Meta
+// "significant edit", so the ad set re-enters learning. (The conversion event is NOT editable in
+// place — immutable on a published ad set, verified live — so it's advisory, handled elsewhere.)
+// Meta replaces targeting wholesale on update, so we read the LIVE targeting, apply the placement
+// change to the full spec, validate, write, then read back to confirm.
+
+const PLACEMENT_POSITION_KEYS = {
+  facebook: "facebook_positions",
+  instagram: "instagram_positions",
+  audience_network: "audience_network_positions",
+  messenger: "messenger_positions",
+};
+
+async function executeEditAdSet({ accessToken, entity_id, actionParams }) {
+  const { edit, publisher_platforms } = actionParams;
+  if (edit !== "placements") throw new Error(`Unsupported ad-set edit: ${edit}`);
+  if (!Array.isArray(publisher_platforms) || publisher_platforms.length === 0) {
+    throw new Error("publisher_platforms must be a non-empty list");
+  }
+
+  const before = await getAdSet(accessToken, entity_id);
+  const current = before.targeting?.raw;
+  if (!current) throw new Error("Couldn't read the ad set's current targeting.");
+  const previous_platforms = current.publisher_platforms || [];
+
+  // Set the platform list; keep positions for platforms that stay, drop them for platforms being
+  // removed (send the full targeting spec since Meta replaces it wholesale).
+  const targeting = { ...current, publisher_platforms };
+  for (const [platform, key] of Object.entries(PLACEMENT_POSITION_KEYS)) {
+    if (!publisher_platforms.includes(platform)) delete targeting[key];
+  }
+
+  // Pre-flight: Meta validates the placement spec without applying.
+  await updateAdSet(accessToken, entity_id, { targeting }, { validateOnly: true });
+  // Apply for real, then read back to confirm.
+  await updateAdSet(accessToken, entity_id, { targeting });
+  const after = await getAdSet(accessToken, entity_id);
+  const applied = after.targeting?.raw?.publisher_platforms || [];
+  const ok = applied.length === publisher_platforms.length && publisher_platforms.every((p) => applied.includes(p));
+  if (!ok) {
+    throw new Error(`Meta accepted the change but placements still show ${applied.join(", ") || "unchanged"}. Try again or change it in Ads Manager.`);
+  }
+  return { edit: "placements", previous_platforms, publisher_platforms: applied };
+}
+
+// ── Add a fresh creative to a live ad set (the creative-refresh executor) ────
+// Reuses addCreativeToAdSet (upload image → createCreative → createAd). Resolves the page/IG
+// identity the same way the launch path does (fetchPageId / fetchInstagramUserId) so the new ad
+// runs under the right Page. Adding an ad is a Meta significant edit → the ad set re-learns
+// (warned on the card). The image is uploaded as a durable hash inside addCreativeToAdSet.
+
+async function executeAddCreative({ accessToken, adAccountId, entity_id, actionParams }) {
+  const { image_url, message, headline, description, link, cta_type, page_id, instagram_user_id, name, status } = actionParams;
+  if (!image_url) throw new Error("add_creative requires an image.");
+
+  const pageId = page_id || (await fetchPageId(accessToken, adAccountId));
+  if (!pageId) throw new Error("Couldn't resolve a Facebook Page to run the ad under. Connect a page in Settings.");
+  const igUserId = instagram_user_id || (await fetchInstagramUserId(accessToken, pageId));
+
+  const { adId, creativeId } = await addCreativeToAdSet(accessToken, adAccountId, {
+    adSetId: entity_id,
+    imageUrl: image_url,
+    message, headline, description, link, ctaType: cta_type,
+    pageId, igUserId,
+    name: name || headline || "Refresh creative",
+    status: status || "ACTIVE",
+  });
+  return { adId, creativeId, adSetId: entity_id };
+}
+
+// ── Account spend cap ────────────────────────────────────────────────────────
+
+async function executeSetSpendCap({ accessToken, adAccountId, actionParams }) {
+  const { new_cap_cents, remove_cap } = actionParams;
+  if (!remove_cap && (!Number.isInteger(new_cap_cents) || new_cap_cents <= 0)) {
+    throw new Error("new_cap_cents must be a positive integer, or remove_cap must be true");
+  }
+
+  // Capture the current limit first so we can roll back if Meta stores the wrong amount.
+  const before = await getAdAccountSpendingStatus(accessToken, adAccountId);
+
+  await setAccountSpendCap(accessToken, adAccountId, remove_cap ? null : new_cap_cents);
+  const after = await getAdAccountSpendingStatus(accessToken, adAccountId);
+
+  // Money-critical safety check. spend_cap READS in cents, so compare the stored value to what
+  // we intended. If Meta stored something else (a unit surprise, rounding, a min-cap bump),
+  // restore the previous limit and fail loudly — never leave a wrong money cap in place.
+  if (!remove_cap) {
+    const stored = after.spendCap;
+    const tolerance = Math.max(100, Math.round(new_cap_cents * 0.01)); // 1% or 1 dollar
+    if (stored == null || Math.abs(stored - new_cap_cents) > tolerance) {
+      await setAccountSpendCap(accessToken, adAccountId, before.spendCap);
+      throw new Error(
+        `Safety check failed: you asked for $${Math.round(new_cap_cents / 100)} but Meta stored ` +
+        `$${stored == null ? "no limit" : Math.round(stored / 100)}. I reverted it to the previous ` +
+        "limit, so nothing changed. Try again, or set it directly in Meta Ads Manager."
+      );
+    }
+  }
+
+  return {
+    spend_cap_cents: remove_cap ? null : after.spendCap,
+    removed: !!remove_cap,
+    can_deliver: after.canDeliver,
+  };
 }
 
 // ── Scale ──────────────────────────────────────────────────────────────────

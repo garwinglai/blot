@@ -9,11 +9,11 @@
 
 import { runFalOp, extractImageUrl } from "./run";
 
-export async function upscaleImage({ imageUrl, timeoutMs }) {
+export async function upscaleImage({ imageUrl, timeoutMs, meter }) {
   if (!imageUrl) {
     return { ok: false, error: "No image to upscale.", suggestion: "Attach or generate an image first." };
   }
-  const result = await runFalOp({ op: "upscale", input: { image_url: imageUrl }, timeoutMs });
+  const result = await runFalOp({ op: "upscale", input: { image_url: imageUrl }, timeoutMs, meter });
   if (!result.ok) return result;
 
   const url = extractImageUrl(result.data);

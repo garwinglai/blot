@@ -48,6 +48,22 @@ export async function createCampaign(accessToken, adAccountId, params) {
   return { id: res.id };
 }
 
+// Set or remove the AD-ACCOUNT spending limit (the total the whole account may spend).
+// UNIT QUIRK (verified empirically): the account `spend_cap` WRITE takes the whole-currency
+// amount (dollars for USD) even though the READ returns cents — writing 22000 set a $22,000
+// limit, not $220. So we convert the caller's cents to dollars here. "0" removes the limit.
+// This is money-critical: callers MUST read back and verify the stored cap (see executeSetSpendCap).
+export async function setAccountSpendCap(accessToken, adAccountId, capCents) {
+  const client = createMetaClient(accessToken);
+  const accountId = normalizeAdAccountId(adAccountId);
+  const value = capCents == null ? "0" : String(Math.round(capCents / 100));
+  await client.request(`/${accountId}`, {
+    method: "POST",
+    body: { spend_cap: value },
+  });
+  return { success: true };
+}
+
 export async function copyCampaign(accessToken, campaignId, params = {}) {
   const client = createMetaClient(accessToken);
   const body = {};
@@ -117,6 +133,46 @@ export async function updateCampaign(accessToken, campaignId, updates) {
 
 export async function archiveCampaign(accessToken, campaignId) {
   return updateCampaign(accessToken, campaignId, { status: "ARCHIVED" });
+}
+
+// Set status on any Meta entity (campaign / ad set / ad) by id.
+export async function setEntityStatus(accessToken, entityId, status) {
+  const client = createMetaClient(accessToken);
+  await client.request(`/${entityId}`, { method: "POST", body: { status } });
+  return { success: true };
+}
+
+// Turn a paused campaign fully live. Push creates the whole tree PAUSED, so a
+// campaign's effective status stays paused until its ad sets AND ads are also
+// active — flipping only the campaign would deliver nothing. We fetch the live
+// children from Meta (authoritative — never trust stale stored ids) and activate
+// ads + ad sets first, then the campaign. Child failures are collected, not
+// thrown, so a single bad ad doesn't strand the rest paused.
+export async function activateCampaignTree(accessToken, campaignId) {
+  const client = createMetaClient(accessToken);
+  const [adsetsRes, adsRes] = await Promise.all([
+    client.request(`/${campaignId}/adsets`, { params: { fields: "id", limit: 500 } }),
+    client.request(`/${campaignId}/ads`, { params: { fields: "id", limit: 500 } }),
+  ]);
+  const adsetIds = (adsetsRes?.data || []).map((a) => a.id).filter(Boolean);
+  const adIds = (adsRes?.data || []).map((a) => a.id).filter(Boolean);
+
+  const failures = [];
+  const activate = async (id) => {
+    try {
+      await setEntityStatus(accessToken, id, "ACTIVE");
+    } catch (e) {
+      failures.push({ id, error: e?.message || String(e) });
+    }
+  };
+
+  // Children first (order within a level doesn't matter — effective status is
+  // the min across the tree, so a paused parent keeps everything paused until
+  // the campaign flips last).
+  await Promise.all([...adIds, ...adsetIds].map(activate));
+  await setEntityStatus(accessToken, campaignId, "ACTIVE");
+
+  return { adsets: adsetIds.length, ads: adIds.length, failures };
 }
 
 export async function bulkUpdateCampaigns(accessToken, campaignIds, updates) {

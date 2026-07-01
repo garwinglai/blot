@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   compress: false, // Vercel CDN handles compression; Node.js gzip destroys SSE streaming granularity
   productionBrowserSourceMaps: false,
   // Force-include Next.js compiled source-map (missing in Vercel serverless bundle)
