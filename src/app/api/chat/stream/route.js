@@ -11,7 +11,7 @@ import { TOPUP_PER_CREDIT_USD } from "@/lib/billing/creditConfig";
 import { generateTitle } from "@/lib/ai";
 import { formatBrandKitAsContext } from "@/services/data-context";
 import { assembleCampaignContext } from "@/services/analysis/buildCampaignContext";
-import { assembleProductContext } from "@/services/analysis/assembleProductContext";
+import { assemblePanelContext } from "@/services/analysis/assemblePanelContext";
 import { buildCampaignSwapBoundary, resolveCampaignName } from "@/services/analysis/campaignSwapBoundary";
 import { evaluateFreshChatNudge } from "@/services/analysis/freshChatNudge";
 import { buildBrandKit } from "@/lib/brand";
@@ -681,38 +681,34 @@ export async function POST(request) {
           let hasCampaignContext = false;
           let pageContextSnapshot = null;
           let unifiedCampaignContext = "";
-          let unifiedProductContext = "";
+          // Informational panel context (product/asset catalogs, campaigns/plans list overviews),
+          // folded into the prompt knowledge. One string — assemblePanelContext picks the builder.
+          let unifiedPanelKnowledge = "";
           let unifiedWebSearchBlock = "";
           if (safeContext) {
             if (hasPlanContext) {
               activePlan = safeContext.plan_data;
               activePlanId = /^[\w-]+$/.test(safeContext.planId) ? safeContext.planId : null;
             }
-            if (hasValidPanel && safeContext.panel !== "plan") {
+            if (hasValidPanel) {
               const safeCid =
                 safeContext.campaignId && /^[\w-]+$/.test(safeContext.campaignId)
                   ? safeContext.campaignId
                   : null;
-              if (safeContext.panel === "campaigns" && safeCid) {
-                const campaignCtx = await assembleCampaignContext(supabase, user.id, safeCid, metaIntegration?.access_token || null, metaIntegration?.ad_account_id || null, { includeBreakdowns: classifiedMode === MODES.ANALYZE, timeZone });
-                if (campaignCtx) {
-                  hasCampaignContext = true;
-                  unifiedCampaignContext = campaignCtx;
-                }
-                const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(safeCid);
-                const { data: camp } = isUuid
-                  ? await supabase.from("campaigns").select("name").eq("id", safeCid).maybeSingle()
-                  : await supabase.from("campaigns").select("name").eq("meta_campaign_id", safeCid).maybeSingle();
-                pageContextSnapshot = {
-                  panel: "campaigns",
-                  campaignId: safeCid,
-                  label: camp?.name ? `Campaign "${camp.name}"` : "Campaign view",
-                };
-              } else if (safeContext.panel === "products") {
-                const productCtx = await assembleProductContext(supabase, user.id);
-                if (productCtx) unifiedProductContext = productCtx;
-                pageContextSnapshot = { panel: "products", label: "Products catalog" };
-              }
+              const panelResult = await assemblePanelContext({
+                supabase,
+                userId: user.id,
+                panel: safeContext.panel,
+                campaignId: safeCid,
+                accessToken: metaIntegration?.access_token || null,
+                adAccountId: metaIntegration?.ad_account_id || null,
+                includeBreakdowns: classifiedMode === MODES.ANALYZE,
+                timeZone,
+              });
+              unifiedCampaignContext = panelResult.campaignContext;
+              unifiedPanelKnowledge = panelResult.knowledge;
+              hasCampaignContext = panelResult.hasCampaignContext;
+              pageContextSnapshot = panelResult.snapshot;
             }
           }
 
@@ -830,7 +826,7 @@ export async function POST(request) {
             const unifiedKnowledge =
               knowledgeBlocksForUnified
               + (unifiedWebSearchBlock || "")
-              + (unifiedProductContext ? `\n\n${unifiedProductContext}` : "");
+              + (unifiedPanelKnowledge ? `\n\n${unifiedPanelKnowledge}` : "");
 
             let blotCampaignContext = unifiedCampaignContext;
             let blotHasCampaignContext = hasCampaignContext;

@@ -127,7 +127,7 @@ export default function MetaCampaignsTable({ campaigns, onSelect }) {
             return (
               <tr
                 key={c.id}
-                onClick={() => onSelect?.(c.id)}
+                onClick={() => onSelect?.(c.id, c.name)}
                 className={`border-b border-slate/10 last:border-b-0 cursor-pointer hover:bg-slate/5 transition-colors ${aged ? "opacity-60" : ""}`}
               >
                 <td className="px-4 py-3 whitespace-nowrap"><StatusDot status={key} /></td>

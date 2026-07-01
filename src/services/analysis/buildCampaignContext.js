@@ -73,10 +73,26 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     // campaignId may be a UUID (DB campaigns table) or a numeric Meta campaign ID
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(campaignId);
     const { data: campaign } = isUuid
-      ? await supabase.from("campaigns").select("id, name, status, source, meta_campaign_id, product_id").eq("id", campaignId).single()
-      : await supabase.from("campaigns").select("id, name, status, source, meta_campaign_id, product_id").eq("meta_campaign_id", campaignId).single();
+      ? await supabase.from("campaigns").select("id, name, status, source, meta_campaign_id, product_id").eq("id", campaignId).maybeSingle()
+      : await supabase.from("campaigns").select("id, name, status, source, meta_campaign_id, product_id").eq("meta_campaign_id", campaignId).maybeSingle();
 
-    if (!campaign) return "";
+    // No DB row = a Meta-account campaign Blot never imported (or a stale id). NEVER return "" — the
+    // owner has this campaign open, so chat must know it's in view and read its empty state instead of
+    // acting like no campaign is selected. Give the live Meta metrics when the id is a reachable Meta
+    // campaign; otherwise say plainly there's nothing yet. Either way Blot grounds on truth, not a void.
+    if (!campaign) {
+      const metaOnlyId = isUuid ? null : campaignId;
+      if (metaOnlyId && accessToken) {
+        const freshData = await fetchFreshCampaignData(accessToken, metaOnlyId).catch(() => null);
+        if (freshData) {
+          let ctx = `\n\n[CAMPAIGN CONTEXT]\nMeta ID: ${metaOnlyId}`;
+          ctx += `\nNote: This campaign isn't tracked in Blot yet — no saved analysis, plan, or health. Reason ONLY from the live Meta metrics below. If the owner asks for analysis, tell them there's no Blot analysis for this campaign yet and offer to run one. Never invent numbers you don't see here.`;
+          ctx += fmtFreshMetrics(freshData, timeZone);
+          return ctx;
+        }
+      }
+      return `\n\n[CAMPAIGN CONTEXT]\nThe owner has a campaign open, but Blot has no saved data or live metrics for it yet. If they ask about it, say plainly there's no analysis for this campaign yet (it may be new, still collecting data, or not managed by Blot) and offer to run one — do not invent numbers or a verdict.`;
+    }
 
     const metaId = campaign.meta_campaign_id;
 

@@ -4,22 +4,18 @@ import { useMemo } from "react";
 import { ChatBubbleLeftIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useCampaigns } from "@/hooks/campaign/useCampaigns";
+import { chatScopeLabel } from "@/lib/workspace/panelScope";
 
 export default function ChatContextChip() {
   const { chatScope, activePanel } = useWorkspace();
   const { campaigns } = useCampaigns();
 
+  // Label comes from the shared panel-scope registry so the chip and the server context never
+  // disagree. Campaign names prefer the one carried in on click (covers external Meta / synthetic
+  // campaigns not in the list) and fall back to the campaigns list, then the detail-page backfill.
   const label = useMemo(() => {
-    if (chatScope?.panel === "campaigns" && chatScope.campaignId) {
-      const match = campaigns.find(
-        (c) => c.id === chatScope.campaignId || c.meta_campaign_id === chatScope.campaignId
-      );
-      return `Chatting with: ${match?.name || "Campaign"}`;
-    }
-    if (chatScope?.panel === "products") {
-      return "Chatting with: Products";
-    }
-    return null;
+    const entity = chatScopeLabel(chatScope, campaigns);
+    return entity ? `Chatting with: ${entity}` : null;
   }, [chatScope, campaigns]);
 
   if (!label || !activePanel) return null;

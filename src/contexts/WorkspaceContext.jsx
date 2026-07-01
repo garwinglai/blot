@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
+import { deriveChatScope } from "@/lib/workspace/panelScope";
 
 const WorkspaceContext = createContext(null);
 
@@ -71,18 +72,14 @@ export function WorkspaceProvider({ children }) {
       const tab = searchParams.get("tab");
       const section = searchParams.get("section");
       const next = {};
-      if (cid) {
-        next.campaignId = cid;
-        if (panel === "campaigns") setChatScope({ panel: "campaigns", campaignId: cid });
-      } else if (pid) {
-        next.planId = pid;
-      } else if (panel === "products") {
-        setChatScope({ panel: "products" });
-      }
+      if (cid) next.campaignId = cid;
+      else if (pid) next.planId = pid;
       if (tab) next.tab = tab;
       if (section) next.section = section;
       setActivePanel(panel);
       setPanelDataByPanel((prev) => ({ ...prev, [panel]: next }));
+      // Reconcile the chat scope to the panel being restored (name backfills from the detail page).
+      setChatScope(deriveChatScope(panel, next));
       if (PERSISTENT_PANELS.has(panel)) {
         setOpenedPanels((prev) => (prev.includes(panel) ? prev : [...prev, panel]));
       }
@@ -128,11 +125,10 @@ export function WorkspaceProvider({ children }) {
       setOpenedPanels((prev) => (prev.includes(panel) ? prev : [...prev, panel]));
     }
     syncUrl(panel, nextData);
-    if (panel === "campaigns" && nextData.campaignId) {
-      setChatScope({ panel: "campaigns", campaignId: nextData.campaignId });
-    } else if (panel === "products") {
-      setChatScope({ panel: "products" });
-    }
+    // Reconcile the chat scope to the panel just opened — set it for scoped panels (campaign detail,
+    // products, brand kit, plan), CLEAR it for scope-less ones. This is what stops a stale chip (e.g.
+    // "Products") from lingering after the user navigates to a different panel.
+    setChatScope(deriveChatScope(panel, nextData));
   }, [syncUrl]);
 
   const closePanel = useCallback(() => {
@@ -182,9 +178,25 @@ export function WorkspaceProvider({ children }) {
 
   const toggleMenu = useCallback(() => setIsMenuExpanded((v) => !v), []);
 
-  const navigateToCampaign = useCallback((id) => {
-    openPanel("campaigns", { campaignId: id });
+  const navigateToCampaign = useCallback((id, name = null) => {
+    // Carry the name so the chat-scope chip shows it even for campaigns with no Blot DB row (external
+    // Meta campaigns) — those can't be resolved from the campaigns list, so the name must ride along.
+    openPanel("campaigns", { campaignId: id, campaignName: typeof name === "string" ? name : null });
   }, [openPanel]);
+
+  // Backfill the scoped campaign's name from the detail page — the one surface EVERY open path
+  // converges on (table click, chat card, deep link, notification, synthetic). Covers campaigns that
+  // never rode a name in (opened by id only) and aren't in the campaigns list (external Meta, synthetic).
+  // Guarded by campaignId so a late name resolution can't clobber a scope the user already moved off.
+  const setChatScopeCampaignName = useCallback((campaignId, name) => {
+    if (!campaignId || typeof name !== "string" || !name) return;
+    setChatScope((prev) =>
+      (prev?.panel === "campaigns" || prev?.panel === "plan")
+      && prev.campaignId === campaignId && prev.campaignName !== name
+        ? { ...prev, campaignName: name }
+        : prev,
+    );
+  }, []);
 
   return (
     <WorkspaceContext.Provider value={{
@@ -193,7 +205,7 @@ export function WorkspaceProvider({ children }) {
       chatScope, isMenuExpanded, newChatSignal, librarySignal,
       activeConversationId, setActiveConversationId,
       checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
-      openPanel, closePanel, clearChatScope, toggleMenu, navigateToCampaign, triggerNewChat, triggerLibrary,
+      openPanel, closePanel, clearChatScope, toggleMenu, navigateToCampaign, setChatScopeCampaignName, triggerNewChat, triggerLibrary,
     }}>
       {children}
     </WorkspaceContext.Provider>
@@ -208,6 +220,7 @@ export function useWorkspace() {
       openCanvasModal: () => {},
       closeCanvasModal: () => {},
       clearChatScope: () => {},
+      setChatScopeCampaignName: () => {},
       triggerLibrary: () => {},
       setActiveConversationId: () => {},
       activePanel: null,
