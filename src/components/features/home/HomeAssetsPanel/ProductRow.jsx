@@ -19,20 +19,30 @@ const formatMoney = (val) => {
 // Borderless cell — reveals as editable on hover/focus. Same look across cells.
 const CELL = "w-full px-1.5 py-1 rounded border border-transparent bg-transparent hover:border-slate/15 hover:bg-paper focus:border-plum focus:bg-paper focus:ring-1 focus:ring-plum/15 outline-none transition-colors";
 
-// Numeric cells use a flex wrapper so $/% sit adjacent to the right-aligned value.
-// focus-within drives the focus ring since the input is no longer the wrapper.
-const CELL_WRAPPER = "flex items-center justify-end gap-1 py-1 pr-1.5 rounded border border-transparent bg-transparent hover:border-slate/15 hover:bg-paper focus-within:border-plum focus-within:bg-paper focus-within:ring-1 focus-within:ring-plum/15 transition-colors";
+// Numeric cells use a flex wrapper so $/% sit adjacent to the value. The
+// flex-direction/justify/align differ between the narrow card (stacked label +
+// left value) and the wide table row (right value), so those live in the
+// .product-row-grid @container rules in globals.css, not here.
+const CELL_WRAPPER = "flex gap-1 py-1 px-1.5 rounded border border-transparent bg-transparent hover:border-slate/15 hover:bg-paper focus-within:border-plum focus-within:bg-paper focus-within:ring-1 focus-within:ring-plum/15 transition-colors";
 
 const NUM_INPUT = "bg-transparent text-[12px] text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 
-// Grid layout — must stay in sync with the header in ProductManagementPanel.
-// Numeric column widths fit the header label + sort arrow at uppercase 10px,
-// and the largest realistic value ($9999.99 / 100%).
-// min-w keeps the numeric columns (price/AOV/margin) at a legible size; when the
-// panel is dragged narrower than this the table body scrolls horizontally instead
-// of crushing the columns to nothing. Header and rows share the width so they
-// scroll together.
-export const PRODUCT_GRID = "grid grid-cols-[28px_minmax(0,1fr)_76px_76px_72px_92px] gap-x-1.5 items-center min-w-[460px]";
+// Wide-layout column template — the header (ProductManagementPanel) and each row
+// share it so their columns stay aligned. Numeric widths fit the uppercase label
+// + sort arrow and the largest realistic value ($9999.99 / 100%).
+export const PRODUCT_COLS = "grid-cols-[28px_minmax(0,1fr)_76px_76px_72px_92px]";
+
+// Row layout is `.product-row-grid` (globals.css): a compact card on narrow
+// panels (image + name, then a 2x2 of the economics fields) and the aligned
+// 6-column table row on wide ones. It's CSS-driven via the @container/prow on the
+// panel scroll wrapper because a custom grid-template with a comma can't go
+// through a Tailwind CQ variant. Children are placed by their data-cell attribute
+// (img/name/price/aov/margin/type).
+
+// Inline field label — only shown in the narrow stacked card, where it sits as a
+// tiny uppercase caption above its value (flex-basis:100% in globals.css drops
+// the value to the next line). Hidden on the wide row, which has a column header.
+const FIELD_LABEL = "product-field-label text-[10px] uppercase tracking-wide text-slate/45 leading-none select-none";
 
 export default function ProductRow({ product, images = [], onAddImages, selected = false, onToggleSelect, onSetDefaultImage, onRemoveImage, trackSave }) {
   const [name, setName] = useState(product.title || product.product_name || "");
@@ -140,10 +150,10 @@ export default function ProductRow({ product, images = [], onAddImages, selected
       <div
         draggable
         onDragStart={handleDragStart}
-        className={`${PRODUCT_GRID} px-3 py-2.5 relative cursor-grab active:cursor-grabbing ${selected ? "bg-plum/5" : "hover:bg-slate/4"}`}
+        className={`product-row-grid px-3 py-3 relative cursor-grab active:cursor-grabbing ${selected ? "bg-plum/5" : "hover:bg-slate/4"}`}
       >
       {/* Image + selection */}
-      <div className="relative" ref={imageRef}>
+      <div data-cell="img" className="relative" ref={imageRef}>
         <input
           type="checkbox"
           checked={selected}
@@ -232,7 +242,7 @@ export default function ProductRow({ product, images = [], onAddImages, selected
       </div>
 
       {/* Product (name + URL) */}
-      <div className="min-w-0">
+      <div data-cell="name" className="min-w-0">
         {isEditingName ? (
           <input
             type="text"
@@ -288,7 +298,8 @@ export default function ProductRow({ product, images = [], onAddImages, selected
       </div>
 
       {/* Price */}
-      <label className={CELL_WRAPPER} title="List price per unit">
+      <label data-cell="price" className={CELL_WRAPPER} title="List price per unit">
+        <span className={FIELD_LABEL}>Price</span>
         <span className="text-[11px] text-slate/40 select-none">$</span>
         <input
           type="text"
@@ -300,12 +311,13 @@ export default function ProductRow({ product, images = [], onAddImages, selected
             setPrice(parseFloat(price || 0).toFixed(2));
           }}
           onChange={(e) => { markEdited(); setPrice(e.target.value.replace(/[^0-9.]/g, "")); }}
-          className={`${NUM_INPUT} w-14 text-right`}
+          className={`${NUM_INPUT} w-14`}
         />
       </label>
 
       {/* AOV */}
-      <label className={CELL_WRAPPER} title="Average order value when this product converts. Leave blank to use Price.">
+      <label data-cell="aov" className={CELL_WRAPPER} title="Average order value when this product converts. Leave blank to use Price.">
+        <span className={FIELD_LABEL}>AOV</span>
         <span className="text-[11px] text-slate/40 select-none">$</span>
         <input
           type="text"
@@ -317,34 +329,40 @@ export default function ProductRow({ product, images = [], onAddImages, selected
             setAov(aov.trim() === "" ? "" : parseFloat(aov || 0).toFixed(2));
           }}
           onChange={(e) => { markEdited(); setAov(e.target.value.replace(/[^0-9.]/g, "")); }}
-          className={`${NUM_INPUT} w-14 text-right`}
+          className={`${NUM_INPUT} w-14`}
         />
       </label>
 
       {/* Margin */}
-      <label className={CELL_WRAPPER} title={profitDollars ? `$${profitDollars} profit per sale` : "Profit margin"}>
+      <label data-cell="margin" className={CELL_WRAPPER} title={profitDollars ? `$${profitDollars} profit per sale` : "Profit margin"}>
+        <span className={FIELD_LABEL}>Margin</span>
         <input
           type="number"
           min="0"
           max="100"
           value={margin}
           onChange={(e) => { markEdited(); setMargin(e.target.value); }}
-          className={`${NUM_INPUT} w-8 text-right`}
+          className={`${NUM_INPUT} w-8`}
         />
         <span className="text-[11px] text-slate/40 select-none">%</span>
       </label>
 
-      {/* Type */}
-      <select
-        value={productType}
-        onChange={(e) => { markEdited(); setProductType(e.target.value); }}
-        className={`${CELL} text-[11px] text-slate cursor-pointer truncate text-center`}
-      >
-        <option value="">—</option>
-        {PRODUCT_TYPE_OPTIONS.map((t) => (
-          <option key={t.value} value={t.value}>{t.label}</option>
-        ))}
-      </select>
+      {/* Type — same cell wrapper as the numeric fields (label + hover-editable
+          control) so the four economics fields read as one consistent set. The
+          select is borderless; the wrapper carries the border/focus affordance. */}
+      <label data-cell="type" className={CELL_WRAPPER}>
+        <span className={FIELD_LABEL}>Type</span>
+        <select
+          value={productType}
+          onChange={(e) => { markEdited(); setProductType(e.target.value); }}
+          className="product-type-select bg-transparent outline-none text-[11px] text-slate cursor-pointer truncate"
+        >
+          <option value="">—</option>
+          {PRODUCT_TYPE_OPTIONS.map((t) => (
+            <option key={t.value} value={t.value}>{t.label}</option>
+          ))}
+        </select>
+      </label>
 
       </div>
 

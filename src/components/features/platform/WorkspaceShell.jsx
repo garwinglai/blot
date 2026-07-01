@@ -101,8 +101,12 @@ export default function WorkspaceShell() {
   // Single persistent container: animate width 0 ↔ panelPct based on whether
   // any panel is active. The container never unmounts, so the panels rendered
   // inside ContextPanel keep their state across open/close cycles.
+  // pr-4 only (no left padding): the left rail column already has 20px of right
+  // padding (its px-5), which alone matches the sidebar's 20px left margin — so
+  // the sidebar→panel gap stays even with the sidebar's own inset instead of
+  // doubling up. Applies to every panel (all render in here).
   return (
-    <div ref={containerRef} className="relative flex flex-1 min-h-0 overflow-hidden px-4 pb-1">
+    <div ref={containerRef} className="relative flex flex-1 min-h-0 overflow-hidden pr-4 pb-1">
       <motion.div
         animate={{ width: activePanel ? `calc(${panelPct}% - 0.5rem)` : 0, opacity: activePanel ? 1 : 0 }}
         transition={{ duration: isDragging ? 0 : 0.25, ease: "easeInOut" }}

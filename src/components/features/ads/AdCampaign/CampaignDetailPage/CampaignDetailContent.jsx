@@ -77,7 +77,7 @@ function normalizeBlocker(blocker, fallbackBlocked) {
 
 export default function CampaignDetailContent({ campaignId, initialTab, navTick, planView = false }) {
   const searchParams = useSearchParams();
-  const { navigateToCampaign } = useWorkspace();
+  const { navigateToCampaign, setChatScopeCampaignName } = useWorkspace();
 
   const [activeTab, setActiveTab] = useState(() => {
     // initialTab (from the opening panelData, e.g. the chat "View report" card)
@@ -195,6 +195,14 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     ? dbBusy
     : (isUuid ? dbBusy || metaLoading : metaLoading);
   const error = showBrief ? null : metaError;
+
+  // Backfill the chat-scope chip with this campaign's real name. Every open path lands here (table
+  // click, chat card, deep link, notification, synthetic), so this is the one place that reliably has
+  // the name even for campaigns not in the campaigns list. The setter is a no-op unless the chip is
+  // still scoped to this exact campaign, so it never clobbers a scope the user has moved off.
+  useEffect(() => {
+    if (campaign?.name) setChatScopeCampaignName(campaignId, campaign.name);
+  }, [campaignId, campaign?.name, setChatScopeCampaignName]);
 
   // Hoisted so the Reanalyze control can live in the tab row. SWR dedupes by
   // key, so OverviewTab calling these hooks again is free (shared cache).

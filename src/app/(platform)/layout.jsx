@@ -100,7 +100,7 @@ export default function PlatformLayout({ children }) {
                 unit against the full viewport height. In-flow + shrink-0 so it
                 reserves horizontal space and any opened panel renders to its
                 right, never beneath it. TopBar sits above the workspace only. */}
-            <div className="flex flex-col items-stretch justify-center gap-3 px-5 shrink-0 w-[calc(68px+2.5rem)]">
+            <div className="flex flex-col items-stretch justify-center gap-3 pl-5 pr-2.5 shrink-0 w-[calc(68px+1.875rem)]">
               <ChatRailPanel />
               <AppSidebar />
             </div>

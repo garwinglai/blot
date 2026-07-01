@@ -6,7 +6,7 @@ import useSWR, { mutate } from "swr";
 import { Modal, Button } from "@/components/ui";
 import { useIntegrations } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import ProductRow, { PRODUCT_GRID } from "./ProductRow";
+import ProductRow, { PRODUCT_COLS } from "./ProductRow";
 
 const SKIP_CONFIRM_KEY = "blot-products-delete-skip-confirm";
 
@@ -14,7 +14,7 @@ const ProductImagePicker = lazy(() => import("./ProductImagePicker"));
 const ShopifyImportModal = lazy(() => import("./ShopifyImportModal/ShopifyImportModal"));
 const AddProductModal = lazy(() => import("./AddProductModal/AddProductModal"));
 
-// Columns must align with PRODUCT_GRID in ProductRow.
+// Columns must align with PRODUCT_COLS in ProductRow.
 const SORT_COLUMNS = [
   { key: "name", label: "Product", align: "left" },
   { key: "price", label: "Price", align: "right" },
@@ -330,10 +330,14 @@ export default function ProductManagementPanel() {
         </div>
       </div>
 
-      {/* Product Table */}
-      <div className="flex-1 overflow-y-auto overflow-x-auto">
-        {/* Sticky header — column labels double as sort controls */}
-        <div className={`${PRODUCT_GRID} sticky top-0 z-10 bg-paper px-3 py-2 border-b border-slate/15 text-[11px] font-semibold uppercase tracking-wider text-slate/70`}>
+      {/* Product Table. @container/prow drives BOTH the column header (below)
+          and every ProductRow's card↔table reflow off the same width, so they
+          always flip together — no band where the header is a table but the rows
+          are still cards (which a per-row container hit under the scrollbar). */}
+      <div className="@container/prow flex-1 overflow-y-auto overflow-x-auto">
+        {/* Sticky header — column labels double as sort controls. Hidden on a
+            narrow panel where rows render as stacked cards with inline labels. */}
+        <div className={`hidden @min-[600px]:grid ${PRODUCT_COLS} gap-x-1.5 items-center min-w-[460px] sticky top-0 z-10 bg-paper px-3 py-2 border-b border-slate/15 text-[11px] font-semibold uppercase tracking-wider text-slate/70`}>
           <div className="flex items-center justify-center">
             <input
               type="checkbox"

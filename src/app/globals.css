@@ -598,3 +598,90 @@ gmp-place-autocomplete input::-webkit-search-cancel-button:hover {
 .animate-plan-pill-blink {
   animation: plan-pill-blink 1.6s ease-in-out infinite;
 }
+
+/* Product row: an editable card on a narrow panel, an aligned 6-column table row
+   on a wide one. Driven by the @container/prow on the scroll wrapper (in
+   ProductManagementPanel) so every row + the column header flip together at the
+   same panel width, not the viewport. Lives in CSS (not inline Tailwind)
+   because a custom grid-template with a comma — minmax(0,1fr) — doesn't compile
+   inside a Tailwind container-query variant; keeping the whole shape here also
+   means one place describes both layouts. Only theme tokens (ink/slate) are
+   used, so it adapts to dark mode automatically. */
+.product-row-grid {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto 1fr 1fr;
+  grid-template-areas:
+    "img  name   name"
+    ".    price  aov"
+    ".    margin type";
+  column-gap: 1rem;
+  row-gap: 0.85rem;
+}
+.product-row-grid > [data-cell="img"]    { grid-area: img; align-self: start; }
+.product-row-grid > [data-cell="name"]   { grid-area: name; }
+.product-row-grid > [data-cell="price"]  { grid-area: price; }
+.product-row-grid > [data-cell="aov"]    { grid-area: aov; }
+.product-row-grid > [data-cell="margin"] { grid-area: margin; }
+.product-row-grid > [data-cell="type"]   { grid-area: type; }
+
+/* Narrow card: each economics field is a stacked "LABEL / value" pair,
+   left-aligned, so the four numbers read cleanly in a 2x2 grid. flex-wrap +
+   a full-basis label drops the value onto its own line without extra markup. */
+.product-row-grid > [data-cell="price"],
+.product-row-grid > [data-cell="aov"],
+.product-row-grid > [data-cell="margin"],
+.product-row-grid > [data-cell="type"] {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: baseline;
+  column-gap: 0.2rem;
+  row-gap: 0.25rem;
+}
+/* Light resting border so each field reads as its own editable box in the card.
+   The :not() guards let hover/focus fall through to the Tailwind affordance
+   (hover:border-slate/15, focus-within:border-plum); the wide row resets this to
+   transparent below. slate token adapts to dark mode. */
+.product-row-grid > [data-cell="price"]:not(:hover):not(:focus-within),
+.product-row-grid > [data-cell="aov"]:not(:hover):not(:focus-within),
+.product-row-grid > [data-cell="margin"]:not(:hover):not(:focus-within),
+.product-row-grid > [data-cell="type"]:not(:hover):not(:focus-within) {
+  border-color: color-mix(in oklab, var(--color-slate) 18%, transparent);
+}
+.product-row-grid .product-field-label { flex-basis: 100%; }
+.product-row-grid > [data-cell="price"] input,
+.product-row-grid > [data-cell="aov"] input,
+.product-row-grid > [data-cell="margin"] input,
+.product-row-grid .product-type-select { text-align: left; }
+
+@container prow (min-width: 600px) {
+  .product-row-grid {
+    grid-template-columns: 28px minmax(0, 1fr) 76px 76px 72px 92px;
+    grid-template-areas: "img name price aov margin type";
+    column-gap: 0.375rem;
+    row-gap: 0;
+  }
+  .product-row-grid > [data-cell="img"] { align-self: center; }
+  /* Wide row: fields collapse back to a single right-aligned value; the column
+     header supplies the labels, and the type select fills its column. */
+  .product-row-grid > [data-cell="price"],
+  .product-row-grid > [data-cell="aov"],
+  .product-row-grid > [data-cell="margin"],
+  .product-row-grid > [data-cell="type"] {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    align-items: center;
+  }
+  /* Wide table row: no resting border (kept clean); hover/focus still reveal it. */
+  .product-row-grid > [data-cell="price"]:not(:hover):not(:focus-within),
+  .product-row-grid > [data-cell="aov"]:not(:hover):not(:focus-within),
+  .product-row-grid > [data-cell="margin"]:not(:hover):not(:focus-within),
+  .product-row-grid > [data-cell="type"]:not(:hover):not(:focus-within) {
+    border-color: transparent;
+  }
+  .product-row-grid .product-field-label { display: none; }
+  .product-row-grid > [data-cell="price"] input,
+  .product-row-grid > [data-cell="aov"] input,
+  .product-row-grid > [data-cell="margin"] input { text-align: right; }
+  .product-row-grid .product-type-select { width: 100%; text-align: center; }
+}

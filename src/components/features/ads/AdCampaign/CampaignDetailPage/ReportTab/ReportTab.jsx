@@ -91,9 +91,14 @@ export default function ReportTab({ campaignId, health, analyzedAt = null, readL
 
   return (
     <div className="pt-5 @min-[760px]:flex @min-[760px]:h-full @min-[760px]:flex-col">
-      <div className="@min-[760px]:grid @min-[760px]:min-h-0 @min-[760px]:flex-1 @min-[760px]:grid-cols-[minmax(0,1fr)_300px] @min-[760px]:gap-6">
-        {/* Col 1 — verdict + analysis, scrolls independently */}
-        <div ref={analysisRef} className="min-w-0 @min-[760px]:h-full @min-[760px]:overflow-y-auto @min-[760px]:pb-16 @min-[760px]:pr-4">
+      {/* Narrow (stacked): flex-col so `order` can float the recommended moves
+          to the TOP — actions are what the user wants first on a small panel.
+          Wide (≥760px): a two-column grid where DOM order (read | moves) is
+          restored via @min-[760px]:order-none. */}
+      <div className="flex flex-col @min-[760px]:grid @min-[760px]:min-h-0 @min-[760px]:flex-1 @min-[760px]:grid-cols-[minmax(0,1fr)_300px] @min-[760px]:gap-6">
+        {/* Col 1 — verdict + analysis, scrolls independently. mt-8 gives it
+            breathing room below the moves block when stacked. */}
+        <div ref={analysisRef} className="min-w-0 mt-8 @min-[760px]:mt-0 @min-[760px]:h-full @min-[760px]:overflow-y-auto @min-[760px]:pb-16 @min-[760px]:pr-4">
           {historicalAt && (
             <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-slate/12 bg-slate/[0.03] px-3 py-2">
               <span className="text-[12px] text-slate">Viewing your analysis from {formatDateTime(historicalAt)}</span>
@@ -135,7 +140,7 @@ export default function ReportTab({ campaignId, health, analyzedAt = null, readL
         </div>
 
         {/* Col 2 — the recommended moves, scrolls independently */}
-        <aside className="mt-8 pb-16 @min-[760px]:mt-0 @min-[760px]:h-full @min-[760px]:overflow-y-auto @min-[760px]:pb-16">
+        <aside className="order-first pb-16 @min-[760px]:order-none @min-[760px]:mt-0 @min-[760px]:h-full @min-[760px]:overflow-y-auto @min-[760px]:pb-16">
           <ReportMoves
             streaming={!!streaming}
             refreshing={refreshing}
