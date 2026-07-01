@@ -65,7 +65,7 @@ export default function ActiveView({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
-            className="w-full pl-2 flex-1 pb-4"
+            className="w-full px-2 pr-4 flex-1 pb-4"
           >
             <div className="max-w-2xl mx-auto">
             {isLoadingOlder && (

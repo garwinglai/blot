@@ -65,7 +65,7 @@ const AdvisorySchema = z.object({
   // For a question whose answer changes the math, name the durable fact it captures
   // (e.g. 'lead_close_rate', 'avg_sale_value_cents') and the shape of the answer.
   fact_key: z.string().nullable().optional(),
-  answer_kind: z.string().optional(), // ratio | currency | number | text
+  answer_kind: z.string().optional(), // ratio | dollars | number | text
   // For a manual_task: what to watch once it's done (rides into monitoring next run).
   monitor: z.string().nullable().optional(),
 });
@@ -368,16 +368,25 @@ const SYSTEM_PROMPT = [
   "  - 'question' — you need a NUMBER only the owner has and it changes the read or the math: the",
   "    lead-to-sale close rate, the true average order value, the refund rate. If the answer feeds the",
   "    economics, set `fact_key` (e.g. 'lead_close_rate', 'avg_sale_value_cents') and `answer_kind`",
-  "    (ratio|currency|number|text). A close rate is the highest-value question on a LEAD campaign — it",
+  "    (ratio|dollars|number|text — money is captured in DOLLARS, e.g. 250 for $250, never cents). A",
+  "    close rate is the highest-value question on a LEAD campaign — it",
   "    is what turns cost per lead into real cost per customer; ask it whenever profit can't be judged.",
   "  - 'manual_task' — an off-Meta FIX Blot can't execute (a landing-page change, an offer change). Set",
   "    `monitor` to the metric to watch once it's done (e.g. 'the landing-to-lead rate after the change')",
   "    so the next analysis closes the loop. EVERY landing-page fix from the page audit is a manual_task.",
   "  - 'check' — a confirmation with no number to capture (confirm the leads are real, sanity-check",
   "    pricing). Default when none of the above fits.",
-  "  Each: { title (short imperative the owner reads in a glance), why (one plain sentence), kind, and",
-  "  fact_key/answer_kind or monitor when they apply }. This is where a 'before you relaunch, also",
-  "  confirm X' belongs, NOT the body. Use only for genuine next-steps; most reports have 0-2.",
+  "  Each: { title — for a QUESTION, the PLAIN QUESTION the owner reads and can answer at a glance",
+  "  ('How much do you make per sale?', 'What share of leads become customers?'); for a CHECK or",
+  "  manual_task, a short imperative ('Confirm the leads are real', 'Fix the landing page hero'). 4-7",
+  "  words, never vague — 'Tell me what a sale is worth' is ambiguous, 'How much do you make per sale?'",
+  "  is not. why (ONE short,",
+  "  direct sentence, under ~18 words — what to provide and why it matters; NO scenario math, NO stacked",
+  "  clauses, no 'at $7.68 a lead on an $885 product...' build-up), kind, and fact_key/answer_kind or",
+  "  monitor when they apply }. Good why: 'Without the revenue per sale I can't tell if your $51-per-",
+  "  customer cost is profitable.' Too long: a sentence that walks the lead cost, the close-rate math, and",
+  "  the verdict all at once. This is where a 'before you relaunch, also confirm X' belongs, NOT the body.",
+  "  Use only for genuine next-steps; most reports have 0-2.",
   "",
   "Use these EXACT enum strings (any other value is invalid and will be rejected):",
   `- action_type: ${ACTION_TYPES.join(" | ")}. (kill_ad / kill_adset pause the entity on Meta; refresh_creative covers any new-creative or new-angle direction.)`,

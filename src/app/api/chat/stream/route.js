@@ -191,6 +191,24 @@ export async function POST(request) {
       persistPin(viewedCampaignId);
     }
 
+    // Focused LEDGER item — persist across turns. A ledger card (a check / question / manual task)
+    // opens chat, but Blot usually needs several follow-up turns before it can record the outcome —
+    // by then the per-request id is long gone (only the seeding turn carries it). Mirror the pin:
+    // stash it on the conversation so record_analysis_outcome resolves THIS row on a later turn.
+    // The tool clears it once it records, so a stale focus can't mis-record a later answer.
+    const validLedgerId = ledger_item_id && /^[0-9a-f-]{36}$/i.test(ledger_item_id) ? ledger_item_id : null;
+    if (validLedgerId && conversation.metadata?.focus_ledger_item_id !== validLedgerId) {
+      conversation.metadata = { ...(conversation.metadata || {}), focus_ledger_item_id: validLedgerId };
+      supabase
+        .from("conversations")
+        .update({ metadata: conversation.metadata })
+        .eq("id", conversationId)
+        .then(({ error }) => {
+          if (error) console.error("[chat/stream] focus_ledger persist failed:", error.message);
+        });
+    }
+    const effectiveLedgerItemId = validLedgerId || conversation.metadata?.focus_ledger_item_id || null;
+
     // Per-conversation ad account. When the user picks an account in the
     // in-chat picker, remember it on the conversation so Blot scopes to it for
     // the rest of this chat instead of re-asking. A fresh pick overrides the
@@ -508,6 +526,47 @@ export async function POST(request) {
             + `- Why, from your own analysis: ${rec.reasoning || "see the analysis above"}`
             + (sd.goal ? `\n- Goal: ${sd.goal}` : "")
             + execLine;
+        }
+      }
+    }
+
+    // ── Focused ledger item → chat ──
+    // The owner clicked "Next" or "Ask Blot" on a report INFO card (a check, a question, or a
+    // manual task). Inject its context so the analyst opens by explaining exactly what it needs and
+    // why it matters for the campaign — and can COMPLETE it right here (answer + record on consent),
+    // so the owner never has to bounce back to a button. Same id whether they clicked Next or Ask
+    // Blot (the seed text sets the tone); this directive supports both understanding and acting.
+    if (ledger_item_id && /^[0-9a-f-]{36}$/i.test(ledger_item_id)) {
+      const { data: li } = await supabase
+        .from("analysis_ledger")
+        .select("kind, title, detail, status, answer_text, monitor_note, signal_data")
+        .eq("id", ledger_item_id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (li) {
+        const sd = li.signal_data || {};
+        if (li.status === "answered" || li.status === "completed") {
+          knowledgeBlocksForUnified +=
+            `\n\n[FOCUSED CHECK — ALREADY HANDLED]\n`
+            + `The owner is following up on a ${li.kind} they already handled: "${li.title}"${li.answer_text ? ` (they said: ${li.answer_text})` : ""}${li.monitor_note ? `, monitoring ${li.monitor_note}` : ""}. Do NOT re-ask it. Speak to what it means for the campaign now and what to watch. If it changed the read and they want a fresh one, tell them to hit the **REANALYZE** button.`;
+        } else if (li.status === "dismissed") {
+          knowledgeBlocksForUnified +=
+            `\n\n[FOCUSED CHECK — PREVIOUSLY DISMISSED]\n`
+            + `The owner is reopening a ${li.kind} they passed on: "${li.title}". Explain what it is and why it matters, and acknowledge they dismissed it — don't re-pitch it as new. If they now want to handle it, help them do it right here (answer + record on their go-ahead).`;
+        } else {
+          const kindLine =
+            li.kind === "question"
+              ? `This is a QUESTION you need answered${sd.fact_key ? ` (it captures ${sd.fact_key})` : ""}. In a sentence or two, say what number you need and why it matters for THIS campaign's economics, grounded in its real figures. If they give it, follow the save flow — restate, ask to save, record on their yes — so they can answer right here, no button needed.`
+              : li.kind === "manual_task"
+                ? `This is a MANUAL TASK the owner does off Meta. Explain the specific change and why it helps${sd.monitor ? `, and that you'll watch ${sd.monitor} after` : ""}. When they report doing it, record it completed on their confirmation. They can handle it from here.`
+                : `This is a CHECK to confirm. Explain what to verify and why it matters for the campaign. When they confirm it, record it on their go-ahead. They can do it right here.`;
+          knowledgeBlocksForUnified +=
+            `\n\n[FOCUSED CHECK]\n`
+            + `The owner opened this info card on the campaign report. Work THIS item with them:\n`
+            + `- Item: "${li.title}" (${li.kind})\n`
+            + (li.detail ? `- Why it matters: ${li.detail}\n` : "")
+            + `${kindLine}\n`
+            + `Lead with a short, direct answer (a sentence or two, no preamble or scenario math — see HOW YOU SOUND). They may have clicked to understand it OR to handle it; either way, help them do it here without sending them back to a button. Do NOT re-run the report — once it's recorded, point them to the **REANALYZE** button.`;
         }
       }
     }
@@ -835,10 +894,7 @@ export async function POST(request) {
                 focus_recommendation_id && /^[0-9a-f-]{36}$/i.test(focus_recommendation_id)
                   ? focus_recommendation_id
                   : null,
-              ledgerItemId:
-                ledger_item_id && /^[0-9a-f-]{36}$/i.test(ledger_item_id)
-                  ? ledger_item_id
-                  : null,
+              ledgerItemId: effectiveLedgerItemId,
             });
           }
 

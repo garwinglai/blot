@@ -51,7 +51,7 @@ function deriveView({ health, stream }) {
  * disturbing the other. Operational criticals stay with the analysis since they invalidate the
  * read; platform CTAs (link product) live in the moves sidebar as an action.
  */
-export default function ReportTab({ campaignId, health, diagnoses = [], actions = [], dismissed = [], ledger = [], ledgerDismissed = [], onRefresh, onLinkProduct, report }) {
+export default function ReportTab({ campaignId, health, diagnoses = [], actions = [], dismissed = [], ledger = [], ledgerDismissed = [], refreshing = false, onRefresh, onLinkProduct, report }) {
   const { running, error, stream } = report;
 
   // Follow the analysis to the bottom as it streams — scrolls col 1's own container
@@ -116,6 +116,7 @@ export default function ReportTab({ campaignId, health, diagnoses = [], actions 
         <aside className="mt-8 pb-16 lg:mt-0 lg:h-full lg:overflow-y-auto lg:pb-16">
           <ReportMoves
             streaming={!!streaming}
+            refreshing={refreshing}
             accountCap={accountCap}
             platform={platformFindings}
             executable={recs}

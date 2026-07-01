@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useMetaCampaign, useCampaignHealth, useProducts } from "@/hooks";
@@ -138,6 +138,34 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     onRefresh: refreshHealth,
     enabled: reportActive,
   });
+
+  // When a chat tool (record_analysis_outcome) saves a ledger outcome, it fires a
+  // blot:campaign-health-dirty event over the live stream. Refetch health right then so the
+  // card greens out mid-reply instead of 5-10s later, and hold a `healthRefreshing` flag so
+  // the Reanalyze button + moves column show "updating" and Reanalyze can't fire mid-write.
+  const [healthRefreshing, setHealthRefreshing] = useState(false);
+  // When a save changes the read, Blot tells the owner to hit Reanalyze — pulse the button so
+  // that cue lands. Set from the same dirty event (suggests_reanalysis), cleared once they click
+  // it or a run starts, so it never pulses forever.
+  const [reanalyzeNudge, setReanalyzeNudge] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    function onDirty(e) {
+      if (e?.detail?.suggests_reanalysis) setReanalyzeNudge(true);
+      setHealthRefreshing(true);
+      Promise.resolve(refreshHealth?.()).finally(() => setHealthRefreshing(false));
+    }
+    window.addEventListener("blot:campaign-health-dirty", onDirty);
+    return () => window.removeEventListener("blot:campaign-health-dirty", onDirty);
+  }, [refreshHealth]);
+  // Stop pulsing the moment a run kicks off — the owner acted on the cue.
+  useEffect(() => {
+    if (report.running) setReanalyzeNudge(false);
+  }, [report.running]);
+  const handleReanalyze = useCallback(() => {
+    setReanalyzeNudge(false);
+    return report.runReport?.();
+  }, [report]);
 
   const campaign = showBrief ? dbRecord : metaCampaign;
   // Loading: drafts wait on dbCampaigns; pushed-via-UUID waits on BOTH the
@@ -657,7 +685,9 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
               reportActive ? (
                 <ReportControls
                   running={report.running}
-                  onReanalyze={report.runReport}
+                  refreshing={healthRefreshing}
+                  onReanalyze={handleReanalyze}
+                  nudge={reanalyzeNudge}
                   hasReport={!!health}
                   lastAnalyzed={health?.computed_at}
                 />
@@ -683,6 +713,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             dismissed={dismissed}
             ledger={ledger}
             ledgerDismissed={ledgerDismissed}
+            refreshing={healthRefreshing}
             onRefresh={refreshHealth}
             onLinkProduct={() => setLinkProductOpen(true)}
             report={report}

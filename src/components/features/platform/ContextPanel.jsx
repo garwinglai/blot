@@ -1,6 +1,6 @@
 "use client";
 
-import { Component } from "react";
+import { Component, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { XMarkIcon, ArrowPathIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
@@ -121,6 +121,25 @@ function renderPersistentPanel(id, data) {
 export default function ContextPanel({ onClose }) {
   const { activePanel, openedPanels, panelDataByPanel } = useWorkspace();
 
+  // Re-show relayout. Persistent panels are hidden via display:none and kept mounted
+  // (warm, no refetch). A panel hidden while its nested independent-scroll grid (the
+  // report tab's two columns use lg:h-full inside a min-h-0 grid) can keep the
+  // collapsed height it computed while hidden — the tab renders "funky" on reopen
+  // until a manual refresh forces a fresh layout pass. Toggling the just-shown layer's
+  // display off→on invalidates layout so the browser recomputes it correctly, without
+  // remounting or refetching. Scoped to the active layer, one frame, no visible flicker.
+  const activeLayerRef = useRef(null);
+  useEffect(() => {
+    const el = activeLayerRef.current;
+    if (!el || typeof window === "undefined") return undefined;
+    const raf = window.requestAnimationFrame(() => {
+      el.style.display = "none";
+      void el.offsetHeight; // force reflow while hidden
+      el.style.display = "block"; // matches the inline style React set for the active layer
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activePanel]);
+
   return (
     <div className="h-full relative bg-paper overflow-hidden">
       <button
@@ -139,6 +158,7 @@ export default function ContextPanel({ onClose }) {
         return (
           <div
             key={id}
+            ref={isActive ? activeLayerRef : null}
             className="absolute inset-0"
             style={{ display: isActive ? "block" : "none" }}
             aria-hidden={!isActive}

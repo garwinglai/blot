@@ -29,10 +29,12 @@ export function createSaveProductDetailsTool(ctx) {
   return tool({
     description:
       "Persist product economics the USER stated in chat to their product " +
-      "record. Call this AFTER the user confirms the value (the prompt asks " +
-      "you to confirm before saving). Use when a product is missing data the " +
-      "plan needs — most often margin (imports land at 0%) or AOV — or when the " +
-      "user corrects an existing value. product_id MUST come from the " +
+      "record. This WRITES the owner's data, so call it ONLY after the user has " +
+      "explicitly agreed to save it — a separate 'yes', in a LATER message than " +
+      "your ask. The user stating a number is NOT agreement to save it; never " +
+      "call this in the same message you ask to save. Use when a product is " +
+      "missing data the plan needs — most often margin (imports land at 0%) or " +
+      "AOV — or when the user corrects an existing value. product_id MUST come from the " +
       "@-mention / get_top_products / consult_product_catalog (a real catalog " +
       "id, never invented). Pass only the fields the user actually gave; omit " +
       "the rest. After this returns ok, re-run the economics math and build — " +

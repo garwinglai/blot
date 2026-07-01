@@ -86,8 +86,14 @@ export function buildLedgerContinuity(rows = [], nowMs = Date.now()) {
   for (const r of rows) {
     const days_since = daysSince(r.resolved_at || r.created_at, nowMs);
     if (r.status === "answered") {
+      // Render money in dollars ($250, not "25000 cents") and a rate as a fraction, so the analyzer
+      // reads the fact in human units. fact_value for money is stored in cents.
       const a = r.fact_value != null
-        ? `${r.fact_value}${r.fact_unit === "ratio" ? " (ratio)" : r.fact_unit === "cents" ? " cents" : ""}`
+        ? r.fact_unit === "cents"
+          ? `$${(Number(r.fact_value) / 100).toFixed(2).replace(/\.00$/, "")}`
+          : r.fact_unit === "ratio"
+            ? `${r.fact_value} (ratio)`
+            : String(r.fact_value)
         : (r.answer_text || null);
       confirmed_facts.push({ q: r.title, a, ...(r.fact_key ? { fact_key: r.fact_key } : {}), days_since });
     } else if (r.status === "completed") {

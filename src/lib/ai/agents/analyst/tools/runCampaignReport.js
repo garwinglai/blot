@@ -19,7 +19,8 @@ function createRunCampaignReportTool({ timeZone = null } = {}) {
       "acquisition funnel against benchmarks, judges scale/kill/refresh, and saves the report " +
       "plus recommended actions. Get the campaign_id from list_campaigns first if you don't have it. " +
       "After calling this, tell the user the headline verdict in one or two sentences and point them " +
-      "to the report link that appears.",
+      "to the report link that appears. (Not available when the owner is already viewing a campaign's " +
+      "report — there a re-read happens via the panel's Reanalyze control, not in chat.)",
     inputSchema: z.object({
       campaign_id: z.string().describe("Meta campaign ID to analyze (from list_campaigns)."),
     }),

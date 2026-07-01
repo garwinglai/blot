@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import BlotMascot from "@/components/ui/Icons/BlotMascot";
 import ReportActionItem from "./ReportActionItem";
 import ReportLedgerItem from "./ReportLedgerItem";
@@ -20,7 +21,7 @@ function Card({ children }) {
  * the analysis streams the moves aren't ready (they need the guard + a DB round-trip), so we
  * show a Blot working state instead.
  */
-export default function ReportMoves({ streaming, accountCap = null, platform = [], executable = [], ledger = [], dismissed = [], ledgerDismissed = [], campaignId, onRefresh, onPlatformCta }) {
+export default function ReportMoves({ streaming, refreshing = false, accountCap = null, platform = [], executable = [], ledger = [], dismissed = [], ledgerDismissed = [], campaignId, onRefresh, onPlatformCta }) {
   if (streaming) {
     return (
       <div>
@@ -46,6 +47,12 @@ export default function ReportMoves({ streaming, accountCap = null, platform = [
             <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-plum/10 px-1.5 text-[11px] font-semibold tabular-nums text-plum">
               {total}
             </span>
+            {refreshing && (
+              <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-slate">
+                <ArrowPathIcon className="w-3 h-3 animate-spin" aria-hidden="true" />
+                Saving…
+              </span>
+            )}
           </div>
           <div className="space-y-3">
             {accountCap && <ReportAccountCapItem finding={accountCap} campaignId={campaignId} />}

@@ -18,28 +18,33 @@
 import { tool } from "ai";
 import { z } from "zod";
 
-// Coerce a stated value to the stored numeric for a durable fact. A ratio may arrive as
-// 0.3 or 30 (percent) — normalize percent→ratio; currency arrives in dollars → cents.
-function normalizeFactValue(value, unit) {
+// Coerce a stated value to the stored numeric for a durable fact. The model passes the number
+// exactly as the owner said it — a rate as a fraction or percent, MONEY AS DOLLARS (250 for $250,
+// never cents). We do the one conversion to storage here: percent→fraction, dollars→cents. The
+// fact_key may end in _cents (that's the storage column), but the INPUT is always dollars — this is
+// the single place the ×100 happens, so the model must never pre-convert (the $250→$25k bug).
+export function normalizeFactValue(value, unit) {
   const n = Number(value);
   if (!Number.isFinite(n)) return null;
   if (unit === "ratio") return n > 1 ? n / 100 : n; // 30 → 0.30, 0.3 → 0.3
-  if (unit === "cents") return Math.round(n * 100); // dollars → cents
+  if (unit === "dollars") return Math.round(n * 100); // 250 dollars → 25000 cents
   return n;
 }
 
 export function createRecordAnalysisOutcomeTool(context) {
-  const { supabase, userId, ledgerItemId: focusedLedgerItemId } = context || {};
+  const { supabase, userId, ledgerItemId: focusedLedgerItemId, conversationId, conversation, emitSSE } = context || {};
 
   return tool({
     description:
-      "Record the outcome of a check, question, or manual task Blot surfaced in the analysis. " +
-      "Call this when the owner ANSWERS a question you asked, CONFIRMS a check, or reports DOING " +
-      "a manual task (a landing-page change, an offer change). Restate what you understood first, " +
-      "then record it. Capture a reusable NUMBER (a lead-to-sale close rate, a true average order " +
-      "value, a refund rate) as a durable_fact so it feeds future analysis and the profit math. " +
-      "For a finished manual task, set monitor_note to what should be watched next. Do NOT reanalyze " +
-      "the campaign after recording — OFFER to and wait for an explicit yes.",
+      "Record the outcome of a check, question, or manual task Blot surfaced in the analysis " +
+      "(it greens out on the report and feeds the next read). This WRITES the owner's data, so call " +
+      "it ONLY after they have explicitly agreed to save/record it — a separate 'yes', NOT just their " +
+      "stating the answer. When the owner answers a question, confirms a check, or reports finishing a " +
+      "manual task, you RESTATE it and ASK to save; you record in a LATER turn once they agree. Never " +
+      "call this in the same message you ask. Capture a reusable NUMBER (a lead-to-sale close rate, a " +
+      "true average order value, a refund rate) as a durable_fact so it feeds future analysis and the " +
+      "profit math. For a finished manual task, set monitor_note to what should be watched next. After " +
+      "recording, do NOT regenerate the report in chat — point the owner to the Reanalyze button.",
     inputSchema: z.object({
       ledgerItemId: z
         .string()
@@ -56,8 +61,8 @@ export function createRecordAnalysisOutcomeTool(context) {
       durable_fact: z
         .object({
           key: z.string().describe("e.g. 'lead_close_rate', 'avg_sale_value_cents', 'refund_rate'"),
-          value: z.number().describe("The stated number (a ratio like 0.3 or 30, dollars for a currency fact)."),
-          unit: z.enum(["ratio", "cents", "number", "text"]).describe("ratio = a rate/percent; cents = a dollar amount; number = a plain count"),
+          value: z.number().describe("The number EXACTLY as the owner stated it, in plain units — 250 for $250 (NEVER 25000), 0.15 or 15 for a 15% rate, 5 for 5 items. Do NOT convert money to cents yourself even if the key ends in _cents; the tool stores it in cents for you. Passing cents here is the $250→$25,000 bug."),
+          unit: z.enum(["ratio", "dollars", "number", "text"]).describe("ratio = a rate or percent (0.15 or 15); dollars = a money amount, passed as DOLLARS (250 for $250); number = a plain count; text = non-numeric"),
           scope: z.enum(["campaign", "business"]).optional().describe("'business' (default for a close rate / store-wide value) applies to all the owner's campaigns; 'campaign' is this one only."),
         })
         .optional()
@@ -98,9 +103,12 @@ export function createRecordAnalysisOutcomeTool(context) {
             update.is_durable_fact = true;
             update.fact_key = durable_fact.key;
             update.fact_value = factValue;
-            update.fact_unit = durable_fact.unit;
+            // Store the STORED unit, not the input unit: money is normalized to cents, so record
+            // 'cents' (the economics reader + continuity read the value in that unit). A rate stays a
+            // fraction. This keeps fact_value and fact_unit consistent (the input was dollars).
+            update.fact_unit = durable_fact.unit === "dollars" ? "cents" : durable_fact.unit;
             update.fact_scope = durable_fact.scope || "business";
-            // A durable fact changes the read (and often the math), so a re-read is worth offering.
+            // A durable fact changes the read (and often the math), so the owner should Reanalyze.
             suggestsReanalysis = true;
           }
         }
@@ -117,12 +125,31 @@ export function createRecordAnalysisOutcomeTool(context) {
           return JSON.stringify({ error: "Couldn't save that. Try again in a moment." });
         }
 
+        // Clear the persisted focus so a later, unrelated answer in this same chat can't be
+        // mis-recorded onto this now-resolved row. Best-effort — opening another card overwrites it.
+        try {
+          if (conversationId && conversation?.metadata?.focus_ledger_item_id) {
+            const meta = { ...conversation.metadata };
+            delete meta.focus_ledger_item_id;
+            conversation.metadata = meta;
+            await supabase.from("conversations").update({ metadata: meta }).eq("id", conversationId);
+          }
+        } catch (_) { /* non-fatal */ }
+
+        // Tell the open report panel to refetch NOW so the card greens out mid-stream (not
+        // 5-10s later when SWR happens to revalidate). Rides the live SSE channel; the client
+        // turns it into a window event the report listens for. Scoped to a real write.
+        // suggests_reanalysis rides along so the open report can PULSE the Reanalyze button when
+        // this save changed the read (a durable fact / completed task) — matching the bold
+        // **REANALYZE** cue Blot gives in chat, so the owner doesn't miss it.
+        emitSSE?.({ type: "campaign_health_dirty", ledger_item_id: targetId, suggests_reanalysis: suggestsReanalysis });
+
         return JSON.stringify({
           recorded: true,
           status: kind,
           kind: existing.kind,
           captured_fact: update.fact_key ? { key: update.fact_key, value: update.fact_value, unit: update.fact_unit } : null,
-          // Blot uses this to OFFER a reanalysis (never to run one itself).
+          // True → tell the owner to hit Reanalyze on the report (Blot never re-runs it itself).
           suggests_reanalysis: suggestsReanalysis,
         });
       } catch (err) {

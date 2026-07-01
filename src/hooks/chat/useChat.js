@@ -327,6 +327,14 @@ export function useChat(conversationId) {
             if (isStale()) return;
             setStreamingPromptForChoice(data);
           },
+          onCampaignHealthDirty: (data) => {
+            // A chat tool (record_analysis_outcome) just wrote ledger/health data. Tell the
+            // open report panel to refetch NOW so the card greens out mid-stream instead of
+            // waiting on SWR's next revalidation. Fires during the stream, scoped to real writes.
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent("blot:campaign-health-dirty", { detail: data || {} }));
+            }
+          },
           onAck: (content) => {
             // Pre-LLM ack. Renders as an instant text bubble while the LLM
             // is still warming up. Crucially: does NOT touch streamingContent

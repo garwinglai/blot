@@ -78,9 +78,12 @@ export function buildAnalystTools(mode, context = {}) {
   }
 
   // analyze mode
-  // When campaign context is already injected into the system prompt
-  // (via assembleCampaignContext), the AI has all campaign/ad set/ad data.
-  // Skip data-reading tools to prevent redundant fetches and conflicting results.
+  // When campaign context is already injected into the system prompt (via
+  // assembleCampaignContext), the AI has all campaign/ad set/ad data, so we skip the
+  // data-reading tools. We deliberately do NOT register run_campaign_report here: the owner
+  // is already viewing this report, so a re-read should update it IN PLACE via the panel's
+  // Reanalyze control, not spawn a fresh report + link card in chat. Blot records new info
+  // (record_analysis_outcome) and points the owner to Reanalyze — see CAMPAIGN_ANALYST_DISCIPLINE.
   if (context.hasCampaignContext) {
     return { ...planEditTool, ...campaignActionTools };
   }

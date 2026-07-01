@@ -312,7 +312,7 @@ function fmtLedger(ledger) {
   const resolved = ledger.filter((l) => l.status === "answered" || l.status === "completed");
   let s = "";
   if (open.length) {
-    s += `\nOpen checks/questions Blot is waiting on (record with record_analysis_outcome when the owner answers or finishes one):\n`;
+    s += `\nOpen checks/questions Blot is waiting on (when the owner answers one, restate it and ask to save, then record with record_analysis_outcome only after they agree — never in the same turn):\n`;
     for (const l of open) s += `- [${l.kind}] ${l.title}${l.detail ? `: ${l.detail}` : ""}\n`;
   }
   if (resolved.length) {

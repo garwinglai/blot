@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRightIcon, ChatBubbleLeftIcon } from "@heroicons/react/24/outline";
-import { Modal } from "@/components/ui/Modal";
-import { MoveIcon, AskBlotButton, ResolvedFooter, sendToBlot } from "./reportMoveParts";
+import { ArrowRightIcon } from "@heroicons/react/24/outline";
+import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, sendToBlot } from "./reportMoveParts";
 
 // The card is just the directive + the decision. Title = the model's short imperative
 // (signal_data.title), falling back to a generic per-action label. The reasoning
@@ -103,32 +102,17 @@ export default function ReportActionItem({ action, campaignId, onStatusChange })
         )}
       </div>
 
-      <Modal isOpen={confirmOpen} onClose={() => setConfirmOpen(false)} maxWidth="max-w-sm">
-        <p className="text-[15px] font-semibold text-ink">Dismiss this move?</p>
-        <p className="mt-1.5 text-[13px] text-ink/60 leading-relaxed">{title}</p>
-        <p className="mt-3 text-[12px] text-ink/55 leading-relaxed">
-          Blot will stop showing this and remember you passed on it, so it won&apos;t raise it again unless the numbers get worse. Want Blot to explain it first?
-        </p>
-        {error && <p className="mt-2 text-[11px] text-apricot">{error}</p>}
-        <div className="mt-5 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={handleChat}
-            className="inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-[12px] font-medium text-slate transition-colors hover:text-ink"
-          >
-            <ChatBubbleLeftIcon className="w-3.5 h-3.5" />
-            Ask Blot
-          </button>
-          <button
-            type="button"
-            onClick={handleDismiss}
-            disabled={loading}
-            className="rounded-md bg-red-500 px-3 py-1.5 text-[12px] font-medium text-paper transition-colors hover:bg-red-600 disabled:opacity-50"
-          >
-            {loading ? "Dismissing…" : "Dismiss"}
-          </button>
-        </div>
-      </Modal>
+      <DismissMoveModal
+        isOpen={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        heading="Dismiss this move?"
+        title={title}
+        note="Blot will stop showing this and remember you passed on it, so it won't raise it again unless the numbers get worse. Want Blot to explain it first?"
+        onAskBlot={handleChat}
+        onConfirm={handleDismiss}
+        loading={loading}
+        error={error}
+      />
     </div>
   );
 }
