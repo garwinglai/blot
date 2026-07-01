@@ -226,6 +226,19 @@ function actionsFromRecommendations(recommendations = []) {
  * the linked plan's scaling_history (best-effort — imported campaigns have no plan). The
  * newest health row here is the LAST analysis (the new row is written AFTER reason()).
  */
+// A written read carries embedded ```chart / ```creative fences that reference THAT run's data
+// and images (absent now), so strip them before threading the read forward, and trim it to keep
+// the continuity context lean. Returns null when nothing readable remains.
+function stripReadEmbeds(md, max = 2000) {
+  if (!md) return null;
+  const cleaned = md
+    .replace(/```chart[\s\S]*?```/g, "")
+    .replace(/```creative[\s\S]*?```/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return cleaned ? cleaned.slice(0, max) : null;
+}
+
 async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
   if (!metaCampaignId) return null;
   const [healthRes, movesRes, dismissedRes, ledgerRes] = await Promise.all([
@@ -285,6 +298,18 @@ async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
     };
   });
 
+  // The last couple of runs' FULL written reads — the reasoning + conclusion you reached, not just
+  // the verdict — so this reanalysis builds on your prior thinking instead of re-deriving it. Newest
+  // first; embeds stripped, body trimmed. The prompt frames these as PAST reads to reaffirm or revise.
+  const prior_reads = (healthRes.data || [])
+    .slice(0, 2)
+    .map((r) => {
+      const be = r.break_even_signal || {};
+      const written = stripReadEmbeds(be.body);
+      return written ? { at: r.computed_at, verdict: r.composite_health || null, headline: be.headline || null, written_read: written } : null;
+    })
+    .filter(Boolean);
+
   const actions_taken = buildActionLedger(movesRes.data || [], Date.now());
   const declined_moves = buildDismissedLedger(dismissedRes.data || [], Date.now());
   const { confirmed_facts, completed_tasks, declined_checks } = buildLedgerContinuity(ledgerRes.data || [], Date.now());
@@ -293,6 +318,7 @@ async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
   if (!snapshots.length && !actions_taken.length && !declined_moves.length && !hasLedger) return null;
   return {
     snapshots,
+    ...(prior_reads.length ? { prior_reads } : {}),
     actions_taken,
     ...(declined_moves.length ? { declined_moves } : {}),
     ...(confirmed_facts.length ? { confirmed_facts } : {}),
