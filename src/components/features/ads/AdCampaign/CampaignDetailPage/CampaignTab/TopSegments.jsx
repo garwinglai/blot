@@ -21,7 +21,7 @@ export default function TopSegments({ health }) {
   return (
     <section>
       <h2 className="text-lg font-medium text-ink mb-4">Segments</h2>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 @min-[520px]:grid-cols-2 gap-4">
         <SegmentTable title="Top performers" segments={best} color="text-emerald-600" />
         <SegmentTable title="Underperformers" segments={worst} color="text-red-500" />
       </div>

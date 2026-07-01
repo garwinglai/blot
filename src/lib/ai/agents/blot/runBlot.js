@@ -250,7 +250,6 @@ export function computeBlotState({ conversation, hasCampaignContext, phase, inte
  * @param {string} [args.knowledgeBlocks] — concatenated knowledge blocks + web search
  * @param {string} [args.panel]
  * @param {string} [args.panelExtras]
- * @param {Object} [args.pageSwitch] — { prevLabel, nextLabel }
  * @param {boolean} [args.hasCampaignContext]
  * @param {string} [args.metaAccessToken]
  * @param {string} [args.pixelId]
@@ -258,6 +257,8 @@ export function computeBlotState({ conversation, hasCampaignContext, phase, inte
  * @param {Object} [args.activePlan]
  * @param {string} [args.activePlanId]
  * @param {Object} [args.pageContextSnapshot]
+ * @param {string} [args.activeCampaignId] — campaign in context this turn (pin or open panel); stamped on the assistant message so the next turn can detect a swap
+ * @param {Object} [args.newChatNudge] — { campaign_count, campaign_id, campaign_label }; when set, renders the fresh-chat suggestion card
  * @param {boolean} [args.needsExtendedThinking]
  * @param {string} [args.model]
  */
@@ -280,7 +281,6 @@ export async function runBlot(args) {
     knowledgeBlocks = "",
     panel = null,
     panelExtras = "",
-    pageSwitch = null,
     hasCampaignContext = false,
     metaAccessToken = null,
     pixelId = null,
@@ -292,6 +292,8 @@ export async function runBlot(args) {
     activePlan = null,
     activePlanId = null,
     pageContextSnapshot = null,
+    activeCampaignId = null,
+    newChatNudge = null,
     needsExtendedThinking = false,
     model = null,
     mentions = null,
@@ -728,6 +730,12 @@ export async function runBlot(args) {
       detected_product: suggestNewChat.detected_product,
     }),
     ...(pageContextSnapshot && { page_context: pageContextSnapshot }),
+    // The campaign in context this turn (pin or open panel) — read by the next turn's swap detector
+    // so a mid-thread campaign change injects a hard boundary. Covers pinned AND panel-scoped chats.
+    ...(activeCampaignId && { active_campaign_id: activeCampaignId }),
+    // Deterministic breadth nudge: this thread has spanned many campaigns + run long, so the card
+    // offers a fresh chat focused on the current campaign (grounding is preserved via persisted analysis).
+    ...(newChatNudge && { new_chat_nudge: newChatNudge }),
     ...(recommendations && { recommendations }),
     ...(planIntentDetected && { plan_intent_detected: planIntentDetected }),
     ...(researchResults && { research_results: researchResults }),

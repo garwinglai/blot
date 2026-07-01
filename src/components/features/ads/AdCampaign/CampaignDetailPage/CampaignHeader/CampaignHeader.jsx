@@ -27,8 +27,8 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, onRem
   const showNotSpending = !!deliveryReason && (campaign.configuredStatus === "ACTIVE" || campaign.hasIssues);
 
   return (
-    <header className="mb-6 min-w-0 flex items-center justify-between gap-4">
-      <div className="min-w-0">
+    <header className="mb-6 min-w-0 flex flex-col items-start gap-2 @min-[420px]:flex-row @min-[420px]:items-center @min-[420px]:justify-between @min-[420px]:gap-4">
+      <div className="min-w-0 max-w-full">
         <h1 className="text-lg font-medium text-ink truncate">{campaign.name}</h1>
         <div className="mt-1 flex items-center flex-wrap gap-x-2.5 gap-y-1 text-xs text-slate">
           <StatusDot status={key} />

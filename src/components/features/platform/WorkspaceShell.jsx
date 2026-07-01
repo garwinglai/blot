@@ -10,6 +10,31 @@ const MIN_PANEL_PCT = 20;
 const MAX_PANEL_PCT = 80;
 const DEFAULT_PANEL_PCT = 50;
 
+// Hard pixel floor for the panel, on top of the percent floor. Per-panel: the
+// dense table panels (campaign detail + plan brief carry multi-column financial
+// tables and a two-column report layout) need more room than the lighter grid
+// panels (products/assets/brand kit reflow their card grids down to one column).
+// Percent-only clamping lets 20% collapse to ~250px on small laptops, so we
+// enforce these floors on top. Anything unlisted uses DEFAULT_MIN_PANEL_PX.
+const DEFAULT_MIN_PANEL_PX = 400;
+const MIN_PANEL_PX_BY_PANEL = {
+  campaigns: 480,
+  plan: 480,
+  research: 420,
+  products: 360,
+  assets: 360,
+  brandkit: 360,
+};
+
+// Convert the active panel's pixel floor into a percentage of the current
+// container so it can be applied alongside the percent clamps. Falls back to the
+// percent floor when the container hasn't measured yet.
+function minPanelPct(containerWidth, panel) {
+  if (!containerWidth) return MIN_PANEL_PCT;
+  const px = MIN_PANEL_PX_BY_PANEL[panel] ?? DEFAULT_MIN_PANEL_PX;
+  return Math.max(MIN_PANEL_PCT, (px / containerWidth) * 100);
+}
+
 // Per-panel open-time defaults. When the active panel changes to one of
 // these keys, we snap the width to the listed pct. The user can still
 // drag to resize once it's open — this is just the initial value each
@@ -31,7 +56,20 @@ export default function WorkspaceShell() {
   useEffect(() => {
     if (!activePanel) return;
     const next = PANEL_OPEN_DEFAULTS[activePanel] ?? DEFAULT_PANEL_PCT;
-    setPanelPct(next);
+    const minPct = minPanelPct(containerRef.current?.getBoundingClientRect().width, activePanel);
+    setPanelPct(Math.min(MAX_PANEL_PCT, Math.max(minPct, next)));
+  }, [activePanel]);
+
+  // Percent-based width scales with the container, so shrinking the window can
+  // push a fixed pct below MIN_PANEL_PX. Re-clamp on resize to keep the floor.
+  useEffect(() => {
+    if (!activePanel) return;
+    const onResize = () => {
+      const minPct = minPanelPct(containerRef.current?.getBoundingClientRect().width, activePanel);
+      setPanelPct((p) => Math.min(MAX_PANEL_PCT, Math.max(minPct, p)));
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
   }, [activePanel]);
 
   const handleMouseDown = useCallback((e) => {
@@ -45,7 +83,7 @@ export default function WorkspaceShell() {
       if (!containerRef.current) return;
       const rect = containerRef.current.getBoundingClientRect();
       const pct = ((e.clientX - rect.left) / rect.width) * 100;
-      setPanelPct(Math.min(MAX_PANEL_PCT, Math.max(MIN_PANEL_PCT, pct)));
+      setPanelPct(Math.min(MAX_PANEL_PCT, Math.max(minPanelPct(rect.width, activePanel), pct)));
     };
     const onUp = () => setIsDragging(false);
     document.body.style.cursor = "col-resize";

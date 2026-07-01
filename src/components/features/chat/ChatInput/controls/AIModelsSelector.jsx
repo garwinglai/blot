@@ -193,7 +193,6 @@ export default function AIModelsSelector({ selections, onSelect, onToggleAuto })
         className="flex items-center gap-1.5 px-2 py-1 text-xs text-slate/70 hover:text-slate transition-colors"
         title="AI models"
       >
-        <SparklesIcon className="w-3.5 h-3.5 text-slate/60" />
         <span className="text-xs text-cream/90">AI Models</span>
         <ChevronDownIcon className={`w-3 h-3 transition-transform ${isOpen ? "rotate-180" : ""}`} />
       </button>

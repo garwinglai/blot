@@ -89,7 +89,7 @@ export default function GeographicBreakdown({ campaignId, datePreset }) {
     >
       <div className="rounded-xl border border-slate/10 bg-paper px-5 py-5">
         <p className="text-xs font-medium text-slate mb-3">Top regions by {metric}</p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+        <div className="grid grid-cols-1 @min-[520px]:grid-cols-2 gap-6 @min-[520px]:gap-8">
           <BarChart items={left} labelClassName="w-24" max={max} total={total} />
           <BarChart items={right} labelClassName="w-24" max={max} total={total} />
         </div>

@@ -11,6 +11,7 @@
 
 import { fetchCampaignHealthData } from "./fetchCampaignHealthData";
 import { fetchFreshCampaignData } from "./fetchFreshData";
+import { buildPlanSummary } from "./onDemand/planSummary";
 import { getAdAccountSpendingStatus } from "@/services/meta/campaigns/read";
 import { buildBreakdownSections } from "@/services/meta/campaignContext";
 import { buildAccountSpendBlock } from "./campaignContextFormatters";
@@ -178,7 +179,13 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     if (accountStatus) ctx += "\n\n" + buildAccountSpendBlock(accountStatus, "ACCOUNT SPENDING LIMIT (account-wide — caps EVERY campaign, not just this one):");
     if (breakdownSections) ctx += "\n\n" + breakdownSections;
     if (lifecycle) ctx += `\n\n[CAMPAIGN LIFECYCLE]\n${lifecycle.summary}`;
-    if (pd.campaign_name) ctx += fmtPlanBlock(pd);
+    // Plan: prefer the plan the analysis persisted — it renders inside fmtHealthBlock below,
+    // identical to what the report used. Only when there's no analysis yet do we render the live
+    // plan_data here, so the campaigns-panel view still shows the strategy it launched on.
+    if (!health?.break_even_signal?.plan) {
+      const planSummary = buildPlanSummary(pd);
+      if (planSummary) ctx += fmtPlanContext(planSummary);
+    }
     if (health) ctx += `\n\nHEALTH: ${health.composite_health?.toUpperCase() || "UNKNOWN"}\n` + fmtHealthBlock(health);
     if (diagnoses?.length) ctx += fmtDiagnoses(diagnoses);
     if (evaluations?.length) ctx += fmtEvaluations(evaluations);
@@ -284,7 +291,43 @@ function fmtHealthBlock(health) {
   if (be.fact_sheet) {
     s += `\n[ANALYSIS FACT SHEET — the exact data Blot's read and recommendations above were built on. Reason from this so your answers stay consistent with the report. If a CURRENT METRICS block appears, that's the live state; flag any meaningful drift from these figures rather than silently re-deriving.]\n${JSON.stringify(be.fact_sheet)}\n`;
   }
+  // The Blot-built plan the analysis judged actual-vs-plan against — identical object the report
+  // used, so chat answers "how are we tracking to the plan?" consistently instead of re-deriving.
+  if (be.plan) s += fmtPlanContext(be.plan);
   return s;
+}
+
+// The Blot-built plan (strategy + the ONE bar) for chat, framed exactly like the analyzer steering
+// so plan-vs-actual answers match the report: break-even is the profit line, the expected cost is a
+// confidence-weighted estimate (never a grade), and the flagged risks get checked against reality.
+export function fmtPlanContext(plan) {
+  if (!plan) return "";
+  const d = (c) => (c != null ? `$${Math.round(c / 100)}` : null);
+  let s = "\n[CAMPAIGN PLAN — the strategy + bar this campaign launched on (Blot-built). Judge profit against the break-even bar (the real profit line); the expected cost is a launch estimate, so weight it by its confidence and never grade against it. Check whether the flagged risks came true.]";
+  const head = [plan.objective && `Objective: ${plan.objective}`, plan.budget && `Budget: ${plan.budget}`].filter(Boolean).join(" | ");
+  if (head) s += `\n- ${head}`;
+  if (plan.product) {
+    const p = plan.product;
+    const bits = [p.name, d(p.price_cents), p.margin_percent != null && `${p.margin_percent}% margin`].filter(Boolean).join(", ");
+    s += `\n- Product: ${bits}${plan.geo ? ` | Geo: ${plan.geo}` : ""}`;
+  } else if (plan.geo) {
+    s += `\n- Geo: ${plan.geo}`;
+  }
+  if (plan.angle) s += `\n- Angle: ${plan.angle}`;
+  if (plan.break_even_cpa_cents != null) s += `\n- Break-even cost per result: ${d(plan.break_even_cpa_cents)} (the profit line — judge profit against this)`;
+  const bar = [
+    plan.target_cpa_cents != null && `Target: ${d(plan.target_cpa_cents)}`,
+    plan.expected_cpa_cents != null && `Expected: ${d(plan.expected_cpa_cents)}${plan.expected_cpa_confidence ? ` (confidence: ${plan.expected_cpa_confidence}${plan.expected_cpa_source ? `, source: ${plan.expected_cpa_source}` : ""})` : ""}`,
+  ].filter(Boolean).join(" | ");
+  if (bar) s += `\n- ${bar}`;
+  if (Array.isArray(plan.audience) && plan.audience.length) {
+    const aud = plan.audience.map((a) => [a.role, a.age, Array.isArray(a.geo) ? a.geo.join("/") : null].filter(Boolean).join(" ")).join("; ");
+    if (aud) s += `\n- Audience: ${aud}`;
+  }
+  if (Array.isArray(plan.flagged_risks) && plan.flagged_risks.length) {
+    s += `\n- Flagged at launch (check each against reality): ` + plan.flagged_risks.map((r) => `[${r.severity}] ${r.title}`).join("; ");
+  }
+  return s + "\n";
 }
 
 function fmtDiagnoses(diagnoses) {
@@ -325,23 +368,6 @@ function fmtLedger(ledger) {
       const what = l.answer_text || (l.fact_value != null ? String(l.fact_value) : null);
       s += `- ${l.title}${what ? ` → ${what}` : " (done)"}${l.monitor_note ? ` (monitoring: ${l.monitor_note})` : ""}\n`;
     }
-  }
-  return s;
-}
-
-function fmtPlanBlock(pd) {
-  const dollars = (c) => c != null ? `$${Math.round(c / 100)}` : null;
-  let s = "\n\nPLAN:";
-  s += `\n- Objective: ${pd.objective || "—"}`;
-  s += `\n- Budget: ${pd.budget_display || "—"}`;
-  s += `\n- Audience: ${pd.audience?.description || pd.audience?.type || "—"}`;
-  if (pd.aov_cents) s += `\n- Product price: ${dollars(pd.aov_cents)}`;
-  if (pd.success_metrics?.target_roas) s += `\n- Target ROAS: ${pd.success_metrics.target_roas}x`;
-  if (pd.success_metrics?.target_cpa_cents) s += `\n- Target CPA: ${dollars(pd.success_metrics.target_cpa_cents)}`;
-  const p = pd.predictions;
-  if (p) {
-    s += `\n- Verdict: ${p.verdict} (${p.gapPct >= 0 ? "+" : ""}${p.gapPct}% vs break-even)`;
-    s += `\n- Projected ROAS: ${p.projectedRoas}x | Break-even: ${p.breakEvenRoas}x`;
   }
   return s;
 }

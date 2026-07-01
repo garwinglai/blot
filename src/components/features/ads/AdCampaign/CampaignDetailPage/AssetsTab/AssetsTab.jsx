@@ -15,7 +15,7 @@ export default function AssetsTab({ campaignId, datePreset }) {
 
   return (
     <div>
-      <div className="grid grid-cols-3 gap-4 w-full">
+      <div className="grid [grid-template-columns:repeat(auto-fill,minmax(120px,1fr))] gap-4 w-full">
         {uniqueCreatives.map((creative) => (
           <AssetImage key={creative.id} creative={creative} />
         ))}

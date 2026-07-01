@@ -56,7 +56,7 @@ export default function DraftsTable({ drafts, onSelect, onPush, selectedIds, onT
   }, [someSelected]);
 
   return (
-    <div className="border border-slate/10 rounded-xl overflow-y-auto overflow-x-hidden bg-paper max-h-full">
+    <div className="@container border border-slate/10 rounded-xl overflow-y-auto overflow-x-auto bg-paper max-h-full">
       <table className="w-full text-sm">
         <thead className="sticky top-0 z-10 bg-paper">
           <tr className="border-b border-slate/10 text-left text-[11px] uppercase tracking-wide text-slate/70">
@@ -70,10 +70,10 @@ export default function DraftsTable({ drafts, onSelect, onPush, selectedIds, onT
                 aria-label="Select all plans"
               />
             </th>
-            <SortHeader label="Status" sortKey="status" sort={sort} onSort={onSort} className="px-4 py-2 w-40" />
+            <SortHeader label="Status" sortKey="status" sort={sort} onSort={onSort} className="px-4 py-2 whitespace-nowrap" />
             <SortHeader label="Plan" sortKey="name" sort={sort} onSort={onSort} className="px-4 py-2" />
-            <SortHeader label="Last edited" sortKey="plan_updated_at" sort={sort} onSort={onSort} className="px-4 py-2 w-40" />
-            <th className="px-4 py-2 w-40 text-center"></th>
+            <SortHeader label="Last edited" sortKey="plan_updated_at" sort={sort} onSort={onSort} className="hidden @min-[520px]:table-cell px-4 py-2 w-40" />
+            <th className="px-4 py-2 text-center whitespace-nowrap"></th>
           </tr>
         </thead>
         <tbody>
@@ -96,12 +96,12 @@ export default function DraftsTable({ drafts, onSelect, onPush, selectedIds, onT
                     aria-label={`Select ${d.name || "plan"}`}
                   />
                 </td>
-                <td className="px-4 py-3"><StatusDot status={d.status} /></td>
+                <td className="px-4 py-3 whitespace-nowrap"><StatusDot status={d.status} /></td>
                 <td className="px-4 py-3">
                   <div className="text-ink truncate max-w-md">{d.name || "Untitled plan"}</div>
                 </td>
-                <td className="px-4 py-3 text-slate text-xs whitespace-nowrap">{formatRelativeDate(d.plan_updated_at || d.updated_at || d.created_at)}</td>
-                <td className="px-4 py-3 text-center">
+                <td className="hidden @min-[520px]:table-cell px-4 py-3 text-slate text-xs whitespace-nowrap">{formatRelativeDate(d.plan_updated_at || d.updated_at || d.created_at)}</td>
+                <td className="px-4 py-3 text-center whitespace-nowrap">
                   {d.status === "creatives_approved" ? (
                     <Button
                       size="sm"

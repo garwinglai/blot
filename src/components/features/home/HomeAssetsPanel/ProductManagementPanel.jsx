@@ -331,7 +331,7 @@ export default function ProductManagementPanel() {
       </div>
 
       {/* Product Table */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 overflow-y-auto overflow-x-auto">
         {/* Sticky header — column labels double as sort controls */}
         <div className={`${PRODUCT_GRID} sticky top-0 z-10 bg-paper px-3 py-2 border-b border-slate/15 text-[11px] font-semibold uppercase tracking-wider text-slate/70`}>
           <div className="flex items-center justify-center">

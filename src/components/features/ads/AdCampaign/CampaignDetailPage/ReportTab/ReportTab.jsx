@@ -90,10 +90,10 @@ export default function ReportTab({ campaignId, health, analyzedAt = null, readL
   const nothingToShow = !view.body && !recs.length && !ledgerItems.length && !platformFindings.length && !alerts.length && !accountCap;
 
   return (
-    <div className="pt-5 lg:flex lg:h-full lg:flex-col">
-      <div className="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-6">
+    <div className="pt-5 @min-[760px]:flex @min-[760px]:h-full @min-[760px]:flex-col">
+      <div className="@min-[760px]:grid @min-[760px]:min-h-0 @min-[760px]:flex-1 @min-[760px]:grid-cols-[minmax(0,1fr)_300px] @min-[760px]:gap-6">
         {/* Col 1 — verdict + analysis, scrolls independently */}
-        <div ref={analysisRef} className="min-w-0 lg:h-full lg:overflow-y-auto lg:pb-16 lg:pr-4">
+        <div ref={analysisRef} className="min-w-0 @min-[760px]:h-full @min-[760px]:overflow-y-auto @min-[760px]:pb-16 @min-[760px]:pr-4">
           {historicalAt && (
             <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-slate/12 bg-slate/[0.03] px-3 py-2">
               <span className="text-[12px] text-slate">Viewing your analysis from {formatDateTime(historicalAt)}</span>
@@ -135,7 +135,7 @@ export default function ReportTab({ campaignId, health, analyzedAt = null, readL
         </div>
 
         {/* Col 2 — the recommended moves, scrolls independently */}
-        <aside className="mt-8 pb-16 lg:mt-0 lg:h-full lg:overflow-y-auto lg:pb-16">
+        <aside className="mt-8 pb-16 @min-[760px]:mt-0 @min-[760px]:h-full @min-[760px]:overflow-y-auto @min-[760px]:pb-16">
           <ReportMoves
             streaming={!!streaming}
             refreshing={refreshing}

@@ -60,7 +60,7 @@ export default function InstagramResearch() {
       <p className="text-xs text-slate/65 leading-relaxed mb-3 px-1">
         Blot can find your top posts. Ask Blot in chat to analyze these and recommend which reels to promote or scale with ads.
       </p>
-      <div className="grid grid-cols-2 @min-[520px]:grid-cols-3 @min-[860px]:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 @min-[360px]:grid-cols-2 @min-[520px]:grid-cols-3 @min-[860px]:grid-cols-4 gap-3">
         {media.map((post) => (
           <InstagramMediaCard key={post.id} post={post} />
         ))}

@@ -84,7 +84,7 @@ export default function DemographicsBreakdown({ campaignId, datePreset }) {
       }
     >
       <div className="rounded-xl border border-slate/10 bg-paper px-5 py-5">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+        <div className="grid grid-cols-1 @min-[520px]:grid-cols-2 gap-6 @min-[520px]:gap-8">
           <BarChart title="By age" items={byAge} />
           <BarChart title="By gender" items={byGender} />
         </div>

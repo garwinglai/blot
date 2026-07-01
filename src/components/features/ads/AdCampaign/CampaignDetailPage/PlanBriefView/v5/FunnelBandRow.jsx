@@ -66,7 +66,7 @@ export default function FunnelBandRow({ band, funnelState }) {
     : observed_pct < 1 ? `${observed_pct.toFixed(2)}%` : `${Math.round(observed_pct)}%`;
   return (
     <div className={`border-b border-slate/8 last:border-b-0 ${accent} ${accent ? "pl-2" : ""}`}>
-      <div className="grid grid-cols-[1fr_auto_auto] gap-x-4 items-baseline py-2.5">
+      <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 @min-[420px]:gap-x-5 items-baseline py-2.5">
         <span className="text-[12px] text-ink/75">{label}</span>
         <span className="text-[13px] tabular-nums text-ink font-medium">
           {band.value_kind === "count"

@@ -193,7 +193,7 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
   // dismissed_at, and this analysis_at all survive, so history reads them back by run.
   const runAt = new Date().toISOString();
   await expireStaleOnDemand(adminClient, userId, metaCampaignId);
-  await insertHealthScore(adminClient, userId, metaCampaignId, toHealthScore(facts, analysis, compositeHealth), runAt);
+  await insertHealthScore(adminClient, userId, metaCampaignId, toHealthScore(facts, analysis, compositeHealth, business.plan), runAt);
   await upsertDiagnoses(adminClient, userId, metaCampaignId, toDiagnoses(operational, platform));
   // Reconcile the persistent worklist. First apply Blot's re-rank / clear decisions to the cards
   // the owner already had open, then insert only the genuinely-NEW moves + advisories (a card Blot
@@ -1061,7 +1061,7 @@ export function factsToSignals(facts) {
 
 // ── Persistence mappers ─────────────────────────────────────────────
 
-function toHealthScore(facts, analysis, compositeHealth) {
+function toHealthScore(facts, analysis, compositeHealth, plan = null) {
   return {
     compositeHealth: compositeHealth || analysis.composite_health || "unknown",
     funnel: funnelSignal(facts),
@@ -1086,6 +1086,10 @@ function toHealthScore(facts, analysis, compositeHealth) {
       // the owner clicks Next / Ask Blot from a recommendation — no drift between the analysis
       // and the follow-up. Rides break_even_signal (existing JSONB column, no schema change).
       fact_sheet: leanFactsForPrompt(facts),
+      // The Blot-built plan summary the analyzer judged actual-vs-plan against (buildPlanSummary
+      // output, or null for imported campaigns). Persisted alongside the fact sheet so the pinned
+      // chat reasons about the plan from the IDENTICAL object the report used — it cannot drift.
+      plan: plan || null,
     },
     trajectory: trajectorySignal(facts),
     benchmark: { ...(facts.benchmark || {}), comparison: facts.benchmarks || null },

@@ -673,7 +673,11 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   }
 
   return (
-    <div className="flex flex-col h-full min-h-0">
+    // @container establishes the width-query context for the whole detail tree.
+    // Panels live in a drag-resizable column whose width is independent of the
+    // viewport, so descendants use @min-[...] container queries (not md:/lg:
+    // viewport breakpoints) to reshape as the panel is dragged narrower/wider.
+    <div className="@container flex flex-col h-full min-h-0">
       <div
         className={`sticky top-0 bg-paper/70 z-10 px-3 transition-shadow duration-200 ${
           scrolled
@@ -716,7 +720,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
       <div
         ref={scrollRef}
         className={`flex-1 px-3 ${
-          activeTab === "report" ? "overflow-y-auto lg:overflow-hidden" : "overflow-y-auto"
+          activeTab === "report" ? "overflow-y-auto @min-[760px]:overflow-hidden" : "overflow-y-auto"
         }`}
       >
         {/* Report tab — live campaigns only. The on-demand analysis as a memo:

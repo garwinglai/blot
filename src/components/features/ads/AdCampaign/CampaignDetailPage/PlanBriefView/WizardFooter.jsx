@@ -155,7 +155,7 @@ export default function WizardFooter({
 
   return (
     <div className="bg-paper border-t border-slate/15 shadow-[0_-2px_8px_-2px_rgba(15,23,42,0.06)]">
-      <div className="px-4 py-3 max-w-2xl mx-auto flex items-center justify-between gap-6">
+      <div className="px-4 py-3 max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <div className="flex items-center gap-2 min-w-0">
           {steps.map((step, i) => {
             const clickable = !!onStepClick && !isLaunched;

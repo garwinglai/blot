@@ -38,7 +38,7 @@ export default function AdCard({ ad, isTop, objective }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 @min-[440px]:grid-cols-4 gap-3">
         <MetricStat label="Spend" value={formatCurrency(insights?.spend)} />
         <MetricStat label={metric.label} value={metric.value} />
         <MetricStat label={objectiveResultLabel(objective)} value={formatNumber(insights?.conversions)} />

@@ -144,7 +144,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
           it visually stays in place as the form scrolls — same UX as before
           but without the "dead zone" outside the form's overflow box. */}
       <div className="flex-1 min-h-0 pl-4 pt-4 pb-6 overflow-y-auto">
-        <div className="flex items-start gap-4">
+        <div className="flex flex-col @min-[620px]/creative:flex-row @min-[620px]/creative:items-start gap-4">
           <div className="flex-1 min-w-0">
             <CreativeEditableFields
               creative={creative}
@@ -154,7 +154,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
             />
           </div>
 
-          <div className="shrink-0 sticky top-0 self-start">
+          <div className="shrink-0 self-stretch @min-[620px]/creative:sticky @min-[620px]/creative:top-0 @min-[620px]/creative:self-start">
             {/* Regenerate ad sits at the top of the preview column,
                 right-aligned. `sticky top-0` (not top-4) so the column
                 pins flush with the scroll container's content top —

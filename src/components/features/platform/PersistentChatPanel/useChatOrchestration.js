@@ -183,13 +183,19 @@ export function useChatOrchestration() {
     return () => window.removeEventListener("blot:auto-send", onAutoSend);
   }, []);
 
-  const handleNewChat = useCallback(() => {
+  const handleNewChat = useCallback((scopeCampaignId = null) => {
     setPendingMessage(null);
     setPrefillText(null);
     setShowLibrary(false);
     resetConversation();
     setHomeResetKey((k) => k + 1);
-  }, [resetConversation]);
+    // The fresh-chat nudge passes the current campaign id (a string) so the new chat stays focused on
+    // it — opening the panel sets chatScope, which grounds the new conversation from persisted
+    // analysis. Other callers pass no arg (or a click event), which is ignored by the string guard.
+    if (typeof scopeCampaignId === "string" && scopeCampaignId) {
+      openPanel("campaigns", { campaignId: scopeCampaignId });
+    }
+  }, [resetConversation, openPanel]);
 
   const handleDeleteConversation = useCallback(async (id) => {
     const isDeletingCurrent = currentId === id;

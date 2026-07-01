@@ -15,9 +15,9 @@ import { CheckCircleIcon } from "@heroicons/react/24/solid";
 // in the plan — they never block the plan, only signal what's left to edit.
 export default function PlanContextRow({ label, children, aside, onEdit, action, complete }) {
   return (
-    <div className="flex items-center gap-3 py-3 border-b border-slate/10 last:border-b-0">
+    <div className="flex items-start gap-3 py-3 border-b border-slate/10 last:border-b-0">
       {complete !== undefined && (
-        <span className="shrink-0" aria-hidden="true">
+        <span className="shrink-0 mt-0.5" aria-hidden="true">
           {complete ? (
             <CheckCircleIcon className="w-4 h-4 text-plum" />
           ) : (
@@ -25,15 +25,19 @@ export default function PlanContextRow({ label, children, aside, onEdit, action,
           )}
         </span>
       )}
-      <div className="w-32 shrink-0 text-[12px] text-slate uppercase tracking-wide">{label}</div>
-      <div className="min-w-0 flex-1">
-        <div className="text-[13px] text-ink leading-relaxed flex items-center flex-wrap gap-x-2 gap-y-1">
-          {children}
+      {/* Label stacks above the value on a narrow panel and sits in a fixed
+          128px column beside it once the container is wide enough. */}
+      <div className="min-w-0 flex-1 flex flex-col gap-0.5 @min-[440px]:flex-row @min-[440px]:items-baseline @min-[440px]:gap-3">
+        <div className="@min-[440px]:w-32 shrink-0 text-[12px] text-slate uppercase tracking-wide">{label}</div>
+        <div className="min-w-0 flex-1">
+          <div className="text-[13px] text-ink leading-relaxed flex items-center flex-wrap gap-x-2 gap-y-1">
+            {children}
+          </div>
+          {aside && <div className="mt-0.5 text-[12px] text-slate leading-relaxed">{aside}</div>}
         </div>
-        {aside && <div className="mt-0.5 text-[12px] text-slate leading-relaxed">{aside}</div>}
       </div>
       {(onEdit || action) && (
-        <div className="shrink-0 self-center">
+        <div className="shrink-0 mt-0.5">
           {action || (
             <button
               type="button"

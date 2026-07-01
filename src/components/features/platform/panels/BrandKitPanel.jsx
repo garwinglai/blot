@@ -22,7 +22,7 @@ export default function BrandKitPanel({ panelData }) {
 
   return (
     <div className="flex flex-col h-full overflow-hidden py-3">
-      <div className="flex-1 min-h-0 overflow-y-auto">
+      <div className="@container flex-1 min-h-0 overflow-y-auto">
         <BrandKitSection initialTab={initialTab} />
       </div>
     </div>

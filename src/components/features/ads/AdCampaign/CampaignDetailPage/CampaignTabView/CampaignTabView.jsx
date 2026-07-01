@@ -36,10 +36,12 @@ export default function CampaignTabView({ campaign, datePreset, activeView, onVi
   }, [campaign?.id, datePreset]);
 
   return (
-    <div className="flex gap-8 pt-5 pb-12">
+    <div className="flex gap-4 @min-[560px]:gap-8 pt-5 pb-12">
       <CampaignSubNav views={VIEWS} active={activeView} onChange={onViewChange} />
 
-      <div className="flex-1 min-w-0">
+      {/* @container so the tab bodies (breakdowns, cards, tables) measure their
+          real width after the subnav, and reshape via @min-[...] as the panel drags. */}
+      <div className="@container flex-1 min-w-0">
         {activeView === "campaign" && (
           <div className="space-y-8">
             <DeliveryBanner campaign={campaign} accountStatus={accountStatus} />

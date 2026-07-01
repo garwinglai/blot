@@ -28,7 +28,11 @@ const NUM_INPUT = "bg-transparent text-[12px] text-ink outline-none [appearance:
 // Grid layout — must stay in sync with the header in ProductManagementPanel.
 // Numeric column widths fit the header label + sort arrow at uppercase 10px,
 // and the largest realistic value ($9999.99 / 100%).
-export const PRODUCT_GRID = "grid grid-cols-[28px_minmax(0,1fr)_76px_76px_72px_92px] gap-x-1.5 items-center";
+// min-w keeps the numeric columns (price/AOV/margin) at a legible size; when the
+// panel is dragged narrower than this the table body scrolls horizontally instead
+// of crushing the columns to nothing. Header and rows share the width so they
+// scroll together.
+export const PRODUCT_GRID = "grid grid-cols-[28px_minmax(0,1fr)_76px_76px_72px_92px] gap-x-1.5 items-center min-w-[460px]";
 
 export default function ProductRow({ product, images = [], onAddImages, selected = false, onToggleSelect, onSetDefaultImage, onRemoveImage, trackSave }) {
   const [name, setName] = useState(product.title || product.product_name || "");
