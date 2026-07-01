@@ -22,6 +22,7 @@ import {
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
 import { fetchWebSearchResults } from "@/lib/ai/shared/webSearch";
 import { runBlot } from "@/lib/ai/agents/blot/runBlot";
+import { isStreamAbortOnDisconnectEnabled } from "@/lib/ai/agents/blot/streamAbortFlag";
 import { runNewCampaignChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/newCampaignChoice";
 import { persistAssetMentions } from "@/lib/ai/agents/blot/stateHelpers/persistAssetMentions";
 import { loadCreativePhaseContext } from "@/lib/ai/agents/blot/contextBlocks/loadCreativePhase";
@@ -667,6 +668,13 @@ export async function POST(request) {
       });
     }
 
+    // Client-disconnect signal. Next.js aborts request.signal when the browser
+    // drops the connection (navigate away, refresh, switch chats, or Stop). Wired
+    // into streamText below (via runBlot → chatStreamUnified) so the LLM stops the
+    // moment the client leaves instead of running to completion for a reply nobody
+    // reads. Gated by a kill switch; undefined = legacy run-to-completion behavior.
+    const abortSignal = isStreamAbortOnDisconnectEnabled() ? request.signal : undefined;
+
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
       async start(controller) {
@@ -949,6 +957,7 @@ export async function POST(request) {
                   ? focus_recommendation_id
                   : null,
               ledgerItemId: effectiveLedgerItemId,
+              abortSignal,
             });
           }
 

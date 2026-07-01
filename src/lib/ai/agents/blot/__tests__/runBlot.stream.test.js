@@ -311,6 +311,73 @@ describe("runBlot SSE translation", () => {
     expect(done.message.content).toMatch(/trouble|having trouble/i);
   });
 
+  it("on client abort mid-stream: persists the partial as `stopped`, no error fallback", async () => {
+    // Generator yields one delta then throws while the abort signal is set —
+    // the client-disconnect path. runBlot must keep the partial (not overwrite
+    // it with the "having trouble" fallback) and flag the message `stopped`.
+    mockGen.mockReturnValue(
+      (async function* () {
+        yield { content: "Here's the start of my thought", done: false };
+        throw Object.assign(new Error("stream aborted"), { name: "AbortError" });
+      })(),
+    );
+
+    const { controller, encoder, events, isClosed } = makeFakeController();
+    const abortSignal = { aborted: true };
+    await expect(
+      runBlot({ ...baseArgs(), controller, encoder, abortSignal }),
+    ).resolves.toBeUndefined();
+
+    const done = events.find((e) => e.type === "done");
+    expect(done).toBeTruthy();
+    // Persisted content is the streamed partial — not the error fallback.
+    expect(done.message.content).toBe("Here's the start of my thought");
+    expect(done.message.content).not.toMatch(/trouble/i);
+    // Flagged so the UI shows "Response stopped early / Continue".
+    expect(done.message.metadata.stopped).toBe(true);
+    // No "having trouble" chunk was pushed to the client.
+    const chunks = events.filter((e) => e.type === "chunk");
+    expect(chunks.some((c) => /trouble/i.test(c.content))).toBe(false);
+    expect(isClosed()).toBe(true);
+  });
+
+  it("a clean completion that coincides with a set abort signal is NOT flagged stopped", async () => {
+    // The stream finished naturally (a `done` chunk arrived); the abort merely
+    // fired as the client left afterward. Content is whole → don't mislabel it.
+    mockGen.mockReturnValue(
+      makeStream([
+        { content: "All done.", done: false },
+        { content: "All done.", done: true, tokens: { prompt: 3, completion: 3, total: 6 } },
+      ]),
+    );
+
+    const { controller, encoder, events } = makeFakeController();
+    const abortSignal = { aborted: true };
+    await runBlot({ ...baseArgs(), controller, encoder, abortSignal });
+
+    const done = events.find((e) => e.type === "done");
+    expect(done.message.content).toBe("All done.");
+    expect(done.message.metadata.stopped).toBeUndefined();
+  });
+
+  it("non-abort mid-stream throw still shows the error fallback (unchanged)", async () => {
+    // Same throw, but abort signal NOT set — a real upstream failure. Behavior
+    // must be identical to before: fallback text, no `stopped` flag.
+    mockGen.mockReturnValue(
+      (async function* () {
+        yield { content: "Starting...", done: false };
+        throw new Error("upstream LLM blew up");
+      })(),
+    );
+
+    const { controller, encoder, events } = makeFakeController();
+    await runBlot({ ...baseArgs(), controller, encoder, abortSignal: { aborted: false } });
+
+    const done = events.find((e) => e.type === "done");
+    expect(done.message.content).toMatch(/trouble/i);
+    expect(done.message.metadata.stopped).toBeUndefined();
+  });
+
   it("flags assistant message with blot_unified marker for downstream auditing", async () => {
     mockGen.mockReturnValue(
       makeStream([

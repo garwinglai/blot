@@ -25,6 +25,10 @@ export async function* chatStreamUnified({
   model: preferredModel = null,
   mode = "converse",
   needsExtendedThinking = false,
+  // Client-disconnect signal. Forwarded to streamText so the model stops the
+  // moment the browser drops the connection, and used to skip the token-spending
+  // continuation fallbacks below once the client is gone.
+  abortSignal = null,
 }) {
   const hasTools = Object.keys(tools).length > 0;
   // Same gating as chatStreamWithTools: tool-bearing turns disable thinking
@@ -66,6 +70,7 @@ export async function* chatStreamUnified({
       ...(hasTools && { tools, stopWhen: stepCountIs(12) }),
       maxTokens: 16000,
       ...(providerOptions && { providerOptions }),
+      ...(abortSignal && { abortSignal }),
     },
     preferredModel,
   );
@@ -324,6 +329,12 @@ export async function* chatStreamUnified({
       console.error(`[ChatUnified] tool-error: tool=${part.toolName}`, errMsg);
       yield { tool_error: { toolName: part.toolName, error: errMsg } };
     } else if (part.type === "error") {
+      // A provider that surfaces a client abort as an error event (rather than an
+      // `abort` part) would otherwise flash a spurious "stream" error card. Treat
+      // it as the abort it is: throw so runBlot runs the partial-persist path.
+      if (abortSignal?.aborted) {
+        throw Object.assign(new Error("stream aborted"), { name: "AbortError" });
+      }
       console.error(`[ChatUnified] stream error:`, part.error);
       yield {
         tool_error: {
@@ -335,6 +346,12 @@ export async function* chatStreamUnified({
       if (part.finishReason === "tool-calls") {
         yield { thinking: "Processing..." };
       }
+    } else if (part.type === "abort") {
+      // AI SDK v6 emits an `abort` part when abortSignal fires mid-stream. Throw
+      // so runBlot's catch runs the abort path (persist the partial as `stopped`)
+      // rather than falling through to the fallbacks + a clean `done`, which would
+      // mislabel a cut-short reply as complete.
+      throw Object.assign(new Error("stream aborted"), { name: "AbortError" });
     }
   }
 
@@ -351,7 +368,8 @@ export async function* chatStreamUnified({
   const contentTooShort = fullContent.trim().length < 150;
 
   const needsFallback =
-    lastToolCalls.length > 0
+    !abortSignal?.aborted
+    && lastToolCalls.length > 0
     && !pendingAction
     && !promptForChoice
     && !planDocument
@@ -384,6 +402,7 @@ export async function* chatStreamUnified({
           messages: toMessages(history, message),
           maxTokens: 1000,
           ...(providerOptions && { providerOptions }),
+          ...(abortSignal && { abortSignal }),
         },
         "claude-haiku",
       );
@@ -408,7 +427,8 @@ export async function* chatStreamUnified({
 
   // ── No-output retry ─────────────────────────────────────────────────
   if (
-    !fullContent.trim()
+    !abortSignal?.aborted
+    && !fullContent.trim()
     && lastToolCalls.length === 0
     && !pendingAction
     && !promptForChoice
@@ -423,6 +443,7 @@ export async function* chatStreamUnified({
           messages: toMessages(history, message),
           maxTokens: 16000,
           ...(providerOptions && { providerOptions }),
+          ...(abortSignal && { abortSignal }),
         },
         preferredModel,
       );

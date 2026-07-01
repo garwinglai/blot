@@ -74,6 +74,10 @@ export default function useChatInput({
   onPrefillConsumed,
   onUploadFile,
   onAddNew,
+  // True while Blot is mid-reply. Enter does NOT submit during a stream (the
+  // user must stop first), and Esc stops the in-flight reply.
+  isLoading = false,
+  onStop = null,
 }) {
   const [value, setValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -423,7 +427,9 @@ export default function useChatInput({
   }, [trigger, value, options.length]);
 
   const handleSubmit = useCallback(() => {
-    if ((!value.trim() && draftImages.length === 0) || disabled) return;
+    // Never submit while Blot is still replying. The user stops the stream first
+    // (Stop button or Esc), then sends — no queuing, no concurrent turns.
+    if ((!value.trim() && draftImages.length === 0) || disabled || isLoading) return;
     const messageContent = value.trim() || (draftImages.length > 0 ? "Here are my product images." : "");
 
     // The reference image(s) for this send — the active selection over the
@@ -522,7 +528,7 @@ export default function useChatInput({
       )
       .catch((err) => console.error("[ChatInput] submit failed:", err));
     setTimeout(() => setIsSubmitting(false), 150);
-  }, [value, draftImages, activeImageIds, multiSelectOrder, disabled, products, assets, selectedModel, videoModel, imageModel, chatAuto, videoAuto, imageAuto, onSubmit, resetMentions]);
+  }, [value, draftImages, activeImageIds, multiSelectOrder, disabled, isLoading, products, assets, selectedModel, videoModel, imageModel, chatAuto, videoAuto, imageAuto, onSubmit, resetMentions]);
 
   const handleOptionSelect = useCallback(
     (option) => {
@@ -610,12 +616,23 @@ export default function useChatInput({
         return;
       }
       if (handled) return;
+      // Esc stops Blot's in-flight reply (parity with the Stop button). Placed
+      // after the mention handling so an open @/# dropdown consumes Esc first
+      // (close the dropdown, then a second Esc stops the stream).
+      if (e.key === "Escape" && isLoading && onStop) {
+        e.preventDefault();
+        onStop();
+        return;
+      }
       if (e.key === "Enter" && !e.shiftKey) {
+        // Mid-stream Enter is a no-op: block the submit (handleSubmit also guards
+        // on isLoading) and swallow the keystroke so it neither sends nor drops a
+        // newline into the draft. The user stops first, then sends.
         e.preventDefault();
         handleSubmit();
       }
     },
-    [mentionKeyDown, handleOptionSelect, handleSubmit, openSearchModal, trigger?.type, clearTriggerAndAddNew]
+    [mentionKeyDown, handleOptionSelect, handleSubmit, openSearchModal, trigger?.type, clearTriggerAndAddNew, isLoading, onStop]
   );
 
   const handleChange = useCallback(

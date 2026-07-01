@@ -322,6 +322,11 @@ export async function runBlot(args) {
     // The ledger item the owner opened (a check / question / manual task). Threaded into
     // ctx so record_analysis_outcome resolves THIS exact row when they answer.
     ledgerItemId = null,
+    // Client-disconnect signal (request.signal). When it fires — navigate away,
+    // refresh, switch chats, Stop — streamText stops the model instead of running
+    // to completion. On abort we persist whatever streamed (tagged `stopped`) so
+    // the reply isn't lost. null = legacy run-to-completion behavior.
+    abortSignal = null,
   } = args;
 
   const safeEnqueue = (data) => {
@@ -525,6 +530,16 @@ export async function runBlot(args) {
       ? resolveChatModel({ mode: effectiveMode, needsExtendedThinking })
       : model;
 
+  // Partial-persist bookkeeping for the client-disconnect abort path. We
+  // accumulate streamed text into streamedSoFar (SEPARATE from fullContent,
+  // which stays set-on-`done`-only so the real-error fallback below is
+  // unchanged). gotDone marks a natural stream end. On a genuine abort with no
+  // `done`, streamedSoFar becomes the persisted content so a navigate-away /
+  // refresh keeps what the user saw instead of losing the reply.
+  let streamedSoFar = "";
+  let gotDone = false;
+  let streamThrew = false;
+
   try {
     const stream = chatStreamUnified({
       message: annotateReferenceableImages(
@@ -537,6 +552,7 @@ export async function runBlot(args) {
       model: resolvedModel,
       mode: effectiveMode,
       needsExtendedThinking,
+      abortSignal,
     });
 
     for await (const chunk of stream) {
@@ -562,6 +578,7 @@ export async function runBlot(args) {
           ),
         );
       } else if (chunk.done) {
+        gotDone = true;
         fullContent = chunk.content;
         tokens = chunk.tokens || tokens;
         if (chunk.pendingAction) pendingAction = chunk.pendingAction;
@@ -624,19 +641,43 @@ export async function runBlot(args) {
           total: generatedVideos.length,
         });
       } else if (chunk.content) {
+        // Accumulate the streamed text so an aborted turn (no `done` chunk) can
+        // still persist what the user saw. fullContent stays untouched here —
+        // it's the `done`-chunk-only source the real-error fallback depends on.
+        streamedSoFar += chunk.content;
         safeEnqueue(
           encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: chunk.content })}\n\n`),
         );
       }
     }
   } catch (streamError) {
-    console.error("[runBlot] Stream generator error:", streamError?.message || streamError);
-    if (!fullContent.trim()) {
-      fullContent = "I'm having trouble processing that right now. Could you try rephrasing your request?";
-      safeEnqueue(
-        encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: fullContent })}\n\n`),
-      );
+    streamThrew = true;
+    if (abortSignal?.aborted) {
+      // Client left mid-stream (navigate away / refresh / switch / Stop). streamText
+      // aborted; this is expected, not a failure. Keep the partial (handled below) —
+      // do NOT overwrite it with the error fallback.
+      console.info("[runBlot] stream aborted by client disconnect", {
+        partial_chars: streamedSoFar.length,
+      });
+    } else {
+      console.error("[runBlot] Stream generator error:", streamError?.message || streamError);
+      if (!fullContent.trim()) {
+        fullContent = "I'm having trouble processing that right now. Could you try rephrasing your request?";
+        safeEnqueue(
+          encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: fullContent })}\n\n`),
+        );
+      }
     }
+  }
+
+  // Truncated = the client disconnected AND the stream didn't finish naturally
+  // (it threw, or no `done` chunk arrived). A stream that completed cleanly right
+  // as the client left is NOT truncated — its content is whole, so we don't flag
+  // it. When truncated with no `done`, promote the streamed partial to the
+  // persisted content so the reply survives the navigate-away / refresh.
+  const truncated = !!abortSignal?.aborted && (streamThrew || !gotDone);
+  if (truncated && !fullContent.trim() && streamedSoFar.trim()) {
+    fullContent = streamedSoFar;
   }
 
   // Meter the turn — debit credits for the LLM usage (post-paid, floors at 0).
@@ -741,6 +782,10 @@ export async function runBlot(args) {
     ...(researchResults && { research_results: researchResults }),
     ...(generatedImages && generatedImages.length && { generated_images: generatedImages }),
     ...(generatedVideos && generatedVideos.length && { generated_videos: generatedVideos }),
+    // Client left mid-stream and the model was cut short. Renders the subtle
+    // "Response stopped early / Continue" affordance so a partial never reads as
+    // a finished reply.
+    ...(truncated && finalContent.trim() && { stopped: true }),
     blot_unified: true,
   };
   console.info("[blot:diag] runBlot: messageMetadata assembled", {
@@ -794,19 +839,25 @@ export async function runBlot(args) {
     // Already closed (client disconnected).
   }
 
-  supabase
-    .from("chat_messages")
-    .insert({
-      conversation_id: conversationId,
-      role: "assistant",
-      content: finalContent,
-      ...(hasMetadata && { metadata: messageMetadata }),
-    })
-    .select()
-    .single()
-    .then(({ error: aiMsgError }) => {
-      if (aiMsgError) console.error("[runBlot] Failed to save assistant message:", aiMsgError);
-    });
+  // Persist the assistant message unless the client aborted before anything
+  // streamed — nothing to show, so an empty "stopped" row would just be noise.
+  // A truncated turn WITH partial content still persists (tagged `stopped`) so
+  // the reply survives the navigate-away / refresh.
+  if (!(truncated && !finalContent.trim())) {
+    supabase
+      .from("chat_messages")
+      .insert({
+        conversation_id: conversationId,
+        role: "assistant",
+        content: finalContent,
+        ...(hasMetadata && { metadata: messageMetadata }),
+      })
+      .select()
+      .single()
+      .then(({ error: aiMsgError }) => {
+        if (aiMsgError) console.error("[runBlot] Failed to save assistant message:", aiMsgError);
+      });
+  }
 
   // Active product anchor: when this turn's effective active differs from
   // what's stored, persist it. Source of the change is the current-turn

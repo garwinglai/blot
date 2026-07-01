@@ -61,6 +61,9 @@ export default function ChatInput({
     onPrefillConsumed,
     onUploadFile,
     onAddNew: handleAddNew,
+    // Enter can't submit mid-reply; Esc stops the stream instead.
+    isLoading,
+    onStop: onAbort,
   });
 
   const imageRow = useChatImageRow({

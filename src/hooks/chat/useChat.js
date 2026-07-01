@@ -402,10 +402,12 @@ export function useChat(conversationId) {
         const stale = conversationIdRef.current !== activeConversationId;
         if (stale) return null;
 
-        // User-initiated Stop: persist the partial assistant content as a real
-        // (client-only) message so the chat keeps what was already streamed.
-        // Not written to the DB — survives only until reload, matching the
-        // "you stopped me mid-thought" mental model.
+        // User-initiated Stop (Stop button or Esc): keep whatever streamed as a
+        // client-only message tagged `stopped` so the UI shows a small
+        // "Interrupted" marker. Always append it — even when the user stopped
+        // during thinking (nothing streamed yet), the marker stands alone so the
+        // stop is acknowledged. Not written to the DB — survives only until
+        // reload, matching the "you stopped me mid-thought" mental model.
         if (isAbort && userStopRef.current) {
           setThinkingStep(null);
           setThinkingContent("");
@@ -415,16 +417,14 @@ export function useChat(conversationId) {
           setStreamingPromptForChoice(null);
           setStreamingPlanData(null);
           setStreamingPlanPending(false);
-          if (streamedContent) {
-            const partialMessage = {
-              id: `partial-${Date.now()}`,
-              role: "assistant",
-              content: streamedContent,
-              metadata: { partial: true, stopped_at: new Date().toISOString() },
-              created_at: new Date().toISOString(),
-            };
-            setMessages((prev) => [...prev, partialMessage]);
-          }
+          const interruptedMessage = {
+            id: `partial-${Date.now()}`,
+            role: "assistant",
+            content: streamedContent || "",
+            metadata: { partial: true, stopped: true, stopped_at: new Date().toISOString() },
+            created_at: new Date().toISOString(),
+          };
+          setMessages((prev) => [...prev, interruptedMessage]);
           return null;
         }
 

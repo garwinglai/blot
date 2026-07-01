@@ -515,6 +515,12 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             className="inline-block w-[2px] h-[1.1em] bg-plum ml-0.5 align-middle animate-typewriter-caret"
           />
         )}
+        {message.metadata?.stopped && !isStreaming && (
+          // The reply was cut short — the user stopped it (Stop button / Esc) or
+          // left the page mid-stream. A small, plain marker so a partial never
+          // reads as a finished reply.
+          <div className="mt-2 text-xs text-slate/60 italic">Interrupted</div>
+        )}
         {message.metadata?.report?.campaign_entity_id && (
           <ReportLinkCard
             campaignEntityId={message.metadata.report.campaign_entity_id}
