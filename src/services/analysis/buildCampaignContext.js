@@ -25,7 +25,10 @@ import { formatDate } from "@/lib/utils/dateFormat";
 export async function buildCampaignContext(supabase, userId, campaignId) {
   try {
     const dataMap = await fetchCampaignHealthData(supabase, userId, [campaignId]);
-    const { health, diagnoses, actions, evaluations, ledger } = dataMap[campaignId] || {};
+    const { health, diagnoses, actions, evaluations, ledger, ledgerCompleted } = dataMap[campaignId] || {};
+    // The live board splits open items from resolved history; chat wants BOTH — open items to
+    // work, resolved ones so Blot never re-asks an answered question. fmtLedger filters by status.
+    const allLedger = [...(ledger || []), ...(ledgerCompleted || [])];
 
     if (!health && !diagnoses?.length && !actions?.length) {
       return "\n[CAMPAIGN HEALTH] Data still collecting — scores appear after 48 hours of running.\n";
@@ -36,7 +39,7 @@ export async function buildCampaignContext(supabase, userId, campaignId) {
     if (diagnoses?.length) context += fmtDiagnoses(diagnoses);
     if (evaluations?.length) context += fmtEvaluations(evaluations);
     if (actions?.length) context += fmtActions(actions);
-    if (ledger?.length) context += fmtLedger(ledger);
+    if (allLedger.length) context += fmtLedger(allLedger);
     const be = health?.break_even_signal || {};
     dogfoodLog(
       `[BLOT DOGFOOD] pinned health context: verdict=${health?.composite_health || "none"} read_body=${be.body ? `${be.body.length} chars` : "MISSING"} fact_sheet=${be.fact_sheet ? `${JSON.stringify(be.fact_sheet).length} chars (continuity grounding injected)` : "MISSING (pre-change row — reanalyze to populate)"} advisories=${(be.advisories || []).length}`,
@@ -154,7 +157,8 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
 
     const plan = planResult?.data;
     const pd = plan?.plan_data || {};
-    const { health, diagnoses, actions, evaluations, ledger } = metaId ? (healthData[metaId] || {}) : {};
+    const { health, diagnoses, actions, evaluations, ledger, ledgerCompleted } = metaId ? (healthData[metaId] || {}) : {};
+    const allLedger = [...(ledger || []), ...(ledgerCompleted || [])];
     const decisions = decisionResult?.data || [];
     const learnings = learningsResult?.data || null;
     const checkpoints = checkpointResult?.data || [];
@@ -179,7 +183,7 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     if (diagnoses?.length) ctx += fmtDiagnoses(diagnoses);
     if (evaluations?.length) ctx += fmtEvaluations(evaluations);
     if (actions?.length) ctx += fmtActions(actions);
-    if (ledger?.length) ctx += fmtLedger(ledger);
+    if (allLedger.length) ctx += fmtLedger(allLedger);
     if (decisions.length) ctx += fmtDecisions(decisions, timeZone);
     if (checkpoints.length) ctx += fmtCheckpoints(checkpoints);
     if (adOutcomes.length) ctx += fmtAdOutcomes(adOutcomes);

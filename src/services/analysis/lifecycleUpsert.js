@@ -14,6 +14,13 @@ function mapActionSeverity(s) {
 
 export { mapActionSeverity };
 
+// Natural key for a lifecycle move — the SAME shape the guard dedupes on and the unique
+// pending index enforces. Lets a re-emitted move match the open card it continues, so the
+// persistent worklist re-ranks it in place instead of inserting a duplicate.
+export function lifecycleDedupeKey(entityType, entityId, actionType) {
+  return `${entityType}:${entityId}:${actionType}`;
+}
+
 
 
 /**
@@ -23,7 +30,7 @@ export { mapActionSeverity };
  * @param {string} campaignId
  * @param {{ adEvals?: object, adSetEvals?: object, actions?: Array }} results
  */
-export async function upsertLifecycleResults(adminClient, userId, campaignId, results) {
+export async function upsertLifecycleResults(adminClient, userId, campaignId, results, openKeys = new Set()) {
   const { adEvals, adSetEvals, actions = [] } = results;
 
   // Upsert test evaluations (ad-level and adset-level)
@@ -49,18 +56,17 @@ export async function upsertLifecycleResults(adminClient, userId, campaignId, re
     if (error) console.error("[lifecycleUpsert] test_evaluations:", error.message);
   }
 
-  // Expire old pending actions and insert new ones
+  // Insert the NEW moves. A move Blot is KEEPING from a prior run is re-ranked in place
+  // (applyWorklistDecisions), never re-inserted — so skip any whose natural key already has an
+  // open card (this also guards the unique-pending index). No expiry: nothing the owner still
+  // has open is wiped by a reanalyze; the worklist persists and is reconciled, not replaced.
   if (actions.length > 0) {
-    const actionTypes = actions.map((a) => a.actionType);
-    await adminClient
-      .from("lifecycle_actions")
-      .update({ status: "expired" })
-      .eq("user_id", userId)
-      .eq("campaign_id", campaignId)
-      .eq("status", "pending")
-      .in("action_type", actionTypes);
+    const fresh = actions.filter(
+      (a) => !openKeys.has(lifecycleDedupeKey(a.entityType, a.entityId || campaignId, a.actionType)),
+    );
+    if (!fresh.length) return [];
 
-    const actionRows = actions.map((a) => ({
+    const actionRows = fresh.map((a) => ({
       user_id: userId,
       campaign_id: campaignId,
       entity_type: a.entityType,
@@ -68,6 +74,7 @@ export async function upsertLifecycleResults(adminClient, userId, campaignId, re
       action_type: a.actionType,
       severity: a.severity,
       reasoning: a.reasoning,
+      priority_rank: a.priorityRank ?? null,
       signal_data: a.signalData || {},
       proposed_value: a.proposedValue || {},
       status: "pending",

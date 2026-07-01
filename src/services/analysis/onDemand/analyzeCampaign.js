@@ -21,8 +21,8 @@ import { gatherFacts } from "./gatherFacts";
 import { reason, streamReason, leanFactsForPrompt } from "./reason";
 import { guardRecommendations } from "./guard";
 import { upsertDiagnoses } from "@/services/analysis/upsertRows";
-import { upsertLifecycleResults } from "@/services/analysis/lifecycleUpsert";
-import { upsertLedgerItems } from "@/services/analysis/ledgerUpsert";
+import { upsertLifecycleResults, lifecycleDedupeKey } from "@/services/analysis/lifecycleUpsert";
+import { upsertLedgerItems, ledgerDedupeKey } from "@/services/analysis/ledgerUpsert";
 import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
 import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
 import { profileForObjective } from "./objectiveProfiles";
@@ -106,7 +106,7 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
   // 4b. Creative context + prior results, in parallel. Creative enrichment (fetch
   //     the full creative + frames, download, downscale) is the slow one; the prior-
   //     results DB read rides alongside it.
-  const [creativeImages, priorResults, priorAnalyses, landingPage] = await Promise.all([
+  const [creativeImages, priorResults, priorAnalyses, landingPage, openWorklist] = await Promise.all([
     // Synthetic ads have no real Meta creative ids, so skip the image fetch (the read
     // works text-only); prior results need a real product. Prior analyses still apply
     // (they read persisted health rows by id), so the continuity loop is testable.
@@ -117,13 +117,21 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     // scrapes its destination). Self-contained, runs alongside creative enrichment. Runs for the
     // synthetic too — its Studio Hero ad carries SYNTHETIC_LANDING_URL — so the audit is dogfoodable.
     resolveLandingPage(accessToken, facts),
+    // The cards still open on the owner's board — the persistent worklist Blot re-ranks + clears.
+    loadOpenWorklist(adminClient, userId, metaCampaignId),
   ]);
+
+  // Fold the open worklist into CONTINUITY so the analyzer sees exactly what the owner still has
+  // open (by short handle) and can re-rank or clear each — the read that makes the board persist.
+  const priorAnalysesForPrompt = openWorklist.items.length
+    ? { ...(priorAnalyses || {}), open_worklist: openWorklist.items }
+    : priorAnalyses;
 
   // Dogfood log: the exact organized fact sheet + creatives handed to the LLM.
   logFactSheet(entity?.name || metaCampaignId, facts, creativeImages);
   dogfoodLog(
     `[BLOT DOGFOOD] continuity fed to analyzer for ${entity?.name || metaCampaignId}:`,
-    JSON.stringify(priorAnalyses || { snapshots: [], budget_moves: [] }, null, 2),
+    JSON.stringify(priorAnalysesForPrompt || { snapshots: [], budget_moves: [] }, null, 2),
   );
 
   // Emit the visual context up front (benchmarks, creative thumbnails, trend, funnel)
@@ -138,7 +146,7 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     businessContextNote: business.note,
     product: business.product,
     priorResults,
-    priorAnalyses,
+    priorAnalyses: priorAnalysesForPrompt,
     creativeImages,
     landingPage,
     timeZone,
@@ -179,15 +187,16 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
   await expireStaleOnDemand(adminClient, userId, metaCampaignId);
   await insertHealthScore(adminClient, userId, metaCampaignId, toHealthScore(facts, analysis, compositeHealth), runAt);
   await upsertDiagnoses(adminClient, userId, metaCampaignId, toDiagnoses(operational, platform));
+  // Reconcile the persistent worklist. First apply Blot's re-rank / clear decisions to the cards
+  // the owner already had open, then insert only the genuinely-NEW moves + advisories (a card Blot
+  // kept is updated in place, never duplicated; one it didn't mention persists untouched — nothing
+  // drops by omission). openWorklist.moveKeys/ledgerKeys skip re-inserting what's already open.
+  await applyWorklistDecisions(adminClient, userId, analysis.worklist, openWorklist.byRef, runAt);
   if (actions.length) {
     const stampedActions = actions.map((a) => ({ ...a, signalData: { ...a.signalData, analysis_at: runAt } }));
-    await upsertLifecycleResults(adminClient, userId, metaCampaignId, { actions: stampedActions });
+    await upsertLifecycleResults(adminClient, userId, metaCampaignId, { actions: stampedActions }, openWorklist.moveKeys);
   }
-  // The non-executable next-steps (checks, questions, manual tasks) become open
-  // ledger rows the owner answers / marks done in chat. expireStaleOnDemand above
-  // already cleared the prior run's OPEN rows, so this is a clean worklist; resolved
-  // rows (answers, completed tasks, durable facts) survive as history + continuity.
-  await upsertLedgerItems(adminClient, userId, metaCampaignId, analysis.advisories || [], runAt);
+  await upsertLedgerItems(adminClient, userId, metaCampaignId, analysis.advisories || [], runAt, openWorklist.ledgerKeys);
 
   return {
     ok: true,
@@ -1100,6 +1109,11 @@ async function insertHealthScore(adminClient, userId, campaignId, score, compute
   if (error) throw new Error(`health write failed: ${error.message}`);
 }
 
+// Only the DETERMINISTIC findings are wiped each run — operational/platform diagnoses are
+// re-detected from scratch every analysis, so the prior run's pending ones are stale. The
+// executable moves and ledger items are NOT touched here: they are a persistent worklist,
+// reconciled (re-ranked / cleared / added) against the new read, so an open card the owner
+// hasn't acted on survives a reanalyze instead of being wiped and possibly re-minted.
 async function expireStaleOnDemand(adminClient, userId, metaCampaignId) {
   const nowIso = new Date().toISOString();
   await adminClient
@@ -1109,32 +1123,74 @@ async function expireStaleOnDemand(adminClient, userId, metaCampaignId) {
     .eq("campaign_id", metaCampaignId)
     .eq("status", "pending")
     .like("rule_key", "ondemand_%");
-  // Expire BOTH pending and dismissed on-demand moves. A reanalyze produces a fresh worklist,
-  // so the prior run's cards (pending OR the ones the owner passed on) are stale and should not
-  // bleed into the new report's Moves / Dismissed sections. The just-passed dismissals already
-  // informed THIS run's read — fetchPriorAnalyses reads them as `declined_moves` BEFORE reason()
-  // runs, and this expiry happens after — so the "don't re-pitch" signal is honored, then cleared.
-  await adminClient
-    .from("lifecycle_actions")
-    .update({ status: "expired" })
-    .eq("user_id", userId)
-    .eq("campaign_id", metaCampaignId)
-    .in("status", ["pending", "dismissed"])
-    .eq("signal_data->>source", "on_demand_report");
+}
 
-  // Expire the prior run's OPEN ledger items (a reanalyze is a fresh worklist) so an
-  // un-answered question isn't duplicated when the analyzer re-emits it. RESOLVED rows
-  // (answered/completed/dismissed) are never touched — they are history, durable facts,
-  // and the continuity the new run already read in fetchPriorAnalyses (which runs BEFORE
-  // this expiry). A still-relevant question simply re-appears as a fresh open row; an
-  // already-answered one is suppressed by the prompt (CONTINUITY.confirmed_facts).
-  await adminClient
-    .from("analysis_ledger")
-    .update({ status: "expired" })
-    .eq("user_id", userId)
-    .eq("campaign_id", metaCampaignId)
-    .eq("status", "open")
-    .eq("signal_data->>source", "on_demand_report");
+// The cards still OPEN on the owner's board — the persistent worklist Blot reconciles each run.
+// Returns compact `items` (with short handles the analyzer re-ranks/clears), a `byRef` map to
+// resolve a handle back to its row, and the natural keys of open moves/ledger items so the
+// upserts skip re-inserting one Blot is keeping. Best-effort: any failure yields an empty board.
+async function loadOpenWorklist(adminClient, userId, metaCampaignId) {
+  const empty = { items: [], byRef: {}, moveKeys: new Set(), ledgerKeys: new Set() };
+  try {
+    const [moves, ledger] = await Promise.all([
+      adminClient
+        .from("lifecycle_actions")
+        .select("id, entity_type, entity_id, action_type, priority_rank, signal_data, created_at")
+        .eq("user_id", userId)
+        .eq("campaign_id", metaCampaignId)
+        .eq("status", "pending")
+        .eq("signal_data->>source", "on_demand_report"),
+      adminClient
+        .from("analysis_ledger")
+        .select("id, kind, title, fact_key, priority_rank, created_at")
+        .eq("user_id", userId)
+        .eq("campaign_id", metaCampaignId)
+        .eq("status", "open")
+        .eq("signal_data->>source", "on_demand_report"),
+    ]);
+    const items = [];
+    const byRef = {};
+    const moveKeys = new Set();
+    const ledgerKeys = new Set();
+    let n = 0;
+    for (const m of moves.data || []) {
+      const ref = `w${++n}`;
+      byRef[ref] = { id: m.id, table: "lifecycle_actions" };
+      moveKeys.add(lifecycleDedupeKey(m.entity_type, m.entity_id, m.action_type));
+      items.push({ ref, type: "move", title: m.signal_data?.title || m.action_type, priority_rank: m.priority_rank ?? null, age_days: daysSince(m.created_at) });
+    }
+    for (const l of ledger.data || []) {
+      const ref = `w${++n}`;
+      byRef[ref] = { id: l.id, table: "analysis_ledger" };
+      ledgerKeys.add(ledgerDedupeKey(l));
+      const type = l.kind === "question" ? "question" : l.kind === "manual_task" ? "task" : "check";
+      items.push({ ref, type, title: l.title, priority_rank: l.priority_rank ?? null, age_days: daysSince(l.created_at) });
+    }
+    return { items, byRef, moveKeys, ledgerKeys };
+  } catch (err) {
+    console.warn("[analyzeCampaign] loadOpenWorklist failed:", err.message);
+    return empty;
+  }
+}
+
+// Apply Blot's re-rank / clear decisions (analysis.worklist) to the open cards it was shown.
+// A cleared card leaves the active board with a reason (kept as history); a kept card gets its
+// new rank. A card Blot ruled on nothing for is left untouched — the board never drops by omission.
+async function applyWorklistDecisions(adminClient, userId, worklist = [], byRef = {}, runAt) {
+  for (const w of worklist || []) {
+    const target = byRef[w?.ref];
+    if (!target) continue;
+    const update = {};
+    if (Number.isFinite(w.priority_rank)) update.priority_rank = w.priority_rank;
+    if (w.cleared) {
+      update.status = "cleared";
+      update.resolved_at = runAt;
+      if (w.clear_reason) update.resolution_reason = w.clear_reason;
+    }
+    if (!Object.keys(update).length) continue;
+    const { error } = await adminClient.from(target.table).update(update).eq("id", target.id).eq("user_id", userId);
+    if (error) console.error("[analyzeCampaign] worklist decision failed:", error.message);
+  }
 }
 
 // ── Fallbacks ───────────────────────────────────────────────────────

@@ -1,23 +1,53 @@
 "use client";
 
+import Image from "next/image";
 import { ChatBubbleLeftIcon, CheckCircleIcon } from "@heroicons/react/24/outline";
 import { CheckCircleIcon as CheckCircleSolidIcon, XCircleIcon as XCircleSolidIcon } from "@heroicons/react/24/solid";
 import { Modal } from "@/components/ui/Modal";
+import { relativeTime } from "@/lib/utils/dateFormat";
 
 // Shared chrome for the report's move cards (executable actions AND ledger items). Both read
-// like a to-do list — a gray empty check while open, a filled green check once done, a red ✕
-// once passed on — and both open the pinned chat the same way. Kept here so the two cards stay
-// in lockstep instead of drifting. Each card maps its own status to one of these three states.
+// like a to-do list — a gray empty check while open, a filled green check once the owner does it,
+// a neutral check once Blot's read clears it on its own, a red ✕ once passed on — and both open
+// the pinned chat the same way. Kept here so the two cards stay in lockstep instead of drifting.
 
-// state: "open" | "done" | "dismissed"
-const ICONS = { open: CheckCircleIcon, done: CheckCircleSolidIcon, dismissed: XCircleSolidIcon };
-const ICON_COLORS = { open: "text-slate/35", done: "text-emerald-600", dismissed: "text-red-500" };
-const RESOLVED_LABEL = { done: { text: "Done", color: "text-emerald-600" }, dismissed: { text: "Dismissed", color: "text-red-500" } };
+// state: "open" | "done" | "cleared" | "dismissed"
+const ICONS = { open: CheckCircleIcon, done: CheckCircleSolidIcon, cleared: CheckCircleSolidIcon, dismissed: XCircleSolidIcon };
+const ICON_COLORS = { open: "text-slate/35", done: "text-emerald-600", cleared: "text-slate/50", dismissed: "text-red-500" };
+const RESOLVED_LABEL = {
+  done: { text: "Done by you", color: "text-emerald-600" },
+  cleared: { text: "Cleared by", color: "text-slate", brand: true },
+  dismissed: { text: "Dismissed", color: "text-red-500" },
+};
+
+/** Blot's logo mark, inline with text and sized to it. Ships both marks; the `.dark` class swaps
+ *  which one shows (light mark on light, white mark on dark) — reads in both themes. */
+export function BlotMark() {
+  return (
+    <>
+      <Image src="/logo/primary.svg" alt="Blot" width={12} height={12} unoptimized className="inline-block h-3 w-3 align-[-0.125em] dark:hidden" />
+      <Image src="/logo/primary_white.svg" alt="Blot" width={12} height={12} unoptimized className="hidden h-3 w-3 align-[-0.125em] dark:inline-block" />
+    </>
+  );
+}
+
+/** When a resolved card's action was taken — executed on Meta, answered/completed, cleared by a
+ *  read, or dismissed. Works on both a move and a ledger row; null while still open. */
+export function resolvedAtOf(row) {
+  return row.executed_at || row.resolved_at || row.signal_data?.dismissed_at || null;
+}
 
 /** The leading status check, sized + spaced for a card row. */
 export function MoveIcon({ state }) {
   const Icon = ICONS[state] || CheckCircleIcon;
   return <Icon className={`w-4 h-4 shrink-0 mt-px ${ICON_COLORS[state] || ICON_COLORS.open}`} aria-hidden="true" />;
+}
+
+/** How long a still-open card has been on the board — so persistence reads as continuity, not
+ *  staleness. Sits under the card's buttons, right-aligned. */
+export function CardAge({ createdAt }) {
+  if (!createdAt) return null;
+  return <p className="mt-2 text-right text-[11px] text-slate/50">Flagged {relativeTime(createdAt)}</p>;
 }
 
 /** The "Ask Blot" affordance — same look everywhere it appears. */
@@ -34,12 +64,17 @@ export function AskBlotButton({ onClick, className = "" }) {
   );
 }
 
-/** Footer for a resolved card (done or dismissed): the status word + an Ask Blot follow-up. */
-export function ResolvedFooter({ state, onAskBlot }) {
+/** Footer for a resolved card (done / cleared / dismissed): the status word, WHEN the action was
+ *  taken, and an Ask Blot follow-up. */
+export function ResolvedFooter({ state, at, onAskBlot }) {
   const label = RESOLVED_LABEL[state] || RESOLVED_LABEL.done;
   return (
     <div className="mt-2.5 flex items-center justify-between gap-2">
-      <span className={`text-[12px] font-medium ${label.color}`}>{label.text}</span>
+      <span className={`text-[11px] font-medium ${label.color}`}>
+        {label.text}
+        {label.brand && <> <BlotMark /></>}
+        {at && <span className="font-normal text-slate/50"> · {relativeTime(at)}</span>}
+      </span>
       <AskBlotButton onClick={onAskBlot} />
     </div>
   );

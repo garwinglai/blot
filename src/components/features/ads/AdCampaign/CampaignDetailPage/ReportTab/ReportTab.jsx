@@ -51,7 +51,7 @@ function deriveView({ health, stream }) {
  * disturbing the other. Operational criticals stay with the analysis since they invalidate the
  * read; platform CTAs (link product) live in the moves sidebar as an action.
  */
-export default function ReportTab({ campaignId, health, diagnoses = [], actions = [], dismissed = [], ledger = [], ledgerDismissed = [], refreshing = false, onRefresh, onLinkProduct, report }) {
+export default function ReportTab({ campaignId, health, diagnoses = [], actions = [], dismissed = [], ledger = [], ledgerDismissed = [], completed = [], ledgerCompleted = [], refreshing = false, onRefresh, onLinkProduct, report }) {
   const { running, error, stream } = report;
 
   // Follow the analysis to the bottom as it streams — scrolls col 1's own container
@@ -84,6 +84,8 @@ export default function ReportTab({ campaignId, health, diagnoses = [], actions 
   // ones live in the collapsed Dismissed section.
   const ledgerItems = streaming ? [] : ledger || [];
   const ledgerDismissedItems = streaming ? [] : ledgerDismissed || [];
+  const completedItems = streaming ? [] : completed || [];
+  const ledgerCompletedItems = streaming ? [] : ledgerCompleted || [];
   const nothingToShow = !view.body && !recs.length && !ledgerItems.length && !platformFindings.length && !alerts.length && !accountCap;
 
   return (
@@ -123,6 +125,9 @@ export default function ReportTab({ campaignId, health, diagnoses = [], actions 
             ledger={ledgerItems}
             dismissed={streaming ? [] : dismissed}
             ledgerDismissed={ledgerDismissedItems}
+            completed={completedItems}
+            ledgerCompleted={ledgerCompletedItems}
+            analyzedAt={health?.computed_at}
             campaignId={campaignId}
             onRefresh={onRefresh}
             onPlatformCta={handlePlatformCta}

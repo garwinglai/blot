@@ -35,8 +35,10 @@ export function buildTodayLine(timeZone = null, now = new Date()) {
  */
 export function relativeTime(date, nowMs = Date.now()) {
   if (!date) return "";
-  const h = (nowMs - new Date(date).getTime()) / 3600000;
-  if (h < 1) return "just now";
+  const mins = (nowMs - new Date(date).getTime()) / 60000;
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${Math.round(mins)} min ago`;
+  const h = mins / 60;
   if (h < 24) return `about ${Math.round(h)}h ago`;
   const days = Math.round(h / 24);
   return days === 1 ? "yesterday" : `${days} days ago`;

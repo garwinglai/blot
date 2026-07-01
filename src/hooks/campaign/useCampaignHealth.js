@@ -19,6 +19,8 @@ export function useCampaignHealth(campaignId) {
     evaluations: campaignData.evaluations || [],
     ledger: campaignData.ledger || [],
     ledgerDismissed: campaignData.ledgerDismissed || [],
+    completed: campaignData.completed || [],
+    ledgerCompleted: campaignData.ledgerCompleted || [],
     isLoading,
     error,
     mutate,

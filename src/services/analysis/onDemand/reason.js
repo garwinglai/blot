@@ -47,6 +47,7 @@ const RecommendationSchema = z.object({
   why: z.string().min(1), // the move + the number that justifies it
   goal: z.string().optional(), // the VALUE to the owner, in their terms (money/customers)
   urgency: z.string().optional(), // coerced to now|soon|monitor downstream
+  priority_rank: z.number().optional(), // 1-based importance across ALL cards this run (see worklist)
 });
 
 // A non-executable next-step — a check, a question, or a manual task the owner should do
@@ -68,6 +69,18 @@ const AdvisorySchema = z.object({
   answer_kind: z.string().optional(), // ratio | dollars | number | text
   // For a manual_task: what to watch once it's done (rides into monitoring next run).
   monitor: z.string().nullable().optional(),
+  priority_rank: z.number().optional(), // 1-based importance across ALL cards this run (see worklist)
+});
+
+// A decision about an EXISTING open card the owner already sees (from `open_worklist` in
+// CONTINUITY), addressed by its short handle. Every run Blot re-ranks the whole board and
+// clears anything the fresh read resolves — so a still-valid card keeps its place (aging in
+// view) and a recovered one leaves with a reason, but nothing is dropped by being forgotten.
+const WorklistUpdateSchema = z.object({
+  ref: z.string(), // the open card's handle from open_worklist, e.g. "w1"
+  priority_rank: z.number().optional(), // its new importance in this run's ranking
+  cleared: z.boolean().optional(), // true = the latest data resolves it (leaves the active board)
+  clear_reason: z.string().optional(), // why it cleared, in plain words ("frequency recovered to 1.8x")
 });
 
 export const AnalysisSchema = z.object({
@@ -82,9 +95,13 @@ export const AnalysisSchema = z.object({
   body: z.string().default(""),
   // The executable moves — each rendered as an approval card (Approve acts on Meta).
   // No .max(): a tight cap fails the WHOLE object on overshoot; we slice downstream.
+  // These are NEW moves this run; re-ranking/clearing existing ones rides in `worklist`.
   recommendations: z.array(RecommendationSchema).default([]),
-  // Non-executable checks — render as cards without Approve, in the same section.
+  // Non-executable checks — render as cards without Approve, in the same section. NEW ones only.
   advisories: z.array(AdvisorySchema).default([]),
+  // Decisions about the cards the owner ALREADY has open (re-rank / clear), by handle. Empty on a
+  // first analysis (no open cards yet). Lets the board persist and stay ranked across reanalyses.
+  worklist: z.array(WorklistUpdateSchema).default([]),
 });
 
 // ── Analyzer reasoning config ─────────────────────────────────────────
@@ -247,6 +264,14 @@ const SYSTEM_PROMPT = [
   "    watch until there's enough data to call it. Do NOT re-issue the same manual task.",
   "  - `declined_checks`: checks the owner passed on — same rule as declined_moves (don't re-raise",
   "    without new evidence).",
+  "  - `open_worklist`: the cards STILL OPEN on the owner's board right now — moves and checks you",
+  "    raised on a prior read that they have not acted on yet, each with a short `ref` handle (w1, w2),",
+  "    its title, type, current rank, and how many days it has been open. These already exist; your job",
+  "    is to keep the board honest, NOT to re-list them. In your `worklist` output, give EACH open card",
+  "    a decision by its ref: re-rank it for this run, or clear it if the latest data has resolved it",
+  "    (the metric recovered, or the owner changed something that fixed it). Do NOT re-emit an open card",
+  "    as a new recommendation/advisory — that duplicates it; only NEW problems go in those arrays. A",
+  "    card you neither rank nor clear simply stays as-is, so nothing you raised is ever lost silently.",
   "",
   "── THE METHOD ──",
   "Run these in order (it is what makes the read trustworthy and consistent); the LENS you reach for",
@@ -273,7 +298,7 @@ const SYSTEM_PROMPT = [
   "   (and which lever) / WAIT, and tie it to the owner's money — more customers, more revenue, or",
   "   lower cost at the same spend.",
   "",
-  "── OUTPUT: composite_health, headline, body, recommendations (+ advisories). Never omit",
+  "── OUTPUT: composite_health, headline, body, recommendations (+ advisories), worklist. Never omit",
   "composite_health or headline. ──",
   "",
   "composite_health: one word — healthy | watch | warning | critical | unknown.",
@@ -345,8 +370,9 @@ const SYSTEM_PROMPT = [
   "advisory to open and check the page.",
   "",
   "recommendations: the executable moves, as an array — the ONLY rigid structure, because each renders",
-  "  as a card with an Approve button that acts on Meta. Most important first; a healthy campaign may",
-  "  have ZERO (never invent one). Do NOT restate operational alerts. Each object:",
+  "  as a card with an Approve button that acts on Meta. NEW moves only (re-rank/clear existing ones via",
+  "  worklist); a healthy campaign may have ZERO (never invent one). Do NOT restate operational alerts.",
+  "  Each object:",
   "    - title: the move as a SHORT imperative the owner reads in one glance, plus the key number",
   "      ('Scale the budget 20%', 'Pause the Marketing Team ad', 'Refresh the winning creative'). About",
   "      6 words, no reasoning inside it; if two moves share an action_type their titles must differ.",
@@ -387,6 +413,17 @@ const SYSTEM_PROMPT = [
   "  customer cost is profitable.' Too long: a sentence that walks the lead cost, the close-rate math, and",
   "  the verdict all at once. This is where a 'before you relaunch, also confirm X' belongs, NOT the body.",
   "  Use only for genuine next-steps; most reports have 0-2.",
+  "",
+  "priority_rank + worklist: the owner's board is ONE ranked list, most important at the top, so they",
+  "  always know what to handle first. Rank EVERYTHING you are putting in front of them this run —",
+  "  every NEW recommendation and advisory AND every open card you are keeping — into a single order,",
+  "  1 = act on this first. Judge importance the way you would out loud (money at stake, urgency, how",
+  "  much rides on it), not a formula. Set `priority_rank` on each new recommendation/advisory. Then in",
+  "  `worklist`, add one entry per card in `open_worklist`: { ref, priority_rank } to keep it (at its",
+  "  place in this run's ranking), or { ref, cleared:true, clear_reason } when the latest data has",
+  "  resolved it — the owner acted, or the metric recovered (say which, plainly). Leave `worklist` empty",
+  "  only when there are no open cards. Never clear a card just because it is old; clear it because it",
+  "  is genuinely no longer a problem.",
   "",
   "Use these EXACT enum strings (any other value is invalid and will be rejected):",
   `- action_type: ${ACTION_TYPES.join(" | ")}. (kill_ad / kill_adset pause the entity on Meta; refresh_creative covers any new-creative or new-angle direction.)`,

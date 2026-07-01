@@ -127,7 +127,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   const fetchMetaId = showBrief ? null : metaIdForFetch;
 
   const { campaign: metaCampaign, accountStatus, isLoading: metaLoading, error: metaError } = useMetaCampaign(fetchMetaId, { datePreset });
-  const { health, diagnoses, actions, dismissed, ledger, ledgerDismissed, mutate: refreshHealth } = useCampaignHealth(fetchMetaId);
+  const { health, diagnoses, actions, dismissed, ledger, ledgerDismissed, completed, ledgerCompleted, mutate: refreshHealth } = useCampaignHealth(fetchMetaId);
 
   // Report controls (window filter + Reanalyze) live in the tabs row; the body is
   // ReportTab. The hook owns the state and only acts while the Report tab shows.
@@ -713,6 +713,8 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             dismissed={dismissed}
             ledger={ledger}
             ledgerDismissed={ledgerDismissed}
+            completed={completed}
+            ledgerCompleted={ledgerCompleted}
             refreshing={healthRefreshing}
             onRefresh={refreshHealth}
             onLinkProduct={() => setLinkProductOpen(true)}

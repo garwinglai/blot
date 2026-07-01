@@ -114,6 +114,7 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
       actionType: r.action_type,
       severity: mapActionSeverity(URGENCY_SEVERITY[urgency] || "info"),
       reasoning: r.why,
+      priorityRank: Number.isFinite(r.priority_rank) ? r.priority_rank : null,
       proposedValue: {},
       signalData: {
         source: "on_demand_report",

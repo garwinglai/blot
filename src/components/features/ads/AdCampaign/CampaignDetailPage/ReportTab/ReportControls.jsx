@@ -44,14 +44,14 @@ export default function ReportControls({ running, refreshing = false, onReanalyz
           backgroundSize: "300% 300%",
           padding: "2px",
         }}
-        className="inline-block rounded-full"
+        className="inline-block rounded-lg"
       >
         <button
           type="button"
           onClick={onReanalyze}
           disabled={busy}
           aria-busy={busy}
-          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-colors disabled:cursor-wait ${
+          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-[12px] font-medium transition-colors disabled:cursor-wait ${
             busy ? "bg-paper text-ink" : "bg-coal text-cream hover:bg-paper hover:text-ink"
           }`}
         >

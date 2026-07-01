@@ -41,6 +41,8 @@ export async function GET(request) {
         evaluations: data.evaluations,
         ledger: data.ledger || [],
         ledgerDismissed: data.ledgerDismissed || [],
+        completed: data.completed || [],
+        ledgerCompleted: data.ledgerCompleted || [],
       };
     }
 
