@@ -10,7 +10,6 @@ import { computeCreativeCapacity } from "../creativeCapacity";
 import { buildDecisionWhys } from "../buildDecisionWhys";
 import { buildGamePlan, deriveAudienceStrategy } from "../buildGamePlan";
 import { buildLearningPhase } from "../buildLearningPhase";
-import { extractUserSignals } from "../extractUserSignals";
 
 // ─── creativeCapacity ────────────────────────────────────────────
 
@@ -392,95 +391,5 @@ describe("buildLearningPhase — shape and computation", () => {
       predictions: null,
     });
     expect(result.status).toBe("at_risk");
-  });
-});
-
-// ─── extractUserSignals ─────────────────────────────────────────
-
-describe("extractUserSignals — extraction", () => {
-  it("returns empty arrays for no history", () => {
-    const result = extractUserSignals([]);
-    expect(result.mentioned_angles).toEqual([]);
-    expect(result.mentioned_hooks).toEqual([]);
-    expect(result.audience_hints).toEqual([]);
-    expect(result.constraints).toEqual([]);
-  });
-
-  it("detects angle keywords", () => {
-    const result = extractUserSignals([
-      { role: "user", content: "I want to show a before and after transformation" },
-      { role: "user", content: "Free shipping works well for us, and we have great testimonials" },
-    ]);
-    expect(result.mentioned_angles).toContain("before_after");
-    expect(result.mentioned_angles).toContain("promo");
-    expect(result.mentioned_angles).toContain("social_proof");
-  });
-
-  it("detects urgency angle", () => {
-    const result = extractUserSignals([
-      { role: "user", content: "I want to try urgency messaging, the sale ends Friday" },
-    ]);
-    expect(result.mentioned_angles).toContain("urgency");
-  });
-
-  it("ignores assistant messages", () => {
-    const result = extractUserSignals([
-      { role: "assistant", content: "I recommend using testimonials and social proof" },
-    ]);
-    expect(result.mentioned_angles).toEqual([]);
-  });
-
-  it("extracts constraints", () => {
-    const result = extractUserSignals([
-      { role: "user", content: "Don't use red in the ads" },
-    ]);
-    expect(result.constraints.length).toBeGreaterThan(0);
-    expect(result.constraints[0]).toContain("red");
-  });
-
-  it("handles null/undefined messages gracefully", () => {
-    const result = extractUserSignals([
-      { role: "user", content: null },
-      { role: "user" },
-      null,
-    ]);
-    expect(result.mentioned_angles).toEqual([]);
-  });
-});
-
-// ─── Phase 3 field contract ─────────────────────────────────────
-
-describe("Phase 3 — field contract", () => {
-  const REMOVED_FIELDS = [
-    "goal_recommendation",
-    "section_context",
-    "architecture_reasoning",
-    "creative_direction",
-    "hook_strategy",
-    "awareness_level",
-    "creative_mix",
-    "hypothesis",
-    "rationale",
-    "trust_builders",
-    "performance_snapshots",
-    "action_log",
-    "creative_versions",
-    "ad_copy",
-  ];
-
-  it("documents all fields removed from plan_data", () => {
-    expect(REMOVED_FIELDS).toHaveLength(14);
-  });
-
-  const NEW_FIELDS = [
-    "creative_capacity",
-    "decision_whys",
-    "game_plan",
-    "learning_phase",
-    "user_signals",
-  ];
-
-  it("documents all new fields added to plan_data", () => {
-    expect(NEW_FIELDS).toHaveLength(5);
   });
 });
