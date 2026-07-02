@@ -1,5 +1,21 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createInspectWebsiteTool, buildModelContent } from "../inspectWebsite";
+
+// Mock only the network scrape; keep isWebUrl + normalizeWebUrl real so the normalization
+// path is exercised end-to-end without hitting Firecrawl.
+vi.mock("@/services/analysis/onDemand/landingPage", async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    scrapeLandingPage: vi.fn(async () => ({
+      markdown: "Hero copy",
+      markdown_truncated: false,
+      tiles: [new Uint8Array([1])],
+      tiles_truncated: false,
+    })),
+  };
+});
+import { scrapeLandingPage } from "@/services/analysis/onDemand/landingPage";
 
 describe("buildModelContent — the multimodal payload the model reads", () => {
   it("emits the page text then each screenshot tile as a media part", () => {
@@ -26,6 +42,19 @@ describe("buildModelContent — the multimodal payload the model reads", () => {
   it("handles a text-only page (no tiles) without a media part", () => {
     const content = buildModelContent({ url: "https://x.com", markdown: "hello", tiles: [] });
     expect(content.value.some((p) => p.type === "media")).toBe(false);
+  });
+});
+
+describe("inspect_website tool — bare-domain regression (nomohaus.com)", () => {
+  it("normalizes a scheme-less domain and scrapes it instead of refusing", async () => {
+    const tool = createInspectWebsiteTool();
+    const out = await tool.execute({ url: "nomohaus.com" });
+    expect(out.ok).toBe(true);
+    expect(out.inspected_url).toBe("https://nomohaus.com");
+    expect(scrapeLandingPage).toHaveBeenCalledWith("https://nomohaus.com");
+    // the model gets the scraped page, not a refusal
+    const model = tool.toModelOutput({ output: out });
+    expect(model.value.some((p) => p.type === "media")).toBe(true);
   });
 });
 

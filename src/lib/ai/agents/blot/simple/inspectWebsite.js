@@ -12,7 +12,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { scrapeLandingPage, isWebUrl } from "@/services/analysis/onDemand/landingPage";
+import { scrapeLandingPage, isWebUrl, normalizeWebUrl } from "@/services/analysis/onDemand/landingPage";
 
 const MODEL_TILE_CAP = 6;
 
@@ -56,22 +56,25 @@ export function createInspectWebsiteTool() {
         .describe("What the owner wants your read on, in a few words (e.g. 'ad landing page', 'homepage conversion'). Optional."),
     }),
     execute: async ({ url, goal }) => {
-      if (!isWebUrl(url)) {
-        cache.set(url, { failed: true, url });
-        return { ok: false, url, reason: "That isn't a normal web page I can open — send an http(s) link to the page you want me to look at." };
+      // Normalize first: a bare domain like "nomohaus.com" (no scheme) is the common way an
+      // owner pastes a URL, and isWebUrl would reject it before we ever try to open the page.
+      const target = normalizeWebUrl(url);
+      if (!isWebUrl(target)) {
+        cache.set(target, { failed: true, url: target });
+        return { ok: false, url: target, reason: "That isn't a normal web page I can open — send a link to the page you want me to look at." };
       }
       try {
-        const scraped = await scrapeLandingPage(url);
+        const scraped = await scrapeLandingPage(target);
         if (!scraped) {
-          cache.set(url, { failed: true, url });
-          return { ok: false, url, reason: "The page returned nothing readable." };
+          cache.set(target, { failed: true, url: target });
+          return { ok: false, url: target, reason: "The page returned nothing readable." };
         }
-        cache.set(url, { ...scraped, url, goal: goal || null });
-        return { ok: true, inspected_url: url, goal: goal || null, sections: scraped.tiles.length };
+        cache.set(target, { ...scraped, url: target, goal: goal || null });
+        return { ok: true, inspected_url: target, goal: goal || null, sections: scraped.tiles.length };
       } catch (err) {
-        console.warn("[inspect_website] scrape failed:", String(url).slice(0, 80), err.message);
-        cache.set(url, { failed: true, url });
-        return { ok: false, url, reason: "I couldn't open that page (it may block automated access). Check the link, or tell me what's on it." };
+        console.warn("[inspect_website] scrape failed:", String(target).slice(0, 80), err.message);
+        cache.set(target, { failed: true, url: target });
+        return { ok: false, url: target, reason: "I couldn't open that page just now. Double-check the link is right, or paste the page's text and I'll work from that." };
       }
     },
     // What the MODEL sees: the page text + the screenshot tiles. ai@6 + @ai-sdk/anthropic render

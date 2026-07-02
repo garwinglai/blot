@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pickCandidate } from "../landingPage";
+import { pickCandidate, isWebUrl, normalizeWebUrl } from "../landingPage";
 import { gatherFacts } from "../gatherFacts";
 import { buildSyntheticFresh, syntheticContext } from "../__fixtures__/syntheticCampaign";
 import { __test__ } from "../reason";
@@ -36,6 +36,31 @@ describe("pickCandidate — landing-page audit trigger", () => {
   it("includes a leads leak (lead-gen page) but excludes installs (app store)", () => {
     expect(pickCandidate({ ads: [ad({ funnel_graded: { weak_stage: "leads" } })] })).not.toBeNull();
     expect(pickCandidate({ ads: [ad({ funnel_graded: { weak_stage: "installs" } })] })).toBeNull();
+  });
+});
+
+describe("normalizeWebUrl — a bare domain becomes scrapeable (the nomohaus.com bug)", () => {
+  it("prepends https:// to a scheme-less domain so isWebUrl accepts it", () => {
+    // The regression: a user pasted "nomohaus.com", isWebUrl rejected it, and the tool
+    // refused before ever calling Firecrawl. Normalizing fixes it.
+    expect(isWebUrl("nomohaus.com")).toBe(false);
+    expect(normalizeWebUrl("nomohaus.com")).toBe("https://nomohaus.com");
+    expect(isWebUrl(normalizeWebUrl("nomohaus.com"))).toBe(true);
+  });
+
+  it("handles www + a path, and trims whitespace", () => {
+    expect(normalizeWebUrl("  www.shop.com/products/x  ")).toBe("https://www.shop.com/products/x");
+  });
+
+  it("leaves an already-schemed URL untouched", () => {
+    expect(normalizeWebUrl("https://shop.com")).toBe("https://shop.com");
+    expect(normalizeWebUrl("http://shop.com")).toBe("http://shop.com");
+  });
+
+  it("does NOT invent a URL from a non-web scheme or a bare word (isWebUrl still rejects)", () => {
+    expect(isWebUrl(normalizeWebUrl("myapp://deeplink"))).toBe(false);
+    expect(isWebUrl(normalizeWebUrl("homepage"))).toBe(false);
+    expect(isWebUrl(normalizeWebUrl("just some text"))).toBe(false);
   });
 });
 
