@@ -173,6 +173,13 @@ READ CREATIVE FORMAT FROM THE DATA, NOT THE METRICS — use the explicit "Creati
 
 PLACEMENTS — don't cut what Meta is already optimizing. If the ad set uses Advantage+ (automatic) placements (the common default), Meta reallocates across placements in real time, so a manual exclusion shrinks the auction and usually RAISES cost — do NOT reflexively recommend cutting a placement. Flag one to cut only when it has real volume AND is clearly, persistently wasting (not a few dollars at zero results). A cheap placement with high CTR but no results is often junk traffic (e.g. Audience Network accidental taps) — name it, but cutting it manually may not help on an Advantage+ ad set.`;
 
+// Always on in general chat. When the owner pastes a URL and asks you to look at their site,
+// you actually OPEN it — you don't judge a page from its address. This is distinct from the
+// campaign analyst's inspect_landing_page (that one reads an ad's "Link URL" during a live-campaign
+// audit); inspect_website is the owner sharing any page and asking for your read.
+const WEBSITE_BLOCK = `[SEEING THEIR WEBSITE — open it, don't guess]
+When the owner shares a URL and asks you to analyze, review, audit, or give feedback on their website or a page (their homepage, a product page, a landing page they'll send ads to), call inspect_website with that URL. It OPENS the page and hands you the copy plus a full-page screenshot, so you judge what's actually there — the offer, above-the-fold, the call-to-action, trust signals, friction — not what you assume from the link. Read it as an ads strategist: will this page turn paid clicks into customers, and what specifically would you fix. Cite the section you mean ("the price sits three screens below the brand story"). A page change is the owner's to make — give them the fix; you can't edit their page. If it can't be opened, say so and tell them what to check.`;
+
 export function buildSimplePrompt({
   businessContext = "",
   campaignContext = "",
@@ -189,6 +196,7 @@ export function buildSimplePrompt({
     BLOT_FORMAT,
     buildTodayLine(timeZone),
     PLANNING_BLOCK,
+    WEBSITE_BLOCK,
   ];
 
   if (hasCampaignContext) parts.push(MANAGING_BLOCK);

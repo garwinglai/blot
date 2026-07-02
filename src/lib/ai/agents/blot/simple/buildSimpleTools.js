@@ -30,6 +30,7 @@ import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createSimpleProposePlanTool } from "./proposeCampaignPlan";
 import { createSaveProductDetailsTool } from "./saveProductDetails";
 import { createRestoreRecommendationTool } from "./restoreRecommendation";
+import { createInspectWebsiteTool } from "./inspectWebsite";
 
 export function buildSimpleTools(ctx = {}) {
   // 1. Ground a number — math is always available, every phase, no gate.
@@ -53,6 +54,10 @@ export function buildSimpleTools(ctx = {}) {
   // 3. Real work — web, image gen/edit, Meta reads + mutations.
   // Competitor ad research is disconnected for MVP.
   const search = { web_search: webSearchTool };
+  // See the owner's own site: open + screenshot any URL they paste and analyze it (reuses the
+  // analyzer's scrape/tile/vision primitive). Ungated — this is a general-chat capability, not a
+  // campaign-pinned one, so the owner can ask "analyze my website" from any thread.
+  const website = { inspect_website: createInspectWebsiteTool() };
   const images = buildImageTools(ctx);
   // Analyst: list_campaigns + run_campaign_report, plus action tools (pause /
   // scale / resume / duplicate / archive) when a campaign is in scope, else the
@@ -73,6 +78,7 @@ export function buildSimpleTools(ctx = {}) {
     ...drilldowns,
     ...consult,
     ...search,
+    ...website,
     ...images,
     ...analyst,
     ...planEdit,
