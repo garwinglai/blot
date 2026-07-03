@@ -153,8 +153,7 @@ export const campaignPlanInputSchema = z.object({
         .number()
         .int()
         .min(1)
-        .nullish()
-        .describe("OMIT THIS BY DEFAULT — the plan sizes the ad count from the confirmed budget and shows it on the brief. Ad count is NOT something you decide in the planning conversation. Pass a number ONLY when the USER explicitly names how many ads to test, or explicitly asks you to size the test — in that case ground it with recommend_test_size (at or below max_ads_for_signal, lean conservative) and pass their number. Never volunteer it otherwise. The angle count is NOT set here at all — the creative phase decides angles later from the budget + ad count + signal."),
+        .describe("How many ads to test — YOUR decision as the media buyer, and the number you tell the user (one source of truth). Ground it in recommend_test_size: max_ads_for_signal is the readable ceiling (each ad needs ~25 conversions over the flight to read as a winner), and lean conservative — fewer ads means more signal each. Decide it deliberately from THIS budget + cost per sale. Whatever you pass is what the plan builds, bounded only by readability. If the budget only reads 1 ad, pass 1 — an honest single ad beats a starved two-ad 'test'. (The angle count is still decided later in the creative phase, from this ad count + signal.)"),
       user_creative_count: z
         .number()
         .int()
@@ -229,15 +228,13 @@ export async function runCampaignPlanEmit({ args, context }) {
           stated_at: new Date().toISOString(),
         };
       }
-      // Creative test sizing. ad_count is NOT a planning-conversation decision:
-      // the plan sizes it deterministically from the confirmed budget
-      // (proposePlanDocument → budgetCreativeCapacity) and shows it on the brief.
-      // agreed_ad_count is written ONLY as a USER OVERRIDE — when the user
-      // explicitly named a count or asked Blot to size the test. Absent that, it
-      // stays unset and the plan computes the number. The angle count is NOT
-      // decided here either — the creative phase decides it from the budget + ad
-      // count + signal facts. user_creative_count = how many of those ads are the
-      // user's own creatives (the rest get generated in the Creatives step).
+      // Creative test sizing. ad_count is the media buyer's DECISION (the number
+      // Blot told the user), grounded in recommend_test_size — the single source
+      // of truth. It flows to buildSalesPlan (via agreed_ad_count → builderInput)
+      // which HONORS it, bounded only by readability, and surfaces any clamp on
+      // the brief. The angle count is still decided later in the creative phase
+      // from this ad count + signal. user_creative_count = how many of those ads
+      // use the user's own creatives (the rest get generated in the Creatives step).
       if (args.ad_count != null && args.ad_count > 0) {
         wd.user_inputs.agreed_ad_count = args.ad_count;
       }

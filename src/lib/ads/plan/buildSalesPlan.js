@@ -95,6 +95,10 @@ export function buildSalesPlan(input) {
     // (golden-locked behavior). When present, the LLM drives, clamped by math.
     optimization_event: chosen_event = null,
     structure_approach = null,
+    // The strategist's DECIDED ad count (from campaignPlanInputSchema.ad_count →
+    // agreed_ad_count). Sizes the prospecting test; honored, clamped only to
+    // readability. Null on the deterministic path → legacy default.
+    ad_count: chosen_ad_count = null,
   } = input;
 
   const auditEntries = [];
@@ -259,7 +263,7 @@ export function buildSalesPlan(input) {
   const ad_sets = [];
   const metaEvent = OPTIMIZATION_EVENT_TO_META[optimization_event] || "PURCHASE";
 
-  // Prospecting ad set (always)
+  // Prospecting ad set (always) — carries the strategist's decided ad count.
   ad_sets.push(buildAdSet({
     role: AD_SET_ROLE.PROSPECTING,
     name: `Prospecting — ${primaryGeoLabel(geo)}`,
@@ -270,6 +274,8 @@ export function buildSalesPlan(input) {
     targeting_core: buildProspectingTargeting({ geo, audiences: customer_list_audiences }),
     advantage_audience: 1,
     target_cpa_cents,
+    duration_days: schedule?.duration_days,
+    chosen_ad_count,
   }));
 
   // Retention ad set (conditional)
@@ -284,18 +290,36 @@ export function buildSalesPlan(input) {
       targeting_core: buildRetentionTargeting({ geo, audiences: customer_list_audiences }),
       advantage_audience: 0, // Don't expand past the retention cohort
       target_cpa_cents,
+      duration_days: schedule?.duration_days,
     }));
   }
 
+  // Surface when the strategist's decided ad count was bounded by readability,
+  // so the brief can show it (never a silent clamp). reason_code reflects
+  // whether Blot's number stood or the signal capped it.
+  const prospectingAds = ad_sets[0].ads_per_ad_set;
+  const adCountClamped =
+    chosen_ad_count != null && chosen_ad_count > 0 && prospectingAds < Math.round(chosen_ad_count);
   auditEntries.push({
     key: "ads_per_ad_set",
-    inputs: { prospecting_spend: split.prospecting, retention_spend: split.retention, target_cpa_cents },
+    inputs: {
+      prospecting_spend: split.prospecting,
+      retention_spend: split.retention,
+      target_cpa_cents,
+      ...(chosen_ad_count != null && { strategist_ad_count: Math.round(chosen_ad_count) }),
+    },
     output: {
-      prospecting: ad_sets[0].ads_per_ad_set,
+      prospecting: prospectingAds,
       retention: ad_sets[1]?.ads_per_ad_set || null,
     },
-    reason_code: "budget_signal_tier",
-    explanation: `Prospecting gets ${ad_sets[0].ads_per_ad_set} ads at $${(split.prospecting / 100).toFixed(0)}/day.${ad_sets[1] ? ` Retention gets ${ad_sets[1].ads_per_ad_set} at $${(split.retention / 100).toFixed(0)}/day.` : ""}`,
+    reason_code: adCountClamped
+      ? "ad_count_clamped_to_signal"
+      : chosen_ad_count != null
+        ? "strategist_ad_count"
+        : "budget_signal_tier",
+    explanation: adCountClamped
+      ? `You picked ${Math.round(chosen_ad_count)} ads, but at this budget and cost per sale only ${prospectingAds} can each gather enough conversions to read as a winner over the flight — so the test runs ${prospectingAds}.`
+      : `Prospecting gets ${prospectingAds} ads at $${(split.prospecting / 100).toFixed(0)}/day.${ad_sets[1] ? ` Retention gets ${ad_sets[1].ads_per_ad_set} at $${(split.retention / 100).toFixed(0)}/day.` : ""}`,
   });
 
   // ─ Campaign ─────────────────────────────────────────────────────────────

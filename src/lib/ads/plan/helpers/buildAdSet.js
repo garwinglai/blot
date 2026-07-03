@@ -39,11 +39,18 @@ export function buildAdSet({
   advantage_audience,
   target_cpa_cents,
   age_range,
+  // Flight length + the strategist's DECIDED ad count. When chosen_ad_count is
+  // set, computeAdsPerAdSet honors it (clamped only to readability); when null,
+  // it falls back to the legacy deterministic default.
+  duration_days = 14,
+  chosen_ad_count = null,
 }) {
   const dailyAdSetSpendCents = Math.round(campaign_daily_budget_cents * (budget_split_pct / 100));
   const ads_per_ad_set = computeAdsPerAdSet({
     dailyAdSetSpendCents,
     targetCpaCents: target_cpa_cents,
+    durationDays: duration_days,
+    chosenAdCount: chosen_ad_count,
   });
 
   return {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeAdsPerAdSet } from "../computeAdsPerAdSet";
+import { computeAdsPerAdSet, readableAdCeiling } from "../computeAdsPerAdSet";
 
 describe("computeAdsPerAdSet", () => {
   describe("budget ceiling — low-CPA (signal is abundant)", () => {
@@ -86,6 +86,38 @@ describe("computeAdsPerAdSet", () => {
       // Retention  $375/day  → byBudget tier $250-500 = 25. bySignal = 15. min = 15.
       expect(prospectingAds).toBe(30);
       expect(retentionAds).toBe(15);
+    });
+  });
+
+  describe("strategist-decided count (chosenAdCount) — Blot owns it", () => {
+    it("honors the strategist's number when it fits the readable ceiling", () => {
+      // $100/day, $10 CPA, 14 days → projConv = 100*14/10 = 140; ceiling = floor(140/25)=5.
+      // Blot picks 3 (conservative) → honored as 3, NOT the legacy tier default.
+      expect(
+        computeAdsPerAdSet({ dailyAdSetSpendCents: 10000, targetCpaCents: 1000, durationDays: 14, chosenAdCount: 3 }),
+      ).toBe(3);
+    });
+
+    it("clamps down to the readable ceiling when Blot over-asks", () => {
+      // Same facts (ceiling 5); Blot asks 8 → clamped to 5.
+      expect(
+        computeAdsPerAdSet({ dailyAdSetSpendCents: 10000, targetCpaCents: 1000, durationDays: 14, chosenAdCount: 8 }),
+      ).toBe(5);
+    });
+
+    it("honors a single ad — no forced minimum of 2 (the 1-vs-2 bug)", () => {
+      // Thin budget: $20/day, $40 CPA, 14 days → projConv = 7; ceiling = floor(7/25)=0→1.
+      // Blot decided 1 (an honest single ad). Old code forced 2; now it's 1, and
+      // chat's max_ads_for_signal agrees because both use the 25/flight math.
+      expect(
+        computeAdsPerAdSet({ dailyAdSetSpendCents: 2000, targetCpaCents: 4000, durationDays: 14, chosenAdCount: 1 }),
+      ).toBe(1);
+    });
+
+    it("readableAdCeiling matches the chat facts' 25-conversions-per-ad math", () => {
+      expect(readableAdCeiling({ dailyAdSetSpendCents: 10000, targetCpaCents: 1000, durationDays: 14 })).toBe(5);
+      expect(readableAdCeiling({ dailyAdSetSpendCents: 2000, targetCpaCents: 4000, durationDays: 14 })).toBe(1);
+      expect(readableAdCeiling({ dailyAdSetSpendCents: 0, targetCpaCents: 1000 })).toBeNull();
     });
   });
 

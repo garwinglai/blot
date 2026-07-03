@@ -107,6 +107,10 @@ export function buildAdaptiveStrategistInput({ workingDraft, contextSnapshot }) 
       end_date: budgetIntent.end_date || null,
       duration_days: budgetIntent.duration_days || DEFAULT_DURATION_DAYS,
     },
+    // The strategist's DECIDED ad count (Blot owns it, like duration). Null when
+    // not decided → the builder's legacy default. buildSalesPlan honors it,
+    // bounded only by readability.
+    ad_count: ui.agreed_ad_count ?? null,
     pixel_id: pixelId,
     customer_list_audiences: resolveCustomerListAudiences(ui.customer_list_choice, cs.meta?.audiences),
     cohort: cs.business?.cohort || null,

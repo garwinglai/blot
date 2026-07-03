@@ -1,0 +1,43 @@
+# Blot pipeline — LLM-first rebuild
+
+**Goal:** the LLM decides like a real media buyer, grounded by deterministic facts and bounded only by hard platform/legal validity. No deterministic code silently overrides the LLM's decision, freezes a strategic knob, or patches an under-decision at push.
+
+## The three layers (the north star)
+Every stage — planning AND creative — follows one shape:
+
+1. **Fact sheet (deterministic, cited).** Compute + surface every number the buyer needs (break-even, learning floor, readable-ad range, funnel projection, retention-cohort stats, total→daily×duration allocation, target-CPA at buffers, event feasibility). Inputs only. Never decide. `spend_allocation` is the template.
+2. **The media buyer (LLM).** Given the fact sheet + goal + product/brand, decide the ENTIRE campaign explicitly (budget, duration, structure incl. CBO/ABO + ad-set count + splits, ad count, optimization event, audience approach, target-CPA/bidding posture, angles), each with a one-line rationale recorded in the plan.
+3. **Faithful translator + validity guard (deterministic).** Assemble Meta objects EXACTLY from the decided plan. Only hard platform/legal validity may constrain (special-ad-categories required by law, pixel required for an event, 50mi radius max) — and it is SURFACED as a note, never silent. Missing a required strategic field → FAIL LOUD, never default.
+
+**default ≠ hardcode:** settled best practices (CBO default, Advantage+ on for prospecting) stay as the LLM's *default*, overridable with a grounded reason. A default is a starting point the buyer can move; a hardcode is a lock. Turn locks into grounded defaults — don't add interrogation.
+
+## The three failure modes this fixes (from the audit)
+- **A. Silent override:** ad count (`computeAdsPerAdSet` MIN_ADS=2 + tier table vs `computeTestSize`), optimization-event feasibility clamp (logged, not surfaced), retention ad-set-count gates drop 2→1 silently.
+- **B. Frozen knobs:** CBO-only (`LOWEST_COST_WITHOUT_CAP` hardcoded), `PROFIT_BUFFER_PCT=30%` target-CPA buffer, retention split 75/25, ad-count tier table.
+- **C. Under-decide → push patches:** bid_strategy / optimization_event / special_ad_categories default at push; defensive audience-exclusion injection; landing-page→homepage fallback; audience_approach unvalidated (lookalike w/ no seed → silent broad).
+
+**Keep (already fair):** break-even = AOV×margin, learning floor = CPA×50÷7, budget number (user/LLM-owned pass-through), geo pass-through, funnel math, Advantage+-on-for-prospecting, duration (now LLM-owned).
+
+## Build sequence (each slice ships green, same pattern as the duration fix)
+1. **Ad count → one calculator, LLM-owned.** Unify `computeTestSize` + `computeAdsPerAdSet` into one `readable-ad-range` facts function both chat and plan consult; LLM decides ad_count; plan honors it, clamped only to physical validity WITH a surfaced note (no silent MIN_ADS=2).
+2. **Surface every silent clamp + fail-loud at push.** Event downgrade, ad-set-count drop, geo clamp → decision_notes on the brief. Push refuses to launch a plan missing a required strategic field (bid_strategy, optimization_event) instead of defaulting; surface the injected exclusion + landing fallback.
+3. **CBO/ABO + target-CPA buffer → LLM decisions with grounded defaults.** Add to the adaptive strategist's decision set; builders read them from the plan, default sensibly, never lock.
+4. **Creative image-gen rebuild.** Split direction (LLM art-director brief) from render; ONE cohort-level direction pass that forces diversity (rotate setting/lighting/camera); validate each brief before rendering; NO generic fallback (retry, else empty box + honest status). v2: scene↔product compositing (creative model for scene + nano-banana for product fidelity) + a judge pass. Model fit: nano-banana=fidelity, Seedream=flair.
+5. **Provided-image wiring + scenario matrix.** build_campaign threads asset_mapping + vision catalog into seedCreativesFromAngles so boxes bind shared images; LLM owns the per-ad source decision (use-as-is / style-ref / generate); hard product-image gate (no image + none shared → ask first).
+
+## Slice 1 — exact diagnosis (execution-ready)
+Root cause of the 1-vs-2 bug is a threshold mismatch + a decider that ignores the LLM:
+- Chat facts `computeTestSize` (src/lib/ads/business/computeTestSize.js): readable ceiling = `floor(projectedConversions / 25)` over the FLIGHT (25 conv/ad, cited). Already a proper facts function.
+- Plan decider `computeAdsPerAdSet` (src/lib/ads/business/computeAdsPerAdSet.js): different math — `bySignal = floor(monthlyConversions / 50)` (50/ad/MONTH) ∩ arbitrary `byBudgetCeiling` tier table, then hard `MIN_ADS=2`. Returns a decided number in [2,30].
+- `buildAdSet` (src/lib/ads/plan/helpers/buildAdSet.js:44) calls `computeAdsPerAdSet` and NEVER receives the LLM's count — so `agreed_ad_count` (set in proposeCampaignPlan) is dropped; the plan always self-decides.
+
+Fix (the change set):
+1. `computeTestSize` is the single ceiling source. Make `computeAdsPerAdSet` (or a shared `computeReadableAdCeiling`) use the SAME 25/ad-over-flight math (needs durationDays threaded in). Delete `byBudgetCeiling`.
+2. Thread the LLM's decided `ad_count` + `durationDays` through buildSalesPlan/buildLeadsPlan/buildAppPlan → `buildAdSet` → the calculator. Honor the LLM's count, clamped to [1, readableCeiling]. No silent MIN_ADS=2.
+3. Reframe `campaignPlanInputSchema.ad_count` (proposeCampaignPlan.js) from "OMIT by default" → LLM-owned decision grounded by recommend_test_size (same treatment as duration). build_campaign inherits it.
+4. Surface any clamp via the existing `ads_per_ad_set` audit entry (buildSalesPlan.js:290) → decision_note on the brief.
+5. Tests: computeAdsPerAdSet, buildSalesPlan.golden (regenerate + eyeball), buildLeadsPlan, campaignPlanInputSchema.
+NOTE: touches golden snapshots + 4 builders — do it unhurried with full verification, not at the tail of a long session.
+
+## Status
+- Architecture LOCKED (this doc). Slice 1 diagnosed + change-set specified above; ready to execute.

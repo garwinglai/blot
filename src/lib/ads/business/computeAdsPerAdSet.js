@@ -29,9 +29,27 @@
  * Pure function. No I/O. No external calls.
  */
 
+import { MIN_CONVERSIONS_PER_AD, PLATFORM_MAX_ADS_PER_AD_SET } from "./computeTestSize";
+
 const MIN_ADS = 2;
 const WEEKLY_EVENT_TARGET_PER_AD = 50;  // ~50 conversions per ad per month
 const MONTH_DAYS = 30;
+
+/**
+ * Readable ad ceiling — the SINGLE source of "how many ads the signal can read",
+ * shared with the chat facts (computeTestSize). Each ad needs ~25 conversions
+ * over the FLIGHT to read as a winner (significance floor). So chat's
+ * max_ads_for_signal and the plan's clamp CANNOT disagree. Returns null when
+ * spend/CPA are unknown (caller falls back to Meta's platform cap).
+ */
+export function readableAdCeiling({ dailyAdSetSpendCents, targetCpaCents, durationDays = 14 }) {
+  const spend = Number(dailyAdSetSpendCents);
+  const cpa = Number(targetCpaCents);
+  const days = Math.max(1, Number(durationDays) || 14);
+  if (!Number.isFinite(spend) || spend <= 0 || !Number.isFinite(cpa) || cpa <= 0) return null;
+  const projectedConversions = (spend * days) / cpa;
+  return Math.max(1, Math.min(PLATFORM_MAX_ADS_PER_AD_SET, Math.floor(projectedConversions / MIN_CONVERSIONS_PER_AD)));
+}
 
 /**
  * Budget ceiling — picked to ensure each ad gets ~$5–15/day effective spend.
@@ -61,12 +79,27 @@ function bySignalCeiling(dailyAdSetSpendCents, targetCpaCents) {
  * @param {Object} params
  * @param {number} params.dailyAdSetSpendCents — integer cents per day on this ad set
  * @param {number} params.targetCpaCents — target CPA for this campaign/product
- * @returns {number} integer in [2, 30]; 2 is the hard validity floor even when signal would suggest 0-1
+ * @param {number} [params.durationDays=14] — flight length, for the readable ceiling
+ * @param {number|null} [params.chosenAdCount=null] — the strategist's DECIDED ad
+ *   count. When present, Blot owns the number (like a real media buyer): it's
+ *   honored, bounded ONLY by physical readability (each ad still clears the
+ *   significance floor) + Meta's 50-ad cap — no arbitrary tier table, no forced
+ *   minimum of 2. When absent (deterministic path), the legacy tier+signal
+ *   default below runs unchanged (golden-locked).
+ * @returns {number} integer ads for this ad set
  */
-export function computeAdsPerAdSet({ dailyAdSetSpendCents, targetCpaCents }) {
+export function computeAdsPerAdSet({ dailyAdSetSpendCents, targetCpaCents, durationDays = 14, chosenAdCount = null }) {
   const spend = Number(dailyAdSetSpendCents);
   const cpa = Number(targetCpaCents);
 
+  // ── Strategist decided → honor it, clamped only to physical validity ──────
+  if (chosenAdCount != null && Number.isFinite(chosenAdCount) && chosenAdCount > 0) {
+    const ceiling = readableAdCeiling({ dailyAdSetSpendCents, targetCpaCents, durationDays });
+    const cap = ceiling ?? PLATFORM_MAX_ADS_PER_AD_SET;
+    return Math.max(1, Math.min(Math.round(chosenAdCount), cap));
+  }
+
+  // ── No decision (deterministic path) → legacy default, unchanged ──────────
   if (!Number.isFinite(spend) || spend <= 0) return MIN_ADS;
 
   const byBudget = byBudgetCeiling(spend);
