@@ -49,6 +49,12 @@ export const StrategyChoiceSchema = z
     // Defaults to CBO (settled best practice) when omitted — a grounded default
     // the strategist can override, not a lock.
     budget_control: z.enum(["cbo", "abo"]).default("cbo"),
+    // How aggressive the target cost-per-sale is — a QUALITATIVE posture (no
+    // number, so the numeric-free invariant holds). Code maps it to the
+    // contribution buffer (see cpaPosture.js): scale_volume pays closer to
+    // break-even to win volume; protect_margin reserves more; balanced is the
+    // established default. Enum values MUST match CPA_POSTURES in cpaPosture.js.
+    cpa_target_posture: z.enum(["scale_volume", "balanced", "protect_margin"]).default("balanced"),
     // The strategic bet in plain language, no numbers. Limit sized to real
     // model output: a tight one-to-two-sentence rationale runs ~300-450 chars,
     // and capping below that truncates good reasoning (the smoke test showed a

@@ -56,6 +56,24 @@ describe("runAdaptiveStrategist", () => {
     expect(result.grounding.numbers.targetCpaCents).toBe(1732);
   });
 
+  it("carries the cost-per-sale posture into target CPA (scale_volume pays more than protect_margin)", async () => {
+    const run = (posture) =>
+      runAdaptiveStrategist({
+        builderInput: SALES_INPUT,
+        contextSnapshot: { business: { aov_cents: 4500, margin_pct: 55, products: [{ id: "p1" }] } },
+        economics: ECONOMICS,
+        generateChoice: async () => ({ ...SALES_CHOICE, cpa_target_posture: posture }),
+      });
+    const [aggressive, balanced, protective] = await Promise.all([
+      run("scale_volume"), run("balanced"), run("protect_margin"),
+    ]);
+    const t = (r) => r.structure.economics.target_cpa_cents;
+    expect(t(aggressive)).toBeGreaterThan(t(balanced));
+    expect(t(balanced)).toBeGreaterThan(t(protective));
+    // balanced is byte-identical to the golden default (0.30).
+    expect(t(balanced)).toBe(1732);
+  });
+
   it("feeds the LLM grounded inputs (manifest, legal menu, precomputed numbers)", async () => {
     let seen;
     await runAdaptiveStrategist({

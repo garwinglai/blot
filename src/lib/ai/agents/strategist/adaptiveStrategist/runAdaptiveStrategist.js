@@ -30,6 +30,7 @@
 import { buildAvailabilityManifest } from "./buildAvailabilityManifest";
 import { precomputeStrategyIndependent } from "./precomputeStrategyIndependent";
 import { StrategyChoiceSchema } from "./choiceSchema";
+import { postureToBufferPct } from "@/lib/ads/business/cpaPosture";
 import { generateChoice as defaultGenerateChoice } from "./generateChoice";
 import { legalOptionsFor, isLegalChoice } from "@/lib/ads/guardrails/legalOptions";
 import { routeObjective } from "@/lib/ads/plan/routeObjective";
@@ -75,6 +76,11 @@ export async function runAdaptiveStrategist({
     optimization_event: choice.conversion_event,
     structure_approach: choice.structure_approach,
     audience_approach: choice.audience_approach,
+    // The strategist's cost-per-sale posture sets how much margin the target CPA
+    // reserves — overrides the hardcoded balanced default in builderInput. The
+    // builder recomputes target_cpa from this, so the plan reflects the posture.
+    // (balanced maps back to 0.30 → golden path unchanged.)
+    contribution_buffer_pct: postureToBufferPct(choice.cpa_target_posture),
   };
   let structure;
   try {

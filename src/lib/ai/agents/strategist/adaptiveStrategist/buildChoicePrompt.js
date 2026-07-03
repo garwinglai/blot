@@ -128,6 +128,7 @@ Structure & audience (Meta Advantage+/Andromeda era):
 - Low value-per-conversion or a small budget: keep the structure simple (a single ad set). You cannot afford fragmented learning.
 - Add a retention / retargeting ad set ONLY when a usable audience exists (customer list, site-visitor pool). With none, go prospecting-only.
 - Budget control: default to CBO (Meta shifts spend to the ad set that's working). Choose ABO (fixed budget per ad set) ONLY when you run more than one ad set AND a split must HOLD — e.g. a retention ad set Meta would otherwise starve by pouring everything into prospecting. With a single ad set they're identical, so leave it CBO.
+- Cost-per-sale posture: how hard to push the target CPA against break-even. Default balanced. Go scale_volume (pay closer to break-even to win more auctions) when margin is healthy AND the goal is growth — buying volume now to learn the channel. Go protect_margin (reserve more cushion) when margin is thin or the product can't absorb a soft first week. This sets ambition, not a bid cap; ground it in THIS product's margin and the user's goal.
 
 Creative angles (Schwartz awareness × funnel stage — posture, then ground in the brand):
 - Match angle posture to where the audience is in awareness. Colder / less aware → curiosity, problem-agitation, a bold claim. Warmer / solution-aware → differentiation, mechanism, proof. Hottest / most aware → urgency, social proof, a direct nudge.
@@ -174,6 +175,7 @@ Pick the single best strategy for this business:
 - objective + conversion_event: choose a legal pair from the menu that matches how this business actually makes money.
 - structure_approach + audience_approach: how to split and target.
 - budget_control: CBO (default) or ABO — see the budget-control principle above.
+- cpa_target_posture: balanced (default), scale_volume, or protect_margin — see the cost-per-sale-posture principle above.
 - angle_directions: 2-5 qualitative creative angles grounded in this brand's voice and value props (no numbers).
 - bet: one plain-language sentence on the strategic bet (no numbers, no jargon).
 - restraint_reasons: what you're deliberately NOT doing and why (no numbers).

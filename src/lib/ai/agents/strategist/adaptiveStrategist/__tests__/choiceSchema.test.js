@@ -29,6 +29,15 @@ describe("StrategyChoiceSchema (A3: no numeric slots, by construction)", () => {
     expect(StrategyChoiceSchema.parse({ ...VALID, budget_control: "abo" }).budget_control).toBe("abo");
   });
 
+  it("defaults cpa_target_posture to balanced when omitted (established default)", () => {
+    expect(StrategyChoiceSchema.parse(VALID).cpa_target_posture).toBe("balanced");
+  });
+
+  it("honors an explicit scale_volume / protect_margin posture", () => {
+    expect(StrategyChoiceSchema.parse({ ...VALID, cpa_target_posture: "scale_volume" }).cpa_target_posture).toBe("scale_volume");
+    expect(StrategyChoiceSchema.parse({ ...VALID, cpa_target_posture: "protect_margin" }).cpa_target_posture).toBe("protect_margin");
+  });
+
   it("has ZERO numeric fields — no key in a parsed choice holds a number", () => {
     const parsed = StrategyChoiceSchema.parse(VALID);
     const numericLeaf = (obj) =>
