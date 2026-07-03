@@ -120,12 +120,16 @@ export default function HomeChatLibrary({
   const formatDate = (dateString) => {
     const date = new Date(dateString);
     const now = new Date();
-    const diffDays = Math.floor((now - date) / (1000 * 60 * 60 * 24));
+    const time = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-    if (diffDays === 0) return "Today";
-    if (diffDays === 1) return "Yesterday";
-    if (diffDays < 7) return `${diffDays} days ago`;
-    return date.toLocaleDateString();
+    // Compare on calendar days in the user's local zone, not raw 24h spans.
+    const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const diffDays = Math.round((startOfDay(now) - startOfDay(date)) / (1000 * 60 * 60 * 24));
+
+    if (diffDays === 0) return `Today @ ${time}`;
+    if (diffDays === 1) return `Yesterday @ ${time}`;
+    if (diffDays < 7) return `${diffDays} days ago @ ${time}`;
+    return `${date.toLocaleDateString()} @ ${time}`;
   };
 
   return (
