@@ -41,14 +41,23 @@ export function storagePathKey(u) {
 
 export function annotateMessageWithImages(content, imageUrls, productImages = []) {
   if (!imageUrls?.length) return content;
+  let sawAssetId = false;
   const list = imageUrls
     .map((url, i) => {
       const product = (productImages || []).find((p) => p.url === url);
       const namePart = product?.imageName ? ` (@${product.imageName})` : "";
-      return `image ${i + 1}${namePart}: ${url}`;
+      // Surface the library asset_id so campaign build can BIND this exact image
+      // to a specific ad (asset_mapping). Uploads carry their asset_id through;
+      // @-product references may not, so it's best-effort.
+      const idPart = product?.assetId ? ` [asset ${product.assetId}]` : "";
+      if (product?.assetId) sawAssetId = true;
+      return `image ${i + 1}${namePart}${idPart}: ${url}`;
     })
     .join(", ");
-  return `${content}\n\n[User attached ${imageUrls.length} image(s), numbered to match the picker row the user sees — when they say "image N", use the one labeled "image N" here: ${list}]`;
+  const bindHint = sawAssetId
+    ? ' The [asset <id>] is how you bind an image to a specific ad when building a campaign — put it in asset_mapping with a `use` (drop_in / like_this / seed).'
+    : "";
+  return `${content}\n\n[User attached ${imageUrls.length} image(s), numbered to match the picker row the user sees — when they say "image N", use the one labeled "image N" here: ${list}.${bindHint}]`;
 }
 
 /**

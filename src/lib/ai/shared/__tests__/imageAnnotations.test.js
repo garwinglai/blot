@@ -36,6 +36,23 @@ describe("annotateMessageWithImages", () => {
     );
     expect(out).toContain("image 1 (@PetBed): https://x/a.png");
   });
+
+  it("surfaces the asset id + the bind hint so build_campaign can map the image", () => {
+    const out = annotateMessageWithImages(
+      "use this as one of my ads",
+      ["https://x/a.png"],
+      [{ url: "https://x/a.png", assetId: "abc-123" }],
+    );
+    expect(out).toContain("[asset abc-123]");
+    expect(out).toContain("asset_mapping");
+    expect(out).toContain("drop_in");
+  });
+
+  it("omits the bind hint when no image carries an asset id", () => {
+    const out = annotateMessageWithImages("remove the bg", ["https://x/a.png"]);
+    expect(out).not.toContain("[asset ");
+    expect(out).not.toContain("asset_mapping");
+  });
 });
 
 describe("enrichHistoryWithImages", () => {

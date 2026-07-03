@@ -394,10 +394,13 @@ export function makeBlankCreative({ ad_index, ad_set_role = "cold", landing_url 
     landing_url: landing_url || null,
     cta: null,
     copy: { primary_texts: [], headlines: [], descriptions: [] },
-    // The user's own image bound to this box at angle-lock time, when they
-    // shared one for it: { asset_id, ad_ready }. ad_ready (from the vision
-    // catalog) tells BUILDING whether to use it as-is (use_image_as_is, no Fal)
-    // or generate an ad from it. null = no user image earmarked for this box.
+    // The user's own image bound to this box, when they shared one for it:
+    //   { asset_id, use }  — use ∈ drop_in | like_this | seed (one-shot build), OR
+    //   { asset_id, ad_ready }  — legacy multi-turn (ad_ready from the vision
+    //     catalog: true → drop_in/as-is, false → seed).
+    // BUILDING (resolveBoxMode) reads `use`, falling back to ad_ready, to decide
+    // as_is (no Fal) / reference (recreate look) / seed (generate from it).
+    // null = no user image earmarked for this box.
     provided_image: null,
     // Meta placement list (feed, stories, reels, marketplace, etc.) for this
     // ad. null = Advantage+ auto-placement (Meta picks based on objective +

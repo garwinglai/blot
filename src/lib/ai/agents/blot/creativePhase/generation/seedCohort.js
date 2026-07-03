@@ -13,6 +13,33 @@
 
 import { makeBlankCreative } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
+/**
+ * Bind the user's shared images onto seeded boxes from a flat asset_mapping
+ * (the one-shot build_campaign path). Each mapping entry = { ad_index, asset_id,
+ * use } — carry it onto the matching box's `provided_image` so BUILDING knows to
+ * use the image drop-in, copy its look, or seed a scene from it.
+ *
+ * Pure — returns a new array, mutates nothing. Entries with no asset_id or an
+ * ad_index that matches no box are ignored (the LLM's index is best-effort; a
+ * miss just means that ad generates from the product instead of erroring).
+ */
+export function applyAssetMapping(boxes, assetMapping = []) {
+  if (!Array.isArray(boxes) || !Array.isArray(assetMapping) || assetMapping.length === 0) {
+    return boxes;
+  }
+  const byIndex = new Map();
+  for (const m of assetMapping) {
+    if (!m || !m.asset_id || !Number.isInteger(m.ad_index)) continue;
+    byIndex.set(m.ad_index, { asset_id: m.asset_id, use: m.use || "drop_in" });
+  }
+  if (byIndex.size === 0) return boxes;
+  return boxes.map((b) => {
+    const m = byIndex.get(b?.ad_index);
+    if (!m) return b;
+    return { ...b, provided_image: { asset_id: m.asset_id, use: m.use } };
+  });
+}
+
 export function seedCreativesFromAngles({ angles, planLandingUrl = null, visionByAssetId = {} }) {
   const seeded = [];
   let idx = 0;

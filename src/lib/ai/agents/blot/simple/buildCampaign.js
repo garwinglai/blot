@@ -23,7 +23,7 @@ import { z } from "zod";
 import { runCampaignPlanEmit, campaignPlanInputSchema } from "./proposeCampaignPlan";
 import { distributeAdsAcrossAngles } from "./generateCreativeSet";
 import { angleProposalSchema, assetMappingSchema } from "@/lib/ai/agents/blot/creativePhase/tools/proposeCreativePlan";
-import { seedCreativesFromAngles } from "@/lib/ai/agents/blot/creativePhase/generation/seedCohort";
+import { seedCreativesFromAngles, applyAssetMapping } from "@/lib/ai/agents/blot/creativePhase/generation/seedCohort";
 import { buildCohortCreatives } from "@/lib/ai/agents/blot/creativePhase/generation/buildCohortCreatives";
 import { insertCompletionMessage } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
 import { loadDraft, writeDraft, patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
@@ -47,7 +47,7 @@ export function createBuildCampaignTool(context) {
       buyer_reason_map: z.string().min(40)
         .describe("The audience's real purchase drivers + top objections, then one line mapping each angle to the DISTINCT driver/objection it owns. Proves no two angles share a reason."),
       asset_mapping: z.array(assetMappingSchema).optional()
-        .describe("Optional. Map specific ads to the user's shared asset_ids (their own creatives to drop in)."),
+        .describe("Optional. Map specific ads to the user's shared images (by [asset <id>] from the attachment note). Each entry sets HOW to use it via `use`: drop_in (their finished ad, used exactly), like_this (recreate its look around the product), or seed (generate from it as the product base). Only for images the USER shared."),
     }),
     execute: async (args) => {
       if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
@@ -84,7 +84,12 @@ export function createBuildCampaignTool(context) {
           .filter((a) => (Number(a.ad_count_in_angle) || 0) > 0);
         const planLandingUrl = getPlanLandingUrl(planData) || null;
 
-        const seeded = seedCreativesFromAngles({ angles, planLandingUrl });
+        // Bind the user's shared images onto their boxes (drop-in / like-this /
+        // seed) so BUILDING uses the real image instead of generating over it.
+        const seeded = applyAssetMapping(
+          seedCreativesFromAngles({ angles, planLandingUrl }),
+          asset_mapping,
+        );
         // Fresh cohort for a fresh plan — start with an empty locked_state.
         await writeDraft(supabase, userId, planId, seeded, {});
 

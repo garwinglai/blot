@@ -12,6 +12,7 @@ vi.mock("@/lib/ai/agents/blot/creativePhase/generation/buildCohortCreatives", ()
 }));
 vi.mock("@/lib/ai/agents/blot/creativePhase/generation/seedCohort", () => ({
   seedCreativesFromAngles: vi.fn(() => []),
+  applyAssetMapping: vi.fn((boxes) => boxes),
 }));
 vi.mock("@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers", () => ({
   loadDraft: vi.fn(async () => ({ creatives: [], locked_state: {} })),

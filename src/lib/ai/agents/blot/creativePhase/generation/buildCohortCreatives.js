@@ -72,21 +72,27 @@ export async function runPool(items, worker, concurrency = DEFAULT_CONCURRENCY) 
 }
 
 /**
- * Resolve how a single box should be built.
- *   - provided ad-ready image → 'as_is'  (skip Fal, only write copy)
- *   - provided plain image     → 'seed'   (generate from that image)
- *   - nothing earmarked        → 'generate' (product image / approved-style seed)
+ * Resolve how a single box should be built from the user's shared image (if any).
+ * Intent comes from `provided_image.use` (the one-shot build_campaign path) and
+ * falls back to `ad_ready` (the multi-turn vision-classified path):
+ *   - drop_in / ad_ready → 'as_is'     (skip Fal, use the image exactly, write copy)
+ *   - like_this          → 'reference' (recreate the image's look around the product)
+ *   - seed / plain       → 'seed'      (generate a new scene from that image)
+ *   - nothing earmarked  → 'generate'  (product image / approved-style seed)
  * Pure — no IO. `urlByAssetId` maps the box's provided asset_id to a URL.
+ * For 'reference', the image is the STYLE source (referenceUrl), not the product —
+ * the real product is resolved downstream, so seedUrls stays null.
  */
 export function resolveBoxMode(box, urlByAssetId = {}) {
   const provided = box?.provided_image || null;
   const providedUrl = provided?.asset_id ? urlByAssetId[provided.asset_id] || null : null;
   if (provided && providedUrl) {
-    return provided.ad_ready === true
-      ? { mode: "as_is", seedUrls: [providedUrl] }
-      : { mode: "seed", seedUrls: [providedUrl] };
+    const use = provided.use || (provided.ad_ready === true ? "drop_in" : "seed");
+    if (use === "drop_in") return { mode: "as_is", seedUrls: [providedUrl], referenceUrl: null };
+    if (use === "like_this") return { mode: "reference", seedUrls: null, referenceUrl: providedUrl };
+    return { mode: "seed", seedUrls: [providedUrl], referenceUrl: null };
   }
-  return { mode: "generate", seedUrls: null };
+  return { mode: "generate", seedUrls: null, referenceUrl: null };
 }
 
 /**
@@ -160,10 +166,14 @@ export async function buildCohortCreatives({
   // failure — or when disabled — cohortDirections stays null and each box falls
   // back to the per-box art director inside generateOneCreative, so the set
   // always builds. A partial re-run diversifies whatever is still open.
+  // Only 'generate'/'seed' boxes consume a cohort-planned scene. as_is boxes
+  // don't render at all; reference boxes recreate the user's image look via
+  // their own replication concept, ignoring the cohort scene. Exclude both.
   let cohortDirections = null;
-  const renderableBoxes = openBoxes.filter(
-    (b) => resolveBoxMode(b, urlByAssetId).mode !== "as_is",
-  );
+  const renderableBoxes = openBoxes.filter((b) => {
+    const m = resolveBoxMode(b, urlByAssetId).mode;
+    return m !== "as_is" && m !== "reference";
+  });
   if (isCohortDiversityEnabled() && renderableBoxes.length >= 2) {
     const groundingId =
       resolvedProduct?.product_id ||
@@ -194,11 +204,14 @@ export async function buildCohortCreatives({
 
   const worker = async (box) => {
     try {
-      const { mode, seedUrls } = resolveBoxMode(box, urlByAssetId);
+      const { mode, seedUrls, referenceUrl } = resolveBoxMode(box, urlByAssetId);
       // A box with its own image seeds from THAT; otherwise carry the approved
       // style forward (empty on the first pass → product-image fallback inside
       // generateOneCreative). No box is ever blocked on a pre-approved seed.
-      const productImageUrls = seedUrls || approvedSeedUrls;
+      // Reference mode is the exception: the shared image is the STYLE, not the
+      // product — pass [] so generateOneCreative resolves the REAL product from
+      // the catalog (never a prior generated ad) to place into that style.
+      const productImageUrls = mode === "reference" ? [] : (seedUrls || approvedSeedUrls);
 
       const { imageResult, generatedCopy, error } = await generateOneCreative({
         ctx,
@@ -217,6 +230,9 @@ export async function buildCohortCreatives({
         directedHook: cohortDirections?.[box.ad_index]?.hook || null,
         styleNote: mode === "generate" ? styleNote || null : null,
         useImageAsIs: mode === "as_is",
+        // "Make one like this": recreate the user's shared image's look around the
+        // real product (buildReplicationInstruction path in generateOneCreative).
+        referenceAdUrls: mode === "reference" && referenceUrl ? [referenceUrl] : [],
         creativeCtx,
       });
 

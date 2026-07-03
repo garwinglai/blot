@@ -93,8 +93,17 @@ export const angleProposalSchema = z.object({
 });
 
 export const assetMappingSchema = z.object({
+  // 0-based position of the ad this image is for, in angle order (angle 1's
+  // ads come first, then angle 2's, ...). Out-of-range entries are ignored.
   ad_index: z.number().int().min(0),
   asset_id: z.string().uuid().nullable(),
+  // HOW to use the user's image — the three provenance-clean sources. Blot only
+  // ever uses images the USER shared; never its own prior generations.
+  //   drop_in   — their finished ad; use it EXACTLY as-is, generate nothing.
+  //   like_this — recreate THIS image's look/composition around the product.
+  //   seed      — generate a new scene using this as the product base image.
+  use: z.enum(["drop_in", "like_this", "seed"]).default("drop_in")
+    .describe("How to use the user's shared image for this ad. drop_in = their finished ad, used exactly as-is (no generation). like_this = recreate this image's style/composition around the product. seed = generate a fresh scene using this image as the product base. Pick from what the user said in chat — if they said 'use this as an ad' → drop_in; 'make one like this' → like_this; 'here's the product photo' → seed."),
   reasoning: z.string(),
 });
 
