@@ -34,8 +34,11 @@ import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateOneCreative } from "./generateOneCreative";
+import { planCohortVisualDirections, isCohortDiversityEnabled } from "./planCohortVisualDirections";
 import { copyFromGeneratedAd } from "./buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
+import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
+import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
 import { loadDraft, writeDraft, patchPhaseState } from "../tools/sharedHelpers";
 
 // How many creatives to generate at once. Image gen is nano-banana
@@ -149,6 +152,43 @@ export async function buildCohortCreatives({
     proposed: null,
   });
 
+  // COHORT DIVERSITY PASS: art-direct the whole set together so the ads spread
+  // across distinct environments / lighting / camera instead of each being
+  // designed blind to its siblings (the near-duplicate problem). One LLM call
+  // returns a scene per renderable box. Only worth it with 2+ ads to render;
+  // as-is boxes (drop-in user images) don't render, so they're excluded. On any
+  // failure — or when disabled — cohortDirections stays null and each box falls
+  // back to the per-box art director inside generateOneCreative, so the set
+  // always builds. A partial re-run diversifies whatever is still open.
+  let cohortDirections = null;
+  const renderableBoxes = openBoxes.filter(
+    (b) => resolveBoxMode(b, urlByAssetId).mode !== "as_is",
+  );
+  if (isCohortDiversityEnabled() && renderableBoxes.length >= 2) {
+    const groundingId =
+      resolvedProduct?.product_id ||
+      resolvedProduct?.id ||
+      getPlanProduct(plan?.plan_data)?.product_id ||
+      null;
+    const grounding = groundingId
+      ? await fetchProductGrounding(supabase, userId, groundingId)
+      : null;
+    const cohortProductImages = grounding?.image_url
+      ? [grounding.image_url]
+      : approvedSeedUrls.slice(0, 1);
+    cohortDirections = await planCohortVisualDirections({
+      creativeCtx,
+      boxes: renderableBoxes,
+      product: resolvedProduct,
+      productImageUrls: cohortProductImages,
+    });
+    if (cohortDirections) {
+      console.log("[buildCohortCreatives] cohort directions planned", {
+        plan_id: planId, ads: Object.keys(cohortDirections).length,
+      });
+    }
+  }
+
   let filled = 0;
   let failures = 0;
 
@@ -169,6 +209,10 @@ export async function buildCohortCreatives({
         angle: box.angle,
         adIndex: box.ad_index,
         productImageUrls,
+        // The cohort pass already art-directed this box for set-wide diversity;
+        // hand it the planned scene so it skips the per-box art director. Null
+        // (cohort disabled / failed / as-is box) → per-box direction as before.
+        directedScene: cohortDirections?.[box.ad_index]?.scene || null,
         styleNote: mode === "generate" ? styleNote || null : null,
         useImageAsIs: mode === "as_is",
         creativeCtx,

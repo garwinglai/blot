@@ -63,6 +63,9 @@ export async function generateOneCreative({
   scenePrompt = null,
   headlineInImage = null,
   creativeCtx = null, // optional pre-built context (generate-all reuses one)
+  directedScene = null, // pre-planned scene from the cohort diversity pass — when
+                        // set, use it directly and SKIP the per-box art director
+                        // (the set was already directed together for diversity)
   useImageAsIs = false, // user's image is ad-ready — skip Fal, only write copy
   referenceAdUrls = [], // shared ad(s) to COPY the look of, featuring THIS product
   styleNote = null, // consistent-look overlay carried across a batch of ads
@@ -211,25 +214,32 @@ export async function generateOneCreative({
     adIndex: Number.isInteger(adIndex) ? adIndex : 0,
   });
 
-  // Per-angle ART DIRECTION: translate THIS angle's strategy into a concrete
-  // scene so each ad looks distinct and on-message, instead of a generic hero
-  // shot keyed only on the label. scenePrompt is the user's explicit scene hint
-  // (when they gave one); styleNote is a consistent-style overlay across a batch.
-  // Falls back to a minimal scene only if the art-direction call fails.
-  const visual = await generateVisualConcept({
-    creativeCtx: resolvedCtx,
-    angle,
-    product,
-    userHint: scenePrompt,
-    styleNote,
-    // Give the art director eyes on the real product (the clean cut-outs) so the
-    // scene it designs physically fits the actual object, not just its name.
-    productImageUrls: seedUrls,
-  });
-  const scene =
-    visual?.scene ||
-    scenePrompt ||
-    `A clean, scroll-stopping ad image for ${product?.title || "the product"}, true to this angle: ${angle?.label || "the brand"}.`;
+  // ART DIRECTION. When the caller pre-planned this ad's scene as part of a
+  // COHORT pass (planCohortVisualDirections directs the whole set together so the
+  // ads spread across distinct environments/lighting/camera), use it directly and
+  // skip the per-box call — the diversity was already coordinated across siblings.
+  // Otherwise (one-at-a-time curation) art-direct THIS angle on its own: translate
+  // its strategy into a concrete scene so the ad looks distinct and on-message,
+  // instead of a generic hero shot. scenePrompt is the user's explicit scene hint;
+  // styleNote is a consistent-style overlay across a batch. Falls back to a minimal
+  // scene only if the art-direction call fails.
+  let scene = directedScene || null;
+  if (!scene) {
+    const visual = await generateVisualConcept({
+      creativeCtx: resolvedCtx,
+      angle,
+      product,
+      userHint: scenePrompt,
+      styleNote,
+      // Give the art director eyes on the real product (the clean cut-outs) so the
+      // scene it designs physically fits the actual object, not just its name.
+      productImageUrls: seedUrls,
+    });
+    scene =
+      visual?.scene ||
+      scenePrompt ||
+      `A clean, scroll-stopping ad image for ${product?.title || "the product"}, true to this angle: ${angle?.label || "the brand"}.`;
+  }
 
   // Pick a real brand image to anchor the look. It rides LAST in the reference
   // set as a style-only guide (see buildAdInstruction's styleReference block).
