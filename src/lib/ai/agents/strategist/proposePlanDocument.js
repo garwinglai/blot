@@ -34,6 +34,7 @@ import { computeOptimizationEvent } from "@/lib/ads/business/computeOptimization
 import { BLOT_TO_META } from "@/lib/ads/business/objectiveMapping";
 import { computeCreativeCapacity } from "@/lib/ads/business/creativeCapacity";
 import { clampDecidedAdCount } from "@/lib/ads/business/computeAdsPerAdSet";
+import { deriveClampNotes } from "@/lib/ads/plan/deriveClampNotes";
 import { computeTestSize } from "@/lib/ads/business/computeTestSize";
 import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
 import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildGamePlan";
@@ -774,6 +775,20 @@ export function createProposePlanDocumentTool(context) {
       if (canonicalAdCount > 0 && planData.creative_capacity) {
         planData.creative_capacity.total_creatives = canonicalAdCount;
         planData.creative_capacity.recommended_creatives = canonicalAdCount;
+      }
+
+      // ── Surface silent clamps / fallbacks on the brief the user approves ──
+      // Some deterministic adjustments (landing-page → homepage fallback) only
+      // happen at push, invisible on the approved brief. Derive decision_notes
+      // for them from the FINAL plan_data + intent so the owner sees them before
+      // approving. Additive — appended to whatever buildDecisionNotes produced.
+      const clampNotes = deriveClampNotes({
+        planData,
+        businessUrl: businessProfile?.source_url || businessProfile?.url || brandKit?.url || null,
+        usesWebsiteDestination: args.objective === "SALES" || args.objective === "TRAFFIC",
+      });
+      if (clampNotes.length) {
+        planData.decision_notes = [...(planData.decision_notes || []), ...clampNotes];
       }
 
       // ── special_ad_categories decided HERE (the plan), not at push ───────
