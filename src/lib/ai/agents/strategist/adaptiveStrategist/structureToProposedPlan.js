@@ -99,16 +99,19 @@ export function structureToProposedPlan(structure, choice = {}) {
     : campaign.daily_budget_cents;
 
   // Single combined campaign — the builders produce one campaign with 1-2 ad
-  // sets today. delivery_type defaults to the modern Sales default (manual CBO
-  // with Advantage+ Audience); ASC is only chosen when a catalog is wired in,
-  // which the builderInput doesn't carry on this path yet.
+  // sets today. Budget control is the strategist's call: CBO (Meta allocates
+  // across ad sets) vs ABO (fixed per ad set). Advantage+ Audience stays on
+  // (the modern Sales default); ASC is only chosen when a catalog is wired in,
+  // which the builderInput doesn't carry on this path yet. Push branches on
+  // budget_level, so both are fully supported downstream.
+  const isAbo = choice.budget_control === "abo";
   const campaignEntry = {
     purpose: "combined",
     campaign_role: "combined",
     objective,
-    delivery_type: "MANUAL_CBO_ADVANTAGE_AUDIENCE",
+    delivery_type: isAbo ? "MANUAL_ABO_ADVANTAGE_AUDIENCE" : "MANUAL_CBO_ADVANTAGE_AUDIENCE",
     catalog_id: null,
-    budget_level: "campaign",
+    budget_level: isAbo ? "adset" : "campaign",
     budget_cents: campaignBudgetCents ?? 0,
     budget_period: campaign.budget_period || "daily",
     budget_pct_of_plan: 100,

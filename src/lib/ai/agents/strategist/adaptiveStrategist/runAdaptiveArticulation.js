@@ -42,7 +42,9 @@ function buildAdaptiveDecisionContext({ choice, structure, grounding }) {
         // The structure's ad-set event is the REAL one (buildSalesPlan may cascade
         // PURCHASE → ATC under the learning floor), so prefer it over the raw choice.
         optimization_event: adSets[0]?.optimization_event || choice?.conversion_event || null,
-        delivery_type: "MANUAL_CBO_ADVANTAGE_AUDIENCE",
+        delivery_type: choice?.budget_control === "abo"
+          ? "MANUAL_ABO_ADVANTAGE_AUDIENCE"
+          : "MANUAL_CBO_ADVANTAGE_AUDIENCE",
         ad_set_count: adSets.length,
         target_cpa_cents: econ.target_cpa_cents ?? numbers.targetCpaCents ?? null,
         break_even_cpa_cents: numbers.breakEvenCpaCents ?? null,

@@ -21,6 +21,14 @@ describe("StrategyChoiceSchema (A3: no numeric slots, by construction)", () => {
     expect(() => StrategyChoiceSchema.parse(VALID)).not.toThrow();
   });
 
+  it("defaults budget_control to CBO when the strategist omits it (grounded default, not a lock)", () => {
+    expect(StrategyChoiceSchema.parse(VALID).budget_control).toBe("cbo");
+  });
+
+  it("honors an explicit ABO choice", () => {
+    expect(StrategyChoiceSchema.parse({ ...VALID, budget_control: "abo" }).budget_control).toBe("abo");
+  });
+
   it("has ZERO numeric fields — no key in a parsed choice holds a number", () => {
     const parsed = StrategyChoiceSchema.parse(VALID);
     const numericLeaf = (obj) =>

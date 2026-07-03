@@ -39,6 +39,16 @@ export const StrategyChoiceSchema = z
     conversion_event: OPTIMIZATION_EVENTS,
     structure_approach: STRUCTURE_APPROACHES,
     audience_approach: AUDIENCE_APPROACHES,
+    // How the budget is CONTROLLED (not how much — the dollars are computed
+    // downstream, so this stays qualitative and the numeric-free invariant
+    // holds). CBO (campaign budget optimization) lets Meta shift spend to
+    // whichever ad set is working — the consolidated default. ABO (ad-set
+    // budget) fixes each ad set's spend — choose it to GUARANTEE a split holds,
+    // e.g. so a retention ad set keeps its share instead of Meta starving it and
+    // pouring everything into prospecting. With one ad set the two are identical.
+    // Defaults to CBO (settled best practice) when omitted — a grounded default
+    // the strategist can override, not a lock.
+    budget_control: z.enum(["cbo", "abo"]).default("cbo"),
     // The strategic bet in plain language, no numbers. Limit sized to real
     // model output: a tight one-to-two-sentence rationale runs ~300-450 chars,
     // and capping below that truncates good reasoning (the smoke test showed a

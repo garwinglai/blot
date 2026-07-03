@@ -92,6 +92,26 @@ describe("structureToProposedPlan — buildSalesPlan structure → PlanOutputSch
     expect(retention.targeting.advantage_audience).toBe(false);
   });
 
+  it("defaults to CBO (campaign budget + CBO delivery type) when budget_control is unset", () => {
+    const structure = buildSalesPlan(BASE);
+    const c = structureToProposedPlan(structure, { objective: "OUTCOME_SALES" }).campaigns[0];
+    expect(c.budget_level).toBe("campaign");
+    expect(c.delivery_type).toBe("MANUAL_CBO_ADVANTAGE_AUDIENCE");
+  });
+
+  it("honors the strategist's ABO choice (ad-set budget + ABO delivery type)", () => {
+    const structure = buildSalesPlan(BASE);
+    const c = structureToProposedPlan(structure, {
+      objective: "OUTCOME_SALES",
+      budget_control: "abo",
+    }).campaigns[0];
+    expect(c.budget_level).toBe("adset");
+    expect(c.delivery_type).toBe("MANUAL_ABO_ADVANTAGE_AUDIENCE");
+    // ABO still carries per-ad-set budgets (from the split), so push can place
+    // spend on each ad set — the retention split can't be starved by Meta.
+    expect(c.ad_sets.every((a) => typeof a.budget_cents === "number")).toBe(true);
+  });
+
   it("handles lifetime budgets (budget_cents from lifetime_budget_cents)", () => {
     const structure = buildSalesPlan({ ...BASE, budget: { period: "lifetime", lifetime_budget_cents: 700000 } });
     const plan = structureToProposedPlan(structure, { objective: "OUTCOME_SALES" });
