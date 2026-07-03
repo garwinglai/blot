@@ -25,7 +25,7 @@ export const ANCHOR_SOURCE_TYPES = [
 
 export const angleProposalSchema = z.object({
   label: z.string().min(1)
-    .describe("Plain, descriptive name (3-6 words) the user can pick at a glance — state what the angle SELLS, not a cutesy ad headline. Good: 'Cheaper than disposables', 'Won't leak on your floors', 'Made by pet owners', '20% off first order'. Bad: 'The Floor Problem', 'Ditch the Rolls', 'Don't Hide It'."),
+    .describe("Plain, descriptive name (3-6 words) the user can pick at a glance — state what the angle SELLS, not a cutesy ad headline. These examples span DIFFERENT products on purpose — derive the equivalent for THIS product from its own reviews and brand, never copy them. Good: 'Cheaper than salon visits', 'Won't fog on cold runs', 'Made by ER nurses', '20% off first order'. Bad (cutesy headlines): 'The Foggy Problem', 'Ditch the Salon', 'Don't Squint'."),
   // Legacy free-text framework field — kept for backward compat with
   // existing tests/data. New work uses body_framework below which is
   // enum-typed and actually drives generation.
@@ -60,7 +60,7 @@ export const angleProposalSchema = z.object({
   // then social proof). That cohort tests one hypothesis three times. Forcing
   // a unique buyer_reason per angle is what makes the test actually teach.
   buyer_reason: z.string().min(12)
-    .describe("The DISTINCT reason this person buys / signs up — the specific purchase driver this angle sells OR the specific objection it removes. Must be materially different from every other angle's. Two angles selling the same core benefit (e.g. both 'it looks good in your home') is a failed cohort even when their angle_strategy labels differ. Phrase it as the buyer's reason, not a strategy label: 'it actually stops leaks on hardwood', 'one washable pad beats a year of disposables', 'my dog will actually use it'."),
+    .describe("The DISTINCT reason this person buys / signs up — the specific purchase driver this angle sells OR the specific objection it removes. Must be materially different from every other angle's. Two angles selling the same core benefit is a failed cohort even when their angle_strategy labels differ. Phrase it as the buyer's reason, not a strategy label. These examples are from DIFFERENT products — derive THIS product's real reasons from its reviews/brand, don't copy: 'it survives the dishwasher unlike the cheap ones', 'it fits in a carry-on', 'my knees stopped aching on long shifts'."),
   // Angle strategy — THE MOTIVATION the angle attacks. Required, because
   // this is the load-bearing diversity dimension. Two angles with the same
   // angle_strategy are functionally the same angle — they test the same
@@ -68,7 +68,7 @@ export const angleProposalSchema = z.object({
   // buyer motivations. Without enforced diversity here, the cohort collapses
   // to "8 framings of the same lever" and the test teaches nothing.
   angle_strategy: z.enum(ANGLE_STRATEGIES)
-    .describe("Which buyer motivation this angle attacks. PICK ONE. Across the cohort, MAXIMIZE diversity — propose at most ONE angle per strategy when the buffet has ≤8 angles. pain/desire/time_saving/effort_saving/identity/status/risk_reversal/social_proof/novelty/authority/cost_value/offer. CONDITIONAL: use social_proof ONLY when real reviews/sales data exist, and offer ONLY when a real promotion (discount, free shipping, bundle, guarantee) exists — never invent either. If you can't fit a unique strategy, drop the angle instead of duplicating one."),
+    .describe("Which buyer motivation this angle attacks. PICK ONE. Across the cohort, MAXIMIZE diversity — propose at most ONE angle per strategy when the buffet has ≤8 angles. pain/desire/time_saving/effort_saving/identity/status/risk_reversal/social_proof/novelty/authority/cost_value/offer. Actively REACH PAST the one or two most obvious selling points — mine the reviews and brand for a strong, less-obvious motivation (a specific pain moment, a risk/objection to remove, an identity or status the buyer wants, a novelty) so the test explores real territory instead of the same two angles every time. A good media buyer tests bets, not just the obvious. CONDITIONAL: use social_proof ONLY when real reviews/sales data exist, and offer ONLY when a real promotion (discount, free shipping, bundle, guarantee) exists — never invent either. If you can't fit a unique strategy, drop the angle instead of duplicating one."),
   // Strategy decisions surfaced to the user at proposal time so they can
   // see+approve them BEFORE generation runs. Today these are derived inside
   // the per-ad prompt; making them load-bearing at the angle level means
