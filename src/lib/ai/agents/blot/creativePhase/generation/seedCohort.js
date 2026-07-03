@@ -38,6 +38,10 @@ export function seedCreativesFromAngles({ angles, planLandingUrl = null, visionB
         headline_strategy: angle.headline_strategy,
         body_framework: angle.body_framework,
         buyer_reason: angle.buyer_reason,
+        // The approved hook line — the concrete opener the user signed off on.
+        // The brief pass anchors each ad's hook on it; copy leads with it instead
+        // of re-inventing a generic one.
+        hook: angle.hook || null,
       };
       // Bind the user's shared image earmarked for this ad (i-th image assigned
       // to this angle), if any. ad_ready comes from the vision catalog so

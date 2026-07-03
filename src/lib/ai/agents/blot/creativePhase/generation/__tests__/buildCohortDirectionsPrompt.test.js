@@ -7,7 +7,7 @@ const CTX = {
   brand: { value_props: ["washable", "looks good in your home"] },
 };
 const ADS = [
-  { ad_index: 0, angle: { label: "Looks like it belongs", buyer_reason: "ugly pet gear ruins a nice room", angle_strategy: "identity", awareness_level: "solution_aware" } },
+  { ad_index: 0, angle: { label: "Looks like it belongs", buyer_reason: "ugly pet gear ruins a nice room", angle_strategy: "identity", awareness_level: "solution_aware", hook: "Why does every pee pad look like a hospital supply?" } },
   { ad_index: 1, angle: { label: "One pad beats a year of disposables", buyer_reason: "sick of re-buying pads", angle_strategy: "cost" } },
 ];
 
@@ -29,6 +29,20 @@ describe("buildCohortDirectionsPrompt — set-level art direction with forced di
     expect(prompt).toMatch(/no two ads may share the same environment/i);
     expect(prompt).toMatch(/vary the lighting/i);
     expect(prompt).toMatch(/vary the camera/i);
+  });
+
+  it("surfaces the approved hook so the ad leads with it", () => {
+    expect(prompt).toContain("Why does every pee pad look like a hospital supply?");
+    expect(prompt).toMatch(/lead this ad's copy with it/i);
+  });
+
+  it("mandates a distinct hook per ad within the same angle (no repeats)", () => {
+    expect(prompt).toMatch(/hooks? MUST be DISTINCT/i);
+    expect(prompt).toMatch(/scene must visually argue its HOOK/i);
+  });
+
+  it("no longer references the deleted style anchor", () => {
+    expect(prompt).not.toMatch(/style anchor/i);
   });
 
   it("keeps the product locked and forbids text/logos in the scene", () => {

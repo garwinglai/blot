@@ -25,8 +25,8 @@ import { sanitizeGeneratedAd } from "./sanitizeCopy";
 
 const PER_AD_TIMEOUT_MS = 60000;
 
-export async function generateSingleAd({ ctx, angle, adIndex, priorAdsInAngle = [], corrections = [] }) {
-  const prompt = buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle, corrections });
+export async function generateSingleAd({ ctx, angle, adIndex, priorAdsInAngle = [], corrections = [], directedHook = null }) {
+  const prompt = buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle, corrections, directedHook });
 
   const callPromise = generateObjectWithFallback("chat", {
     schema: singleAdCreativeSchema,

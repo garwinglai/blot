@@ -60,6 +60,8 @@ export async function generateOneCreative({
   directedScene = null, // pre-planned scene from the cohort diversity pass — when
                         // set, use it directly and SKIP the per-box art director
                         // (the set was already directed together for diversity)
+  directedHook = null,  // pre-planned hook from the cohort brief pass — the copy
+                        // LEADS with this exact line instead of re-inventing one
   useImageAsIs = false, // user's image is ad-ready — skip Fal, only write copy
   referenceAdUrls = [], // shared ad(s) to COPY the look of, featuring THIS product
   styleNote = null, // consistent-look overlay carried across a batch of ads
@@ -122,6 +124,7 @@ export async function generateOneCreative({
       ctx: resolvedCtx,
       angle,
       adIndex: Number.isInteger(adIndex) ? adIndex : 0,
+      directedHook,
     });
     return {
       imageResult: { ok: true, url: referenceUrls[0] },
@@ -145,6 +148,7 @@ export async function generateOneCreative({
       ctx: resolvedCtx,
       angle,
       adIndex: Number.isInteger(adIndex) ? adIndex : 0,
+      directedHook,
     });
     const productCutout =
       (await runRemoveBackground(referenceUrls[0], { meter: meterFor(ctx, "image") })) || referenceUrls[0];

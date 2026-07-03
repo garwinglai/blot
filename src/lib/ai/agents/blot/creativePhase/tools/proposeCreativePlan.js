@@ -77,6 +77,14 @@ export const angleProposalSchema = z.object({
     .describe("Which body framework drives this angle's copy structure. Use HPPA (Hook-Payoff-Proof-Ask) — the v1 framework for every awareness level. (BAB / PROOF_REVERSAL / OFFER_URGENCY are reserved for v2 and not yet built; picking them falls back to HPPA.) Optional during transition; v2 will be required."),
   headline_strategy: z.enum(HEADLINE_STRATEGIES).optional()
     .describe("Which headline strategy this angle's headline will use. Vary across the cohort for diversity — don't propose three angles all using number_anchor. Pick the strategy that the anchor_quote supports best. Optional during transition; v2 will be required."),
+  // The ACTUAL hook line you showed the user — the concrete opening the ad leads
+  // with, not the abstract strategy. This is the creative the user APPROVED, and
+  // it's the single source of truth for the copy: generation leads with it (and
+  // writes distinct variations for an angle's extra ads) instead of re-inventing
+  // a generic hook from scratch (the "same bland lines every time" bug). Without
+  // it, the specific hook you proposed in chat is discarded at build.
+  hook: z.string().optional()
+    .describe("The exact scroll-stopping HOOK LINE you proposed to the user for this angle — the concrete opening the ad will lead with, in their-facing words (e.g. \"Why does every pee pad look like a hospital supply?\", \"You've spent $400 this year on pee pads\"). Pass the line you actually showed the user; generation leads with it. Omit only if you genuinely proposed no specific hook."),
   // CONFIRM-TIME ONLY: the user's shared images earmarked for this angle's ads.
   // Binds each asset_id to a seeded box (in order: ad 1's image, ad 2's, ...) so
   // BUILDING reads the assignment as a hard fact instead of re-inferring it.

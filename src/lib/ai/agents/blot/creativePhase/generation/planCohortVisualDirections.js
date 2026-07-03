@@ -35,6 +35,13 @@ export const cohortDirectionsSchema = z.object({
     .array(
       z.object({
         ad_index: z.number().int(),
+        hook: z
+          .string()
+          .min(3)
+          .max(160)
+          .describe(
+            "The one-line hook this ad's copy leads with — the first thing the viewer reads (~5-12 words). Lead with the angle's Approved hook when shown (a close variant is fine); DISTINCT from any other ad in the same angle. Grounded in the real buyer_reason + brand proof; no hype words, no invented stats.",
+          ),
         technique: z.enum(["contrast", "problem_moment", "before_after", "payoff_in_use"]),
         scene: z
           .string()
@@ -54,7 +61,7 @@ export const cohortDirectionsSchema = z.object({
  * @param {Array}  args.boxes        - open cohort boxes ([{ ad_index, angle }])
  * @param {Object} [args.product]    - { title, description, ... }
  * @param {string[]} [args.productImageUrls] - representative product photo(s) for vision
- * @returns {Promise<Object|null>} map ad_index -> { scene, technique }, or null
+ * @returns {Promise<Object|null>} map ad_index -> { scene, hook, technique }, or null
  */
 export async function planCohortVisualDirections({
   creativeCtx,
@@ -97,8 +104,9 @@ export async function planCohortVisualDirections({
     const byIndex = {};
     for (const d of object?.directions || []) {
       const scene = typeof d?.scene === "string" ? d.scene.trim() : "";
+      const hook = typeof d?.hook === "string" ? d.hook.trim() : "";
       if (Number.isInteger(d?.ad_index) && scene) {
-        byIndex[d.ad_index] = { scene, technique: d.technique || null };
+        byIndex[d.ad_index] = { scene, hook: hook || null, technique: d.technique || null };
       }
     }
     return Object.keys(byIndex).length ? byIndex : null;

@@ -103,7 +103,7 @@ belongs on a brochure, rewrite it.
 export const DEFAULT_TONE_LEAN = `## Default tone
 Write like a smart founder texting a friend who asked about this product — direct, concrete, second person, contractions, real speech. Never agency-creative or "premium" brochure voice; if a line reads like a brochure, rewrite it.`;
 
-export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corrections = [] }) {
+export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corrections = [], directedHook = null }) {
   const business = ctx.business || {};
   const brand = ctx.brand || {};
   const product = ctx.product || null;
@@ -127,6 +127,23 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
 
   const slotBlock = renderFrameworkSlots(framework);
   const fewShot = renderFewShot(framework, business.industry);
+
+  // The hook to lead with. Prefer the per-ad hook the brief pass authored
+  // (distinct across the angle's ads); fall back to the angle's approved hook;
+  // else null. When present, the copy DELIVERS this exact line instead of
+  // picking a hook move from scratch — that's what stops the "same bland opener
+  // every run" convergence (the approved creative was being discarded).
+  const leadHook =
+    (typeof directedHook === "string" && directedHook.trim()) ||
+    (typeof angle?.hook === "string" && angle.hook.trim()) ||
+    null;
+  const hookBlock = leadHook
+    ? [
+        "## The HOOK to lead with — this is the approved creative; DELIVER it, do not invent a new one",
+        `Open the ad with this exact hook as the HOOK slot: "${leadHook}"`,
+        "Keep its idea, specificity, and angle — tighten only for length or rhythm. Do NOT swap it for a different hook move. Every slot after it pays this hook off.",
+      ].join("\n")
+    : renderHookMoves(framework);
 
   // When a prior attempt at this exact ad invented social proof, lead with
   // the correction so the regen can't repeat it. Filtered out (null) on the
@@ -164,7 +181,7 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
     "## Body structure — fill each slot in order",
     slotBlock,
     "",
-    renderHookMoves(framework),
+    hookBlock,
     "Emit the body as primary_text_breakdown: an array with one entry per slot above, in order. Each entry has { slot, text, source }. The schema-required primary_text field must equal the breakdown's text values joined by single spaces.",
     "",
     fewShot,

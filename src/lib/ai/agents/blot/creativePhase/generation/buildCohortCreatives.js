@@ -209,10 +209,12 @@ export async function buildCohortCreatives({
         angle: box.angle,
         adIndex: box.ad_index,
         productImageUrls,
-        // The cohort pass already art-directed this box for set-wide diversity;
-        // hand it the planned scene so it skips the per-box art director. Null
-        // (cohort disabled / failed / as-is box) → per-box direction as before.
+        // The cohort pass already authored this box's brief for set-wide
+        // diversity; hand it the planned scene + hook so it skips the per-box art
+        // director and copy leads with the approved hook. Null (cohort disabled /
+        // failed / as-is box) → per-box direction + generic hook, as before.
         directedScene: cohortDirections?.[box.ad_index]?.scene || null,
+        directedHook: cohortDirections?.[box.ad_index]?.hook || null,
         styleNote: mode === "generate" ? styleNote || null : null,
         useImageAsIs: mode === "as_is",
         creativeCtx,

@@ -1,0 +1,44 @@
+import { describe, it, expect } from "vitest";
+import { buildAdPrompt } from "../buildAdPrompt";
+
+const CTX = {
+  business: { industry: "Pets & Animals" },
+  brand: { value_props: ["washable"], words_to_avoid: [] },
+  product: { title: "Ellie Pad" },
+  voice_anchors: [],
+  gaps: [],
+};
+const ANGLE = { label: "Looks like it belongs", angle_strategy: "identity", awareness_level: "solution_aware" };
+
+describe("buildAdPrompt — hook execution (source of truth, not regeneration)", () => {
+  it("leads with the per-ad directedHook and forbids swapping it", () => {
+    const p = buildAdPrompt({ ctx: CTX, angle: ANGLE, adIndex: 0, directedHook: "Why does every pee pad look like a hospital supply?" });
+    expect(p).toContain("Why does every pee pad look like a hospital supply?");
+    expect(p).toMatch(/DELIVER it, do not invent a new one/i);
+    expect(p).toMatch(/do NOT swap it for a different hook move/i);
+    // The generic hook-move menu is replaced when a hook is given.
+    expect(p).not.toMatch(/hook moves — the HOOK slot must pick exactly ONE/i);
+  });
+
+  it("falls back to the angle's approved hook when no per-ad hook was authored", () => {
+    const p = buildAdPrompt({ ctx: CTX, angle: { ...ANGLE, hook: "You've spent $400 this year on pee pads" }, adIndex: 0 });
+    expect(p).toContain("You've spent $400 this year on pee pads");
+  });
+
+  it("uses the generic hook-move menu when there is no hook at all (unchanged behavior)", () => {
+    const p = buildAdPrompt({ ctx: CTX, angle: ANGLE, adIndex: 0 });
+    expect(p).toMatch(/hook move/i);
+    expect(p).not.toMatch(/DELIVER it, do not invent/i);
+  });
+
+  it("prefers directedHook over the angle hook when both exist", () => {
+    const p = buildAdPrompt({
+      ctx: CTX,
+      angle: { ...ANGLE, hook: "angle-level fallback hook" },
+      adIndex: 1,
+      directedHook: "the coordinated per-ad hook",
+    });
+    expect(p).toContain("the coordinated per-ad hook");
+    expect(p).not.toContain("angle-level fallback hook");
+  });
+});

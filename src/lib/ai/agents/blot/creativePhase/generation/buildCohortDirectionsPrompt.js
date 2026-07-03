@@ -30,6 +30,7 @@ function renderAd(ad) {
       ? `    Motivation lever: ${a.angle_strategy} — ${angleStrategyGuidance(a.angle_strategy)}`
       : null,
     a.awareness_level ? `    Audience awareness: ${a.awareness_level}` : null,
+    a.hook ? `    Approved hook (lead this ad's copy with it, or a close variant): "${a.hook}"` : null,
   ]
     .filter(Boolean)
     .join("\n");
@@ -47,9 +48,9 @@ export function buildCohortDirectionsPrompt({
   const n = ads.length;
 
   return [
-    `You are the art director for a SET of ${n} Meta ad image${n === 1 ? "" : "s"} for the SAME product — one creative test. Produce a single JSON object matching the schema: one direction per ad.`,
+    `You are the creative director for a SET of ${n} Meta ad${n === 1 ? "" : "s"} for the SAME product — one creative test. Produce a single JSON object matching the schema: one brief per ad, each with the HOOK it leads with and the SCENE that argues it.`,
     "",
-    "The product photo is LOCKED — an image model keeps the product exactly as it appears in the reference (same shape, colors, label, materials). Brand look (palette, treatment) is held separately by a style anchor. So you design only the CONCEPT and world around the product; never its own appearance.",
+    "The product photo is LOCKED — an image model keeps the product exactly as it appears in the reference (same shape, colors, label, materials). So you design only the CONCEPT and world around the product; never its own appearance. The look comes from the product itself plus the scene you write — there is no separate style image.",
     hasProductImage
       ? "A photo of the actual product is attached below. STUDY it first — its real form, colors, materials, scale, how it's held or used — so every scene physically fits this exact object."
       : null,
@@ -64,6 +65,13 @@ export function buildCohortDirectionsPrompt({
     "- PROBLEM MOMENT (problem_moment): dramatize the exact pain the product ends, with the product present as the fix.",
     "- BEFORE / AFTER (before_after): show the change the product creates.",
     "- PAYOFF IN USE (payoff_in_use): the target person in their real world, visibly better off because of the product.",
+    "",
+    "## The HOOK each ad leads with",
+    "For every ad, write the one-line hook the copy opens with — the first thing the viewer reads (~5-12 words). This is the single source of truth the copy will DELIVER, so make it land.",
+    "- Where an ad shows an Approved hook, lead with THAT line (tighten only for rhythm/length — keep its idea and specificity). It's what the owner signed off on.",
+    "- Where two ads share the same angle, their hooks MUST be DISTINCT — different entry point, different specific, different move — never the same line twice. This is why you're writing the set together.",
+    "- Ground every hook in the angle's real buyer_reason and the brand's actual proof (reviews, specs). No hype words, no invented stats, no 'unlock/transform/elevate'.",
+    "- The ad's SCENE must visually argue its HOOK — the picture and the opening line make the same point.",
     "",
     "## SPREAD THE SET — this is the whole point of doing them together",
     "You can see all the ads at once, so make them a real test of DIFFERENT creative, not one idea shot several ways. Across the set:",
@@ -89,7 +97,7 @@ export function buildCohortDirectionsPrompt({
     "- The picture must argue its angle on its own. No text, headlines, captions, logos, watermarks, or UI anywhere in the image — the words live in the ad copy, generated separately.",
     "- One vivid paragraph each, concrete and shootable: name the environment, the lighting and mood, how the product sits in the moment, the camera framing, and the supporting elements that carry the argument. Don't stack marketing adjectives ('premium, beautiful') — name what's actually in frame.",
     "",
-    "First think in set_reasoning about how you're spreading the ads across distinct environments, lighting, and camera so none overlap. Then write each ad's technique + scene.",
+    "First think in set_reasoning about how you're spreading the ads across distinct hooks AND distinct environments/lighting/camera so none overlap. Then write each ad's hook, technique, and scene.",
   ]
     .filter(Boolean)
     .join("\n");
