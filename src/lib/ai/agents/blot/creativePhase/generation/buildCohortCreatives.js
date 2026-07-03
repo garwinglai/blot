@@ -34,6 +34,7 @@ import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateOneCreative } from "./generateOneCreative";
+import { judgeCreative, isJudgeEnabled } from "./judgeCreative";
 import { planCohortVisualDirections, isCohortDiversityEnabled } from "./planCohortVisualDirections";
 import { copyFromGeneratedAd } from "./buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
@@ -213,7 +214,8 @@ export async function buildCohortCreatives({
       // the catalog (never a prior generated ad) to place into that style.
       const productImageUrls = mode === "reference" ? [] : (seedUrls || approvedSeedUrls);
 
-      const { imageResult, generatedCopy, error } = await generateOneCreative({
+      // The stable half of the generation args — reused verbatim on a judge retry.
+      const baseArgs = {
         ctx,
         supabase,
         userId,
@@ -222,11 +224,6 @@ export async function buildCohortCreatives({
         angle: box.angle,
         adIndex: box.ad_index,
         productImageUrls,
-        // The cohort pass already authored this box's brief for set-wide
-        // diversity; hand it the planned scene + hook so it skips the per-box art
-        // director and copy leads with the approved hook. Null (cohort disabled /
-        // failed / as-is box) → per-box direction + generic hook, as before.
-        directedScene: cohortDirections?.[box.ad_index]?.scene || null,
         directedHook: cohortDirections?.[box.ad_index]?.hook || null,
         styleNote: mode === "generate" ? styleNote || null : null,
         useImageAsIs: mode === "as_is",
@@ -234,15 +231,64 @@ export async function buildCohortCreatives({
         // real product (buildReplicationInstruction path in generateOneCreative).
         referenceAdUrls: mode === "reference" && referenceUrl ? [referenceUrl] : [],
         creativeCtx,
-      });
+      };
+      // The cohort pass already authored this box's scene for set-wide diversity;
+      // hand it over so generateOneCreative skips the per-box art director. Null
+      // (cohort disabled / failed / as-is box) → per-box direction, as before.
+      const directedScene = cohortDirections?.[box.ad_index]?.scene || null;
 
-      if (error || !imageResult?.ok) {
+      let gen = await generateOneCreative({ ...baseArgs, directedScene });
+      if (gen.error || !gen.imageResult?.ok) {
         failures++;
         console.warn("[buildCohortCreatives] box gen failed", {
-          plan_id: planId, ad_index: box.ad_index, mode, error: error || imageResult?.error,
+          plan_id: planId, ad_index: box.ad_index, mode, error: gen.error || gen.imageResult?.error,
         });
         return { ok: false };
       }
+
+      // JUDGE GATE — the no-slop / honest-failure enforcement point. Never judge
+      // an as-is image (the user chose it). On a fail, re-art-direct with the
+      // judge's fix and regenerate ONCE; if it still fails, leave the box OPEN
+      // rather than ship a weak ad that spends real money. The judge fails open
+      // (a judge outage ships the ad), so it can't silently block a whole build.
+      if (mode !== "as_is" && isJudgeEnabled()) {
+        const verdict = await judgeCreative({
+          angle: box.angle,
+          product: resolvedProduct,
+          copy: copyFromGeneratedAd(gen.generatedCopy),
+          imageUrl: gen.imageResult.url,
+        });
+        if (!verdict.pass) {
+          console.warn("[buildCohortCreatives] judge rejected, retrying once", {
+            plan_id: planId, ad_index: box.ad_index, reason: verdict.reasoning, fix: verdict.fix_hint,
+          });
+          const retry = await generateOneCreative({
+            ...baseArgs,
+            directedScene: null, // force fresh art direction so the fix lands
+            fixHint: verdict.fix_hint,
+          });
+          const retryOk = !retry.error && retry.imageResult?.ok;
+          const verdict2 = retryOk
+            ? await judgeCreative({
+                angle: box.angle,
+                product: resolvedProduct,
+                copy: copyFromGeneratedAd(retry.generatedCopy),
+                imageUrl: retry.imageResult.url,
+              })
+            : { pass: false };
+          if (retryOk && verdict2.pass) {
+            gen = retry; // the corrective retry cleared the bar
+          } else {
+            failures++;
+            console.warn("[buildCohortCreatives] box failed quality bar after retry, left open", {
+              plan_id: planId, ad_index: box.ad_index,
+            });
+            return { ok: false };
+          }
+        }
+      }
+
+      const { imageResult, generatedCopy } = gen;
 
       // An as-is image is already the user's saved asset — reuse the provided
       // asset_id directly instead of re-saving. A generated image is a fresh Fal
