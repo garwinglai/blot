@@ -1,0 +1,249 @@
+/**
+ * buildCohortCreatives — the unified creative build orchestrator.
+ *
+ * The generalization of the generate-all gear (generate_remaining_creatives):
+ * fill EVERY open cohort box in one motion after the user confirms the plan,
+ * so the whole campaign — brief + every creative — is built from a single yes.
+ *
+ * Division of labor (CLAUDE.md "deterministic over AI", BLOT-ADAPTIVE-CAMPAIGN-BUILD §1):
+ * this orchestrator is a COURIER, not an author. Every creative brief — the
+ * angle, the copy, the art direction — is written by the LLM upstream (in the
+ * gather conversation and carried on each box's `angle`). This module only
+ * executes those briefs: resolve each box's mode, generate image+copy via the
+ * shared engine, bind the result, report progress. No strategy lives here.
+ *
+ * Three things it does that the old sequential loop didn't:
+ *   1. NO pre-approved-seed requirement. It builds the first boxes too, from the
+ *      product image (generateOneCreative's own fallback). Style-seeds from
+ *      approved boxes when any exist, so a partial re-run still matches taste.
+ *   2. Per-box provided-image modes — the "drop in the user's own creatives"
+ *      path. A box earmarked with an ad-ready image is bound as-is (no Fal); a
+ *      box with a plain product photo generates from THAT image as the seed.
+ *   3. Bounded-concurrency fan-out instead of a serial for-loop, so wall-clock
+ *      is ~the slowest ad, not the sum. Each box is written as it lands.
+ *
+ * Resumable by contract: it writes each box independently (re-load + bind by
+ * ad_index so concurrent edits aren't clobbered) and never touches a box that
+ * fails, so re-calling fills only whatever is still open. Lifecycle framing
+ * (status flip, completion message) belongs to the CALLER — this owns only the
+ * row-level fill + per-box progress.
+ */
+
+import { deriveStatus, applyBind } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
+import { buildBrandKit } from "@/lib/brand/buildBrandKit";
+import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
+import { generateOneCreative } from "./generateOneCreative";
+import { copyFromGeneratedAd } from "./buildCreativeContext";
+import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
+import { loadDraft, writeDraft, patchPhaseState } from "../tools/sharedHelpers";
+
+// How many creatives to generate at once. Image gen is nano-banana
+// image-to-image (60-120s each) and hits Fal + memory, so we cap the fan-out
+// rather than firing all N. 3 collapses wall-clock for a typical 4-6 ad cohort
+// while staying gentle on rate limits. Env override for tuning without a deploy.
+const DEFAULT_CONCURRENCY = (() => {
+  const n = Number(process.env.BLOT_CREATIVE_BUILD_CONCURRENCY);
+  return Number.isInteger(n) && n >= 1 && n <= 8 ? n : 3;
+})();
+
+/**
+ * Run `worker` over `items` with at most `concurrency` in flight at once.
+ * Pure control-flow helper — results are index-aligned to `items`. A worker
+ * that throws rejects the pool, so callers must make their worker total
+ * (catch its own errors and return a result). Kept exported for unit tests.
+ */
+export async function runPool(items, worker, concurrency = DEFAULT_CONCURRENCY) {
+  const list = Array.isArray(items) ? items : [];
+  const results = new Array(list.length);
+  let next = 0;
+  const width = Math.max(1, Math.min(concurrency, list.length || 1));
+  const runners = Array.from({ length: width }, async () => {
+    while (next < list.length) {
+      const idx = next++;
+      results[idx] = await worker(list[idx], idx);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
+
+/**
+ * Resolve how a single box should be built.
+ *   - provided ad-ready image → 'as_is'  (skip Fal, only write copy)
+ *   - provided plain image     → 'seed'   (generate from that image)
+ *   - nothing earmarked        → 'generate' (product image / approved-style seed)
+ * Pure — no IO. `urlByAssetId` maps the box's provided asset_id to a URL.
+ */
+export function resolveBoxMode(box, urlByAssetId = {}) {
+  const provided = box?.provided_image || null;
+  const providedUrl = provided?.asset_id ? urlByAssetId[provided.asset_id] || null : null;
+  if (provided && providedUrl) {
+    return provided.ad_ready === true
+      ? { mode: "as_is", seedUrls: [providedUrl] }
+      : { mode: "seed", seedUrls: [providedUrl] };
+  }
+  return { mode: "generate", seedUrls: null };
+}
+
+/**
+ * Fill every open box in the plan's cohort. Returns { filled, requested,
+ * failures }. Caller owns status transitions + the completion message.
+ *
+ * @param {Object} args
+ * @param {Object} args.ctx        - runtime ctx (imageModel, meters, etc.)
+ * @param {Object} args.supabase
+ * @param {string} args.userId
+ * @param {string} args.planId
+ * @param {Object} args.plan       - campaign_plans row ({ plan_data, ... })
+ * @param {Object} [args.product]  - plan_data.product convenience
+ * @param {string} [args.styleNote]
+ * @param {number} [args.concurrency]
+ */
+export async function buildCohortCreatives({
+  ctx,
+  supabase,
+  userId,
+  planId,
+  plan,
+  product = null,
+  styleNote = null,
+  concurrency = DEFAULT_CONCURRENCY,
+}) {
+  const resolvedProduct = product || plan?.plan_data?.product || null;
+
+  const { creatives } = await loadDraft(supabase, userId, planId);
+  const openBoxes = (creatives || []).filter((c) => deriveStatus(c) !== "complete");
+  if (openBoxes.length === 0) {
+    return { filled: 0, requested: 0, failures: 0, nothing_to_do: true };
+  }
+
+  // Resolve every asset URL we might need in ONE batch:
+  //   - the style seed from already-approved boxes (carries the blessed look)
+  //   - each open box's own earmarked provided image (drop-in / seed)
+  const approvedAssetIds = [
+    ...new Set(
+      (creatives || [])
+        .filter((c) => deriveStatus(c) === "complete" && c.asset_id)
+        .map((c) => c.asset_id),
+    ),
+  ];
+  const providedAssetIds = [
+    ...new Set(openBoxes.map((b) => b?.provided_image?.asset_id).filter(Boolean)),
+  ];
+  const urlByAssetId = await resolveAssetUrls(supabase, userId, [
+    ...approvedAssetIds,
+    ...providedAssetIds,
+  ]);
+  const approvedSeedUrls = approvedAssetIds.map((id) => urlByAssetId[id]).filter(Boolean);
+
+  // Build the (expensive) brand/anchor copy context once and reuse it across
+  // every box — same optimization the serial loop used.
+  const brandKit = await buildBrandKit(supabase, userId);
+  const creativeCtx = await buildCreativePhaseContext({
+    supabase,
+    userId,
+    brandKit,
+    plan,
+    product: resolvedProduct,
+    proposed: null,
+  });
+
+  let filled = 0;
+  let failures = 0;
+
+  const worker = async (box) => {
+    try {
+      const { mode, seedUrls } = resolveBoxMode(box, urlByAssetId);
+      // A box with its own image seeds from THAT; otherwise carry the approved
+      // style forward (empty on the first pass → product-image fallback inside
+      // generateOneCreative). No box is ever blocked on a pre-approved seed.
+      const productImageUrls = seedUrls || approvedSeedUrls;
+
+      const { imageResult, generatedCopy, error } = await generateOneCreative({
+        ctx,
+        supabase,
+        userId,
+        plan,
+        product: resolvedProduct,
+        angle: box.angle,
+        adIndex: box.ad_index,
+        productImageUrls,
+        styleNote: mode === "generate" ? styleNote || null : null,
+        useImageAsIs: mode === "as_is",
+        creativeCtx,
+      });
+
+      if (error || !imageResult?.ok) {
+        failures++;
+        console.warn("[buildCohortCreatives] box gen failed", {
+          plan_id: planId, ad_index: box.ad_index, mode, error: error || imageResult?.error,
+        });
+        return { ok: false };
+      }
+
+      // An as-is image is already the user's saved asset — reuse the provided
+      // asset_id directly instead of re-saving. A generated image is a fresh Fal
+      // URL that must be persisted to assets before it can be bound.
+      let assetId = null;
+      if (mode === "as_is" && box?.provided_image?.asset_id) {
+        assetId = box.provided_image.asset_id;
+      } else {
+        const saved = await saveImageToAssets({
+          imageUrl: imageResult.url,
+          fileName: `creative-${planId.slice(0, 8)}-ad${box.ad_index}`,
+          userId,
+          supabase,
+          category: "lifestyle",
+          sourceUrl: imageResult.url,
+        });
+        if (!saved.success || !saved.data?.id) {
+          failures++;
+          console.warn("[buildCohortCreatives] asset save failed", {
+            plan_id: planId, ad_index: box.ad_index, error: saved.error,
+          });
+          return { ok: false };
+        }
+        assetId = saved.data.id;
+      }
+
+      // Re-load + bind by ad_index so a concurrent write to another box (or a
+      // user edit) isn't clobbered by a stale snapshot.
+      const { creatives: cur, locked_state } = await loadDraft(supabase, userId, planId);
+      const idx = (cur || []).findIndex((c) => c?.ad_index === box.ad_index);
+      if (idx === -1) return { ok: false };
+      cur[idx] = applyBind(cur[idx], {
+        angle: box.angle,
+        asset_id: assetId,
+        copy: copyFromGeneratedAd(generatedCopy),
+        cta: generatedCopy?.cta || null,
+      });
+      await writeDraft(supabase, userId, planId, cur, locked_state);
+      filled++;
+
+      // Row-level progress after each landing so the editor fills in live.
+      await patchPhaseState(supabase, userId, planId, {
+        generation_progress: {
+          total: (cur || []).length,
+          completed: (cur || []).filter((c) => deriveStatus(c) === "complete").length,
+          current_angle: box.angle?.label || null,
+          started_at: new Date().toISOString(),
+        },
+      });
+      return { ok: true };
+    } catch (boxErr) {
+      failures++;
+      console.warn("[buildCohortCreatives] box threw", {
+        plan_id: planId, ad_index: box?.ad_index, error: boxErr?.message,
+      });
+      return { ok: false };
+    }
+  };
+
+  await runPool(openBoxes, worker, concurrency);
+
+  console.log("[buildCohortCreatives] done", {
+    plan_id: planId, filled, requested: openBoxes.length, failures,
+  });
+  return { filled, requested: openBoxes.length, failures };
+}

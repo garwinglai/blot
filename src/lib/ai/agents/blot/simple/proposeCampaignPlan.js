@@ -81,13 +81,12 @@ function translateSavedGeoIntent(intent) {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createSimpleProposePlanTool(context) {
-  const { supabase, userId, conversationId, conversation, brandKit, businessProfile, mentionScope } = context;
-
-  return tool({
-    description:
-      "Generate the structured campaign plan once you and the user are aligned on the product, budget, and audience. Renders a campaign card the user reviews and approves — nothing launches automatically. Call this AFTER you've grounded the budget and target cost with the math/consult tools. Pass the campaign shape you decided on; the plan engine computes the ad-set structure, target CPA, feasibility-clamped optimization event, and projected outcomes from it. Product price and margin are read from the product record, so pass product_id whenever you have it.",
-    inputSchema: z.object({
+/**
+ * Zod shape for the campaign-plan inputs. Shared by the propose_plan_document
+ * tool and the unified build_campaign tool so both drive the same emit pipeline
+ * from the same fields — no drift between the two entry points.
+ */
+export const campaignPlanInputSchema = z.object({
       product_id: z
         .string()
         .optional()
@@ -111,7 +110,15 @@ export function createSimpleProposePlanTool(context) {
           "'user_deferred' = the user explicitly told you to pick/recommend/proceed (e.g. 'you decide', 'go with your rec', 'build it'). " +
           "'blot_inferred' = you chose a number the user hasn't seen or responded to yet. A bare 'generate/build a plan for X' with no budget discussed is blot_inferred, NOT a deferral.",
         ),
-      duration_days: z.number().int().min(1).default(14),
+      duration_days: z
+        .number()
+        .int()
+        .min(1)
+        .describe(
+          "The campaign flight length in days — YOUR strategic decision, not a fixed default. Decide it from how the budget should be spent. " +
+          "For a TOTAL budget, use consult_budget_assessment's spend_allocation: weigh a higher daily over fewer days (clears the learning floor, cleaner data) vs a lower daily over more days (Learning Limited, seeds the pixel). " +
+          "For a DAILY budget, pick a test length that gives Meta room to exit learning (~7 days) plus optimized runtime. Decide it deliberately every time — there is no house default.",
+        ),
       audience_type: z
         .enum(["cold", "warm"])
         .default("cold")
@@ -154,8 +161,17 @@ export function createSimpleProposePlanTool(context) {
         .min(0)
         .nullish()
         .describe("How many of the ads will use the user's OWN creatives (assets they shared). The rest are generated in the Creatives step. Exclude assets that don't match the product. 0 or omit if they shared none."),
-    }),
-    execute: async (args) => {
+});
+
+/**
+ * Run the full campaign-plan emit from decided inputs: budget gate → package
+ * working_draft → load context → budget cascade → articulate → emit. Returns
+ * the tool JSON string exactly as the tool does (a { plan_id, plan_data, ... }
+ * payload on success, or an { error, ... } payload on any bail). Extracted so
+ * both propose_plan_document and build_campaign drive the identical pipeline.
+ */
+export async function runCampaignPlanEmit({ args, context }) {
+  const { supabase, userId, conversationId, conversation, brandKit, businessProfile, mentionScope } = context;
       if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
       if (!conversationId) return JSON.stringify({ error: "No conversation context to attach the plan to." });
 
@@ -192,10 +208,10 @@ export function createSimpleProposePlanTool(context) {
       wd.user_inputs.budget_intent = {
         amount_cents: args.daily_budget_cents,
         period: "daily",
-        duration_days: args.duration_days || 14,
+        duration_days: args.duration_days,
         confirmed_at: new Date().toISOString(),
       };
-      wd.user_inputs.schedule_intent = { duration_days: args.duration_days || 14 };
+      wd.user_inputs.schedule_intent = { duration_days: args.duration_days };
       wd.user_inputs.customer_list_choice =
         args.audience_type === "warm" && args.customer_list_id ? args.customer_list_id : "cold_prospecting";
       // Economics overrides only when there's no product row to resolve from.
@@ -395,6 +411,13 @@ export function createSimpleProposePlanTool(context) {
         campaign_entity_id: fused.planDocument.campaign_entity_id,
         campaign_name: fused.planDocument.campaign_name,
       });
-    },
+}
+
+export function createSimpleProposePlanTool(context) {
+  return tool({
+    description:
+      "Generate the structured campaign plan once you and the user are aligned on the product, budget, and audience. Renders a campaign card the user reviews and approves — nothing launches automatically. Call this AFTER you've grounded the budget and target cost with the math/consult tools. Pass the campaign shape you decided on; the plan engine computes the ad-set structure, target CPA, feasibility-clamped optimization event, and projected outcomes from it. Product price and margin are read from the product record, so pass product_id whenever you have it.",
+    inputSchema: campaignPlanInputSchema,
+    execute: async (args) => runCampaignPlanEmit({ args, context }),
   });
 }

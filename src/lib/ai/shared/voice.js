@@ -258,7 +258,7 @@ HUMAN-IN-THE-LOOP
 // updates automatically. The Anthropic prompt cache will invalidate on the
 // next change here — that's the intended forcing function: voice drift
 // becomes visible at deploy time, not in production chat.
-const CANONICAL_OUTPUTS = {
+export const CANONICAL_OUTPUTS = {
   recommendationOpen: sentences([
     `I recommend ${keyMetric(30000, "/day")} for 7 days.`,
     "That gives Meta enough budget to actually find buyers at the projected cost per customer.",

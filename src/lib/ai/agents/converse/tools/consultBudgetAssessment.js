@@ -26,7 +26,7 @@ import { z } from "zod";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
-import { projectCpaRangeFromFunnel } from "@/lib/ads/business/mathHelpers";
+import { projectCpaRangeFromFunnel, computeSpendAllocation } from "@/lib/ads/business/mathHelpers";
 import { normalizeProductType } from "@/constants/productTypes";
 import { buildMissingInputsRows } from "@/lib/ai/agents/strategist/buildRecommendations";
 import { deriveBrandRecognition } from "@/lib/ads/business/deriveBrandRecognition";
@@ -173,11 +173,14 @@ export function createConsultBudgetAssessmentTool(context) {
       "Compute a real CPA + daily-budget projection for the user's product (same engine the strategist uses when planning a campaign). " +
       "Also returns industry benchmarks, break-even metrics, and optional learning phase viability. " +
       "Call with no budget for benchmark-only questions ('what's a good ROAS?'). " +
-      "Call with budget for adequacy questions ('is $1000/month enough?'). " +
+      "Call with daily_budget_cents for adequacy questions ('is $100/day enough?'). " +
+      "Call with total_budget_cents when the user gives a LUMP SUM ('I have $2,000') — the tool returns spend_allocation showing how that total splits across daily × duration against the learning floor, so YOU decide how to spend it (a higher daily over fewer days that clears the floor, vs a lower daily over more days that seeds the pixel). Never pre-divide a total by an assumed duration; pass it here and reason from the allocation. " +
       "For a personalized projection that matches campaign planning, chain consult_product_catalog first and pass product_type + margin_percent + BOTH price_cents AND aov_cents. price_cents drives the cost projection + learning floor (the customer converts against the advertised price); aov_cents drives break-even. Always pass price_cents — omitting it makes the floor wrong.",
     inputSchema: z.object({
       daily_budget_cents: z.number().int().positive().optional()
         .describe("Daily budget in cents. Omit for benchmark-only questions. Provide for budget adequacy checks."),
+      total_budget_cents: z.number().int().positive().optional()
+        .describe("The user's TOTAL budget in cents when they give a lump sum instead of a daily (e.g. 200000 = $2,000). Returns spend_allocation: how far the total goes at the learning-floor daily, and whether it can run that floor for Meta's ~7-day learning window — so you decide the daily × duration split instead of assuming one."),
       objective: z.enum(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"]).default("SALES")
         .describe("Campaign objective. Default SALES if user hasn't specified."),
       margin_percent: z.number().min(0).max(100).optional()
@@ -199,6 +202,7 @@ export function createConsultBudgetAssessmentTool(context) {
     }),
     execute: async ({
       daily_budget_cents,
+      total_budget_cents,
       objective,
       margin_percent,
       aov_cents,
@@ -455,12 +459,40 @@ export function createConsultBudgetAssessmentTool(context) {
             ? `${formatDollars(recommendedDailyLowCents)} to ${daily_recommendation_display}`
             : daily_recommendation_display;
 
+        // ── Spend allocation (total budget → daily × duration) ────────────
+        // When the user gives a TOTAL, split it against the learning floor so
+        // the LLM decides how to spend it instead of dividing by an assumed
+        // duration. The floor here is the EXPECTED daily to hit ~50 sales/week
+        // (the low end of the recommended range); Meta needs ~50 events in
+        // LEARNING_DAYS (7) to exit learning, so days_at_floor < 7 means no
+        // duration clears learning — the honest "seed the pixel or raise it"
+        // case. These are FACTS; the LLM frames the tradeoff and picks the
+        // duration. No arbitrary default anywhere.
+        let spend_allocation = null;
+        const floorDailyCents = recommendedDailyLowCents || dailyRecommendationCents;
+        const allocation = computeSpendAllocation({
+          totalBudgetCents: total_budget_cents,
+          floorDailyCents,
+          learningDays: LEARNING_DAYS,
+        });
+        if (allocation) {
+          spend_allocation = {
+            ...allocation,
+            total_budget_cents,
+            total_budget_display: formatDollars(total_budget_cents),
+            floor_daily_cents: floorDailyCents,
+            floor_daily_display: formatDollars(floorDailyCents),
+            total_to_clear_learning_display: formatDollars(allocation.total_to_clear_learning_cents),
+          };
+        }
+
         return JSON.stringify({
           daily_recommendation_cents: dailyRecommendationCents,
           daily_recommendation_display,
           recommended_daily_low_cents: recommendedDailyLowCents,
           recommended_daily_range_display,
           precision,
+          ...(spend_allocation && { spend_allocation }),
           ...(userReportedCpaCents && {
             projection_anchor: "user_reported_cpa",
             user_reported_cpa_cents: userReportedCpaCents,

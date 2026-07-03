@@ -32,7 +32,7 @@ import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
  * evenly, handing the remainder to the earliest angles. Guarantees the seeded
  * cohort matches the plan.
  */
-function distributeAdsAcrossAngles(angles, target) {
+export function distributeAdsAcrossAngles(angles, target) {
   const n = angles.length;
   if (n === 0 || target <= 0) return angles;
   const providedSum = angles.reduce((s, a) => s + (Number(a.ad_count_in_angle) || 0), 0);

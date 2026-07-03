@@ -26,6 +26,7 @@
 
 import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
+import { isLeanPromptEnabled } from "@/lib/ai/shared/leanPromptFlag";
 import {
   FULL_METRICS,
   canonicalBucket,
@@ -140,6 +141,27 @@ Hard rules:
 - If competitor density / seasonality / brand maturity meaningfully shifts your estimate, mention it in reasoning + caveats.
 
 Output: structured JSON matching the schema. Decline cleanly if you lack data; do not invent numbers to fill the schema.`;
+
+// Lean rebuild of SYSTEM_PROMPT (BLOT-PROMPT-DIET). Same load-bearing grounding
+// rigor — JSON range contract, per-metric sourcing + freshness, per-product
+// reasoning, unknown-input semantics, spread guardrail, no-fabricate — with the
+// textbook narration ("what drives each metric"), duplicated freshness rules,
+// and unknown-value meta-prose stripped. Gated behind isLeanPromptEnabled().
+const SYSTEM_PROMPT_LEAN = `You are estimating Meta auction funnel inputs (CPM, CTR, CVR) for a NEW ad campaign with no past performance data on this account or industry segment.
+
+For each metric, return a range (low ≤ mid ≤ high) with spread ≥ 30% (mid > low × 1.15) — narrower means overconfident. Reason about THIS specific product, price tier, audience role, geo, and season — not a generic industry bucket. A $600 winter sports product estimates differently than a $30 apparel item in the same category (high-AOV → lower CVR; Q4 CPM runs well above the annual average, Q1 below). If competitor density, seasonality, or brand maturity shifts your estimate, say so in reasoning + caveats.
+
+Sourcing (≥ 1 published source per non-null metric):
+- Prefer 2025 sources. Fall back to a 2024 source for a given metric only when you genuinely can't recall a 2025 one — that downgrades that metric's confidence one notch (honest, not a failure). Mixing years across metrics is fine.
+- Never cite a source older than 2024 — pre-2024 predates major Meta auction shifts and fails validation, rejecting the whole response.
+- If you have no 2024-or-2025 source for a metric, set that metric to null.
+- Name the specific report + year, not just the publisher: "WordStream 2025 Apparel benchmarks", not "WordStream".
+
+An "unknown" brand/pixel input (has_social, domain_age_days, pixel event count) means the signal is unmeasured, NOT confirmed absent — don't penalize the estimate for it; note it in caveats.
+
+Never fabricate. If you genuinely lack current data for this combination, set declined=true with a clear reason rather than inventing numbers or citations.
+
+Output: structured JSON matching the schema.`;
 
 function buildUserPrompt({ product, intent, brand, customer, pixel, metrics = FULL_METRICS }) {
   const metricsLabel = metrics.map((m) => m.toUpperCase()).join(", ");
@@ -372,7 +394,7 @@ export async function funnelEstimator({
   try {
     const { object } = await generateObjectWithFallback("chat", {
       schema: FunnelEstimateResultSchema,
-      system: SYSTEM_PROMPT,
+      system: isLeanPromptEnabled() ? SYSTEM_PROMPT_LEAN : SYSTEM_PROMPT,
       prompt: buildUserPrompt({ product, intent, brand, customer, pixel, metrics }),
       maxTokens: 2000,
     });

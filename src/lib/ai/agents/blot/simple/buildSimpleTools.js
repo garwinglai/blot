@@ -28,9 +28,11 @@ import { buildImageTools } from "@/lib/ai/agents/blot/imageTools/buildImageTools
 import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createSimpleProposePlanTool } from "./proposeCampaignPlan";
+import { createBuildCampaignTool } from "./buildCampaign";
 import { createSaveProductDetailsTool } from "./saveProductDetails";
 import { createRestoreRecommendationTool } from "./restoreRecommendation";
 import { createInspectWebsiteTool } from "./inspectWebsite";
+import { isUnifiedCreativeBuildEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 
 export function buildSimpleTools(ctx = {}) {
   // 1. Ground a number — math is always available, every phase, no gate.
@@ -73,6 +75,14 @@ export function buildSimpleTools(ctx = {}) {
   const restore =
     ctx.focusRecommendationId ? { restore_recommendation: createRestoreRecommendationTool(ctx) } : {};
 
+  // Unified build: one tool that emits the brief AND builds every creative from a
+  // single yes. Gated — off keeps the two-step propose_plan_document → creative
+  // phase flow. When on, both are registered: build_campaign for the full build,
+  // propose_plan_document still available for a brief-only ask ("just the plan").
+  const unifiedBuild = isUnifiedCreativeBuildEnabled()
+    ? { build_campaign: createBuildCampaignTool(ctx) }
+    : {};
+
   return {
     ...math,
     ...drilldowns,
@@ -83,6 +93,7 @@ export function buildSimpleTools(ctx = {}) {
     ...analyst,
     ...planEdit,
     ...restore,
+    ...unifiedBuild,
     // Registered under the strategist's tool name so chatStreamUnified lifts the
     // result into a planDocument chunk with no shared-file edit. The strategist's
     // v5 version is never registered in this path — no collision.

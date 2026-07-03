@@ -31,6 +31,8 @@ import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateOneCreative } from "../generation/generateOneCreative";
 import { copyFromGeneratedAd } from "../generation/buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
+import { buildCohortCreatives } from "../generation/buildCohortCreatives";
+import { isUnifiedCreativeBuildEnabled } from "../flag";
 
 export function createGenerateRemainingCreativesTool(ctx) {
   const { supabase, userId } = ctx;
@@ -64,6 +66,45 @@ export function createGenerateRemainingCreativesTool(ctx) {
         const openBoxes = (creatives || []).filter((c) => deriveStatus(c) !== "complete");
         if (openBoxes.length === 0) {
           return JSON.stringify({ ok: true, nothing_to_do: true, hint: "Every ad is already complete." });
+        }
+
+        // Unified build path: fan out with bounded concurrency and NO
+        // pre-approved-seed requirement (buildCohortCreatives builds the first
+        // ads too, honoring each box's provided-image mode). Keeps this tool's
+        // lifecycle framing — flip to generating, run in the background, settle
+        // to ready_for_edit + announce. The legacy sequential loop below stays
+        // the live fallback while the flag is off.
+        if (isUnifiedCreativeBuildEnabled()) {
+          await patchPhaseState(supabase, userId, planId, {
+            status: PHASE_STATUSES.GENERATING,
+            generation_progress: {
+              total: (creatives || []).length,
+              completed: (creatives || []).length - openBoxes.length,
+              current_angle: null,
+              started_at: new Date().toISOString(),
+            },
+          });
+
+          Promise.resolve().then(async () => {
+            let filled = 0;
+            try {
+              const res = await buildCohortCreatives({
+                ctx, supabase, userId, planId, plan, product, styleNote: style_note || null,
+              });
+              filled = res?.filled || 0;
+            } catch (err) {
+              console.error("[generate_remaining_creatives] unified build failed", {
+                plan_id: planId, error: err?.message,
+              });
+            }
+            await patchPhaseState(supabase, userId, planId, { status: PHASE_STATUSES.READY_FOR_EDIT });
+            await insertCompletionMessage({ supabase, planId, filled });
+            console.log("[generate_remaining_creatives] unified done", { plan_id: planId, filled });
+          }).catch((err) => console.error("[generate_remaining_creatives] unified background unhandled", {
+            plan_id: planId, err: err?.message,
+          }));
+
+          return JSON.stringify({ ok: true, started: true, remaining: openBoxes.length });
         }
 
         // Seed from the images the user ALREADY approved (the complete boxes) —
@@ -191,7 +232,7 @@ export function createGenerateRemainingCreativesTool(ctx) {
   });
 }
 
-async function insertCompletionMessage({ supabase, planId, filled }) {
+export async function insertCompletionMessage({ supabase, planId, filled }) {
   try {
     const { data: plan } = await supabase
       .from("campaign_plans")

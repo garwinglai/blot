@@ -370,6 +370,17 @@ export async function runBlot(args) {
   // PLANNING / converse path. The creative branch fires when the turn is in
   // the creative phase (campaign-pinned conversation with an approved plan).
   const simpleCreative = !!creativePhase;
+  // The product locked in focus for this conversation, resolved WITH its title so
+  // the prompt can render an [ACTIVE PRODUCT] block. This is what carries a product
+  // the user @-mentioned a few turns ago into the current turn — without it, the
+  // per-turn [MENTIONS] block is empty on later turns and the model invents a
+  // product_id (e.g. "mentioning Ellie Pad"). Look the id up in this turn's mentions
+  // first, then history (both hydrated with titles), else fall back to id-only.
+  const activeProductId = mentionScope?.activeProductId || null;
+  const activeProduct = activeProductId
+    ? ([...(mentionScope?.current?.products || []), ...(mentionScope?.history?.products || [])]
+        .find((p) => p?.id === activeProductId) || { id: activeProductId, title: null })
+    : null;
   const systemPrompt = simpleCreative
     ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone })
     : buildSimplePrompt({
@@ -381,6 +392,7 @@ export async function runBlot(args) {
         // dropped here — buildSimplePrompt never received it — so those handoffs were silent.
         knowledgeBlocks,
         mentions: hydratedMentions,
+        activeProduct,
         hasCampaignContext,
         // Mid-plan turns analyze nothing — they plan. Otherwise pass the classified mode so the
         // analyst discipline fires on "analyze" turns over a live campaign.

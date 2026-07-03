@@ -10,6 +10,7 @@
 
 import { stepCountIs } from "ai";
 import { streamTextWithFallback } from "../../core";
+import { isPromptCacheEnabled } from "../promptCacheFlag";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import {
   TOOL_THINKING_STEPS,
@@ -45,11 +46,31 @@ export async function* chatStreamUnified({
         ? { anthropic: baseAnthropic }
         : undefined;
 
+  // Cache the tools+system prefix. Anthropic caches in order tools → system →
+  // messages, so one ephemeral breakpoint on the system message covers both the
+  // (large) tool schemas and the (~6.7k-token) system prompt. Within a single
+  // turn the 12-step tool loop re-sends that prefix on every step; with the
+  // breakpoint, steps 2-12 (and repeat turns inside the 5-min window) read it
+  // from cache at 0.1x instead of full price. Behavior-neutral — the model sees
+  // identical input. Non-Anthropic fallbacks ignore the `anthropic` namespace.
+  const cachePrompt = isPromptCacheEnabled();
+  const conversation = toMessages(history, message);
+  const messages = cachePrompt
+    ? [
+        {
+          role: "system",
+          content: systemPrompt,
+          providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+        },
+        ...conversation,
+      ]
+    : conversation;
+
   const { result } = streamTextWithFallback(
     "chat",
     {
-      system: systemPrompt,
-      messages: toMessages(history, message),
+      ...(cachePrompt ? {} : { system: systemPrompt }),
+      messages,
       // AI SDK v6: `maxSteps` was replaced with `stopWhen: stepCountIs(N)`.
       // Passing `maxSteps: 5` here is silently ignored — the SDK defaults to
       // 1 step, which means the model gets exactly one tool call and stops.
@@ -212,8 +233,22 @@ export async function* chatStreamUnified({
           yield { promptForChoice };
         } else if (part.toolName === "set_budget_clarification" && parsed.budget_clarification) {
           budgetClarification = parsed.budget_clarification;
-        } else if (part.toolName === "propose_plan_document" && parsed.plan_id) {
-          planDocument = { plan_id: parsed.plan_id, plan_data: parsed.plan_data };
+        } else if (
+          (part.toolName === "propose_plan_document" || part.toolName === "build_campaign") &&
+          parsed.plan_id
+        ) {
+          // Both the plan-only tool and the unified build_campaign return the
+          // { plan_id, plan_data } shape — lift either into the plan card. Carry
+          // the campaign id/name so the client can deep-link + auto-open the plan
+          // panel without re-resolving. build_started marks a unified build so the
+          // client knows the creatives are already generating.
+          planDocument = {
+            plan_id: parsed.plan_id,
+            plan_data: parsed.plan_data,
+            ...(parsed.campaign_entity_id && { campaign_entity_id: parsed.campaign_entity_id }),
+            ...(parsed.campaign_name && { campaign_name: parsed.campaign_name }),
+            ...(parsed.build_started && { build_started: true }),
+          };
           yield { planDocument };
         } else if (part.toolName === "propose_plan_edit" && parsed.pending_action) {
           pendingAction = parsed.pending_action;
