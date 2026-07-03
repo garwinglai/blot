@@ -160,6 +160,10 @@ export const campaignPlanInputSchema = z.object({
         .min(0)
         .nullish()
         .describe("How many of the ads will use the user's OWN creatives (assets they shared). The rest are generated in the Creatives step. Exclude assets that don't match the product. 0 or omit if they shared none."),
+      campaign_goal: z
+        .string()
+        .nullish()
+        .describe("The user's goal for THIS campaign in their OWN words, when they express one — especially scaling appetite or margin sensitivity (e.g. 'scale this hard, fine paying more per sale to win volume', 'keep every sale profitable, margins are tight', 'just want some initial traffic first'). Pass it VERBATIM when stated: it's how the strategist reasons about the cost-per-sale posture (aggressive vs profit-protective) and honor-but-advise on the objective. Omit when the user gave only a product + budget with no stated intent."),
 });
 
 /**
@@ -241,6 +245,12 @@ export async function runCampaignPlanEmit({ args, context }) {
       if (args.user_creative_count != null && args.user_creative_count >= 0) {
         wd.user_inputs.user_creative_count = args.user_creative_count;
       }
+      // The user's stated goal/framing → statedIntent.goal for the strategist,
+      // so it reasons about the cost-per-sale posture (aggressive vs profit-
+      // protective) and honor-but-advise from what the user actually asked for.
+      // Without this the strategist never sees the framing and the posture stays
+      // balanced no matter what the user said.
+      if (args.campaign_goal) wd.user_inputs.campaign_goal = args.campaign_goal;
 
       // ── Load business context (products, economics, meta, benchmarks) ──
       let contextSnapshot = null;
