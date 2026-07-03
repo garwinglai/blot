@@ -25,6 +25,7 @@ export default function HomeChatLibrary({
 }) {
   const [conversationToDelete, setConversationToDelete] = useState(null);
   const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
+  const [isDeletingAll, setIsDeletingAll] = useState(false);
   const [dontAskAgain, setDontAskAgain] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [editValue, setEditValue] = useState("");
@@ -100,9 +101,14 @@ export default function HomeChatLibrary({
   }, [handleEditSave]);
 
   const handleConfirmDeleteAll = useCallback(async () => {
-    await onDeleteAll?.();
-    setShowDeleteAllConfirm(false);
-    onClose?.();
+    setIsDeletingAll(true);
+    try {
+      await onDeleteAll?.();
+      setShowDeleteAllConfirm(false);
+      onClose?.();
+    } finally {
+      setIsDeletingAll(false);
+    }
   }, [onDeleteAll, onClose]);
 
   // Load the next page once the user scrolls within 200px of the bottom. The
@@ -332,9 +338,9 @@ export default function HomeChatLibrary({
       <Modal
         key="delete-all-modal"
         isOpen={showDeleteAllConfirm}
-        onClose={() => setShowDeleteAllConfirm(false)}
+        onClose={() => !isDeletingAll && setShowDeleteAllConfirm(false)}
         title="Delete all conversations?"
-        showCloseButton
+        showCloseButton={!isDeletingAll}
         darkBackdrop
         maxWidth="max-w-sm"
       >
@@ -342,11 +348,26 @@ export default function HomeChatLibrary({
           This will permanently delete all your conversations and their messages. This cannot be undone.
         </p>
         <div className="flex gap-3 justify-end">
-          <Button variant="ghost" onClick={() => setShowDeleteAllConfirm(false)}>
+          <Button
+            variant="ghost"
+            onClick={() => setShowDeleteAllConfirm(false)}
+            disabled={isDeletingAll}
+          >
             Cancel
           </Button>
-          <Button variant="danger" onClick={handleConfirmDeleteAll}>
-            Delete All
+          <Button
+            variant="danger"
+            onClick={handleConfirmDeleteAll}
+            disabled={isDeletingAll}
+          >
+            {isDeletingAll ? (
+              <span className="flex items-center gap-2">
+                <LoadingSpinner size="sm" />
+                Deleting…
+              </span>
+            ) : (
+              "Delete All"
+            )}
           </Button>
         </div>
       </Modal>

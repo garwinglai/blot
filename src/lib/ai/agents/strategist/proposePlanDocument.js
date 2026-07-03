@@ -132,13 +132,20 @@ export function createProposePlanDocumentTool(context) {
         });
       }
 
-      // v5 cosmetic args validation — hard fail when LLM tries to smuggle numbers.
+      // restraint_reasons are COSMETIC (plain-language "what we're NOT doing").
+      // The strategist is told to keep numbers out — Blot computes thresholds —
+      // but an occasional numeric leak (e.g. "holding at $500/day, not the
+      // recommended $635") must NOT nuke the whole plan build. Drop the offending
+      // reasons and proceed; failing a plan over a cosmetic field is the worse bug.
       const NUMERIC_LEAK = /\$\s?\d|\d\s?%|\d+\s?(cpa|roas|cpc|cpm|atc|cvr)/i;
       if (Array.isArray(rawArgs.restraint_reasons)) {
-        for (const r of rawArgs.restraint_reasons) {
-          if (r?.reason && NUMERIC_LEAK.test(r.reason)) {
-            return JSON.stringify({ error: "restraint_reasons must not contain numerical claims. Blot computes thresholds; restraint reason is cosmetic." });
-          }
+        const before = rawArgs.restraint_reasons.length;
+        rawArgs.restraint_reasons = rawArgs.restraint_reasons.filter(
+          (r) => !(r?.reason && NUMERIC_LEAK.test(r.reason)),
+        );
+        const dropped = before - rawArgs.restraint_reasons.length;
+        if (dropped > 0) {
+          console.warn(`[proposePlanDocument] dropped ${dropped} restraint_reason(s) with numeric leaks — cosmetic field, build continues`);
         }
       }
 
