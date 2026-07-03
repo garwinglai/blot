@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeAdsPerAdSet, readableAdCeiling } from "../computeAdsPerAdSet";
+import { computeAdsPerAdSet, readableAdCeiling, clampDecidedAdCount } from "../computeAdsPerAdSet";
 
 describe("computeAdsPerAdSet", () => {
   describe("budget ceiling — low-CPA (signal is abundant)", () => {
@@ -118,6 +118,33 @@ describe("computeAdsPerAdSet", () => {
       expect(readableAdCeiling({ dailyAdSetSpendCents: 10000, targetCpaCents: 1000, durationDays: 14 })).toBe(5);
       expect(readableAdCeiling({ dailyAdSetSpendCents: 2000, targetCpaCents: 4000, durationDays: 14 })).toBe(1);
       expect(readableAdCeiling({ dailyAdSetSpendCents: 0, targetCpaCents: 1000 })).toBeNull();
+    });
+  });
+
+  describe("clampDecidedAdCount — the one clamp for a decided count", () => {
+    it("honors a decided single ad — NO forced minimum of 2 (the 1-vs-2 bug)", () => {
+      // proposePlanDocument's override used Math.max(2, ...) and clobbered a
+      // legitimately-decided 1 back up to 2. This is the regression guard.
+      expect(clampDecidedAdCount({ decided: 1, ceiling: 1 })).toBe(1);
+    });
+
+    it("honors the decided number when it fits the ceiling", () => {
+      expect(clampDecidedAdCount({ decided: 3, ceiling: 5 })).toBe(3);
+    });
+
+    it("clamps down to the readable ceiling when Blot over-asks", () => {
+      expect(clampDecidedAdCount({ decided: 8, ceiling: 5 })).toBe(5);
+    });
+
+    it("falls back to Meta's per-ad-set cap when the ceiling is unknown (null CPA)", () => {
+      // max_ads_for_signal is null when CPA is unknown → cap at the platform max,
+      // so the decided number passes through unclamped.
+      expect(clampDecidedAdCount({ decided: 4, ceiling: null })).toBe(4);
+    });
+
+    it("returns null for a non-positive / missing decision (caller keeps its default)", () => {
+      expect(clampDecidedAdCount({ decided: 0, ceiling: 5 })).toBeNull();
+      expect(clampDecidedAdCount({ decided: undefined, ceiling: 5 })).toBeNull();
     });
   });
 

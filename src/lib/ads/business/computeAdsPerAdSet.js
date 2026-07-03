@@ -52,6 +52,29 @@ export function readableAdCeiling({ dailyAdSetSpendCents, targetCpaCents, durati
 }
 
 /**
+ * Clamp a DECIDED ad count (Blot's, or a user-named number) to physical
+ * validity: floor 1 (an honest single ad beats a starved two-ad "test" — NO
+ * forced minimum of 2) and a readable ceiling (the most ads the budget can each
+ * give enough signal to read; falls back to Meta's per-ad-set cap when unknown).
+ *
+ * This is THE one clamp for a decided count — both the plan's ad-set sizing
+ * (computeAdsPerAdSet) and proposePlanDocument's final override call it, so the
+ * "honor the decision, don't force 2" rule can't drift between the two places
+ * (it did once: the override reimplemented it with Math.max(2) and clobbered a
+ * legitimately-decided single ad — the 1-vs-2 bug).
+ *
+ * @param {{ decided:number, ceiling?:number|null }} params
+ * @returns {number|null} clamped count, or null when `decided` isn't a positive number
+ */
+export function clampDecidedAdCount({ decided, ceiling = null }) {
+  const n = Number(decided);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const c = Number(ceiling);
+  const cap = Number.isFinite(c) && c > 0 ? c : PLATFORM_MAX_ADS_PER_AD_SET;
+  return Math.max(1, Math.min(Math.round(n), cap));
+}
+
+/**
  * Budget ceiling — picked to ensure each ad gets ~$5–15/day effective spend.
  * Integers chosen at the top of each published agency range for Andromeda
  * diversity rewards, except the top tier which caps at 30 for headroom.
@@ -95,8 +118,7 @@ export function computeAdsPerAdSet({ dailyAdSetSpendCents, targetCpaCents, durat
   // ── Strategist decided → honor it, clamped only to physical validity ──────
   if (chosenAdCount != null && Number.isFinite(chosenAdCount) && chosenAdCount > 0) {
     const ceiling = readableAdCeiling({ dailyAdSetSpendCents, targetCpaCents, durationDays });
-    const cap = ceiling ?? PLATFORM_MAX_ADS_PER_AD_SET;
-    return Math.max(1, Math.min(Math.round(chosenAdCount), cap));
+    return clampDecidedAdCount({ decided: chosenAdCount, ceiling });
   }
 
   // ── No decision (deterministic path) → legacy default, unchanged ──────────

@@ -40,4 +40,7 @@ Fix (the change set):
 NOTE: touches golden snapshots + 4 builders — do it unhurried with full verification, not at the tail of a long session.
 
 ## Status
-- Architecture LOCKED (this doc). Slice 1 diagnosed + change-set specified above; ready to execute.
+- Architecture LOCKED (this doc).
+- Slice 1 (ad count → one calculator, LLM-owned): DONE + shipped to master. `readableAdCeiling` unifies chat+plan; `computeAdsPerAdSet` honors the strategist's count (no forced MIN_ADS=2); threaded ad_count (now required) through the builder; clamp surfaced as a decision-note. Golden snapshots unchanged (default path preserved). NOTE for later cleanup: legacy tier-table default still lives in computeAdsPerAdSet for the no-count path (vestigial once the LLM always decides); retention ad set keeps the default (chosen count sizes prospecting only).
+- Slice 1 follow-up (dogfood fix): the 1-vs-2 bug had a SECOND clamp. `proposePlanDocument`'s final ad-count override (runs after both plan paths converge) reimplemented the clamp with `Math.max(2, …)` and clobbered a legitimately-decided single ad back to 2 — so the brief + creatives showed 2 while Blot said 1. Fixed: extracted `clampDecidedAdCount` (floor 1, readable ceiling) as the ONE clamp, used by both `computeAdsPerAdSet` and the override, tested. Also tightened the angle beat in both prompt variants (planningLean + buildSimplePrompt) — angles are now an explicit stop-and-align beat ("propose + STOP, do NOT decide the angles yourself and build in the same turn"), fixing Blot jumping to build_campaign without the angle discussion.
+- Slices 2-5: pending.

@@ -33,6 +33,7 @@ import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { computeOptimizationEvent } from "@/lib/ads/business/computeOptimizationEventCascade";
 import { BLOT_TO_META } from "@/lib/ads/business/objectiveMapping";
 import { computeCreativeCapacity } from "@/lib/ads/business/creativeCapacity";
+import { clampDecidedAdCount } from "@/lib/ads/business/computeAdsPerAdSet";
 import { computeTestSize } from "@/lib/ads/business/computeTestSize";
 import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
 import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildGamePlan";
@@ -731,20 +732,24 @@ export function createProposePlanDocumentTool(context) {
         }
       }
 
-      // ── Ad-count user override (BOTH plan paths) ─────────────────────────
-      // When the user explicitly named a count, honor it — clamped to [2,
-      // signal ceiling]: floor 2 (you can't A/B test with one ad), ceiling =
-      // the most ads the budget + AOV-derived CPA can each give enough signal to
-      // read (max_ads_for_signal). Runs AFTER both branches converge, on the
-      // final planData.campaigns, so it applies whether the plan came from the
-      // adaptive strategist OR the deterministic fallback. Sets BOTH fields
-      // getAdAndAngleCounts can read — ads_per_ad_set (priority 2, the
-      // deterministic path's field) and creative_brief.ad_count (priority 3, the
-      // adaptive path's field) — so the override can't be shadowed by a stale
-      // ads_per_ad_set. Targets the cold / prospecting ad set (the test).
+      // ── Blot's decided ad count (BOTH plan paths) ────────────────────────
+      // Blot owns the ad count (like duration) — honor it, clamped to [1,
+      // signal ceiling]: floor 1 (an honest single ad beats a starved two-ad
+      // "test" when the budget only reads one — same rule as computeAdsPerAdSet
+      // in slice 1; NO forced minimum of 2), ceiling = the most ads the budget +
+      // AOV-derived CPA can each give enough signal to read (max_ads_for_signal).
+      // Runs AFTER both branches converge, on the final planData.campaigns, so it
+      // applies whether the plan came from the adaptive strategist OR the
+      // deterministic fallback. Sets BOTH fields getAdAndAngleCounts can read —
+      // ads_per_ad_set (priority 2, the deterministic path's field) and
+      // creative_brief.ad_count (priority 3, the adaptive path's field) — so the
+      // decided count can't be shadowed by a stale ads_per_ad_set. Targets the
+      // cold / prospecting ad set (the test).
       if (agreedAdCount > 0) {
-        const ceiling = testSizeFacts.max_ads_for_signal || agreedAdCount;
-        const clampedAdCount = Math.max(2, Math.min(agreedAdCount, ceiling));
+        const clampedAdCount = clampDecidedAdCount({
+          decided: agreedAdCount,
+          ceiling: testSizeFacts.max_ads_for_signal,
+        });
         for (const c of planData.campaigns || []) {
           const sets = c.ad_sets || [];
           const cold = sets.find((a) => (a.role || a.audience_type) === "cold") || sets[0];
