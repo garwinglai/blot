@@ -117,14 +117,16 @@ export function createBuildCampaignTool(context) {
         // ── 3. Kick the fan-out build in the background; announce on completion ──
         Promise.resolve().then(async () => {
           let filled = 0;
+          let requested = seeded.length;
           try {
             const res = await buildCohortCreatives({ ctx: context, supabase, userId, planId, plan, product });
             filled = res?.filled || 0;
+            if (Number.isInteger(res?.requested)) requested = res.requested;
           } catch (err) {
             console.error("[build_campaign] build failed", { plan_id: planId, error: err?.message });
           }
           await patchPhaseState(supabase, userId, planId, { status: PHASE_STATUSES.READY_FOR_EDIT });
-          await insertCompletionMessage({ supabase, planId, filled });
+          await insertCompletionMessage({ supabase, planId, filled, requested });
           console.log("[build_campaign] done", { plan_id: planId, filled });
         }).catch((err) => console.error("[build_campaign] background unhandled", { plan_id: planId, err: err?.message }));
 

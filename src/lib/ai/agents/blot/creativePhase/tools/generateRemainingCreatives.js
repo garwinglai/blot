@@ -87,18 +87,20 @@ export function createGenerateRemainingCreativesTool(ctx) {
 
           Promise.resolve().then(async () => {
             let filled = 0;
+            let requested = null;
             try {
               const res = await buildCohortCreatives({
                 ctx, supabase, userId, planId, plan, product, styleNote: style_note || null,
               });
               filled = res?.filled || 0;
+              if (Number.isInteger(res?.requested)) requested = res.requested;
             } catch (err) {
               console.error("[generate_remaining_creatives] unified build failed", {
                 plan_id: planId, error: err?.message,
               });
             }
             await patchPhaseState(supabase, userId, planId, { status: PHASE_STATUSES.READY_FOR_EDIT });
-            await insertCompletionMessage({ supabase, planId, filled });
+            await insertCompletionMessage({ supabase, planId, filled, requested });
             console.log("[generate_remaining_creatives] unified done", { plan_id: planId, filled });
           }).catch((err) => console.error("[generate_remaining_creatives] unified background unhandled", {
             plan_id: planId, err: err?.message,
@@ -217,7 +219,7 @@ export function createGenerateRemainingCreativesTool(ctx) {
           // Settle to ready_for_edit and announce, regardless of partial fills
           // (any box that failed stays open and a re-call resumes it).
           await patchPhaseState(supabase, userId, planId, { status: PHASE_STATUSES.READY_FOR_EDIT });
-          await insertCompletionMessage({ supabase, planId, filled });
+          await insertCompletionMessage({ supabase, planId, filled, requested: openBoxes.length });
           console.log("[generate_remaining_creatives] done", { plan_id: planId, filled, requested: openBoxes.length });
         }).catch((err) => console.error("[generate_remaining_creatives] background unhandled", { plan_id: planId, err: err?.message }));
 
@@ -232,7 +234,7 @@ export function createGenerateRemainingCreativesTool(ctx) {
   });
 }
 
-export async function insertCompletionMessage({ supabase, planId, filled }) {
+export async function insertCompletionMessage({ supabase, planId, filled, requested = null }) {
   try {
     const { data: plan } = await supabase
       .from("campaign_plans")
@@ -242,10 +244,19 @@ export async function insertCompletionMessage({ supabase, planId, filled }) {
     const conversationId = plan?.conversation_id || null;
     if (!conversationId) return;
     const adWord = filled === 1 ? "ad" : "ads";
-    const content =
-      filled > 0
-        ? `Done — I built the remaining ${filled} ${adWord} and they're loaded in the editor on the left. Click any ad to review or refine it with me. When they look right, approve them and push to Meta.`
-        : `I couldn't build the remaining ads automatically. Let's do them one at a time — tell me which angle to start with.`;
+    // How many boxes didn't come out. We leave a failed box OPEN rather than fill
+    // it with a weak, degraded ad — so surface the truth and offer a retry
+    // instead of quietly shipping fewer/worse ads than the plan called for.
+    const failed = Number.isInteger(requested) ? Math.max(0, requested - filled) : 0;
+    let content;
+    if (filled === 0) {
+      content = `I couldn't build the ads automatically just now — I'd rather leave them empty than fill them with a weak ad. Say "try again" and I'll rerun it, or tell me an angle to start on together.`;
+    } else if (failed > 0) {
+      const failWord = failed === 1 ? "ad" : "ads";
+      content = `I built ${filled} of ${requested} ${adWord} and loaded them in the editor on the left. ${failed} ${failWord} didn't come out strong, so I left ${failed === 1 ? "it" : "them"} open rather than ship a weak one — say "try again" and I'll rerun just those, or we can refine them together one at a time.`;
+    } else {
+      content = `Done — I built the ${filled} ${adWord} and they're loaded in the editor on the left. Click any ad to review or refine it with me. When they look right, approve them and push to Meta.`;
+    }
     await supabase.from("chat_messages").insert({
       conversation_id: conversationId,
       role: "assistant",

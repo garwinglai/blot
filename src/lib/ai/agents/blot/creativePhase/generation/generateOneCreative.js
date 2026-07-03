@@ -219,8 +219,9 @@ export async function generateOneCreative({
   // Otherwise (one-at-a-time curation) art-direct THIS angle on its own: translate
   // its strategy into a concrete scene so the ad looks distinct and on-message,
   // instead of a generic hero shot. scenePrompt is the user's explicit scene hint;
-  // styleNote is a consistent-style overlay across a batch. Falls back to a minimal
-  // scene only if the art-direction call fails.
+  // styleNote is a consistent-style overlay across a batch. The per-box art
+  // director is a QUALITY-PRESERVING fallback for a failed cohort pass — still a
+  // real, art-directed scene.
   let scene = directedScene || null;
   if (!scene) {
     const visual = await generateVisualConcept({
@@ -233,10 +234,14 @@ export async function generateOneCreative({
       // scene it designs physically fits the actual object, not just its name.
       productImageUrls: seedUrls,
     });
-    scene =
-      visual?.scene ||
-      scenePrompt ||
-      `A clean, scroll-stopping ad image for ${product?.title || "the product"}, true to this angle: ${angle?.label || "the brand"}.`;
+    scene = visual?.scene || scenePrompt || null;
+  }
+  // HONEST FAILURE over a degraded ad: if no real scene could be art-directed,
+  // do NOT ship a generic "product on a background" filler. Leave the box open
+  // with an honest status so the owner can retry — a bland ad spends real money.
+  // (Returns before any Fal credits are burned.)
+  if (!scene) {
+    return { error: "art_direction_failed" };
   }
 
   // NO auto style anchor. Blot only ever looks at images the USER provided: the
