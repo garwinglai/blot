@@ -30,9 +30,9 @@ export const visualConceptSchema = z.object({
   scene: z
     .string()
     .min(20)
-    .max(600)
+    .max(1200)
     .describe(
-      "A concrete, art-directed AD CONCEPT for an image model — it must ARGUE the angle visually (e.g. the product staged against the worse alternative, the problem it ends, or the payoff in real use), not just sit in a pretty setting with the benefit implied. Name the environment, lighting and mood, how the product is staged or used, camera framing, and the supporting elements that carry the argument. Describe only the world around the product (its appearance is locked from the reference). One vivid paragraph. No text, headlines, logos, or watermarks.",
+      "A concrete, art-directed AD CONCEPT for an image model — it must ARGUE the angle visually (e.g. the product staged against the worse alternative, the problem it ends, or the payoff in real use), not just sit in a pretty setting with the benefit implied. Name the environment, lighting and mood, how the product is staged or used, camera framing, and the supporting elements that carry the argument. Describe only the world around the product (its appearance is locked from the reference). One vivid paragraph, 3-5 sentences (keep it under ~1000 characters). No text, headlines, logos, or watermarks.",
     ),
 });
 

@@ -237,55 +237,64 @@ export async function buildCohortCreatives({
       // (cohort disabled / failed / as-is box) → per-box direction, as before.
       const directedScene = cohortDirections?.[box.ad_index]?.scene || null;
 
-      let gen = await generateOneCreative({ ...baseArgs, directedScene });
-      if (gen.error || !gen.imageResult?.ok) {
-        failures++;
-        console.warn("[buildCohortCreatives] box gen failed", {
-          plan_id: planId, ad_index: box.ad_index, mode, error: gen.error || gen.imageResult?.error,
+      // Produce a good ad within a small attempt budget, unifying the two ways an
+      // attempt can fall short: a generation FAILURE (art direction / image error)
+      // OR a JUDGE rejection. Attempt 1 uses the cohort-planned scene; any retry
+      // re-rolls with a fresh art direction (directedScene dropped) plus the
+      // judge's fix, so a transient schema/length miss OR a fixable slop issue
+      // gets a real second shot. After the budget, leave the box OPEN (honest
+      // failure) rather than ship a weak ad — a bland ad spends real money.
+      const MAX_ATTEMPTS = 2;
+      let gen = null;
+      let fixHint = null;
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        const candidate = await generateOneCreative({
+          ...baseArgs,
+          directedScene: attempt === 1 ? directedScene : null,
+          fixHint,
         });
-        return { ok: false };
-      }
 
-      // JUDGE GATE — the no-slop / honest-failure enforcement point. Never judge
-      // an as-is image (the user chose it). On a fail, re-art-direct with the
-      // judge's fix and regenerate ONCE; if it still fails, leave the box OPEN
-      // rather than ship a weak ad that spends real money. The judge fails open
-      // (a judge outage ships the ad), so it can't silently block a whole build.
-      if (mode !== "as_is" && isJudgeEnabled()) {
+        if (candidate.error || !candidate.imageResult?.ok) {
+          const err = candidate.error || candidate.imageResult?.error;
+          // no_product_image is deterministic — retrying can't conjure a product.
+          if (candidate.error === "no_product_image") {
+            console.warn("[buildCohortCreatives] box gen failed (unretryable)", {
+              plan_id: planId, ad_index: box.ad_index, mode, error: err,
+            });
+            break;
+          }
+          console.warn("[buildCohortCreatives] box gen failed", {
+            plan_id: planId, ad_index: box.ad_index, mode, attempt, error: err,
+          });
+          continue; // transient (art direction / image) — re-roll if budget left
+        }
+
+        // Got an image. JUDGE GATE — the no-slop / honest-failure enforcement
+        // point. Never judge an as-is image (the user chose it); skip when the
+        // gate is off. The judge fails open, so an outage ships rather than blocks.
+        if (mode === "as_is" || !isJudgeEnabled()) { gen = candidate; break; }
+
         const verdict = await judgeCreative({
           angle: box.angle,
           product: resolvedProduct,
-          copy: copyFromGeneratedAd(gen.generatedCopy),
-          imageUrl: gen.imageResult.url,
+          copy: copyFromGeneratedAd(candidate.generatedCopy),
+          imageUrl: candidate.imageResult.url,
         });
-        if (!verdict.pass) {
-          console.warn("[buildCohortCreatives] judge rejected, retrying once", {
-            plan_id: planId, ad_index: box.ad_index, reason: verdict.reasoning, fix: verdict.fix_hint,
-          });
-          const retry = await generateOneCreative({
-            ...baseArgs,
-            directedScene: null, // force fresh art direction so the fix lands
-            fixHint: verdict.fix_hint,
-          });
-          const retryOk = !retry.error && retry.imageResult?.ok;
-          const verdict2 = retryOk
-            ? await judgeCreative({
-                angle: box.angle,
-                product: resolvedProduct,
-                copy: copyFromGeneratedAd(retry.generatedCopy),
-                imageUrl: retry.imageResult.url,
-              })
-            : { pass: false };
-          if (retryOk && verdict2.pass) {
-            gen = retry; // the corrective retry cleared the bar
-          } else {
-            failures++;
-            console.warn("[buildCohortCreatives] box failed quality bar after retry, left open", {
-              plan_id: planId, ad_index: box.ad_index,
-            });
-            return { ok: false };
-          }
-        }
+        if (verdict.pass) { gen = candidate; break; }
+
+        // Rejected — carry the fix into the next attempt (fresh art direction).
+        fixHint = verdict.fix_hint;
+        console.warn("[buildCohortCreatives] judge rejected", {
+          plan_id: planId, ad_index: box.ad_index, attempt, reason: verdict.reasoning, fix: verdict.fix_hint,
+        });
+      }
+
+      if (!gen) {
+        failures++;
+        console.warn("[buildCohortCreatives] box left open after attempts", {
+          plan_id: planId, ad_index: box.ad_index, mode,
+        });
+        return { ok: false };
       }
 
       const { imageResult, generatedCopy } = gen;
