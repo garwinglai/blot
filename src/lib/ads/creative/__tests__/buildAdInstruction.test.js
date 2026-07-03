@@ -51,23 +51,13 @@ describe("buildAdInstruction", () => {
     expect(out).not.toContain("Product:");
   });
 
-  describe("style reference", () => {
-    it("appends a style-only instruction when styleReference is true", () => {
-      const out = buildAdInstruction({ prompt: "on a kitchen counter", styleReference: true });
-      expect(out.toLowerCase()).toContain("style reference");
-      expect(out.toLowerCase()).toContain("take only the look and feel");
-      // Must NOT let the model copy the reference's contents.
-      expect(out.toLowerCase()).toContain("do not copy its contents");
-    });
-
-    it("omits the style block entirely by default", () => {
-      const out = buildAdInstruction({ prompt: "on a kitchen counter" });
-      expect(out.toLowerCase()).not.toContain("style reference");
-    });
-
-    it("still locks the product identity even with a style reference", () => {
-      const out = buildAdInstruction({ prompt: "warm scene", styleReference: true }).toLowerCase();
+  describe("no auto style anchor (user-provided images only)", () => {
+    it("never injects a style-reference block — the look comes from the product + scene", () => {
+      const out = buildAdInstruction({ prompt: "on a kitchen counter" }).toLowerCase();
+      expect(out).not.toContain("style reference");
+      // The product is still locked and the scene is still the only direction.
       expect(out).toContain("keep the product exactly as shown");
+      expect(out).toContain("on a kitchen counter");
     });
   });
 

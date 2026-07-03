@@ -40,12 +40,6 @@ import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateSingleAd } from "./generateSingleAd";
 import { generateVisualConcept } from "./generateVisualConcept";
 import { generateReplicationConcept } from "./generateReplicationConcept";
-import { pickStyleReference } from "./pickStyleReference";
-
-// Brand visual style anchor (pillar 2): ground the render in the brand's real
-// aesthetic instead of the image model's generic mean. On by default — set
-// CREATIVE_STYLE_REFERENCE_DISABLED=true for a one-line revert.
-const STYLE_REFERENCE_DISABLED = process.env.CREATIVE_STYLE_REFERENCE_DISABLED === "true";
 
 // fetchProductGrounding lives in @/lib/ai/shared/productImages (imported above)
 // — shared with the generate_ad image tool instead of duplicated here.
@@ -241,24 +235,21 @@ export async function generateOneCreative({
       `A clean, scroll-stopping ad image for ${product?.title || "the product"}, true to this angle: ${angle?.label || "the brand"}.`;
   }
 
-  // Pick a real brand image to anchor the look. It rides LAST in the reference
-  // set as a style-only guide (see buildAdInstruction's styleReference block).
-  // Guard the ref budget so the product seeds always have room (nano-banana
-  // tops out at 8 refs); null when the brand has no usable anchor.
-  const styleReferenceUrl =
-    STYLE_REFERENCE_DISABLED || seedUrls.length > 7
-      ? null
-      : pickStyleReference(resolvedCtx);
-
+  // NO auto style anchor. Blot only ever looks at images the USER provided: the
+  // product photo (the seed) and, on the explicit "make an ad like this" path, a
+  // reference the user pointed at (handled above). Auto-picking a "brand look"
+  // image used to feed Blot's OWN prior generated ads back in (they save as
+  // category "lifestyle", indistinguishable from a real brand photo), collapsing
+  // every set to one aesthetic. The look now comes from the product + the
+  // art-directed brief; the judge gate catches slop.
   const instruction = buildAdInstruction({
     prompt: scene,
     products,
     headline: headlineInImage || null,
-    styleReference: !!styleReferenceUrl,
   });
 
   const imagePromise = runEditImage({
-    imageUrls: styleReferenceUrl ? [...seedUrls, styleReferenceUrl] : seedUrls,
+    imageUrls: seedUrls,
     instruction,
     model: ctx?.imageModel,
     aspectRatio,
