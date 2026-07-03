@@ -528,10 +528,39 @@ export function useChatOrchestration() {
     if (campaignId) openPanel("plan", { campaignId, tab: "plan" });
   }, [msgs, activePanel, openPanel, resolvedPlanId, plan]);
 
+  // Auto-open the plan panel when a freshly BUILT plan lands (build_campaign or
+  // propose_plan_document). The "View plan" pill still shows, but the user
+  // shouldn't have to click to see the plan they just asked for — slide it open
+  // immediately. Drafts force the "plan" tab, which stacks the brief and the
+  // creatives, so a unified build's ads fill in live right below the brief.
+  // One-shot per message id (mirrors the update_plan auto-open above).
+  const autoOpenedPlanDocRef = useRef(null);
+  useEffect(() => {
+    if (!msgs?.length) return;
+    const lastMsg = msgs[msgs.length - 1];
+    if (lastMsg?.role !== "assistant") return;
+    const meta = lastMsg?.metadata || {};
+    if (!meta.plan_id || !meta.plan_data) return;
+    if (autoOpenedPlanDocRef.current === lastMsg.id) return;
+    autoOpenedPlanDocRef.current = lastMsg.id;
+    if (activePanel === "plan") return;
+    let campaignId = meta.campaign_entity_id || plan?.campaign_entity_id || null;
+    if (!campaignId) {
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        const cid = msgs[i]?.metadata?.campaign_entity_id;
+        if (cid) { campaignId = cid; break; }
+      }
+    }
+    if (!campaignId) return;
+    openPanel("plan", { campaignId, tab: "plan" });
+    setPlanViewed(true);
+  }, [msgs, activePanel, openPanel, plan]);
+
   // Reset auto-open tracking when switching conversations so a new conversation
   // can re-trigger the auto-open if it has its own update_plan card.
   useEffect(() => {
     autoOpenedRef.current = null;
+    autoOpenedPlanDocRef.current = null;
   }, [currentId]);
 
   const handleViewPlan = useCallback(() => {

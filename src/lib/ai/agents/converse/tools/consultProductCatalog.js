@@ -36,15 +36,24 @@ export function createConsultProductCatalogTool(context) {
           compare_all: !!compare_all,
           path: product_id ? "by_id" : product_name ? "by_name" : "list_all",
         });
-        // Reject obviously-invented product_id values BEFORE hitting Postgres
-        // (which would throw 'invalid input syntax for type uuid' on a slug
-        // like "the-draft-snowboard"). Self-correction: the agent sees this
-        // error and falls back to product_name on retry.
+        // A non-UUID product_id is the model passing a title, slug, or placeholder
+        // (e.g. "Ellie Pad", "mentioning Ellie Pad", "product_id") instead of a real
+        // id — common when there's no [MENTIONS] block to copy from. Don't error and
+        // leak that to the user: SELF-HEAL. Prefer an explicit product_name, else the
+        // conversation's active product, else treat the string as a name search. This
+        // also guards Postgres from throwing 'invalid input syntax for type uuid'.
         if (product_id) {
           const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
           if (!UUID_RE.test(product_id)) {
-            return JSON.stringify({
-              error: `invalid_product_id: "${product_id}" is not a valid UUID. product_id MUST come verbatim from the [MENTIONS] block — never invent it from product URLs, titles, or slugs. Retry this call with product_name="<the product title>" instead.`,
+            const activeId = context.mentionScope?.activeProductId || null;
+            if (!product_name && activeId) {
+              product_id = activeId;
+            } else {
+              if (!product_name) product_name = product_id;
+              product_id = null;
+            }
+            console.info("[blot:diag] consult_product_catalog: self-healed non-uuid product_id", {
+              fell_back_to: product_id ? "active_product" : "product_name",
             });
           }
         }

@@ -53,7 +53,8 @@ describe("buildVisualConceptPrompt", () => {
   it("pushes for a real ad concept, not a beauty shot + caption", () => {
     const p = buildVisualConceptPrompt({ creativeCtx: baseCtx, angle: baseAngle, product });
     expect(p).toContain("AD CONCEPT");
-    expect(p).toMatch(/ANTI-PATTERN/);
+    // The anti-beauty-shot principle, phrased in both the full and lean variants.
+    expect(p).toMatch(/Litmus test/i);
     expect(p).toContain("CONTRAST"); // at least one named ad technique
     // It must tell the model the image argues the angle without on-image text.
     expect(p).toMatch(/argue the angle on its own/i);

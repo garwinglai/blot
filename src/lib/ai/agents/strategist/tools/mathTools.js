@@ -89,11 +89,12 @@ export function createMathTools(ctx) {
         daily_budget_cents: z.number().int().positive(),
         projected_cpa_cents: z.number().int().positive()
           .describe("Projected cost per result (consult_budget_assessment's projected_cpa_cents — the funnel midpoint). Drives how many conversions the flight produces."),
-        duration_days: z.number().int().positive().default(14),
+        duration_days: z.number().int().positive()
+          .describe("The flight length in days you decided for THIS plan (same value you'll pass to the plan). Drives how many total conversions the flight produces, which caps how many ads can each read as a winner. No default — pass the duration you chose."),
         ad_set_count: z.number().int().positive().default(1)
           .describe("How many ad sets the budget splits across. Usually 1 for a cold-start prospecting plan."),
       }),
-      execute: async ({ daily_budget_cents, projected_cpa_cents, duration_days = 14, ad_set_count = 1 }) => {
+      execute: async ({ daily_budget_cents, projected_cpa_cents, duration_days, ad_set_count = 1 }) => {
         return ok(computeTestSize({
           dailyBudgetCents: daily_budget_cents,
           projectedCpaCents: projected_cpa_cents,

@@ -32,6 +32,25 @@ export function isWebUrl(u) {
   return typeof u === "string" && /^https?:\/\//i.test(u);
 }
 
+/**
+ * Coerce a user- or model-supplied string into a scrapeable http(s) URL, or return it
+ * unchanged when it plainly isn't one (so isWebUrl still rejects it). The common case this
+ * fixes: someone pastes a bare domain ("nomohaus.com", "shop.com/products/x") with no
+ * scheme — isWebUrl would reject it and we'd never even try to open the page. We prepend
+ * https:// ONLY when the string looks like a domain (has a dot, no spaces) and carries no
+ * scheme of its own; anything with a non-web scheme (myapp://, mailto:) is returned as-is
+ * for isWebUrl to reject, and a bare word with no dot ("homepage") is left alone.
+ */
+export function normalizeWebUrl(u) {
+  if (typeof u !== "string") return u;
+  const s = u.trim();
+  if (!s) return s;
+  if (/^https?:\/\//i.test(s)) return s;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return s; // some other scheme — not ours to open
+  if (/\s/.test(s) || !s.includes(".")) return s; // not domain-shaped
+  return `https://${s}`;
+}
+
 // The ad whose leak the page can explain: the ad bleeding the most MONEY at a landing-or-deeper
 // step = spend × shortfall severity. Ranking on spend alone picks a high-spend WINNER whose worst
 // relative step merely grazes the benchmark over the ad that's genuinely leaking at the page; the

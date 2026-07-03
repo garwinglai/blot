@@ -28,8 +28,11 @@ import { buildImageTools } from "@/lib/ai/agents/blot/imageTools/buildImageTools
 import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createSimpleProposePlanTool } from "./proposeCampaignPlan";
+import { createBuildCampaignTool } from "./buildCampaign";
 import { createSaveProductDetailsTool } from "./saveProductDetails";
 import { createRestoreRecommendationTool } from "./restoreRecommendation";
+import { createInspectWebsiteTool } from "./inspectWebsite";
+import { isUnifiedCreativeBuildEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 
 export function buildSimpleTools(ctx = {}) {
   // 1. Ground a number — math is always available, every phase, no gate.
@@ -53,6 +56,10 @@ export function buildSimpleTools(ctx = {}) {
   // 3. Real work — web, image gen/edit, Meta reads + mutations.
   // Competitor ad research is disconnected for MVP.
   const search = { web_search: webSearchTool };
+  // See the owner's own site: open + screenshot any URL they paste and analyze it (reuses the
+  // analyzer's scrape/tile/vision primitive). Ungated — this is a general-chat capability, not a
+  // campaign-pinned one, so the owner can ask "analyze my website" from any thread.
+  const website = { inspect_website: createInspectWebsiteTool() };
   const images = buildImageTools(ctx);
   // Analyst: list_campaigns + run_campaign_report, plus action tools (pause /
   // scale / resume / duplicate / archive) when a campaign is in scope, else the
@@ -68,15 +75,25 @@ export function buildSimpleTools(ctx = {}) {
   const restore =
     ctx.focusRecommendationId ? { restore_recommendation: createRestoreRecommendationTool(ctx) } : {};
 
+  // Unified build: one tool that emits the brief AND builds every creative from a
+  // single yes. Gated — off keeps the two-step propose_plan_document → creative
+  // phase flow. When on, both are registered: build_campaign for the full build,
+  // propose_plan_document still available for a brief-only ask ("just the plan").
+  const unifiedBuild = isUnifiedCreativeBuildEnabled()
+    ? { build_campaign: createBuildCampaignTool(ctx) }
+    : {};
+
   return {
     ...math,
     ...drilldowns,
     ...consult,
     ...search,
+    ...website,
     ...images,
     ...analyst,
     ...planEdit,
     ...restore,
+    ...unifiedBuild,
     // Registered under the strategist's tool name so chatStreamUnified lifts the
     // result into a planDocument chunk with no shared-file edit. The strategist's
     // v5 version is never registered in this path — no collision.
