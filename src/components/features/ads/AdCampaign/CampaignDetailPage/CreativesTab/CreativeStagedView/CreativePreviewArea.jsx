@@ -143,7 +143,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
           not just over the form column. The preview is `sticky top-4` so
           it visually stays in place as the form scrolls — same UX as before
           but without the "dead zone" outside the form's overflow box. */}
-      <div className="flex-1 min-h-0 pl-4 pt-4 pb-6 overflow-y-auto">
+      <div className="flex-1 min-h-0 pl-4 pr-4 pt-4 pb-6 overflow-y-auto">
         <div className="flex flex-col @min-[620px]/creative:flex-row @min-[620px]/creative:items-start gap-4">
           <div className="flex-1 min-w-0">
             <CreativeEditableFields
