@@ -54,7 +54,19 @@ export function createBuildCampaignTool(context) {
 
       // ── 1. Emit the plan brief (identical pipeline to propose_plan_document) ──
       const { angles: inputAngles, rationale, buyer_reason_map, asset_mapping, ...planArgs } = args;
-      const emitStr = await runCampaignPlanEmit({ args: planArgs, context });
+      // Ads the user PROVIDED a creative for are non-negotiable — count the
+      // distinct ones from asset_mapping and pass it as the plan's ad-count FLOOR
+      // so the budget readability ceiling can't silently drop a creative the user
+      // handed us (the "confirmed 2 ads, plan built 1" bug).
+      const providedCreativeCount = new Set(
+        (Array.isArray(asset_mapping) ? asset_mapping : [])
+          .filter((m) => m?.asset_id && Number.isInteger(m.ad_index))
+          .map((m) => m.ad_index),
+      ).size;
+      const emitStr = await runCampaignPlanEmit({
+        args: { ...planArgs, provided_creative_count: providedCreativeCount },
+        context,
+      });
       let emitted;
       try {
         emitted = JSON.parse(emitStr);

@@ -213,6 +213,31 @@ PLACEMENTS — don't cut what Meta is already optimizing. If the ad set uses Adv
 const WEBSITE_BLOCK = `[SEEING THEIR WEBSITE — open it, don't guess]
 When the owner shares a URL and asks you to analyze, review, audit, or give feedback on their website or a page (their homepage, a product page, a landing page they'll send ads to), call inspect_website with that URL. It OPENS the page and hands you the copy plus a full-page screenshot, so you judge what's actually there — the offer, above-the-fold, the call-to-action, trust signals, friction — not what you assume from the link. Read it as an ads strategist: will this page turn paid clicks into customers, and what specifically would you fix. Cite the section you mean ("the price sits three screens below the brand story"). A page change is the owner's to make — give them the fix; you can't edit their page. If it can't be opened, say so and tell them what to check.`;
 
+/**
+ * [SHARED IMAGES] — what the user's shared images actually SHOW (from a vision
+ * pass). The chat model can't see pixels, so without this Blot assigns an angle
+ * blind (a money/disposables ad got labeled the aesthetic angle). Ad-ready ads
+ * carry their real angle (leads_with) so the ad's angle can follow the image.
+ */
+function buildSharedImagesBlock(sharedImages) {
+  const imgs = (Array.isArray(sharedImages) ? sharedImages : []).filter((i) => i?.asset_id);
+  if (imgs.length === 0) return "";
+  const lines = imgs.map((i) => {
+    const depicts = i.depicts ? ` — ${i.depicts}` : "";
+    if (i.ad_ready) {
+      const angle = i.leads_with ? ` It argues this angle: "${i.leads_with}".` : "";
+      return `- asset ${i.asset_id}${depicts} → FINISHED AD, runnable as-is (drop_in).${angle}`;
+    }
+    const kind = i.image_kind && i.image_kind !== "other" ? ` (${i.image_kind})` : "";
+    return `- asset ${i.asset_id}${depicts} → raw image${kind}, build an ad around it (seed) or restyle (like_this).`;
+  });
+  return [
+    "[SHARED IMAGES] What the user shared this conversation (you can't see pixels — this is a vision read):",
+    ...lines,
+    "When a shared image is a FINISHED AD you'll run as-is, set that ad's ANGLE to match what the image itself argues (its angle above) — never assign an unrelated angle to it, and briefly confirm the angle with the user. Use these exact asset ids in asset_mapping when you build.",
+  ].join("\n");
+}
+
 export function buildSimplePrompt({
   businessContext = "",
   campaignContext = "",
@@ -222,6 +247,7 @@ export function buildSimplePrompt({
   hasCampaignContext = false,
   mode = null,
   timeZone = null,
+  sharedImages = [],
 } = {}) {
   // Lean prompt (BLOT-PROMPT-DIET.md): swap in the ~40%-lighter blocks behind the
   // flag. Same load-bearing judgment, decision-tree prose cut, one silence-default
@@ -266,6 +292,9 @@ export function buildSimplePrompt({
   // still hands the model a real product_id when [MENTIONS] is empty this turn.
   const activeProductBlock = buildActiveProductBlock(activeProduct);
   if (activeProductBlock) parts.push(activeProductBlock);
+
+  const sharedImagesBlock = buildSharedImagesBlock(sharedImages);
+  if (sharedImagesBlock) parts.push(sharedImagesBlock);
 
   return parts.join("\n\n");
 }

@@ -146,6 +146,29 @@ describe("computeAdsPerAdSet", () => {
       expect(clampDecidedAdCount({ decided: 0, ceiling: 5 })).toBeNull();
       expect(clampDecidedAdCount({ decided: undefined, ceiling: 5 })).toBeNull();
     });
+
+    describe("provided-creative floor — user creatives override the readability ceiling", () => {
+      it("lifts the count back up to the floor when readability would clamp below it", () => {
+        // The reported bug: budget reads 1 ad, user provided 2 creatives → build 2.
+        expect(clampDecidedAdCount({ decided: 2, ceiling: 1, floorAdCount: 2 })).toBe(2);
+        // Even when Blot passed a low ad_count, the floor still wins.
+        expect(clampDecidedAdCount({ decided: 1, ceiling: 1, floorAdCount: 2 })).toBe(2);
+      });
+
+      it("does not force ABOVE the decided count when readability is generous", () => {
+        // Floor is a minimum, not a target — a decided 3 with floor 2 stays 3.
+        expect(clampDecidedAdCount({ decided: 3, ceiling: 5, floorAdCount: 2 })).toBe(3);
+      });
+
+      it("never exceeds Meta's platform cap even with a large floor", () => {
+        expect(clampDecidedAdCount({ decided: 2, ceiling: 1, floorAdCount: 999 })).toBe(50);
+      });
+
+      it("floor of 0 (no provided creatives) leaves behavior unchanged", () => {
+        expect(clampDecidedAdCount({ decided: 3, ceiling: 1, floorAdCount: 0 })).toBe(1);
+        expect(clampDecidedAdCount({ decided: 1, ceiling: 1, floorAdCount: 0 })).toBe(1);
+      });
+    });
   });
 
   describe("invalid inputs", () => {

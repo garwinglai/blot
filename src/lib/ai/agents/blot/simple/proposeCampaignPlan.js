@@ -245,6 +245,13 @@ export async function runCampaignPlanEmit({ args, context }) {
       if (args.user_creative_count != null && args.user_creative_count >= 0) {
         wd.user_inputs.user_creative_count = args.user_creative_count;
       }
+      // Authoritative count of ads the user PROVIDED a creative for (drop-in /
+      // like-this / seed), derived from asset_mapping by build_campaign — the
+      // ground-truth floor the readability ceiling must not clamp away. Absent on
+      // the plan-only path (no creatives), where it stays 0 = no floor.
+      if (args.provided_creative_count != null && args.provided_creative_count > 0) {
+        wd.user_inputs.provided_creative_count = args.provided_creative_count;
+      }
       // The user's stated goal/framing → statedIntent.goal for the strategist,
       // so it reasons about the cost-per-sale posture (aggressive vs profit-
       // protective) and honor-but-advise from what the user actually asked for.

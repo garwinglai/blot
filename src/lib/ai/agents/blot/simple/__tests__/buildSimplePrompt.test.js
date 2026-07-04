@@ -29,6 +29,40 @@ describe("buildSimplePrompt — [ACTIVE PRODUCT] block", () => {
   });
 });
 
+describe("buildSimplePrompt — [SHARED IMAGES] block", () => {
+  const AD_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const RAW_ID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+
+  it("surfaces a finished ad's real angle so the ad's angle can follow the image", () => {
+    const out = buildSimplePrompt({
+      sharedImages: [
+        { asset_id: AD_ID, ad_ready: true, depicts: "a pile of disposable pads vs one reusable", leads_with: "cost vs disposables" },
+      ],
+    });
+    expect(out).toContain("[SHARED IMAGES]");
+    expect(out).toContain(AD_ID);
+    expect(out).toContain("FINISHED AD");
+    expect(out).toContain("cost vs disposables");
+    // the alignment rule that fixes the blind-angle bug
+    expect(out).toMatch(/never assign an unrelated angle/i);
+  });
+
+  it("marks a raw image as build-around (seed / like_this), not a finished ad", () => {
+    const out = buildSimplePrompt({
+      sharedImages: [{ asset_id: RAW_ID, ad_ready: false, image_kind: "lifestyle", depicts: "product on a shelf" }],
+    });
+    expect(out).toContain(RAW_ID);
+    expect(out).toContain("raw image");
+    // its line is NOT marked runnable-as-is (that per-line marker is drop-in only)
+    expect(out).not.toContain("runnable as-is (drop_in)");
+  });
+
+  it("omits the block entirely when no images were shared", () => {
+    expect(buildSimplePrompt({ sharedImages: [] })).not.toContain("[SHARED IMAGES]");
+    expect(buildSimplePrompt({})).not.toContain("[SHARED IMAGES]");
+  });
+});
+
 describe("buildSimplePrompt — format is not hard-gated (full prompt)", () => {
   // These assert on the FULL prompt's phrasing, so pin the flag off — lean is
   // now the default.

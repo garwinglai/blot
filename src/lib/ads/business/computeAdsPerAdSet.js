@@ -63,15 +63,25 @@ export function readableAdCeiling({ dailyAdSetSpendCents, targetCpaCents, durati
  * (it did once: the override reimplemented it with Math.max(2) and clobbered a
  * legitimately-decided single ad — the 1-vs-2 bug).
  *
- * @param {{ decided:number, ceiling?:number|null }} params
+ * A `floorAdCount` (the number of ads the user PROVIDED a creative for) is a
+ * non-negotiable minimum: those ads must exist, so the floor OVERRIDES the
+ * readability ceiling (but never Meta's platform cap). Without a floor (the
+ * default 0) behavior is unchanged — floor collapses to the standard 1.
+ *
+ * @param {{ decided:number, ceiling?:number|null, floorAdCount?:number }} params
  * @returns {number|null} clamped count, or null when `decided` isn't a positive number
  */
-export function clampDecidedAdCount({ decided, ceiling = null }) {
+export function clampDecidedAdCount({ decided, ceiling = null, floorAdCount = 0 }) {
   const n = Number(decided);
   if (!Number.isFinite(n) || n <= 0) return null;
   const c = Number(ceiling);
-  const cap = Number.isFinite(c) && c > 0 ? c : PLATFORM_MAX_ADS_PER_AD_SET;
-  return Math.max(1, Math.min(Math.round(n), cap));
+  const readabilityCap = Number.isFinite(c) && c > 0 ? c : PLATFORM_MAX_ADS_PER_AD_SET;
+  const floor = Number.isFinite(Number(floorAdCount)) && floorAdCount > 0 ? Math.round(floorAdCount) : 0;
+  // Decided count, capped by readability; then the provided-creative floor lifts
+  // it back up (readability can't delete a creative the user supplied). Meta's
+  // platform cap is the one hard ceiling nothing crosses.
+  const decidedCapped = Math.min(Math.round(n), readabilityCap);
+  return Math.min(PLATFORM_MAX_ADS_PER_AD_SET, Math.max(1, floor, decidedCapped));
 }
 
 /**

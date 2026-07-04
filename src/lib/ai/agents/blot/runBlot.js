@@ -18,6 +18,7 @@
 import { randomUUID } from "crypto";
 import { debitLLM } from "@/lib/billing/credits";
 import { buildSimplePrompt } from "./simple/buildSimplePrompt";
+import { resolveGatherImageVision } from "./simple/resolveGatherImageVision";
 import { buildSimpleTools } from "./simple/buildSimpleTools";
 import { buildSimpleCreativePrompt } from "./simple/buildSimpleCreativePrompt";
 import { buildSimpleCreativeTools } from "./simple/buildSimpleCreativeTools";
@@ -381,12 +382,38 @@ export async function runBlot(args) {
     ? ([...(mentionScope?.current?.products || []), ...(mentionScope?.history?.products || [])]
         .find((p) => p?.id === activeProductId) || { id: activeProductId, title: null })
     : null;
+  // GATHER-TIME IMAGE VISION. In the pre-plan gather (not the creative phase,
+  // which has its own catalog), run a vision pass over the images the user has
+  // shared so Blot can SEE them at angle time — telling a finished "money vs
+  // disposables" ad from a lifestyle shot, and aligning a drop-in ad's angle to
+  // what the image actually argues instead of guessing blind. Best-effort +
+  // cached per conversation; [] on any failure (Blot falls back to URL-only).
+  let sharedImages = [];
+  if (!simpleCreative) {
+    const gatherAssetIds = [
+      ...new Set([
+        ...(state.workingDraft?.user_inputs?.asset_ids || []),
+        ...(productImages || []).map((p) => p?.assetId).filter(Boolean),
+      ]),
+    ];
+    if (gatherAssetIds.length > 0) {
+      try {
+        sharedImages = await resolveGatherImageVision({
+          supabase, userId, conversationId, conversation, assetIds: gatherAssetIds,
+        });
+      } catch (err) {
+        console.warn("[blot:simple] gather image vision failed:", err?.message);
+      }
+    }
+  }
+
   const systemPrompt = simpleCreative
     ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone })
     : buildSimplePrompt({
         businessContext,
         campaignContext,
         timeZone,
+        sharedImages,
         // Per-turn directives + web-search + product context the route assembled (notification /
         // action / focused-recommendation handoffs, picker selections, multi-action). Previously
         // dropped here — buildSimplePrompt never received it — so those handoffs were silent.

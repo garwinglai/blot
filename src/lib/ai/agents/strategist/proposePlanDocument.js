@@ -452,6 +452,11 @@ export function createProposePlanDocumentTool(context) {
       // the brief, 2 after generation" bug). See BLOT-ANGLE-CAPACITY-UNIFY.md.
       const agreedAdCount = Number(workingDraft?.user_inputs?.agreed_ad_count) || 0;
       const userCreativeCount = Number(workingDraft?.user_inputs?.user_creative_count) || 0;
+      // Ads the user PROVIDED a creative for — a hard floor the readability
+      // ceiling must not clamp away (the "confirmed 2 ads, plan built 1" bug).
+      // Authoritative asset-mapping count from build_campaign; 0 on the plan-only
+      // path (no creatives yet) = no floor, behavior unchanged.
+      const providedCreativeFloor = Number(workingDraft?.user_inputs?.provided_creative_count) || 0;
 
       const totalCreatives = agreedAdCount > 0 ? agreedAdCount : budgetCreativeCapacity.total_creatives;
       const creativeCapacity = {
@@ -753,10 +758,16 @@ export function createProposePlanDocumentTool(context) {
       // creative_brief.ad_count (priority 3, the adaptive path's field) — so the
       // decided count can't be shadowed by a stale ads_per_ad_set. Targets the
       // cold / prospecting ad set (the test).
-      if (agreedAdCount > 0) {
+      // Run when Blot decided a count OR the user provided creatives (the floor
+      // must apply even if Blot passed no explicit ad_count). The floor lifts the
+      // count back up over the readability ceiling so a provided creative is never
+      // dropped; generated ads beyond the floor still respect readability.
+      const decidedForClamp = agreedAdCount > 0 ? agreedAdCount : providedCreativeFloor;
+      if (decidedForClamp > 0) {
         const clampedAdCount = clampDecidedAdCount({
-          decided: agreedAdCount,
+          decided: decidedForClamp,
           ceiling: testSizeFacts.max_ads_for_signal,
+          floorAdCount: providedCreativeFloor,
         });
         for (const c of planData.campaigns || []) {
           const sets = c.ad_sets || [];
