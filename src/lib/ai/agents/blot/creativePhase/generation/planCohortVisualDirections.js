@@ -46,9 +46,9 @@ export const cohortDirectionsSchema = z.object({
         scene: z
           .string()
           .min(20)
-          .max(600)
+          .max(1200)
           .describe(
-            "A concrete, art-directed AD CONCEPT for an image model — it must ARGUE this ad's angle visually. Name the environment, lighting and mood, how the product is staged or used, camera framing, and the supporting elements. Describe only the world around the product (its appearance is locked). One vivid paragraph. No text, logos, or watermarks.",
+            "A concrete, art-directed AD CONCEPT for an image model — it must ARGUE this ad's angle visually. Name the environment, lighting and mood, how the product is staged or used, camera framing, and the supporting elements. Describe only the world around the product (its appearance is locked). One vivid paragraph, 3-5 sentences (keep it under ~1000 characters). No text, logos, or watermarks.",
           ),
       }),
     )

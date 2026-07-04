@@ -84,7 +84,7 @@ export const angleProposalSchema = z.object({
   // a generic hook from scratch (the "same bland lines every time" bug). Without
   // it, the specific hook you proposed in chat is discarded at build.
   hook: z.string().optional()
-    .describe("The exact scroll-stopping HOOK LINE you proposed to the user for this angle — the concrete opening the ad will lead with, in their-facing words (e.g. \"Why does every pee pad look like a hospital supply?\", \"You've spent $400 this year on pee pads\"). Pass the line you actually showed the user; generation leads with it. Omit only if you genuinely proposed no specific hook."),
+    .describe("The exact scroll-stopping HOOK LINE you proposed to the user for this angle — the concrete opening the ad will lead with, in their-facing words. These examples are from DIFFERENT products to show the SHAPE only — write THIS product's hook from its own reviews/brand, NEVER copy them: \"Your knife set shouldn't need a manual\", \"Still scrubbing burnt pans at 11pm?\", \"The jacket that survived 40 washes\". Pass the line you actually showed the user; generation leads with it. Omit only if you genuinely proposed no specific hook."),
   // CONFIRM-TIME ONLY: the user's shared images earmarked for this angle's ads.
   // Binds each asset_id to a seeded box (in order: ad 1's image, ad 2's, ...) so
   // BUILDING reads the assignment as a hard fact instead of re-inferring it.
