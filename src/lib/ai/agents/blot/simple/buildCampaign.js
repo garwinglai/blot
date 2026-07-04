@@ -90,6 +90,21 @@ export function createBuildCampaignTool(context) {
           seedCreativesFromAngles({ angles, planLandingUrl }),
           asset_mapping,
         );
+        // Diagnostic: the LLM guesses each image's ad_index, so a mismatch
+        // silently drops the binding (that ad generates from scratch instead of
+        // using the user's image). Surface any miss so it's visible, not invisible.
+        if (Array.isArray(asset_mapping) && asset_mapping.length) {
+          const bound = new Set(
+            seeded.filter((b) => b?.provided_image?.asset_id).map((b) => b.provided_image.asset_id),
+          );
+          const missed = asset_mapping.filter((m) => m?.asset_id && !bound.has(m.asset_id));
+          console.info("[build_campaign] asset_mapping applied", {
+            plan_id: planId,
+            requested: asset_mapping.length,
+            bound: bound.size,
+            missed: missed.map((m) => ({ ad_index: m.ad_index, use: m.use })),
+          });
+        }
         // Fresh cohort for a fresh plan — start with an empty locked_state.
         await writeDraft(supabase, userId, planId, seeded, {});
 
