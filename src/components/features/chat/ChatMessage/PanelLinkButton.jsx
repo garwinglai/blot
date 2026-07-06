@@ -8,9 +8,6 @@ import {
   Cog6ToothIcon,
   ChartBarIcon,
   ChevronRightIcon,
-  UserGroupIcon,
-  MapPinIcon,
-  SignalIcon,
 } from "@heroicons/react/24/outline";
 
 const PANEL_MAP = {
@@ -19,11 +16,6 @@ const PANEL_MAP = {
   products:  { panel: "products",  Icon: ShoppingBagIcon },
   settings:  { panel: "settings",  Icon: Cog6ToothIcon },
   campaigns: { panel: "campaigns", Icon: ChartBarIcon },
-  defaults:  { panel: "defaults",  Icon: Cog6ToothIcon, sectionIcons: {
-    audience:  UserGroupIcon,
-    pixel:     SignalIcon,
-    ad_region: MapPinIcon,
-  }},
 };
 
 export default function PanelLinkButton({ panel, panelData, children }) {

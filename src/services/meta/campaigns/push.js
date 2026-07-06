@@ -304,7 +304,7 @@ async function pushAdSetsAndAds({
       // Fail loud — silently dropping states would target the wrong area.
       throw new Error(
         `Couldn't match these states to Meta regions: ${unresolved.join(", ")}. ` +
-        `Re-save your region in Settings → Ad Defaults and try again.`,
+        `Re-save your region in Brand Kit under Business and try again.`,
       );
     }
     regionKeyByCode = resolved;

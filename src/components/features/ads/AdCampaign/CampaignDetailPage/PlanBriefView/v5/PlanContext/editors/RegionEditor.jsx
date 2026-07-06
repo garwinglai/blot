@@ -7,7 +7,7 @@ import { useBrandKit } from "@/hooks/brand/useBrandKit";
 import { useCampaignDefaults } from "@/hooks/settings";
 import { buildGeoUpdate, planToRegionIntent } from "@/lib/ads/plan/planEditTransforms";
 
-// Plan-brief Region editor. Same four-option picker as Settings → Ad region.
+// Plan-brief Region editor. Same four-option picker as the Brand Kit region block.
 // Edits this plan's geo, and (optionally) saves the choice as the account
 // default in the same step.
 export default function RegionEditor({ isOpen, onClose, planData, onSave }) {
@@ -54,7 +54,7 @@ export default function RegionEditor({ isOpen, onClose, planData, onSave }) {
           className="mt-0.5 w-3.5 h-3.5 rounded border-slate/30 text-plum focus:ring-plum/30"
         />
         <span className="text-[12px] text-ink/65 leading-snug">
-          Save as my default ad region — Blot uses this for future campaigns too. You can change it anytime in Settings → Ad Defaults → Ad region.
+          Save as my default region. Blot uses this for future campaigns too, and you can change it anytime in Brand Kit under Business.
         </span>
       </label>
     </PlanFieldModal>

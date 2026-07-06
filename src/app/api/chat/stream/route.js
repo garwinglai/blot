@@ -399,7 +399,7 @@ export async function POST(request) {
           (brandContextForUnified || "") +
           (geoLabel
             ? `\nSaved ad region (already applied to plans): ${geoLabel}`
-            : `\nSaved ad region: NOT SET — recommend one for this business and tell the user to set it in Settings → Ad Defaults → Ad region, then come back.`);
+            : `\nSaved ad region: NOT SET — recommend one for this business and tell the user to set it in Brand Kit under Business, then come back.`);
       } catch {
         /* non-fatal — Blot falls back to its general geo guidance */
       }

@@ -31,8 +31,8 @@ const SOFT_ROW_BUILDERS = {
       detail: isMultiplePixels
         ? "Your Meta account has multiple pixels. Required to launch any campaign optimizing for purchases or other conversions, so Meta knows which pixel's data to learn from."
         : "Required if you're optimizing for purchases, add-to-carts, or any conversion event. Meta needs the pixel to track what happens after the click and learn who buys. Traffic and awareness campaigns can skip it.",
-      panel: "defaults",
-      panelData: { section: "pixel" },
+      panel: "settings",
+      panelData: { tab: "integrations" },
       icon_key: "pixel",
     };
   },
@@ -45,12 +45,12 @@ const SOFT_ROW_BUILDERS = {
     return {
       title: coldDefault
         ? "Default audience is set to cold prospecting"
-        : "Set a default customer audience",
+        : "Add your customer data",
       detail: coldDefault
-        ? "Your saved default for new campaigns is cold prospecting. Pick a real customer list as the default and every campaign auto-attaches it — skipping past buyers, finding lookalikes, and enabling retention ads."
-        : "You haven't set a default audience for new campaigns. Save one in Defaults and every future campaign auto-attaches it — skipping past buyers, finding lookalikes, and enabling retention ads.",
-      panel: "defaults",
-      panelData: { section: "audience" },
+        ? "Your saved default for new campaigns is cold prospecting. Pick a real customer list in Brand Kit and every campaign can skip past buyers, find lookalikes, and enable retention ads."
+        : "You haven't added any customer lists yet. Add one in Brand Kit under Customers and Blot can skip past buyers, find lookalikes, and run retention ads.",
+      panel: "brandkit",
+      panelData: { tab: "customers" },
       icon_key: "audience",
     };
   },

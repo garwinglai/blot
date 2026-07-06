@@ -9,8 +9,8 @@ import { GeoOption, LocalPanel, StatesPanel, CountriesPanel } from "./RegionPane
 
 /**
  * The four-option region targeting picker (Near my business / Nationwide /
- * Specific states / Multiple countries). Shared by Settings → Ad region and the
- * plan-brief Region editor so both stay identical.
+ * Specific states / Multiple countries). Shared by the Brand Kit region block
+ * and the plan-brief Region editor so both stay identical.
  *
  * Owns the selection state and reports the resulting geo intent up via onChange
  * — `{ intent, canSave, localAddress, saveAddressToBrandKit }`. Persistence

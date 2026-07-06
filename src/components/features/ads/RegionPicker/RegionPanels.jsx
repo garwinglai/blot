@@ -4,8 +4,8 @@ import { XMarkIcon } from "@heroicons/react/24/outline";
 import { AddressAutocomplete } from "@/components/ui/AddressAutocomplete";
 import { RADIUS_OPTIONS } from "./regionConstants";
 
-// Presentational sub-panels for RegionPicker. Extracted verbatim from
-// AdRegionDefault so Settings and the plan-brief editor render identically.
+// Presentational sub-panels for RegionPicker. Shared so the Brand Kit region
+// block and the plan-brief editor render identically.
 
 export function GeoOption({ label, short, selected, onSelect, disabled, children }) {
   return (

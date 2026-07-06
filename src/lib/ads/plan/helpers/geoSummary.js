@@ -3,7 +3,7 @@
  *
  * plan_data carries geo as machine shapes (country codes, state codes, lat/lng
  * radius). These helpers turn that into the same plain-English label the user
- * picked in Settings → Ad region ("Within 25 mi of Berkeley, CA", "California,
+ * picked in Brand Kit → Business ("Within 25 mi of Berkeley, CA", "California,
  * Texas", "United States"). `formatGeoSummary` prefers the stored
  * `geo_summary` label and only derives one when it's missing (older or
  * manually-edited plans).

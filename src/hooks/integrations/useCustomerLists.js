@@ -11,7 +11,7 @@ async function fetchCustomerLists() {
 
 /**
  * Fetch + cache the user's customer lists. Single source of truth used by
- * both the intake audience picker and the Settings → Defaults → Audience
+ * both the intake audience picker and the Brand Kit → Customers
  * panel — they share one cache entry, so adding a list in the panel flows
  * back to the intake picker in real time without prop drilling.
  *

@@ -4,7 +4,7 @@
  * Re-upload a saved customer list to its existing Meta audience objects.
  *   - Shopify lists: fetch fresh customers from Shopify and push the latest
  *     state to Meta. This is the "refresh" flow surfaced as the per-row
- *     button in Settings → Defaults → Audience.
+ *     button in Brand Kit → Customers.
  *   - CSV lists: reuse the hashed_rows cached in the DB. There's no upstream
  *     to re-pull from. Used by the post-TOS-acceptance retry flow when a
  *     pending_meta list needs to be pushed again now that Meta accepts.

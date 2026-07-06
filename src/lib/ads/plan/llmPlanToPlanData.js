@@ -29,8 +29,8 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
   const { workingDraft, contextSnapshot, decisionContext, computeBudgetRec } = ctx;
   const product = chosenProductFromContext(workingDraft, contextSnapshot);
 
-  // Geo is a DETERMINISTIC pass-through of the user's saved Ad Defaults (Settings
-  // → Ad region), NOT an LLM decision. The LLM articulator/adaptive strategist's
+  // Geo is a DETERMINISTIC pass-through of the user's saved region default (Brand
+  // Kit → Business), NOT an LLM decision. The LLM articulator/adaptive strategist's
   // targeting schema only carries { countries, regions } and silently drops the
   // local-radius (custom_locations) shape — so a salon's "within 10 mi of Austin"
   // would become nationwide US. We normalize the saved geo_intent once here and

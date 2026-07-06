@@ -10,12 +10,14 @@ import { useImportBrand } from "./useImportBrand";
 import BusinessTab from "./BusinessTab";
 import BrandTab from "./BrandTab";
 import CreativeTab from "./CreativeTab";
+import CustomersTab from "./CustomersTab";
 import BrandKitSkeleton from "./BrandKitSkeleton";
 
 const TABS = [
   { key: "business", label: "Business" },
   { key: "brand", label: "Brand" },
   { key: "creative", label: "Creative Voice" },
+  { key: "customers", label: "Customers" },
 ];
 
 const VALID_TAB_KEYS = new Set(TABS.map((t) => t.key));
@@ -127,6 +129,7 @@ export function BrandKitSection({ initialTab = "business" }) {
             {activeTab === "business" && <BusinessTab brandKit={brandKit} />}
             {activeTab === "brand" && <BrandTab brandKit={brandKit} />}
             {activeTab === "creative" && <CreativeTab brandKit={brandKit} />}
+            {activeTab === "customers" && <CustomersTab />}
           </div>
         )}
       </div>

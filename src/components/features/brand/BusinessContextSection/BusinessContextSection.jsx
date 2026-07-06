@@ -3,6 +3,7 @@
 import { Input, TextArea, SectionHeader } from "@/components/ui";
 import { AddressAutocomplete } from "@/components/ui/AddressAutocomplete";
 import IndustryDropdown from "./IndustryDropdown";
+import AdRegionField from "./AdRegionField";
 
 function ScrapeGapBanner() {
   return (
@@ -35,6 +36,10 @@ export default function BusinessContextSection({
   // inline one to avoid duplication. Onboarding still needs the inline
   // banner since it doesn't have the top-level chrome.
   suppressGapBanner = false,
+  // BrandKit renders the full "Where your ads run" region block (which captures
+  // the address as its local-radius option). Onboarding keeps the plain address
+  // field — region defaults are a settings concern, not an onboarding one.
+  renderAdRegion = false,
 }) {
   const handleChange = (field, value) => {
     onUpdate({ ...business, [field]: value });
@@ -117,27 +122,31 @@ export default function BusinessContextSection({
       </div>
       </div>
 
-      {/* Business Address — full-width row. Optional; only collected for local
-          ad targeting. Save only fires when the user picks a complete place
-          from autocomplete (onSelect), not on every keystroke — typing midway
-          through an address would otherwise wipe lat/lng and save a broken
-          state. */}
-      <div className="mt-8 pt-6 border-t border-silver/30">
-        <SectionHeader label="Business Address (optional)" subtitle="Only enter if you have a local business for ad targeting" />
-        <AddressAutocomplete
-          value={business?.address?.line1 || ""}
-          onSelect={(addr) => onUpdate({ ...business, address: addr })}
-          placeholder="123 Main St, Austin, TX 78701"
-        />
-        {business?.address?.city && (
-          <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[11px] text-slate/60">
-            <span>{[business.address.city, business.address.region, business.address.postal_code, business.address.country].filter(Boolean).join(", ")}</span>
-            {business.address.lat && business.address.lng && (
-              <span className="text-slate/40">· geocoded</span>
-            )}
-          </div>
-        )}
-      </div>
+      {/* Where your ads run. In BrandKit this is the full region picker whose
+          local-radius option captures the business address (subsuming the plain
+          field below). Onboarding keeps the plain address row — typing midway
+          through an address would otherwise wipe lat/lng, so save only fires on
+          a complete place pick from autocomplete (onSelect), not per keystroke. */}
+      {renderAdRegion ? (
+        <AdRegionField business={business} onUpdate={onUpdate} />
+      ) : (
+        <div className="mt-8 pt-6 border-t border-silver/30">
+          <SectionHeader label="Business Address (optional)" subtitle="Only enter if you have a local business for ad targeting" />
+          <AddressAutocomplete
+            value={business?.address?.line1 || ""}
+            onSelect={(addr) => onUpdate({ ...business, address: addr })}
+            placeholder="123 Main St, Austin, TX 78701"
+          />
+          {business?.address?.city && (
+            <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[11px] text-slate/60">
+              <span>{[business.address.city, business.address.region, business.address.postal_code, business.address.country].filter(Boolean).join(", ")}</span>
+              {business.address.lat && business.address.lng && (
+                <span className="text-slate/40">· geocoded</span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

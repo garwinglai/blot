@@ -19,16 +19,22 @@ import { classifyAudienceState } from "@/lib/audiences/state";
 import MetaCustomAudienceTosModal from "./MetaCustomAudienceTosModal";
 
 /**
- * Settings → Defaults → Audience
+ * Brand Kit → Customers
  *
- * Management view for the user's saved customer lists and the Meta audience
- * objects derived from them. Mirrors the intake picker's data but adds:
+ * The user's first-party customer data — saved lists and the Meta audiences
+ * derived from them (past customers, lookalikes, value-based lookalikes). These
+ * are assets Blot reaches for when a strategy calls for retargeting, a lookalike
+ * seed, or an exclusion; not a single "default audience" you set and forget.
+ * Adds over the intake picker:
  *   - Full-list view (not just "top 3")
  *   - Per-audience status chips (standard / value-based / lookalike)
  *   - Resync (Shopify only) + Upload new + Delete
  *   - Last-synced display
+ *
+ * The per-list "default" marker still records which list the intake picker
+ * pre-selects (harmless convenience), so that mechanic is preserved.
  */
-export default function AudienceDefault({ onSwitchTab }) {
+export default function CustomerDataSection({ onSwitchTab }) {
   // Lists come from the shared SWR cache so the intake audience picker stays
   // in sync — adding / deleting / resyncing here mutates the cache and the
   // intake picker re-renders without a manual reload.
@@ -279,7 +285,7 @@ export default function AudienceDefault({ onSwitchTab }) {
       <div className="mb-4">
         <div className="flex items-center justify-between gap-3 flex-wrap mb-2.5">
           <div className="flex items-baseline gap-2 min-w-0">
-            <h2 className="text-lg font-medium text-ink">Audiences</h2>
+            <h2 className="text-lg font-medium text-ink">Your customers</h2>
             <button
               type="button"
               onClick={() => setHelpOpen(true)}

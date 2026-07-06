@@ -9,7 +9,7 @@ const WorkspaceContext = createContext(null);
 // "research" intentionally omitted — the Research feature is disconnected for MVP.
 // openPanel() and the ?panel= deep-link both gate on this list, so dropping it
 // here makes the Research panel unreachable from every entry point at once.
-const VALID_PANELS = ["campaigns", "products", "assets", "brandkit", "defaults", "settings", "plan"];
+const VALID_PANELS = ["campaigns", "products", "assets", "brandkit", "settings", "plan"];
 
 // The sidebar panels stay mounted once opened — hiding them via display:none
 // instead of unmounting keeps scroll, filters, SWR cache, and DOM state warm so
@@ -99,7 +99,7 @@ export function WorkspaceProvider({ children }) {
       // own URL sync can manage it.
       if (data?.tab) url.searchParams.set("tab", data.tab);
       if (data?.section) url.searchParams.set("section", data.section);
-      else if (panel !== "defaults") url.searchParams.delete("section");
+      else url.searchParams.delete("section");
     } else {
       url.searchParams.delete("panel");
       url.searchParams.delete("cid");

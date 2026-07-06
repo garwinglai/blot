@@ -35,7 +35,7 @@ import { articulateProposedPlan } from "@/lib/ai/agents/strategist/proposeAndEmi
 import { fusedEmitPlanDocument } from "@/lib/ai/agents/strategist/sharedHelpers";
 
 /**
- * Translate a saved Ad-Defaults geo intent (Settings → Ad region) into the
+ * Translate a saved geo-default intent (Brand Kit → Business) into the
  * targeting shape the plan pipeline / normalizeGeo understands. The settings UI
  * stores: local (address with lat/lng + radius), countries, states, nationwide.
  * Local addresses were geocoded client-side by the Places widget at save time,
@@ -127,11 +127,11 @@ export const campaignPlanInputSchema = z.object({
         .string()
         .optional()
         .describe("When audience_type is warm: the custom audience id of the past-customers list to target."),
-      // Geo is NOT an arg here — it comes from the user's saved Ad Defaults
-      // (business_profiles.campaign_defaults.geo, set via Settings → Ad region
+      // Geo is NOT an arg here — it comes from the user's saved region default
+      // (business_profiles.campaign_defaults.geo, set via Brand Kit → Business
       // using the working Places widget). This tool reads + applies that default
       // below. If none is set, the geo defaults to US and Blot points the user to
-      // Settings to set their region (see the GEO rules in buildSimplePrompt).
+      // Brand Kit to set their region (see the GEO rules in buildSimplePrompt).
       // Economics fallbacks — only used when there is no product_id to resolve from.
       aov_cents: z.number().int().min(0).nullish().describe("Only if no product_id: average order value in cents."),
       margin_percent: z.number().min(0).max(100).nullish().describe("Only if no product_id: profit margin percent."),
@@ -282,11 +282,11 @@ export async function runCampaignPlanEmit({ args, context }) {
       }
       wd.context_snapshot = contextSnapshot;
 
-      // Geo comes from the user's saved Ad Defaults (Settings → Ad region), which
+      // Geo comes from the user's saved region default (Brand Kit → Business), which
       // captured it via the client-side Places widget — so a local address already
       // carries lat/lng (no server geocoding needed here). Translate the saved
       // intent into the targeting shape the pipeline understands. Unset → leave
-      // geo_intent null → defaults to US, and Blot points the user to Settings.
+      // geo_intent null → defaults to US, and Blot points the user to Brand Kit.
       const savedGeoIntent = contextSnapshot?.business?.campaign_defaults?.geo?.intent || null;
       const savedGeo = translateSavedGeoIntent(savedGeoIntent);
       if (savedGeo) {

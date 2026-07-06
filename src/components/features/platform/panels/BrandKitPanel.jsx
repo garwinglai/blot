@@ -13,7 +13,7 @@ import { BrandKitSection } from "@/components/features/settings/BrandKitSection"
 // Unknown values fall through to the default ("business").
 function mapLegacyTab(tab) {
   if (tab === "industry") return "business";
-  if (tab === "brand" || tab === "business" || tab === "creative") return tab;
+  if (tab === "brand" || tab === "business" || tab === "creative" || tab === "customers") return tab;
   return "business";
 }
 

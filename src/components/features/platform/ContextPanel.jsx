@@ -37,7 +37,6 @@ const ResearchPanel = dynamic(importWithRetry(() => import("./panels/ResearchPan
 const ProductsPanel = dynamic(importWithRetry(() => import("./panels/ProductsPanel")), { loading: () => <PanelSkeleton /> });
 const AssetsPanel = dynamic(importWithRetry(() => import("./panels/AssetsPanel")), { loading: () => <PanelSkeleton /> });
 const BrandKitPanel = dynamic(importWithRetry(() => import("./panels/BrandKitPanel")), { loading: () => <PanelSkeleton /> });
-const DefaultsPanel = dynamic(importWithRetry(() => import("./panels/DefaultsPanel")), { loading: () => <PanelSkeleton /> });
 const SettingsPanel = dynamic(importWithRetry(() => import("./panels/SettingsPanel")), { loading: () => <PanelSkeleton /> });
 
 // Error boundary scoped to a single panel layer. If a panel's chunk + retry
@@ -172,13 +171,6 @@ export default function ContextPanel({ onClose }) {
 
       {/* Non-persistent panels — chat-card / deep-link openers. Mount only
           while active, unmount on close. Matches prior behavior. */}
-      {activePanel === "defaults" && (
-        <div className="absolute inset-0">
-          <PanelErrorBoundary panel="defaults">
-            <DefaultsPanel />
-          </PanelErrorBoundary>
-        </div>
-      )}
       {activePanel === "settings" && (
         <div className="absolute inset-0">
           <PanelErrorBoundary panel="settings">
