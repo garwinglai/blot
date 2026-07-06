@@ -6,7 +6,9 @@ import BudgetEditor, { formatBudget } from "./PlanContext/editors/BudgetEditor";
 import ScheduleEditor, { formatSchedule } from "./PlanContext/editors/ScheduleEditor";
 import ObjectiveEditor from "./PlanContext/editors/ObjectiveEditor";
 import OptimizationEventEditor from "./PlanContext/editors/OptimizationEventEditor";
-import { pickBudgetContext, buildObjectiveUpdate, buildOptimizationEventUpdate } from "./PlanContext/planContextHelpers";
+import BudgetLevelEditor, { budgetLevelLabel as budgetLevelShort } from "./PlanContext/editors/BudgetLevelEditor";
+import BidStrategyEditor, { formatBidStrategy } from "./PlanContext/editors/BidStrategyEditor";
+import { pickBudgetContext, buildObjectiveUpdate, buildOptimizationEventUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate } from "./PlanContext/planContextHelpers";
 
 // "Campaign setup" block — Meta-level mechanics rendered as a bordered
 // table. Each row uses the shared PlanContextRow grid (label | value |
@@ -26,7 +28,10 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
   const sacList = campaign?.special_ad_categories?.length
     ? campaign.special_ad_categories
     : v5?.specialAdCategories;
-  const budgetSplitAside = adSets.length > 1 ? budgetLevelLabel(campaign?.budget_level) : null;
+  const budgetLevel = campaign?.budget_level || planData.budget_level || "campaign";
+  const firstAdSet = adSets[0] || {};
+  const bidStrategy = firstAdSet.bid_strategy || "LOWEST_COST_WITHOUT_CAP";
+  const bidCapCents = firstAdSet.bid_amount_cents ?? null;
 
   const close = () => setOpenModal(null);
   const open = (name) => () => setOpenModal(name);
@@ -36,12 +41,20 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
       <div className="rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper overflow-hidden [&>*]:px-4">
         <PlanContextRow
           label="Budget"
-          aside={budgetSplitAside}
           onEdit={isEditable ? open("budget") : null}
           complete={budget.dailyCents > 0}
         >
           <span className="text-ink">{formatBudget(budget.dailyCents)}</span>
         </PlanContextRow>
+        {campaign && (
+          <PlanContextRow
+            label="Budget control"
+            onEdit={isEditable ? open("budget_level") : null}
+            complete
+          >
+            <span className="text-ink">{budgetLevelShort(budgetLevel)}</span>
+          </PlanContextRow>
+        )}
         <PlanContextRow
           label="Schedule"
           onEdit={isEditable ? open("schedule") : null}
@@ -61,6 +74,11 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
             complete={!!optimization}
           >
             <span className="text-ink">{labelEvent(optimization)}</span>
+          </PlanContextRow>
+        )}
+        {campaign && (
+          <PlanContextRow label="Bid strategy" onEdit={isEditable ? open("bid") : null} complete>
+            <span className="text-ink">{formatBidStrategy(bidStrategy, bidCapCents)}</span>
           </PlanContextRow>
         )}
         {sacList?.length > 0 && (
@@ -96,6 +114,20 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         currentEvent={optimization}
         onSave={(event) => updatePlan(buildOptimizationEventUpdate(planData, event))}
       />
+      <BudgetLevelEditor
+        isOpen={openModal === "budget_level"}
+        onClose={close}
+        currentLevel={budgetLevel}
+        adSetCount={adSets.length}
+        onSave={(level) => updatePlan(buildBudgetLevelUpdate(planData, level))}
+      />
+      <BidStrategyEditor
+        isOpen={openModal === "bid"}
+        onClose={close}
+        currentStrategy={bidStrategy}
+        currentCapCents={bidCapCents}
+        onSave={(strategy, capCents) => updatePlan(buildBidStrategyUpdate(planData, strategy, capCents))}
+      />
     </div>
   );
 }
@@ -116,12 +148,6 @@ function objectiveLabel(o) {
   if (o === "OUTCOME_AWARENESS") return "Awareness";
   if (o === "OUTCOME_ENGAGEMENT") return "Engagement";
   return o;
-}
-
-function budgetLevelLabel(level) {
-  if (level === "campaign") return "Campaign budget (CBO) — Meta allocates across ad sets";
-  if (level === "adset") return "Ad set budgets (ABO) — fixed split per ad set";
-  return null;
 }
 
 function labelEvent(event) {

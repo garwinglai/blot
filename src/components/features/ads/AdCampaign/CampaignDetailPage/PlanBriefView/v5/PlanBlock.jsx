@@ -7,8 +7,10 @@ import PlanContextRow from "./PlanContext/PlanContextRow";
 import CustomerListEditor, { formatCustomerList } from "./PlanContext/editors/CustomerListEditor";
 import TestingEditor from "./PlanContext/editors/TestingEditor";
 import RegionEditor from "./PlanContext/editors/RegionEditor";
+import AudienceEditor from "./PlanContext/editors/AudienceEditor";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { formatGeoSummary } from "@/lib/ads/plan/helpers/geoSummary";
+import { buildAudienceUpdate } from "@/lib/ads/plan/planEditTransforms";
 
 // "Plan" block — the strategy: what's being tested (Testing), against whom
 // (Structure + Audience), and where (Region). Customer list is folded into
@@ -62,6 +64,8 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
 
   const structureLabel = buildStructureLabel(adSets);
   const audienceApproach = pickAudienceApproach(adSets);
+  const firstTargeting = adSets[0]?.targeting || {};
+  const advantageOn = adSets.length ? adSets.every((a) => a?.targeting?.advantage_audience) : true;
 
   const close = () => setOpenModal(null);
   const open = (name) => () => setOpenModal(name);
@@ -78,6 +82,7 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
           <PlanContextRow
             label="Audience"
             aside={audienceApproach.aside}
+            onEdit={isEditable ? open("audience") : null}
             complete
           >
             <span className="text-ink">{audienceApproach.label}</span>
@@ -126,6 +131,15 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
         onClose={close}
         planData={planData}
         onSave={updatePlan}
+      />
+      <AudienceEditor
+        isOpen={openModal === "audience"}
+        onClose={close}
+        advantageOn={advantageOn}
+        ageMin={firstTargeting.age_min}
+        ageMax={firstTargeting.age_max}
+        genders={firstTargeting.genders}
+        onSave={(payload) => updatePlan(buildAudienceUpdate(planData, payload))}
       />
     </div>
   );

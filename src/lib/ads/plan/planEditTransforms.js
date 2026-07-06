@@ -172,6 +172,68 @@ export function buildAdvantageAudienceUpdate(planData, enabled) {
   }));
 }
 
+// Swap only the CBO/ABO token of a delivery_type, preserving the audience
+// suffix (ADVANTAGE_AUDIENCE vs PLAIN). Advantage+ Shopping (ASC) is inherently
+// campaign-budget, so it never converts to ABO.
+function swapBudgetLevel(deliveryType, level) {
+  if (deliveryType === "ADVANTAGE_PLUS_SHOPPING") return deliveryType;
+  const plain = typeof deliveryType === "string" && deliveryType.includes("PLAIN");
+  const token = level === "adset" ? "ABO" : "CBO";
+  return `MANUAL_${token}_${plain ? "PLAIN" : "ADVANTAGE_AUDIENCE"}`;
+}
+
+/**
+ * Set budget control: CBO (campaign budget, Meta allocates) vs ABO (fixed
+ * per-ad-set budgets). Writes budget_level + a delivery_type whose CBO/ABO
+ * token matches, keeping the Advantage+/plain audience suffix intact.
+ */
+export function buildBudgetLevelUpdate(planData, level) {
+  const lvl = level === "adset" ? "adset" : "campaign";
+  const update = { budget_level: lvl };
+  if (Array.isArray(planData.campaigns)) {
+    update.campaigns = planData.campaigns.map((c) => ({
+      ...c,
+      budget_level: lvl,
+      delivery_type: swapBudgetLevel(c.delivery_type, lvl),
+    }));
+  }
+  if (planData.delivery_type) update.delivery_type = swapBudgetLevel(planData.delivery_type, lvl);
+  return update;
+}
+
+/**
+ * Set the audience approach across every ad set. Advantage+ hands targeting to
+ * Meta (age/gender become soft hints Meta can exceed, so we only set the flag).
+ * Detailed targeting is manual: advantage_audience off + a hard age range and
+ * gender. Written flat (age_min/age_max/genders) to match the push + display
+ * read. genders: [] = all, [1] = men, [2] = women.
+ */
+export function buildAudienceUpdate(planData, { advantage, ageMin, ageMax, genders } = {}) {
+  if (advantage !== false) {
+    return fanOutAdSets(planData, (a) => ({
+      ...a,
+      targeting: { ...(a?.targeting || {}), advantage_audience: true },
+    }));
+  }
+  const lo = Math.min(65, Math.max(13, Math.round(Number(ageMin) || 18)));
+  const hi = Math.min(65, Math.max(lo, Math.round(Number(ageMax) || 65)));
+  const g = Array.isArray(genders) ? genders.filter((x) => x === 1 || x === 2) : [];
+  return fanOutAdSets(planData, (a) => ({
+    ...a,
+    targeting: { ...(a?.targeting || {}), advantage_audience: false, age_min: lo, age_max: hi, genders: g },
+  }));
+}
+
+/**
+ * Set the bid strategy across every ad set. COST_CAP carries a cost-cap amount
+ * (the most you'll pay per result, cents); the automatic strategy clears it.
+ */
+export function buildBidStrategyUpdate(planData, strategy, bidAmountCents = null) {
+  const strat = strategy === "COST_CAP" ? "COST_CAP" : "LOWEST_COST_WITHOUT_CAP";
+  const amount = strat === "COST_CAP" && Number(bidAmountCents) > 0 ? Math.round(Number(bidAmountCents)) : null;
+  return fanOutAdSets(planData, (a) => ({ ...a, bid_strategy: strat, bid_amount_cents: amount }));
+}
+
 /**
  * Set the optimization (conversion) event. Writes the plan-level field Meta
  * push + analyzer read, plus every ad-set's copy.

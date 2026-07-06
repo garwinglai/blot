@@ -16,6 +16,9 @@ export {
   buildAdvantageAudienceUpdate,
   buildOptimizationEventUpdate,
   buildObjectiveUpdate,
+  buildBudgetLevelUpdate,
+  buildBidStrategyUpdate,
+  buildAudienceUpdate,
   pickCurrentCountry,
 } from "@/lib/ads/plan/planEditTransforms";
 
