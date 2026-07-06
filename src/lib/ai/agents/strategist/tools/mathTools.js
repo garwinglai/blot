@@ -82,9 +82,11 @@ export function createMathTools(ctx) {
         "THIS user's budget and projected cost per result, not generic per-ad dollar rules. " +
         "Returns how many conversions the flight will produce and the MOST ads each of which " +
         "can still accumulate enough conversions to read as a winner (max_ads_for_signal). " +
-        "YOU decide the final ad and angle counts from these, leaning conservative: fewer ads = " +
-        "more signal each; each angle needs ~2 ads to compare within it; angles can never exceed " +
-        "ads. Pass the projected cost per result from consult_budget_assessment (projected_cpa_cents).",
+        "YOU decide the final ad and angle counts from these: scale the count to what the budget " +
+        "can read — more budget supports more variations; narrow to fewer only when signal per ad " +
+        "would be too thin (a consolidated ad set lets Meta optimize across the ads, so extra " +
+        "variations aren't wasted). Each angle needs ~2 ads to compare within it; angles can never " +
+        "exceed ads. Pass the projected cost per result from consult_budget_assessment (projected_cpa_cents).",
       inputSchema: z.object({
         daily_budget_cents: z.number().int().positive(),
         projected_cpa_cents: z.number().int().positive()

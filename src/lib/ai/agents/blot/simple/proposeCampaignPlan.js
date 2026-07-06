@@ -153,7 +153,7 @@ export const campaignPlanInputSchema = z.object({
         .number()
         .int()
         .min(1)
-        .describe("How many ads to test — YOUR decision as the media buyer, and the number you tell the user (one source of truth). Ground it in recommend_test_size: max_ads_for_signal is the readable ceiling (each ad needs ~25 conversions over the flight to read as a winner), and lean conservative — fewer ads means more signal each. Decide it deliberately from THIS budget + cost per sale. Whatever you pass is what the plan builds, bounded only by readability. If the budget only reads 1 ad, pass 1 — an honest single ad beats a starved two-ad 'test'. (The angle count is still decided later in the creative phase, from this ad count + signal.)"),
+        .describe("How many ads to test — YOUR decision as the media buyer, grounded in recommend_test_size. max_ads_for_signal is the readable ceiling (each ad needs ~25 conversions over the flight to read as a winner). Decide the count deliberately from THIS budget and cost per sale: SCALE it to what the budget can read — a thin budget reads 1–2 and you test those hard, a healthy budget supports many more variations. Test more angles when the budget funds them (a consolidated ad set lets Meta optimize across the ads, so extra variations aren't wasted); narrow to fewer only when signal per ad would genuinely be too thin. Whatever you pass is what the plan builds, bounded only by readability. (The angle count is still decided later in the creative phase, from this ad count + signal.)"),
       user_creative_count: z
         .number()
         .int()
