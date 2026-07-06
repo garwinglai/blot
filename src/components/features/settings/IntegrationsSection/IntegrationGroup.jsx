@@ -4,10 +4,12 @@ import IntegrationCard from "./IntegrationCard";
 // works the same in the narrow Settings panel and on the full settings page,
 // with no container-query context needed. `cols` sets the target card min-width
 // (a "3-up" group packs tighter than a "2-up" group) but columns still collapse
-// to 1 on narrow widths instead of overflowing.
+// to fewer on narrow widths instead of squishing. The floor has to clear the
+// card's own chrome (16px padding + 40px logo + 12px gap ≈ 68px) plus room for
+// the name and status text, or the header wraps and labels truncate to "Con…".
 const colTemplate = {
-  2: "[grid-template-columns:repeat(auto-fill,minmax(160px,1fr))]",
-  3: "[grid-template-columns:repeat(auto-fill,minmax(120px,1fr))]",
+  2: "[grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]",
+  3: "[grid-template-columns:repeat(auto-fill,minmax(200px,1fr))]",
 };
 
 export default function IntegrationGroup({ title, items, handlers, states, cols = 2 }) {

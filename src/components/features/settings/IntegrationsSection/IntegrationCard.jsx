@@ -8,6 +8,9 @@ import MetaPixelInfo from "./MetaPixelInfo";
 export default function IntegrationCard({ integration, handlers, connecting, disconnecting }) {
   const { name, description, logo, status, userIntegration } = integration;
   const isConnected = status === "connected";
+  // Meta gets its header/body divider for free from the pixel block; other
+  // connected cards need an explicit line in the same spot to match.
+  const showPixelBlock = integration.id === "meta" && userIntegration?.ad_account_id;
 
   return (
     <div className={`relative rounded-md p-4 h-full flex flex-col transition-colors ${getStyles(status, connecting, disconnecting)}`}>
@@ -27,6 +30,10 @@ export default function IntegrationCard({ integration, handlers, connecting, dis
           )}
         </div>
       </div>
+
+      {isConnected && !connecting && !disconnecting && !showPixelBlock && (
+        <div className="relative mt-3 border-t border-slate/15" />
+      )}
 
       {!isConnected && !connecting && <p className="relative text-xs text-slate mt-2 flex-1">{description}</p>}
 
@@ -132,10 +139,15 @@ function ActionButtons({ integration, handlers, status, connecting, disconnectin
   }
 
   if (status === "connected") {
+    // mt-auto pins Disconnect to the card's bottom edge so it lines up across a
+    // row even when a sibling is taller (e.g. Meta's pixel block). pt-3 keeps a
+    // 12px gap above it when the card has no slack to absorb.
     return (
-      <button onClick={() => handlers.onDisconnect?.(integration)} disabled={disconnecting} className="relative mt-3 w-full px-3 py-1.5 text-sm text-slate/70 rounded-md hover:bg-red-50 hover:text-red-600 disabled:opacity-50">
-        {disconnecting ? <>Disconnecting<AnimatedDots /></> : "Disconnect"}
-      </button>
+      <div className="relative mt-auto pt-3">
+        <button onClick={() => handlers.onDisconnect?.(integration)} disabled={disconnecting} className="w-full px-3 py-1.5 text-sm text-slate/70 rounded-md hover:bg-red-50 hover:text-red-600 disabled:opacity-50">
+          {disconnecting ? <>Disconnecting<AnimatedDots /></> : "Disconnect"}
+        </button>
+      </div>
     );
   }
 
