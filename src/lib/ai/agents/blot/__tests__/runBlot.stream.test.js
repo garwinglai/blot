@@ -273,6 +273,28 @@ describe("runBlot SSE translation", () => {
     expect(isClosed()).toBe(true);
   });
 
+  it("suppresses a tool_error when the turn still produced a substantive reply (self-recovery)", async () => {
+    // consult_product_catalog errors on a wrong id, then Blot resolves by name and
+    // writes a real answer. The failed lookup must NOT surface a "Couldn't complete"
+    // card next to a working reply.
+    const realReply =
+      "Here's the honest picture before we commit. At $100/day the Ellie Pad math projects a cost per sale around $66 against an $88 break-even, so it's profitable but you won't exit learning cleanly.";
+    mockGen.mockReturnValue(
+      makeStream([
+        { tool_error: { toolName: "consult_product_catalog", error: "No product with id ..." } },
+        { content: realReply, done: true, tokens: { prompt: 5, completion: 5, total: 10 } },
+      ]),
+    );
+
+    const { controller, encoder, events } = makeFakeController();
+    await runBlot({ ...baseArgs(), controller, encoder });
+
+    const done = events.find((e) => e.type === "done");
+    expect(done).toBeTruthy();
+    expect(done.message.metadata.tool_error).toBeUndefined();
+    expect(done.message.content).toContain("honest picture");
+  });
+
   it("recovers from a generator that throws mid-stream — emits fallback chunk + done", async () => {
     // Generator yields one content delta, then throws. runBlot must catch,
     // emit a fallback chunk so the user isn't left with a hung indicator,

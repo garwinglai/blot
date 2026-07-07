@@ -785,12 +785,21 @@ export async function runBlot(args) {
   // "broken" when the turn succeeded. Logged, not silent, so a swallowed failure
   // is still traceable.
   const hasGeneratedImages = !!(generatedImages && generatedImages.length);
-  const turnProducedArtifact = hasGeneratedImages || !!planDocument || !!reportCard;
+  // A substantive assistant reply is ALSO a usable artifact: when Blot self-recovers
+  // from a tool error (e.g. consult_product_catalog by a wrong id → errors → resolves
+  // by NAME) and still writes a real answer, surfacing the earlier failure as a
+  // "Couldn't complete" card next to that answer reads as broken when the turn
+  // worked. Excludes the stream-failure fallback text (set on a hard stream error),
+  // so a turn that genuinely produced nothing still surfaces the error.
+  const STREAM_FALLBACK = "I'm having trouble processing that right now";
+  const reply = (finalContent || "").trim();
+  const hasSubstantiveReply = reply.length >= 160 && !reply.startsWith(STREAM_FALLBACK);
+  const turnProducedArtifact = hasGeneratedImages || !!planDocument || !!reportCard || hasSubstantiveReply;
   const effectiveToolError = toolError && turnProducedArtifact ? null : toolError;
   if (toolError && !effectiveToolError) {
     console.info("[blot:diag] runBlot: tool_error suppressed — turn produced a usable artifact", {
       failed_tool: toolError.toolName,
-      produced: hasGeneratedImages ? "images" : planDocument ? "plan" : "report",
+      produced: hasGeneratedImages ? "images" : planDocument ? "plan" : reportCard ? "report" : "reply",
     });
   }
 
