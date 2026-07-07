@@ -516,6 +516,9 @@ export async function fusedEmitPlanDocument({
         plan_data: parsed.plan_data,
         campaign_entity_id: parsed.campaign_entity_id,
         campaign_name: parsed.campaign_name,
+        // Carry the recovery flag so the caller (build_campaign) knows this was
+        // an already-existing plan surfaced unchanged — it must NOT re-build.
+        ...(parsed.already_existed && { already_existed: true }),
       },
       error: null,
     };

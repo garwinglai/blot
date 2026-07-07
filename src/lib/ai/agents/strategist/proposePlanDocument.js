@@ -842,8 +842,32 @@ export function createProposePlanDocumentTool(context) {
           .maybeSingle();
 
         if (existing) {
-          // A draft plan already exists. Force the AI to use propose_plan_edit instead
-          // so the user gets a HITL approval card for any change.
+          // A draft plan already exists for this conversation — this call is a
+          // duplicate/retry build (e.g. an earlier attempt persisted a draft,
+          // then the model or user triggered another build). Do NOT overwrite it
+          // and do NOT dead-end the user with a bare error (the old behavior
+          // dropped through the chain as {error} with no plan_id, so no plan card
+          // ever rendered — the "View plan button never appears" bug). Instead,
+          // surface the EXISTING plan as-is so the plan card still renders. Any
+          // real CHANGE still goes through propose_plan_edit (HITL) — the `note`
+          // tells the model to route there when the user actually wanted an edit.
+          const { data: existingPlan } = await supabase
+            .from("campaign_plans")
+            .select("id, plan_data, campaign_entity_id")
+            .eq("id", existing.id)
+            .eq("user_id", userId)
+            .maybeSingle();
+          if (existingPlan?.plan_data) {
+            return JSON.stringify({
+              plan_id: existingPlan.id,
+              plan_data: existingPlan.plan_data,
+              campaign_entity_id: existingPlan.campaign_entity_id,
+              campaign_name: existingPlan.plan_data?.campaign_name || args.campaign_name,
+              already_existed: true,
+              note: "A draft plan already existed in this conversation, so it was surfaced unchanged (no new plan was created and nothing was overwritten). If the user asked for a CHANGE, call propose_plan_edit to apply it via the HITL approval card.",
+            });
+          }
+          // Couldn't load the existing plan — fall back to the original hard error.
           return JSON.stringify({
             error:
               "A draft plan already exists in this conversation. Use propose_plan_edit to modify it — the user must approve any change via the HITL card.",

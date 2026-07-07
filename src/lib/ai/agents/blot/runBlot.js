@@ -776,6 +776,11 @@ export async function runBlot(args) {
       ? `${budgetAdequacyMessage}\n\nWould you like to continue with this budget, or see other options?`
       : `Your budget is below our recommended range. We recommend **${promptForChoice.recommended_display || "$100/day"}** for reliable results.\n\nWould you like to continue with this budget, or see other options?`;
   }
+  // The address card carries its own prompt text, but never let a choice-only
+  // turn persist as an empty assistant message — fall back to the tool's reason.
+  if (!finalContent?.trim() && promptForChoice?.type === "business_address") {
+    finalContent = promptForChoice.reason || "What's your business address? I'll target your ads around it.";
+  }
 
   // Suppress a tool error when the same turn still produced a usable primary
   // artifact. The LLM self-recovers within a turn (e.g. edit_image 422s then

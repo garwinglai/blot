@@ -103,6 +103,12 @@ export async function POST(request) {
       // The browser's IANA timezone, so every human-facing date (TODAY anchor, continuity
       // dates) renders in the user's zone instead of the server's UTC.
       timeZone = null,
+      // Business address the user confirmed on the inline address card (geocoded
+      // {line1, city, region, lat, lng, ...}). Persisted campaign-scoped on the
+      // conversation so the plan can target a local radius around it this turn
+      // and beyond. The durable "save to my Brand Kit" happens client-side in the
+      // card (opt-in toggle), so it isn't handled here.
+      campaign_address = null,
     } = await request.json();
     if (!conversationId || !content) {
       return new Response(JSON.stringify({ error: "conversationId and content are required" }), {
@@ -211,6 +217,39 @@ export async function POST(request) {
         });
     }
     const effectiveLedgerItemId = validLedgerId || conversation.metadata?.focus_ledger_item_id || null;
+
+    // Campaign-scoped business address from the inline address card. Blot asks
+    // for this when it decides a campaign should run on a local radius; the plan
+    // handler prefers this over the durable Brand Kit address so a one-off
+    // location (a pop-up in another city the user chose NOT to save) still
+    // targets correctly. Validate the geocode before trusting it — it round-trips
+    // through the client. Mirror the pin: mutate in-memory for THIS turn + persist.
+    if (
+      campaign_address &&
+      typeof campaign_address === "object" &&
+      Number.isFinite(Number(campaign_address.lat)) &&
+      Number.isFinite(Number(campaign_address.lng))
+    ) {
+      const geoAddr = {
+        line1: campaign_address.line1 || null,
+        line2: campaign_address.line2 || null,
+        city: campaign_address.city || null,
+        region: campaign_address.region || null,
+        postal_code: campaign_address.postal_code || null,
+        country: campaign_address.country || null,
+        lat: Number(campaign_address.lat),
+        lng: Number(campaign_address.lng),
+        place_id: campaign_address.place_id || null,
+      };
+      conversation.metadata = { ...(conversation.metadata || {}), campaign_geo_address: geoAddr };
+      supabase
+        .from("conversations")
+        .update({ metadata: conversation.metadata })
+        .eq("id", conversationId)
+        .then(({ error }) => {
+          if (error) console.error("[chat/stream] campaign_geo_address persist failed:", error.message);
+        });
+    }
 
     // Per-conversation ad account. When the user picks an account in the
     // in-chat picker, remember it on the conversation so Blot scopes to it for
@@ -383,23 +422,32 @@ export async function POST(request) {
       brandKit = kit;
       metaIntegration = metaRes?.integration || null;
       brandContextForUnified = formatBrandKitAsContext(kit);
-      // Surface the saved ad-region default so Blot knows whether geo is set.
-      // The plan applies it automatically; this lets Blot use it silently when
-      // set and point the user to Settings only when it's missing (no re-asking).
+      // Surface whether a geocoded business address is on file, so Blot can DECIDE
+      // geo (local radius vs national) and know whether it must ask for one via
+      // the address card. Blot passes the geo decision to the plan; the plan
+      // resolves the address server-side. A one-off address the user confirmed on
+      // the card this conversation counts as on-file for the decision.
       try {
-        const { data: bpGeo } = await supabase
+        const { data: bpAddr } = await supabase
           .from("business_profiles")
-          .select("campaign_defaults")
+          .select("city, region, latitude, longitude")
           .eq("user_id", user.id)
           .order("last_scraped_at", { ascending: false, nullsFirst: false })
           .limit(1)
           .maybeSingle();
-        const geoLabel = bpGeo?.campaign_defaults?.geo?.intent?.label || null;
+        const convAddr = conversation?.metadata?.campaign_geo_address || null;
+        const hasProfileGeo =
+          bpAddr && Number.isFinite(Number(bpAddr.latitude)) && Number.isFinite(Number(bpAddr.longitude));
+        const place = convAddr
+          ? [convAddr.city, convAddr.region].filter(Boolean).join(", ")
+          : hasProfileGeo
+            ? [bpAddr.city, bpAddr.region].filter(Boolean).join(", ")
+            : null;
         brandContextForUnified =
           (brandContextForUnified || "") +
-          (geoLabel
-            ? `\nSaved ad region (already applied to plans): ${geoLabel}`
-            : `\nSaved ad region: NOT SET — recommend one for this business and tell the user to set it in Brand Kit under Business, then come back.`);
+          (convAddr || hasProfileGeo
+            ? `\nBusiness address on file${place ? `: ${place}` : ""} — for a local business, pass geo_scope "local" with a radius and the plan targets it.`
+            : `\nBusiness address: NONE on file — if this is a local business, call request_business_address for the address card before building a local radius.`);
       } catch {
         /* non-fatal — Blot falls back to its general geo guidance */
       }

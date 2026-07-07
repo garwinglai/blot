@@ -22,6 +22,7 @@ import { createDrilldownTools } from "@/lib/ai/agents/strategist/tools/drilldown
 import { createConsultProductCatalogTool } from "@/lib/ai/agents/converse/tools/consultProductCatalog";
 import { createConsultBudgetAssessmentTool } from "@/lib/ai/agents/converse/tools/consultBudgetAssessment";
 import { createConsultBrandContextTool } from "@/lib/ai/agents/converse/tools/consultBrandContext";
+import { createRequestBusinessAddressTool } from "@/lib/ai/agents/converse/tools/requestBusinessAddress";
 import { createConsultCampaignSummaryTool } from "@/lib/ai/agents/converse/tools/consultCampaignSummary";
 import { webSearchTool } from "@/lib/ai/shared/webSearch";
 import { buildImageTools } from "@/lib/ai/agents/blot/imageTools/buildImageTools";
@@ -51,6 +52,10 @@ export function buildSimpleTools(ctx = {}) {
     // to the product record so the deterministic math tools stop reading 0%
     // placeholders and dead-ending at plan-build.
     save_product_details: createSaveProductDetailsTool(ctx),
+    // Ask for the business address when Blot decides a campaign should run on a
+    // local radius — renders the inline address card. The confirmed address
+    // rides back campaign-scoped so the plan can target it.
+    request_business_address: createRequestBusinessAddressTool(),
   };
 
   // 3. Real work — web, image gen/edit, Meta reads + mutations.

@@ -98,6 +98,34 @@ describe("build_campaign", () => {
     expect(vi.mocked(runCampaignPlanEmit).mock.calls[0][0].args.ad_count).toBe(2);
   });
 
+  it("surfaces an already-existing plan as the card but never re-seeds or re-builds", async () => {
+    // The emit hit the draft-exists guard, which now returns the existing plan
+    // unchanged with already_existed:true (instead of a bare error that dropped
+    // through the chain and rendered no View Plan button).
+    vi.mocked(runCampaignPlanEmit).mockResolvedValue(
+      JSON.stringify({
+        plan_id: "44444444-4444-4444-4444-444444444444",
+        plan_data: { test_structure: { ad_count: 2 }, product: { product_id: "p1" } },
+        campaign_entity_id: "camp-1",
+        campaign_name: "Ellie Pad | Sales",
+        already_existed: true,
+      }),
+    );
+
+    const tool = createBuildCampaignTool(context);
+    const out = JSON.parse(await tool.execute({ ...baseArgs, budget_origin: "user_stated" }));
+
+    // Plan surfaces (View Plan button renders) but as an existing plan, not a fresh build.
+    expect(out.plan_id).toBe("44444444-4444-4444-4444-444444444444");
+    expect(out.already_existed).toBe(true);
+    expect(out.build_started).toBe(false);
+
+    // Critically: no re-seed, no re-kick over the live cohort.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seedCreativesFromAngles).not.toHaveBeenCalled();
+    expect(buildCohortCreatives).not.toHaveBeenCalled();
+  });
+
   it("honors an explicit ad_count above the angle count (variants)", async () => {
     vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit("33333333-3333-3333-3333-333333333333"));
     const tool = createBuildCampaignTool(context);

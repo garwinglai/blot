@@ -80,6 +80,21 @@ export function createBuildCampaignTool(context) {
       } catch {
         return emitStr;
       }
+      // A draft already existed for this conversation (duplicate/retry build).
+      // The emit surfaced it unchanged — surface it as the plan card too so the
+      // View Plan button renders, but do NOT re-seed or re-kick a build (that
+      // existing plan already ran its build; re-seeding would clobber its cohort).
+      if (emitted.already_existed && emitted.plan_id) {
+        return JSON.stringify({
+          plan_id: emitted.plan_id,
+          plan_data: emitted.plan_data,
+          campaign_entity_id: emitted.campaign_entity_id,
+          campaign_name: emitted.campaign_name,
+          build_started: false,
+          already_existed: true,
+        });
+      }
+
       // Any emit bail (budget_not_confirmed, missing_economics, etc.) surfaces to
       // the LLM verbatim — no boxes seeded, no build kicked.
       if (emitted.error || !emitted.plan_id) return emitStr;

@@ -231,6 +231,15 @@ export async function* chatStreamUnified({
             display_text: parsed.display_text || "Which applies?",
           };
           yield { promptForChoice };
+        } else if (part.toolName === "request_business_address" && parsed.prompt_for_choice) {
+          // Local-targeting address capture. The card reads the user's saved
+          // address client-side (useBrandKit) and opens in confirm vs enter mode;
+          // we only carry Blot's reason line.
+          promptForChoice = {
+            type: parsed.prompt_for_choice,
+            reason: parsed.reason || "I'll use this to target your ads around your location.",
+          };
+          yield { promptForChoice };
         } else if (part.toolName === "set_budget_clarification" && parsed.budget_clarification) {
           budgetClarification = parsed.budget_clarification;
         } else if (

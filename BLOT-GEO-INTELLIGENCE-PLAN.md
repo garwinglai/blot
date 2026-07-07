@@ -43,14 +43,15 @@ Source: [Meta Basic Targeting](https://developers.facebook.com/docs/marketing-ap
 
 A tool Blot can emit (e.g. `request_business_address`) rendered as an inline chat card with the Places autocomplete widget (client-side geocode → lat/lng, so no raw address flows through the model).
 
-Behavior:
+Behavior (model: **one-off + opt-in save**, confirmed):
 
 1. **No address on file** → empty widget for entry.
-2. **Address already on file** → still show the card, **pre-filled** with the Brand Kit address, asking the user to confirm it's the right place for this campaign. The field is **editable** — the user can change it and re-save.
-3. **"Save as default" option** → when checked, the entered/edited address is written back to Brand Kit (`business_profiles` address), so it persists and the user isn't re-asked next time. When editing an existing address, this **re-saves** the default.
-4. On submit → (optionally) save to Brand Kit → return the geocoded address to Blot → Blot recommends the radius → continues the plan.
+2. **Address already on file** → still show the card, **pre-filled** with the Brand Kit address, asking the user to confirm it's the right place for this campaign. The field is **editable** — the user can change it.
+3. **The confirmed address always targets THIS campaign** — it rides on the conversation as campaign-scoped geo context, independent of the durable Brand Kit save.
+4. **"Save to my Brand Kit" checkbox (default on)** → additionally persists the address to `business_profiles` for reuse. Unchecking = use once without overwriting their saved business address (e.g. a pop-up in another city). Editing + checked re-saves.
+5. On submit → carry the address to Blot (campaign-scoped) + optionally persist to Brand Kit → Blot recommends the radius → continues the plan.
 
-This keeps the radius as Blot's call (the user isn't dumped on a picker to guess), while giving the user full control of the address and whether it's their durable default.
+Round-trip mechanics: the card sends a follow-up user message with structured `extraBody` (the geocoded address + `save_to_brand_kit` flag) — coordinates ride on `extraBody`, never through the model's tool JSON. The stream route stashes the campaign address on the conversation (and persists to Brand Kit when the flag is set); `proposeCampaignPlan` reads that per-conversation address override first, then the Brand Kit address, when resolving a local radius. Keeps the radius as Blot's call while giving the user full control of the address and whether it's durable.
 
 ## Prompting — do it right, not a bandage
 

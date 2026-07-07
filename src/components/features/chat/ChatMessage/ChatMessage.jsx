@@ -17,6 +17,7 @@ import AssetUploadPromptCard from "../AssetUploadPromptCard";
 import { buildPlanEditPayload } from "@/lib/ads/business/applyPlanEdit";
 import AudienceTypeChoice from "../AudienceTypeChoice";
 import BudgetConfirmChoice from "../BudgetConfirmChoice";
+import BusinessAddressChoice from "../BusinessAddressChoice";
 import { ProductImagesChoice } from "../ProductImagesChoice";
 import { ProductSelectionChoice } from "../ProductSelectionChoice";
 import ToolErrorCard, { getPanelLink } from "../ApprovalCard/ToolErrorCard";
@@ -296,6 +297,9 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   const hasProductSelectionChoice = message.metadata?.prompt_for_choice?.type === "product_selection";
   const shouldShowBudgetConfirmChoice =
     hasBudgetConfirmChoice && !hiddenChoiceMessageIds?.has(message.id);
+  const hasBusinessAddressChoice = message.metadata?.prompt_for_choice?.type === "business_address";
+  const shouldShowBusinessAddressChoice =
+    hasBusinessAddressChoice && !hiddenChoiceMessageIds?.has(message.id);
   const shouldShowAudienceChoice =
     hasAudienceChoice &&
     !hasAudienceTypeSelected &&
@@ -383,6 +387,18 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           <BudgetConfirmChoice
             onSelect={(value) => {
               onSendMessage?.(value);
+              onChoiceSelected?.(message.id);
+            }}
+            disabled={!onSendMessage}
+          />
+        )}
+        {shouldShowBusinessAddressChoice && (
+          <BusinessAddressChoice
+            reason={message.metadata?.prompt_for_choice?.reason}
+            onConfirm={(text, extraBody) => {
+              // extraBody carries { campaign_address, save_to_brand_kit } as
+              // top-level chat-stream body keys (3rd arg → additionalExtraBody).
+              onSendMessage?.(text, undefined, extraBody);
               onChoiceSelected?.(message.id);
             }}
             disabled={!onSendMessage}

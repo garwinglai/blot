@@ -91,8 +91,10 @@ function translateSavedGeoIntent(intent) {
 function buildGeoFromDecision({ scope, radiusMiles, states, countries, address }) {
   switch (scope) {
     case "local": {
-      const lat = address?.latitude;
-      const lng = address?.longitude;
+      // Accept both address shapes: the card / Places widget carries lat/lng,
+      // the business profile carries latitude/longitude.
+      const lat = Number(address?.latitude ?? address?.lat);
+      const lng = Number(address?.longitude ?? address?.lng);
       if (!(Number.isFinite(lat) && Number.isFinite(lng))) return null;
       const radius = Math.min(50, Math.max(1, Math.round(radiusMiles || 25)));
       const loc = [address.city, address.region].filter(Boolean).join(", ");
@@ -375,13 +377,19 @@ export async function runCampaignPlanEmit({ args, context }) {
       // human string for the brief ("Within 25 mi of Berkeley, CA") — the
       // normalized geo carries only lat/lng/codes (see geo_summary in
       // llmPlanToPlanData). [Phase 4: local w/o address → request_business_address.]
+      // Prefer the campaign-scoped address the user just confirmed on the address
+      // card (persisted to the conversation by the chat-stream route) over the
+      // durable Brand Kit address — this is what powers a one-off local radius
+      // that the user chose NOT to save as their default.
+      const localAddress =
+        conversation?.metadata?.campaign_geo_address || contextSnapshot?.business?.address || null;
       const decidedGeo = args.geo_scope
         ? buildGeoFromDecision({
             scope: args.geo_scope,
             radiusMiles: args.geo_radius_miles,
             states: args.geo_states,
             countries: args.geo_countries,
-            address: contextSnapshot?.business?.address || null,
+            address: localAddress,
           })
         : null;
       if (decidedGeo) {
@@ -523,6 +531,9 @@ export async function runCampaignPlanEmit({ args, context }) {
         plan_data: fused.planDocument.plan_data,
         campaign_entity_id: fused.planDocument.campaign_entity_id,
         campaign_name: fused.planDocument.campaign_name,
+        // Surfaced an already-existing draft (duplicate build) — build_campaign
+        // uses this to skip re-seeding/re-kicking a build over the live cohort.
+        ...(fused.planDocument.already_existed && { already_existed: true }),
       });
 }
 
