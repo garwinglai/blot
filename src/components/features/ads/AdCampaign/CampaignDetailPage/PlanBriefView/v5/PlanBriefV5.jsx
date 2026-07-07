@@ -8,6 +8,8 @@ import { campaignPlanKey, planCacheId } from "@/hooks/campaign/campaignPlanKey";
 import PlanBlock from "./PlanBlock";
 import CampaignSetupBlock from "./CampaignSetupBlock";
 import BenchmarksBlock from "./BenchmarksBlock";
+import PriorKnowledge from "../../PriorKnowledge";
+import { usePriorKnowledge } from "@/hooks/usePriorKnowledge";
 import ProductEditor from "./PlanContext/editors/ProductEditor";
 import { pickProductContext } from "./PlanContext/planContextHelpers";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
@@ -90,8 +92,20 @@ export default function PlanBriefV5({ plan, vm, v5, brandKit, cacheCampaignId })
       <Section id="benchmarks" title="Benchmarks">
         <BenchmarksBlock plan={plan} />
       </Section>
+      <PriorKnowledgeSection plan={plan} v5={v5} />
     </div>
   );
+}
+
+// This product's past-campaign learnings, as a self-contained disclosure card.
+// Renders nothing (no header, no gap) when the product has no completed campaigns
+// — the hook returns null and the block bails, so first-time products show clean.
+function PriorKnowledgeSection({ plan, v5 }) {
+  const productId = plan?.plan_data?.product_focus?.product_id || plan?.plan_data?.product_id || null;
+  const objective = v5?.campaigns?.[0]?.objective || v5?.objective || null;
+  const priors = usePriorKnowledge(productId, objective);
+  if (!priors) return null;
+  return <PriorKnowledge priors={priors} />;
 }
 
 function Section({ id, title, children }) {

@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import Tooltip from "@/components/ui/Tooltip";
 import ReportBody from "./ReportBody";
+import PriorKnowledge from "../PriorKnowledge";
 import ReportMoves from "./ReportMoves";
 import ReportAlerts from "./ReportAlerts";
 import { ReportEmpty, AnalysisThinker } from "./ReportStates";
@@ -31,7 +32,7 @@ function withHighlights(text) {
 // `visuals.creatives` lets the body's ```creative fences resolve a ref → image.
 function deriveView({ health, stream }) {
   if (stream) {
-    return { compositeHealth: stream.composite_health, headline: stream.headline, body: stream.body, visuals: stream.visuals || null };
+    return { compositeHealth: stream.composite_health, headline: stream.headline, body: stream.body, visuals: stream.visuals || null, priorLearnings: stream.prior_learnings || null };
   }
   const s = health?.signals || {};
   const econ = s.break_even || {};
@@ -132,6 +133,11 @@ export default function ReportTab({ campaignId, health, analyzedAt = null, readL
                     </div>
                   )}
                   <ReportBody body={view.body} visuals={view.visuals} />
+                  {view.priorLearnings && (
+                    <div className="mt-6">
+                      <PriorKnowledge priors={view.priorLearnings} />
+                    </div>
+                  )}
                   {nothingToShow && <p className="text-[13px] text-ink/70">Running as expected. Nothing to flag right now.</p>}
                 </div>
               )}

@@ -58,7 +58,7 @@ export function useCampaignReport({ campaignId, health, onRefresh, enabled }) {
             continue;
           }
           if (evt.type === "context") {
-            setStream((s) => ({ ...s, visuals: evt.visuals }));
+            setStream((s) => ({ ...s, visuals: evt.visuals, prior_learnings: evt.prior_learnings || null }));
           } else if (evt.type === "analysis") {
             setStream((s) => ({
               ...s,
