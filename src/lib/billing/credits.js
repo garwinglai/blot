@@ -96,24 +96,50 @@ export async function reserveGeneration({ userId, slug, action, metadata = {} })
       return { ok: false, failed: true, balance: 0, credits, error: error.message };
     }
     const row = Array.isArray(data) ? data[0] : data;
-    return { ok: !!row?.ok, balance: row?.balance ?? 0, credits };
+    // The pool split (from debit_credits) lets a later refund return each portion
+    // to the pool it came from. Null when the RPC predates the split columns.
+    return {
+      ok: !!row?.ok,
+      balance: row?.balance ?? 0,
+      credits,
+      fromSub: row?.from_subscription ?? null,
+      fromRollover: row?.from_rollover ?? null,
+    };
   } catch (e) {
     console.error("[credits] reserveGeneration threw:", e?.message);
     return { ok: false, failed: true, balance: 0, credits, error: e?.message };
   }
 }
 
-/** Refund a reserved generation when the Fal call fails (back to the allotment pool). */
-export async function refundGeneration({ userId, slug, metadata = {} }) {
+/**
+ * Refund a reserved generation when the Fal call fails — back to the SAME pool(s)
+ * it drew from. `fromSub`/`fromRollover` come from the reservation's split; when
+ * they're absent (older reservation) we fall back to the subscription pool, the
+ * prior behavior.
+ */
+export async function refundGeneration({ userId, slug, fromSub = null, fromRollover = null, metadata = {} }) {
   const credits = creditsForGeneration(slug);
   const admin = createAdminClient();
-  await admin.rpc("grant_credits", {
-    p_user_id: userId,
-    p_amount: credits,
-    p_reason: "refund",
-    p_bucket: "subscription",
-    p_metadata: { ...metadata, slug, kind: "generation_failed" },
-  });
+  const meta = { ...metadata, slug, kind: "generation_failed" };
+
+  const parts =
+    fromSub != null || fromRollover != null
+      ? [
+          ["rollover", fromRollover ?? 0],
+          ["subscription", fromSub ?? 0],
+        ]
+      : [["subscription", credits]];
+
+  for (const [bucket, amount] of parts) {
+    if (amount <= 0) continue;
+    await admin.rpc("grant_credits", {
+      p_user_id: userId,
+      p_amount: amount,
+      p_reason: "refund",
+      p_bucket: bucket,
+      p_metadata: meta,
+    });
+  }
 }
 
 /**

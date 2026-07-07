@@ -29,20 +29,27 @@ export async function GET() {
 
   const { data: uc } = await supabase
     .from("user_credits")
-    .select("plan, balance, subscription_balance, monthly_grant, subscription_status, period_end, early_bird, auto_spend_purchased, refund_requested_at")
+    .select("plan, balance, subscription_balance, monthly_grant, subscription_status, period_start, period_end, early_bird, auto_spend_purchased, refund_requested_at")
     .eq("user_id", user.id)
     .maybeSingle();
-
-  // Lifetime credits that entered the purchased (rollover) pool — the signup gift,
-  // top-ups, and the one-time Pro bonus. The denominator for the purchased bar.
-  const { data: topupRows } = await supabase
-    .from("credit_ledger").select("delta").eq("user_id", user.id)
-    .in("reason", ["grant_signup", "topup", "grant_pro_bonus", "grant_referral"]);
-  const purchasedTotal = (topupRows || []).reduce((sum, r) => sum + Math.max(0, r.delta || 0), 0);
 
   // balance column = purchased pool; subscription_balance = plan/free allotment.
   const planBalance = uc?.subscription_balance || 0;
   const purchasedBalance = uc?.balance || 0;
+
+  // Purchased bar = "how much of this period's purchased credits have I used" —
+  // parallel to the plan bar, and bounded (a never-expiring wallet has no natural
+  // lifetime total). Numerator = purchased-pool spend THIS period (from the
+  // per-debit `from_rollover` tag); denominator = that spend + what's left. Top-ups
+  // raise the balance (more headroom, lower %); usage raises the spend (higher %);
+  // renewal advances period_start so it resets. Free users have no period → all-time.
+  const periodStart = uc?.period_start || null;
+  const { data: spent } = await supabase.rpc("purchased_rollover_spent", {
+    p_user_id: user.id,
+    p_since: periodStart,
+  });
+  const purchasedSpent = Math.max(0, spent || 0);
+  const purchasedTotal = purchasedSpent + purchasedBalance;
 
   return NextResponse.json({
     plan: uc?.plan || "free",

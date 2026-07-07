@@ -8,13 +8,12 @@ import { Button } from "@/components/ui/Button";
 const fmtUsd = (n) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
 
 /**
- * Shown when a turn is blocked because the user can't spend. Three cases:
- *  - heldBack: they HAVE purchased credits but auto-spend is off, so the turn
- *    couldn't draw from them. The fix is one toggle, not a purchase — so the CTA
- *    flips auto-spend on right here.
- *  - free: subscribe.
- *  - paid: top up.
- * The plain CTAs route to the billing tab where checkout lives.
+ * Shown when a turn is blocked because the user can't spend. Two shapes:
+ *  - Purchased credits held back (heldBack + a balance): the fix is one switch,
+ *    not a purchase — so the primary CTA turns added-credits usage on right here.
+ *  - Otherwise (free, or paid with nothing purchased left): send them to billing
+ *    to subscribe or add credits.
+ * "View billing" always routes to the billing tab where checkout lives.
  */
 export default function OutOfCreditsModal({
   isOpen,
@@ -26,15 +25,17 @@ export default function OutOfCreditsModal({
   const router = useRouter();
   const [enabling, setEnabling] = useState(false);
   const isFree = plan === "free";
+  // Purchased credits exist but are switched off — one toggle unblocks them.
+  const hasHeldCredits = heldBack && purchasedDollars > 0;
 
   const goToBilling = () => {
     onClose();
     router.push("/settings?tab=billing");
   };
 
-  // Turn auto-spend on so the held-back purchased credits become spendable, then
-  // close so the user can resend.
-  const enableAutoSpend = async () => {
+  // Turn added-credits usage on so the held-back purchased credits become
+  // spendable, then close so the user can resend.
+  const enableAddedCredits = async () => {
     setEnabling(true);
     try {
       const res = await fetch("/api/billing/preferences", {
@@ -48,39 +49,30 @@ export default function OutOfCreditsModal({
     }
   };
 
-  if (heldBack) {
-    return (
-      <Modal isOpen={isOpen} onClose={onClose} title="Your plan credits ran out" showCloseButton>
-        <p className="text-sm text-slate mb-5">
-          You have {fmtUsd(purchasedDollars)} in purchased credits, but auto-spend is off so we
-          left them untouched. Turn it on to keep going with the credits you already paid for.
-        </p>
-        <div className="flex gap-2 justify-end">
-          <Button variant="ghost" onClick={goToBilling}>
-            Billing
-          </Button>
-          <Button variant="primary" loading={enabling} onClick={enableAutoSpend}>
-            Turn on auto-spend
-          </Button>
-        </div>
-      </Modal>
-    );
-  }
+  const title = hasHeldCredits ? "Your plan credits ran out" : "You're out of credits";
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="You're out of credits" showCloseButton>
+    <Modal isOpen={isOpen} onClose={onClose} title={title} showCloseButton>
       <p className="text-sm text-slate mb-5">
-        {isFree
-          ? "You've used your free credits. Subscribe to keep creating, or come back next month."
-          : "You've used this period's credits. Add a top-up to keep going, or wait for your next reset."}
+        {hasHeldCredits
+          ? `You have ${fmtUsd(purchasedDollars)} in purchased credits, but they're switched off so we left them untouched. Turn them on to keep going with the credits you already paid for.`
+          : isFree
+            ? "You've used your free credits. Subscribe to keep creating, or come back next month."
+            : "You've used this period's credits. Add credits to keep going, or wait for your next reset."}
       </p>
       <div className="flex gap-2 justify-end">
-        <Button variant="ghost" onClick={onClose}>
-          Maybe later
+        <Button variant="ghost" onClick={goToBilling}>
+          View billing
         </Button>
-        <Button variant="primary" onClick={goToBilling}>
-          {isFree ? "Subscribe" : "Add credits"}
-        </Button>
+        {hasHeldCredits ? (
+          <Button variant="primary" loading={enabling} onClick={enableAddedCredits}>
+            Enable added credits usage
+          </Button>
+        ) : (
+          <Button variant="primary" onClick={goToBilling}>
+            {isFree ? "Subscribe" : "Add credits"}
+          </Button>
+        )}
       </div>
     </Modal>
   );

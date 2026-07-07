@@ -10,6 +10,9 @@ import PaymentHistoryModal from "@/components/features/billing/PaymentHistoryMod
 
 const creditsFor = (amt, perCredit) => Math.round((Number(amt) || 0) / perCredit);
 const fmtUsd = (n) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
+// Whole numbers normally, but 2 decimals for a sub-1% sliver so a large purchased
+// balance still shows real progress (e.g. "0.22%") instead of rounding to "0%".
+const fmtPct = (p) => (p > 0 && p < 1 ? p.toFixed(2) : String(Math.round(p)));
 
 /**
  * Billing settings — credit balance, the Free/Pro plans side by side, and
@@ -157,6 +160,9 @@ export default function BillingSection() {
   const usagePct = allotment > 0 ? Math.max(0, Math.min(100, (usedCredits / allotment) * 100)) : 0;
 
   // Purchased credits — a separate pool, spent only after plan credits run out.
+  // The bar is scoped to this billing period (purchasedTotal = spent this period +
+  // remaining), so it reads like the plan bar and stays bounded for a pool that
+  // never expires. Resets each renewal.
   const purchasedTotal = status.purchasedTotal || 0;
   const purchasedLeft = status.purchasedBalance || 0;
   const purchasedUsed = Math.max(0, purchasedTotal - purchasedLeft);
@@ -239,7 +245,7 @@ export default function BillingSection() {
             </div>
             <div className="flex-1">
               <div className="flex items-center justify-between text-xs text-slate mb-1.5">
-                <span>{Math.round(purchasedPct)}% used</span>
+                <span>{fmtPct(purchasedPct)}% used{isPro ? " this month" : ""}</span>
                 <span>Never expires</span>
               </div>
               <div className="h-2 rounded-full bg-coal/30 overflow-hidden">
@@ -248,11 +254,19 @@ export default function BillingSection() {
                   style={{ width: `${purchasedPct}%` }}
                 />
               </div>
+              {/* The hold-back only applies to active subscribers (free/lapsed
+                  users always spend purchased credits), so this is Pro-only. */}
               {isPro ? (
-                <div className="text-xs text-slate mt-1.5">
-                  {autoSpend
-                    ? "Used only after your plan credits run out."
-                    : "Held back. Turn on auto-spend to use these after your plan runs out."}
+                <div className="flex items-center justify-between gap-2 mt-2.5">
+                  <span className="text-xs text-slate">
+                    Enable credits usage after plan runs out
+                  </span>
+                  <Toggle
+                    checked={autoSpend}
+                    onChange={toggleAutoSpend}
+                    disabled={savingPref}
+                    label="Use purchased credits once your plan credits run out"
+                  />
                 </div>
               ) : null}
             </div>
@@ -321,22 +335,7 @@ export default function BillingSection() {
 
       {/* Add credits — full row */}
       <div className="rounded-2xl border border-silver/30 p-5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="font-medium text-ink">Add credits</div>
-          {/* The hold-back only applies to active subscribers (free/lapsed users
-              always spend purchased credits), so the toggle is Pro-only. */}
-          {isPro ? (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate">Auto-spend after plan runs out</span>
-              <Toggle
-                checked={autoSpend}
-                onChange={toggleAutoSpend}
-                disabled={savingPref}
-                label="Automatically spend purchased credits once your plan credits run out"
-              />
-            </div>
-          ) : null}
-        </div>
+        <div className="font-medium text-ink">Add credits</div>
         <div className="text-sm text-slate mt-0.5 mb-4">
           Top up any amount. Purchased credits never expire.
         </div>

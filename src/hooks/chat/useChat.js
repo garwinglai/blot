@@ -428,7 +428,11 @@ export function useChat(conversationId) {
           return null;
         }
 
-        if (!isAbort) {
+        // out-of-credits isn't a failure — it's a handled state that opens the
+        // billing modal upstream. Don't log it as an error or flash the error
+        // banner; just re-throw below so the parent can surface the CTA.
+        const isOutOfCredits = err.type === "out_of_credits";
+        if (!isAbort && !isOutOfCredits) {
           console.error("sendMessage error:", err);
           setError(err.message);
         }

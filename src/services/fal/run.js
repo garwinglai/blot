@@ -137,6 +137,7 @@ export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFA
   // Reserve credits up front — atomic, no overspend. If they can't afford it we
   // don't spend Fal money at all.
   let reserved = false;
+  let reservedSplit = { fromSub: null, fromRollover: null };
   if (meter?.userId && meter?.supabase) {
     const res = await reserveGeneration({
       userId: meter.userId, slug, action: meter.action || op,
@@ -175,6 +176,7 @@ export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFA
       };
     }
     reserved = true;
+    reservedSplit = { fromSub: res.fromSub, fromRollover: res.fromRollover };
   }
 
   let lastErr;
@@ -196,10 +198,14 @@ export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFA
       await sleep(500 * 2 ** attempt); // 500ms, 1s, 2s...
     }
   }
-  // Generation failed after retries — refund the reserved credits.
+  // Generation failed after retries — refund the reserved credits to the pool(s)
+  // they came from.
   if (reserved) {
     try {
-      await refundGeneration({ userId: meter.userId, slug, supabase: meter.supabase, metadata: meter.metadata || {} });
+      await refundGeneration({
+        userId: meter.userId, slug, metadata: meter.metadata || {},
+        fromSub: reservedSplit.fromSub, fromRollover: reservedSplit.fromRollover,
+      });
     } catch (refundErr) {
       console.error("[fal/run] credit refund after failure failed:", refundErr?.message);
     }
