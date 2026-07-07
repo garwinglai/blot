@@ -25,6 +25,15 @@ describe("toClientMessage — client-facing, actionable, never dev-talk", () => 
       const msg = toClientMessage('No product matching "mentioned-product-id". Ask the user to clarify.');
       expect(msg).toMatch(/re-?tag it with @/i);
     });
+    it("guessed a wrong product id → re-tag with @ (the 'No product with id' variant)", () => {
+      // consult_product_catalog's exact string when the model guesses an id
+      // (an asset id or a stale one) because the product wasn't re-@-mentioned.
+      const raw =
+        'No product with id "db15a5d7-e795-4493-a948-81aa9e674e75". This may be an asset id, not a product id — product ids come from the [MENTIONS] block\'s product_id lines or the [ACTIVE PRODUCT] block.';
+      const msg = toClientMessage(raw);
+      expect(msg).toMatch(/re-?tag it with @/i);
+      expect(msg).not.toMatch(/db15a5d7|MENTIONS|asset id/i);
+    });
     it("missing budget → name a budget", () => {
       expect(toClientMessage("budget is required, none named")).toMatch(/need a budget|tell me a .*amount/i);
     });

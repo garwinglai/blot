@@ -79,6 +79,61 @@ function translateSavedGeoIntent(intent) {
   }
 }
 
+/**
+ * Build the pipeline geo shape from Blot's per-campaign DECISION. The address
+ * for a local radius is resolved server-side from the business profile (passed
+ * as `address`, the loadBusinessLocation shape with latitude/longitude) — Blot
+ * sends only scope + radius, never coordinates. Radius is clamped to Meta's
+ * 1-50 mi bound. State codes pass through as-is (resolved to Meta region keys
+ * at push time). Returns { geo, label } for the plan, or null when the decision
+ * can't be honored (e.g. local with no geocoded address → caller asks for one).
+ */
+function buildGeoFromDecision({ scope, radiusMiles, states, countries, address }) {
+  switch (scope) {
+    case "local": {
+      const lat = address?.latitude;
+      const lng = address?.longitude;
+      if (!(Number.isFinite(lat) && Number.isFinite(lng))) return null;
+      const radius = Math.min(50, Math.max(1, Math.round(radiusMiles || 25)));
+      const loc = [address.city, address.region].filter(Boolean).join(", ");
+      return {
+        geo: {
+          type: "custom_locations",
+          countries: [],
+          regions: [],
+          custom_locations: [{ latitude: lat, longitude: lng, radius, distance_unit: "mile" }],
+        },
+        label: `Within ${radius} mi of ${loc || address.line1 || "your business"}`,
+      };
+    }
+    case "regional": {
+      const st = (states || []).map((s) => String(s).toUpperCase().trim()).filter(Boolean);
+      if (!st.length) return null;
+      return {
+        geo: { type: "states", countries: [], regions: st, custom_locations: [] },
+        label: st.length <= 3 ? st.join(", ") : `${st.length} states`,
+      };
+    }
+    case "national": {
+      const c = (countries?.length ? countries : ["US"]).map((x) => String(x).toUpperCase().trim());
+      return {
+        geo: { countries: [c[0]], regions: [], custom_locations: [] },
+        label: c[0] === "US" ? "United States" : c[0],
+      };
+    }
+    case "international": {
+      const c = (countries || []).map((x) => String(x).toUpperCase().trim()).filter(Boolean);
+      if (!c.length) return null;
+      return {
+        geo: { countries: c, regions: [], custom_locations: [] },
+        label: c.length <= 3 ? c.join(", ") : `${c.length} countries`,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -127,11 +182,40 @@ export const campaignPlanInputSchema = z.object({
         .string()
         .optional()
         .describe("When audience_type is warm: the custom audience id of the past-customers list to target."),
-      // Geo is NOT an arg here — it comes from the user's saved region default
-      // (business_profiles.campaign_defaults.geo, set via Brand Kit → Business
-      // using the working Places widget). This tool reads + applies that default
-      // below. If none is set, the geo defaults to US and Blot points the user to
-      // Brand Kit to set their region (see the GEO rules in buildSimplePrompt).
+      // Geo — YOUR per-campaign decision (see the GEO rules in buildSimplePrompt).
+      // Pass geo_scope + its companion field; the address for a local radius is
+      // resolved SERVER-SIDE from the business profile, so you never pass
+      // coordinates. Omit geo_scope only when you truly can't decide yet — the
+      // plan then falls back to the user's saved region default (legacy) or US.
+      geo_scope: z
+        .enum(["local", "regional", "national", "international"])
+        .optional()
+        .describe(
+          "Where THIS campaign's ads run — your decision from business context (industry, product, ships-a-product vs serves-people-in-person). " +
+          "'local' = a radius around the business address (in-person/local businesses — a salon or clinic must never run nationwide). " +
+          "'regional' = specific US states (pass geo_states). " +
+          "'national' = the single country they sell in (pass geo_countries with one code, or omit for US). " +
+          "'international' = several countries (pass geo_countries). " +
+          "For 'local' with no geocoded address on file, DON'T guess — ask via request_business_address first.",
+        ),
+      geo_radius_miles: z
+        .number()
+        .min(1)
+        .max(50)
+        .optional()
+        .describe(
+          "For geo_scope 'local': the radius in miles around the business address — YOUR recommendation from density + budget " +
+          "(tighter where dense, roughly 5-10 mi urban, 15-25 suburban, 25-40 rural, but wide enough to reach ~50 conversions/week at their budget). " +
+          "The server centers it on the address on file; you never pass coordinates. Defaults to 25 if omitted.",
+        ),
+      geo_states: z
+        .array(z.string())
+        .optional()
+        .describe("For geo_scope 'regional': two-letter US state codes, e.g. ['CA','NY']. Resolved to Meta region keys at push time."),
+      geo_countries: z
+        .array(z.string())
+        .optional()
+        .describe("ISO country codes. One for 'national' (e.g. ['US']), several for 'international' (e.g. ['US','CA','GB'])."),
       // Economics fallbacks — only used when there is no product_id to resolve from.
       aov_cents: z.number().int().min(0).nullish().describe("Only if no product_id: average order value in cents."),
       margin_percent: z.number().min(0).max(100).nullish().describe("Only if no product_id: profit margin percent."),
@@ -282,19 +366,34 @@ export async function runCampaignPlanEmit({ args, context }) {
       }
       wd.context_snapshot = contextSnapshot;
 
-      // Geo comes from the user's saved region default (Brand Kit → Business), which
-      // captured it via the client-side Places widget — so a local address already
-      // carries lat/lng (no server geocoding needed here). Translate the saved
-      // intent into the targeting shape the pipeline understands. Unset → leave
-      // geo_intent null → defaults to US, and Blot points the user to Brand Kit.
-      const savedGeoIntent = contextSnapshot?.business?.campaign_defaults?.geo?.intent || null;
-      const savedGeo = translateSavedGeoIntent(savedGeoIntent);
-      if (savedGeo) {
-        wd.user_inputs.geo_intent = savedGeo;
-        // Human label for the plan brief ("Within 25 mi of Berkeley, CA"). The
-        // normalized geo carries only lat/lng/codes, so we keep the settings
-        // label for display — see geo_summary in llmPlanToPlanData.
-        if (savedGeoIntent?.label) wd.user_inputs.geo_label = savedGeoIntent.label;
+      // Geo — Blot's per-campaign DECISION drives targeting. The address for a
+      // local radius is resolved server-side from the business profile (Blot
+      // passes scope + radius, never coordinates). When Blot didn't decide this
+      // turn (geo_scope omitted, or 'local' with no geocoded address on file),
+      // fall back to the user's saved region default (legacy Brand Kit setting);
+      // unset → geo_intent null → pipeline defaults to US. The label is the
+      // human string for the brief ("Within 25 mi of Berkeley, CA") — the
+      // normalized geo carries only lat/lng/codes (see geo_summary in
+      // llmPlanToPlanData). [Phase 4: local w/o address → request_business_address.]
+      const decidedGeo = args.geo_scope
+        ? buildGeoFromDecision({
+            scope: args.geo_scope,
+            radiusMiles: args.geo_radius_miles,
+            states: args.geo_states,
+            countries: args.geo_countries,
+            address: contextSnapshot?.business?.address || null,
+          })
+        : null;
+      if (decidedGeo) {
+        wd.user_inputs.geo_intent = decidedGeo.geo;
+        wd.user_inputs.geo_label = decidedGeo.label;
+      } else {
+        const savedGeoIntent = contextSnapshot?.business?.campaign_defaults?.geo?.intent || null;
+        const savedGeo = translateSavedGeoIntent(savedGeoIntent);
+        if (savedGeo) {
+          wd.user_inputs.geo_intent = savedGeo;
+          if (savedGeoIntent?.label) wd.user_inputs.geo_label = savedGeoIntent.label;
+        }
       }
 
       // ── Budget recommendation cascade (same engine the chat budget tool uses) ──

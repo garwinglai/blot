@@ -131,7 +131,7 @@ export default function BusinessContextSection({
         <AdRegionField business={business} onUpdate={onUpdate} />
       ) : (
         <div className="mt-8 pt-6 border-t border-silver/30">
-          <SectionHeader label="Business Address (optional)" subtitle="Only enter if you have a local business for ad targeting" />
+          <SectionHeader label="Business Address (optional)" subtitle="Address for local business ad targeting" />
           <AddressAutocomplete
             value={business?.address?.line1 || ""}
             onSelect={(addr) => onUpdate({ ...business, address: addr })}

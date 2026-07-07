@@ -89,7 +89,7 @@ export async function middleware(request) {
   // Platform routes: require authentication
   // /design-preview is the temporary Phase 5 plan-brief design preview surface;
   // remove from this list when /design-preview is deleted.
-  const platformRoutes = ["/home", "/settings", "/brand", "/ads", "/outreach", "/onboarding", "/design-preview"];
+  const platformRoutes = ["/home", "/settings", "/documentation", "/brand", "/ads", "/outreach", "/onboarding", "/design-preview"];
   const isPlatformRoute = platformRoutes.some((route) => pathname.startsWith(route));
 
   if (isPlatformRoute) {

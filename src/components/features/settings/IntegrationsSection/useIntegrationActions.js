@@ -93,6 +93,9 @@ export default function useIntegrationActions() {
         undefined,
         { revalidate: true },
       );
+      // Revalidate the Getting Started checklist so its "Connect Meta" item
+      // ticks over immediately, without waiting for a page refresh.
+      mutate("getting-started");
     }
 
     refetch();

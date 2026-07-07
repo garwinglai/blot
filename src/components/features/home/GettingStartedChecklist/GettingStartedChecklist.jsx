@@ -13,7 +13,7 @@ function buildItems(checklist) {
   const integrations = checklist?.integrations || {};
   const list = [
     { id: "brand", label: "Review brand kit", completed: !!items.brand_kit_reviewed, action: "panel" },
-    { id: "meta", label: "Connect Meta & others", completed: !!integrations.meta, action: "settings" },
+    { id: "meta", label: "Connect Meta", completed: !!integrations.meta, action: "settings" },
     { id: "assets", label: items.has_onboarding_assets ? "Review assets" : "Upload assets", completed: !!items.assets_uploaded, action: "assets", reviewMode: !!items.has_onboarding_assets },
     { id: "products", label: "Review products", completed: !!items.products_reviewed, action: "products" },
     { id: "website", label: "Analyze site performance", completed: !!items.website_analyzed, action: "prefill", prompt: "Analyze site performance", key: "website_analyzed" },

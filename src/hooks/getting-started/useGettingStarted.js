@@ -1,6 +1,5 @@
 "use client";
 
-import { useRef } from "react";
 import useSWR from "swr";
 
 const fetchGettingStarted = async () => {
@@ -10,21 +9,20 @@ const fetchGettingStarted = async () => {
 };
 
 export function useGettingStarted() {
-  // Track whether Meta polling is needed via ref (updated after each render)
-  const needsMetaPollRef = useRef(false);
-
   const { data, isLoading, mutate } = useSWR(
     "getting-started",
     fetchGettingStarted,
     {
       revalidateOnFocus: true,
       dedupingInterval: 30000,
-      refreshInterval: needsMetaPollRef.current ? 5000 : 0,
+      // Fallback poll while the checklist is visible and Meta isn't connected
+      // yet. Function form so SWR re-evaluates it with the latest data each
+      // cycle — a ref can't work here because mutating it never re-renders,
+      // so SWR would keep the stale interval it captured on first render.
+      refreshInterval: (latest) =>
+        latest?.visible && !latest?.dismissed && !latest?.items?.meta_connected ? 5000 : 0,
     }
   );
-
-  // Update ref for next render — polls while checklist visible and Meta not connected
-  needsMetaPollRef.current = !!data?.visible && !data?.dismissed && !data?.items?.meta_connected;
 
   const checklist = data || { visible: false };
   const isChecklistVisible = checklist.visible && !checklist.dismissed && !checklist.completed_at;
