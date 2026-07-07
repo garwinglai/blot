@@ -41,10 +41,11 @@ function OnboardingGuard({ children }) {
 
   const isOnboarding = pathname.startsWith("/onboarding");
   const isSettings = pathname.startsWith("/settings");
+  const isDocumentation = pathname.startsWith("/documentation");
 
   useEffect(() => {
     if (loading) return;
-    if (!completed && !isOnboarding && !isSettings) {
+    if (!completed && !isOnboarding && !isSettings && !isDocumentation) {
       router.replace("/onboarding");
     }
     // Silently refresh Shopify data if stale (>24h) — once per session
@@ -52,10 +53,10 @@ function OnboardingGuard({ children }) {
       syncedRef.current = true;
       fetch("/api/shopify/sync", { method: "POST" }).catch(() => {});
     }
-  }, [completed, loading, isOnboarding, isSettings, router]);
+  }, [completed, loading, isOnboarding, isSettings, isDocumentation, router]);
 
   if (loading) return null;
-  if (!completed && !isOnboarding && !isSettings) return null;
+  if (!completed && !isOnboarding && !isSettings && !isDocumentation) return null;
 
   return children;
 }
@@ -63,6 +64,7 @@ function OnboardingGuard({ children }) {
 export default function PlatformLayout({ children }) {
   const pathname = usePathname();
   const isSettings = pathname.startsWith("/settings");
+  const isDocumentation = pathname.startsWith("/documentation");
   const isOnboarding = pathname.startsWith("/onboarding");
   // Temporary preview route for the Phase 5 plan-brief redesign. Renders
   // children directly, bypassing WorkspaceShell. Delete this branch (and the
@@ -110,7 +112,7 @@ export default function PlatformLayout({ children }) {
                 <WorkspaceShell />
               </div>
             </div>
-            {(isSettings || isDesignPreview) && (
+            {(isSettings || isDocumentation || isDesignPreview) && (
               <div className="absolute inset-0 bg-paper overflow-y-auto z-10">
                 {children}
               </div>

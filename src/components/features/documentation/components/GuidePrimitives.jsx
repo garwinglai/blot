@@ -4,7 +4,7 @@
 
 export function Guide({ title, intro, children }) {
   return (
-    <article className="max-w-2xl">
+    <article className="max-w-2xl pb-24">
       <h1 className="text-2xl font-semibold text-ink">{title}</h1>
       {intro && <p className="text-base text-slate mt-2 leading-relaxed">{intro}</p>}
       <div className="mt-8 space-y-10">{children}</div>

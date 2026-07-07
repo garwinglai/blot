@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import Link, { useLinkStatus } from "next/link";
+import Link from "next/link";
 
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useGettingStarted } from "@/hooks/getting-started";
@@ -36,36 +36,6 @@ function GettingStarted() {
   );
 }
 
-// Renders inside the Settings <Link> so it can read the navigation status.
-// React runs Link navigations as a transition, which keeps the old screen
-// painted until the route is ready — without this the click feels dead.
-// `pending` flips true the instant navigation starts, giving immediate feedback.
-function SettingsLabel() {
-  const { pending } = useLinkStatus();
-  return (
-    <span className="flex items-center gap-1.5 text-sm">
-      <span>Settings</span>
-      {pending && (
-        <span className="h-3 w-3 rounded-full border-2 border-ink/30 border-t-transparent animate-spin" />
-      )}
-    </span>
-  );
-}
-
-// Same pending-spinner treatment as SettingsLabel so the Docs link feels
-// responsive the instant it's clicked, rather than dead until the route loads.
-function DocsLabel() {
-  const { pending } = useLinkStatus();
-  return (
-    <span className="flex items-center gap-1.5 text-sm">
-      <span>Docs</span>
-      {pending && (
-        <span className="h-3 w-3 rounded-full border-2 border-ink/30 border-t-transparent animate-spin" />
-      )}
-    </span>
-  );
-}
-
 export default function TopBar() {
   const { activePanel } = useWorkspace();
 
@@ -94,16 +64,16 @@ export default function TopBar() {
           href="/settings"
           onClick={handleSettingsClick}
           prefetch
-          className="p-1.5 rounded-lg text-ink/70 hover:text-ink/50 active:text-ink/40 transition-colors"
+          className="p-1.5 rounded-lg text-sm text-ink/70 hover:text-ink/50 active:text-ink/40 transition-colors"
         >
-          <SettingsLabel />
+          Settings
         </Link>
         <Link
           href="/documentation"
           prefetch
-          className="p-1.5 rounded-lg text-ink/70 hover:text-ink/50 active:text-ink/40 transition-colors"
+          className="p-1.5 rounded-lg text-sm text-ink/70 hover:text-ink/50 active:text-ink/40 transition-colors"
         >
-          <DocsLabel />
+          Docs
         </Link>
       </div>
     </div>
