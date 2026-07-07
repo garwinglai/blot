@@ -5,7 +5,7 @@ vi.mock("../writeProductLearnings", () => ({
   writeProductLearnings: (client, args) => writeSpy(client, args),
 }));
 
-import { isCampaignEnded, pickTrigger, maybeCrystallizeLearnings } from "../crystallizeLearnings";
+import { isCampaignEnded, pickTrigger, maybeCrystallizeLearnings, deriveLiveOverrides } from "../crystallizeLearnings";
 
 const liveFresh = { campaignDetail: { effectiveStatus: "ACTIVE" }, last7Days: { impressions: 5000 }, today: { impressions: 200 } };
 const pausedFresh = { campaignDetail: { effectiveStatus: "PAUSED" }, last7Days: { impressions: 0 } };
@@ -40,6 +40,52 @@ describe("pickTrigger", () => {
   });
   it("no launch/duration → early_pause", () => {
     expect(pickTrigger({ plan_data: {} })).toBe("early_pause");
+  });
+});
+
+describe("deriveLiveOverrides", () => {
+  const fresh = {
+    campaignDetail: {
+      dailyBudget: 5000,
+      objective: "OUTCOME_LEADS",
+      startTime: "2025-09-27T00:00:00Z",
+      endTime: "2025-10-27T00:00:00Z",
+      optimization: { conversion_event: "Lead" },
+    },
+    adSetSummaries: [
+      { learningStatus: "SUCCESS", optimization: { conversion_event: "Lead" } },
+      { learningStatus: "LEARNING_LIMITED", optimization: { conversion_event: "Lead" } },
+    ],
+  };
+
+  it("fills the config vector from the live campaign", () => {
+    const ov = deriveLiveOverrides(fresh);
+    expect(ov.daily_budget_cents).toBe(5000);
+    expect(ov.objective).toBe("OUTCOME_LEADS");
+    expect(ov.optimization_event).toBe("Lead");
+    expect(ov.ad_set_count).toBe(2);
+    expect(ov.duration_days).toBe(30); // Sep 27 → Oct 27
+  });
+
+  it("rolls up learning status worst-case (LEARNING > LIMITED > first)", () => {
+    expect(deriveLiveOverrides(fresh).learning_status).toBe("LEARNING_LIMITED");
+    const learning = { ...fresh, adSetSummaries: [{ learningStatus: "SUCCESS" }, { learningStatus: "LEARNING" }] };
+    expect(deriveLiveOverrides(learning).learning_status).toBe("LEARNING");
+    const done = { ...fresh, adSetSummaries: [{ learningStatus: "SUCCESS" }] };
+    expect(deriveLiveOverrides(done).learning_status).toBe("SUCCESS");
+  });
+
+  it("falls back to campaign-level optimization event when ad sets lack one", () => {
+    const f = { campaignDetail: { optimization: { conversion_event: "Purchase" } }, adSetSummaries: [{ learningStatus: "SUCCESS" }] };
+    expect(deriveLiveOverrides(f).optimization_event).toBe("Purchase");
+  });
+
+  it("returns all-null for empty fresh", () => {
+    const ov = deriveLiveOverrides({});
+    expect(ov).toEqual({
+      daily_budget_cents: null, duration_days: null, objective: null,
+      optimization_event: null, ad_set_count: null, learning_status: null,
+    });
   });
 });
 

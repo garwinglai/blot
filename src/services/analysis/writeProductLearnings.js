@@ -22,9 +22,13 @@ import { getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft/getCamp
  * @param {string} params.userId
  * @param {object} params.plan — full campaign_plans row
  * @param {string} params.trigger — "strategy_decision" | "wrap_up" | "early_pause"
+ * @param {object} [params.liveOverrides] — config vector + learning status derived
+ *   from the live campaign (deriveLiveOverrides), used as a FALLBACK to fill fields
+ *   a sparse/inferred plan_data leaves null. plan_data always wins when present.
  */
-export async function writeProductLearnings(adminClient, { userId, plan, trigger }) {
+export async function writeProductLearnings(adminClient, { userId, plan, trigger, liveOverrides = null }) {
   const planData = plan.plan_data || {};
+  const ov = liveOverrides || {};
   const gamePlan = planData.game_plan || {};
 
   if (!gamePlan.launch_date) return;
@@ -104,10 +108,12 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
   // (persisted during push).
   const audienceInsights = buildAudienceInsights(latestAdSetEval, planData);
 
-  // 5. Resolve product — match plan_data.product_name to products table
-  let productId = null;
-  const productName = planData.product_name || null;
-  if (productName) {
+  // 5. Resolve product — prefer the plan's own product id (v5 product_focus or a
+  // flat product_id), then fall back to matching plan_data.product_name to the
+  // products table. The id is far more reliable than a name ilike.
+  let productId = planData.product_focus?.product_id || planData.product_id || null;
+  const productName = planData.product_focus?.name || planData.product_name || null;
+  if (!productId && productName) {
     const { data: product } = await adminClient
       .from("products")
       .select("id")
@@ -181,11 +187,11 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
     campaign_id: campaignId,
     ad_platform: "meta",
     campaign_number: campaignNumber,
-    daily_budget_cents: planData.daily_budget_cents || null,
-    duration_days: planData.schedule?.duration_days || null,
-    objective: planData.objective || null,
-    optimization_event: planData.optimization_event || null,
-    ad_set_count: getAdSetsFromPlan(planData).length || null,
+    daily_budget_cents: planData.daily_budget_cents || ov.daily_budget_cents || null,
+    duration_days: planData.schedule?.duration_days || ov.duration_days || null,
+    objective: planData.objective || ov.objective || null,
+    optimization_event: planData.optimization_event || ov.optimization_event || null,
+    ad_set_count: getAdSetsFromPlan(planData).length || ov.ad_set_count || null,
     creative_count: creativeCount,
     placement_categories: null,
     winning_angles: winningAngles.length > 0 ? winningAngles : null,
@@ -209,8 +215,9 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
       cpm_cents: actual.cpm_cents,
       days_with_data: actual.days_with_data,
       // Meta's learning-phase status — drives confidence weighting in
-      // applyProductLearnings (Phase 4C). Cron already syncs this into plan_data.
-      learning_status: planData._learningStatus || null,
+      // applyProductLearnings (Phase 4C). Cron syncs it into plan_data; on the
+      // on-demand path it comes from the live ad sets (liveOverrides).
+      learning_status: planData._learningStatus || ov.learning_status || null,
     },
     projected_metrics: {
       projected_conversions: projected.projectedConversions || null,
