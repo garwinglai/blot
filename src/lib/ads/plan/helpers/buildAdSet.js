@@ -40,8 +40,9 @@ export function buildAdSet({
   target_cpa_cents,
   age_range,
   // Flight length + the strategist's DECIDED ad count. When chosen_ad_count is
-  // set, computeAdsPerAdSet honors it (clamped only to readability); when null,
-  // it falls back to the legacy deterministic default.
+  // set, computeAdsPerAdSet honors it (clamped only to PHYSICAL delivery — Blot
+  // may run more ads than read cleanly for a directional read); when null, it
+  // falls back to the legacy deterministic default.
   duration_days = 14,
   chosen_ad_count = null,
 }) {

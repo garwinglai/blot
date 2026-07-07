@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeAdsPerAdSet, readableAdCeiling, clampDecidedAdCount } from "../computeAdsPerAdSet";
+import { computeAdsPerAdSet, readableAdCeiling, clampDecidedAdCount, physicalAdCeiling } from "../computeAdsPerAdSet";
 
 describe("computeAdsPerAdSet", () => {
   describe("budget ceiling — low-CPA (signal is abundant)", () => {
@@ -89,35 +89,53 @@ describe("computeAdsPerAdSet", () => {
     });
   });
 
-  describe("strategist-decided count (chosenAdCount) — Blot owns it", () => {
-    it("honors the strategist's number when it fits the readable ceiling", () => {
-      // $100/day, $10 CPA, 14 days → projConv = 100*14/10 = 140; ceiling = floor(140/25)=5.
-      // Blot picks 3 (conservative) → honored as 3, NOT the legacy tier default.
+  describe("strategist-decided count (chosenAdCount) — Blot owns it, bounded by PHYSICAL delivery", () => {
+    it("honors the strategist's number when the budget can deliver it", () => {
+      // $100/day → physical (budget-tier) ceiling = 15. Blot picks 3 → honored.
       expect(
         computeAdsPerAdSet({ dailyAdSetSpendCents: 10000, targetCpaCents: 1000, durationDays: 14, chosenAdCount: 3 }),
       ).toBe(3);
     });
 
-    it("clamps down to the readable ceiling when Blot over-asks", () => {
-      // Same facts (ceiling 5); Blot asks 8 → clamped to 5.
+    it("honors a directional count ABOVE the clean-read ceiling (breadth over a clean winner)", () => {
+      // Clean-read ceiling is 5 (140 conv / 25), but $100/day physically delivers
+      // ~15 ads — so Blot's 8 stands for a directional read, NOT clamped to 5.
       expect(
         computeAdsPerAdSet({ dailyAdSetSpendCents: 10000, targetCpaCents: 1000, durationDays: 14, chosenAdCount: 8 }),
-      ).toBe(5);
+      ).toBe(8);
+    });
+
+    it("clamps to physical delivery when Blot asks beyond what the budget can fund", () => {
+      // $100/day physically delivers ~15 ads; Blot asks 20 → clamped to 15.
+      expect(
+        computeAdsPerAdSet({ dailyAdSetSpendCents: 10000, targetCpaCents: 1000, durationDays: 14, chosenAdCount: 20 }),
+      ).toBe(15);
+    });
+
+    it("honors 2 ads on a thin budget for a directional read (the Ellie Pad case)", () => {
+      // $100/day, ~$31 CPA → clean-read ~1, but 2 ads each deliver ~$50/day. Blot's
+      // directional 2 must STAND, not clamp to 1 (the bug this fix closes).
+      expect(
+        computeAdsPerAdSet({ dailyAdSetSpendCents: 10000, targetCpaCents: 3111, durationDays: 14, chosenAdCount: 2 }),
+      ).toBe(2);
     });
 
     it("honors a single ad — no forced minimum of 2 (the 1-vs-2 bug)", () => {
-      // Thin budget: $20/day, $40 CPA, 14 days → projConv = 7; ceiling = floor(7/25)=0→1.
-      // Blot decided 1 (an honest single ad). Old code forced 2; now it's 1, and
-      // chat's max_ads_for_signal agrees because both use the 25/flight math.
       expect(
         computeAdsPerAdSet({ dailyAdSetSpendCents: 2000, targetCpaCents: 4000, durationDays: 14, chosenAdCount: 1 }),
       ).toBe(1);
     });
 
-    it("readableAdCeiling matches the chat facts' 25-conversions-per-ad math", () => {
+    it("readableAdCeiling (the REFERENCE, not the clamp) matches the chat facts' 25/ad math", () => {
       expect(readableAdCeiling({ dailyAdSetSpendCents: 10000, targetCpaCents: 1000, durationDays: 14 })).toBe(5);
       expect(readableAdCeiling({ dailyAdSetSpendCents: 2000, targetCpaCents: 4000, durationDays: 14 })).toBe(1);
       expect(readableAdCeiling({ dailyAdSetSpendCents: 0, targetCpaCents: 1000 })).toBeNull();
+    });
+
+    it("physicalAdCeiling is the budget tier (null when spend unknown)", () => {
+      expect(physicalAdCeiling(10000)).toBe(15); // $100/day tier
+      expect(physicalAdCeiling(0)).toBeNull();
+      expect(physicalAdCeiling(null)).toBeNull();
     });
   });
 

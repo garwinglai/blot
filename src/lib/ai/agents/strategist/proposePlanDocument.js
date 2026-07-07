@@ -33,7 +33,7 @@ import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { computeOptimizationEvent } from "@/lib/ads/business/computeOptimizationEventCascade";
 import { BLOT_TO_META } from "@/lib/ads/business/objectiveMapping";
 import { computeCreativeCapacity } from "@/lib/ads/business/creativeCapacity";
-import { clampDecidedAdCount } from "@/lib/ads/business/computeAdsPerAdSet";
+import { clampDecidedAdCount, physicalAdCeiling } from "@/lib/ads/business/computeAdsPerAdSet";
 import { deriveClampNotes } from "@/lib/ads/plan/deriveClampNotes";
 import { computeTestSize } from "@/lib/ads/business/computeTestSize";
 import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
@@ -764,9 +764,14 @@ export function createProposePlanDocumentTool(context) {
       // dropped; generated ads beyond the floor still respect readability.
       const decidedForClamp = agreedAdCount > 0 ? agreedAdCount : providedCreativeFloor;
       if (decidedForClamp > 0) {
+        // Bound Blot's decided count by PHYSICAL delivery (what the budget can each
+        // fund), not the clean-read signal ceiling — Blot may run more ads than
+        // read cleanly for a directional read. Mirrors computeAdsPerAdSet so the
+        // two clamp sites can't disagree. (max_ads_for_signal stays the REFERENCE
+        // Blot reasons from + the brief surfaces, not a silent reducer.)
         const clampedAdCount = clampDecidedAdCount({
           decided: decidedForClamp,
-          ceiling: testSizeFacts.max_ads_for_signal,
+          ceiling: physicalAdCeiling(dailyBudgetCents),
           floorAdCount: providedCreativeFloor,
         });
         for (const c of planData.campaigns || []) {

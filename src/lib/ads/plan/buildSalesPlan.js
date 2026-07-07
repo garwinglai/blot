@@ -18,6 +18,7 @@ import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { computeOptimizationEvent, OptimizationEvent } from "@/lib/ads/business/computeOptimizationEventCascade";
 import { calculateMinBudgetForLearning } from "@/lib/ads/business/mathHelpers";
 import { resolveAdSetCount, splitDailyBudgetByCount } from "@/lib/ads/business/computeAdSetCount";
+import { readableAdCeiling } from "@/lib/ads/business/computeAdsPerAdSet";
 import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
 import { PLAN_VERSION, ADVANTAGE_STATE_BY_OBJECTIVE, AD_SET_ROLE } from "./planDataSchema";
 import { buildAdSet } from "./helpers/buildAdSet";
@@ -298,8 +299,19 @@ export function buildSalesPlan(input) {
   // so the brief can show it (never a silent clamp). reason_code reflects
   // whether Blot's number stood or the signal capped it.
   const prospectingAds = ad_sets[0].ads_per_ad_set;
+  const readableCeil = readableAdCeiling({
+    dailyAdSetSpendCents: split.prospecting,
+    targetCpaCents: target_cpa_cents,
+    durationDays: schedule?.duration_days,
+  });
+  // Physically clamped: the budget couldn't fund the decided count with enough
+  // daily spend per ad to deliver at all.
   const adCountClamped =
     chosen_ad_count != null && chosen_ad_count > 0 && prospectingAds < Math.round(chosen_ad_count);
+  // Directional read: Blot deliberately ran MORE ads than read cleanly, trading a
+  // clean per-ad winner for breadth (Meta allocates across them). Only meaningful
+  // when Blot decided the count — the deterministic path keeps its legacy audit.
+  const directionalRead = chosen_ad_count != null && readableCeil != null && prospectingAds > readableCeil;
   auditEntries.push({
     key: "ads_per_ad_set",
     inputs: {
@@ -307,19 +319,24 @@ export function buildSalesPlan(input) {
       retention_spend: split.retention,
       target_cpa_cents,
       ...(chosen_ad_count != null && { strategist_ad_count: Math.round(chosen_ad_count) }),
+      ...(chosen_ad_count != null && readableCeil != null && { readable_ceiling: readableCeil }),
     },
     output: {
       prospecting: prospectingAds,
       retention: ad_sets[1]?.ads_per_ad_set || null,
     },
     reason_code: adCountClamped
-      ? "ad_count_clamped_to_signal"
-      : chosen_ad_count != null
-        ? "strategist_ad_count"
-        : "budget_signal_tier",
+      ? "ad_count_clamped_to_budget"
+      : directionalRead
+        ? "directional_read"
+        : chosen_ad_count != null
+          ? "strategist_ad_count"
+          : "budget_signal_tier",
     explanation: adCountClamped
-      ? `You picked ${Math.round(chosen_ad_count)} ads, but at this budget and cost per sale only ${prospectingAds} can each gather enough conversions to read as a winner over the flight — so the test runs ${prospectingAds}.`
-      : `Prospecting gets ${prospectingAds} ads at $${(split.prospecting / 100).toFixed(0)}/day.${ad_sets[1] ? ` Retention gets ${ad_sets[1].ads_per_ad_set} at $${(split.retention / 100).toFixed(0)}/day.` : ""}`,
+      ? `You picked ${Math.round(chosen_ad_count)} ads, but at $${(split.prospecting / 100).toFixed(0)}/day only ${prospectingAds} can each get enough daily spend to deliver — so the test runs ${prospectingAds}.`
+      : directionalRead
+        ? `Running ${prospectingAds} ads for a directional read — at this budget about ${readableCeil} would read as a statistically clean winner, so Meta leans toward the stronger creative rather than declaring a clean winner.`
+        : `Prospecting gets ${prospectingAds} ads at $${(split.prospecting / 100).toFixed(0)}/day.${ad_sets[1] ? ` Retention gets ${ad_sets[1].ads_per_ad_set} at $${(split.retention / 100).toFixed(0)}/day.` : ""}`,
   });
 
   // ─ Campaign ─────────────────────────────────────────────────────────────

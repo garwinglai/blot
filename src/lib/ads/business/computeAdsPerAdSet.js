@@ -85,6 +85,19 @@ export function clampDecidedAdCount({ decided, ceiling = null, floorAdCount = 0 
 }
 
 /**
+ * Physical delivery ceiling — the most ads this ad-set spend can each fund with
+ * enough daily budget to actually deliver during learning. This is the bound on a
+ * DECIDED count (Blot's / the user's): Blot can run more ads than read cleanly for
+ * a directional read, but never more than the budget can physically deliver.
+ * Returns null when spend is unknown → the caller falls back to Meta's platform cap.
+ */
+export function physicalAdCeiling(dailyAdSetSpendCents) {
+  const spend = Number(dailyAdSetSpendCents);
+  if (!Number.isFinite(spend) || spend <= 0) return null;
+  return byBudgetCeiling(spend);
+}
+
+/**
  * Budget ceiling — picked to ensure each ad gets ~$5–15/day effective spend.
  * Integers chosen at the top of each published agency range for Andromeda
  * diversity rewards, except the top tier which caps at 30 for headroom.
@@ -125,9 +138,14 @@ export function computeAdsPerAdSet({ dailyAdSetSpendCents, targetCpaCents, durat
   const spend = Number(dailyAdSetSpendCents);
   const cpa = Number(targetCpaCents);
 
-  // ── Strategist decided → honor it, clamped only to physical validity ──────
+  // ── Strategist decided → honor it, clamped only to PHYSICAL delivery ──────
+  // Blot owns the count. The bound is what the budget can physically deliver
+  // (each ad needs enough daily spend), NOT the clean-read signal ceiling — Blot
+  // may deliberately run more ads than read cleanly for a DIRECTIONAL read (Meta
+  // allocates across them in one ad set). The readable ceiling is a REFERENCE Blot
+  // reasons over (surfaced in chat + the brief), never a silent reducer here.
   if (chosenAdCount != null && Number.isFinite(chosenAdCount) && chosenAdCount > 0) {
-    const ceiling = readableAdCeiling({ dailyAdSetSpendCents, targetCpaCents, durationDays });
+    const ceiling = physicalAdCeiling(dailyAdSetSpendCents);
     return clampDecidedAdCount({ decided: chosenAdCount, ceiling });
   }
 
