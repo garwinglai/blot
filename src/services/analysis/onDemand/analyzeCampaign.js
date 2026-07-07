@@ -21,6 +21,7 @@ import { gatherFacts } from "./gatherFacts";
 import { reason, streamReason, leanFactsForPrompt } from "./reason";
 import { guardRecommendations } from "./guard";
 import { upsertDiagnoses } from "@/services/analysis/upsertRows";
+import { persistCampaignLedger } from "@/services/analysis/persistLedger";
 import { upsertLifecycleResults, lifecycleDedupeKey } from "@/services/analysis/lifecycleUpsert";
 import { upsertLedgerItems, ledgerDedupeKey } from "@/services/analysis/ledgerUpsert";
 import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
@@ -97,6 +98,16 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     if (recentVerdict && (probe.status === "no_data" || probe.status === "data_insufficient")) {
       const wide = await fetchFreshCampaignData(accessToken, metaCampaignId);
       if (wide) { wide.breakdowns = breakdowns; fresh = wide; }
+    }
+    // Persist the per-day rows we just fetched into the ledger. This decouples
+    // the learning substrate from the cron: every analysis (on-demand OR cron)
+    // fills campaign_metrics_daily now, and because each fetch pulls the full
+    // window, gaps between views self-heal. Idempotent; never blocks analysis.
+    try {
+      const persisted = await persistCampaignLedger({ adminClient, userId, metaCampaignId, fresh });
+      if (persisted) console.log(`[analyzeCampaign] persisted ${persisted} daily ledger rows for ${metaCampaignId}`);
+    } catch (err) {
+      console.error("[analyzeCampaign] ledger persist failed:", err.message);
     }
   }
 

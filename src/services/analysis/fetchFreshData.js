@@ -63,6 +63,11 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
       adSetSummaries: adSetsResult?.length ? summarizeAdSets(adSetsResult) : null,
       adSummaries: adsResult?.length ? summarizeAds(adsResult) : null,
       dailyTrend: summarizeDailyTrend(dailyResult?.data || [], lastActivityDate),
+      // Raw per-day campaign insight rows (each with dateStart + full metrics),
+      // kept alongside the summarized trend so the caller can persist them into
+      // the ledger (campaign_metrics_daily) — the summary drops the detail the
+      // ledger needs. Untouched by existing consumers.
+      dailyRaw: dailyResult?.data || [],
     };
   } catch (err) {
     console.error("[fetchFreshCampaignData] Failed:", err.message);

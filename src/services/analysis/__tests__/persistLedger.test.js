@@ -1,0 +1,93 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+// Capture what gets upserted without touching a DB.
+const upsertSpy = vi.fn();
+vi.mock("../upsertRows", () => ({
+  upsertCoreMetrics: (client, rows) => upsertSpy(client, rows),
+}));
+
+import { buildLedgerRows, persistCampaignLedger } from "../persistLedger";
+
+const rowFull = {
+  dateStart: "2026-07-01",
+  campaignId: "camp_1",
+  spend: 5000,
+  impressions: 1000,
+  clicks: 40,
+  ctr: 4,
+  cpc: 125,
+  cpm: 5000,
+  frequency: 1.2,
+  actions: [{ action_type: "purchase", value: "3" }],
+  actionValues: [{ action_type: "purchase", value: "150.00" }],
+  purchaseRoas: [{ value: "3.0" }],
+};
+const rowNoDate = { campaignId: "camp_1", spend: 999 }; // dropped — undated
+const rowNoCampaignId = { dateStart: "2026-07-02", spend: 2000, impressions: 500, clicks: 10, actions: [] };
+
+describe("buildLedgerRows", () => {
+  it("maps raw daily insights to campaign_metrics_daily rows via the shared transform", () => {
+    const rows = buildLedgerRows({ dailyRaw: [rowFull], userId: "u1", metaCampaignId: "camp_1" });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      user_id: "u1",
+      date: "2026-07-01",
+      entity_type: "campaign",
+      entity_id: "camp_1",
+      campaign_id: "camp_1",
+      spend_cents: 5000,
+      impressions: 1000,
+      clicks: 40,
+      conversions: 3,
+      purchases: 3,
+      conversion_value_cents: 15000,
+      roas: 3,
+    });
+  });
+
+  it("drops undated rows (a ledger fact must be dated)", () => {
+    const rows = buildLedgerRows({ dailyRaw: [rowFull, rowNoDate], userId: "u1", metaCampaignId: "camp_1" });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].date).toBe("2026-07-01");
+  });
+
+  it("backfills campaign_id and entity_id from the queried id when Meta omits them", () => {
+    const rows = buildLedgerRows({ dailyRaw: [rowNoCampaignId], userId: "u1", metaCampaignId: "camp_1" });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].entity_id).toBe("camp_1");
+    expect(rows[0].campaign_id).toBe("camp_1");
+    expect(rows[0].conversions).toBe(0);
+  });
+
+  it("returns [] for empty or missing input", () => {
+    expect(buildLedgerRows({ dailyRaw: [], userId: "u1" })).toEqual([]);
+    expect(buildLedgerRows({ dailyRaw: undefined, userId: "u1" })).toEqual([]);
+  });
+});
+
+describe("persistCampaignLedger", () => {
+  beforeEach(() => upsertSpy.mockClear());
+
+  it("no-ops (returns 0, no upsert) when inputs are missing or empty", async () => {
+    expect(await persistCampaignLedger({ adminClient: null, userId: "u1", fresh: { dailyRaw: [rowFull] } })).toBe(0);
+    expect(await persistCampaignLedger({ adminClient: {}, userId: "u1", fresh: null })).toBe(0);
+    expect(await persistCampaignLedger({ adminClient: {}, userId: "u1", fresh: { dailyRaw: [] } })).toBe(0);
+    expect(upsertSpy).not.toHaveBeenCalled();
+  });
+
+  it("upserts the built rows and returns the count", async () => {
+    const admin = { tag: "admin" };
+    const n = await persistCampaignLedger({
+      adminClient: admin,
+      userId: "u1",
+      metaCampaignId: "camp_1",
+      fresh: { dailyRaw: [rowFull, rowNoDate, rowNoCampaignId] },
+    });
+    expect(n).toBe(2); // rowNoDate dropped
+    expect(upsertSpy).toHaveBeenCalledTimes(1);
+    const [client, rows] = upsertSpy.mock.calls[0];
+    expect(client).toBe(admin);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.entity_type === "campaign" && r.date)).toBe(true);
+  });
+});
