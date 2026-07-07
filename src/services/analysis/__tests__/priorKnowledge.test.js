@@ -1,0 +1,137 @@
+import { describe, it, expect } from "vitest";
+import { buildPriorKnowledge } from "../priorKnowledge";
+import { formatPriorKnowledge } from "../formatPriorKnowledge";
+
+// A graded observation the way capture writes it into creative_insights.
+function read({ angle, confidence = "high", meta_allocated = false, losers = [] }) {
+  return { confidence, meta_allocated, winner: { genome: { angle } }, losers: losers.map((a) => ({ genome: { angle: a } })) };
+}
+function row({ product_id = "prod_1", objective = "OUTCOME_SALES", created_at = "2026-03-01", cpa_cents = 900, roas = 2.2, daily_budget_cents = 5000, duration_days = 14, optimization_event = "Purchase", winning_angles = [], losing_angles = [], observations = null }) {
+  return { product_id, objective, created_at, cpa_cents, roas, daily_budget_cents, duration_days, optimization_event, winning_angles, losing_angles, creative_insights: observations ? { observations } : null };
+}
+
+describe("buildPriorKnowledge", () => {
+  it("returns null when there are no rows", () => {
+    expect(buildPriorKnowledge([])).toBeNull();
+    expect(buildPriorKnowledge(null)).toBeNull();
+  });
+
+  it("scopes to one product when productId given (learnings load account-wide)", () => {
+    const rows = [
+      row({ product_id: "prod_1", cpa_cents: 800 }),
+      row({ product_id: "prod_2", cpa_cents: 5000 }),
+    ];
+    const p = buildPriorKnowledge(rows, { productId: "prod_1" });
+    expect(p.campaign_count).toBe(1);
+    expect(p.economics.cpa_cents.mid).toBe(800); // prod_2's 5000 excluded
+    expect(buildPriorKnowledge(rows, { productId: "prod_missing" })).toBeNull();
+  });
+
+  it("builds the economics band from the product's own CPA/ROAS history", () => {
+    const p = buildPriorKnowledge([
+      row({ cpa_cents: 700, roas: 2.8, created_at: "2026-01-01" }),
+      row({ cpa_cents: 900, roas: 2.2, created_at: "2026-02-01" }),
+      row({ cpa_cents: 1100, roas: 1.9, created_at: "2026-03-01" }),
+    ]);
+    expect(p.campaign_count).toBe(3);
+    expect(p.economics.cpa_cents).toEqual({ low: 700, mid: 900, high: 1100 });
+    expect(p.economics.roas.low).toBe(1.9);
+    expect(p.last_run_date).toBe("2026-03-01");
+  });
+
+  it("prefers same-objective priors and flags when it falls back", () => {
+    const rows = [
+      row({ objective: "OUTCOME_SALES", cpa_cents: 800 }),
+      row({ objective: "Lead Generation", cpa_cents: 300 }),
+    ];
+    const sales = buildPriorKnowledge(rows, { objective: "OUTCOME_SALES" });
+    expect(sales.campaign_count).toBe(1);
+    expect(sales.objective_matched).toBe(true);
+
+    const app = buildPriorKnowledge(rows, { objective: "OUTCOME_APP_PROMOTION" });
+    expect(app.campaign_count).toBe(2); // no match → all, flagged
+    expect(app.objective_matched).toBe(false);
+  });
+
+  it("classifies angles: fair win = proven, Meta pick = meta_favored, fair loss = weak", () => {
+    const p = buildPriorKnowledge([
+      row({ observations: [
+        read({ angle: "urgency", confidence: "high", losers: ["feature"] }),          // fair win + fair loss
+        read({ angle: "discount", confidence: "moderate", meta_allocated: true, losers: ["value"] }), // Meta pick; value starved
+      ] }),
+    ]);
+    expect(p.creative.proven.map((x) => x.angle)).toEqual(["urgency"]);
+    expect(p.creative.meta_favored.map((x) => x.angle)).toEqual(["discount"]);
+    expect(p.creative.weak.map((x) => x.angle)).toEqual(["feature"]);
+    // value was Meta-starved → never condemned
+    expect(p.creative.weak.map((x) => x.angle)).not.toContain("value");
+  });
+
+  it("a repeated fair win is graded high even if each single read was moderate", () => {
+    const p = buildPriorKnowledge([
+      row({ created_at: "2026-01-01", observations: [read({ angle: "urgency", confidence: "moderate" })] }),
+      row({ created_at: "2026-02-01", observations: [read({ angle: "urgency", confidence: "moderate" })] }),
+    ]);
+    const urgency = p.creative.proven.find((x) => x.angle === "urgency");
+    expect(urgency.won_campaigns).toBe(2);
+    expect(urgency.confidence).toBe("high");
+  });
+
+  it("an angle that ever won a fair test is never listed as weak", () => {
+    const p = buildPriorKnowledge([
+      row({ observations: [read({ angle: "urgency", confidence: "high" })] }),
+      row({ observations: [read({ angle: "social", confidence: "high", losers: ["urgency"] })] }),
+    ]);
+    expect(p.creative.proven.map((x) => x.angle)).toContain("urgency");
+    expect(p.creative.weak.map((x) => x.angle)).not.toContain("urgency");
+  });
+
+  it("falls back to flat angle lists when a row has no graded observations", () => {
+    const p = buildPriorKnowledge([row({ winning_angles: ["bold_claim"], losing_angles: ["soft_sell"] })]);
+    expect(p.creative.proven.map((x) => x.angle)).toContain("bold_claim");
+    expect(p.creative.weak.map((x) => x.angle)).toContain("soft_sell");
+  });
+
+  it("summarizes config with medians", () => {
+    const p = buildPriorKnowledge([
+      row({ daily_budget_cents: 3000, duration_days: 7, optimization_event: "Purchase" }),
+      row({ daily_budget_cents: 5000, duration_days: 14, optimization_event: "Add to cart" }),
+      row({ daily_budget_cents: 9000, duration_days: 21, optimization_event: "Purchase" }),
+    ]);
+    expect(p.config.typical_daily_budget_cents).toBe(5000);
+    expect(p.config.typical_duration_days).toBe(14);
+    expect(p.config.optimization_events.sort()).toEqual(["Add to cart", "Purchase"]);
+  });
+});
+
+describe("formatPriorKnowledge", () => {
+  const priors = buildPriorKnowledge([
+    row({ cpa_cents: 700, roas: 2.8, observations: [read({ angle: "urgency", confidence: "high", losers: ["feature"] }), read({ angle: "discount", meta_allocated: true, confidence: "moderate" })] }),
+    row({ cpa_cents: 1100, roas: 1.9, observations: [read({ angle: "urgency", confidence: "high" })] }),
+  ], { objective: "OUTCOME_SALES" });
+
+  it("returns '' when there are no priors", () => {
+    expect(formatPriorKnowledge(null, { mode: "planning" })).toBe("");
+  });
+
+  it("planning framing = starting hypotheses, keep testing", () => {
+    const txt = formatPriorKnowledge(priors, { mode: "planning", productName: "Widget" });
+    expect(txt).toMatch(/knowledge, not instructions/);
+    expect(txt).toMatch(/starting hypotheses/);
+    expect(txt).toMatch(/back your own judgment/);
+    expect(txt).toMatch(/urgency/);
+    expect(txt).toMatch(/\$7\.00/); // CPA band in dollars
+  });
+
+  it("analysis framing = judge against history, live data wins", () => {
+    const txt = formatPriorKnowledge(priors, { mode: "analysis" });
+    expect(txt).toMatch(/live data is the truth/);
+    expect(txt).toMatch(/wins for this verdict/);
+  });
+
+  it("labels Meta's pick distinctly from a fair win", () => {
+    const txt = formatPriorKnowledge(priors, { mode: "planning" });
+    expect(txt).toMatch(/Meta has repeatedly favored/);
+    expect(txt).toMatch(/discount/);
+  });
+});

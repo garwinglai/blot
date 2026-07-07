@@ -1,0 +1,129 @@
+/**
+ * Read-back: turn a product's past campaign learnings into a curated "prior
+ * knowledge" object — the shared source that feeds BOTH the fact-sheet prompt
+ * (planning + analysis) and the UI disclosure, so what Blot reads and what the
+ * user sees can never drift.
+ *
+ * Stance (per the whole feature): priors are grounded REFERENCE with confidence
+ * attached, never rules. Each campaign is a new test. The confidence grades we
+ * captured are exactly what lets Blot weigh a proven head-to-head winner
+ * differently from a Meta-favored pick or an untested angle — the formatter
+ * frames it as reference, and the model forms its own judgment.
+ *
+ * Deterministic curation of graded facts; the LLM synthesizes meaning.
+ */
+
+import { normalizeObjectiveKey } from "@/lib/ads/business/objectiveKey";
+
+const TIER_ORDER = ["directional", "low", "moderate", "high"];
+const betterTier = (a, b) => (TIER_ORDER.indexOf(a) >= TIER_ORDER.indexOf(b) ? a : b);
+const isTrusted = (c) => c === "moderate" || c === "high";
+
+/**
+ * Row contract (normalize at the call site to this shape):
+ *   { objective, created_at, cpa_cents, roas, daily_budget_cents, duration_days,
+ *     optimization_event, winning_angles[], losing_angles[], creative_insights }
+ *
+ * @param {object[]} rows - past product_learnings rows (each carries product_id)
+ * @param {{ objective?: string, productId?: string }} [opts] - current objective
+ *   (prefer like-for-like priors) and productId (REQUIRED-in-spirit: learnings are
+ *   loaded account-wide, so blending across products is wrong — always scope).
+ * @returns {object|null} curated priors, or null when there's nothing to show
+ */
+export function buildPriorKnowledge(rows, { objective = null, productId = null } = {}) {
+  let all = (Array.isArray(rows) ? rows : []).filter(Boolean);
+  // Scope to ONE product — the loader pulls account-wide, so without this the
+  // economics band + angle history would mix unrelated products.
+  if (productId) all = all.filter((r) => r.product_id === productId);
+  if (!all.length) return null;
+
+  // Prefer same-objective priors (like-for-like); fall back to all, flagged.
+  const key = normalizeObjectiveKey(objective);
+  const sameObj = key ? all.filter((r) => normalizeObjectiveKey(r.objective) === key) : [];
+  const used = sameObj.length ? sameObj : all;
+  const objective_matched = sameObj.length > 0;
+
+  return {
+    campaign_count: used.length,
+    objective_matched,
+    last_run_date: used.map((r) => r.created_at).filter(Boolean).sort().pop() || null,
+    economics: economicsOf(used),
+    creative: creativeOf(used),
+    config: configOf(used),
+  };
+}
+
+// This product's OWN performance band — the baseline to plan from / judge against.
+function economicsOf(rows) {
+  const cpa = rows.map((r) => r.cpa_cents).filter((v) => v > 0).sort((a, b) => a - b);
+  const roas = rows.map((r) => r.roas).filter((v) => v > 0).sort((a, b) => a - b);
+  const band = (arr) => (arr.length ? { low: arr[0], mid: arr[Math.floor(arr.length / 2)], high: arr[arr.length - 1] } : null);
+  return { cpa_cents: band(cpa), roas: band(roas) };
+}
+
+// Aggregate creative signal across campaigns, carrying WHY we trust each angle:
+// won a fair head-to-head (strongest, esp. repeated), Meta's repeated pick
+// (softer), or lost fair tests. Prefer the graded genome observations; fall back
+// to the flat angle lists for older/imported rows that lack them.
+function creativeOf(rows) {
+  const acc = new Map(); // angle -> { wonFair, wonMeta, lostFair, bestFair, campaigns:Set }
+  const get = (a) => {
+    if (!acc.has(a)) acc.set(a, { wonFair: 0, wonMeta: 0, lostFair: 0, bestFair: "directional", campaigns: new Set() });
+    return acc.get(a);
+  };
+
+  rows.forEach((r, i) => {
+    const obs = r.creative_insights?.observations;
+    if (Array.isArray(obs) && obs.length) {
+      for (const read of obs) {
+        const wAngle = read.winner?.genome?.angle;
+        if (wAngle && isTrusted(read.confidence)) {
+          const e = get(wAngle);
+          e.campaigns.add(i);
+          if (read.meta_allocated) e.wonMeta += 1;
+          else { e.wonFair += 1; e.bestFair = betterTier(e.bestFair, read.confidence); }
+        }
+        // Only a FAIR head-to-head can condemn a loser (never a Meta-starved ad).
+        if (!read.meta_allocated) {
+          for (const l of read.losers || []) {
+            const lAngle = l?.genome?.angle;
+            if (lAngle) { const e = get(lAngle); e.lostFair += 1; e.campaigns.add(i); }
+          }
+        }
+      }
+    } else {
+      // Flat fallback: our capture already gates these, but the grade wasn't kept.
+      for (const a of r.winning_angles || []) { const e = get(a); e.wonFair += 1; e.bestFair = betterTier(e.bestFair, "moderate"); e.campaigns.add(i); }
+      for (const a of r.losing_angles || []) { const e = get(a); e.lostFair += 1; e.campaigns.add(i); }
+    }
+  });
+
+  const proven = [], meta_favored = [], weak = [];
+  for (const [angle, e] of acc) {
+    const campaigns = e.campaigns.size;
+    if (e.wonFair >= 1) {
+      // A repeated fair win is the strongest signal we can record.
+      const confidence = e.wonFair >= 2 ? "high" : e.bestFair;
+      proven.push({ angle, won_campaigns: e.wonFair, confidence });
+    } else if (e.wonMeta >= 1) {
+      meta_favored.push({ angle, seen_campaigns: e.wonMeta, confidence: e.wonMeta >= 2 ? "moderate" : "low" });
+    } else if (e.lostFair >= 1) {
+      weak.push({ angle, lost_campaigns: e.lostFair });
+    }
+  }
+  // Strongest first.
+  proven.sort((a, b) => TIER_ORDER.indexOf(b.confidence) - TIER_ORDER.indexOf(a.confidence) || b.won_campaigns - a.won_campaigns);
+  return { proven, meta_favored, weak };
+}
+
+// Light config reference — what budget / duration / optimization this product has
+// actually run with. Median so a single outlier campaign doesn't skew it.
+function configOf(rows) {
+  const median = (arr) => { const s = arr.filter((v) => v > 0).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
+  const events = [...new Set(rows.map((r) => r.optimization_event).filter(Boolean))];
+  return {
+    typical_daily_budget_cents: median(rows.map((r) => r.daily_budget_cents)),
+    typical_duration_days: median(rows.map((r) => r.duration_days)),
+    optimization_events: events,
+  };
+}

@@ -269,7 +269,7 @@ export async function loadPastLearnings({ supabase, userId, productId = null, li
   try {
     let q = supabase
       .from("product_learnings")
-      .select("id, product_id, campaign_number, winning_angles, losing_angles, audience_insights, actual_metrics, projected_metrics, variance, blot_assessment, blot_next_recommendation, objective, daily_budget_cents, duration_days, created_at")
+      .select("id, product_id, campaign_number, winning_angles, losing_angles, creative_insights, audience_insights, actual_metrics, projected_metrics, variance, blot_assessment, blot_next_recommendation, objective, optimization_event, daily_budget_cents, duration_days, created_at")
       .eq("user_id", userId)
       .in("blot_assessment", ["complete", "complete_early_stop"])
       .order("created_at", { ascending: false })
@@ -284,6 +284,14 @@ export async function loadPastLearnings({ supabase, userId, productId = null, li
       winning_angles: row.winning_angles || [],
       losing_angles: row.losing_angles || [],
       audience_insights: row.audience_insights || null,
+      // Graded creative genome + config, for buildPriorKnowledge (the read-back).
+      creative_insights: row.creative_insights || null,
+      optimization_event: row.optimization_event || null,
+      daily_budget_cents: row.daily_budget_cents ?? null,
+      duration_days: row.duration_days ?? null,
+      cpa_cents: row.actual_metrics?.cpa_cents ?? null,
+      roas: row.actual_metrics?.roas ?? null,
+      // Legacy aliases the CPA blender (aggregateProductLearnings) reads.
       actual_cpa_cents: row.actual_metrics?.cpa_cents ?? null,
       actual_roas: row.actual_metrics?.roas ?? null,
       assessment: row.blot_assessment,

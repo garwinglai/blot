@@ -14,6 +14,7 @@
  */
 
 import { OPTIMIZATION_EVENT_POSTURE } from "@/lib/ads/business/optimizationEventPosture";
+import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 
 const fmtList = (xs) => (Array.isArray(xs) && xs.length ? xs.join(", ") : "—");
 
@@ -151,8 +152,9 @@ function renderStatedRequest(statedIntent) {
   return lines.join("\n");
 }
 
-export function buildChoicePrompt({ manifest, menu, numbers, contextSnapshot, statedIntent = null }) {
+export function buildChoicePrompt({ manifest, menu, numbers, contextSnapshot, statedIntent = null, priorKnowledge = null, productName = "this product" }) {
   const statedRequest = renderStatedRequest(statedIntent);
+  const priorBlock = formatPriorKnowledge(priorKnowledge, { mode: "planning", productName });
   return `You are Blot, a senior performance-marketing strategist. Choose the campaign strategy for THIS specific business. Be specific to them — never generic.
 
 ## The business
@@ -166,7 +168,7 @@ ${renderMenu(menu)}
 
 ## Economics already computed for you (reason over these — do NOT restate or invent any numbers)
 ${renderNumbers(numbers)}
-
+${priorBlock ? `\n## What this product has done before (reference, not rules)\n${priorBlock}\n` : ""}
 ## Strategy principles (apply judgment — these are posture, not rules to recite)
 ${STRATEGY_PRINCIPLES}
 

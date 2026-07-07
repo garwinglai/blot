@@ -40,6 +40,8 @@ export async function runAdaptiveStrategist({
   contextSnapshot,
   economics,
   statedIntent = null,
+  priorKnowledge = null,
+  productName = "this product",
   generateChoice = defaultGenerateChoice,
 }) {
   // Step 1 — grounded inputs (P1 step 1: strategy-independent only).
@@ -51,7 +53,7 @@ export async function runAdaptiveStrategist({
   // statedIntent (the user's explicit objective/goal, when captured) lets the
   // strategist honor an explicit ask and advise on any tradeoff; null → infer
   // purely from business signals (the default).
-  const raw = await generateChoice({ manifest, menu, numbers, contextSnapshot, statedIntent });
+  const raw = await generateChoice({ manifest, menu, numbers, contextSnapshot, statedIntent, priorKnowledge, productName });
   let choice;
   try {
     choice = StrategyChoiceSchema.parse(raw);

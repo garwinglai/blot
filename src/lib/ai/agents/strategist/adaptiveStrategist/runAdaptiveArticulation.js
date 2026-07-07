@@ -20,6 +20,7 @@
 import { runAdaptiveStrategist as defaultRunStrategist } from "./runAdaptiveStrategist";
 import { buildAdaptiveStrategistInput } from "./buildAdaptiveStrategistInput";
 import { structureToProposedPlan } from "./structureToProposedPlan";
+import { buildPriorKnowledge } from "@/services/analysis/priorKnowledge";
 
 /**
  * Synthesize the decision_context economics block downstream consumers read
@@ -78,9 +79,24 @@ export async function runAdaptiveArticulation({ workingDraft, contextSnapshot, r
       ? { objective: ui.objective_preference || null, goal: ui.campaign_goal || null }
       : null;
 
+  // Prior knowledge — this product's own past-campaign learnings, curated once
+  // and threaded to BOTH the strategist prompt (reference for the decision) and
+  // the proposed_plan_meta (so the plan brief UI shows the same object). Learnings
+  // load account-wide, so scope to the chosen product. Objective-matched when the
+  // user stated one. Null (→ no injection) when there are no priors.
+  const productId = ui.product_id_choice || null;
+  const priorKnowledge = buildPriorKnowledge(contextSnapshot?.meta?.past_winning_angles, {
+    objective: ui.objective_preference || null,
+    productId,
+  });
+  const productName =
+    contextSnapshot?.business?.products?.find((p) => p.id === productId)?.name ||
+    contextSnapshot?.business?.products?.find((p) => p.id === productId)?.title ||
+    "this product";
+
   let result;
   try {
-    result = await runStrategist({ builderInput, contextSnapshot, economics, statedIntent });
+    result = await runStrategist({ builderInput, contextSnapshot, economics, statedIntent, priorKnowledge, productName });
   } catch (err) {
     console.warn("[adaptiveStrategist] runAdaptiveStrategist threw, falling back:", err?.message);
     return { workingDraft, ok: false, source: null };
@@ -108,6 +124,10 @@ export async function runAdaptiveArticulation({ workingDraft, contextSnapshot, r
         source: "adaptive_strategist",
         choice: result.choice,
         grounding: result.grounding,
+        // The curated priors the strategist referenced — carried so llmPlanToPlanData
+        // can persist them into plan_data for the plan brief's disclosure. Null when
+        // the product has no past campaigns.
+        prior_learnings: priorKnowledge || null,
         retry_count: 0,
         generated_at: new Date().toISOString(),
       },
