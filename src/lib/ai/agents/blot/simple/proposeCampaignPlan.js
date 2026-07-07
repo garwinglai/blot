@@ -478,55 +478,14 @@ export async function runCampaignPlanEmit({ args, context }) {
         return JSON.stringify({ error: fused.error || "Plan emit failed." });
       }
 
-      // ── Readable plan summary (so dogfood logs show the decision, not a blob) ──
-      // NOTE: this reads the PERSISTED plan_data (proposePlanDocument's shape),
-      // which stores CPAs under success_metrics + a hypothesis CPA RANGE, not a
-      // single top-level expected_cpa. We read those real locations so the log
-      // matches what's actually saved + rendered, not an intermediate.
-      const pd = fused.planDocument.plan_data || {};
-      const fmt = (c) => (typeof c === "number" ? `$${(c / 100).toFixed(2)}` : "n/a");
-      const sm = pd.success_metrics || {};
-      const cpaRange = pd.hypothesis?.projected_outcomes?.per_sale
-        || pd.hypothesis?.projected_outcomes?.projected_cpa_range_cents
-        || null;
-      const expectedRange = cpaRange
-        ? `${fmt(cpaRange.cpa_low_cents ?? cpaRange.low)}–${fmt(cpaRange.cpa_high_cents ?? cpaRange.high)}`
-        : "n/a";
-      const adSets = (pd.campaigns?.[0]?.ad_sets || []).map((a) => ({
-        role: a.role || a.audience_type,
-        event: a.optimization_event,
-        budget: fmt(a.budget_cents),
-      }));
-      const gates = (pd.decision_notes || [])
-        .filter((n) => n.severity === "critical")
-        .map((n) => n.key);
-      // Geo trace — so dogfood logs prove whether the saved Ad-Defaults region
-      // actually reached the plan (vs silently defaulting to US). Reads the
-      // SAVED intent that was applied and the resulting first ad set's targeting.
-      const adSetGeo = pd.campaigns?.[0]?.ad_sets?.[0]?.targeting || {};
-      const geoTrace = {
-        saved_intent_type: savedGeoIntent?.type || "none",
-        saved_label: savedGeoIntent?.label || null,
-        applied: adSetGeo.custom_locations?.length
-          ? `local radius (${adSetGeo.custom_locations.length} location${adSetGeo.custom_locations.length > 1 ? "s" : ""})`
-          : adSetGeo.regions?.length
-            ? `states: ${adSetGeo.regions.join(", ")}`
-            : `countries: ${(adSetGeo.countries || []).join(", ") || "US (default)"}`,
-      };
-      console.info("[blot:simple] PLAN EMITTED", {
-        plan_id: fused.planDocument.plan_id,
-        campaign: fused.planDocument.campaign_name,
-        objective: pd.objective,
-        geo: geoTrace,
-        daily_budget: fmt(pd.daily_budget_cents),
-        break_even_cpa: fmt(pd.break_even_cpa_cents ?? sm.target_cpa_cents),
-        expected_cpa_range: expectedRange,
-        ad_sets: adSets,
-        blocking_gates: gates.length ? gates : "none (not merged into persisted plan_data)",
-        restraint_count: (pd.restraint_reasons || []).length,
-      });
-
-      return JSON.stringify({
+      // The plan is now PERSISTED. From here on nothing best-effort (the readable
+      // log below) may throw and discard the plan_id. A throw past this point used
+      // to propagate out of runCampaignPlanEmit → build_campaign (which awaits it
+      // outside any try), returning a tool error to the model AFTER the row was
+      // saved. The model then retried build_campaign, hit the draft-exists guard,
+      // and the user got an ORPHAN plan with no creatives + no View Plan button.
+      // Build the return value first so a saved plan is always returned.
+      const result = JSON.stringify({
         plan_id: fused.planDocument.plan_id,
         plan_data: fused.planDocument.plan_data,
         campaign_entity_id: fused.planDocument.campaign_entity_id,
@@ -535,6 +494,68 @@ export async function runCampaignPlanEmit({ args, context }) {
         // uses this to skip re-seeding/re-kicking a build over the live cohort.
         ...(fused.planDocument.already_existed && { already_existed: true }),
       });
+
+      // ── Readable plan summary (so dogfood logs show the decision, not a blob) ──
+      // NOTE: this reads the PERSISTED plan_data (proposePlanDocument's shape),
+      // which stores CPAs under success_metrics + a hypothesis CPA RANGE, not a
+      // single top-level expected_cpa. We read those real locations so the log
+      // matches what's actually saved + rendered, not an intermediate. Best-effort
+      // only — wrapped so a formatting slip on an unexpected plan shape can never
+      // orphan the plan; if it throws we log the cause (with stack) and still return.
+      try {
+        const pd = fused.planDocument.plan_data || {};
+        const fmt = (c) => (typeof c === "number" ? `$${(c / 100).toFixed(2)}` : "n/a");
+        const sm = pd.success_metrics || {};
+        const cpaRange = pd.hypothesis?.projected_outcomes?.per_sale
+          || pd.hypothesis?.projected_outcomes?.projected_cpa_range_cents
+          || null;
+        const expectedRange = cpaRange
+          ? `${fmt(cpaRange.cpa_low_cents ?? cpaRange.low)}–${fmt(cpaRange.cpa_high_cents ?? cpaRange.high)}`
+          : "n/a";
+        const adSets = (pd.campaigns?.[0]?.ad_sets || []).map((a) => ({
+          role: a.role || a.audience_type,
+          event: a.optimization_event,
+          budget: fmt(a.budget_cents),
+        }));
+        const gates = (pd.decision_notes || [])
+          .filter((n) => n.severity === "critical")
+          .map((n) => n.key);
+        // Geo trace — so dogfood logs prove whether the saved Ad-Defaults region
+        // actually reached the plan (vs silently defaulting to US). Reads the
+        // SAVED intent that was applied and the resulting first ad set's targeting.
+        const adSetGeo = pd.campaigns?.[0]?.ad_sets?.[0]?.targeting || {};
+        const geoTrace = {
+          saved_intent_type: savedGeoIntent?.type || "none",
+          saved_label: savedGeoIntent?.label || null,
+          applied: adSetGeo.custom_locations?.length
+            ? `local radius (${adSetGeo.custom_locations.length} location${adSetGeo.custom_locations.length > 1 ? "s" : ""})`
+            : adSetGeo.regions?.length
+              ? `states: ${adSetGeo.regions.join(", ")}`
+              : `countries: ${(adSetGeo.countries || []).join(", ") || "US (default)"}`,
+        };
+        console.info("[blot:simple] PLAN EMITTED", {
+          plan_id: fused.planDocument.plan_id,
+          campaign: fused.planDocument.campaign_name,
+          objective: pd.objective,
+          geo: geoTrace,
+          daily_budget: fmt(pd.daily_budget_cents),
+          break_even_cpa: fmt(pd.break_even_cpa_cents ?? sm.target_cpa_cents),
+          expected_cpa_range: expectedRange,
+          ad_sets: adSets,
+          blocking_gates: gates.length ? gates : "none (not merged into persisted plan_data)",
+          restraint_count: (pd.restraint_reasons || []).length,
+        });
+      } catch (logErr) {
+        // This is the exact orphan mechanism, now caught: the plan is saved, so
+        // return it — but surface WHAT broke so we can fix the shape assumption.
+        console.error("[blot:simple] PLAN EMITTED — summary log threw AFTER persist (plan saved, returning it anyway)", {
+          plan_id: fused.planDocument.plan_id,
+          error: logErr?.message,
+          stack: logErr?.stack,
+        });
+      }
+
+      return result;
 }
 
 export function createSimpleProposePlanTool(context) {
