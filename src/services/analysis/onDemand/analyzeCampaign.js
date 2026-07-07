@@ -23,6 +23,7 @@ import { guardRecommendations } from "./guard";
 import { upsertDiagnoses } from "@/services/analysis/upsertRows";
 import { persistCampaignLedger } from "@/services/analysis/persistLedger";
 import { maybeCrystallizeLearnings } from "@/services/analysis/crystallizeLearnings";
+import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
 import { upsertLifecycleResults, lifecycleDedupeKey } from "@/services/analysis/lifecycleUpsert";
 import { upsertLedgerItems, ledgerDedupeKey } from "@/services/analysis/ledgerUpsert";
 import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
@@ -124,7 +125,7 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
   // 4b. Creative context + prior results, in parallel. Creative enrichment (fetch
   //     the full creative + frames, download, downscale) is the slow one; the prior-
   //     results DB read rides alongside it.
-  const [creativeImages, priorResults, priorAnalyses, landingPage, openWorklist] = await Promise.all([
+  const [creativeImages, priorResults, priorAnalyses, landingPage, openWorklist, priorKnowledge] = await Promise.all([
     // Synthetic ads have no real Meta creative ids, so skip the image fetch (the read
     // works text-only); prior results need a real product. Prior analyses still apply
     // (they read persisted health rows by id), so the continuity loop is testable.
@@ -137,6 +138,10 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     resolveLandingPage(accessToken, facts),
     // The cards still open on the owner's board — the persistent worklist Blot re-ranks + clears.
     loadOpenWorklist(adminClient, userId, metaCampaignId),
+    // This product's curated prior knowledge — the graded read-back, so analysis
+    // judges against the product's OWN history, not just generic benchmarks. Null
+    // for imported campaigns with no product link or no completed past campaigns.
+    synthetic ? Promise.resolve(null) : fetchPriorKnowledgeForProduct({ adminClient, userId, productId: entity?.product_id, objective }),
   ]);
 
   // Fold the open worklist into CONTINUITY so the analyzer sees exactly what the owner still has
@@ -158,7 +163,7 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
 
   // Emit the visual context up front (benchmarks, creative thumbnails, trend, funnel)
   // so the streaming UI can render each finding's anchored visual the moment it lands.
-  onEvent?.({ type: "context", visuals: buildStreamVisuals(facts, creativeImages) });
+  onEvent?.({ type: "context", visuals: buildStreamVisuals(facts, creativeImages), prior_learnings: priorKnowledge || null });
 
   // 5. reason — the single LLM call. Stream it (findings appear as Blot writes) when
   //    a consumer is listening; otherwise the plain non-streaming path.
@@ -170,6 +175,8 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     plan: business.plan,
     priorResults,
     priorAnalyses: priorAnalysesForPrompt,
+    priorKnowledge,
+    productName: business.product?.name || "this product",
     creativeImages,
     landingPage,
     timeZone,

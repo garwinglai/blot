@@ -17,6 +17,15 @@ import { generateObjectWithFallback, resolveModelConfig } from "@/lib/ai/core/ro
 import { buildTodayLine } from "@/lib/utils/dateFormat";
 import { RECOMMENDABLE_ACTION_KEYS, getLever } from "@/lib/ads/actions/registry";
 import { META_BEST_PRACTICES } from "./metaBestPractices";
+import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
+
+// The curated prior-knowledge block for the analyzer: judge this campaign against
+// the product's OWN history, but the live data wins (analysis framing). Empty
+// string when there are no priors, so buildReasonRequest's filter(Boolean) drops it.
+function priorKnowledgeBlock(context) {
+  const block = formatPriorKnowledge(context.priorKnowledge, { mode: "analysis", productName: context.productName });
+  return block ? `## WHAT THIS PRODUCT HAS DONE BEFORE (reference, not rules)\n${block}` : "";
+}
 
 // Executable action vocabulary — every value maps to a real move in
 // runLifecycleAction (kill_* pause on Meta) and the lifecycle_actions CHECK.
@@ -512,7 +521,7 @@ function buildLandingPageBlock(lp) {
   ].join("\n");
 }
 
-function buildReasonRequest(factSheet, context = {}) {
+export function buildReasonRequest(factSheet, context = {}) {
   const textPrompt = [
     // Anchor every date the model reasons about in the owner's timezone (the server is UTC).
     // `actions_taken` carry days_since (relative); derive any calendar date from this TODAY,
@@ -527,6 +536,7 @@ function buildReasonRequest(factSheet, context = {}) {
     context.plan ? JSON.stringify(context.plan, null, 2) : "",
     context.priorResults ? "## PAST RESULTS (this product's recent campaigns — calibrate against them)" : "",
     context.priorResults ? JSON.stringify(context.priorResults, null, 2) : "",
+    priorKnowledgeBlock(context),
     context.priorAnalyses ? "## CONTINUITY — your prior reads of THIS campaign and the actions the owner has taken since" : "",
     context.priorAnalyses ? JSON.stringify(context.priorAnalyses, null, 2) : "",
     "",
