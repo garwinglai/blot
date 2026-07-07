@@ -392,11 +392,15 @@ export async function runCampaignPlanEmit({ args, context }) {
             address: localAddress,
           })
         : null;
+      // Declared OUTSIDE the branch — the geo-trace summary log at the end reads
+      // it on every path. Declaring it inside the else made any geo_scope-decided
+      // plan throw ReferenceError AFTER persist (the orphan-draft root cause,
+      // caught live by the post-persist diagnostic on 2026-07-07).
+      const savedGeoIntent = contextSnapshot?.business?.campaign_defaults?.geo?.intent || null;
       if (decidedGeo) {
         wd.user_inputs.geo_intent = decidedGeo.geo;
         wd.user_inputs.geo_label = decidedGeo.label;
       } else {
-        const savedGeoIntent = contextSnapshot?.business?.campaign_defaults?.geo?.intent || null;
         const savedGeo = translateSavedGeoIntent(savedGeoIntent);
         if (savedGeo) {
           wd.user_inputs.geo_intent = savedGeo;

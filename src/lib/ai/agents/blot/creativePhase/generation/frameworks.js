@@ -292,6 +292,7 @@ export function headlineStrategyGuidance(id) {
 export const ANGLE_STRATEGIES = [
   "pain",
   "desire",
+  "urgency",
   "time_saving",
   "effort_saving",
   "identity",
@@ -307,6 +308,7 @@ export const ANGLE_STRATEGIES = [
 const ANGLE_STRATEGY_GUIDANCE = {
   pain: "Attacks a specific painful moment or recurring frustration. Puts language on something the audience feels but hasn't named.",
   desire: "Ignites aspiration. Shows what life looks like once this is solved — the version of themselves or their world they want.",
+  urgency: "Sells the cost of waiting. The problem is happening RIGHT NOW and every day without the product has a real price — distinct from pain (the frustration itself) because the lever is time pressure, not the feeling. Only valid when the now-cost is real; never manufacture fake scarcity or countdowns.",
   time_saving: "Sells hours back. Quantifies the time the audience gets back per week/month/year.",
   effort_saving: "Sells less work. Attacks the labor or complexity of the current way, not the time it takes.",
   identity: "Sells who you become or who you are. Addresses self-image — 'people like me' use this.",
