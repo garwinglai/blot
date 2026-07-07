@@ -22,6 +22,7 @@ import { reason, streamReason, leanFactsForPrompt } from "./reason";
 import { guardRecommendations } from "./guard";
 import { upsertDiagnoses } from "@/services/analysis/upsertRows";
 import { persistCampaignLedger } from "@/services/analysis/persistLedger";
+import { maybeCrystallizeLearnings } from "@/services/analysis/crystallizeLearnings";
 import { upsertLifecycleResults, lifecycleDedupeKey } from "@/services/analysis/lifecycleUpsert";
 import { upsertLedgerItems, ledgerDedupeKey } from "@/services/analysis/ledgerUpsert";
 import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
@@ -99,15 +100,18 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
       const wide = await fetchFreshCampaignData(accessToken, metaCampaignId);
       if (wide) { wide.breakdowns = breakdowns; fresh = wide; }
     }
-    // Persist the per-day rows we just fetched into the ledger. This decouples
-    // the learning substrate from the cron: every analysis (on-demand OR cron)
-    // fills campaign_metrics_daily now, and because each fetch pulls the full
-    // window, gaps between views self-heal. Idempotent; never blocks analysis.
+    // Fill the ledger from this fetch, then crystallize a learning if the campaign
+    // has finished producing results. This decouples the learning loop from the
+    // cron: every analysis (on-demand OR cron) fills campaign_metrics_daily, and a
+    // finished campaign's economics land in product_learnings — no cron needed.
+    // Both idempotent; both non-fatal so they can't break the analysis.
     try {
       const persisted = await persistCampaignLedger({ adminClient, userId, metaCampaignId, fresh });
       if (persisted) console.log(`[analyzeCampaign] persisted ${persisted} daily ledger rows for ${metaCampaignId}`);
+      const crystallized = await maybeCrystallizeLearnings({ adminClient, userId, metaCampaignId, fresh });
+      if (crystallized) console.log(`[analyzeCampaign] crystallized product learnings for ${metaCampaignId}`);
     } catch (err) {
-      console.error("[analyzeCampaign] ledger persist failed:", err.message);
+      console.error("[analyzeCampaign] ledger/learning persist failed:", err.message);
     }
   }
 
