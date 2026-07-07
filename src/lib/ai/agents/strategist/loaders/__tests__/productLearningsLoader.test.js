@@ -40,6 +40,7 @@ describe("aggregateProductLearnings", () => {
       p25_cpa_cents: 1500,
       p75_cpa_cents: 1500,
       last_run_date: "2026-04-01T00:00:00Z",
+      objective_matched: false, // no objective passed → all priors, flagged
     });
   });
 
@@ -67,5 +68,31 @@ describe("aggregateProductLearnings", () => {
     const out = aggregateProductLearnings({ contextSnapshot: makeContext(learnings), productId: "p1" });
     expect(out.campaign_count).toBe(2);
     expect(out.weighted_avg_cpa_cents).toBe(1100);
+  });
+});
+
+describe("aggregateProductLearnings — objective matching", () => {
+  const mixed = makeContext([
+    { product_id: "p1", objective: "OUTCOME_SALES", actual_cpa_cents: 1000, created_at: "2026-01-01" },
+    { product_id: "p1", objective: "OUTCOME_SALES", actual_cpa_cents: 2000, created_at: "2026-02-01" },
+    { product_id: "p1", objective: "Lead Generation", actual_cpa_cents: 500, created_at: "2026-03-01" },
+  ]);
+
+  it("blends only same-objective priors (enum + human label match via the key)", () => {
+    const sales = aggregateProductLearnings({ contextSnapshot: mixed, productId: "p1", objective: "OUTCOME_SALES" });
+    expect(sales.campaign_count).toBe(2);
+    expect(sales.weighted_avg_cpa_cents).toBe(1500); // leads row (500) excluded
+    expect(sales.objective_matched).toBe(true);
+
+    const leads = aggregateProductLearnings({ contextSnapshot: mixed, productId: "p1", objective: "OUTCOME_LEADS" });
+    expect(leads.campaign_count).toBe(1);
+    expect(leads.weighted_avg_cpa_cents).toBe(500);
+    expect(leads.objective_matched).toBe(true);
+  });
+
+  it("falls back to all priors (flagged) when none share the objective", () => {
+    const traffic = aggregateProductLearnings({ contextSnapshot: mixed, productId: "p1", objective: "OUTCOME_TRAFFIC" });
+    expect(traffic.campaign_count).toBe(3);
+    expect(traffic.objective_matched).toBe(false);
   });
 });

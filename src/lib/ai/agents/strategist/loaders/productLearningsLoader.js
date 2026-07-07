@@ -18,10 +18,13 @@
  *   - no rows match the product after filtering
  */
 
+import { normalizeObjectiveKey } from "@/lib/ads/business/objectiveKey";
+
 /**
  * @param {{
  *   contextSnapshot: Object,
  *   productId: string | null,
+ *   objective?: string | null,   // the NEW plan's objective — prefer same-objective priors
  * }} args
  * @returns {{
  *   campaign_count: number,
@@ -29,17 +32,28 @@
  *   p25_cpa_cents: number,
  *   p75_cpa_cents: number,
  *   last_run_date: string | null,
+ *   objective_matched: boolean,   // false = priors are cross-objective (lower confidence)
  * } | null}
  */
-export function aggregateProductLearnings({ contextSnapshot, productId }) {
+export function aggregateProductLearnings({ contextSnapshot, productId, objective = null }) {
   if (!productId) return null;
   const learnings = contextSnapshot?.meta?.past_winning_angles;
   if (!Array.isArray(learnings) || learnings.length === 0) return null;
 
-  const matched = learnings.filter(
+  const base = learnings.filter(
     (l) => l.product_id === productId && typeof l.actual_cpa_cents === "number" && l.actual_cpa_cents > 0,
   );
-  if (matched.length === 0) return null;
+  if (base.length === 0) return null;
+
+  // Prefer same-objective priors — a Leads CPA is not comparable to a Sales CPA
+  // (different events). Fall back to all when none share the objective so we never
+  // lose the prior; flag the fallback so the caller can lower confidence.
+  const wantKey = normalizeObjectiveKey(objective);
+  const sameObjective = wantKey
+    ? base.filter((l) => normalizeObjectiveKey(l.objective) === wantKey)
+    : [];
+  const matched = sameObjective.length > 0 ? sameObjective : base;
+  const objective_matched = sameObjective.length > 0;
 
   // Weight each campaign equally — we don't have impressions/spend on the
   // aggregate at this layer (drilldown tool surfaces deeper detail when the
@@ -64,5 +78,6 @@ export function aggregateProductLearnings({ contextSnapshot, productId }) {
     p25_cpa_cents: p25CpaCents,
     p75_cpa_cents: p75CpaCents,
     last_run_date: lastRunDate,
+    objective_matched,
   };
 }

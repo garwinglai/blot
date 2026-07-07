@@ -679,14 +679,19 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     const learnings = aggregateProductLearnings({
       contextSnapshot,
       productId: product.id,
+      objective: workingDraft?.user_inputs?.objective_choice || null,
     });
     if (learnings && learnings.campaign_count >= 1) {
       projectedCpaCents = learnings.weighted_avg_cpa_cents;
       projectedRange = { low: learnings.p25_cpa_cents, high: learnings.p75_cpa_cents };
       projectedSource = "layer_0_product_learnings";
-      projectedConfidence = learnings.campaign_count >= 2 ? "high" : "moderate";
+      // Cross-objective priors (a Leads CPA borrowed for a Sales plan) are weak —
+      // never "high" no matter the count. Same-objective keeps the count-based grade.
+      projectedConfidence = !learnings.objective_matched
+        ? "low"
+        : learnings.campaign_count >= 2 ? "high" : "moderate";
       projectedLayer = 0;
-      console.log(`[cpa-debug:cascade] LAYER 0 FIRED — product_learnings (${learnings.campaign_count} prior campaign${learnings.campaign_count === 1 ? "" : "s"}, $${(projectedCpaCents/100).toFixed(2)} CPA, range $${(projectedRange.low/100).toFixed(2)}-$${(projectedRange.high/100).toFixed(2)}, last run ${learnings.last_run_date || "n/a"})`);
+      console.log(`[cpa-debug:cascade] LAYER 0 FIRED — product_learnings (${learnings.campaign_count} prior campaign${learnings.campaign_count === 1 ? "" : "s"}, objective_matched=${learnings.objective_matched}, $${(projectedCpaCents/100).toFixed(2)} CPA, range $${(projectedRange.low/100).toFixed(2)}-$${(projectedRange.high/100).toFixed(2)}, last run ${learnings.last_run_date || "n/a"})`);
     }
   }
 
