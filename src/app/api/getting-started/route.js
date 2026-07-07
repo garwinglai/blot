@@ -58,7 +58,7 @@ export async function GET() {
 
   // campaign_analyzed only counts toward all-complete once Meta is connected,
   // since the item is only surfaced after the connection.
-  const allComplete = items.brand_kit_reviewed && items.meta_connected && items.assets_uploaded && items.products_reviewed && items.website_analyzed && items.first_campaign_created && items.campaign_analyzed;
+  const allComplete = items.brand_kit_reviewed && items.meta_connected && items.assets_uploaded && items.products_reviewed && items.first_campaign_created && items.campaign_analyzed;
   if (allComplete && !gs.completed_at) {
     await supabase.from("user_profiles").update({
       getting_started: { ...gs, completed_at: new Date().toISOString() },
