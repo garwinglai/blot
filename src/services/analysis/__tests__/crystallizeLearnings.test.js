@@ -48,13 +48,15 @@ describe("deriveLiveOverrides", () => {
     campaignDetail: {
       dailyBudget: 5000,
       objective: "OUTCOME_LEADS",
-      startTime: "2025-09-27T00:00:00Z",
-      endTime: "2025-10-27T00:00:00Z",
-      optimization: { conversion_event: "Lead" },
+      optimization: { goal: "Leads" },
     },
     adSetSummaries: [
-      { learningStatus: "SUCCESS", optimization: { conversion_event: "Lead" } },
-      { learningStatus: "LEARNING_LIMITED", optimization: { conversion_event: "Lead" } },
+      { learningStatus: "SUCCESS", optimization: { goal: "Leads" } },
+      { learningStatus: "LEARNING_LIMITED", optimization: { goal: "Leads" } },
+    ],
+    // 10-day delivery span (inclusive) — duration comes from the data window, not age.
+    dailyRaw: [
+      { dateStart: "2025-09-01" }, { dateStart: "2025-09-05" }, { dateStart: "2025-09-10" },
     ],
   };
 
@@ -62,9 +64,9 @@ describe("deriveLiveOverrides", () => {
     const ov = deriveLiveOverrides(fresh);
     expect(ov.daily_budget_cents).toBe(5000);
     expect(ov.objective).toBe("OUTCOME_LEADS");
-    expect(ov.optimization_event).toBe("Lead");
+    expect(ov.optimization_event).toBe("Leads"); // goal fallback (no custom_event_type)
     expect(ov.ad_set_count).toBe(2);
-    expect(ov.duration_days).toBe(30); // Sep 27 → Oct 27
+    expect(ov.duration_days).toBe(10); // Sep 1 → Sep 10 inclusive
   });
 
   it("rolls up learning status worst-case (LEARNING > LIMITED > first)", () => {

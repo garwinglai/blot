@@ -38,21 +38,29 @@ export function deriveLiveOverrides(fresh) {
         : adsets[0]?.learningStatus || null;
   }
 
-  // Optimization event: prefer an ad set's conversion event, fall back to the
-  // campaign-level one (Advantage+ Shopping carries it there).
+  // Optimization event: prefer the ad-set event, then its optimization GOAL
+  // (Lead-Gen has no custom_event_type, so conversion_event is null but goal is
+  // "Leads"), then the campaign-level equivalents (Advantage+ carries it there).
+  const optOf = (o) => o?.conversion_event || o?.goal || null;
   const optimizationEvent =
-    adsets.map((a) => a?.optimization?.conversion_event).find(Boolean) ||
-    cd?.optimization?.conversion_event ||
+    adsets.map((a) => optOf(a?.optimization)).find(Boolean) ||
+    optOf(cd?.optimization) ||
     null;
 
-  // Flight length from the campaign's own start→end (end defaults to now if it's
-  // still open), so an imported campaign gets a real duration.
+  // Flight length = the calendar span of days the campaign actually delivered
+  // (first → last day with data, inclusive). Using start→now instead would return
+  // the campaign object's AGE — 272 days for a campaign that ran 40 — which is
+  // useless for comparison. dailyRaw is the per-day rows fetchFreshData exposes.
   let durationDays = null;
-  if (cd?.startTime) {
-    const start = new Date(cd.startTime).getTime();
-    const end = cd.endTime ? new Date(cd.endTime).getTime() : Date.now();
-    if (Number.isFinite(start) && Number.isFinite(end) && end >= start) {
-      durationDays = Math.max(1, Math.round((end - start) / 86400000));
+  const dates = (Array.isArray(fresh?.dailyRaw) ? fresh.dailyRaw : [])
+    .map((r) => r?.dateStart)
+    .filter(Boolean)
+    .sort();
+  if (dates.length) {
+    const first = new Date(dates[0]).getTime();
+    const last = new Date(dates[dates.length - 1]).getTime();
+    if (Number.isFinite(first) && Number.isFinite(last) && last >= first) {
+      durationDays = Math.max(1, Math.round((last - first) / 86400000) + 1);
     }
   }
 
