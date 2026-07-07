@@ -80,19 +80,34 @@ export function createBuildCampaignTool(context) {
       } catch {
         return emitStr;
       }
-      // A draft already existed for this conversation (duplicate/retry build).
-      // The emit surfaced it unchanged — surface it as the plan card too so the
-      // View Plan button renders, but do NOT re-seed or re-kick a build (that
-      // existing plan already ran its build; re-seeding would clobber its cohort).
+      // A draft already existed for this conversation (a duplicate/retry build).
+      // Two cases, told apart by whether the earlier build actually produced a
+      // creative cohort:
+      //   1. It fully built (cohort has creatives) — surface it unchanged. Do NOT
+      //      re-seed, which would clobber the live cohort.
+      //   2. It's a half-built ORPHAN — the first call persisted the plan row but
+      //      died before seeding (no cohort). This is the real dogfood failure:
+      //      the model called build_campaign twice, the first attempt threw after
+      //      the plan insert, the retry hit the draft-exists guard, and the user
+      //      got a plan with an empty creative tab. RESUME instead: fall through to
+      //      seed + build on the SAME plan row so the ads actually fill in.
       if (emitted.already_existed && emitted.plan_id) {
-        return JSON.stringify({
+        const existingCohort = await loadDraft(supabase, userId, emitted.plan_id).catch(() => null);
+        const alreadyBuilt = (existingCohort?.creatives?.length || 0) > 0;
+        if (alreadyBuilt) {
+          return JSON.stringify({
+            plan_id: emitted.plan_id,
+            plan_data: emitted.plan_data,
+            campaign_entity_id: emitted.campaign_entity_id,
+            campaign_name: emitted.campaign_name,
+            build_started: false,
+            already_existed: true,
+          });
+        }
+        console.warn("[build_campaign] resuming orphan draft — plan row existed with no cohort, re-seeding", {
           plan_id: emitted.plan_id,
-          plan_data: emitted.plan_data,
-          campaign_entity_id: emitted.campaign_entity_id,
-          campaign_name: emitted.campaign_name,
-          build_started: false,
-          already_existed: true,
         });
+        // fall through: the seeding block below runs on emitted.plan_id/plan_data.
       }
 
       // Any emit bail (budget_not_confirmed, missing_economics, etc.) surfaces to
