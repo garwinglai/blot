@@ -63,8 +63,15 @@ export function createBuildCampaignTool(context) {
           .filter((m) => m?.asset_id && Number.isInteger(m.ad_index))
           .map((m) => m.ad_index),
       ).size;
+      // A test of N distinct angles needs at least N ads — you can't test more
+      // angles than ads, and distributeAdsAcrossAngles would otherwise silently
+      // drop the angles that land on 0 (the "Blot proposed 2, plan built 1" bug).
+      // Blot's angle set IS its decision, so floor its ad_count at the angle count
+      // (it can still choose MORE for variants). The budget's clean-read ceiling is
+      // a reference Blot already reasoned over — never a cap that erases an angle.
+      const decidedAdCount = Math.max(Number(planArgs.ad_count) || 0, inputAngles.length);
       const emitStr = await runCampaignPlanEmit({
-        args: { ...planArgs, provided_creative_count: providedCreativeCount },
+        args: { ...planArgs, ad_count: decidedAdCount, provided_creative_count: providedCreativeCount },
         context,
       });
       let emitted;

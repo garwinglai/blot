@@ -76,4 +76,40 @@ describe("build_campaign", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(buildCohortCreatives).toHaveBeenCalledTimes(1);
   });
+
+  const okEmit = (id) => JSON.stringify({
+    plan_id: id, plan_data: { test_structure: { ad_count: 2 }, product: { product_id: "p1" } },
+    campaign_entity_id: "camp-1", campaign_name: "Ellie Pad | Sales",
+  });
+
+  it("floors ad_count at the angle count so no committed angle is silently dropped", async () => {
+    vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit("22222222-2222-2222-2222-222222222222"));
+    const tool = createBuildCampaignTool(context);
+    await tool.execute({
+      ...baseArgs,
+      budget_origin: "user_stated",
+      ad_count: 1, // Blot capped its arg at the clean-read ceiling...
+      angles: [
+        { label: "Aesthetic", buyer_reason: "hates the clinical look" },
+        { label: "Pain", buyer_reason: "sick of constant washing" }, // ...but committed 2 distinct angles
+      ],
+    });
+    // The emit must receive ad_count = 2 (floored at the angle count), never 1.
+    expect(vi.mocked(runCampaignPlanEmit).mock.calls[0][0].args.ad_count).toBe(2);
+  });
+
+  it("honors an explicit ad_count above the angle count (variants)", async () => {
+    vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit("33333333-3333-3333-3333-333333333333"));
+    const tool = createBuildCampaignTool(context);
+    await tool.execute({
+      ...baseArgs,
+      budget_origin: "user_stated",
+      ad_count: 4, // 4 ads across 2 angles = 2 variants each
+      angles: [
+        { label: "Aesthetic", buyer_reason: "hates the clinical look" },
+        { label: "Pain", buyer_reason: "sick of constant washing" },
+      ],
+    });
+    expect(vi.mocked(runCampaignPlanEmit).mock.calls[0][0].args.ad_count).toBe(4);
+  });
 });
