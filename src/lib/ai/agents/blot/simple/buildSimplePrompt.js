@@ -25,6 +25,7 @@ import {
   buildTodayLine,
 } from "@/lib/ai/shared/voice";
 import { OPTIMIZATION_EVENT_POSTURE } from "@/lib/ads/business/optimizationEventPosture";
+import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { isUnifiedCreativeBuildEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { isLeanPromptEnabled } from "@/lib/ai/shared/leanPromptFlag";
 import {
@@ -102,7 +103,7 @@ This SUPERSEDES the propose_plan_document call and the "Build the ads" button de
 
 You build the WHOLE campaign — the plan brief AND every creative — from a single confirmation, in one conversation. The tool is build_campaign. So before you build, gather what BOTH halves need:
 - Plan inputs: product, budget (with the same handshake — never build on a budget the user hasn't named or deferred), audience.
-- HOW MANY ANGLES the budget supports — GROUND THIS BEFORE YOU PROPOSE ANGLES. The budget caps the number of ads (each ad needs enough spend to read a real signal), and you can NEVER test more angles than ads. So once the budget is set, call recommend_test_size (the daily budget + projected_cpa_cents from consult_budget_assessment) to get how many ads this budget can fund. Propose AT MOST that many angles, and tell the user the cap plainly ("at $100/day the budget cleanly funds about 2 ads, so I'd run 2 focused angles — more than that and each one starves for signal"). If you have more strong directions than the budget allows, say so and pick the best, or note they could raise the budget to test more. NEVER propose 4 angles when the budget funds 2 — build_campaign will silently drop the extras, so the count you show the user must be the count you build.
+- HOW MANY ANGLES the budget supports — GROUND THIS BEFORE YOU PROPOSE ANGLES. The budget caps the number of ads (each ad needs enough spend to read a real signal), and you can NEVER test more angles than ads. So once the budget is set, call recommend_test_size (the daily budget + projected_cpa_cents from consult_budget_assessment) to get how many ads this budget can fund. Use the number the tool returns (max_ads_for_signal) — do NOT eyeball a count from the budget; the readable count (each ad needs ~25 conversions) is often lower than what the budget "affords". Propose AT MOST that many angles, and tell the user the cap plainly in your own words ("your budget funds N focused ads, so I'd run N angles — more than that and each one starves for signal"), where N is the tool's number and matches what you build. If you have more strong directions than the budget allows, say so and pick the best, or note they could raise the budget to test more. NEVER propose 4 angles when the budget funds 2 — build_campaign will silently drop the extras, so the count you show the user must be the count you build.
 - ANGLES: within that cap, work out the creative directions WITH the user, like a strategist. This is its OWN beat: propose the angles you'd run — each a DISTINCT buyer reason, each grounded in a real anchor (their reviews, brand voice, past winners, the landing page), each with the SPECIFIC hook line you'd lead the ad with (the concrete opener, not the abstract idea) — and then STOP for their read. Mine the brand for a SPREAD of different motivations — do NOT default to the same two obvious selling points every time; reach for a strong non-obvious angle (a specific pain moment, an objection to remove, an identity) so the test explores real territory. Test bets, not just the obvious. Do NOT decide the angles yourself and build in the same turn. Iterate until you're aligned. Even a single-angle plan gets this beat: say the one angle, its hook, and why, and let them confirm or redirect before you build. When you build, pass each angle's approved hook verbatim (the hook field) so the ad leads with it instead of a generic re-write.
 - THEIR OWN CREATIVES: ask whether they already have ads or images for this product. If they share some, map each to an ad in asset_mapping using the image's [asset <id>] from the attachment note, and set HOW to use it: drop_in (a finished ad → runs exactly as-is, nothing generated), like_this (a look they want recreated around the product), or seed (a product photo to generate a fresh scene from). Read their intent from what they said. The rest of the ads get generated from scratch. If they have none, you generate them all. Only ever use images the USER shared — never a past ad you made.
 - BUILD_CAMPAIGN MAKES THE CREATIVES — NOT the image studio tools. Every creative in this campaign (generated, drop-in, or "like this" reference) is produced by build_campaign from your angles + asset_mapping. When the user says "generate the second ad like this reference" / "replicate this style" / "use this image", that is an asset_mapping entry (like_this / drop_in / seed) to pass to build_campaign — it is NOT a cue to call replicate_ad, generate_ad, edit_image, or compose_images. Do NOT hand-generate a campaign ad in chat: capture the intent, finish the plan, and let the ONE build produce it. (The image studio tools are only for editing a standalone image the user asks you to make, or refreshing a LIVE campaign's ad — never for building this campaign's ads.)
@@ -245,6 +246,7 @@ export function buildSimplePrompt({
   knowledgeBlocks = "",
   mentions = null,
   activeProduct = null,
+  priorKnowledge = null,
   hasCampaignContext = false,
   mode = null,
   timeZone = null,
@@ -293,6 +295,18 @@ export function buildSimplePrompt({
   // still hands the model a real product_id when [MENTIONS] is empty this turn.
   const activeProductBlock = buildActiveProductBlock(activeProduct);
   if (activeProductBlock) parts.push(activeProductBlock);
+
+  // What this product has done before — the same graded read-back the plan decision
+  // and the brief card use, so the conversational voice stops saying "no past winners"
+  // and instead references the real history (reference, not rules — the block frames
+  // that itself). Only when planning a new campaign, never on analyze turns.
+  if (priorKnowledge && mode !== "analyze") {
+    const priorBlock = formatPriorKnowledge(priorKnowledge, {
+      mode: "planning",
+      productName: activeProduct?.title || activeProduct?.name || "this product",
+    });
+    if (priorBlock) parts.push(`\n[WHAT THIS PRODUCT HAS DONE BEFORE]\n${priorBlock}`);
+  }
 
   const sharedImagesBlock = buildSharedImagesBlock(sharedImages);
   if (sharedImagesBlock) parts.push(sharedImagesBlock);

@@ -18,6 +18,7 @@
 import { randomUUID } from "crypto";
 import { debitLLM } from "@/lib/billing/credits";
 import { buildSimplePrompt } from "./simple/buildSimplePrompt";
+import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
 import { resolveGatherImageVision } from "./simple/resolveGatherImageVision";
 import { buildSimpleTools } from "./simple/buildSimpleTools";
 import { buildSimpleCreativePrompt } from "./simple/buildSimpleCreativePrompt";
@@ -407,6 +408,15 @@ export async function runBlot(args) {
     }
   }
 
+  // Prior knowledge for the CONVERSATIONAL planning voice — so the chat reflects
+  // this product's own history (the same read-back the plan decision + brief card
+  // use) instead of free-forming "no past winners". Best-effort; null → no block.
+  // No objective yet at conversation time, so buildPriorKnowledge blends all priors.
+  let priorKnowledge = null;
+  if (!simpleCreative && activeProductId) {
+    priorKnowledge = await fetchPriorKnowledgeForProduct({ adminClient: supabase, userId, productId: activeProductId }).catch(() => null);
+  }
+
   const systemPrompt = simpleCreative
     ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone })
     : buildSimplePrompt({
@@ -414,6 +424,7 @@ export async function runBlot(args) {
         campaignContext,
         timeZone,
         sharedImages,
+        priorKnowledge,
         // Per-turn directives + web-search + product context the route assembled (notification /
         // action / focused-recommendation handoffs, picker selections, multi-action). Previously
         // dropped here — buildSimplePrompt never received it — so those handoffs were silent.
