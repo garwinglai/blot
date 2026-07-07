@@ -25,8 +25,12 @@ import { getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft/getCamp
  * @param {object} [params.liveOverrides] — config vector + learning status derived
  *   from the live campaign (deriveLiveOverrides), used as a FALLBACK to fill fields
  *   a sparse/inferred plan_data leaves null. plan_data always wins when present.
+ * @param {object} [params.creative] — confound-aware creative genome capture
+ *   (buildCreativeLearning): { winning_angles, losing_angles, creative_insights }.
+ *   When present it REPLACES the legacy test_evaluations→angle read (which never
+ *   matched: wrong join key + a column that doesn't exist).
  */
-export async function writeProductLearnings(adminClient, { userId, plan, trigger, liveOverrides = null }) {
+export async function writeProductLearnings(adminClient, { userId, plan, trigger, liveOverrides = null, creative = null }) {
   const planData = plan.plan_data || {};
   const ov = liveOverrides || {};
   const gamePlan = planData.game_plan || {};
@@ -55,7 +59,15 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
     variance.conversions_pct = Math.round(((actual.conversions - projected.projectedConversions) / projected.projectedConversions) * 100);
   }
 
-  // 4. Read test_evaluations for winning/losing ads AND ad sets
+  // 4. Winning/losing angles + creative_insights.
+  // Preferred: the confound-aware genome capture (params.creative), computed from
+  // the live per-ad data and joined correctly by meta_ad_id. Legacy fallback: the
+  // test_evaluations read below (kept for the cron path; empty until an evaluator
+  // populates that table).
+  let winningAngles = creative?.winning_angles || [];
+  let losingAngles = creative?.losing_angles || [];
+
+  // Ad-set-level eval still drives audience_insights; fetch it regardless.
   const { data: evals } = await adminClient
     .from("test_evaluations")
     .select("level, winner_entity_id, winner_reason, variations, status, evaluated_at")
@@ -66,10 +78,8 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
 
   const latestAdEval = (evals || []).find((e) => e.level === "ad");
   const latestAdSetEval = (evals || []).find((e) => e.level === "adset");
-  let winningAngles = [];
-  let losingAngles = [];
 
-  if (latestAdEval) {
+  if (!creative && latestAdEval) {
     const variations = typeof latestAdEval.variations === "string"
       ? JSON.parse(latestAdEval.variations)
       : (latestAdEval.variations || []);
@@ -197,12 +207,14 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
     winning_angles: winningAngles.length > 0 ? winningAngles : null,
     losing_angles: losingAngles.length > 0 ? losingAngles : null,
     audience_insights: audienceInsights,
-    creative_insights: latestAdEval ? {
+    // Rich, graded per-ad-set observations when we have them; else the legacy
+    // one-line summary from test_evaluations.
+    creative_insights: creative?.creative_insights || (latestAdEval ? {
       winner_reason: latestAdEval.winner_reason,
       eval_status: latestAdEval.status,
       variation_count: (typeof latestAdEval.variations === "string"
         ? JSON.parse(latestAdEval.variations) : latestAdEval.variations || []).length,
-    } : null,
+    } : null),
     actual_metrics: {
       spend_cents: actual.spend_cents,
       impressions: actual.impressions,

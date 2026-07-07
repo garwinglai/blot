@@ -380,6 +380,10 @@ function summarizeAds(ads) {
       creativeId: ad.creativeId || ad.creative?.id || null,
       accountId: ad.accountId || ad.account_id || null,
       name: ad.name,
+      // Ad-set id is the only clean grouping unit for a winner read — ads in
+      // different sets ran against different audiences, so their CPAs aren't
+      // comparable. evaluateAdCohort groups on this.
+      adsetId: ad.adsetId || ad.adset_id || null,
       adsetName: ad.adsetName || null,
       effectiveStatus: ad.effectiveStatus,
       format,
