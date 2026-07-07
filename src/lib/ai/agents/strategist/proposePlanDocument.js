@@ -891,6 +891,11 @@ export function createProposePlanDocumentTool(context) {
               status: "planning",
               source: "blot",
               campaign_role: campaignEntry.campaign_role,
+              // Durable product linkage on the entity row. The learnings capture
+              // (writeProductLearnings) falls back to this when plan_data carries
+              // no product fields — without it, learnings land product_id null
+              // and the product-scoped read-back never sees them.
+              product_id: planData.product_focus?.product_id || null,
             })
             .select("id")
             .single();

@@ -185,20 +185,20 @@ export const campaignPlanInputSchema = z.object({
         .optional()
         .describe("When audience_type is warm: the custom audience id of the past-customers list to target."),
       // Geo — YOUR per-campaign decision (see the GEO rules in buildSimplePrompt).
-      // Pass geo_scope + its companion field; the address for a local radius is
-      // resolved SERVER-SIDE from the business profile, so you never pass
-      // coordinates. Omit geo_scope only when you truly can't decide yet — the
-      // plan then falls back to the user's saved region default (legacy) or US.
+      // REQUIRED every build: pass geo_scope + its companion field. There is no
+      // default — omitting it does NOT quietly ship national, it bounces you back
+      // to decide. The address for a local radius is resolved SERVER-SIDE from
+      // the business profile, so you never pass coordinates.
       geo_scope: z
         .enum(["local", "regional", "national", "international"])
         .optional()
         .describe(
-          "Where THIS campaign's ads run — your decision from business context (industry, product, ships-a-product vs serves-people-in-person). " +
+          "REQUIRED — where THIS campaign's ads run, your decision from business context (industry, product, ships-a-product vs serves-people-in-person). There is no default; you must pass one every build. " +
           "'local' = a radius around the business address (in-person/local businesses — a salon or clinic must never run nationwide). " +
           "'regional' = specific US states (pass geo_states). " +
           "'national' = the single country they sell in (pass geo_countries with one code, or omit for US). " +
           "'international' = several countries (pass geo_countries). " +
-          "For 'local' with no geocoded address on file, DON'T guess — ask via request_business_address first.",
+          "For 'local' with no geocoded address on file, DON'T guess — call request_business_address first (building 'local' without one bounces).",
         ),
       geo_radius_miles: z
         .number()
@@ -383,6 +383,20 @@ export async function runCampaignPlanEmit({ args, context }) {
       // that the user chose NOT to save as their default.
       const localAddress =
         conversation?.metadata?.campaign_geo_address || contextSnapshot?.business?.address || null;
+
+      // GEO IS A REQUIRED DECISION — never silently default to national. Brand Kit
+      // no longer stores a saved region, so an omitted scope would decay to a
+      // silent US default: the exact landmine (a local business torching budget on
+      // people who can't buy) this guards. Bounce Blot to decide, mirroring the
+      // budget_origin gate. Returns here are PRE-persist, so no orphan draft.
+      if (!args.geo_scope) {
+        return JSON.stringify({
+          error: "geo_not_decided",
+          say_to_user:
+            "Before I build, decide where these ads run — judge ONLINE vs LOCAL from the business (ships a product vs serves people in person). For a local business with no address on file, call request_business_address first, then build with geo_scope 'local' + a radius; otherwise pass geo_scope 'national' (or 'regional'/'international').",
+        });
+      }
+
       const decidedGeo = args.geo_scope
         ? buildGeoFromDecision({
             scope: args.geo_scope,
@@ -392,6 +406,25 @@ export async function runCampaignPlanEmit({ args, context }) {
             address: localAddress,
           })
         : null;
+
+      // Scope decided but it couldn't resolve → bounce rather than silently
+      // shipping national US. Local needs a geocoded address to center on (fire
+      // the address card); regional/international need their companion field.
+      if (!decidedGeo) {
+        return JSON.stringify(
+          args.geo_scope === "local"
+            ? {
+                error: "needs_business_address",
+                say_to_user:
+                  "To run this locally I need the business address to center the radius on. Call request_business_address to bring up the address card, then build with geo_scope 'local' once it's confirmed.",
+              }
+            : {
+                error: "geo_incomplete",
+                say_to_user:
+                  "That geo choice is missing its detail — pass geo_states for 'regional' or geo_countries for 'international', then build.",
+              },
+        );
+      }
       // Declared OUTSIDE the branch — the geo-trace summary log at the end reads
       // it on every path. Declaring it inside the else made any geo_scope-decided
       // plan throw ReferenceError AFTER persist (the orphan-draft root cause,
@@ -529,6 +562,11 @@ export async function runCampaignPlanEmit({ args, context }) {
         // SAVED intent that was applied and the resulting first ad set's targeting.
         const adSetGeo = pd.campaigns?.[0]?.ad_sets?.[0]?.targeting || {};
         const geoTrace = {
+          // What Blot actually passed this turn — the definitive signal that the
+          // geo-decision code is live (absent field = pre-change build). null here
+          // means the tool would have bounced (geo_not_decided) under current code.
+          decided_scope: args.geo_scope || "none",
+          decided_via: decidedGeo ? "blot_decision" : "fallback",
           saved_intent_type: savedGeoIntent?.type || "none",
           saved_label: savedGeoIntent?.label || null,
           applied: adSetGeo.custom_locations?.length

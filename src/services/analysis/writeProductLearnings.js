@@ -119,10 +119,23 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
   const audienceInsights = buildAudienceInsights(latestAdSetEval, planData);
 
   // 5. Resolve product — prefer the plan's own product id (v5 product_focus or a
-  // flat product_id), then fall back to matching plan_data.product_name to the
-  // products table. The id is far more reliable than a name ilike.
+  // flat product_id), then the campaign entity row, then fall back to matching
+  // plan_data.product_name to the products table. The id is far more reliable
+  // than a name ilike.
   let productId = planData.product_focus?.product_id || planData.product_id || null;
   const productName = planData.product_focus?.name || planData.product_name || null;
+  // Inferred plans (meta_inferred generator, imported campaigns) carry NO product
+  // fields in plan_data at all — the dogfood learning row landed with
+  // product_id null and was invisible to the product-scoped read-back. The
+  // campaigns entity row is the durable linkage for those.
+  if (!productId && plan.campaign_entity_id) {
+    const { data: campaignEntity } = await adminClient
+      .from("campaigns")
+      .select("product_id")
+      .eq("id", plan.campaign_entity_id)
+      .maybeSingle();
+    productId = campaignEntity?.product_id || null;
+  }
   if (!productId && productName) {
     const { data: product } = await adminClient
       .from("products")
