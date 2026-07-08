@@ -10,10 +10,10 @@
  * compatibility | confidence: HIGH (platform rule, not opinion).
  *
  * SCOPE: only objectives Blot can currently BUILD are listed. routeObjective has
- * builders for SALES + LEADS (APP exists but is blocked by supportedObjectives;
- * TRAFFIC/AWARENESS/ENGAGEMENT are legal on Meta but have no builder yet). As each
- * builder lands, add its objective + legal events here — that's the one edit needed
- * to let the strategist start choosing it.
+ * builders for all five (SALES/LEADS per-objective, TRAFFIC/ENGAGEMENT/AWARENESS
+ * via the shared buildUpperFunnelPlan); APP exists but stays blocked by
+ * supportedObjectives. When a new builder lands, add its objective + legal
+ * events here — that's the one edit needed to let the strategist choose it.
  */
 import { supportedObjectives } from "./supportedObjectives";
 

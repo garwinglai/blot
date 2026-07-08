@@ -28,6 +28,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { BLOT_TO_META } from "@/lib/ads/business/objectiveMapping";
 import { emptyWorkingDraft } from "@/lib/ai/agents/strategist/schema";
 import { loadStrategistContext } from "@/lib/ai/agents/strategist/loadContext";
 import { computeBudgetRecommendation } from "@/lib/ai/agents/strategist/computeBudgetRecommendation";
@@ -156,7 +157,18 @@ export const campaignPlanInputSchema = z.object({
         .string()
         .optional()
         .describe("Fallback product name when no product_id is available."),
-      objective: z.enum(["SALES", "LEADS"]).default("SALES"),
+      objective: z
+        .enum(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"])
+        .default("SALES")
+        .describe(
+          "The campaign objective to build. SALES / LEADS are the conversion objectives (sized from product economics). TRAFFIC (clicks to a destination), AWARENESS (reach / recall), ENGAGEMENT (post + video interactions) are the upper-funnel objectives — no cost-per-sale math applies. Default to the conversion objective that matches how the business makes money; pass an upper-funnel one when that is genuinely the user's goal or they asked for it.",
+        ),
+      objective_origin: z
+        .enum(["user_stated", "blot_inferred"])
+        .default("blot_inferred")
+        .describe(
+          "'user_stated' = the user explicitly named this objective this conversation (e.g. 'run a traffic campaign') — the strategist then honors it and flags any tradeoff instead of re-picking. 'blot_inferred' = you chose it from context; the strategist keeps the final call and may pick a better fit.",
+        ),
       daily_budget_cents: z
         .number()
         .int()
@@ -268,6 +280,10 @@ export async function runCampaignPlanEmit({ args, context }) {
       if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
       if (!conversationId) return JSON.stringify({ error: "No conversation context to attach the plan to." });
 
+      // Upper-funnel objectives have no conversion value, so no break-even /
+      // learning-floor math applies — the economics gates below relax for them.
+      const isUpperFunnel = ["TRAFFIC", "AWARENESS", "ENGAGEMENT"].includes(args.objective);
+
       // BUDGET GATE — never build on a budget the user hasn't chosen. Budget is
       // a human-in-the-loop decision: the user either names a number or
       // explicitly defers ("you pick"). A budget Blot inferred on its own — e.g.
@@ -278,8 +294,9 @@ export async function runCampaignPlanEmit({ args, context }) {
       if (args.budget_origin === "blot_inferred") {
         return JSON.stringify({
           error: "budget_not_confirmed",
-          say_to_user:
-            "Before I build, I need a budget from you. Call consult_budget_assessment, then in one reply: name the single daily budget you'd run (the expected-cost end of the recommended range), show the full range so they see the ceiling, and ask them to confirm that number or give their own. Build only after they answer — or if they tell you to pick, call this again with budget_origin 'user_deferred'.",
+          say_to_user: isUpperFunnel
+            ? "Before I build, I need a budget from you. This is an upper-funnel objective, so there's no cost-per-sale math to size it — in one reply, name the daily budget you'd run for this goal and ask them to confirm it or give their own. Build only after they answer — or if they tell you to pick, call this again with budget_origin 'user_deferred'."
+            : "Before I build, I need a budget from you. Call consult_budget_assessment, then in one reply: name the single daily budget you'd run (the expected-cost end of the recommended range), show the full range so they see the ceiling, and ask them to confirm that number or give their own. Build only after they answer — or if they tell you to pick, call this again with budget_origin 'user_deferred'.",
         });
       }
 
@@ -296,7 +313,15 @@ export async function runCampaignPlanEmit({ args, context }) {
 
       // ── Package the decided inputs into the working_draft the assembler reads ──
       const wd = emptyWorkingDraft();
-      wd.user_inputs.objective_choice = args.objective === "LEADS" ? "OUTCOME_LEADS" : "OUTCOME_SALES";
+      const objectiveMeta = BLOT_TO_META[args.objective] || "OUTCOME_SALES";
+      wd.user_inputs.objective_choice = objectiveMeta;
+      // The honor-but-advise wire: the adaptive strategist honors an EXPLICIT
+      // user ask (statedIntent.objective) and advises on tradeoffs instead of
+      // re-picking. Only set on user_stated — a Blot-inferred objective leaves
+      // the strategist free to choose the best fit from business signals.
+      if (args.objective_origin === "user_stated") {
+        wd.user_inputs.objective_preference = objectiveMeta;
+      }
       wd.user_inputs.product_id_choice = resolvedProductId;
       wd.user_inputs.budget_intent = {
         amount_cents: args.daily_budget_cents,
@@ -360,7 +385,7 @@ export async function runCampaignPlanEmit({ args, context }) {
           brandKit,
           businessProfile,
           mode: "plan",
-          objective: "SALES",
+          objective: args.objective || "SALES",
           chosenProductIdHint: resolvedProductId,
         });
         contextSnapshot = ctxResult?.context_snapshot || null;
@@ -459,7 +484,14 @@ export async function runCampaignPlanEmit({ args, context }) {
       } catch (err) {
         console.warn("[simple:propose] budgetRec compute failed:", err?.message);
       }
-      if (!budgetRec) {
+      if (!budgetRec && isUpperFunnel) {
+        // Upper-funnel objectives (Traffic / Engagement / Awareness) have no
+        // conversion value, so the price/margin-gated budget cascade doesn't
+        // apply — buildUpperFunnelPlan deliberately has no break-even or
+        // profitability gate. Proceed without a recommendation; the user's
+        // confirmed budget (the budget_origin gate above) is the number.
+        console.info("[simple:propose] upper-funnel objective — building without a budget recommendation");
+      } else if (!budgetRec) {
         // The budget cascade gates on price + margin (AOV falls back to price).
         // Figure out what's ACTUALLY missing on the resolved product so Blot asks
         // only for that — and never tells the user to re-share numbers the row
@@ -492,7 +524,7 @@ export async function runCampaignPlanEmit({ args, context }) {
             "I have the product economics but couldn't size the plan just then — give me a moment and ask me to build again.",
         });
       }
-      wd.blot_decisions.budget_recommendation = budgetRec;
+      if (budgetRec) wd.blot_decisions.budget_recommendation = budgetRec;
 
       // ── Articulate the plan structure from the decided inputs + projection ──
       let articulated;

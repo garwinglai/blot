@@ -63,8 +63,20 @@ export async function fetchInstagramUserId(accessToken, pageId) {
   }
 }
 
+/**
+ * Upper-funnel plan event → Meta optimization_goal. Mirrors goal_by_event in
+ * buildUpperFunnelPlan (the builder already validity-clamped the event, e.g.
+ * landing-page views without a pixel never reach here). `default` covers plans
+ * built before the event was persisted.
+ */
+const UPPER_FUNNEL_GOALS = {
+  TRAFFIC: { LINK_CLICK: "LINK_CLICKS", LANDING_PAGE_VIEWS: "LANDING_PAGE_VIEWS", default: "LINK_CLICKS" },
+  ENGAGEMENT: { POST_ENGAGEMENT: "POST_ENGAGEMENT", THRUPLAY: "THRUPLAY", default: "POST_ENGAGEMENT" },
+  AWARENESS: { REACH: "REACH", THRUPLAY: "THRUPLAY", default: "REACH" },
+};
+
 /** Map Blot objective to Meta optimization_goal + promoted_object. */
-function resolveOptimization(planData, pixelId) {
+export function resolveOptimization(planData, pixelId) {
   const obj = planData.objective;
   const event = planData.optimization_event || "PURCHASE";
   if (obj === "SALES") {
@@ -75,9 +87,13 @@ function resolveOptimization(planData, pixelId) {
     if (!pixelId) throw new Error("LEADS campaigns require a Meta pixel. Connect a pixel in Settings before pushing.");
     return { optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS", promotedObject: { pixel_id: pixelId, custom_event_type: "LEAD" } };
   }
-  if (obj === "TRAFFIC") return { optimizationGoal: "LINK_CLICKS", billingEvent: "IMPRESSIONS", promotedObject: null };
-  if (obj === "AWARENESS") return { optimizationGoal: "REACH", billingEvent: "IMPRESSIONS", promotedObject: null };
-  if (obj === "ENGAGEMENT") return { optimizationGoal: "POST_ENGAGEMENT", billingEvent: "IMPRESSIONS", promotedObject: null };
+  // Upper-funnel: honor the event the plan chose (decide-once-passthrough) —
+  // a Traffic plan optimized for landing-page views must not silently push as
+  // plain link clicks.
+  const upperFunnel = UPPER_FUNNEL_GOALS[obj];
+  if (upperFunnel) {
+    return { optimizationGoal: upperFunnel[event] || upperFunnel.default, billingEvent: "IMPRESSIONS", promotedObject: null };
+  }
   return { optimizationGoal: "LINK_CLICKS", billingEvent: "IMPRESSIONS", promotedObject: null };
 }
 

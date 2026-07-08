@@ -30,7 +30,8 @@
 /**
  * @typedef {Object} UserInputs
  * @property {Intent | null} intent — from metadata.discovery_intent on first turn
- * @property {"OUTCOME_SALES"} objective_choice — locked SALES in v5
+ * @property {string} objective_choice — Meta objective enum for the build (OUTCOME_SALES default; any of the five supported objectives from the chat build tools)
+ * @property {string | null} [objective_preference] — the objective the user EXPLICITLY asked for (OUTCOME_ format). The adaptive strategist honors it (statedIntent) and advises on tradeoffs instead of re-picking. Unset when the user didn't state one.
  * @property {string | null} product_id_choice
  * @property {number | null} aov_override_cents — per-plan override; bypasses brand_kit cascade. Truncated cascade: no industry-prior fallback.
  * @property {number | null} margin_override_pct — same truncated cascade as aov.

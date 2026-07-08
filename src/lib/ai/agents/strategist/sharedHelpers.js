@@ -16,6 +16,7 @@
 import { composePrefilledFromWorkingDraft } from "./composePrefilled";
 import { createProposePlanDocumentTool } from "./proposePlanDocument";
 import { effectiveLeadValueCents } from "./campaignMode";
+import { META_TO_BLOT } from "@/lib/ads/business/objectiveMapping";
 import { refreshProductBands } from "@/services/benchmarks/refreshProductBands";
 import {
   bold,
@@ -74,11 +75,41 @@ function formatCampaignDate(startDate) {
   return `${CAMPAIGN_NAME_MONTHS[m - 1]} ${d}, ${y}`;
 }
 
-function buildCampaignName({ productName, leadGen, audienceType, startDate }) {
+const OBJECTIVE_NAME_LABELS = {
+  SALES: "Sales",
+  LEADS: "Leads",
+  TRAFFIC: "Traffic",
+  AWARENESS: "Awareness",
+  ENGAGEMENT: "Engagement",
+};
+
+function buildCampaignName({ productName, objective, audienceType, startDate }) {
   if (!productName || productName === "Campaign") return "Campaign";
-  const objective = leadGen ? "Leads" : "Sales";
+  const objectiveLabel = OBJECTIVE_NAME_LABELS[objective] || "Sales";
   const funnel = audienceType === "warm" ? "Retargeting" : "Prospecting";
-  return `${productName} | ${objective} | ${funnel} | ${formatCampaignDate(startDate)}`;
+  return `${productName} | ${objectiveLabel} | ${funnel} | ${formatCampaignDate(startDate)}`;
+}
+
+/**
+ * The plan's objective, in Blot short format ("SALES" | "LEADS" | "TRAFFIC" |
+ * "AWARENESS" | "ENGAGEMENT") — resolved from the STRATEGIST'S ACTUAL CHOICE,
+ * not re-derived from intake booleans.
+ *
+ * The adaptive strategist may legitimately choose a different objective than
+ * the intake suggested (honor-but-advise, upper-funnel inference). Its choice
+ * lands in proposed_plan_meta.choice.objective / proposed_plan.campaigns[0]
+ * (OUTCOME_ format). Top-level plan_data.objective, the campaign name, and the
+ * push translator all read from what THIS returns — deriving it from `leadGen`
+ * alone (the old behavior) split the plan's brain: brief said Awareness, push
+ * said Sales.
+ */
+export function resolvePlanObjective({ workingDraft, proposedPlan, leadGen }) {
+  const chosen =
+    workingDraft?.blot_decisions?.proposed_plan_meta?.choice?.objective ||
+    proposedPlan?.campaigns?.[0]?.objective ||
+    null;
+  if (chosen && META_TO_BLOT[chosen]) return META_TO_BLOT[chosen];
+  return leadGen ? "LEADS" : "SALES";
 }
 
 export async function persistWorkingDraft(supabase, conversationId, userId, baseMeta, draft) {
@@ -459,9 +490,13 @@ export async function fusedEmitPlanDocument({
         : "Past buyers";
 
   const productName = product?.name || ui.product_id_choice || "Campaign";
+  // The objective the STRATEGIST chose (falls back to the intake's leadGen
+  // signal only when no articulated choice exists). Drives top-level
+  // plan_data.objective — what push, the campaign name, and the v5 math read.
+  const planObjective = resolvePlanObjective({ workingDraft, proposedPlan, leadGen });
   const campaignName = buildCampaignName({
     productName,
-    leadGen,
+    objective: planObjective,
     audienceType,
     startDate: budget.start_date,
   });
@@ -469,7 +504,7 @@ export async function fusedEmitPlanDocument({
   const args = {
     restraint_reasons: Array.isArray(proposedPlan.restraint_reasons) ? proposedPlan.restraint_reasons : undefined,
     campaign_name: campaignName,
-    objective: leadGen ? "LEADS" : "SALES",
+    objective: planObjective,
     budget_cents: budget.amount_cents || 0,
     budget_period: budget.period || "daily",
     schedule: {
