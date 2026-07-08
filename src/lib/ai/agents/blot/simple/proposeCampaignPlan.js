@@ -471,58 +471,63 @@ export async function runCampaignPlanEmit({ args, context }) {
       }
 
       // ── Budget recommendation cascade (same engine the chat budget tool uses) ──
+      // Conversion objectives ONLY. The cascade is entirely cost-per-sale math
+      // (break-even, target CPA, projected purchases) — running it for an
+      // upper-funnel objective would compute sale numbers that have no meaning
+      // for a click/reach campaign AND would leak into plan_data via the
+      // budget_recommendation → llmPlanToPlanData fallback (grading reach against
+      // a phantom sale bar). Upper-funnel grounds its own cost-per-result in the
+      // strategist instead; the user's confirmed budget (the budget_origin gate
+      // above) is the number, no cascade required.
       let budgetRec = null;
-      try {
-        budgetRec = await computeBudgetRecommendation({
-          workingDraft: wd,
-          contextSnapshot,
-          cache: conversation?.metadata?.strategist_cache || {},
-          cacheUpdates: {},
-          supabase,
-          userId,
-        });
-      } catch (err) {
-        console.warn("[simple:propose] budgetRec compute failed:", err?.message);
-      }
-      if (!budgetRec && isUpperFunnel) {
-        // Upper-funnel objectives (Traffic / Engagement / Awareness) have no
-        // conversion value, so the price/margin-gated budget cascade doesn't
-        // apply — buildUpperFunnelPlan deliberately has no break-even or
-        // profitability gate. Proceed without a recommendation; the user's
-        // confirmed budget (the budget_origin gate above) is the number.
-        console.info("[simple:propose] upper-funnel objective — building without a budget recommendation");
-      } else if (!budgetRec) {
-        // The budget cascade gates on price + margin (AOV falls back to price).
-        // Figure out what's ACTUALLY missing on the resolved product so Blot asks
-        // only for that — and never tells the user to re-share numbers the row
-        // already has. If the economics are present, the failure is something
-        // else (benchmarks/projection), not missing data.
-        const prod = (contextSnapshot?.business?.products || []).find(
-          (p) => p.id === resolvedProductId || p.shopify_product_id === resolvedProductId,
-        );
-        const missing = [];
-        if (!resolvedProductId || !prod) {
-          missing.push("which product this campaign is for");
-        } else {
-          if (!(prod.price_cents > 0)) missing.push("price");
-          if (!(prod.margin_pct > 0)) missing.push("profit margin");
+      if (!isUpperFunnel) {
+        try {
+          budgetRec = await computeBudgetRecommendation({
+            workingDraft: wd,
+            contextSnapshot,
+            cache: conversation?.metadata?.strategist_cache || {},
+            cacheUpdates: {},
+            supabase,
+            userId,
+          });
+        } catch (err) {
+          console.warn("[simple:propose] budgetRec compute failed:", err?.message);
         }
-        if (missing.length) {
-          const detail = missing.join(" and ");
+        if (!budgetRec) {
+          // The budget cascade gates on price + margin (AOV falls back to price).
+          // Figure out what's ACTUALLY missing on the resolved product so Blot asks
+          // only for that — and never tells the user to re-share numbers the row
+          // already has. If the economics are present, the failure is something
+          // else (benchmarks/projection), not missing data.
+          const prod = (contextSnapshot?.business?.products || []).find(
+            (p) => p.id === resolvedProductId || p.shopify_product_id === resolvedProductId,
+          );
+          const missing = [];
+          if (!resolvedProductId || !prod) {
+            missing.push("which product this campaign is for");
+          } else {
+            if (!(prod.price_cents > 0)) missing.push("price");
+            if (!(prod.margin_pct > 0)) missing.push("profit margin");
+          }
+          if (missing.length) {
+            const detail = missing.join(" and ");
+            return JSON.stringify({
+              error: "missing_economics",
+              missing_fields: missing,
+              resolved_product_id: resolvedProductId,
+              say_to_user: `I need ${detail} before I can size the plan. Share that and I'll save it and build.`,
+            });
+          }
+          // Economics are present — don't ask the user for numbers they already
+          // gave. This was a sizing/projection hiccup.
           return JSON.stringify({
-            error: "missing_economics",
-            missing_fields: missing,
-            resolved_product_id: resolvedProductId,
-            say_to_user: `I need ${detail} before I can size the plan. Share that and I'll save it and build.`,
+            error: "could_not_size",
+            say_to_user:
+              "I have the product economics but couldn't size the plan just then — give me a moment and ask me to build again.",
           });
         }
-        // Economics are present — don't ask the user for numbers they already
-        // gave. This was a sizing/projection hiccup.
-        return JSON.stringify({
-          error: "could_not_size",
-          say_to_user:
-            "I have the product economics but couldn't size the plan just then — give me a moment and ask me to build again.",
-        });
+      } else {
+        console.info("[simple:propose] upper-funnel objective — skipping the cost-per-sale budget cascade");
       }
       if (budgetRec) wd.blot_decisions.budget_recommendation = budgetRec;
 

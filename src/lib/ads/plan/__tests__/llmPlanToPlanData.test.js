@@ -105,16 +105,28 @@ describe("llmPlanToPlanData", () => {
         },
       },
     };
-    ctx.computeBudgetRec = {}; // no conversion CPA to fall back to
+    // The dogfood leak: budget_recommendation can carry SALE CPAs even on a
+    // traffic plan (the product has economics). The gate must beat this fallback.
+    ctx.computeBudgetRec = {
+      target_cpa_cents: 3465,
+      break_even_cpa_cents: 4950,
+      projected_cpa_cents: 6250,
+      projected_confidence: "low",
+      projected_source: "funnel_estimator_sourced",
+    };
     const plan = llmPlanToPlanData(trafficPlan, ctx);
     // The bar the ledger reads — carried top-level, same channel as expected_cpa.
     expect(plan.expected_cost_per_result_cents).toBe(100);
     expect(plan.expected_cost_per_result_confidence).toBe("moderate");
     expect(plan.expected_cost_per_result_source).toBe("WordStream (2025)");
     expect(plan.projected_weekly_results).toBe(3500);
-    // And NO phantom CPA leaks onto the traffic plan.
+    // And NO phantom sale CPA leaks onto the traffic plan, even though
+    // computeBudgetRec carries 3465/4950/6250 (the exact dogfood values).
     expect(plan.target_cpa_cents).toBeNull();
     expect(plan.break_even_cpa_cents).toBeNull();
+    expect(plan.expected_cpa_cents).toBeNull();
+    expect(plan.expected_cpa_confidence).toBeNull();
+    expect(plan.expected_cpa_source).toBeNull();
   });
 
   it("maps ASC delivery_type to ADVANTAGE_PLUS structure_type", () => {

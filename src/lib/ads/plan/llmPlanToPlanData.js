@@ -14,6 +14,7 @@
 
 import { classifyAudienceStateLoose } from "@/lib/audiences/state";
 import { normalizeGeo } from "./helpers/buildTargeting";
+import { isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
 
 /**
  * @param {Object} llmPlan - PlanOutputSchema-conforming output from llmPlanGenerator
@@ -52,6 +53,14 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
     computeBudgetRec?.projected_cpa_range_cents,
   );
 
+  // Upper-funnel objectives have no sale, so the CPA trio must be null — even
+  // when a budget_recommendation with sale numbers exists (it can, if the
+  // product carries economics). This is the CHOKEPOINT: every plan_data flows
+  // through here, and the `?? computeBudgetRec` fallbacks below would otherwise
+  // pull those sale CPAs back in and defeat the decision-context null (the exact
+  // leak seen in dogfood: a Traffic plan showing a $34 target / $49 break-even).
+  const upperFunnel = isUpperFunnelObjective(llmPlan.campaigns[0]?.objective);
+
   // Derive plan-level totals from sum of campaign budgets
   const totalDailyCents = llmPlan.campaigns.reduce((acc, c) => {
     return c.budget_period === "daily" ? acc + (c.budget_cents || 0) : acc;
@@ -78,20 +87,21 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
     // No geo label stored — the brief's Region row derives it from the targeting
     // at read time (formatGeoSummary), so it can't drift or drop on persist.
 
-    // Plan-level economics + thresholds (filled from decision_context, NOT LLM)
-    target_cpa_cents: decisionContext?.recommendation?.primary_path?.target_cpa_cents
+    // Plan-level economics + thresholds (filled from decision_context, NOT LLM).
+    // Forced null for upper-funnel — no sale, no CPA bar (see `upperFunnel` above).
+    target_cpa_cents: upperFunnel ? null : (decisionContext?.recommendation?.primary_path?.target_cpa_cents
       ?? computeBudgetRec?.target_cpa_cents
-      ?? null,
-    break_even_cpa_cents: decisionContext?.recommendation?.primary_path?.break_even_cpa_cents
+      ?? null),
+    break_even_cpa_cents: upperFunnel ? null : (decisionContext?.recommendation?.primary_path?.break_even_cpa_cents
       ?? computeBudgetRec?.break_even_cpa_cents
-      ?? null,
-    expected_cpa_cents: expectedCpaForDisplay,
-    expected_cpa_confidence: decisionContext?.recommendation?.primary_path?.expected_outcome?.confidence
+      ?? null),
+    expected_cpa_cents: upperFunnel ? null : expectedCpaForDisplay,
+    expected_cpa_confidence: upperFunnel ? null : (decisionContext?.recommendation?.primary_path?.expected_outcome?.confidence
       ?? computeBudgetRec?.projected_confidence
-      ?? null,
-    expected_cpa_source: decisionContext?.recommendation?.primary_path?.expected_outcome?.source
+      ?? null),
+    expected_cpa_source: upperFunnel ? null : (decisionContext?.recommendation?.primary_path?.expected_outcome?.source
       ?? computeBudgetRec?.projected_source
-      ?? null,
+      ?? null),
 
     // Upper-funnel bar — the cost-per-result equivalent of expected_cpa (null
     // for conversion objectives). Carried top-level from decision_context so
