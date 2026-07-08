@@ -135,6 +135,13 @@ export default function BusinessContextSection({
           <AddressAutocomplete
             value={business?.address?.line1 || ""}
             onSelect={(addr) => onUpdate({ ...business, address: addr })}
+            // Every field must be explicitly emptied — the brand-kit POST only
+            // writes address columns whose keys are present, and treats a null
+            // `address` as "no address change" (falls back to the flat shape).
+            onRemove={() => onUpdate({
+              ...business,
+              address: { line1: "", line2: "", city: "", region: "", postal_code: "", country: "", lat: null, lng: null, place_id: "" },
+            })}
             placeholder="123 Main St, Austin, TX 78701"
           />
           {business?.address?.city && (

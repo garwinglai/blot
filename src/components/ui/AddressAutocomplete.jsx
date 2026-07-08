@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MapPinIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
+import { MapPinIcon, PencilSquareIcon, TrashIcon } from "@heroicons/react/24/outline";
 
 /**
  * Google Places autocomplete address input — uses the NEW Places API
@@ -73,6 +73,11 @@ function extractComponent(components, types) {
 export function AddressAutocomplete({
   value = "",
   onSelect,
+  // Optional. When provided, the read-only display row shows a Remove button
+  // that clears the saved address. Must live here (not in the parent) because
+  // the snapshot below only grows forward — a parent clearing `value` alone
+  // would still display the old address.
+  onRemove,
   placeholder = "Enter your business address",
   disabled,
   className = "",
@@ -231,6 +236,15 @@ export function AddressAutocomplete({
     setEditing(false);
   };
 
+  const handleRemove = () => {
+    setPending(null);
+    setSnapshot("");
+    // Editing mode so the empty state shows the autocomplete input, same as
+    // mounting with no value.
+    setEditing(true);
+    onRemove?.();
+  };
+
   // Fallback: plain text input + Save/Cancel when Google Maps fails to load
   // or the Places library can't be imported. We still let the user save a typed
   // address so the flow isn't blocked; downstream geocoding can be done later.
@@ -295,6 +309,17 @@ export function AddressAutocomplete({
           <PencilSquareIcon className="w-3.5 h-3.5" />
           Edit
         </button>
+        {onRemove && (
+          <button
+            type="button"
+            onClick={handleRemove}
+            disabled={disabled}
+            className="flex items-center gap-1 text-[11px] text-slate/60 hover:text-red-600 transition-colors shrink-0 self-center"
+          >
+            <TrashIcon className="w-3.5 h-3.5" />
+            Remove
+          </button>
+        )}
       </div>
     );
   }
