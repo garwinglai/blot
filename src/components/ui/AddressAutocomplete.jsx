@@ -78,6 +78,10 @@ export function AddressAutocomplete({
   // the snapshot below only grows forward — a parent clearing `value` alone
   // would still display the old address.
   onRemove,
+  // When true, a pick commits immediately (fires onSelect + shows the address)
+  // with no intermediate Save/Cancel step. Used where the parent owns the
+  // confirm action (e.g. the chat address card's "Use this address" button).
+  autoCommit = false,
   placeholder = "Enter your business address",
   disabled,
   className = "",
@@ -101,6 +105,20 @@ export function AddressAutocomplete({
     if (value) setSnapshot(value);
   }, [value]);
   const displayValue = value || snapshot;
+
+  // Commit a picked place. In autoCommit mode fire onSelect + show it right away;
+  // otherwise buffer it for the internal Save button. Held in a ref so the
+  // gmp-select listener (bound once per editing cycle) always calls the latest.
+  const commitRef = useRef(null);
+  commitRef.current = (picked) => {
+    if (autoCommit) {
+      setSnapshot(picked.line1 || "");
+      setEditing(false);
+      onSelect?.(picked);
+    } else {
+      setPending(picked);
+    }
+  };
 
   useEffect(() => {
     if (!editing) return;
@@ -192,7 +210,7 @@ export function AddressAutocomplete({
           const line1 = place.formattedAddress
             || [streetNumber, route].filter(Boolean).join(" ");
 
-          setPending({
+          commitRef.current({
             line1,
             line2: "",
             city: extractComponent(comps, ["locality", "postal_town", "sublocality"]),
@@ -340,30 +358,34 @@ export function AddressAutocomplete({
           Picked: {pending.line1}
         </p>
       )}
-      <div className="flex items-center justify-end gap-2 mt-2">
-        {displayValue && (
+      {/* autoCommit commits on pick, so the Save/Cancel step is meaningless — the
+          parent owns the confirm action (e.g. the card's "Use this address"). */}
+      {!autoCommit && (
+        <div className="flex items-center justify-end gap-2 mt-2">
+          {displayValue && (
+            <button
+              type="button"
+              onClick={handleCancel}
+              disabled={disabled}
+              className="text-[12px] text-slate/60 hover:text-ink/70 transition-colors px-3 py-1.5"
+            >
+              Cancel
+            </button>
+          )}
           <button
             type="button"
-            onClick={handleCancel}
-            disabled={disabled}
-            className="text-[12px] text-slate/60 hover:text-ink/70 transition-colors px-3 py-1.5"
+            onClick={handleSave}
+            disabled={disabled || !pending}
+            className={`text-[12px] font-medium rounded-md px-3 py-1.5 transition-colors
+              ${pending
+                ? "bg-coal text-cream hover:bg-coal/85"
+                : "bg-slate/15 text-slate/40 cursor-not-allowed"
+              }`}
           >
-            Cancel
+            Save
           </button>
-        )}
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={disabled || !pending}
-          className={`text-[12px] font-medium rounded-md px-3 py-1.5 transition-colors
-            ${pending
-              ? "bg-coal text-cream hover:bg-coal/85"
-              : "bg-slate/15 text-slate/40 cursor-not-allowed"
-            }`}
-        >
-          Save
-        </button>
-      </div>
+        </div>
+      )}
     </div>
   );
 }
