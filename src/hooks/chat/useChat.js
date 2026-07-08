@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import useSWR from "swr";
+import useSWR, { mutate as globalMutate } from "swr";
 import { parseSSEStream } from "@/lib/utils";
 import { useStreamReveal } from "./useStreamReveal";
 
@@ -382,6 +382,14 @@ export function useChat(conversationId) {
             );
             // Revalidate to fetch updated conversation metadata (e.g. hasNoImages, hasProductImages)
             mutate();
+            // If this turn saved a business address to the Brand Kit (address card,
+            // "Save as default"), the server committed the write before streaming.
+            // Revalidate the shared brand-kit cache so a persistently-mounted
+            // BrandKitPanel shows the address live — no reload. Gated so ordinary
+            // turns don't pay an extra fetch.
+            if (extraBody?.save_to_brand_kit) {
+              globalMutate("brand-kit");
+            }
             // Let the desktop-notification hook know a reply landed. It fires an
             // OS notification only when the tab/window isn't visible. Decoupled
             // event keeps this hook free of any notification concerns.

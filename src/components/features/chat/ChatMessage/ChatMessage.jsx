@@ -260,7 +260,7 @@ function renderProseWithCards({ message, variant, onSendMessage, goChipStale }) 
   return <MessageContent content={content} isUser={false} variant={variant} onSendMessage={onSendMessage} goChipStale={goChipStale} />;
 }
 
-export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [] }) {
+export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, businessAddressResolution = null, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [] }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
@@ -298,8 +298,10 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   const shouldShowBudgetConfirmChoice =
     hasBudgetConfirmChoice && !hiddenChoiceMessageIds?.has(message.id);
   const hasBusinessAddressChoice = message.metadata?.prompt_for_choice?.type === "business_address";
+  // Once resolved (user entered an address or typed past the card), the durable
+  // derived state replaces the live card with an italic recap — see below.
   const shouldShowBusinessAddressChoice =
-    hasBusinessAddressChoice && !hiddenChoiceMessageIds?.has(message.id);
+    hasBusinessAddressChoice && !businessAddressResolution && !hiddenChoiceMessageIds?.has(message.id);
   const shouldShowAudienceChoice =
     hasAudienceChoice &&
     !hasAudienceTypeSelected &&
@@ -403,6 +405,13 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             }}
             disabled={!onSendMessage}
           />
+        )}
+        {hasBusinessAddressChoice && businessAddressResolution && (
+          <p className="mt-3 text-[13px] italic text-slate/70">
+            {businessAddressResolution.status === "entered"
+              ? `Address entered: ${businessAddressResolution.display}`
+              : "Address entered: skipped"}
+          </p>
         )}
         {shouldShowProductImagesChoice && (
           <ProductImagesChoice

@@ -106,9 +106,12 @@ export async function POST(request) {
       // Business address the user confirmed on the inline address card (geocoded
       // {line1, city, region, lat, lng, ...}). Persisted campaign-scoped on the
       // conversation so the plan can target a local radius around it this turn
-      // and beyond. The durable "save to my Brand Kit" happens client-side in the
-      // card (opt-in toggle), so it isn't handled here.
+      // and beyond. When the card's "Save as default" toggle is on, save_to_brand_kit
+      // is true and we ALSO write it to the durable Brand Kit business profile below
+      // — server-side, because the card unmounts on confirm and would otherwise
+      // cancel its own client-side debounced save before it fires.
       campaign_address = null,
+      save_to_brand_kit = false,
     } = await request.json();
     if (!conversationId || !content) {
       return new Response(JSON.stringify({ error: "conversationId and content are required" }), {
@@ -250,6 +253,43 @@ export async function POST(request) {
         .then(({ error }) => {
           if (error) console.error("[chat/stream] campaign_geo_address persist failed:", error.message);
         });
+
+      // "Save as default" — persist the same geocoded address to the durable Brand
+      // Kit business profile so it shows in the Business tab and is reused on future
+      // campaigns. Awaited (unlike the conversation write) so it's committed before
+      // the client's brand-kit cache revalidates; column mapping mirrors
+      // /api/brand-kit's POST handler. Prefer the row with data (last_scraped_at).
+      if (save_to_brand_kit) {
+        try {
+          const { data: bpRow } = await supabase
+            .from("business_profiles")
+            .select("id")
+            .eq("user_id", user.id)
+            .order("last_scraped_at", { ascending: false, nullsFirst: false })
+            .limit(1)
+            .maybeSingle();
+          if (bpRow?.id) {
+            const { error: addrErr } = await supabase
+              .from("business_profiles")
+              .update({
+                address_line1: geoAddr.line1,
+                address_line2: geoAddr.line2,
+                city: geoAddr.city,
+                region: geoAddr.region,
+                postal_code: geoAddr.postal_code,
+                country: geoAddr.country,
+                latitude: geoAddr.lat,
+                longitude: geoAddr.lng,
+                place_id: geoAddr.place_id,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", bpRow.id);
+            if (addrErr) console.error("[chat/stream] save address to Brand Kit failed:", addrErr.message);
+          }
+        } catch (err) {
+          console.error("[chat/stream] save address to Brand Kit threw:", err?.message);
+        }
+      }
     }
 
     // Per-conversation ad account. When the user picks an account in the

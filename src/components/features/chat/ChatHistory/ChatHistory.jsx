@@ -4,6 +4,7 @@ import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { ChatMessage } from "../ChatMessage";
 import { computeSupersededUseCreativeIds } from "../GeneratedImageCard/computeSuperseded";
 import { SupersededCreativesProvider } from "../GeneratedImageCard/SupersededCreativesContext";
+import { parseAddressConfirm } from "../BusinessAddressChoice/addressPromptText";
 
 function getLatestPendingMessageId(messages) {
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -36,6 +37,32 @@ function getLatestActivePlanEditId(messages) {
   return null;
 }
 
+/**
+ * Resolve each business-address card from the message stream — durable across
+ * reload (derived from persisted messages, not ephemeral hide-state). The first
+ * USER message after an address prompt is the resolver: if it's the card's
+ * confirm text we show "Address entered: <address>"; anything else means the
+ * user typed past the card, so it resolves to "skipped". A prompt with no user
+ * message after it is still pending → the card keeps rendering.
+ * Returns Map<messageId, { status: 'entered'|'skipped', display?: string }>.
+ */
+function deriveBusinessAddressResolutions(messages) {
+  const map = new Map();
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    if (m?.role !== "assistant") continue;
+    if (m?.metadata?.prompt_for_choice?.type !== "business_address") continue;
+    let resolver = null;
+    for (let j = i + 1; j < messages.length; j++) {
+      if (messages[j]?.role === "user") { resolver = messages[j]; break; }
+    }
+    if (!resolver) continue; // no answer yet → card stays live
+    const entered = parseAddressConfirm(resolver.content);
+    map.set(m.id, entered ? { status: "entered", display: entered } : { status: "skipped" });
+  }
+  return map;
+}
+
 export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", ackContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, streamingPlanPending = false, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onPlanEditApply, currentPlan, products = [], assets = [] }) {
   const latestPendingId = getLatestPendingMessageId(messages);
   const latestActivePlanEditId = getLatestActivePlanEditId(messages);
@@ -44,6 +71,11 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
   // Save to library; only their Use-creative button is disabled.
   const supersededUseCreativeIds = useMemo(
     () => computeSupersededUseCreativeIds(messages),
+    [messages],
+  );
+  // Durable resolved-state for the inline address card (entered vs skipped).
+  const businessAddressResolutions = useMemo(
+    () => deriveBusinessAddressResolutions(messages),
     [messages],
   );
   // Index of the most recent user message. Assistant messages older than this
@@ -158,6 +190,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             hiddenChoiceMessageIds={hiddenChoiceMessageIds}
             hiddenProductImagesMessageIds={hiddenProductImagesMessageIds}
             hiddenProductSelectionMessageIds={hiddenProductSelectionMessageIds}
+            businessAddressResolution={businessAddressResolutions.get(message.id) || null}
             productSelectionCompletedCount={productSelectionCompletedCount}
             cascadedPendingAction={cascadedPendingAction}
             onCascadedPendingActionChange={setCascadedPendingAction}

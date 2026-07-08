@@ -5,6 +5,7 @@ import { MapPinIcon } from "@heroicons/react/24/outline";
 import { AddressAutocomplete } from "@/components/ui/AddressAutocomplete";
 import { Toggle } from "@/components/ui";
 import { useBrandKit } from "@/hooks/brand";
+import { buildAddressConfirmText } from "./addressPromptText";
 
 /**
  * Inline "enter your business address" card — the one thing Blot asks for when it
@@ -42,9 +43,7 @@ export default function BusinessAddressChoice({ reason, onConfirm, disabled }) {
     if (!canUse || busy || disabled) return;
     setBusy(true);
     if (saveDefault) updateBusiness({ ...business, address: selected });
-    const text = saveDefault
-      ? `Here's my business address: ${display}.`
-      : `Use this address just for this campaign: ${display}.`;
+    const text = buildAddressConfirmText(display, saveDefault);
     onConfirm?.(text, { campaign_address: selected, save_to_brand_kit: saveDefault });
   };
 
