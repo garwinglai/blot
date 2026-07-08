@@ -52,6 +52,10 @@ export function WorkspaceProvider({ children }) {
   // updates on new chat and on switches that use history.replaceState (which
   // does not re-fire Next's route params). null = a fresh, unsaved chat.
   const [activeConversationId, setActiveConversationId] = useState(null);
+  // Panel→chat bridge: a panel (e.g. the Plan list) asks the chat to switch to
+  // a specific conversation. useChatOrchestration consumes this {seq, id}
+  // signal — seq bumps so re-requesting the same conversation still fires.
+  const [openConvRequest, setOpenConvRequest] = useState(null);
   const searchParams = useSearchParams();
 
   // Ref mirror so callbacks can read latest panelDataByPanel without being
@@ -176,6 +180,12 @@ export function WorkspaceProvider({ children }) {
   const [librarySignal, setLibrarySignal] = useState(0);
   const triggerLibrary = useCallback(() => setLibrarySignal((s) => s + 1), []);
 
+  // Producer for the panel→chat bridge (PlanPanel's openPlan calls this).
+  const openConversation = useCallback((id) => {
+    if (!id) return;
+    setOpenConvRequest((prev) => ({ seq: (prev?.seq || 0) + 1, id }));
+  }, []);
+
   const toggleMenu = useCallback(() => setIsMenuExpanded((v) => !v), []);
 
   const navigateToCampaign = useCallback((id, name = null) => {
@@ -204,6 +214,7 @@ export function WorkspaceProvider({ children }) {
       canvasModal, openCanvasModal, closeCanvasModal,
       chatScope, isMenuExpanded, newChatSignal, librarySignal,
       activeConversationId, setActiveConversationId,
+      openConvRequest, openConversation,
       checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
       openPanel, closePanel, clearChatScope, toggleMenu, navigateToCampaign, setChatScopeCampaignName, triggerNewChat, triggerLibrary,
     }}>
@@ -223,6 +234,8 @@ export function useWorkspace() {
       setChatScopeCampaignName: () => {},
       triggerLibrary: () => {},
       setActiveConversationId: () => {},
+      openConversation: () => {},
+      openConvRequest: null,
       activePanel: null,
       chatScope: null,
       panelData: {},
