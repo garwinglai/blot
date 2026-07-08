@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizeProjectionToBands, bandsFromUnified, __test__ } from "../normalizeProjectionToBands";
+import { normalizeProjectionToBands, __test__ } from "../normalizeProjectionToBands";
 
 const { computePerSale, computePlanLevel, percentile } = __test__;
 
@@ -171,36 +171,6 @@ describe("normalizeProjectionToBands", () => {
     expect(out.plan_level.total_spend_cents).toBe(70000);
     expect(out.plan_level.sales_low).toBe(Math.floor(70000 / 4500));   // 15
     expect(out.plan_level.sales_high).toBe(Math.floor(70000 / 2800));  // 25
-  });
-});
-
-describe("bandsFromUnified", () => {
-  it("returns 3-stage bands from a full unified payload", () => {
-    const unified = normalizeProjectionToBands(funnelEstimatorRec(), ctxFull);
-    const bands = bandsFromUnified(unified, { dailyBudgetCents: 5000, durationDays: 14 });
-    expect(bands).toHaveLength(3);
-    expect(bands.map((b) => b.stage)).toEqual(["impression", "click", "purchase"]);
-    expect(bands[0].low_count).toBeGreaterThan(0);
-    expect(bands[0].value_kind).toBe("count");
-    expect(bands[1].low_pct).toBe(1.8);
-    expect(bands[2].high_pct).toBe(4.5);
-  });
-
-  it("returns [] for point-CPA sources (no per-stage ranges)", () => {
-    const unified = normalizeProjectionToBands(pointCpaRec(), ctxFull);
-    expect(bandsFromUnified(unified, { dailyBudgetCents: 5000, durationDays: 14 })).toEqual([]);
-  });
-
-  it("returns [] when unified is null", () => {
-    expect(bandsFromUnified(null)).toEqual([]);
-  });
-
-  it("omits impression band when budget or duration missing", () => {
-    const unified = normalizeProjectionToBands(funnelEstimatorRec(), ctxFull);
-    const bands = bandsFromUnified(unified, { dailyBudgetCents: null, durationDays: 14 });
-    expect(bands.find((b) => b.stage === "impression")).toBeUndefined();
-    expect(bands.find((b) => b.stage === "click")).toBeDefined();
-    expect(bands.find((b) => b.stage === "purchase")).toBeDefined();
   });
 });
 

@@ -1,16 +1,44 @@
 import { describe, it, expect } from "vitest";
 import { buildHypothesis } from "../buildHypothesis";
 
+// Path C contract (2026-05): buildHypothesis consumes PRE-RESOLVED bands
+// (product cache / strategist overlay) and derives cpm/ctr/cvr from the bands
+// array itself — the single source of truth. These fixtures mirror the real
+// ExpectedBand shape that composePrefilled passes in: metric + point + tiered
+// source, one entry per catalog metric.
+
+function band(metric, point, { unit = "rate_pct", kind = "stage", source, confidence = "moderate", data_volume = {} } = {}) {
+  return {
+    kind,
+    metric,
+    display_name: metric,
+    unit,
+    low: point != null ? +(point * 0.8).toFixed(4) : null,
+    high: point != null ? +(point * 1.2).toFixed(4) : null,
+    point,
+    source: source || { tier: "tier2_llm_research", tier_label: "Cited research", attribution_text: "2 cited sources", evidence_link: null },
+    confidence,
+    data_volume,
+    requires: [],
+  };
+}
+
+// cpm in USD; click/purchase in %. There is deliberately no `cpa` band: the
+// band taxonomy (funnelTaxonomy.constants) has no cpa metric, so the resolver
+// never produces one and addSyntheticPlanLevelBands would filter it out. The
+// target CPA is derived from economics (aov × margin), not a benchmark band.
+const BANDS = [
+  band("cpm", 15, { unit: "cost_usd", kind: "delivery" }),
+  band("click", 1.5),
+  band("purchase", 2.0),
+];
+
 const BASE_INPUTS = {
+  expectedBands: BANDS,
   aovCents: 7500,
   marginPercent: 50,
-  cpmCents: 1500,
-  ctrPct: 1.5,
-  cvrPct: 2.0,
   dailyBudgetCents: 5000,
   durationDays: 14,
-  resolvedBenchmarks: { source: "industry_objective", confidence: "moderate", ctrPct: 1.5, cvrPct: 2.0 },
-  industry: "Fashion & Apparel",
 };
 
 describe("buildHypothesis", () => {
@@ -26,23 +54,26 @@ describe("buildHypothesis", () => {
     expect(h.target_cpa_band.high_cents).toBe(Math.ceil(2625 * 1.2));
   });
 
-  it("target_cpa_band carries structured source attribution", () => {
+  // The band taxonomy has no cpa metric, so target_cpa_band never inherits a
+  // benchmark source — provenance is tier3_unavailable while the point estimate
+  // stays economics-derived. This documents the real, live contract.
+  it("target_cpa_band source is tier3_unavailable, but the point estimate is still economics-derived", () => {
     const h = buildHypothesis(BASE_INPUTS);
-    expect(h.target_cpa_band.source).toMatchObject({
-      layer: "L5",
-      layer_name: "industry_objective_curated",
-      attribution_text: expect.any(String),
-    });
-    expect(h.target_cpa_band.source).toHaveProperty("evidence_link");
+    expect(h.target_cpa_band.source.tier).toBe("tier3_unavailable");
+    expect(h.target_cpa_band.source.attribution_text).toBe("No cached CPA band for this product");
+    expect(h.target_cpa_band.source.attribution_text).not.toContain("skeleton");
+    expect(h.target_cpa_band.confidence).toBe("low");
+    expect(h.target_cpa_band.point_estimate_cents).toBe(2625);
   });
 
-  it("expected_bands is an array (delegated to buildExpectedFunnelBands)", () => {
+  it("expected_bands passes the base bands through and appends per-plan synthetics", () => {
     const h = buildHypothesis(BASE_INPUTS);
     expect(Array.isArray(h.expected_bands)).toBe(true);
-    expect(h.expected_bands.length).toBeGreaterThan(0);
+    // base bands + synthetics (impression count, margin_adjusted_roas)
+    expect(h.expected_bands.length).toBeGreaterThan(BANDS.length);
   });
 
-  it("profitability_verdict propagates state from computeProfitabilityCheck", () => {
+  it("profitability_verdict derives a numeric ROAS from the bands", () => {
     const h = buildHypothesis(BASE_INPUTS);
     expect(["strong", "tight", "weak"]).toContain(h.profitability_verdict.state);
     expect(typeof h.profitability_verdict.expected_roas).toBe("number");
@@ -68,46 +99,10 @@ describe("buildHypothesis", () => {
     expect(h.profitability_verdict.state).toBe("weak");
   });
 
-  // Phase E follow-up — attribution_text must NOT contain the Phase B
-  // skeleton placeholder; it should pass through the resolver's real
-  // attribution text or fall back to a deterministic layer label.
-  it("target_cpa_band attribution_text uses resolver's real text when provided", () => {
-    const h = buildHypothesis({
-      ...BASE_INPUTS,
-      resolvedBenchmarks: {
-        source: "industry_objective", confidence: "moderate",
-        ctrPct: 1.5, cvrPct: 2.0,
-        attributionText: "Based on industry-objective data (Fashion · SALES)",
-        evidenceLink: "https://example/evidence",
-        dataVolume: { campaigns: null, events: null },
-      },
-    });
-    expect(h.target_cpa_band.source.attribution_text).toBe("Based on industry-objective data (Fashion · SALES)");
-    expect(h.target_cpa_band.source.attribution_text).not.toContain("skeleton");
-    expect(h.target_cpa_band.source.evidence_link).toBe("https://example/evidence");
-    expect(h.target_cpa_band.data_volume).toEqual({ campaigns: null, events: null });
-  });
-
-  it("target_cpa_band attribution_text falls back to layer label when resolver omits it", () => {
-    const h = buildHypothesis({
-      ...BASE_INPUTS,
-      resolvedBenchmarks: { source: "industry_objective", confidence: "moderate", ctrPct: 1.5, cvrPct: 2.0 },
-    });
-    // Falls back to deterministic "Based on <layer_name>" — never "Phase B skeleton"
-    expect(h.target_cpa_band.source.attribution_text).not.toContain("skeleton");
-    expect(h.target_cpa_band.source.attribution_text).toContain("industry_objective_curated");
-  });
-
   // Forward-projecting Q4 seasonality (Phase G).
   it("November-launched plan produces lower projected ROAS than March-launched (same inputs)", () => {
-    const march = buildHypothesis({
-      ...BASE_INPUTS,
-      launchDate: "2026-03-01T00:00:00Z",
-    });
-    const november = buildHypothesis({
-      ...BASE_INPUTS,
-      launchDate: "2026-11-01T00:00:00Z",
-    });
+    const march = buildHypothesis({ ...BASE_INPUTS, launchDate: "2026-03-01T00:00:00Z" });
+    const november = buildHypothesis({ ...BASE_INPUTS, launchDate: "2026-11-01T00:00:00Z" });
     // Q4 CPMs run ~41% above annual average; same daily budget buys fewer
     // impressions and therefore less revenue, so projected ROAS drops.
     expect(november.profitability_verdict.expected_roas)
