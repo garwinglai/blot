@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { runAdaptiveArticulation } from "../runAdaptiveArticulation";
 import { buildSalesPlan } from "@/lib/ads/plan/buildSalesPlan";
+import { buildUpperFunnelPlan } from "@/lib/ads/plan/buildUpperFunnelPlan";
 
 const CONTEXT = {
   business: { name: "Acme Candles", products: [{ id: "prod_1", name: "Candle", price_cents: 4500, margin_pct: 55 }], cohort: null },
@@ -98,6 +99,35 @@ describe("runAdaptiveArticulation — flag-gated adaptive branch (wire-in increm
     const r = await runAdaptiveArticulation({ workingDraft: DRAFT, contextSnapshot: CONTEXT, runStrategist: advise });
     const primary = r.workingDraft.blot_decisions.decision_context.recommendation.primary_path;
     expect(primary.objective_advisory).toMatch(/Sales usually returns more/);
+  });
+
+  // Upper-funnel objectives have no conversion value, so the decision context
+  // must NOT backfill a CPA from the strategy-independent grounding numbers —
+  // that phantom CPA would flow to plan_data and the analysis ledger, making
+  // future Blot judge reach against a sale bar. The builder returns null CPA +
+  // a cost-per-result; the decision context must carry exactly that.
+  it("upper-funnel: null CPA bar, no backfill from grounding numbers", async () => {
+    const traffic = (args) => {
+      const structure = buildUpperFunnelPlan("OUTCOME_TRAFFIC", {
+        ...args.builderInput,
+        optimization_event: "LINK_CLICK",
+        expected_cost_per_result_cents: 800,
+      });
+      return Promise.resolve({
+        ok: true,
+        choice: { objective: "OUTCOME_TRAFFIC", conversion_event: "LINK_CLICK", angle_directions: [], restraint_reasons: [] },
+        structure,
+        // Grounding still carries conversion numbers (product has price/margin) —
+        // the gate must ignore them for an upper-funnel objective.
+        grounding: { numbers: { breakEvenCpaCents: 2475, targetCpaCents: 1732 } },
+      });
+    };
+    const r = await runAdaptiveArticulation({ workingDraft: DRAFT, contextSnapshot: CONTEXT, runStrategist: traffic });
+    const primary = r.workingDraft.blot_decisions.decision_context.recommendation.primary_path;
+    expect(primary.objective).toBe("OUTCOME_TRAFFIC");
+    expect(primary.target_cpa_cents).toBeNull(); // NOT 1732 — no sale to break even on
+    expect(primary.break_even_cpa_cents).toBeNull(); // NOT 2475
+    expect(primary.expected_cost_per_result_cents).toBe(800); // the real bar, from the builder
   });
 
   it("end-to-end: proposed_plan preserves money-critical fields through buildSalesPlan", async () => {

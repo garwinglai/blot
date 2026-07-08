@@ -31,7 +31,7 @@ import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { toDailyCents, formatBudgetDisplay } from "@/lib/utils/budget";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { computeOptimizationEvent } from "@/lib/ads/business/computeOptimizationEventCascade";
-import { BLOT_TO_META } from "@/lib/ads/business/objectiveMapping";
+import { BLOT_TO_META, isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
 import { computeCreativeCapacity } from "@/lib/ads/business/creativeCapacity";
 import { clampDecidedAdCount, physicalAdCeiling } from "@/lib/ads/business/computeAdsPerAdSet";
 import { deriveClampNotes } from "@/lib/ads/plan/deriveClampNotes";
@@ -178,6 +178,14 @@ export function createProposePlanDocumentTool(context) {
       };
 
       const metaObjective = BLOT_TO_META[args.objective] || "OUTCOME_LEADS";
+      // Upper-funnel objectives (Traffic / Engagement / Awareness) have no
+      // conversion value. All the cost-per-sale math below (break-even, target
+      // CPA, purchase-funnel profitability, ~50-conversions/week learning-phase
+      // viability) is meaningless for them and would persist phantom sale
+      // numbers onto the plan — and into the analysis ledger. Gate it: these
+      // objectives keep their CPA fields null (honest) and are judged on the
+      // builder's cost-per-result instead.
+      const isUpperFunnel = isUpperFunnelObjective(metaObjective);
       const dailyBudgetCents = toDailyCents(args.budget_cents, args.budget_period, args.schedule?.duration_days || 14);
       const budgetTier = getBudgetTier(dailyBudgetCents);
       const tierDef = BUDGET_TIERS[budgetTier];
@@ -264,10 +272,12 @@ export function createProposePlanDocumentTool(context) {
       let targetRoas = null;
       let targetCpaCents = null;
 
-      if (marginPercent && marginPercent > 0) {
+      // Skip entirely for upper-funnel — there is no sale to break even on, so
+      // both stay null (the honest value the ledger + brief should show).
+      if (!isUpperFunnel && marginPercent && marginPercent > 0) {
         targetRoas = Math.round(calculateBreakEvenROAS(marginPercent) * 10) / 10;
       }
-      if (aovCents && aovCents > 0 && marginPercent && marginPercent > 0) {
+      if (!isUpperFunnel && aovCents && aovCents > 0 && marginPercent && marginPercent > 0) {
         targetCpaCents = calculateBreakEvenCPA(aovCents, marginPercent);
       }
 
@@ -328,15 +338,20 @@ export function createProposePlanDocumentTool(context) {
       });
       const metricsSource = resolvedMetrics.source;
       const benchmarkSource = resolvedBenchmarks?.source || "industry_external";
-      const predictions = computeProfitabilityCheck({
-        aovCents,
-        marginPercent,
-        cpmCents: resolvedMetrics.cpmCents,
-        ctrPct: resolvedMetrics.ctrPct,
-        cvrPct: resolvedMetrics.cvrPct,
-        dailyBudgetCents,
-        durationDays: args.schedule?.duration_days || 14,
-      });
+      // Profitability is a conversion concept (projected sales × margin vs
+      // spend). Upper-funnel has no sale, so leave predictions null rather than
+      // project phantom purchases the brief + ledger would then treat as real.
+      const predictions = isUpperFunnel
+        ? null
+        : computeProfitabilityCheck({
+            aovCents,
+            marginPercent,
+            cpmCents: resolvedMetrics.cpmCents,
+            ctrPct: resolvedMetrics.ctrPct,
+            cvrPct: resolvedMetrics.cvrPct,
+            dailyBudgetCents,
+            durationDays: args.schedule?.duration_days || 14,
+          });
 
       // ── DETERMINISTIC: Metric anomaly snapshot ──
       // When past Meta calibration was used (pastWeight > 0), capture the
@@ -392,23 +407,27 @@ export function createProposePlanDocumentTool(context) {
       // projection) instead of the previous break-even CPA fallback. Same
       // numbers that drive `predictions` and the alerts section, so all three
       // surfaces now agree on what Meta will likely charge per sale.
-      const viability = learningPhaseViabilityCheck({
-        dailyBudgetCents,
-        targetCpaCents,
-        adSetCount: finalAdSetCount,
-        metaObjective,
-        industryCategory: brandKit?.industry || businessProfile?.industry || null,
-        brandKit,
-        resolvedBenchmarks: {
-          cpmCents: resolvedMetrics.cpmCents,
-          ctrPct: resolvedMetrics.ctrPct,
-          cvrPct: resolvedMetrics.cvrPct,
-        },
-        // User-acknowledged industry vs product_type conflict from intake. When
-        // set, suppresses inferred-from-industry recommendations (e.g. SaaS →
-        // Switch to Leads) for users whose campaign isn't actually a SaaS funnel.
-        businessModelOverride: prefilled?.business_model_override || prefilled?.business_model_used || null,
-      });
+      // Upper-funnel has no conversion target, so the ~50-conversions/week
+      // viability check doesn't apply — leave it null.
+      const viability = isUpperFunnel
+        ? null
+        : learningPhaseViabilityCheck({
+            dailyBudgetCents,
+            targetCpaCents,
+            adSetCount: finalAdSetCount,
+            metaObjective,
+            industryCategory: brandKit?.industry || businessProfile?.industry || null,
+            brandKit,
+            resolvedBenchmarks: {
+              cpmCents: resolvedMetrics.cpmCents,
+              ctrPct: resolvedMetrics.ctrPct,
+              cvrPct: resolvedMetrics.cvrPct,
+            },
+            // User-acknowledged industry vs product_type conflict from intake. When
+            // set, suppresses inferred-from-industry recommendations (e.g. SaaS →
+            // Switch to Leads) for users whose campaign isn't actually a SaaS funnel.
+            businessModelOverride: prefilled?.business_model_override || prefilled?.business_model_used || null,
+          });
 
       // ── DETERMINISTIC: Creative capacity ──
       // Use projected CPA (what Meta will likely charge) rather than break-even
@@ -521,7 +540,7 @@ export function createProposePlanDocumentTool(context) {
       const warnings = [
         ...(guardrailResult.warnings || []),
         ...(budgetAdequacy?.message ? [budgetAdequacy.message] : []),
-        ...(viability.warning ? [viability.warning] : []),
+        ...(viability?.warning ? [viability.warning] : []),
       ];
 
       const budgetDisplay = formatBudgetDisplay(dailyBudgetCents, args.budget_period);

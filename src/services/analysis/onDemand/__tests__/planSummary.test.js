@@ -72,4 +72,39 @@ describe("buildPlanSummary", () => {
     expect(s.flagged_risks).toBeNull();
     expect(s.angle).toBeNull();
   });
+
+  // Upper-funnel objectives have no sale, so the ledger must never carry a
+  // purchase CPA — future Blot would grade reach against a sale bar. The bar is
+  // cost-per-result, which may be null until a test grounds it (honest baseline).
+  describe("upper-funnel objectives — no phantom CPA reaches the ledger", () => {
+    const awareness = (econ = {}) => ({
+      objective: "OUTCOME_AWARENESS",
+      daily_budget_cents: 5000,
+      economics: { expected_cost_per_result_cents: 800, projected_weekly_results: 43750, ...econ },
+      campaigns: [{ ad_sets: [{ role: "cold", targeting: { countries: ["US"] } }] }],
+    });
+
+    it("nulls the whole CPA trio regardless of what the plan carries", () => {
+      // Even if a stray CPA leaked onto plan_data, the summary must not surface it.
+      const s = buildPlanSummary({ ...awareness(), break_even_cpa_cents: 3190, target_cpa_cents: 2500, expected_cpa_cents: 2200 });
+      expect(s.break_even_cpa_cents).toBeNull();
+      expect(s.target_cpa_cents).toBeNull();
+      expect(s.expected_cpa_cents).toBeNull();
+      expect(s.expected_cpa_confidence).toBeNull();
+      expect(s.expected_cpa_source).toBeNull();
+    });
+
+    it("carries the cost-per-result bar + projected volume when grounded", () => {
+      const s = buildPlanSummary(awareness());
+      expect(s.expected_cost_per_result_cents).toBe(800);
+      expect(s.projected_weekly_results).toBe(43750);
+    });
+
+    it("leaves the bar null when no test has grounded a cost yet (honest baseline)", () => {
+      const s = buildPlanSummary(awareness({ expected_cost_per_result_cents: null, projected_weekly_results: null }));
+      expect(s.expected_cost_per_result_cents).toBeNull();
+      expect(s.projected_weekly_results).toBeNull();
+      expect(s.target_cpa_cents).toBeNull();
+    });
+  });
 });

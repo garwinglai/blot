@@ -39,3 +39,18 @@ export function toMetaObjective(obj) {
   const upper = obj.toString().toUpperCase();
   return upper.startsWith("OUTCOME_") ? upper : `OUTCOME_${upper}`;
 }
+
+// The upper-funnel objectives: their result is a click / engagement / view /
+// reach, NOT a sale or a lead. They carry NO conversion value, so break-even,
+// target CPA, and expected CPA are meaningless for them — buildUpperFunnelPlan
+// returns those fields null on purpose. This is the single gate every layer
+// downstream uses to decide whether cost-per-sale math applies; keep it here so
+// the plan pipeline and the emit path can't drift apart on which objectives
+// have a CPA bar. Accepts either format (Blot short or Meta OUTCOME_).
+const UPPER_FUNNEL_OBJECTIVES = new Set(["TRAFFIC", "AWARENESS", "ENGAGEMENT"]);
+
+export function isUpperFunnelObjective(obj) {
+  if (!obj) return false;
+  const upper = obj.toString().toUpperCase().replace(/^OUTCOME_/, "");
+  return UPPER_FUNNEL_OBJECTIVES.has(upper);
+}

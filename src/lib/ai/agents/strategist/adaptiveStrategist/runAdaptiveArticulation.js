@@ -21,6 +21,7 @@ import { runAdaptiveStrategist as defaultRunStrategist } from "./runAdaptiveStra
 import { buildAdaptiveStrategistInput } from "./buildAdaptiveStrategistInput";
 import { structureToProposedPlan } from "./structureToProposedPlan";
 import { buildPriorKnowledge } from "@/services/analysis/priorKnowledge";
+import { isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
 
 /**
  * Synthesize the decision_context economics block downstream consumers read
@@ -34,12 +35,23 @@ function buildAdaptiveDecisionContext({ choice, structure, grounding }) {
   const econ = structure?.economics || {};
   const numbers = grounding?.numbers || {};
   const adSets = Array.isArray(structure?.ad_sets) ? structure.ad_sets : [];
+  const objective = choice?.objective || structure?.campaign?.objective || "OUTCOME_SALES";
+
+  // Upper-funnel objectives (Traffic / Engagement / Awareness) have no
+  // conversion value, so no CPA bar exists. buildUpperFunnelPlan deliberately
+  // returns target/break-even null and carries a cost-per-result instead. Honor
+  // that: do NOT backfill the CPA from the strategy-independent `numbers` (which
+  // are conversion-value math). Sending a real-looking CPA to the plan — and
+  // then to the analysis ledger — would make future Blot judge reach against a
+  // sale bar. A null CPA here is the honest, correct value.
+  const upperFunnel = isUpperFunnelObjective(objective);
+
   return {
     current_state: {},
     feasibility: { asc_available: false, retention_ad_set_viable: adSets.length > 1 },
     recommendation: {
       primary_path: {
-        objective: choice?.objective || structure?.campaign?.objective || "OUTCOME_SALES",
+        objective,
         // The structure's ad-set event is the REAL one (buildSalesPlan may cascade
         // PURCHASE → ATC under the learning floor), so prefer it over the raw choice.
         optimization_event: adSets[0]?.optimization_event || choice?.conversion_event || null,
@@ -47,8 +59,13 @@ function buildAdaptiveDecisionContext({ choice, structure, grounding }) {
           ? "MANUAL_ABO_ADVANTAGE_AUDIENCE"
           : "MANUAL_CBO_ADVANTAGE_AUDIENCE",
         ad_set_count: adSets.length,
-        target_cpa_cents: econ.target_cpa_cents ?? numbers.targetCpaCents ?? null,
-        break_even_cpa_cents: numbers.breakEvenCpaCents ?? null,
+        // CPA bar: null for upper-funnel (no conversion), the builder's/grounded
+        // number for conversion objectives.
+        target_cpa_cents: upperFunnel ? null : (econ.target_cpa_cents ?? numbers.targetCpaCents ?? null),
+        break_even_cpa_cents: upperFunnel ? null : (numbers.breakEvenCpaCents ?? null),
+        // Upper-funnel's bar is cost-per-result (click / engagement / reach),
+        // carried straight from the builder — null until a test grounds it.
+        expected_cost_per_result_cents: upperFunnel ? (econ.expected_cost_per_result_cents ?? null) : null,
         expected_outcome: null,
         // Honor-but-advise: when the strategist honored an explicit objective
         // request but flagged a tradeoff, carry it so buildDecisionNotes emits

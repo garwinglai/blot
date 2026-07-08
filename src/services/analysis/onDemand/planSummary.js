@@ -24,6 +24,7 @@
  * Returns null for imported campaigns (no plan) or a plan with no real content.
  */
 import { formatGeoSummary } from "@/lib/ads/plan/helpers/geoSummary";
+import { isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
 
 export function buildPlanSummary(pd) {
   // Every real plan has an objective. No objective = not a plan (imported campaign or a stub).
@@ -32,6 +33,37 @@ export function buildPlanSummary(pd) {
 
   const adSets = collectAdSets(pd);
   const audience = adSets.length ? adSets.map(readAdSet).filter(Boolean) : null;
+
+  // The launch bar is objective-shaped. Conversion objectives (sales, leads)
+  // are judged on cost per sale — break-even (truth) / target (goal) / expected
+  // (projection). Upper-funnel objectives (traffic / engagement / awareness)
+  // have NO sale, so those CPAs are null by design (see buildUpperFunnelPlan +
+  // proposePlanDocument's isUpperFunnel gate). Their bar is cost per result,
+  // which is often null until a test grounds it — that absence is honest
+  // context: the read establishes the baseline instead of grading against a
+  // number that was never set. Never emit a purchase CPA on an upper-funnel
+  // plan; future Blot would judge reach against a sale bar.
+  const upperFunnel = isUpperFunnelObjective(pd.objective);
+  const bar = upperFunnel
+    ? {
+        break_even_cpa_cents: null,
+        target_cpa_cents: null,
+        expected_cpa_cents: null,
+        expected_cpa_confidence: null,
+        expected_cpa_source: null,
+        // The upper-funnel bar: cost per click / engagement / reach, and the
+        // volume it was projected to buy. Null when no test has grounded a cost
+        // yet — the read treats that as "baseline TBD", not a missing number.
+        expected_cost_per_result_cents: econ.expected_cost_per_result_cents ?? null,
+        projected_weekly_results: econ.projected_weekly_results ?? null,
+      }
+    : {
+        break_even_cpa_cents: pd.break_even_cpa_cents ?? econ.break_even_cpa_cents ?? null,
+        target_cpa_cents: pd.target_cpa_cents ?? econ.target_cpa_cents ?? null,
+        expected_cpa_cents: pd.expected_cpa_cents ?? econ.expected_cpa_cents ?? null,
+        expected_cpa_confidence: pd.expected_cpa_confidence ?? null,
+        expected_cpa_source: pd.expected_cpa_source ?? null,
+      };
 
   return {
     built_at: pd.built_at || pd.audit?.created_at || null,
@@ -42,13 +74,8 @@ export function buildPlanSummary(pd) {
     audience,
     angle: firstAngle(adSets),
 
-    // THE BAR — what the read judges against. break-even is truth; target is the goal;
-    // expected is the projection, carried WITH confidence + source so the read can weight it.
-    break_even_cpa_cents: pd.break_even_cpa_cents ?? econ.break_even_cpa_cents ?? null,
-    target_cpa_cents: pd.target_cpa_cents ?? econ.target_cpa_cents ?? null,
-    expected_cpa_cents: pd.expected_cpa_cents ?? econ.expected_cpa_cents ?? null,
-    expected_cpa_confidence: pd.expected_cpa_confidence ?? null,
-    expected_cpa_source: pd.expected_cpa_source ?? null,
+    // THE BAR — what the read judges against, shaped by the objective (above).
+    ...bar,
 
     // THE FLAGGED RISKS — concerns Blot raised at launch, for the read to check against reality.
     flagged_risks: Array.isArray(pd.decision_notes) && pd.decision_notes.length
