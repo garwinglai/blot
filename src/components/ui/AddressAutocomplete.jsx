@@ -297,28 +297,32 @@ export function AddressAutocomplete({
   // last-known snapshot) so a transient empty value doesn't blank the row.
   if (!editing && displayValue) {
     return (
-      <div className={`flex items-center gap-2 px-3 py-2 rounded-lg border border-slate/20 bg-paper ${className}`}>
-        <MapPinIcon className="w-4 h-4 text-slate/50 shrink-0 self-center" />
-        <span className="text-[13px] text-ink flex-1 truncate self-center">{displayValue}</span>
-        <button
-          type="button"
-          onClick={() => setEditing(true)}
-          disabled={disabled}
-          className="flex items-center gap-1 text-[11px] text-slate/60 hover:text-ink/70 transition-colors shrink-0 self-center"
-        >
-          <PencilSquareIcon className="w-3.5 h-3.5" />
-          Edit
-        </button>
-        {onRemove && (
+      <div className={className}>
+        <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate/20 bg-paper">
+          <MapPinIcon className="w-4 h-4 text-slate/50 shrink-0 self-center" />
+          <span className="text-[13px] text-ink flex-1 truncate self-center">{displayValue}</span>
           <button
             type="button"
-            onClick={handleRemove}
+            onClick={() => setEditing(true)}
             disabled={disabled}
-            className="flex items-center gap-1 text-[11px] text-slate/60 hover:text-red-600 transition-colors shrink-0 self-center"
+            className="flex items-center gap-1 text-[11px] text-slate/60 hover:text-ink/70 transition-colors shrink-0 self-center"
           >
-            <TrashIcon className="w-3.5 h-3.5" />
-            Remove
+            <PencilSquareIcon className="w-3.5 h-3.5" />
+            Edit
           </button>
+        </div>
+        {onRemove && (
+          <div className="mt-2 flex justify-end">
+            <button
+              type="button"
+              onClick={handleRemove}
+              disabled={disabled}
+              className="flex items-center gap-1 text-[11px] text-slate/60 hover:text-red-600 transition-colors"
+            >
+              <TrashIcon className="w-3.5 h-3.5" />
+              Remove
+            </button>
+          </div>
         )}
       </div>
     );
