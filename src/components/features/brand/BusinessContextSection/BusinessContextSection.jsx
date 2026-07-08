@@ -144,14 +144,6 @@ export default function BusinessContextSection({
             })}
             placeholder="123 Main St, Austin, TX 78701"
           />
-          {business?.address?.city && (
-            <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[11px] text-slate/60">
-              <span>{[business.address.city, business.address.region, business.address.postal_code, business.address.country].filter(Boolean).join(", ")}</span>
-              {business.address.lat && business.address.lng && (
-                <span className="text-slate/40">· geocoded</span>
-              )}
-            </div>
-          )}
         </div>
       )}
     </div>

@@ -312,7 +312,7 @@ export function AddressAutocomplete({
           </button>
         </div>
         {onRemove && (
-          <div className="mt-2 flex justify-end">
+          <div className="mt-2 flex justify-start">
             <button
               type="button"
               onClick={handleRemove}
