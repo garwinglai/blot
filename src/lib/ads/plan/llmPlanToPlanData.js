@@ -37,6 +37,12 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
   // stamp it onto every ad set below, overriding whatever geo the LLM produced.
   // Unset → normalizeGeo(null) → { countries: ["US"] }, matching the prior default.
   const savedGeo = normalizeGeo(workingDraft?.user_inputs?.geo_intent || null);
+  // normalizeGeo keeps only the Meta shape (countries/regions/custom_locations).
+  // Re-attach the local radius's structured street address so translateAdSet can
+  // stamp it onto each ad set for the Region editor to read back — display-only,
+  // never sent to Meta.
+  const rawLocalAddress = workingDraft?.user_inputs?.geo_intent?.local_address || null;
+  if (rawLocalAddress && savedGeo.custom_locations?.length) savedGeo.local_address = rawLocalAddress;
 
   // Expected cost per result the user SEES. Funnel/benchmark projections anchor
   // projected_cpa_cents to the conservative HIGH end of the range for budget
@@ -219,6 +225,9 @@ function translateAdSet(adset, idx, savedGeo) {
     countries: geo.countries || [],
     regions: geo.regions || [],
     custom_locations: geo.custom_locations || [],
+    // Display-only structured address for a local radius (see llmPlanToPlanData
+    // header) — lets the Region editor repopulate the address; not sent to Meta.
+    ...(geo.custom_locations?.length && geo.local_address ? { local_address: geo.local_address } : {}),
     age_min: adset.targeting?.age?.min ?? 18,
     age_max: adset.targeting?.age?.max ?? 65,
     advantage_audience: adset.targeting?.advantage_audience === true,

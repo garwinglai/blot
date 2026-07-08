@@ -1,22 +1,21 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { mutate as globalMutate } from "swr";
 import PlanFieldModal from "../PlanFieldModal";
 import RegionPicker from "@/components/features/ads/RegionPicker";
 import { useBrandKit } from "@/hooks/brand/useBrandKit";
-import { useCampaignDefaults } from "@/hooks/settings";
 import { buildGeoUpdate, planToRegionIntent } from "@/lib/ads/plan/planEditTransforms";
 
-// Plan-brief Region editor. Same four-option picker as the Brand Kit region block.
-// Edits this plan's geo, and (optionally) saves the choice as the account
-// default in the same step.
+// Plan-brief Region editor. Same four-option picker as the Brand Kit region
+// block. Edits this plan's geo. The picked local address is persisted on the
+// plan (buildGeoUpdate), so it repopulates on reopen; the "Save as default"
+// toggle additionally writes it to the durable Brand Kit business address.
 export default function RegionEditor({ isOpen, onClose, planData, onSave }) {
   const { brandKit } = useBrandKit();
-  const { setSection } = useCampaignDefaults();
   const storedAddress = brandKit?.business?.address || null;
 
   const [selection, setSelection] = useState(null);
-  const [saveAsDefault, setSaveAsDefault] = useState(false);
 
   const initialIntent = useMemo(
     () => planToRegionIntent(planData, storedAddress),
@@ -26,8 +25,18 @@ export default function RegionEditor({ isOpen, onClose, planData, onSave }) {
   const handleSave = async () => {
     if (!selection?.intent) return;
     await onSave(buildGeoUpdate(planData, selection.intent));
-    if (saveAsDefault) {
-      await setSection("geo", { intent: selection.intent, behavior: "use_default" });
+    // "Save as default" — persist the address to the durable Brand Kit business
+    // profile. Awaited direct write (not the debounced useBrandKit path, which
+    // the modal's close would cancel), then revalidate the shared brand-kit
+    // cache so the Brand Kit panel reflects the new default live.
+    const addr = selection.localAddress;
+    if (selection.saveAddressToBrandKit && addr?.lat && addr?.lng) {
+      await fetch("/api/brand-kit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ business: { address: addr } }),
+      });
+      globalMutate("brand-kit");
     }
   };
 
@@ -44,19 +53,8 @@ export default function RegionEditor({ isOpen, onClose, planData, onSave }) {
         initialIntent={initialIntent}
         storedAddress={storedAddress}
         onChange={setSelection}
-        showSaveToBrandKit={false}
+        saveLabel="Save as default"
       />
-      <label className="flex items-start gap-2 cursor-pointer pt-1 border-t border-slate/15 mt-1">
-        <input
-          type="checkbox"
-          checked={saveAsDefault}
-          onChange={(e) => setSaveAsDefault(e.target.checked)}
-          className="mt-0.5 w-3.5 h-3.5 rounded border-slate/30 text-plum focus:ring-plum/30"
-        />
-        <span className="text-[12px] text-ink/65 leading-snug">
-          Save as my default region. Blot uses this for future campaigns too, and you can change it anytime in Brand Kit under Business.
-        </span>
-      </label>
     </PlanFieldModal>
   );
 }

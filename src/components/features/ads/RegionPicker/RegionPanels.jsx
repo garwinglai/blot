@@ -1,7 +1,9 @@
 "use client";
 
-import { XMarkIcon } from "@heroicons/react/24/outline";
+import { useEffect, useRef, useState } from "react";
+import { XMarkIcon, MapPinIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
 import { AddressAutocomplete } from "@/components/ui/AddressAutocomplete";
+import { Toggle } from "@/components/ui";
 import { RADIUS_OPTIONS } from "./regionConstants";
 
 // Presentational sub-panels for RegionPicker. Shared so the Brand Kit region
@@ -31,22 +33,79 @@ export function GeoOption({ label, short, selected, onSelect, disabled, children
   );
 }
 
-export function LocalPanel({ address, onAddressSelect, onAddressClear, radius, onRadiusChange, saveAddress, onToggleSave, hasStoredAddress, showSaveToBrandKit, disabled }) {
-  const displayedLine1 = address?.line1 || "";
+// The address block owns its own display-vs-edit state (rather than leaning on
+// AddressAutocomplete's internal editing/snapshot, which is fragile under a
+// controlled value that arrives async or round-trips back). A committed address
+// = coordinates present; then we show a read-only row with an Edit button, and
+// AddressAutocomplete appears only while actively editing.
+export function LocalPanel({ address, onAddressSelect, radius, onRadiusChange, saveAddress, onToggleSave, showSaveToBrandKit, saveLabel = "Save to my brand kit", disabled }) {
   const locationLabel = address ? [address.city, address.region, address.postal_code].filter(Boolean).join(", ") : "";
+  const hasAddress = !!(address?.lat && address?.lng);
+  // The row shows the street line, falling back to the city/state label when an
+  // older saved address has no street line — so it never blanks to an input.
+  const displayLabel = address?.line1 || locationLabel || "";
+
+  const [editing, setEditing] = useState(!hasAddress);
+  // When an address first arrives (async brand-kit/plan load, or the first
+  // pick), drop into read-only. A user-initiated Edit keeps hasAddress true, so
+  // this never fights it — it only reacts to the none → present transition.
+  const prevHasAddress = useRef(hasAddress);
+  useEffect(() => {
+    if (hasAddress && !prevHasAddress.current) setEditing(false);
+    prevHasAddress.current = hasAddress;
+  }, [hasAddress]);
+
+  const handleSelect = (picked) => {
+    onAddressSelect(picked);
+    setEditing(false);
+  };
+
   return (
     <div className="space-y-3">
       <div>
         <label className="text-[11px] text-ink/50 mb-1 block">Address</label>
-        <AddressAutocomplete
-          value={displayedLine1}
-          onSelect={onAddressSelect}
-          onTextChange={(v) => { if (!v) onAddressClear(); }}
-          placeholder="123 Main St, Austin, TX"
-          disabled={disabled}
-        />
-        {locationLabel && address?.lat && (
-          <p className="text-[11px] text-ink/45 leading-snug mt-1">{locationLabel}</p>
+        {!editing && hasAddress ? (
+          <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate/20 bg-paper">
+            <MapPinIcon className="w-4 h-4 text-slate/50 shrink-0" />
+            <span className="text-[13px] text-ink flex-1 truncate">{displayLabel}</span>
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              disabled={disabled}
+              className="flex items-center gap-1 text-[11px] text-slate/60 hover:text-ink/70 transition-colors shrink-0"
+            >
+              <PencilSquareIcon className="w-3.5 h-3.5" />
+              Edit
+            </button>
+          </div>
+        ) : (
+          <>
+            <AddressAutocomplete
+              value=""
+              onSelect={handleSelect}
+              autoCommit
+              placeholder="123 Main St, Austin, TX"
+              disabled={disabled}
+            />
+            {hasAddress && (
+              <div className="flex justify-end mt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditing(false)}
+                  disabled={disabled}
+                  className="text-[12px] text-slate/60 hover:text-ink/70 transition-colors px-3 py-1.5"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+          </>
+        )}
+        {showSaveToBrandKit && hasAddress && (
+          <label className="flex items-center gap-2.5 mt-3 cursor-pointer">
+            <Toggle checked={saveAddress} onChange={onToggleSave} disabled={disabled} label={saveLabel} />
+            <span className="text-[13px] text-ink/70 leading-snug">{saveLabel}</span>
+          </label>
         )}
       </div>
       <div>
@@ -66,20 +125,6 @@ export function LocalPanel({ address, onAddressSelect, onAddressClear, radius, o
           ))}
         </div>
       </div>
-      {showSaveToBrandKit && address?.lat && !hasStoredAddress && (
-        <label className="flex items-start gap-2 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={saveAddress}
-            onChange={(e) => onToggleSave(e.target.checked)}
-            disabled={disabled}
-            className="mt-0.5 w-3.5 h-3.5 rounded border-slate/30 text-plum focus:ring-plum/30"
-          />
-          <span className="text-[12px] text-ink/65 leading-snug">
-            Save this address to your brand kit so Blot can reuse it for future campaigns.
-          </span>
-        </label>
-      )}
     </div>
   );
 }

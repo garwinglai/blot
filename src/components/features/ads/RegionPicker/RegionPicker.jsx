@@ -31,6 +31,7 @@ export default function RegionPicker({
   onChange,
   disabled = false,
   showSaveToBrandKit = true,
+  saveLabel,
 }) {
   const hasStoredAddress = !!(storedAddress?.lat && storedAddress?.lng);
   const savedIntent = initialIntent;
@@ -42,7 +43,10 @@ export default function RegionPicker({
     : hasStoredAddress ? storedAddress : null
   );
   const [radius, setRadius] = useState(savedIntent?.type === "local" ? savedIntent.radius || 25 : 25);
-  const [saveAddress, setSaveAddress] = useState(true);
+  // Default the "save as default" toggle on only when there's no default address
+  // yet — so a fresh pick becomes the default, but an existing one isn't
+  // overwritten unless the user explicitly opts in.
+  const [saveAddress, setSaveAddress] = useState(!hasStoredAddress);
   const [selectedStates, setSelectedStates] = useState(savedIntent?.type === "states" ? savedIntent.states || [] : []);
   const [stateSearch, setStateSearch] = useState("");
   const [selectedCountries, setSelectedCountries] = useState(savedIntent?.type === "countries" ? savedIntent.countries || ["US"] : ["US"]);
@@ -75,9 +79,11 @@ export default function RegionPicker({
       intent: canSave ? intent : null,
       canSave,
       localAddress,
-      saveAddressToBrandKit: saveAddress && !hasStoredAddress,
+      // The toggle drives this directly now — no hidden `hasStoredAddress` gate,
+      // so the user can re-save/update their default address, not just set it once.
+      saveAddressToBrandKit: saveAddress,
     });
-  }, [intent, canSave, localAddress, saveAddress, hasStoredAddress, onChange]);
+  }, [intent, canSave, localAddress, saveAddress, onChange]);
 
   return (
     <div className="space-y-0.5">
@@ -87,10 +93,9 @@ export default function RegionPicker({
         <LocalPanel
           address={localAddress}
           onAddressSelect={setLocalAddress}
-          onAddressClear={() => setLocalAddress(null)}
           radius={radius} onRadiusChange={setRadius}
           saveAddress={saveAddress} onToggleSave={setSaveAddress}
-          hasStoredAddress={hasStoredAddress} showSaveToBrandKit={showSaveToBrandKit} disabled={disabled}
+          showSaveToBrandKit={showSaveToBrandKit} saveLabel={saveLabel} disabled={disabled}
         />
       </GeoOption>
       <GeoOption id="nationwide" label="Nationwide" short="United States"

@@ -78,3 +78,29 @@ export function formatGeoSummary(planData) {
   }
   return "United States";
 }
+
+/**
+ * The specific address a local-radius plan is centered on — the structured
+ * `local_address` the Region editor persists on each ad set (see
+ * planEditTransforms). Returns the street line (or a city/state fallback), or
+ * null when the plan isn't a local radius / has no stored address. Used as the
+ * quieter sub-line under the brief's "Within N mi of your business" row.
+ */
+export function formatLocalAddressLabel(planData) {
+  if (!planData) return null;
+  const adSets = [];
+  if (Array.isArray(planData.ad_sets)) adSets.push(...planData.ad_sets);
+  if (Array.isArray(planData.audience?.ad_sets)) adSets.push(...planData.audience.ad_sets);
+  if (Array.isArray(planData.campaigns)) {
+    for (const c of planData.campaigns) {
+      if (Array.isArray(c.ad_sets)) adSets.push(...c.ad_sets);
+    }
+  }
+  for (const a of adSets) {
+    const addr = a?.targeting?.local_address;
+    if (addr && (addr.line1 || addr.city)) {
+      return addr.line1 || [addr.city, addr.region, addr.postal_code].filter(Boolean).join(", ");
+    }
+  }
+  return null;
+}

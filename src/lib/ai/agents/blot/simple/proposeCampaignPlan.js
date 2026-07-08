@@ -109,6 +109,19 @@ function buildGeoFromDecision({ scope, radiusMiles, states, countries, address }
           countries: [],
           regions: [],
           custom_locations: [{ latitude: lat, longitude: lng, radius, distance_unit: "mile" }],
+          // Structured address kept beside the radius so the plan-brief Region
+          // editor can repopulate the address field without depending on the
+          // brand kit. normalizeGeo strips it before push, so Meta never sees it.
+          local_address: {
+            line1,
+            city: address.city || "",
+            region: address.region || "",
+            postal_code: address.postal_code || "",
+            country: address.country || "",
+            lat,
+            lng,
+            place_id: address.place_id || "",
+          },
         },
         label: `Within ${radius} mi of ${loc || address.line1 || "your business"}`,
       };

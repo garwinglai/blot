@@ -93,7 +93,9 @@ export function intentToPlanGeo(intent) {
 
 // Write geo onto an ad set in BOTH the flat shape push.js + translateAdSet read
 // AND the nested geo_locations shape display readers use, so they never disagree.
-function applyGeoFull(adSet, geo) {
+// `localAddress` (a local radius's structured street address) rides along as a
+// targeting sibling — see buildGeoUpdate for why.
+function applyGeoFull(adSet, geo, localAddress) {
   const flat = {
     countries: geo.countries || [],
     regions: geo.regions || [],
@@ -101,7 +103,15 @@ function applyGeoFull(adSet, geo) {
   };
   return {
     ...adSet,
-    targeting: { ...(adSet?.targeting || {}), ...flat, geo_locations: { ...flat } },
+    targeting: {
+      ...(adSet?.targeting || {}),
+      ...flat,
+      geo_locations: { ...flat },
+      // Only meaningful for a local radius; null on every other geo so a plan
+      // switched away from local doesn't carry a stale address (null clears it
+      // through the PATCH deep-merge, where an omitted key would not).
+      local_address: flat.custom_locations.length ? localAddress || null : null,
+    },
   };
 }
 
@@ -110,10 +120,16 @@ function applyGeoFull(adSet, geo) {
  * Fans the geo across every ad set. The brief's Region label is derived from the
  * targeting at read time (formatGeoSummary), so no label is stored here. Used by
  * the brief Region editor (chat country-only edits still use buildRegionUpdate).
+ *
+ * The local radius's structured address is stored on each ad set's targeting as
+ * `local_address` so the Region editor can repopulate the address field on
+ * reopen. It's a display-only sibling: push.js sends only geo_locations
+ * (lat/lng/radius) to Meta, so this never reaches the API.
  */
 export function buildGeoUpdate(planData, intent) {
   const geo = intentToPlanGeo(intent);
-  return fanOutAdSets(planData, (a) => applyGeoFull(a, geo));
+  const localAddress = intent?.type === "local" ? intent.address || null : null;
+  return fanOutAdSets(planData, (a) => applyGeoFull(a, geo, localAddress));
 }
 
 /**
@@ -128,7 +144,10 @@ export function planToRegionIntent(planData, storedAddress = null) {
     const cl = geo.custom_locations[0];
     return {
       type: "local",
-      address: storedAddress || null,
+      // Prefer the address stored on the plan (survives even when the brand kit
+      // has no address or a different one); fall back to the brand kit for older
+      // plans built before local_address was persisted.
+      address: geo.local_address || storedAddress || null,
       radius: cl.radius || 25,
       unit: cl.distance_unit === "kilometer" ? "kilometer" : "mile",
     };
@@ -152,10 +171,10 @@ function firstGeoTargeting(planData) {
     const regions = Array.isArray(geo.regions) ? geo.regions : [];
     const custom = Array.isArray(geo.custom_locations) ? geo.custom_locations : [];
     if (countries.length || regions.length || custom.length) {
-      return { countries, regions, custom_locations: custom };
+      return { countries, regions, custom_locations: custom, local_address: t.local_address || null };
     }
   }
-  return { countries: ["US"], regions: [], custom_locations: [] };
+  return { countries: ["US"], regions: [], custom_locations: [], local_address: null };
 }
 
 /**

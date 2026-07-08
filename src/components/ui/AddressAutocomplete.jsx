@@ -359,7 +359,8 @@ export function AddressAutocomplete({
         </p>
       )}
       {/* autoCommit commits on pick, so the Save/Cancel step is meaningless — the
-          parent owns the confirm action (e.g. the card's "Use this address"). */}
+          parent owns the confirm action (e.g. the card's "Use this address" or
+          the Region editor's read-only row + Edit/Cancel). */}
       {!autoCommit && (
         <div className="flex items-center justify-end gap-2 mt-2">
           {displayValue && (

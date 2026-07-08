@@ -9,7 +9,7 @@ import TestingEditor from "./PlanContext/editors/TestingEditor";
 import RegionEditor from "./PlanContext/editors/RegionEditor";
 import AudienceEditor from "./PlanContext/editors/AudienceEditor";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
-import { formatGeoSummary } from "@/lib/ads/plan/helpers/geoSummary";
+import { formatGeoSummary, formatLocalAddressLabel } from "@/lib/ads/plan/helpers/geoSummary";
 import { buildAudienceUpdate } from "@/lib/ads/plan/planEditTransforms";
 
 // "Plan" block — the strategy: what's being tested (Testing), against whom
@@ -28,6 +28,7 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
   const campaign = v5?.campaigns?.[0];
   const adSets = Array.isArray(campaign?.ad_sets) ? campaign.ad_sets : [];
   const geoSummary = formatGeoSummary(planData);
+  const localAddressLabel = formatLocalAddressLabel(planData);
 
   const { adCount, angleCount } = getAdAndAngleCounts(planData);
   const perAdSet = adSets
@@ -109,7 +110,7 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
             <span className="text-ink">{testingValue}</span>
           </PlanContextRow>
         )}
-        <PlanContextRow label="Region" onEdit={isEditable ? open("region") : null} complete={!!geoSummary}>
+        <PlanContextRow label="Region" aside={localAddressLabel || undefined} onEdit={isEditable ? open("region") : null} complete={!!geoSummary}>
           <span className="text-ink">{geoSummary}</span>
         </PlanContextRow>
       </div>
