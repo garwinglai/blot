@@ -33,11 +33,16 @@ describe("deriveGeoSummary", () => {
 });
 
 describe("formatGeoSummary", () => {
-  it("prefers the stored geo_summary label", () => {
-    expect(formatGeoSummary({ geo_summary: "Within 25 mi of Berkeley, CA" })).toBe("Within 25 mi of Berkeley, CA");
+  it("ignores any stored geo_summary and derives from the targeting", () => {
+    // The label is never trusted from storage (it drifts/drops); targeting wins.
+    const plan = {
+      geo_summary: "Within 25 mi of Berkeley, CA",
+      campaigns: [{ ad_sets: [{ targeting: { countries: ["CA"] } }] }],
+    };
+    expect(formatGeoSummary(plan)).toBe("Canada");
   });
 
-  it("derives from flat ad-set targeting when no label stored", () => {
+  it("derives from flat ad-set targeting", () => {
     const plan = {
       campaigns: [{ ad_sets: [{ targeting: { custom_locations: [{ radius: 25, distance_unit: "mile" }] } }] }],
     };

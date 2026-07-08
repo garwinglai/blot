@@ -14,7 +14,6 @@
 
 import { classifyAudienceStateLoose } from "@/lib/audiences/state";
 import { normalizeGeo } from "./helpers/buildTargeting";
-import { deriveGeoSummary } from "./helpers/geoSummary";
 
 /**
  * @param {Object} llmPlan - PlanOutputSchema-conforming output from llmPlanGenerator
@@ -69,10 +68,8 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
     // Multi-campaign normalized — getCampaignsFromPlan reads this directly
     campaigns: llmPlan.campaigns.map((c) => translateCampaign(c, savedGeo)),
 
-    // Human geo label for the brief's Region row. Prefer the saved Ad-region
-    // label ("Within 25 mi of Berkeley, CA"); fall back to one derived from the
-    // normalized geo so the brief never under-reports a local/states target.
-    geo_summary: workingDraft?.user_inputs?.geo_label || deriveGeoSummary(savedGeo),
+    // No geo label stored — the brief's Region row derives it from the targeting
+    // at read time (formatGeoSummary), so it can't drift or drop on persist.
 
     // Plan-level economics + thresholds (filled from decision_context, NOT LLM)
     target_cpa_cents: decisionContext?.recommendation?.primary_path?.target_cpa_cents

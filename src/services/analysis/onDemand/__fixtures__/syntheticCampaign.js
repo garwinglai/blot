@@ -307,7 +307,6 @@ export function syntheticRawPlan() {
     budget_cents: 11000,
     budget_period: "daily",
     schedule: { start_date: "2026-06-17", duration_days: 30 },
-    geo_summary: "United States",
 
     product_focus: {
       product_id: "syn_glow_serum",

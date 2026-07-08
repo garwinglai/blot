@@ -2,11 +2,10 @@
  * Human-readable geo labels for the plan brief's Region row.
  *
  * plan_data carries geo as machine shapes (country codes, state codes, lat/lng
- * radius). These helpers turn that into the same plain-English label the user
- * picked in Brand Kit → Business ("Within 25 mi of Berkeley, CA", "California,
- * Texas", "United States"). `formatGeoSummary` prefers the stored
- * `geo_summary` label and only derives one when it's missing (older or
- * manually-edited plans).
+ * radius). These helpers turn that into a plain-English label ("Within 25 mi of
+ * your business", "California, Texas", "United States"). The label is ALWAYS
+ * derived from the targeting — the single source of truth — never stored on the
+ * plan. A stored copy drifts on edits and drops on emit, so we don't keep one.
  */
 
 // Display names for the countries the Ad-region picker offers. Codes we don't
@@ -52,14 +51,12 @@ export function deriveGeoSummary(geo) {
 }
 
 /**
- * Read the geo label for a plan. Prefers the stored `geo_summary`; otherwise
- * derives one from the first ad set's targeting (flat countries/regions/
- * custom_locations shape). Falls back to "United States" so the row is never
- * blank — matching normalizeGeo's default.
+ * The plan's geo label — derived from the first ad set's targeting (flat
+ * countries/regions/custom_locations shape). Falls back to "United States" so
+ * the row is never blank — matching normalizeGeo's default.
  */
 export function formatGeoSummary(planData) {
   if (!planData) return "United States";
-  if (planData.geo_summary) return planData.geo_summary;
 
   const adSets = [];
   if (Array.isArray(planData.ad_sets)) adSets.push(...planData.ad_sets);

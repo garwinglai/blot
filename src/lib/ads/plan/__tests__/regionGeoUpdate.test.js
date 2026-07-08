@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { intentToPlanGeo, buildGeoUpdate, planToRegionIntent } from "../planEditTransforms";
+import { formatGeoSummary } from "../helpers/geoSummary";
 
 const BERKELEY = { lat: 37.87, lng: -122.27, city: "Berkeley", region: "CA", line1: "1259 Carrison St" };
 
@@ -33,7 +34,7 @@ describe("intentToPlanGeo", () => {
 describe("buildGeoUpdate", () => {
   const plan = { campaigns: [{ ad_sets: [{ name: "Cold", targeting: { countries: ["US"] } }] }] };
 
-  it("fans flat + nested geo across ad sets and sets geo_summary from the label", () => {
+  it("fans flat + nested geo across ad sets; no label is stored", () => {
     const intent = { type: "local", address: BERKELEY, radius: 25, unit: "mile", label: "Within 25 mi of Berkeley, CA" };
     const update = buildGeoUpdate(plan, intent);
     const t = update.campaigns[0].ad_sets[0].targeting;
@@ -41,12 +42,15 @@ describe("buildGeoUpdate", () => {
     expect(t.countries).toEqual([]);
     // both shapes written so push.js (flat) and display (nested) agree
     expect(t.geo_locations.custom_locations).toHaveLength(1);
-    expect(update.geo_summary).toBe("Within 25 mi of Berkeley, CA");
+    // The label is NOT stored — it's derived from the targeting at read time.
+    expect(update.geo_summary).toBeUndefined();
+    expect(formatGeoSummary(update)).toBe("Within 25 mi of your business");
   });
 
-  it("derives geo_summary when intent has no label", () => {
+  it("derives the label from the applied targeting", () => {
     const update = buildGeoUpdate(plan, { type: "countries", countries: ["US", "CA"] });
-    expect(update.geo_summary).toBe("United States, Canada");
+    expect(update.geo_summary).toBeUndefined();
+    expect(formatGeoSummary(update)).toBe("United States, Canada");
   });
 });
 

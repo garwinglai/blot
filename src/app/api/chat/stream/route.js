@@ -227,6 +227,7 @@ export async function POST(request) {
     if (
       campaign_address &&
       typeof campaign_address === "object" &&
+      campaign_address.line1 &&
       Number.isFinite(Number(campaign_address.lat)) &&
       Number.isFinite(Number(campaign_address.lng))
     ) {
@@ -430,14 +431,18 @@ export async function POST(request) {
       try {
         const { data: bpAddr } = await supabase
           .from("business_profiles")
-          .select("city, region, latitude, longitude")
+          .select("address_line1, city, region, latitude, longitude")
           .eq("user_id", user.id)
           .order("last_scraped_at", { ascending: false, nullsFirst: false })
           .limit(1)
           .maybeSingle();
         const convAddr = conversation?.metadata?.campaign_geo_address || null;
+        // A REAL address = a street/city line AND coords. Coords alone can be
+        // orphaned leftovers from a removed address; treating those as "on file"
+        // would let Blot build a local plan on a location the user cleared.
         const hasProfileGeo =
-          bpAddr && Number.isFinite(Number(bpAddr.latitude)) && Number.isFinite(Number(bpAddr.longitude));
+          bpAddr && (bpAddr.address_line1 || bpAddr.city) &&
+          Number.isFinite(Number(bpAddr.latitude)) && Number.isFinite(Number(bpAddr.longitude));
         const place = convAddr
           ? [convAddr.city, convAddr.region].filter(Boolean).join(", ")
           : hasProfileGeo

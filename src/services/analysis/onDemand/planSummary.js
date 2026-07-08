@@ -23,6 +23,8 @@
  *
  * Returns null for imported campaigns (no plan) or a plan with no real content.
  */
+import { formatGeoSummary } from "@/lib/ads/plan/helpers/geoSummary";
+
 export function buildPlanSummary(pd) {
   // Every real plan has an objective. No objective = not a plan (imported campaign or a stub).
   if (!pd || !pd.objective) return null;
@@ -36,7 +38,7 @@ export function buildPlanSummary(pd) {
     objective: pd.objective,
     budget: budgetDisplay(pd),
     product: readProduct(pd.product_focus),
-    geo: pd.geo_summary || null,
+    geo: formatGeoSummary(pd),
     audience,
     angle: firstAngle(adSets),
 

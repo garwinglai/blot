@@ -15,7 +15,6 @@
  */
 
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
-import { deriveGeoSummary } from "./helpers/geoSummary";
 
 /**
  * Apply a per-ad-set transform across every ad-set structure on plan_data.
@@ -52,9 +51,9 @@ function applyGeo(adSet, geo) {
  */
 export function buildRegionUpdate(planData, countryCode, regions = []) {
   const geo = { countries: [countryCode], regions, custom_locations: [] };
-  // Refresh the brief's display label so it tracks the edit (formatGeoSummary
-  // prefers geo_summary over deriving from targeting).
-  return { ...fanOutAdSets(planData, (a) => applyGeo(a, geo)), geo_summary: deriveGeoSummary(geo) };
+  // No label stored — the brief's Region row derives it from this targeting via
+  // formatGeoSummary, so the edit is reflected without a copy that can drift.
+  return fanOutAdSets(planData, (a) => applyGeo(a, geo));
 }
 
 /**
@@ -108,16 +107,13 @@ function applyGeoFull(adSet, geo) {
 
 /**
  * Build a plan_data update from a full region intent (all four targeting types).
- * Fans the geo across every ad set and refreshes the brief's geo_summary label.
- * Used by the brief Region editor (chat country-only edits still use
- * buildRegionUpdate).
+ * Fans the geo across every ad set. The brief's Region label is derived from the
+ * targeting at read time (formatGeoSummary), so no label is stored here. Used by
+ * the brief Region editor (chat country-only edits still use buildRegionUpdate).
  */
 export function buildGeoUpdate(planData, intent) {
   const geo = intentToPlanGeo(intent);
-  return {
-    ...fanOutAdSets(planData, (a) => applyGeoFull(a, geo)),
-    geo_summary: intent?.label || deriveGeoSummary(geo),
-  };
+  return fanOutAdSets(planData, (a) => applyGeoFull(a, geo));
 }
 
 /**

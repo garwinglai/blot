@@ -202,14 +202,21 @@ export async function POST(request) {
       // The intake geo step sends a nested object after the user picks a place
       // from Google autocomplete; the brand kit settings form may send either.
       const addr = business.address ?? business;
-      if (addr.line1 !== undefined || addr.address_line1 !== undefined) businessUpdate.address_line1 = addr.line1 ?? addr.address_line1;
-      if (addr.line2 !== undefined || addr.address_line2 !== undefined) businessUpdate.address_line2 = addr.line2 ?? addr.address_line2;
+      // Prefer the primary key when it's PRESENT (even if null) — `??` would
+      // coalesce an explicit null away, so clearing an address (Remove sends
+      // lat:null) left the coordinate columns un-updated → orphaned coords.
+      if (addr.line1 !== undefined) businessUpdate.address_line1 = addr.line1;
+      else if (addr.address_line1 !== undefined) businessUpdate.address_line1 = addr.address_line1;
+      if (addr.line2 !== undefined) businessUpdate.address_line2 = addr.line2;
+      else if (addr.address_line2 !== undefined) businessUpdate.address_line2 = addr.address_line2;
       if (addr.city !== undefined) businessUpdate.city = addr.city;
       if (addr.region !== undefined) businessUpdate.region = addr.region;
       if (addr.postal_code !== undefined) businessUpdate.postal_code = addr.postal_code;
       if (addr.country !== undefined) businessUpdate.country = addr.country;
-      if (addr.lat !== undefined || addr.latitude !== undefined) businessUpdate.latitude = addr.lat ?? addr.latitude;
-      if (addr.lng !== undefined || addr.longitude !== undefined) businessUpdate.longitude = addr.lng ?? addr.longitude;
+      if (addr.lat !== undefined) businessUpdate.latitude = addr.lat;
+      else if (addr.latitude !== undefined) businessUpdate.latitude = addr.latitude;
+      if (addr.lng !== undefined) businessUpdate.longitude = addr.lng;
+      else if (addr.longitude !== undefined) businessUpdate.longitude = addr.longitude;
       if (addr.place_id !== undefined) businessUpdate.place_id = addr.place_id;
       const { error: businessUpdateError } = await supabase
         .from("business_profiles")

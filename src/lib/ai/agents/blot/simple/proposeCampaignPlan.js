@@ -92,10 +92,14 @@ function buildGeoFromDecision({ scope, radiusMiles, states, countries, address }
   switch (scope) {
     case "local": {
       // Accept both address shapes: the card / Places widget carries lat/lng,
-      // the business profile carries latitude/longitude.
+      // the business profile carries latitude/longitude. Require a REAL address
+      // (a street/city line AND coords) — coords alone can be orphaned leftovers
+      // from a removed address, and a local plan must not target those. No line
+      // → null → caller bounces to request_business_address.
+      const line1 = address?.line1 || address?.address_line1;
       const lat = Number(address?.latitude ?? address?.lat);
       const lng = Number(address?.longitude ?? address?.lng);
-      if (!(Number.isFinite(lat) && Number.isFinite(lng))) return null;
+      if (!(line1 && Number.isFinite(lat) && Number.isFinite(lng))) return null;
       const radius = Math.min(50, Math.max(1, Math.round(radiusMiles || 25)));
       const loc = [address.city, address.region].filter(Boolean).join(", ");
       return {
@@ -430,14 +434,14 @@ export async function runCampaignPlanEmit({ args, context }) {
       // plan throw ReferenceError AFTER persist (the orphan-draft root cause,
       // caught live by the post-persist diagnostic on 2026-07-07).
       const savedGeoIntent = contextSnapshot?.business?.campaign_defaults?.geo?.intent || null;
+      // No geo_label persisted — the brief's Region row derives its label from the
+      // targeting at read time (formatGeoSummary), so we only set geo_intent.
       if (decidedGeo) {
         wd.user_inputs.geo_intent = decidedGeo.geo;
-        wd.user_inputs.geo_label = decidedGeo.label;
       } else {
         const savedGeo = translateSavedGeoIntent(savedGeoIntent);
         if (savedGeo) {
           wd.user_inputs.geo_intent = savedGeo;
-          if (savedGeoIntent?.label) wd.user_inputs.geo_label = savedGeoIntent.label;
         }
       }
 
@@ -567,6 +571,7 @@ export async function runCampaignPlanEmit({ args, context }) {
           // means the tool would have bounced (geo_not_decided) under current code.
           decided_scope: args.geo_scope || "none",
           decided_via: decidedGeo ? "blot_decision" : "fallback",
+          decided_label: decidedGeo?.label || null,
           saved_intent_type: savedGeoIntent?.type || "none",
           saved_label: savedGeoIntent?.label || null,
           applied: adSetGeo.custom_locations?.length
