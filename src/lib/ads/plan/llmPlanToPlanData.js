@@ -65,6 +65,13 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
     constraint_regime: workingDraft?.blot_decisions?.sac_state?.regime || "standard",
     special_ad_categories: llmPlan.campaigns[0]?.special_ad_categories || [],
 
+    // Pinned pixel — the plan is the contract for WHICH pixel the campaign
+    // launches on (push verifies it, never re-picks). Deterministic stitch
+    // from the user's choice or the resolved account pixel, never LLM-written.
+    pixel_id: workingDraft?.user_inputs?.pixel_id_choice
+      || contextSnapshot?.meta?.pixel_id
+      || null,
+
     // Multi-campaign normalized — getCampaignsFromPlan reads this directly
     campaigns: llmPlan.campaigns.map((c) => translateCampaign(c, savedGeo)),
 

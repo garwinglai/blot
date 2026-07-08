@@ -202,7 +202,11 @@ export async function loadMetaAccount({ supabase, userId }) {
     return {
       ad_account_id: data.ad_account_id,
       ad_account_name: md.ad_account_name || null,  // stored at select-accounts time; used in setup card
-      pixel_id: md.pixel_id || null,
+      // Stored selection wins. With no selection and exactly ONE pixel on the
+      // account there is no real choice to make — auto-resolve to it so the
+      // plan pins it and the user never sees a one-option picker. Accounts
+      // with 2+ pixels stay null here; the Review-page picker owns that call.
+      pixel_id: md.pixel_id || (pixels.length === 1 ? pixels[0].id : null),
       pixels,                         // [] when fetch failed; gap classifier checks length
       pixel_event_volumes_28d: md.pixel_event_volumes_28d || null,
       pixel_optimization_options,     // derived; null when no volumes available

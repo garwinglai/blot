@@ -21,7 +21,7 @@ const EVENTS_MANAGER_HREF = "https://www.facebook.com/events_manager2";
 // Button visibility rule (matches funding/page): only render the gate-row
 // CTA when the underlying check returned a CTA. Cascade (Meta not
 // connected) returns cta:null and meta_account owns the Connect action.
-export default function PixelGate({ gate, onConnected }) {
+export default function PixelGate({ gate, onConnected, planId = null }) {
   const [modalOpen, setModalOpen] = useState(false);
 
   if (!gate) return null;
@@ -47,6 +47,8 @@ export default function PixelGate({ gate, onConnected }) {
             isOpen={modalOpen}
             onClose={() => setModalOpen(false)}
             onConnected={onConnected}
+            planId={planId}
+            recommended={gate.meta?.recommended || null}
           />
         </Modal>
       )}
@@ -54,7 +56,7 @@ export default function PixelGate({ gate, onConnected }) {
   );
 }
 
-function PixelPickerBody({ isOpen, onClose, onConnected }) {
+function PixelPickerBody({ isOpen, onClose, onConnected, planId, recommended }) {
   const [loading, setLoading] = useState(false);
   const [pixels, setPixels] = useState([]);
   const [fetchError, setFetchError] = useState(null);
@@ -66,6 +68,7 @@ function PixelPickerBody({ isOpen, onClose, onConnected }) {
   // the previous content visible and only overlay a small indicator).
   const hasFetchedRef = useRef(false);
   const inFlightRef = useRef(false);
+  const recommendedId = recommended?.id || null;
 
   const fetchPixels = useCallback(async () => {
     if (inFlightRef.current) return;
@@ -81,11 +84,13 @@ function PixelPickerBody({ isOpen, onClose, onConnected }) {
       const list = Array.isArray(data?.pixels) ? data.pixels : [];
       setPixels(list);
       // Preserve the user's selection across re-fetches if the pixel they
-      // picked is still present — otherwise clear it so a stale id doesn't
-      // get submitted.
-      setSelectedId((prev) =>
-        prev && list.some((p) => p.id === prev) ? prev : null,
-      );
+      // picked is still present. Otherwise pre-select Blot's recommendation
+      // (the user's click to Connect is still what commits it).
+      setSelectedId((prev) => {
+        if (prev && list.some((p) => p.id === prev)) return prev;
+        if (recommendedId && list.some((p) => p.id === recommendedId)) return recommendedId;
+        return null;
+      });
     } catch (err) {
       setFetchError(err?.message || "Couldn't check pixels");
     } finally {
@@ -93,7 +98,7 @@ function PixelPickerBody({ isOpen, onClose, onConnected }) {
       inFlightRef.current = false;
       setLoading(false);
     }
-  }, []);
+  }, [recommendedId]);
 
   // Initial fetch when the modal opens. Resets transient state too.
   useEffect(() => {
@@ -127,7 +132,7 @@ function PixelPickerBody({ isOpen, onClose, onConnected }) {
       const res = await fetch("/api/integrations/meta/select-pixel", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pixelId: selectedId }),
+        body: JSON.stringify({ pixelId: selectedId, planId }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || `Failed (${res.status})`);
@@ -172,6 +177,7 @@ function PixelPickerBody({ isOpen, onClose, onConnected }) {
       onConnect={handleConnect}
       submitting={submitting}
       submitError={submitError}
+      recommended={recommended}
     />
   );
 }
@@ -213,6 +219,7 @@ function PickerState({
   onConnect,
   submitting,
   submitError,
+  recommended,
 }) {
   const disabled = submitting;
   return (
@@ -244,7 +251,17 @@ function PickerState({
             <div className="flex-1 min-w-0">
               <p className="text-[13px] font-medium text-ink truncate">
                 {p.name || `Pixel ${p.id}`}
+                {recommended?.id === p.id && (
+                  <span className="ml-2 text-[10px] font-medium text-plum bg-plum/[0.08] px-1.5 py-0.5 rounded align-middle">
+                    Recommended
+                  </span>
+                )}
               </p>
+              {recommended?.id === p.id && recommended?.reason && (
+                <p className="text-[11px] text-slate/70 truncate">
+                  {recommended.reason}
+                </p>
+              )}
               {p.ad_account_name && (
                 <p className="text-[11px] text-slate/70 truncate">
                   {p.ad_account_name}

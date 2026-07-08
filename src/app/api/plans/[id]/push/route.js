@@ -125,7 +125,13 @@ export async function POST(request, { params }) {
     log("instagram_identity", { status: igIdentity.status, source: igIdentity.source });
 
     // ── Pre-launch checks ──
-    const checks = await runPreLaunchChecks(plan.plan_data, { accessToken, adAccountId, igIdentity });
+    // The plan pins the pixel it was approved with; checks verify THAT pixel
+    // and block if it's gone — they never substitute a different one.
+    // storedPixelId is the legacy fallback for plans written before pinning.
+    const checks = await runPreLaunchChecks(plan.plan_data, {
+      accessToken, adAccountId, igIdentity,
+      storedPixelId: integration.metadata?.pixel_id || null,
+    });
     log("prelaunch_checks", {
       pass: checks.pass, blockers: checks.blockers?.length || 0,
       warnings: checks.warnings?.length || 0,

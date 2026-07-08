@@ -24,6 +24,7 @@
  */
 
 import { toMetaObjective } from "./objectiveMapping";
+import { getPlanPixelId } from "@/lib/ads/plan/planAccessors";
 
 // Objectives that optimize for an on-site conversion event. Mirrors the
 // SALES/LEADS branches of push.js resolveOptimization, which require a pixel.
@@ -39,9 +40,9 @@ const CONVERSION_OBJECTIVES = new Set([
 export function planNeedsPixel(planData) {
   const objective = toMetaObjective(planData?.objective || planData?.campaign?.objective);
 
-  const promotedPixelId = planData?.campaign?.promoted_object?.pixel_id || null;
+  const pinnedPixelId = getPlanPixelId(planData);
 
-  const required = !!promotedPixelId || CONVERSION_OBJECTIVES.has(objective);
+  const required = !!pinnedPixelId || CONVERSION_OBJECTIVES.has(objective);
 
   return {
     required,

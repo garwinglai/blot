@@ -7,7 +7,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { selectAndShare } from "@/services/meta/pixelSelection";
+import { savePixelSelection } from "@/services/meta/pixelSelection";
 import { getPixelsForAdAccount } from "@/services/meta/pixel";
 
 export async function POST(request) {
@@ -17,7 +17,7 @@ export async function POST(request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { pixelId } = await request.json();
+    const { pixelId, planId = null } = await request.json();
     if (!pixelId) {
       return NextResponse.json({ error: "pixelId is required" }, { status: 400 });
     }
@@ -61,24 +61,16 @@ export async function POST(request) {
       return NextResponse.json({ error: "Invalid pixel selection" }, { status: 400 });
     }
 
-    const result = await selectAndShare(owningIntegration.access_token, pixel);
-
-    // Write pixel metadata to the row whose ad account owns this pixel.
-    const { available_pixels, needs_pixel_selection, ...restMetadata } = owningIntegration.metadata || {};
-    const { error: updateError } = await supabase
-      .from("user_integrations")
-      .update({
-        metadata: {
-          ...restMetadata,
-          pixel_id: result.pixelId,
-          pixel_name: result.pixelName,
-          pixel_status: result.pixelStatus,
-          pixel_shared: result.pixelShared,
-        },
-      })
-      .eq("id", owningIntegration.id);
-
-    if (updateError) {
+    // Persist: share to Blot's BM, write metadata to the row whose ad account
+    // owns this pixel, and (when the picker was opened from a plan's Review
+    // page) pin the pixel into that plan — the approved plan is the contract
+    // push executes.
+    let result;
+    try {
+      result = await savePixelSelection({
+        supabase, integration: owningIntegration, pixel, userId: user.id, planId,
+      });
+    } catch {
       return NextResponse.json({ error: "Failed to save pixel selection" }, { status: 500 });
     }
 

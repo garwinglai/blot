@@ -28,6 +28,7 @@ import {
   checkFundingSource,
   checkPixel,
 } from "@/services/meta/checks";
+import { savePixelSelection, pinPixelToPlan } from "@/services/meta/pixelSelection";
 
 // Live integration status — never serve a cached response. Without these,
 // the browser or Next.js's route-handler layer can serve a stale "page not
@@ -120,7 +121,37 @@ export async function GET(_request, { params }) {
     // Only hits Meta when the plan needs a pixel AND an account is connected
     // (checkPixel handles both gates internally). Returns 'soft' when the
     // pixel exists but isn't firing yet, or isn't required at all.
-    const pixelGate = await checkPixel({ planData: plan.plan_data, integration });
+    let pixelGate = await checkPixel({ planData: plan.plan_data, integration });
+
+    // Auto-select: when there's no real choice to make (exactly one pixel on
+    // the account, or a selection the user already made) checkPixel hands the
+    // pixel back and we persist + pin it here, so the row reads green without
+    // asking the user to pick from a list of one. Persist failure leaves the
+    // original not-ok gate — the picker remains the fallback.
+    const auto = pixelGate.meta?.autoSelect;
+    if (auto?.pixel && integration) {
+      try {
+        if (auto.source === "single_account_pixel") {
+          await savePixelSelection({
+            supabase, integration, pixel: auto.pixel, userId: user.id, planId,
+          });
+        } else {
+          await pinPixelToPlan({ supabase, planId, userId: user.id, pixelId: auto.pixel.id });
+        }
+        const { meta: _drop, ...rest } = pixelGate;
+        pixelGate = {
+          ...rest,
+          ok: true,
+          cta: null,
+          title: "Conversion pixel ready",
+          detail: auto.pixel.name
+            ? `"${auto.pixel.name}" is connected and will track conversions for this campaign.`
+            : "Your pixel is connected and will track conversions for this campaign.",
+        };
+      } catch (autoErr) {
+        console.error("[launch-checks] pixel auto-select failed:", autoErr?.message);
+      }
+    }
 
     // Only surface hard, blocking gates — soft advisories are dropped so the
     // launch review shows just the gaps the user must fulfill.

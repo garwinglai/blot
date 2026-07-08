@@ -1,10 +1,9 @@
 /**
- * Pre-launch gate: conversion pixel attached.
+ * Pre-launch gate: conversion pixel confirmed for THIS plan.
  *
- * Mirrors Meta's actual launch requirement: as long as a pixel EXISTS on the
- * ad account, the ad set can be created. Firing health (cold_start / stale)
- * affects optimization, not whether the campaign can launch — those nuances
- * surface as push-time warnings (preLaunchChecks.js), not here.
+ * Identity is resolved here (with the human), health is verified at push
+ * (preLaunchChecks.js). The plan pins the pixel it was approved with; push
+ * launches on exactly that pixel and never re-picks.
  *
  * Whether a pixel is required is decided by the plan's own structure
  * (planNeedsPixel) — not a hardcoded objective list.
@@ -12,7 +11,13 @@
  * Severity:
  *   - not required                              → soft (filtered out of UI)
  *   - required + Meta not connected             → hard, ok:false (always-visible row)
- *   - required + pixel exists                   → hard, ok:true
+ *   - required + pinned pixel still on account  → hard, ok:true
+ *   - required + pinned pixel removed           → hard, ok:false (re-pick)
+ *   - required + no pin, stored/single pixel    → hard + meta.autoSelect
+ *       (launch-checks route persists the selection and flips the row ok —
+ *        the user never sees a one-option picker)
+ *   - required + no pin, 2+ pixels              → hard, ok:false (picker,
+ *        meta.recommended pre-selects Blot's best guess)
  *   - required + no pixel on ad account         → hard, ok:false (blocker)
  *   - required + fetch failed                   → hard, ok:true (don't block on Meta API hiccup)
  *
@@ -22,7 +27,7 @@
 import { getPixelsForAdAccount } from "@/services/meta/pixel";
 import { resolvePixel } from "@/lib/ads/business/pixelResolution";
 import { planNeedsPixel } from "@/lib/ads/business/planNeedsPixel";
-import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
+import { getPlanLandingUrl, getPlanPixelId } from "@/lib/ads/plan/planAccessors";
 
 const EVENTS_MANAGER_HREF = "https://www.facebook.com/events_manager2";
 
@@ -93,11 +98,9 @@ export async function checkPixel({ planData, integration }) {
     };
   }
 
-  let resolution;
+  let pixels;
   try {
-    const pixels = await getPixelsForAdAccount(accessToken, adAccountId);
-    const landingPage = getPlanLandingUrl(planData);
-    resolution = resolvePixel(pixels, landingPage);
+    pixels = await getPixelsForAdAccount(accessToken, adAccountId);
   } catch (err) {
     console.error("[checkPixel] pixel fetch failed:", err?.message);
     // Don't block launch on a Meta API hiccup — the push-time check will
@@ -112,26 +115,89 @@ export async function checkPixel({ planData, integration }) {
     };
   }
 
-  if (resolution.pixel) {
+  if (pixels.length === 0) {
     return {
       id: "pixel",
-      ok: true,
+      ok: false,
       severity: "hard",
-      title: TITLE,
-      detail: resolution.pixel.name
-        ? `"${resolution.pixel.name}" is connected and ready to track conversions.`
-        : "Your pixel is connected and ready to track conversions.",
-      cta: null,
+      title: "No conversion pixel found",
+      detail: "Create a pixel in Meta Events Manager and install it on your site before launching.",
+      cta: { label: "Open Events Manager", href: EVENTS_MANAGER_HREF },
+      meta: { status: "missing", steps: MISSING_STEPS },
     };
   }
 
+  // ── Pinned pixel: the plan carries the pixel it was approved with. The
+  // gate verifies it still exists — it never swaps in a different one.
+  const pinnedId = getPlanPixelId(planData);
+  if (pinnedId) {
+    const pinned = pixels.find((p) => p.id === pinnedId);
+    if (pinned) return okGate(pinned);
+    return {
+      id: "pixel",
+      ok: false,
+      severity: "hard",
+      title: "Pixel no longer on your ad account",
+      detail: "The pixel this plan was approved with was removed from your ad account. Pick a replacement so tracking works.",
+      cta: { label: "Set up pixel", href: null },
+      meta: { status: "pinned_missing", recommended: recommend(pixels, planData) },
+    };
+  }
+
+  // ── No pin yet. A previously stored account-level selection counts — ask
+  // the launch-checks route to pin it into this plan (autoSelect). Same for
+  // an account with exactly one pixel: there's no real choice to make.
+  const storedId = integration?.metadata?.pixel_id || null;
+  const stored = storedId ? pixels.find((p) => p.id === storedId) : null;
+  if (stored) {
+    return { ...okGate(stored), meta: { autoSelect: { pixel: stored, source: "stored_selection" } } };
+  }
+  if (pixels.length === 1) {
+    return {
+      id: "pixel",
+      ok: false,
+      severity: "hard",
+      title: TITLE,
+      detail: "Confirming your pixel…",
+      cta: { label: "Set up pixel", href: null },
+      meta: { autoSelect: { pixel: pixels[0], source: "single_account_pixel" } },
+    };
+  }
+
+  // ── Multiple pixels, nothing chosen: the user decides, with Blot's best
+  // guess pre-selected in the picker (recommendation, not a decision).
   return {
     id: "pixel",
     ok: false,
     severity: "hard",
-    title: "No conversion pixel found",
-    detail: "Create a pixel in Meta Events Manager and install it on your site before launching.",
-    cta: { label: "Open Events Manager", href: EVENTS_MANAGER_HREF },
-    meta: { status: "missing", steps: MISSING_STEPS },
+    title: "Pick your conversion pixel",
+    detail: `You have ${pixels.length} pixels on your ad account. Confirm which one tracks this campaign.`,
+    cta: { label: "Set up pixel", href: null },
+    meta: { status: "needs_choice", recommended: recommend(pixels, planData) },
   };
+}
+
+function okGate(pixel) {
+  return {
+    id: "pixel",
+    ok: true,
+    severity: "hard",
+    title: TITLE,
+    detail: pixel.name
+      ? `"${pixel.name}" is connected and will track conversions for this campaign.`
+      : "Your pixel is connected and will track conversions for this campaign.",
+    cta: null,
+  };
+}
+
+// Best-guess pixel for the picker to pre-select. resolvePixel is a
+// suggestion ranker here — the user's click is what pins it.
+function recommend(pixels, planData) {
+  const { pixel, matchType, domain } = resolvePixel(pixels, getPlanLandingUrl(planData));
+  if (!pixel) return null;
+  const reason =
+    matchType === "domain" ? `Name matches your landing page (${domain})`
+    : matchType === "recent" ? "Most recently active on your account"
+    : null;
+  return { id: pixel.id, reason };
 }

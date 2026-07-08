@@ -109,12 +109,14 @@ export default function PreLaunchGates({
           // meta/page, modal pixel-picker for pixel) needs the refresh
           // callback to flip its row after success. funding_source remains
           // refresh-on-focus only — its action is offsite at Meta Billing.
+          // The pixel picker also gets planId so the selection pins into
+          // THIS plan (the approved plan is the contract push executes).
           const extraProps =
-            g.id === "meta_account" ||
-            g.id === "facebook_page" ||
             g.id === "pixel"
-              ? { onConnected: refresh }
-              : null;
+              ? { onConnected: refresh, planId }
+              : g.id === "meta_account" || g.id === "facebook_page"
+                ? { onConnected: refresh }
+                : null;
           return <Component key={g.id} gate={g} {...extraProps} />;
         })}
         {complianceRequired && (

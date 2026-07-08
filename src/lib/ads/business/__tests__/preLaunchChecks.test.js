@@ -180,3 +180,64 @@ describe("runPreLaunchChecks — pixel health", () => {
     expect(r.pixelResolution?.domain).toBe("acme.com");
   });
 });
+
+describe("runPreLaunchChecks — pinned pixel (the plan is the contract)", () => {
+  const TWO_PIXELS = [
+    // px1 would win every resolvePixel heuristic: name matches the landing
+    // domain AND it fired most recently. The pin must beat it anyway.
+    { id: "px1", name: "acme.com pixel", last_fired_time: new Date().toISOString() },
+    { id: "px2", name: "Shopify pixel", last_fired_time: "2026-06-01T00:00:00Z" },
+  ];
+
+  it("launches on the pinned pixel even when the heuristic prefers another", async () => {
+    getPixelsForAdAccount.mockResolvedValue(TWO_PIXELS);
+    computePixelStatus.mockReturnValue("active");
+    const plan = { ...SALES_PLAN, pixel_id: "px2" };
+    const r = await runPreLaunchChecks(plan, META);
+    expect(r.pass).toBe(true);
+    expect(r.pixelResolution?.pixel?.id).toBe("px2");
+    expect(r.pixelResolution?.matchType).toBe("pinned");
+  });
+
+  it("reads the pin from campaign.promoted_object (buildSalesPlan shape)", async () => {
+    getPixelsForAdAccount.mockResolvedValue(TWO_PIXELS);
+    computePixelStatus.mockReturnValue("active");
+    const plan = {
+      ...SALES_PLAN,
+      campaign: { promoted_object: { pixel_id: "px2" } },
+    };
+    const r = await runPreLaunchChecks(plan, META);
+    expect(r.pixelResolution?.pixel?.id).toBe("px2");
+    expect(r.pixelResolution?.matchType).toBe("pinned");
+  });
+
+  it("blocks (never substitutes) when the pinned pixel left the ad account", async () => {
+    getPixelsForAdAccount.mockResolvedValue(TWO_PIXELS);
+    const plan = { ...SALES_PLAN, pixel_id: "px_gone" };
+    const r = await runPreLaunchChecks(plan, META);
+    expect(r.pass).toBe(false);
+    expect(r.blockers[0].type).toBe("pixel");
+    expect(r.blockers[0].title).toMatch(/missing from your ad account/i);
+    expect(r.pixelResolution).toBeNull();
+    expect(computePixelStatus).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the stored account-level selection for pre-pinning plans", async () => {
+    getPixelsForAdAccount.mockResolvedValue(TWO_PIXELS);
+    computePixelStatus.mockReturnValue("active");
+    const r = await runPreLaunchChecks(SALES_PLAN, { ...META, storedPixelId: "px2" });
+    expect(r.pixelResolution?.pixel?.id).toBe("px2");
+    expect(r.pixelResolution?.matchType).toBe("pinned");
+  });
+
+  it("still health-checks the pinned pixel (cold_start stays a warning)", async () => {
+    getPixelsForAdAccount.mockResolvedValue([
+      { id: "px2", name: "Shopify pixel", last_fired_time: null },
+    ]);
+    computePixelStatus.mockReturnValue("cold_start");
+    const plan = { ...SALES_PLAN, pixel_id: "px2" };
+    const r = await runPreLaunchChecks(plan, META);
+    expect(r.pass).toBe(true);
+    expect(r.warnings[0].type).toBe("pixel");
+  });
+});

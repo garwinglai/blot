@@ -15,7 +15,7 @@
 import { getPixelsForAdAccount, computePixelStatus } from "@/services/meta/pixel";
 import { resolvePixel, checkPixelHealth } from "./pixelResolution";
 import { planNeedsPixel } from "./planNeedsPixel";
-import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
+import { getPlanLandingUrl, getPlanPixelId } from "@/lib/ads/plan/planAccessors";
 
 const REMEDIATION_STEPS = {
   missing: [
@@ -53,11 +53,12 @@ const INSTAGRAM_LINK_STEPS = [
 /**
  * Run all pre-launch checks for a plan.
  * @param {Object} planData - plan_data from campaign_plans
- * @param {Object} meta - { accessToken, adAccountId, igIdentity }
+ * @param {Object} meta - { accessToken, adAccountId, igIdentity, storedPixelId }
  * @param {Object} [meta.igIdentity] - resolveInstagramIdentity() result { status }
+ * @param {string|null} [meta.storedPixelId] - account-level selection (user_integrations metadata); fallback for pre-pinning plans
  * @returns {Promise<{ pass: boolean, blockers: Array<{type, title, reason, steps}>, warnings: Array<{type, message}>, pixelResolution: Object|null }>}
  */
-export async function runPreLaunchChecks(planData, { accessToken, adAccountId, igIdentity = null }) {
+export async function runPreLaunchChecks(planData, { accessToken, adAccountId, igIdentity = null, storedPixelId = null }) {
   const blockers = [];
   const warnings = [];
   let pixelResolution = null;
@@ -67,12 +68,38 @@ export async function runPreLaunchChecks(planData, { accessToken, adAccountId, i
   if (needsPixel && accessToken && adAccountId) {
     try {
       const pixels = await getPixelsForAdAccount(accessToken, adAccountId);
-      const landingPage = getPlanLandingUrl(planData);
-      const resolution = resolvePixel(pixels, landingPage);
-      const health = checkPixelHealth(resolution, computePixelStatus);
-      pixelResolution = { ...resolution, health };
 
-      if (!health.healthy) {
+      // Identity was settled at review time — the plan pins the pixel the
+      // user approved (falling back to the account-level selection for plans
+      // written before pinning shipped). Push VERIFIES that pixel; it never
+      // swaps in a different one. Only plans with no selection at all use
+      // the resolvePixel heuristic, as a last-resort legacy fallback.
+      const pinnedId = getPlanPixelId(planData) || storedPixelId || null;
+      let resolution = null;
+      if (pinnedId) {
+        const pinned = pixels.find((p) => p.id === pinnedId);
+        if (pinned) {
+          resolution = { pixel: pinned, matchType: "pinned", domain: null };
+        } else {
+          blockers.push({
+            type: "pixel",
+            title: "Pixel missing from your ad account",
+            reason: "The pixel this plan was approved with is no longer on your ad account. Pick a replacement on the Review page before launching.",
+            steps: [
+              "Open the Review page for this campaign.",
+              "Use \"Set up pixel\" to pick a pixel that's on your ad account.",
+              "Launch again once the pixel row shows ready.",
+            ],
+          });
+        }
+      } else {
+        resolution = resolvePixel(pixels, getPlanLandingUrl(planData));
+      }
+
+      const health = resolution ? checkPixelHealth(resolution, computePixelStatus) : null;
+      pixelResolution = resolution ? { ...resolution, health } : null;
+
+      if (health && !health.healthy) {
         // Cold-start (never fired) and stale (no recent fires) are common when
         // the user hasn't run ads yet — surface as a warning, not a blocker,
         // so the user can launch and let traffic prove the pixel out.

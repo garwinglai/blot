@@ -58,3 +58,43 @@ export function getPlanLandingUrl(planData, products = []) {
   );
   return row?.product_url || null;
 }
+
+/**
+ * The pixel PINNED to this plan — the one the user approved (or Blot
+ * auto-resolved) at plan/review time. Push launches on exactly this pixel;
+ * it never re-decides. Covers both persisted shapes: the buildSalesPlan
+ * shape (campaign.promoted_object) and the v5 campaigns[] shape (plan-level
+ * pixel_id stamped by llmPlanToPlanData).
+ *
+ * @param {Object} planData
+ * @returns {string | null}
+ */
+export function getPlanPixelId(planData) {
+  return (
+    planData?.campaign?.promoted_object?.pixel_id ||
+    planData?.pixel_id ||
+    planData?.campaigns?.[0]?.promoted_object?.pixel_id ||
+    null
+  );
+}
+
+/**
+ * Pin a pixel onto a plan (returns a new plan_data, does not mutate).
+ * Writes the plan-level pixel_id and, when the buildSalesPlan shape is
+ * present, keeps campaign.promoted_object.pixel_id in sync so
+ * planNeedsPixel and the brief read one truth.
+ *
+ * @param {Object} planData
+ * @param {string} pixelId
+ * @returns {Object} updated plan_data
+ */
+export function pinPlanPixel(planData, pixelId) {
+  const next = { ...(planData || {}), pixel_id: pixelId };
+  if (next.campaign?.promoted_object) {
+    next.campaign = {
+      ...next.campaign,
+      promoted_object: { ...next.campaign.promoted_object, pixel_id: pixelId },
+    };
+  }
+  return next;
+}
