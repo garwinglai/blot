@@ -187,6 +187,9 @@ function okGate(pixel) {
       ? `"${pixel.name}" is connected and will track conversions for this campaign.`
       : "Your pixel is connected and will track conversions for this campaign.",
     cta: null,
+    // current lets the green row's "Change pixel" picker pre-select the
+    // pixel this plan is actually pinned to.
+    meta: { current: { id: pixel.id } },
   };
 }
 

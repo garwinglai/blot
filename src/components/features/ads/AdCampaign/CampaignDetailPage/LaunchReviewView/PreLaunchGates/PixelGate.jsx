@@ -25,7 +25,44 @@ export default function PixelGate({ gate, onConnected, planId = null }) {
   const [modalOpen, setModalOpen] = useState(false);
 
   if (!gate) return null;
-  if (gate.ok) return <GateRow {...gate} />;
+
+  const modal = (
+    <Modal
+      isOpen={modalOpen}
+      onClose={() => setModalOpen(false)}
+      title={gate.ok ? "Change pixel" : "Connect a pixel"}
+      showCloseButton
+      maxWidth="max-w-md"
+    >
+      <PixelPickerBody
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        onConnected={onConnected}
+        planId={planId}
+        recommended={gate.meta?.recommended || null}
+        currentId={gate.meta?.current?.id || null}
+      />
+    </Modal>
+  );
+
+  // Green row: the pixel is settled, but the user can still change their
+  // mind — quiet text action, same picker, pre-selected to the current pin.
+  if (gate.ok) {
+    return (
+      <>
+        <GateRow {...gate}>
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="text-[11px] text-plum hover:underline mt-1"
+          >
+            Change pixel
+          </button>
+        </GateRow>
+        {modal}
+      </>
+    );
+  }
 
   const showCta = !!gate.cta;
   const cta = showCta
@@ -35,28 +72,12 @@ export default function PixelGate({ gate, onConnected, planId = null }) {
   return (
     <>
       <GateRow {...gate} cta={cta} />
-      {showCta && (
-        <Modal
-          isOpen={modalOpen}
-          onClose={() => setModalOpen(false)}
-          title="Connect a pixel"
-          showCloseButton
-          maxWidth="max-w-md"
-        >
-          <PixelPickerBody
-            isOpen={modalOpen}
-            onClose={() => setModalOpen(false)}
-            onConnected={onConnected}
-            planId={planId}
-            recommended={gate.meta?.recommended || null}
-          />
-        </Modal>
-      )}
+      {showCta && modal}
     </>
   );
 }
 
-function PixelPickerBody({ isOpen, onClose, onConnected, planId, recommended }) {
+function PixelPickerBody({ isOpen, onClose, onConnected, planId, recommended, currentId }) {
   const [loading, setLoading] = useState(false);
   const [pixels, setPixels] = useState([]);
   const [fetchError, setFetchError] = useState(null);
@@ -68,7 +89,9 @@ function PixelPickerBody({ isOpen, onClose, onConnected, planId, recommended }) 
   // the previous content visible and only overlay a small indicator).
   const hasFetchedRef = useRef(false);
   const inFlightRef = useRef(false);
-  const recommendedId = recommended?.id || null;
+  // Pre-select priority: the pixel this plan is pinned to, then Blot's
+  // recommendation. The user's click on Connect is what commits either.
+  const recommendedId = currentId || recommended?.id || null;
 
   const fetchPixels = useCallback(async () => {
     if (inFlightRef.current) return;
@@ -178,6 +201,7 @@ function PixelPickerBody({ isOpen, onClose, onConnected, planId, recommended }) 
       submitting={submitting}
       submitError={submitError}
       recommended={recommended}
+      currentId={currentId}
     />
   );
 }
@@ -220,6 +244,7 @@ function PickerState({
   submitting,
   submitError,
   recommended,
+  currentId,
 }) {
   const disabled = submitting;
   return (
@@ -251,13 +276,17 @@ function PickerState({
             <div className="flex-1 min-w-0">
               <p className="text-[13px] font-medium text-ink truncate">
                 {p.name || `Pixel ${p.id}`}
-                {recommended?.id === p.id && (
+                {currentId === p.id ? (
+                  <span className="ml-2 text-[10px] font-medium text-slate bg-coal/[0.06] px-1.5 py-0.5 rounded align-middle">
+                    Current
+                  </span>
+                ) : recommended?.id === p.id ? (
                   <span className="ml-2 text-[10px] font-medium text-plum bg-plum/[0.08] px-1.5 py-0.5 rounded align-middle">
                     Recommended
                   </span>
-                )}
+                ) : null}
               </p>
-              {recommended?.id === p.id && recommended?.reason && (
+              {currentId !== p.id && recommended?.id === p.id && recommended?.reason && (
                 <p className="text-[11px] text-slate/70 truncate">
                   {recommended.reason}
                 </p>

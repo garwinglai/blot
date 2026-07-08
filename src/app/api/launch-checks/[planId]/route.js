@@ -147,6 +147,7 @@ export async function GET(_request, { params }) {
           detail: auto.pixel.name
             ? `"${auto.pixel.name}" is connected and will track conversions for this campaign.`
             : "Your pixel is connected and will track conversions for this campaign.",
+          meta: { current: { id: auto.pixel.id } },
         };
       } catch (autoErr) {
         console.error("[launch-checks] pixel auto-select failed:", autoErr?.message);
