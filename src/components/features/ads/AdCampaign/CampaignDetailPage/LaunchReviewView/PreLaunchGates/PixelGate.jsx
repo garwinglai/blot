@@ -46,19 +46,23 @@ export default function PixelGate({ gate, onConnected, planId = null }) {
   );
 
   // Green row: the pixel is settled, but the user can still change their
-  // mind — quiet text action, same picker, pre-selected to the current pin.
+  // mind — quiet action on the right, same picker, pre-selected to the
+  // current pin.
   if (gate.ok) {
     return (
       <>
-        <GateRow {...gate}>
-          <button
-            type="button"
-            onClick={() => setModalOpen(true)}
-            className="text-[11px] text-plum hover:underline mt-1"
-          >
-            Change pixel
-          </button>
-        </GateRow>
+        <GateRow
+          {...gate}
+          action={
+            <button
+              type="button"
+              onClick={() => setModalOpen(true)}
+              className="text-[12px] font-medium text-plum hover:underline whitespace-nowrap"
+            >
+              Change
+            </button>
+          }
+        />
         {modal}
       </>
     );

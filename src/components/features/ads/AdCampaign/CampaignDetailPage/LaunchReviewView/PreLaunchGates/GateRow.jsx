@@ -10,6 +10,7 @@ export default function GateRow({
   detail,
   ok,
   cta = null,
+  action = null,
   children = null,
 }) {
   return (
@@ -20,6 +21,9 @@ export default function GateRow({
         {detail && <p className="text-[12px] text-slate leading-snug mt-0.5">{detail}</p>}
         {children}
       </div>
+      {/* Right-aligned, vertically centered secondary action for passed rows
+          (e.g. Change pixel). cta stays reserved for unchecked rows. */}
+      {action && <div className="self-center shrink-0">{action}</div>}
       {cta && !ok && <CtaButton cta={cta} />}
     </div>
   );
