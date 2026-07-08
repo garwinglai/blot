@@ -32,6 +32,7 @@ import { precomputeStrategyIndependent } from "./precomputeStrategyIndependent";
 import { StrategyChoiceSchema } from "./choiceSchema";
 import { postureToBufferPct } from "@/lib/ads/business/cpaPosture";
 import { generateChoice as defaultGenerateChoice } from "./generateChoice";
+import { groundUpperFunnelResultCost as defaultGroundResultCost } from "./groundUpperFunnelCost";
 import { legalOptionsFor, isLegalChoice } from "@/lib/ads/guardrails/legalOptions";
 import { routeObjective } from "@/lib/ads/plan/routeObjective";
 
@@ -43,6 +44,7 @@ export async function runAdaptiveStrategist({
   priorKnowledge = null,
   productName = "this product",
   generateChoice = defaultGenerateChoice,
+  groundResultCost = defaultGroundResultCost,
 }) {
   // Step 1 — grounded inputs (P1 step 1: strategy-independent only).
   const manifest = buildAvailabilityManifest(contextSnapshot);
@@ -67,6 +69,17 @@ export async function runAdaptiveStrategist({
     return { ok: false, reason: legality.reason, choice };
   }
 
+  // Step 3.5 — ground the upper-funnel COST PER RESULT (the bar for objectives
+  // with no sale). Runs only after the choice is known to be upper-funnel, from
+  // the cited funnelEstimator (CPM + CTR), never a guess. Best-effort → null,
+  // which buildUpperFunnelPlan treats as an honest "baseline TBD". Conversion
+  // objectives skip this entirely (the sales budget cascade owns their CPA).
+  const resultCost = await groundResultCost({
+    objective: choice.objective,
+    contextSnapshot,
+    builderInput,
+  });
+
   // Step 4 — route to the per-objective builder; code computes all numbers.
   // Merge the LLM's strategic choice into the input so builders that honor it
   // (Traffic and the upcoming upper-funnel builders read optimization_event /
@@ -83,6 +96,9 @@ export async function runAdaptiveStrategist({
     // builder recomputes target_cpa from this, so the plan reflects the posture.
     // (balanced maps back to 0.30 → golden path unchanged.)
     contribution_buffer_pct: postureToBufferPct(choice.cpa_target_posture),
+    // Upper-funnel only — the grounded cost per result the builder projects
+    // weekly volume from (null on conversion objectives / when ungrounded).
+    ...(resultCost ? { expected_cost_per_result_cents: resultCost.cents } : {}),
   };
   let structure;
   try {
@@ -91,5 +107,7 @@ export async function runAdaptiveStrategist({
     return { ok: false, reason: `build_failed: ${err.message}`, choice };
   }
 
-  return { ok: true, choice, structure, grounding: { manifest, menu, numbers } };
+  // grounding.result_cost carries the bar's confidence + source so the decision
+  // context can label it (mirrors how expected_cpa carries its provenance).
+  return { ok: true, choice, structure, grounding: { manifest, menu, numbers, result_cost: resultCost || null } };
 }

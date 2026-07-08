@@ -130,6 +130,34 @@ describe("runAdaptiveArticulation — flag-gated adaptive branch (wire-in increm
     expect(primary.expected_cost_per_result_cents).toBe(800); // the real bar, from the builder
   });
 
+  it("upper-funnel: the grounded cost-per-result bar reaches decision_context (bar + confidence + source + volume)", async () => {
+    const traffic = (args) => {
+      const structure = buildUpperFunnelPlan("OUTCOME_TRAFFIC", {
+        ...args.builderInput,
+        optimization_event: "LINK_CLICK",
+        expected_cost_per_result_cents: 100, // as if grounded upstream
+      });
+      return Promise.resolve({
+        ok: true,
+        choice: { objective: "OUTCOME_TRAFFIC", conversion_event: "LINK_CLICK", angle_directions: [], restraint_reasons: [] },
+        structure,
+        grounding: {
+          numbers: { breakEvenCpaCents: 2475, targetCpaCents: 1732 },
+          // What groundUpperFunnelResultCost returns, threaded by runAdaptiveStrategist.
+          result_cost: { cents: 100, confidence: "moderate", source: "WordStream (2025)" },
+        },
+      });
+    };
+    const r = await runAdaptiveArticulation({ workingDraft: DRAFT, contextSnapshot: CONTEXT, runStrategist: traffic });
+    const primary = r.workingDraft.blot_decisions.decision_context.recommendation.primary_path;
+    expect(primary.target_cpa_cents).toBeNull();
+    expect(primary.break_even_cpa_cents).toBeNull();
+    expect(primary.expected_cost_per_result_cents).toBe(100);
+    expect(primary.expected_cost_per_result_confidence).toBe("moderate");
+    expect(primary.expected_cost_per_result_source).toBe("WordStream (2025)");
+    expect(primary.projected_weekly_results).toBeGreaterThan(0); // builder projected volume from the cost
+  });
+
   it("end-to-end: proposed_plan preserves money-critical fields through buildSalesPlan", async () => {
     const ctxWithList = {
       ...CONTEXT,

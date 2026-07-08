@@ -19,6 +19,7 @@ import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { buildLifecycleTimeline } from "./buildLifecycleTimeline";
 import { detectLifecycleStage, getStageRules } from "@/playbooks/campaignLifecyclePlaybook";
 import { isEcomAnalyzerObjective, objectiveAgnosticLabel } from "./objectiveGuard";
+import { isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
 import { formatDate } from "@/lib/utils/dateFormat";
 
 // ── Health-only context (existing) ──────────────────────────────
@@ -319,7 +320,14 @@ function fmtHealthBlock(health) {
 export function fmtPlanContext(plan) {
   if (!plan) return "";
   const d = (c) => (c != null ? `$${Math.round(c / 100)}` : null);
-  let s = "\n[CAMPAIGN PLAN — the strategy + bar this campaign launched on (Blot-built). Judge profit against the break-even bar (the real profit line); the expected cost is a launch estimate, so weight it by its confidence and never grade against it. Check whether the flagged risks came true.]";
+  // Upper-funnel objectives (traffic / awareness / engagement) have no sale, so
+  // no break-even / profit bar — they are judged on cost per result. Frame the
+  // block accordingly so the read never grades reach against a phantom profit
+  // line (the whole reason the plan carries null CPAs for these objectives).
+  const upperFunnel = isUpperFunnelObjective(plan.objective);
+  let s = upperFunnel
+    ? "\n[CAMPAIGN PLAN — the strategy + bar this campaign launched on (Blot-built). This is an upper-funnel objective, so there is NO sale, no break-even, and no profit verdict — judge it on cost per result and volume against the launch estimate below (weight it by confidence; if none was grounded, this run establishes the baseline). Check whether the flagged risks came true.]"
+    : "\n[CAMPAIGN PLAN — the strategy + bar this campaign launched on (Blot-built). Judge profit against the break-even bar (the real profit line); the expected cost is a launch estimate, so weight it by its confidence and never grade against it. Check whether the flagged risks came true.]";
   const head = [plan.objective && `Objective: ${plan.objective}`, plan.budget && `Budget: ${plan.budget}`].filter(Boolean).join(" | ");
   if (head) s += `\n- ${head}`;
   if (plan.product) {
@@ -330,12 +338,30 @@ export function fmtPlanContext(plan) {
     s += `\n- Geo: ${plan.geo}`;
   }
   if (plan.angle) s += `\n- Angle: ${plan.angle}`;
-  if (plan.break_even_cpa_cents != null) s += `\n- Break-even cost per result: ${d(plan.break_even_cpa_cents)} (the profit line — judge profit against this)`;
-  const bar = [
-    plan.target_cpa_cents != null && `Target: ${d(plan.target_cpa_cents)}`,
-    plan.expected_cpa_cents != null && `Expected: ${d(plan.expected_cpa_cents)}${plan.expected_cpa_confidence ? ` (confidence: ${plan.expected_cpa_confidence}${plan.expected_cpa_source ? `, source: ${plan.expected_cpa_source}` : ""})` : ""}`,
-  ].filter(Boolean).join(" | ");
-  if (bar) s += `\n- ${bar}`;
+  if (upperFunnel) {
+    // Cost per result is the bar. Print it with confidence + source when
+    // grounded; say plainly when it isn't so the read sets the baseline.
+    // Cents-precise (a click can cost 45¢ — whole-dollar rounding would show $0).
+    const dc = (c) => (c != null ? `$${(c / 100).toFixed(2)}` : null);
+    if (plan.expected_cost_per_result_cents != null) {
+      const conf = plan.expected_cost_per_result_confidence
+        ? ` (confidence: ${plan.expected_cost_per_result_confidence}${plan.expected_cost_per_result_source ? `, source: ${plan.expected_cost_per_result_source}` : ""})`
+        : "";
+      s += `\n- Expected cost per result: ${dc(plan.expected_cost_per_result_cents)}${conf} — a launch estimate, not a bar to grade against`;
+    } else {
+      s += `\n- Expected cost per result: not grounded at launch — this run establishes the baseline`;
+    }
+    if (plan.projected_weekly_results != null) {
+      s += `\n- Projected volume: ~${plan.projected_weekly_results.toLocaleString()} results/week at this budget`;
+    }
+  } else {
+    if (plan.break_even_cpa_cents != null) s += `\n- Break-even cost per result: ${d(plan.break_even_cpa_cents)} (the profit line — judge profit against this)`;
+    const bar = [
+      plan.target_cpa_cents != null && `Target: ${d(plan.target_cpa_cents)}`,
+      plan.expected_cpa_cents != null && `Expected: ${d(plan.expected_cpa_cents)}${plan.expected_cpa_confidence ? ` (confidence: ${plan.expected_cpa_confidence}${plan.expected_cpa_source ? `, source: ${plan.expected_cpa_source}` : ""})` : ""}`,
+    ].filter(Boolean).join(" | ");
+    if (bar) s += `\n- ${bar}`;
+  }
   if (Array.isArray(plan.audience) && plan.audience.length) {
     const aud = plan.audience.map((a) => [a.role, a.age, Array.isArray(a.geo) ? a.geo.join("/") : null].filter(Boolean).join(" ")).join("; ");
     if (aud) s += `\n- Audience: ${aud}`;

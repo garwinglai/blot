@@ -45,6 +45,10 @@ function buildAdaptiveDecisionContext({ choice, structure, grounding }) {
   // then to the analysis ledger — would make future Blot judge reach against a
   // sale bar. A null CPA here is the honest, correct value.
   const upperFunnel = isUpperFunnelObjective(objective);
+  // The grounded cost-per-result provenance (confidence + source) from the
+  // cited funnelEstimator, so the plan + analysis can weight it — exactly how
+  // expected_cpa carries its own confidence/source. Null when ungrounded.
+  const resultCost = grounding?.result_cost || null;
 
   return {
     current_state: {},
@@ -64,8 +68,13 @@ function buildAdaptiveDecisionContext({ choice, structure, grounding }) {
         target_cpa_cents: upperFunnel ? null : (econ.target_cpa_cents ?? numbers.targetCpaCents ?? null),
         break_even_cpa_cents: upperFunnel ? null : (numbers.breakEvenCpaCents ?? null),
         // Upper-funnel's bar is cost-per-result (click / engagement / reach),
-        // carried straight from the builder — null until a test grounds it.
+        // carried from the builder with its grounded confidence + source, plus
+        // the weekly volume the builder projected from it. All null until a test
+        // (or the cited estimator) grounds the cost.
         expected_cost_per_result_cents: upperFunnel ? (econ.expected_cost_per_result_cents ?? null) : null,
+        expected_cost_per_result_confidence: upperFunnel ? (resultCost?.confidence ?? null) : null,
+        expected_cost_per_result_source: upperFunnel ? (resultCost?.source ?? null) : null,
+        projected_weekly_results: upperFunnel ? (econ.projected_weekly_results ?? null) : null,
         expected_outcome: null,
         // Honor-but-advise: when the strategist honored an explicit objective
         // request but flagged a tradeoff, carry it so buildDecisionNotes emits

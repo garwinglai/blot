@@ -93,6 +93,17 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
       ?? computeBudgetRec?.projected_source
       ?? null,
 
+    // Upper-funnel bar — the cost-per-result equivalent of expected_cpa (null
+    // for conversion objectives). Carried top-level from decision_context so
+    // the plan brief and the analysis ledger read one place, same as the CPAs
+    // above. buildUpperFunnelPlan's economics is dropped by structureToProposedPlan
+    // (which keeps only campaigns[]), so this channel is the ONLY path the bar
+    // travels to plan_data on the adaptive route.
+    expected_cost_per_result_cents: decisionContext?.recommendation?.primary_path?.expected_cost_per_result_cents ?? null,
+    expected_cost_per_result_confidence: decisionContext?.recommendation?.primary_path?.expected_cost_per_result_confidence ?? null,
+    expected_cost_per_result_source: decisionContext?.recommendation?.primary_path?.expected_cost_per_result_source ?? null,
+    projected_weekly_results: decisionContext?.recommendation?.primary_path?.projected_weekly_results ?? null,
+
     // Daily total (legacy consumers)
     daily_budget_cents: totalDailyCents > 0 ? totalDailyCents : (workingDraft?.user_inputs?.budget_intent?.amount_cents ?? null),
     budget_cents: totalDailyCents > 0 ? totalDailyCents : (workingDraft?.user_inputs?.budget_intent?.amount_cents ?? null),

@@ -52,10 +52,16 @@ export function buildPlanSummary(pd) {
         expected_cpa_confidence: null,
         expected_cpa_source: null,
         // The upper-funnel bar: cost per click / engagement / reach, and the
-        // volume it was projected to buy. Null when no test has grounded a cost
-        // yet — the read treats that as "baseline TBD", not a missing number.
-        expected_cost_per_result_cents: econ.expected_cost_per_result_cents ?? null,
-        projected_weekly_results: econ.projected_weekly_results ?? null,
+        // volume it was projected to buy — carried WITH its confidence + source
+        // (from the cited estimator) so the read can weight it, exactly like the
+        // expected CPA. Top-level (llmPlanToPlanData's channel) is the source on
+        // the live adaptive path; econ is the legacy/v4 fallback. Null when no
+        // test has grounded a cost yet — the read treats that as "baseline TBD",
+        // not a missing number.
+        expected_cost_per_result_cents: pd.expected_cost_per_result_cents ?? econ.expected_cost_per_result_cents ?? null,
+        expected_cost_per_result_confidence: pd.expected_cost_per_result_confidence ?? null,
+        expected_cost_per_result_source: pd.expected_cost_per_result_source ?? null,
+        projected_weekly_results: pd.projected_weekly_results ?? econ.projected_weekly_results ?? null,
       }
     : {
         break_even_cpa_cents: pd.break_even_cpa_cents ?? econ.break_even_cpa_cents ?? null,

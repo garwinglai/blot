@@ -87,6 +87,36 @@ describe("llmPlanToPlanData", () => {
     expect(plan.budget_period).toBe("daily");
   });
 
+  it("persists the upper-funnel cost-per-result bar top-level from decision_context", () => {
+    const trafficPlan = makeLlmPlan({
+      campaigns: [{ ...makeLlmPlan().campaigns[0], objective: "OUTCOME_TRAFFIC" }],
+    });
+    const ctx = makeCtx();
+    ctx.decisionContext = {
+      recommendation: {
+        primary_path: {
+          objective: "OUTCOME_TRAFFIC",
+          target_cpa_cents: null,
+          break_even_cpa_cents: null,
+          expected_cost_per_result_cents: 100,
+          expected_cost_per_result_confidence: "moderate",
+          expected_cost_per_result_source: "WordStream (2025)",
+          projected_weekly_results: 3500,
+        },
+      },
+    };
+    ctx.computeBudgetRec = {}; // no conversion CPA to fall back to
+    const plan = llmPlanToPlanData(trafficPlan, ctx);
+    // The bar the ledger reads — carried top-level, same channel as expected_cpa.
+    expect(plan.expected_cost_per_result_cents).toBe(100);
+    expect(plan.expected_cost_per_result_confidence).toBe("moderate");
+    expect(plan.expected_cost_per_result_source).toBe("WordStream (2025)");
+    expect(plan.projected_weekly_results).toBe(3500);
+    // And NO phantom CPA leaks onto the traffic plan.
+    expect(plan.target_cpa_cents).toBeNull();
+    expect(plan.break_even_cpa_cents).toBeNull();
+  });
+
   it("maps ASC delivery_type to ADVANTAGE_PLUS structure_type", () => {
     const plan = llmPlanToPlanData(
       makeLlmPlan({ campaigns: [{ ...makeLlmPlan().campaigns[0], delivery_type: "ADVANTAGE_PLUS_SHOPPING", catalog_id: "cat_123" }] }),

@@ -40,4 +40,27 @@ describe("fmtPlanContext", () => {
     expect(s).not.toContain("Product:");
     expect(s).not.toContain("Flagged at launch");
   });
+
+  describe("upper-funnel objectives — cost-per-result bar, never a profit line", () => {
+    it("frames it as no-sale/no-break-even and prints the grounded cost + volume (cents-precise)", () => {
+      const s = fmtPlanContext({
+        objective: "OUTCOME_TRAFFIC",
+        budget: "$50/day",
+        expected_cost_per_result_cents: 45, // a 45¢ click — must NOT round to $0
+        expected_cost_per_result_confidence: "moderate",
+        expected_cost_per_result_source: "WordStream (2025)",
+        projected_weekly_results: 7000,
+      });
+      expect(s).toContain("no break-even, and no profit verdict");
+      expect(s).not.toContain("the profit line"); // no phantom break-even framing
+      expect(s).toContain("Expected cost per result: $0.45 (confidence: moderate, source: WordStream (2025))");
+      expect(s).toContain("Projected volume: ~7,000 results/week");
+    });
+
+    it("says the baseline is unset when no cost was grounded (honest, not a missing number)", () => {
+      const s = fmtPlanContext({ objective: "OUTCOME_AWARENESS", budget: "$30/day", expected_cost_per_result_cents: null });
+      expect(s).toContain("not grounded at launch — this run establishes the baseline");
+      expect(s).not.toContain("Break-even"); // never a sale bar on reach
+    });
+  });
 });
