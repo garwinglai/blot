@@ -48,6 +48,16 @@ describe("deriveWatchConditions", () => {
     expect(c.some((x) => x.trigger?.type === "cost_per_result_above" && x.trigger?.after_learning_exit)).toBe(false);
   });
 
+  it("buckets a LEGACY / display-label objective as conversion (dogfood-surfaced)", () => {
+    // "Lead Generation" (a Meta display label) must not fall through to [] — it's a
+    // conversion objective and should derive the conversion watch-fors.
+    const c = deriveWatchConditions({ objective: "Lead Generation", breakEvenCpaCents: 4000 });
+    expect(c.some((x) => x.key === "break_even")).toBe(true);
+    expect(c.some((x) => x.key === "learning_exit")).toBe(true);
+    const legacyEnum = deriveWatchConditions({ objective: "LEAD_GENERATION", breakEvenCpaCents: 4000 });
+    expect(legacyEnum.some((x) => x.key === "break_even")).toBe(true);
+  });
+
   it("upper-funnel with no grounded cost estimate: the cost condition is prose-only (null trigger)", () => {
     const c = deriveWatchConditions({ objective: "AWARENESS" });
     const cpr = c.find((x) => x.key === "cost_per_result");

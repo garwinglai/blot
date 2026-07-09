@@ -40,6 +40,32 @@ export function toMetaObjective(obj) {
   return upper.startsWith("OUTCOME_") ? upper : `OUTCOME_${upper}`;
 }
 
+// Legacy Meta objective enums + display labels → the Blot 5. Objectives arrive
+// in THREE eras across the data: Blot short ("SALES"), Meta ODAX ("OUTCOME_SALES"),
+// and legacy Meta enums / human display labels ("LEAD_GENERATION", "Lead
+// Generation", "Link Clicks"). Imported campaigns especially carry the legacy
+// forms. Keys here are already uppercased + space→underscore + OUTCOME_-stripped.
+const LEGACY_OBJECTIVE_TO_BLOT = {
+  CONVERSIONS: "SALES", PRODUCT_CATALOG_SALES: "SALES", STORE_VISITS: "SALES",
+  LEAD_GENERATION: "LEADS", LEADGEN: "LEADS",
+  LINK_CLICKS: "TRAFFIC",
+  POST_ENGAGEMENT: "ENGAGEMENT", PAGE_LIKES: "ENGAGEMENT", EVENT_RESPONSES: "ENGAGEMENT", MESSAGES: "ENGAGEMENT",
+  BRAND_AWARENESS: "AWARENESS", REACH: "AWARENESS", VIDEO_VIEWS: "AWARENESS",
+};
+
+/**
+ * Normalize ANY objective spelling (Blot short, Meta ODAX, legacy Meta enum, or a
+ * human display label) to one of the Blot 5 — or null when genuinely unknown.
+ * The single robust reader for downstream logic (the monitor, imported plans)
+ * that must not silently mis-bucket a legacy "Lead Generation" as non-conversion.
+ */
+export function normalizeToBlotObjective(obj) {
+  if (!obj) return null;
+  const key = obj.toString().toUpperCase().trim().replace(/\s+/g, "_").replace(/^OUTCOME_/, "");
+  if (BLOT_OBJECTIVES.includes(key)) return key;
+  return LEGACY_OBJECTIVE_TO_BLOT[key] || null;
+}
+
 // The upper-funnel objectives: their result is a click / engagement / view /
 // reach, NOT a sale or a lead. They carry NO conversion value, so break-even,
 // target CPA, and expected CPA are meaningless for them — buildUpperFunnelPlan

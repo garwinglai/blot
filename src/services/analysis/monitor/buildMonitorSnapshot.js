@@ -14,10 +14,7 @@
  * null (those plans lean on the dormant + fatigue triggers, never a false CPA one).
  */
 
-// Normalize SALES / OUTCOME_SALES → SALES.
-function objectiveKey(objective) {
-  return String(objective || "").toUpperCase().replace(/^OUTCOME_/, "");
-}
+import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 
 // Whether this objective has a per-unit "result" we can price from synced daily
 // rows. Only these get a result_cost / result-volume read.
@@ -55,7 +52,9 @@ export async function buildMonitorSnapshot(adminClient, { userId, campaignId, ob
 
   if (error || !Array.isArray(rows) || rows.length === 0) return null;
 
-  const key = objectiveKey(objective);
+  // Normalize across eras so a legacy "Lead Generation" / imported "LEAD_GENERATION"
+  // objective still counts conversions as results (not falls through to null).
+  const key = normalizeToBlotObjective(objective);
   const track = tracksResults(key);
   const nowMs = now.getTime();
   const within7d = (d) => nowMs - dayMs(d) <= 7 * MS_DAY;

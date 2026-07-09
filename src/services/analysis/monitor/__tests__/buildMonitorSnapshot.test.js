@@ -55,6 +55,15 @@ describe("buildMonitorSnapshot", () => {
     expect(snap.result_cost_cents_7d).toBe(Math.round(14000 / (7 * 30)));
   });
 
+  it("counts conversions as results for a LEGACY 'Lead Generation' objective (dogfood-surfaced)", async () => {
+    // The old display-label form must still track conversions, not fall through to null.
+    const snap = await buildMonitorSnapshot(clientWithRows(conversionRows()), {
+      userId: "u", campaignId: "c", objective: "Lead Generation", wentLiveAt: "2026-07-01T00:00:00Z", now: NOW,
+    });
+    expect(snap.results_lifetime).toBe(20); // conversions tracked, not null
+    expect(snap.result_cost_cents_7d).toBe(1000);
+  });
+
   it("leaves result fields null for awareness (no cleanly-comparable per-unit result)", async () => {
     const snap = await buildMonitorSnapshot(clientWithRows(conversionRows()), {
       userId: "u", campaignId: "c", objective: "OUTCOME_AWARENESS", wentLiveAt: "2026-07-01T00:00:00Z", now: NOW,

@@ -21,7 +21,9 @@
  * upper-funnel plan with no grounded cost estimate yet). The monitor skips those.
  */
 
-import { isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
+import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
+
+const UPPER_FUNNEL = new Set(["TRAFFIC", "AWARENESS", "ENGAGEMENT"]);
 
 /**
  * The cheap snapshot the monitor evaluates against — built from campaign_metrics_daily
@@ -145,8 +147,11 @@ export function deriveWatchConditions({
   expectedCostPerResultCents = null,
   projectedWeeklyResults = null,
 } = {}) {
-  if (!objective) return [];
-  return isUpperFunnelObjective(objective)
+  // Normalize across eras (Blot short / Meta ODAX / legacy enum / display label)
+  // so a legacy "Lead Generation" plan buckets as conversion, not unknown.
+  const blot = normalizeToBlotObjective(objective);
+  if (!blot) return [];
+  return UPPER_FUNNEL.has(blot)
     ? upperFunnelConditions({ expectedCostPerResultCents, projectedWeeklyResults })
     : conversionConditions({ breakEvenCpaCents });
 }
