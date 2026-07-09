@@ -128,6 +128,11 @@ export async function buildCreativePhaseContext({
       // and the visual goal. Without it the copy/image prompts assumed a
       // purchase funnel for every objective. Null → posture defaults to SALES.
       objective: plan.plan_data?.objective || null,
+      // The confirmed OFFER (the deal). This is the strategic decision that
+      // reached the brief + economics but never the ad copy — the promo showed
+      // on the plan and vanished from the ads. Carrying its buyer-facing message
+      // here lets generation put the offer in the copy + CTA. Null = full price.
+      offer: readCreativeOffer(plan.plan_data?.offer),
       hypothesis: plan.plan_data?.hypothesis || null,
       target_cpa_cents: plan.plan_data?.economics?.target_cpa_cents
         || proposed?.target_cpa_cents
@@ -150,6 +155,23 @@ export async function buildCreativePhaseContext({
     })),
     gaps,
     budget_math: budgetMath,
+  };
+}
+
+/**
+ * Curate the plan's confirmed offer down to what CREATIVE generation needs: the
+ * buyer-facing description (written to read verbatim in the ad), its type, and
+ * whether it's new-customers-only (so the copy stays honest). The offer's
+ * economics live on the plan for the analyzer/brief — the creative only needs
+ * the message. Null when there's no offer or no usable description.
+ */
+export function readCreativeOffer(offer) {
+  const description = typeof offer?.description === "string" ? offer.description.trim() : "";
+  if (!description) return null;
+  return {
+    type: offer.type || null,
+    description,
+    new_customers_only: !!offer.new_customers_only,
   };
 }
 

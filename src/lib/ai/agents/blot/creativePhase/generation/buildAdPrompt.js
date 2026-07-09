@@ -122,6 +122,11 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
   // reproduces the legacy purchase-funnel prompt byte-for-byte.
   const posture = creativeObjectivePosture(ctx.plan?.objective);
 
+  // The confirmed offer (P3). When a promotion is running, it must reach the
+  // copy — the promo used to show on the brief and vanish from the ads. The
+  // directive keeps the body angle-led and lands the offer at the close.
+  const offerBlock = renderOfferDirective({ offer: ctx.plan?.offer || null, posture, angleStrategy });
+
   const brandContext = creativeBrandContext(ctx);
 
   const voiceAnchorBlock = renderVoiceAnchors(ctx.voice_anchors || []);
@@ -188,6 +193,7 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
     angle.awareness_level ? `Awareness level: ${angle.awareness_level}` : null,
     angle.rationale ? `Rationale: ${angle.rationale}` : null,
     "",
+    offerBlock,
     "## Body structure — fill each slot in order",
     slotBlock,
     "",
@@ -351,6 +357,36 @@ export function renderHookMoves(framework) {
     "BANNED openers: scene-setting (\"You spent hours getting your place right...\") and category leads (\"Stylish shoppers everywhere...\"). The interesting word must come FIRST, not at the end of the sentence.",
     "",
   ];
+  return lines.join("\n");
+}
+
+/**
+ * Render the campaign's confirmed offer as a per-ad directive, or null when no
+ * promotion runs. The offer (P3) is the highest-leverage lever and the one
+ * strategic decision that reached the brief + economics but never the ad copy —
+ * the promo showed on the plan and disappeared from the ads. This puts it in the
+ * copy WITHOUT turning every hook into a discount shout: the body still sells the
+ * angle, and the offer lands at the close as the reason to act, framed to the
+ * objective, with GET_OFFER as the natural CTA. An `offer` angle leads with the
+ * deal outright. The description is written verbatim — never embellished.
+ */
+export function renderOfferDirective({ offer, posture, angleStrategy = null }) {
+  const description = typeof offer?.description === "string" ? offer.description.trim() : "";
+  if (!description) return null;
+
+  const lines = [
+    "## Offer — a real promotion is running on this campaign",
+    `The deal, in the brand's words: "${description}"`,
+    "Write it truthfully. Do NOT embellish it or invent terms, dates, or amounts beyond this exact line.",
+  ];
+  if (offer.new_customers_only) {
+    lines.push("This deal is for NEW / first-time customers only — say so wherever the copy could imply everyone gets it, so the ad stays honest.");
+  }
+  if (angleStrategy === "offer") {
+    lines.push("This ad's angle IS the offer: lead the HOOK with the deal and pay it off through the body, framed to THIS objective. Use GET_OFFER as the CTA.");
+  } else {
+    lines.push("Keep the body true to the angle above — do NOT turn the hook into a discount shout. Land the offer where the ad CLOSES, as the reason to act, framed to THIS objective (a sales ad closes the purchase with it, a traffic ad teases it as the reason to click, an awareness ad just makes it memorable). Use GET_OFFER as the CTA where the objective allows a conversion CTA.");
+  }
   return lines.join("\n");
 }
 

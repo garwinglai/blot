@@ -19,6 +19,7 @@ import { createClient } from "@supabase/supabase-js";
 import { readLivingState } from "@/lib/ads/plan/livingState";
 import { deriveWatchConditions, evaluateWatchTriggers } from "@/lib/ads/plan/watchConditions";
 import { buildMonitorSnapshot, readPlanWatchInput, resolveMetaCampaignId } from "@/services/analysis/monitor/buildMonitorSnapshot";
+import { readCreativeOffer } from "@/lib/ai/agents/blot/creativePhase/buildCreativePhaseContext";
 
 const RUN = process.env.DOGFOOD_DB === "1";
 const DOGFOOD_USER = process.env.DOGFOOD_USER || "9f1e3e8e-807c-4bec-8678-4d1339812bd1"; // garwing@blot.dev
@@ -147,6 +148,15 @@ describe.runIf(RUN)("DOGFOOD — strategist loop (live account, read-only)", () 
       const o = p.plan_data.offer;
       L(`plan ${p.id.slice(0, 8)}: ${o.type} — "${o.description}"`);
       if (o.economics?.applied) L(`  margin ${o.economics.base_margin_pct}% → ${o.economics.margin_pct}% (deal cost reflected in break-even) ✓`);
+      // The last mile: does the offer actually REACH creative generation? It
+      // was landing on the brief + economics but never the ad copy. readCreativeOffer
+      // is the exact curation buildCreativePhaseContext feeds the copy prompt.
+      const creativeOffer = readCreativeOffer(o);
+      if (creativeOffer?.description) {
+        L(`  → creative brief carries it: "${creativeOffer.description}" (buildAdPrompt injects this + GET_OFFER) ✓`);
+      } else {
+        L("  ⚠ offer would NOT reach the ad copy — no buyer-facing description on plan_data.offer");
+      }
     }
     expect(true).toBe(true);
   });

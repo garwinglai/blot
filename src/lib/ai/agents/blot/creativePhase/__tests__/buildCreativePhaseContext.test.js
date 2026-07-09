@@ -87,6 +87,47 @@ describe("buildCreativePhaseContext", () => {
     expect(ctx.gaps).not.toContain("no_product_description");
   });
 
+  it("carries the confirmed offer onto ctx.plan.offer (buyer-facing message only)", async () => {
+    // The offer reached the brief + economics but never the ad copy until it
+    // rode the creative context. It must arrive curated: description + type +
+    // new_customers_only, without the economics (those live on the plan).
+    const ctx = await buildCreativePhaseContext({
+      supabase: makeSupabase(),
+      userId: "u1",
+      brandKit: { brand_voice: [], brand_voice_examples: [], assets: [], scraped_pages: [] },
+      plan: {
+        id: "p1",
+        plan_data: {
+          objective: "SALES",
+          offer: {
+            type: "discount_percent",
+            description: "20% off sitewide",
+            new_customers_only: true,
+            margin_impact_pct_points: 20,
+            economics: { applied: true, margin_pct: 69 },
+          },
+        },
+      },
+      product: null,
+    });
+    expect(ctx.plan.offer).toEqual({
+      type: "discount_percent",
+      description: "20% off sitewide",
+      new_customers_only: true,
+    });
+  });
+
+  it("leaves ctx.plan.offer null when the campaign runs no deal", async () => {
+    const ctx = await buildCreativePhaseContext({
+      supabase: makeSupabase(),
+      userId: "u1",
+      brandKit: { brand_voice: [], brand_voice_examples: [], assets: [], scraped_pages: [] },
+      plan: { id: "p1", plan_data: { objective: "SALES" } },
+      product: null,
+    });
+    expect(ctx.plan.offer).toBeNull();
+  });
+
   it("computes budget_math when proposed is provided", async () => {
     const ctx = await buildCreativePhaseContext({
       supabase: makeSupabase(),
