@@ -558,6 +558,9 @@ export function createProposePlanDocumentTool(context) {
         // Canonical product object (planAccessors). Composed in composePrefilled
         // from the chosen product row — single home for identity + landing URL.
         product_focus: prefilled?.product_focus || null,
+        // The confirmed OFFER (the deal) as a strategic lever — composed in
+        // composePrefilled with its economic effect. null when full price.
+        offer: prefilled?.offer || null,
         user_goal_label: args.user_goal_label || "",
         user_experience_level: args.user_experience_level,
         schedule: args.schedule || {},

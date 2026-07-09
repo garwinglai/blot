@@ -71,6 +71,7 @@
  */
 
 import { effectiveAov, effectiveMargin, effectiveBudget, forceUsePastData, chosenProduct } from "./resolvers";
+import { applyOfferToEconomics } from "@/lib/ads/business/applyOfferEconomics";
 import { aggregateProductLearnings } from "./loaders/productLearningsLoader";
 import { readPlatformBenchmarkProjection } from "./loaders/platformBenchmarksLoader";
 import { computeBiasMultiplier, widenHighEndByMultiplier } from "./projectionCalibration";
@@ -547,13 +548,28 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     return null;
   }
 
+  // OFFER economics guardrail — fold a confirmed offer's margin/AOV hit into the
+  // numbers the break-even math runs on. A 20%-off promo drops real contribution,
+  // so the break-even CPA the campaign can afford drops with it. Applied here AND
+  // in composePrefilled (same helper, same user_inputs.offer) so the budget card
+  // and the plan brief never disagree. No offer → passthrough (applied=false).
+  const offerEcon = applyOfferToEconomics({
+    aovCents: aov.value,
+    marginPct: margin.value,
+    offer: workingDraft?.user_inputs?.offer || null,
+  });
+  const econAovCents = offerEcon.aov_cents;
+  const econMarginPct = offerEcon.margin_pct;
+
   // Single source of truth for the CPA anchors — the SAME primitives the plan
   // itself uses (buildSalesPlan / buildHypothesis), so the budget the user is
   // recommended and the plan that gets built share one formula. Previously this
   // reimplemented them inline (round-of-round), which drifted ~1¢ from the
   // plan's computeTargetCpa (single floor). See BLOT-PIPELINE-UNIFICATION.
-  const breakEvenCpaCents = calculateBreakEvenCPA(aov.value, margin.value);
-  const targetCpaCents = computeTargetCpa(aov.value, margin.value, PROFIT_BUFFER_PCT);
+  // Break-even runs on the POST-OFFER economics so the deal shows up as a lower
+  // affordable CPA (and a weaker profitability verdict when it goes underwater).
+  const breakEvenCpaCents = calculateBreakEvenCPA(econAovCents, econMarginPct);
+  const targetCpaCents = computeTargetCpa(econAovCents, econMarginPct, PROFIT_BUFFER_PCT);
 
   // Projected CPA cascade — best signal first. The point of "best" here is
   // accuracy, not optimism: we'd rather report null than fabricate a number.
@@ -972,5 +988,10 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     aov_source: aov.source,        // "user_override" | "product_aov" | "product_price"
     margin_pct: margin.value,
     margin_source: margin.source,
+    // Post-offer economics when a confirmed offer moved the numbers — carries
+    // base_vs_effective AOV/margin so the brief can show "40% → 32% after the
+    // deal". null when no offer or no economic impact. break_even/target above
+    // already reflect these.
+    offer_economics: offerEcon.applied ? offerEcon : null,
   };
 }

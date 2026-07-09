@@ -279,6 +279,43 @@ export const campaignPlanInputSchema = z.object({
         .string()
         .nullish()
         .describe("The user's goal for THIS campaign in their OWN words, when they express one — especially scaling appetite or margin sensitivity (e.g. 'scale this hard, fine paying more per sale to win volume', 'keep every sale profitable, margins are tight', 'just want some initial traffic first'). Pass it VERBATIM when stated: it's how the strategist reasons about the cost-per-sale posture (aggressive vs profit-protective) and honor-but-advise on the objective. Omit when the user gave only a product + budget with no stated intent."),
+      // The OFFER — the deal, not the message. The highest-leverage lever and the
+      // one that changes the economics. Pass ONLY an offer the user has confirmed
+      // this conversation (propose it, they agree, THEN build) — never fabricate a
+      // promotion the business didn't authorize. Omit entirely when the campaign
+      // runs at full price with no deal. See the OFFER beat in buildSimplePrompt.
+      offer: z
+        .object({
+          type: z
+            .enum([
+              "discount_percent",
+              "discount_fixed",
+              "free_shipping_threshold",
+              "bundle",
+              "guarantee",
+              "lead_magnet",
+              "subscribe_and_save",
+            ])
+            .describe("The kind of deal. discount_percent/discount_fixed = money off; free_shipping_threshold = free shipping over a minimum; bundle = multi-item deal; guarantee = risk reversal (money-back / warranty); lead_magnet = free thing for a signup (leads); subscribe_and_save = recurring discount."),
+          description: z
+            .string()
+            .max(160)
+            .describe("The offer in plain buyer-facing language, exactly as it should read in the ad and on the brief — e.g. '20% off your first order', 'Free shipping over $49', '60-day money-back guarantee'. No jargon."),
+          margin_impact_pct_points: z
+            .number()
+            .nullish()
+            .describe("How many PERCENTAGE POINTS the offer removes from margin, your grounded estimate (the ECONOMICS guardrail recomputes break-even from this). For a percent discount this is roughly the discount itself (20% off ≈ 20 points off a full-price sale). For a fixed discount, points = amount / AOV × 100. For free shipping, points = shipping cost / AOV × 100. A guarantee ≈ refund cost × return rate. A lead magnet on a non-purchase step often 0. Null = no margin hit. Confirm the number with the user when it's material."),
+          aov_impact_pct: z
+            .number()
+            .nullish()
+            .describe("How the offer changes AVERAGE ORDER VALUE, as a percent (a bundle or a free-shipping threshold nudges basket size UP → positive; most discounts leave AOV flat → null). Null = no AOV change."),
+          new_customer_only: z
+            .boolean()
+            .default(false)
+            .describe("True when the deal is for new/first-time customers only (a trial offer). Renders on the brief so the audience read stays honest."),
+        })
+        .nullish()
+        .describe("The promotional offer for this campaign, user-confirmed. Its margin/AOV impact recomputes break-even so an offer that goes underwater surfaces on the brief. Omit when there is no deal."),
 });
 
 /**
@@ -386,6 +423,13 @@ export async function runCampaignPlanEmit({ args, context }) {
       // Without this the strategist never sees the framing and the posture stays
       // balanced no matter what the user said.
       if (args.campaign_goal) wd.user_inputs.campaign_goal = args.campaign_goal;
+
+      // The confirmed OFFER (the deal) → user_inputs.offer. Its margin/AOV impact
+      // is folded into the economics at BOTH resolution points (the budget cascade
+      // in computeBudgetRecommendation and the brief's hypothesis in
+      // composePrefilled) via applyOfferToEconomics, so break-even reflects the
+      // deal everywhere. Persists onto plan_data.offer as a strategic lever.
+      if (args.offer && args.offer.type) wd.user_inputs.offer = args.offer;
 
       // ── Load business context (products, economics, meta, benchmarks) ──
       let contextSnapshot = null;

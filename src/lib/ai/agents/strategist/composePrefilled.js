@@ -23,6 +23,7 @@ import { buildAudienceAdSets } from "@/lib/ads/plan/v5/buildAudienceAdSets";
 import { computeAdSetCount } from "@/lib/ads/business/computeAdSetCount";
 import { AUDIENCE_ROLE_MULTIPLIERS } from "@/playbooks/funnelBenchmarkPlaybook";
 import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
+import { applyOfferToEconomics } from "@/lib/ads/business/applyOfferEconomics";
 import { toDailyCents } from "@/lib/utils/budget";
 
 /**
@@ -61,13 +62,22 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
     override: ui.aov_override_cents ? { cents: ui.aov_override_cents } : null,
     product,
   });
-  const aovCents = resolvedAov?.cents ?? null;
+  const baseAovCents = resolvedAov?.cents ?? null;
   const aovSource = resolvedAov?.source ?? null;
-  const marginPct = ui.margin_override_pct
+  const baseMarginPct = ui.margin_override_pct
     ?? product?.margin_pct
     ?? cs.business?.margin_pct
     ?? brandKit?.profit_margin_percent
     ?? null;
+
+  // OFFER economics — fold the confirmed offer's margin/AOV hit into the numbers
+  // the hypothesis + profitability verdict run on. SAME helper + SAME
+  // user_inputs.offer as computeBudgetRecommendation, so the brief's break-even
+  // and the budget card's break-even stay identical (no split brain). No offer →
+  // passthrough. base_* is preserved for the "40% → 32% after the deal" display.
+  const offerEcon = applyOfferToEconomics({ aovCents: baseAovCents, marginPct: baseMarginPct, offer: ui.offer || null });
+  const aovCents = offerEcon.aov_cents;
+  const marginPct = offerEcon.margin_pct;
 
   // Budget + duration so plan-level rollup can compute total spend → sales →
   // contribution. Lifetime/weekly/monthly are normalized to daily here, then
@@ -107,14 +117,17 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
     targetCpaCents: budgetRec?.target_cpa_cents || hypothesis.target_cpa_band?.point_estimate_cents || null,
   });
 
+  // Snapshot the PRODUCT-TRUTH economics (base, before any offer) — this is the
+  // source-input record, and product_focus below reads the same. The offer's
+  // effect lives on plan_data.offer + the hypothesis, never here.
   const sourceInputsSnapshot = {
     industry: industryLabel,
     sub_niche: ui.sub_niche_choice || null,
     business_model: businessModel,
     price_cents: product?.price_cents ?? null,
-    aov_cents: aovCents,
+    aov_cents: baseAovCents,
     aov_source: aovSource,
-    margin_percent: marginPct,
+    margin_percent: baseMarginPct,
     pixel_id: ui.pixel_id_choice || cs.meta?.pixel_id || null,
     snapshotted_at: new Date().toISOString(),
   };
@@ -151,10 +164,17 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
           product_id: product.id || null,
           name: product.name || null,
           price_cents: product.price_cents ?? null,
-          margin_percent: marginPct ?? null,
+          margin_percent: baseMarginPct ?? null,
           image_url: product.image_url || null,
           landing_url: product.landing_page_url || null,
         }
+      : null,
+
+    // The confirmed OFFER (the deal) as a strategic lever on the plan. Carries
+    // its economic effect (base_vs_effective AOV/margin) so the brief + analyzer
+    // can show what the deal costs. null when the campaign runs at full price.
+    offer: ui.offer
+      ? { ...ui.offer, economics: offerEcon.applied ? offerEcon : null }
       : null,
 
     // v5 hypothesis + audience for the projected-outcomes section
