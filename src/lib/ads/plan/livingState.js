@@ -32,7 +32,7 @@
  * "if CPA stays above break-even 2 more days → kill", not "review on day 7".
  */
 
-import { isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
+import { deriveWatchConditions } from "@/lib/ads/plan/watchConditions";
 
 // The analyst's read of whether the launch bet is holding. Drives how the next
 // read frames itself and whether a version bump is warranted.
@@ -185,61 +185,6 @@ export function applyLivingStateUpdate(planData, update, { at = null, by = "anal
   return { ...pd, living_state };
 }
 
-// Plain-money for a watch-for string. Break-even is usually double digits (whole
-// dollars read cleaner); a cost-per-result can be sub-dollar (a 45¢ click), so
-// keep cents there. Never renders "$0" for a real sub-dollar cost.
-function money(cents) {
-  if (cents == null || !Number.isFinite(cents)) return null;
-  const d = cents / 100;
-  return d >= 10 ? `$${Math.round(d)}` : `$${d.toFixed(2)}`;
-}
-
-function conversionSeedWatchFors(breakEvenCpaCents) {
-  const w = [
-    {
-      watch: "Meta's learning phase hasn't cleared (~50 conversions) after the first week",
-      decision: "hold the read — too early to judge; check the budget is pacing toward ~50 conversions a week",
-    },
-  ];
-  const be = money(breakEvenCpaCents);
-  if (be) {
-    w.push({
-      watch: `Cost per sale settles above the ${be} break-even for 2+ days once learning clears`,
-      decision: "reassess — the economics aren't clearing; fix the funnel or kill it",
-    });
-  }
-  w.push({
-    watch: "Spend keeps adding up with no conversions",
-    decision: "check the pixel is firing and the landing page converts before spending more",
-  });
-  return w;
-}
-
-function upperFunnelSeedWatchFors(expectedCostPerResultCents, projectedWeeklyResults) {
-  const w = [];
-  const cpr = money(expectedCostPerResultCents);
-  w.push(cpr
-    ? {
-        watch: `Cost per result settles above ${cpr} once delivery stabilizes`,
-        decision: "reassess targeting or creative — the reach is getting expensive",
-      }
-    : {
-        watch: "Cost per result settles higher than the launch estimate once delivery stabilizes",
-        decision: "reassess targeting or creative — this run sets the baseline",
-      });
-  if (Number.isFinite(projectedWeeklyResults) && projectedWeeklyResults > 0) {
-    w.push({
-      watch: `Weekly results run well under the ~${Number(projectedWeeklyResults).toLocaleString()} projected`,
-      decision: "widen the audience or raise the budget to hit the volume",
-    });
-  }
-  w.push({
-    watch: "Frequency climbs while results stay flat (creative fatigue)",
-    decision: "refresh the creative",
-  });
-  return w;
-}
-
 /**
  * Seed the INITIAL living_state at plan build, so a plan carries state-triggered
  * watch-fors from launch — before the first analysis runs (for P8's monitor and
@@ -247,6 +192,10 @@ function upperFunnelSeedWatchFors(expectedCostPerResultCents, projectedWeeklyRes
  * rigid engine: the first LLM analysis reads it and replaces watching_for with
  * real judgment. It also fixes the long-standing gap where upper-funnel plans got
  * EMPTY scale/pause rules — they now launch with real cost-per-result watch-fors.
+ *
+ * The conditions come from deriveWatchConditions (the SINGLE source shared with
+ * P8's monitor), so the prose a user reads here and the trigger the monitor fires
+ * on can never drift. Seed keeps the prose; the monitor keeps the trigger.
  *
  * Deterministic on purpose (there's no analysis LLM call at build time), grounded
  * in the plan's own bar. Returns null when the objective is unknown (nothing to
@@ -267,9 +216,12 @@ export function seedLivingState({
   projectedWeeklyResults = null,
 } = {}) {
   if (!objective) return null;
-  const watching_for = isUpperFunnelObjective(objective)
-    ? upperFunnelSeedWatchFors(expectedCostPerResultCents, projectedWeeklyResults)
-    : conversionSeedWatchFors(breakEvenCpaCents);
+  const conditions = deriveWatchConditions({
+    objective, breakEvenCpaCents, expectedCostPerResultCents, projectedWeeklyResults,
+  });
+  // The living_state thread carries the human half; the monitor derives the
+  // machine trigger from the same source, so they never disagree.
+  const watching_for = conditions.map((c) => ({ watch: c.watch, decision: c.decision }));
   return {
     thesis_status: "too_early",
     phase: "learning",

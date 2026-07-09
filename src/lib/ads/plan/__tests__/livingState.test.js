@@ -156,7 +156,9 @@ describe("seedLivingState", () => {
   it("omits the break-even watch-for when no break-even is known", () => {
     const s = seedLivingState({ objective: "SALES", breakEvenCpaCents: null });
     expect(s.watching_for.some((w) => /break-even/.test(w.watch))).toBe(false);
-    expect(s.watching_for.length).toBe(2); // learning-exit + no-conversions
+    // learning-exit + no-conversions + dormant (no break-even one)
+    expect(s.watching_for.length).toBe(3);
+    expect(s.watching_for.some((w) => /stops delivering/.test(w.watch))).toBe(true);
   });
 
   it("seeds an upper-funnel plan with a cost-per-result watch-for (cents-precise) + fatigue", () => {
