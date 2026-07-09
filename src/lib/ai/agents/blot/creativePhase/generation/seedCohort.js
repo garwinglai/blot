@@ -19,25 +19,64 @@ import { makeBlankCreative } from "@/lib/ads/cohortDraft/cohortDraftShape";
  * use } — carry it onto the matching box's `provided_image` so BUILDING knows to
  * use the image drop-in, copy its look, or seed a scene from it.
  *
- * Pure — returns a new array, mutates nothing. Entries with no asset_id or an
- * ad_index that matches no box are ignored (the LLM's index is best-effort; a
- * miss just means that ad generates from the product instead of erroring).
+ * `ad_index` is a HINT, not a hard bind. The LLM can't reliably compute a global
+ * box position (it depends on how angles expand into boxes AFTER the tool call),
+ * so a wrong index must NEVER silently lose a user's creative — that's the exact
+ * trust bug this replaces (image vanishes, user gets a generated ad, and only a
+ * console log knows). So we bind in two passes: honor a hint that lands on an
+ * empty box, then RESCUE any unbound image onto the next open box, in order,
+ * preserving its `use`. An image only becomes "unplaceable" when there are
+ * genuinely more shared images than ad boxes — the caller surfaces that to the
+ * user (it should not happen once build_campaign floors the ad count by the
+ * distinct-asset count).
+ *
+ * For a drop_in the image IS the ad (generation is skipped), so which box it
+ * lands on is cosmetic (the box's angle is metadata only). For seed/like_this
+ * the image is the product base for whatever angle the box carries.
+ *
+ * Pure — clones boxes, mutates nothing. Returns { boxes, placed, unplaceable }.
  */
 export function applyAssetMapping(boxes, assetMapping = []) {
   if (!Array.isArray(boxes) || !Array.isArray(assetMapping) || assetMapping.length === 0) {
-    return boxes;
+    return { boxes, placed: [], unplaceable: [] };
   }
-  const byIndex = new Map();
-  for (const m of assetMapping) {
-    if (!m || !m.asset_id || !Number.isInteger(m.ad_index)) continue;
-    byIndex.set(m.ad_index, { asset_id: m.asset_id, use: m.use || "drop_in" });
+  const entries = assetMapping
+    .filter((m) => m && m.asset_id)
+    .map((m) => ({ asset_id: m.asset_id, use: m.use || "drop_in", ad_index: m.ad_index }));
+  if (entries.length === 0) return { boxes, placed: [], unplaceable: [] };
+
+  const next = boxes.map((b) => ({ ...b }));
+  const isEmpty = (b) => b && !b.provided_image;
+  const placed = [];
+  const deferred = [];
+
+  // Pass 1 — honor a valid ad_index hint when it lands on an empty box.
+  for (const e of entries) {
+    const target = Number.isInteger(e.ad_index)
+      ? next.find((b) => b.ad_index === e.ad_index)
+      : null;
+    if (target && isEmpty(target)) {
+      target.provided_image = { asset_id: e.asset_id, use: e.use };
+      placed.push(e.asset_id);
+    } else {
+      deferred.push({ asset_id: e.asset_id, use: e.use });
+    }
   }
-  if (byIndex.size === 0) return boxes;
-  return boxes.map((b) => {
-    const m = byIndex.get(b?.ad_index);
-    if (!m) return b;
-    return { ...b, provided_image: { asset_id: m.asset_id, use: m.use } };
-  });
+
+  // Pass 2 — rescue every unbound image onto the next open box, in order. A
+  // wrong or colliding index must not drop a creative the user handed us.
+  const unplaceable = [];
+  for (const d of deferred) {
+    const open = next.find(isEmpty);
+    if (open) {
+      open.provided_image = { asset_id: d.asset_id, use: d.use };
+      placed.push(d.asset_id);
+    } else {
+      unplaceable.push(d);
+    }
+  }
+
+  return { boxes: next, placed, unplaceable };
 }
 
 export function seedCreativesFromAngles({ angles, planLandingUrl = null, visionByAssetId = {} }) {

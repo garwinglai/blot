@@ -57,9 +57,13 @@ describe("buildSimplePrompt — [SHARED IMAGES] block", () => {
     expect(out).not.toContain("runnable as-is (drop_in)");
   });
 
-  it("omits the block entirely when no images were shared", () => {
-    expect(buildSimplePrompt({ sharedImages: [] })).not.toContain("[SHARED IMAGES]");
-    expect(buildSimplePrompt({})).not.toContain("[SHARED IMAGES]");
+  it("omits the injected vision block when no images were shared", () => {
+    // The static build guidance references "[SHARED IMAGES]" by name, so assert on
+    // the injected block's own content (its header sentence) — that only appears
+    // when images were actually shared and described.
+    const SENTINEL = "What the user shared this conversation";
+    expect(buildSimplePrompt({ sharedImages: [] })).not.toContain(SENTINEL);
+    expect(buildSimplePrompt({})).not.toContain(SENTINEL);
   });
 });
 

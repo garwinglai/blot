@@ -3,6 +3,7 @@ import { applyAssetMapping } from "../seedCohort";
 
 const ASSET_A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const ASSET_B = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+const ASSET_C = "cccccccc-cccc-cccc-cccc-cccccccccccc";
 
 function boxes() {
   return [
@@ -12,18 +13,20 @@ function boxes() {
   ];
 }
 
-describe("applyAssetMapping — bind user images onto boxes by ad_index", () => {
-  it("sets provided_image {asset_id, use} on the matching box", () => {
-    const out = applyAssetMapping(boxes(), [
+describe("applyAssetMapping — bind user images onto boxes, never silently drop", () => {
+  it("honors a valid ad_index hint that lands on an empty box", () => {
+    const { boxes: out, placed, unplaceable } = applyAssetMapping(boxes(), [
       { ad_index: 1, asset_id: ASSET_A, use: "drop_in", reasoning: "finished ad" },
     ]);
     expect(out[0].provided_image).toBeNull();
     expect(out[1].provided_image).toEqual({ asset_id: ASSET_A, use: "drop_in" });
     expect(out[2].provided_image).toBeNull();
+    expect(placed).toEqual([ASSET_A]);
+    expect(unplaceable).toEqual([]);
   });
 
   it("carries each distinct use through (drop_in / like_this / seed)", () => {
-    const out = applyAssetMapping(boxes(), [
+    const { boxes: out } = applyAssetMapping(boxes(), [
       { ad_index: 0, asset_id: ASSET_A, use: "like_this", reasoning: "" },
       { ad_index: 2, asset_id: ASSET_B, use: "seed", reasoning: "" },
     ]);
@@ -32,26 +35,71 @@ describe("applyAssetMapping — bind user images onto boxes by ad_index", () => 
   });
 
   it("defaults missing use to drop_in", () => {
-    const out = applyAssetMapping(boxes(), [{ ad_index: 0, asset_id: ASSET_A, reasoning: "" }]);
+    const { boxes: out } = applyAssetMapping(boxes(), [{ ad_index: 0, asset_id: ASSET_A, reasoning: "" }]);
     expect(out[0].provided_image).toEqual({ asset_id: ASSET_A, use: "drop_in" });
   });
 
-  it("ignores entries with no asset_id or a non-integer ad_index", () => {
-    const out = applyAssetMapping(boxes(), [
-      { ad_index: 0, asset_id: null, use: "drop_in" },
-      { ad_index: 1.5, asset_id: ASSET_A, use: "drop_in" },
+  it("RESCUES an out-of-range ad_index onto the next open box (never drops the image)", () => {
+    // The trust bug: a wrong global index used to vanish the user's creative.
+    const { boxes: out, placed, unplaceable } = applyAssetMapping(boxes(), [
+      { ad_index: 9, asset_id: ASSET_A, use: "drop_in" },
     ]);
-    expect(out.every((b) => b.provided_image === null)).toBe(true);
+    expect(out[0].provided_image).toEqual({ asset_id: ASSET_A, use: "drop_in" }); // landed on box 0
+    expect(placed).toEqual([ASSET_A]);
+    expect(unplaceable).toEqual([]);
   });
 
-  it("ignores an ad_index that matches no box (best-effort, no throw)", () => {
-    const out = applyAssetMapping(boxes(), [{ ad_index: 9, asset_id: ASSET_A, use: "drop_in" }]);
-    expect(out.every((b) => b.provided_image === null)).toBe(true);
+  it("RESCUES on a colliding ad_index — two images both guessing index 0 both land", () => {
+    const { boxes: out, placed } = applyAssetMapping(boxes(), [
+      { ad_index: 0, asset_id: ASSET_A, use: "drop_in" },
+      { ad_index: 0, asset_id: ASSET_B, use: "seed" }, // collides → rescued to next open box
+    ]);
+    expect(out[0].provided_image).toEqual({ asset_id: ASSET_A, use: "drop_in" });
+    expect(out[1].provided_image).toEqual({ asset_id: ASSET_B, use: "seed" }); // rescued, use preserved
+    expect(placed).toEqual([ASSET_A, ASSET_B]);
   });
 
-  it("returns the input untouched when mapping is empty", () => {
+  it("reports genuinely-unplaceable images (more images than boxes) instead of dropping", () => {
+    const twoBoxes = [
+      { ad_index: 0, provided_image: null },
+      { ad_index: 1, provided_image: null },
+    ];
+    const { boxes: out, placed, unplaceable } = applyAssetMapping(twoBoxes, [
+      { ad_index: 0, asset_id: ASSET_A, use: "drop_in" },
+      { ad_index: 1, asset_id: ASSET_B, use: "seed" },
+      { ad_index: 2, asset_id: ASSET_C, use: "like_this" }, // no box left
+    ]);
+    expect(out[0].provided_image.asset_id).toBe(ASSET_A);
+    expect(out[1].provided_image.asset_id).toBe(ASSET_B);
+    expect(placed).toEqual([ASSET_A, ASSET_B]);
+    expect(unplaceable).toEqual([{ asset_id: ASSET_C, use: "like_this" }]);
+  });
+
+  it("ignores entries with no asset_id, keeps valid ones", () => {
+    const { boxes: out, placed } = applyAssetMapping(boxes(), [
+      { ad_index: 0, asset_id: null, use: "drop_in" },
+      { ad_index: 1, asset_id: ASSET_A, use: "seed" },
+    ]);
+    expect(placed).toEqual([ASSET_A]);
+    expect(out[1].provided_image).toEqual({ asset_id: ASSET_A, use: "seed" });
+  });
+
+  it("does not overwrite a box already bound (e.g. by the per-angle path)", () => {
+    const pre = [
+      { ad_index: 0, provided_image: { asset_id: ASSET_B, use: "drop_in" } },
+      { ad_index: 1, provided_image: null },
+    ];
+    const { boxes: out } = applyAssetMapping(pre, [{ ad_index: 0, asset_id: ASSET_A, use: "seed" }]);
+    expect(out[0].provided_image.asset_id).toBe(ASSET_B); // untouched
+    expect(out[1].provided_image.asset_id).toBe(ASSET_A); // rescued to the open box
+  });
+
+  it("returns the input untouched (empty result sets) when mapping is empty", () => {
     const input = boxes();
-    expect(applyAssetMapping(input, [])).toBe(input);
-    expect(applyAssetMapping(input, undefined)).toBe(input);
+    const r1 = applyAssetMapping(input, []);
+    expect(r1.boxes).toBe(input);
+    expect(r1.placed).toEqual([]);
+    expect(r1.unplaceable).toEqual([]);
+    expect(applyAssetMapping(input, undefined).boxes).toBe(input);
   });
 });

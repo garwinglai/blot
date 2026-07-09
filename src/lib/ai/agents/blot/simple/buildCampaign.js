@@ -55,13 +55,16 @@ export function createBuildCampaignTool(context) {
       // ── 1. Emit the plan brief (identical pipeline to propose_plan_document) ──
       const { angles: inputAngles, rationale, buyer_reason_map, asset_mapping, ...planArgs } = args;
       // Ads the user PROVIDED a creative for are non-negotiable — count the
-      // distinct ones from asset_mapping and pass it as the plan's ad-count FLOOR
-      // so the budget readability ceiling can't silently drop a creative the user
-      // handed us (the "confirmed 2 ads, plan built 1" bug).
+      // distinct IMAGES (by asset_id, NOT the guessed ad_index) and pass it as
+      // the plan's ad-count FLOOR so there is always a box for every image the
+      // user handed us. Flooring by ad_index used to under-provision when the
+      // LLM's indices collided (e.g. all 0 → floor 1), which then dropped images
+      // for lack of boxes. Distinct-asset flooring guarantees the boxes exist;
+      // applyAssetMapping's rescue guarantees each image lands on one.
       const providedCreativeCount = new Set(
         (Array.isArray(asset_mapping) ? asset_mapping : [])
-          .filter((m) => m?.asset_id && Number.isInteger(m.ad_index))
-          .map((m) => m.ad_index),
+          .filter((m) => m?.asset_id)
+          .map((m) => m.asset_id),
       ).size;
       // A test of N distinct angles needs at least N ads — you can't test more
       // angles than ads, and distributeAdsAcrossAngles would otherwise silently
@@ -135,24 +138,26 @@ export function createBuildCampaignTool(context) {
 
         // Bind the user's shared images onto their boxes (drop-in / like-this /
         // seed) so BUILDING uses the real image instead of generating over it.
-        const seeded = applyAssetMapping(
+        // applyAssetMapping honors the LLM's ad_index hint, else rescues the
+        // image onto an open box — it never silently drops a user creative.
+        const { boxes: seeded, placed, unplaceable } = applyAssetMapping(
           seedCreativesFromAngles({ angles, planLandingUrl }),
           asset_mapping,
         );
-        // Diagnostic: the LLM guesses each image's ad_index, so a mismatch
-        // silently drops the binding (that ad generates from scratch instead of
-        // using the user's image). Surface any miss so it's visible, not invisible.
+        // `unplaceable` means more shared images than ad boxes — should not
+        // happen now that ad_count is floored by the distinct-asset count, but
+        // if it ever does, surface it to the user instead of losing their image.
+        let assetNote = null;
         if (Array.isArray(asset_mapping) && asset_mapping.length) {
-          const bound = new Set(
-            seeded.filter((b) => b?.provided_image?.asset_id).map((b) => b.provided_image.asset_id),
-          );
-          const missed = asset_mapping.filter((m) => m?.asset_id && !bound.has(m.asset_id));
           console.info("[build_campaign] asset_mapping applied", {
             plan_id: planId,
             requested: asset_mapping.length,
-            bound: bound.size,
-            missed: missed.map((m) => ({ ad_index: m.ad_index, use: m.use })),
+            placed: placed.length,
+            unplaceable: unplaceable.length,
           });
+          if (unplaceable.length > 0) {
+            assetNote = `${unplaceable.length} of the images you shared couldn't be placed — the plan has fewer ads than images you gave me. I built with the rest; tell me if you want more ads so they all run.`;
+          }
         }
         // Fresh cohort for a fresh plan — start with an empty locked_state.
         await writeDraft(supabase, userId, planId, seeded, {});
@@ -211,6 +216,7 @@ export function createBuildCampaignTool(context) {
           build_started: true,
           ad_count: planAdCount,
           angle_count: angles.length,
+          ...(assetNote && { asset_note: assetNote }),
         });
       } catch (err) {
         // The plan emitted fine; only the creative seeding/kick failed. Return the

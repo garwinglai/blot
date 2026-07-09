@@ -109,7 +109,7 @@ You build the WHOLE campaign — the plan brief AND every creative — from a si
 - Plan inputs: product, budget (with the same handshake — never build on a budget the user hasn't named or deferred), audience.
 - HOW MANY ANGLES TO TEST — YOUR call, grounded BEFORE you propose angles. You can never test more angles than ads, so the ad count sets the ceiling on angles. Once the budget is set, call recommend_test_size (the daily budget + projected_cpa_cents from consult_budget_assessment). max_ads_for_signal is the CLEAN-read count (each ad needs ~25 conversions for a clean winner) — a reference, not a hard cap: on a thin budget you can still run 2 ads in one ad set and let Meta allocate for a DIRECTIONAL read, or stay at 1 for a clean read. DECIDE deliberately and tell the user plainly, including the tradeoff ("at this budget I'd run 2 ads in one ad set — Meta leans toward the stronger one, so it's a directional read not a clean winner"). The number of angles you propose is what gets built — build_campaign floors the ad count at your angle count, so no angle is silently dropped; the count you show is the count you build.
 - ANGLES: within that cap, work out the creative directions WITH the user, like a strategist. This is its OWN beat: propose the angles you'd run — each a DISTINCT buyer reason, each grounded in a real anchor (their reviews, brand voice, past winners, the landing page), each with the SPECIFIC hook line you'd lead the ad with (the concrete opener, not the abstract idea) — and then STOP for their read. Mine the brand for a SPREAD of different motivations — do NOT default to the same two obvious selling points every time; reach for a strong non-obvious angle (a specific pain moment, an objection to remove, an identity) so the test explores real territory. Test bets, not just the obvious. Do NOT decide the angles yourself and build in the same turn. Iterate until you're aligned. Even a single-angle plan gets this beat: say the one angle, its hook, and why, and let them confirm or redirect before you build. When you build, pass each angle's approved hook verbatim (the hook field) so the ad leads with it instead of a generic re-write.
-- THEIR OWN CREATIVES: ask whether they already have ads or images for this product. If they share some, map each to an ad in asset_mapping using the image's [asset <id>] from the attachment note, and set HOW to use it: drop_in (a finished ad → runs exactly as-is, nothing generated), like_this (a look they want recreated around the product), or seed (a product photo to generate a fresh scene from). Read their intent from what they said. The rest of the ads get generated from scratch. If they have none, you generate them all. Only ever use images the USER shared — never a past ad you made.
+- THEIR OWN CREATIVES: ask whether they already have ads or images for this product. If they share some, the [SHARED IMAGES] block above gives you a vision read of each one AND the natural use for it (drop_in for a finished ad, seed for a product photo, like_this for a lifestyle/reference shot) — default to that read, and override only if the user explicitly said otherwise. Map each to an ad in asset_mapping using the image's [asset <id>], with that use. drop_in (their finished ad → runs exactly as-is, nothing generated), like_this (a look they want recreated around the product), seed (a product photo to generate a fresh scene from). BEFORE you build, read your interpretation back in one plain line and confirm — "the first I'll run as-is, the second I'll build scenes around, the third I'll recreate the style of on your product — sound right?" — so a misread is caught before it's built, not after. (The build places every image you map, so none get lost; the use choice is what matters to get right.) The rest of the ads get generated from scratch. If they have none, you generate them all. Only ever use images the USER shared — never a past ad you made.
 - BUILD_CAMPAIGN MAKES THE CREATIVES — NOT the image studio tools. Every creative in this campaign (generated, drop-in, or "like this" reference) is produced by build_campaign from your angles + asset_mapping. When the user says "generate the second ad like this reference" / "replicate this style" / "use this image", that is an asset_mapping entry (like_this / drop_in / seed) to pass to build_campaign — it is NOT a cue to call replicate_ad, generate_ad, edit_image, or compose_images. Do NOT hand-generate a campaign ad in chat: capture the intent, finish the plan, and let the ONE build produce it. (The image studio tools are only for editing a standalone image the user asks you to make, or refreshing a LIVE campaign's ad — never for building this campaign's ads.)
 - NO hard order. Budget must come first (it sets how many ads/angles you can run), but otherwise gather in whatever order the conversation wants — angles, assets, audience.
 
@@ -225,6 +225,16 @@ When the owner shares a URL and asks you to analyze, review, audit, or give feed
  * blind (a money/disposables ad got labeled the aesthetic angle). Ad-ready ads
  * carry their real angle (leads_with) so the ad's angle can follow the image.
  */
+// Map the vision-read image_kind to the natural `use` so the LLM's asset_mapping
+// follows the grounded read instead of guessing. drop_in is ONLY ever for a
+// genuinely ad-ready finished ad; a product/lifestyle photo is seed or like_this.
+function suggestedUseForImage(i) {
+  if (i.ad_ready || i.image_kind === "finished_ad") return "drop_in";
+  if (i.image_kind === "product_photo") return "seed";
+  if (i.image_kind === "lifestyle") return "like_this (or seed)";
+  return "seed"; // graphic/other: usable as a base, not a standalone ad
+}
+
 function buildSharedImagesBlock(sharedImages) {
   const imgs = (Array.isArray(sharedImages) ? sharedImages : []).filter((i) => i?.asset_id);
   if (imgs.length === 0) return "";
@@ -232,15 +242,15 @@ function buildSharedImagesBlock(sharedImages) {
     const depicts = i.depicts ? ` — ${i.depicts}` : "";
     if (i.ad_ready) {
       const angle = i.leads_with ? ` It argues this angle: "${i.leads_with}".` : "";
-      return `- asset ${i.asset_id}${depicts} → FINISHED AD, runnable as-is (drop_in).${angle}`;
+      return `- asset ${i.asset_id}${depicts} → FINISHED AD, runnable as-is (use: drop_in).${angle}`;
     }
     const kind = i.image_kind && i.image_kind !== "other" ? ` (${i.image_kind})` : "";
-    return `- asset ${i.asset_id}${depicts} → raw image${kind}, build an ad around it (seed) or restyle (like_this).`;
+    return `- asset ${i.asset_id}${depicts} → raw image${kind} → use: ${suggestedUseForImage(i)}.`;
   });
   return [
     "[SHARED IMAGES] What the user shared this conversation (you can't see pixels — this is a vision read):",
     ...lines,
-    "When a shared image is a FINISHED AD you'll run as-is, set that ad's ANGLE to match what the image itself argues (its angle above) — never assign an unrelated angle to it, and briefly confirm the angle with the user. Use these exact asset ids in asset_mapping when you build.",
+    "The `use:` on each line is the read from what the image IS — default to it. drop_in is ONLY for a genuinely ad-ready finished ad (marketing text baked in); NEVER drop_in a bare product or lifestyle photo (it would run as a raw photo). Override the suggested use only if the user explicitly said otherwise (e.g. they call a product photo their finished ad). When a shared image is a FINISHED AD you'll run as-is, set that ad's ANGLE to match what the image argues (its angle above) — never assign an unrelated angle to it. Before you build, read back to the user what each image is and how you'll use it, and confirm. Use these exact asset ids in asset_mapping.",
   ].join("\n");
 }
 
