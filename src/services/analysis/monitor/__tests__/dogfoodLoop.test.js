@@ -18,7 +18,7 @@ import { createClient } from "@supabase/supabase-js";
 
 import { readLivingState } from "@/lib/ads/plan/livingState";
 import { deriveWatchConditions, evaluateWatchTriggers } from "@/lib/ads/plan/watchConditions";
-import { buildMonitorSnapshot, readPlanWatchInput } from "@/services/analysis/monitor/buildMonitorSnapshot";
+import { buildMonitorSnapshot, readPlanWatchInput, resolveMetaCampaignId } from "@/services/analysis/monitor/buildMonitorSnapshot";
 
 const RUN = process.env.DOGFOOD_DB === "1";
 const DOGFOOD_USER = process.env.DOGFOOD_USER || "9f1e3e8e-807c-4bec-8678-4d1339812bd1"; // garwing@blot.dev
@@ -54,7 +54,7 @@ describe.runIf(RUN)("DOGFOOD — strategist loop (live account, read-only)", () 
     plans = data || [];
     const entityIds = [...new Set(plans.map((p) => p.campaign_entity_id).filter(Boolean))];
     if (entityIds.length) {
-      const { data: camps } = await supabase.from("campaigns").select("id, name, status, went_live_at").in("id", entityIds);
+      const { data: camps } = await supabase.from("campaigns").select("id, name, status, went_live_at, meta_campaign_id").in("id", entityIds);
       campaignsById = Object.fromEntries((camps || []).map((c) => [c.id, c]));
     }
   });
@@ -109,25 +109,28 @@ describe.runIf(RUN)("DOGFOOD — strategist loop (live account, read-only)", () 
   });
 
   it("P8 — dry-runs the monitor against live plans (no notifications sent)", async () => {
-    const live = plans.filter((p) => p.status === "pushed" && p.campaign_id);
+    const live = plans.filter((p) => p.status === "pushed");
     L("═══ P8 MONITOR (DRY RUN — read-only) ═══");
-    if (live.length === 0) { L("no pushed+linked plans — skipping."); return; }
+    if (live.length === 0) { L("no pushed plans — skipping."); return; }
     for (const p of live) {
       const campaign = campaignsById[p.campaign_entity_id] || null;
+      if (campaign && campaign.status && campaign.status !== "live") continue; // only live campaigns
+      const metaCampaignId = resolveMetaCampaignId(p, campaign);
+      if (!metaCampaignId) continue; // never launched
       const input = readPlanWatchInput(p.plan_data);
       if (!input.objective) { L(`plan ${p.id.slice(0, 8)}: no objective — skip`); continue; }
       const conditions = deriveWatchConditions(input);
       if (!conditions.some((c) => c.trigger)) { L(`plan ${p.id.slice(0, 8)}: nothing monitorable — skip`); continue; }
       const snapshot = await buildMonitorSnapshot(supabase, {
         userId: DOGFOOD_USER,
-        campaignId: p.campaign_id,
+        campaignId: metaCampaignId,
         objective: input.objective,
         learningStatus: p.plan_data?._learningStatus || null,
         wentLiveAt: campaign?.went_live_at || null,
       });
-      if (!snapshot) { L(`plan ${p.id.slice(0, 8)} (${campaign?.name || p.campaign_id}): no synced metrics — nothing to evaluate`); continue; }
+      if (!snapshot) { L(`plan ${p.id.slice(0, 8)} (${campaign?.name || metaCampaignId}): no synced metrics — nothing to evaluate`); continue; }
       const trips = evaluateWatchTriggers(conditions, snapshot);
-      L(`plan ${p.id.slice(0, 8)} (${campaign?.name || p.campaign_id}) obj=${input.objective}`);
+      L(`plan ${p.id.slice(0, 8)} (${campaign?.name || metaCampaignId}) obj=${input.objective}`);
       L(`  snapshot: state=${snapshot.campaign_state} dataAge=${snapshot.data_age_days}d spend7d=${money(snapshot.spend_cents_7d)} cpr7d=${money(snapshot.result_cost_cents_7d)} learning=${snapshot.is_learning} daysRun=${snapshot.days_running} sinceDelivery=${snapshot.days_since_delivery}`);
       if (snapshot.data_age_days > 8) { L("  → STALE (>8d): the cron would skip this — no false alarms on dead data ✓"); continue; }
       if (trips.length === 0) L("  → nothing tripped (healthy / too early)");

@@ -118,6 +118,20 @@ export async function buildMonitorSnapshot(adminClient, { userId, campaignId, ob
 }
 
 /**
+ * Resolve the Meta campaign id for a plan. v4/imported plans denormalize it onto
+ * campaign_plans.campaign_id; v5 pushed plans DON'T — they link via
+ * campaign_entity_id → campaigns.meta_campaign_id. The monitor must read both or
+ * it silently misses every v5 campaign (the ones that carry living_state).
+ * Returns null when neither is set (an unlaunched plan).
+ *
+ * @param {{ campaign_id?: string|null }} plan
+ * @param {{ meta_campaign_id?: string|null }|null} campaign - the joined campaigns row
+ */
+export function resolveMetaCampaignId(plan, campaign) {
+  return plan?.campaign_id || campaign?.meta_campaign_id || null;
+}
+
+/**
  * Pull the watch-condition inputs off a persisted plan (same field resolution as
  * buildPlanSummary), so the monitor derives the SAME conditions the plan launched
  * on, updated with any economics the plan carries now.

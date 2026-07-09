@@ -13,7 +13,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/services/database/admin";
 import { deriveWatchConditions, evaluateWatchTriggers } from "@/lib/ads/plan/watchConditions";
-import { buildMonitorSnapshot, readPlanWatchInput } from "@/services/analysis/monitor/buildMonitorSnapshot";
+import { buildMonitorSnapshot, readPlanWatchInput, resolveMetaCampaignId } from "@/services/analysis/monitor/buildMonitorSnapshot";
 import { notifyWatchTrips } from "@/services/analysis/monitor/notifyWatchTrips";
 import { pingHeartbeat, alertOps, isDegradedRun } from "@/services/analysis/monitor/monitorReliability";
 
@@ -37,21 +37,22 @@ export async function GET(request) {
   let staleSkipped = 0;
 
   try {
-    // Live Blot-built plans: pushed (launched) + linked to a Meta campaign.
+    // Launched Blot-built plans. NOTE: we do NOT filter on campaign_id — v5 pushed
+    // plans leave it null and link via campaign_entity_id → campaigns.meta_campaign_id.
+    // The Meta id is resolved per-plan below (resolveMetaCampaignId).
     const { data: plans, error: plansErr } = await adminClient
       .from("campaign_plans")
       .select("id, user_id, campaign_id, campaign_entity_id, plan_data")
-      .eq("status", "pushed")
-      .not("campaign_id", "is", null);
+      .eq("status", "pushed");
     if (plansErr) throw new Error(`plan fetch failed: ${plansErr.message}`);
 
-    // Batch-fetch the campaign rows (status / went_live_at / name) in one query.
+    // Batch-fetch the campaign rows (status / went_live_at / name / meta id) in one query.
     const entityIds = [...new Set((plans || []).map((p) => p.campaign_entity_id).filter(Boolean))];
     let campaignsById = {};
     if (entityIds.length) {
       const { data: camps } = await adminClient
         .from("campaigns")
-        .select("id, name, status, went_live_at")
+        .select("id, name, status, went_live_at, meta_campaign_id")
         .in("id", entityIds);
       campaignsById = Object.fromEntries((camps || []).map((c) => [c.id, c]));
     }
@@ -64,6 +65,9 @@ export async function GET(request) {
         // a stopped one.
         if (campaign && campaign.status && campaign.status !== "live") continue;
 
+        const metaCampaignId = resolveMetaCampaignId(plan, campaign);
+        if (!metaCampaignId) continue; // never launched → nothing to monitor
+
         const input = readPlanWatchInput(plan.plan_data);
         if (!input.objective) continue;
         const conditions = deriveWatchConditions(input);
@@ -71,7 +75,7 @@ export async function GET(request) {
 
         const snapshot = await buildMonitorSnapshot(adminClient, {
           userId: plan.user_id,
-          campaignId: plan.campaign_id,
+          campaignId: metaCampaignId,
           objective: input.objective,
           learningStatus: plan.plan_data?._learningStatus || null,
           wentLiveAt: campaign?.went_live_at || null,
@@ -92,7 +96,7 @@ export async function GET(request) {
         const res = await notifyWatchTrips(adminClient, {
           userId: plan.user_id,
           planId: plan.id,
-          campaignId: plan.campaign_id,
+          campaignId: metaCampaignId,
           campaignName: campaign?.name || null,
           trips,
         });

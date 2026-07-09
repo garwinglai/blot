@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildMonitorSnapshot, readPlanWatchInput } from "../buildMonitorSnapshot";
+import { buildMonitorSnapshot, readPlanWatchInput, resolveMetaCampaignId } from "../buildMonitorSnapshot";
 
 // Stub the campaign_metrics_daily query chain: .from().select().eq().eq().eq().order() → { data }
 function clientWithRows(rows) {
@@ -100,6 +100,21 @@ describe("buildMonitorSnapshot", () => {
     // last spend was 2026-07-07 → 3 days before 07-10
     expect(snap.days_since_delivery).toBe(3);
     expect(snap.campaign_state).toBe("dormant");
+  });
+});
+
+describe("resolveMetaCampaignId (dogfood-surfaced: v5 plans link via campaign_entity_id)", () => {
+  it("prefers the plan's own campaign_id (v4 / imported)", () => {
+    expect(resolveMetaCampaignId({ campaign_id: "111" }, { meta_campaign_id: "999" })).toBe("111");
+  });
+
+  it("falls back to the joined campaign's meta_campaign_id (v5 pushed — campaign_id is null)", () => {
+    expect(resolveMetaCampaignId({ campaign_id: null }, { meta_campaign_id: "120248630908370214" })).toBe("120248630908370214");
+  });
+
+  it("is null when neither is set (never launched)", () => {
+    expect(resolveMetaCampaignId({ campaign_id: null }, null)).toBeNull();
+    expect(resolveMetaCampaignId({}, {})).toBeNull();
   });
 });
 
