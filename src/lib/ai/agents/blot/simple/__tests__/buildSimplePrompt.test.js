@@ -121,3 +121,27 @@ describe("buildSimplePrompt — lean prompt flag", () => {
     expect(lean).toContain("check first, then speak once");
   });
 });
+
+describe("buildSimplePrompt — OFFER beat (P3, both variants)", () => {
+  afterEach(() => {
+    delete process.env.LEAN_PROMPT_ENABLED;
+  });
+
+  for (const variant of ["true", "false"]) {
+    it(`carries the OFFER beat with both guardrails (lean=${variant})`, () => {
+      process.env.LEAN_PROMPT_ENABLED = variant;
+      const out = buildSimplePrompt({});
+      // The beat exists.
+      expect(out).toContain("OFFER");
+      // Claims guardrail — propose + confirm, never fabricate.
+      expect(out).toMatch(/never fabricate/i);
+      // Economics guardrail — offer's margin hit recomputes break-even.
+      expect(out).toContain("margin_impact_pct_points");
+      expect(out).toMatch(/recomputes break-even/i);
+      // Optional, not forced.
+      expect(out).toMatch(/OPTIONAL|full price/);
+      // Upper-funnel carve-out — offer is messaging, no break-even to recompute.
+      expect(out).toMatch(/no break-even to recompute/i);
+    });
+  }
+});
