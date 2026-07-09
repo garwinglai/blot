@@ -93,11 +93,18 @@ export async function buildMonitorSnapshot(adminClient, { userId, campaignId, ob
   const daysSinceDelivery = lastSpendDate
     ? Math.max(0, Math.floor((nowMs - dayMs(lastSpendDate)) / MS_DAY))
     : null;
+  // Age of the freshest synced row — the sweep skips ancient data so it never
+  // alarms on a campaign whose metrics stopped flowing weeks ago (concluded, or a
+  // long-dead sync). Meta writes no row for a zero-spend day, so this equals
+  // days_since_delivery for a stopped campaign; the sweep's threshold is well
+  // past the 2-day dormant alarm, which has already notified once by then.
+  const dataAgeDays = Math.max(0, Math.floor((nowMs - dayMs(rows[rows.length - 1].date)) / MS_DAY));
 
   const resultCost7d = track && results7d > 0 ? Math.round(spend7d / results7d) : null;
 
   return {
     campaign_state: daysSinceDelivery != null && daysSinceDelivery <= 1 ? "live" : "dormant",
+    data_age_days: dataAgeDays,
     spend_cents_lifetime: spendLifetime,
     spend_cents_7d: spend7d,
     results_lifetime: track ? resultsLifetime : null,

@@ -15,6 +15,12 @@ import { createAdminClient } from "@/services/database/admin";
 import { deriveWatchConditions, evaluateWatchTriggers } from "@/lib/ads/plan/watchConditions";
 import { buildMonitorSnapshot, readPlanWatchInput } from "@/services/analysis/monitor/buildMonitorSnapshot";
 import { notifyWatchTrips } from "@/services/analysis/monitor/notifyWatchTrips";
+import { pingHeartbeat, alertOps, isDegradedRun } from "@/services/analysis/monitor/monitorReliability";
+
+// Data older than this is skipped — the sweep never alarms on a campaign whose
+// metrics stopped flowing (concluded / long-dead sync). Well past the 2-day
+// dormant alarm, which has already notified once by the time we'd skip.
+const STALE_SKIP_DAYS = 8;
 
 export async function GET(request) {
   const authHeader = request.headers.get("authorization");
@@ -28,71 +34,92 @@ export async function GET(request) {
   let processed = 0;
   let tripped = 0;
   let notified = 0;
+  let staleSkipped = 0;
 
-  // Live Blot-built plans: pushed (launched) + linked to a Meta campaign.
-  const { data: plans, error: plansErr } = await adminClient
-    .from("campaign_plans")
-    .select("id, user_id, campaign_id, campaign_entity_id, plan_data")
-    .eq("status", "pushed")
-    .not("campaign_id", "is", null);
-  if (plansErr) {
-    console.error("[monitor] plan fetch failed:", plansErr.message);
-    return NextResponse.json({ ok: false, error: plansErr.message }, { status: 500 });
-  }
+  try {
+    // Live Blot-built plans: pushed (launched) + linked to a Meta campaign.
+    const { data: plans, error: plansErr } = await adminClient
+      .from("campaign_plans")
+      .select("id, user_id, campaign_id, campaign_entity_id, plan_data")
+      .eq("status", "pushed")
+      .not("campaign_id", "is", null);
+    if (plansErr) throw new Error(`plan fetch failed: ${plansErr.message}`);
 
-  // Batch-fetch the campaign rows (status / went_live_at / name) in one query.
-  const entityIds = [...new Set((plans || []).map((p) => p.campaign_entity_id).filter(Boolean))];
-  let campaignsById = {};
-  if (entityIds.length) {
-    const { data: camps } = await adminClient
-      .from("campaigns")
-      .select("id, name, status, went_live_at")
-      .in("id", entityIds);
-    campaignsById = Object.fromEntries((camps || []).map((c) => [c.id, c]));
-  }
-
-  for (const plan of plans || []) {
-    try {
-      const campaign = campaignsById[plan.campaign_entity_id] || null;
-      // Skip a campaign we KNOW isn't live (paused / ended / never went live). When
-      // there's no linked campaign row, monitor anyway — the dormant trigger covers
-      // a stopped one.
-      if (campaign && campaign.status && campaign.status !== "live") continue;
-
-      const input = readPlanWatchInput(plan.plan_data);
-      if (!input.objective) continue;
-      const conditions = deriveWatchConditions(input);
-      if (!conditions.some((c) => c.trigger)) continue; // nothing monitorable
-
-      const snapshot = await buildMonitorSnapshot(adminClient, {
-        userId: plan.user_id,
-        campaignId: plan.campaign_id,
-        objective: input.objective,
-        learningStatus: plan.plan_data?._learningStatus || null,
-        wentLiveAt: campaign?.went_live_at || null,
-        now,
-      });
-      if (!snapshot) continue; // no synced metrics yet
-      processed++;
-
-      const trips = evaluateWatchTriggers(conditions, snapshot);
-      if (trips.length === 0) continue;
-      tripped += trips.length;
-
-      const res = await notifyWatchTrips(adminClient, {
-        userId: plan.user_id,
-        planId: plan.id,
-        campaignId: plan.campaign_id,
-        campaignName: campaign?.name || null,
-        trips,
-      });
-      notified += res.created || 0;
-    } catch (err) {
-      console.error(`[monitor] plan ${plan.id} failed:`, err.message);
-      errors.push({ planId: plan.id, error: err.message });
+    // Batch-fetch the campaign rows (status / went_live_at / name) in one query.
+    const entityIds = [...new Set((plans || []).map((p) => p.campaign_entity_id).filter(Boolean))];
+    let campaignsById = {};
+    if (entityIds.length) {
+      const { data: camps } = await adminClient
+        .from("campaigns")
+        .select("id, name, status, went_live_at")
+        .in("id", entityIds);
+      campaignsById = Object.fromEntries((camps || []).map((c) => [c.id, c]));
     }
+
+    for (const plan of plans || []) {
+      try {
+        const campaign = campaignsById[plan.campaign_entity_id] || null;
+        // Skip a campaign we KNOW isn't live (paused / ended / never went live).
+        // With no linked campaign row, monitor anyway — the dormant trigger covers
+        // a stopped one.
+        if (campaign && campaign.status && campaign.status !== "live") continue;
+
+        const input = readPlanWatchInput(plan.plan_data);
+        if (!input.objective) continue;
+        const conditions = deriveWatchConditions(input);
+        if (!conditions.some((c) => c.trigger)) continue; // nothing monitorable
+
+        const snapshot = await buildMonitorSnapshot(adminClient, {
+          userId: plan.user_id,
+          campaignId: plan.campaign_id,
+          objective: input.objective,
+          learningStatus: plan.plan_data?._learningStatus || null,
+          wentLiveAt: campaign?.went_live_at || null,
+          now,
+        });
+        if (!snapshot) continue; // no synced metrics yet
+        // Stale-data guard — don't judge a campaign on metrics that stopped flowing.
+        if (snapshot.data_age_days != null && snapshot.data_age_days > STALE_SKIP_DAYS) {
+          staleSkipped++;
+          continue;
+        }
+        processed++;
+
+        const trips = evaluateWatchTriggers(conditions, snapshot);
+        if (trips.length === 0) continue;
+        tripped += trips.length;
+
+        const res = await notifyWatchTrips(adminClient, {
+          userId: plan.user_id,
+          planId: plan.id,
+          campaignId: plan.campaign_id,
+          campaignName: campaign?.name || null,
+          trips,
+        });
+        notified += res.created || 0;
+      } catch (err) {
+        console.error(`[monitor] plan ${plan.id} failed:`, err.message);
+        errors.push({ planId: plan.id, error: err.message });
+      }
+    }
+  } catch (err) {
+    // Sweep-level failure (couldn't even enumerate work). Page the team AND ping
+    // the heartbeat's /fail so the external monitor sees a bad run, not silence.
+    console.error("[monitor] sweep failed:", err.message);
+    await alertOps(`daily sweep FAILED: ${err.message}`);
+    await pingHeartbeat({ ok: false, summary: { error: err.message } });
+    return NextResponse.json({ ok: false, error: err.message }, { status: 500 });
   }
 
-  console.log(`[monitor] swept ${processed} live plans, ${tripped} conditions tripped, ${notified} notifications sent, ${errors.length} errors`);
-  return NextResponse.json({ ok: true, processed, tripped, notified, errors });
+  const summary = { processed, tripped, notified, staleSkipped, errors: errors.length };
+  // A large share of per-plan failures is systemic — page the team.
+  if (isDegradedRun({ processed, errorCount: errors.length })) {
+    await alertOps(`daily sweep degraded: ${errors.length} of ${processed} plans errored`, { context: summary });
+  }
+  // Success ping — the dead-man's-switch. If this stops arriving, the external
+  // monitor knows the sweep didn't run.
+  await pingHeartbeat({ ok: true, summary });
+
+  console.log(`[monitor] swept ${processed} live plans, ${tripped} tripped, ${notified} sent, ${staleSkipped} stale-skipped, ${errors.length} errors`);
+  return NextResponse.json({ ok: true, ...summary, errors });
 }

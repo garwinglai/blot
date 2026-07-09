@@ -74,6 +74,15 @@ describe("buildMonitorSnapshot", () => {
     expect(snap.is_learning).toBe(true);
   });
 
+  it("reports data_age_days from the freshest synced row (stale-data guard)", async () => {
+    // rows run 07-01..07-10; against a now of 07-20 the freshest row is 10 days old
+    const snap = await buildMonitorSnapshot(clientWithRows(conversionRows()), {
+      userId: "u", campaignId: "c", objective: "OUTCOME_SALES", wentLiveAt: "2026-07-01T00:00:00Z",
+      now: new Date("2026-07-20T12:00:00Z"),
+    });
+    expect(snap.data_age_days).toBe(10);
+  });
+
   it("computes days_since_delivery from the last day with spend", async () => {
     const rows = conversionRows().map((r, i) => (i >= 7 ? { ...r, spend_cents: 0 } : r)); // last 3 days dark
     const snap = await buildMonitorSnapshot(clientWithRows(rows), {
