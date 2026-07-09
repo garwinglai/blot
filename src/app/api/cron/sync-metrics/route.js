@@ -7,6 +7,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/services/database/admin";
 import { processUserPipeline } from "@/services/analysis/processUser";
+import { alertOps, isDegradedRun } from "@/services/analysis/monitor/monitorReliability";
 
 export async function GET(request) {
   // Verify cron secret
@@ -20,12 +21,20 @@ export async function GET(request) {
   let processed = 0;
 
   // Get all active Meta integrations
-  const { data: integrations } = await adminClient
+  const { data: integrations, error: fetchErr } = await adminClient
     .from("user_integrations")
     .select("id, user_id, access_token, token_expires_at, ad_account_id, metadata")
     .eq("platform", "meta")
     .eq("is_active", true)
     .not("ad_account_id", "is", null);
+
+  // Couldn't even enumerate the work — a total sync failure. Page the team rather
+  // than returning ok with processed:0 (a silent stall everything downstream trusts).
+  if (fetchErr) {
+    console.error("[cron] sync-metrics could not load integrations:", fetchErr.message);
+    await alertOps(`sync-metrics FAILED to enumerate integrations: ${fetchErr.message}`);
+    return NextResponse.json({ ok: false, error: fetchErr.message }, { status: 500 });
+  }
 
   const cronStart = Date.now();
 
@@ -62,7 +71,16 @@ export async function GET(request) {
 
     if (atCapacityPct > 70) {
       console.warn(`[cron] CAPACITY WARNING: ${atCapacityPct}% of 300s limit used (${totalDurationMs}ms for ${totalUsers} users)`);
+      await alertOps(`sync-metrics at ${atCapacityPct}% of the 300s limit (${totalUsers} users) — approaching the ceiling`, { context: metrics });
     }
+  }
+
+  // A large share of users failing is systemic (token rot wave, Meta outage,
+  // broken deploy) — page the team instead of logging into the void. The
+  // account-wide stale-data backstop in the monitor sweep catches a TOTAL stall;
+  // this catches a bad-but-partial run.
+  if (isDegradedRun({ processed: totalUsers, errorCount: errors.length })) {
+    await alertOps(`sync-metrics degraded: ${errors.length} of ${totalUsers} users errored`, { context: { errors: errors.slice(0, 10) } });
   }
 
   return NextResponse.json({ ok: true, processed, errors, metrics });

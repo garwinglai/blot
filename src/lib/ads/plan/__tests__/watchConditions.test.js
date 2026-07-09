@@ -22,19 +22,34 @@ describe("deriveWatchConditions", () => {
     expect(deriveWatchConditions({ objective: null })).toEqual([]);
   });
 
-  it("conversion: learning-exit + break-even + no-conversions + dormant, each with a trigger", () => {
+  it("conversion: learning-exit + break-even + no-conversions + anomaly + dormant, each with a trigger", () => {
+    // No end_date / budget in this input, so deadline + budget_pace aren't added;
+    // metric_anomaly + dormant are the always-on universals.
     const c = deriveWatchConditions({ objective: "OUTCOME_SALES", breakEvenCpaCents: 5000 });
     const byKey = Object.fromEntries(c.map((x) => [x.key, x]));
-    expect(Object.keys(byKey).sort()).toEqual(["break_even", "dormant", "learning_exit", "no_conversions"]);
+    expect(Object.keys(byKey).sort()).toEqual(["break_even", "dormant", "learning_exit", "metric_anomaly", "no_conversions"]);
     expect(byKey.break_even.trigger).toMatchObject({ type: "cost_per_result_above", value: 5000, after_learning_exit: true, require_significance: true });
     expect(byKey.learning_exit.trigger).toMatchObject({ type: "learning_not_cleared", min_days: 7 });
     expect(byKey.no_conversions.trigger.type).toBe("no_results_after_spend");
+    expect(byKey.metric_anomaly.trigger).toMatchObject({ type: "metric_anomaly", ratio: 1.5 });
     expect(byKey.dormant.trigger).toMatchObject({ type: "dormant", value: 2 });
     // every condition carries both prose halves
     for (const cond of c) {
       expect(cond.watch.length).toBeGreaterThan(0);
       expect(cond.decision.length).toBeGreaterThan(0);
     }
+  });
+
+  it("adds deadline + budget_pace conditions when the plan carries an end date + budget", () => {
+    const c = deriveWatchConditions({
+      objective: "OUTCOME_SALES", breakEvenCpaCents: 5000,
+      endDate: "2026-07-20", projectedCpaCents: 3000, dailyBudgetCents: 10000, durationDays: 14,
+    });
+    const byKey = Object.fromEntries(c.map((x) => [x.key, x]));
+    expect(byKey.deadline_approaching.trigger).toMatchObject({ type: "deadline_approaching", value: 1 });
+    // projected CPA ($30) well under break-even ($50) → the decision leans extend
+    expect(byKey.deadline_approaching.decision).toMatch(/extend/i);
+    expect(byKey.budget_pace.trigger).toMatchObject({ type: "pace_over_budget", daily_budget_cents: 10000, duration_days: 14, ratio: 1.25 });
   });
 
   it("upper-funnel: cost-per-result + fatigue + dormant; volume only when projected", () => {
@@ -133,5 +148,67 @@ describe("evaluateWatchTriggers", () => {
   it("returns [] defensively on bad input", () => {
     expect(evaluateWatchTriggers(null, healthySnapshot)).toEqual([]);
     expect(evaluateWatchTriggers(conversion, null)).toEqual([]);
+  });
+});
+
+describe("new watch conditions — deadline, budget pacing, anomaly", () => {
+  const withExtras = deriveWatchConditions({
+    objective: "OUTCOME_SALES", breakEvenCpaCents: 5000,
+    endDate: "2026-07-20", projectedCpaCents: 3000, dailyBudgetCents: 10000, durationDays: 14,
+  });
+
+  it("deadline trips at/under 1 day out, with a natural 'tomorrow'/'today' phrasing", () => {
+    const t1 = evaluateWatchTriggers(withExtras, { ...healthySnapshot, days_until_end: 1 }).find((x) => x.key === "deadline_approaching");
+    expect(t1).toBeTruthy();
+    expect(t1.message).toMatch(/end tomorrow/i);
+    const t0 = evaluateWatchTriggers(withExtras, { ...healthySnapshot, days_until_end: 0 }).find((x) => x.key === "deadline_approaching");
+    expect(t0.message).toMatch(/end today/i);
+    // not yet close
+    expect(evaluateWatchTriggers(withExtras, { ...healthySnapshot, days_until_end: 5 }).some((x) => x.key === "deadline_approaching")).toBe(false);
+    // no end date in the snapshot → never fires
+    expect(evaluateWatchTriggers(withExtras, { ...healthySnapshot, days_until_end: null }).some((x) => x.key === "deadline_approaching")).toBe(false);
+  });
+
+  it("budget_pace trips when lifetime spend runs well ahead of the planned daily pace", () => {
+    // day 5 of a $100/day plan → expected ~$500; actual $700 is 40% ahead (> 25%).
+    const snap = { ...healthySnapshot, days_running: 5, spend_cents_lifetime: 70000 };
+    const t = evaluateWatchTriggers(withExtras, snap).find((x) => x.key === "budget_pace");
+    expect(t).toBeTruthy();
+    expect(t.message).toMatch(/ahead of the planned pace/i);
+    // on-pace ($500) does not trip
+    expect(evaluateWatchTriggers(withExtras, { ...healthySnapshot, days_running: 5, spend_cents_lifetime: 50000 }).some((x) => x.key === "budget_pace")).toBe(false);
+    // guarded off before day 3
+    expect(evaluateWatchTriggers(withExtras, { ...healthySnapshot, days_running: 2, spend_cents_lifetime: 90000 }).some((x) => x.key === "budget_pace")).toBe(false);
+  });
+
+  it("metric_anomaly trips when cost per result spikes past 1.5x its baseline (with volume)", () => {
+    const snap = { ...healthySnapshot, result_cost_cents_recent: 3000, result_cost_cents_baseline: 1500, results_baseline: 12 };
+    const t = evaluateWatchTriggers(withExtras, snap).find((x) => x.key === "metric_anomaly");
+    expect(t).toBeTruthy();
+    expect(t.message).toMatch(/up 100% from a \$15 baseline/i);
+    // a thin baseline (< 5 results) is not trustworthy → no trip
+    expect(evaluateWatchTriggers(withExtras, { ...snap, results_baseline: 3 }).some((x) => x.key === "metric_anomaly")).toBe(false);
+    // within 1.5x → no trip
+    expect(evaluateWatchTriggers(withExtras, { ...snap, result_cost_cents_recent: 2000 }).some((x) => x.key === "metric_anomaly")).toBe(false);
+  });
+});
+
+describe("partitionConditions + daysUntilEnd", () => {
+  it("splits deadline (plan-basis) from the metric-basis triggers", async () => {
+    const { partitionConditions } = await import("../watchConditions");
+    const c = deriveWatchConditions({ objective: "OUTCOME_SALES", breakEvenCpaCents: 5000, endDate: "2026-07-20" });
+    const { plan, metric } = partitionConditions(c);
+    expect(plan.map((x) => x.key)).toEqual(["deadline_approaching"]);
+    expect(metric.some((x) => x.key === "deadline_approaching")).toBe(false);
+    expect(metric.some((x) => x.key === "dormant")).toBe(true);
+  });
+
+  it("daysUntilEnd counts whole UTC days (0 = ends today, negative = past)", async () => {
+    const { daysUntilEnd } = await import("../watchConditions");
+    const now = new Date("2026-07-19T12:00:00Z");
+    expect(daysUntilEnd("2026-07-20", now)).toBe(1);
+    expect(daysUntilEnd("2026-07-19", now)).toBe(0);
+    expect(daysUntilEnd("2026-07-17", now)).toBe(-2);
+    expect(daysUntilEnd(null, now)).toBeNull();
   });
 });

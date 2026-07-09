@@ -22,7 +22,19 @@ const TITLES = {
   weekly_volume: "Results are running under pace",
   fatigue: "Your audience may be fatiguing",
   dormant: "Your campaign stopped delivering",
+  deadline_approaching: "Your campaign is ending soon",
+  budget_pace: "Spending is ahead of plan",
+  metric_anomaly: "Cost per result just spiked",
 };
+
+// Which email preference each watch trip dispatches under. A deadline is an
+// action recommendation (extend / let-run); everything else is a performance
+// alert. Preserves the categories the retired deadline cron used so a user's
+// existing email settings keep working.
+const EMAIL_PREF = {
+  deadline_approaching: "action_recommendations",
+};
+const DEFAULT_EMAIL_PREF = "performance_alerts";
 
 // Exported for copy tests. No em dashes in UI copy (house style), so the campaign
 // name and the alert are joined with a colon, not a dash.
@@ -80,10 +92,11 @@ export async function notifyWatchTrips(adminClient, { userId, planId, campaignId
     return { created: 0, error: error.message };
   }
 
-  // Email dispatch — gated on performance_alerts pref, best-effort + parallel.
+  // Email dispatch — gated per-trip on the matching email preference (a deadline
+  // is an action recommendation, the rest are performance alerts). Best-effort + parallel.
   await Promise.all(
     fresh.map((t) =>
-      maybeSendAlert(adminClient, userId, "performance_alerts", {
+      maybeSendAlert(adminClient, userId, EMAIL_PREF[t.key] || DEFAULT_EMAIL_PREF, {
         title: titleFor(t, campaignName),
         body: bodyFor(t),
         campaignName,

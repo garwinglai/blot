@@ -9,10 +9,6 @@
       "schedule": "0 3 1 * *"
     },
     {
-      "path": "/api/cron/check-campaign-deadlines",
-      "schedule": "0 7 * * *"
-    },
-    {
       "path": "/api/cron/monitor-campaign-plans",
       "schedule": "30 7 * * *"
     },

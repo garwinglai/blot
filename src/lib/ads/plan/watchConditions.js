@@ -43,7 +43,17 @@ const UPPER_FUNNEL = new Set(["TRAFFIC", "AWARENESS", "ENGAGEMENT"]);
  * @property {number|null} days_running          // since campaigns.went_live_at
  * @property {number|null} days_since_delivery   // days since the last day with spend
  * @property {boolean} conversions_sufficient    // results_lifetime >= 10 (economics-trust gate)
+ * @property {number|null} days_until_end        // plan end_date minus today (deadline watch)
+ * @property {number|null} result_cost_cents_recent   // cost/result over the last ~3 delivering days (anomaly)
+ * @property {number|null} result_cost_cents_baseline // cost/result over the ~7 days before that (anomaly baseline)
+ * @property {number|null} results_baseline           // results in the baseline window (anomaly volume guard)
  */
+
+// Trigger types evaluated from the PLAN + calendar alone (no synced metrics) —
+// the sweep evaluates these even for a campaign with no metrics rows yet. Every
+// other trigger reads metrics off the snapshot and is skipped when data is absent
+// or stale. Keeping the split explicit is what lets one engine own both.
+export const PLAN_BASIS_TRIGGERS = new Set(["deadline_approaching"]);
 
 // Plain-money for a watch string / message. Break-even is usually double digits
 // (whole dollars read cleaner); a cost-per-result can be sub-dollar (a 45¢ click),
@@ -65,7 +75,72 @@ function dormantCondition() {
   };
 }
 
-function conversionConditions({ breakEvenCpaCents }) {
+// The deadline recommendation Blot pre-commits: extend when the CPA is pacing
+// comfortably under break-even, let it run out when it's well over, else "open
+// and decide". Same heuristic the old check-campaign-deadlines cron carried,
+// folded in so the deadline is one more thing the living plan watches. Static
+// from plan economics — the live perf-aware call still happens in Analyze.
+function deadlineDecision({ projectedCpaCents, breakEvenCpaCents }) {
+  if (!projectedCpaCents || !breakEvenCpaCents) {
+    return "open the campaign to review performance and decide whether to extend, refresh creatives, or let it end";
+  }
+  if (projectedCpaCents <= breakEvenCpaCents * 0.8) {
+    return "Blot leans toward extending — the CPA is pacing well under break-even; open the campaign to confirm and set a new end date";
+  }
+  if (projectedCpaCents >= breakEvenCpaCents * 1.2) {
+    return "Blot leans toward letting it run out and iterating on creative or audience; open the campaign to plan the next test";
+  }
+  return "open the campaign to review performance and decide whether to extend or let it end";
+}
+
+// Universal conditions that apply to EVERY objective, appended to the objective-
+// specific set. dormant always; the rest only when the plan carries the inputs
+// they need (an end date, a budget+duration to pace against).
+function universalConditions({ endDate, projectedCpaCents, breakEvenCpaCents, dailyBudgetCents, durationDays }) {
+  const conditions = [];
+
+  // Deadline — the campaign is one day from its scheduled end. Plan-basis
+  // (evaluated from the calendar, no metrics needed). Replaces the standalone
+  // check-campaign-deadlines cron.
+  if (endDate) {
+    conditions.push({
+      key: "deadline_approaching",
+      watch: "The campaign reaches its scheduled end date",
+      decision: deadlineDecision({ projectedCpaCents, breakEvenCpaCents }),
+      trigger: { type: "deadline_approaching", value: 1 },
+    });
+  }
+
+  // Budget pacing — spend is running ahead of the planned daily pace, so the
+  // budget is on track to exhaust before the end date (usually a raised daily
+  // budget or hot lifetime pacing). Meta caps daily spend, so this rarely fires
+  // unless something changed — which is exactly when it's worth surfacing.
+  if (dailyBudgetCents > 0 && durationDays > 0) {
+    conditions.push({
+      key: "budget_pace",
+      watch: "Spend runs ahead of the planned pace and the budget exhausts early",
+      decision: "check whether the daily budget was raised; lower it or extend the end date to hold the plan",
+      trigger: { type: "pace_over_budget", daily_budget_cents: dailyBudgetCents, duration_days: durationDays, ratio: 1.25 },
+    });
+  }
+
+  // Anomaly — cost per result jumps sharply against the campaign's own recent
+  // baseline (a spike, not a slow drift the cost bar already catches). Self-
+  // referential so it needs no external benchmark and works on any objective
+  // with a per-unit result.
+  conditions.push({
+    key: "metric_anomaly",
+    watch: "Cost per result spikes well above the campaign's recent baseline",
+    decision: "open the campaign — a sudden jump usually means auction, audience, or creative shifted",
+    trigger: { type: "metric_anomaly", ratio: 1.5 },
+  });
+
+  conditions.push(dormantCondition());
+  return conditions;
+}
+
+function conversionConditions(input) {
+  const { breakEvenCpaCents } = input;
   const conditions = [
     {
       key: "learning_exit",
@@ -93,11 +168,12 @@ function conversionConditions({ breakEvenCpaCents }) {
     // signal, not just early noise.
     trigger: { type: "no_results_after_spend", value: Math.max(Math.round((breakEvenCpaCents || 0) * 3), 5000) },
   });
-  conditions.push(dormantCondition());
+  conditions.push(...universalConditions(input));
   return conditions;
 }
 
-function upperFunnelConditions({ expectedCostPerResultCents, projectedWeeklyResults }) {
+function upperFunnelConditions(input) {
+  const { expectedCostPerResultCents, projectedWeeklyResults } = input;
   const conditions = [];
   const cpr = money(expectedCostPerResultCents);
   conditions.push(cpr
@@ -129,7 +205,7 @@ function upperFunnelConditions({ expectedCostPerResultCents, projectedWeeklyResu
     decision: "refresh the creative",
     trigger: { type: "frequency_above", value: 3 },
   });
-  conditions.push(dormantCondition());
+  conditions.push(...universalConditions(input));
   return conditions;
 }
 
@@ -138,7 +214,9 @@ function upperFunnelConditions({ expectedCostPerResultCents, projectedWeeklyResu
  * (prose) and the P8 monitor (triggers). Returns [] when the objective is unknown.
  *
  * @param {{ objective: string|null, breakEvenCpaCents?: number|null,
- *   expectedCostPerResultCents?: number|null, projectedWeeklyResults?: number|null }} input
+ *   expectedCostPerResultCents?: number|null, projectedWeeklyResults?: number|null,
+ *   endDate?: string|null, projectedCpaCents?: number|null,
+ *   dailyBudgetCents?: number|null, durationDays?: number|null }} input
  * @returns {Array<{ key: string, watch: string, decision: string, trigger: Object|null }>}
  */
 export function deriveWatchConditions({
@@ -146,14 +224,22 @@ export function deriveWatchConditions({
   breakEvenCpaCents = null,
   expectedCostPerResultCents = null,
   projectedWeeklyResults = null,
+  endDate = null,
+  projectedCpaCents = null,
+  dailyBudgetCents = null,
+  durationDays = null,
 } = {}) {
   // Normalize across eras (Blot short / Meta ODAX / legacy enum / display label)
   // so a legacy "Lead Generation" plan buckets as conversion, not unknown.
   const blot = normalizeToBlotObjective(objective);
   if (!blot) return [];
+  const input = {
+    breakEvenCpaCents, expectedCostPerResultCents, projectedWeeklyResults,
+    endDate, projectedCpaCents, dailyBudgetCents, durationDays,
+  };
   return UPPER_FUNNEL.has(blot)
-    ? upperFunnelConditions({ expectedCostPerResultCents, projectedWeeklyResults })
-    : conversionConditions({ breakEvenCpaCents });
+    ? upperFunnelConditions(input)
+    : conversionConditions(input);
 }
 
 // Per-trigger deterministic evaluators. Each reads only MonitorSnapshot fields,
@@ -197,6 +283,44 @@ const EVALUATORS = {
     const tripped = s.days_since_delivery >= t.value;
     return { tripped, observed: s.days_since_delivery, message: `No delivery in ${s.days_since_delivery} days.` };
   },
+  // Plan-basis: the campaign is within `value` days of its scheduled end. Reads
+  // days_until_end (plan end_date minus today), not metrics — fires even before
+  // any delivery. days_until_end can be 0 (ends today) or negative (already past,
+  // pending sync); both are "at/after the deadline".
+  deadline_approaching: (t, s) => {
+    if (s.days_until_end == null) return { tripped: false };
+    const tripped = s.days_until_end <= t.value;
+    const when = s.days_until_end <= 0 ? "today" : s.days_until_end === 1 ? "tomorrow" : `in ${s.days_until_end} days`;
+    return { tripped, observed: s.days_until_end, message: `This campaign is scheduled to end ${when}.` };
+  },
+  // Spend is running ahead of the planned daily pace. expected-by-now = daily
+  // budget x days elapsed (capped at the planned duration); trip when actual
+  // lifetime spend runs `ratio`x past that. Guarded to day 3+ so early delivery
+  // spikes don't false-alarm.
+  pace_over_budget: (t, s) => {
+    const days = Number(s.days_running);
+    if (!Number.isFinite(days) || days < 3 || s.spend_cents_lifetime == null) return { tripped: false };
+    const elapsed = Math.min(days, t.duration_days || days);
+    const expected = (t.daily_budget_cents || 0) * elapsed;
+    if (expected <= 0) return { tripped: false };
+    const tripped = s.spend_cents_lifetime > expected * (t.ratio || 1.25);
+    const aheadPct = Math.round(((s.spend_cents_lifetime - expected) / expected) * 100);
+    return { tripped, observed: s.spend_cents_lifetime, message: `Spend is ${money(s.spend_cents_lifetime)}, about ${aheadPct}% ahead of the planned pace.` };
+  },
+  // Cost per result spiked against the campaign's own recent baseline. Needs both
+  // a recent read and a baseline with real volume, so it can't fire on a single
+  // noisy day or a cold start.
+  metric_anomaly: (t, s) => {
+    if (s.result_cost_cents_recent == null || s.result_cost_cents_baseline == null) return { tripped: false };
+    if (!s.result_cost_cents_baseline || (s.results_baseline || 0) < 5) return { tripped: false };
+    const tripped = s.result_cost_cents_recent > s.result_cost_cents_baseline * (t.ratio || 1.5);
+    const jump = Math.round((s.result_cost_cents_recent / s.result_cost_cents_baseline - 1) * 100);
+    return {
+      tripped,
+      observed: s.result_cost_cents_recent,
+      message: `Cost per result is ${money(s.result_cost_cents_recent)}, up ${jump}% from a ${money(s.result_cost_cents_baseline)} baseline.`,
+    };
+  },
 };
 
 /**
@@ -222,6 +346,35 @@ export function evaluateWatchTriggers(conditions, snapshot) {
     }
   }
   return tripped;
+}
+
+/**
+ * Split conditions into PLAN-basis (evaluated from the calendar, fire even with
+ * no metrics — e.g. deadline) and METRIC-basis (need the synced snapshot). The
+ * monitor sweep evaluates the two against different snapshots so a metrics-free
+ * plan still gets its deadline watch. Keeps the deadline in one engine without
+ * forcing it through the metrics read.
+ */
+export function partitionConditions(conditions) {
+  const plan = [];
+  const metric = [];
+  for (const c of conditions || []) {
+    if (c?.trigger?.type && PLAN_BASIS_TRIGGERS.has(c.trigger.type)) plan.push(c);
+    else metric.push(c);
+  }
+  return { plan, metric };
+}
+
+/**
+ * Whole days from today (in UTC) to a plan's YYYY-MM-DD end_date. Positive =
+ * future, 0 = ends today, negative = already past. Null when no/invalid date.
+ */
+export function daysUntilEnd(endDate, now = new Date()) {
+  if (!endDate) return null;
+  const end = new Date(`${endDate}T00:00:00Z`).getTime();
+  if (!Number.isFinite(end)) return null;
+  const today = new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`).getTime();
+  return Math.round((end - today) / 86400000);
 }
 
 // Exposed for the seed + tests.

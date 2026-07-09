@@ -101,6 +101,25 @@ export async function buildMonitorSnapshot(adminClient, { userId, campaignId, ob
 
   const resultCost7d = track && results7d > 0 ? Math.round(spend7d / results7d) : null;
 
+  // Anomaly windows — cost per result over the last 3 DELIVERING days (recent) vs
+  // the 7 delivering days before that (baseline). Comparing the campaign to its
+  // OWN recent baseline catches a sudden spike without needing an external
+  // benchmark. Only meaningful for objectives with a per-unit result.
+  const delivering = track ? rows.filter((r) => (r.spend_cents || 0) > 0) : [];
+  const windowCost = (win) => {
+    let s = 0;
+    let n = 0;
+    for (const r of win) {
+      s += r.spend_cents || 0;
+      n += rowResults(key, r);
+    }
+    return { cost: n > 0 ? Math.round(s / n) : null, results: n };
+  };
+  const recentWin = delivering.slice(-3);
+  const baselineWin = delivering.slice(-10, -3); // the 7 before the recent 3
+  const recent = windowCost(recentWin);
+  const baseline = windowCost(baselineWin);
+
   return {
     campaign_state: daysSinceDelivery != null && daysSinceDelivery <= 1 ? "live" : "dormant",
     data_age_days: dataAgeDays,
@@ -109,6 +128,9 @@ export async function buildMonitorSnapshot(adminClient, { userId, campaignId, ob
     results_lifetime: track ? resultsLifetime : null,
     results_7d: track ? results7d : null,
     result_cost_cents_7d: resultCost7d,
+    result_cost_cents_recent: recent.cost,
+    result_cost_cents_baseline: baseline.cost,
+    results_baseline: baseline.results,
     frequency_recent: frequencyRecent,
     is_learning: learningStatus === "LEARNING",
     days_running: daysRunning,
@@ -153,10 +175,24 @@ export function readPlanWatchInput(planData) {
     offerEcon && offerEcon.aov_cents != null && offerEcon.margin_pct != null
       ? Math.round(offerEcon.aov_cents * (offerEcon.margin_pct / 100))
       : null;
+  // Projected CPA for the deadline recommendation (extend vs let-run) — from the
+  // plan's predictions, same math the retired check-campaign-deadlines cron used.
+  const preds = pd.predictions || {};
+  const projectedCpaCents =
+    preds.projectedConversions > 0
+      ? Math.round((preds.totalSpendCents || 0) / preds.projectedConversions)
+      : (pd.expected_cpa_cents ?? econ.expected_cpa_cents ?? null);
+
   return {
     objective: pd.objective || null,
     breakEvenCpaCents: offerBreakEvenCents ?? pd.break_even_cpa_cents ?? econ.break_even_cpa_cents ?? null,
     expectedCostPerResultCents: pd.expected_cost_per_result_cents ?? econ.expected_cost_per_result_cents ?? null,
     projectedWeeklyResults: pd.projected_weekly_results ?? econ.projected_weekly_results ?? null,
+    // Deadline + pacing inputs — end_date, projected CPA, and budget/duration, so
+    // the seed and the monitor both derive the deadline + budget_pace conditions.
+    endDate: pd.schedule?.end_date ?? null,
+    projectedCpaCents,
+    dailyBudgetCents: pd.daily_budget_cents ?? pd.budget_cents ?? econ.daily_budget_cents ?? null,
+    durationDays: pd.schedule?.duration_days ?? pd.duration_days ?? null,
   };
 }

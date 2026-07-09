@@ -12,10 +12,11 @@
  */
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/services/database/admin";
-import { deriveWatchConditions, evaluateWatchTriggers } from "@/lib/ads/plan/watchConditions";
+import { deriveWatchConditions, evaluateWatchTriggers, partitionConditions, daysUntilEnd } from "@/lib/ads/plan/watchConditions";
 import { buildMonitorSnapshot, readPlanWatchInput, resolveMetaCampaignId } from "@/services/analysis/monitor/buildMonitorSnapshot";
 import { notifyWatchTrips } from "@/services/analysis/monitor/notifyWatchTrips";
 import { pingHeartbeat, alertOps, isDegradedRun } from "@/services/analysis/monitor/monitorReliability";
+import { checkSyncHealth } from "@/services/analysis/monitor/syncHealthCheck";
 
 // Data older than this is skipped — the sweep never alarms on a campaign whose
 // metrics stopped flowing (concluded / long-dead sync). Well past the 2-day
@@ -35,8 +36,20 @@ export async function GET(request) {
   let tripped = 0;
   let notified = 0;
   let staleSkipped = 0;
+  let syncStale = false;
 
   try {
+    // Systemic sync-health backstop: is fresh Meta data still flowing at all? If
+    // the account-wide freshest row has gone stale, the daily sync pipeline
+    // stalled for EVERYONE (cron didn't run, Meta down, broken deploy) — page the
+    // team. Runs before the per-plan sweep because everything below trusts this
+    // data; a stale sweep would otherwise judge campaigns on frozen numbers.
+    const syncHealth = await checkSyncHealth(adminClient, { now, staleDays: 2 });
+    if (syncHealth.stale) {
+      syncStale = true;
+      await alertOps(`metrics sync STALLED: freshest data is ${syncHealth.ageDays}d old (${syncHealth.freshestDate})`, { context: syncHealth });
+    }
+
     // Launched Blot-built plans. NOTE: we do NOT filter on campaign_id — v5 pushed
     // plans leave it null and link via campaign_entity_id → campaigns.meta_campaign_id.
     // The Meta id is resolved per-plan below (resolveMetaCampaignId).
@@ -72,7 +85,15 @@ export async function GET(request) {
         if (!input.objective) continue;
         const conditions = deriveWatchConditions(input);
         if (!conditions.some((c) => c.trigger)) continue; // nothing monitorable
+        processed++;
 
+        // PLAN-basis conditions (deadline) read the calendar, not metrics, so they
+        // fire even for a campaign with no synced rows yet. METRIC-basis conditions
+        // need a fresh snapshot.
+        const { plan: planConditions, metric: metricConditions } = partitionConditions(conditions);
+        const planTrips = evaluateWatchTriggers(planConditions, { days_until_end: daysUntilEnd(input.endDate, now) });
+
+        let metricTrips = [];
         const snapshot = await buildMonitorSnapshot(adminClient, {
           userId: plan.user_id,
           campaignId: metaCampaignId,
@@ -81,15 +102,17 @@ export async function GET(request) {
           wentLiveAt: campaign?.went_live_at || null,
           now,
         });
-        if (!snapshot) continue; // no synced metrics yet
-        // Stale-data guard — don't judge a campaign on metrics that stopped flowing.
-        if (snapshot.data_age_days != null && snapshot.data_age_days > STALE_SKIP_DAYS) {
-          staleSkipped++;
-          continue;
+        if (snapshot) {
+          // Stale-data guard applies to METRIC trips only — a stale campaign can
+          // still be approaching its deadline. Skip metrics that stopped flowing.
+          if (snapshot.data_age_days != null && snapshot.data_age_days > STALE_SKIP_DAYS) {
+            staleSkipped++;
+          } else {
+            metricTrips = evaluateWatchTriggers(metricConditions, snapshot);
+          }
         }
-        processed++;
 
-        const trips = evaluateWatchTriggers(conditions, snapshot);
+        const trips = [...planTrips, ...metricTrips];
         if (trips.length === 0) continue;
         tripped += trips.length;
 
@@ -115,7 +138,7 @@ export async function GET(request) {
     return NextResponse.json({ ok: false, error: err.message }, { status: 500 });
   }
 
-  const summary = { processed, tripped, notified, staleSkipped, errors: errors.length };
+  const summary = { processed, tripped, notified, staleSkipped, syncStale, errors: errors.length };
   // A large share of per-plan failures is systemic — page the team.
   if (isDegradedRun({ processed, errorCount: errors.length })) {
     await alertOps(`daily sweep degraded: ${errors.length} of ${processed} plans errored`, { context: summary });

@@ -11,7 +11,7 @@
  */
 
 import { refreshMetaTokenIfNeeded } from "@/services/integrations/meta/refreshToken";
-import { syncMetaMetrics } from "@/services/analysis/syncMetrics";
+import { syncMetaMetrics, resolveSyncWindow } from "@/services/analysis/syncMetrics";
 import { syncShopifyOrders } from "@/services/analysis/syncShopify";
 import {
   upsertCoreMetrics, upsertBreakdowns, upsertFunnelMetrics, upsertShopifyOrders,
@@ -61,16 +61,21 @@ export async function processUserPipeline(adminClient, integration) {
     return;
   }
 
-  // Check if first run (backfill)
-  const { count } = await adminClient
+  // Resolve the sync window from the last date already synced — first run
+  // backfills 30 days; a normal run re-pulls from the last synced day so a
+  // missed/failed run fills the gap instead of leaving a permanent hole.
+  const { data: latest } = await adminClient
     .from("campaign_metrics_daily")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", userId).limit(1);
-  const isFirstRun = (count || 0) === 0;
+    .select("date")
+    .eq("user_id", userId)
+    .order("date", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const window = resolveSyncWindow(latest?.date || null);
 
   // Fetch & upsert Meta metrics
   const { coreRows, breakdownRows, funnelRows } = await syncMetaMetrics(
-    integration.access_token, integration.ad_account_id, userId, isFirstRun
+    integration.access_token, integration.ad_account_id, userId, window
   );
   await upsertCoreMetrics(adminClient, coreRows);
   await upsertBreakdowns(adminClient, breakdownRows);

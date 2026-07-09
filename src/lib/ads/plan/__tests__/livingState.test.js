@@ -156,8 +156,9 @@ describe("seedLivingState", () => {
   it("omits the break-even watch-for when no break-even is known", () => {
     const s = seedLivingState({ objective: "SALES", breakEvenCpaCents: null });
     expect(s.watching_for.some((w) => /break-even/.test(w.watch))).toBe(false);
-    // learning-exit + no-conversions + dormant (no break-even one)
-    expect(s.watching_for.length).toBe(3);
+    // learning-exit + no-conversions + anomaly + dormant (no break-even one; no
+    // deadline/pacing without an end_date + budget in the input)
+    expect(s.watching_for.length).toBe(4);
     expect(s.watching_for.some((w) => /stops delivering/.test(w.watch))).toBe(true);
   });
 

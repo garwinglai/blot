@@ -121,7 +121,7 @@ describe("resolveMetaCampaignId (dogfood-surfaced: v5 plans link via campaign_en
 describe("readPlanWatchInput", () => {
   it("reads objective + break-even (v5 top-level, v4 economics fallback)", () => {
     expect(readPlanWatchInput({ objective: "OUTCOME_SALES", break_even_cpa_cents: 5000 }))
-      .toEqual({ objective: "OUTCOME_SALES", breakEvenCpaCents: 5000, expectedCostPerResultCents: null, projectedWeeklyResults: null });
+      .toMatchObject({ objective: "OUTCOME_SALES", breakEvenCpaCents: 5000, expectedCostPerResultCents: null, projectedWeeklyResults: null });
     expect(readPlanWatchInput({ objective: "OUTCOME_LEADS", economics: { break_even_cpa_cents: 3000 } }).breakEvenCpaCents).toBe(3000);
   });
 
@@ -129,6 +129,19 @@ describe("readPlanWatchInput", () => {
     const r = readPlanWatchInput({ objective: "OUTCOME_TRAFFIC", expected_cost_per_result_cents: 45, projected_weekly_results: 7000 });
     expect(r.expectedCostPerResultCents).toBe(45);
     expect(r.projectedWeeklyResults).toBe(7000);
+  });
+
+  it("reads deadline + pacing inputs (end date, projected CPA, budget, duration)", () => {
+    const r = readPlanWatchInput({
+      objective: "OUTCOME_SALES",
+      daily_budget_cents: 10000,
+      schedule: { end_date: "2026-07-20", duration_days: 14 },
+      predictions: { totalSpendCents: 140000, projectedConversions: 40 },
+    });
+    expect(r.endDate).toBe("2026-07-20");
+    expect(r.durationDays).toBe(14);
+    expect(r.dailyBudgetCents).toBe(10000);
+    expect(r.projectedCpaCents).toBe(3500); // 140000 / 40
   });
 
   it("prefers the offer-adjusted break-even over the pre-offer base (dogfood-surfaced)", () => {

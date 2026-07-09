@@ -1,7 +1,9 @@
 /**
  * Fetch Meta insights for a single user and return DB-ready rows.
  * Parallelizes 5 API calls via Promise.allSettled.
- * First-run backfill: pulls 30 days if no existing data.
+ * Window is gap-aware (resolveSyncWindow): first run backfills 30 days; a normal
+ * run re-pulls from the last synced day so a MISSED day fills instead of leaving
+ * a permanent hole, and late-attributed conversions refresh.
  */
 
 import {
@@ -13,23 +15,45 @@ import {
 } from "@/services/meta/insights";
 import { transformCoreRow, transformBreakdownRow, transformFunnelRow } from "./transformMetrics";
 
-function yesterday() {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  return d.toISOString().split("T")[0];
+const MS_DAY = 86400000;
+const isoDay = (d) => d.toISOString().slice(0, 10);
+const BACKFILL_CAP_DAYS = 30;
+
+/**
+ * Resolve the Meta insights window from the last date already synced for a user.
+ * Pure + testable — no DB, no Meta call.
+ *
+ *  - No prior data → first run, pull the last 30 days (datePreset).
+ *  - Prior data → re-pull from the last synced day (inclusive) through yesterday.
+ *    Re-pulling the last day catches conversions Meta attributes late; any days
+ *    between then and yesterday (a missed/failed cron run) backfill instead of
+ *    becoming a permanent hole. Capped at 30 days so a long outage can't pull
+ *    years of history in one shot.
+ *
+ * @param {string|null} lastSyncedDate - YYYY-MM-DD of the freshest synced row, or null
+ * @param {Date} [now]
+ * @returns {{ datePreset?: string, timeRange?: { since: string, until: string }, firstRun: boolean }}
+ */
+export function resolveSyncWindow(lastSyncedDate, now = new Date()) {
+  if (!lastSyncedDate) return { datePreset: "last_30d", firstRun: true };
+  const until = isoDay(new Date(now.getTime() - MS_DAY)); // yesterday
+  const capStart = isoDay(new Date(now.getTime() - BACKFILL_CAP_DAYS * MS_DAY));
+  let since = lastSyncedDate < capStart ? capStart : lastSyncedDate;
+  if (since > until) since = until; // already caught up → normal one-day pull
+  return { timeRange: { since, until }, firstRun: false };
 }
 
 /**
  * @param {string} accessToken
  * @param {string} adAccountId
  * @param {string} userId
- * @param {boolean} isFirstRun - If true, pull last 30 days instead of yesterday
+ * @param {{ datePreset?: string, timeRange?: {since,until} }} [window] - from resolveSyncWindow
  * @returns {Promise<{ coreRows: object[], breakdownRows: object[], funnelRows: object[] }>}
  */
-export async function syncMetaMetrics(accessToken, adAccountId, userId, isFirstRun = false) {
-  const opts = isFirstRun
-    ? { datePreset: "last_30d" }
-    : { timeRange: { since: yesterday(), until: yesterday() } };
+export async function syncMetaMetrics(accessToken, adAccountId, userId, window = { datePreset: "last_30d" }) {
+  const opts = window?.timeRange
+    ? { timeRange: window.timeRange }
+    : { datePreset: window?.datePreset || "last_30d" };
 
   const [campaigns, ads, demos, placements, devices] = await Promise.allSettled([
     getDailyInsights(accessToken, adAccountId, { ...opts, level: "campaign" }),

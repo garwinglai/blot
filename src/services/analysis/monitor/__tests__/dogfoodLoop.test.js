@@ -17,8 +17,9 @@ import { resolve } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 
 import { readLivingState } from "@/lib/ads/plan/livingState";
-import { deriveWatchConditions, evaluateWatchTriggers } from "@/lib/ads/plan/watchConditions";
+import { deriveWatchConditions, evaluateWatchTriggers, partitionConditions, daysUntilEnd } from "@/lib/ads/plan/watchConditions";
 import { buildMonitorSnapshot, readPlanWatchInput, resolveMetaCampaignId } from "@/services/analysis/monitor/buildMonitorSnapshot";
+import { checkSyncHealth } from "@/services/analysis/monitor/syncHealthCheck";
 import { readCreativeOffer } from "@/lib/ai/agents/blot/creativePhase/buildCreativePhaseContext";
 import { assessAngleFidelity, summarizeFidelityGaps } from "@/lib/ai/agents/blot/creativePhase/generation/angleFidelity";
 
@@ -110,8 +111,17 @@ describe.runIf(RUN)("DOGFOOD — strategist loop (live account, read-only)", () 
     expect(true).toBe(true);
   });
 
+  it("SYNC HEALTH — is fresh Meta data still flowing account-wide?", async () => {
+    L("═══ SYNC HEALTH (systemic backstop) ═══");
+    const health = await checkSyncHealth(supabase, { staleDays: 2 });
+    L(`freshest metrics row (all users): ${health.freshestDate || "none"} (${health.ageDays == null ? "—" : `${health.ageDays}d old`})`);
+    L(health.stale ? "  ⚠ STALE — the monitor would page ops (sync pipeline stalled)" : "  ✓ fresh — pipeline healthy (no page)");
+    expect(typeof health.stale).toBe("boolean");
+  });
+
   it("P8 — dry-runs the monitor against live plans (no notifications sent)", async () => {
     const live = plans.filter((p) => p.status === "pushed");
+    const now = new Date();
     L("═══ P8 MONITOR (DRY RUN — read-only) ═══");
     if (live.length === 0) { L("no pushed plans — skipping."); return; }
     for (const p of live) {
@@ -123,18 +133,30 @@ describe.runIf(RUN)("DOGFOOD — strategist loop (live account, read-only)", () 
       if (!input.objective) { L(`plan ${p.id.slice(0, 8)}: no objective — skip`); continue; }
       const conditions = deriveWatchConditions(input);
       if (!conditions.some((c) => c.trigger)) { L(`plan ${p.id.slice(0, 8)}: nothing monitorable — skip`); continue; }
+
+      // Mirror the live cron: PLAN-basis (deadline) evaluated from the calendar,
+      // METRIC-basis against the snapshot when present + fresh.
+      const { plan: planConds, metric: metricConds } = partitionConditions(conditions);
+      const planTrips = evaluateWatchTriggers(planConds, { days_until_end: daysUntilEnd(input.endDate, now) });
+
       const snapshot = await buildMonitorSnapshot(supabase, {
         userId: DOGFOOD_USER,
         campaignId: metaCampaignId,
         objective: input.objective,
         learningStatus: p.plan_data?._learningStatus || null,
         wentLiveAt: campaign?.went_live_at || null,
+        now,
       });
-      if (!snapshot) { L(`plan ${p.id.slice(0, 8)} (${campaign?.name || metaCampaignId}): no synced metrics — nothing to evaluate`); continue; }
-      const trips = evaluateWatchTriggers(conditions, snapshot);
       L(`plan ${p.id.slice(0, 8)} (${campaign?.name || metaCampaignId}) obj=${input.objective}`);
-      L(`  snapshot: state=${snapshot.campaign_state} dataAge=${snapshot.data_age_days}d spend7d=${money(snapshot.spend_cents_7d)} cpr7d=${money(snapshot.result_cost_cents_7d)} learning=${snapshot.is_learning} daysRun=${snapshot.days_running} sinceDelivery=${snapshot.days_since_delivery}`);
-      if (snapshot.data_age_days > 8) { L("  → STALE (>8d): the cron would skip this — no false alarms on dead data ✓"); continue; }
+      let metricTrips = [];
+      if (!snapshot) {
+        L("  no synced metrics — metric watches skipped (deadline still evaluated)");
+      } else {
+        L(`  snapshot: state=${snapshot.campaign_state} dataAge=${snapshot.data_age_days}d spend7d=${money(snapshot.spend_cents_7d)} cpr7d=${money(snapshot.result_cost_cents_7d)} cprRecent=${money(snapshot.result_cost_cents_recent)} cprBase=${money(snapshot.result_cost_cents_baseline)} daysRun=${snapshot.days_running} sinceDelivery=${snapshot.days_since_delivery}`);
+        if (snapshot.data_age_days > 8) L("  → metrics STALE (>8d): metric watches skipped (deadline still evaluated) ✓");
+        else metricTrips = evaluateWatchTriggers(metricConds, snapshot);
+      }
+      const trips = [...planTrips, ...metricTrips];
       if (trips.length === 0) L("  → nothing tripped (healthy / too early)");
       else trips.forEach((t) => L(`  → TRIP [${t.key}]: ${t.message} ${t.decision}`));
     }
