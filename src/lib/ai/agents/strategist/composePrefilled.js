@@ -24,6 +24,8 @@ import { computeAdSetCount } from "@/lib/ads/business/computeAdSetCount";
 import { AUDIENCE_ROLE_MULTIPLIERS } from "@/playbooks/funnelBenchmarkPlaybook";
 import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
 import { applyOfferToEconomics } from "@/lib/ads/business/applyOfferEconomics";
+import { calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
+import { seedLivingState } from "@/lib/ads/plan/livingState";
 import { toDailyCents } from "@/lib/utils/budget";
 
 /**
@@ -140,6 +142,18 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
   const decisionContext = bd.decision_context || null;
   const proposedPlanMeta = bd.proposed_plan_meta || null;
 
+  // Seed the INITIAL living_state (P7) — the plan launches carrying state-triggered
+  // watch-fors grounded in its own bar, so the first analysis has a thread to build
+  // on and the monitor has something to watch from day one. Conversion plans get a
+  // break-even watch-for (from the same post-offer economics the hypothesis uses);
+  // upper-funnel plans get a cost-per-result watch-for (finally non-empty). The
+  // first LLM analysis replaces this default with real judgment.
+  const seedObjective = proposedPlan?.campaigns?.[0]?.objective || null;
+  const seededLivingState = seedLivingState({
+    objective: seedObjective,
+    breakEvenCpaCents: (aovCents != null && marginPct != null) ? calculateBreakEvenCPA(aovCents, marginPct) : null,
+  });
+
   return {
     // Stamp v5 here so proposePlanDocument's isV5 gate fires. The override
     // in fusedEmitPlanDocument is now redundant.
@@ -176,6 +190,11 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
     offer: ui.offer
       ? { ...ui.offer, economics: offerEcon.applied ? offerEcon : null }
       : null,
+
+    // The initial living plan thread (P7) — thesis_status, phase, and the
+    // state-triggered watch-fors this plan launches on. Evolved by the analyzer
+    // on every read thereafter. null when the objective couldn't be resolved.
+    living_state: seededLivingState,
 
     // v5 hypothesis + audience for the projected-outcomes section
     hypothesis,

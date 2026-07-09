@@ -4,6 +4,7 @@ import {
   normalizeLivingStateUpdate,
   applyLivingStateUpdate,
   livingStateWarrantsVersionBump,
+  seedLivingState,
 } from "../livingState";
 
 const AT = "2026-07-08T12:00:00.000Z";
@@ -131,6 +132,58 @@ describe("applyLivingStateUpdate", () => {
     }
     expect(pd.living_state.decided.length).toBe(12);
     expect(pd.living_state.decided[0].decision).toBe("decision 8"); // oldest trimmed
+  });
+});
+
+describe("seedLivingState", () => {
+  it("returns null when the objective is unknown", () => {
+    expect(seedLivingState({})).toBeNull();
+    expect(seedLivingState({ objective: null })).toBeNull();
+  });
+
+  it("seeds a conversion plan with learning-exit, break-even, and pixel watch-fors", () => {
+    const s = seedLivingState({ objective: "OUTCOME_SALES", breakEvenCpaCents: 4950 });
+    expect(s.thesis_status).toBe("too_early");
+    expect(s.phase).toBe("learning");
+    expect(s.decided).toEqual([]);
+    expect(s.analysis_count).toBe(0);
+    const watches = s.watching_for.map((w) => w.watch).join(" | ");
+    expect(watches).toMatch(/learning phase/i);
+    expect(watches).toContain("$50 break-even"); // 4950¢ → whole dollars
+    expect(watches).toMatch(/no conversions/i);
+  });
+
+  it("omits the break-even watch-for when no break-even is known", () => {
+    const s = seedLivingState({ objective: "SALES", breakEvenCpaCents: null });
+    expect(s.watching_for.some((w) => /break-even/.test(w.watch))).toBe(false);
+    expect(s.watching_for.length).toBe(2); // learning-exit + no-conversions
+  });
+
+  it("seeds an upper-funnel plan with a cost-per-result watch-for (cents-precise) + fatigue", () => {
+    const s = seedLivingState({ objective: "OUTCOME_TRAFFIC", expectedCostPerResultCents: 45, projectedWeeklyResults: 7000 });
+    const watches = s.watching_for.map((w) => w.watch);
+    expect(watches[0]).toContain("$0.45"); // a 45¢ click must not round to $0
+    expect(watches.some((w) => w.includes("7,000"))).toBe(true);
+    expect(watches.some((w) => /fatigue/i.test(w))).toBe(true);
+  });
+
+  it("upper-funnel falls back to the launch-estimate watch-for when no cost is grounded", () => {
+    const s = seedLivingState({ objective: "AWARENESS" });
+    expect(s.watching_for[0].watch).toMatch(/higher than the launch estimate/i);
+    // no projected-volume line when none provided
+    expect(s.watching_for.some((w) => /projected/.test(w.watch))).toBe(false);
+  });
+
+  it("hands off cleanly to the first analysis (seed becomes prev, watch-fors replaced)", () => {
+    const seeded = { living_state: seedLivingState({ objective: "OUTCOME_SALES", breakEvenCpaCents: 4950 }) };
+    const next = applyLivingStateUpdate(seeded, {
+      thesis_status: "holding",
+      decided: ["Cleared learning in 6 days"],
+      watching_for: [{ watch: "CPA drifts above $45", decision: "watch closely" }],
+    }, { at: AT });
+    expect(next.living_state.analysis_count).toBe(1); // 0 (seed) + 1
+    expect(next.living_state.decided.map((d) => d.decision)).toEqual(["Cleared learning in 6 days"]);
+    expect(next.living_state.watching_for).toEqual([{ watch: "CPA drifts above $45", decision: "watch closely" }]);
   });
 });
 

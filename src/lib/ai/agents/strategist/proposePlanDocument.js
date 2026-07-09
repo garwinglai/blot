@@ -561,6 +561,10 @@ export function createProposePlanDocumentTool(context) {
         // The confirmed OFFER (the deal) as a strategic lever — composed in
         // composePrefilled with its economic effect. null when full price.
         offer: prefilled?.offer || null,
+        // The initial living plan thread (P7) — the state-triggered watch-fors
+        // this plan launches on, seeded in composePrefilled. The analyzer evolves
+        // it on every read. null when the objective couldn't be resolved.
+        living_state: prefilled?.living_state || null,
         user_goal_label: args.user_goal_label || "",
         user_experience_level: args.user_experience_level,
         schedule: args.schedule || {},
