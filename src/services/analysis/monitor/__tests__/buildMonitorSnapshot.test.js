@@ -1,0 +1,100 @@
+import { describe, it, expect } from "vitest";
+import { buildMonitorSnapshot, readPlanWatchInput } from "../buildMonitorSnapshot";
+
+// Stub the campaign_metrics_daily query chain: .from().select().eq().eq().eq().order() → { data }
+function clientWithRows(rows) {
+  const chain = {
+    select: () => chain,
+    eq: () => chain,
+    order: () => Promise.resolve({ data: rows, error: null }),
+  };
+  return { from: () => chain };
+}
+
+const NOW = new Date("2026-07-10T12:00:00Z");
+
+// 10 days of a conversion campaign: $20/day, ~2 conversions/day, freq rising.
+function conversionRows() {
+  const rows = [];
+  for (let i = 0; i < 10; i++) {
+    const day = String(i + 1).padStart(2, "0");
+    rows.push({ date: `2026-07-${day}`, spend_cents: 2000, conversions: 2, clicks: 40, link_clicks: 30, impressions: 4000, frequency: 1.5 + i * 0.1 });
+  }
+  return rows;
+}
+
+describe("buildMonitorSnapshot", () => {
+  it("returns null when there are no synced rows (nothing to monitor)", async () => {
+    const snap = await buildMonitorSnapshot(clientWithRows([]), { userId: "u", campaignId: "c", objective: "OUTCOME_SALES", now: NOW });
+    expect(snap).toBeNull();
+  });
+
+  it("aggregates a conversion campaign into lifetime + 7d + CPA + frequency", async () => {
+    const snap = await buildMonitorSnapshot(clientWithRows(conversionRows()), {
+      userId: "u", campaignId: "c", objective: "OUTCOME_SALES", learningStatus: "SUCCESS",
+      wentLiveAt: "2026-07-01T00:00:00Z", now: NOW,
+    });
+    expect(snap.spend_cents_lifetime).toBe(20000); // 10 × $20
+    expect(snap.results_lifetime).toBe(20);
+    // last 7 calendar days from 2026-07-10 → 07-04..07-10 (7 rows)
+    expect(snap.spend_cents_7d).toBe(14000);
+    expect(snap.results_7d).toBe(14);
+    expect(snap.result_cost_cents_7d).toBe(1000); // 14000 / 14
+    expect(snap.is_learning).toBe(false);
+    expect(snap.days_running).toBe(9); // 07-01 → 07-10
+    expect(snap.days_since_delivery).toBe(0); // spent on 07-10
+    expect(snap.conversions_sufficient).toBe(true); // 20 >= 10
+    expect(snap.frequency_recent).toBeGreaterThan(2); // last 3 days elevated
+  });
+
+  it("counts link clicks as results for a TRAFFIC objective", async () => {
+    const snap = await buildMonitorSnapshot(clientWithRows(conversionRows()), {
+      userId: "u", campaignId: "c", objective: "OUTCOME_TRAFFIC", wentLiveAt: "2026-07-01T00:00:00Z", now: NOW,
+    });
+    expect(snap.results_lifetime).toBe(300); // 10 × 30 link_clicks
+    expect(snap.result_cost_cents_7d).toBe(Math.round(14000 / (7 * 30)));
+  });
+
+  it("leaves result fields null for awareness (no cleanly-comparable per-unit result)", async () => {
+    const snap = await buildMonitorSnapshot(clientWithRows(conversionRows()), {
+      userId: "u", campaignId: "c", objective: "OUTCOME_AWARENESS", wentLiveAt: "2026-07-01T00:00:00Z", now: NOW,
+    });
+    expect(snap.results_lifetime).toBeNull();
+    expect(snap.result_cost_cents_7d).toBeNull();
+    expect(snap.conversions_sufficient).toBe(false);
+    // spend + frequency + dormancy still tracked
+    expect(snap.spend_cents_lifetime).toBe(20000);
+    expect(snap.frequency_recent).not.toBeNull();
+  });
+
+  it("flags is_learning from the plan's synced learning status", async () => {
+    const snap = await buildMonitorSnapshot(clientWithRows(conversionRows()), {
+      userId: "u", campaignId: "c", objective: "OUTCOME_SALES", learningStatus: "LEARNING", wentLiveAt: "2026-07-01T00:00:00Z", now: NOW,
+    });
+    expect(snap.is_learning).toBe(true);
+  });
+
+  it("computes days_since_delivery from the last day with spend", async () => {
+    const rows = conversionRows().map((r, i) => (i >= 7 ? { ...r, spend_cents: 0 } : r)); // last 3 days dark
+    const snap = await buildMonitorSnapshot(clientWithRows(rows), {
+      userId: "u", campaignId: "c", objective: "OUTCOME_SALES", wentLiveAt: "2026-07-01T00:00:00Z", now: NOW,
+    });
+    // last spend was 2026-07-07 → 3 days before 07-10
+    expect(snap.days_since_delivery).toBe(3);
+    expect(snap.campaign_state).toBe("dormant");
+  });
+});
+
+describe("readPlanWatchInput", () => {
+  it("reads objective + break-even (v5 top-level, v4 economics fallback)", () => {
+    expect(readPlanWatchInput({ objective: "OUTCOME_SALES", break_even_cpa_cents: 5000 }))
+      .toEqual({ objective: "OUTCOME_SALES", breakEvenCpaCents: 5000, expectedCostPerResultCents: null, projectedWeeklyResults: null });
+    expect(readPlanWatchInput({ objective: "OUTCOME_LEADS", economics: { break_even_cpa_cents: 3000 } }).breakEvenCpaCents).toBe(3000);
+  });
+
+  it("reads upper-funnel cost-per-result + projected volume", () => {
+    const r = readPlanWatchInput({ objective: "OUTCOME_TRAFFIC", expected_cost_per_result_cents: 45, projected_weekly_results: 7000 });
+    expect(r.expectedCostPerResultCents).toBe(45);
+    expect(r.projectedWeeklyResults).toBe(7000);
+  });
+});

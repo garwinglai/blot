@@ -13,6 +13,10 @@
       "schedule": "0 7 * * *"
     },
     {
+      "path": "/api/cron/monitor-campaign-plans",
+      "schedule": "30 7 * * *"
+    },
+    {
       "path": "/api/cron/sync-ad-review",
       "schedule": "0 * * * *"
     },

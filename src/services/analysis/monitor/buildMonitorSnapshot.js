@@ -1,0 +1,128 @@
+/**
+ * buildMonitorSnapshot — the CHEAP read the daily monitor evaluates against (P8).
+ *
+ * The monitor is a tripwire, not an analyst: it reads ALREADY-SYNCED data
+ * (campaign_metrics_daily, populated daily by the sync-metrics cron) plus the
+ * plan's economics + its synced _learningStatus — NO fresh Meta call, NO LLM. It
+ * produces a MonitorSnapshot (see watchConditions.js) that evaluateWatchTriggers
+ * reads. The expensive fresh read (gatherFacts + the LLM) happens only when the
+ * user opens Analyze after a notification.
+ *
+ * Result counting is objective-aware, matching how the plan's bar was set:
+ *   SALES / LEADS → conversions ; TRAFFIC → link clicks. Engagement / awareness
+ * have no cleanly-comparable per-unit result here, so their result fields stay
+ * null (those plans lean on the dormant + fatigue triggers, never a false CPA one).
+ */
+
+// Normalize SALES / OUTCOME_SALES → SALES.
+function objectiveKey(objective) {
+  return String(objective || "").toUpperCase().replace(/^OUTCOME_/, "");
+}
+
+// Whether this objective has a per-unit "result" we can price from synced daily
+// rows. Only these get a result_cost / result-volume read.
+function tracksResults(key) {
+  return key === "SALES" || key === "LEADS" || key === "TRAFFIC";
+}
+
+function rowResults(key, row) {
+  if (key === "TRAFFIC") return row.link_clicks ?? row.clicks ?? 0;
+  return row.conversions ?? 0; // SALES / LEADS
+}
+
+const MS_DAY = 86400000;
+const dayMs = (d) => new Date(`${d}T00:00:00Z`).getTime();
+
+/**
+ * @param {Object} adminClient - service-role supabase client
+ * @param {{
+ *   userId: string, campaignId: string, objective: string|null,
+ *   learningStatus?: string|null,  // plan_data._learningStatus
+ *   wentLiveAt?: string|null,      // campaigns.went_live_at
+ *   now?: Date,
+ * }} args
+ * @returns {Promise<import("@/lib/ads/plan/watchConditions").MonitorSnapshot | null>}
+ *   null when there are no synced metrics yet (nothing to monitor).
+ */
+export async function buildMonitorSnapshot(adminClient, { userId, campaignId, objective, learningStatus = null, wentLiveAt = null, now = new Date() }) {
+  const { data: rows, error } = await adminClient
+    .from("campaign_metrics_daily")
+    .select("date, spend_cents, conversions, clicks, link_clicks, impressions, frequency")
+    .eq("user_id", userId)
+    .eq("campaign_id", campaignId)
+    .eq("entity_type", "campaign")
+    .order("date", { ascending: true });
+
+  if (error || !Array.isArray(rows) || rows.length === 0) return null;
+
+  const key = objectiveKey(objective);
+  const track = tracksResults(key);
+  const nowMs = now.getTime();
+  const within7d = (d) => nowMs - dayMs(d) <= 7 * MS_DAY;
+
+  let spendLifetime = 0;
+  let spend7d = 0;
+  let resultsLifetime = 0;
+  let results7d = 0;
+  let lastSpendDate = null;
+
+  for (const r of rows) {
+    const spend = r.spend_cents || 0;
+    const res = track ? rowResults(key, r) : 0;
+    spendLifetime += spend;
+    resultsLifetime += res;
+    if (within7d(r.date)) {
+      spend7d += spend;
+      results7d += res;
+    }
+    if (spend > 0) lastSpendDate = r.date;
+  }
+
+  // Recent frequency = avg of the last up-to-3 delivering days (fatigue signal).
+  const recentFreq = [];
+  for (let i = rows.length - 1; i >= 0 && recentFreq.length < 3; i--) {
+    if ((rows[i].spend_cents || 0) > 0 && rows[i].frequency != null) recentFreq.push(rows[i].frequency);
+  }
+  const frequencyRecent = recentFreq.length
+    ? recentFreq.reduce((a, b) => a + b, 0) / recentFreq.length
+    : null;
+
+  const daysRunning = wentLiveAt
+    ? Math.max(0, Math.floor((nowMs - new Date(wentLiveAt).getTime()) / MS_DAY))
+    : Math.max(0, Math.floor((nowMs - dayMs(rows[0].date)) / MS_DAY));
+  const daysSinceDelivery = lastSpendDate
+    ? Math.max(0, Math.floor((nowMs - dayMs(lastSpendDate)) / MS_DAY))
+    : null;
+
+  const resultCost7d = track && results7d > 0 ? Math.round(spend7d / results7d) : null;
+
+  return {
+    campaign_state: daysSinceDelivery != null && daysSinceDelivery <= 1 ? "live" : "dormant",
+    spend_cents_lifetime: spendLifetime,
+    spend_cents_7d: spend7d,
+    results_lifetime: track ? resultsLifetime : null,
+    results_7d: track ? results7d : null,
+    result_cost_cents_7d: resultCost7d,
+    frequency_recent: frequencyRecent,
+    is_learning: learningStatus === "LEARNING",
+    days_running: daysRunning,
+    days_since_delivery: daysSinceDelivery,
+    conversions_sufficient: track ? resultsLifetime >= 10 : false,
+  };
+}
+
+/**
+ * Pull the watch-condition inputs off a persisted plan (same field resolution as
+ * buildPlanSummary), so the monitor derives the SAME conditions the plan launched
+ * on, updated with any economics the plan carries now.
+ */
+export function readPlanWatchInput(planData) {
+  const pd = planData || {};
+  const econ = pd.economics || {};
+  return {
+    objective: pd.objective || null,
+    breakEvenCpaCents: pd.break_even_cpa_cents ?? econ.break_even_cpa_cents ?? null,
+    expectedCostPerResultCents: pd.expected_cost_per_result_cents ?? econ.expected_cost_per_result_cents ?? null,
+    projectedWeeklyResults: pd.projected_weekly_results ?? econ.projected_weekly_results ?? null,
+  };
+}
