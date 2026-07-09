@@ -130,4 +130,24 @@ describe("readPlanWatchInput", () => {
     expect(r.expectedCostPerResultCents).toBe(45);
     expect(r.projectedWeeklyResults).toBe(7000);
   });
+
+  it("prefers the offer-adjusted break-even over the pre-offer base (dogfood-surfaced)", () => {
+    // A discount comes out of contribution, so the campaign is judged against the
+    // POST-offer break-even. The top-level field snapshots the pre-offer base.
+    const r = readPlanWatchInput({
+      objective: "OUTCOME_SALES",
+      break_even_cpa_cents: 8811, // pre-offer base ($99 × 89%)
+      offer: { economics: { applied: true, aov_cents: 9900, margin_pct: 69 } },
+    });
+    expect(r.breakEvenCpaCents).toBe(6831); // $99 × 69% — the real bar after 20% off
+  });
+
+  it("keeps the base break-even when the offer didn't move the economics", () => {
+    const r = readPlanWatchInput({
+      objective: "OUTCOME_SALES",
+      break_even_cpa_cents: 8811,
+      offer: { economics: { applied: false } }, // a messaging-only offer
+    });
+    expect(r.breakEvenCpaCents).toBe(8811);
+  });
 });

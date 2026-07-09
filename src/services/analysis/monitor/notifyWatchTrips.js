@@ -24,13 +24,22 @@ const TITLES = {
   dormant: "Your campaign stopped delivering",
 };
 
-function titleFor(trip, campaignName) {
+// Exported for copy tests. No em dashes in UI copy (house style), so the campaign
+// name and the alert are joined with a colon, not a dash.
+export function titleFor(trip, campaignName) {
   const base = TITLES[trip.key] || "Blot flagged your campaign";
-  return campaignName ? `${campaignName} — ${base}` : base;
+  return campaignName ? `${campaignName}: ${base}` : base;
 }
 
-function bodyFor(trip) {
-  return `${trip.message} ${trip.decision}`.trim();
+// The message is a full sentence ending in a period; the decision is the
+// pre-committed next step, authored lowercase. Capitalize it so the body reads as
+// two clean sentences ("No delivery in 3 days. Check the budget…") instead of a
+// broken run-on.
+export function bodyFor(trip) {
+  const decision = trip.decision
+    ? trip.decision.charAt(0).toUpperCase() + trip.decision.slice(1)
+    : "";
+  return `${trip.message} ${decision}`.trim();
 }
 
 /**

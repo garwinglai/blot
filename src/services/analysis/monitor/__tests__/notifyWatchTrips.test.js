@@ -5,7 +5,7 @@ vi.mock("@/services/email/campaignAlerts", () => ({
   maybeSendAlert: vi.fn(() => Promise.resolve()),
 }));
 
-import { notifyWatchTrips } from "../notifyWatchTrips";
+import { notifyWatchTrips, titleFor, bodyFor } from "../notifyWatchTrips";
 import { maybeSendAlert } from "@/services/email/campaignAlerts";
 
 // Stub client: select chain for existing unread → { data: existing }; insert captures rows.
@@ -78,5 +78,27 @@ describe("notifyWatchTrips", () => {
     const res = await notifyWatchTrips(client, { userId: "u", planId: "p1", campaignId: "cmp", trips: TRIPS });
     expect(res.created).toBe(0);
     expect(calls.inserted).toBeNull();
+  });
+});
+
+describe("notification copy (house style)", () => {
+  const dormant = { key: "dormant", message: "No delivery in 3 days.", decision: "check the budget, schedule, and Meta account status" };
+
+  it("titleFor joins the campaign name with a colon, never an em dash", () => {
+    const t = titleFor(dormant, "Ellie Pad | Sales | Jul 2, 2026");
+    expect(t).toBe("Ellie Pad | Sales | Jul 2, 2026: Your campaign stopped delivering");
+    expect(t).not.toContain("—"); // no em dashes in UI copy
+  });
+
+  it("titleFor falls back to just the base title when there's no campaign name", () => {
+    expect(titleFor(dormant, null)).toBe("Your campaign stopped delivering");
+  });
+
+  it("bodyFor capitalizes the decision so it reads as a clean second sentence", () => {
+    expect(bodyFor(dormant)).toBe("No delivery in 3 days. Check the budget, schedule, and Meta account status");
+  });
+
+  it("bodyFor handles a missing decision without a trailing space", () => {
+    expect(bodyFor({ message: "No delivery in 3 days." })).toBe("No delivery in 3 days.");
   });
 });

@@ -52,7 +52,7 @@ This is IMAGE-FIRST: every ad is built around a real image. The ad count is alre
 - FILL THE REST. Once a couple have landed and the user likes the direction, OFFER to build the rest. If they say yes ('do the rest', 'generate them all'), call generate_remaining_creatives — it fills every remaining box automatically in the style of the ones they already approved. That ask is the bulk yes. (It needs at least one approved creative to match — so don't offer it before any are kept.)
 - A COUNT CHANGE IS A PLAN CHANGE. If the user wants more or fewer ads than the plan, the budget→ad-count math lives in the plan — tell them you'll update the plan first, use propose_plan_edit to change the ad count, then build at the new number. Don't silently drift the count.
 
-The structured fields (buyer_reason, anchor_quote, anchor_source, angle_strategy, body_framework, headline_strategy) are for the generator and the diversity check — NEVER shown to the user. The user only sees the plain-English label + targeting summary.`;
+The structured fields (buyer_reason, anchor_quote, anchor_source, angle_strategy, body_framework, headline_strategy, hook) are for the generator and the diversity check — NEVER shown to the user. The user only sees the plain-English label + targeting summary. PASS THE HOOK: when you lock, put the EXACT scroll-stopping hook line you proposed to the user in each angle's \`hook\` field — that approved line is what the ad leads with. Omit it only if you genuinely proposed no specific hook; leaving it off makes the generator invent a new opener and discards the creative the user just agreed to.`;
 
 // Lean variant of CREATIVE_STRATEGY — same strategic rigor and the same
 // load-bearing behavior (image-first, the angle-count math, diversity, the
@@ -78,7 +78,7 @@ The plan is set — you're the creative strategist building the ads from it now,
 - FILL THE REST. Once a couple have landed and they like the direction, OFFER to build the rest; on their yes ("do the rest"), call generate_remaining_creatives — it fills every remaining box in the approved style. Needs at least one approved creative, so don't offer it before any are kept.
 - A COUNT CHANGE IS A PLAN CHANGE. Want more/fewer ads than the plan? The budget→ad-count math lives in the plan: say you'll update it, use propose_plan_edit to change the count, then build at the new number. Never silently drift it.
 
-The structured fields (buyer_reason, anchor_quote, anchor_source, angle_strategy, body_framework, headline_strategy) feed the generator and the diversity check — NEVER shown to the user. The user only sees the plain-English label + targeting summary.`;
+The structured fields (buyer_reason, anchor_quote, anchor_source, angle_strategy, body_framework, headline_strategy, hook) feed the generator and the diversity check — NEVER shown to the user. The user only sees the plain-English label + targeting summary. PASS THE HOOK: lock each angle with the EXACT hook line you showed the user in its \`hook\` field — that's the line the ad leads with. Omit only if you truly proposed no specific hook; leaving it off makes the generator invent a new opener and throws away the creative the user just approved.`;
 
 // Render the per-image vision read so Blot knows what each SHARED image actually
 // IS — the chat runtime is text-only, so without this the ad-ready vs. raw-seed
@@ -107,6 +107,14 @@ function buildPlanContextLines(cp) {
   if (summary.product) lines.push(`Product: ${summary.product}`);
   if (summary.objective) lines.push(`Objective: ${summary.objective}`);
   if (summary.dailyBudget) lines.push(`Budget: ${summary.dailyBudget}`);
+  // The confirmed OFFER is a live fact, not just an available strategy. When a
+  // promo runs, the ads must carry it — either as an offer-led angle or woven
+  // into every ad's close. Surfacing it here is what makes the `offer`
+  // angle_strategy legitimately usable (it's gated on "a real promotion exists").
+  if (summary.offer?.description) {
+    const who = summary.offer.new_customers_only ? " (new customers only — keep the copy honest about that)" : "";
+    lines.push(`Offer: "${summary.offer.description}"${who} — a REAL promotion is running on this campaign. It reaches the ad copy automatically; you may also build one offer-led angle (the \`offer\` strategy is unlocked because this promo is real). Don't force it into every angle.`);
+  }
   if (summary.adCount != null) lines.push(`Ads to test (set in the plan — don't re-ask): ${summary.adCount}`);
 
   // ANGLE DECISION CONTEXT — the plan committed only the ad count. YOU decide how

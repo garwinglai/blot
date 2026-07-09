@@ -139,9 +139,23 @@ export function resolveMetaCampaignId(plan, campaign) {
 export function readPlanWatchInput(planData) {
   const pd = planData || {};
   const econ = pd.economics || {};
+  // When a confirmed offer moved the economics, the break-even the campaign is
+  // actually judged against is the POST-offer one — the discount comes straight
+  // out of contribution, so a $99 order at 89% margin ($88 break-even) becomes
+  // ~$68 after 20% off. The plan's top-level break_even_cpa_cents snapshots the
+  // PRE-offer base, and the living_state watch-for prose already uses the
+  // post-offer number, so the monitor must too — otherwise a discounted
+  // campaign's cost-per-result trip fires the whole discount too late. Derive it
+  // from the offer's own stored economics (the single source applyOfferToEconomics
+  // produced): break-even CPA = after-offer AOV × after-offer margin.
+  const offerEcon = pd.offer?.economics?.applied ? pd.offer.economics : null;
+  const offerBreakEvenCents =
+    offerEcon && offerEcon.aov_cents != null && offerEcon.margin_pct != null
+      ? Math.round(offerEcon.aov_cents * (offerEcon.margin_pct / 100))
+      : null;
   return {
     objective: pd.objective || null,
-    breakEvenCpaCents: pd.break_even_cpa_cents ?? econ.break_even_cpa_cents ?? null,
+    breakEvenCpaCents: offerBreakEvenCents ?? pd.break_even_cpa_cents ?? econ.break_even_cpa_cents ?? null,
     expectedCostPerResultCents: pd.expected_cost_per_result_cents ?? econ.expected_cost_per_result_cents ?? null,
     projectedWeeklyResults: pd.projected_weekly_results ?? econ.projected_weekly_results ?? null,
   };

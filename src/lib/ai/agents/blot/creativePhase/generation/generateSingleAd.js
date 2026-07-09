@@ -21,11 +21,30 @@ import { generateObjectWithFallback } from "@/lib/ai";
 import { singleAdCreativeSchema, validateGeneratedAd, joinBreakdown } from "./singleAdSchema";
 import { buildAdPrompt } from "./buildAdPrompt";
 import { frameworkForAngle } from "./frameworks";
+import { assessAngleFidelity, summarizeFidelityGaps } from "./angleFidelity";
 import { sanitizeGeneratedAd } from "./sanitizeCopy";
 
 const PER_AD_TIMEOUT_MS = 60000;
 
 export async function generateSingleAd({ ctx, angle, adIndex, priorAdsInAngle = [], corrections = [], directedHook = null }) {
+  // Surface a sparse locked angle BEFORE we build to it. Non-blocking (Blot never
+  // hard-rejects) — this makes the silent generation-time fallbacks (invented
+  // hook, framework swap, missing lever) visible in logs + dogfood instead of the
+  // chat agreement quietly not reaching the ad. A per-ad directedHook covers the
+  // hook gap, so don't warn about it when one is supplied.
+  const fidelity = assessAngleFidelity(angle);
+  const unresolved = directedHook
+    ? { ...fidelity, gaps: fidelity.gaps.filter((g) => g.field !== "hook") }
+    : fidelity;
+  if (unresolved.gaps.length > 0) {
+    console.log("[generateSingleAd] angle fidelity gaps", {
+      ad_index: adIndex,
+      angle: angle?.label,
+      gaps: summarizeFidelityGaps(unresolved),
+      effects: unresolved.gaps.map((g) => g.effect),
+    });
+  }
+
   const prompt = buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle, corrections, directedHook });
 
   const callPromise = generateObjectWithFallback("chat", {

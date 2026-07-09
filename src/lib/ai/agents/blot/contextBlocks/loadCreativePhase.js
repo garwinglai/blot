@@ -20,7 +20,7 @@ import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { getPhaseState, hasStartedCreativePhase } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
-import { buildCreativePhaseContext } from "@/lib/ai/agents/blot/creativePhase/buildCreativePhaseContext";
+import { buildCreativePhaseContext, readCreativeOffer } from "@/lib/ai/agents/blot/creativePhase/buildCreativePhaseContext";
 import { describeProvidedImages } from "@/lib/ai/agents/blot/creativePhase/vision/describeProvidedImages";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { getPlanProduct, getPlanProductName } from "@/lib/ads/plan/planAccessors";
@@ -67,6 +67,11 @@ function summarisePlanForBlock(planData) {
     dailyBudget,
     audienceLabel,
     objective: data.objective || "SALES",
+    // The confirmed offer — so the angle-proposal step KNOWS a promo is running
+    // (it reaches ad-copy generation via ctx.plan.offer, but the proposal LLM
+    // needs it too, else it proposes angles blind and the `offer` strategy stays
+    // unusable). Curated to the buyer-facing message; null when full price.
+    offer: readCreativeOffer(data.offer),
     signal,
   };
 }
