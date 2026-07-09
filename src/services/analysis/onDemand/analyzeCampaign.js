@@ -28,6 +28,7 @@ import { upsertLifecycleResults, lifecycleDedupeKey } from "@/services/analysis/
 import { upsertLedgerItems, ledgerDedupeKey } from "@/services/analysis/ledgerUpsert";
 import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
 import { buildPlanSummary } from "./planSummary";
+import { persistLivingState } from "./persistLivingState";
 import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
 import { profileForObjective } from "./objectiveProfiles";
 import { getBusinessEconomics } from "@/lib/db/businessEconomics";
@@ -227,6 +228,15 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     await upsertLifecycleResults(adminClient, userId, metaCampaignId, { actions: stampedActions }, openWorklist.moveKeys);
   }
   await upsertLedgerItems(adminClient, userId, metaCampaignId, analysis.advisories || [], runAt, openWorklist.ledgerKeys);
+
+  // 8. Write the evolved living_state back onto the plan (P7). The analyzer read
+  //    the prior thread as context; now persist what it decided + what it's
+  //    watching for, so the next read builds on it and P8's monitor can watch the
+  //    triggers. Best-effort + only when the model actually produced an update on a
+  //    real plan row (imported campaigns with no plan are skipped).
+  if (result.ok && analysis.plan_update && business.planRow) {
+    await persistLivingState({ adminClient, planRow: business.planRow, planUpdate: analysis.plan_update, runAt });
+  }
 
   return {
     ok: true,
@@ -704,7 +714,7 @@ async function resolveBusinessContext(adminClient, userId, entity) {
   }
   const { data: plan } = await adminClient
     .from("campaign_plans")
-    .select("plan_data")
+    .select("id, plan_data, version")
     .eq("user_id", userId)
     .eq("campaign_entity_id", entity.id)
     .order("created_at", { ascending: false })
@@ -799,7 +809,10 @@ async function resolveBusinessContext(adminClient, userId, entity) {
 
   // Margin is GROSS (Option B): we have product margin but not shipping, payment
   // fees, or returns — so a profit verdict is gross profit, framed honestly.
-  return { context, product, plan: buildPlanSummary(pd), note: context.margin_pct ? GROSS_MARGIN_NOTE : PROFIT_UNCONFIRMED_NOTE, confirmedFacts: factsList };
+  // planRow carries the row id + version so the analyzer can write its evolved
+  // living_state back (P7). null when there's no plan (imported, no inferred plan).
+  const planRow = plan?.id ? { id: plan.id, plan_data: pd, version: plan.version } : null;
+  return { context, product, plan: buildPlanSummary(pd), planRow, note: context.margin_pct ? GROSS_MARGIN_NOTE : PROFIT_UNCONFIRMED_NOTE, confirmedFacts: factsList };
 }
 
 // Steers the synthesis when we can't confirm profit (paired with the deterministic

@@ -25,6 +25,7 @@
  */
 import { formatGeoSummary } from "@/lib/ads/plan/helpers/geoSummary";
 import { isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
+import { readLivingState } from "@/lib/ads/plan/livingState";
 
 export function buildPlanSummary(pd) {
   // Every real plan has an objective. No objective = not a plan (imported campaign or a stub).
@@ -84,6 +85,12 @@ export function buildPlanSummary(pd) {
     // tests fine, the offer's the weak link" or "the discount is trimming margin
     // too hard to ever be profitable"). null when the campaign ran at full price.
     offer: readOffer(pd.offer),
+
+    // THE LIVING STATE — the plan's evolving strategic thread (P7). What the last
+    // analysis decided and what it was watching for, so THIS read builds on it
+    // ("last time you were watching for CPA above break-even — did it happen?")
+    // instead of re-deriving from a frozen launch snapshot. null on first analysis.
+    living_state: readLivingState(pd),
 
     // THE BAR — what the read judges against, shaped by the objective (above).
     ...bar,

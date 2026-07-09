@@ -378,6 +378,18 @@ export function fmtPlanContext(plan) {
   if (Array.isArray(plan.flagged_risks) && plan.flagged_risks.length) {
     s += `\n- Flagged at launch (check each against reality): ` + plan.flagged_risks.map((r) => `[${r.severity}] ${r.title}`).join("; ");
   }
+  // The living plan — the thread the last analysis left. Read it forward: did the
+  // watch-fors trip? what was already decided? (P7)
+  const ls = plan.living_state;
+  if (ls && (ls.thesis_status || ls.decided?.length || ls.watching_for?.length)) {
+    if (ls.thesis_status) s += `\n- Where the plan stands: thesis ${ls.thesis_status}${ls.phase ? `, phase ${ls.phase}` : ""}`;
+    if (Array.isArray(ls.decided) && ls.decided.length) {
+      s += `\n- Already decided: ` + ls.decided.map((d) => d.decision).filter(Boolean).join("; ");
+    }
+    if (Array.isArray(ls.watching_for) && ls.watching_for.length) {
+      s += `\n- Watching for (did it happen?): ` + ls.watching_for.map((w) => (w.decision ? `${w.watch} → ${w.decision}` : w.watch)).join("; ");
+    }
+  }
   return s + "\n";
 }
 

@@ -92,6 +92,20 @@ const WorklistUpdateSchema = z.object({
   clear_reason: z.string().optional(), // why it cleared, in plain words ("frequency recovered to 1.8x")
 });
 
+// The living-plan update (P7). PERMISSIVE like the rest of this file — strings, no
+// z.enum — so a stray phase/status value never fails the whole object; livingState.js
+// clamps enums, trims, and drops junk. `decided` = NEW durable conclusions this run
+// (appended to history); `watching_for` = the CURRENT state-triggered decision points
+// (replaces the prior watch-list). See the "LIVING PLAN" prompt beat.
+const PlanUpdateSchema = z.object({
+  thesis_status: z.string().optional(), // too_early | holding | at_risk | broken | proven
+  phase: z.string().optional(),         // learning | reading | scaling | fixing | winding_down | holding
+  decided: z.array(z.string()).default([]), // new conclusions, e.g. "Killed the eco angle — 0 sales in 4 days"
+  watching_for: z
+    .array(z.object({ watch: z.string(), decision: z.string().optional() }))
+    .default([]), // e.g. { watch: "CPA stays above the $50 break-even 2 more days", decision: "kill it" }
+});
+
 export const AnalysisSchema = z.object({
   // Optional + coerced post-generation. Required would fail the WHOLE object when
   // the model omits it (the "did not match schema" → fallback bug we hit); we
@@ -111,6 +125,11 @@ export const AnalysisSchema = z.object({
   // Decisions about the cards the owner ALREADY has open (re-rank / clear), by handle. Empty on a
   // first analysis (no open cards yet). Lets the board persist and stay ranked across reanalyses.
   worklist: z.array(WorklistUpdateSchema).default([]),
+  // The LIVING PLAN update (P7) — your evolved strategic thread, written back onto the plan so the
+  // NEXT read builds on it. Optional + permissive (coerced/validated downstream in livingState.js)
+  // so a stray value never fails the whole object. This is your ASSESSMENT, not an action: every
+  // real move still rides in `recommendations` → the owner's Approve button.
+  plan_update: PlanUpdateSchema.optional(),
 });
 
 // ── Analyzer reasoning config ─────────────────────────────────────────
@@ -270,6 +289,14 @@ const SYSTEM_PROMPT = [
   "  - Account for PACING: the plan's budget/duration was the FULL run, so never compare a half-spent",
   "    campaign to full-run economics — pro-rate against spend-to-date or judge the trajectory. Reality is",
   "    TRUTH; the plan is the frozen bet to compare against and LEARN from, never to defend.",
+  "  - LIVING STATE (`living_state`, present once you've analyzed this campaign before): YOUR OWN evolving",
+  "    thread on this plan — `thesis_status` (is the launch bet holding), `phase`, `decided` (durable",
+  "    conclusions you've drawn), and `watching_for` (the state-triggered decision points you set LAST time,",
+  "    each a condition + the decision it triggers). READ IT FIRST when present: for every `watching_for`",
+  "    entry, check whether its condition tripped since — if it did, act on the decision you pre-committed",
+  "    to (surface the move), and say so ('you were watching for CPA above break-even 2 days running — it",
+  "    happened, so here's the kill'). This is what makes you a strategist with a memory, not a fresh",
+  "    opinion each run. You then RESTATE the updated thread in `plan_update` (see OUTPUT).",
   "- PAST RESULTS: what actually happened on this product's recent campaigns. Calibrate against it —",
   "  lean on a known winning angle; watch tighter if past campaigns overran their projected cost.",
   "- CONTINUITY: YOUR OWN prior reads of this campaign and the moves the owner has executed since",
@@ -465,6 +492,21 @@ const SYSTEM_PROMPT = [
   "  resolved it — the owner acted, or the metric recovered (say which, plainly). Leave `worklist` empty",
   "  only when there are no open cards. Never clear a card just because it is old; clear it because it",
   "  is genuinely no longer a problem.",
+  "",
+  "plan_update (the LIVING PLAN — always emit when a CAMPAIGN PLAN is present): restate your strategic",
+  "  thread on this plan so the next read builds on it. Four fields, all your judgment:",
+  "  - `thesis_status`: is the launch bet holding? one of too_early | holding | at_risk | broken | proven.",
+  "  - `phase`: where the test is — learning | reading | scaling | fixing | winding_down | holding.",
+  "  - `decided`: the NEW durable conclusions from THIS read only (each a short sentence a human would",
+  "    remember: 'Killed the eco angle — 0 sales in 4 days', 'Confirmed close rate is ~22%'). Omit ones",
+  "    already in the prior `living_state.decided` — they carry forward automatically. Empty when you drew",
+  "    no new conclusion this run.",
+  "  - `watching_for`: the state-triggered decision points you're setting NOW — the conditions that will",
+  "    drive the NEXT decision, each { watch: a condition grounded in the real bar ('CPA stays above the",
+  "    $50 break-even for 2 more days', 'ROAS holds above 2.5 through day 10'), decision: what you'll do",
+  "    when it trips ('kill it', 'scale +20%') }. This REPLACES the prior watch-list, so restate the ones",
+  "    still live plus any new ones. Prefer conditions over calendar dates. This is your assessment — the",
+  "    executable move still rides in `recommendations`; watching_for is what you're waiting to see.",
   "",
   "Use these EXACT enum strings (any other value is invalid and will be rejected):",
   `- action_type: ${ACTION_TYPES.join(" | ")}. (kill_ad / kill_adset pause the entity on Meta; refresh_creative covers any new-creative or new-angle direction.)`,

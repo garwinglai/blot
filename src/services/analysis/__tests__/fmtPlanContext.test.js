@@ -98,4 +98,28 @@ describe("fmtPlanContext", () => {
       expect(s).not.toContain("Offer:");
     });
   });
+
+  describe("the living plan (P7 continuity thread)", () => {
+    it("renders the thesis, prior decisions, and the watch-fors to check", () => {
+      const s = fmtPlanContext({
+        objective: "OUTCOME_SALES",
+        budget: "$110/day",
+        living_state: {
+          thesis_status: "at_risk",
+          phase: "reading",
+          decided: [{ decision: "Killed the eco angle — 0 sales in 4 days" }],
+          watching_for: [{ watch: "CPA above the $50 break-even 2 more days", decision: "kill it" }],
+        },
+      });
+      expect(s).toContain("thesis at_risk, phase reading");
+      expect(s).toContain("Already decided: Killed the eco angle");
+      expect(s).toContain("Watching for (did it happen?): CPA above the $50 break-even 2 more days → kill it");
+    });
+
+    it("shows no living-plan lines on a first analysis (no thread yet)", () => {
+      const s = fmtPlanContext({ objective: "OUTCOME_SALES", budget: "$110/day" });
+      expect(s).not.toContain("Where the plan stands");
+      expect(s).not.toContain("Watching for");
+    });
+  });
 });
