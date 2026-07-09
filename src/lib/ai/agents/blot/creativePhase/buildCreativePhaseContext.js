@@ -13,8 +13,8 @@
  *                 ad_guidance, restricted_topics, visual: {...} },
  *     product:  { id, title, description, price_cents, aov_cents, margin_pct,
  *                 product_url, review_summary } | null,
- *     plan:     { id, hypothesis, target_cpa_cents, break_even_cpa_cents,
- *                 awareness_level } | null,
+ *     plan:     { id, objective, hypothesis, target_cpa_cents,
+ *                 break_even_cpa_cents, awareness_level } | null,
  *     economics: { ltv_cents, repeat_rate_pct, return_rate_pct } | null,
  *     voice_anchors: [           // ordered, highest authority first
  *       { type: "brand_voice_examples", examples: [...] },
@@ -122,6 +122,12 @@ export async function buildCreativePhaseContext({
     } : null,
     plan: plan ? {
       id: plan.id,
+      // The campaign objective (short format: SALES / LEADS / TRAFFIC /
+      // AWARENESS / ENGAGEMENT). Drives the creative posture — what the ad is
+      // trying to make happen (a purchase vs a click vs recall), the CTA set,
+      // and the visual goal. Without it the copy/image prompts assumed a
+      // purchase funnel for every objective. Null → posture defaults to SALES.
+      objective: plan.plan_data?.objective || null,
       hypothesis: plan.plan_data?.hypothesis || null,
       target_cpa_cents: plan.plan_data?.economics?.target_cpa_cents
         || proposed?.target_cpa_cents

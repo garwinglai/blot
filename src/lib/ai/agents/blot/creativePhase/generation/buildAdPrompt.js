@@ -33,6 +33,7 @@ import {
   angleStrategyGuidance,
   HOOK_MOVES,
 } from "./frameworks.js";
+import { creativeObjectivePosture } from "./creativeObjectivePosture.js";
 import { META_LIMITS } from "./metaLimits.js";
 import { HPPA_BODY_EXAMPLES, pickContrastingExample } from "./fewShotExamples.js";
 import { isLeanPromptEnabled } from "@/lib/ai/shared/leanPromptFlag";
@@ -115,6 +116,12 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
   const headlineStrategy = angle?.headline_strategy || null;
   const angleStrategy = angle?.angle_strategy || null;
 
+  // Objective posture — what THIS ad is trying to make happen. Sales/leads drive
+  // a conversion; traffic/awareness/engagement do not, so the ASK, the CTA, and
+  // the whole frame change. Defaults to Sales when the objective is absent, which
+  // reproduces the legacy purchase-funnel prompt byte-for-byte.
+  const posture = creativeObjectivePosture(ctx.plan?.objective);
+
   const brandContext = creativeBrandContext(ctx);
 
   const voiceAnchorBlock = renderVoiceAnchors(ctx.voice_anchors || []);
@@ -168,6 +175,9 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
     `4. Plan how to differentiate from prior ads in this angle (see Ad position below).`,
     `5. THEN write the slot breakdown and the other fields.`,
     "",
+    `## Objective — what THIS ad must drive: ${posture.drives}`,
+    `This is a ${posture.label} campaign. ${posture.ask_framing} When the framework has an ASK slot, frame it to THIS objective (do not write a "buy now" ASK on a non-sales objective). Every beat serves this objective, not a generic purchase.`,
+    "",
     "## Angle (every line must follow this)",
     `Label: ${angle.label}`,
     angleStrategy
@@ -218,7 +228,7 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
     ...ANTI_SLOP_PHRASES.map((p) => `    • ${p}`),
     `- Every "specific claim" (number, time, percentage, material, named feature) must be traceable to a voice anchor or brand fact. Set the slot's "source" field to "review:<id>" or "brand_fact:<key>" or "product:<field>". Never fabricate.`,
     ANTI_FABRICATION_RULE,
-    `- CTA: pick from the Meta enum. Match awareness level: SHOP_NOW/ORDER_NOW for product-aware+, LEARN_MORE/SEE_MORE for problem-aware, SIGN_UP for lead/list.`,
+    `- CTA: pick from the Meta enum, matched to this ${posture.label} objective. ${posture.cta_guidance}`,
     "",
     "## Headline",
     `One concrete sentence under ${META_LIMITS.headline.display_max} chars.`,

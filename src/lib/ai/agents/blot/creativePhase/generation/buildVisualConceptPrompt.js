@@ -13,6 +13,7 @@
  */
 
 import { angleStrategyGuidance } from "./frameworks.js";
+import { creativeObjectivePosture } from "./creativeObjectivePosture.js";
 import { isLeanPromptEnabled } from "@/lib/ai/shared/leanPromptFlag";
 
 export function buildVisualConceptPrompt({
@@ -25,6 +26,7 @@ export function buildVisualConceptPrompt({
 }) {
   const business = creativeCtx.business || {};
   const brand = creativeCtx.brand || {};
+  const posture = creativeObjectivePosture(creativeCtx.plan?.objective);
   const angleStrategy = angle.angle_strategy || null;
   const valueProps = Array.isArray(brand.value_props) ? brand.value_props.slice(0, 4) : [];
   const lean = isLeanPromptEnabled();
@@ -73,6 +75,9 @@ export function buildVisualConceptPrompt({
     angle.buyer_reason ? `The buyer's real reason to act: ${angle.buyer_reason}` : null,
     angleStrategy ? `Motivation lever: ${angleStrategy} — ${angleStrategyGuidance(angleStrategy)}` : null,
     angle.awareness_level ? `Audience awareness: ${angle.awareness_level}` : null,
+    "",
+    `## Objective — this is a ${posture.label} campaign`,
+    `The image's job here: ${posture.visual_emphasis} Where the guidance below frames the goal as "the reason to buy", read it as the reason to drive ${posture.drives} for this objective — a traffic image earns the click, an awareness image earns the memory.`,
     "",
     "## Make it a real AD CONCEPT, not a product beauty shot",
     antiBeautyShot,

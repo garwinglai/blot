@@ -42,3 +42,33 @@ describe("buildAdPrompt — hook execution (source of truth, not regeneration)",
     expect(p).not.toContain("angle-level fallback hook");
   });
 });
+
+describe("buildAdPrompt — objective posture", () => {
+  it("frames the ASK + CTA to a Traffic objective (click, not purchase)", () => {
+    const p = buildAdPrompt({
+      ctx: { ...CTX, plan: { objective: "TRAFFIC" } },
+      angle: ANGLE,
+      adIndex: 0,
+    });
+    expect(p).toContain("This is a Traffic campaign");
+    expect(p).toMatch(/what THIS ad must drive/i);
+    // CTA guidance is objective-scoped, no buy CTA on traffic.
+    expect(p).toMatch(/matched to this Traffic objective/i);
+    expect(p).toContain("Never SHOP_NOW");
+  });
+
+  it("frames a Leads objective to a signup, not a sale", () => {
+    const p = buildAdPrompt({
+      ctx: { ...CTX, plan: { objective: "LEADS" } },
+      angle: ANGLE,
+      adIndex: 0,
+    });
+    expect(p).toContain("This is a Leads campaign");
+    expect(p).toMatch(/SIGN_UP/);
+  });
+
+  it("defaults to a Sales posture when the plan has no objective", () => {
+    const p = buildAdPrompt({ ctx: CTX, angle: ANGLE, adIndex: 0 });
+    expect(p).toContain("This is a Sales campaign");
+  });
+});

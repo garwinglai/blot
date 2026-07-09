@@ -82,7 +82,7 @@ export const singleAdCreativeSchema = z.object({
     .describe("Description (Meta descriptions[0]) — the support line under the headline on placements that render it. ALWAYS write one: a short, concrete reinforcement (offer, guarantee, specific proof), not a restatement of the headline. Aim for under 27 chars so it survives hard truncation."),
 
   cta: z.enum(META_CTAS)
-    .describe("Meta CTA enum value. Match awareness level: SHOP_NOW/ORDER_NOW for product-aware+, LEARN_MORE/SEE_MORE for problem-aware, SIGN_UP/SUBSCRIBE for lead/list."),
+    .describe("Meta CTA enum value. Match the CAMPAIGN OBJECTIVE first (the prompt's Objective block names the allowed set), then awareness within it: a Sales objective uses SHOP_NOW/ORDER_NOW (product-aware) or LEARN_MORE/SEE_MORE (problem-aware); Leads uses SIGN_UP/SUBSCRIBE/GET_QUOTE; Traffic/Awareness use LEARN_MORE/SEE_MORE (never SHOP_NOW — there's no purchase). Never a buy CTA on a non-sales objective."),
 });
 
 /**

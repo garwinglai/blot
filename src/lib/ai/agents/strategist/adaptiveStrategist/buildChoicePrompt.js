@@ -133,6 +133,7 @@ Structure & audience (Meta Advantage+/Andromeda era):
 
 Creative angles (Schwartz awareness × funnel stage — posture, then ground in the brand):
 - Match angle posture to where the audience is in awareness. Colder / less aware → curiosity, problem-agitation, a bold claim. Warmer / solution-aware → differentiation, mechanism, proof. Hottest / most aware → urgency, social proof, a direct nudge.
+- SHAPE THE ANGLES TO THE OBJECTIVE you chose above. Sales / Leads → angles that sell the purchase or the signup (the reason to buy / to hand over their info). Traffic → angles that make the destination worth the click (what they'll find, why it's worth a look), not a purchase push. Awareness → angles built to stick in memory and link to the brand (distinctive, recognizable), not to convert. Engagement → angles that invite a reaction, comment, or watch. Do not write purchase-driving angles for a reach campaign.
 - Ground EVERY angle in this brand's real value props, voice, and proof points. The posture above is direction, never a template — an angle a competitor could run verbatim is a failed angle.`;
 
 /**

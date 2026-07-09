@@ -79,4 +79,19 @@ describe("buildVisualConceptPrompt", () => {
     expect(p).toContain("Just the basics");
     expect(typeof p).toBe("string");
   });
+
+  it("reframes the image goal to a traffic objective (earn the click, not the purchase)", () => {
+    const p = buildVisualConceptPrompt({
+      creativeCtx: { ...baseCtx, plan: { objective: "TRAFFIC" } },
+      angle: baseAngle,
+      product,
+    });
+    expect(p).toContain("this is a Traffic campaign");
+    expect(p).toMatch(/a traffic image earns the click/i);
+  });
+
+  it("defaults to a Sales posture when the plan has no objective", () => {
+    const p = buildVisualConceptPrompt({ creativeCtx: baseCtx, angle: baseAngle, product });
+    expect(p).toContain("this is a Sales campaign");
+  });
 });
