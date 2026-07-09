@@ -80,6 +80,11 @@ export function buildPlanSummary(pd) {
     audience,
     angle: firstAngle(adSets),
 
+    // THE OFFER (the deal) — a strategic lever the read can revisit ("creative
+    // tests fine, the offer's the weak link" or "the discount is trimming margin
+    // too hard to ever be profitable"). null when the campaign ran at full price.
+    offer: readOffer(pd.offer),
+
     // THE BAR — what the read judges against, shaped by the objective (above).
     ...bar,
 
@@ -129,6 +134,22 @@ function firstAngle(adSets) {
     if (typeof cb === "object" && typeof cb.angle === "string" && cb.angle.trim()) return cb.angle.trim();
   }
   return null;
+}
+
+// Compact the offer to what the read weighs: what it is, who it targets, and
+// what it costs (the margin it trims, any order-size lift). Base_vs_effective
+// comes from applyOfferToEconomics via composePrefilled. null when no deal.
+function readOffer(offer) {
+  if (!offer || !offer.description) return null;
+  const econ = offer.economics && offer.economics.applied ? offer.economics : null;
+  return {
+    type: offer.type || null,
+    description: offer.description,
+    new_customer_only: !!offer.new_customer_only,
+    base_margin_pct: econ?.base_margin_pct ?? null,
+    effective_margin_pct: econ?.margin_pct ?? null,
+    aov_delta_pct: econ?.aov_delta_pct ?? null,
+  };
 }
 
 function readProduct(pf) {

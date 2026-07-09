@@ -63,6 +63,7 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
     );
   }
 
+  const offerSummary = buildOfferSummary(planData.offer);
   const structureLabel = buildStructureLabel(adSets);
   const audienceApproach = pickAudienceApproach(adSets);
   const firstTargeting = adSets[0]?.targeting || {};
@@ -110,6 +111,11 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
             <span className="text-ink">{testingValue}</span>
           </PlanContextRow>
         )}
+        {offerSummary && (
+          <PlanContextRow label="Offer" aside={offerSummary.aside || undefined} complete>
+            <span className="text-ink">{offerSummary.value}</span>
+          </PlanContextRow>
+        )}
         <PlanContextRow label="Region" aside={localAddressLabel || undefined} onEdit={isEditable ? open("region") : null} complete={!!geoSummary}>
           <span className="text-ink">{geoSummary}</span>
         </PlanContextRow>
@@ -144,6 +150,28 @@ export default function PlanBlock({ plan, v5, isEditable, updatePlan, swapCustom
       />
     </div>
   );
+}
+
+// The offer (the deal) as a read-only strategy lever. The value is the plain
+// buyer-facing copy; the aside carries what the deal costs — the margin it
+// trims and any order-size lift — so the economics stay visible on the brief.
+// Read-only by design: the user changes the offer in chat, where Blot proposes
+// and recomputes it, rather than a modal that duplicates that flow.
+function buildOfferSummary(offer) {
+  if (!offer || !offer.description) return null;
+  const econ = offer.economics || null;
+  const asideParts = [];
+  if (econ?.applied) {
+    if (econ.base_margin_pct != null && econ.margin_pct != null && econ.margin_pct !== econ.base_margin_pct) {
+      asideParts.push(`Trims margin ${Math.round(econ.base_margin_pct)}% to ${Math.round(econ.margin_pct)}%`);
+    }
+    if (econ.aov_delta_pct) {
+      const dir = econ.aov_delta_pct > 0 ? "Lifts" : "Lowers";
+      asideParts.push(`${dir} typical order about ${Math.abs(Math.round(econ.aov_delta_pct))}%`);
+    }
+  }
+  if (offer.new_customer_only) asideParts.push("New customers only");
+  return { value: offer.description, aside: asideParts.length ? asideParts.join(" · ") : null };
 }
 
 function buildTestingValue({ angleCount, adCount }) {

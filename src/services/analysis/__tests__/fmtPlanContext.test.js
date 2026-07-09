@@ -63,4 +63,39 @@ describe("fmtPlanContext", () => {
       expect(s).not.toContain("Break-even"); // never a sale bar on reach
     });
   });
+
+  describe("the offer (the deal)", () => {
+    it("renders the deal and what it trims from margin, flagging it as a lever", () => {
+      const s = fmtPlanContext({
+        objective: "OUTCOME_SALES",
+        budget: "$110/day",
+        offer: {
+          type: "discount_percent",
+          description: "20% off your first order",
+          new_customer_only: true,
+          base_margin_pct: 55,
+          effective_margin_pct: 35,
+          aov_delta_pct: null,
+        },
+      });
+      expect(s).toContain("Offer: 20% off your first order (new customers only)");
+      expect(s).toContain("trims margin 55% to 35%");
+      expect(s).toContain("whether the deal, not the creative, is the constraint");
+    });
+
+    it("omits the margin note for a messaging-only offer with no economic impact", () => {
+      const s = fmtPlanContext({
+        objective: "OUTCOME_SALES",
+        budget: "$110/day",
+        offer: { type: "lead_magnet", description: "Free sizing guide" },
+      });
+      expect(s).toContain("Offer: Free sizing guide");
+      expect(s).not.toContain("trims margin");
+    });
+
+    it("shows no offer line when the campaign ran at full price", () => {
+      const s = fmtPlanContext({ objective: "OUTCOME_SALES", budget: "$110/day" });
+      expect(s).not.toContain("Offer:");
+    });
+  });
 });

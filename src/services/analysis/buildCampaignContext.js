@@ -362,6 +362,15 @@ export function fmtPlanContext(plan) {
     ].filter(Boolean).join(" | ");
     if (bar) s += `\n- ${bar}`;
   }
+  if (plan.offer) {
+    const o = plan.offer;
+    let line = `\n- Offer: ${o.description}`;
+    if (o.new_customer_only) line += " (new customers only)";
+    if (o.effective_margin_pct != null && o.base_margin_pct != null && o.effective_margin_pct !== o.base_margin_pct) {
+      line += ` — trims margin ${Math.round(o.base_margin_pct)}% to ${Math.round(o.effective_margin_pct)}% (the break-even above already reflects this; weigh whether the deal, not the creative, is the constraint)`;
+    }
+    s += line;
+  }
   if (Array.isArray(plan.audience) && plan.audience.length) {
     const aud = plan.audience.map((a) => [a.role, a.age, Array.isArray(a.geo) ? a.geo.join("/") : null].filter(Boolean).join(" ")).join("; ");
     if (aud) s += `\n- Audience: ${aud}`;

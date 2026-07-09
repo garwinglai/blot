@@ -107,4 +107,39 @@ describe("buildPlanSummary", () => {
       expect(s.target_cpa_cents).toBeNull();
     });
   });
+
+  describe("the offer (the deal) as a revisitable lever", () => {
+    it("is null when the campaign ran at full price", () => {
+      const s = buildPlanSummary(syntheticRawPlan());
+      expect(s.offer).toBeNull();
+    });
+
+    it("carries the deal + what it costs so the read can weigh it", () => {
+      const pd = { ...syntheticRawPlan(), offer: {
+        type: "discount_percent",
+        description: "20% off your first order",
+        new_customer_only: true,
+        economics: { applied: true, base_margin_pct: 55, margin_pct: 35, aov_delta_pct: null },
+      } };
+      const s = buildPlanSummary(pd);
+      expect(s.offer).toEqual({
+        type: "discount_percent",
+        description: "20% off your first order",
+        new_customer_only: true,
+        base_margin_pct: 55,
+        effective_margin_pct: 35,
+        aov_delta_pct: null,
+      });
+    });
+
+    it("omits economics when the offer had no margin/AOV impact (messaging-only)", () => {
+      const pd = { ...syntheticRawPlan(), offer: {
+        type: "lead_magnet", description: "Free sizing guide", economics: null,
+      } };
+      const s = buildPlanSummary(pd);
+      expect(s.offer.description).toBe("Free sizing guide");
+      expect(s.offer.base_margin_pct).toBeNull();
+      expect(s.offer.effective_margin_pct).toBeNull();
+    });
+  });
 });
