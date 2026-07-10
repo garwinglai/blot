@@ -27,9 +27,10 @@ const UPPER_FUNNEL = new Set(["TRAFFIC", "AWARENESS", "ENGAGEMENT"]);
 
 /**
  * The cheap snapshot the monitor evaluates against — built from campaign_metrics_daily
- * + plan economics + the plan's synced _learningStatus + campaigns.went_live_at.
- * NO fresh Meta call, NO LLM. All fields nullable (a young/dormant campaign may
- * lack some); evaluators guard their own inputs.
+ * + plan economics + campaigns.went_live_at. NO fresh Meta call, NO LLM. All fields
+ * nullable (a young/dormant campaign may lack some); evaluators guard their own inputs.
+ * Learning-phase state is intentionally NOT here: the cheap monitor can't read it
+ * without a live call, and the real learning read happens in Analyze (gatherFacts).
  *
  * @typedef {Object} MonitorSnapshot
  * @property {"live"|"dormant"|"ended"} campaign_state
@@ -39,7 +40,6 @@ const UPPER_FUNNEL = new Set(["TRAFFIC", "AWARENESS", "ENGAGEMENT"]);
  * @property {number|null} results_7d
  * @property {number|null} result_cost_cents_7d  // spend_7d / results_7d, null when 0 results
  * @property {number|null} frequency_recent      // avg frequency over recent days
- * @property {boolean} is_learning               // from plan_data._learningStatus === "LEARNING"
  * @property {number|null} days_running          // since campaigns.went_live_at
  * @property {number|null} days_since_delivery   // days since the last day with spend
  * @property {boolean} conversions_sufficient    // results_lifetime >= 10 (economics-trust gate)
@@ -153,23 +153,16 @@ function universalConditions({ endDate, projectedCpaCents, breakEvenCpaCents, da
 
 function conversionConditions(input) {
   const { breakEvenCpaCents } = input;
-  const conditions = [
-    {
-      key: "learning_exit",
-      watch: "Meta's learning phase hasn't cleared (~50 conversions) after the first week",
-      decision: "hold the read — too early to judge; check the budget is pacing toward ~50 conversions a week",
-      trigger: { type: "learning_not_cleared", min_days: 7 },
-    },
-  ];
+  const conditions = [];
   const be = money(breakEvenCpaCents);
   if (be) {
     conditions.push({
       key: "break_even",
-      watch: `Cost per sale settles above the ${be} break-even for 2+ days once learning clears`,
+      watch: `Cost per sale settles above the ${be} break-even for 2+ days once there are enough sales to trust the read`,
       decision: "reassess — the economics aren't clearing; fix the funnel or kill it",
-      // Above break-even = losing money. Only fires after learning clears (early
-      // CPA is noise) and once there's enough conversion volume to trust it.
-      trigger: { type: "cost_per_result_above", value: breakEvenCpaCents, after_learning_exit: true, require_significance: true },
+      // Above break-even = losing money. Gated on conversion volume (~10) so early
+      // noise can't trip it — the significance gate stands in for "past learning".
+      trigger: { type: "cost_per_result_above", value: breakEvenCpaCents, require_significance: true },
     });
   }
   conditions.push({
@@ -258,14 +251,8 @@ export function deriveWatchConditions({
 // guards its own inputs (a null metric => not tripped, never a throw), and returns
 // { tripped, observed, message }. `message` is the plain "why" for the notification.
 const EVALUATORS = {
-  learning_not_cleared: (t, s) => {
-    const days = Number(s.days_running);
-    const tripped = s.is_learning === true && Number.isFinite(days) && days >= (t.min_days || 7);
-    return { tripped, observed: s.days_running, message: `Still in Meta's learning phase after ${s.days_running} days.` };
-  },
   cost_per_result_above: (t, s) => {
     if (s.result_cost_cents_7d == null) return { tripped: false };
-    if (t.after_learning_exit && s.is_learning) return { tripped: false };
     if (t.require_significance && !s.conversions_sufficient) return { tripped: false };
     const tripped = s.result_cost_cents_7d > t.value;
     return {

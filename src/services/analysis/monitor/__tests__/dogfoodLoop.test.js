@@ -144,7 +144,6 @@ describe.runIf(RUN)("DOGFOOD — strategist loop (live account, read-only)", () 
         userId: DOGFOOD_USER,
         campaignId: metaCampaignId,
         objective: input.objective,
-        learningStatus: p.plan_data?._learningStatus || null,
         wentLiveAt: campaign?.went_live_at || null,
         now,
       });

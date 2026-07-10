@@ -258,9 +258,10 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
       cpm_cents: actual.cpm_cents,
       days_with_data: actual.days_with_data,
       // Meta's learning-phase status — drives confidence weighting in
-      // applyProductLearnings (Phase 4C). Cron syncs it into plan_data; on the
-      // on-demand path it comes from the live ad sets (liveOverrides).
-      learning_status: planData._learningStatus || ov.learning_status || null,
+      // applyProductLearnings (Phase 4C). Comes from the live ad sets via
+      // liveOverrides (the analyzer's real read); the old plan_data._learningStatus
+      // mirror was never written, so it's gone.
+      learning_status: ov.learning_status || null,
     },
     projected_metrics: {
       projected_conversions: projected.projectedConversions || null,

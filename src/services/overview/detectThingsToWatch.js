@@ -5,9 +5,10 @@
  * trend slope via simple linear regression, and flags any metric whose
  * slope projects to crossing a meaningful threshold within ~5 days.
  *
- * Suppressed during Meta learning phase: noise dominates signal in the
- * first 50 conversion events and surfacing trend warnings would be
- * crying-wolf — Blot's restraint principle (CLAUDE.md).
+ * Its own volume gates (MIN_DATA_POINTS, and a 10-conversion floor for the
+ * ROAS trend) keep it from crying wolf on cold-start noise. Learning-phase
+ * state isn't read here — it isn't cheaply available to the overview, and
+ * the real learning-aware read happens in Analyze (gatherFacts).
  *
  * Output shape mirrors detectSinceLastChecked so the synthesis layer
  * renders both with the same structure.
@@ -19,13 +20,7 @@ const PROJECTION_DAYS = 5;
 const MIN_DATA_POINTS = 4;
 const LOOKBACK_DAYS = 14;
 
-export async function detectThingsToWatch({ supabase, userId, campaignId, learningStatus }) {
-  // Restraint: don't surface forward-looking warnings during learning.
-  // The optimization signal isn't reliable yet.
-  if (learningStatus === "LEARNING" || learningStatus === "LEARNING_LIMITED") {
-    return [];
-  }
-
+export async function detectThingsToWatch({ supabase, userId, campaignId }) {
   const since = new Date(Date.now() - LOOKBACK_DAYS * 86400 * 1000)
     .toISOString().split("T")[0];
 

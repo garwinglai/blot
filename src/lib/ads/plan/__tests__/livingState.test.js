@@ -141,14 +141,13 @@ describe("seedLivingState", () => {
     expect(seedLivingState({ objective: null })).toBeNull();
   });
 
-  it("seeds a conversion plan with learning-exit, break-even, and pixel watch-fors", () => {
+  it("seeds a conversion plan with break-even, no-conversions, and dormant watch-fors", () => {
     const s = seedLivingState({ objective: "OUTCOME_SALES", breakEvenCpaCents: 4950 });
     expect(s.thesis_status).toBe("too_early");
     expect(s.phase).toBe("learning");
     expect(s.decided).toEqual([]);
     expect(s.analysis_count).toBe(0);
     const watches = s.watching_for.map((w) => w.watch).join(" | ");
-    expect(watches).toMatch(/learning phase/i);
     expect(watches).toContain("$50 break-even"); // 4950¢ → whole dollars
     expect(watches).toMatch(/no conversions/i);
   });
@@ -156,9 +155,9 @@ describe("seedLivingState", () => {
   it("omits the break-even watch-for when no break-even is known", () => {
     const s = seedLivingState({ objective: "SALES", breakEvenCpaCents: null });
     expect(s.watching_for.some((w) => /break-even/.test(w.watch))).toBe(false);
-    // learning-exit + no-conversions + anomaly + dormant (no break-even one; no
-    // deadline/pacing without an end_date + budget in the input)
-    expect(s.watching_for.length).toBe(4);
+    // no-conversions + anomaly + dormant (no break-even one; no deadline/pacing
+    // without an end_date + budget in the input; learning-exit condition removed)
+    expect(s.watching_for.length).toBe(3);
     expect(s.watching_for.some((w) => /stops delivering/.test(w.watch))).toBe(true);
   });
 

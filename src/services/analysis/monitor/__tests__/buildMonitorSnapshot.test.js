@@ -31,7 +31,7 @@ describe("buildMonitorSnapshot", () => {
 
   it("aggregates a conversion campaign into lifetime + 7d + CPA + frequency", async () => {
     const snap = await buildMonitorSnapshot(clientWithRows(conversionRows()), {
-      userId: "u", campaignId: "c", objective: "OUTCOME_SALES", learningStatus: "SUCCESS",
+      userId: "u", campaignId: "c", objective: "OUTCOME_SALES",
       wentLiveAt: "2026-07-01T00:00:00Z", now: NOW,
     });
     expect(snap.spend_cents_lifetime).toBe(20000); // 10 × $20
@@ -40,7 +40,6 @@ describe("buildMonitorSnapshot", () => {
     expect(snap.spend_cents_7d).toBe(14000);
     expect(snap.results_7d).toBe(14);
     expect(snap.result_cost_cents_7d).toBe(1000); // 14000 / 14
-    expect(snap.is_learning).toBe(false);
     expect(snap.days_running).toBe(9); // 07-01 → 07-10
     expect(snap.days_since_delivery).toBe(0); // spent on 07-10
     expect(snap.conversions_sufficient).toBe(true); // 20 >= 10
@@ -74,13 +73,6 @@ describe("buildMonitorSnapshot", () => {
     // spend + frequency + dormancy still tracked
     expect(snap.spend_cents_lifetime).toBe(20000);
     expect(snap.frequency_recent).not.toBeNull();
-  });
-
-  it("flags is_learning from the plan's synced learning status", async () => {
-    const snap = await buildMonitorSnapshot(clientWithRows(conversionRows()), {
-      userId: "u", campaignId: "c", objective: "OUTCOME_SALES", learningStatus: "LEARNING", wentLiveAt: "2026-07-01T00:00:00Z", now: NOW,
-    });
-    expect(snap.is_learning).toBe(true);
   });
 
   it("reports data_age_days from the freshest synced row (stale-data guard)", async () => {

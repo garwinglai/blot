@@ -111,12 +111,11 @@ export async function synthesizeOverview({
 }) {
   const planData = plan?.plan_data || {};
   const lastViewedAt = plan?.last_viewed_at || null;
-  const learningStatus = planData?._learningStatus || null;
 
   // Run detectors in parallel — all read-only, all keyed off the same campaign.
   const [sinceLastChecked, thingsToWatch, wins] = await Promise.all([
     detectSinceLastChecked({ supabase, userId, campaignId, lastViewedAt }),
-    detectThingsToWatch({ supabase, userId, campaignId, learningStatus }),
+    detectThingsToWatch({ supabase, userId, campaignId }),
     detectWins({ supabase, userId, campaignId, planData }),
   ]);
 

@@ -3,10 +3,10 @@
  *
  * The monitor is a tripwire, not an analyst: it reads ALREADY-SYNCED data
  * (campaign_metrics_daily, populated daily by the sync-metrics cron) plus the
- * plan's economics + its synced _learningStatus — NO fresh Meta call, NO LLM. It
- * produces a MonitorSnapshot (see watchConditions.js) that evaluateWatchTriggers
- * reads. The expensive fresh read (gatherFacts + the LLM) happens only when the
- * user opens Analyze after a notification.
+ * plan's economics — NO fresh Meta call, NO LLM. It produces a MonitorSnapshot
+ * (see watchConditions.js) that evaluateWatchTriggers reads. The expensive fresh
+ * read (gatherFacts + the LLM), including learning-phase state, happens only when
+ * the user opens Analyze after a notification.
  *
  * Result counting is objective-aware, matching how the plan's bar was set:
  *   SALES / LEADS → conversions ; TRAFFIC → link clicks. Engagement / awareness
@@ -34,14 +34,13 @@ const dayMs = (d) => new Date(`${d}T00:00:00Z`).getTime();
  * @param {Object} adminClient - service-role supabase client
  * @param {{
  *   userId: string, campaignId: string, objective: string|null,
- *   learningStatus?: string|null,  // plan_data._learningStatus
  *   wentLiveAt?: string|null,      // campaigns.went_live_at
  *   now?: Date,
  * }} args
  * @returns {Promise<import("@/lib/ads/plan/watchConditions").MonitorSnapshot | null>}
  *   null when there are no synced metrics yet (nothing to monitor).
  */
-export async function buildMonitorSnapshot(adminClient, { userId, campaignId, objective, learningStatus = null, wentLiveAt = null, now = new Date() }) {
+export async function buildMonitorSnapshot(adminClient, { userId, campaignId, objective, wentLiveAt = null, now = new Date() }) {
   const { data: rows, error } = await adminClient
     .from("campaign_metrics_daily")
     .select("date, spend_cents, conversions, clicks, link_clicks, impressions, frequency")
@@ -132,7 +131,6 @@ export async function buildMonitorSnapshot(adminClient, { userId, campaignId, ob
     result_cost_cents_baseline: baseline.cost,
     results_baseline: baseline.results,
     frequency_recent: frequencyRecent,
-    is_learning: learningStatus === "LEARNING",
     days_running: daysRunning,
     days_since_delivery: daysSinceDelivery,
     conversions_sufficient: track ? resultsLifetime >= 10 : false,

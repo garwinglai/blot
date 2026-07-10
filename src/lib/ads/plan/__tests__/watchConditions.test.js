@@ -10,7 +10,6 @@ const healthySnapshot = {
   results_7d: 15,
   result_cost_cents_7d: 1333, // ~$13, under a $50 break-even
   frequency_recent: 1.6,
-  is_learning: false,
   days_running: 10,
   days_since_delivery: 0,
   conversions_sufficient: true,
@@ -22,14 +21,13 @@ describe("deriveWatchConditions", () => {
     expect(deriveWatchConditions({ objective: null })).toEqual([]);
   });
 
-  it("conversion: learning-exit + break-even + no-conversions + anomaly + dormant, each with a trigger", () => {
+  it("conversion: break-even + no-conversions + anomaly + dormant, each with a trigger", () => {
     // No end_date / budget in this input, so deadline + budget_pace aren't added;
     // metric_anomaly + dormant are the always-on universals.
     const c = deriveWatchConditions({ objective: "OUTCOME_SALES", breakEvenCpaCents: 5000 });
     const byKey = Object.fromEntries(c.map((x) => [x.key, x]));
-    expect(Object.keys(byKey).sort()).toEqual(["break_even", "dormant", "learning_exit", "metric_anomaly", "no_conversions"]);
-    expect(byKey.break_even.trigger).toMatchObject({ type: "cost_per_result_above", value: 5000, after_learning_exit: true, require_significance: true });
-    expect(byKey.learning_exit.trigger).toMatchObject({ type: "learning_not_cleared", min_days: 7 });
+    expect(Object.keys(byKey).sort()).toEqual(["break_even", "dormant", "metric_anomaly", "no_conversions"]);
+    expect(byKey.break_even.trigger).toMatchObject({ type: "cost_per_result_above", value: 5000, require_significance: true });
     expect(byKey.no_conversions.trigger.type).toBe("no_results_after_spend");
     expect(byKey.metric_anomaly.trigger).toMatchObject({ type: "metric_anomaly", ratio: 1.5 });
     expect(byKey.dormant.trigger).toMatchObject({ type: "dormant", value: 2 });
@@ -69,7 +67,6 @@ describe("deriveWatchConditions", () => {
     // conversion objective and should derive the conversion watch-fors.
     const c = deriveWatchConditions({ objective: "Lead Generation", breakEvenCpaCents: 4000 });
     expect(c.some((x) => x.key === "break_even")).toBe(true);
-    expect(c.some((x) => x.key === "learning_exit")).toBe(true);
     const legacyEnum = deriveWatchConditions({ objective: "LEAD_GENERATION", breakEvenCpaCents: 4000 });
     expect(legacyEnum.some((x) => x.key === "break_even")).toBe(true);
   });
@@ -89,8 +86,8 @@ describe("evaluateWatchTriggers", () => {
     expect(evaluateWatchTriggers(conversion, healthySnapshot)).toEqual([]);
   });
 
-  it("trips break-even when cost per result runs above the bar after learning clears", () => {
-    const snap = { ...healthySnapshot, result_cost_cents_7d: 6250, is_learning: false, conversions_sufficient: true };
+  it("trips break-even when cost per result runs above the bar with enough volume", () => {
+    const snap = { ...healthySnapshot, result_cost_cents_7d: 6250, conversions_sufficient: true };
     const tripped = evaluateWatchTriggers(conversion, snap);
     const be = tripped.find((t) => t.key === "break_even");
     expect(be).toBeTruthy();
@@ -99,25 +96,13 @@ describe("evaluateWatchTriggers", () => {
     expect(be.decision).toMatch(/reassess/i);
   });
 
-  it("does NOT trip break-even while still learning (early CPA is noise)", () => {
-    const snap = { ...healthySnapshot, result_cost_cents_7d: 6250, is_learning: true };
+  it("does NOT trip break-even without enough conversion volume (significance gate stands in for learning)", () => {
+    const snap = { ...healthySnapshot, result_cost_cents_7d: 6250, conversions_sufficient: false };
     expect(evaluateWatchTriggers(conversion, snap).some((t) => t.key === "break_even")).toBe(false);
-  });
-
-  it("does NOT trip break-even without enough conversion volume (significance gate)", () => {
-    const snap = { ...healthySnapshot, result_cost_cents_7d: 6250, is_learning: false, conversions_sufficient: false };
-    expect(evaluateWatchTriggers(conversion, snap).some((t) => t.key === "break_even")).toBe(false);
-  });
-
-  it("trips learning_not_cleared when still learning past the window", () => {
-    const snap = { ...healthySnapshot, is_learning: true, days_running: 9 };
-    const t = evaluateWatchTriggers(conversion, snap).find((x) => x.key === "learning_exit");
-    expect(t).toBeTruthy();
-    expect(t.message).toContain("9 days");
   });
 
   it("trips no_conversions after enough spend with zero results", () => {
-    const snap = { ...healthySnapshot, results_lifetime: 0, spend_cents_lifetime: 20000, is_learning: true };
+    const snap = { ...healthySnapshot, results_lifetime: 0, spend_cents_lifetime: 20000 };
     const t = evaluateWatchTriggers(conversion, snap).find((x) => x.key === "no_conversions");
     expect(t).toBeTruthy();
     expect(t.message).toContain("$200");

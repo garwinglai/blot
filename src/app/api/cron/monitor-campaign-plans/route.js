@@ -99,7 +99,6 @@ export async function GET(request) {
           userId: plan.user_id,
           campaignId: metaCampaignId,
           objective: input.objective,
-          learningStatus: plan.plan_data?._learningStatus || null,
           wentLiveAt: campaign?.went_live_at || null,
           now,
         });

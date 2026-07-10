@@ -848,7 +848,6 @@ function cloneSourcePlanDataForDuplicate(sourcePlanData, newName) {
   delete clone.launch_date;
   delete clone.launched_at;
   delete clone.pushed_at;
-  delete clone._learningStatus;
   const campaigns = clone.campaigns || [];
   for (const c of campaigns) {
     delete c.meta_campaign_id;

@@ -17,7 +17,6 @@ import { maybeSendAlert } from "@/services/email/campaignAlerts";
 const TITLES = {
   break_even: "Cost per sale is above your break-even",
   cost_per_result: "Cost per result is climbing",
-  learning_exit: "Still in Meta's learning phase",
   no_conversions: "Spending with no conversions yet",
   weekly_volume: "Results are running under pace",
   fatigue: "Your audience may be fatiguing",
