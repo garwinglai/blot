@@ -99,13 +99,15 @@ export async function processUserPipeline(adminClient, integration) {
       adminClient, userId, integration.access_token, integration.ad_account_id
     );
 
-    // Notify on status changes detected from Meta
+    // Notify on status changes detected from Meta. Title is the HEADLINE (the
+    // event); the campaign name rides in metadata so the bell renders it as a
+    // subtitle, consistent with every other notification.
     for (const change of statusChanges) {
       const title = change.newStatus === "paused"
-        ? `${change.name} paused on Meta`
+        ? "Campaign paused on Meta"
         : change.newStatus === "live"
-          ? `${change.name} resumed on Meta`
-          : `${change.name} status changed to ${change.newStatus}`;
+          ? "Campaign resumed on Meta"
+          : `Campaign status changed to ${change.newStatus}`;
 
       await adminClient.from("notifications").insert({
         user_id: userId,
@@ -113,6 +115,7 @@ export async function processUserPipeline(adminClient, integration) {
         title,
         body: `Campaign was ${change.oldStatus}, now ${change.newStatus} on Meta.`,
         type: "diagnosis",
+        metadata: { campaign_name: change.name },
       });
     }
   } catch (err) {

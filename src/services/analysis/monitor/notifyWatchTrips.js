@@ -36,11 +36,11 @@ const EMAIL_PREF = {
 };
 const DEFAULT_EMAIL_PREF = "performance_alerts";
 
-// Exported for copy tests. No em dashes in UI copy (house style), so the campaign
-// name and the alert are joined with a colon, not a dash.
-export function titleFor(trip, campaignName) {
-  const base = TITLES[trip.key] || "Blot flagged your campaign";
-  return campaignName ? `${campaignName}: ${base}` : base;
+// The notification HEADLINE (the alert). The campaign name is no longer prefixed
+// here — it rides in metadata.campaign_name so the bell renders it as a subtitle,
+// consistent across every producer.
+export function titleFor(trip) {
+  return TITLES[trip.key] || "Blot flagged your campaign";
 }
 
 // The message is a full sentence ending in a period; the decision is the
@@ -80,10 +80,10 @@ export async function notifyWatchTrips(adminClient, { userId, planId, campaignId
     user_id: userId,
     campaign_id: campaignId, // the pointer — clicking opens the campaign, where Analyze lives
     type: "plan_watch",
-    title: titleFor(t, campaignName),
+    title: titleFor(t),
     body: bodyFor(t),
     is_critical: false, // a pointer, dismissible — never a hard block
-    metadata: { plan_id: planId, trigger_key: t.key },
+    metadata: { plan_id: planId, trigger_key: t.key, campaign_name: campaignName || null },
   }));
 
   const { error } = await adminClient.from("notifications").insert(rows);
@@ -97,7 +97,7 @@ export async function notifyWatchTrips(adminClient, { userId, planId, campaignId
   await Promise.all(
     fresh.map((t) =>
       maybeSendAlert(adminClient, userId, EMAIL_PREF[t.key] || DEFAULT_EMAIL_PREF, {
-        title: titleFor(t, campaignName),
+        title: campaignName ? `${campaignName}: ${titleFor(t)}` : titleFor(t),
         body: bodyFor(t),
         campaignName,
       }).catch((err) => console.warn("[monitor] email alert failed:", err.message)),

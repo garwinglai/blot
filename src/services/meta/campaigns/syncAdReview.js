@@ -108,6 +108,7 @@ export async function syncAdReviewStatus(supabase, userId, accessToken, adAccoun
       body,
       type: NOTIF_TYPE,
       is_critical: false,
+      metadata: { campaign_name: campaign.name },
     });
     if (error) {
       console.warn(`[syncAdReview] notification insert failed for ${campaign.id}:`, error.message);

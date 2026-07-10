@@ -1,20 +1,64 @@
 "use client";
 
+import { ChevronRightIcon } from "@heroicons/react/20/solid";
 import { timeAgo } from "@/lib/utils/timeAgo";
 
+// Dot color by notification type, grouped by what the user should feel:
+//   apricot = needs attention   sage = good news   grape = routine/watch
+//   plum = a recommended action.  Covers every type producers actually emit —
+//   an unmapped type falls to a neutral slate dot rather than looking "normal".
 const SEVERITY_COLORS = {
+  // needs attention
   critical: "bg-apricot",
   warning: "bg-apricot",
-  meta_webhook: "bg-apricot",
+  meta_webhook: "bg-apricot", // ad rejected / account restricted / spend cap
+  audience_too_small: "bg-apricot",
+  // good news
   meta_review_approved: "bg-sage",
+  audience_ready: "bg-sage",
+  // routine / performance watch
   watch: "bg-grape",
+  plan_watch: "bg-grape",
   info: "bg-grape",
   diagnosis: "bg-grape",
+  blot_auto: "bg-grape",
+  // a recommended action
   action: "bg-plum",
 };
 
+// "Ellie Pad | Traffic | Prospecting | Jul 9, 2026" → "Ellie Pad · Traffic".
+// Product + objective places the campaign; the audience + date are noise.
+function tidyContext(name) {
+  return String(name).split(" | ").map((s) => s.trim()).filter(Boolean).slice(0, 2).join(" · ");
+}
+
+// Lead with the ALERT, demote the campaign to a subtitle — consistently, across
+// every producer. Prefer the structured metadata.campaign_name (new producers):
+// strip it off the title if still embedded, use it as the subtitle. Fall back to
+// the legacy "Campaign | … : Headline" colon format for older rows. No campaign
+// context at all → the title is simply the headline.
+function deriveDisplay(notification) {
+  const title = notification.title || "";
+  const metaName = notification.metadata?.campaign_name || null;
+
+  if (metaName) {
+    let headline = title;
+    if (title.startsWith(metaName)) {
+      headline = title.slice(metaName.length).replace(/^[\s:|·—-]+/, "").trim() || title;
+    }
+    return { headline, context: tidyContext(metaName) };
+  }
+
+  const i = title.indexOf(": ");
+  if (i > -1 && title.slice(0, i).includes(" | ")) {
+    return { headline: title.slice(i + 2), context: tidyContext(title.slice(0, i)) };
+  }
+  return { headline: title, context: null };
+}
+
 export default function NotificationItem({ notification, onChat, onDismiss }) {
   const dotColor = SEVERITY_COLORS[notification.type] || "bg-slate/40";
+  const { headline, context } = deriveDisplay(notification);
 
   const handleDismiss = (e) => {
     e.stopPropagation();
@@ -25,30 +69,38 @@ export default function NotificationItem({ notification, onChat, onDismiss }) {
     <button
       type="button"
       onClick={() => onChat(notification)}
-      className="group w-full text-left px-4 py-3 border-b border-slate/10 last:border-b-0 hover:bg-slate/5 transition-colors cursor-pointer"
+      className="group relative w-full text-left px-4 py-3 border-b border-slate/10 last:border-b-0 hover:bg-grape/[0.04] transition-colors cursor-pointer"
     >
-      <div className="flex items-start gap-2.5">
-        <span className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${dotColor}`} />
+      <div className="flex items-start gap-2.5 pr-5">
+        <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-[6px] ${dotColor}`} />
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-ink">{notification.title}</p>
-          {notification.body && (
-            <p className="text-xs text-slate/60 mt-0.5 line-clamp-2">{notification.body}</p>
+          <p className="text-[13px] font-semibold text-ink leading-snug">{headline}</p>
+          {context && (
+            <p className="text-[11px] text-slate/55 mt-0.5 truncate">{context}</p>
           )}
-          <p className="text-[11px] text-slate/40 mt-1">{timeAgo(notification.created_at)}</p>
+          {notification.body && (
+            <p className="text-xs text-slate/80 mt-1 line-clamp-2 leading-snug">{notification.body}</p>
+          )}
+          <p className="text-[11px] text-slate/40 mt-1.5">{timeAgo(notification.created_at)}</p>
         </div>
-        <span
-          role="button"
-          tabIndex={0}
-          onClick={handleDismiss}
-          onKeyDown={(e) => e.key === "Enter" && handleDismiss(e)}
-          className="shrink-0 mt-0.5 p-1 rounded text-slate/30 hover:text-slate/60 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-          aria-label="Dismiss notification"
-        >
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-            <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" />
-          </svg>
-        </span>
       </div>
+
+      {/* Persistent chevron — the "this opens the campaign" cue. */}
+      <ChevronRightIcon className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate/25 group-hover:text-slate/50 transition-colors" />
+
+      {/* Dismiss — hover only, tucked top-right so it never competes with the headline. */}
+      <span
+        role="button"
+        tabIndex={0}
+        onClick={handleDismiss}
+        onKeyDown={(e) => e.key === "Enter" && handleDismiss(e)}
+        className="absolute right-1.5 top-1.5 p-1 rounded text-slate/30 hover:text-slate/70 hover:bg-slate/10 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+        aria-label="Dismiss notification"
+      >
+        <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+          <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" />
+        </svg>
+      </span>
     </button>
   );
 }

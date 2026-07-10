@@ -56,9 +56,12 @@ describe("notifyWatchTrips", () => {
     expect(first.type).toBe("plan_watch");
     expect(first.campaign_id).toBe("cmp"); // the pointer
     expect(first.is_critical).toBe(false); // never a hard block
-    expect(first.title).toContain("Ellie Pad");
+    // Title is the HEADLINE only; the campaign name rides in metadata (the bell
+    // renders it as a subtitle, consistent across producers).
+    expect(first.title).toBe("Cost per sale is above your break-even");
+    expect(first.title).not.toContain("Ellie Pad");
     expect(first.body).toContain("above the $50 bar");
-    expect(first.metadata).toEqual({ plan_id: "p1", trigger_key: "break_even" });
+    expect(first.metadata).toEqual({ plan_id: "p1", trigger_key: "break_even", campaign_name: "Ellie Pad" });
     expect(maybeSendAlert).toHaveBeenCalledTimes(2);
   });
 
@@ -84,14 +87,9 @@ describe("notifyWatchTrips", () => {
 describe("notification copy (house style)", () => {
   const dormant = { key: "dormant", message: "No delivery in 3 days.", decision: "check the budget, schedule, and Meta account status" };
 
-  it("titleFor joins the campaign name with a colon, never an em dash", () => {
-    const t = titleFor(dormant, "Ellie Pad | Sales | Jul 2, 2026");
-    expect(t).toBe("Ellie Pad | Sales | Jul 2, 2026: Your campaign stopped delivering");
-    expect(t).not.toContain("—"); // no em dashes in UI copy
-  });
-
-  it("titleFor falls back to just the base title when there's no campaign name", () => {
-    expect(titleFor(dormant, null)).toBe("Your campaign stopped delivering");
+  it("titleFor returns the alert headline only (campaign name lives in metadata)", () => {
+    expect(titleFor(dormant)).toBe("Your campaign stopped delivering");
+    expect(titleFor(dormant)).not.toContain("|"); // no campaign prefix, no em dash
   });
 
   it("bodyFor capitalizes the decision so it reads as a clean second sentence", () => {

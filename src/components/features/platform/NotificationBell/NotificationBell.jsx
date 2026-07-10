@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState, useCallback } from "react";
+import { useRef, useState, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { BellIcon } from "@heroicons/react/24/outline";
+import { BellIcon, Cog6ToothIcon } from "@heroicons/react/24/outline";
 import { useNotifications, useClickOutside } from "@/hooks";
 import NotificationItem from "./NotificationItem";
 import CriticalModal from "./CriticalModal";
@@ -11,10 +11,22 @@ export default function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [criticalNotif, setCriticalNotif] = useState(null);
   const ref = useRef(null);
+  const scrollRef = useRef(null);
+  const [showScrollFade, setShowScrollFade] = useState(false);
   const router = useRouter();
   const { notifications, unreadCount, isLoading, deleteNotification, resolveNotification, chatFromNotification, clearAll } = useNotifications();
 
   useClickOutside(ref, () => setOpen(false));
+
+  // Show a bottom fade only while there's more list below the fold — a clear
+  // "there's more, scroll down" cue that hides once you reach the bottom.
+  const updateScrollFade = useCallback(() => {
+    const el = scrollRef.current;
+    setShowScrollFade(!!el && el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+  }, []);
+  useEffect(() => {
+    if (open) updateScrollFade();
+  }, [open, notifications.length, updateScrollFade]);
 
   const handleChat = useCallback(async (notification) => {
     setOpen(false);
@@ -38,6 +50,11 @@ export default function NotificationBell() {
     setCriticalNotif(null);
   }, [criticalNotif, resolveNotification]);
 
+  const handleOpenSettings = useCallback(() => {
+    setOpen(false);
+    router.push("/settings?tab=notifications");
+  }, [router]);
+
   const badge = unreadCount > 0 ? (unreadCount > 9 ? "9+" : String(unreadCount)) : null;
 
   return (
@@ -56,8 +73,33 @@ export default function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-80 bg-paper border border-slate/20 rounded-xl shadow-lg max-h-[380px] flex flex-col z-50">
-          <div className="overflow-y-auto flex-1">
+        <div className="absolute right-0 top-full mt-2 w-80 bg-paper border border-slate/20 rounded-xl shadow-lg max-h-[570px] flex flex-col z-50 overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate/10 shrink-0">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleOpenSettings}
+                aria-label="Notification settings"
+                className="-ml-1 p-0.5 rounded text-slate/40 hover:text-ink/70 hover:bg-slate/10 transition-colors cursor-pointer"
+              >
+                <Cog6ToothIcon className="w-4 h-4" />
+              </button>
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate/50">Notifications</span>
+            </div>
+            {notifications.length > 0 && (
+              <button
+                onClick={clearAll}
+                className="text-[11px] text-slate/50 hover:text-ink/70 transition-colors cursor-pointer"
+              >
+                Clear all
+              </button>
+            )}
+          </div>
+          <div
+            ref={scrollRef}
+            onScroll={updateScrollFade}
+            className="overflow-y-auto flex-1 [scrollbar-width:thin]"
+          >
             {isLoading ? (
               <div className="p-4 text-center text-sm text-slate">Loading...</div>
             ) : notifications.length === 0 ? (
@@ -71,7 +113,9 @@ export default function NotificationBell() {
               ))
             )}
           </div>
-
+          {showScrollFade && (
+            <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-10 bg-gradient-to-t from-paper via-paper/80 to-transparent" />
+          )}
         </div>
       )}
 
