@@ -15,6 +15,7 @@
 import { runOperationalChecks } from "./operationalChecks";
 import { OBJECTIVE_PROFILES, profileForObjective } from "./objectiveProfiles";
 import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
+import { FATIGUE_THRESHOLDS } from "@/playbooks/creativeFatiguePlaybook";
 
 // Default profile when an objective is not given (most exported helpers take a
 // profile; sales is the richest, revenue-aware funnel and Blot's core case).
@@ -524,9 +525,12 @@ export function summarizeTrend(dailyTrend = {}) {
   const frequencyPrior = dailyTrend.frequencyPrior ?? null;
   const roasTrend = dailyTrend.roasTrend ?? null;
   const daysDormant = dailyTrend.daysDormant ?? null;
+  // Frequency floor for the fatigue signal comes from the ONE cited source
+  // (creativeFatiguePlaybook), not a second inline magic number — so the analyzer's
+  // fatigue read and the rest of the app agree on what "fatigued" means.
   const fatigue =
     frequencyRecent != null && frequencyPrior != null &&
-    frequencyRecent > 2.5 && frequencyRecent > frequencyPrior * 1.1 &&
+    frequencyRecent > FATIGUE_THRESHOLDS.FREQ_PROSPECTING && frequencyRecent > frequencyPrior * 1.1 &&
     (roasTrend == null || roasTrend < -10);
   return {
     spendTrendPct: dailyTrend.spendTrendPct ?? null,

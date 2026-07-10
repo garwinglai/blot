@@ -132,7 +132,7 @@ function renderChoice(choice) {
     .join("\n");
   return [
     `Objective: ${choice?.objective} · event: ${choice?.conversion_event}`,
-    `Structure: ${choice?.structure_approach} · audience: ${choice?.audience_approach}`,
+    `Structure: ${choice?.structure_approach}`,
     `Bet: ${choice?.bet}`,
     `Angle directions:\n${angles || "  (none)"}`,
     `Restraint:\n${restraint || "  (none)"}`,

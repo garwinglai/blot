@@ -108,12 +108,35 @@ export async function POST(_request, { params }) {
     // ── Mark local campaign rows live ──
     // went_live_at is the tiebreaker that later lets a pause read as "paused"
     // (was live) rather than "in Meta drafts" (never live).
-    if (entityIds.length) {
+    // Only flip the campaigns Meta actually activated. A campaign in failed[]
+    // stayed paused on Meta, so marking it live would lie to every downstream
+    // read (dashboard, analyzer sees "live" + $0 spend). When nothing failed we
+    // keep the simple all-entities path; we only narrow (map activated meta ids
+    // back to entity rows) when there's a partial failure to exclude.
+    let entityIdsToActivate = entityIds;
+    if (failed.length && rows.length) {
+      const activatedMetaIds = new Set(activated.map((a) => a.metaCampaignId));
+      entityIdsToActivate = rows
+        .filter((r) => activatedMetaIds.has(r.meta_campaign_id))
+        .map((r) => r.id);
+    }
+    if (entityIdsToActivate.length) {
       await supabase
         .from("campaigns")
         .update({ status: "live", went_live_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-        .in("id", entityIds)
+        .in("id", entityIdsToActivate)
         .eq("user_id", user.id);
+    }
+
+    // Child (ad / ad-set) activation failures: activateCampaignTree flips the
+    // campaign ACTIVE even when some ads couldn't activate, so the campaign is
+    // live but not everything is delivering. Surface it rather than report a
+    // clean success — the user needs to know some ads stayed paused.
+    const childFailures = activated.flatMap((a) =>
+      (a.failures || []).map((f) => ({ metaCampaignId: a.metaCampaignId, ...f }))
+    );
+    if (childFailures.length) {
+      console.warn(`[plans/go-live] ${childFailures.length} child activation failure(s) for plan ${id}`);
     }
 
     // Non-fatal audit trail.
@@ -130,7 +153,7 @@ export async function POST(_request, { params }) {
       console.warn("[plans/go-live] audit append failed:", auditErr?.message);
     }
 
-    return NextResponse.json({ success: true, activated, failed });
+    return NextResponse.json({ success: true, activated, failed, child_failures: childFailures });
   } catch (err) {
     console.error("[plans/go-live]", err);
     return NextResponse.json({ error: err.message }, { status: 500 });

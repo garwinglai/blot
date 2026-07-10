@@ -90,7 +90,6 @@ export async function runAdaptiveStrategist({
     ...builderInput,
     optimization_event: choice.conversion_event,
     structure_approach: choice.structure_approach,
-    audience_approach: choice.audience_approach,
     // The strategist's cost-per-sale posture sets how much margin the target CPA
     // reserves — overrides the hardcoded balanced default in builderInput. The
     // builder recomputes target_cpa from this, so the plan reflects the posture.

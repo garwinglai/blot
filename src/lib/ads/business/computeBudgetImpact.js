@@ -105,7 +105,11 @@ export function computeBudgetImpact({
     } else if (benchmarks?.cpa_cents) {
       costPerEventCents = benchmarks.cpa_cents;
     } else {
+      // No funnel projection and no real benchmark — a pure guess, not a sourced
+      // number. Label it honestly so the plan can't present it as a benchmark
+      // (feedback_research_quality: cite it or say it's a guess).
       costPerEventCents = 3800;
+      cpaSource = "hardcoded_fallback";
     }
   } else if (objectiveKey === "OUTCOME_TRAFFIC") {
     costPerEventCents = benchmarks?.cpc_cents || 80;
@@ -119,6 +123,7 @@ export function computeBudgetImpact({
     costPerEventCents = benchmarks?.cpi_cents || 300;
   } else {
     costPerEventCents = knowledge?.typicalCostPerEventCents || 3800;
+    if (!knowledge?.typicalCostPerEventCents) cpaSource = "hardcoded_fallback";
   }
 
   if (costPerEventCents <= 0) costPerEventCents = 1;
@@ -258,7 +263,9 @@ export function computeRecommendedTotalBudget({
     } else if (benchmarks?.cpa_cents) {
       costPerEventCents = benchmarks.cpa_cents;
     } else {
+      // Pure guess — label it as such, not as a benchmark (see the twin block above).
       costPerEventCents = 3800;
+      cpaSource = "hardcoded_fallback";
     }
   } else if (objectiveKey === "OUTCOME_TRAFFIC") {
     costPerEventCents = benchmarks?.cpc_cents || 80;
@@ -272,6 +279,7 @@ export function computeRecommendedTotalBudget({
     costPerEventCents = benchmarks?.cpi_cents || 300;
   } else {
     costPerEventCents = 3800;
+    cpaSource = "hardcoded_fallback";
   }
 
   const seasonalMultiplier = getSeasonalMultiplier(industryCategory);

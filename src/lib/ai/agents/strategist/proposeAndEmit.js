@@ -45,7 +45,7 @@ export async function articulateProposedPlan({ workingDraft, contextSnapshot, bu
       console.log(
         "[articulateProposedPlan] ✓ ADAPTIVE path produced the plan —",
         `objective=${choice?.objective} event=${choice?.conversion_event}`,
-        `structure=${choice?.structure_approach} audience=${choice?.audience_approach}`,
+        `structure=${choice?.structure_approach}`,
       );
       return adaptive;
     }

@@ -19,6 +19,13 @@ const FALLBACK_MIN_CENTS = {
 /** Recommended daily budget (cents) for conversion campaigns — Meta optimizes better at this level. */
 const RECOMMENDED_LOW_FREQ_CENTS = 4000; // $40/day
 
+/**
+ * Fat-finger ceiling (cents). Meta has no upper limit, but for the small-business
+ * persona a daily budget in the thousands is far more often a typo ($2,000 for $200)
+ * than intent. We never block on it (a business may genuinely spend big), only warn.
+ */
+const FAT_FINGER_CENTS = 200000; // $2,000/day
+
 const CONVERSION_OBJECTIVES = ["OUTCOME_LEADS", "OUTCOME_SALES"];
 
 /**
@@ -43,6 +50,15 @@ export function budgetFeasibility(draft, metaMinimums = null) {
       pass: false,
       error: `Budget too low for ${objective}. Meta requires at least ${currency} ${minDollars}/day.`,
       suggestion: `Increase budget to ${currency} ${minDollars}/day or more.`,
+    };
+  }
+
+  // Fat-finger ceiling. Warn (never block) so an obvious typo like $2,000 for $200
+  // gets a second look on the ApprovalCard before real money moves.
+  if (budget >= FAT_FINGER_CENTS) {
+    return {
+      pass: true,
+      warning: `This sets spend to $${(budget / 100).toLocaleString("en-US")}/day. Please confirm that's intentional and not a typo. A daily budget this size adds up fast. If it's right, go ahead and launch.`,
     };
   }
 

@@ -25,20 +25,16 @@ export const STRUCTURE_APPROACHES = z.enum([
   "prospecting_plus_retention",
 ]);
 
-/** Audience strategy. The specific IDs/sizes are resolved by the builder, not here. */
-export const AUDIENCE_APPROACHES = z.enum([
-  "broad_advantage_plus",
-  "lookalike_seeded",
-  "interest_based",
-  "retargeting",
-]);
-
 export const StrategyChoiceSchema = z
   .object({
     objective: OBJECTIVES,
     conversion_event: OPTIMIZATION_EVENTS,
     structure_approach: STRUCTURE_APPROACHES,
-    audience_approach: AUDIENCE_APPROACHES,
+    // NOTE: there is intentionally no `audience_approach` field. Targeting is
+    // deterministically broad + Advantage+ (the 2024+ default — interest stacking
+    // is a deliberate non-pattern here), and the prospecting/retention split is
+    // already carried by `structure_approach`. A field the builders don't read is
+    // reasoning theater, so it was removed rather than left decorative.
     // How the budget is CONTROLLED (not how much — the dollars are computed
     // downstream, so this stays qualitative and the numeric-free invariant
     // holds). CBO (campaign budget optimization) lets Meta shift spend to

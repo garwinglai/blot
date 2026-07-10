@@ -9,6 +9,8 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
 import { runPreLaunchChecks } from "@/lib/ads/business/preLaunchChecks";
+import { checkFundingSource } from "@/services/meta/checks";
+import { humanizeMetaError } from "@/services/meta/humanizeMetaError";
 import { resolveInstagramIdentity } from "@/lib/ads/business/instagramIdentity";
 import { fetchOrCreatePageBackedInstagramAccount } from "@/services/meta/instagram/pageBackedInstagram";
 import { pushPlanToMeta } from "@/services/meta/campaigns/push";
@@ -141,6 +143,28 @@ export async function POST(request, { params }) {
       return NextResponse.json({
         success: false, blocked: true,
         blockers: checks.blockers, warnings: checks.warnings,
+      }, { status: 422 });
+    }
+
+    // ── Funding-source gate (server-side enforcement) ──
+    // The launch-checks panel checks this too, but that's advisory — a stale client
+    // or a direct API call would otherwise reach the Meta push with a disabled
+    // account or no payment method and fail mid-create with a raw error. A hard
+    // block here can't be confirmed away, and gives the precise, actionable reason.
+    const funding = await checkFundingSource({
+      integration: { ad_account_id: adAccountId, access_token: accessToken },
+    });
+    if (!funding.ok) {
+      log("blocked_funding", { detail: funding.detail });
+      return NextResponse.json({
+        success: false, blocked: true,
+        blockers: [{
+          type: "funding_source",
+          title: funding.title,
+          reason: funding.detail,
+          steps: funding.cta?.href ? [`Add or fix your payment method in Meta Billing: ${funding.cta.href}`] : [],
+        }],
+        warnings: checks.warnings || [],
       }, { status: 422 });
     }
     // Soft-warn path: warnings exist (e.g. pixel never fired) but no hard
@@ -312,6 +336,32 @@ export async function POST(request, { params }) {
         console.warn("[plans/push] defensive exclusion resolution failed:", resolveErr.message);
       }
     }
+
+    // ── Atomic launch claim ──
+    // The status check at the top is a plain read; two concurrent pushes (double
+    // click, retry, two tabs) would both pass it and both create real Meta
+    // campaigns = double spend. Claim `pushing` with a conditional UPDATE that
+    // only succeeds from a non-in-flight status. Exactly one request wins; the
+    // loser gets zero rows back and aborts here, before any Meta call. The claim
+    // is released back to `draft` in the stream's catch so a failed push can retry.
+    const { data: claimed } = await supabase
+      .from("campaign_plans")
+      .update({ status: "pushing" })
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .neq("status", "pushing")
+      .neq("status", "pushed")
+      .select("id");
+    if (!claimed || claimed.length === 0) {
+      log("blocked_already_launching", { priorStatus: plan.status });
+      return NextResponse.json(
+        { error: "This plan is already launching or live. Give it a moment before trying again." },
+        { status: 409 }
+      );
+    }
+    // What to restore the claim to if the push fails. A plan already `pushed` never
+    // reaches here (blocked above); anything else releases back to editable `draft`.
+    const releaseStatus = plan.status === "pushed" ? "pushed" : "draft";
 
     // ── Stream the real Meta push so the client checklist reflects actual
     //    per-stage progress (not a blind timer). All the fast gates above
@@ -514,7 +564,16 @@ export async function POST(request, { params }) {
           // throws, so nothing is left running on Meta when we report failure.
           console.error("[plans/push:stream]", err);
           log("push_error", { message: err.message });
-          send({ type: "error", error: err.message || "Failed to push to Meta." });
+          // Release the launch claim so the user can retry. Guarded on status still
+          // being `pushing` so we never clobber a `pushed` set by a racing success.
+          try {
+            await supabase.from("campaign_plans")
+              .update({ status: releaseStatus })
+              .eq("id", id).eq("user_id", user.id).eq("status", "pushing");
+          } catch (releaseErr) {
+            console.warn("[plans/push] claim release failed:", releaseErr.message);
+          }
+          send({ type: "error", error: humanizeMetaError(err) });
         } finally {
           controller.close();
         }

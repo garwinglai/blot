@@ -24,7 +24,6 @@ const SALES_CHOICE = {
   objective: "OUTCOME_SALES",
   conversion_event: "PURCHASE",
   structure_approach: "prospecting_plus_retention",
-  audience_approach: "broad_advantage_plus",
   bet: "Win cold prospecting on comfort; retain past buyers.",
   angle_directions: [{ name: "Comfort", hypothesis: "All-day comfort for commuters." }],
   restraint_reasons: [],
@@ -48,7 +47,6 @@ describe("runAdaptiveStrategist", () => {
         ...SALES_INPUT,
         optimization_event: SALES_CHOICE.conversion_event,
         structure_approach: SALES_CHOICE.structure_approach,
-        audience_approach: SALES_CHOICE.audience_approach,
       }),
     );
     // The LLM's qualitative choice is carried through (no numbers in it).

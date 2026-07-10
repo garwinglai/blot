@@ -7,7 +7,7 @@
  * gets them wrong, so they are code, not prose.
  */
 
-import { MIN_IMPRESSIONS } from "./gatherFacts";
+import { MIN_IMPRESSIONS, MIN_CONVERSIONS_FOR_ECON } from "./gatherFacts";
 import { mapActionSeverity } from "@/services/analysis/lifecycleUpsert";
 import {
   RECOMMENDABLE_ACTION_KEYS as VALID_ACTIONS,
@@ -25,6 +25,11 @@ import {
 //   HARD_ACTIONS            = live spend/kill moves, incoherent on a non-delivering campaign
 //   SCALE_UP_ACTIONS        = raise spend, blocked when profit is unconfirmed
 const URGENCY_SEVERITY = { now: "warning", soon: "watch", monitor: "info" };
+
+// A "proven dud" has burned this many acquisition-costs' worth of spend without
+// reaching the conversion floor — killable even below the floor, because the spend
+// itself is the proof it isn't working.
+const DUD_SPEND_MULTIPLE = 3;
 
 /**
  * @param {Array} recs - reason() recommendations [{ action_type, target_ref, why, confidence, urgency }]
@@ -101,6 +106,21 @@ export function guardRecommendations(recs = [], facts, metaCampaignId) {
     if (r.action_type === "kill_ad") {
       const parent = adsets.find((as) => as.ref === targetEntity?.adset_ref);
       if (parent?.isLearning) continue;
+    }
+
+    // Money safety: don't kill an entity that hasn't had a fair shot. Below the
+    // economic-significance floor a CPA read is too thin to call it a loser, so a
+    // single model call shouldn't cut it early and waste the invested spend —
+    // UNLESS it's a proven dud that burned several acquisition-costs' worth without
+    // getting there, which stays killable. This is the deterministic backstop for
+    // the ~50-conversion best-practice the prompt teaches (kill-too-early is the
+    // exact mistake we're meant to beat agencies on, so it can't be prompt-only).
+    if (r.action_type === "kill_ad" || r.action_type === "kill_adset") {
+      const conv = targetEntity?.conversions || 0;
+      const beCpa = econ.breakeven_cpa_cents || null;
+      const spent = targetEntity?.spend || 0;
+      const provenDud = beCpa != null && spent >= beCpa * DUD_SPEND_MULTIPLE;
+      if (conv < MIN_CONVERSIONS_FOR_ECON && !provenDud) continue;
     }
 
     const dedupeKey = `${entityType}:${entityId}:${r.action_type}`;

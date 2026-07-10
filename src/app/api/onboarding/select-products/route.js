@@ -11,6 +11,17 @@ function parseCents(value) {
   return isNaN(num) ? null : Math.round(num * 100);
 }
 
+// Gross margin from Shopify's price + costPerItem, which we already import. Break-even
+// (AOV × margin) rides on this, so we compute it here instead of leaving it at 0 and
+// hoping the chat later asks. Conservative: a missing, zero, or implausible (≥ price)
+// cost is "unknown", not "100% margin" — return null and let the null-gate ask.
+function computeMarginPercent(priceCents, costCents) {
+  if (!priceCents || priceCents <= 0) return null;
+  if (costCents == null || costCents <= 0) return null;
+  if (costCents >= priceCents) return null;
+  return Math.round(((priceCents - costCents) / priceCents) * 100);
+}
+
 /**
  * POST /api/onboarding/select-products
  * Persists the products the user chose in SelectProductsStep. Products are held
@@ -54,6 +65,10 @@ export async function POST(request) {
       product_url: p.product_url || null,
       price_cents: parseCents(p.variants?.[0]?.price),
       cost_cents: parseCents(p.variants?.[0]?.costPerItem),
+      margin_percent: computeMarginPercent(
+        parseCents(p.variants?.[0]?.price),
+        parseCents(p.variants?.[0]?.costPerItem)
+      ),
       currency: p.variants?.[0]?.currency || "USD",
       variants: p.variants || [],
       selected_for_import: true,

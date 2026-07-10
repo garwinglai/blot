@@ -5,7 +5,6 @@ const CHOICE = {
   objective: "OUTCOME_SALES",
   conversion_event: "PURCHASE",
   structure_approach: "prospecting_plus_retention",
-  audience_approach: "broad_advantage_plus",
   bet: "Lean on the 60-hour clean burn as the hero claim for ambiance-driven buyers.",
   angle_directions: [
     { name: "Clean burn", hypothesis: "Soy + 60h burn beats paraffin dupes for this audience." },

@@ -176,7 +176,7 @@ ${STRATEGY_PRINCIPLES}
 ## Your task
 Pick the single best strategy for this business:
 - objective + conversion_event: choose a legal pair from the menu that matches how this business actually makes money.
-- structure_approach + audience_approach: how to split and target.
+- structure_approach: prospecting only, or prospecting plus retention. Targeting itself is always broad + Advantage+ (the 2024+ default), so you choose the split, not the interest list.
 - budget_control: CBO (default) or ABO — see the budget-control principle above.
 - cpa_target_posture: balanced (default), scale_volume, or protect_margin — see the cost-per-sale-posture principle above.
 - angle_directions: 2-5 qualitative creative angles grounded in this brand's voice and value props (no numbers).

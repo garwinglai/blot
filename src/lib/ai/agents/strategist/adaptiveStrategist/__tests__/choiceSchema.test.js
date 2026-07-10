@@ -5,7 +5,6 @@ const VALID = {
   objective: "OUTCOME_SALES",
   conversion_event: "PURCHASE",
   structure_approach: "prospecting_plus_retention",
-  audience_approach: "broad_advantage_plus",
   bet: "Win cold prospecting on the comfort angle, retain past buyers.",
   angle_directions: [
     { name: "Comfort", hypothesis: "Lead with all-day comfort for commuters." },

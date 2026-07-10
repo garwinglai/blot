@@ -689,23 +689,27 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
   // ── Layer 0: per-product Blot history (product_learnings) ──
   // Highest-fidelity prior: Blot has previously run campaigns ON THIS EXACT
   // PRODUCT and the actual_metrics came back. Short-circuits the rest of the
-  // cascade when ≥1 complete campaigns exist for the chosen product. Pure
-  // synchronous aggregator over already-loaded contextSnapshot.past_winning_angles.
+  // cascade only when ≥2 complete campaigns exist — a SINGLE campaign's mean is
+  // too noisy to fully replace credible benchmarks, so n=1 falls through to the
+  // finer-grained ad-set relevance matcher (Layer 1), which reads that same
+  // campaign's ad sets with proper ranges instead of a blunt campaign-mean override.
+  // Pure synchronous aggregator over already-loaded contextSnapshot.
   if (projectedCpaCents == null && intentDimensionsComplete && product?.id) {
     const learnings = aggregateProductLearnings({
       contextSnapshot,
       productId: product.id,
       objective: workingDraft?.user_inputs?.objective_choice || null,
     });
-    if (learnings && learnings.campaign_count >= 1) {
+    if (learnings && learnings.campaign_count >= 2) {
       projectedCpaCents = learnings.weighted_avg_cpa_cents;
       projectedRange = { low: learnings.p25_cpa_cents, high: learnings.p75_cpa_cents };
       projectedSource = "layer_0_product_learnings";
       // Cross-objective priors (a Leads CPA borrowed for a Sales plan) are weak —
-      // never "high" no matter the count. Same-objective keeps the count-based grade.
+      // never "high" no matter the count. Same-objective: 3+ campaigns is a solid
+      // base (high), exactly 2 is still thin (moderate).
       projectedConfidence = !learnings.objective_matched
         ? "low"
-        : learnings.campaign_count >= 2 ? "high" : "moderate";
+        : learnings.campaign_count >= 3 ? "high" : "moderate";
       projectedLayer = 0;
       console.log(`[cpa-debug:cascade] LAYER 0 FIRED — product_learnings (${learnings.campaign_count} prior campaign${learnings.campaign_count === 1 ? "" : "s"}, objective_matched=${learnings.objective_matched}, $${(projectedCpaCents/100).toFixed(2)} CPA, range $${(projectedRange.low/100).toFixed(2)}-$${(projectedRange.high/100).toFixed(2)}, last run ${learnings.last_run_date || "n/a"})`);
     }

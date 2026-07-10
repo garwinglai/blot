@@ -20,6 +20,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
+import { humanizeMetaError } from "@/services/meta/humanizeMetaError";
 import { updateCampaign, copyCampaign, archiveCampaign, setAccountSpendCap } from "@/services/meta/campaigns/write";
 import { getAdAccountSpendingStatus, getParentCampaignId } from "@/services/meta/campaigns/read";
 import { updateAdSet, archiveAdSet } from "@/services/meta/adsets/write";
@@ -124,6 +125,7 @@ export async function POST(request) {
 
   let result = null;
   let errorMessage = null;
+  let caughtError = null;
   let newPlanId = null;
 
   try {
@@ -196,6 +198,7 @@ export async function POST(request) {
     }
   } catch (err) {
     errorMessage = err?.message || String(err);
+    caughtError = err;
     console.error(`[campaign-actions] ${action_type} failed:`, errorMessage);
   }
 
@@ -260,7 +263,9 @@ export async function POST(request) {
   }
 
   if (errorMessage) {
-    return NextResponse.json({ success: false, error: errorMessage }, { status: 500 });
+    // decision_log keeps the raw errorMessage for debugging; the user gets a plain,
+    // actionable version (policy / budget / billing / disabled account mapped).
+    return NextResponse.json({ success: false, error: humanizeMetaError(caughtError) }, { status: 500 });
   }
 
   return NextResponse.json({

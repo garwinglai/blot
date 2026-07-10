@@ -17,6 +17,47 @@ const PIXEL_EVENT_MAP = [
   { key: "offsite_conversion.fb_pixel_add_payment_info", label: "ADD_PAYMENT_INFO" },
 ];
 
+// Standard pixel event names come back PascalCase from /stats ("Purchase",
+// "AddToCart"), while our optimization_event is UPPER_SNAKE ("PURCHASE",
+// "ADD_TO_CART"). Normalize both to an alnum-uppercase key so they compare.
+export function canonicalEvent(name) {
+  return String(name || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+/**
+ * Per-event fire counts for a pixel over the last `days`, from the pixel's OWN
+ * /stats edge — this counts organic + all-source events, unlike getPixelEventStats
+ * (account insights) which only sees ad-attributed conversions and is therefore
+ * always empty for a first-time advertiser.
+ *
+ * Returns a { canonicalEventName: count } map, or null when the call fails or the
+ * edge is unsupported. Callers MUST treat null as "unknown" and not warn — only a
+ * non-null map is a real signal. An empty {} means the pixel fired nothing in-window.
+ */
+export async function getPixelEventBreakdown(accessToken, pixelId, { days = 28 } = {}) {
+  if (!accessToken || !pixelId) return null;
+  const client = createMetaClient(accessToken);
+  try {
+    const startTime = Math.floor((Date.now() - days * 86400000) / 1000);
+    const res = await client.request(`/${pixelId}/stats`, {
+      params: { aggregation: "event", start_time: startTime },
+    });
+    const rows = res?.data || [];
+    const counts = {};
+    for (const row of rows) {
+      const value = row?.value || {};
+      for (const [event, n] of Object.entries(value)) {
+        const k = canonicalEvent(event);
+        counts[k] = (counts[k] || 0) + (parseInt(n, 10) || 0);
+      }
+    }
+    return counts;
+  } catch (err) {
+    console.warn("[getPixelEventBreakdown]", err.message);
+    return null;
+  }
+}
+
 function parseEvents(actions) {
   if (!actions?.length) return [];
   return PIXEL_EVENT_MAP.map(({ key, label }) => {

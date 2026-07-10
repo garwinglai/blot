@@ -18,7 +18,7 @@ const CTX = {
 
 const CHOICE = {
   objective: "OUTCOME_SALES", conversion_event: "PURCHASE",
-  structure_approach: "prospecting_only", audience_approach: "broad_advantage_plus",
+  structure_approach: "prospecting_only",
   bet: "Lead with comfort.", angle_directions: [{ name: "Comfort", hypothesis: "All-day comfort." }],
   restraint_reasons: [],
 };

@@ -199,11 +199,22 @@ async function handleSpendCap(value, adAccountId, supabase) {
 
 // ── Helpers ──
 
+// Meta sends the bare numeric account id on ad-account webhooks (entry.id), but we
+// store it with the `act_` prefix (from the Graph API's a.id). Match both forms so a
+// restriction / spend-cap event doesn't silently fail to find its owner.
+function adAccountCandidates(adAccountId) {
+  if (!adAccountId) return [];
+  const bare = String(adAccountId).replace(/^act_/, "");
+  return [bare, `act_${bare}`];
+}
+
 async function lookupUsersByAdAccount(adAccountId, supabase) {
+  const candidates = adAccountCandidates(adAccountId);
+  if (candidates.length === 0) return [];
   const { data } = await supabase
     .from("user_integrations")
     .select("user_id")
-    .eq("ad_account_id", adAccountId)
+    .in("ad_account_id", candidates)
     .eq("platform", "meta")
     .eq("is_active", true);
   return data || [];
@@ -217,4 +228,5 @@ export const _testExports = {
   handleAccountRestriction,
   handleSpendCap,
   lookupUsersByAdAccount,
+  adAccountCandidates,
 };

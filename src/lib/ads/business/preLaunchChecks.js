@@ -13,9 +13,57 @@
  */
 
 import { getPixelsForAdAccount, computePixelStatus } from "@/services/meta/pixel";
+import { getPixelEventBreakdown, canonicalEvent } from "@/services/meta/pixelStats";
 import { resolvePixel, checkPixelHealth } from "./pixelResolution";
 import { planNeedsPixel } from "./planNeedsPixel";
 import { getPlanLandingUrl, getPlanPixelId } from "@/lib/ads/plan/planAccessors";
+
+// Human label for the event a conversion campaign optimizes for, used in the
+// "pixel isn't tracking this event" warning.
+const EVENT_LABELS = {
+  PURCHASE: "purchase",
+  LEAD: "lead",
+  ADDTOCART: "add to cart",
+  INITIATECHECKOUT: "checkout",
+  COMPLETEREGISTRATION: "registration",
+  VIEWCONTENT: "content view",
+};
+
+/**
+ * Warn when a firing pixel has never recorded the event the campaign optimizes for.
+ * A pixel that only fires PageView reads "active", but Meta optimizes for whatever
+ * the pixel reports — so a Sales campaign on a purchase-blind pixel silently
+ * optimizes for the wrong action. We warn ONLY on a confirmed signal: the breakdown
+ * came back, the pixel fired something, and the target event's count is zero. A null
+ * (call failed) or all-zero breakdown stays silent to avoid false alarms.
+ * @returns {Promise<Object|null>} a warning entry, or null.
+ */
+async function checkOptimizationEventTracked(planData, objective, pixelId, accessToken) {
+  const expected = objective === "OUTCOME_LEADS"
+    ? "LEAD"
+    : canonicalEvent(planData.optimization_event || "PURCHASE");
+
+  const breakdown = await getPixelEventBreakdown(accessToken, pixelId);
+  if (!breakdown) return null; // unknown — don't warn
+
+  const totalFired = Object.values(breakdown).reduce((s, n) => s + n, 0);
+  if (totalFired === 0) return null; // fired nothing — cold_start already covers this
+
+  const targetCount = breakdown[canonicalEvent(expected)] || 0;
+  if (targetCount > 0) return null; // it's tracking the event — all good
+
+  const label = EVENT_LABELS[canonicalEvent(expected)] || "conversion";
+  return {
+    type: "pixel_event",
+    title: `Pixel isn't recording ${label} events`,
+    reason: `Your pixel is firing, but it hasn't recorded a single ${label} event in the last 28 days. Meta optimizes for whatever your pixel reports, so this campaign could end up optimizing for the wrong action. Confirm ${label} tracking is set up before launching, or launch and watch the first conversions closely.`,
+    steps: [
+      `Open Meta Events Manager and check that your pixel receives ${label} events.`,
+      "If you use Shopify or another platform, confirm the conversion event is mapped in its Meta integration.",
+      "Trigger a test event on your site, then come back and launch.",
+    ],
+  };
+}
 
 const REMEDIATION_STEPS = {
   missing: [
@@ -63,7 +111,8 @@ export async function runPreLaunchChecks(planData, { accessToken, adAccountId, i
   const warnings = [];
   let pixelResolution = null;
 
-  const needsPixel = planNeedsPixel(planData).required;
+  const needsPixelResult = planNeedsPixel(planData);
+  const needsPixel = needsPixelResult.required;
 
   if (needsPixel && accessToken && adAccountId) {
     try {
@@ -117,6 +166,17 @@ export async function runPreLaunchChecks(planData, { accessToken, adAccountId, i
         } else {
           blockers.push(entry);
         }
+      }
+
+      // Pixel fires, but does it fire the event we're optimizing for? A PageView-only
+      // pixel passes the health check above yet can't teach Meta to find buyers.
+      // Only checked when the pixel is otherwise healthy (firing) — a cold/stale pixel
+      // already carries its own warning and this would be redundant.
+      if (resolution?.pixel && health?.healthy) {
+        const eventWarning = await checkOptimizationEventTracked(
+          planData, needsPixelResult.objective, resolution.pixel.id, accessToken
+        );
+        if (eventWarning) warnings.push(eventWarning);
       }
     } catch (err) {
       console.error("[PreLaunch] Pixel check failed:", err.message);

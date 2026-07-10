@@ -92,6 +92,9 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
   // only one set's winner and silently drop the rest.
   const adEvals = (evals || []).filter((e) => e.level === "ad");
   const latestAdSetEval = (evals || []).find((e) => e.level === "adset");
+  // evals is ordered evaluated_at desc, so the first ad-level row is the most recent —
+  // used only for the legacy creative_insights fallback when no genome capture exists.
+  const latestAdEval = adEvals[0] || null;
 
   if (!creative && adEvals.length > 0) {
     const winnerIds = new Set();
