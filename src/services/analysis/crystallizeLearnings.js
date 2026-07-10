@@ -144,6 +144,51 @@ export function pickTrigger(plan, now = Date.now()) {
 }
 
 /**
+ * Resolve the plan behind a live/ended campaign. Blot-built plans link to the
+ * campaign ENTITY (campaign_plans.campaign_entity_id) and leave campaign_id null;
+ * only some paths stamp the meta id onto campaign_id. Try the direct meta-id match
+ * first (cheap, and correct for plans that have it), then fall back to the entity
+ * link via the campaigns table. Guarantee the returned plan carries the meta id on
+ * campaign_id — writeProductLearnings + the ledger read key on it, so a null there
+ * silently starves the whole learning loop (the bug this fixes).
+ */
+export async function resolvePlanForCampaign(adminClient, userId, metaCampaignId) {
+  const { data: direct } = await adminClient
+    .from("campaign_plans")
+    .select("*")
+    .eq("campaign_id", metaCampaignId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  let plan = direct;
+
+  if (!plan) {
+    const { data: camp } = await adminClient
+      .from("campaigns")
+      .select("id")
+      .eq("meta_campaign_id", metaCampaignId)
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (camp?.id) {
+      const { data: viaEntity } = await adminClient
+        .from("campaign_plans")
+        .select("*")
+        .eq("campaign_entity_id", camp.id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      plan = viaEntity;
+    }
+  }
+
+  // Downstream keys on the meta id; backfill it when the plan row didn't store it.
+  if (plan && !plan.campaign_id) plan = { ...plan, campaign_id: metaCampaignId };
+  return plan;
+}
+
+/**
  * @param {{ adminClient: object, userId: string, metaCampaignId: string, fresh: object, significant?: boolean }} args
  * @param {boolean} [args.significant] — the analyzer's own read is statistically
  *   sufficient (facts.significance.sufficient). Gates the mid-flight provisional
@@ -158,17 +203,12 @@ export async function maybeCrystallizeLearnings({ adminClient, userId, metaCampa
   // (a real emerging result, not noise). Still-thin live campaigns record nothing.
   if (!ended && !significant) return false;
 
-  // Latest plan for this campaign (campaign_plans.campaign_id is the meta id — the
-  // same key the ledger rows and aggregateActualMetrics use).
-  const { data: plan } = await adminClient
-    .from("campaign_plans")
-    .select("*")
-    .eq("campaign_id", metaCampaignId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (!plan || !plan.plan_data?.game_plan?.launch_date) return false;
+  const plan = await resolvePlanForCampaign(adminClient, userId, metaCampaignId);
+  if (!plan) {
+    console.log(`[crystallizeLearnings] no plan resolved for ${metaCampaignId} — skipped`);
+    return false;
+  }
+  if (!plan.plan_data?.game_plan?.launch_date) return false;
 
   // Ended → a FINAL trigger (wrap_up / early_pause). Live-but-significant → a
   // PROVISIONAL "strategy_decision" trigger, which writeProductLearnings records

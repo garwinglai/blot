@@ -24,6 +24,29 @@ function fakeAdmin(plan) {
 
 const endedPlan = { id: "p1", campaign_id: "camp_1", plan_data: { game_plan: { launch_date: "2026-01-01", duration_days: 14 } } };
 
+// Blot-built plan: linked via campaign_entity_id, campaign_id column left NULL.
+// The direct campaign_id lookup misses; resolution must fall back to the entity.
+function fakeAdminEntityLinked(plan, campId = "entity_1") {
+  return {
+    from: (table) => {
+      const eqs = {};
+      const builder = {
+        select: () => builder,
+        eq: (c, v) => { eqs[c] = v; return builder; },
+        order: () => builder,
+        limit: () => builder,
+        maybeSingle: () => {
+          if (table === "campaign_plans" && "campaign_id" in eqs) return Promise.resolve({ data: null }); // no direct match
+          if (table === "campaigns") return Promise.resolve({ data: { id: campId } });
+          if (table === "campaign_plans" && "campaign_entity_id" in eqs) return Promise.resolve({ data: plan });
+          return Promise.resolve({ data: null });
+        },
+      };
+      return builder;
+    },
+  };
+}
+
 describe("isCampaignEnded", () => {
   it("live + delivering → false", () => expect(isCampaignEnded(liveFresh)).toBe(false));
   it("non-ACTIVE status → true", () => expect(isCampaignEnded(pausedFresh)).toBe(true));
@@ -106,6 +129,17 @@ describe("maybeCrystallizeLearnings", () => {
     const [, args] = writeSpy.mock.calls[0];
     // strategy_decision → writeProductLearnings records blot_assessment "in_progress".
     expect(args).toMatchObject({ userId: "u1", plan: endedPlan, trigger: "strategy_decision" });
+  });
+
+  it("resolves the plan via campaign_entity_id when campaign_id is null, backfilling the meta id", async () => {
+    // The bug this covers: Blot-built plans store campaign_id NULL, so the direct
+    // meta-id lookup found nothing and crystallization silently never fired.
+    const entityPlan = { id: "p2", plan_data: { game_plan: { launch_date: "2026-01-01", duration_days: 14 } } };
+    const ok = await maybeCrystallizeLearnings({ adminClient: fakeAdminEntityLinked(entityPlan), userId: "u1", metaCampaignId: "meta_9", fresh: pausedFresh });
+    expect(ok).toBe(true);
+    const [, args] = writeSpy.mock.calls[0];
+    expect(args.plan.id).toBe("p2");
+    expect(args.plan.campaign_id).toBe("meta_9"); // backfilled from metaCampaignId for the ledger read
   });
 
   it("an ended campaign writes FINAL even when significance is unknown", async () => {
