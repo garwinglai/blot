@@ -600,7 +600,7 @@ export const FUNNEL_TAXONOMY_V5 = "ecom_dtc_v1";
  *
  * @typedef {("stage"|"delivery"|"creative"|"intent"|"revenue")} BandKind
  *
- * @typedef {("tier1_ad_outcomes"|"tier1_product_learnings"|"tier1_brand_aggregate"|"tier2_llm_research"|"tier3_unavailable")} BandTier
+ * @typedef {("tier1_product_learnings"|"tier1_brand_aggregate"|"tier2_llm_research"|"tier3_unavailable")} BandTier
  *
  * @typedef {Object} ExpectedBand — Unified band entry, kind-tagged. Source of truth replacing ExpectedFunnelBand.
  * @property {BandKind} kind — Which conceptual bucket the metric belongs to. Consumers filter by this (e.g. funnel chart shows `kind === "stage"`).

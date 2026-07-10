@@ -66,7 +66,7 @@ export function stagesForCreativeMix(creativeMix = "mixed") {
 //   revenue  — business outcomes (aov, roas, margin_adjusted_roas)
 //
 // grain — the natural unit of variance. Determines which Tier 1 reader applies:
-//   per_ad      — read from ad_outcomes (P25/P75 across past ads)
+//   per_ad      — no historical reader; falls through to Tier 2 (LLM research)
 //   per_campaign — read from product_learnings (P25/P75 across past campaigns)
 //   per_product  — read from products table or product_learnings (single point + variance)
 //
@@ -128,7 +128,6 @@ export const BAND_KINDS = Object.freeze(["stage", "delivery", "creative", "inten
 
 // Source: tier provenance taxonomy (3-tier cascade) | confidence: HIGH
 export const BAND_TIERS = Object.freeze([
-  "tier1_ad_outcomes",        // per-ad metrics from this product's past ads
   "tier1_product_learnings",  // per-campaign metrics from this product's past campaigns
   "tier1_brand_aggregate",    // brand-level fallback (across products)
   "tier2_llm_research",       // LLM research with cited sources

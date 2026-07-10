@@ -17,8 +17,8 @@
  * costs (the bug we just fixed).
  *
  * Thresholds are v1 heuristics anchored on rough DTC monthly-scale tiers; they
- * should be calibrated against ad_outcomes once we have enough campaigns to see
- * how recognition tier actually moves CVR. Order volume is the primary signal
+ * should be calibrated against product_learnings once we have enough campaigns to
+ * see how recognition tier actually moves CVR. Order volume is the primary signal
  * (orders ≈ buyers/month, the best proxy for how many people know the brand);
  * monthly revenue is a secondary floor for high-AOV/low-volume catalogs.
  *

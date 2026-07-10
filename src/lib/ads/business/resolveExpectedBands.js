@@ -3,10 +3,8 @@
  *
  * Walks the cascade for each metric in ALL_BAND_METRICS:
  *
- *   Tier 1a  resolveAdOutcomesBands       (per-ad grain, this product)
- *   Tier 1b  resolveProductLearningsBands (per-campaign grain, this product)
- *   Tier 1c  resolveAdOutcomesBands       (per-ad grain, brand-wide fallback)
- *   Tier 1d  resolveProductLearningsBands (per-campaign grain, brand-wide fallback)
+ *   Tier 1a  resolveProductLearningsBands (per-campaign grain, this product)
+ *   Tier 1b  resolveProductLearningsBands (per-campaign grain, brand-wide fallback)
  *   Tier 2   researchBenchmarkBands       (LLM + web search, cached 90d)
  *   Tier 3   tier3_unavailable sentinel   (band with null low/high)
  *
@@ -31,7 +29,6 @@ import {
   bandMetricSchema,
   bandMetricsForCreativeMix,
 } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
-import { resolveAdOutcomesBands } from "./resolveAdOutcomesBands";
 import { resolveProductLearningsBands } from "./resolveProductLearningsBands";
 import { researchBenchmarkBands } from "./researchBenchmarkBands";
 
@@ -65,27 +62,23 @@ export async function resolveExpectedBands({
   const targetMetrics = allTargetMetrics.filter((m) => !SYNTHETIC_PLAN_LEVEL_METRICS.includes(m.metric));
   const targetKeys = targetMetrics.map((m) => m.metric);
 
-  // Tier 1 pass — try product-scoped first, then brand-scoped.
-  const tier1ProductAd = await resolveAdOutcomesBands({ supabase, userId, productId });
+  // Tier 1 pass — product-scoped past-campaign learnings.
   const tier1ProductLearnings = await resolveProductLearningsBands({
     supabase, userId, productId, objective: dimensions?.objective,
   });
   const resolved = new Map();
-  mergeBands(resolved, tier1ProductAd);
   mergeBands(resolved, tier1ProductLearnings);
-  console.info(`[Path C] resolveExpectedBands Tier1-product: ad_outcomes=${tier1ProductAd.size} product_learnings=${tier1ProductLearnings.size} totalResolved=${resolved.size}/${targetKeys.length}`);
+  console.info(`[Path C] resolveExpectedBands Tier1-product: product_learnings=${tier1ProductLearnings.size} totalResolved=${resolved.size}/${targetKeys.length}`);
 
   // Brand-wide fallback for metrics still unresolved.
   const stillMissing = (filter) => targetKeys.filter((k) => filter(k));
   const needsBrandFallback = stillMissing((k) => !resolved.has(k));
   if (needsBrandFallback.length > 0) {
-    const tier1BrandAd = await resolveAdOutcomesBands({ supabase, userId });
     const tier1BrandLearnings = await resolveProductLearningsBands({
       supabase, userId, objective: dimensions?.objective,
     });
-    mergeBands(resolved, tier1BrandAd, needsBrandFallback);
     mergeBands(resolved, tier1BrandLearnings, needsBrandFallback);
-    console.info(`[Path C] resolveExpectedBands Tier1-brand: ad_outcomes=${tier1BrandAd.size} product_learnings=${tier1BrandLearnings.size} totalResolved=${resolved.size}/${targetKeys.length}`);
+    console.info(`[Path C] resolveExpectedBands Tier1-brand: product_learnings=${tier1BrandLearnings.size} totalResolved=${resolved.size}/${targetKeys.length}`);
   }
 
   // Special-case AOV before deciding Tier 2 missing-metrics list.
