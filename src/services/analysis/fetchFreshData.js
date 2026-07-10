@@ -386,6 +386,9 @@ function summarizeAds(ads) {
       adsetId: ad.adsetId || ad.adset_id || null,
       adsetName: ad.adsetName || null,
       effectiveStatus: ad.effectiveStatus,
+      // When this creative first went live — the bench-freshness signal for the
+      // ongoing test program (how old is each ad, when did new creative last enter).
+      createdTime: ad.createdTime || ad.created_time || null,
       format,
       headline: c.headline || c.title || null,
       body: c.body ? (c.body.length > 80 ? c.body.slice(0, 80) + "..." : c.body) : null,

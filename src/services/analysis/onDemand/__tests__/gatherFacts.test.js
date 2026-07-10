@@ -14,6 +14,7 @@ import {
   buildTodaySnapshot,
   isLearningLimited,
   buildBenchmarkComparison,
+  summarizeCreativePortfolio,
 } from "../gatherFacts";
 import { OBJECTIVE_PROFILES } from "../objectiveProfiles";
 
@@ -458,5 +459,27 @@ describe("gatherFacts (integration)", () => {
     expect(d.campaign_state).toBe("dormant");
     expect(d.recency.delivering_now).toBe(false);
     expect(d.recency.days_since_last_delivery).toBe(228);
+  });
+});
+
+describe("summarizeCreativePortfolio", () => {
+  it("returns null when nothing is delivering", () => {
+    expect(summarizeCreativePortfolio([])).toBe(null);
+    expect(summarizeCreativePortfolio([{ ref: "ad:0", impressions: 0 }])).toBe(null);
+  });
+
+  it("reports bench freshness: active count, newest/oldest dates, fatiguing ads", () => {
+    const ads = [
+      { ref: "ad:0", name: "Automation", impressions: 5000, frequency: 1.8, createdTime: "2026-06-01T00:00:00+0000" },
+      { ref: "ad:1", name: "Pain point", impressions: 4000, frequency: 4.2, createdTime: "2026-05-01T00:00:00+0000" },
+      { ref: "ad:2", name: "No delivery", impressions: 0, frequency: 0, createdTime: "2026-07-01T00:00:00+0000" },
+    ];
+    const p = summarizeCreativePortfolio(ads);
+    expect(p.active_ad_count).toBe(2); // ad:2 dropped (no impressions)
+    expect(p.newest_creative_date).toBe("2026-06-01T00:00:00+0000");
+    expect(p.oldest_creative_date).toBe("2026-05-01T00:00:00+0000");
+    // Only the ad above the cold-audience frequency threshold is flagged.
+    expect(p.fatiguing_ads).toHaveLength(1);
+    expect(p.fatiguing_ads[0].ref).toBe("ad:1");
   });
 });

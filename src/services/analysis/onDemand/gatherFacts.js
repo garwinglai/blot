@@ -1200,6 +1200,9 @@ export function gatherFacts(fresh, businessContext = {}) {
     // budget share) so scale/kill/promote calls are grounded, not eyeballed.
     ad_sets: adSets,
     ads,
+    // Creative portfolio state — bench freshness for the ongoing test program:
+    // how many creatives are live, newest/oldest creative dates, which are fatiguing.
+    creative_portfolio: summarizeCreativePortfolio(ads),
     // Spend broken down by placement / age / gender / device (from the daily sync),
     // so the LLM can localize WHERE the budget is winning or wasting. null if unsynced.
     segments: summarizeSegments(fresh.breakdowns),
@@ -1207,6 +1210,30 @@ export function gatherFacts(fresh, businessContext = {}) {
     // JUDGMENT — fatigue, weak CTR, scale/kill — is the LLM's call from the facts
     // above, no longer pre-decided here (see feedback_surface_the_llm).
     signals: operational.signals,
+  };
+}
+
+/**
+ * Creative portfolio state — the bench-freshness read the ongoing test program
+ * needs (see reason.js THE NEXT PLAY). How many creatives are live, when the newest
+ * and oldest entered, and which are fatiguing (frequency past the cold-audience
+ * threshold). Facts only: the LLM judges whether the pipeline is fresh and what to
+ * test next. Dates are raw (advertiser calendar) — the model measures recency
+ * against the TODAY line, never its own clock. null when nothing is delivering.
+ */
+export function summarizeCreativePortfolio(ads = []) {
+  const live = (ads || []).filter((a) => (a.impressions || 0) > 0);
+  if (!live.length) return null;
+  const dates = live.map((a) => a.createdTime || null).filter(Boolean).sort();
+  const fatiguing = live
+    .filter((a) => (a.frequency || 0) > FATIGUE_THRESHOLDS.FREQ_PROSPECTING)
+    .map((a) => ({ ref: a.ref, name: a.name || null, frequency: round2(a.frequency) }));
+  return {
+    active_ad_count: live.length,
+    newest_creative_date: dates.length ? dates[dates.length - 1] : null,
+    oldest_creative_date: dates.length ? dates[0] : null,
+    fatiguing_ads: fatiguing,
+    freq_fatigue_threshold: FATIGUE_THRESHOLDS.FREQ_PROSPECTING,
   };
 }
 
