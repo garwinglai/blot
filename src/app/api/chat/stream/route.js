@@ -574,8 +574,15 @@ export async function POST(request) {
     // immediately instead of paraphrasing. (Ported from the legacy buildCampaignAnalystRoute.)
     if (notificationCtx) {
       const nc = typeof notificationCtx === "string" ? { title: notificationCtx } : notificationCtx;
+      // Notifications are now severe warnings only (a campaign stopped delivering,
+      // spending with no conversions, an account/ad issue). Surface the exact
+      // condition that fired — trigger_key + observed value when present — so Blot
+      // explains THIS problem and what to check, grounded on the campaign data.
+      const triggerLine = nc.trigger_key
+        ? `\nCondition: ${nc.trigger_key}${nc.observed != null ? ` (observed: ${nc.observed})` : ""}`
+        : "";
       knowledgeBlocksForUnified +=
-        `\n\n[NOTIFICATION CONTEXT]\nThe user opened this chat from a notification.\nType: ${nc.type || "unknown"}\nTitle: ${nc.title}\nDetails: ${nc.body || "None"}\nRespond with specific, actionable advice for this situation. Do not ask what they need help with.${buildNotificationToolDirective(nc.type)}`;
+        `\n\n[NOTIFICATION CONTEXT]\nThe user opened this chat from a notification.\nType: ${nc.type || "unknown"}\nTitle: ${nc.title}\nDetails: ${nc.body || "None"}${triggerLine}\nRespond with specific, actionable advice for this situation. Do not ask what they need help with.${buildNotificationToolDirective(nc.type)}`;
     }
 
     // ── Focused recommendation → chat ──
@@ -743,6 +750,10 @@ export async function POST(request) {
         metadata: {
           mentions,
           ...(imageUrlsForMessage?.length > 0 && { image_urls: imageUrlsForMessage }),
+          // The auto-fired seed turn on a notification-opened chat is hidden from
+          // the transcript (the client filters seed_hidden), so Blot reads as
+          // speaking first. Persist the flag so it stays hidden after a reload.
+          ...(extraMetadata?.seed_hidden && { seed_hidden: true }),
         },
       })
       .select()

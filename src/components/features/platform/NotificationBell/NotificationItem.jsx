@@ -56,25 +56,25 @@ function deriveDisplay(notification) {
   return { headline: title, context: null };
 }
 
-export default function NotificationItem({ notification, onChat, onDismiss }) {
+export default function NotificationItem({ notification, onChat, onMarkDone, isRead = false }) {
   const dotColor = SEVERITY_COLORS[notification.type] || "bg-slate/40";
   const { headline, context } = deriveDisplay(notification);
 
-  const handleDismiss = (e) => {
+  const handleMarkDone = (e) => {
     e.stopPropagation();
-    onDismiss(notification);
+    onMarkDone(notification);
   };
 
   return (
     <button
       type="button"
       onClick={() => onChat(notification)}
-      className="group relative w-full text-left px-4 py-3 border-b border-slate/10 last:border-b-0 hover:bg-grape/[0.04] transition-colors cursor-pointer"
+      className={`group relative w-full text-left px-4 py-3 border-b border-slate/10 last:border-b-0 hover:bg-grape/[0.04] transition-colors cursor-pointer ${isRead ? "opacity-60" : ""}`}
     >
-      <div className="flex items-start gap-2.5 pr-5">
-        <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-[6px] ${dotColor}`} />
+      <div className="flex items-start gap-2.5 pr-7">
+        <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-[6px] ${isRead ? "bg-slate/25" : dotColor}`} />
         <div className="flex-1 min-w-0">
-          <p className="text-[13px] font-semibold text-ink leading-snug">{headline}</p>
+          <p className={`text-[13px] text-ink leading-snug ${isRead ? "font-medium" : "font-semibold"}`}>{headline}</p>
           {context && (
             <p className="text-[11px] text-slate/55 mt-0.5 truncate">{context}</p>
           )}
@@ -88,17 +88,19 @@ export default function NotificationItem({ notification, onChat, onDismiss }) {
       {/* Persistent chevron — the "this opens the campaign" cue. */}
       <ChevronRightIcon className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate/25 group-hover:text-slate/50 transition-colors" />
 
-      {/* Dismiss — hover only, tucked top-right so it never competes with the headline. */}
+      {/* Mark as done — always visible, button-like, tucked top-right. Clears the
+          notification once the issue is handled (a check reads as "resolved"). */}
       <span
         role="button"
         tabIndex={0}
-        onClick={handleDismiss}
-        onKeyDown={(e) => e.key === "Enter" && handleDismiss(e)}
-        className="absolute right-1.5 top-1.5 p-1 rounded text-slate/30 hover:text-slate/70 hover:bg-slate/10 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-        aria-label="Dismiss notification"
+        onClick={handleMarkDone}
+        onKeyDown={(e) => e.key === "Enter" && handleMarkDone(e)}
+        title="Mark as done"
+        className="absolute right-1.5 top-1.5 p-1 rounded-md text-slate/60 hover:text-sage hover:bg-sage/10 transition-colors cursor-pointer"
+        aria-label="Mark as done"
       >
-        <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-          <path d="M3.5 3.5l7 7M10.5 3.5l-7 7" />
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2.5 7.5l3 3 6-6.5" />
         </svg>
       </span>
     </button>

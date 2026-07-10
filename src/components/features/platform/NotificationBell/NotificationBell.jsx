@@ -18,6 +18,10 @@ export default function NotificationBell() {
 
   useClickOutside(ref, () => setOpen(false));
 
+  // Unread on top, read grouped underneath — the badge tracks the unread group.
+  const unread = notifications.filter((n) => !n.is_read);
+  const read = notifications.filter((n) => n.is_read);
+
   // Show a bottom fade only while there's more list below the fold — a clear
   // "there's more, scroll down" cue that hides once you reach the bottom.
   const updateScrollFade = useCallback(() => {
@@ -35,7 +39,10 @@ export default function NotificationBell() {
     if (result) router.push(result.url);
   }, [chatFromNotification, router]);
 
-  const handleDismiss = useCallback(async (notification) => {
+  // Mark as done = clear it from the list (the issue is handled). Critical ones
+  // route through a confirm modal first so an account/ad alert never vanishes on
+  // a stray click; the modal resolves them.
+  const handleMarkDone = useCallback(async (notification) => {
     if (notification.is_critical) {
       setCriticalNotif(notification);
       setOpen(false);
@@ -108,9 +115,19 @@ export default function NotificationBell() {
                 <p className="text-xs text-slate/60 mt-1">Blot checks daily at 6am</p>
               </div>
             ) : (
-              notifications.map((n) => (
-                <NotificationItem key={n.id} notification={n} onChat={handleChat} onDismiss={handleDismiss} />
-              ))
+              <>
+                {unread.map((n) => (
+                  <NotificationItem key={n.id} notification={n} onChat={handleChat} onMarkDone={handleMarkDone} />
+                ))}
+                {read.length > 0 && (
+                  <div className="px-4 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate/40">
+                    Read
+                  </div>
+                )}
+                {read.map((n) => (
+                  <NotificationItem key={n.id} notification={n} onChat={handleChat} onMarkDone={handleMarkDone} isRead />
+                ))}
+              </>
             )}
           </div>
           {showScrollFade && (

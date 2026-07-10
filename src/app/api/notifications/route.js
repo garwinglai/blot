@@ -1,8 +1,8 @@
 /**
  * Notifications API Route
  * GET    /api/notifications — list all user notifications
- * PATCH  /api/notifications — link conversation to notification
- * DELETE /api/notifications — dismiss notifications (critical ones require resolve: true)
+ * PATCH  /api/notifications — mark read (read: true) and/or link a conversation
+ * DELETE /api/notifications — mark done / dismiss (critical ones require resolve: true)
  */
 
 import { NextResponse } from "next/server";
@@ -27,7 +27,9 @@ export async function GET() {
 
     return NextResponse.json({
       notifications: notifications || [],
-      unreadCount: (notifications || []).length,
+      // The bell badge counts UNREAD only — clicking a notification marks it read,
+      // so the badge reflects "things I haven't looked at," not total volume.
+      unreadCount: (notifications || []).filter((n) => !n.is_read).length,
     });
   } catch (err) {
     console.error("[notifications] GET error:", err);
@@ -40,14 +42,21 @@ export async function PATCH(request) {
     const { user, error: authError, supabase } = await getAuthUser();
     if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const { notificationIds, conversationId } = await request.json();
+    const { notificationIds, conversationId, read } = await request.json();
 
-    if (conversationId && Array.isArray(notificationIds)) {
-      await supabase
-        .from("notifications")
-        .update({ conversation_id: conversationId })
-        .eq("user_id", user.id)
-        .in("id", notificationIds);
+    if (Array.isArray(notificationIds) && notificationIds.length > 0) {
+      const patch = {};
+      // Mark read — clears the badge for these (badge counts unread only).
+      if (read) { patch.is_read = true; patch.read_at = new Date().toISOString(); }
+      // Link the conversation opened from the notification, so re-clicks reuse it.
+      if (conversationId) patch.conversation_id = conversationId;
+      if (Object.keys(patch).length > 0) {
+        await supabase
+          .from("notifications")
+          .update(patch)
+          .eq("user_id", user.id)
+          .in("id", notificationIds);
+      }
     }
 
     return NextResponse.json({ success: true });

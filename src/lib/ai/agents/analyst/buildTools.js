@@ -20,6 +20,7 @@ import { createGetAccountSpendStatusTool } from "./tools/getAccountSpendStatus";
 import { createAskCampaignForActionTool } from "./tools/askCampaignForAction";
 import { createInspectLandingPageTool } from "./tools/inspectLandingPage";
 import { createRecordAnalysisOutcomeTool } from "./tools/recordAnalysisOutcome";
+import { createMarkNotificationDoneTool } from "./tools/markNotificationDone";
 
 /**
  * @param {"analyze"|"execute"} mode
@@ -66,14 +67,22 @@ export function buildAnalystTools(mode, context = {}) {
     ? { get_account_spend_status: createGetAccountSpendStatusTool(context) }
     : {};
 
+  // Opened from a notification → let Blot clear it once the issue is resolved (the
+  // same "Mark as done" the user can click). Available in both campaign and plain
+  // notification chats, so it rides alongside every return branch below.
+  const notificationTools = context.conversation?.metadata?.notification_context?.notification_id
+    ? { mark_notification_done: createMarkNotificationDoneTool(context) }
+    : {};
+
   if (mode === "execute") {
     if (context.hasCampaignContext) {
-      return { ...planEditTool, ...campaignActionTools, ...accountTools };
+      return { ...planEditTool, ...campaignActionTools, ...accountTools, ...notificationTools };
     }
     return {
       analyze_ad_performance: createAnalyzeAdPerformanceTool(),
       ...planEditTool,
       ...accountTools,
+      ...notificationTools,
     };
   }
 
@@ -85,7 +94,7 @@ export function buildAnalystTools(mode, context = {}) {
   // Reanalyze control, not spawn a fresh report + link card in chat. Blot records new info
   // (record_analysis_outcome) and points the owner to Reanalyze — see CAMPAIGN_ANALYST_DISCIPLINE.
   if (context.hasCampaignContext) {
-    return { ...planEditTool, ...campaignActionTools };
+    return { ...planEditTool, ...campaignActionTools, ...notificationTools };
   }
   return {
     list_campaigns: createListCampaignsTool(context),
@@ -97,5 +106,6 @@ export function buildAnalystTools(mode, context = {}) {
     ...planEditTool,
     ...campaignPickerTool,
     ...accountTools,
+    ...notificationTools,
   };
 }

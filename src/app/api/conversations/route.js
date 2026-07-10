@@ -367,6 +367,7 @@ export async function POST(request) {
     let notificationBody = null;
     let notificationType = null;
     let notificationId = null;
+    let notificationMetadata = null;
     try {
       const body = await request.json();
       campaignId = body?.campaignId ?? null;
@@ -374,6 +375,7 @@ export async function POST(request) {
       notificationBody = body?.notificationBody ?? null;
       notificationType = body?.notificationType ?? null;
       notificationId = body?.notificationId ?? null;
+      notificationMetadata = body?.notificationMetadata ?? null;
     } catch {
       // No body or invalid JSON — create normal (home) conversation
     }
@@ -417,6 +419,11 @@ export async function POST(request) {
         title: notificationTitle,
         body: notificationBody || "",
         notification_id: notificationId || null,
+        // The alert's structured "why" — trigger_key + observed value for a
+        // severe watch trip, campaign_name for others. Lets chat ground its
+        // explanation on the exact condition instead of just the headline.
+        trigger_key: notificationMetadata?.trigger_key || null,
+        observed: notificationMetadata?.observed ?? null,
       };
     }
     if (Object.keys(metadata).length > 0) {
@@ -460,7 +467,11 @@ export async function POST(request) {
         body: notificationBody,
       });
 
-      const greetingMetadata = { source: "notification" };
+      // seed_hidden hides this greeting from the transcript: the client auto-fires
+      // Blot's full read as the opener, so the notification-body echo shouldn't
+      // lead. Kept in the DB as a non-empty first message (list + title) and as a
+      // fallback if the auto-fire ever doesn't run.
+      const greetingMetadata = { source: "notification", seed_hidden: true };
       if (proactivePayload) {
         greetingMetadata.pending_action = {
           id: crypto.randomUUID(),

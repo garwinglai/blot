@@ -45,6 +45,25 @@ export function useNotifications() {
   };
 
   const chatFromNotification = async (notification) => {
+    // Mark read INSTANTLY — before any network call — so the badge drops and the
+    // row greys the moment the user clicks, not after the conversation loads. The
+    // badge counts unread only, so this is the whole update.
+    if (!notification.is_read) {
+      mutate(
+        (cur) =>
+          cur
+            ? {
+                ...cur,
+                notifications: (cur.notifications || []).map((n) =>
+                  n.id === notification.id ? { ...n, is_read: true } : n,
+                ),
+                unreadCount: Math.max(0, (cur.unreadCount || 0) - 1),
+              }
+            : cur,
+        { revalidate: false },
+      );
+    }
+
     const res = await fetch("/api/conversations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -54,10 +73,22 @@ export function useNotifications() {
         notificationTitle: notification.title,
         notificationBody: notification.body || "",
         notificationId: notification.id,
+        // The structured "why" behind the alert (trigger_key, observed value,
+        // campaign_name) so chat can explain the specific condition, not just
+        // the headline. plan_watch carries trigger_key; others carry context.
+        notificationMetadata: notification.metadata || null,
       }),
     });
     if (!res.ok) return null;
     const { conversation } = await res.json();
+
+    // Persist the read + link the conversation so a re-click reuses it.
+    fetch("/api/notifications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ notificationIds: [notification.id], read: true, conversationId: conversation.id }),
+    }).catch(() => {});
+
     const url = notification.campaign_id
       ? `/home/${conversation.id}?panel=campaigns&cid=${notification.campaign_id}`
       : `/home/${conversation.id}`;

@@ -1,13 +1,17 @@
 /**
- * Per-user pipeline for the daily cron job.
- * Pipeline: refresh token → sync metrics → sync campaigns → analyze each campaign
- * (the one analysis brain) → notify → plan lifecycle.
+ * Per-user pipeline for the daily sync cron.
  *
- * The analysis itself is analyzeCampaign — the SAME brain the Report tab and chat
- * use (gatherFacts → reason → guard → persist). Cron just runs it on a schedule
- * per campaign and turns the persisted findings/actions into notifications. Metrics
- * ingestion + plan lifecycle (phase transitions, learning sync, learnings) stay
- * here because they're orthogonal to the analysis surface.
+ * Lean by design: refresh the Meta token, pull metrics into the ledger, sync
+ * Shopify orders, and sync campaign status. The expensive per-campaign LLM
+ * analysis was REMOVED — Blot analyzes on demand (the Report tab + chat run
+ * analyzeCampaign, which backfills campaign_metrics_daily AND crystallizes
+ * product_learnings itself, so the learning loop no longer needs the cron).
+ *
+ * This cron exists only to (1) keep the metrics ledger current so the on-demand
+ * analyzer + the severe-condition monitor (monitor-campaign-plans) have data, and
+ * (2) surface account-level breakage the user needs to know about (token expiry,
+ * a campaign paused on Meta). Everything strategic lives in the analysis the user
+ * opens.
  */
 
 import { refreshMetaTokenIfNeeded } from "@/services/integrations/meta/refreshToken";
@@ -16,16 +20,8 @@ import { syncShopifyOrders } from "@/services/analysis/syncShopify";
 import {
   upsertCoreMetrics, upsertBreakdowns, upsertFunnelMetrics, upsertShopifyOrders,
 } from "@/services/analysis/upsertRows";
-import { fetchCampaignData } from "@/services/analysis/fetchCampaignData";
-import { analyzeCampaign } from "@/services/analysis/onDemand/analyzeCampaign";
-import { createNotifications } from "@/services/analysis/createNotifications";
-import { detectPhaseTransition } from "@/lib/ads/business/detectPhaseTransition";
-import { appendAuditEntry, buildStrategicSnapshot } from "@/lib/ads/business/planAudit";
-import { getAdSets } from "@/services/meta/adsets";
-import { writeProductLearnings } from "@/services/analysis/writeProductLearnings";
 import { syncMetaCampaignsToDb } from "@/services/meta/campaigns";
 import { maybeSendAlert } from "@/services/email/campaignAlerts";
-import { synthesizeOverview } from "@/services/overview/synthesize";
 
 export async function processUserPipeline(adminClient, integration) {
   const userId = integration.user_id;
@@ -73,7 +69,8 @@ export async function processUserPipeline(adminClient, integration) {
     .maybeSingle();
   const window = resolveSyncWindow(latest?.date || null);
 
-  // Fetch & upsert Meta metrics
+  // Fetch & upsert Meta metrics — this fills the ledger the on-demand analyzer and
+  // the severe-condition monitor both read.
   const { coreRows, breakdownRows, funnelRows } = await syncMetaMetrics(
     integration.access_token, integration.ad_account_id, userId, window
   );
@@ -91,159 +88,27 @@ export async function processUserPipeline(adminClient, integration) {
     await upsertShopifyOrders(adminClient, userId, shopifyRow);
   }
 
-  const campaignIds = [...new Set(coreRows.filter((r) => r.campaign_id).map((r) => r.campaign_id))];
-
-  // Import unrecognized Meta campaigns and sync statuses
+  // Import unrecognized Meta campaigns and sync statuses. A campaign that went
+  // PAUSED on Meta is worth a notification (it stopped running, possibly a Meta
+  // action). A resume or other transition is not a warning, so we don't ring the
+  // bell for it — the user drives everything else from the campaign itself.
   try {
     const { statusChanges } = await syncMetaCampaignsToDb(
       adminClient, userId, integration.access_token, integration.ad_account_id
     );
 
-    // Notify on status changes detected from Meta. Title is the HEADLINE (the
-    // event); the campaign name rides in metadata so the bell renders it as a
-    // subtitle, consistent with every other notification.
     for (const change of statusChanges) {
-      const title = change.newStatus === "paused"
-        ? "Campaign paused on Meta"
-        : change.newStatus === "live"
-          ? "Campaign resumed on Meta"
-          : `Campaign status changed to ${change.newStatus}`;
-
+      if (change.newStatus !== "paused") continue;
       await adminClient.from("notifications").insert({
         user_id: userId,
         campaign_id: change.campaignId,
-        title,
-        body: `Campaign was ${change.oldStatus}, now ${change.newStatus} on Meta.`,
+        title: "Campaign paused on Meta",
+        body: `Campaign was ${change.oldStatus}, now paused on Meta.`,
         type: "diagnosis",
         metadata: { campaign_name: change.name },
       });
     }
   } catch (err) {
     console.warn(`[cron] Campaign sync failed for user ${userId}:`, err.message);
-  }
-
-  for (const campaignId of campaignIds) {
-    // The one analysis brain — same path the Report tab + chat use. It writes the
-    // health row, diagnoses, and lifecycle actions; we read those back to notify.
-    try {
-      await analyzeCampaign({
-        adminClient,
-        userId,
-        accessToken: integration.access_token,
-        metaCampaignId: campaignId,
-      });
-    } catch (err) {
-      console.error(`[cron] analyze failed for campaign ${campaignId}:`, err.message);
-      continue;
-    }
-
-    const [{ data: pendingDiagnoses }, { data: pendingActions }] = await Promise.all([
-      adminClient.from("diagnosis_results")
-        .select("id, title, prescription, action_id")
-        .eq("user_id", userId).eq("campaign_id", campaignId).eq("status", "pending"),
-      adminClient.from("lifecycle_actions")
-        .select("id, action_type, severity, reasoning, entity_type, entity_id, signal_data")
-        .eq("user_id", userId).eq("campaign_id", campaignId).eq("status", "pending"),
-    ]);
-
-    await createNotifications(adminClient, userId, campaignId, pendingDiagnoses || [], pendingActions || []);
-
-    // ── Plan lifecycle (orthogonal to analysis) ───────────────────────
-    const data = await fetchCampaignData(adminClient, userId, campaignId);
-    const campaignRow = data.coreMetrics.find((r) => r.entity_type === "campaign");
-    const weeklyConversions = data.coreMetrics
-      .filter((r) => r.entity_type === "campaign")
-      .reduce((sum, r) => sum + (r.conversions || 0), 0);
-    const hasScaleAction = (pendingActions || []).some((a) => a.action_type === "scale_budget");
-
-    const { data: linkedPlan } = await adminClient
-      .from("campaign_plans")
-      .select("id, current_phase, version, plan_data")
-      .eq("user_id", userId)
-      .eq("campaign_id", campaignId)
-      .maybeSingle();
-
-    if (linkedPlan) {
-      // Sync learning phase status from Meta adsets to plan
-      try {
-        const adsets = await getAdSets(integration.access_token, campaignId, { includeInsights: false });
-        const overallLearningStatus = adsets.find((a) => a.learningStatus === "LEARNING")
-          ? "LEARNING"
-          : adsets.some((a) => a.learningStatus === "LEARNING_LIMITED") ? "LEARNING_LIMITED"
-          : adsets.length > 0 ? (adsets[0].learningStatus || null) : null;
-        const existingStatus = linkedPlan.plan_data?._learningStatus;
-        if (overallLearningStatus !== existingStatus) {
-          const updatedPlanData = { ...linkedPlan.plan_data, _learningStatus: overallLearningStatus };
-          await adminClient.from("campaign_plans").update({ plan_data: updatedPlanData }).eq("id", linkedPlan.id);
-          linkedPlan.plan_data = updatedPlanData;
-        }
-      } catch (err) {
-        console.warn(`[cron] Failed to sync learning status for campaign ${campaignId}:`, err.message);
-      }
-
-      const newPhase = detectPhaseTransition(
-        { weeklyConversions, deliveryStatus: campaignRow?.effective_status, hasScaleAction },
-        linkedPlan.current_phase,
-      );
-
-      if (newPhase) {
-        const newVersion = (linkedPlan.version || 1) + 1;
-        await adminClient
-          .from("campaign_plans")
-          .update({ current_phase: newPhase, version: newVersion })
-          .eq("id", linkedPlan.id);
-
-        await appendAuditEntry(adminClient, linkedPlan.id, {
-          action: "version_bump",
-          version: newVersion,
-          trigger: `phase_transition:${linkedPlan.current_phase}_to_${newPhase}`,
-          action_type: "blot_auto",
-          meta_delivery_status: campaignRow?.effective_status || null,
-          by: "blot",
-          snapshot: buildStrategicSnapshot({ ...linkedPlan.plan_data, current_phase: newPhase }),
-        });
-
-        // Early-pause product learnings: capture what we learned even from failed campaigns
-        if (newPhase === "paused" && linkedPlan.plan_data?.game_plan?.launch_date) {
-          try {
-            await writeProductLearnings(adminClient, { userId, plan: linkedPlan, trigger: "early_pause" });
-          } catch (err) {
-            console.warn(`[cron] Early-pause learnings failed for plan ${linkedPlan.id}:`, err.message);
-          }
-        }
-      }
-
-      // Stamp last_analyzed_at + pre-warm the editorial Overview synthesis cache so
-      // the user's first morning load is instant. Content-hash gated — no LLM call
-      // when nothing material changed. Wrapped so one bad plan can't break the loop.
-      await adminClient
-        .from("campaign_plans")
-        .update({ last_analyzed_at: new Date().toISOString() })
-        .eq("id", linkedPlan.id)
-        .eq("analysis_state", "analyzed");
-
-      try {
-        const [{ data: freshPlan }, { data: latestHealth }] = await Promise.all([
-          adminClient.from("campaign_plans").select("*").eq("id", linkedPlan.id).single(),
-          adminClient.from("campaign_health_scores")
-            .select("composite_health, break_even_signal, funnel_signal, trajectory_signal, benchmark_signal, segment_signal, creative_signal")
-            .eq("user_id", userId).eq("campaign_id", campaignId)
-            .order("computed_at", { ascending: false }).limit(1).maybeSingle(),
-        ]);
-
-        if (freshPlan && freshPlan.analysis_state === "analyzed") {
-          await synthesizeOverview({
-            supabase: adminClient,
-            userId,
-            campaignId,
-            plan: freshPlan,
-            health: { compositeHealth: latestHealth?.composite_health || "unknown", signals: latestHealth || {} },
-            pendingActions: pendingActions || [],
-          });
-        }
-      } catch (synthErr) {
-        console.error(`[cron] Overview synthesis failed for campaign ${campaignId}:`, synthErr.message);
-      }
-    }
   }
 }

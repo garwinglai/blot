@@ -90,9 +90,13 @@ export function useChatOrchestration() {
   }, []);
 
   function displayMessages() {
-    return pendingMessage && messages.length === 0
+    const base = pendingMessage && messages.length === 0
       ? [{ id: "pending-msg", role: "user", content: pendingMessage, created_at: new Date().toISOString() }]
       : messages;
+    // Hide the seed turn auto-fired when a chat opens from a notification, so Blot
+    // reads as proactively explaining the alert rather than answering an injected
+    // question. The message is still persisted + sent (the LLM sees it) — just not rendered.
+    return base.filter((m) => !m?.metadata?.seed_hidden);
   }
 
   const chatImages = useMemo(() => {
@@ -406,6 +410,38 @@ export function useChatOrchestration() {
   // Keep the self-ref pointed at the latest closure so the queue-flush in
   // `finally` always dispatches with current dependencies.
   useEffect(() => { handleSendRef.current = handleSend; }, [handleSend]);
+
+  // Notification-opened chat: auto-fire the analytical first turn so Blot opens
+  // with the full read + suggested actions instead of the user having to ask.
+  // The seed user message is hidden (seed_hidden), so it reads as Blot proactively
+  // explaining. The server already injects the [NOTIFICATION CONTEXT] directive and
+  // pins the campaign from conversation metadata; we just supply the trigger.
+  // Fires once per conversation, only before any real turn — so a revisit (or a
+  // reload after the read exists) never re-fires. If it ever fails, the static
+  // greeting the server wrote is still there as the fallback.
+  const notifAutoFiredRef = useRef(null);
+  useEffect(() => {
+    const meta = conversationData?.conversation?.metadata;
+    if (!meta?.notification_context || !currentId) return;
+    if (notifAutoFiredRef.current === currentId) return;
+    if (isLoading || isFetchingConversation) return;
+    const hasUserTurn = (messages || []).some((m) => m.role === "user");
+    // The server greeting is an assistant message tagged source:"notification";
+    // a real analysis is any other assistant message. Either means we're done.
+    const hasRealRead = (messages || []).some(
+      (m) => m.role === "assistant" && m.metadata?.source !== "notification",
+    );
+    if (hasUserTurn || hasRealRead) return;
+    notifAutoFiredRef.current = currentId;
+    const campaignId = meta.campaign_id || null;
+    const prompt =
+      "Walk me through what's happening here and what I should do. If there are specific moves you can make, set them up for me to approve.";
+    handleSendRef.current?.(
+      prompt, {}, null, null, null, [], null, null,
+      { seed_hidden: true }, null,
+      campaignId ? { pin_campaign_id: campaignId } : null,
+    );
+  }, [conversationData, currentId, messages, isLoading, isFetchingConversation]);
 
   // User Stop = abort the in-flight stream. The useChat catch branch handles
   // the partial-message preservation; the orchestration's queue is intentionally

@@ -36,6 +36,14 @@ const EMAIL_PREF = {
 };
 const DEFAULT_EMAIL_PREF = "performance_alerts";
 
+// Notifications are for SEVERE warnings only — an unambiguous "you're wasting
+// money" the user needs to see even when they're not looking. Everything else
+// (cost drift, frequency, volume, learning phase, deadline, pacing) is a
+// strategic judgment that belongs in the analysis the user opens, not a bell.
+// Those conditions still EVALUATE (they seed living_state prose) — they just
+// don't notify. See BLOT-NOTIFICATIONS-CUT.md.
+const NOTIFIABLE_TRIGGERS = new Set(["dormant", "no_conversions"]);
+
 // The notification HEADLINE (the alert). The campaign name is no longer prefixed
 // here — it rides in metadata.campaign_name so the bell renders it as a subtitle,
 // consistent across every producer.
@@ -62,6 +70,11 @@ export function bodyFor(trip) {
 export async function notifyWatchTrips(adminClient, { userId, planId, campaignId, campaignName = null, trips }) {
   if (!Array.isArray(trips) || trips.length === 0) return { created: 0 };
 
+  // Only severe conditions notify. The rest evaluated (for living_state prose)
+  // but never ring the bell.
+  trips = trips.filter((t) => NOTIFIABLE_TRIGGERS.has(t.key));
+  if (trips.length === 0) return { created: 0 };
+
   // Dedup against still-unread plan_watch notifications for THIS campaign, keyed
   // by trigger. A read/dismissed one is allowed to re-surface (the user cleared it).
   const { data: existing } = await adminClient
@@ -83,7 +96,9 @@ export async function notifyWatchTrips(adminClient, { userId, planId, campaignId
     title: titleFor(t),
     body: bodyFor(t),
     is_critical: false, // a pointer, dismissible — never a hard block
-    metadata: { plan_id: planId, trigger_key: t.key, campaign_name: campaignName || null },
+    // observed = the value that tripped the condition, so a chat opened from this
+    // notification can ground on the exact figure, not just the prose body.
+    metadata: { plan_id: planId, trigger_key: t.key, observed: t.observed ?? null, campaign_name: campaignName || null },
   }));
 
   const { error } = await adminClient.from("notifications").insert(rows);

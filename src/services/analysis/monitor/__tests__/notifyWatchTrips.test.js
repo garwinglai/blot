@@ -36,9 +36,16 @@ function makeClient({ existing = [] } = {}) {
   return { client: { from: () => chain }, calls };
 }
 
+// Notifications are severe-only now. dormant + no_conversions notify; the rest
+// (break_even, cost_per_result, etc.) evaluate for prose but never ring the bell.
 const TRIPS = [
-  { key: "break_even", message: "Cost per result is $63, above the $50 bar.", decision: "reassess the economics" },
-  { key: "dormant", message: "No delivery in 3 days.", decision: "check the budget" },
+  { key: "no_conversions", observed: 15000, message: "Spent $150 with no results yet.", decision: "check the pixel is firing" },
+  { key: "dormant", observed: 3, message: "No delivery in 3 days.", decision: "check the budget" },
+];
+
+const NON_SEVERE_TRIPS = [
+  { key: "break_even", observed: 6300, message: "Cost per result is $63, above the $50 bar.", decision: "reassess the economics" },
+  { key: "cost_per_result", observed: 4200, message: "Cost per result is climbing.", decision: "reassess targeting" },
 ];
 
 describe("notifyWatchTrips", () => {
@@ -47,7 +54,15 @@ describe("notifyWatchTrips", () => {
     expect(await notifyWatchTrips(client, { userId: "u", planId: "p", campaignId: "c", trips: [] })).toEqual({ created: 0 });
   });
 
-  it("inserts one pointer notification per fresh trip, with dedup metadata + email", async () => {
+  it("filters out non-severe trips — only dormant + no_conversions ring the bell", async () => {
+    const { client, calls } = makeClient({ existing: [] });
+    const res = await notifyWatchTrips(client, { userId: "u", planId: "p1", campaignId: "cmp", trips: NON_SEVERE_TRIPS });
+    expect(res.created).toBe(0);
+    expect(calls.inserted).toBeNull();
+    expect(maybeSendAlert).not.toHaveBeenCalled();
+  });
+
+  it("inserts one pointer notification per fresh severe trip, with dedup metadata + email", async () => {
     const { client, calls } = makeClient({ existing: [] });
     const res = await notifyWatchTrips(client, { userId: "u", planId: "p1", campaignId: "cmp", campaignName: "Ellie Pad", trips: TRIPS });
     expect(res.created).toBe(2);
@@ -58,25 +73,26 @@ describe("notifyWatchTrips", () => {
     expect(first.is_critical).toBe(false); // never a hard block
     // Title is the HEADLINE only; the campaign name rides in metadata (the bell
     // renders it as a subtitle, consistent across producers).
-    expect(first.title).toBe("Cost per sale is above your break-even");
+    expect(first.title).toBe("Spending with no conversions yet");
     expect(first.title).not.toContain("Ellie Pad");
-    expect(first.body).toContain("above the $50 bar");
-    expect(first.metadata).toEqual({ plan_id: "p1", trigger_key: "break_even", campaign_name: "Ellie Pad" });
+    expect(first.body).toContain("no results yet");
+    // observed rides in metadata so a chat opened from the alert grounds on the figure.
+    expect(first.metadata).toEqual({ plan_id: "p1", trigger_key: "no_conversions", observed: 15000, campaign_name: "Ellie Pad" });
     expect(maybeSendAlert).toHaveBeenCalledTimes(2);
   });
 
   it("dedups against a still-unread notification for the same trigger", async () => {
-    const { client, calls } = makeClient({ existing: [{ metadata: { plan_id: "p1", trigger_key: "break_even" } }] });
+    const { client, calls } = makeClient({ existing: [{ metadata: { plan_id: "p1", trigger_key: "no_conversions" } }] });
     const res = await notifyWatchTrips(client, { userId: "u", planId: "p1", campaignId: "cmp", trips: TRIPS });
-    // break_even already unread → only dormant is fresh
+    // no_conversions already unread → only dormant is fresh
     expect(res.created).toBe(1);
     expect(calls.inserted).toHaveLength(1);
     expect(calls.inserted[0].metadata.trigger_key).toBe("dormant");
   });
 
-  it("creates nothing when every trip is already unread", async () => {
+  it("creates nothing when every severe trip is already unread", async () => {
     const { client, calls } = makeClient({
-      existing: [{ metadata: { trigger_key: "break_even" } }, { metadata: { trigger_key: "dormant" } }],
+      existing: [{ metadata: { trigger_key: "no_conversions" } }, { metadata: { trigger_key: "dormant" } }],
     });
     const res = await notifyWatchTrips(client, { userId: "u", planId: "p1", campaignId: "cmp", trips: TRIPS });
     expect(res.created).toBe(0);
