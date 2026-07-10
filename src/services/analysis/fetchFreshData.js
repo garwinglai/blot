@@ -23,7 +23,7 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
   const window = options.window || "maximum";
   const isAllTime = window === "maximum";
   try {
-    const [lifetimeResult, weekResult, todayResult, currentResult, campaignDetail, adSetsResult, adsResult, dailyResult] = await Promise.all([
+    const [lifetimeResult, weekResult, todayResult, currentResult, campaignDetail, adSetsResult, adsResult, dailyResult, adDailyResult] = await Promise.all([
       getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "maximum" }),
       getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "last_7d" }),
       // Today so far (in-progress, partial day). Meta's last_7d/last_14d presets
@@ -38,6 +38,13 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
       // sparklines reflect the same dates the numbers do (all-time on analyze →
       // full history). Days with no spend are filtered out downstream.
       getDailyInsights(accessToken, metaCampaignId, { datePreset: window }).catch(() => ({ data: [] })),
+      // Per-ad daily rows (one per ad per day) for the per-creative trajectory —
+      // each creative's CTR / cost / frequency ARC, so the analyzer sees launch →
+      // peak → fatigue instead of a flat snapshot. Bounded to the last 30 days (the
+      // fatigue window that drives rotation decisions) with a high row limit —
+      // getInsightsWithBreakdowns does NOT paginate, and ads × days can be hundreds
+      // of rows, so the limit must clear the largest realistic campaign in one page.
+      getInsightsWithBreakdowns(accessToken, metaCampaignId, { level: "ad", timeIncrement: 1, datePreset: "last_30d", limit: 1000 }).catch(() => ({ data: [] })),
     ]);
 
     const lifetime = summarizeInsights(lifetimeResult?.data?.[0]);
@@ -68,6 +75,10 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
       // the ledger (campaign_metrics_daily) — the summary drops the detail the
       // ledger needs. Untouched by existing consumers.
       dailyRaw: dailyResult?.data || [],
+      // Per-ad daily series keyed by Meta ad id, for the per-creative trajectory.
+      // Bounded to the last 30 days; empty for a campaign dark longer than that
+      // (its read comes from the retrospective snapshot, not a live arc).
+      adDailySeries: groupAdDailySeries(adDailyResult?.data || []),
     };
   } catch (err) {
     console.error("[fetchFreshCampaignData] Failed:", err.message);
@@ -428,6 +439,54 @@ function summarizeTargeting(t) {
   return parts.join(" | ") || null;
 }
 
+// Purchase / omni-purchase revenue credited to a single day's insight row.
+function rowConversionValue(row) {
+  const actionValues = row.actionValues || row.raw?.action_values || [];
+  if (!Array.isArray(actionValues)) return 0;
+  const pv = actionValues.find((a) => a.action_type === "purchase" || a.action_type === "omni_purchase");
+  return pv ? parseFloat(pv.value) || 0 : 0;
+}
+
+/**
+ * Raw insight rows → the per-day series the analyzer buckets (funnel-over-time,
+ * per-creative trajectory). One row per day, sorted ascending. spend stays in
+ * cents, value in dollars, funnel carries the mid-funnel event counts. Shared by
+ * the campaign daily trend and the per-ad daily series so both read identically.
+ */
+export function toDailySeries(rows = []) {
+  return [...rows]
+    .sort((a, b) => (a.dateStart || "").localeCompare(b.dateStart || ""))
+    .map((row) => ({
+      date: row.dateStart || row.dateStop || null,
+      impressions: row.impressions || 0,
+      clicks: row.clicks || 0,
+      // Link clicks per day (falls back to all clicks when Meta omits it), so the
+      // funnel sparklines + CTR trend use the same link-click basis as the snapshot.
+      linkClicks: row.inlineLinkClicks || (row.raw?.inline_link_clicks ? parseInt(row.raw.inline_link_clicks, 10) : 0),
+      reach: row.reach || 0,
+      frequency: row.frequency || 0, // impressions / reach for the day (per-day fatigue read)
+      spend: row.spend || 0, // cents
+      value: rowConversionValue(row), // dollars
+      funnel: extractFunnel(row.actions || row.raw?.actions || []),
+    }));
+}
+
+// Per-ad daily rows (level:"ad", time_increment:1) → { [adId]: dailySeries },
+// each series in the same shape as the campaign daily trend. Lets the analyzer
+// read each creative's arc (launch → peak → fatigue) rather than one snapshot.
+export function groupAdDailySeries(rows = []) {
+  const byAd = new Map();
+  for (const r of rows) {
+    const id = r.adId;
+    if (!id) continue;
+    if (!byAd.has(id)) byAd.set(id, []);
+    byAd.get(id).push(r);
+  }
+  const out = {};
+  for (const [id, rs] of byAd) out[id] = toDailySeries(rs);
+  return out;
+}
+
 function summarizeDailyTrend(dailyRows, lastActivityDate = null) {
   const sorted = [...dailyRows].sort((a, b) => (a.dateStart || "").localeCompare(b.dateStart || ""));
 
@@ -476,12 +535,7 @@ function summarizeDailyTrend(dailyRows, lastActivityDate = null) {
       || 0;
   });
 
-  const dailyConversionValue = sorted.map(row => {
-    const actionValues = row.actionValues || row.raw?.action_values || [];
-    if (!Array.isArray(actionValues)) return 0;
-    const pv = actionValues.find(a => a.action_type === "purchase" || a.action_type === "omni_purchase");
-    return pv ? parseFloat(pv.value) || 0 : 0;
-  });
+  const dailyConversionValue = sorted.map(rowConversionValue);
 
   const dailyRoas = sorted.map((row, i) => {
     const spend = row.spend || 0;
@@ -506,21 +560,8 @@ function summarizeDailyTrend(dailyRows, lastActivityDate = null) {
     : null;
 
   // Per-day rows the analyzer needs to build the funnel-rate sparklines and the
-  // result-metric trend line. spend stays in cents; funnel carries the per-day
-  // mid-funnel event counts.
-  const daily = sorted.map((row, i) => ({
-    date: row.dateStart || row.dateStop || null,
-    impressions: row.impressions || 0,
-    clicks: row.clicks || 0,
-    // Link clicks per day, so the funnel sparklines + the CTR trend use the same
-    // link-click basis as the snapshot. Falls back to all clicks when Meta omits it.
-    linkClicks: row.inlineLinkClicks || (row.raw?.inline_link_clicks ? parseInt(row.raw.inline_link_clicks, 10) : 0),
-    reach: row.reach || 0,
-    frequency: row.frequency || 0, // impressions / reach for the day (per-day fatigue read)
-    spend: row.spend || 0, // cents
-    value: dailyConversionValue[i] || 0, // dollars
-    funnel: extractFunnel(row.actions || row.raw?.actions || []),
-  }));
+  // result-metric trend line (same shape used for the per-ad trajectory).
+  const daily = toDailySeries(sorted);
 
   return {
     periodDays: sorted.length,

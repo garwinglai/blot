@@ -200,16 +200,42 @@ function overTimeMetricDefs(profile) {
 }
 
 function emptyBucket(ts, label) {
-  return { ts, label, spend: 0, value: 0, impressions: 0, clicks: 0, lpv: 0, results: 0, days: 0 };
+  return { ts, label, spend: 0, value: 0, impressions: 0, reach: 0, clicks: 0, lpv: 0, results: 0, days: 0 };
 }
 function addToBucket(b, d, profile) {
   b.spend += d.spend || 0;
   b.value += d.value || 0;
   b.impressions += d.impressions || 0;
+  // Reach summed so a bucket's frequency = impressions / reach — the per-week
+  // fatigue read for the creative trajectory. Unused by the funnel-over-time view.
+  b.reach += d.reach || 0;
   b.clicks += stageCount(d, "clicks");
   b.lpv += stageCount(d, "landing_page_views");
   b.results += stageCount(d, profile.resultStage);
   b.days += 1;
+}
+
+/**
+ * Bucket a sorted daily series into TRAILING 7-day windows anchored on the most
+ * recent day (window 0 = last 7 days, 1 = the 7 before ...), keeping the last
+ * `maxWindows`. Trailing (not calendar) weeks so a young entity isn't split on a
+ * mid-week boundary. Buckets come back oldest-first; each carries `ts` = the
+ * earliest day in the window (for labelling). Shared by the campaign funnel-over-
+ * time and the per-creative trajectory so both bucket identically.
+ */
+function trailingWeekBuckets(rows, profile, maxWindows = 4) {
+  const lastTs = Date.parse(rows[rows.length - 1].date);
+  const weekMap = new Map();
+  for (const d of rows) {
+    const ts = Date.parse(d.date);
+    const key = Math.floor((lastTs - ts) / WEEK_MS); // 0 = most recent window
+    if (key > maxWindows - 1) continue;
+    if (!weekMap.has(key)) weekMap.set(key, emptyBucket(ts, null));
+    const b = weekMap.get(key);
+    addToBucket(b, d, profile);
+    if (ts < b.ts) b.ts = ts; // earliest day in the window, for the label
+  }
+  return [...weekMap.entries()].sort((a, b) => b[0] - a[0]).map(([, b]) => b);
 }
 
 /**
@@ -233,23 +259,9 @@ export function buildFunnelOverTime(daily = [], profile = SALES) {
     return b;
   });
 
-  // Weekly: TRAILING 7-day windows anchored on the most recent day (window 0 = the
-  // last 7 days, window 1 = the 7 before that ...) — cleaner than calendar weeks,
-  // which would split a young campaign across a mid-week boundary and show a WoW
-  // delta on what is really one week. Keep the last 4 windows. Gated below.
-  const lastTs = Date.parse(rows[rows.length - 1].date);
-  const weekMap = new Map();
-  for (const d of rows) {
-    const ts = Date.parse(d.date);
-    const key = Math.floor((lastTs - ts) / WEEK_MS); // 0 = most recent window
-    if (key > 3) continue; // only the last 4 windows
-    if (!weekMap.has(key)) weekMap.set(key, emptyBucket(ts, null));
-    const b = weekMap.get(key);
-    addToBucket(b, d, profile);
-    if (ts < b.ts) b.ts = ts; // earliest day in the window, for the label
-  }
-  // Oldest window first (left to right on the chart). key 0 (most recent) is last.
-  const weekBuckets = [...weekMap.entries()].sort((a, b) => b[0] - a[0]).map(([, b]) => b);
+  // Weekly: the last 4 trailing 7-day windows (oldest first). Trailing windows beat
+  // calendar weeks — they never split a young campaign on a mid-week boundary.
+  const weekBuckets = trailingWeekBuckets(rows, profile, 4);
   weekBuckets.forEach((b) => { b.label = `Wk ${shortDate(rows.find((r) => Date.parse(r.date) === b.ts)?.date)}`; });
 
   const series = (buckets, isDaily) =>
@@ -1147,6 +1159,14 @@ export function gatherFacts(fresh, businessContext = {}) {
 
   const status = significance.sufficient ? "ok" : "data_insufficient";
 
+  // Creative portfolio state + each live creative's week-over-week arc. The arc is
+  // attached onto the portfolio block so it travels with the freshness read.
+  const creativePortfolio = summarizeCreativePortfolio(ads);
+  if (creativePortfolio) {
+    const trajectory = buildCreativeTrajectory(ads, fresh.adDailySeries, profile);
+    if (trajectory) creativePortfolio.trajectory = trajectory;
+  }
+
   return {
     status,
     campaign_state: campaignState,
@@ -1200,9 +1220,10 @@ export function gatherFacts(fresh, businessContext = {}) {
     // budget share) so scale/kill/promote calls are grounded, not eyeballed.
     ad_sets: adSets,
     ads,
-    // Creative portfolio state — bench freshness for the ongoing test program:
-    // how many creatives are live, newest/oldest creative dates, which are fatiguing.
-    creative_portfolio: summarizeCreativePortfolio(ads),
+    // Creative portfolio state — bench freshness for the ongoing test program (how
+    // many creatives are live, newest/oldest dates, which are fatiguing) PLUS each
+    // live creative's week-over-week arc under `trajectory` (launch → peak → fatigue).
+    creative_portfolio: creativePortfolio,
     // Spend broken down by placement / age / gender / device (from the daily sync),
     // so the LLM can localize WHERE the budget is winning or wasting. null if unsynced.
     segments: summarizeSegments(fresh.breakdowns),
@@ -1235,6 +1256,67 @@ export function summarizeCreativePortfolio(ads = []) {
     fatiguing_ads: fatiguing,
     freq_fatigue_threshold: FATIGUE_THRESHOLDS.FREQ_PROSPECTING,
   };
+}
+
+// An ad needs at least a week of delivery before its arc means anything, and at
+// least two weekly points before there's an arc to read at all (one point is the
+// snapshot the model already has).
+const MIN_TRAJECTORY_SPEND_DAYS = 7;
+const MIN_TRAJECTORY_WEEKS = 2;
+
+/**
+ * Per-creative TRAJECTORY — each ad's week-over-week arc (last 4 trailing weeks)
+ * so the analyzer reads a creative's life (launch → peak → fatigue) instead of a
+ * flat snapshot. Buckets each ad's daily series with the same trailing-week
+ * machinery as the campaign funnel-over-time, then reports the two metrics that
+ * decide a creative's fate — hook (CTR) and cost (CPA / ROAS) — plus frequency,
+ * the fatigue tell. Raw arc only; the model judges rotate / scale / refresh from
+ * it (per feedback_surface_the_llm). Thin arcs are dropped, not flagged early.
+ */
+export function buildCreativeTrajectory(ads = [], adDailySeries = {}, profile = SALES) {
+  if (!adDailySeries || !Object.keys(adDailySeries).length || !ads?.length) return null;
+  const defs = overTimeMetricDefs(profile);
+  const ctrDef = defs.find((d) => d.key === "ctr");
+  const outcomeDef = defs[defs.length - 1]; // cpa (cost) or roas — the metric that decides kill/scale
+
+  const out = [];
+  for (const ad of ads) {
+    const series = adDailySeries[ad.id];
+    if (!series?.length) continue;
+    const rows = series
+      .filter((d) => d?.date && (d.spend || 0) > 0)
+      .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+    if (rows.length < MIN_TRAJECTORY_SPEND_DAYS) continue; // too new to read an arc
+
+    const buckets = trailingWeekBuckets(rows, profile, 4);
+    if (buckets.length < MIN_TRAJECTORY_WEEKS) continue; // one point isn't an arc
+
+    const lastIdx = buckets.length - 1;
+    const weeks = buckets.map((b, i) => {
+      const ctr = ctrDef.rate(b);
+      const outcome = outcomeDef.rate(b);
+      return {
+        week_of: shortDate(rows.find((r) => Date.parse(r.date) === b.ts)?.date),
+        spend: Math.round(b.spend / 100), // dollars behind the week — the point's weight
+        ctr_pct: ctr == null ? null : Math.round(ctr * 1000) / 10,
+        [outcomeDef.key]: outcome == null ? null : Math.round(outcome * 100) / 100,
+        frequency: b.reach > 0 ? round2(b.impressions / b.reach) : null,
+        // The freshest trailing week still holds un-settled conversion days — its
+        // outcome metric drifts as attribution lands; read it as provisional.
+        settling: outcomeDef.settles && i === lastIdx,
+      };
+    });
+
+    out.push({
+      ref: ad.ref,
+      name: ad.name || null,
+      format: ad.format || null,
+      metric: outcomeDef.key, // "cpa" or "roas" — which metric the weekly points carry
+      metric_unit: outcomeDef.unit,
+      weeks, // oldest → newest
+    });
+  }
+  return out.length ? out : null;
 }
 
 function compactCampaign(c, economics) {

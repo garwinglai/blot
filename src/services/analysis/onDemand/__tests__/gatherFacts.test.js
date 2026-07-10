@@ -15,6 +15,7 @@ import {
   isLearningLimited,
   buildBenchmarkComparison,
   summarizeCreativePortfolio,
+  buildCreativeTrajectory,
 } from "../gatherFacts";
 import { OBJECTIVE_PROFILES } from "../objectiveProfiles";
 
@@ -481,5 +482,81 @@ describe("summarizeCreativePortfolio", () => {
     // Only the ad above the cold-audience frequency threshold is flagged.
     expect(p.fatiguing_ads).toHaveLength(1);
     expect(p.fatiguing_ads[0].ref).toBe("ad:1");
+  });
+});
+
+describe("buildCreativeTrajectory", () => {
+  const LEADS = OBJECTIVE_PROFILES.leads; // revenue:false → the cpa (cost) arc
+
+  // One day of an ad's series, shaped like toDailySeries output.
+  const day = (date, { impressions, reach, linkClicks, leads, spend }) => ({
+    date,
+    impressions,
+    clicks: linkClicks,
+    linkClicks,
+    reach,
+    frequency: reach ? impressions / reach : 0,
+    spend, // cents
+    value: 0,
+    funnel: { leads, landing_page_views: 0, purchases: 0, add_to_carts: 0, initiate_checkouts: 0, engagement: 0, video_views: 0, installs: 0, messaging: 0 },
+  });
+
+  // Three weeks of a fatiguing creative: CTR sliding, cost rising, frequency climbing.
+  function fatiguingSeries() {
+    const rows = [];
+    const weeks = [
+      { start: 1, linkClicks: 50, leads: 5, reach: 900 }, // Jul 1-7:  CTR 5.0%, cpa $4,  freq 1.11
+      { start: 8, linkClicks: 30, leads: 3, reach: 500 }, // Jul 8-14: CTR 3.0%, cpa $6.67, freq 2.0
+      { start: 15, linkClicks: 15, leads: 1, reach: 300 }, // Jul15-21: CTR 1.5%, cpa $20,  freq 3.33
+    ];
+    for (const w of weeks) {
+      for (let i = 0; i < 7; i++) {
+        const d = String(w.start + i).padStart(2, "0");
+        rows.push(day(`2026-07-${d}`, { impressions: 1000, reach: w.reach, linkClicks: w.linkClicks, leads: w.leads, spend: 2000 }));
+      }
+    }
+    return rows;
+  }
+
+  it("returns null when there is no per-ad daily data", () => {
+    expect(buildCreativeTrajectory([{ ref: "ad:0", id: "A" }], {}, LEADS)).toBe(null);
+    expect(buildCreativeTrajectory([], { A: fatiguingSeries() }, LEADS)).toBe(null);
+  });
+
+  it("emits each creative's week-over-week arc, oldest → newest", () => {
+    const ads = [{ ref: "ad:0", id: "A", name: "Pain point", format: "Video" }];
+    const traj = buildCreativeTrajectory(ads, { A: fatiguingSeries() }, LEADS);
+    expect(traj).toHaveLength(1);
+    const t = traj[0];
+    expect(t.ref).toBe("ad:0");
+    expect(t.name).toBe("Pain point");
+    expect(t.metric).toBe("cpa");
+    expect(t.weeks).toHaveLength(3);
+
+    // The arc the analyzer reads: CTR sliding, cost rising, frequency climbing.
+    expect(t.weeks.map((w) => w.ctr_pct)).toEqual([5, 3, 1.5]);
+    expect(t.weeks.map((w) => w.cpa)).toEqual([4, 6.67, 20]);
+    expect(t.weeks.map((w) => w.frequency)).toEqual([1.11, 2, 3.33]);
+  });
+
+  it("marks only the freshest week as settling (attribution still landing)", () => {
+    const traj = buildCreativeTrajectory([{ ref: "ad:0", id: "A" }], { A: fatiguingSeries() }, LEADS);
+    expect(traj[0].weeks.map((w) => w.settling)).toEqual([false, false, true]);
+  });
+
+  it("drops an ad with too little delivery to read an arc", () => {
+    // Only 5 spend-days (< a week) and one weekly bucket — no arc, so it's skipped.
+    const short = fatiguingSeries().slice(0, 5);
+    expect(buildCreativeTrajectory([{ ref: "ad:0", id: "A" }], { A: short }, LEADS)).toBe(null);
+  });
+
+  it("keeps only the ads that have a readable arc", () => {
+    const ads = [
+      { ref: "ad:0", id: "A", name: "Has arc" },
+      { ref: "ad:1", id: "B", name: "Too new" },
+    ];
+    const traj = buildCreativeTrajectory(ads, { A: fatiguingSeries(), B: fatiguingSeries().slice(0, 4) }, LEADS);
+    expect(traj).toHaveLength(1);
+    expect(traj[0].ref).toBe("ad:0");
   });
 });
