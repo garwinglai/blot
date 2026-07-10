@@ -9,6 +9,7 @@ function mockSupabase({ product = null, learnings = [] } = {}) {
           const chain = {
             _table: table, _filters: { [col]: val },
             eq: (c, v) => { chain._filters[c] = v; return chain; },
+            in: () => chain,
             order: () => chain,
             maybeSingle: async () => ({ data: product }),
             then: undefined,

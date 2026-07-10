@@ -144,12 +144,19 @@ export function pickTrigger(plan, now = Date.now()) {
 }
 
 /**
- * @param {{ adminClient: object, userId: string, metaCampaignId: string, fresh: object }} args
+ * @param {{ adminClient: object, userId: string, metaCampaignId: string, fresh: object, significant?: boolean }} args
+ * @param {boolean} [args.significant] — the analyzer's own read is statistically
+ *   sufficient (facts.significance.sufficient). Gates the mid-flight provisional
+ *   write: a live campaign records a learning as soon as its read is real, not
+ *   only when it ends. Ignored once the campaign has ended (that write is final).
  * @returns {Promise<boolean>} true if a learning was written
  */
-export async function maybeCrystallizeLearnings({ adminClient, userId, metaCampaignId, fresh }) {
+export async function maybeCrystallizeLearnings({ adminClient, userId, metaCampaignId, fresh, significant = false }) {
   if (!adminClient || !userId || !metaCampaignId || !fresh) return false;
-  if (!isCampaignEnded(fresh)) return false; // still live — nothing final to learn yet
+  const ended = isCampaignEnded(fresh);
+  // Live campaign: only record a PROVISIONAL learning once the read is significant
+  // (a real emerging result, not noise). Still-thin live campaigns record nothing.
+  if (!ended && !significant) return false;
 
   // Latest plan for this campaign (campaign_plans.campaign_id is the meta id — the
   // same key the ledger rows and aggregateActualMetrics use).
@@ -163,10 +170,13 @@ export async function maybeCrystallizeLearnings({ adminClient, userId, metaCampa
 
   if (!plan || !plan.plan_data?.game_plan?.launch_date) return false;
 
-  // Fill the config vector + learning status from the live campaign when the plan
-  // (often inferred for imported campaigns) doesn't carry them — so the learning
-  // is comparable and gradeable, not economics-only.
-  const trigger = pickTrigger(plan);
+  // Ended → a FINAL trigger (wrap_up / early_pause). Live-but-significant → a
+  // PROVISIONAL "strategy_decision" trigger, which writeProductLearnings records
+  // as blot_assessment "in_progress" and the upsert later overwrites with the
+  // final row. Fill the config vector + learning status from the live campaign
+  // when the plan (often inferred) doesn't carry them, so the learning is
+  // comparable and gradeable, not economics-only.
+  const trigger = ended ? pickTrigger(plan) : "strategy_decision";
   const creative = await buildCreativeLearning(adminClient, userId, fresh, trigger).catch((err) => {
     console.error("[crystallizeLearnings] creative genome:", err.message);
     return null;

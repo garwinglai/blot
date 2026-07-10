@@ -13,6 +13,7 @@
  */
 
 import { passesCiFloor } from "./sampleSizeGates";
+import { FINAL_ASSESSMENTS } from "./learningAssessments";
 
 // Source: master §6 recency gate | confidence: HIGH
 const RECENCY_DAYS = 90;
@@ -29,6 +30,8 @@ export async function resolveL1Benchmarks({ supabase, userId, productId, objecti
     supabase.from("product_learnings")
       .select("created_at, objective, actual_metrics, total_spend_cents")
       .eq("user_id", userId).eq("product_id", productId)
+      // Settled campaigns only — provisional learnings aren't final benchmark data.
+      .in("blot_assessment", FINAL_ASSESSMENTS)
       .order("created_at", { ascending: false }),
   ]);
 

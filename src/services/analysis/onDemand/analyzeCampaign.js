@@ -113,7 +113,11 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     try {
       const persisted = await persistCampaignLedger({ adminClient, userId, metaCampaignId, fresh });
       if (persisted) console.log(`[analyzeCampaign] persisted ${persisted} daily ledger rows for ${metaCampaignId}`);
-      const crystallized = await maybeCrystallizeLearnings({ adminClient, userId, metaCampaignId, fresh });
+      // Gate the mid-flight provisional learning on the analyzer's own significance
+      // read. Reuse the probe when the window wasn't widened; recompute on the wider
+      // fresh otherwise so the gate matches the data the learning is written from.
+      const gateSignificant = (fresh === freshInitial ? probe : gatherFacts(fresh, ctx)).significance?.sufficient === true;
+      const crystallized = await maybeCrystallizeLearnings({ adminClient, userId, metaCampaignId, fresh, significant: gateSignificant });
       if (crystallized) console.log(`[analyzeCampaign] crystallized product learnings for ${metaCampaignId}`);
     } catch (err) {
       console.error("[analyzeCampaign] ledger/learning persist failed:", err.message);

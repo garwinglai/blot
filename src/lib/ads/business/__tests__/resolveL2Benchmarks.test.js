@@ -7,6 +7,7 @@ function mockSupabase({ learnings = [] } = {}) {
       select: () => {
         const chain = {
           eq: () => chain,
+          in: () => chain,
           order: () => chain,
           then: (resolve) => resolve({ data: learnings }),
         };

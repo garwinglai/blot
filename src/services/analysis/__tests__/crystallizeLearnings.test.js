@@ -94,10 +94,24 @@ describe("deriveLiveOverrides", () => {
 describe("maybeCrystallizeLearnings", () => {
   beforeEach(() => writeSpy.mockClear());
 
-  it("no-ops on a live campaign (never queries or writes)", async () => {
+  it("no-ops on a live campaign whose read isn't significant yet", async () => {
     const ok = await maybeCrystallizeLearnings({ adminClient: fakeAdmin(endedPlan), userId: "u1", metaCampaignId: "camp_1", fresh: liveFresh });
     expect(ok).toBe(false);
     expect(writeSpy).not.toHaveBeenCalled();
+  });
+
+  it("writes a PROVISIONAL learning on a live campaign once the read is significant", async () => {
+    const ok = await maybeCrystallizeLearnings({ adminClient: fakeAdmin(endedPlan), userId: "u1", metaCampaignId: "camp_1", fresh: liveFresh, significant: true });
+    expect(ok).toBe(true);
+    const [, args] = writeSpy.mock.calls[0];
+    // strategy_decision → writeProductLearnings records blot_assessment "in_progress".
+    expect(args).toMatchObject({ userId: "u1", plan: endedPlan, trigger: "strategy_decision" });
+  });
+
+  it("an ended campaign writes FINAL even when significance is unknown", async () => {
+    const ok = await maybeCrystallizeLearnings({ adminClient: fakeAdmin(endedPlan), userId: "u1", metaCampaignId: "camp_1", fresh: pausedFresh });
+    expect(ok).toBe(true);
+    expect(writeSpy.mock.calls[0][1].trigger).toBe("wrap_up"); // not strategy_decision
   });
 
   it("no-ops when there's no linked plan", async () => {

@@ -28,6 +28,7 @@
  */
 
 import { ALL_BAND_METRICS } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
+import { FINAL_ASSESSMENTS } from "./learningAssessments";
 
 // Source: matches L1/L2 conventions (master §6) | confidence: HIGH
 const RECENCY_DAYS_THRESHOLD = 90;
@@ -64,9 +65,12 @@ export async function resolveProductLearningsBands({ supabase, userId, productId
   const bands = new Map();
   if (!supabase || !userId) return bands;
 
+  // Bands are P25/P75 across SETTLED campaigns only — a provisional (still-running)
+  // learning isn't final data and would smear the spread.
   let query = supabase.from("product_learnings")
     .select("created_at, objective, actual_metrics")
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .in("blot_assessment", FINAL_ASSESSMENTS);
 
   if (productId) query = query.eq("product_id", productId);
 

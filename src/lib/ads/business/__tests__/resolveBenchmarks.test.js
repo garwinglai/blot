@@ -317,6 +317,7 @@ describe("resolveBenchmarks — L1/L2 cascade", () => {
           const filters = {};
           const chain = {
             eq: (col, val) => { filters[col] = val; return chain; },
+            in: () => chain,
             order: () => chain,
             limit: () => chain,
             maybeSingle: async () => {
