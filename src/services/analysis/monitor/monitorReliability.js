@@ -16,6 +16,7 @@
  * worst case the signal lives in the logs.
  */
 import { sendOpsAlertEmail } from "@/services/email/resend";
+import { logEvent } from "@/lib/utils/eventLog";
 
 /**
  * Ping the external heartbeat. Healthchecks-style: the base URL means "alive";
@@ -52,6 +53,10 @@ export async function pingHeartbeat({ ok = true, summary = null } = {}) {
  */
 export async function alertOps(message, { context = null, source = "monitor" } = {}) {
   console.warn(`[${source}] OPS ALERT: ${message}`);
+
+  // Persist to the application event log so the admin Logs view shows every ops
+  // alert alongside the rest of what the app logs. Never throws (best-effort).
+  await logEvent({ level: "error", source, eventType: "ops.alert", message, context });
 
   // Primary: email the team. Best-effort — a mail failure must never break the sweep.
   const emailed = await sendOpsAlertEmail({ message, context, source })

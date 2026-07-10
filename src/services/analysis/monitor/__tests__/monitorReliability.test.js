@@ -4,6 +4,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 vi.mock("@/services/email/resend", () => ({
   sendOpsAlertEmail: vi.fn(() => Promise.resolve({ success: true })),
 }));
+// Event-log persistence is a side effect — stub so tests don't hit the DB.
+vi.mock("@/lib/utils/eventLog", () => ({ logEvent: vi.fn(() => Promise.resolve()) }));
 
 import { pingHeartbeat, alertOps, isDegradedRun } from "../monitorReliability";
 import { sendOpsAlertEmail } from "@/services/email/resend";

@@ -11,6 +11,7 @@ import {
   ChevronLeftIcon,
   ChevronDownIcon,
   SignalIcon,
+  QueueListIcon,
 } from "@heroicons/react/24/outline";
 import { getPlaybookSlugs } from "@/lib/admin/playbookRegistry";
 
@@ -56,6 +57,20 @@ export default function AdminSidebar() {
         )}
         <SignalIcon className="w-5 h-5 shrink-0" />
         {expanded && <span className="flex-1 text-left truncate">System health</span>}
+      </Link>
+
+      {/* Logs */}
+      <Link
+        href="/admin/logs"
+        className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
+          pathname.startsWith("/admin/logs") ? "nav-glow-text" : "text-slate hover:text-ink"
+        }`}
+      >
+        {pathname.startsWith("/admin/logs") && (
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r nav-glow-dot" />
+        )}
+        <QueueListIcon className="w-5 h-5 shrink-0" />
+        {expanded && <span className="flex-1 text-left truncate">Logs</span>}
       </Link>
 
       {/* Playbooks directory */}
