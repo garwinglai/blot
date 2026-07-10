@@ -8,5 +8,6 @@ export {
   sendRefundRequestEmail,
   sendSubscriptionCanceledEmail,
   sendRefundClearedEmail,
+  sendOpsAlertEmail,
 } from "./resend";
 export { sendCriticalAlert, maybeSendAlert } from "./campaignAlerts";

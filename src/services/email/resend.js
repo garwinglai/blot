@@ -509,6 +509,65 @@ export async function sendRefundClearedEmail({ email }) {
   }
 }
 
+/**
+ * Page the Blot team about a cron/monitor problem — the email form of an ops
+ * alert. Goes to team@blot.dev (override via OPS_NOTIFY_EMAIL). Used by
+ * alertOps() when a sweep fails, a run is degraded, or the sync pipeline stalls.
+ * Best-effort: no RESEND key just no-ops so local/dev never breaks.
+ *
+ * @param {{ message: string, context?: Object|null, source?: string }} args
+ * @returns {Promise<{success: boolean, error?: string}>}
+ */
+export async function sendOpsAlertEmail({ message, context = null, source = "monitor" }) {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.warn("RESEND_API_KEY not configured, skipping ops alert email");
+      return { success: false, error: "Email service not configured" };
+    }
+
+    const to = process.env.OPS_NOTIFY_EMAIL || process.env.CONTACT_NOTIFY_EMAIL || "team@blot.dev";
+    const appUrl = getAppUrl();
+    const contextJson = context
+      ? JSON.stringify(context, null, 2).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      : null;
+
+    const { data, error } = await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
+      to: [to],
+      subject: `[Blot ${source}] ${message}`.slice(0, 120),
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+          <body style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background:#fff;">
+            <table role="presentation" style="width:100%;border-collapse:collapse;"><tr><td style="padding:40px 20px;">
+              <table role="presentation" style="max-width:600px;margin:0 auto;width:100%;"><tr><td>
+                <p style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:#b45309;margin:0 0 8px;">Ops alert · ${source}</p>
+                <h1 style="font-size:20px;font-weight:600;color:#1a1a1a;margin:0 0 16px;line-height:1.4;">${message.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</h1>
+                ${contextJson ? `<pre style="background:#f8f8f8;border-radius:8px;padding:16px;font-size:12px;line-height:1.5;color:#1a1a1a;overflow-x:auto;white-space:pre-wrap;">${contextJson}</pre>` : ""}
+                <p style="font-size:14px;line-height:1.6;color:#6a6a6a;margin:20px 0 0;">
+                  Check system health at <a href="${appUrl}/admin/health" style="color:#7c5cff;">${appUrl}/admin/health</a>.
+                </p>
+              </td></tr></table>
+            </td></tr></table>
+          </body>
+        </html>
+      `,
+      text: `Ops alert (${source})\n\n${message}\n\n${context ? JSON.stringify(context, null, 2) + "\n\n" : ""}System health: ${appUrl}/admin/health`,
+    });
+
+    if (error) {
+      console.error("Resend ops alert email error:", error);
+      return { success: false, error: error.message };
+    }
+    return { success: true, data };
+  } catch (error) {
+    console.error("Error sending ops alert email:", error);
+    return { success: false, error: error.message };
+  }
+}
+
 export async function sendVerificationEmail(email, confirmationUrl) {
   try {
     const resend = getResendClient();

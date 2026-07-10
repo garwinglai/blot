@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+// Email is the primary ops channel — stub it so tests don't hit Resend.
+vi.mock("@/services/email/resend", () => ({
+  sendOpsAlertEmail: vi.fn(() => Promise.resolve({ success: true })),
+}));
+
 import { pingHeartbeat, alertOps, isDegradedRun } from "../monitorReliability";
+import { sendOpsAlertEmail } from "@/services/email/resend";
 
 describe("isDegradedRun", () => {
   it("is false for a clean or lightly-erroring run", () => {
@@ -52,26 +59,38 @@ describe("pingHeartbeat", () => {
 
 describe("alertOps", () => {
   const OLD = process.env.OPS_WEBHOOK_URL;
-  beforeEach(() => vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true }))));
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true })));
+    sendOpsAlertEmail.mockClear();
+  });
   afterEach(() => {
     vi.unstubAllGlobals();
     if (OLD === undefined) delete process.env.OPS_WEBHOOK_URL;
     else process.env.OPS_WEBHOOK_URL = OLD;
   });
 
-  it("records to console but does not throw when no webhook is set", async () => {
+  it("emails the team even when no chat webhook is set", async () => {
     delete process.env.OPS_WEBHOOK_URL;
-    const r = await alertOps("something broke");
-    expect(r).toEqual({ alerted: false, reason: "unconfigured" });
-    expect(fetch).not.toHaveBeenCalled();
+    const r = await alertOps("something broke", { context: { code: 1 } });
+    expect(sendOpsAlertEmail).toHaveBeenCalledWith({ message: "something broke", context: { code: 1 }, source: "monitor" });
+    expect(r).toEqual({ alerted: true, emailed: true });
+    expect(fetch).not.toHaveBeenCalled(); // no webhook mirror configured
   });
 
-  it("posts to the ops webhook when configured", async () => {
+  it("also mirrors to the ops webhook when one is configured", async () => {
     process.env.OPS_WEBHOOK_URL = "https://hooks.example/ops";
     await alertOps("sweep degraded", { context: { errors: 9 } });
+    expect(sendOpsAlertEmail).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith("https://hooks.example/ops", expect.objectContaining({ method: "POST" }));
     const body = JSON.parse(fetch.mock.calls[0][1].body);
     expect(body.text).toContain("[Blot monitor] sweep degraded");
     expect(body.context).toEqual({ errors: 9 });
+  });
+
+  it("still reports emailed:false (best-effort) when email send fails", async () => {
+    delete process.env.OPS_WEBHOOK_URL;
+    sendOpsAlertEmail.mockResolvedValueOnce({ success: false });
+    const r = await alertOps("mail down");
+    expect(r).toEqual({ alerted: false, emailed: false });
   });
 });
