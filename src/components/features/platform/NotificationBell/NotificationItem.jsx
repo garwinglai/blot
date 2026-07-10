@@ -19,11 +19,13 @@ const SEVERITY_COLORS = {
   // routine / performance watch
   watch: "bg-grape",
   plan_watch: "bg-grape",
+  stale_analysis: "bg-grape", // "time for a fresh read" nudge
   info: "bg-grape",
   diagnosis: "bg-grape",
   blot_auto: "bg-grape",
   // a recommended action
   action: "bg-plum",
+  activation: "bg-plum", // onboarding nudge — run your first analysis
 };
 
 // "Ellie Pad | Traffic | Prospecting | Jul 9, 2026" → "Ellie Pad · Traffic".

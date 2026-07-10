@@ -15,6 +15,7 @@ import { createAdminClient } from "@/services/database/admin";
 import { deriveWatchConditions, evaluateWatchTriggers, partitionConditions, daysUntilEnd } from "@/lib/ads/plan/watchConditions";
 import { buildMonitorSnapshot, readPlanWatchInput, resolveMetaCampaignId } from "@/services/analysis/monitor/buildMonitorSnapshot";
 import { notifyWatchTrips } from "@/services/analysis/monitor/notifyWatchTrips";
+import { notifyStaleAnalysis } from "@/services/analysis/monitor/notifyStaleAnalysis";
 import { pingHeartbeat, alertOps, isDegradedRun } from "@/services/analysis/monitor/monitorReliability";
 import { checkSyncHealth } from "@/services/analysis/monitor/syncHealthCheck";
 
@@ -22,6 +23,18 @@ import { checkSyncHealth } from "@/services/analysis/monitor/syncHealthCheck";
 // metrics stopped flowing (concluded / long-dead sync). Well past the 2-day
 // dormant alarm, which has already notified once by the time we'd skip.
 const STALE_SKIP_DAYS = 8;
+
+// A live campaign not analyzed in this many days earns a "fresh read" nudge. Also
+// the learning-window floor: we don't nudge a campaign that's been live less than
+// this, since a read that early is premature. Any analysis resets the clock.
+const STALE_ANALYSIS_DAYS = 7;
+
+function daysBetween(now, iso) {
+  if (!iso) return null;
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return null;
+  return Math.floor((now.getTime() - t) / 86400000);
+}
 
 export async function GET(request) {
   const authHeader = request.headers.get("authorization");
@@ -35,6 +48,7 @@ export async function GET(request) {
   let processed = 0;
   let tripped = 0;
   let notified = 0;
+  let staleNudged = 0;
   let staleSkipped = 0;
   let syncStale = false;
 
@@ -56,7 +70,7 @@ export async function GET(request) {
     // The Meta id is resolved per-plan below (resolveMetaCampaignId).
     const { data: plans, error: plansErr } = await adminClient
       .from("campaign_plans")
-      .select("id, user_id, campaign_id, campaign_entity_id, plan_data")
+      .select("id, user_id, campaign_id, campaign_entity_id, plan_data, last_analyzed_at")
       .eq("status", "pushed");
     if (plansErr) throw new Error(`plan fetch failed: ${plansErr.message}`);
 
@@ -81,6 +95,26 @@ export async function GET(request) {
 
         const metaCampaignId = resolveMetaCampaignId(plan, campaign);
         if (!metaCampaignId) continue; // never launched → nothing to monitor
+
+        // Staleness nudge — a live campaign that hasn't had a fresh read in a while.
+        // Runs BEFORE the objective gate so imported plans (which may lack a grounded
+        // objective) still get nudged. Clock = last_analyzed_at, else went_live_at;
+        // both null → skip. Guarded to a campaign live at least the learning window.
+        if (campaign?.status === "live") {
+          const lastRead = plan.last_analyzed_at || campaign.went_live_at || null;
+          const daysSince = daysBetween(now, lastRead);
+          const daysLive = daysBetween(now, campaign.went_live_at) ?? daysSince;
+          if (daysSince != null && daysSince >= STALE_ANALYSIS_DAYS && (daysLive ?? 0) >= STALE_ANALYSIS_DAYS) {
+            const nudge = await notifyStaleAnalysis(adminClient, {
+              userId: plan.user_id,
+              campaignId: metaCampaignId,
+              campaignName: campaign.name || null,
+              daysSince,
+              now,
+            });
+            staleNudged += nudge.created || 0;
+          }
+        }
 
         const input = readPlanWatchInput(plan.plan_data);
         if (!input.objective) continue;
@@ -138,7 +172,7 @@ export async function GET(request) {
     return NextResponse.json({ ok: false, error: err.message }, { status: 500 });
   }
 
-  const summary = { processed, tripped, notified, staleSkipped, syncStale, errors: errors.length };
+  const summary = { processed, tripped, notified, staleNudged, staleSkipped, syncStale, errors: errors.length };
   // A large share of per-plan failures is systemic — page the team.
   if (isDegradedRun({ processed, errorCount: errors.length })) {
     await alertOps(`daily sweep degraded: ${errors.length} of ${processed} plans errored`, { context: summary });
@@ -147,6 +181,6 @@ export async function GET(request) {
   // monitor knows the sweep didn't run.
   await pingHeartbeat({ ok: true, summary });
 
-  console.log(`[monitor] swept ${processed} live plans, ${tripped} tripped, ${notified} sent, ${staleSkipped} stale-skipped, ${errors.length} errors`);
+  console.log(`[monitor] swept ${processed} live plans, ${tripped} tripped, ${notified} sent, ${staleNudged} stale-nudged, ${staleSkipped} stale-skipped, ${errors.length} errors`);
   return NextResponse.json({ ok: true, ...summary, errors });
 }

@@ -23,6 +23,7 @@ import {
 import { syncMetaCampaignsToDb } from "@/services/meta/campaigns";
 import { measureActionOutcomes } from "@/services/analysis/measureActionOutcomes";
 import { reconcilePlanBudgets } from "@/services/analysis/reconcilePlanBudgets";
+import { maybeNudgeActivation } from "@/services/analysis/notifyActivation";
 import { maybeSendAlert } from "@/services/email/campaignAlerts";
 
 export async function processUserPipeline(adminClient, integration) {
@@ -129,5 +130,14 @@ export async function processUserPipeline(adminClient, integration) {
     }
   } catch (err) {
     console.warn(`[cron] Campaign sync failed for user ${userId}:`, err.message);
+  }
+
+  // Activation nudge — campaigns are now synced fresh, so a user who connected Meta
+  // but never engaged Blot can be pointed at their first analysis. Fire-once + best
+  // effort: must not break the sync it rides on.
+  try {
+    await maybeNudgeActivation(adminClient, userId);
+  } catch (err) {
+    console.warn(`[cron] Activation nudge failed for user ${userId}:`, err.message);
   }
 }

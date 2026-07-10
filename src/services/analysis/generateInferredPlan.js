@@ -17,6 +17,7 @@
 import { detectLifecycleStage, LIFECYCLE_THRESHOLDS } from "@/playbooks/campaignLifecyclePlaybook";
 import { detectFrequencyFatigue, FATIGUE_THRESHOLDS } from "@/playbooks/creativeFatiguePlaybook";
 import { buildGamePlan } from "@/lib/ads/business/buildGamePlan";
+import { seedLivingState } from "@/lib/ads/plan/livingState";
 
 const FALLBACK_LEARNING_THRESHOLD = LIFECYCLE_THRESHOLDS.learningPhaseEvents; // 50
 
@@ -83,12 +84,24 @@ export function generateInferredPlan({ campaign, freshData, brandKit, benchmarks
     next_checkpoint_day: (baseGamePlan.checkpoints || []).find((cp) => cp.day >= daysRunning)?.day || null,
   };
 
+  // Seed the living-document thread so the ledger EXISTS from the first analysis
+  // instead of waiting for the first LLM plan_update. Grounded in the same watch
+  // conditions the monitor derives, so prose + triggers never drift. Returns null
+  // when the objective is unknown — readLivingState handles that.
+  const living_state = seedLivingState({
+    objective: campaign.objective || null,
+    breakEvenCpaCents: predictions.breakEvenCpaCents,
+  });
+
   return {
     // Identity
     source: "meta_inferred",
     campaign_name: campaign.name || "Imported campaign",
     meta_campaign_id: campaign.id,
     objective: campaign.objective || null,
+
+    // Living-document thread (P7) — seeded deterministically for imported plans.
+    living_state,
 
     // Config snapshot
     budget_cents: campaign.dailyBudget || campaign.lifetimeBudget || null,
