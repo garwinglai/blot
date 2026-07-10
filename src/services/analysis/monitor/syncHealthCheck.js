@@ -3,37 +3,46 @@
  *
  * Everything downstream (the P8 watch monitor, Analyze, the living plan) is only
  * as trustworthy as the daily sync-metrics run feeding it. If that silently stops
- * — the Vercel cron didn't fire, Meta's API is down, a deploy broke the
- * pipeline — no per-campaign trigger catches it cleanly: data_age per campaign
- * conflates "sync stopped" with "campaign stopped delivering" (Meta writes no row
- * for a zero-spend day), so a per-user staleness alarm would double-fire with the
- * dormant trigger and cry wolf.
+ * — the Vercel cron didn't fire, a deploy broke the pipeline — no per-campaign
+ * trigger catches it cleanly.
  *
- * The trustworthy signal is ACCOUNT-WIDE: the freshest metrics row across EVERY
- * user. Under a healthy daily sync that's ~1 day old (yesterday's data). If it
- * goes stale, the pipeline itself has stalled for everyone — a systemic failure
- * the team should be paged about, not a user notification. This is the read-side
- * complement to the heartbeat (which catches "the monitor never ran").
+ * The trustworthy signal is whether the sync JOB ran, not whether new ad data
+ * arrived. sync-metrics writes a cron_metrics row every run, so its freshest
+ * run_date is a true heartbeat: if it goes old, the cron itself stopped. We do NOT
+ * page on stale METRIC data alone — Meta writes no row for a zero-spend day, so an
+ * idle account (no live campaigns) legitimately has old data while the pipeline is
+ * perfectly healthy. Judging staleness by max(metric date) there cries wolf.
  *
- * Cheap: one indexed max-date read, no per-user fan-out.
+ * freshestDate is still returned, but only as information (when ad delivery last
+ * happened), never as the alarm. This is the read-side complement to the heartbeat
+ * (which catches "the monitor never ran").
+ *
+ * Cheap: two indexed max reads, no per-user fan-out.
  *
  * @param {Object} adminClient - service-role supabase client
  * @param {{ now?: Date, staleDays?: number }} [opts]
- * @returns {Promise<{ freshestDate: string|null, ageDays: number|null, stale: boolean }>}
+ * @returns {Promise<{ lastRunDate: string|null, runAgeDays: number|null, stale: boolean, freshestDate: string|null, dataAgeDays: number|null }>}
  */
 export async function checkSyncHealth(adminClient, { now = new Date(), staleDays = 2 } = {}) {
-  const { data, error } = await adminClient
-    .from("campaign_metrics_daily")
-    .select("date")
-    .order("date", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const [runRes, dataRes] = await Promise.all([
+    adminClient.from("cron_metrics").select("run_date").order("run_date", { ascending: false }).limit(1).maybeSingle(),
+    adminClient.from("campaign_metrics_daily").select("date").order("date", { ascending: false }).limit(1).maybeSingle(),
+  ]);
 
-  // A query error or a genuinely empty table (brand-new deploy, no synced data
-  // yet) is NOT staleness — there's no baseline to be stale against. Don't page.
-  if (error || !data?.date) return { freshestDate: null, ageDays: null, stale: false };
+  const lastRunDate = runRes.error ? null : runRes.data?.run_date || null;
+  const freshestDate = dataRes.error ? null : dataRes.data?.date || null;
 
-  const freshestMs = new Date(`${data.date}T00:00:00Z`).getTime();
-  const ageDays = Math.floor((now.getTime() - freshestMs) / 86400000);
-  return { freshestDate: data.date, ageDays, stale: ageDays > staleDays };
+  // No cron_metrics baseline (brand-new deploy, sync has never run) is NOT
+  // staleness — there's nothing to be stale against. Don't page.
+  const runAgeDays = ageInDays(lastRunDate, now);
+  const dataAgeDays = ageInDays(freshestDate, now);
+  const stale = runAgeDays != null && runAgeDays > staleDays;
+
+  return { lastRunDate, runAgeDays, stale, freshestDate, dataAgeDays };
+}
+
+function ageInDays(ymd, now) {
+  if (!ymd) return null;
+  const ms = new Date(`${ymd}T00:00:00Z`).getTime();
+  return Math.floor((now.getTime() - ms) / 86400000);
 }

@@ -20,11 +20,11 @@ const CRONS = [
 export default async function HealthPage() {
   const admin = createAdminClient();
 
-  const [sync, { data: lastRun }, { data: integrations }] = await Promise.all([
+  const [sync, { data: lastRun }, { data: integrations }, { count: liveCampaigns }] = await Promise.all([
     checkSyncHealth(admin),
     admin
       .from("cron_metrics")
-      .select("run_date, users_processed, total_duration_ms, avg_per_user_ms, estimated_max_users, at_capacity_pct")
+      .select("run_date, users_processed, at_capacity_pct")
       .order("run_date", { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -34,6 +34,11 @@ export default async function HealthPage() {
       .eq("platform", "meta")
       .eq("is_active", true)
       .not("ad_account_id", "is", null),
+    admin
+      .from("campaigns")
+      .select("id", { count: "exact", head: true })
+      .eq("source", "blot")
+      .eq("status", "live"),
   ]);
 
   const now = Date.now();
@@ -48,6 +53,7 @@ export default async function HealthPage() {
       lastRun={lastRun || null}
       activeIntegrations={activeIntegrations}
       expiredTokens={expiredTokens}
+      liveCampaigns={liveCampaigns || 0}
       crons={CRONS}
     />
   );

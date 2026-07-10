@@ -1,24 +1,39 @@
 import HealthStat from "./HealthStat";
 
-// Ops health at a glance for the team. Read-only. The freshness + last-run
-// signals are the internal dead-man's-switch: if either goes stale, a cron
-// stopped firing and alertOps has already emailed team@blot.dev.
+// Ops health at a glance for the team. Read-only. The sync-pipeline card is the
+// internal dead-man's-switch: it tracks whether the daily sync JOB ran (its
+// heartbeat), not whether new ad data arrived — an idle account has old data
+// while the pipeline is fine. If it goes red, alertOps already emailed the team.
 function fmtDate(d) {
   if (!d) return "None yet";
-  return new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  // Format the stored Y-M-D as-is. timeZone UTC keeps a stored calendar date from
+  // sliding a day in the server's local zone (the timezone-slice trap).
+  return new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
 
-export default function SystemHealth({ sync, lastRun, activeIntegrations, expiredTokens, crons }) {
-  const freshnessTone = sync?.stale ? "warn" : sync?.freshestDate ? "good" : "neutral";
-  const freshnessDetail =
-    sync?.ageDays === null
-      ? "No synced data yet"
-      : sync.stale
-        ? `${sync.ageDays} days old — pipeline may have stalled`
-        : `${sync.ageDays === 0 ? "Synced today" : `${sync.ageDays} day${sync.ageDays === 1 ? "" : "s"} old`}`;
+export default function SystemHealth({ sync, lastRun, activeIntegrations, expiredTokens, liveCampaigns, crons }) {
+  // Pipeline health = did the sync job run recently. This is the alarm signal.
+  const ranNever = sync?.lastRunDate == null;
+  const pipelineTone = ranNever ? "neutral" : sync.stale ? "warn" : "good";
+  const pipelineDetail = ranNever
+    ? "No sync run recorded yet"
+    : sync.stale
+      ? `Last ran ${sync.runAgeDays} days ago — cron may have stopped`
+      : lastRun
+        ? `${lastRun.users_processed} users · ${lastRun.at_capacity_pct}% of the 5 min limit`
+        : "Ran recently";
 
-  const capacity = lastRun?.at_capacity_pct;
-  const runTone = capacity == null ? "neutral" : capacity > 70 ? "warn" : "good";
+  // Freshest ad data = when delivery last produced metrics. Purely informational:
+  // old data with no live campaigns is expected, not a failure.
+  const dataDetail =
+    liveCampaigns > 0
+      ? `${liveCampaigns} campaign${liveCampaigns === 1 ? "" : "s"} delivering`
+      : "No campaigns live right now";
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -31,20 +46,16 @@ export default function SystemHealth({ sync, lastRun, activeIntegrations, expire
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <HealthStat
-          label="Data freshness"
-          value={fmtDate(sync?.freshestDate)}
-          detail={freshnessDetail}
-          tone={freshnessTone}
+          label="Sync pipeline"
+          value={fmtDate(sync?.lastRunDate)}
+          detail={pipelineDetail}
+          tone={pipelineTone}
         />
         <HealthStat
-          label="Last sync run"
-          value={fmtDate(lastRun?.run_date)}
-          detail={
-            lastRun
-              ? `${lastRun.users_processed} users · ${capacity}% of the 5 min limit`
-              : "No run recorded"
-          }
-          tone={runTone}
+          label="Freshest ad data"
+          value={fmtDate(sync?.freshestDate)}
+          detail={dataDetail}
+          tone="neutral"
         />
         <HealthStat
           label="Meta connections"

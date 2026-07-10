@@ -39,15 +39,16 @@ export async function GET(request) {
   let syncStale = false;
 
   try {
-    // Systemic sync-health backstop: is fresh Meta data still flowing at all? If
-    // the account-wide freshest row has gone stale, the daily sync pipeline
-    // stalled for EVERYONE (cron didn't run, Meta down, broken deploy) — page the
-    // team. Runs before the per-plan sweep because everything below trusts this
-    // data; a stale sweep would otherwise judge campaigns on frozen numbers.
+    // Systemic sync-health backstop: did the daily sync JOB stop running? Keyed on
+    // the sync-metrics cron heartbeat (its last run_date), not on new ad data — an
+    // idle account legitimately has old metric data while the pipeline is healthy.
+    // A stale heartbeat means the cron itself stalled for EVERYONE (cron didn't
+    // fire, broken deploy) — page the team. Runs before the per-plan sweep because
+    // everything below trusts this data.
     const syncHealth = await checkSyncHealth(adminClient, { now, staleDays: 2 });
     if (syncHealth.stale) {
       syncStale = true;
-      await alertOps(`metrics sync STALLED: freshest data is ${syncHealth.ageDays}d old (${syncHealth.freshestDate})`, { context: syncHealth });
+      await alertOps(`metrics sync STALLED: sync-metrics last ran ${syncHealth.runAgeDays}d ago (${syncHealth.lastRunDate})`, { context: syncHealth });
     }
 
     // Launched Blot-built plans. NOTE: we do NOT filter on campaign_id — v5 pushed

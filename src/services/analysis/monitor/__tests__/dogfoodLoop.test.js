@@ -114,8 +114,9 @@ describe.runIf(RUN)("DOGFOOD — strategist loop (live account, read-only)", () 
   it("SYNC HEALTH — is fresh Meta data still flowing account-wide?", async () => {
     L("═══ SYNC HEALTH (systemic backstop) ═══");
     const health = await checkSyncHealth(supabase, { staleDays: 2 });
-    L(`freshest metrics row (all users): ${health.freshestDate || "none"} (${health.ageDays == null ? "—" : `${health.ageDays}d old`})`);
-    L(health.stale ? "  ⚠ STALE — the monitor would page ops (sync pipeline stalled)" : "  ✓ fresh — pipeline healthy (no page)");
+    L(`sync-metrics last ran: ${health.lastRunDate || "never"} (${health.runAgeDays == null ? "—" : `${health.runAgeDays}d ago`})`);
+    L(`freshest ad data (info): ${health.freshestDate || "none"} (${health.dataAgeDays == null ? "—" : `${health.dataAgeDays}d old`})`);
+    L(health.stale ? "  ⚠ STALE — the monitor would page ops (sync job stopped)" : "  ✓ pipeline healthy (no page)");
     expect(typeof health.stale).toBe("boolean");
   });
 
