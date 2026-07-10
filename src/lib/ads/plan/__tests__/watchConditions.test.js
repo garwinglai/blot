@@ -50,6 +50,7 @@ describe("deriveWatchConditions", () => {
     // projected CPA ($30) well under break-even ($50) → the decision leans extend
     expect(byKey.deadline_approaching.decision).toMatch(/extend/i);
     expect(byKey.budget_pace.trigger).toMatchObject({ type: "pace_over_budget", daily_budget_cents: 10000, duration_days: 14, ratio: 1.25 });
+    expect(byKey.budget_underdelivery.trigger).toMatchObject({ type: "pace_under_budget", daily_budget_cents: 10000, duration_days: 14, ratio: 0.5, min_days: 4 });
   });
 
   it("upper-funnel: cost-per-result + fatigue + dormant; volume only when projected", () => {
@@ -179,6 +180,23 @@ describe("new watch conditions — deadline, budget pacing, anomaly", () => {
     expect(evaluateWatchTriggers(withExtras, { ...healthySnapshot, days_running: 5, spend_cents_lifetime: 50000 }).some((x) => x.key === "budget_pace")).toBe(false);
     // guarded off before day 3
     expect(evaluateWatchTriggers(withExtras, { ...healthySnapshot, days_running: 2, spend_cents_lifetime: 90000 }).some((x) => x.key === "budget_pace")).toBe(false);
+  });
+
+  it("budget_underdelivery trips when a delivering campaign spends well under the planned pace", () => {
+    // day 8 of a $100/day plan. Ramp grace excludes 3 days → effectiveDays 5, expected $500;
+    // actual $150 is under 50% of that pace.
+    const snap = { ...healthySnapshot, days_running: 8, spend_cents_lifetime: 15000, spend_cents_7d: 10000, days_since_delivery: 0 };
+    const t = evaluateWatchTriggers(withExtras, snap).find((x) => x.key === "budget_underdelivery");
+    expect(t).toBeTruthy();
+    expect(t.message).toMatch(/under the planned pace/i);
+    // on-pace (~$500) does not trip
+    expect(evaluateWatchTriggers(withExtras, { ...snap, spend_cents_lifetime: 50000 }).some((x) => x.key === "budget_underdelivery")).toBe(false);
+    // a fully stopped campaign (no recent spend) is dormant's job, not this
+    expect(evaluateWatchTriggers(withExtras, { ...snap, spend_cents_7d: 0 }).some((x) => x.key === "budget_underdelivery")).toBe(false);
+    // paused a couple days ago (trailing 7d spend not yet zero) → not flagged as under-delivery
+    expect(evaluateWatchTriggers(withExtras, { ...snap, days_since_delivery: 3 }).some((x) => x.key === "budget_underdelivery")).toBe(false);
+    // guarded off during the learning ramp
+    expect(evaluateWatchTriggers(withExtras, { ...healthySnapshot, days_running: 2, spend_cents_lifetime: 1000, spend_cents_7d: 800 }).some((x) => x.key === "budget_underdelivery")).toBe(false);
   });
 
   it("metric_anomaly trips when cost per result spikes past 1.5x its baseline (with volume)", () => {

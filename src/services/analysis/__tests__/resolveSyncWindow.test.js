@@ -8,17 +8,25 @@ describe("resolveSyncWindow", () => {
     expect(resolveSyncWindow(null, NOW)).toEqual({ datePreset: "last_30d", firstRun: true });
   });
 
-  it("caught-up account pulls just yesterday (re-pull the last day)", () => {
-    // last synced = yesterday → since == until == yesterday
+  it("caught-up account re-pulls the trailing 7-day attribution window", () => {
+    // last synced = yesterday → still re-pull the settle window so late
+    // conversions on days 2-7 of the attribution tail overwrite frozen rows.
     expect(resolveSyncWindow("2026-07-09", NOW)).toEqual({
-      timeRange: { since: "2026-07-09", until: "2026-07-09" }, firstRun: false,
+      timeRange: { since: "2026-07-03", until: "2026-07-09" }, firstRun: false,
     });
   });
 
-  it("a missed run backfills the gap from the last synced day through yesterday", () => {
-    // last synced 3 days before yesterday → fills 07-06..07-09
+  it("a recent gap still re-pulls at least the full 7-day settle window", () => {
+    // last synced within the settle window → window start, not the last synced day.
     expect(resolveSyncWindow("2026-07-06", NOW)).toEqual({
-      timeRange: { since: "2026-07-06", until: "2026-07-09" }, firstRun: false,
+      timeRange: { since: "2026-07-03", until: "2026-07-09" }, firstRun: false,
+    });
+  });
+
+  it("an older gap backfills from the last synced day through yesterday", () => {
+    // last synced before the settle window → reach back to fill the whole gap.
+    expect(resolveSyncWindow("2026-06-25", NOW)).toEqual({
+      timeRange: { since: "2026-06-25", until: "2026-07-09" }, firstRun: false,
     });
   });
 
@@ -30,7 +38,7 @@ describe("resolveSyncWindow", () => {
 
   it("never returns since after until when the last synced date is already current", () => {
     const r = resolveSyncWindow("2026-07-15", NOW); // ahead of yesterday somehow
-    expect(r.timeRange.since).toBe("2026-07-09");
+    expect(r.timeRange.since).toBe("2026-07-03"); // trailing settle window
     expect(r.timeRange.until).toBe("2026-07-09");
   });
 });

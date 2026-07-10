@@ -330,8 +330,12 @@ export async function PATCH(request, { params }) {
     }
 
     // Sync campaign entity status when status changes (after the reset above).
+    // A pushed plan's campaign is PAUSED in Meta as a draft (never live) — matching
+    // the push route; only go-live flips it to "live" and stamps went_live_at. Mapping
+    // pushed→live here would set live with a null went_live_at and break the
+    // in_meta_drafts-vs-paused tiebreaker the overview reads.
     if (updatePayload.status && existing.campaign_entity_id) {
-      const campaignStatus = { draft: "draft", approved: "approved", creatives_approved: "approved", pushed: "live" }[updatePayload.status];
+      const campaignStatus = { draft: "draft", approved: "approved", creatives_approved: "approved", pushed: "paused" }[updatePayload.status];
       if (campaignStatus) {
         await supabase
           .from("campaigns")

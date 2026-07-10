@@ -168,22 +168,53 @@ describe("scaleBudget tool", () => {
     expect(payload.baseline_source).toBe("trailing_7d");
   });
 
-  it("surfaces learning-phase warning (not error) when metrics show LEARNING", async () => {
-    const rows = [
-      { date: "2026-04-17", spend_cents: 2000, conversions: 2, effective_status: "LEARNING" },
-    ];
+  it("surfaces relearning warning (not error) when a >20% scale happened in the last few days", async () => {
+    // A +50% change 2 days ago reset Meta's learning; scaling again now restarts the clock.
+    const recentBigScale = new Date(Date.now() - 2 * 86400 * 1000).toISOString();
     const tool = createScaleBudgetTool({
       hasCampaignContext: true,
-      supabase: makeSupabase({ dailyRows: rows }),
+      supabase: makeSupabase({ dailyRows: [] }),
       userId: "u1",
-      plan: { scaling_history: [] },
+      plan: {
+        scaling_history: [{
+          scaled_at: recentBigScale,
+          entity_type: "campaign",
+          entity_id: "123",
+          previous_budget_cents: 2000,
+          new_budget_cents: 3000, // +50% → resets learning
+          reverted_at: null,
+        }],
+      },
     });
-    const out = await tool.execute({ ...base, current_budget_cents: 2000, new_budget_cents: 2200 });
+    const out = await tool.execute({ ...base, current_budget_cents: 3000, new_budget_cents: 3300 });
     const payload = extractPayload(out);
-    const learning = payload.warnings.find((w) => /learning phase/i.test(w.text));
+    const learning = payload.warnings.find((w) => /relearning/i.test(w.headline || ""));
     expect(learning).toBeDefined();
     expect(learning.source).toBe("meta_documented");
+    expect(learning.text).toMatch(/learning phase/i);
     // Card still surfaces — no error
     expect(JSON.parse(out).error).toBeUndefined();
+  });
+
+  it("does NOT surface a relearning warning for a small recent change", async () => {
+    const recentSmallScale = new Date(Date.now() - 1 * 86400 * 1000).toISOString();
+    const tool = createScaleBudgetTool({
+      hasCampaignContext: true,
+      supabase: makeSupabase({ dailyRows: [] }),
+      userId: "u1",
+      plan: {
+        scaling_history: [{
+          scaled_at: recentSmallScale,
+          entity_type: "campaign",
+          entity_id: "123",
+          previous_budget_cents: 2000,
+          new_budget_cents: 2200, // +10% → no learning reset
+          reverted_at: null,
+        }],
+      },
+    });
+    const out = await tool.execute({ ...base, current_budget_cents: 2200, new_budget_cents: 2400 });
+    const payload = extractPayload(out);
+    expect(payload.warnings.find((w) => /relearning/i.test(w.headline || ""))).toBeUndefined();
   });
 });

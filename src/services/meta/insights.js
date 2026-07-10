@@ -156,12 +156,13 @@ export async function getInsightsWithBreakdowns(accessToken, objectId, options =
 
   // When aggregating by ad / ad set, request the id + name fields too. Meta
   // omits them unless asked, which collapses every row to an unidentifiable
-  // group (one line instead of one per ad / ad set).
+  // group (one line instead of one per ad / ad set). campaign_id is requested at
+  // every level so a persisted ad / ad-set row can be joined back to its campaign.
   let fields = options.fields || ALL_METRICS;
   if (!options.fields && options.level === "ad") {
-    fields = `ad_id,ad_name,adset_id,adset_name,${ALL_METRICS}`;
+    fields = `ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,${ALL_METRICS}`;
   } else if (!options.fields && options.level === "adset") {
-    fields = `adset_id,adset_name,${ALL_METRICS}`;
+    fields = `adset_id,adset_name,campaign_id,campaign_name,${ALL_METRICS}`;
   }
 
   const params = {

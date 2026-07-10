@@ -27,6 +27,8 @@ import { getAdSet } from "@/services/meta/adsets/read";
 import { bulkUpdateAds, archiveAd, addCreativeToAdSet } from "@/services/meta/ads/write";
 import { fetchPageId, fetchInstagramUserId } from "@/services/meta/campaigns/push";
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
+import { snapshotEntityMetrics } from "@/services/analysis/snapshotEntityMetrics";
+import { syncAdSetBudget, syncCampaignBudget } from "@/lib/ads/plan/planBudgetSync";
 
 const VALID_ACTIONS = new Set(["pause", "resume", "scale", "duplicate", "revert", "archive", "edit_adset", "add_creative", "set_account_spend_cap", "dismissed"]);
 const VALID_ENTITY_TYPES = new Set(["campaign", "adset", "ad", "account"]);
@@ -201,6 +203,10 @@ export async function POST(request) {
     `[BLOT DOGFOOD] campaign-action executed: ${action_type} ${entity_type} ${entity_id} → ${errorMessage ? `FAILED: ${errorMessage}` : "OK on Meta"}`,
   );
 
+  // Snapshot the acted entity's own metrics as the "before" for outcome measurement.
+  // Account-level actions (spend cap) have no ledger entity → {}.
+  const preMetrics = await snapshotEntityMetrics(supabase, user.id, entity_type, entity_id);
+
   // Always write a decision_log row — success or failure
   await supabase.from("decision_log").insert({
     user_id: user.id,
@@ -208,6 +214,7 @@ export async function POST(request) {
     action_type,
     entity_type,
     entity_id,
+    pre_metrics: preMetrics,
     params: actionParams,
     result: result || null,
     error: errorMessage,
@@ -638,36 +645,8 @@ async function appendScalingHistoryAndSyncPlan(supabase, userId, planId, entry) 
     .eq("id", planId);
 }
 
-function syncAdSetBudget(planData, metaAdSetId, newBudgetCents) {
-  const campaigns = planData.campaigns || [];
-  for (const c of campaigns) {
-    const adSets = c.ad_sets || [];
-    for (const a of adSets) {
-      if (a?.meta_adset_id === metaAdSetId) {
-        a.budget_cents = newBudgetCents;
-      }
-    }
-  }
-  const flat = planData.ad_sets || [];
-  for (const a of flat) {
-    if (a?.meta_adset_id === metaAdSetId) {
-      a.budget_cents = newBudgetCents;
-    }
-  }
-}
-
-function syncCampaignBudget(planData, metaCampaignId, newBudgetCents) {
-  const campaigns = planData.campaigns || [];
-  for (const c of campaigns) {
-    if (c?.meta_campaign_id === metaCampaignId) {
-      c.budget_cents = newBudgetCents;
-    }
-  }
-  // Legacy top-level budget — only update if single-campaign plan
-  if (campaigns.length <= 1 && planData.budget_cents != null) {
-    planData.budget_cents = newBudgetCents;
-  }
-}
+// budget→plan_data mirroring lives in @/lib/ads/plan/planBudgetSync (shared with
+// the external budget-drift reconcile so both write to the same slot).
 
 // ── Revert ─────────────────────────────────────────────────────────────────
 

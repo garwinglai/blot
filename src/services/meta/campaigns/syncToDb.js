@@ -7,7 +7,7 @@
 
 import { createMetaClient } from "@/services/integrations/meta";
 
-const BASIC_FIELDS = "id,name,effective_status,objective";
+const BASIC_FIELDS = "id,name,effective_status,objective,daily_budget,lifetime_budget";
 
 const STATUS_MAP = {
   ACTIVE: "live",
@@ -34,7 +34,18 @@ export async function syncMetaCampaignsToDb(supabase, userId, accessToken, adAcc
   });
 
   const metaCampaigns = response.data || [];
-  if (metaCampaigns.length === 0) return { imported: [], statusChanges: [] };
+  if (metaCampaigns.length === 0) return { imported: [], statusChanges: [], budgets: new Map() };
+
+  // Live campaign budgets, keyed by Meta id — CBO campaigns carry a daily_budget
+  // here; ABO campaigns keep budget on their ad sets, so daily_budget is null and
+  // budget-drift for them is handled at the ad-set grain (not yet). Meta returns
+  // budgets as minor-unit (cent) strings.
+  const budgets = new Map(
+    metaCampaigns.map((c) => [c.id, {
+      daily_budget_cents: c.daily_budget != null ? parseInt(c.daily_budget, 10) : null,
+      lifetime_budget_cents: c.lifetime_budget != null ? parseInt(c.lifetime_budget, 10) : null,
+    }]),
+  );
 
   const metaIds = metaCampaigns.map((c) => c.id);
   const { data: existing } = await supabase
@@ -108,5 +119,5 @@ export async function syncMetaCampaignsToDb(supabase, userId, accessToken, adAcc
     }
   }
 
-  return { imported, statusChanges };
+  return { imported, statusChanges, budgets };
 }

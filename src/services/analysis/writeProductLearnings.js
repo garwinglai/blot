@@ -16,6 +16,17 @@
 import { aggregateActualMetrics } from "@/services/analysis/aggregateActualMetrics";
 import { getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft/getCampaignsFromPlan";
 
+// test_evaluations.variations is stored JSON-stringified; parse defensively so a malformed
+// row degrades to [] instead of throwing the whole crystallization.
+function safeParseArray(str) {
+  try {
+    const v = JSON.parse(str);
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * @param {object} adminClient — Supabase admin/service client
  * @param {object} params
@@ -76,19 +87,23 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
     .in("level", ["ad", "adset"])
     .order("evaluated_at", { ascending: false });
 
-  const latestAdEval = (evals || []).find((e) => e.level === "ad");
+  // The on-demand analyzer writes ONE ad-level eval row PER AD SET (chi-square is scored
+  // within a set), so take the winners across ALL of them — a single `.find` would keep
+  // only one set's winner and silently drop the rest.
+  const adEvals = (evals || []).filter((e) => e.level === "ad");
   const latestAdSetEval = (evals || []).find((e) => e.level === "adset");
 
-  if (!creative && latestAdEval) {
-    const variations = typeof latestAdEval.variations === "string"
-      ? JSON.parse(latestAdEval.variations)
-      : (latestAdEval.variations || []);
-
+  if (!creative && adEvals.length > 0) {
     const winnerIds = new Set();
-    if (latestAdEval.winner_entity_id) winnerIds.add(latestAdEval.winner_entity_id);
+    const entityIdSet = new Set();
+    for (const ev of adEvals) {
+      if (ev.winner_entity_id) winnerIds.add(ev.winner_entity_id);
+      const variations = typeof ev.variations === "string" ? safeParseArray(ev.variations) : (ev.variations || []);
+      for (const v of variations) if (v?.id) entityIdSet.add(v.id);
+    }
 
     // Map ad entity IDs back to creative angles via generated_ads → creative_experiments
-    const entityIds = variations.map((v) => v.id).filter(Boolean);
+    const entityIds = [...entityIdSet];
     if (entityIds.length > 0) {
       const { data: adRows } = await adminClient
         .from("generated_ads")

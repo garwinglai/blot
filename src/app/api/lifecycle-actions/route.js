@@ -8,6 +8,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 import { runLifecycleAction } from "@/services/campaign/runLifecycleAction";
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
+import { snapshotEntityMetrics } from "@/services/analysis/snapshotEntityMetrics";
 
 const VALID_STATUSES = new Set(["approved", "dismissed"]);
 
@@ -66,11 +67,15 @@ export async function PATCH(request) {
       return NextResponse.json({ error: "Action not found" }, { status: 404 });
     }
 
-    const { data: preMetrics } = await supabase
-      .from("campaign_metrics_daily")
-      .select("spend_cents, impressions, clicks, conversions, conversion_value_cents, roas, ctr, cpc_cents")
-      .eq("user_id", user.id).eq("campaign_id", action.campaign_id).eq("entity_type", "campaign")
-      .order("date", { ascending: false }).limit(1).maybeSingle();
+    // Snapshot the acted entity's OWN metrics (adset / ad / campaign grain), so a
+    // later "did this move work?" comparison is against what we actually changed.
+    // Falls back to the campaign id for older campaign-level rows without entity_id.
+    const preMetrics = await snapshotEntityMetrics(
+      supabase,
+      user.id,
+      action.entity_type || "campaign",
+      action.entity_id || action.campaign_id
+    );
 
     // Execute on Meta
     try {

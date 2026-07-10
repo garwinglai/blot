@@ -33,26 +33,34 @@ export function lifecycleDedupeKey(entityType, entityId, actionType) {
 export async function upsertLifecycleResults(adminClient, userId, campaignId, results, openKeys = new Set()) {
   const { adEvals, adSetEvals, actions = [] } = results;
 
-  // Upsert test evaluations (ad-level and adset-level)
+  // Build test_evaluations rows. evaluateAdCohort returns { adSets: [...] } — one row
+  // per ad set, parented to that set, so each set's own within-set winner is recorded
+  // separately. Legacy callers pass a bare { winners, losers } object (single row).
   const evalRows = [];
-  if (adEvals) {
-    evalRows.push(buildEvalRow(userId, campaignId, "ad", adEvals));
-  }
-  if (adSetEvals) {
-    evalRows.push(buildEvalRow(userId, campaignId, "adset", adSetEvals));
-  }
+  const collect = (cohort, level) => {
+    if (!cohort) return;
+    if (Array.isArray(cohort.adSets)) {
+      for (const s of cohort.adSets) evalRows.push(buildEvalRow(userId, campaignId, level, s, s.adsetId || campaignId));
+    } else {
+      evalRows.push(buildEvalRow(userId, campaignId, level, cohort, campaignId));
+    }
+  };
+  collect(adEvals, "ad");
+  collect(adSetEvals, "adset");
 
-  for (const row of evalRows) {
-    // Expire previous running evaluations at this level
-    await adminClient
-      .from("test_evaluations")
-      .update({ status: "expired", evaluated_at: new Date().toISOString() })
-      .eq("user_id", userId)
-      .eq("campaign_id", campaignId)
-      .eq("level", row.level)
-      .eq("status", "running");
-
-    const { error } = await adminClient.from("test_evaluations").insert(row);
+  if (evalRows.length) {
+    // Expire prior running evals at each level ONCE (before inserting, so we don't
+    // expire a row we just wrote), then insert the fresh set.
+    for (const level of [...new Set(evalRows.map((r) => r.level))]) {
+      await adminClient
+        .from("test_evaluations")
+        .update({ status: "expired", evaluated_at: new Date().toISOString() })
+        .eq("user_id", userId)
+        .eq("campaign_id", campaignId)
+        .eq("level", level)
+        .eq("status", "running");
+    }
+    const { error } = await adminClient.from("test_evaluations").insert(evalRows);
     if (error) console.error("[lifecycleUpsert] test_evaluations:", error.message);
   }
 
@@ -91,14 +99,14 @@ export async function upsertLifecycleResults(adminClient, userId, campaignId, re
   return [];
 }
 
-function buildEvalRow(userId, campaignId, level, evalResult) {
+function buildEvalRow(userId, campaignId, level, evalResult, parentId) {
   const winners = evalResult.winners || [];
   const winner = winners[0];
   return {
     user_id: userId,
     campaign_id: campaignId,
     level,
-    parent_id: campaignId,
+    parent_id: parentId || campaignId,
     variations: JSON.stringify([
       ...(evalResult.winners || []).map(simplify),
       ...(evalResult.losers || []).map(simplify),

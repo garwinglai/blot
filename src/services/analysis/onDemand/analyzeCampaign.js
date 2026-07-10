@@ -25,6 +25,7 @@ import { persistCampaignLedger } from "@/services/analysis/persistLedger";
 import { maybeCrystallizeLearnings } from "@/services/analysis/crystallizeLearnings";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
 import { upsertLifecycleResults, lifecycleDedupeKey } from "@/services/analysis/lifecycleUpsert";
+import { cohortFromFresh, summarizeAdWinners } from "@/services/analysis/evaluateAdWinners";
 import { upsertLedgerItems, ledgerDedupeKey } from "@/services/analysis/ledgerUpsert";
 import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
 import { buildPlanSummary } from "./planSummary";
@@ -34,6 +35,7 @@ import { profileForObjective } from "./objectiveProfiles";
 import { getBusinessEconomics } from "@/lib/db/businessEconomics";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { daysSince } from "@/lib/utils/dateFormat";
+import { outcomeReadyDays } from "@/services/analysis/actionMonitorWindows";
 import { buildSyntheticFresh, syntheticContext, syntheticEntity, syntheticRawPlan, isSyntheticCampaignId, syntheticEnabled } from "./__fixtures__/syntheticCampaign";
 
 // Objective profile key → Meta optimization event (context for the estimator).
@@ -122,6 +124,13 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
   if (facts.status === "no_data") {
     return fail(entity, metaCampaignId, "No performance data yet for this campaign.");
   }
+
+  // 4a. Chi-square within-ad-set winner detection, LIVE (not just post-mortem). Grades
+  //     which ad wins its set with real significance, so the analyzer leads with the
+  //     statistical verdict instead of eyeballing per-ad CPA. Persisted below.
+  const adWinnerCohort = cohortFromFresh(fresh);
+  const adWinnerSummary = summarizeAdWinners(adWinnerCohort);
+  if (adWinnerSummary) facts.ad_winners = adWinnerSummary;
 
   // 4b. Creative context + prior results, in parallel. Creative enrichment (fetch
   //     the full creative + frames, download, downscale) is the slow one; the prior-
@@ -223,9 +232,11 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
   // kept is updated in place, never duplicated; one it didn't mention persists untouched — nothing
   // drops by omission). openWorklist.moveKeys/ledgerKeys skip re-inserting what's already open.
   await applyWorklistDecisions(adminClient, userId, analysis.worklist, openWorklist.byRef, runAt);
-  if (actions.length) {
+  if (actions.length || adWinnerCohort) {
     const stampedActions = actions.map((a) => ({ ...a, signalData: { ...a.signalData, analysis_at: runAt } }));
-    await upsertLifecycleResults(adminClient, userId, metaCampaignId, { actions: stampedActions }, openWorklist.moveKeys);
+    // Persist the chi-square reads too (one test_evaluations row per ad set) so the
+    // winner history survives the run and the learning loop can read it back.
+    await upsertLifecycleResults(adminClient, userId, metaCampaignId, { actions: stampedActions, adEvals: adWinnerCohort }, openWorklist.moveKeys);
   }
   await upsertLedgerItems(adminClient, userId, metaCampaignId, analysis.advisories || [], runAt, openWorklist.ledgerKeys);
 
@@ -295,7 +306,7 @@ async function fetchPriorAnalyses(adminClient, userId, metaCampaignId) {
     // because newer actions exist (the partitioning below decides what to keep).
     adminClient
       .from("decision_log")
-      .select("action_type, entity_type, params, executed_at")
+      .select("action_type, entity_type, params, executed_at, outcome, post_metrics")
       .eq("user_id", userId)
       .eq("campaign_id", metaCampaignId)
       .not("executed_at", "is", null)
@@ -384,33 +395,32 @@ function buildDismissedLedger(rows, nowMs) {
   });
 }
 
-// How long each move needs before its effect is readable (settling + learning re-stabilize).
-// An action stays "monitoring" until this window closes; after that it's "evaluated".
-// Keyed by the decision_log action vocabulary (scale/pause/...), which differs from the
-// registry's (scale_budget/...). TODO: unify with the action registry's bestPractice metadata.
-const MONITOR_WINDOWS_DAYS = {
-  scale: 7, reduce: 7, revert: 7, duplicate: 7,
-  pause: 3, resume: 3, archive: 3,
-};
-
 /**
  * Partition executed moves into what's still under monitoring vs recently evaluated, so the
  * analysis can build on each ("scaled 2 days ago, give it N more" vs "the cut worked"). Keeps
  * EVERY still-monitoring action regardless of how many newer ones exist, plus a few recently
  * evaluated for context. Money as dollar strings (raw cents got misread as dollars).
+ *
+ * When the daily outcome sweep has measured a move (decision_log.outcome), surface the
+ * verdict + CPA delta so the read says "the cut worked: CPA fell 22%", not just "evaluated".
  */
 function buildActionLedger(rows, nowMs) {
   const dollars = (c) => (c == null ? null : `$${(c / 100).toFixed(2)}`);
   const out = [];
   let evaluatedKept = 0;
   for (const d of rows) {
-    const window = MONITOR_WINDOWS_DAYS[d.action_type] ?? 7;
+    // "Evaluated" must mean the outcome sweep can actually have a verdict — use the SAME
+    // readiness window the sweep does (outcomeReadyDays), so the analyst is never told to
+    // judge a move whose measured outcome doesn't exist yet. A move that already carries an
+    // outcome is evaluated regardless.
+    const window = outcomeReadyDays(d.action_type);
     const elapsed = daysSince(d.executed_at, nowMs) ?? 0;
-    const monitoring = elapsed < window;
+    const monitoring = !d.outcome && elapsed < window;
     if (!monitoring) {
       if (evaluatedKept >= 3) continue; // keep all monitoring, only the latest few evaluated
       evaluatedKept += 1;
     }
+    const cpaDelta = d.post_metrics?.cpa_change_pct;
     out.push({
       action: d.action_type,
       entity_type: d.entity_type || null,
@@ -418,6 +428,8 @@ function buildActionLedger(rows, nowMs) {
       days_since: elapsed,
       monitor_window_days: window,
       status: monitoring ? "monitoring" : "evaluated",
+      ...(d.outcome ? { outcome: d.outcome } : {}),
+      ...(typeof cpaDelta === "number" ? { cpa_change_pct: cpaDelta } : {}),
       ...(["scale", "reduce", "revert"].includes(d.action_type)
         ? {
             from: dollars(d.params?.current_budget_cents ?? d.params?.previous_budget_cents),

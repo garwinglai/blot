@@ -250,3 +250,50 @@ export function evaluateAdCohort(ads, ctx = {}) {
   }
   return { adSets };
 }
+
+/**
+ * Map a live `fresh` fetch (adSummaries/adSetSummaries) into evaluateAdCohort's
+ * input + learning context. One place so the live analyzer and the post-mortem
+ * crystallizer feed the evaluator identically. Returns null when there aren't
+ * enough ads to compare.
+ */
+export function cohortFromFresh(fresh, { completed = false } = {}) {
+  const ads = (Array.isArray(fresh?.adSummaries) ? fresh.adSummaries : []).map((a) => ({
+    id: a.id,
+    adsetId: a.adsetId || null,
+    conversions: a.conversions || 0,
+    impressions: a.impressions || 0,
+    ctr: a.ctr || 0,
+    cpa_cents: a.costPerResult || 0,
+    spend_cents: a.spend || 0,
+  }));
+  if (ads.length < 2) return null;
+  const learningStatusByAdSet = {};
+  for (const s of Array.isArray(fresh?.adSetSummaries) ? fresh.adSetSummaries : []) {
+    if (s?.id) learningStatusByAdSet[s.id] = s.learningStatus || null;
+  }
+  return evaluateAdCohort(ads, { learningStatusByAdSet, completed });
+}
+
+/**
+ * Compact per-ad-set winner lines for the LLM fact sheet — so the analyzer leads
+ * with the statistically graded winner ("ad X wins its set, p<0.05") instead of
+ * eyeballing per-ad CPA. Null when no set produced a winner.
+ */
+export function summarizeAdWinners(cohort) {
+  const out = [];
+  for (const s of cohort?.adSets || []) {
+    const w = (s.winners || [])[0];
+    if (!w) continue;
+    out.push({
+      adset_id: s.adsetId,
+      winner_ad_id: w.id,
+      metric: s.metric,
+      confidence: s.confidence,
+      significant: !!s.significance?.p_lt_05,
+      meta_allocated: !!s.meta_allocated,
+      reason: w.reason || null,
+    });
+  }
+  return out.length ? out : null;
+}

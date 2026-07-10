@@ -122,6 +122,18 @@ function universalConditions({ endDate, projectedCpaCents, breakEvenCpaCents, da
       decision: "check whether the daily budget was raised; lower it or extend the end date to hold the plan",
       trigger: { type: "pace_over_budget", daily_budget_cents: dailyBudgetCents, duration_days: durationDays, ratio: 1.25 },
     });
+
+    // Budget under-delivery — Meta is spending well below the planned daily budget,
+    // so the test starves and the read comes slower (or never). The most common
+    // silent drift: the plan looks fine but only half the budget is actually spending.
+    // Guarded past the first few ramp days and to a delivering campaign (a fully
+    // stopped one is the dormant condition, not this).
+    conditions.push({
+      key: "budget_underdelivery",
+      watch: "Meta spends well under the planned daily budget and the test starves",
+      decision: "check the bid, the audience size, and whether the budget is too high for this audience, then widen targeting or right-size the budget so the test actually spends",
+      trigger: { type: "pace_under_budget", daily_budget_cents: dailyBudgetCents, duration_days: durationDays, ratio: 0.5, min_days: 4 },
+    });
   }
 
   // Anomaly — cost per result jumps sharply against the campaign's own recent
@@ -306,6 +318,33 @@ const EVALUATORS = {
     const tripped = s.spend_cents_lifetime > expected * (t.ratio || 1.25);
     const aheadPct = Math.round(((s.spend_cents_lifetime - expected) / expected) * 100);
     return { tripped, observed: s.spend_cents_lifetime, message: `Spend is ${money(s.spend_cents_lifetime)}, about ${aheadPct}% ahead of the planned pace.` };
+  },
+  // Spend is running BELOW the planned daily pace — Meta is under-delivering the
+  // budget. Mirror of pace_over_budget: expected-by-now = daily budget x days
+  // elapsed; trip when actual lifetime spend is under `ratio`x that. Only for a
+  // campaign that IS delivering (spend_7d > 0) so a fully stopped one stays the
+  // dormant condition, and guarded past the ramp days so early low delivery
+  // (Meta warming up) doesn't false-alarm.
+  pace_under_budget: (t, s) => {
+    const days = Number(s.days_running);
+    const minDays = t.min_days || 4;
+    // Only a campaign delivering RIGHT NOW: a fresh spend gap (days_since_delivery > 1) means
+    // it's paused/broken (the dormant condition's job), not under-delivering — and its trailing
+    // 7-day spend hasn't zeroed yet, which would otherwise false-trip this.
+    if (!Number.isFinite(days) || days < minDays || s.spend_cents_lifetime == null
+        || !(s.spend_cents_7d > 0) || (s.days_since_delivery != null && s.days_since_delivery > 1)) {
+      return { tripped: false };
+    }
+    // Meta under-delivers by design during the learning ramp, so exclude the first few days
+    // from the expected baseline — otherwise a normally-ramping campaign trips on day 4-5.
+    const rampGrace = t.ramp_grace_days ?? 3;
+    const elapsed = Math.min(days, t.duration_days || days);
+    const effectiveDays = Math.max(0, elapsed - rampGrace);
+    const expected = (t.daily_budget_cents || 0) * effectiveDays;
+    if (expected <= 0) return { tripped: false };
+    const tripped = s.spend_cents_lifetime < expected * (t.ratio || 0.5);
+    const behindPct = Math.round(((expected - s.spend_cents_lifetime) / expected) * 100);
+    return { tripped, observed: s.spend_cents_lifetime, message: `Spend is ${money(s.spend_cents_lifetime)}, about ${behindPct}% under the planned pace for this budget.` };
   },
   // Cost per result spiked against the campaign's own recent baseline. Needs both
   // a recent read and a baseline with real volume, so it can't fire on a single

@@ -21,6 +21,8 @@ import {
   upsertCoreMetrics, upsertBreakdowns, upsertFunnelMetrics, upsertShopifyOrders,
 } from "@/services/analysis/upsertRows";
 import { syncMetaCampaignsToDb } from "@/services/meta/campaigns";
+import { measureActionOutcomes } from "@/services/analysis/measureActionOutcomes";
+import { reconcilePlanBudgets } from "@/services/analysis/reconcilePlanBudgets";
 import { maybeSendAlert } from "@/services/email/campaignAlerts";
 
 export async function processUserPipeline(adminClient, integration) {
@@ -78,6 +80,15 @@ export async function processUserPipeline(adminClient, integration) {
   await upsertBreakdowns(adminClient, breakdownRows);
   await upsertFunnelMetrics(adminClient, funnelRows);
 
+  // Now that the ledger is fresh, measure any past move that has settled — writes the
+  // "did it work?" verdict onto its decision_log row. Best-effort: a failure here must
+  // not stop the metrics sync it rides on.
+  try {
+    await measureActionOutcomes(adminClient, userId);
+  } catch (err) {
+    console.warn(`[cron] Outcome measurement failed for user ${userId}:`, err.message);
+  }
+
   // Fetch & upsert Shopify orders if connected
   const { data: shopifyInt } = await adminClient
     .from("user_integrations").select("access_token, metadata")
@@ -93,9 +104,17 @@ export async function processUserPipeline(adminClient, integration) {
   // action). A resume or other transition is not a warning, so we don't ring the
   // bell for it — the user drives everything else from the campaign itself.
   try {
-    const { statusChanges } = await syncMetaCampaignsToDb(
+    const { statusChanges, budgets } = await syncMetaCampaignsToDb(
       adminClient, userId, integration.access_token, integration.ad_account_id
     );
+
+    // Reconcile any budget changed directly in Ads Manager back into the plan, so
+    // plan_data stays a faithful mirror of what's actually running.
+    try {
+      await reconcilePlanBudgets(adminClient, userId, budgets);
+    } catch (err) {
+      console.warn(`[cron] Budget reconcile failed for user ${userId}:`, err.message);
+    }
 
     for (const change of statusChanges) {
       if (change.newStatus !== "paused") continue;

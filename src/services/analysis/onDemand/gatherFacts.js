@@ -709,7 +709,12 @@ function buildEntityHierarchy(fresh, economics) {
     (fresh.adSummaries || []).slice(0, 12).map((ad, i) => ({ ref: `ad:${i}`, ...ad })),
     economics.breakeven_roas,
   ).map((ad) => {
-    const parent = adSets.find((as) => as.name && ad.adsetName && as.name === ad.adsetName) || null;
+    // Match on the ad-set id (stable), falling back to name only when an id is
+    // missing — name matching mis-parents ads when two ad sets share a name.
+    const parent =
+      adSets.find((as) => as.id && ad.adsetId && as.id === ad.adsetId) ||
+      adSets.find((as) => as.name && ad.adsetName && as.name === ad.adsetName) ||
+      null;
     const parentSpend = parent?.spend || 0;
     return {
       ...ad,

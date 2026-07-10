@@ -109,13 +109,36 @@ export function createScaleBudgetTool(context) {
       let baseline_source = "unavailable";
       let dailyConversions = null;
       let cpaVariancePct = null;
+
+      // Is this entity likely still in Meta's learning phase? A >20% budget change
+      // resets learning, and the entity relearns for the next few days. We can't
+      // read Meta's live learning flag in this tool (no access token here), so infer
+      // it from our OWN recent scaling history — the durable signal we do have.
+      // (Fresh-launch learning is caught separately by the analyzer's live read.)
       let inLearning = false;
+      const RELEARN_DAYS = 4;
+      if (mostRecentForEntity?.scaled_at && mostRecentForEntity.previous_budget_cents > 0) {
+        const priorPct = Math.round(
+          ((mostRecentForEntity.new_budget_cents - mostRecentForEntity.previous_budget_cents) /
+            mostRecentForEntity.previous_budget_cents) * 100,
+        );
+        const daysAgo = (Date.now() - Date.parse(mostRecentForEntity.scaled_at)) / 86400000;
+        if (Math.abs(priorPct) > LARGE_INCREASE_PCT && daysAgo < RELEARN_DAYS) {
+          inLearning = true;
+          warnings.push({
+            headline: "This was just changed, so Meta is likely still relearning.",
+            text: `A ${priorPct > 0 ? "+" : ""}${priorPct}% change ${Math.round(daysAgo)} day(s) ago reset Meta's learning phase. Changing the budget again now restarts the clock and extends the higher-CPA period.`,
+            source: "meta_documented",
+            sources_cited: ["Meta Help Center"],
+          });
+        }
+      }
       if (supabase && userId) {
         try {
           const since = new Date(Date.now() - TRAILING_DAYS_FOR_BASELINE * 86400000).toISOString().split("T")[0];
           const { data: rows } = await supabase
             .from("campaign_metrics_daily")
-            .select("date, spend_cents, conversions, effective_status")
+            .select("date, spend_cents, conversions")
             .eq("user_id", userId)
             .eq("entity_type", entity_type)
             .eq("entity_id", entity_id)
@@ -142,18 +165,6 @@ export function createScaleBudgetTool(context) {
               const variance = dailyCpas.reduce((a, b) => a + (b - mean) ** 2, 0) / dailyCpas.length;
               const stddev = Math.sqrt(variance);
               cpaVariancePct = mean > 0 ? (stddev / mean) * 100 : null;
-            }
-
-            inLearning = rows.some((r) =>
-              r.effective_status && ["LEARNING", "LEARNING_LIMITED"].includes(String(r.effective_status).toUpperCase())
-            );
-            if (inLearning) {
-              warnings.push({
-                headline: "Meta is still learning this campaign.",
-                text: `This ${entity_type} is still in Meta's learning phase. Changing budget now resets learning and extends the higher-CPA period.`,
-                source: "meta_documented",
-                sources_cited: ["Meta Help Center"],
-              });
             }
           }
         } catch (err) {

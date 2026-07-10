@@ -9,6 +9,17 @@
  */
 
 const DEFAULT_DATE_OPTS = { month: "short", day: "numeric" };
+const MS_PER_DAY = 86400000;
+
+/** UTC calendar day (YYYY-MM-DD) for a Date or date-ish input. */
+export function isoDay(d) {
+  return new Date(d).toISOString().slice(0, 10);
+}
+
+/** Add n days to a YYYY-MM-DD string, returning YYYY-MM-DD in UTC. */
+export function addUtcDays(dayStr, n) {
+  return isoDay(new Date(new Date(`${dayStr}T00:00:00Z`).getTime() + n * MS_PER_DAY));
+}
 
 /** Absolute calendar date in the user's zone, e.g. "Jun 25" (or "Jun 25, 2026" with year opts). */
 export function formatDate(date, timeZone = null, opts = DEFAULT_DATE_OPTS) {

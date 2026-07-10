@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { evaluateAdSet, evaluateAdCohort, chiSquareHomogeneity, gradeConfidence } from "../evaluateAdWinners";
+import { evaluateAdSet, evaluateAdCohort, chiSquareHomogeneity, gradeConfidence, cohortFromFresh, summarizeAdWinners } from "../evaluateAdWinners";
 
 // Normalized per-ad metric (ledger units: cents + percent + counts).
 function ad({ id, adsetId = "s1", conversions = 0, impressions = 0, ctr = 0, cpa_cents = 0, spend_cents = 0 }) {
@@ -182,3 +182,44 @@ describe("evaluateAdCohort", () => {
 });
 
 const TIERS_ORDER = ["directional", "low", "moderate", "high"];
+
+describe("cohortFromFresh", () => {
+  it("maps adSummaries + adSetSummaries into a graded cohort", () => {
+    const fresh = {
+      adSummaries: [
+        { id: "a1", adsetId: "s1", conversions: 20, impressions: 5000, ctr: 2, costPerResult: 300, spend: 6000 },
+        { id: "a2", adsetId: "s1", conversions: 4, impressions: 5000, ctr: 1, costPerResult: 900, spend: 3600 },
+      ],
+      adSetSummaries: [{ id: "s1", learningStatus: "SUCCESS" }],
+    };
+    const cohort = cohortFromFresh(fresh);
+    expect(cohort.adSets).toHaveLength(1);
+    expect(cohort.adSets[0].adsetId).toBe("s1");
+  });
+
+  it("returns null when there are fewer than two ads to compare", () => {
+    expect(cohortFromFresh({ adSummaries: [{ id: "a1" }] })).toBeNull();
+    expect(cohortFromFresh({})).toBeNull();
+    expect(cohortFromFresh(null)).toBeNull();
+  });
+});
+
+describe("summarizeAdWinners", () => {
+  it("returns one compact line per ad set that has a winner", () => {
+    const cohort = {
+      adSets: [
+        { adsetId: "s1", metric: "cpa", confidence: "high", meta_allocated: false, significance: { p_lt_05: true }, winners: [{ id: "a1", reason: "lower CPA" }] },
+        { adsetId: "s2", winners: [] }, // no winner → skipped
+      ],
+    };
+    const out = summarizeAdWinners(cohort);
+    expect(out).toEqual([
+      { adset_id: "s1", winner_ad_id: "a1", metric: "cpa", confidence: "high", significant: true, meta_allocated: false, reason: "lower CPA" },
+    ]);
+  });
+
+  it("returns null when no set produced a winner", () => {
+    expect(summarizeAdWinners({ adSets: [{ adsetId: "s1", winners: [] }] })).toBeNull();
+    expect(summarizeAdWinners(null)).toBeNull();
+  });
+});

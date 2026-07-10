@@ -26,8 +26,11 @@ export async function fetchCampaignData(adminClient, userId, campaignId) {
     adminClient
       .from("campaign_metrics_daily")
       .select("*")
+      // Campaign-grain only: the ledger now also holds adset + ad rows for this
+      // campaign_id, so without this filter the series would triple-count.
       .eq("user_id", userId)
       .eq("campaign_id", campaignId)
+      .eq("entity_type", "campaign")
       .gte("date", since)
       .order("date", { ascending: true }),
     adminClient
