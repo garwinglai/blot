@@ -23,6 +23,16 @@ describe("aggregateProductLearnings", () => {
     expect(aggregateProductLearnings({ contextSnapshot: makeContext(learnings), productId: "p1" })).toBeNull();
   });
 
+  it("excludes provisional (in_progress) rows from the budget CPA math", () => {
+    const learnings = [
+      makeLearning({ product_id: "p1", actual_cpa_cents: 1000 }),
+      { ...makeLearning({ product_id: "p1", actual_cpa_cents: 9000 }), assessment: "in_progress" },
+    ];
+    const out = aggregateProductLearnings({ contextSnapshot: makeContext(learnings), productId: "p1" });
+    expect(out.campaign_count).toBe(1); // the provisional 9000 CPA is not counted
+    expect(out.weighted_avg_cpa_cents).toBe(1000);
+  });
+
   it("returns null when matching rows have actual_cpa_cents = 0", () => {
     const learnings = [
       makeLearning({ product_id: "p1", actual_cpa_cents: 0 }),

@@ -9,16 +9,21 @@
  */
 
 import { buildPriorKnowledge } from "./priorKnowledge";
+import { READABLE_ASSESSMENTS } from "@/lib/ads/business/learningAssessments";
 
 export async function fetchPriorKnowledgeForProduct({ adminClient, userId, productId, objective = null }) {
   if (!adminClient || !userId || !productId) return null;
 
+  // Include provisional (still-running) learnings — buildPriorKnowledge keeps the
+  // settled economics/creative bands on FINAL rows and surfaces provisional as a
+  // labeled `in_flight` read the analyzer weighs, so a live campaign informs the
+  // picture without smearing the baseline.
   const { data } = await adminClient
     .from("product_learnings")
-    .select("product_id, objective, created_at, winning_angles, losing_angles, creative_insights, optimization_event, daily_budget_cents, duration_days, actual_metrics")
+    .select("product_id, objective, created_at, winning_angles, losing_angles, creative_insights, optimization_event, daily_budget_cents, duration_days, actual_metrics, blot_assessment")
     .eq("user_id", userId)
     .eq("product_id", productId)
-    .in("blot_assessment", ["complete", "complete_early_stop"])
+    .in("blot_assessment", READABLE_ASSESSMENTS)
     .order("created_at", { ascending: false })
     .limit(10);
   if (!data?.length) return null;
@@ -27,6 +32,7 @@ export async function fetchPriorKnowledgeForProduct({ adminClient, userId, produ
     product_id: r.product_id,
     objective: r.objective,
     created_at: r.created_at,
+    blot_assessment: r.blot_assessment || null,
     winning_angles: r.winning_angles || [],
     losing_angles: r.losing_angles || [],
     creative_insights: r.creative_insights || null,

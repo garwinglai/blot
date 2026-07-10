@@ -27,6 +27,39 @@ describe("buildPriorKnowledge", () => {
     expect(buildPriorKnowledge(rows, { productId: "prod_missing" })).toBeNull();
   });
 
+  it("keeps provisional (in_progress) rows OUT of the settled bands, surfaces them as in_flight", () => {
+    const rows = [
+      row({ cpa_cents: 800, created_at: "2026-01-01" }),
+      row({ cpa_cents: 1000, created_at: "2026-02-01" }),
+      // Still-running campaign — must not enter the economics band.
+      { ...row({ cpa_cents: 5000, winning_angles: ["speed"], created_at: "2026-03-01" }), blot_assessment: "in_progress" },
+    ];
+    const p = buildPriorKnowledge(rows);
+    expect(p.campaign_count).toBe(2); // provisional excluded from settled count
+    expect(p.economics.cpa_cents).toEqual({ low: 800, mid: 1000, high: 1000 }); // 5000 NOT in band
+    expect(p.in_flight).toHaveLength(1);
+    expect(p.in_flight[0]).toMatchObject({ provisional: true, cpa_cents: 5000, emerging_winning_angles: ["speed"] });
+  });
+
+  it("returns in_flight-only priors when a product has just a running campaign", () => {
+    const rows = [{ ...row({ cpa_cents: 4200 }), blot_assessment: "in_progress" }];
+    const p = buildPriorKnowledge(rows);
+    expect(p.campaign_count).toBe(0);
+    expect(p.economics.cpa_cents).toBeNull();
+    expect(p.in_flight).toHaveLength(1);
+    // The analysis block still renders (was previously dropped on campaign_count 0).
+    const block = formatPriorKnowledge(p, { mode: "analysis" });
+    expect(block).toContain("Still in flight");
+    expect(block).toContain("No finished campaigns");
+  });
+
+  it("recognizes the planner loader's `assessment` field name too", () => {
+    const rows = [{ ...row({ cpa_cents: 3000 }), assessment: "in_progress" }];
+    const p = buildPriorKnowledge(rows);
+    expect(p.campaign_count).toBe(0);
+    expect(p.in_flight).toHaveLength(1);
+  });
+
   it("builds the economics band from the product's own CPA/ROAS history", () => {
     const p = buildPriorKnowledge([
       row({ cpa_cents: 700, roas: 2.8, created_at: "2026-01-01" }),

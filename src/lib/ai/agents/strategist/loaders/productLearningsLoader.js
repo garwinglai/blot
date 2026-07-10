@@ -8,8 +8,10 @@
  * PRODUCT are the highest-fidelity prior we have.
  *
  * Filtered to:
- *   - blot_assessment IN ('complete', 'complete_early_stop')  (loadPastLearnings
- *     already filters this — we just trust it)
+ *   - SETTLED assessments only (complete / complete_early_stop). loadPastLearnings
+ *     now also loads provisional (still-running) rows for the LLM read-back, so
+ *     this layer filters them back out explicitly — the budget projection reads
+ *     final data only, never a mid-flight CPA.
  *   - actual_cpa_cents > 0  (a 0 CPA means no conversions; useless for projection)
  *
  * Pure synchronous aggregator — no I/O. Returns null when:
@@ -19,6 +21,7 @@
  */
 
 import { normalizeObjectiveKey } from "@/lib/ads/business/objectiveKey";
+import { isProvisionalAssessment } from "@/lib/ads/business/learningAssessments";
 
 /**
  * @param {{
@@ -41,7 +44,13 @@ export function aggregateProductLearnings({ contextSnapshot, productId, objectiv
   if (!Array.isArray(learnings) || learnings.length === 0) return null;
 
   const base = learnings.filter(
-    (l) => l.product_id === productId && typeof l.actual_cpa_cents === "number" && l.actual_cpa_cents > 0,
+    (l) =>
+      l.product_id === productId &&
+      // Settled only — a provisional row's mid-flight CPA must not move the budget.
+      // (Missing assessment → treated as settled, matching buildPriorKnowledge.)
+      !isProvisionalAssessment(l.assessment) &&
+      typeof l.actual_cpa_cents === "number" &&
+      l.actual_cpa_cents > 0,
   );
   if (base.length === 0) return null;
 

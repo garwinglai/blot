@@ -11,6 +11,7 @@
 
 import { rollupMetricsFromCampaigns, buildCalibratedMetricsPayload } from "@/lib/ads/business/rollupMetricsFromCampaigns";
 import { resolveBenchmarks, deriveGeoRegion } from "@/lib/ads/business/resolveBenchmarks";
+import { READABLE_ASSESSMENTS } from "@/lib/ads/business/learningAssessments";
 import { resolveLandingUrl } from "@/lib/ads/business/normalizeUrl";
 import { getCampaigns } from "@/services/meta";
 import { getPixelsForAdAccount } from "@/services/meta/pixel";
@@ -275,7 +276,11 @@ export async function loadPastLearnings({ supabase, userId, productId = null, li
       .from("product_learnings")
       .select("id, product_id, campaign_number, winning_angles, losing_angles, creative_insights, audience_insights, actual_metrics, projected_metrics, variance, blot_assessment, blot_next_recommendation, objective, optimization_event, daily_budget_cents, duration_days, created_at")
       .eq("user_id", userId)
-      .in("blot_assessment", ["complete", "complete_early_stop"])
+      // Include provisional (still-running) learnings so the planner's read-back
+      // narrative sees developing results. The deterministic CPA blend
+      // (productLearningsLoader) filters these back out — provisional data informs
+      // the LLM's judgment but never the budget math.
+      .in("blot_assessment", READABLE_ASSESSMENTS)
       .order("created_at", { ascending: false })
       .limit(limit);
     if (productId) q = q.eq("product_id", productId);

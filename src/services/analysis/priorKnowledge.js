@@ -14,6 +14,7 @@
  */
 
 import { normalizeObjectiveKey } from "@/lib/ads/business/objectiveKey";
+import { isProvisionalAssessment } from "@/lib/ads/business/learningAssessments";
 
 const TIER_ORDER = ["directional", "low", "moderate", "high"];
 const betterTier = (a, b) => (TIER_ORDER.indexOf(a) >= TIER_ORDER.indexOf(b) ? a : b);
@@ -37,11 +38,25 @@ export function buildPriorKnowledge(rows, { objective = null, productId = null }
   if (productId) all = all.filter((r) => r.product_id === productId);
   if (!all.length) return null;
 
+  // Settled (finished) campaigns drive the economics band, creative history, and
+  // config baseline — those are the trustworthy priors. Provisional (still-running)
+  // learnings are surfaced separately as a labeled in-flight read; they never enter
+  // the bands (per feedback_surface_the_llm — the model weighs them, no formula does).
+  // Callers name the field differently (analysis: blot_assessment; planner loader:
+  // assessment) — read either. Missing → treated as settled (back-compat).
+  const assessmentOf = (r) => r.blot_assessment ?? r.assessment ?? null;
+  const settled = all.filter((r) => !isProvisionalAssessment(assessmentOf(r)));
+  const provisional = all.filter((r) => isProvisionalAssessment(assessmentOf(r)));
+
   // Prefer same-objective priors (like-for-like); fall back to all, flagged.
   const key = normalizeObjectiveKey(objective);
-  const sameObj = key ? all.filter((r) => normalizeObjectiveKey(r.objective) === key) : [];
-  const used = sameObj.length ? sameObj : all;
+  const sameObj = key ? settled.filter((r) => normalizeObjectiveKey(r.objective) === key) : [];
+  const used = sameObj.length ? sameObj : settled;
   const objective_matched = sameObj.length > 0;
+
+  const in_flight = inFlightOf(provisional);
+  // Nothing settled AND nothing in flight → no priors at all.
+  if (!used.length && !in_flight.length) return null;
 
   return {
     campaign_count: used.length,
@@ -50,7 +65,24 @@ export function buildPriorKnowledge(rows, { objective = null, productId = null }
     economics: economicsOf(used),
     creative: creativeOf(used),
     config: configOf(used),
+    // Campaigns still running whose read is already significant — the developing
+    // picture, explicitly NOT final. Empty when none are in flight.
+    in_flight,
   };
+}
+
+// Provisional learnings as a plain, clearly-flagged read: what each still-running
+// campaign is showing SO FAR (cost + emerging winning angles). No aggregation —
+// the analyzer reads each and weighs it as in-progress, not a settled result.
+function inFlightOf(rows) {
+  return rows.map((r) => ({
+    provisional: true,
+    started: r.created_at || null,
+    cpa_cents: r.cpa_cents ?? null,
+    roas: r.roas ?? null,
+    emerging_winning_angles: (r.winning_angles || []).slice(0, 3),
+    note: "campaign still running — read as in-progress, not a final result",
+  }));
 }
 
 // This product's OWN performance band — the baseline to plan from / judge against.
