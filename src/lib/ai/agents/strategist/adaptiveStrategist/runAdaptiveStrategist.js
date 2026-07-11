@@ -33,6 +33,7 @@ import { StrategyChoiceSchema } from "./choiceSchema";
 import { postureToBufferPct } from "@/lib/ads/business/cpaPosture";
 import { generateChoice as defaultGenerateChoice } from "./generateChoice";
 import { groundUpperFunnelResultCost as defaultGroundResultCost } from "./groundUpperFunnelCost";
+import { projectConversionExpectedCost as defaultProjectExpectedCost } from "./projectConversionExpectedCost";
 import { legalOptionsFor, isLegalChoice } from "@/lib/ads/guardrails/legalOptions";
 import { routeObjective } from "@/lib/ads/plan/routeObjective";
 
@@ -45,6 +46,7 @@ export async function runAdaptiveStrategist({
   productName = "this product",
   generateChoice = defaultGenerateChoice,
   groundResultCost = defaultGroundResultCost,
+  projectExpectedCost = defaultProjectExpectedCost,
 }) {
   // Step 1 — grounded inputs (P1 step 1: strategy-independent only).
   const manifest = buildAvailabilityManifest(contextSnapshot);
@@ -80,6 +82,23 @@ export async function runAdaptiveStrategist({
     builderInput,
   });
 
+  // Step 3.6 — ground the EXPECTED cost per result for CONVERSION objectives
+  // (Sales / Leads / App). Unlike the upper-funnel bar above (a click cost with
+  // no history), a conversion has a track record: this product's own past cost
+  // per sale/lead. This weighs that history against the category research and
+  // lets the model reason to a single expected cost (the un-gate — the old path
+  // quoted the category estimate and ignored the product's own results). Null
+  // for upper-funnel / when there's no history and no research. Feeds
+  // decision_context.expected_outcome, which the plan brief + ledger read.
+  const expectedOutcome = await projectExpectedCost({
+    objective: choice.objective,
+    contextSnapshot,
+    builderInput,
+    priorKnowledge,
+    breakEvenCpaCents: numbers.breakEvenCpaCents,
+    productName,
+  });
+
   // Step 4 — route to the per-objective builder; code computes all numbers.
   // Merge the LLM's strategic choice into the input so builders that honor it
   // (Traffic and the upcoming upper-funnel builders read optimization_event /
@@ -97,6 +116,9 @@ export async function runAdaptiveStrategist({
     contribution_buffer_pct: postureToBufferPct(choice.cpa_target_posture),
     // Upper-funnel only — the grounded cost per result the builder projects
     // weekly volume from (null on conversion objectives / when ungrounded).
+    // Conversion objectives' expected cost travels via grounding.expected_outcome
+    // → decision_context (the builder's economics is dropped by
+    // structureToProposedPlan, so there's no builder channel to route it through).
     ...(resultCost ? { expected_cost_per_result_cents: resultCost.cents } : {}),
   };
   let structure;
@@ -106,7 +128,14 @@ export async function runAdaptiveStrategist({
     return { ok: false, reason: `build_failed: ${err.message}`, choice };
   }
 
-  // grounding.result_cost carries the bar's confidence + source so the decision
-  // context can label it (mirrors how expected_cpa carries its provenance).
-  return { ok: true, choice, structure, grounding: { manifest, menu, numbers, result_cost: resultCost || null } };
+  // grounding.result_cost carries the upper-funnel bar's confidence + source;
+  // grounding.expected_outcome carries the conversion objectives' expected cost
+  // per result with its provenance (which evidence the model leaned on). The
+  // decision context reads both to label the plan brief + ledger.
+  return {
+    ok: true,
+    choice,
+    structure,
+    grounding: { manifest, menu, numbers, result_cost: resultCost || null, expected_outcome: expectedOutcome || null },
+  };
 }

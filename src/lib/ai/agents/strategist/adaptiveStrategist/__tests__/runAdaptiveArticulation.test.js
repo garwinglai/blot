@@ -50,6 +50,42 @@ describe("runAdaptiveArticulation — flag-gated adaptive branch (wire-in increm
     expect(primary.optimization_event).toBeTruthy();
   });
 
+  it("conversion: the grounded expected cost per result reaches decision_context.expected_outcome (what the brief reads)", async () => {
+    const sales = (args) => {
+      const structure = buildSalesPlan(args.builderInput);
+      return Promise.resolve({
+        ok: true,
+        choice: { objective: "OUTCOME_SALES", conversion_event: "PURCHASE", angle_directions: [], restraint_reasons: [] },
+        structure,
+        grounding: {
+          numbers: { breakEvenCpaCents: 2475, targetCpaCents: 1732 },
+          // What projectConversionExpectedCost returns, threaded by runAdaptiveStrategist.
+          expected_outcome: {
+            cents: 800, confidence: "high", source: "2 past campaigns for Candle",
+            rationale: "own recent clean history beats the category guess", weighted_toward: "own_history",
+          },
+        },
+      });
+    };
+    const r = await runAdaptiveArticulation({ workingDraft: DRAFT, contextSnapshot: CONTEXT, runStrategist: sales });
+    const primary = r.workingDraft.blot_decisions.decision_context.recommendation.primary_path;
+    // Before this feature the adaptive path hardcoded expected_outcome: null.
+    expect(primary.expected_outcome).toMatchObject({
+      projected_cpa_cents: 800, // llmPlanToPlanData reads this into expected_cpa_cents
+      confidence: "high",
+      source: "2 past campaigns for Candle",
+      weighted_toward: "own_history",
+    });
+    // Conversion objective still carries its deterministic ceiling untouched.
+    expect(primary.target_cpa_cents).toBe(1732);
+  });
+
+  it("conversion: expected_outcome stays null when the projection declines (no history/research)", async () => {
+    const r = await runAdaptiveArticulation({ workingDraft: DRAFT, contextSnapshot: CONTEXT, runStrategist: stubStrategist });
+    const primary = r.workingDraft.blot_decisions.decision_context.recommendation.primary_path;
+    expect(primary.expected_outcome).toBeNull(); // stubStrategist grounding has no expected_outcome
+  });
+
   it("falls back (ok:false, draft unchanged) when the strategist declines", async () => {
     const decline = () => Promise.resolve({ ok: false, reason: "no_viable_path" });
     const r = await runAdaptiveArticulation({ workingDraft: DRAFT, contextSnapshot: CONTEXT, runStrategist: decline });

@@ -86,6 +86,38 @@ describe("runAdaptiveStrategist", () => {
     expect(seen.manifest.pixel).toBe("present");
   });
 
+  it("grounds a conversion objective's expected cost and carries it in grounding.expected_outcome", async () => {
+    const projectExpectedCost = async () => ({
+      cents: 800, confidence: "high", source: "2 past campaigns for Ellie Pad",
+      rationale: "own history beats the category guess", weighted_toward: "own_history",
+    });
+    const result = await runAdaptiveStrategist({
+      builderInput: SALES_INPUT,
+      contextSnapshot: { business: { aov_cents: 4500, margin_pct: 55, industry: "beauty", products: [{ id: "p1" }] } },
+      economics: ECONOMICS,
+      generateChoice: async () => SALES_CHOICE,
+      projectExpectedCost,
+    });
+    expect(result.ok).toBe(true);
+    expect(result.grounding.expected_outcome).toMatchObject({ cents: 800, weighted_toward: "own_history" });
+    // Structure is unchanged — the expected cost travels via grounding, not the builder.
+    expect(result.structure).toEqual(
+      buildSalesPlan({ ...SALES_INPUT, optimization_event: "PURCHASE", structure_approach: SALES_CHOICE.structure_approach }),
+    );
+  });
+
+  it("leaves grounding.expected_outcome null when the projection declines (no history/research)", async () => {
+    const result = await runAdaptiveStrategist({
+      builderInput: SALES_INPUT,
+      contextSnapshot: { business: { aov_cents: 4500, margin_pct: 55, products: [{ id: "p1" }] } },
+      economics: ECONOMICS,
+      generateChoice: async () => SALES_CHOICE,
+      projectExpectedCost: async () => null,
+    });
+    expect(result.ok).toBe(true);
+    expect(result.grounding.expected_outcome).toBeNull();
+  });
+
   it("rejects a numeric-leaking choice via the schema (A3) → ok:false, no throw", async () => {
     const result = await runAdaptiveStrategist({
       builderInput: SALES_INPUT,

@@ -49,6 +49,13 @@ function buildAdaptiveDecisionContext({ choice, structure, grounding }) {
   // cited funnelEstimator, so the plan + analysis can weight it — exactly how
   // expected_cpa carries its own confidence/source. Null when ungrounded.
   const resultCost = grounding?.result_cost || null;
+  // The conversion objectives' EXPECTED cost per result — the model's reasoned
+  // weighing of this product's own history against category research (step 3.6).
+  // llmPlanToPlanData reads expected_outcome.projected_cpa_cents/confidence/source
+  // into the plan brief's "expected cost" trio; before this it was hardcoded
+  // null and the adaptive path showed no expected cost at all. Null for
+  // upper-funnel / when there's no history and no research to stand on.
+  const expectedOutcome = grounding?.expected_outcome || null;
 
   return {
     current_state: {},
@@ -75,7 +82,20 @@ function buildAdaptiveDecisionContext({ choice, structure, grounding }) {
         expected_cost_per_result_confidence: upperFunnel ? (resultCost?.confidence ?? null) : null,
         expected_cost_per_result_source: upperFunnel ? (resultCost?.source ?? null) : null,
         projected_weekly_results: upperFunnel ? (econ.projected_weekly_results ?? null) : null,
-        expected_outcome: null,
+        // Conversion objectives only: the reasoned expected cost per result +
+        // its provenance. Shape matches what llmPlanToPlanData reads
+        // (projected_cpa_cents / confidence / source); rationale + weighted_toward
+        // ride along for the brief's "why this number" disclosure.
+        expected_outcome:
+          !upperFunnel && expectedOutcome
+            ? {
+                projected_cpa_cents: expectedOutcome.cents,
+                confidence: expectedOutcome.confidence,
+                source: expectedOutcome.source,
+                rationale: expectedOutcome.rationale,
+                weighted_toward: expectedOutcome.weighted_toward,
+              }
+            : null,
         // Honor-but-advise: when the strategist honored an explicit objective
         // request but flagged a tradeoff, carry it so buildDecisionNotes emits
         // an info-level note (surfaced in the plan + chat voice). Null otherwise.
