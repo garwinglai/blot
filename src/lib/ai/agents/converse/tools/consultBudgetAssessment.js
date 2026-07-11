@@ -31,6 +31,9 @@ import { normalizeProductType } from "@/constants/productTypes";
 import { buildMissingInputsRows } from "@/lib/ai/agents/strategist/buildRecommendations";
 import { deriveBrandRecognition } from "@/lib/ads/business/deriveBrandRecognition";
 import { enrichSourcesWithUrls } from "@/lib/ads/business/benchmarkSourceUrls";
+import { loadPastLearnings } from "@/lib/ai/agents/strategist/loaders/tier2Loaders";
+import { buildPriorKnowledge } from "@/services/analysis/priorKnowledge";
+import { projectExpectedResultCost } from "@/lib/ai/agents/strategist/adaptiveStrategist/projectExpectedResultCost";
 
 const OBJECTIVE_MAP = {
   SALES: "OUTCOME_SALES",
@@ -39,6 +42,9 @@ const OBJECTIVE_MAP = {
   AWARENESS: "OUTCOME_AWARENESS",
   ENGAGEMENT: "OUTCOME_ENGAGEMENT",
 };
+
+// Objective → plain-language result noun for the history projection's framing.
+const RESULT_NOUN = { SALES: "sale", LEADS: "lead" };
 
 // Mirror strategist Path B (computeBudgetRecommendation): learning floor =
 // projected_cpa × 50 events / 7 days. Keeping the constants here rather than
@@ -175,7 +181,8 @@ export function createConsultBudgetAssessmentTool(context) {
       "Call with no budget for benchmark-only questions ('what's a good ROAS?'). " +
       "Call with daily_budget_cents for adequacy questions ('is $100/day enough?'). " +
       "Call with total_budget_cents when the user gives a LUMP SUM ('I have $2,000') — the tool returns spend_allocation showing how that total splits across daily × duration against the learning floor, so YOU decide how to spend it (a higher daily over fewer days that clears the floor, vs a lower daily over more days that seeds the pixel). Never pre-divide a total by an assumed duration; pass it here and reason from the allocation. " +
-      "For a personalized projection that matches campaign planning, chain consult_product_catalog first and pass product_type + margin_percent + BOTH price_cents AND aov_cents. price_cents drives the cost projection + learning floor (the customer converts against the advertised price); aov_cents drives break-even. Always pass price_cents — omitting it makes the floor wrong.",
+      "For a personalized projection that matches campaign planning, chain consult_product_catalog first and pass product_type + margin_percent + BOTH price_cents AND aov_cents + product_id. price_cents drives the cost projection + learning floor (the customer converts against the advertised price); aov_cents drives break-even. Always pass price_cents — omitting it makes the floor wrong. " +
+      "When product_id is passed and this product has run before, the tool returns history_projection: this product's OWN cost per sale/lead weighed against the category estimate (same reasoning the plan uses). If history_projection is present, LEAD WITH ITS number and quote funnelProjection only as the category reference — the product's own recent, clean results beat a category average.",
     inputSchema: z.object({
       daily_budget_cents: z.number().int().positive().optional()
         .describe("Daily budget in cents. Omit for benchmark-only questions. Provide for budget adequacy checks."),
@@ -195,6 +202,8 @@ export function createConsultBudgetAssessmentTool(context) {
         .describe("Product type enum. Pass from consult_product_catalog. Enables the funnel projection."),
       product_name: z.string().optional()
         .describe("Product name for context in the projection. Optional."),
+      product_id: z.string().optional()
+        .describe("The product's id from consult_product_catalog. Pass it whenever you have it — it lets the tool pull this product's OWN past cost per sale/lead and weigh it against the category estimate, exactly like the plan does. Without it the projection falls back to category benchmarks only."),
       audience_role: z.enum(["cold", "retention", "lookalike"]).default("cold")
         .describe("Defaults to cold prospecting — matches the strategist's default for unqualified budget questions."),
       country: z.string().length(2).default("US")
@@ -209,6 +218,7 @@ export function createConsultBudgetAssessmentTool(context) {
       price_cents,
       product_type,
       product_name,
+      product_id,
       audience_role,
       country,
       actual_cpa_cents,
@@ -298,6 +308,40 @@ export function createConsultBudgetAssessmentTool(context) {
           console.warn("[consult_budget_assessment] funnelEstimator threw, falling back to industry benchmarks:", err.message);
         }
 
+        // Product history — this product's OWN past cost per sale/lead. When we
+        // have a product_id, the SAME reasoning the plan uses
+        // (projectExpectedResultCost) weighs that history against the category
+        // funnel so chat and the plan quote one number. Only kept when it
+        // actually leaned on history — a pure category passthrough is already
+        // covered by funnelProjection, so we don't double-surface it. Best-effort.
+        let historyProjection = null;
+        if (supabase && userId && product_id) {
+          try {
+            const rows = await loadPastLearnings({ supabase, userId, productId: product_id });
+            const priorKnowledge = buildPriorKnowledge(rows, { objective: metaObjective, productId: product_id });
+            const research = funnelProjection?.range
+              ? {
+                  low: funnelProjection.range.low,
+                  mid: funnelProjection.range.mid,
+                  high: funnelProjection.range.high,
+                  confidence: funnelProjection.confidence,
+                  source: funnelProjection.sources?.cvr?.[0]?.name || "Meta category benchmarks",
+                }
+              : null;
+            const hp = await projectExpectedResultCost({
+              objective: metaObjective,
+              resultNoun: RESULT_NOUN[objective] || "result",
+              priorKnowledge,
+              research,
+              breakEvenCpaCents: breakEvenCPA || 0,
+              productName: product_name || "this product",
+            });
+            if (hp && hp.weighted_toward !== "category_research") historyProjection = hp;
+          } catch (err) {
+            console.warn("[consult_budget_assessment] history projection failed:", err.message);
+          }
+        }
+
         // Viability check only when budget is provided. When funnel projection
         // succeeded, pass its CPA via forcedEffectiveCpaCents so viability
         // computes the same learning floor as funnelProjection.recommended_daily_cents.
@@ -313,8 +357,10 @@ export function createConsultBudgetAssessmentTool(context) {
             metaObjective,
             industryCategory,
             brandKit,
-            // User's real CPA wins; fall back to the funnel projection.
-            forcedEffectiveCpaCents: userReportedCpaCents ?? funnelProjection?.projected_cpa_cents ?? null,
+            // User's real CPA wins; then this product's own history; then the
+            // category funnel — the same precedence the plan uses.
+            forcedEffectiveCpaCents:
+              userReportedCpaCents ?? historyProjection?.cents ?? funnelProjection?.projected_cpa_cents ?? null,
           });
           viability = {
             learningPhaseRisk: result.learningPhaseRisk,
@@ -342,6 +388,11 @@ export function createConsultBudgetAssessmentTool(context) {
           // identical to the plan's LAYER U → recommended_daily.
           dailyRecommendationCents = Math.ceil((userReportedCpaCents * LEARNING_EVENTS) / LEARNING_DAYS);
           precision = "user_reported";
+        } else if (historyProjection?.cents) {
+          // This product's own past cost per result, weighed against the category
+          // funnel — the strongest signal short of a number the user just reported.
+          dailyRecommendationCents = Math.ceil((historyProjection.cents * LEARNING_EVENTS) / LEARNING_DAYS);
+          precision = "personalized_history";
         } else if (funnelProjection?.recommended_daily_cents) {
           dailyRecommendationCents = funnelProjection.recommended_daily_cents;
           precision = "personalized";
@@ -363,7 +414,7 @@ export function createConsultBudgetAssessmentTool(context) {
         // product_price only fires when BOTH aov_cents and price_cents are
         // missing. AOV is soft — the card detail tells the user it's OK
         // to leave blank when there's no bundle behavior.
-        if (precision !== "personalized" && precision !== "user_reported") {
+        if (precision !== "personalized" && precision !== "personalized_history" && precision !== "user_reported") {
           if (!industryCategory) missingInputs.push({ key: "industry" });
           if (!product_type) missingInputs.push({ key: "product_type" });
           if (!effectiveAov) missingInputs.push({ key: "product_price" });
@@ -395,9 +446,11 @@ export function createConsultBudgetAssessmentTool(context) {
                 ? "borderline"
                 : "inadequate";
         }
-        // Unit economics compare the EFFECTIVE projected CPA (user's real number
-        // when given, else the funnel midpoint) against break-even.
-        const effectiveProjectedCpaCents = userReportedCpaCents ?? funnelProjection?.projected_cpa_cents ?? null;
+        // Unit economics compare the EFFECTIVE projected CPA against break-even.
+        // Precedence matches the plan: user's real number, then this product's own
+        // history, then the category funnel midpoint.
+        const effectiveProjectedCpaCents =
+          userReportedCpaCents ?? historyProjection?.cents ?? funnelProjection?.projected_cpa_cents ?? null;
         let unit_economics = null;
         if (effectiveProjectedCpaCents && breakEvenCPA) {
           unit_economics =
@@ -510,6 +563,22 @@ export function createConsultBudgetAssessmentTool(context) {
             funnelProjection,
             ...(projected_cpa_display && { projected_cpa_display }),
             ...(projected_cpa_range_display && { projected_cpa_range_display }),
+          }),
+          // This product's OWN history, weighed against the category funnel — the
+          // number to lead with when present (funnelProjection stays as the
+          // labeled category reference so you can show the contrast). rationale
+          // explains which evidence won and why (recent/clean/enough).
+          ...(historyProjection && {
+            history_projection: {
+              expected_cost_per_result_cents: historyProjection.cents,
+              expected_cost_per_result_display: formatDollars(historyProjection.cents),
+              confidence: historyProjection.confidence,
+              source: historyProjection.source,
+              rationale: historyProjection.rationale,
+              weighted_toward: historyProjection.weighted_toward,
+            },
+            // Only the label — the user's own reported CPA (set above) still wins.
+            ...(!userReportedCpaCents && { projection_anchor: "product_history" }),
           }),
           ...(viability && { viability }),
           breakEvenROAS,
