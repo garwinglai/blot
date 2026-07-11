@@ -491,6 +491,44 @@ export function computeSignificance(window, profile = SALES) {
   };
 }
 
+// Minimum days of delivery before a campaign's numbers are a learning, not a
+// single-day blip. Kept with the other significance floors so the record gate
+// reads from one place.
+export const MIN_LEARNING_DAYS = 3;
+
+// Objectives whose result is a discrete, off-platform conversion (pixel/SDK) —
+// their learning is a cost-per-result, so it needs enough RESULT events to not be
+// noise. Upper-funnel objectives (traffic/awareness/engagement) ride the delivery
+// floor: their learning is CPM/CPC/CTR/reach/frequency, which stabilize with
+// impressions and clicks, not with a small result count.
+const CONVERSION_OBJECTIVES = new Set(["sales", "leads", "app"]);
+
+/**
+ * Is a campaign's LIVE read strong enough to attempt a provisional learning?
+ * Reads the significance booleans (window-based) — delivery must be real for
+ * every objective; conversion objectives also need enough results. The cheap
+ * pre-filter so we don't do genome work on a thin live campaign.
+ */
+export function isRecordableLearning(significance, profile = SALES) {
+  if (!significance?.sufficient) return false;
+  return CONVERSION_OBJECTIVES.has(profile?.key) ? !!significance.conversions_sufficient : true;
+}
+
+/**
+ * The AUTHORITATIVE record floor, applied to the aggregated actuals right before a
+ * learning is written (works for any objective). Delivery real for all + enough
+ * days; conversion objectives also need enough of their result event.
+ * @param {{impressions?:number, clicks?:number, result_count?:number, days_with_data?:number}} m
+ */
+export function meetsLearningFloor(m = {}, profile = SALES) {
+  const { impressions = 0, clicks = 0, result_count = 0, days_with_data = 0 } = m;
+  if (days_with_data < MIN_LEARNING_DAYS) return false;
+  if (impressions < MIN_IMPRESSIONS) return false;
+  if (!profile.shallow && clicks < MIN_CLICKS) return false;
+  if (CONVERSION_OBJECTIVES.has(profile?.key) && result_count < MIN_CONVERSIONS_FOR_ECON) return false;
+  return true;
+}
+
 /**
  * Categorical signals — hints for the LLM, never a score. Each is a plain flag
  * derived from the math above.

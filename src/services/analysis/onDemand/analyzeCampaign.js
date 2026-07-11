@@ -17,7 +17,7 @@ import { fetchCampaignBreakdownRows } from "@/services/analysis/syncMetrics";
 import { getCreative, getImagesByHashes } from "@/services/meta/ads";
 import { resolveImageBytes } from "./imageBytes";
 import { resolveLandingPage } from "./landingPage";
-import { gatherFacts } from "./gatherFacts";
+import { gatherFacts, isRecordableLearning } from "./gatherFacts";
 import { reason, streamReason, leanFactsForPrompt } from "./reason";
 import { guardRecommendations } from "./guard";
 import { upsertDiagnoses } from "@/services/analysis/upsertRows";
@@ -113,11 +113,13 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     try {
       const persisted = await persistCampaignLedger({ adminClient, userId, metaCampaignId, fresh });
       if (persisted) console.log(`[analyzeCampaign] persisted ${persisted} daily ledger rows for ${metaCampaignId}`);
-      // Gate the mid-flight provisional learning on the analyzer's own significance
-      // read. Reuse the probe when the window wasn't widened; recompute on the wider
-      // fresh otherwise so the gate matches the data the learning is written from.
-      const gateSignificant = (fresh === freshInitial ? probe : gatherFacts(fresh, ctx)).significance?.sufficient === true;
-      const crystallized = await maybeCrystallizeLearnings({ adminClient, userId, metaCampaignId, fresh, significant: gateSignificant });
+      // Gate the mid-flight provisional learning on the analyzer's own read, made
+      // objective-aware: delivery real for every objective + enough results for a
+      // conversion objective (isRecordableLearning). Reuse the probe unless the
+      // window was widened, so the gate matches the data the learning reads.
+      const gateFacts = fresh === freshInitial ? probe : gatherFacts(fresh, ctx);
+      const gateRecordable = isRecordableLearning(gateFacts.significance, gateFacts.objective_profile);
+      const crystallized = await maybeCrystallizeLearnings({ adminClient, userId, metaCampaignId, fresh, significant: gateRecordable });
       if (crystallized) console.log(`[analyzeCampaign] crystallized product learnings for ${metaCampaignId}`);
     } catch (err) {
       console.error("[analyzeCampaign] ledger/learning persist failed:", err.message);

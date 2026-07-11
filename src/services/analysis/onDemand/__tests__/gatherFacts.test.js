@@ -16,6 +16,8 @@ import {
   buildBenchmarkComparison,
   summarizeCreativePortfolio,
   buildCreativeTrajectory,
+  isRecordableLearning,
+  meetsLearningFloor,
 } from "../gatherFacts";
 import { OBJECTIVE_PROFILES } from "../objectiveProfiles";
 
@@ -482,6 +484,43 @@ describe("summarizeCreativePortfolio", () => {
     // Only the ad above the cold-audience frequency threshold is flagged.
     expect(p.fatiguing_ads).toHaveLength(1);
     expect(p.fatiguing_ads[0].ref).toBe("ad:1");
+  });
+});
+
+describe("the product-learning record gate", () => {
+  const SALES = OBJECTIVE_PROFILES.sales;      // conversion objective → needs results
+  const AWARENESS = OBJECTIVE_PROFILES.awareness; // shallow, upper-funnel
+  const TRAFFIC = OBJECTIVE_PROFILES.traffic;   // has clicks, not a conversion objective
+
+  describe("isRecordableLearning (live pre-filter, window significance)", () => {
+    it("conversion objective needs BOTH delivery and enough results", () => {
+      expect(isRecordableLearning({ sufficient: true, conversions_sufficient: true }, SALES)).toBe(true);
+      expect(isRecordableLearning({ sufficient: true, conversions_sufficient: false }, SALES)).toBe(false);
+      expect(isRecordableLearning({ sufficient: false, conversions_sufficient: true }, SALES)).toBe(false);
+    });
+    it("upper-funnel objective rides the delivery floor (no result requirement)", () => {
+      expect(isRecordableLearning({ sufficient: true, conversions_sufficient: false }, AWARENESS)).toBe(true);
+      expect(isRecordableLearning({ sufficient: false }, AWARENESS)).toBe(false);
+    });
+  });
+
+  describe("meetsLearningFloor (authoritative, aggregated actuals)", () => {
+    const ok = { impressions: 500, clicks: 20, result_count: 10, days_with_data: 3 };
+    it("records a conversion objective only at the full floor", () => {
+      expect(meetsLearningFloor(ok, SALES)).toBe(true);
+      expect(meetsLearningFloor({ ...ok, result_count: 9 }, SALES)).toBe(false); // <10 results = noise
+      expect(meetsLearningFloor({ ...ok, days_with_data: 2 }, SALES)).toBe(false); // one-day blip
+      expect(meetsLearningFloor({ ...ok, impressions: 400 }, SALES)).toBe(false); // barely delivered
+      expect(meetsLearningFloor({ ...ok, clicks: 10 }, SALES)).toBe(false); // no click volume
+    });
+    it("awareness records on delivery alone — no clicks or results required", () => {
+      expect(meetsLearningFloor({ impressions: 500, clicks: 0, result_count: 0, days_with_data: 3 }, AWARENESS)).toBe(true);
+      expect(meetsLearningFloor({ impressions: 400, days_with_data: 3 }, AWARENESS)).toBe(false);
+    });
+    it("traffic needs clicks but not a result count", () => {
+      expect(meetsLearningFloor({ impressions: 500, clicks: 20, result_count: 0, days_with_data: 3 }, TRAFFIC)).toBe(true);
+      expect(meetsLearningFloor({ impressions: 500, clicks: 10, result_count: 0, days_with_data: 3 }, TRAFFIC)).toBe(false);
+    });
   });
 });
 

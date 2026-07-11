@@ -15,6 +15,7 @@
 
 import { aggregateActualMetrics } from "@/services/analysis/aggregateActualMetrics";
 import { profileForObjective } from "@/services/analysis/onDemand/objectiveProfiles";
+import { meetsLearningFloor } from "@/services/analysis/onDemand/gatherFacts";
 import { getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft/getCampaignsFromPlan";
 
 // test_evaluations.variations is stored JSON-stringified; parse defensively so a malformed
@@ -59,7 +60,10 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
 
   // 1. Aggregate actual metrics from launch to now — objective-complete.
   const actual = await aggregateActualMetrics(adminClient, userId, campaignId, launchDateStr, profile);
-  if (actual.days_with_data < 3) return; // not enough data to learn from
+  // The authoritative record floor, on the actuals we're about to write: real
+  // delivery + enough days for every objective, plus enough results for a
+  // conversion objective (so a cost-per-result off <10 events is never stored).
+  if (!meetsLearningFloor(actual, profile)) return;
 
   // 2. Read projected metrics
   const projected = planData.predictions || {};
