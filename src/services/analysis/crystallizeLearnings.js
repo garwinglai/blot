@@ -144,14 +144,29 @@ export function pickTrigger(plan, now = Date.now()) {
   return "early_pause";
 }
 
+// The campaigns entity id for a Meta campaign (latest, if duplicated). The link
+// writeProductLearnings walks to reach the product (campaigns.product_id).
+async function resolveCampaignEntityId(adminClient, userId, metaCampaignId) {
+  const { data: camp } = await adminClient
+    .from("campaigns")
+    .select("id")
+    .eq("meta_campaign_id", metaCampaignId)
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return camp?.id || null;
+}
+
 /**
  * Resolve the plan behind a live/ended campaign. Blot-built plans link to the
  * campaign ENTITY (campaign_plans.campaign_entity_id) and leave campaign_id null;
  * only some paths stamp the meta id onto campaign_id. Try the direct meta-id match
  * first (cheap, and correct for plans that have it), then fall back to the entity
- * link via the campaigns table. Guarantee the returned plan carries the meta id on
- * campaign_id — writeProductLearnings + the ledger read key on it, so a null there
- * silently starves the whole learning loop (the bug this fixes).
+ * link via the campaigns table. Guarantee the returned plan carries BOTH the meta
+ * id (campaign_id — the ledger read keys on it) AND the entity link
+ * (campaign_entity_id — product resolution walks it) so an older plan that stored
+ * neither doesn't silently orphan the learning or its product.
  */
 export async function resolvePlanForCampaign(adminClient, userId, metaCampaignId) {
   const { data: direct } = await adminClient
@@ -164,28 +179,29 @@ export async function resolvePlanForCampaign(adminClient, userId, metaCampaignId
   let plan = direct;
 
   if (!plan) {
-    const { data: camp } = await adminClient
-      .from("campaigns")
-      .select("id")
-      .eq("meta_campaign_id", metaCampaignId)
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (camp?.id) {
+    const entityId = await resolveCampaignEntityId(adminClient, userId, metaCampaignId);
+    if (entityId) {
       const { data: viaEntity } = await adminClient
         .from("campaign_plans")
         .select("*")
-        .eq("campaign_entity_id", camp.id)
+        .eq("campaign_entity_id", entityId)
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
       plan = viaEntity;
     }
   }
+  if (!plan) return null;
 
-  // Downstream keys on the meta id; backfill it when the plan row didn't store it.
-  if (plan && !plan.campaign_id) plan = { ...plan, campaign_id: metaCampaignId };
+  // Backfill the meta id + entity link in-memory. Older inferred plans (created
+  // before the entity link was persisted) leave campaign_entity_id null, which
+  // orphans product resolution — attaching it here fixes those without a migration,
+  // so linking a product in the UI + reanalyzing is enough to attribute the learning.
+  if (!plan.campaign_id) plan = { ...plan, campaign_id: metaCampaignId };
+  if (!plan.campaign_entity_id) {
+    const entityId = await resolveCampaignEntityId(adminClient, userId, metaCampaignId);
+    if (entityId) plan = { ...plan, campaign_entity_id: entityId };
+  }
   return plan;
 }
 
@@ -215,20 +231,13 @@ export async function ensureCampaignPlan(adminClient, userId, metaCampaignId) {
   // product via plan.campaign_entity_id → campaigns.product_id; without this link
   // an imported campaign's learning is orphaned from its product (product_id null)
   // and the product-scoped read-back can never surface it.
-  const { data: camp } = await adminClient
-    .from("campaigns")
-    .select("id")
-    .eq("meta_campaign_id", metaCampaignId)
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const entityId = await resolveCampaignEntityId(adminClient, userId, metaCampaignId);
 
   // Same shape the /analyze route persists; campaign_id carries the meta id so the
   // ledger read + a later /analyze find this exact row (no duplicate).
   const { data: inserted } = await adminClient
     .from("campaign_plans")
-    .insert({ user_id: userId, campaign_id: metaCampaignId, campaign_entity_id: camp?.id || null, status: "draft", source: "meta_inferred", plan_data: planData })
+    .insert({ user_id: userId, campaign_id: metaCampaignId, campaign_entity_id: entityId, status: "draft", source: "meta_inferred", plan_data: planData })
     .select("*")
     .single();
   if (inserted) console.log(`[crystallizeLearnings] generated living plan for ${metaCampaignId} (was plan-less)`);

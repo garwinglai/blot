@@ -11,7 +11,7 @@ vi.mock("../runInferredPlanGeneration", () => ({
   runInferredPlanGeneration: (args) => genSpy(args),
 }));
 
-import { isCampaignEnded, pickTrigger, maybeCrystallizeLearnings, deriveLiveOverrides } from "../crystallizeLearnings";
+import { isCampaignEnded, pickTrigger, maybeCrystallizeLearnings, deriveLiveOverrides, resolvePlanForCampaign } from "../crystallizeLearnings";
 
 const liveFresh = { campaignDetail: { effectiveStatus: "ACTIVE" }, last7Days: { impressions: 5000 }, today: { impressions: 200 } };
 const pausedFresh = { campaignDetail: { effectiveStatus: "PAUSED" }, last7Days: { impressions: 0 } };
@@ -137,6 +137,29 @@ function fakeAdminNoPlan(insertedPlan = null, captures = {}) {
     },
   };
 }
+
+describe("resolvePlanForCampaign", () => {
+  // Older inferred plan: found by campaign_id, but campaign_entity_id was never
+  // stored — so product resolution would be orphaned unless we backfill the link.
+  it("backfills the entity link in-memory when an existing plan lacks it", async () => {
+    const oldPlan = { id: "old1", campaign_id: "meta_z", plan_data: {} }; // no campaign_entity_id
+    const admin = {
+      from: (table) => {
+        const eqs = {};
+        const b = {
+          select: () => b, eq: (c, v) => { eqs[c] = v; return b; }, order: () => b, limit: () => b,
+          maybeSingle: () => Promise.resolve({
+            data: table === "campaigns" ? { id: "entity_z" } : ("campaign_id" in eqs ? oldPlan : null),
+          }),
+        };
+        return b;
+      },
+    };
+    const plan = await resolvePlanForCampaign(admin, "u1", "meta_z");
+    expect(plan.id).toBe("old1");
+    expect(plan.campaign_entity_id).toBe("entity_z"); // resolved from campaigns, in-memory
+  });
+});
 
 describe("maybeCrystallizeLearnings", () => {
   beforeEach(() => {
