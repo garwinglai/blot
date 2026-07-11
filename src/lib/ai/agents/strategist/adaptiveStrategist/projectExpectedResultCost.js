@@ -34,7 +34,12 @@ const ProjectionSchema = z
   .object({
     // Reason FIRST (field order = generation order) so the estimate is the
     // conclusion of the weighing, not a number rationalized after the fact.
-    reasoning: z.string().min(1).max(1200),
+    // Cap sized to real output: a genuine weighing (own history vs category,
+    // sample size, recency, regression-to-mean) runs ~1800-2200 chars live —
+    // capping at 1200 REJECTED every good rationale, silently dropping the call
+    // to the deterministic fallback (dogfood 2026-07-11). Same lesson choiceSchema's
+    // `bet`/`objective_advisory` caps learned. Generous, still bounded.
+    reasoning: z.string().min(1).max(4000),
     expected_cost_per_result_cents: z.number().int().positive(),
     confidence: z.enum(["high", "moderate", "low"]),
     weighted_toward: z.enum(["own_history", "category_research", "blend"]),
@@ -189,7 +194,10 @@ export async function projectExpectedResultCost({
       schema: ProjectionSchema,
       prompt: buildProjectionPrompt({ objective, resultNoun, productName, history, research, breakEvenCpaCents, nowIso }),
       temperature: 0.2,
-      maxOutputTokens: 900,
+      // Headroom for the full rationale + JSON (matches generateChoice). 900 was
+      // enough for the observed ~570-token output but left no margin for a longer
+      // weighing.
+      maxOutputTokens: 1500,
     });
     obj = res?.object ?? null;
   } catch (err) {
