@@ -26,6 +26,8 @@ const mockInsight = {
     { action_type: "landing_page_view", value: "150" },
     { action_type: "add_to_cart", value: "20" },
     { action_type: "initiate_checkout", value: "8" },
+    { action_type: "mobile_app_install", value: "12" },
+    { action_type: "post_engagement", value: "340" },
   ],
   actionValues: [
     { action_type: "purchase", value: "750.50" },
@@ -51,6 +53,10 @@ describe("transformCoreRow", () => {
     expect(row.conversions).toBe(15); // 10 purchases + 5 leads
     expect(row.roas).toBeCloseTo(3.2);
     expect(row.quality_ranking).toBe("ABOVE_AVERAGE");
+    // Result events for App / Engagement objectives — captured so those campaigns
+    // can crystallize a real cost-per-result.
+    expect(row.installs).toBe(12);
+    expect(row.engagement).toBe(340);
   });
 
   it("handles missing fields gracefully", () => {

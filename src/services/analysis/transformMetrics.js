@@ -52,6 +52,15 @@ export function transformCoreRow(insight, userId, entityType) {
     extractActionValue(insight.actions, ACTION_TYPES.PURCHASE) +
     extractActionValue(insight.actions, ACTION_TYPES.OMNI_PURCHASE);
   const leads = extractActionValue(insight.actions, ACTION_TYPES.LEAD);
+  // Result events for the non-ecom objectives, so App / Engagement campaigns record
+  // a real cost-per-result instead of an empty learning. First non-zero wins (Meta
+  // reports both an aggregate and a granular variant — don't double-count).
+  const installs =
+    extractActionValue(insight.actions, ACTION_TYPES.APP_INSTALL) ||
+    extractActionValue(insight.actions, ACTION_TYPES.MOBILE_APP_INSTALL);
+  const engagement =
+    extractActionValue(insight.actions, ACTION_TYPES.POST_ENGAGEMENT) ||
+    extractActionValue(insight.actions, ACTION_TYPES.PAGE_ENGAGEMENT);
   const linkClicks = extractActionValue(insight.actions, ACTION_TYPES.LINK_CLICK);
   const lpv = extractActionValue(insight.actions, ACTION_TYPES.LANDING_PAGE_VIEW);
   const atc = extractActionValue(insight.actions, ACTION_TYPES.ADD_TO_CART);
@@ -85,6 +94,8 @@ export function transformCoreRow(insight, userId, entityType) {
     initiate_checkouts: ic,
     purchases,
     leads,
+    installs,
+    engagement,
     ...v5FunnelColumns(insight),
   };
 }

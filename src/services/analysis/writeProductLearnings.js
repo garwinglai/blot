@@ -14,6 +14,7 @@
  */
 
 import { aggregateActualMetrics } from "@/services/analysis/aggregateActualMetrics";
+import { profileForObjective } from "@/services/analysis/onDemand/objectiveProfiles";
 import { getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft/getCampaignsFromPlan";
 
 // test_evaluations.variations is stored JSON-stringified; parse defensively so a malformed
@@ -51,8 +52,13 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
   const launchDateStr = gamePlan.launch_date.split("T")[0];
   const campaignId = plan.campaign_id;
 
-  // 1. Aggregate actual metrics from launch to now
-  const actual = await aggregateActualMetrics(adminClient, userId, campaignId, launchDateStr);
+  // Resolve the objective profile so actuals are recorded for THIS objective's
+  // result event (purchases / leads / installs / reach / engagement), not just Sales.
+  const objective = planData.objective || ov.objective || null;
+  const profile = profileForObjective(objective);
+
+  // 1. Aggregate actual metrics from launch to now — objective-complete.
+  const actual = await aggregateActualMetrics(adminClient, userId, campaignId, launchDateStr, profile);
   if (actual.days_with_data < 3) return; // not enough data to learn from
 
   // 2. Read projected metrics
@@ -247,15 +253,33 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
         ? JSON.parse(latestAdEval.variations) : latestAdEval.variations || []).length,
     } : null),
     actual_metrics: {
+      // Universal delivery — real for every objective.
       spend_cents: actual.spend_cents,
       impressions: actual.impressions,
+      reach: actual.reach,
       clicks: actual.clicks,
-      conversions: actual.conversions,
+      link_clicks: actual.link_clicks,
       conversion_value_cents: actual.conversion_value_cents,
-      cpa_cents: actual.cpa_cents,
-      roas: actual.roas,
-      ctr_pct: actual.ctr_pct,
       cpm_cents: actual.cpm_cents,
+      cpc_cents: actual.cpc_cents,
+      ctr_pct: actual.ctr_pct,
+      frequency: actual.frequency,
+      // Objective-driven headline — this objective's own result event, named + costed.
+      result_type: actual.result_type,
+      result_count: actual.result_count,
+      cost_per_result_cents: actual.cost_per_result_cents,
+      cvr_pct: actual.cvr_pct,
+      roas: actual.roas,
+      // Back-compat aliases (now objective-correct): cpa_cents = cost per result,
+      // conversions = the objective's result count.
+      cpa_cents: actual.cpa_cents,
+      conversions: actual.conversions,
+      // Per-event counts for cross-objective / funnel reads.
+      purchases: actual.purchases,
+      leads: actual.leads,
+      installs: actual.installs,
+      engagement: actual.engagement,
+      landing_page_views: actual.landing_page_views,
       days_with_data: actual.days_with_data,
       // Meta's learning-phase status — drives confidence weighting in
       // applyProductLearnings (Phase 4C). Comes from the live ad sets via
