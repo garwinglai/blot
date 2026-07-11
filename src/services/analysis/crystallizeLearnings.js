@@ -14,6 +14,7 @@
  */
 
 import { writeProductLearnings } from "./writeProductLearnings";
+import { runInferredPlanGeneration } from "./runInferredPlanGeneration";
 import { evaluateAdCohort } from "./evaluateAdWinners";
 import { resolveAdGenome } from "./resolveAdGenome";
 import { buildCreativeObservations } from "./buildCreativeObservations";
@@ -189,6 +190,39 @@ export async function resolvePlanForCampaign(adminClient, userId, metaCampaignId
 }
 
 /**
+ * Resolve the plan, or GENERATE the living plan if none exists. An imported Meta
+ * campaign that never had its plan tab opened has no plan — so it could never
+ * crystallize a learning. This generates the inferred plan (+ living_state) on the
+ * spot, using the same generator the Plan tab's /analyze route uses (one source of
+ * truth), and persists it so this analysis — and every future one — has a plan to
+ * learn from. Returns null only when Meta can't be reached to generate one.
+ */
+export async function ensureCampaignPlan(adminClient, userId, metaCampaignId) {
+  const existing = await resolvePlanForCampaign(adminClient, userId, metaCampaignId);
+  if (existing) return existing;
+
+  let planData = null;
+  try {
+    const result = await runInferredPlanGeneration({ supabase: adminClient, userId, metaCampaignId });
+    planData = result?.planData || null;
+  } catch (err) {
+    console.error("[crystallizeLearnings] inferred plan generation failed:", err.message);
+    return null;
+  }
+  if (!planData) return null;
+
+  // Same shape the /analyze route persists; campaign_id carries the meta id so the
+  // ledger read + a later /analyze find this exact row (no duplicate).
+  const { data: inserted } = await adminClient
+    .from("campaign_plans")
+    .insert({ user_id: userId, campaign_id: metaCampaignId, status: "draft", source: "meta_inferred", plan_data: planData })
+    .select("*")
+    .single();
+  if (inserted) console.log(`[crystallizeLearnings] generated living plan for ${metaCampaignId} (was plan-less)`);
+  return inserted || null;
+}
+
+/**
  * @param {{ adminClient: object, userId: string, metaCampaignId: string, fresh: object, significant?: boolean }} args
  * @param {boolean} [args.significant] — the analyzer's own read is statistically
  *   sufficient (facts.significance.sufficient). Gates the mid-flight provisional
@@ -203,9 +237,12 @@ export async function maybeCrystallizeLearnings({ adminClient, userId, metaCampa
   // (a real emerging result, not noise). Still-thin live campaigns record nothing.
   if (!ended && !significant) return false;
 
-  const plan = await resolvePlanForCampaign(adminClient, userId, metaCampaignId);
+  // Resolve the plan, generating the living plan if this campaign never had one —
+  // so an imported Meta campaign can learn on its first analysis instead of being
+  // permanently skipped for lack of a plan.
+  const plan = await ensureCampaignPlan(adminClient, userId, metaCampaignId);
   if (!plan) {
-    console.log(`[crystallizeLearnings] no plan resolved for ${metaCampaignId} — skipped`);
+    console.log(`[crystallizeLearnings] no plan resolved or generated for ${metaCampaignId} — skipped`);
     return false;
   }
   if (!plan.plan_data?.game_plan?.launch_date) return false;

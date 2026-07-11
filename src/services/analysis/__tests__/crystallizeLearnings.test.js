@@ -5,6 +5,12 @@ vi.mock("../writeProductLearnings", () => ({
   writeProductLearnings: (client, args) => writeSpy(client, args),
 }));
 
+// Inferred-plan generation does live Meta I/O — mock it. Default: can't generate.
+const genSpy = vi.fn(() => Promise.resolve({ planData: null }));
+vi.mock("../runInferredPlanGeneration", () => ({
+  runInferredPlanGeneration: (args) => genSpy(args),
+}));
+
 import { isCampaignEnded, pickTrigger, maybeCrystallizeLearnings, deriveLiveOverrides } from "../crystallizeLearnings";
 
 const liveFresh = { campaignDetail: { effectiveStatus: "ACTIVE" }, last7Days: { impressions: 5000 }, today: { impressions: 200 } };
@@ -114,8 +120,29 @@ describe("deriveLiveOverrides", () => {
   });
 });
 
+// No plan anywhere; insert() returns the generated row (for the generate path).
+function fakeAdminNoPlan(insertedPlan = null) {
+  return {
+    from: () => {
+      const builder = {
+        select: () => builder,
+        eq: () => builder,
+        order: () => builder,
+        limit: () => builder,
+        maybeSingle: () => Promise.resolve({ data: null }),
+        insert: () => ({ select: () => ({ single: () => Promise.resolve({ data: insertedPlan }) }) }),
+      };
+      return builder;
+    },
+  };
+}
+
 describe("maybeCrystallizeLearnings", () => {
-  beforeEach(() => writeSpy.mockClear());
+  beforeEach(() => {
+    writeSpy.mockClear();
+    genSpy.mockClear();
+    genSpy.mockResolvedValue({ planData: null });
+  });
 
   it("no-ops on a live campaign whose read isn't significant yet", async () => {
     const ok = await maybeCrystallizeLearnings({ adminClient: fakeAdmin(endedPlan), userId: "u1", metaCampaignId: "camp_1", fresh: liveFresh });
@@ -148,10 +175,20 @@ describe("maybeCrystallizeLearnings", () => {
     expect(writeSpy.mock.calls[0][1].trigger).toBe("wrap_up"); // not strategy_decision
   });
 
-  it("no-ops when there's no linked plan", async () => {
+  it("no-ops when there's no plan and none can be generated (no Meta)", async () => {
     const ok = await maybeCrystallizeLearnings({ adminClient: fakeAdmin(null), userId: "u1", metaCampaignId: "camp_1", fresh: pausedFresh });
     expect(ok).toBe(false);
     expect(writeSpy).not.toHaveBeenCalled();
+  });
+
+  it("generates the living plan when the campaign has none, then crystallizes", async () => {
+    // Imported campaign that never had its plan tab opened → no plan row anywhere.
+    const genPlan = { id: "gen1", campaign_id: "meta_x", plan_data: { game_plan: { launch_date: "2026-01-01", duration_days: 14 } } };
+    genSpy.mockResolvedValue({ planData: genPlan.plan_data });
+    const ok = await maybeCrystallizeLearnings({ adminClient: fakeAdminNoPlan(genPlan), userId: "u1", metaCampaignId: "meta_x", fresh: pausedFresh });
+    expect(ok).toBe(true);
+    expect(genSpy).toHaveBeenCalledOnce(); // it generated the living plan
+    expect(writeSpy.mock.calls[0][1].plan.id).toBe("gen1"); // and crystallized against it
   });
 
   it("writes learnings for a finished campaign with a launch date", async () => {
