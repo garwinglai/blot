@@ -120,17 +120,18 @@ describe("deriveLiveOverrides", () => {
   });
 });
 
-// No plan anywhere; insert() returns the generated row (for the generate path).
-function fakeAdminNoPlan(insertedPlan = null) {
+// No plan anywhere; the campaigns lookup returns an entity id; insert() captures
+// its payload and returns the generated row (for the generate path).
+function fakeAdminNoPlan(insertedPlan = null, captures = {}) {
   return {
-    from: () => {
+    from: (table) => {
       const builder = {
         select: () => builder,
         eq: () => builder,
         order: () => builder,
         limit: () => builder,
-        maybeSingle: () => Promise.resolve({ data: null }),
-        insert: () => ({ select: () => ({ single: () => Promise.resolve({ data: insertedPlan }) }) }),
+        maybeSingle: () => Promise.resolve({ data: table === "campaigns" ? { id: "entity_x" } : null }),
+        insert: (payload) => { captures.insert = payload; return { select: () => ({ single: () => Promise.resolve({ data: insertedPlan }) }) }; },
       };
       return builder;
     },
@@ -181,13 +182,16 @@ describe("maybeCrystallizeLearnings", () => {
     expect(writeSpy).not.toHaveBeenCalled();
   });
 
-  it("generates the living plan when the campaign has none, then crystallizes", async () => {
+  it("generates the living plan when the campaign has none, links it to the entity, then crystallizes", async () => {
     // Imported campaign that never had its plan tab opened → no plan row anywhere.
     const genPlan = { id: "gen1", campaign_id: "meta_x", plan_data: { game_plan: { launch_date: "2026-01-01", duration_days: 14 } } };
     genSpy.mockResolvedValue({ planData: genPlan.plan_data });
-    const ok = await maybeCrystallizeLearnings({ adminClient: fakeAdminNoPlan(genPlan), userId: "u1", metaCampaignId: "meta_x", fresh: pausedFresh });
+    const captures = {};
+    const ok = await maybeCrystallizeLearnings({ adminClient: fakeAdminNoPlan(genPlan, captures), userId: "u1", metaCampaignId: "meta_x", fresh: pausedFresh });
     expect(ok).toBe(true);
     expect(genSpy).toHaveBeenCalledOnce(); // it generated the living plan
+    // Linked to the campaign entity so the learning can resolve a product later.
+    expect(captures.insert).toMatchObject({ campaign_id: "meta_x", campaign_entity_id: "entity_x", source: "meta_inferred" });
     expect(writeSpy.mock.calls[0][1].plan.id).toBe("gen1"); // and crystallized against it
   });
 

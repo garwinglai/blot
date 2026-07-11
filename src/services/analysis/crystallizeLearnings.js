@@ -211,11 +211,24 @@ export async function ensureCampaignPlan(adminClient, userId, metaCampaignId) {
   }
   if (!planData) return null;
 
+  // Link the plan to its campaign ENTITY too. writeProductLearnings resolves the
+  // product via plan.campaign_entity_id → campaigns.product_id; without this link
+  // an imported campaign's learning is orphaned from its product (product_id null)
+  // and the product-scoped read-back can never surface it.
+  const { data: camp } = await adminClient
+    .from("campaigns")
+    .select("id")
+    .eq("meta_campaign_id", metaCampaignId)
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
   // Same shape the /analyze route persists; campaign_id carries the meta id so the
   // ledger read + a later /analyze find this exact row (no duplicate).
   const { data: inserted } = await adminClient
     .from("campaign_plans")
-    .insert({ user_id: userId, campaign_id: metaCampaignId, status: "draft", source: "meta_inferred", plan_data: planData })
+    .insert({ user_id: userId, campaign_id: metaCampaignId, campaign_entity_id: camp?.id || null, status: "draft", source: "meta_inferred", plan_data: planData })
     .select("*")
     .single();
   if (inserted) console.log(`[crystallizeLearnings] generated living plan for ${metaCampaignId} (was plan-less)`);
