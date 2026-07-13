@@ -34,12 +34,19 @@ describe("buildLeadsPlan", () => {
       expect(out.ad_sets[0].optimization_event).toBe("LEAD");
     });
 
-    it("throws when page_id missing", () => {
-      expect(() => buildLeadsPlan({
+    it("builds (does NOT throw) when page_id missing, flagging the pending requirement", () => {
+      // A missing page is confirmed at review + enforced by the pre-launch gate,
+      // not a build-time error — so the leads plan uses the adaptive path instead
+      // of throwing and silently falling back to legacy.
+      const out = buildLeadsPlan({
         ...BASE_INPUT,
         conversion_location: "INSTANT_FORM",
         page_id: null,
-      })).toThrow(/INSTANT_FORM lead variant requires page_id/);
+      });
+      expect(out.campaign.objective).toBe("OUTCOME_LEADS");
+      expect(out.campaign.promoted_object.page_id).toBeNull();
+      const entry = out.audit.entries.find((e) => e.key === "lead_conversion_location");
+      expect(entry.output.pending_requirement).toBe("facebook_page");
     });
   });
 
@@ -56,12 +63,16 @@ describe("buildLeadsPlan", () => {
       expect(out.ad_sets[0].optimization_goal).toBe("OFFSITE_CONVERSIONS");
     });
 
-    it("throws when pixel_id missing", () => {
-      expect(() => buildLeadsPlan({
+    it("builds (does NOT throw) when pixel_id missing, flagging the pending requirement", () => {
+      const out = buildLeadsPlan({
         ...BASE_INPUT,
         conversion_location: "WEBSITE",
         pixel_id: null,
-      })).toThrow(/WEBSITE lead variant requires pixel_id/);
+      });
+      expect(out.campaign.promoted_object.custom_event_type).toBe("LEAD");
+      expect(out.campaign.promoted_object.pixel_id).toBeNull();
+      const entry = out.audit.entries.find((e) => e.key === "lead_conversion_location");
+      expect(entry.output.pending_requirement).toBe("pixel");
     });
   });
 

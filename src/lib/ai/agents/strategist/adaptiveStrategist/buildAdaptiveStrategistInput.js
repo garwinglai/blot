@@ -14,6 +14,7 @@
 
 import { effectiveLeadValueCents } from "../campaignMode";
 import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
+import { recommendLeadConversionLocation } from "@/lib/ads/business/recommendLeadConversionLocation";
 
 const DEFAULT_CONTRIBUTION_BUFFER_PCT = 0.30;
 const DEFAULT_DURATION_DAYS = 14;
@@ -73,11 +74,26 @@ export function buildAdaptiveStrategistInput({ workingDraft, contextSnapshot }) 
   const leadValueCents = effectiveLeadValueCents(workingDraft);
   const valuePerConversionCents = aovCents ?? leadValueCents;
 
-  // Lead delivery surface: a pixel means the lead event fires on-site (WEBSITE);
-  // without one, fall back to Meta's native INSTANT_FORM (no pixel needed).
+  // Lead capture destination for the product/business (used by the recommendation
+  // and by every objective's builder as the landing page).
+  const landingPageUrl =
+    ui.landing_page_url ||
+    product?.landing_page_url ||
+    product?.url ||
+    cs.business?.url ||
+    cs.business?.source_url ||
+    null;
+
+  // Lead delivery surface — Blot's reasoned call (WEBSITE vs INSTANT_FORM),
+  // weighing pixel + landing-page availability, overridable by the user in the
+  // review tab. Was a bare `pixel ? WEBSITE : INSTANT_FORM` inference; now it
+  // carries a rationale and prefers the path the advertiser can actually own.
   const pixelId = ui.pixel_id_choice || cs.meta?.pixel_id || null;
   const pageId = ui.page_id_choice || cs.meta?.page_id || null;
-  const conversionLocation = ui.conversion_location_choice || (pixelId ? "WEBSITE" : "INSTANT_FORM");
+  const leadLocationOverride = ui.conversion_location_choice || null;
+  const leadRec = recommendLeadConversionLocation({ hasPixel: !!pixelId, hasLandingPage: !!landingPageUrl });
+  const conversionLocation = leadLocationOverride || leadRec.location;
+  const conversionLocationRationale = leadLocationOverride ? null : leadRec.rationale;
 
   const period = budgetIntent.period || "daily";
   const isLifetime = period === "lifetime" || period === "total";
@@ -115,18 +131,13 @@ export function buildAdaptiveStrategistInput({ workingDraft, contextSnapshot }) 
     customer_list_audiences: resolveCustomerListAudiences(ui.customer_list_choice, cs.meta?.audiences),
     cohort: cs.business?.cohort || null,
     contribution_buffer_pct: DEFAULT_CONTRIBUTION_BUFFER_PCT,
-    // Destination for upper-funnel objectives (Traffic). Product landing page,
-    // else the business site. Ignored by SALES/LEADS builders.
-    landing_page_url:
-      ui.landing_page_url ||
-      product?.landing_page_url ||
-      product?.url ||
-      cs.business?.url ||
-      cs.business?.source_url ||
-      null,
-    // LEADS builder fields — ignored by buildSalesPlan, required by buildLeadsPlan.
+    // Destination for upper-funnel objectives (Traffic) + the WEBSITE lead form.
+    // Ignored by buildSalesPlan.
+    landing_page_url: landingPageUrl,
+    // LEADS builder fields — ignored by buildSalesPlan, read by buildLeadsPlan.
     // Assembled up front because the LLM picks the objective downstream.
     conversion_location: conversionLocation,
+    conversion_location_rationale: conversionLocationRationale,
     page_id: pageId,
     has_crm_quality_signal: ui.has_crm_quality_signal ?? false,
   };

@@ -103,10 +103,24 @@ describe("buildAdaptiveStrategistInput — assemble builderInput + economics (wi
     expect(economics.valuePerConversionCents).toBeNull();
   });
 
-  it("supplies LEADS builder fields: conversion_location + page_id (WEBSITE when a pixel exists)", () => {
-    const { builderInput } = buildAdaptiveStrategistInput({ workingDraft: DRAFT, contextSnapshot: CONTEXT });
-    expect(builderInput.conversion_location).toBe("WEBSITE"); // pixel present
+  it("recommends WEBSITE (with a rationale) when there's a pixel AND a landing page", () => {
+    const draft = { user_inputs: { ...DRAFT.user_inputs, landing_page_url: "https://acme.com/lp" } };
+    const { builderInput } = buildAdaptiveStrategistInput({ workingDraft: draft, contextSnapshot: CONTEXT });
+    expect(builderInput.conversion_location).toBe("WEBSITE"); // pixel + landing page
+    expect(builderInput.conversion_location_rationale).toMatch(/own the lead data|retarget/i);
     expect(builderInput.has_crm_quality_signal).toBe(false);
+  });
+
+  it("recommends INSTANT_FORM when a pixel exists but there's no landing page (can't optimize a site form)", () => {
+    const { builderInput } = buildAdaptiveStrategistInput({ workingDraft: DRAFT, contextSnapshot: CONTEXT });
+    expect(builderInput.conversion_location).toBe("INSTANT_FORM");
+  });
+
+  it("honors an explicit conversion_location override (no rationale — it's the user's call)", () => {
+    const draft = { user_inputs: { ...DRAFT.user_inputs, conversion_location_choice: "INSTANT_FORM", landing_page_url: "https://acme.com/lp" } };
+    const { builderInput } = buildAdaptiveStrategistInput({ workingDraft: draft, contextSnapshot: CONTEXT });
+    expect(builderInput.conversion_location).toBe("INSTANT_FORM");
+    expect(builderInput.conversion_location_rationale).toBeNull();
   });
 
   it("falls back to INSTANT_FORM + account page when no pixel (lead-gen business)", () => {

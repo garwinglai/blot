@@ -203,6 +203,12 @@ export async function loadMetaAccount({ supabase, userId }) {
     return {
       ad_account_id: data.ad_account_id,
       ad_account_name: md.ad_account_name || null,  // stored at select-accounts time; used in setup card
+      // Selected Facebook page (page-picker step of Meta connect). Required by
+      // the Instant Form lead path (promoted_object.page_id) and every creative;
+      // surfaced so the strategist builds a leads plan instead of declining when
+      // there's no pixel. Null until the user picks a page.
+      page_id: md.page_id || null,
+      page_name: md.page_name || null,
       // Stored selection wins. With no selection and exactly ONE pixel on the
       // account there is no real choice to make — auto-resolve to it so the
       // plan pins it and the user never sees a one-option picker. Accounts

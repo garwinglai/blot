@@ -74,19 +74,38 @@ export function buildLeadsPlan(input) {
     // Strategist's structure choice (merged by runAdaptiveStrategist). Undefined
     // on the deterministic path → falls back to the gate tree (golden-stable).
     structure_approach = null,
+    // Blot's reason for the WEBSITE vs INSTANT_FORM call (recommendLeadConversionLocation).
+    conversion_location_rationale = null,
   } = input;
 
   if (!["INSTANT_FORM", "WEBSITE"].includes(conversion_location)) {
     throw new Error(`Unsupported conversion_location "${conversion_location}". Phase 4 V1 supports INSTANT_FORM and WEBSITE.`);
   }
-  if (conversion_location === "WEBSITE" && !pixel_id) {
-    throw new Error("WEBSITE lead variant requires pixel_id");
-  }
-  if (conversion_location === "INSTANT_FORM" && !page_id) {
-    throw new Error("INSTANT_FORM lead variant requires page_id");
-  }
 
   const auditEntries = [];
+
+  // The plan is a PROPOSAL — a missing pixel (WEBSITE) or page (INSTANT_FORM) is
+  // NOT a build-time error. It's confirmed at review (mirrors pixel pinning) and
+  // enforced by the pre-launch gates (checkPixel / checkFacebookPageSelected)
+  // before push. Building anyway lets the leads plan use the adaptive path
+  // instead of throwing and silently falling back to the legacy engine.
+  const pending_requirement =
+    conversion_location === "WEBSITE" && !pixel_id
+      ? "pixel"
+      : conversion_location === "INSTANT_FORM" && !page_id
+        ? "facebook_page"
+        : null;
+  auditEntries.push({
+    key: "lead_conversion_location",
+    inputs: { has_pixel: !!pixel_id, has_page: !!page_id },
+    output: { conversion_location, pending_requirement },
+    reason_code: conversion_location === "WEBSITE" ? "website_lead_form" : "instant_form",
+    explanation:
+      conversion_location_rationale ||
+      (conversion_location === "WEBSITE"
+        ? "Capturing leads on your site via the pixel LEAD event."
+        : "Capturing leads with Meta's native Instant Form."),
+  });
 
   // ─ Economics (same math as Sales; target_cpa = target_cpl semantically) ─
   const target_cpa_cents = computeTargetCpa(
