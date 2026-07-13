@@ -83,14 +83,18 @@ export function buildLeadFormBody(spec = {}) {
     locale,
     privacy_policy: JSON.stringify({ url: privacyPolicyUrl, link_text: "Privacy Policy" }),
     questions: JSON.stringify(questions),
-    follow_up_action_url: websiteUrl || privacyPolicyUrl,
     thank_you_page: JSON.stringify({
       title: thankYouTitle,
       body: thankYouBody,
-      button_type: websiteUrl ? "VIEW_WEBSITE" : "NONE",
-      ...(websiteUrl && { website_url: websiteUrl }),
+      // Only offer a post-submit button when there's a real site to send them
+      // to. VIEW_WEBSITE needs website_url; otherwise no button (NONE).
+      ...(websiteUrl ? { button_type: "VIEW_WEBSITE", website_url: websiteUrl } : { button_type: "NONE" }),
     }),
   };
+  // follow_up_action_url is the "View Website" destination. Set it only when a
+  // real site is given — defaulting it to the privacy policy would send leads
+  // there after submitting, which is wrong.
+  if (websiteUrl) body.follow_up_action_url = websiteUrl;
 
   // Intro screen is optional — only send it when there's copy to show.
   if (headline || description) {
