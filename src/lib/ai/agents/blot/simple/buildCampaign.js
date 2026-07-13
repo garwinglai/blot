@@ -31,7 +31,8 @@ import {
   PHASE_STATUSES, HARD_GAP_IDS, closeHardGap, defaultHardGaps,
 } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
-import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
+import { getPlanLandingUrl, getPlanLeadDestination, getPlanLeadFormId } from "@/lib/ads/plan/planAccessors";
+import { createAndPinLeadForm, derivePrivacyUrlPlaceholder } from "@/lib/ads/leadForm/createAndPinLeadForm";
 
 export function createBuildCampaignTool(context) {
   const { supabase, userId } = context;
@@ -121,6 +122,37 @@ export function createBuildCampaignTool(context) {
       const planData = emitted.plan_data || {};
       const plan = { id: planId, plan_data: planData };
       const product = planData.product || null;
+
+      // ── 1b. Instant Form leads: create the form NOW, in the build ──
+      // "Just build it" — a leads plan on the Instant Form path needs a form
+      // before it can launch, so auto-create a simple name + email one instead
+      // of a separate hand-off turn. Best-effort: any miss (no Page, no site to
+      // source a privacy URL, Meta rejects) becomes a note Blot surfaces so the
+      // user can finish it with create_lead_form — it never blocks the build.
+      const isLeadsPlan = planData.objective === "OUTCOME_LEADS" || planData.objective === "LEADS";
+      let leadFormNote = null;
+      if (isLeadsPlan && getPlanLeadDestination(planData) === "INSTANT_FORM" && !getPlanLeadFormId(planData)) {
+        const privacyUrl = derivePrivacyUrlPlaceholder(getPlanLandingUrl(planData));
+        if (!privacyUrl) {
+          leadFormNote = "This is an Instant Form campaign, so it needs a lead form before it can launch. Meta requires a privacy policy URL — give me yours and I'll create a name + email form.";
+        } else {
+          const { form, error } = await createAndPinLeadForm({
+            supabase, userId, metaAccessToken: context.metaAccessToken, planId,
+            spec: {
+              name: `${emitted.campaign_name || product?.name || "Leads"} — Instant Form`,
+              privacyPolicyUrl: privacyUrl,
+              standardFields: ["full_name", "email"],
+            },
+          });
+          if (error) {
+            leadFormNote = `I couldn't auto-create the Instant Form (${error}) Give me your privacy policy URL — or the missing piece — and I'll set it up.`;
+          } else {
+            planData.lead_form_id = form.id;
+            planData.lead_form_name = form.name;
+            leadFormNote = `I set up a simple name + email Instant Form and attached it. Privacy link is set to ${privacyUrl} as a placeholder — tell me your real privacy policy URL if that's not it, or if you want to add questions.`;
+          }
+        }
+      }
 
       // ── 2. Seed the boxes from the agreed angles (deterministic ad-count split) ──
       try {
@@ -217,6 +249,7 @@ export function createBuildCampaignTool(context) {
           ad_count: planAdCount,
           angle_count: angles.length,
           ...(assetNote && { asset_note: assetNote }),
+          ...(leadFormNote && { lead_form_note: leadFormNote }),
         });
       } catch (err) {
         // The plan emitted fine; only the creative seeding/kick failed. Return the
@@ -230,6 +263,7 @@ export function createBuildCampaignTool(context) {
           campaign_name: emitted.campaign_name,
           build_started: false,
           note: "Plan built; creative build didn't start — open the plan to build the ads.",
+          ...(leadFormNote && { lead_form_note: leadFormNote }),
         });
       }
     },

@@ -13,9 +13,8 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { createLeadForm } from "@/services/meta/leadForms";
-import { resolvePageAccessToken } from "@/services/meta/pages";
-import { getPlanLeadDestination, pinPlanLeadForm } from "@/lib/ads/plan/planAccessors";
+import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
+import { createAndPinLeadForm } from "@/lib/ads/leadForm/createAndPinLeadForm";
 
 export function createCreateLeadFormTool(context) {
   const { supabase, userId, plan, planId, metaAccessToken } = context || {};
@@ -68,32 +67,9 @@ export function createCreateLeadFormTool(context) {
           error: "This campaign is set to send leads to a website, not an Instant Form. Switch the destination to Instant Form first (Campaign setup), then create the form.",
         });
       }
-      if (!metaAccessToken) {
-        return JSON.stringify({ error: "Meta isn't connected. Connect the ad account in Settings, then create the form." });
-      }
-
-      // Resolve the Page + a Page token (forms are owned by the Page).
-      const { data: integration } = await supabase
-        .from("user_integrations")
-        .select("metadata")
-        .eq("user_id", userId)
-        .eq("platform", "meta")
-        .eq("is_active", true)
-        .not("ad_account_id", "is", null)
-        .limit(1)
-        .maybeSingle();
-      const pageId = integration?.metadata?.page_id || null;
-      if (!pageId) {
-        return JSON.stringify({ error: "No Facebook Page is selected. Pick a Page in the launch review, then create the form." });
-      }
-      const pageToken = await resolvePageAccessToken(metaAccessToken, pageId, integration?.metadata?.page_access_token);
-      if (!pageToken) {
-        return JSON.stringify({ error: "Couldn't get permission to manage forms on your Facebook Page. Reconnect the Page in Settings and try again." });
-      }
-
-      let form;
-      try {
-        form = await createLeadForm(pageToken, pageId, {
+      const { form, error } = await createAndPinLeadForm({
+        supabase, userId, metaAccessToken, planId,
+        spec: {
           name,
           privacyPolicyUrl: privacy_policy_url,
           standardFields: standard_fields,
@@ -102,25 +78,9 @@ export function createCreateLeadFormTool(context) {
           thankYouTitle: thank_you_title,
           thankYouBody: thank_you_body,
           websiteUrl: website_url,
-        });
-      } catch (err) {
-        return JSON.stringify({ error: `Meta rejected the form: ${err.message}` });
-      }
-
-      // Pin the form onto the plan — the approved plan is the contract push runs.
-      const { data: planRow } = await supabase
-        .from("campaign_plans")
-        .select("plan_data")
-        .eq("id", planId)
-        .eq("user_id", userId)
-        .maybeSingle();
-      if (planRow?.plan_data) {
-        await supabase
-          .from("campaign_plans")
-          .update({ plan_data: pinPlanLeadForm(planRow.plan_data, { id: form.id, name: form.name }) })
-          .eq("id", planId)
-          .eq("user_id", userId);
-      }
+        },
+      });
+      if (error) return JSON.stringify({ error });
 
       return JSON.stringify({
         success: true,
