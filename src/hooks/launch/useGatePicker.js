@@ -9,6 +9,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * pin, and `submit()` POSTs `selectUrl` then awaits the caller's `onDone` (SWR
  * refresh) and closes.
  *
+ * The config callbacks (extractItems, buildSelectBody, onDone, onClose) are
+ * typically inline arrows recreated every render, so they're held in a ref and
+ * kept OUT of the load/submit dep arrays. Otherwise `load` would change every
+ * render and the open-effect would setState → re-render → refire → "Maximum
+ * update depth exceeded." Only the stable URL primitives gate the callbacks.
+ *
  * @param {object} a
  * @param {boolean} a.isOpen
  * @param {string} a.listUrl
@@ -20,7 +26,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * @param {()=>void} a.onClose
  */
 export function useGatePicker({
-  isOpen, listUrl, extractItems, extractCurrent = () => null,
+  isOpen, listUrl, extractItems, extractCurrent,
   selectUrl, buildSelectBody, onDone, onClose,
 }) {
   const [items, setItems] = useState([]);
@@ -32,6 +38,10 @@ export function useGatePicker({
   const [submitError, setSubmitError] = useState(null);
   const inFlightRef = useRef(false);
 
+  // Latest config, read at call time — keeps load/submit stable across renders.
+  const cfg = useRef(null);
+  cfg.current = { extractItems, extractCurrent, buildSelectBody, onDone, onClose };
+
   const load = useCallback(async () => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
@@ -41,8 +51,8 @@ export function useGatePicker({
       const res = await fetch(listUrl, { method: "POST" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || `Failed (${res.status})`);
-      const list = extractItems(data) || [];
-      const cur = extractCurrent(data);
+      const list = cfg.current.extractItems(data) || [];
+      const cur = cfg.current.extractCurrent ? cfg.current.extractCurrent(data) : null;
       setItems(list);
       setCurrentId(cur);
       setSelectedId((prev) => (prev && list.some((i) => i.id === prev) ? prev : cur));
@@ -52,11 +62,13 @@ export function useGatePicker({
       inFlightRef.current = false;
       setLoading(false);
     }
-  }, [listUrl, extractItems, extractCurrent]);
+  }, [listUrl]);
 
   useEffect(() => {
     if (!isOpen) return;
-    setItems([]); setSelectedId(null); setSubmitError(null);
+    setItems([]);
+    setSelectedId(null);
+    setSubmitError(null);
     load();
   }, [isOpen, load]);
 
@@ -68,17 +80,17 @@ export function useGatePicker({
       const res = await fetch(selectUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(buildSelectBody(selectedId)),
+        body: JSON.stringify(cfg.current.buildSelectBody(selectedId)),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || `Failed (${res.status})`);
-      await onDone?.();
-      onClose();
+      await cfg.current.onDone?.();
+      cfg.current.onClose();
     } catch (err) {
       setSubmitError(err?.message || "Couldn't save selection");
       setSubmitting(false);
     }
-  }, [selectedId, submitting, loading, selectUrl, buildSelectBody, onDone, onClose]);
+  }, [selectedId, submitting, loading, selectUrl]);
 
   return {
     items, currentId, loading, fetchError,
