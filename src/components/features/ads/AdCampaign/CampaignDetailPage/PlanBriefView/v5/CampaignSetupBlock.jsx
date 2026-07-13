@@ -9,7 +9,7 @@ import OptimizationEventEditor from "./PlanContext/editors/OptimizationEventEdit
 import BudgetLevelEditor, { budgetLevelLabel as budgetLevelShort } from "./PlanContext/editors/BudgetLevelEditor";
 import BidStrategyEditor, { formatBidStrategy } from "./PlanContext/editors/BidStrategyEditor";
 import DestinationEditor from "./PlanContext/editors/DestinationEditor";
-import { pickBudgetContext, buildObjectiveUpdate, buildOptimizationEventUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildDestinationUpdate } from "./PlanContext/planContextHelpers";
+import { pickBudgetContext, buildObjectiveUpdate, buildOptimizationEventUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildDestinationUpdate, getPlanLeadDestination } from "./PlanContext/planContextHelpers";
 
 // "Campaign setup" block — Meta-level mechanics rendered as a bordered
 // table. Each row uses the shared PlanContextRow grid (label | value |
@@ -36,7 +36,7 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
   // Lead destination — only meaningful for LEADS. Prefer the explicit plan field,
   // else derive from the ad-set config (LEAD_GENERATION/page_id → Instant Form).
   const isLeads = objective === "OUTCOME_LEADS";
-  const leadDestination = deriveLeadDestination(planData, firstAdSet);
+  const leadDestination = getPlanLeadDestination(planData);
 
   const close = () => setOpenModal(null);
   const open = (name) => () => setOpenModal(name);
@@ -151,20 +151,6 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
       />
     </div>
   );
-}
-
-// Current lead destination: explicit plan field wins; else derive from the ad-set
-// config the builder wrote (LEAD_GENERATION or a page-only promoted_object means
-// Instant Form; an OFFSITE_CONVERSIONS / pixel promoted_object means Website).
-function deriveLeadDestination(planData, adSet) {
-  if (planData?.lead_conversion_location) return planData.lead_conversion_location;
-  const goal = adSet?.optimization_goal;
-  if (goal === "LEAD_GENERATION" || goal === "QUALITY_LEAD") return "INSTANT_FORM";
-  if (goal === "OFFSITE_CONVERSIONS") return "WEBSITE";
-  const promoted = adSet?.promoted_object || {};
-  if (promoted.pixel_id) return "WEBSITE";
-  if (promoted.page_id) return "INSTANT_FORM";
-  return "INSTANT_FORM";
 }
 
 function destinationLabel(loc) {

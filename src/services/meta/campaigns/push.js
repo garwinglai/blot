@@ -19,6 +19,7 @@ import { buildPlacementCustomizedSpec } from "@/services/meta/ads/placementCusto
 import { resolveSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
 import { resolveUsStateRegionKeys } from "@/services/meta/geo/resolveRegionKeys";
 import { noopPushLog } from "./pushLogger";
+import { getPlanLeadDestination, getPlanLeadFormId } from "@/lib/ads/plan/planAccessors";
 
 /** Fetch a Facebook Page the ad account can promote through. */
 export async function fetchPageId(accessToken, adAccountId) {
@@ -75,8 +76,8 @@ const UPPER_FUNNEL_GOALS = {
   AWARENESS: { REACH: "REACH", THRUPLAY: "THRUPLAY", default: "REACH" },
 };
 
-/** Map Blot objective to Meta optimization_goal + promoted_object. */
-export function resolveOptimization(planData, pixelId) {
+/** Map Blot objective to Meta optimization_goal + promoted_object + destination_type. */
+export function resolveOptimization(planData, pixelId, pageId = null) {
   const obj = planData.objective;
   const event = planData.optimization_event || "PURCHASE";
   if (obj === "SALES") {
@@ -84,8 +85,22 @@ export function resolveOptimization(planData, pixelId) {
     return { optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS", promotedObject: { pixel_id: pixelId, custom_event_type: event } };
   }
   if (obj === "LEADS") {
-    if (!pixelId) throw new Error("LEADS campaigns require a Meta pixel. Connect a pixel in Settings before pushing.");
-    return { optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS", promotedObject: { pixel_id: pixelId, custom_event_type: "LEAD" } };
+    // Two paths, keyed off the plan's lead destination (Campaign-setup editor).
+    // INSTANT_FORM runs Meta's native in-ad form: LEAD_GENERATION optimization,
+    // the Page as promoted_object, destination_type ON_AD, no pixel needed.
+    // WEBSITE fires the LEAD event on the landing page and needs a pixel.
+    if (getPlanLeadDestination(planData) === "INSTANT_FORM") {
+      if (!pageId) throw new Error("Instant Form lead ads need a Facebook Page. Connect a Page before pushing.");
+      return {
+        optimizationGoal: "LEAD_GENERATION", billingEvent: "IMPRESSIONS",
+        promotedObject: { page_id: pageId }, destinationType: "ON_AD",
+      };
+    }
+    if (!pixelId) throw new Error("Website lead ads require a Meta pixel. Connect a pixel, or switch this campaign to an Instant Form.");
+    return {
+      optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
+      promotedObject: { pixel_id: pixelId, custom_event_type: "LEAD" }, destinationType: "WEBSITE",
+    };
   }
   // Upper-funnel: honor the event the plan chose (decide-once-passthrough) —
   // a Traffic plan optimized for landing-page views must not silently push as
@@ -159,8 +174,14 @@ export async function pushPlanToMeta({
     log("instagram_resolved", { igUserId: igUserId || null, fromOverride: !!igUserIdOverride });
 
     const metaObjective = toPlatformObjective(planData.objective, "meta");
-    const { optimizationGoal, billingEvent, promotedObject } = resolveOptimization(planData, pixelId);
+    const { optimizationGoal, billingEvent, promotedObject, destinationType } = resolveOptimization(planData, pixelId, pageId);
     const ctaType = defaultCta(planData.objective);
+    // Instant Form lead ads attach the pinned form to the creative CTA. Only
+    // used when the plan runs the INSTANT_FORM path (destinationType ON_AD).
+    const leadFormId = destinationType === "ON_AD" ? getPlanLeadFormId(planData) : null;
+    if (destinationType === "ON_AD" && !leadFormId) {
+      throw new Error("This Instant Form campaign has no lead form yet. Ask Blot to create one, then push.");
+    }
     // brandKit carries { industry, sub_niche }. sub_niche is the per-campaign
     // answer (from plan_data) for the 5 ambiguous industries. Together they
     // determine the final special_ad_categories array Meta requires.
@@ -178,8 +199,8 @@ export async function pushPlanToMeta({
     for (const campaignEntry of campaigns) {
       const result = await pushSingleCampaign({
         accessToken, adAccountId, pageId, igUserId, campaignEntry, planData, campaignName,
-        metaObjective, optimizationGoal, billingEvent, promotedObject,
-        ctaType, specialAdCategories, isLifetime,
+        metaObjective, optimizationGoal, billingEvent, promotedObject, destinationType,
+        ctaType, leadFormId, specialAdCategories, isLifetime,
         experiments, generatedAds, landingPageUrl,
         defensiveExclusionAudienceId, log,
       });
@@ -208,8 +229,8 @@ export async function pushPlanToMeta({
  */
 async function pushSingleCampaign({
   accessToken, adAccountId, pageId, igUserId, campaignEntry, planData, campaignName,
-  metaObjective, optimizationGoal, billingEvent, promotedObject,
-  ctaType, specialAdCategories, isLifetime,
+  metaObjective, optimizationGoal, billingEvent, promotedObject, destinationType,
+  ctaType, leadFormId, specialAdCategories, isLifetime,
   experiments, generatedAds, landingPageUrl,
   defensiveExclusionAudienceId, log = noopPushLog,
 }) {
@@ -284,8 +305,8 @@ async function pushSingleCampaign({
   try {
     return await pushAdSetsAndAds({
       accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
-      ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
-      optimizationGoal, billingEvent, promotedObject,
+      ctaType, leadFormId, isLifetime, isCBO, isDCO, metaCampaignId, label,
+      optimizationGoal, billingEvent, promotedObject, destinationType,
       experiments, generatedAds, landingPageUrl,
       defensiveExclusionAudienceId, log,
     });
@@ -299,8 +320,8 @@ async function pushSingleCampaign({
 
 async function pushAdSetsAndAds({
   accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
-  ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
-  optimizationGoal, billingEvent, promotedObject,
+  ctaType, leadFormId, isLifetime, isCBO, isDCO, metaCampaignId, label,
+  optimizationGoal, billingEvent, promotedObject, destinationType,
   experiments, generatedAds, landingPageUrl,
   defensiveExclusionAudienceId, log = noopPushLog,
 }) {
@@ -375,7 +396,7 @@ async function pushAdSetsAndAds({
 
     const params = {
       name: adSet.name, campaignId: metaCampaignId, targeting, status: "PAUSED",
-      optimizationGoal, billingEvent,
+      optimizationGoal, billingEvent, destinationType,
       advantageAudience: wantsAdvantageAudience,
       excludedCustomAudiences: plannedExclusions,
       // CBO: campaign owns the bid strategy — pass null so the ad set doesn't
@@ -462,13 +483,13 @@ async function pushAdSetsAndAds({
     if (isDCO) {
       await pushDcoCreatives({
         accessToken, adAccountId, pageId, igUserId, metaAdSetIds,
-        generatedAds, experiments, landingPageUrl, ctaType, label,
+        generatedAds, experiments, landingPageUrl, ctaType, leadFormId, label,
         createdAds, log,
       });
     } else {
       await pushFixedCreatives({
         accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
-        generatedAds, experiments, landingPageUrl, ctaType, label,
+        generatedAds, experiments, landingPageUrl, ctaType, leadFormId, label,
         createdAds, log,
       });
     }
@@ -507,13 +528,20 @@ async function pushAdSetsAndAds({
 /** Create DCO creative with asset_feed_spec and attach to ad sets. */
 async function pushDcoCreatives({
   accessToken, adAccountId, pageId, igUserId, metaAdSetIds,
-  generatedAds, experiments, landingPageUrl, ctaType, label,
+  generatedAds, experiments, landingPageUrl, ctaType, leadFormId, label,
   createdAds, log = noopPushLog,
 }) {
   const readyAds = generatedAds.filter((ad) => ad.image_url && ad.status !== "failed");
   if (readyAds.length === 0) {
     log("dco_no_ready_ads", {});
     return;
+  }
+  // The DCO asset_feed_spec path doesn't thread the Instant Form CTA yet, so a
+  // DCO instant-form ad would silently drop the form. Fail loud (caught upstream
+  // as a creative warning; campaign + ad sets still land) instead of shipping a
+  // form-less lead ad. Our leads builder ships fixed creatives, so this is rare.
+  if (leadFormId) {
+    throw new Error("Instant Form ads can't use dynamic (DCO) creative yet. Use fixed creatives for this lead campaign.");
   }
 
   // TODO(per-ad-destination): when we ship per-ad landing URLs (the field
@@ -551,7 +579,7 @@ async function pushDcoCreatives({
 /** Create fixed creatives (one per generated ad) and attach to ad sets. */
 async function pushFixedCreatives({
   accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
-  generatedAds, experiments, landingPageUrl, ctaType, label,
+  generatedAds, experiments, landingPageUrl, ctaType, leadFormId, label,
   createdAds, log = noopPushLog,
 }) {
   const expMap = Object.fromEntries(experiments.map((e) => [e.id, e]));
@@ -597,7 +625,11 @@ async function pushFixedCreatives({
     // usable ratio, so ads without a full variant set are unaffected. Creative
     // failures are already caught upstream (campaign + ad sets still land,
     // surfaced as creativeWarning) — that try/catch is the safety net here.
-    const placementSpec = buildPlacementCustomizedSpec({
+    // Instant Form ads carry the form on the CTA, which the placement-
+    // customized asset_feed_spec path doesn't thread — use the single-image
+    // link spec (which does) so the form always attaches. Multi-ratio instant
+    // forms are a later refinement.
+    const placementSpec = leadFormId ? null : buildPlacementCustomizedSpec({
       variants: ad.metadata?.asset_variants,
       pageId,
       instagramUserId: igUserId,
@@ -618,7 +650,7 @@ async function pushFixedCreatives({
           name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
           objectStorySpec: buildLinkAdSpec({
             pageId, igUserId, imageHash: ad.metadata?.meta_image_hash, imageUrl: ad.image_url, link: adLinkUrl,
-            message, headline, description, ctaType,
+            message, headline, description, ctaType, leadFormId,
           }),
         };
     const creative = await createCreative(accessToken, adAccountId, creativeParams);

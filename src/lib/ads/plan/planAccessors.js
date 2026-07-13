@@ -124,3 +124,63 @@ export function getPlanAdAccountId(planData) {
 export function pinPlanAdAccount(planData, adAccountId) {
   return { ...(planData || {}), ad_account_id: adAccountId };
 }
+
+/**
+ * The lead destination for a LEADS plan — INSTANT_FORM (Meta-native in-ad form)
+ * or WEBSITE (lead event fires on the landing page). Prefer the explicit
+ * plan-level field the Campaign-setup editor writes; else infer from the ad
+ * set the builder produced (LEAD_GENERATION / page-only promoted_object means
+ * Instant Form; OFFSITE_CONVERSIONS / pixel promoted_object means Website).
+ * Defaults to INSTANT_FORM — the no-site, no-pixel path that always launches.
+ * The single source both the brief UI and Meta push read.
+ *
+ * @param {Object} planData
+ * @returns {"INSTANT_FORM" | "WEBSITE"}
+ */
+export function getPlanLeadDestination(planData) {
+  if (planData?.lead_conversion_location === "WEBSITE") return "WEBSITE";
+  if (planData?.lead_conversion_location === "INSTANT_FORM") return "INSTANT_FORM";
+  const adSet = firstAdSet(planData);
+  const goal = adSet?.optimization_goal;
+  if (goal === "LEAD_GENERATION" || goal === "QUALITY_LEAD") return "INSTANT_FORM";
+  if (goal === "OFFSITE_CONVERSIONS") return "WEBSITE";
+  const promoted = adSet?.promoted_object || {};
+  if (promoted.pixel_id) return "WEBSITE";
+  if (promoted.page_id) return "INSTANT_FORM";
+  return "INSTANT_FORM";
+}
+
+/** First ad set across the shapes plan_data persists (v5 campaigns[], flat). */
+function firstAdSet(planData) {
+  return (
+    planData?.ad_sets?.[0] ||
+    planData?.campaigns?.[0]?.ad_sets?.[0] ||
+    planData?.audience?.ad_sets?.[0] ||
+    null
+  );
+}
+
+/**
+ * The Meta Instant Form (leadgen_forms) id pinned to this plan — the form push
+ * attaches to the creative CTA (lead_gen_form_id) for the INSTANT_FORM path.
+ * Null until Blot creates one. Lives on plan_data (JSONB) like the pixel pin —
+ * no schema change.
+ *
+ * @param {Object} planData
+ * @returns {string | null}
+ */
+export function getPlanLeadFormId(planData) {
+  return planData?.lead_form_id || null;
+}
+
+/**
+ * Pin a lead form onto a plan (returns a new plan_data, does not mutate).
+ * Stores the id push attaches plus the human name for the review row.
+ *
+ * @param {Object} planData
+ * @param {{ id: string, name?: string }} form
+ * @returns {Object} updated plan_data
+ */
+export function pinPlanLeadForm(planData, { id, name = null }) {
+  return { ...(planData || {}), lead_form_id: id, lead_form_name: name };
+}

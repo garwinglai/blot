@@ -39,6 +39,31 @@ export async function listAdvertisablePages(accessToken, adAccountId = null) {
   }
 }
 
+/**
+ * Resolve a PAGE access token — required to create/list Instant Forms
+ * (leadgen_forms are owned by the Page, not the ad account). Prefer the token
+ * captured at connect time (metadata.page_access_token); else derive one from
+ * the user/system token via the Page node. Returns null when the user doesn't
+ * manage the page (caller surfaces a "reconnect the page" message).
+ *
+ * @param {string} userAccessToken
+ * @param {string} pageId
+ * @param {string|null} storedPageToken — metadata.page_access_token, if any
+ * @returns {Promise<string|null>}
+ */
+export async function resolvePageAccessToken(userAccessToken, pageId, storedPageToken = null) {
+  if (storedPageToken) return storedPageToken;
+  if (!userAccessToken || !pageId) return null;
+  const client = createMetaClient(userAccessToken);
+  try {
+    const res = await client.request(`/${pageId}`, { params: { fields: "access_token" } });
+    return res?.access_token || null;
+  } catch (e) {
+    console.warn("[resolvePageAccessToken] page token fetch failed:", e.message);
+    return null;
+  }
+}
+
 function dedupe(rows) {
   const out = [];
   const seen = new Set();

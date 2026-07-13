@@ -27,15 +27,61 @@ describe("resolveOptimization — upper-funnel events pass through to Meta", () 
     expect(resolveOptimization({ objective: "ENGAGEMENT" }, null).optimizationGoal).toBe("POST_ENGAGEMENT");
   });
 
-  it("upper-funnel needs no pixel (conversion objectives still require one)", () => {
+  it("upper-funnel needs no pixel; SALES still requires one", () => {
     expect(() => resolveOptimization({ objective: "AWARENESS" }, null)).not.toThrow();
     expect(() => resolveOptimization({ objective: "SALES", optimization_event: "PURCHASE" }, null)).toThrow(/pixel/i);
-    expect(() => resolveOptimization({ objective: "LEADS" }, null)).toThrow(/pixel/i);
   });
 
   it("SALES keeps the pixel-promoted conversion path unchanged", () => {
     const res = resolveOptimization({ objective: "SALES", optimization_event: "ADD_TO_CART" }, "px_1");
     expect(res.optimizationGoal).toBe("OFFSITE_CONVERSIONS");
     expect(res.promotedObject).toEqual({ pixel_id: "px_1", custom_event_type: "ADD_TO_CART" });
+  });
+});
+
+// Slice D: LEADS resolves by lead destination. INSTANT_FORM runs Meta's native
+// in-ad form (LEAD_GENERATION + Page promoted_object + ON_AD, no pixel); WEBSITE
+// fires the LEAD event on the landing page (OFFSITE_CONVERSIONS + pixel).
+describe("resolveOptimization — LEADS by destination", () => {
+  it("INSTANT_FORM optimizes for LEAD_GENERATION on the Page, ON_AD, no pixel", () => {
+    const res = resolveOptimization(
+      { objective: "LEADS", lead_conversion_location: "INSTANT_FORM" }, null, "page_9",
+    );
+    expect(res.optimizationGoal).toBe("LEAD_GENERATION");
+    expect(res.promotedObject).toEqual({ page_id: "page_9" });
+    expect(res.destinationType).toBe("ON_AD");
+  });
+
+  it("INSTANT_FORM needs a Page, not a pixel", () => {
+    expect(() => resolveOptimization({ objective: "LEADS", lead_conversion_location: "INSTANT_FORM" }, null, null))
+      .toThrow(/Page/i);
+  });
+
+  it("bare LEADS defaults to INSTANT_FORM (no site / no pixel path)", () => {
+    const res = resolveOptimization({ objective: "LEADS" }, null, "page_1");
+    expect(res.optimizationGoal).toBe("LEAD_GENERATION");
+    expect(res.destinationType).toBe("ON_AD");
+  });
+
+  it("WEBSITE fires the LEAD event via the pixel", () => {
+    const res = resolveOptimization(
+      { objective: "LEADS", lead_conversion_location: "WEBSITE" }, "px_5", "page_1",
+    );
+    expect(res.optimizationGoal).toBe("OFFSITE_CONVERSIONS");
+    expect(res.promotedObject).toEqual({ pixel_id: "px_5", custom_event_type: "LEAD" });
+    expect(res.destinationType).toBe("WEBSITE");
+  });
+
+  it("WEBSITE without a pixel throws (suggesting the Instant Form)", () => {
+    expect(() => resolveOptimization({ objective: "LEADS", lead_conversion_location: "WEBSITE" }, null, "page_1"))
+      .toThrow(/pixel|Instant Form/i);
+  });
+
+  it("infers INSTANT_FORM from a LEAD_GENERATION ad set when no explicit field", () => {
+    const res = resolveOptimization(
+      { objective: "LEADS", ad_sets: [{ optimization_goal: "LEAD_GENERATION" }] }, null, "page_1",
+    );
+    expect(res.optimizationGoal).toBe("LEAD_GENERATION");
+    expect(res.destinationType).toBe("ON_AD");
   });
 });

@@ -80,7 +80,14 @@ export async function bulkUpdateAdsByCampaign(accessToken, campaignId, updates) 
  * creative-refresh executor construct the creative identically. Takes an image_hash (durable,
  * preferred) or a picture URL (what the launch path passes). CTA only rides when there's a link.
  */
-export function buildLinkAdSpec({ pageId, igUserId, imageUrl, imageHash, link, message, headline, description, ctaType }) {
+export function buildLinkAdSpec({ pageId, igUserId, imageUrl, imageHash, link, message, headline, description, ctaType, leadFormId }) {
+  // Instant Form lead ads carry the form on the CTA (value.lead_gen_form_id)
+  // instead of an external link. Meta still needs a `link` on link_data (it
+  // uses the Page as the destination), so keep it — the CTA is what routes the
+  // user into the in-ad form. Website ads keep the plain { link } CTA.
+  const callToAction = leadFormId
+    ? { type: ctaType || "SIGN_UP", value: { lead_gen_form_id: leadFormId, ...(link && { link }) } }
+    : (link && ctaType ? { type: ctaType, value: { link } } : null);
   return {
     page_id: pageId,
     ...(igUserId && { instagram_user_id: igUserId }),
@@ -90,7 +97,7 @@ export function buildLinkAdSpec({ pageId, igUserId, imageUrl, imageHash, link, m
       message,
       name: headline,
       ...(description && { description }),
-      ...(link && ctaType && { call_to_action: { type: ctaType, value: { link } } }),
+      ...(callToAction && { call_to_action: callToAction }),
     },
   };
 }

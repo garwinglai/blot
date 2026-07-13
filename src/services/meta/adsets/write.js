@@ -60,6 +60,10 @@ export async function createAdSet(accessToken, adAccountId, params) {
     if (params.bidAmount != null) body.bid_amount = String(params.bidAmount);
   }
   if (params.promotedObject) body.promoted_object = JSON.stringify(params.promotedObject);
+  // destination_type tells Meta where the conversion happens. We set it
+  // explicitly for the Instant Form lead path (ON_AD) — Meta's default
+  // inference is wrong there. WEBSITE/other paths pass it through when known.
+  if (params.destinationType) body.destination_type = params.destinationType;
   if (params.startTime) body.start_time = params.startTime;
   if (params.endTime) body.end_time = params.endTime;
   const res = await client.request(`/${accountId}/adsets`, { method: "POST", body });

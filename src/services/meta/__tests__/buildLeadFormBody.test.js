@@ -1,0 +1,47 @@
+import { describe, it, expect } from "vitest";
+import { buildLeadFormBody } from "../leadForms";
+
+describe("buildLeadFormBody", () => {
+  const base = { name: "Lead form", privacyPolicyUrl: "https://acme.com/privacy" };
+
+  it("requires a name and a privacy policy url", () => {
+    expect(() => buildLeadFormBody({ privacyPolicyUrl: "x" })).toThrow(/name/i);
+    expect(() => buildLeadFormBody({ name: "x" })).toThrow(/privacy/i);
+  });
+
+  it("maps friendly standard fields to Meta question enums", () => {
+    const body = buildLeadFormBody({ ...base, standardFields: ["full_name", "email", "phone"] });
+    const questions = JSON.parse(body.questions);
+    expect(questions).toEqual([{ type: "FULL_NAME" }, { type: "EMAIL" }, { type: "PHONE" }]);
+  });
+
+  it("appends custom questions with options", () => {
+    const body = buildLeadFormBody({
+      ...base,
+      standardFields: ["email"],
+      customQuestions: [{ key: "budget", label: "Your budget?", options: ["<$1k", "$1k+"] }],
+    });
+    const questions = JSON.parse(body.questions);
+    expect(questions[1]).toEqual({
+      type: "CUSTOM",
+      key: "budget",
+      label: "Your budget?",
+      options: [{ key: "<$1k", value: "<$1k" }, { key: "$1k+", value: "$1k+" }],
+    });
+  });
+
+  it("embeds the privacy policy url Meta mandates", () => {
+    const body = buildLeadFormBody(base);
+    expect(JSON.parse(body.privacy_policy).url).toBe("https://acme.com/privacy");
+  });
+
+  it("falls back to an EMAIL question when none resolve", () => {
+    const body = buildLeadFormBody({ ...base, standardFields: ["unknown"], customQuestions: [] });
+    expect(JSON.parse(body.questions)).toEqual([{ type: "EMAIL" }]);
+  });
+
+  it("only ships an intro card when there's copy", () => {
+    expect(buildLeadFormBody(base).context_card).toBeUndefined();
+    expect(buildLeadFormBody({ ...base, headline: "Hi" }).context_card).toBeDefined();
+  });
+});

@@ -7,6 +7,9 @@
 import { toDailyCents } from "@/lib/utils/budget";
 import { getPlanProduct, getPlanProductName } from "@/lib/ads/plan/planAccessors";
 
+// Canonical lead-destination reader — the one truth push + the brief share.
+export { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
+
 // Pure ad-set transforms moved to a shared lib so the chat edit path can reuse
 // the exact same writes as these brief editors. Re-exported here so the editor
 // import sites stay unchanged.
