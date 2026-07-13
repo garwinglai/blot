@@ -27,6 +27,7 @@ import {
   checkFacebookPageSelected,
   checkFundingSource,
   checkPixel,
+  checkLeadForm,
 } from "@/services/meta/checks";
 import { savePixelSelection, pinPixelToPlan } from "@/services/meta/pixelSelection";
 import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
@@ -152,9 +153,14 @@ export async function GET(_request, { params }) {
       }
     }
 
+    // Instant Form leads need their form completed (privacy policy URL) before
+    // launch — a pure plan-shape check, no Meta call. Soft (dropped) for any
+    // plan that isn't an Instant Form leads plan.
+    const leadForm = checkLeadForm({ planData: plan.plan_data });
+
     // Only surface hard, blocking gates — soft advisories are dropped so the
     // launch review shows just the gaps the user must fulfill.
-    const gates = [metaAccount, fbPage, fundingSource, pixelGate].filter(
+    const gates = [metaAccount, fbPage, fundingSource, pixelGate, leadForm].filter(
       (g) => g.severity === "hard",
     );
 

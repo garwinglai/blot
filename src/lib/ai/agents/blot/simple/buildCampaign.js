@@ -32,7 +32,6 @@ import {
 } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { getPlanLandingUrl, getPlanLeadDestination, getPlanLeadFormId } from "@/lib/ads/plan/planAccessors";
-import { createAndPinLeadForm, derivePrivacyUrlPlaceholder } from "@/lib/ads/leadForm/createAndPinLeadForm";
 
 export function createBuildCampaignTool(context) {
   const { supabase, userId } = context;
@@ -123,36 +122,18 @@ export function createBuildCampaignTool(context) {
       const plan = { id: planId, plan_data: planData };
       const product = planData.product || null;
 
-      // ── 1b. Instant Form leads: create the form NOW, in the build ──
-      // "Just build it" — a leads plan on the Instant Form path needs a form
-      // before it can launch, so auto-create a simple name + email one instead
-      // of a separate hand-off turn. Best-effort: any miss (no Page, no site to
-      // source a privacy URL, Meta rejects) becomes a note Blot surfaces so the
-      // user can finish it with create_lead_form — it never blocks the build.
+      // ── 1b. Instant Form leads: flag the form as needing completion ──
+      // The plan runs Meta's in-ad form. Meta MANDATES a privacy policy URL to
+      // create the form, so we don't prefill one — the user adds it in the
+      // launch review ("Complete your lead form"), which creates + attaches the
+      // form there. Surface that as the one remaining step before launch.
       const isLeadsPlan = planData.objective === "OUTCOME_LEADS" || planData.objective === "LEADS";
-      let leadFormNote = null;
-      if (isLeadsPlan && getPlanLeadDestination(planData) === "INSTANT_FORM" && !getPlanLeadFormId(planData)) {
-        const privacyUrl = derivePrivacyUrlPlaceholder(getPlanLandingUrl(planData));
-        if (!privacyUrl) {
-          leadFormNote = "This is an Instant Form campaign, so it needs a lead form before it can launch. Meta requires a privacy policy URL — give me yours and I'll create a name + email form.";
-        } else {
-          const { form, error } = await createAndPinLeadForm({
-            supabase, userId, metaAccessToken: context.metaAccessToken, planId,
-            spec: {
-              name: `${emitted.campaign_name || product?.name || "Leads"} — Instant Form`,
-              privacyPolicyUrl: privacyUrl,
-              standardFields: ["full_name", "email"],
-            },
-          });
-          if (error) {
-            leadFormNote = `I couldn't auto-create the Instant Form (${error}) Give me your privacy policy URL — or the missing piece — and I'll set it up.`;
-          } else {
-            planData.lead_form_id = form.id;
-            planData.lead_form_name = form.name;
-            leadFormNote = `I set up a simple name + email Instant Form and attached it. Privacy link is set to ${privacyUrl} as a placeholder — tell me your real privacy policy URL if that's not it, or if you want to add questions.`;
-          }
-        }
-      }
+      const needsLeadForm = isLeadsPlan
+        && getPlanLeadDestination(planData) === "INSTANT_FORM"
+        && !getPlanLeadFormId(planData);
+      const leadFormNote = needsLeadForm
+        ? "This runs as a Meta Instant Form — leads fill it out inside the ad (name + email), no landing page. One step is left before launch: in the launch review, add your privacy policy URL under \"Complete your lead form\" and Blot creates the form. Mention that to the user."
+        : null;
 
       // ── 2. Seed the boxes from the agreed angles (deterministic ad-count split) ──
       try {

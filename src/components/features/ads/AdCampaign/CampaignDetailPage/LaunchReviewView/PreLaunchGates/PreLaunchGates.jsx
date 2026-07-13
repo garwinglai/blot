@@ -7,6 +7,7 @@ import MetaAccountGate from "./MetaAccountGate";
 import FacebookPageGate from "./FacebookPageGate";
 import FundingSourceGate from "./FundingSourceGate";
 import PixelGate from "./PixelGate";
+import LeadFormGate from "./LeadFormGate";
 
 // Orchestrates the pre-launch checklist. Reads Meta-side gates from
 // useLaunchChecks and appends two locally-known rows (special category ack,
@@ -22,6 +23,7 @@ const COMPONENT_BY_ID = {
   facebook_page: FacebookPageGate,
   funding_source: FundingSourceGate,
   pixel: PixelGate,
+  lead_form: LeadFormGate,
 };
 
 export default function PreLaunchGates({
@@ -113,7 +115,7 @@ export default function PreLaunchGates({
           // into THIS plan (the approved plan is the contract push executes) —
           // a multi-account user picks which account this campaign runs on.
           const extraProps =
-            g.id === "pixel" || g.id === "meta_account"
+            g.id === "pixel" || g.id === "meta_account" || g.id === "lead_form"
               ? { onConnected: refresh, planId }
               : g.id === "facebook_page"
                 ? { onConnected: refresh }

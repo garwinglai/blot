@@ -62,24 +62,3 @@ export async function createAndPinLeadForm({ supabase, userId, metaAccessToken, 
 
   return { form };
 }
-
-/**
- * Best-effort privacy-policy URL for an auto-created form. Meta mandates one,
- * but a list-building "just build it" flow shouldn't stop to ask. Point it at
- * the business's own site origin (a real, non-404 URL) as a placeholder the
- * user can correct — never a guessed /privacy subpath that might 404.
- *
- * @param {string|null} siteUrl - the plan's landing/site URL (may be bare host)
- * @returns {string|null}
- */
-export function derivePrivacyUrlPlaceholder(siteUrl) {
-  if (!siteUrl || typeof siteUrl !== "string") return null;
-  let u = siteUrl.trim();
-  if (!u) return null;
-  if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
-  try {
-    return new URL(u).origin;
-  } catch {
-    return null;
-  }
-}
