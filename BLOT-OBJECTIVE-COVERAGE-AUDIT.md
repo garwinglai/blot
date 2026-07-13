@@ -87,12 +87,17 @@ Legacy catches three decline classes today: **(1) leads without a resolvable pag
   5. **Review-tab surfacing (`CampaignSetupBlock`):** editable rows for **Ad account** (in-app picker — users may have several), **Facebook page** (in-app picker; also sets the `page_id` the Instant Form attaches to), **Payment** (opens Meta's billing hub — `business.facebook.com/billing_hub/payment_methods`, reusing `FundingSourceGate`; Meta has no API to attach payment), **Lead form type** (Website ↔ Instant Form, Blot's recommendation, overridable), and **Instant form (edit)** → modal editor of the generated form. Instant-form completion is **chat-driven**: Blot asks the questions it needs (privacy-policy URL, which fields, any custom questions), generates the form, and the review row lets the user tweak it.
 
 ### P0 build slices (order = risk/value)
-- **A — Stop the throw (bug fix, no new Meta calls):** resolve `page_id` from the connected page; make the leads builder never throw; make conversion location a Blot decision (recommend WEBSITE vs INSTANT_FORM, overridable) stored in `plan_data`. Immediately ends the leads→legacy fallback and solidifies website leads.
-- **B — Account/page pickers + payment row:** new Meta services to LIST ad accounts (`/me/adaccounts`) + pages (`/me/accounts`); pin the choice in `plan_data` (mirrors pixel pinning); `CampaignSetupBlock` rows + payment link.
-- **C — Instant Form creation (Meta write):** `leadgen_forms` create + attach `lead_gen_form_id` to the creative CTA + `destination_type = ON_AD`; chat-driven field/privacy/thank-you completion with defaults; store the form spec in `plan_data`, form_id after push.
-- **D — Instant-form edit modal** in the review tab.
+Design decision (2026-07-13): in Meta the destination **type** (website vs instant form) is an **ad-set** property — every ad in a campaign shares it — while the **value** (which URL / which form) is **per-ad** (creative). So:
+- **Type** = one campaign-wide control in the plan brief's **Campaign setup** section (`CampaignSetupBlock`), editing `plan_data` conversion_location. Changing it switches all ads' input type.
+- **Value** = per-ad in the creative section: the `LandingUrlField` adapts — Website → URL input (today); Instant Form → a picker of the user's saved forms + "Edit form".
 
-**Storage:** everything (conversion_location, lead_form_spec, pinned page_id + ad_account_id, form_id) lives in `plan_data` JSONB, mirroring pixel pinning — **no DB schema change**.
+- **A — Stop the throw (DONE, 56a1f854):** resolve `page_id`; leads builder never throws; conversion location = reasoned overridable Blot decision (`recommendLeadConversionLocation`).
+- **B — Destination row in Campaign setup:** persist `conversion_location` as an editable `plan_data` field; add the "Destination" row + editor to `CampaignSetupBlock`; the creative `LandingUrlField` reads it (URL vs form-picker). The keystone the rest hangs off.
+- **C — Launch pickers:** modal pickers to change ad account (reuse `AdAccountSelectorModal`) + Facebook page (new `/me/accounts` list + select-page endpoint + `PageSelectorModal`) from the launch-review gates. Payment already links to the billing hub.
+- **D — Instant Form creation (Meta write):** Blot creates + saves the form in chat (`leadgen_forms`), the creative form-picker lists them + auto-selects, `destination_type = ON_AD` + `lead_gen_form_id` on the creative CTA at push.
+- **E — Instant-form edit modal** in the creative row.
+
+**Storage:** conversion_location + saved lead-form spec live in `plan_data` / the cohort row JSONB (mirrors `landing_url` + pixel pinning) — **no DB schema change**. Account/page stay global integration settings (push reads them).
 - **P1 — parity so nothing silently mis-builds:** set `destination_type` explicitly per path; verify ASC criteria (1 ad set, geo-only, IMPRESSIONS); cleanly *defer* Calls/Messenger/Catalog with a "not yet" question instead of a throw.
 - **P2 — levers:** dayparting (lifetime + `adset_schedule` + `pacing_type`), and cost-cap / min-ROAS bid strategies as strategist choices.
 - **P3 — app:** unblock `OUTCOME_APP_PROMOTION` (application_id/object_store_url intake + SKAdNetwork structure) or keep it a clean deferred gap.

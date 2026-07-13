@@ -8,7 +8,8 @@ import ObjectiveEditor from "./PlanContext/editors/ObjectiveEditor";
 import OptimizationEventEditor from "./PlanContext/editors/OptimizationEventEditor";
 import BudgetLevelEditor, { budgetLevelLabel as budgetLevelShort } from "./PlanContext/editors/BudgetLevelEditor";
 import BidStrategyEditor, { formatBidStrategy } from "./PlanContext/editors/BidStrategyEditor";
-import { pickBudgetContext, buildObjectiveUpdate, buildOptimizationEventUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate } from "./PlanContext/planContextHelpers";
+import DestinationEditor from "./PlanContext/editors/DestinationEditor";
+import { pickBudgetContext, buildObjectiveUpdate, buildOptimizationEventUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildDestinationUpdate } from "./PlanContext/planContextHelpers";
 
 // "Campaign setup" block — Meta-level mechanics rendered as a bordered
 // table. Each row uses the shared PlanContextRow grid (label | value |
@@ -32,6 +33,10 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
   const firstAdSet = adSets[0] || {};
   const bidStrategy = firstAdSet.bid_strategy || "LOWEST_COST_WITHOUT_CAP";
   const bidCapCents = firstAdSet.bid_amount_cents ?? null;
+  // Lead destination — only meaningful for LEADS. Prefer the explicit plan field,
+  // else derive from the ad-set config (LEAD_GENERATION/page_id → Instant Form).
+  const isLeads = objective === "OUTCOME_LEADS";
+  const leadDestination = deriveLeadDestination(planData, firstAdSet);
 
   const close = () => setOpenModal(null);
   const open = (name) => () => setOpenModal(name);
@@ -74,6 +79,16 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
             complete={!!optimization}
           >
             <span className="text-ink">{labelEvent(optimization)}</span>
+          </PlanContextRow>
+        )}
+        {isLeads && (
+          <PlanContextRow
+            label="Lead destination"
+            aside="Applies to every ad in the campaign"
+            onEdit={isEditable ? open("destination") : null}
+            complete
+          >
+            <span className="text-ink">{destinationLabel(leadDestination)}</span>
           </PlanContextRow>
         )}
         {campaign && (
@@ -128,8 +143,32 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         currentCapCents={bidCapCents}
         onSave={(strategy, capCents) => updatePlan(buildBidStrategyUpdate(planData, strategy, capCents))}
       />
+      <DestinationEditor
+        isOpen={openModal === "destination"}
+        onClose={close}
+        currentLocation={leadDestination}
+        onSave={(location) => updatePlan(buildDestinationUpdate(planData, location))}
+      />
     </div>
   );
+}
+
+// Current lead destination: explicit plan field wins; else derive from the ad-set
+// config the builder wrote (LEAD_GENERATION or a page-only promoted_object means
+// Instant Form; an OFFSITE_CONVERSIONS / pixel promoted_object means Website).
+function deriveLeadDestination(planData, adSet) {
+  if (planData?.lead_conversion_location) return planData.lead_conversion_location;
+  const goal = adSet?.optimization_goal;
+  if (goal === "LEAD_GENERATION" || goal === "QUALITY_LEAD") return "INSTANT_FORM";
+  if (goal === "OFFSITE_CONVERSIONS") return "WEBSITE";
+  const promoted = adSet?.promoted_object || {};
+  if (promoted.pixel_id) return "WEBSITE";
+  if (promoted.page_id) return "INSTANT_FORM";
+  return "INSTANT_FORM";
+}
+
+function destinationLabel(loc) {
+  return loc === "WEBSITE" ? "Website lead form" : "Instant Form (in-ad)";
 }
 
 function pickOptimizationEvent(adSets) {

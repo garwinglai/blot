@@ -250,6 +250,34 @@ export function buildBidStrategyUpdate(planData, strategy, bidAmountCents = null
 }
 
 /**
+ * Lead destination (Meta conversion location) — WEBSITE vs INSTANT_FORM. Campaign-
+ * wide by Meta rule: the type lives on the ad set (optimization_goal +
+ * promoted_object + destination_type), so switching it fans across every ad set.
+ * Mirrors buildLeadsPlan's config so an edit produces the same shapes the builder
+ * would. The specific value (URL / form) stays per-ad on the creative row.
+ *   WEBSITE      → OFFSITE_CONVERSIONS, promoted_object {pixel_id, LEAD}, destination WEBSITE
+ *   INSTANT_FORM → LEAD_GENERATION,     promoted_object {page_id},         destination ON_AD
+ */
+export function buildDestinationUpdate(planData, conversionLocation) {
+  const loc = conversionLocation === "WEBSITE" ? "WEBSITE" : "INSTANT_FORM";
+  const pixelId = planData?.pixel_id || null;
+  const optimization_goal = loc === "WEBSITE" ? "OFFSITE_CONVERSIONS" : "LEAD_GENERATION";
+  const destination_type = loc === "WEBSITE" ? "WEBSITE" : "ON_AD";
+  return {
+    lead_conversion_location: loc,
+    ...fanOutAdSets(planData, (a) => {
+      const prev = a.promoted_object || {};
+      const promoted_object =
+        loc === "WEBSITE"
+          ? { pixel_id: pixelId, custom_event_type: "LEAD", page_id: null, application_id: null, object_store_url: null }
+          // page_id preserved when present; else null — push resolves it from the account.
+          : { pixel_id: null, custom_event_type: null, page_id: prev.page_id || null, application_id: null, object_store_url: null };
+      return { ...a, optimization_goal, optimization_event: "LEAD", destination_type, promoted_object };
+    }),
+  };
+}
+
+/**
  * Set the optimization (conversion) event. Writes the plan-level field Meta
  * push + analyzer read, plus every ad-set's copy.
  */
