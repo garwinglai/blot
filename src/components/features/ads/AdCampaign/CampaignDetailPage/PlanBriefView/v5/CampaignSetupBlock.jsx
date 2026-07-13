@@ -72,7 +72,7 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
             <span className="text-ink">{objectiveLabel(objective)}</span>
           </PlanContextRow>
         )}
-        {optimization && (
+        {optimization && !isLeads && (
           <PlanContextRow
             label="Optimization event"
             onEdit={isEditable ? open("optimization") : null}
@@ -181,8 +181,17 @@ function labelEvent(event) {
   if (event === "INITIATE_CHECKOUT") return "Initiate checkout";
   if (event === "VIEW_CONTENT") return "View content";
   if (event === "LEAD") return "Lead";
+  if (event === "QUALITY_LEAD") return "Quality lead";
   if (event === "INSTALL") return "App install";
   if (event === "LINK_CLICK") return "Link click";
+  // Upper-funnel optimization goals (Traffic / Awareness / Engagement) surface
+  // here too — map them so the row reads in plain English, not raw Meta enums.
+  if (event === "LANDING_PAGE_VIEWS") return "Landing page views";
+  if (event === "THRUPLAY") return "ThruPlay (video)";
+  if (event === "REACH") return "Reach";
+  if (event === "IMPRESSIONS") return "Impressions";
+  if (event === "AD_RECALL_LIFT") return "Ad recall";
+  if (event === "POST_ENGAGEMENT") return "Post engagement";
   return event;
 }
 
