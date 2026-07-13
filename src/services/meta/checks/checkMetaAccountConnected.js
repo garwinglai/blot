@@ -52,12 +52,15 @@ export function checkMetaAccountConnected(integration, { error = null } = {}) {
     });
   }
 
+  const accountName = integration.metadata?.ad_account_name;
   return {
     id: "meta_account",
     ok: true,
     severity: "hard",
     title: "Meta ad account connected",
-    detail: `Connected to ${integration.ad_account_id}`,
+    detail: accountName
+      ? `Connected to ${accountName} (${integration.ad_account_id})`
+      : `Connected to ${integration.ad_account_id}`,
     cta: null,
   };
 }

@@ -45,4 +45,13 @@ describe("checkMetaAccountConnected", () => {
     expect(r.cta).toBeNull();
     expect(r.detail).toMatch(/act_123/);
   });
+
+  it("includes the ad account name in the detail when known", () => {
+    const r = checkMetaAccountConnected({
+      ad_account_id: "act_123",
+      access_token: "tok_live",
+      metadata: { ad_account_name: "Blot Ads Manager" },
+    });
+    expect(r.detail).toBe("Connected to Blot Ads Manager (act_123)");
+  });
 });
