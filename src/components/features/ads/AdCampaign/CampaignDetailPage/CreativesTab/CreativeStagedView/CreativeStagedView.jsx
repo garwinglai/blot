@@ -3,6 +3,7 @@
 import { useEffect, useCallback, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
+import { CheckIcon } from "@heroicons/react/24/solid";
 import CreativeNavList from "./CreativeNavList";
 import CreativePreviewArea from "./CreativePreviewArea";
 import CreativeEmptyPane from "./CreativeEmptyPane";
@@ -125,11 +126,13 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
           onToggleCollapse={() => setIsNavCollapsed((v) => !v)}
           liveOverlay={liveOverlay}
           applyOverlay={applyOverlay}
+          generationCompleted={isGenerating ? progressCompleted : null}
         />
       </div>
       <div className="flex-1 min-h-0 min-w-0">
         {isGenerating ? (
           <GeneratingPane
+            creatives={creatives}
             completed={progressCompleted}
             total={progressTotal}
             currentAngle={currentAngle}
@@ -156,36 +159,85 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
 }
 
 // Shown in the right pane while ANY ad is still generating. Replaces the
-// preview entirely until the full batch lands — the user gets a single
-// "we're working on it" surface instead of a half-rendered preview that
-// changes shape every few seconds. Left nav still shows per-ad status so
-// the user can watch rows complete one by one.
-function GeneratingPane({ completed, total, currentAngle }) {
-  const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+// preview entirely until the full batch lands. Instead of one global bar that
+// sits flat until an ad snaps in (reads as frozen), it renders a live card per
+// ad — done rows check off, the current row spins with a rotating substep, the
+// rest wait. Motion is always visible and tied to the ads in the left nav.
+function GeneratingPane({ creatives, completed, total, currentAngle }) {
+  const ordered = (creatives || []).slice().sort((a, b) => (a.ad_index ?? 0) - (b.ad_index ?? 0));
+  // Fall back to synthetic rows if the boxes haven't hydrated yet, so the user
+  // always sees one row per ad the plan is building.
+  const rows = ordered.length ? ordered : Array.from({ length: Math.max(total, 1) }, (_, i) => ({ ad_index: i }));
+  const doneCount = Math.min(completed, rows.length);
   return (
     <div className="h-full flex flex-col items-center justify-center px-8">
-      <div className="max-w-sm w-full text-center">
-        <BlobbyHeader blottieStatic />
-        <h3 className="text-[15px] font-semibold text-ink mb-1.5">
-          Drafting your ads
-        </h3>
-        <p className="text-[12px] text-slate/70 leading-relaxed mb-5">
-          Reading your brand voice and the agreed angles to write hooks, headlines, and body copy for each ad.
+      <div className="max-w-sm w-full">
+        <div className="text-center mb-5">
+          <BlobbyHeader blottieStatic />
+          <h3 className="text-[15px] font-semibold text-ink mb-1">Drafting your ads</h3>
+          <p className="text-[12px] text-slate/70 leading-relaxed">
+            Writing each ad from your brand voice and the agreed angles.
+          </p>
+        </div>
+        <ul className="space-y-2">
+          {rows.map((c, i) => (
+            <AdDraftCard
+              key={c.ad_index ?? i}
+              adNumber={i + 1}
+              angleLabel={c.angle?.label || null}
+              state={i < doneCount ? "done" : i === doneCount ? "generating" : "queued"}
+              currentAngle={currentAngle}
+            />
+          ))}
+        </ul>
+        <p className="mt-4 text-center text-[11px] text-slate/55 tabular-nums">
+          {doneCount} of {rows.length} ready
         </p>
-        <div className="flex items-center justify-between text-[11px] text-slate/65 mb-1.5">
-          <span className="tabular-nums">{completed} of {total} done</span>
-          <span className="tabular-nums">{pct}%</span>
-        </div>
-        <div className="h-1.5 w-full rounded-full bg-slate/10 overflow-hidden">
-          <div
-            className="h-full bg-plum transition-[width] duration-500 ease-out"
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-        <CreativeDraftTicker currentAngle={currentAngle} />
       </div>
     </div>
   );
+}
+
+// One row per ad: done (check), generating (spinner + rotating substep), or
+// queued (hollow). The generating row is the only one in motion at a time —
+// the substep ticker gives moment-to-moment feedback so the wait never reads
+// as frozen.
+function AdDraftCard({ adNumber, angleLabel, state, currentAngle }) {
+  const generating = state === "generating";
+  return (
+    <li
+      className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors ${
+        generating ? "border-plum/30 bg-plum/[0.04]" : "border-slate/12"
+      }`}
+    >
+      <AdDraftIcon state={state} />
+      <div className="flex-1 min-w-0">
+        <p className={`text-[12px] font-medium truncate ${state === "queued" ? "text-slate/50" : "text-ink"}`}>
+          Ad {adNumber}
+          {angleLabel && <span className="font-normal text-slate/45"> · {angleLabel}</span>}
+        </p>
+        {generating ? (
+          <CreativeDraftTicker currentAngle={currentAngle} compact />
+        ) : (
+          <p className="text-[11px] text-slate/55">{state === "done" ? "Ready" : "Queued"}</p>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function AdDraftIcon({ state }) {
+  if (state === "done") {
+    return (
+      <span className="shrink-0 w-5 h-5 rounded-full bg-emerald-600 flex items-center justify-center">
+        <CheckIcon className="w-3 h-3 text-white" strokeWidth={3} />
+      </span>
+    );
+  }
+  if (state === "generating") {
+    return <span className="shrink-0 w-5 h-5 rounded-full border-2 border-plum/25 border-t-plum animate-spin" />;
+  }
+  return <span className="shrink-0 w-5 h-5 rounded-full border border-slate/25" />;
 }
 
 // Rotating substep phrases that give the user a feel for what the generation
@@ -218,7 +270,7 @@ function pickNextPhrase(prev, currentAngle) {
   return filtered[Math.floor(Math.random() * filtered.length)];
 }
 
-function CreativeDraftTicker({ currentAngle }) {
+function CreativeDraftTicker({ currentAngle, compact = false }) {
   const [phrase, setPhrase] = useState(() => pickNextPhrase(null, currentAngle));
 
   useEffect(() => {
@@ -239,8 +291,14 @@ function CreativeDraftTicker({ currentAngle }) {
     ? phrase.replace("{angle}", currentAngle || "")
     : phrase;
 
+  // compact: inline status line inside a per-ad card (left-aligned, no top gap,
+  // and the trailing "· angle" is dropped since the card already shows it).
+  const containerClass = compact
+    ? "h-[16px] flex items-center text-[11px] text-plum/80"
+    : "mt-4 h-[18px] flex items-center justify-center text-[11px] text-slate/65";
+
   return (
-    <div className="mt-4 h-[18px] flex items-center justify-center text-[11px] text-slate/65">
+    <div className={containerClass}>
       <AnimatePresence mode="wait">
         <motion.span
           key={`${phrase}-${currentAngle || "none"}`}
@@ -248,10 +306,10 @@ function CreativeDraftTicker({ currentAngle }) {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -4 }}
           transition={{ duration: 0.3, ease: "easeOut" }}
-          className="inline-flex items-center gap-1.5"
+          className="inline-flex items-center gap-1.5 truncate"
         >
           <span>{rendered}</span>
-          {currentAngle && !hasAnglePlaceholder && (
+          {currentAngle && !hasAnglePlaceholder && !compact && (
             <span className="text-slate/40">· {currentAngle}</span>
           )}
         </motion.span>

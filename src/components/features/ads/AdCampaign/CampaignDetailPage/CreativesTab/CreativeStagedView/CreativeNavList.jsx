@@ -32,16 +32,28 @@ export default function CreativeNavList({
   onToggleCollapse,
   liveOverlay = null,
   applyOverlay = null,
+  generationCompleted = null,
 }) {
   const grouped = groupByAngle(creatives);
   const flat = (creatives || []).slice().sort((a, b) => (a.ad_index ?? 0) - (b.ad_index ?? 0));
+
+  // While the batch is generating, status is ORDINAL (by completion count),
+  // not content-based — the boxes don't hydrate until each ad lands, so a
+  // content read would show every row empty. Mirror the generating pane: rows
+  // before the count are done, the count-th is in progress, the rest wait.
+  const ordinalStatusFor = (c) => {
+    const ord = flat.findIndex((x) => x.ad_index === c.ad_index);
+    if (ord < generationCompleted) return "complete";
+    if (ord === generationCompleted) return "in_progress";
+    return "empty";
+  };
 
   // Compute the live status for an ad. The focused ad has its in-progress
   // form edits merged in via the overlay before re-deriving status, so
   // clearing a required field unchecks the indicator immediately instead
   // of waiting for the 600ms PATCH debounce + SWR revalidate to roundtrip.
   // Other ads use the server-truth status as-is.
-  const liveStatusFor = (c) => {
+  const contentStatusFor = (c) => {
     const overlaid =
       c.ad_index === focusedAdIndex &&
       liveOverlay &&
@@ -56,6 +68,10 @@ export default function CreativeNavList({
     if (!isCreativeStarted(overlaid)) return "empty";
     return deriveStatus(overlaid);
   };
+
+  // During generation, ordinal status wins (content hasn't hydrated); otherwise
+  // read the real per-ad content status.
+  const liveStatusFor = generationCompleted != null ? ordinalStatusFor : contentStatusFor;
 
   // Collapsed wide-layout: render just the expand chevron at the top.
   // The narrow-panel horizontal strip is unaffected by collapse — at
