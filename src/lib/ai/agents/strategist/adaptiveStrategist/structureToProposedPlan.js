@@ -68,6 +68,12 @@ function convertAdSet(adSet, { objective, campaignDailyCents }) {
       excluded_custom_audiences: mapExcludedAudiences(t.excluded_custom_audiences),
     },
     optimization_event: adSet.optimization_event,
+    // Carry the builder's resolved optimization_goal + promoted_object so the
+    // WEBSITE-vs-INSTANT_FORM decision (LEAD_GENERATION + page vs
+    // OFFSITE_CONVERSIONS + pixel) survives to plan_data instead of being
+    // re-guessed at push. Only present for objectives whose builder sets them.
+    ...(adSet.optimization_goal ? { optimization_goal: adSet.optimization_goal } : {}),
+    ...(adSet.promoted_object ? { promoted_object: adSet.promoted_object } : {}),
     billing_event: adSet.billing_event || "IMPRESSIONS",
     bid_strategy: "LOWEST_COST_WITHOUT_CAP",
     budget_split_pct: splitPct,
@@ -122,6 +128,10 @@ export function structureToProposedPlan(structure, choice = {}) {
 
   return {
     campaigns: [campaignEntry],
+    // The lead destination the builder resolved (LEADS only) — persisted so the
+    // brief, getPlanLeadDestination, and push all read one truth instead of
+    // defaulting to INSTANT_FORM.
+    ...(structure.conversion_location ? { lead_conversion_location: structure.conversion_location } : {}),
     restraint_reasons: Array.isArray(choice.restraint_reasons)
       ? choice.restraint_reasons.map((r) =>
           typeof r === "string" ? { not_doing: r, reason: r } : r)

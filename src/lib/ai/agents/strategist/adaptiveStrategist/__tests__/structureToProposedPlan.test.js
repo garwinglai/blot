@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { structureToProposedPlan } from "../structureToProposedPlan";
 import { buildSalesPlan } from "@/lib/ads/plan/buildSalesPlan";
+import { buildLeadsPlan } from "@/lib/ads/plan/buildLeadsPlan";
 import { llmPlanToPlanData } from "@/lib/ads/plan/llmPlanToPlanData";
+import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 
 // Mirrors the golden buildSalesPlan fixture (2 ad sets: prospecting + retention,
 // with a past-customers exclusion on prospecting and direct-target on retention).
@@ -123,5 +125,38 @@ describe("structureToProposedPlan — buildSalesPlan structure → PlanOutputSch
     const structure = buildSalesPlan(BASE);
     const plan = structureToProposedPlan(structure, { objective: "OUTCOME_SALES", restraint_reasons: ["No retargeting yet"] });
     expect(plan.restraint_reasons[0]).toEqual({ not_doing: "No retargeting yet", reason: "No retargeting yet" });
+  });
+});
+
+// Regression (dogfood 2026-07-13): a leads plan's WEBSITE/INSTANT_FORM decision
+// was computed by buildLeadsPlan then DROPPED in the reshape, so plan_data had a
+// null destination and getPlanLeadDestination fell back to INSTANT_FORM for
+// every adaptive leads plan — mislabeling the brief and breaking push.
+describe("structureToProposedPlan — lead destination survives to plan_data", () => {
+  const LEADS_BASE = {
+    brand_name: "Acme",
+    product_focus: { product_id: "p1", name: "Waitlist", price_cents: 3000, margin_percent: 50 },
+    geo: { type: "nationwide", countries: ["US"] },
+    budget: { period: "daily", daily_budget_cents: 10000 },
+    schedule: { start_date: "2026-07-14", end_date: "2026-07-28", duration_days: 14 },
+  };
+
+  it("WEBSITE (pixel + landing page) persists through the full pipeline", () => {
+    const structure = buildLeadsPlan({ ...LEADS_BASE, conversion_location: "WEBSITE", pixel_id: "px1", page_id: null });
+    const proposed = structureToProposedPlan(structure, { objective: "OUTCOME_LEADS" });
+    expect(proposed.lead_conversion_location).toBe("WEBSITE");
+    const planData = llmPlanToPlanData(proposed, {});
+    expect(planData.lead_conversion_location).toBe("WEBSITE");
+    expect(getPlanLeadDestination(planData)).toBe("WEBSITE");
+    expect(planData.campaigns[0].ad_sets[0].optimization_goal).toBe("OFFSITE_CONVERSIONS");
+  });
+
+  it("INSTANT_FORM (no pixel) persists as INSTANT_FORM, not the default", () => {
+    const structure = buildLeadsPlan({ ...LEADS_BASE, conversion_location: "INSTANT_FORM", pixel_id: null, page_id: "pg1" });
+    const proposed = structureToProposedPlan(structure, { objective: "OUTCOME_LEADS" });
+    const planData = llmPlanToPlanData(proposed, {});
+    expect(planData.lead_conversion_location).toBe("INSTANT_FORM");
+    expect(getPlanLeadDestination(planData)).toBe("INSTANT_FORM");
+    expect(planData.campaigns[0].ad_sets[0].optimization_goal).toBe("LEAD_GENERATION");
   });
 });

@@ -133,6 +133,10 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
         }
       : null,
 
+    // Lead destination (LEADS only) — WEBSITE or INSTANT_FORM. The one truth the
+    // brief, getPlanLeadDestination, and push read; null for non-leads plans.
+    ...(llmPlan.lead_conversion_location ? { lead_conversion_location: llmPlan.lead_conversion_location } : {}),
+
     // Cosmetic v5 fields
     restraint_reasons: llmPlan.restraint_reasons || [],
 
@@ -245,6 +249,11 @@ function translateAdSet(adset, idx, savedGeo) {
     ad_set_id_local: `local_${adset.audience_role || "cold"}_${idx}`,
     targeting,
     optimization_event: adset.optimization_event,
+    // Resolved lead-path fields (LEADS only) — carried so getPlanLeadDestination
+    // can infer the destination from the ad set even if the top-level field is
+    // absent, and so the analyzer reads the true optimization goal.
+    ...(adset.optimization_goal ? { optimization_goal: adset.optimization_goal } : {}),
+    ...(adset.promoted_object ? { promoted_object: adset.promoted_object } : {}),
     billing_event: adset.billing_event || "IMPRESSIONS",
     bid_strategy: adset.bid_strategy || "LOWEST_COST_WITHOUT_CAP",
     bid_amount_cents: adset.bid_amount_cents || null,

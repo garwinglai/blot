@@ -250,7 +250,11 @@ export function buildLeadsPlan(input) {
     aov_provenance: { source: "product_price" },
   };
 
-  return { campaign, ad_sets, economics, audit: { entries: auditEntries } };
+  // Echo the resolved lead destination on the structure so the reshape
+  // (structureToProposedPlan → llmPlanToPlanData) can persist it on plan_data.
+  // Without this the WEBSITE-vs-INSTANT_FORM decision is computed here and then
+  // lost, and every adaptive leads plan falls back to the INSTANT_FORM default.
+  return { campaign, ad_sets, economics, conversion_location, audit: { entries: auditEntries } };
 }
 
 function computeLeadsOptimizationGoal(conversionLocation, hasCrmQualitySignal) {
