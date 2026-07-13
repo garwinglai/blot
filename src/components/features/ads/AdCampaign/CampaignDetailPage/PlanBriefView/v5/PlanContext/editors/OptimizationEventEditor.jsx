@@ -36,12 +36,20 @@ export default function OptimizationEventEditor({ isOpen, onClose, objective, cu
     if (isOpen) setEvent(currentEvent || options[0]);
   }, [isOpen, currentEvent]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Match the brief row's label: Sales picks a conversion event, upper-funnel
+  // picks a delivery goal.
+  const isSales = objective === "OUTCOME_SALES";
+
   return (
     <PlanFieldModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Optimization event"
-      description="The action Meta optimizes delivery toward. Stepping up the funnel trades signal quality for volume."
+      title={isSales ? "Conversion event" : "Optimization goal"}
+      description={
+        isSales
+          ? "The conversion Meta optimizes delivery toward. Stepping up the funnel trades signal quality for volume."
+          : "The result Meta optimizes delivery toward."
+      }
       onSave={() => onSave(event)}
       canSave={!!event && event !== currentEvent}
     >

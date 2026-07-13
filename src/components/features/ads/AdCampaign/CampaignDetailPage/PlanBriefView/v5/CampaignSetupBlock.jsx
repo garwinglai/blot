@@ -74,7 +74,7 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         )}
         {optimization && !isLeads && (
           <PlanContextRow
-            label="Optimization event"
+            label={optimizationRowLabel(objective)}
             onEdit={isEditable ? open("optimization") : null}
             complete={!!optimization}
           >
@@ -163,6 +163,15 @@ function pickOptimizationEvent(adSets) {
   if (!events.length) return null;
   const unique = Array.from(new Set(events));
   return unique[0];
+}
+
+// Meta frames delivery optimization differently by objective. Conversion
+// objectives (Sales) optimize toward a CONVERSION EVENT — Purchase, Add to
+// cart — a real editable choice. Upper-funnel objectives (Traffic, Awareness,
+// Engagement) optimize toward a delivery GOAL — landing page views, reach,
+// ThruPlay. Leads is hidden entirely (the event is fixed to Lead).
+function optimizationRowLabel(objective) {
+  return objective === "OUTCOME_SALES" ? "Conversion event" : "Optimization goal";
 }
 
 function objectiveLabel(o) {
