@@ -182,6 +182,12 @@ export const campaignPlanInputSchema = z.object({
         .describe(
           "'user_stated' = the user explicitly named this objective this conversation (e.g. 'run a traffic campaign') — the strategist then honors it and flags any tradeoff instead of re-picking. 'blot_inferred' = you chose it from context; the strategist keeps the final call and may pick a better fit.",
         ),
+      lead_destination: z
+        .enum(["WEBSITE", "INSTANT_FORM"])
+        .optional()
+        .describe(
+          "LEADS ONLY. Where leads are captured — WEBSITE (a lead event on the user's landing page; owns the data + retargets, needs a pixel + a real page) or INSTANT_FORM (Meta's native in-ad form; no site needed, higher mobile completion, lead lives in Meta). Pass the destination you SURFACED to the user and they confirmed — Website when they have a specific URL to drive to, Instant Form for list-building / early-access / waitlist where the goal is just to collect contacts. Omit for non-leads objectives or when the user hasn't weighed in (the plan then reasons a default).",
+        ),
       daily_budget_cents: z
         .number()
         .int()
@@ -371,6 +377,12 @@ export async function runCampaignPlanEmit({ args, context }) {
       // the strategist free to choose the best fit from business signals.
       if (args.objective_origin === "user_stated") {
         wd.user_inputs.objective_preference = objectiveMeta;
+      }
+      // Lead destination — the surfaced, user-confirmed WEBSITE vs INSTANT_FORM
+      // call. buildAdaptiveStrategistInput reads this as conversion_location_choice
+      // and honors it over its deterministic pixel/landing-page default. LEADS only.
+      if (objectiveMeta === "OUTCOME_LEADS" && args.lead_destination) {
+        wd.user_inputs.conversion_location_choice = args.lead_destination;
       }
       wd.user_inputs.product_id_choice = resolvedProductId;
       wd.user_inputs.budget_intent = {
