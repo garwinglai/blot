@@ -432,6 +432,9 @@ export async function runBlot(args) {
         mentions: hydratedMentions,
         activeProduct,
         hasCampaignContext,
+        // Active plan_data — lets the prompt add the Instant Form guidance only
+        // for a leads campaign set to the in-ad form destination.
+        plan: activePlan,
         // Mid-plan turns analyze nothing — they plan. Otherwise pass the classified mode so the
         // analyst discipline fires on "analyze" turns over a live campaign.
         mode: state.hasWorkingDraft ? "plan" : mode,

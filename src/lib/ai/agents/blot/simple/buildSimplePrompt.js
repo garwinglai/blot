@@ -25,6 +25,7 @@ import {
   buildTodayLine,
 } from "@/lib/ai/shared/voice";
 import { OPTIMIZATION_EVENT_POSTURE } from "@/lib/ads/business/optimizationEventPosture";
+import { getPlanLeadDestination, getPlanLeadFormId } from "@/lib/ads/plan/planAccessors";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { isUnifiedCreativeBuildEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { isLeanPromptEnabled } from "@/lib/ai/shared/leanPromptFlag";
@@ -258,6 +259,22 @@ function buildSharedImagesBlock(sharedImages) {
   ].join("\n");
 }
 
+// Instant Form guidance — only when the active plan is a leads campaign set to
+// the in-ad form destination. Keeps the hint off every non-leads turn. Frames
+// the ONE hard requirement (privacy policy URL) + the completion tradeoff so
+// Blot gathers inputs before calling create_lead_form.
+function buildLeadFormBlock(plan) {
+  if (!plan) return "";
+  const objective = plan.objective || plan.campaign?.objective;
+  const isLeads = objective === "OUTCOME_LEADS" || objective === "LEADS";
+  if (!isLeads || getPlanLeadDestination(plan) !== "INSTANT_FORM") return "";
+
+  if (getPlanLeadFormId(plan)) {
+    return `\n[INSTANT FORM] This leads campaign already has an Instant Form attached (${plan.lead_form_name || "saved form"}). It runs in-ad — no landing page needed. If the user wants to change the questions or privacy policy, they edit it from the campaign's Creatives step. Only call create_lead_form again if they want a brand-new form.`;
+  }
+  return `\n[INSTANT FORM] This leads campaign sends leads to a Meta Instant Form (a native in-ad form — no landing page). It needs a form before it can launch, and you create it: call create_lead_form once you have what it needs. The ONE hard requirement is a privacy policy URL (Meta mandates it) — ask for it if you don't have one. Keep the form short: name + email covers most cases; each extra field or qualifying question lifts lead quality but lowers completion, so only add what the user actually needs. Offer to set it up after the plan is built ("want me to set up the lead form?"), gather the privacy URL + which fields, then create it. Don't invent a privacy policy URL.`;
+}
+
 export function buildSimplePrompt({
   businessContext = "",
   campaignContext = "",
@@ -269,6 +286,7 @@ export function buildSimplePrompt({
   mode = null,
   timeZone = null,
   sharedImages = [],
+  plan = null,
 } = {}) {
   // Lean prompt (BLOT-PROMPT-DIET.md): swap in the ~40%-lighter blocks behind the
   // flag. Same load-bearing judgment, decision-tree prose cut, one silence-default
@@ -328,6 +346,9 @@ export function buildSimplePrompt({
 
   const sharedImagesBlock = buildSharedImagesBlock(sharedImages);
   if (sharedImagesBlock) parts.push(sharedImagesBlock);
+
+  const leadFormBlock = buildLeadFormBlock(plan);
+  if (leadFormBlock) parts.push(leadFormBlock);
 
   return parts.join("\n\n");
 }

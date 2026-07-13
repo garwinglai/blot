@@ -28,6 +28,8 @@ import { webSearchTool } from "@/lib/ai/shared/webSearch";
 import { buildImageTools } from "@/lib/ai/agents/blot/imageTools/buildImageTools";
 import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
+import { createCreateLeadFormTool } from "@/lib/ai/shared/createLeadForm";
+import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { createSimpleProposePlanTool } from "./proposeCampaignPlan";
 import { createBuildCampaignTool } from "./buildCampaign";
 import { createSaveProductDetailsTool } from "./saveProductDetails";
@@ -75,6 +77,16 @@ export function buildSimpleTools(ctx = {}) {
   const planEdit =
     ctx.plan && ctx.planId ? { propose_plan_edit: createProposePlanEditTool(ctx) } : {};
 
+  // Instant Form creation — only when there's a leads plan running the in-ad
+  // form destination. The tool creates the Meta form + pins it to the plan so
+  // push can attach it. Gated tight so it doesn't clutter non-leads turns.
+  const leadForm =
+    ctx.plan && ctx.planId && ctx.metaAccessToken
+      && (ctx.plan.objective === "OUTCOME_LEADS" || ctx.plan.objective === "LEADS")
+      && getPlanLeadDestination(ctx.plan) === "INSTANT_FORM"
+      ? { create_lead_form: createCreateLeadFormTool(ctx) }
+      : {};
+
   // Restore a dismissed recommendation back to the active moves — only when a specific
   // recommendation is in focus this turn (the owner clicked "Ask Blot" on a report card).
   const restore =
@@ -97,6 +109,7 @@ export function buildSimpleTools(ctx = {}) {
     ...images,
     ...analyst,
     ...planEdit,
+    ...leadForm,
     ...restore,
     ...unifiedBuild,
     // Registered under the strategist's tool name so chatStreamUnified lifts the

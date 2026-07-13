@@ -29,6 +29,29 @@ describe("buildSimplePrompt — [ACTIVE PRODUCT] block", () => {
   });
 });
 
+describe("buildSimplePrompt — [INSTANT FORM] block", () => {
+  it("prompts to create a form for a leads plan set to Instant Form", () => {
+    const out = buildSimplePrompt({ plan: { objective: "OUTCOME_LEADS", lead_conversion_location: "INSTANT_FORM" } });
+    expect(out).toContain("[INSTANT FORM]");
+    expect(out).toContain("privacy policy URL");
+    expect(out).toContain("create_lead_form");
+  });
+
+  it("switches to the already-attached message once a form is pinned", () => {
+    const out = buildSimplePrompt({
+      plan: { objective: "OUTCOME_LEADS", lead_conversion_location: "INSTANT_FORM", lead_form_id: "f1", lead_form_name: "Demo" },
+    });
+    expect(out).toContain("already has an Instant Form");
+    expect(out).toContain("Demo");
+  });
+
+  it("omits the block for website leads and non-leads plans", () => {
+    expect(buildSimplePrompt({ plan: { objective: "OUTCOME_LEADS", lead_conversion_location: "WEBSITE" } })).not.toContain("[INSTANT FORM]");
+    expect(buildSimplePrompt({ plan: { objective: "OUTCOME_SALES" } })).not.toContain("[INSTANT FORM]");
+    expect(buildSimplePrompt({ plan: null })).not.toContain("[INSTANT FORM]");
+  });
+});
+
 describe("buildSimplePrompt — [SHARED IMAGES] block", () => {
   const AD_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
   const RAW_ID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
