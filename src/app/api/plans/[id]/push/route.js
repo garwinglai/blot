@@ -18,7 +18,7 @@ import { ensureMetaImageHashes } from "@/services/meta/ads/ensureImageHash";
 import { archiveCampaign } from "@/services/meta/campaigns/write";
 import { createPushLogger } from "@/services/meta/campaigns/pushLogger";
 import { buildAnglesFromExperiments } from "@/lib/ads/plan/v5/buildAnglesFromExperiments";
-import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
+import { getPlanLandingUrl, getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
 import { runCreativeBridge } from "@/lib/ads/cohortDraft/runCreativeBridge";
 import { generateAngleTestFraming } from "@/lib/ai/agents/strategist/generateAngleTestFraming";
 
@@ -85,15 +85,22 @@ export async function POST(request, { params }) {
     }
 
     // ── Meta credentials ──
-    const { data: integration } = await supabase
+    // Embedded signup writes one row per granted ad account, so a multi-account
+    // user has several active rows. Honor the account pinned to THIS plan (set
+    // in the Review account picker); fall back to the first connected account
+    // when unpinned. Never .single() over the raw set — it errors on >1 row.
+    const { data: integrationRows } = await supabase
       .from("user_integrations")
       .select("access_token, ad_account_id, metadata")
       .eq("user_id", user.id)
       .eq("platform", "meta")
       .eq("is_active", true)
-      .not("ad_account_id", "is", null)
-      .limit(1)
-      .single();
+      .not("ad_account_id", "is", null);
+    const pinnedAccountId = getPlanAdAccountId(plan.plan_data);
+    const integration =
+      (integrationRows || []).find((r) => r.ad_account_id === pinnedAccountId) ||
+      (integrationRows || [])[0] ||
+      null;
 
     if (!integration?.access_token || !integration?.ad_account_id) {
       log("blocked_no_meta_account", {});

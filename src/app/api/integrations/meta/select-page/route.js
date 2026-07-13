@@ -2,10 +2,11 @@
  * Select Facebook page
  * POST /api/integrations/meta/select-page  { pageId }
  *
- * Pins the page used for creatives + the Instant Form lead path onto the Meta
- * integration (metadata.page_id / page_name). Mirrors select-account. Validates
- * the page against the user's advertisable pages so a stale/foreign id can't be
- * written.
+ * Pins the page used for creatives + the Instant Form lead path. A page can run
+ * on any of the user's ad accounts, and push reads page_id off whichever
+ * integration row it resolves, so we validate the page against every connected
+ * account and write it to ALL of the user's Meta rows — the page is campaign-
+ * global in the UI. The old .single() errored for multi-account users.
  */
 
 import { NextResponse } from "next/server";
@@ -24,34 +25,50 @@ export async function POST(request) {
       return NextResponse.json({ error: "Page ID is required" }, { status: 400 });
     }
 
-    const { data: integration, error: fetchError } = await supabase
+    const { data: integrations, error: fetchError } = await supabase
       .from("user_integrations")
       .select("id, access_token, ad_account_id, metadata")
       .eq("user_id", user.id)
       .eq("platform", "meta")
-      .single();
-    if (fetchError || !integration) {
+      .eq("is_active", true)
+      .not("ad_account_id", "is", null);
+    if (fetchError || !integrations?.length) {
       return NextResponse.json({ error: "Meta integration not found" }, { status: 404 });
     }
 
-    const pages = await listAdvertisablePages(integration.access_token, integration.ad_account_id);
-    const selected = pages.find((p) => p.id === pageId);
+    // Find the page across the user's ad accounts. First match wins.
+    let selected = null;
+    for (const int of integrations) {
+      try {
+        const pages = await listAdvertisablePages(int.access_token, int.ad_account_id);
+        const match = pages.find((p) => p.id === pageId);
+        if (match) {
+          selected = match;
+          break;
+        }
+      } catch (err) {
+        console.warn("[select-page] per-account probe failed:", int.ad_account_id, err?.message);
+      }
+    }
     if (!selected) {
       return NextResponse.json({ error: "Invalid page selection" }, { status: 400 });
     }
 
-    const { error: updateError } = await supabase
-      .from("user_integrations")
-      .update({
-        metadata: {
-          ...integration.metadata,
-          page_id: selected.id,
-          page_name: selected.name,
-        },
-      })
-      .eq("id", integration.id);
-    if (updateError) {
-      console.error("[select-page] update error:", updateError);
+    // Write the page onto every Meta row so whichever row push resolves carries
+    // it. Fail if any update errors — a partial write would silently launch on
+    // the wrong page for one account.
+    const updates = await Promise.all(
+      integrations.map((int) =>
+        supabase
+          .from("user_integrations")
+          .update({
+            metadata: { ...int.metadata, page_id: selected.id, page_name: selected.name },
+          })
+          .eq("id", int.id)
+      )
+    );
+    if (updates.some((u) => u.error)) {
+      console.error("[select-page] update error:", updates.find((u) => u.error)?.error);
       return NextResponse.json({ error: "Failed to save selection" }, { status: 500 });
     }
 

@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { activateCampaignTree } from "@/services/meta/campaigns/write";
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
+import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
 
 export async function POST(_request, { params }) {
   try {
@@ -37,15 +38,20 @@ export async function POST(_request, { params }) {
     }
 
     // ── Meta credentials ──
-    const { data: integration } = await supabase
+    // Honor the account pinned to this plan (a multi-account user has one row
+    // per account) so go-live acts on the SAME account push launched on.
+    const { data: integrationRows } = await supabase
       .from("user_integrations")
       .select("access_token, ad_account_id")
       .eq("user_id", user.id)
       .eq("platform", "meta")
       .eq("is_active", true)
-      .not("ad_account_id", "is", null)
-      .limit(1)
-      .single();
+      .not("ad_account_id", "is", null);
+    const pinnedAccountId = getPlanAdAccountId(plan.plan_data);
+    const integration =
+      (integrationRows || []).find((r) => r.ad_account_id === pinnedAccountId) ||
+      (integrationRows || [])[0] ||
+      null;
 
     if (!integration?.access_token) {
       return NextResponse.json(

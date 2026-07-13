@@ -26,7 +26,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * @param {()=>void} a.onClose
  */
 export function useGatePicker({
-  isOpen, listUrl, extractItems, extractCurrent,
+  isOpen, listUrl, listBody, extractItems, extractCurrent,
   selectUrl, buildSelectBody, onDone, onClose,
 }) {
   const [items, setItems] = useState([]);
@@ -40,7 +40,7 @@ export function useGatePicker({
 
   // Latest config, read at call time — keeps load/submit stable across renders.
   const cfg = useRef(null);
-  cfg.current = { extractItems, extractCurrent, buildSelectBody, onDone, onClose };
+  cfg.current = { extractItems, extractCurrent, buildSelectBody, onDone, onClose, listBody };
 
   const load = useCallback(async () => {
     if (inFlightRef.current) return;
@@ -48,7 +48,13 @@ export function useGatePicker({
     setLoading(true);
     setFetchError(null);
     try {
-      const res = await fetch(listUrl, { method: "POST" });
+      const body = cfg.current.listBody;
+      const res = await fetch(listUrl, {
+        method: "POST",
+        ...(body
+          ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+          : {}),
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || `Failed (${res.status})`);
       const list = cfg.current.extractItems(data) || [];

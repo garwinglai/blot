@@ -60,6 +60,20 @@ export async function processUserPipeline(adminClient, integration) {
     return;
   }
 
+  // Connection is healthy this run — clear any lingering "Meta connection
+  // expired" notification from a prior failed/transient run. The notification
+  // is created on failure but had no resolution path: system-user tokens self-
+  // heal on the next successful call without a reconnect event, so a one-off
+  // Meta blip left a false "disconnected" critical alert stuck in the bell.
+  // Deleting (not just marking read) also resets the dedup so a genuine future
+  // expiry can re-notify. Best-effort — never block the sync on it.
+  const { error: clearErr } = await adminClient
+    .from("notifications")
+    .delete()
+    .eq("user_id", userId)
+    .eq("title", "Meta connection expired");
+  if (clearErr) console.warn(`[cron] Failed to clear stale expiry notification:`, clearErr.message);
+
   // Resolve the sync window from the last date already synced — first run
   // backfills 30 days; a normal run re-pulls from the last synced day so a
   // missed/failed run fills the gap instead of leaving a permanent hole.

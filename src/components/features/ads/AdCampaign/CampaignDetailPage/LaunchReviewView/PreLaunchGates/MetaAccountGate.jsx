@@ -10,7 +10,7 @@ import { useGatePicker } from "@/hooks/launch/useGatePicker";
 // connect (you can't pick an account before granting access). Connected →
 // a quiet "Change" opens a modal picker of the user's accounts (no OAuth re-run),
 // mirroring the pixel/page pickers.
-export default function MetaAccountGate({ gate, onConnected }) {
+export default function MetaAccountGate({ gate, onConnected, planId }) {
   const [open, setOpen] = useState(false);
   const { connecting, error, connect } = useMetaEmbeddedConnect({
     onConnected,
@@ -20,6 +20,7 @@ export default function MetaAccountGate({ gate, onConnected }) {
   const picker = useGatePicker({
     isOpen: open,
     listUrl: "/api/integrations/meta/available-accounts",
+    listBody: { planId },
     extractItems: (d) =>
       (Array.isArray(d?.accounts) ? d.accounts : []).map((a) => ({
         id: a.id,
@@ -28,7 +29,7 @@ export default function MetaAccountGate({ gate, onConnected }) {
       })),
     extractCurrent: (d) => d?.currentAccountId || null,
     selectUrl: "/api/integrations/meta/select-account",
-    buildSelectBody: (id) => ({ adAccountId: id }),
+    buildSelectBody: (id) => ({ adAccountId: id, planId }),
     onDone: onConnected,
     onClose: () => setOpen(false),
   });

@@ -149,14 +149,18 @@ export async function loadProducts({ supabase, userId, limit = 30, chosenProduct
  */
 export async function loadMetaAccount({ supabase, userId }) {
   try {
-    const { data } = await supabase
+    // One integration row per granted ad account — a multi-account user has
+    // several. .maybeSingle() ERRORS on >1 row (returns null), which silently
+    // dropped page_id/pixel from strategist context. Take the first row with an
+    // ad account, matching getMetaIntegration's default resolution.
+    const { data: rows } = await supabase
       .from("user_integrations")
       .select("ad_account_id, metadata, access_token")
       .eq("user_id", userId)
       .eq("platform", "meta")
       .eq("is_active", true)
-      .not("ad_account_id", "is", null)
-      .maybeSingle();
+      .not("ad_account_id", "is", null);
+    const data = (rows || [])[0] || null;
     if (!data?.ad_account_id) return null;
     const md = data.metadata || {};
 

@@ -98,3 +98,29 @@ export function pinPlanPixel(planData, pixelId) {
   }
   return next;
 }
+
+/**
+ * The ad account PINNED to this plan — the one the user chose (or Blot
+ * resolved) at review time. Push launches on exactly this account when
+ * present; it never re-picks. A user with several connected accounts has
+ * one user_integrations row per account, so the plan needs to record which
+ * one this campaign runs on. Null when unpinned (push falls back to the
+ * user's first connected account).
+ *
+ * @param {Object} planData
+ * @returns {string | null}
+ */
+export function getPlanAdAccountId(planData) {
+  return planData?.ad_account_id || null;
+}
+
+/**
+ * Pin an ad account onto a plan (returns a new plan_data, does not mutate).
+ *
+ * @param {Object} planData
+ * @param {string} adAccountId
+ * @returns {Object} updated plan_data
+ */
+export function pinPlanAdAccount(planData, adAccountId) {
+  return { ...(planData || {}), ad_account_id: adAccountId };
+}

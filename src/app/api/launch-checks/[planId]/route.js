@@ -29,6 +29,7 @@ import {
   checkPixel,
 } from "@/services/meta/checks";
 import { savePixelSelection, pinPixelToPlan } from "@/services/meta/pixelSelection";
+import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
 
 // Live integration status — never serve a cached response. Without these,
 // the browser or Next.js's route-handler layer can serve a stale "page not
@@ -82,18 +83,15 @@ export async function GET(_request, { params }) {
     if (integrationErr) {
       console.error("[launch-checks] integration fetch:", integrationErr.message);
     }
+    // Resolve the SAME account push will launch on: honor the account pinned
+    // to this plan (Review account picker) so the gate detail matches reality,
+    // then fall back to the first connected account.
+    const pinnedAccountId = getPlanAdAccountId(plan.plan_data);
     const integration =
+      (integrationRows || []).find((r) => r.ad_account_id === pinnedAccountId) ||
       (integrationRows || []).find((r) => r.ad_account_id) ||
       (integrationRows || [])[0] ||
       null;
-    // TEMP diagnostic — remove once meta_account gate is verified.
-    console.log("[launch-checks] diag", {
-      authUserId: user.id,
-      rowsFound: (integrationRows || []).length,
-      pickedAdAccount: integration?.ad_account_id || null,
-      pickedIsActive: integration?.is_active ?? null,
-      pickedNeedsReconnection: integration?.metadata?.needs_reconnection ?? null,
-    });
 
     // ── Run the hard gates (2 sync + 2 async)
     const metaAccount = checkMetaAccountConnected(integration);
