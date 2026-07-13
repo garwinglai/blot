@@ -1,28 +1,76 @@
 "use client";
 
+import { useState } from "react";
 import { useMetaEmbeddedConnect } from "@/hooks/integrations/useMetaEmbeddedConnect";
 import GateRow from "./GateRow";
+import GatePickerModal from "./GatePickerModal";
+import { useGatePicker } from "@/hooks/launch/useGatePicker";
 
-// Hard gate row for the Meta ad account connection. When failing, clicking
-// the CTA fires Meta's embedded-signup popup inline (same path as
-// onboarding/settings). The shared useMetaEmbeddedConnect hook owns the
-// connect lifecycle + redirect-fallback wiring so this stays presentational.
+// Meta ad account gate. Not connected → the embedded-signup popup does the OAuth
+// connect (you can't pick an account before granting access). Connected →
+// a quiet "Change" opens a modal picker of the user's accounts (no OAuth re-run),
+// mirroring the pixel/page pickers.
 export default function MetaAccountGate({ gate, onConnected }) {
+  const [open, setOpen] = useState(false);
   const { connecting, error, connect } = useMetaEmbeddedConnect({
     onConnected,
     alreadyOk: !!gate?.ok,
   });
 
-  if (!gate) return null;
-  if (gate.ok) return <GateRow {...gate} />;
+  const picker = useGatePicker({
+    isOpen: open,
+    listUrl: "/api/integrations/meta/available-accounts",
+    extractItems: (d) =>
+      (Array.isArray(d?.accounts) ? d.accounts : []).map((a) => ({
+        id: a.id,
+        name: a.name || a.id,
+        sublabel: [a.id, a.currency].filter(Boolean).join(" · "),
+      })),
+    extractCurrent: (d) => d?.currentAccountId || null,
+    selectUrl: "/api/integrations/meta/select-account",
+    buildSelectBody: (id) => ({ adAccountId: id }),
+    onDone: onConnected,
+    onClose: () => setOpen(false),
+  });
 
+  if (!gate) return null;
+
+  // Connected: settled row + "Change" → account picker.
+  if (gate.ok) {
+    return (
+      <>
+        <GateRow
+          {...gate}
+          action={
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              className="text-[12px] font-medium text-plum hover:underline whitespace-nowrap"
+            >
+              Change
+            </button>
+          }
+        />
+        <GatePickerModal
+          isOpen={open}
+          onClose={() => setOpen(false)}
+          title="Change ad account"
+          prompt="Pick the ad account to run this campaign on."
+          noun="account"
+          emptyHint="Create one in Meta Business Suite, then check again."
+          picker={picker}
+        />
+      </>
+    );
+  }
+
+  // Not connected: OAuth connect (no account list exists yet).
   const cta = {
     label: gate.cta?.label || "Connect Meta",
     loadingLabel: "Connecting…",
     loading: connecting,
     onClick: connect,
   };
-
   return (
     <GateRow {...gate} cta={cta}>
       {error && <p className="text-[12px] text-apricot mt-1.5">{error}</p>}
