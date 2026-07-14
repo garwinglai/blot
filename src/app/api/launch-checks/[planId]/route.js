@@ -155,8 +155,16 @@ export async function GET(_request, { params }) {
 
     // Instant Form leads need their form completed (privacy policy URL) before
     // launch — a pure plan-shape check, no Meta call. Soft (dropped) for any
-    // plan that isn't an Instant Form leads plan.
-    const leadForm = checkLeadForm({ planData: plan.plan_data });
+    // plan that isn't an Instant Form leads plan. The form is per-ad (attaches to
+    // the creative), so we load the cohort rows and check EACH ad's own form —
+    // the gate reports exactly which ads still need a privacy policy.
+    const { data: cohort } = await supabase
+      .from("creative_cohort_drafts")
+      .select("creatives")
+      .eq("plan_id", planId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    const leadForm = checkLeadForm({ planData: plan.plan_data, creatives: cohort?.creatives || null });
 
     // Only surface hard, blocking gates — soft advisories are dropped so the
     // launch review shows just the gaps the user must fulfill.

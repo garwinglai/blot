@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { hydrateSpec, isPrivacyValid, contactLabel } from "../formSpec";
+import { hydrateSpec, isPrivacyValid, contactLabel, diffSpec } from "../formSpec";
 
 describe("hydrateSpec", () => {
   it("fills an empty/null spec with prefilled starters, privacy left blank", () => {
@@ -45,6 +45,34 @@ describe("isPrivacyValid", () => {
     expect(isPrivacyValid({ privacyPolicyUrl: "  " })).toBe(false);
     expect(isPrivacyValid({ privacyPolicyUrl: "privacy" })).toBe(false);
     expect(isPrivacyValid(null)).toBe(false);
+  });
+});
+
+describe("diffSpec", () => {
+  it("returns only the fields that changed", () => {
+    const base = { headline: "Get in touch", standardFields: ["full_name", "email"] };
+    const next = { ...base, privacyPolicyUrl: "https://x.com/privacy" };
+    expect(diffSpec(base, next)).toEqual({ privacyPolicyUrl: "https://x.com/privacy" });
+  });
+
+  it("is empty when nothing changed (both hydrate to the same defaults)", () => {
+    expect(diffSpec({}, {})).toEqual({});
+    expect(diffSpec(null, undefined)).toEqual({});
+  });
+
+  it("captures a changed field array and a changed headline together", () => {
+    const base = hydrateSpec({ privacyPolicyUrl: "https://x.com/p" });
+    const next = { ...base, standardFields: ["full_name", "email", "phone"], headline: "New" };
+    expect(diffSpec(base, next)).toEqual({
+      standardFields: ["full_name", "email", "phone"],
+      headline: "New",
+    });
+  });
+
+  it("does not flag a field left at its default as a change", () => {
+    // baseline null → defaults; user only added privacy → fields stay default
+    const next = hydrateSpec({ privacyPolicyUrl: "https://x.com/privacy" });
+    expect(diffSpec(null, next)).toEqual({ privacyPolicyUrl: "https://x.com/privacy" });
   });
 });
 

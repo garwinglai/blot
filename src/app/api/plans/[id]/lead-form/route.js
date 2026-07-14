@@ -63,13 +63,16 @@ export async function POST(request, { params }) {
   try {
     const { id: planId } = await params;
     const raw = await request.json().catch(() => ({}));
-    const spec = normalizeSpec(raw);
-    // Slice B: the creative-tab editor sends the ads to apply this form to.
+    // Slice B: the creative-tab editor sends the ads to apply the changes to.
     // Absent → legacy plan-level save (the launch review). Present → per-ad save.
     const adIndices = Array.isArray(raw.adIndices)
       ? raw.adIndices.filter((n) => Number.isInteger(n) && n >= 0)
       : null;
     const perAd = Array.isArray(adIndices) && adIndices.length > 0;
+    // The editor sends ONLY the fields changed this session (`changes`). We merge
+    // them onto each picked ad's own form, so each ad keeps its untouched fields.
+    // Legacy callers sent the full spec at the top level → treat that as the merge.
+    const changesRaw = raw.changes && typeof raw.changes === "object" ? raw.changes : (perAd ? raw : null);
 
     const { user, error: authError, supabase } = await getAuthUser();
     if (authError || !user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -78,39 +81,27 @@ export async function POST(request, { params }) {
       .from("campaign_plans").select("plan_data").eq("id", planId).eq("user_id", user.id).maybeSingle();
     if (!plan?.plan_data) return NextResponse.json({ error: "Plan not found" }, { status: 404 });
 
-    // Plan-level path requires the plan to be an Instant Form. The per-ad path is
-    // opened from a form ad in the editor, so a mixed plan (some website ad sets)
-    // is fine — skip the plan-level gate there.
-    if (!perAd && getPlanLeadDestination(plan.plan_data) !== "INSTANT_FORM") {
+    // ── Per-ad path: merge the changes onto each picked ad's own form ──
+    // No Meta call, no plan-default seeding — each ad owns its form spec so the
+    // launch review can report per-ad completeness. Push creates the forms.
+    if (perAd) {
+      const currentAdIndex = Number.isInteger(raw.currentAdIndex) ? raw.currentAdIndex : adIndices[0];
+      const { needsPrivacy } = await mergeSpecIntoCreatives(
+        supabase, planId, user.id, adIndices, changesRaw || {}, currentAdIndex,
+      );
+      return NextResponse.json({ success: true, needsPrivacy, appliedTo: adIndices });
+    }
+
+    // ── Plan-level path (legacy): full spec is the campaign default ──
+    if (getPlanLeadDestination(plan.plan_data) !== "INSTANT_FORM") {
       return NextResponse.json({ error: "This plan isn't set to an Instant Form." }, { status: 400 });
     }
-
-    // Tidy the privacy link if one was typed (add https://, lowercase host). A
-    // malformed link isn't a hard error anymore — save never blocks. We keep the
-    // best usable value and flag `needsPrivacy` so the editor + launch review
-    // nudge the user to finish it before push. Meta only sees it at push time.
+    const spec = normalizeSpec(raw);
     const { url: privacyUrl } = normalizePrivacyUrl(spec.privacyPolicyUrl);
     const finalSpec = { ...spec, privacyPolicyUrl: privacyUrl || spec.privacyPolicyUrl || "" };
-    const needsPrivacy = !privacyUrl;
-
-    // Persist the spec into the fact sheet. NO Meta call — the form is created at
-    // push time. lead_form_id stays null (push fills it from the spec).
-    if (perAd) {
-      await writeSpecToCreatives(supabase, planId, user.id, adIndices, finalSpec);
-      // Seed the campaign default spec if there isn't one yet, so form ad sets
-      // whose ads have no per-ad override still resolve a form at push.
-      if (!getPlanLeadFormSpec(plan.plan_data)) {
-        const next = clearPlanLeadForm(setPlanLeadFormSpec(plan.plan_data, finalSpec));
-        await supabase.from("campaign_plans").update({ plan_data: next }).eq("id", planId).eq("user_id", user.id);
-      }
-    } else {
-      const next = clearPlanLeadForm(setPlanLeadFormSpec(plan.plan_data, finalSpec));
-      await supabase.from("campaign_plans").update({ plan_data: next }).eq("id", planId).eq("user_id", user.id);
-    }
-
-    return NextResponse.json({
-      success: true, needsPrivacy, spec: finalSpec, appliedTo: perAd ? adIndices : "campaign",
-    });
+    const next = clearPlanLeadForm(setPlanLeadFormSpec(plan.plan_data, finalSpec));
+    await supabase.from("campaign_plans").update({ plan_data: next }).eq("id", planId).eq("user_id", user.id);
+    return NextResponse.json({ success: true, needsPrivacy: !privacyUrl, spec: finalSpec, appliedTo: "campaign" });
   } catch (err) {
     console.error("[plans/lead-form] error:", err);
     return NextResponse.json({ error: "Failed to save the lead form." }, { status: 500 });
@@ -118,23 +109,31 @@ export async function POST(request, { params }) {
 }
 
 /**
- * Write the form SPEC onto the selected cohort-draft creatives, so the bridge
- * carries lead_form_spec → generated_ads.metadata and push creates + attaches
- * exactly those ads' form. Clears any stale lead_form_id (forms are made at push
- * now). Best-effort — a missing draft just means no per-ad rows to stamp yet.
- * lead_form_* live on the creative JSONB (not ROW_KEYS, so they don't gate readiness).
+ * Merge `changesRaw` (only the fields the user edited) onto each picked ad's own
+ * form spec, so untouched fields survive. Each selected creative ends up with its
+ * OWN complete lead_form_spec — that's what lets the launch review report per-ad
+ * completeness (2 of 3 forms missing a privacy policy). Clears any stale
+ * lead_form_id (forms are created at push). Returns the CURRENT ad's needsPrivacy
+ * for the editor's status line. Best-effort — a missing draft is a no-op.
  */
-async function writeSpecToCreatives(supabase, planId, userId, adIndices, spec) {
+async function mergeSpecIntoCreatives(supabase, planId, userId, adIndices, changesRaw, currentAdIndex) {
   const { data: draft } = await supabase
     .from("creative_cohort_drafts")
     .select("id, creatives")
     .eq("plan_id", planId).eq("user_id", userId).maybeSingle();
-  if (!draft?.creatives?.length) return;
+  if (!draft?.creatives?.length) return { needsPrivacy: true };
+
   const idxSet = new Set(adIndices);
-  const nextCreatives = draft.creatives.map((c) =>
-    idxSet.has(c?.ad_index)
-      ? { ...c, lead_form_spec: spec, lead_form_id: null, lead_form_name: null }
-      : c,
-  );
+  let currentNeedsPrivacy = true;
+  const nextCreatives = draft.creatives.map((c) => {
+    if (!idxSet.has(c?.ad_index)) return c;
+    const base = c.lead_form_spec && typeof c.lead_form_spec === "object" ? c.lead_form_spec : {};
+    const merged = normalizeSpec({ ...base, ...changesRaw });
+    const { url } = normalizePrivacyUrl(merged.privacyPolicyUrl);
+    const stored = { ...merged, privacyPolicyUrl: url || merged.privacyPolicyUrl || "" };
+    if (c.ad_index === currentAdIndex) currentNeedsPrivacy = !url;
+    return { ...c, lead_form_spec: stored, lead_form_id: null, lead_form_name: null };
+  });
   await supabase.from("creative_cohort_drafts").update({ creatives: nextCreatives }).eq("id", draft.id);
+  return { needsPrivacy: currentNeedsPrivacy };
 }

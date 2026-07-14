@@ -81,6 +81,46 @@ describe("checkLeadForm", () => {
     expect(g.meta?.needs_completion).toBe(true);
   });
 
+  // ── Per-ad completeness (creatives passed) ──
+  const withPrivacy = { name: "F", privacyPolicyUrl: "https://example.com/privacy" };
+  const noPrivacy = { name: "F", standardFields: ["full_name", "email"] };
+
+  it("reports which ads are missing a privacy policy (per-ad forms)", () => {
+    const g = checkLeadForm({
+      planData: { objective: "OUTCOME_LEADS", lead_conversion_location: "INSTANT_FORM" },
+      creatives: [
+        { ad_index: 0, lead_form_spec: withPrivacy },
+        { ad_index: 1, lead_form_spec: noPrivacy },
+        { ad_index: 2 }, // no own spec, no plan default → missing
+      ],
+    });
+    expect(g.ok).toBe(false);
+    expect(g.meta.missing_count).toBe(2);
+    expect(g.meta.missing_ads).toEqual(["Ad 2", "Ad 3"]);
+    expect(g.detail).toMatch(/2 of 3/);
+    expect(g.detail).toMatch(/Ad 2 and Ad 3/);
+  });
+
+  it("passes when every ad's form has a privacy policy", () => {
+    const g = checkLeadForm({
+      planData: { objective: "OUTCOME_LEADS", lead_conversion_location: "INSTANT_FORM" },
+      creatives: [
+        { ad_index: 0, lead_form_spec: withPrivacy },
+        { ad_index: 1, lead_form_spec: { ...withPrivacy, headline: "Hi" } },
+      ],
+    });
+    expect(g.ok).toBe(true);
+    expect(g.meta.forms_total).toBe(2);
+  });
+
+  it("covers ads with no own spec via a complete campaign default", () => {
+    const g = checkLeadForm({
+      planData: { objective: "OUTCOME_LEADS", lead_conversion_location: "INSTANT_FORM", lead_form_spec: withPrivacy },
+      creatives: [{ ad_index: 0 }, { ad_index: 1 }],
+    });
+    expect(g.ok).toBe(true);
+  });
+
   it("is not required when every ad set is a website ad set", () => {
     const g = checkLeadForm({
       planData: { objective: "OUTCOME_LEADS", ad_sets: [{ conversion_location: "WEBSITE" }] },

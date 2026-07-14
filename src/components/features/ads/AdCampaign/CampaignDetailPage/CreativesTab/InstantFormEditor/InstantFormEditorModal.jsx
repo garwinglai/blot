@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import FormConfigColumn from "./FormConfigColumn";
 import FormPreview from "./FormPreview";
 import ApplyToAdsPicker from "./ApplyToAdsPicker";
-import { hydrateSpec, isPrivacyValid } from "./formSpec";
+import { hydrateSpec, isPrivacyValid, diffSpec } from "./formSpec";
 
 /**
  * InstantFormEditorModal — configure the Meta Instant Form for a leads plan.
@@ -23,6 +23,9 @@ import { hydrateSpec, isPrivacyValid } from "./formSpec";
  */
 export default function InstantFormEditorModal({ isOpen, onClose, planId, currentAdIndex = null, spec: initialSpec, onSaved }) {
   const [spec, setSpec] = useState(() => hydrateSpec(initialSpec));
+  // Baseline captured once on open. Save applies only the fields that differ from
+  // this to the picked ads (merge), so each ad keeps its own untouched fields.
+  const baseline = useRef(hydrateSpec(initialSpec)).current;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const { draft, refresh } = useCohortDraft(planId);
@@ -46,10 +49,12 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
     setSaving(true);
     setError(null);
     try {
+      // Only the fields changed this session, merged onto each picked ad's form.
+      const changes = diffSpec(baseline, spec);
       const res = await fetch(`/api/plans/${planId}/lead-form`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...spec, adIndices: [...selected] }),
+        body: JSON.stringify({ changes, adIndices: [...selected], currentAdIndex }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -67,16 +72,24 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
   const appliedCount = selected.size;
 
   // Footer stays pinned (always reachable) while the form body scrolls. The
-  // save error lives here too so it's visible no matter how far you've scrolled.
+  // apply-to-ads picker, the save error, and the buttons all live here so the
+  // whole "who gets these changes + save" block is one fixed bar at the bottom.
   const footer = (
-    <div className="space-y-2">
+    <div className="space-y-3">
+      <ApplyToAdsPicker
+        creatives={creatives}
+        selected={selected}
+        onToggle={toggle}
+        onSelectAll={selectAll}
+        currentAdIndex={currentAdIndex}
+      />
       {error && <p className="text-[12px] text-red-600">{error}</p>}
       <div className="flex items-center justify-between gap-3">
         <p className="text-[11px] text-slate/60 max-w-[55%] leading-snug">
           {isPrivacyValid(spec)
             ? "Ready to launch."
             : "Add your privacy policy link to finish. You can save now and add it later."}
-          {creatives.length > 1 && ` Saving to ${appliedCount} ${appliedCount === 1 ? "ad" : "ads"}.`}
+          {creatives.length > 1 && ` Applying to ${appliedCount} ${appliedCount === 1 ? "ad" : "ads"}.`}
         </p>
         <div className="flex items-center gap-2 shrink-0">
           <button onClick={onClose} className="text-[13px] px-3 py-2 text-slate hover:text-ink transition-colors">
@@ -101,14 +114,6 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
         <FormConfigColumn spec={spec} patch={patch} />
         <FormPreview spec={spec} />
       </div>
-
-      <ApplyToAdsPicker
-        creatives={creatives}
-        selected={selected}
-        onToggle={toggle}
-        onSelectAll={selectAll}
-        currentAdIndex={currentAdIndex}
-      />
     </Modal>
   );
 }

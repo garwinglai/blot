@@ -1,19 +1,21 @@
 "use client";
 
 /**
- * Choose which ads this form saves to. The form attaches to the ad's creative
- * (Meta's model), so it can differ per ad — a short form on one ad, a longer one
- * on another. The ad you opened the editor from is checked by default; "All ads"
- * applies it across the campaign. Hidden when there's only one ad (nothing to pick).
+ * Choose which ads to apply THIS session's changes to. The form attaches to the
+ * ad's creative (Meta's model), so it can differ per ad. Only the fields you
+ * edited are copied to the checked ads — each ad keeps its own other fields. The
+ * ad you opened the editor from is checked by default; "All ads" spreads the
+ * changes across the campaign. Hidden when there's only one ad (nothing to pick).
+ * Rendered inside the pinned footer, so it carries no divider of its own.
  */
 export default function ApplyToAdsPicker({ creatives, selected, onToggle, onSelectAll, currentAdIndex }) {
   if (!creatives || creatives.length <= 1) return null;
   const allSelected = creatives.every((c) => selected.has(c.ad_index));
 
   return (
-    <div className="mt-5 pt-4 border-t border-silver/30">
+    <div>
       <div className="flex items-center justify-between mb-2">
-        <span className="text-[12px] font-medium text-ink">Apply this form to</span>
+        <span className="text-[12px] font-medium text-ink">Apply these changes to</span>
         <button
           type="button"
           onClick={() => onSelectAll(!allSelected)}

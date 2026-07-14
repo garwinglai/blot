@@ -48,6 +48,27 @@ export function contactLabel(key) {
   return CONTACT_LABEL[key] || key;
 }
 
+const SPEC_FIELDS = [
+  "privacyPolicyUrl", "standardFields", "customQuestions",
+  "headline", "thankYouTitle", "thankYouBody", "websiteUrl",
+];
+
+/**
+ * The fields the user actually changed this session — baseline vs current, both
+ * hydrated. Applying just these to another ad (merge, not overwrite) is what
+ * "Apply these changes to" means: the other ad keeps its own untouched fields.
+ * Returns a partial spec of only the changed keys ({} when nothing changed).
+ */
+export function diffSpec(baseline, current) {
+  const b = hydrateSpec(baseline);
+  const c = hydrateSpec(current);
+  const out = {};
+  for (const k of SPEC_FIELDS) {
+    if (JSON.stringify(b[k]) !== JSON.stringify(c[k])) out[k] = c[k];
+  }
+  return out;
+}
+
 /**
  * Meta requires a real privacy-policy URL before the form can be created. Uses
  * the same normalizer the API trusts, so the editor accepts "site.com/privacy"
