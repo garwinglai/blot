@@ -70,26 +70,31 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
   }
 
   const appliedCount = selected.size;
+  // "Apply these changes to" only makes sense once there's a change to apply, so
+  // the picker (and the "applying to N ads" hint) stay hidden until the user edits.
+  const hasChanges = Object.keys(diffSpec(baseline, spec)).length > 0;
 
   // Footer stays pinned (always reachable) while the form body scrolls. The
   // apply-to-ads picker, the save error, and the buttons all live here so the
   // whole "who gets these changes + save" block is one fixed bar at the bottom.
   const footer = (
     <div className="space-y-3">
-      <ApplyToAdsPicker
-        creatives={creatives}
-        selected={selected}
-        onToggle={toggle}
-        onSelectAll={selectAll}
-        currentAdIndex={currentAdIndex}
-      />
+      {hasChanges && (
+        <ApplyToAdsPicker
+          creatives={creatives}
+          selected={selected}
+          onToggle={toggle}
+          onSelectAll={selectAll}
+          currentAdIndex={currentAdIndex}
+        />
+      )}
       {error && <p className="text-[12px] text-red-600">{error}</p>}
       <div className="flex items-center justify-between gap-3">
         <p className="text-[11px] text-slate/60 max-w-[55%] leading-snug">
           {isPrivacyValid(spec)
             ? "Ready to launch."
             : "Add your privacy policy link to finish. You can save now and add it later."}
-          {creatives.length > 1 && ` Applying to ${appliedCount} ${appliedCount === 1 ? "ad" : "ads"}.`}
+          {hasChanges && creatives.length > 1 && ` Applying to ${appliedCount} ${appliedCount === 1 ? "ad" : "ads"}.`}
         </p>
         <div className="flex items-center gap-2 shrink-0">
           <button onClick={onClose} className="text-[13px] px-3 py-2 text-slate hover:text-ink transition-colors">
