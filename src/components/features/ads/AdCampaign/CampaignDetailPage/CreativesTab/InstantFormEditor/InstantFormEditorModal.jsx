@@ -125,7 +125,7 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
       <p className="text-[13px] text-slate/70 mb-4">
         This is the form leads fill out inside your ad.
       </p>
-      <div className="grid grid-cols-1 md:grid-cols-[1fr_260px] gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-[1fr_320px] gap-6">
         <FormConfigColumn spec={spec} patch={patch} hasIntro={hasIntro} onAddIntro={addIntro} onRemoveIntro={removeIntro} />
         <FormPreview spec={spec} hasIntro={hasIntro} activeTab={previewTab} onTabChange={setPreviewTab} />
       </div>
