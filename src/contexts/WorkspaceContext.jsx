@@ -136,8 +136,14 @@ export function WorkspaceProvider({ children }) {
   }, [syncUrl]);
 
   const closePanel = useCallback(() => {
-    setActivePanel(null);
-    // Keep panelDataByPanel + openedPanels — persistent panels stay warm.
+    // Keep panelDataByPanel + openedPanels — persistent panels stay warm so
+    // switching away and back keeps each panel's sub-view. EXCEPTION: the Plans
+    // panel resets to its list on close, so reopening it shows all plans rather
+    // than snapping back to the last plan the user was viewing.
+    setActivePanel((prev) => {
+      if (prev === "plan") setPanelDataByPanel((data) => ({ ...data, plan: {} }));
+      return null;
+    });
     setChatScope(null);
     syncUrl(null, {});
   }, [syncUrl]);
