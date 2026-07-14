@@ -25,6 +25,7 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
   const [spec, setSpec] = useState(() => hydrateSpec(initialSpec));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const [metaError, setMetaError] = useState(null);
   const { draft, refresh } = useCohortDraft(planId);
   const creatives = draft?.creatives || [];
   // Which ads to save to. The ad you opened from is checked by default; the
@@ -45,6 +46,7 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
   async function save() {
     setSaving(true);
     setError(null);
+    setMetaError(null);
     try {
       const res = await fetch(`/api/plans/${planId}/lead-form`, {
         method: "POST",
@@ -52,7 +54,10 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
         body: JSON.stringify({ ...spec, adIndices: [...selected] }),
       });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body?.error || "Couldn't save the form.");
+      if (!res.ok) {
+        if (body?.metaError) setMetaError(body.metaError);
+        throw new Error(body?.error || "Couldn't save the form.");
+      }
       await Promise.all([onSaved?.(), refresh?.()]);
       onClose();
     } catch (err) {
@@ -69,6 +74,7 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
   const footer = (
     <div className="space-y-2">
       {error && <p className="text-[12px] text-red-600">{error}</p>}
+      {metaError && <p className="text-[10px] text-slate/50 font-mono leading-snug">Meta said: {metaError}</p>}
       <div className="flex items-center justify-between gap-3">
         <p className="text-[11px] text-slate/60 max-w-[55%] leading-snug">
           {isPrivacyValid(spec)

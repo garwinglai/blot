@@ -125,12 +125,12 @@ export async function POST(request, { params }) {
 
     // Create the Meta form once. Per-ad: don't touch the plan default here (we
     // manage it below); plan-level: pin as the campaign default.
-    const { form, error: formError } = await createAndPinLeadForm({
+    const { form, error: formError, rawError } = await createAndPinLeadForm({
       supabase, userId: user.id, metaAccessToken: acctIntegration.access_token, adAccountId, planId,
       spec: { name: `${campaignName} — Instant Form`, ...finalSpec },
       pin: perAd ? "none" : "plan",
     });
-    if (formError) return NextResponse.json({ error: formError }, { status: 502 });
+    if (formError) return NextResponse.json({ error: formError, metaError: rawError || null }, { status: 502 });
 
     if (perAd) {
       // Attach the form to the chosen ads. Also make it the campaign default when

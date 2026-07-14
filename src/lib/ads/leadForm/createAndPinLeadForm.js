@@ -50,9 +50,10 @@ export async function createAndPinLeadForm({ supabase, userId, metaAccessToken, 
   try {
     form = await createLeadForm(pageToken, pageId, spec);
   } catch (err) {
-    // Log the raw Meta error for us; hand the user a plain-language line.
+    // Log the raw Meta error for us; hand the user a plain-language line. Also
+    // return the raw error so the caller can surface it while dogfooding.
     console.error("[createAndPinLeadForm] Meta rejected form:", err?.message);
-    return { error: friendlyLeadFormError(err?.message) };
+    return { error: friendlyLeadFormError(err?.message), rawError: err?.message || null };
   }
 
   // Pin onto the plan as the campaign default — the approved plan is the
