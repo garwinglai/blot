@@ -1,5 +1,6 @@
 "use client";
 
+import { PlusIcon } from "@heroicons/react/24/outline";
 import { CONTACT_FIELDS, isPrivacyValid } from "./formSpec";
 import CustomQuestions from "./CustomQuestions";
 
@@ -8,7 +9,7 @@ const inputCls =
 const labelCls = "block text-[12px] font-medium text-ink mb-1.5";
 
 /** Left column of the editor — every field the user configures. */
-export default function FormConfigColumn({ spec, patch }) {
+export default function FormConfigColumn({ spec, patch, hasIntro, onAddIntro, onRemoveIntro }) {
   function toggleField(key) {
     const has = spec.standardFields.includes(key);
     const next = has
@@ -19,17 +20,37 @@ export default function FormConfigColumn({ spec, patch }) {
 
   return (
     <div className="space-y-5">
-      <div>
-        <label className={labelCls}>Intro screen <span className="text-slate/50 font-normal">(optional)</span></label>
-        <input className={`${inputCls} mb-2`} value={spec.headline} placeholder="Headline — e.g. Get your free quote"
-          onChange={(e) => patch({ headline: e.target.value })} />
-        <textarea className={`${inputCls} resize-none`} rows={2} value={spec.description}
-          placeholder="A line of text shown under the headline"
-          onChange={(e) => patch({ description: e.target.value })} />
-        <p className="text-[11px] text-slate/60 mt-1.5">
-          Shown before the questions. Add both the headline and text to use it, or leave both blank to skip it.
-        </p>
-      </div>
+      {/* Intro screen: off by default (a lean form goes straight to the fields).
+          "Add intro screen" reveals the headline + body; "Remove" clears them. */}
+      {hasIntro ? (
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className={`${labelCls} mb-0`}>Intro screen</label>
+            <button type="button" onClick={onRemoveIntro}
+              className="text-[11px] text-slate/60 hover:text-red-500 transition-colors">
+              Remove
+            </button>
+          </div>
+          <input className={`${inputCls} mb-2`} value={spec.headline} placeholder="Headline — e.g. Get your free quote"
+            autoFocus onChange={(e) => patch({ headline: e.target.value })} />
+          <textarea className={`${inputCls} resize-none`} rows={2} value={spec.description}
+            placeholder="A line of text shown under the headline"
+            onChange={(e) => patch({ description: e.target.value })} />
+          <p className="text-[11px] text-slate/60 mt-1.5">
+            A welcome screen before the questions. Meta needs both a headline and text.
+          </p>
+        </div>
+      ) : (
+        <div>
+          <button type="button" onClick={onAddIntro}
+            className="inline-flex items-center gap-1.5 text-[12px] font-medium text-plum hover:text-plum/80 transition-colors">
+            <PlusIcon className="w-4 h-4" /> Add intro screen
+          </button>
+          <p className="text-[11px] text-slate/60 mt-1">
+            Optional welcome screen before the questions. Most forms skip it and let the ad do the framing.
+          </p>
+        </div>
+      )}
 
       <div>
         <span className={labelCls}>What you collect</span>

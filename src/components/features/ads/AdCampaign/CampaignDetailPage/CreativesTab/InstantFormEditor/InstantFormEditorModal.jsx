@@ -35,6 +35,16 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
   const [selected, setSelected] = useState(() => new Set(currentAdIndex != null ? [currentAdIndex] : []));
 
   const patch = (fields) => setSpec((s) => ({ ...s, ...fields }));
+
+  // Intro screen is opt-in. It counts as "present" only when the loaded form has
+  // a COMPLETE intro (both headline and body) — a stray leftover headline that
+  // Meta won't ship reads as no intro. The user adds/removes it explicitly;
+  // removing wipes the copy. `previewTab` toggles the mock between card and form.
+  const [hasIntro, setHasIntro] = useState(() => Boolean(initialSpec?.headline && initialSpec?.description));
+  const [previewTab, setPreviewTab] = useState("form");
+  const addIntro = () => { setHasIntro(true); setPreviewTab("intro"); };
+  const removeIntro = () => { setHasIntro(false); setPreviewTab("form"); patch({ headline: "", description: "" }); };
+
   const toggle = (idx) =>
     setSelected((s) => {
       const next = new Set(s);
@@ -116,8 +126,8 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
         This is the form leads fill out inside your ad.
       </p>
       <div className="grid grid-cols-1 md:grid-cols-[1fr_260px] gap-6">
-        <FormConfigColumn spec={spec} patch={patch} />
-        <FormPreview spec={spec} />
+        <FormConfigColumn spec={spec} patch={patch} hasIntro={hasIntro} onAddIntro={addIntro} onRemoveIntro={removeIntro} />
+        <FormPreview spec={spec} hasIntro={hasIntro} activeTab={previewTab} onTabChange={setPreviewTab} />
       </div>
     </Modal>
   );
