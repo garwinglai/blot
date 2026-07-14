@@ -236,7 +236,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                 cta={previewCta}
                 aspectRatio="4/5"
                 fit="contain"
-                width={220}
+                width={280}
               />
             )}
             {activeTab === "stories" && (
@@ -246,7 +246,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                 copy={previewCopy}
                 cta={previewCta}
                 fit="contain"
-                width={220}
+                width={280}
               />
             )}
             {activeTab === "reels" && (
@@ -256,7 +256,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                 copy={previewCopy}
                 cta={previewCta}
                 fit="contain"
-                width={220}
+                width={280}
               />
             )}
           </div>
