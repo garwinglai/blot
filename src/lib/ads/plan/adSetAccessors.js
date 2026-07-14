@@ -1,0 +1,93 @@
+/**
+ * Per-ad-set accessors.
+ *
+ * plan_data persists ad sets in one of three shapes — flat `ad_sets[]`, v5
+ * `campaigns[0].ad_sets[]`, or `audience.ad_sets[]`. These accessors are the ONE
+ * place that normalizes that, so every surface (Ad sets page, push, launch
+ * checks, creative binding) reads and writes ad sets one way and the shapes
+ * can't drift.
+ *
+ * Destination is PER-AD-SET now: an ad set's own `conversion_location` wins; an
+ * ad set that hasn't set one falls back to the plan-level value. That fallback
+ * is lazy migration — existing plans keep working with zero backfill, and a
+ * single consolidated ad set behaves exactly as before.
+ *
+ * See BLOT-AD-SETS-PAGE-PLAN.md.
+ */
+
+import { getPlanLeadDestination } from "./planAccessors";
+
+/** The object in plan_data that actually holds `.ad_sets`, or null. */
+function adSetContainer(planData) {
+  if (Array.isArray(planData?.ad_sets)) return planData;
+  if (Array.isArray(planData?.campaigns?.[0]?.ad_sets)) return planData.campaigns[0];
+  if (Array.isArray(planData?.audience?.ad_sets)) return planData.audience;
+  return null;
+}
+
+/** All ad sets for a plan (normalized to a flat list), or []. */
+export function getAdSets(planData) {
+  return adSetContainer(planData)?.ad_sets ?? [];
+}
+
+/** A stable ref for an ad set at a given index — its own id, else the index. */
+export function adSetRef(adSet, index) {
+  return adSet?.id ?? index;
+}
+
+/** Replace the ad-set list, writing back into whichever shape the plan uses. */
+export function replaceAdSets(planData, nextAdSets) {
+  if (Array.isArray(planData?.ad_sets)) {
+    return { ...planData, ad_sets: nextAdSets };
+  }
+  if (Array.isArray(planData?.campaigns?.[0]?.ad_sets)) {
+    const campaigns = planData.campaigns.map((c, i) =>
+      i === 0 ? { ...c, ad_sets: nextAdSets } : c
+    );
+    return { ...planData, campaigns };
+  }
+  if (Array.isArray(planData?.audience?.ad_sets)) {
+    return { ...planData, audience: { ...planData.audience, ad_sets: nextAdSets } };
+  }
+  return planData;
+}
+
+/** Patch one ad set by index (immutable) — returns new plan_data. */
+export function updateAdSetAt(planData, index, patch) {
+  const adSets = getAdSets(planData);
+  if (index < 0 || index >= adSets.length) return planData;
+  const next = adSets.map((a, i) => (i === index ? { ...a, ...patch } : a));
+  return replaceAdSets(planData, next);
+}
+
+/**
+ * The conversion location for a single ad set: its own `conversion_location`,
+ * else inferred from its optimization fields, else the plan-level default.
+ * INSTANT_FORM (Meta in-ad form) | WEBSITE (lead event on a landing page).
+ */
+export function getAdSetDestination(planData, adSet) {
+  if (adSet?.conversion_location === "WEBSITE") return "WEBSITE";
+  if (adSet?.conversion_location === "INSTANT_FORM") return "INSTANT_FORM";
+  const goal = adSet?.optimization_goal;
+  if (goal === "LEAD_GENERATION" || goal === "QUALITY_LEAD") return "INSTANT_FORM";
+  if (goal === "OFFSITE_CONVERSIONS") return "WEBSITE";
+  const promoted = adSet?.promoted_object || {};
+  if (promoted.pixel_id) return "WEBSITE";
+  if (promoted.page_id) return "INSTANT_FORM";
+  return getPlanLeadDestination(planData);
+}
+
+/** The Instant Form id for an ad set (its own, else the plan-level pin). */
+export function getAdSetLeadFormId(planData, adSet) {
+  return adSet?.lead_form_id ?? planData?.lead_form_id ?? null;
+}
+
+/** The website landing URL for an ad set (its own override, else null → caller falls back to the plan/product URL). */
+export function getAdSetLandingUrl(adSet) {
+  return adSet?.landing_url || null;
+}
+
+/** True when the plan runs more than one ad set (mixed destinations possible). */
+export function hasMultipleAdSets(planData) {
+  return getAdSets(planData).length > 1;
+}

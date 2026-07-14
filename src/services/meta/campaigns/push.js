@@ -20,6 +20,7 @@ import { resolveSpecialAdCategories } from "@/lib/ads/business/specialAdCategori
 import { resolveUsStateRegionKeys } from "@/services/meta/geo/resolveRegionKeys";
 import { noopPushLog } from "./pushLogger";
 import { getPlanLeadDestination, getPlanLeadFormId } from "@/lib/ads/plan/planAccessors";
+import { getAdSetDestination, getAdSetLeadFormId } from "@/lib/ads/plan/adSetAccessors";
 
 /** Fetch a Facebook Page the ad account can promote through. */
 export async function fetchPageId(accessToken, adAccountId) {
@@ -110,6 +111,71 @@ export function resolveOptimization(planData, pixelId, pageId = null) {
     return { optimizationGoal: upperFunnel[event] || upperFunnel.default, billingEvent: "IMPRESSIONS", promotedObject: null };
   }
   return { optimizationGoal: "LINK_CLICKS", billingEvent: "IMPRESSIONS", promotedObject: null };
+}
+
+/**
+ * Per-ad-set optimization resolver — the ad-set-scoped twin of
+ * resolveOptimization. Keys off THIS ad set's destination (getAdSetDestination),
+ * so one ad set can run an Instant Form while another runs a website URL in the
+ * same Leads campaign. Also returns the ad set's lead form id (INSTANT_FORM
+ * path) and per-ad-set landing URL.
+ *
+ * INVARIANT: an ad set that overrides nothing resolves IDENTICALLY to the
+ * plan-level resolveOptimization — so a single consolidated ad set (the default)
+ * produces byte-identical Meta output to today. Validation (needs pixel / page /
+ * form) runs per ad set, since a mixed plan can need different things per set.
+ *
+ * @returns {{ optimizationGoal, billingEvent, promotedObject, destinationType, leadFormId, landingUrl }}
+ */
+export function resolveAdSetOptimization(planData, adSet, { pixelId = null, pageId = null } = {}) {
+  const obj = planData.objective;
+  const label = adSet?.name || adSet?.role || "this ad set";
+
+  if (obj === "SALES") {
+    if (!pixelId) throw new Error("SALES campaigns require a Meta pixel. Connect a pixel in Settings before pushing.");
+    // SALES conversion event can vary per ad set (buildSalesPlan cascades
+    // PURCHASE→ATC on a thin ad set). Honor the ad set's own event, else plan.
+    const event = adSet?.optimization_event || planData.optimization_event || "PURCHASE";
+    return {
+      optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
+      promotedObject: { pixel_id: pixelId, custom_event_type: event },
+      destinationType: undefined, leadFormId: null, landingUrl: adSet?.landing_url || null,
+    };
+  }
+
+  if (obj === "LEADS") {
+    const dest = getAdSetDestination(planData, adSet);
+    if (dest === "INSTANT_FORM") {
+      if (!pageId) throw new Error(`Ad set "${label}" runs an Instant Form but no Facebook Page is connected. Connect a Page before pushing.`);
+      const leadFormId = getAdSetLeadFormId(planData, adSet);
+      if (!leadFormId) throw new Error(`Ad set "${label}" runs an Instant Form but has no form yet. Finish the form on the Creatives tab, then push.`);
+      return {
+        optimizationGoal: "LEAD_GENERATION", billingEvent: "IMPRESSIONS",
+        promotedObject: { page_id: pageId }, destinationType: "ON_AD",
+        leadFormId, landingUrl: null,
+      };
+    }
+    if (!pixelId) throw new Error(`Ad set "${label}" runs website leads but no Meta pixel is connected. Connect a pixel, or switch this ad set to an Instant Form.`);
+    return {
+      optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
+      promotedObject: { pixel_id: pixelId, custom_event_type: "LEAD" }, destinationType: "WEBSITE",
+      leadFormId: null, landingUrl: adSet?.landing_url || null,
+    };
+  }
+
+  // Upper-funnel: honor the ad set's event, else the plan's (decide-once-passthrough).
+  const event = adSet?.optimization_event || planData.optimization_event || "PURCHASE";
+  const upperFunnel = UPPER_FUNNEL_GOALS[obj];
+  if (upperFunnel) {
+    return {
+      optimizationGoal: upperFunnel[event] || upperFunnel.default, billingEvent: "IMPRESSIONS",
+      promotedObject: null, destinationType: undefined, leadFormId: null, landingUrl: adSet?.landing_url || null,
+    };
+  }
+  return {
+    optimizationGoal: "LINK_CLICKS", billingEvent: "IMPRESSIONS",
+    promotedObject: null, destinationType: undefined, leadFormId: null, landingUrl: adSet?.landing_url || null,
+  };
 }
 
 /** Map objective to default Meta CTA type. */
