@@ -37,11 +37,14 @@ describe("buildSimplePrompt — [INSTANT FORM] block", () => {
     expect(out).toContain("create_lead_form");
   });
 
-  it("switches to the already-attached message once a form is pinned", () => {
+  it("switches to the set-up message once the form spec has a privacy policy", () => {
     const out = buildSimplePrompt({
-      plan: { objective: "OUTCOME_LEADS", lead_conversion_location: "INSTANT_FORM", lead_form_id: "f1", lead_form_name: "Demo" },
+      plan: {
+        objective: "OUTCOME_LEADS", lead_conversion_location: "INSTANT_FORM",
+        lead_form_spec: { name: "Demo", privacyPolicyUrl: "https://example.com/privacy" },
+      },
     });
-    expect(out).toContain("already has an Instant Form");
+    expect(out).toContain("has its Instant Form set up");
     expect(out).toContain("Demo");
   });
 

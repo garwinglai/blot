@@ -22,13 +22,27 @@ describe("checkLeadForm", () => {
     expect(g.meta?.go_to).toBe("creative");
   });
 
-  it("passes once a form is attached", () => {
+  it("passes once the form spec has a privacy policy (form is created at push)", () => {
     const g = checkLeadForm({
-      planData: { objective: "OUTCOME_LEADS", lead_conversion_location: "INSTANT_FORM", lead_form_id: "f1", lead_form_name: "Waitlist" },
+      planData: {
+        objective: "OUTCOME_LEADS", lead_conversion_location: "INSTANT_FORM",
+        lead_form_spec: { name: "Waitlist", privacyPolicyUrl: "https://example.com/privacy" },
+      },
     });
     expect(g.severity).toBe("hard");
     expect(g.ok).toBe(true);
-    expect(g.detail).toMatch(/Waitlist/);
+    expect(g.meta?.spec_ready).toBe(true);
+  });
+
+  it("still blocks an Instant Form plan whose spec has no privacy policy yet", () => {
+    const g = checkLeadForm({
+      planData: {
+        objective: "OUTCOME_LEADS", lead_conversion_location: "INSTANT_FORM",
+        lead_form_spec: { name: "Draft", standardFields: ["full_name", "email"] },
+      },
+    });
+    expect(g.ok).toBe(false);
+    expect(g.meta?.needs_completion).toBe(true);
   });
 
   it("blocks bare LEADS (defaults to Instant Form) until a form exists", () => {
@@ -37,11 +51,13 @@ describe("checkLeadForm", () => {
     expect(g.severity).toBe("hard");
   });
 
-  // Per-ad-set (mixed destinations): only the Instant Form ad sets need a form.
-  it("passes a mixed plan when the form ad set has a form and the website ad set doesn't need one", () => {
+  // Per-ad-set (mixed destinations): the form ad sets ride on the campaign
+  // default spec being complete (form is created at push).
+  it("passes a mixed plan when the campaign form spec is complete and the website ad set doesn't need one", () => {
     const g = checkLeadForm({
       planData: {
-        objective: "OUTCOME_LEADS", lead_form_id: "f1", lead_form_name: "Waitlist",
+        objective: "OUTCOME_LEADS",
+        lead_form_spec: { name: "Waitlist", privacyPolicyUrl: "https://example.com/privacy" },
         ad_sets: [
           { conversion_location: "INSTANT_FORM" },
           { conversion_location: "WEBSITE", landing_url: "https://x.com/lp" },
@@ -51,7 +67,7 @@ describe("checkLeadForm", () => {
     expect(g.ok).toBe(true);
   });
 
-  it("blocks a mixed plan when a form ad set has no form", () => {
+  it("blocks a mixed plan when the form spec is unfinished", () => {
     const g = checkLeadForm({
       planData: {
         objective: "OUTCOME_LEADS",
@@ -62,7 +78,7 @@ describe("checkLeadForm", () => {
       },
     });
     expect(g.ok).toBe(false);
-    expect(g.meta?.missing_count).toBe(1);
+    expect(g.meta?.needs_completion).toBe(true);
   });
 
   it("is not required when every ad set is a website ad set", () => {

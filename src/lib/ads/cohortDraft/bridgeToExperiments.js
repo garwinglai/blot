@@ -93,9 +93,11 @@ export function bridgeCohortToRows(creatives) {
       ads.map((c) => ({
         asset_id: c.asset_id || null,
         ad_set_id_local: `local_${c.ad_set_role || "cold"}_${c.ad_index}`,
-        // Per-ad Instant Form (Slice B): when the user attached a form to THIS
-        // ad in the editor, carry its id so push puts it on this creative's CTA.
-        // Null → push falls back to the ad set's / campaign form.
+        // Per-ad Instant Form (Slice B): carry the per-ad form SPEC so push can
+        // create + attach a form for THIS creative's CTA. Null → push falls back
+        // to the campaign default spec. lead_form_id is legacy (pre-created forms
+        // on old plans); still carried so those keep working.
+        lead_form_spec: c.lead_form_spec || null,
         lead_form_id: c.lead_form_id || null,
         placements: c.placements || null,
         // Carry the per-aspect image set forward so the upcoming placements work
@@ -234,6 +236,7 @@ export async function persistBridge({ supabase, userId, planId, creatives }) {
         status: "generated",
         metadata: {
           ad_set_id_local: ad.ad_set_id_local,
+          lead_form_spec: ad.lead_form_spec || null,
           lead_form_id: ad.lead_form_id || null,
           asset_id: ad.asset_id,
           angle_id: ad.angle_id,

@@ -15,6 +15,7 @@ import { resolveInstagramIdentity } from "@/lib/ads/business/instagramIdentity";
 import { fetchOrCreatePageBackedInstagramAccount } from "@/services/meta/instagram/pageBackedInstagram";
 import { pushPlanToMeta } from "@/services/meta/campaigns/push";
 import { ensureMetaImageHashes } from "@/services/meta/ads/ensureImageHash";
+import { ensureLeadFormsForPush } from "@/lib/ads/leadForm/ensureLeadFormsForPush";
 import { archiveCampaign } from "@/services/meta/campaigns/write";
 import { createPushLogger } from "@/services/meta/campaigns/pushLogger";
 import { buildAnglesFromExperiments } from "@/lib/ads/plan/v5/buildAnglesFromExperiments";
@@ -399,9 +400,32 @@ export async function POST(request, { params }) {
           // the hash on generated_ads, so the push references hashes, not transient URLs Meta
           // may fail to download. Best-effort — falls back to the URL per ad on any failure.
           await ensureMetaImageHashes(supabase, accessToken, adAccountId, generatedAds);
+
+          // Create the Instant Forms this plan needs, from the specs saved in the
+          // fact sheet (the form editor never calls Meta — it just stores specs).
+          // This runs BEFORE any campaign is created: it stamps each ad's
+          // metadata.lead_form_id and returns the campaign-default form id, which
+          // we inject as plan_data.lead_form_id so push resolves it exactly like a
+          // pre-created form. A permission/spec problem fails cleanly right here.
+          const leadForms = await ensureLeadFormsForPush({
+            planData: plan.plan_data, generatedAds: generatedAds || [],
+            accessToken, pageId: adsPageId,
+            storedPageToken: integration.metadata?.page_access_token || null,
+            campaignName, log: streamLog,
+          });
+          if (leadForms.error) {
+            if (leadForms.rawError) console.error("[plans/push:lead-form]", leadForms.rawError);
+            // No campaign exists yet (this runs before pushPlanToMeta), so throwing
+            // is a clean abort — the catch releases the launch claim for retry.
+            throw new Error(leadForms.error);
+          }
+          const planDataForPush = leadForms.planFormId
+            ? { ...plan.plan_data, lead_form_id: leadForms.planFormId, lead_form_name: leadForms.planFormName }
+            : plan.plan_data;
+
           const result = await pushPlanToMeta({
             accessToken, adAccountId,
-            planData: plan.plan_data, campaignName,
+            planData: planDataForPush, campaignName,
             experiments: experiments || [], generatedAds: generatedAds || [],
             pixelId, landingPageUrl,
             brandKit: brandKitForPush,

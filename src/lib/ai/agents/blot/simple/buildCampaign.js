@@ -31,7 +31,7 @@ import {
   PHASE_STATUSES, HARD_GAP_IDS, closeHardGap, defaultHardGaps,
 } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
-import { getPlanLandingUrl, getPlanLeadDestination, getPlanLeadFormId } from "@/lib/ads/plan/planAccessors";
+import { getPlanLandingUrl, getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 
 export function createBuildCampaignTool(context) {
   const { supabase, userId } = context;
@@ -129,9 +129,13 @@ export function createBuildCampaignTool(context) {
       // policy, tweak the questions, see a live preview. Surface that as the one
       // remaining step before launch.
       const isLeadsPlan = planData.objective === "OUTCOME_LEADS" || planData.objective === "LEADS";
+      // The form is "done" once its spec has a privacy policy URL (Meta's one hard
+      // requirement). The form itself is created at push, not now — so we check the
+      // saved spec, not a form id.
+      const leadFormSpec = getPlanLeadFormSpec(planData);
       const needsLeadForm = isLeadsPlan
         && getPlanLeadDestination(planData) === "INSTANT_FORM"
-        && !getPlanLeadFormId(planData);
+        && !(leadFormSpec && leadFormSpec.privacyPolicyUrl);
       const leadFormNote = needsLeadForm
         ? "This runs as a Meta Instant Form — leads fill it out inside the ad (name + email), no landing page. One step is left before launch: open the Creatives tab, click Edit on the form under Destination, and add your privacy policy link (Meta requires one). Mention that to the user."
         : null;

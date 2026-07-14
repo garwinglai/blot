@@ -25,7 +25,7 @@ import {
   buildTodayLine,
 } from "@/lib/ai/shared/voice";
 import { OPTIMIZATION_EVENT_POSTURE } from "@/lib/ads/business/optimizationEventPosture";
-import { getPlanLeadDestination, getPlanLeadFormId } from "@/lib/ads/plan/planAccessors";
+import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { isUnifiedCreativeBuildEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { isLeanPromptEnabled } from "@/lib/ai/shared/leanPromptFlag";
@@ -273,10 +273,11 @@ function buildLeadFormBlock(plan) {
   const isLeads = objective === "OUTCOME_LEADS" || objective === "LEADS";
   if (!isLeads || getPlanLeadDestination(plan) !== "INSTANT_FORM") return "";
 
-  if (getPlanLeadFormId(plan)) {
-    return `\n[INSTANT FORM] This leads campaign already has an Instant Form attached (${plan.lead_form_name || "saved form"}). It runs in-ad — no landing page needed. If the user wants to change the questions or privacy policy, they edit it from the campaign's Creatives step. Only call create_lead_form again if they want a brand-new form.`;
+  const spec = getPlanLeadFormSpec(plan);
+  if (spec && spec.privacyPolicyUrl) {
+    return `\n[INSTANT FORM] This leads campaign has its Instant Form set up (${spec.name || "saved form"}). It runs in-ad — no landing page needed. Meta creates the form automatically at launch. If the user wants to change the questions or privacy policy, they edit it from the campaign's Creatives step. Only call create_lead_form again if they want to redo it.`;
   }
-  return `\n[INSTANT FORM] This leads campaign uses a Meta Instant Form (a native in-ad form — no landing page) and has NO form attached yet. The normal way to finish it is in the Creatives tab: click Edit on the form under Destination, add the privacy policy link (Meta mandates one), tweak the questions, and see a live preview — that creates the form. Point them there. Only use create_lead_form here in chat if they'd rather set it up by chatting — in which case get the privacy policy URL + the questions first. Don't invent a privacy policy URL.`;
+  return `\n[INSTANT FORM] This leads campaign uses a Meta Instant Form (a native in-ad form — no landing page) and isn't set up yet. The normal way to finish it is in the Creatives tab: click Edit on the form under Destination, add the privacy policy link (Meta mandates one), tweak the questions, and see a live preview — that saves the form onto the plan (Meta creates it at launch). Point them there. Only use create_lead_form here in chat if they'd rather set it up by chatting — in which case get the privacy policy URL + the questions first. Don't invent a privacy policy URL.`;
 }
 
 export function buildSimplePrompt({

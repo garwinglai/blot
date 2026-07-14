@@ -1,33 +1,30 @@
 /**
- * create_lead_form tool — Blot creates the Meta Instant Form for a LEADS plan
- * running the INSTANT_FORM destination, then pins it onto the plan so push
- * attaches it to the creative CTA (lead_gen_form_id).
+ * create_lead_form tool — Blot configures the Meta Instant Form for a LEADS plan
+ * running the INSTANT_FORM destination by saving its SPEC onto the plan.
  *
- * Unlike propose_plan_edit this has a real side effect: it creates a form on
- * the user's Facebook Page (leadgen_forms). That's asset prep, not a launch —
- * the form isn't live until the (HITL-gated) campaign push — so it runs
- * directly, the same way image generation does. Blot gathers the inputs it
- * needs in chat (privacy policy URL is mandatory; which fields; any custom
- * questions) before calling this.
+ * It does NOT call Meta. The plan is a spec; the real leadgen_form is created at
+ * push time (ensureLeadFormsForPush) alongside the campaign, so configuring a
+ * form never makes a live Meta call and no permission error can surface here.
+ * Blot gathers the inputs it needs in chat (privacy policy URL is mandatory;
+ * which fields; any custom questions) before calling this.
  */
 
 import { tool } from "ai";
 import { z } from "zod";
-import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
-import { createAndPinLeadForm } from "@/lib/ads/leadForm/createAndPinLeadForm";
+import { getPlanLeadDestination, setPlanLeadFormSpec, clearPlanLeadForm } from "@/lib/ads/plan/planAccessors";
 
 export function createCreateLeadFormTool(context) {
-  const { supabase, userId, plan, planId, metaAccessToken } = context || {};
+  const { supabase, userId, plan, planId } = context || {};
 
   return tool({
     description:
-      "Create the Meta Instant Form (native in-ad lead form) for this leads campaign and attach it " +
+      "Set up the Meta Instant Form (native in-ad lead form) for this leads campaign by saving it " +
       "to the plan. Call this once you've gathered what the form needs: a privacy policy URL " +
       "(Meta REQUIRES one), which contact fields to collect (name, email, phone), and any custom " +
       "questions. Only for LEADS plans running the Instant Form destination — not for website lead " +
-      "forms. The form is saved on the user's Facebook Page and pinned to the plan; push attaches it " +
-      "automatically. Ask the user for anything you're missing before calling — especially the " +
-      "privacy policy URL.",
+      "forms. This saves the form onto the plan; Meta creates it automatically when the campaign " +
+      "launches. Ask the user for anything you're missing before calling — especially the privacy " +
+      "policy URL.",
     inputSchema: z.object({
       name: z.string().describe("Internal form name (not shown to leads), e.g. 'Demo request — July'."),
       privacy_policy_url: z.string().describe("URL of the business's privacy policy. Meta mandates this."),
@@ -67,25 +64,34 @@ export function createCreateLeadFormTool(context) {
           error: "This campaign is set to send leads to a website, not an Instant Form. Switch the destination to Instant Form first (Campaign setup), then create the form.",
         });
       }
-      const { form, error } = await createAndPinLeadForm({
-        supabase, userId, metaAccessToken, planId,
-        spec: {
-          name,
-          privacyPolicyUrl: privacy_policy_url,
-          standardFields: standard_fields,
-          customQuestions: custom_questions,
-          headline, description,
-          thankYouTitle: thank_you_title,
-          thankYouBody: thank_you_body,
-          websiteUrl: website_url,
-        },
-      });
-      if (error) return JSON.stringify({ error });
+      const spec = {
+        name,
+        privacyPolicyUrl: privacy_policy_url,
+        standardFields: standard_fields || ["full_name", "email"],
+        customQuestions: custom_questions || [],
+        headline: headline || null,
+        description: description || null,
+        thankYouTitle: thank_you_title || null,
+        thankYouBody: thank_you_body || null,
+        websiteUrl: website_url || null,
+      };
+
+      // Persist the spec onto the plan — NO Meta call. Push creates the form.
+      // Clear any legacy pre-created form id so push rebuilds from this spec.
+      const nextPlanData = clearPlanLeadForm(setPlanLeadFormSpec(plan, spec));
+      const { error: dbError } = await supabase
+        .from("campaign_plans")
+        .update({ plan_data: nextPlanData })
+        .eq("id", planId)
+        .eq("user_id", userId);
+      if (dbError) {
+        console.error("[create_lead_form] persist failed:", dbError.message);
+        return JSON.stringify({ error: "I couldn't save the form to the plan. Try again in a moment." });
+      }
 
       return JSON.stringify({
         success: true,
-        form: { id: form.id, name: form.name },
-        message: `Created and attached the Instant Form "${form.name}". It'll collect ${(standard_fields || ["full_name", "email"]).join(", ")}${custom_questions?.length ? ` plus ${custom_questions.length} custom question${custom_questions.length === 1 ? "" : "s"}` : ""}. You can edit it from the campaign's Creatives step.`,
+        message: `Saved the Instant Form "${name}". It'll collect ${spec.standardFields.join(", ")}${custom_questions?.length ? ` plus ${custom_questions.length} custom question${custom_questions.length === 1 ? "" : "s"}` : ""}. Meta creates it automatically when you launch. You can edit it from the campaign's Creatives step.`,
       });
     },
   });
