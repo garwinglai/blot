@@ -16,14 +16,28 @@
  * Gate schema (shared): { id, ok, severity, title, detail, cta, meta? }
  */
 
-import { getPlanLeadDestination, getPlanLeadFormId } from "@/lib/ads/plan/planAccessors";
+import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
+import { getAdSets, getAdSetDestination, getAdSetLeadFormId } from "@/lib/ads/plan/adSetAccessors";
 
 export function checkLeadForm({ planData }) {
   const objective = planData?.objective || planData?.campaign?.objective;
   const isLeads = objective === "OUTCOME_LEADS" || objective === "LEADS";
 
-  // Not an Instant Form leads plan → this gate doesn't apply.
-  if (!isLeads || getPlanLeadDestination(planData) !== "INSTANT_FORM") {
+  // Which ad sets run an Instant Form? Destination is per-ad-set (falls back to
+  // the plan default), so a mixed campaign can have some form ad sets and some
+  // website ad sets — only the form ones need a form. When a plan has no ad-set
+  // rows yet, fall back to the plan-level destination via a bare set.
+  const adSets = getAdSets(planData);
+  const formAdSets = !isLeads
+    ? []
+    : adSets.length
+      ? adSets.filter((a) => getAdSetDestination(planData, a) === "INSTANT_FORM")
+      : getPlanLeadDestination(planData) === "INSTANT_FORM"
+        ? [{}]
+        : [];
+
+  // No Instant Form ad set → this gate doesn't apply.
+  if (formAdSets.length === 0) {
     return {
       id: "lead_form",
       ok: true,
@@ -34,26 +48,33 @@ export function checkLeadForm({ planData }) {
     };
   }
 
-  const formId = getPlanLeadFormId(planData);
-  if (formId) {
+  // Every Instant Form ad set needs a form (its own, or the campaign form).
+  const missing = formAdSets.filter((a) => !getAdSetLeadFormId(planData, a));
+  if (missing.length === 0) {
+    const one = formAdSets.length === 1;
     return {
       id: "lead_form",
       ok: true,
       severity: "hard",
       title: "Lead form ready",
-      detail: `"${planData.lead_form_name || "Your Instant Form"}" is attached and will collect leads inside the ad.`,
+      detail: one
+        ? `"${planData.lead_form_name || "Your Instant Form"}" is attached and will collect leads inside the ad.`
+        : `${formAdSets.length} ad sets have their Instant Form attached and will collect leads inside the ad.`,
       cta: null,
-      meta: { current: { id: formId, name: planData.lead_form_name || null } },
+      meta: { current: { id: getAdSetLeadFormId(planData, formAdSets[0]), name: planData.lead_form_name || null } },
     };
   }
 
+  const many = missing.length > 1;
   return {
     id: "lead_form",
     ok: false,
     severity: "hard",
-    title: "Finish your lead form",
-    detail: "This campaign collects leads with a Meta Instant Form. Add your privacy policy in the form on the Creatives tab — Meta requires one before the ad can run.",
+    title: many ? "Finish your lead forms" : "Finish your lead form",
+    detail: many
+      ? `${missing.length} of your ad sets collect leads with an Instant Form and still need one. Add your privacy policy in each form on the Creatives tab — Meta requires one before the ads can run.`
+      : "This campaign collects leads with a Meta Instant Form. Add your privacy policy in the form on the Creatives tab — Meta requires one before the ad can run.",
     cta: { label: "Go to form", href: null },
-    meta: { needs_completion: true, go_to: "creative" },
+    meta: { needs_completion: true, go_to: "creative", missing_count: missing.length },
   };
 }

@@ -164,6 +164,18 @@ creatives, or regenerate.
 - **P4 — Creatives tab ad-set-aware**: grouping + destination-follows-ad-set;
   mixed destinations end to end.
 - **P5 — Review + per-ad-set launch checks**.
+- **P6 (LAST — DISCUSS FIRST) — Blot decides the destination structure.** Deferred
+  by the user to the FINAL step: surface it for a conversation before building.
+  Today Blot decides ad-set COUNT (structure_approach, math-clamped) + the single
+  destination (recommend → user confirms), but there's NO structural pattern for
+  a deliberate form+website MIX (leads only makes a 2nd ad set for retention,
+  which rarely fires). User decision (locked): Blot WEIGHS strategy and
+  decides/proposes the structure incl. whether to mix; destination KEEPS its
+  explicit-confirm gate. Build = 4 bricks: (1) buildLeadsPlan/buildAdSet stamp
+  destination per ad set + a new "destination-split" pattern; (2) add per-ad-set
+  destination to StrategyChoiceSchema (`.strict()` forbids it today); (3) prompt
+  teaching when a mix beats a single destination; (4) consent on the
+  destination(s). Strategy-core change — do it deliberately, not rushed.
 
 ## Open risks / watch items
 

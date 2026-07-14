@@ -36,6 +36,26 @@ describe("planNeedsPixel — objective-driven, shape-agnostic (§14 collapse)", 
     expect(planNeedsPixel(instantViaGoal).required).toBe(false);
   });
 
+  it("requires a pixel for a MIXED leads plan (one form ad set + one website ad set)", () => {
+    const mixed = {
+      objective: "OUTCOME_LEADS",
+      lead_conversion_location: "INSTANT_FORM", // plan default is form…
+      ad_sets: [
+        { conversion_location: "INSTANT_FORM" },
+        { conversion_location: "WEBSITE" }, // …but one ad set is website → pixel needed
+      ],
+    };
+    expect(planNeedsPixel(mixed).required).toBe(true);
+  });
+
+  it("needs no pixel when every ad set is an Instant Form", () => {
+    const allForm = {
+      objective: "OUTCOME_LEADS",
+      ad_sets: [{ conversion_location: "INSTANT_FORM" }, { conversion_location: "INSTANT_FORM" }],
+    };
+    expect(planNeedsPixel(allForm).required).toBe(false);
+  });
+
   it("treats promoted_object.pixel_id as a positive signal regardless of objective", () => {
     const pd = { objective: "TRAFFIC", campaign: { promoted_object: { pixel_id: "123" } } };
     expect(planNeedsPixel(pd).required).toBe(true);

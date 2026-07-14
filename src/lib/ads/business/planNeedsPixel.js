@@ -23,6 +23,7 @@
 
 import { toMetaObjective } from "./objectiveMapping";
 import { getPlanPixelId, getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
+import { getAdSets, getAdSetDestination } from "@/lib/ads/plan/adSetAccessors";
 
 /**
  * @param {Object|null} planData - plan_data from campaign_plans
@@ -34,10 +35,15 @@ export function planNeedsPixel(planData) {
   const pinnedPixelId = getPlanPixelId(planData);
 
   // Sales always optimizes for an on-site conversion. Leads needs a pixel only
-  // on the WEBSITE path — an Instant Form lead is captured inside Meta
-  // (LEAD_GENERATION), so no pixel. Mirrors push.js resolveOptimization.
+  // on the WEBSITE path. Destination is per-ad-set now, so a pixel is required
+  // when the plan default is WEBSITE OR any single ad set runs website leads (a
+  // mixed campaign — one form ad set, one website ad set). Instant-form ad sets
+  // capture the lead inside Meta (LEAD_GENERATION), so they need no pixel.
+  // Mirrors push.js resolveAdSetOptimization, the launch-time authority.
   const isWebsiteLeads =
-    objective === "OUTCOME_LEADS" && getPlanLeadDestination(planData) === "WEBSITE";
+    objective === "OUTCOME_LEADS" &&
+    (getPlanLeadDestination(planData) === "WEBSITE" ||
+      getAdSets(planData).some((a) => getAdSetDestination(planData, a) === "WEBSITE"));
   const required = !!pinnedPixelId || objective === "OUTCOME_SALES" || isWebsiteLeads;
 
   return {
