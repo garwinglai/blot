@@ -41,7 +41,10 @@ export function friendlyLeadFormError(raw = "") {
   if (/questions\[|invalid.*question/.test(e)) {
     return "One of the form fields wasn't accepted. Simplify your custom questions and save again.";
   }
+  if (/name.*(exist|taken|duplicate)|already exists/.test(e)) {
+    return "A form with that name already exists on your Facebook Page. Try launching again.";
+  }
 
   // On us / unknown — route to Report a bug.
-  return `I couldn't create the form and it isn't something you can fix. Tap ${REPORT_BUG} and we'll sort it out fast.`;
+  return `I couldn't create the form. Tap ${REPORT_BUG} and we'll sort it out fast.`;
 }

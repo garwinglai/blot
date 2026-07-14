@@ -79,8 +79,14 @@ export async function ensureLeadFormsForPush({
     };
   }
 
-  const formName = `${campaignName} — Instant Form`;
+  // Form names must be UNIQUE per Page — Meta rejects a duplicate (subcode
+  // 1892019, "Form Name already exists"). The name is internal (never shown to
+  // leads), and forms aren't editable, so a re-push or a second distinct spec
+  // each needs its own name. Append a short token that's unique to THIS push plus
+  // a per-form index, so creation never collides with an earlier attempt.
+  const runToken = (globalThis.crypto?.randomUUID?.() || Date.now().toString(36)).slice(0, 6);
   const cache = new Map(); // specKey -> { id, name }
+  let formIndex = 0;
 
   // Create one Meta form per unique spec. On the first failure, stop and return a
   // friendly line — the caller aborts the push before creating any campaign.
@@ -88,7 +94,8 @@ export async function ensureLeadFormsForPush({
     if (!spec) return null;
     const key = specKey(spec);
     if (cache.has(key)) return cache.get(key);
-    const form = await createLeadForm(pageToken, pageId, { name: formName, ...spec });
+    const name = `${campaignName} — Instant Form ${++formIndex} · ${runToken}`;
+    const form = await createLeadForm(pageToken, pageId, { name, ...spec });
     const rec = { id: form.id, name: form.name };
     cache.set(key, rec);
     emit("lead_form_created", { formId: form.id });
