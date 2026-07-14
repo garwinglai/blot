@@ -97,7 +97,7 @@ export default function Modal({
               )}
             </div>
           )}
-          <div className="flex-1 min-h-0 overflow-y-auto px-6 pb-2">{children}</div>
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 pb-6">{children}</div>
           {footer && (
             <div className="shrink-0 px-6 py-4 border-t border-silver/30">{footer}</div>
           )}
