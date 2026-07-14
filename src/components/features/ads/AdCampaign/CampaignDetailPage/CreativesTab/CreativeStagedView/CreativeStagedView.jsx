@@ -127,6 +127,8 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
           liveOverlay={liveOverlay}
           applyOverlay={applyOverlay}
           generationCompleted={isGenerating ? progressCompleted : null}
+          requiresLeadForm={leadDestination === "INSTANT_FORM"}
+          planFormSpec={leadFormSpec}
         />
       </div>
       <div className="flex-1 min-h-0 min-w-0">

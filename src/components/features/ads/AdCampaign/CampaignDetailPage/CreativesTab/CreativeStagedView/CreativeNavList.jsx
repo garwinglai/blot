@@ -3,6 +3,7 @@
 import { CheckIcon } from "@heroicons/react/24/solid";
 import { ChevronDoubleLeftIcon, ChevronDoubleRightIcon } from "@heroicons/react/24/outline";
 import { deriveStatus, isCreativeStarted } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { isPrivacyValid } from "../InstantFormEditor/formSpec";
 
 /**
  * Nav for the chat-driven creative editor. Two layouts, switched via the
@@ -33,6 +34,11 @@ export default function CreativeNavList({
   liveOverlay = null,
   applyOverlay = null,
   generationCompleted = null,
+  // When the plan collects leads with an in-ad Instant Form, an ad isn't done
+  // until its form has a privacy policy (Meta's one hard requirement). The form
+  // is per-ad (its own spec, else the campaign default), so we check each row.
+  requiresLeadForm = false,
+  planFormSpec = null,
 }) {
   const grouped = groupByAngle(creatives);
   const flat = (creatives || []).slice().sort((a, b) => (a.ad_index ?? 0) - (b.ad_index ?? 0));
@@ -69,9 +75,19 @@ export default function CreativeNavList({
     return deriveStatus(overlaid);
   };
 
+  // Layer the Instant Form requirement on top of content status: a fully-written
+  // ad still isn't "complete" if its in-ad form is missing a privacy policy. Only
+  // downgrades a would-be complete row — an empty/in-progress row stays as-is.
+  const withLeadForm = (c, status) => {
+    if (status !== "complete" || !requiresLeadForm) return status;
+    return isPrivacyValid(c.lead_form_spec || planFormSpec) ? "complete" : "in_progress";
+  };
+
   // During generation, ordinal status wins (content hasn't hydrated); otherwise
-  // read the real per-ad content status.
-  const liveStatusFor = generationCompleted != null ? ordinalStatusFor : contentStatusFor;
+  // read the real per-ad content status, then apply the lead-form requirement.
+  const liveStatusFor = generationCompleted != null
+    ? ordinalStatusFor
+    : (c) => withLeadForm(c, contentStatusFor(c));
 
   // Collapsed wide-layout: render just the expand chevron at the top.
   // The narrow-panel horizontal strip is unaffected by collapse — at
