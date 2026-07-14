@@ -20,19 +20,26 @@ import { friendlyLeadFormError } from "./friendlyLeadFormError";
 /**
  * @returns {Promise<{ form?: {id,name}, error?: string }>}
  */
-export async function createAndPinLeadForm({ supabase, userId, metaAccessToken, planId, spec, pin = "plan" }) {
+export async function createAndPinLeadForm({ supabase, userId, metaAccessToken, adAccountId = null, planId, spec, pin = "plan" }) {
   if (!metaAccessToken) return { error: "Meta isn't connected. Connect the ad account in Settings, then create the form." };
   if (!planId) return { error: "No plan to attach the form to." };
 
-  const { data: integration } = await supabase
+  // Resolve the Page from the ad account THIS plan runs on. A multi-account user
+  // has one user_integrations row per ad account, each with its own page_id +
+  // page_access_token — grabbing an arbitrary row (.limit(1)) can hand back a
+  // different account's Page (or a stale token), which Meta then rejects with a
+  // permissions error. Pin to the plan's account; fall back to any active row
+  // only when the plan didn't record one (legacy plans).
+  let q = supabase
     .from("user_integrations")
     .select("metadata")
     .eq("user_id", userId)
     .eq("platform", "meta")
     .eq("is_active", true)
-    .not("ad_account_id", "is", null)
-    .limit(1)
-    .maybeSingle();
+    .not("ad_account_id", "is", null);
+  if (adAccountId) q = q.eq("ad_account_id", adAccountId);
+  const { data: integrations } = await q.limit(1);
+  const integration = integrations?.[0] || null;
   const pageId = integration?.metadata?.page_id || null;
   if (!pageId) return { error: "No Facebook Page is selected. Pick a Page in the launch review, then create the form." };
 

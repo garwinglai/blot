@@ -17,7 +17,7 @@ import { createAndPinLeadForm } from "@/lib/ads/leadForm/createAndPinLeadForm";
 import { normalizePrivacyUrl } from "@/lib/ads/leadForm/normalizePrivacyUrl";
 import {
   getPlanLeadDestination, getPlanLeadFormSpec, getPlanLeadFormId,
-  setPlanLeadFormSpec, clearPlanLeadForm, pinPlanLeadForm,
+  setPlanLeadFormSpec, clearPlanLeadForm, pinPlanLeadForm, getPlanAdAccountId,
 } from "@/lib/ads/plan/planAccessors";
 import { getAuthUser } from "@/lib/utils/withAuth";
 
@@ -78,6 +78,16 @@ export async function POST(request, { params }) {
     const { data: plan } = await supabase
       .from("campaign_plans").select("plan_data").eq("id", planId).eq("user_id", user.id).maybeSingle();
     if (!plan?.plan_data) return NextResponse.json({ error: "Plan not found" }, { status: 404 });
+
+    // Resolve the Meta integration for the ad account THIS plan runs on, so the
+    // access token + Page match (multi-account users have one row per account).
+    // Falls back to the default row for legacy plans that never pinned an account.
+    const adAccountId = getPlanAdAccountId(plan.plan_data);
+    let acctIntegration = integration;
+    if (adAccountId) {
+      const acct = await getMetaIntegration(adAccountId);
+      if (!acct.error && acct.integration) acctIntegration = acct.integration;
+    }
     // Plan-level path requires the plan to be an Instant Form. The per-ad path is
     // opened from a form ad in the editor, so a mixed plan (some website ad sets)
     // is fine — skip the plan-level gate there.
@@ -116,7 +126,7 @@ export async function POST(request, { params }) {
     // Create the Meta form once. Per-ad: don't touch the plan default here (we
     // manage it below); plan-level: pin as the campaign default.
     const { form, error: formError } = await createAndPinLeadForm({
-      supabase, userId: user.id, metaAccessToken: integration.access_token, planId,
+      supabase, userId: user.id, metaAccessToken: acctIntegration.access_token, adAccountId, planId,
       spec: { name: `${campaignName} — Instant Form`, ...finalSpec },
       pin: perAd ? "none" : "plan",
     });
