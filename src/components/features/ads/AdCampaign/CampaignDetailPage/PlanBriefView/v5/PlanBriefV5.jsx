@@ -7,7 +7,7 @@ import { useProducts } from "@/hooks/products/useProducts";
 import { campaignPlanKey, planCacheId } from "@/hooks/campaign/campaignPlanKey";
 import PlanBlock from "./PlanBlock";
 import CampaignSetupBlock from "./CampaignSetupBlock";
-import BenchmarksBlock from "./BenchmarksBlock";
+// import BenchmarksBlock from "./BenchmarksBlock"; // hidden — see the Benchmarks section below
 import PriorKnowledge from "../../PriorKnowledge";
 import { usePriorKnowledge } from "@/hooks/usePriorKnowledge";
 import ProductEditor from "./PlanContext/editors/ProductEditor";
@@ -89,9 +89,11 @@ export default function PlanBriefV5({ plan, vm, v5, brandKit, cacheCampaignId })
           swapCustomerList={swapCustomerList}
         />
       </Section>
+      {/* Benchmarks section hidden — restore by uncommenting this + the import:
       <Section id="benchmarks" title="Benchmarks">
         <BenchmarksBlock plan={plan} />
       </Section>
+      */}
       <PriorKnowledgeSection plan={plan} v5={v5} />
     </div>
   );
