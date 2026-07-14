@@ -2,12 +2,14 @@ import { describe, it, expect } from "vitest";
 import { hydrateSpec, isPrivacyValid, contactLabel, diffSpec } from "../formSpec";
 
 describe("hydrateSpec", () => {
-  it("fills an empty/null spec with prefilled starters, privacy left blank", () => {
+  it("fills an empty/null spec with thank-you starters; intro + privacy left blank", () => {
     const s = hydrateSpec(null);
     expect(s.standardFields).toEqual(["full_name", "email"]);
     expect(s.customQuestions).toEqual([]);
     expect(s.privacyPolicyUrl).toBe(""); // the one thing we can't invent
-    expect(s.headline).toBeTruthy();
+    // Intro screen is opt-in — both blank so no half-filled (invalid) context card.
+    expect(s.headline).toBe("");
+    expect(s.description).toBe("");
     expect(s.thankYouTitle).toBeTruthy();
     expect(s.thankYouBody).toBeTruthy();
   });

@@ -18,11 +18,10 @@ export const CONTACT_FIELDS = [
 
 const CONTACT_LABEL = Object.fromEntries(CONTACT_FIELDS.map((f) => [f.key, f.label]));
 
-// Blot fills the starter copy so a fresh form is complete and valid out of the
-// gate (Meta REQUIRES a thank-you title, and an empty intro/thank-you reads as
-// unfinished). The user edits or clears any of it. Only the privacy link is
-// left blank — it's the one thing we can't invent for them.
-export const STARTER_HEADLINE = "Get in touch";
+// Blot fills the starter thank-you copy so a fresh form is complete and valid
+// out of the gate (Meta REQUIRES a thank-you title). The user edits or clears
+// it. The privacy link + intro screen are left blank — the privacy link is the
+// one thing we can't invent, and the intro screen is fully opt-in.
 export const STARTER_TY_TITLE = "Thanks — we got it.";
 export const STARTER_TY_BODY = "We'll be in touch shortly.";
 
@@ -36,7 +35,11 @@ export function hydrateSpec(spec) {
     privacyPolicyUrl: s.privacyPolicyUrl || "",
     standardFields: fields,
     customQuestions: Array.isArray(s.customQuestions) ? s.customQuestions : [],
-    headline: s.headline ?? STARTER_HEADLINE,
+    // Intro screen is fully opt-in: both the headline AND the body must be set
+    // for Meta to show a context card, so neither is pre-filled. A lone headline
+    // can't form a valid card, so defaulting one in would just be dead weight.
+    headline: s.headline || "",
+    description: s.description || "",
     thankYouTitle: s.thankYouTitle ?? STARTER_TY_TITLE,
     thankYouBody: s.thankYouBody ?? STARTER_TY_BODY,
     websiteUrl: s.websiteUrl || "",
@@ -50,7 +53,7 @@ export function contactLabel(key) {
 
 const SPEC_FIELDS = [
   "privacyPolicyUrl", "standardFields", "customQuestions",
-  "headline", "thankYouTitle", "thankYouBody", "websiteUrl",
+  "headline", "description", "thankYouTitle", "thankYouBody", "websiteUrl",
 ];
 
 /**

@@ -20,9 +20,15 @@ export default function FormConfigColumn({ spec, patch }) {
   return (
     <div className="space-y-5">
       <div>
-        <label className={labelCls}>Intro headline <span className="text-slate/50 font-normal">(optional)</span></label>
-        <input className={inputCls} value={spec.headline} placeholder="Get your free quote"
+        <label className={labelCls}>Intro screen <span className="text-slate/50 font-normal">(optional)</span></label>
+        <input className={`${inputCls} mb-2`} value={spec.headline} placeholder="Headline — e.g. Get your free quote"
           onChange={(e) => patch({ headline: e.target.value })} />
+        <textarea className={`${inputCls} resize-none`} rows={2} value={spec.description}
+          placeholder="A line of text shown under the headline"
+          onChange={(e) => patch({ description: e.target.value })} />
+        <p className="text-[11px] text-slate/60 mt-1.5">
+          Shown before the questions. Add both the headline and text to use it, or leave both blank to skip it.
+        </p>
       </div>
 
       <div>

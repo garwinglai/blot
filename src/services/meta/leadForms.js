@@ -102,12 +102,16 @@ export function buildLeadFormBody(spec = {}) {
   // there after submitting, which is wrong.
   if (websiteUrl) body.follow_up_action_url = websiteUrl;
 
-  // Intro screen is optional — only send it when there's copy to show.
-  if (headline || description) {
+  // Intro screen (context card) is OPTIONAL, but when present Meta REQUIRES BOTH
+  // a title AND content — a title-only card is rejected with "(#100) Context card
+  // content is not provided" (and content-only with "...title is not provided").
+  // So only emit it when we have both an intro headline (title) and intro body
+  // (content). A lone headline can't form a valid card, so it's skipped.
+  if (headline && description) {
     body.context_card = JSON.stringify({
-      title: headline || name,
+      title: headline,
       style: "PARAGRAPH_STYLE",
-      ...(description && { content: [description] }),
+      content: [description],
     });
   }
 

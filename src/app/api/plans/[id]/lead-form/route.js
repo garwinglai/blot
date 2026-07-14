@@ -43,6 +43,7 @@ function normalizeSpec(raw = {}) {
     standardFields: fields.length ? fields : ["full_name", "email"],
     customQuestions: questions,
     headline: (raw.headline || "").trim() || null,
+    description: (raw.description || "").trim() || null,
     thankYouTitle: (raw.thankYouTitle || "").trim() || null,
     thankYouBody: (raw.thankYouBody || "").trim() || null,
     websiteUrl: (raw.websiteUrl || "").trim() || null,

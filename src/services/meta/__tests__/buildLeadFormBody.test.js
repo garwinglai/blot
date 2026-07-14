@@ -40,9 +40,18 @@ describe("buildLeadFormBody", () => {
     expect(JSON.parse(body.questions)).toEqual([{ type: "EMAIL" }]);
   });
 
-  it("only ships an intro card when there's copy", () => {
+  it("ships an intro card ONLY with both a headline and body (Meta needs title + content)", () => {
+    // Meta rejects a title-only OR content-only context card, so a lone headline
+    // (or lone body) must NOT emit a card — this was the launch-failure bug.
     expect(buildLeadFormBody(base).context_card).toBeUndefined();
-    expect(buildLeadFormBody({ ...base, headline: "Hi" }).context_card).toBeDefined();
+    expect(buildLeadFormBody({ ...base, headline: "Hi" }).context_card).toBeUndefined();
+    expect(buildLeadFormBody({ ...base, description: "Body only" }).context_card).toBeUndefined();
+
+    const body = buildLeadFormBody({ ...base, headline: "Get a quote", description: "Takes 20 seconds." });
+    const card = JSON.parse(body.context_card);
+    expect(card.title).toBe("Get a quote");
+    expect(card.content).toEqual(["Takes 20 seconds."]);
+    expect(card.style).toBe("PARAGRAPH_STYLE");
   });
 
   it("defaults the thank-you title/body even when passed null (Meta #100 guard)", () => {

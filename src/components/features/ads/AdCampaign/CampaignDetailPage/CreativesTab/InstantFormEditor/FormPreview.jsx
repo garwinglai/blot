@@ -11,15 +11,21 @@ import { contactLabel, isPrivacyValid } from "./formSpec";
  */
 export default function FormPreview({ spec }) {
   const hasPrivacy = isPrivacyValid(spec);
+  // The intro screen ships only when BOTH the headline and body are set (Meta
+  // requires both) — so the mock shows it only then, matching what leads see.
+  const showIntro = Boolean(spec.headline?.trim() && spec.description?.trim());
   return (
     <div className="md:sticky md:top-0">
       <p className="text-[11px] text-slate/60 mb-2">What leads see</p>
       <div className="rounded-[1.75rem] border-[6px] border-coal/80 bg-card overflow-hidden shadow-md">
         <div className="h-5 bg-coal/80" />
         <div className="p-4 space-y-3 text-left">
-          <p className="text-[13px] font-semibold text-ink leading-snug">
-            {spec.headline?.trim() || "Get in touch"}
-          </p>
+          {showIntro && (
+            <div className="space-y-1">
+              <p className="text-[13px] font-semibold text-ink leading-snug">{spec.headline.trim()}</p>
+              <p className="text-[10px] text-slate/70 leading-snug">{spec.description.trim()}</p>
+            </div>
+          )}
 
           {spec.standardFields.map((f) => (
             <PreviewField key={f} label={contactLabel(f)} />

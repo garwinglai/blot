@@ -35,7 +35,10 @@ export function friendlyLeadFormError(raw = "") {
   if (/permission|oauth|access token|(#|code )200|cannot be edited by the user|does not have/.test(e)) {
     return "I don't have permission to manage forms on your Facebook Page. Reconnect the Page in Settings and try again.";
   }
-  if (/context_card|questions\[|invalid.*question/.test(e)) {
+  if (/context.?card/.test(e)) {
+    return "The form's intro screen needs both a headline and some intro text, or leave both blank. Update it and save again.";
+  }
+  if (/questions\[|invalid.*question/.test(e)) {
     return "One of the form fields wasn't accepted. Simplify your custom questions and save again.";
   }
 
