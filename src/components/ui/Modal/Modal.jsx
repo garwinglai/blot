@@ -29,6 +29,11 @@ export default function Modal({
   // so only the explicit X / Cancel controls close it.
   closeOnBackdrop = true,
   closeOnEscape = true,
+  // Tall modals: `heightClass` (e.g. "h-[90vh]") fixes the height; the body
+  // scrolls and `footer` stays pinned at the bottom (always reachable). When
+  // either is set the box switches from padded-block to a flex column.
+  heightClass = null,
+  footer = null,
   children,
 }) {
   // Close on Escape key
@@ -65,6 +70,8 @@ export default function Modal({
     ? { boxShadow: "0 0 100px 40px rgba(210, 180, 195, 0.6)" }
     : undefined;
 
+  const isTall = !!heightClass || !!footer;
+
   const modalContent = (
     <div className={`fixed inset-0 ${darkBackdrop ? "z-[100]" : "z-50"} flex items-center justify-center p-4`}>
       {/* Backdrop */}
@@ -74,37 +81,60 @@ export default function Modal({
       />
 
       {/* Modal */}
-      <div
-        className={`relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full ${maxWidth} p-6`}
-        style={glowStyle}
-      >
-        {/* Header with optional close button */}
-        {(title || showCloseButton) && (
-          <div className={`${showCloseButton ? "flex items-center justify-between" : ""} mb-4`}>
-            {title && (
-              <h3 className={`text-lg font-medium text-ink ${!showCloseButton ? "text-center" : ""}`}>
-                {title}
-              </h3>
-            )}
-            {showCloseButton && (
-              <button
-                onClick={onClose}
-                className="p-1 hover:bg-coal/10 rounded transition-colors"
-                aria-label="Close modal"
-              >
-                <XMarkIcon className="w-5 h-5 text-slate" />
-              </button>
-            )}
-          </div>
-        )}
+      {isTall ? (
+        // Tall layout: fixed height, pinned header + footer, scrollable body.
+        <div
+          className={`relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full ${maxWidth} ${heightClass || "max-h-[90vh]"} flex flex-col overflow-hidden`}
+          style={glowStyle}
+        >
+          {(title || showCloseButton) && (
+            <div className="shrink-0 flex items-center justify-between px-6 pt-6 pb-4">
+              {title && <h3 className="text-lg font-medium text-ink">{title}</h3>}
+              {showCloseButton && (
+                <button onClick={onClose} className="p-1 hover:bg-coal/10 rounded transition-colors" aria-label="Close modal">
+                  <XMarkIcon className="w-5 h-5 text-slate" />
+                </button>
+              )}
+            </div>
+          )}
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 pb-2">{children}</div>
+          {footer && (
+            <div className="shrink-0 px-6 py-4 border-t border-silver/30">{footer}</div>
+          )}
+        </div>
+      ) : (
+        <div
+          className={`relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full ${maxWidth} p-6`}
+          style={glowStyle}
+        >
+          {/* Header with optional close button */}
+          {(title || showCloseButton) && (
+            <div className={`${showCloseButton ? "flex items-center justify-between" : ""} mb-4`}>
+              {title && (
+                <h3 className={`text-lg font-medium text-ink ${!showCloseButton ? "text-center" : ""}`}>
+                  {title}
+                </h3>
+              )}
+              {showCloseButton && (
+                <button
+                  onClick={onClose}
+                  className="p-1 hover:bg-coal/10 rounded transition-colors"
+                  aria-label="Close modal"
+                >
+                  <XMarkIcon className="w-5 h-5 text-slate" />
+                </button>
+              )}
+            </div>
+          )}
 
-        {/* Divider only for centered titles */}
-        {title && !showCloseButton && (
-          <div className="border-t border-silver/30 mb-5" />
-        )}
+          {/* Divider only for centered titles */}
+          {title && !showCloseButton && (
+            <div className="border-t border-silver/30 mb-5" />
+          )}
 
-        {children}
-      </div>
+          {children}
+        </div>
+      )}
     </div>
   );
 

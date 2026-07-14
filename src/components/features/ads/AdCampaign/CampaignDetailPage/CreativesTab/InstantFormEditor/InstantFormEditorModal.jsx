@@ -64,10 +64,35 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
 
   const appliedCount = selected.size;
 
+  // Footer stays pinned (always reachable) while the form body scrolls. The
+  // save error lives here too so it's visible no matter how far you've scrolled.
+  const footer = (
+    <div className="space-y-2">
+      {error && <p className="text-[12px] text-red-600">{error}</p>}
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[11px] text-slate/60 max-w-[55%] leading-snug">
+          {isPrivacyValid(spec)
+            ? "Ready to launch."
+            : "Add your privacy policy link to finish. You can save now and add it later."}
+          {creatives.length > 1 && ` Saving to ${appliedCount} ${appliedCount === 1 ? "ad" : "ads"}.`}
+        </p>
+        <div className="flex items-center gap-2 shrink-0">
+          <button onClick={onClose} className="text-[13px] px-3 py-2 text-slate hover:text-ink transition-colors">
+            Cancel
+          </button>
+          <button onClick={save} disabled={saving}
+            className="text-[13px] px-4 py-2 rounded-md bg-ink text-paper hover:bg-ink/90 disabled:opacity-50 transition-colors">
+            {saving ? "Saving…" : "Save form"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <Modal isOpen={isOpen} onClose={onClose} maxWidth="max-w-3xl" showCloseButton
-      title="Instant Form" closeOnBackdrop={false}>
-      <p className="text-[13px] text-slate/70 -mt-2 mb-4">
+      title="Instant Form" closeOnBackdrop={false} heightClass="h-[90vh]" footer={footer}>
+      <p className="text-[13px] text-slate/70 mb-4">
         This is the form leads fill out inside your ad.
       </p>
       <div className="grid grid-cols-1 md:grid-cols-[1fr_260px] gap-6">
@@ -82,26 +107,6 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
         onSelectAll={selectAll}
         currentAdIndex={currentAdIndex}
       />
-
-      {error && <p className="text-[12px] text-red-600 mt-4">{error}</p>}
-
-      <div className="flex items-center justify-between gap-3 mt-5 pt-4 border-t border-silver/30">
-        <p className="text-[11px] text-slate/60 max-w-[60%] leading-snug">
-          {isPrivacyValid(spec)
-            ? "Ready to launch."
-            : "Add your privacy policy link to finish. You can save now and add it later."}
-          {creatives.length > 1 && ` Saving to ${appliedCount} ${appliedCount === 1 ? "ad" : "ads"}.`}
-        </p>
-        <div className="flex items-center gap-2">
-          <button onClick={onClose} className="text-[13px] px-3 py-2 text-slate hover:text-ink transition-colors">
-            Cancel
-          </button>
-          <button onClick={save} disabled={saving}
-            className="text-[13px] px-4 py-2 rounded-md bg-ink text-paper hover:bg-ink/90 disabled:opacity-50 transition-colors">
-            {saving ? "Saving…" : "Save form"}
-          </button>
-        </div>
-      </div>
     </Modal>
   );
 }
