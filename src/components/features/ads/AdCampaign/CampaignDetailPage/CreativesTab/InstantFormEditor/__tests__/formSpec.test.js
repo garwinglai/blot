@@ -2,11 +2,18 @@ import { describe, it, expect } from "vitest";
 import { hydrateSpec, isPrivacyValid, contactLabel } from "../formSpec";
 
 describe("hydrateSpec", () => {
-  it("fills an empty/null spec with sensible defaults", () => {
+  it("fills an empty/null spec with prefilled starters, privacy left blank", () => {
     const s = hydrateSpec(null);
     expect(s.standardFields).toEqual(["full_name", "email"]);
     expect(s.customQuestions).toEqual([]);
-    expect(s.privacyPolicyUrl).toBe("");
+    expect(s.privacyPolicyUrl).toBe(""); // the one thing we can't invent
+    expect(s.headline).toBeTruthy();
+    expect(s.thankYouTitle).toBeTruthy();
+    expect(s.thankYouBody).toBeTruthy();
+  });
+
+  it("respects a field the user intentionally cleared to empty", () => {
+    const s = hydrateSpec({ headline: "" });
     expect(s.headline).toBe("");
   });
 

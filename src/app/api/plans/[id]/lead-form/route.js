@@ -14,6 +14,7 @@
 import { NextResponse } from "next/server";
 import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 import { createAndPinLeadForm } from "@/lib/ads/leadForm/createAndPinLeadForm";
+import { normalizePrivacyUrl } from "@/lib/ads/leadForm/normalizePrivacyUrl";
 import {
   getPlanLeadDestination, getPlanLeadFormSpec, getPlanLeadFormId,
   setPlanLeadFormSpec, clearPlanLeadForm,
@@ -37,7 +38,9 @@ function normalizeSpec(raw = {}) {
         }))
     : [];
   return {
-    privacyPolicyUrl: (raw.privacyPolicyUrl || "").trim() || null,
+    // Keep the raw trimmed string here (not null) so the POST handler can tell
+    // "left blank" (→ draft) apart from "typed something malformed" (→ fix it).
+    privacyPolicyUrl: (raw.privacyPolicyUrl || "").trim(),
     standardFields: fields.length ? fields : ["full_name", "email"],
     customQuestions: questions,
     headline: (raw.headline || "").trim() || null,
@@ -72,25 +75,34 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: "This plan isn't set to an Instant Form." }, { status: 400 });
     }
 
-    const hasPrivacy = !!spec.privacyPolicyUrl && /^https?:\/\/.+/i.test(spec.privacyPolicyUrl);
-
-    // No privacy yet → save the draft spec, clear any created form. The launch
-    // review will point the user back here to add the privacy policy.
-    if (!hasPrivacy) {
+    // Nothing typed for privacy yet → save the draft spec, clear any created
+    // form. The launch review points the user back here to add the policy.
+    if (!spec.privacyPolicyUrl) {
       const next = clearPlanLeadForm(setPlanLeadFormSpec(plan.plan_data, spec));
       await supabase.from("campaign_plans").update({ plan_data: next }).eq("id", planId).eq("user_id", user.id);
       return NextResponse.json({ success: true, form: null, needsPrivacy: true, spec });
     }
 
+    // They typed a policy link — tidy it (add https://, lowercase host) and
+    // validate the domain + page before we ever call Meta. Malformed → save the
+    // draft so their other edits aren't lost, and hand back a plain-language fix.
+    const { url: privacyUrl, error: privacyError } = normalizePrivacyUrl(spec.privacyPolicyUrl);
+    if (privacyError) {
+      const next = clearPlanLeadForm(setPlanLeadFormSpec(plan.plan_data, spec));
+      await supabase.from("campaign_plans").update({ plan_data: next }).eq("id", planId).eq("user_id", user.id);
+      return NextResponse.json({ error: privacyError, needsPrivacy: true }, { status: 400 });
+    }
+    const finalSpec = { ...spec, privacyPolicyUrl: privacyUrl };
+
     // Complete → create the Meta form (name + email + questions) and pin + store.
     const campaignName = plan.plan_data.campaign_name || plan.plan_data.product?.name || "Leads";
     const { form, error: formError } = await createAndPinLeadForm({
       supabase, userId: user.id, metaAccessToken: integration.access_token, planId,
-      spec: { name: `${campaignName} — Instant Form`, ...spec },
+      spec: { name: `${campaignName} — Instant Form`, ...finalSpec },
     });
     if (formError) return NextResponse.json({ error: formError }, { status: 502 });
 
-    return NextResponse.json({ success: true, form, needsPrivacy: false, spec });
+    return NextResponse.json({ success: true, form, needsPrivacy: false, spec: finalSpec });
   } catch (err) {
     console.error("[plans/lead-form] error:", err);
     return NextResponse.json({ error: "Failed to save the lead form." }, { status: 500 });

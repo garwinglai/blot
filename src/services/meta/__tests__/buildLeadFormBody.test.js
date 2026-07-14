@@ -44,4 +44,18 @@ describe("buildLeadFormBody", () => {
     expect(buildLeadFormBody(base).context_card).toBeUndefined();
     expect(buildLeadFormBody({ ...base, headline: "Hi" }).context_card).toBeDefined();
   });
+
+  it("defaults the thank-you title/body even when passed null (Meta #100 guard)", () => {
+    // normalizeSpec sends null for a blank field; default params only fill
+    // undefined, so buildLeadFormBody must coalesce null → real copy itself.
+    const body = buildLeadFormBody({ ...base, thankYouTitle: null, thankYouBody: null });
+    const ty = JSON.parse(body.thank_you_page);
+    expect(ty.title).toBeTruthy();
+    expect(ty.body).toBeTruthy();
+  });
+
+  it("does not let a whitespace-only thank-you title through", () => {
+    const body = buildLeadFormBody({ ...base, thankYouTitle: "   " });
+    expect(JSON.parse(body.thank_you_page).title.trim()).not.toBe("");
+  });
 });

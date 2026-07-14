@@ -7,6 +7,8 @@
  * complete object to bind inputs to and one place that knows the field labels.
  */
 
+import { normalizePrivacyUrl } from "@/lib/ads/leadForm/normalizePrivacyUrl";
+
 /** The contact fields the toggles expose, in Meta's display order. */
 export const CONTACT_FIELDS = [
   { key: "full_name", label: "Full name" },
@@ -15,6 +17,14 @@ export const CONTACT_FIELDS = [
 ];
 
 const CONTACT_LABEL = Object.fromEntries(CONTACT_FIELDS.map((f) => [f.key, f.label]));
+
+// Blot fills the starter copy so a fresh form is complete and valid out of the
+// gate (Meta REQUIRES a thank-you title, and an empty intro/thank-you reads as
+// unfinished). The user edits or clears any of it. Only the privacy link is
+// left blank — it's the one thing we can't invent for them.
+export const STARTER_HEADLINE = "Get in touch";
+export const STARTER_TY_TITLE = "Thanks — we got it.";
+export const STARTER_TY_BODY = "We'll be in touch shortly.";
 
 /** Fill a partial/empty stored spec into a complete object the editor binds to. */
 export function hydrateSpec(spec) {
@@ -26,9 +36,9 @@ export function hydrateSpec(spec) {
     privacyPolicyUrl: s.privacyPolicyUrl || "",
     standardFields: fields,
     customQuestions: Array.isArray(s.customQuestions) ? s.customQuestions : [],
-    headline: s.headline || "",
-    thankYouTitle: s.thankYouTitle || "",
-    thankYouBody: s.thankYouBody || "",
+    headline: s.headline ?? STARTER_HEADLINE,
+    thankYouTitle: s.thankYouTitle ?? STARTER_TY_TITLE,
+    thankYouBody: s.thankYouBody ?? STARTER_TY_BODY,
     websiteUrl: s.websiteUrl || "",
   };
 }
@@ -38,7 +48,11 @@ export function contactLabel(key) {
   return CONTACT_LABEL[key] || key;
 }
 
-/** Meta requires a real privacy-policy URL before the form can be created. */
+/**
+ * Meta requires a real privacy-policy URL before the form can be created. Uses
+ * the same normalizer the API trusts, so the editor accepts "site.com/privacy"
+ * as valid (green) — it gets tidied to https:// on save, no re-ask.
+ */
 export function isPrivacyValid(spec) {
-  return /^https?:\/\/.+/i.test((spec?.privacyPolicyUrl || "").trim());
+  return !normalizePrivacyUrl(spec?.privacyPolicyUrl).error;
 }

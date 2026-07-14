@@ -5,6 +5,7 @@ import { PencilSquareIcon } from "@heroicons/react/24/outline";
 import { useFieldSaver } from "../useFieldSaver";
 import FieldShell from "./FieldShell";
 import InstantFormEditorModal from "../../InstantFormEditor";
+import { normalizePrivacyUrl } from "@/lib/ads/leadForm/normalizePrivacyUrl";
 
 /**
  * Landing URL — where the ad click goes.
@@ -39,7 +40,7 @@ export default function LandingUrlField({ planId, adIndex, creative, planLanding
 // shows a red "Needs privacy policy" note.
 function InstantFormDestination({ planId, leadFormName, leadFormSpec, onLeadFormSaved }) {
   const [editing, setEditing] = useState(false);
-  const needsPrivacy = !/^https?:\/\/.+/i.test((leadFormSpec?.privacyPolicyUrl || "").trim());
+  const needsPrivacy = !!normalizePrivacyUrl(leadFormSpec?.privacyPolicyUrl).error;
 
   return (
     <FieldShell label="Destination" hint="in-ad form" as="div">

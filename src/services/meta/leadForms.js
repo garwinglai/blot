@@ -61,6 +61,12 @@ export function buildLeadFormBody(spec = {}) {
   if (!name) throw new Error("Lead form requires a name.");
   if (!privacyPolicyUrl) throw new Error("Lead form requires a privacy policy URL (Meta mandates one).");
 
+  // Meta REQUIRES thank_you_page.title (and body) — an empty string is rejected
+  // (#100). Callers pass null for "left blank", which slips past the default
+  // param above (defaults only fill `undefined`), so coalesce to real copy here.
+  const tyTitle = (typeof thankYouTitle === "string" && thankYouTitle.trim()) || "Thanks — we got it.";
+  const tyBody = (typeof thankYouBody === "string" && thankYouBody.trim()) || "We'll be in touch shortly.";
+
   // Questions: standard prefill fields first, then any custom questions. Meta
   // dedupes by type, so a clean mapped list is safest.
   const questions = [];
@@ -84,8 +90,8 @@ export function buildLeadFormBody(spec = {}) {
     privacy_policy: JSON.stringify({ url: privacyPolicyUrl, link_text: "Privacy Policy" }),
     questions: JSON.stringify(questions),
     thank_you_page: JSON.stringify({
-      title: thankYouTitle,
-      body: thankYouBody,
+      title: tyTitle,
+      body: tyBody,
       // Only offer a post-submit button when there's a real site to send them
       // to. VIEW_WEBSITE needs website_url; otherwise no button (NONE).
       ...(websiteUrl ? { button_type: "VIEW_WEBSITE", website_url: websiteUrl } : { button_type: "NONE" }),
