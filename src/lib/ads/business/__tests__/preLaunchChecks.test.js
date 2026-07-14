@@ -67,29 +67,21 @@ describe("runPreLaunchChecks — objective gating", () => {
     expect(getPixelsForAdAccount).toHaveBeenCalled();
   });
 
-  it("requires a pixel for Leads, matching push (which throws without one)", async () => {
-    // push.js resolveOptimization currently forces OFFSITE_CONVERSIONS + pixel
-    // for ALL leads and throws without one — there is no instant-form branch.
-    // The gate mirrors that so it predicts the push outcome instead of passing
-    // here and dying at push. The discriminator is the OBJECTIVE, not a per-ad-set
-    // optimization_goal (which only exists on the buildSalesPlan ad-set shape, not
-    // the canonical campaigns[] shape — scanning it silently under-reported).
-    // When instant-form leads ship end-to-end (push gains a LEAD_GENERATION /
-    // no-pixel branch keyed on a shape-agnostic conversion_location), both push
-    // and this gate relax together.
-    getPixelsForAdAccount.mockResolvedValue([
-      { id: "px1", name: "acme.com pixel", last_fired_time: new Date().toISOString() },
-    ]);
-    computePixelStatus.mockReturnValue("active");
+  it("does NOT require a pixel for an Instant Form leads plan", async () => {
+    // Instant Form leads optimize on Meta's native in-ad form (LEAD_GENERATION,
+    // page-only promoted_object) — no website pixel. push.js resolveOptimization
+    // takes the no-pixel branch, and this gate mirrors it so it never demands a
+    // pixel the launch doesn't need. (Website leads still require one — covered
+    // by the OFFSITE_CONVERSIONS case above.)
     const r = await runPreLaunchChecks(
       {
         objective: "OUTCOME_LEADS",
-        product_focus: { landing_url: "https://acme.com" },
+        lead_conversion_location: "INSTANT_FORM",
         campaign: { promoted_object: { page_id: "pg1" } },
       },
       META,
     );
-    expect(getPixelsForAdAccount).toHaveBeenCalled();
+    expect(getPixelsForAdAccount).not.toHaveBeenCalled();
     expect(r.pass).toBe(true);
   });
 });

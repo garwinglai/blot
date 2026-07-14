@@ -7,9 +7,11 @@ describe("planNeedsPixel — objective-driven, shape-agnostic (§14 collapse)", 
     expect(planNeedsPixel({ objective: "OUTCOME_SALES" }).required).toBe(true);
   });
 
-  it("requires a pixel for Leads, mirroring push (which throws without one)", () => {
-    expect(planNeedsPixel({ objective: "LEADS" }).required).toBe(true);
-    expect(planNeedsPixel({ objective: "OUTCOME_LEADS" }).required).toBe(true);
+  it("requires a pixel for Website leads but NOT Instant Form leads", () => {
+    expect(planNeedsPixel({ objective: "LEADS", lead_conversion_location: "WEBSITE" }).required).toBe(true);
+    expect(planNeedsPixel({ objective: "OUTCOME_LEADS", lead_conversion_location: "INSTANT_FORM" }).required).toBe(false);
+    // Bare leads defaults to Instant Form (the no-site path) → no pixel needed.
+    expect(planNeedsPixel({ objective: "LEADS" }).required).toBe(false);
   });
 
   it("does not require a pixel for Traffic / Awareness / Engagement", () => {
@@ -18,20 +20,20 @@ describe("planNeedsPixel — objective-driven, shape-agnostic (§14 collapse)", 
     expect(planNeedsPixel({ objective: "ENGAGEMENT" }).required).toBe(false);
   });
 
-  it("is shape-agnostic: a Leads plan requires a pixel whether ad_sets carry optimization_goal or not", () => {
-    // buildSalesPlan shape — flat ad_sets carry optimization_goal
-    const buildSalesPlanShape = {
+  it("infers the lead destination from either ad-set shape", () => {
+    // buildSalesPlan shape — flat ad_sets carry optimization_goal. OFFSITE_
+    // CONVERSIONS → Website → pixel required.
+    const websiteViaGoal = {
       objective: "LEADS",
       ad_sets: [{ role: "prospecting", optimization_goal: "OFFSITE_CONVERSIONS" }],
     };
-    // canonical campaigns[] shape — ad_sets carry optimization_event, NO optimization_goal.
-    // This is the case the old per-ad-set scan silently under-reported.
-    const campaignsShape = {
+    // LEAD_GENERATION on the ad set → Instant Form → no pixel.
+    const instantViaGoal = {
       objective: "LEADS",
-      campaigns: [{ ad_sets: [{ audience_role: "cold", optimization_event: "LEAD" }] }],
+      campaigns: [{ ad_sets: [{ audience_role: "cold", optimization_goal: "LEAD_GENERATION" }] }],
     };
-    expect(planNeedsPixel(buildSalesPlanShape).required).toBe(true);
-    expect(planNeedsPixel(campaignsShape).required).toBe(true);
+    expect(planNeedsPixel(websiteViaGoal).required).toBe(true);
+    expect(planNeedsPixel(instantViaGoal).required).toBe(false);
   });
 
   it("treats promoted_object.pixel_id as a positive signal regardless of objective", () => {

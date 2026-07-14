@@ -11,27 +11,18 @@
  * This mirrors push.js resolveOptimization, the authority on what Meta actually
  * requires at launch:
  *
- *   Sales              → OFFSITE_CONVERSIONS + pixel (push throws without one)
- *   Leads              → OFFSITE_CONVERSIONS + pixel (push throws without one)
+ *   Sales                → OFFSITE_CONVERSIONS + pixel (push throws without one)
+ *   Leads → Website      → OFFSITE_CONVERSIONS + pixel (push throws without one)
+ *   Leads → Instant Form → LEAD_GENERATION, on-Meta form, NO pixel
  *   Traffic / Awareness / Engagement → no conversion event → no pixel
- *   App promotion      → application_id (app dataset, not a web pixel) → no pixel
- *
- * When instant-form leads ship (LEAD_GENERATION, on-Meta form, no pixel), push
- * and this rule update together from a shared objective→optimization mapping.
+ *   App promotion        → application_id (app dataset, not a web pixel) → no pixel
  *
  * promoted_object.pixel_id is kept as an extra positive signal: if a pixel is
  * already wired into the plan, a pixel is required regardless of objective.
  */
 
 import { toMetaObjective } from "./objectiveMapping";
-import { getPlanPixelId } from "@/lib/ads/plan/planAccessors";
-
-// Objectives that optimize for an on-site conversion event. Mirrors the
-// SALES/LEADS branches of push.js resolveOptimization, which require a pixel.
-const CONVERSION_OBJECTIVES = new Set([
-  "OUTCOME_SALES",
-  "OUTCOME_LEADS",
-]);
+import { getPlanPixelId, getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 
 /**
  * @param {Object|null} planData - plan_data from campaign_plans
@@ -42,14 +33,21 @@ export function planNeedsPixel(planData) {
 
   const pinnedPixelId = getPlanPixelId(planData);
 
-  const required = !!pinnedPixelId || CONVERSION_OBJECTIVES.has(objective);
+  // Sales always optimizes for an on-site conversion. Leads needs a pixel only
+  // on the WEBSITE path — an Instant Form lead is captured inside Meta
+  // (LEAD_GENERATION), so no pixel. Mirrors push.js resolveOptimization.
+  const isWebsiteLeads =
+    objective === "OUTCOME_LEADS" && getPlanLeadDestination(planData) === "WEBSITE";
+  const required = !!pinnedPixelId || objective === "OUTCOME_SALES" || isWebsiteLeads;
 
   return {
     required,
     objective,
     reason: required
       ? "This campaign optimizes for a conversion event, so Meta needs a working pixel to track and learn from it."
-      : `${objectiveLabel(objective)} campaigns don't track on-site conversions, so no pixel is required.`,
+      : objective === "OUTCOME_LEADS"
+        ? "This campaign captures leads with a Meta Instant Form, so no website pixel is required."
+        : `${objectiveLabel(objective)} campaigns don't track on-site conversions, so no pixel is required.`,
   };
 }
 
