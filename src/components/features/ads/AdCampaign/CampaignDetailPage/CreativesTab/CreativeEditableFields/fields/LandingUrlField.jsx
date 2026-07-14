@@ -16,8 +16,44 @@ import FieldShell from "./FieldShell";
  * Saved via useFieldSaver with row_key="landing_url" — only writes when
  * the user actually changes the displayed value, so we don't persist
  * the product URL onto every cohort row just by rendering the editor.
+ *
+ * Instant Form campaigns don't send clicks to a URL — leads fill out a
+ * Meta form inside the ad. The destination is campaign-wide (one form for
+ * every ad, set in the brief + created in the launch review), so for those
+ * plans this field SHOWS the attached form instead of a URL input.
  */
-export default function LandingUrlField({ planId, adIndex, creative, planLandingUrl, onSaved }) {
+export default function LandingUrlField({ planId, adIndex, creative, planLandingUrl, leadDestination = null, leadFormName = null, onSaved }) {
+  if (leadDestination === "INSTANT_FORM") {
+    return <InstantFormDestination leadFormName={leadFormName} />;
+  }
+  return <WebsiteLandingUrl planId={planId} adIndex={adIndex} creative={creative} planLandingUrl={planLandingUrl} onSaved={onSaved} />;
+}
+
+// Instant Form: read-only display of the campaign's in-ad form. The form is
+// campaign-wide, so it's the same on every ad; it's created in the launch
+// review (privacy policy URL), which is where the "not set up yet" state
+// points. Editing the form's questions is a separate step (launch review).
+function InstantFormDestination({ leadFormName }) {
+  return (
+    <FieldShell label="Destination" hint="in-ad form" as="div">
+      <div className="w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 bg-card">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="shrink-0 text-[10px] font-medium text-plum bg-plum/[0.08] px-1.5 py-0.5 rounded">
+            Instant Form
+          </span>
+          <span className="text-ink truncate">{leadFormName || "Not created yet"}</span>
+        </div>
+        <p className="text-[11px] text-slate/60 mt-1.5 leading-snug">
+          {leadFormName
+            ? "Leads fill this out inside the ad — no landing page. Same form across every ad."
+            : "You'll add your privacy policy and create the form in the launch review."}
+        </p>
+      </div>
+    </FieldShell>
+  );
+}
+
+function WebsiteLandingUrl({ planId, adIndex, creative, planLandingUrl, onSaved }) {
   // Each ad carries its own landing URL on the cohort row. Newly seeded
   // rows get the plan's product URL baked in at seed time (see ensureSeed
   // in runBatch.js). For legacy rows where landing_url is still null, fall

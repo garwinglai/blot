@@ -6,7 +6,7 @@ import { useProducts } from "@/hooks/products";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
-import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
+import { getPlanLandingUrl, getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import CreativeHeroState from "./CreativeHeroState";
 import CreativeStagedView from "./CreativeStagedView";
 import CreativeGeneratingState from "./CreativeGeneratingState";
@@ -88,6 +88,15 @@ export default function CreativesTab({ campaign }) {
   // back to this. Single canonical resolution via planAccessors.
   const planLandingUrl = getPlanLandingUrl(plan?.plan_data, products);
 
+  // Lead destination is campaign-wide (set in the brief's Campaign setup). For
+  // an Instant Form campaign every ad captures leads in-ad, so the per-ad
+  // "Landing URL" field shows the attached form instead of a URL. Non-leads /
+  // website plans → null → the field stays a URL input.
+  const isLeads =
+    plan?.plan_data?.objective === "OUTCOME_LEADS" || plan?.plan_data?.objective === "LEADS";
+  const leadDestination = isLeads ? getPlanLeadDestination(plan?.plan_data) : null;
+  const leadFormName = plan?.plan_data?.lead_form_name || null;
+
   return (
     <div className="h-full min-h-0 @container/creative">
       <CreativeStagedView
@@ -96,6 +105,8 @@ export default function CreativesTab({ campaign }) {
         products={productsForPreview}
         planId={plan.id}
         planLandingUrl={planLandingUrl}
+        leadDestination={leadDestination}
+        leadFormName={leadFormName}
         generationProgress={isGenerating ? phaseState.generation_progress : null}
       />
     </div>

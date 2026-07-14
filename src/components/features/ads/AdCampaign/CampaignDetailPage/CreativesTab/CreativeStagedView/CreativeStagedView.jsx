@@ -56,7 +56,7 @@ function applyOverlay(creative, overlay) {
  * "Generating ad N of M" so the user has a clear progress signal alongside
  * the streaming nav items. Pass null when not in the generating phase.
  */
-export default function CreativeStagedView({ draft, brand, products, planId, planLandingUrl, generationProgress = null }) {
+export default function CreativeStagedView({ draft, brand, products, planId, planLandingUrl, leadDestination = null, leadFormName = null, generationProgress = null }) {
   const creatives = draft?.creatives || [];
   // Collapse state lives here so the column width can shrink when the
   // user hides the nav — no point keeping a 112px empty column visible.
@@ -144,6 +144,8 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
             products={products}
             planId={planId}
             planLandingUrl={planLandingUrl}
+            leadDestination={leadDestination}
+            leadFormName={leadFormName}
             liveOverlay={liveOverlay}
             onPreviewChange={onPreviewChange}
           />
