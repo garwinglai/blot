@@ -37,6 +37,7 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
   // else derive from the ad-set config (LEAD_GENERATION/page_id → Instant Form).
   const isLeads = objective === "OUTCOME_LEADS";
   const leadDestination = getPlanLeadDestination(planData);
+  const offerSummary = buildOfferSummary(planData.offer);
 
   const close = () => setOpenModal(null);
   const open = (name) => () => setOpenModal(name);
@@ -70,6 +71,11 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         {objective && (
           <PlanContextRow label="Objective" onEdit={isEditable ? open("objective") : null} complete={!!objective}>
             <span className="text-ink">{objectiveLabel(objective)}</span>
+          </PlanContextRow>
+        )}
+        {offerSummary && (
+          <PlanContextRow label="Offer" aside={offerSummary.aside || undefined} complete>
+            <span className="text-ink">{offerSummary.value}</span>
           </PlanContextRow>
         )}
         {optimization && !isLeads && (
@@ -155,6 +161,26 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
 
 function destinationLabel(loc) {
   return loc === "WEBSITE" ? "Website lead form" : "Instant Form (in-ad)";
+}
+
+// The offer (the deal) as a read-only strategy lever. Value is the buyer-facing
+// copy; the aside carries what it costs — margin trimmed, order-size lift. The
+// user changes the offer in chat (Blot recomputes economics), not via a modal.
+function buildOfferSummary(offer) {
+  if (!offer || !offer.description) return null;
+  const econ = offer.economics || null;
+  const asideParts = [];
+  if (econ?.applied) {
+    if (econ.base_margin_pct != null && econ.margin_pct != null && econ.margin_pct !== econ.base_margin_pct) {
+      asideParts.push(`Trims margin ${Math.round(econ.base_margin_pct)}% to ${Math.round(econ.margin_pct)}%`);
+    }
+    if (econ.aov_delta_pct) {
+      const dir = econ.aov_delta_pct > 0 ? "Lifts" : "Lowers";
+      asideParts.push(`${dir} typical order about ${Math.abs(Math.round(econ.aov_delta_pct))}%`);
+    }
+  }
+  if (offer.new_customer_only) asideParts.push("New customers only");
+  return { value: offer.description, aside: asideParts.length ? asideParts.join(" · ") : null };
 }
 
 function pickOptimizationEvent(adSets) {

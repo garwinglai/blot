@@ -12,6 +12,7 @@
  */
 
 import { getAdSets } from "./adSetAccessors";
+import { intentToPlanGeo } from "./planEditTransforms";
 
 /** Build the minimal update partial that replaces the ad-set list in-shape. */
 function adSetContainerPartial(planData, nextAdSets) {
@@ -73,6 +74,56 @@ export function buildAdSetDestinationUpdate(planData, index, location, landingUr
 /** Set ONE website ad set's landing URL (no destination change). */
 export function buildAdSetLandingUrlUpdate(planData, index, landingUrl) {
   const next = getAdSets(planData).map((a, i) => (i === index ? { ...a, landing_url: landingUrl || null } : a));
+  return adSetContainerPartial(planData, next);
+}
+
+/**
+ * Set ONE ad set's audience (per-ad-set twin of buildAudienceUpdate). Advantage+
+ * hands targeting to Meta (flag only); detailed targeting is a hard age range +
+ * gender. Written flat (age_min/age_max/genders) to match the push + display read.
+ * genders: [] = all, [1] = men, [2] = women. Mirrors the plan-level normalization.
+ */
+export function buildAdSetAudienceUpdate(planData, index, { advantage, ageMin, ageMax, genders } = {}) {
+  const next = getAdSets(planData).map((a, i) => {
+    if (i !== index) return a;
+    const t = a?.targeting || {};
+    if (advantage !== false) {
+      return { ...a, targeting: { ...t, advantage_audience: true } };
+    }
+    const lo = Math.min(65, Math.max(13, Math.round(Number(ageMin) || 18)));
+    const hi = Math.min(65, Math.max(lo, Math.round(Number(ageMax) || 65)));
+    const g = Array.isArray(genders) ? genders.filter((x) => x === 1 || x === 2) : [];
+    return { ...a, targeting: { ...t, advantage_audience: false, age_min: lo, age_max: hi, genders: g } };
+  });
+  return adSetContainerPartial(planData, next);
+}
+
+/**
+ * Set ONE ad set's geographic region (per-ad-set twin of buildGeoUpdate). Writes
+ * BOTH the flat keys and the nested geo_locations so the display readers + push
+ * agree. `intent` is the RegionPicker selection ({ type, ... , address? }).
+ */
+export function buildAdSetGeoUpdate(planData, index, intent) {
+  const geo = intentToPlanGeo(intent);
+  const localAddress = intent?.type === "local" ? intent.address || null : null;
+  const flat = {
+    countries: geo.countries || [],
+    regions: geo.regions || [],
+    custom_locations: geo.custom_locations || [],
+  };
+  const next = getAdSets(planData).map((a, i) => {
+    if (i !== index) return a;
+    const t = a?.targeting || {};
+    return {
+      ...a,
+      targeting: {
+        ...t,
+        ...flat,
+        geo_locations: { ...flat },
+        local_address: flat.custom_locations.length ? localAddress : null,
+      },
+    };
+  });
   return adSetContainerPartial(planData, next);
 }
 

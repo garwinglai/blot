@@ -5,7 +5,6 @@ import { mutate as globalMutate } from "swr";
 import { PencilSquareIcon } from "@heroicons/react/24/outline";
 import { useProducts } from "@/hooks/products/useProducts";
 import { campaignPlanKey, planCacheId } from "@/hooks/campaign/campaignPlanKey";
-import PlanBlock from "./PlanBlock";
 import CampaignSetupBlock from "./CampaignSetupBlock";
 // import BenchmarksBlock from "./BenchmarksBlock"; // hidden — see the Benchmarks section below
 import PriorKnowledge from "../../PriorKnowledge";
@@ -14,12 +13,11 @@ import ProductEditor from "./PlanContext/editors/ProductEditor";
 import { pickProductContext } from "./PlanContext/planContextHelpers";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 
-// v5 plan brief — Summary preamble (industry + product economics) then
-// two editable sections: Campaign setup (Meta-level mechanics) and Plan
-// (strategy + audience + region + testing scale). Benchmarks + Advanced
-// follow. Mutation callbacks (updatePlan, swapCustomerList) are owned
-// here and threaded to whichever block holds the editor — keeps the SWR
-// cache write in one place so sibling surfaces re-derive.
+// v5 plan brief — the "Campaign" tab. Summary preamble (industry + product
+// economics) then the Campaign setup section (campaign-level Meta mechanics +
+// offer). Audience + Region live per-ad-set on the Ad Sets tab now, mirroring
+// Meta's real structure. updatePlan owns the SWR cache write so sibling surfaces
+// re-derive from one place.
 export default function PlanBriefV5({ plan, vm, v5, brandKit, cacheCampaignId }) {
   const isEditable = plan?.status !== "pushed";
   // Write edits back to the exact key useCampaignPlan loaded the plan under.
@@ -46,19 +44,6 @@ export default function PlanBriefV5({ plan, vm, v5, brandKit, cacheCampaignId })
     globalMutate("campaigns-list");
   }, [plan?.id, cacheKey]);
 
-  const swapCustomerList = useCallback(async (listId) => {
-    if (!plan?.id) throw new Error("Plan id missing");
-    const res = await fetch(`/api/plans/${plan.id}/customer-list`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ customer_list_id: listId }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.plan) throw new Error(data?.error || `Swap failed (${res.status})`);
-    if (cacheKey) globalMutate(cacheKey, { plan: data.plan }, { revalidate: false });
-    globalMutate("campaigns-list");
-  }, [plan?.id, cacheKey]);
-
   if (!vm || !v5) return null;
 
   return (
@@ -80,15 +65,11 @@ export default function PlanBriefV5({ plan, vm, v5, brandKit, cacheCampaignId })
           updatePlan={updatePlan}
         />
       </Section>
-      <Section id="plan" title="Plan">
-        <PlanBlock
-          plan={plan}
-          v5={v5}
-          isEditable={isEditable}
-          updatePlan={updatePlan}
-          swapCustomerList={swapCustomerList}
-        />
-      </Section>
+      {/* The "Plan" section is gone — its rows moved to where Meta actually keeps
+          them: Audience + Region are per-ad-set (Ad Sets tab), Offer folded into
+          Campaign setup above, Structure/Testing dropped (redundant with the Ad
+          Sets + Creatives tabs). The brief now mirrors Meta: Campaign → Ad sets →
+          Creatives. */}
       {/* Benchmarks section hidden — restore by uncommenting this + the import:
       <Section id="benchmarks" title="Benchmarks">
         <BenchmarksBlock plan={plan} />

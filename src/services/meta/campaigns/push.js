@@ -445,6 +445,13 @@ async function pushAdSetsAndAds({
       targeting.geo_locations.countries = t.countries?.length ? t.countries : ["US"];
     }
 
+    // Age + gender are per-ad-set targeting. Send them whenever set — Advantage+
+    // Audience treats them as constraints it won't go below, and detailed
+    // targeting honors them exactly. Empty genders = all, so omit it.
+    if (typeof t.age_min === "number") targeting.age_min = t.age_min;
+    if (typeof t.age_max === "number") targeting.age_max = t.age_max;
+    if (Array.isArray(t.genders) && t.genders.length) targeting.genders = t.genders;
+
     // Pull planned exclusions + Advantage+ Audience flag from plan_data. The
     // strategist sets these on each ad_set's targeting object; createAdSet
     // (adsets/write.js) merges them into the Meta API call.

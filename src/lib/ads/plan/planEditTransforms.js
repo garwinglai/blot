@@ -139,7 +139,29 @@ export function buildGeoUpdate(planData, intent) {
  * prefill the "Near my business" field.
  */
 export function planToRegionIntent(planData, storedAddress = null) {
-  const geo = firstGeoTargeting(planData);
+  return geoToRegionIntent(firstGeoTargeting(planData), storedAddress);
+}
+
+/** Region intent for ONE ad set's geo (per-ad-set editing). Falls back to US
+ * nationwide when the ad set has no geo yet. */
+export function adSetToRegionIntent(adSet, storedAddress = null) {
+  const t = adSet?.targeting || {};
+  const geo = t.geo_locations || {};
+  const countries = Array.isArray(geo.countries) ? geo.countries : (Array.isArray(t.countries) ? t.countries : []);
+  const regions = Array.isArray(geo.regions) ? geo.regions : (Array.isArray(t.regions) ? t.regions : []);
+  const custom = Array.isArray(geo.custom_locations) ? geo.custom_locations : (Array.isArray(t.custom_locations) ? t.custom_locations : []);
+  const has = countries.length || regions.length || custom.length;
+  return geoToRegionIntent(
+    has
+      ? { countries, regions, custom_locations: custom, local_address: t.local_address || null }
+      : { countries: ["US"], regions: [], custom_locations: [], local_address: null },
+    storedAddress,
+  );
+}
+
+/** Turn a normalized geo shape into a RegionPicker intent. Shared by the plan-
+ * level (planToRegionIntent) and per-ad-set (adSetToRegionIntent) readers. */
+function geoToRegionIntent(geo, storedAddress = null) {
   if (geo.custom_locations.length) {
     const cl = geo.custom_locations[0];
     return {

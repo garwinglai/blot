@@ -1,20 +1,28 @@
 "use client";
 
 import { useState } from "react";
-import { TrashIcon } from "@heroicons/react/24/outline";
+import { TrashIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
+import AudienceEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/AudienceEditor";
+import RegionEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/RegionEditor";
+import { buildAdSetAudienceUpdate } from "@/lib/ads/plan/adSetEditTransforms";
 
 /**
- * One editable ad set in the plan wizard. The headline control is the
- * destination toggle — Meta puts conversion location on the ad set, so this is
- * where "Instant Form vs website" lives, and two cards in one campaign can
- * differ. Website ad sets take a landing URL; form ad sets use the campaign form
- * for now (per-ad-set forms are the next slice). Audience/budget still show
- * read-only here — their editors are the follow-up.
+ * One editable ad set in the plan wizard. Mirrors Meta's ad-set settings so the
+ * brief reads like Ads Manager: destination (conversion location), audience
+ * (Advantage+ or age/gender), region (geo), and budget. Two cards in one
+ * campaign can differ — one Instant Form + US-wide, one website + a single
+ * state. Audience + Region open the same editors the campaign brief used, scoped
+ * to THIS ad set. Budget stays read-only (its editor is the follow-up).
  */
-export default function PlanAdSetCard({ index, adSet, destination, canRemove, onSetDestination, onSetLandingUrl, onRemove }) {
+export default function PlanAdSetCard({
+  index, adSet, planData, destination, canRemove,
+  onSetDestination, onSetLandingUrl, onSave, onRemove,
+}) {
   const name = adSet?.name || adSet?.role || `Ad set ${index + 1}`;
   const isForm = destination === "INSTANT_FORM";
   const [url, setUrl] = useState(adSet?.landing_url || "");
+  const [openModal, setOpenModal] = useState(null);
+  const t = adSet?.targeting || {};
 
   return (
     <div className="rounded-lg border border-slate/20 bg-card p-4">
@@ -54,10 +62,32 @@ export default function PlanAdSetCard({ index, adSet, destination, canRemove, on
         </div>
       )}
 
-      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-[12px]">
-        <Row label="Audience" value={audienceSummary(adSet)} />
-        <Row label="Budget" value={budgetSummary(adSet)} />
-      </dl>
+      <div className="mt-3 border-t border-slate/12 pt-3 space-y-2">
+        <EditableRow label="Audience" value={audienceSummary(adSet)} onEdit={() => setOpenModal("audience")} />
+        <EditableRow label="Region" value={regionSummary(adSet)} onEdit={() => setOpenModal("region")} />
+        <div className="flex items-center justify-between text-[12px]">
+          <span className="text-slate/60">Budget</span>
+          <span className="text-ink">{budgetSummary(adSet)}</span>
+        </div>
+      </div>
+
+      <AudienceEditor
+        isOpen={openModal === "audience"}
+        onClose={() => setOpenModal(null)}
+        advantageOn={t.advantage_audience !== false}
+        ageMin={t.age_min}
+        ageMax={t.age_max}
+        genders={t.genders}
+        onSave={(payload) => onSave(buildAdSetAudienceUpdate(planData, index, payload))}
+      />
+      <RegionEditor
+        isOpen={openModal === "region"}
+        onClose={() => setOpenModal(null)}
+        planData={planData}
+        adSet={adSet}
+        adSetIndex={index}
+        onSave={onSave}
+      />
     </div>
   );
 }
@@ -76,16 +106,38 @@ function Toggle({ active, onClick, children }) {
   );
 }
 
-function Row({ label, value }) {
+function EditableRow({ label, value, onEdit }) {
   return (
-    <div>
-      <dt className="text-slate/60">{label}</dt>
-      <dd className="text-ink mt-0.5">{value}</dd>
+    <div className="flex items-center justify-between gap-3 text-[12px]">
+      <span className="text-slate/60 shrink-0">{label}</span>
+      <div className="flex items-center gap-2 min-w-0">
+        <span className="text-ink truncate">{value}</span>
+        <button
+          type="button"
+          onClick={onEdit}
+          className="shrink-0 inline-flex items-center gap-1 text-[11px] text-plum hover:text-plum/80 transition-colors"
+        >
+          <PencilSquareIcon className="w-3.5 h-3.5" /> Edit
+        </button>
+      </div>
     </div>
   );
 }
 
+// Demographics: Advantage+ (Meta auto-targets) or a detailed age/gender range.
 function audienceSummary(adSet) {
+  const t = adSet?.targeting || {};
+  if (t.advantage_audience !== false) return "Advantage+ audience";
+  const parts = [];
+  const lo = typeof t.age_min === "number" ? t.age_min : 18;
+  const hi = typeof t.age_max === "number" ? t.age_max : 65;
+  parts.push(`${lo}–${hi >= 65 ? "65+" : hi}`);
+  if (Array.isArray(t.genders) && t.genders.length === 1) parts.push(t.genders[0] === 1 ? "men" : "women");
+  return parts.join(" · ");
+}
+
+// Geo: radius, specific states, or countries.
+function regionSummary(adSet) {
   const t = adSet?.targeting || {};
   if (t.custom_locations?.length) return "Near your location";
   if (t.regions?.length) return `${t.regions.length} region${t.regions.length === 1 ? "" : "s"}`;

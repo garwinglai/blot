@@ -98,10 +98,12 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
               key={adSet.id ?? i}
               index={i}
               adSet={adSet}
+              planData={planData}
               destination={getAdSetDestination(planData, adSet)}
               canRemove={adSets.length > 1}
               onSetDestination={(loc, url) => editWithImpact(buildAdSetDestinationUpdate(planData, i, loc, url), "destination")}
               onSetLandingUrl={(url) => updatePlan(buildAdSetLandingUrlUpdate(planData, i, url))}
+              onSave={updatePlan}
               onRemove={() => updatePlan(buildRemoveAdSet(planData, i))}
             />
           ))}

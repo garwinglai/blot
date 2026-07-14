@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildAdSetDestinationUpdate, buildAdSetLandingUrlUpdate, buildAddAdSet, buildRemoveAdSet,
+  buildAdSetAudienceUpdate, buildAdSetGeoUpdate,
 } from "../adSetEditTransforms";
 import { getAdSets, getAdSetDestination } from "../adSetAccessors";
 
@@ -82,5 +83,44 @@ describe("buildAddAdSet / buildRemoveAdSet — with even budget re-split", () =>
   it("refuses to remove the last ad set", () => {
     const plan = flat([{ name: "A" }]);
     expect(buildRemoveAdSet(plan, 0)).toEqual({});
+  });
+});
+
+describe("buildAdSetAudienceUpdate — changes ONE ad set's demographics", () => {
+  it("sets Advantage+ on the target ad set only, preserving others' targeting", () => {
+    const plan = v5([
+      { name: "A", targeting: { advantage_audience: false, age_min: 25, age_max: 40, countries: ["US"] } },
+      { name: "B", targeting: { advantage_audience: false, age_min: 18, age_max: 65 } },
+    ]);
+    const next = apply(plan, buildAdSetAudienceUpdate(plan, 0, { advantage: true }));
+    const sets = getAdSets(next);
+    expect(sets[0].targeting.advantage_audience).toBe(true);
+    expect(sets[0].targeting.countries).toEqual(["US"]); // geo preserved
+    expect(sets[1].targeting.age_min).toBe(18); // other ad set untouched
+  });
+
+  it("sets a detailed age/gender range, clamped and normalized", () => {
+    const plan = v5([{ name: "A", targeting: {} }]);
+    const next = apply(plan, buildAdSetAudienceUpdate(plan, 0, { advantage: false, ageMin: 10, ageMax: 80, genders: [2, 9] }));
+    const t = getAdSets(next)[0].targeting;
+    expect(t.advantage_audience).toBe(false);
+    expect(t.age_min).toBe(13); // clamped to 13
+    expect(t.age_max).toBe(65); // clamped to 65
+    expect(t.genders).toEqual([2]); // invalid gender dropped
+  });
+});
+
+describe("buildAdSetGeoUpdate — changes ONE ad set's region", () => {
+  it("writes flat + nested geo for the target ad set only", () => {
+    const plan = v5([
+      { name: "A", targeting: { countries: ["US"] } },
+      { name: "B", targeting: { countries: ["US"] } },
+    ]);
+    const next = apply(plan, buildAdSetGeoUpdate(plan, 1, { type: "states", states: ["CA", "NY"] }));
+    const sets = getAdSets(next);
+    expect(sets[1].targeting.regions).toEqual(["CA", "NY"]);
+    expect(sets[1].targeting.geo_locations.regions).toEqual(["CA", "NY"]);
+    expect(sets[1].targeting.countries).toEqual([]); // states are exclusive
+    expect(sets[0].targeting.countries).toEqual(["US"]); // other ad set untouched
   });
 });
