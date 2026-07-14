@@ -18,7 +18,7 @@ import { ArrowRightIcon } from "@heroicons/react/24/outline";
 // account, funding) only matters once the ads exist, so we don't surface it
 // before then.
 const STEPS = [
-  { key: "plan", label: "Plan" },
+  { key: "plan", label: "Campaign" },
   { key: "creative", label: "Creatives" },
   { key: "launch", label: "Review" },
 ];
@@ -27,7 +27,7 @@ const STEPS = [
 // generated at plan time — so the footer is one button ("Review"), never a
 // sequenced Build/Review/Launch. All four dots are always visible (free nav).
 const STEPS_WITH_ADSETS = [
-  { key: "plan", label: "Plan" },
+  { key: "plan", label: "Campaign" },
   { key: "adsets", label: "Ad sets" },
   { key: "creative", label: "Creatives" },
   { key: "launch", label: "Review" },
