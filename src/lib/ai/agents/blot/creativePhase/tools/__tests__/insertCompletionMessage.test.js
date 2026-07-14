@@ -27,24 +27,27 @@ async function messageFor({ filled, requested }) {
   return inserted[0]?.content || "";
 }
 
-describe("insertCompletionMessage — honest about partial failures, never hides degraded output", () => {
+describe("insertCompletionMessage — honest about partial failures, never hides them", () => {
   it("all built → plain done", async () => {
     const msg = await messageFor({ filled: 3, requested: 3 });
     expect(msg).toMatch(/^Done — I built the 3 ads/);
-    expect(msg).not.toMatch(/didn't come out/i);
+    expect(msg).not.toMatch(/snag|couldn't/i);
   });
 
-  it("partial → states X of N, that the rest were LEFT OPEN not shipped weak, and offers retry", async () => {
+  it("partial → states X of N, frames it as a generation snag (not a quality call), offers retry", async () => {
     const msg = await messageFor({ filled: 2, requested: 3 });
     expect(msg).toMatch(/built 2 of 3/i);
-    expect(msg).toMatch(/left it open rather than ship a weak one/i);
+    expect(msg).toMatch(/snag while generating/i);
+    // No quality-judge framing — a left-open box is a generation failure now.
+    expect(msg).not.toMatch(/weak/i);
     expect(msg).toMatch(/try again/i);
   });
 
-  it("none built → honest, offers retry, never claims success", async () => {
+  it("none built → honest generation hiccup, offers retry, never claims success", async () => {
     const msg = await messageFor({ filled: 0, requested: 3 });
     expect(msg).toMatch(/couldn't build the ads/i);
-    expect(msg).toMatch(/rather leave them empty than fill them with a weak ad/i);
+    expect(msg).toMatch(/generation hiccup, not a quality call/i);
+    expect(msg).not.toMatch(/weak/i);
     expect(msg).toMatch(/try again/i);
   });
 

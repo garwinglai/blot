@@ -62,9 +62,6 @@ export async function generateOneCreative({
                         // (the set was already directed together for diversity)
   directedHook = null,  // pre-planned hook from the cohort brief pass — the copy
                         // LEADS with this exact line instead of re-inventing one
-  fixHint = null,       // judge's correction on a retry — steers the art director
-                        // to fix the specific flaw (warped product, garbled text)
-                        // instead of a blind re-roll that may repeat the failure
   useImageAsIs = false, // user's image is ad-ready — skip Fal, only write copy
   referenceAdUrls = [], // shared ad(s) to COPY the look of, featuring THIS product
   styleNote = null, // consistent-look overlay carried across a batch of ads
@@ -231,9 +228,8 @@ export async function generateOneCreative({
       creativeCtx: resolvedCtx,
       angle,
       product,
-      // On a judge retry, fixHint steers the art director to correct the flaw;
-      // otherwise the user's explicit scene hint (if any) leads.
-      userHint: fixHint || scenePrompt,
+      // The user's explicit scene hint (if any) leads the art director.
+      userHint: scenePrompt,
       styleNote,
       // Give the art director eyes on the real product (the clean cut-outs) so the
       // scene it designs physically fits the actual object, not just its name.
@@ -255,7 +251,7 @@ export async function generateOneCreative({
   // image used to feed Blot's OWN prior generated ads back in (they save as
   // category "lifestyle", indistinguishable from a real brand photo), collapsing
   // every set to one aesthetic. The look now comes from the product + the
-  // art-directed brief; the judge gate catches slop.
+  // art-directed brief.
   const instruction = buildAdInstruction({
     prompt: scene,
     products,

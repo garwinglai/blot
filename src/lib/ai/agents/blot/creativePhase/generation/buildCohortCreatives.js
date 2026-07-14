@@ -34,7 +34,6 @@ import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateOneCreative } from "./generateOneCreative";
-import { judgeCreative, isJudgeEnabled } from "./judgeCreative";
 import { planCohortVisualDirections, isCohortDiversityEnabled } from "./planCohortVisualDirections";
 import { copyFromGeneratedAd } from "./buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
@@ -237,21 +236,19 @@ export async function buildCohortCreatives({
       // (cohort disabled / failed / as-is box) → per-box direction, as before.
       const directedScene = cohortDirections?.[box.ad_index]?.scene || null;
 
-      // Produce a good ad within a small attempt budget, unifying the two ways an
-      // attempt can fall short: a generation FAILURE (art direction / image error)
-      // OR a JUDGE rejection. Attempt 1 uses the cohort-planned scene; any retry
-      // re-rolls with a fresh art direction (directedScene dropped) plus the
-      // judge's fix, so a transient schema/length miss OR a fixable slop issue
-      // gets a real second shot. After the budget, leave the box OPEN (honest
-      // failure) rather than ship a weak ad — a bland ad spends real money.
+      // Produce the ad within a small attempt budget. Attempt 1 uses the
+      // cohort-planned scene; a retry re-rolls with fresh art direction. Retries
+      // exist ONLY to recover from a transient generation FAILURE (art direction
+      // or image error) — there is NO quality judge. Every ad that generates
+      // ships on its first shot; the owner refines or regenerates any they don't
+      // like. A box is only left open if generation genuinely couldn't produce
+      // an image within the budget.
       const MAX_ATTEMPTS = 2;
       let gen = null;
-      let fixHint = null;
       for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
         const candidate = await generateOneCreative({
           ...baseArgs,
           directedScene: attempt === 1 ? directedScene : null,
-          fixHint,
         });
 
         if (candidate.error || !candidate.imageResult?.ok) {
@@ -269,29 +266,14 @@ export async function buildCohortCreatives({
           continue; // transient (art direction / image) — re-roll if budget left
         }
 
-        // Got an image. JUDGE GATE — the no-slop / honest-failure enforcement
-        // point. Never judge an as-is image (the user chose it); skip when the
-        // gate is off. The judge fails open, so an outage ships rather than blocks.
-        if (mode === "as_is" || !isJudgeEnabled()) { gen = candidate; break; }
-
-        const verdict = await judgeCreative({
-          angle: box.angle,
-          product: resolvedProduct,
-          copy: copyFromGeneratedAd(candidate.generatedCopy),
-          imageUrl: candidate.imageResult.url,
-        });
-        if (verdict.pass) { gen = candidate; break; }
-
-        // Rejected — carry the fix into the next attempt (fresh art direction).
-        fixHint = verdict.fix_hint;
-        console.warn("[buildCohortCreatives] judge rejected", {
-          plan_id: planId, ad_index: box.ad_index, attempt, reason: verdict.reasoning, fix: verdict.fix_hint,
-        });
+        // Got a usable ad — ship it. First shot goes through, no quality gate.
+        gen = candidate;
+        break;
       }
 
       if (!gen) {
         failures++;
-        console.warn("[buildCohortCreatives] box left open after attempts", {
+        console.warn("[buildCohortCreatives] box left open — generation failed", {
           plan_id: planId, ad_index: box.ad_index, mode,
         });
         return { ok: false };

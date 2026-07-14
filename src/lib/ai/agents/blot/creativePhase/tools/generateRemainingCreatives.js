@@ -244,16 +244,16 @@ export async function insertCompletionMessage({ supabase, planId, filled, reques
     const conversationId = plan?.conversation_id || null;
     if (!conversationId) return;
     const adWord = filled === 1 ? "ad" : "ads";
-    // How many boxes didn't come out. We leave a failed box OPEN rather than fill
-    // it with a weak, degraded ad — so surface the truth and offer a retry
-    // instead of quietly shipping fewer/worse ads than the plan called for.
+    // How many boxes came up empty. Every ad that generates ships (no quality
+    // judge) — a left-open box now means generation itself hit a snag (art
+    // direction or image error), so surface the truth and offer a retry.
     const failed = Number.isInteger(requested) ? Math.max(0, requested - filled) : 0;
     let content;
     if (filled === 0) {
-      content = `I couldn't build the ads automatically just now — I'd rather leave them empty than fill them with a weak ad. Say "try again" and I'll rerun it, or tell me an angle to start on together.`;
+      content = `I couldn't build the ads automatically just now — a generation hiccup, not a quality call. Say "try again" and I'll rerun it, or tell me an angle to start on together.`;
     } else if (failed > 0) {
       const failWord = failed === 1 ? "ad" : "ads";
-      content = `I built ${filled} of ${requested} ${adWord} and loaded them in the editor on the left. ${failed} ${failWord} didn't come out strong, so I left ${failed === 1 ? "it" : "them"} open rather than ship a weak one — say "try again" and I'll rerun just those, or we can refine them together one at a time.`;
+      content = `I built ${filled} of ${requested} ${adWord} and loaded them in the editor on the left. ${failed} ${failWord} hit a snag while generating and came up empty — say "try again" and I'll rerun just ${failed === 1 ? "it" : "those"}, or we can build ${failed === 1 ? "it" : "them"} together one at a time.`;
     } else {
       content = `Done — I built the ${filled} ${adWord} and they're loaded in the editor on the left. Click any ad to review or refine it with me. When they look right, approve them and push to Meta.`;
     }
