@@ -184,3 +184,31 @@ export function getPlanLeadFormId(planData) {
 export function pinPlanLeadForm(planData, { id, name = null }) {
   return { ...(planData || {}), lead_form_id: id, lead_form_name: name };
 }
+
+/**
+ * The form spec the user configured in the creative-tab editor — the source of
+ * truth the editor repopulates from. Persisted alongside the created form id so
+ * an edit round-trips. Privacy policy may be absent on a draft (the launch
+ * review flags it). Null before the user has touched the form.
+ *
+ * @param {Object} planData
+ * @returns {Object | null}
+ */
+export function getPlanLeadFormSpec(planData) {
+  return planData?.lead_form_spec || null;
+}
+
+/**
+ * Store the editor's form spec on the plan (returns new plan_data, no mutate).
+ * @param {Object} planData
+ * @param {Object} spec
+ * @returns {Object} updated plan_data
+ */
+export function setPlanLeadFormSpec(planData, spec) {
+  return { ...(planData || {}), lead_form_spec: spec || null };
+}
+
+/** Clear the created form (keeps the spec) — used when a draft loses its privacy URL. */
+export function clearPlanLeadForm(planData) {
+  return { ...(planData || {}), lead_form_id: null, lead_form_name: null };
+}

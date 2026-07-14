@@ -1,7 +1,10 @@
 "use client";
 
+import { useState } from "react";
+import { PencilSquareIcon } from "@heroicons/react/24/outline";
 import { useFieldSaver } from "../useFieldSaver";
 import FieldShell from "./FieldShell";
+import InstantFormEditorModal from "../../InstantFormEditor";
 
 /**
  * Landing URL — where the ad click goes.
@@ -22,18 +25,22 @@ import FieldShell from "./FieldShell";
  * every ad, set in the brief + created in the launch review), so for those
  * plans this field SHOWS the attached form instead of a URL input.
  */
-export default function LandingUrlField({ planId, adIndex, creative, planLandingUrl, leadDestination = null, leadFormName = null, onSaved }) {
+export default function LandingUrlField({ planId, adIndex, creative, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onSaved }) {
   if (leadDestination === "INSTANT_FORM") {
-    return <InstantFormDestination leadFormName={leadFormName} />;
+    return <InstantFormDestination planId={planId} leadFormName={leadFormName} leadFormSpec={leadFormSpec} onLeadFormSaved={onLeadFormSaved} />;
   }
   return <WebsiteLandingUrl planId={planId} adIndex={adIndex} creative={creative} planLandingUrl={planLandingUrl} onSaved={onSaved} />;
 }
 
-// Instant Form: read-only display of the campaign's in-ad form. The form is
-// campaign-wide, so it's the same on every ad; it's created in the launch
-// review (privacy policy URL), which is where the "not set up yet" state
-// points. Editing the form's questions is a separate step (launch review).
-function InstantFormDestination({ leadFormName }) {
+// Instant Form: the campaign's in-ad form. It's campaign-wide, so it's the same
+// on every ad. Edit opens the full form editor (config + Meta-like preview);
+// the missing-privacy state is what the launch review points back to. Meta
+// needs a privacy policy before the form can go live, so an unfinished form
+// shows a red "Needs privacy policy" note.
+function InstantFormDestination({ planId, leadFormName, leadFormSpec, onLeadFormSaved }) {
+  const [editing, setEditing] = useState(false);
+  const needsPrivacy = !/^https?:\/\/.+/i.test((leadFormSpec?.privacyPolicyUrl || "").trim());
+
   return (
     <FieldShell label="Destination" hint="in-ad form" as="div">
       <div className="w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 bg-card">
@@ -41,14 +48,27 @@ function InstantFormDestination({ leadFormName }) {
           <span className="shrink-0 text-[10px] font-medium text-plum bg-plum/[0.08] px-1.5 py-0.5 rounded">
             Instant Form
           </span>
-          <span className="text-ink truncate">{leadFormName || "Not created yet"}</span>
+          <span className="text-ink truncate flex-1">{leadFormName || "Lead form"}</span>
+          <button onClick={() => setEditing(true)}
+            className="shrink-0 inline-flex items-center gap-1 text-[11px] text-plum hover:text-plum/80 transition-colors">
+            <PencilSquareIcon className="w-3.5 h-3.5" /> Edit
+          </button>
         </div>
-        <p className="text-[11px] text-slate/60 mt-1.5 leading-snug">
-          {leadFormName
-            ? "Leads fill this out inside the ad — no landing page. Same form across every ad."
-            : "You'll add your privacy policy and create the form in the launch review."}
+        <p className={`text-[11px] mt-1.5 leading-snug ${needsPrivacy ? "text-red-500" : "text-slate/60"}`}>
+          {needsPrivacy
+            ? "Needs a privacy policy link before it can launch. Click Edit to add it."
+            : "Leads fill this out inside the ad — no landing page. Same form across every ad."}
         </p>
       </div>
+      {editing && (
+        <InstantFormEditorModal
+          isOpen={editing}
+          onClose={() => setEditing(false)}
+          planId={planId}
+          spec={leadFormSpec}
+          onSaved={onLeadFormSaved}
+        />
+      )}
     </FieldShell>
   );
 }

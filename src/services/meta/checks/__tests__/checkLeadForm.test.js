@@ -17,8 +17,9 @@ describe("checkLeadForm", () => {
     const g = checkLeadForm({ planData: { objective: "OUTCOME_LEADS", lead_conversion_location: "INSTANT_FORM" } });
     expect(g.severity).toBe("hard");
     expect(g.ok).toBe(false);
-    expect(g.cta?.label).toMatch(/complete/i);
+    expect(g.cta?.label).toMatch(/go to form/i);
     expect(g.meta?.needs_completion).toBe(true);
+    expect(g.meta?.go_to).toBe("creative");
   });
 
   it("passes once a form is attached", () => {

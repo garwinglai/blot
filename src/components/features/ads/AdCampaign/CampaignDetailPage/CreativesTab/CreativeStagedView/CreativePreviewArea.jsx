@@ -34,7 +34,7 @@ const PLACEMENT_TABS = [
   { id: "reels", label: "Reels" },
 ];
 
-export default function CreativePreviewArea({ creative, brand, products, planId, planLandingUrl, leadDestination = null, leadFormName = null, liveOverlay = {}, onPreviewChange }) {
+export default function CreativePreviewArea({ creative, brand, products, planId, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, liveOverlay = {}, onPreviewChange }) {
   const [activeTab, setActiveTab] = useState("feed");
   const [activeAspect, setActiveAspect] = useState("1:1");
   const [regenOpen, setRegenOpen] = useState(false);
@@ -152,6 +152,8 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
               planLandingUrl={planLandingUrl}
               leadDestination={leadDestination}
               leadFormName={leadFormName}
+              leadFormSpec={leadFormSpec}
+              onLeadFormSaved={onLeadFormSaved}
               onPreviewChange={onPreviewChange}
             />
           </div>

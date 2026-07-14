@@ -30,7 +30,7 @@ import CreativeGeneratingState from "./CreativeGeneratingState";
  * approve-creatives in Phase C.
  */
 export default function CreativesTab({ campaign }) {
-  const { plan } = useCampaignPlan(campaign?.id);
+  const { plan, mutate: mutatePlan } = useCampaignPlan(campaign?.id);
   const { brandKit } = useBrandKit();
   const { products } = useProducts();
   const { draft: cohortDraft, isLoading: cohortLoading } = useCohortDraft(plan?.id);
@@ -96,6 +96,7 @@ export default function CreativesTab({ campaign }) {
     plan?.plan_data?.objective === "OUTCOME_LEADS" || plan?.plan_data?.objective === "LEADS";
   const leadDestination = isLeads ? getPlanLeadDestination(plan?.plan_data) : null;
   const leadFormName = plan?.plan_data?.lead_form_name || null;
+  const leadFormSpec = plan?.plan_data?.lead_form_spec || null;
 
   return (
     <div className="h-full min-h-0 @container/creative">
@@ -107,6 +108,8 @@ export default function CreativesTab({ campaign }) {
         planLandingUrl={planLandingUrl}
         leadDestination={leadDestination}
         leadFormName={leadFormName}
+        leadFormSpec={leadFormSpec}
+        onLeadFormSaved={mutatePlan}
         generationProgress={isGenerating ? phaseState.generation_progress : null}
       />
     </div>

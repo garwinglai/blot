@@ -124,15 +124,16 @@ export function createBuildCampaignTool(context) {
 
       // ── 1b. Instant Form leads: flag the form as needing completion ──
       // The plan runs Meta's in-ad form. Meta MANDATES a privacy policy URL to
-      // create the form, so we don't prefill one — the user adds it in the
-      // launch review ("Complete your lead form"), which creates + attaches the
-      // form there. Surface that as the one remaining step before launch.
+      // create the form, so we don't prefill one — the user finishes it in the
+      // Creatives tab's form editor (Destination → Edit): add the privacy
+      // policy, tweak the questions, see a live preview. Surface that as the one
+      // remaining step before launch.
       const isLeadsPlan = planData.objective === "OUTCOME_LEADS" || planData.objective === "LEADS";
       const needsLeadForm = isLeadsPlan
         && getPlanLeadDestination(planData) === "INSTANT_FORM"
         && !getPlanLeadFormId(planData);
       const leadFormNote = needsLeadForm
-        ? "This runs as a Meta Instant Form — leads fill it out inside the ad (name + email), no landing page. One step is left before launch: in the launch review, add your privacy policy URL under \"Complete your lead form\" and Blot creates the form. Mention that to the user."
+        ? "This runs as a Meta Instant Form — leads fill it out inside the ad (name + email), no landing page. One step is left before launch: open the Creatives tab, click Edit on the form under Destination, and add your privacy policy link (Meta requires one). Mention that to the user."
         : null;
 
       // ── 2. Seed the boxes from the agreed angles (deterministic ad-count split) ──

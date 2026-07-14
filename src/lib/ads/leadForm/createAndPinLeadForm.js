@@ -14,7 +14,7 @@
 
 import { createLeadForm } from "@/services/meta/leadForms";
 import { resolvePageAccessToken } from "@/services/meta/pages";
-import { pinPlanLeadForm } from "@/lib/ads/plan/planAccessors";
+import { pinPlanLeadForm, setPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 
 /**
  * @returns {Promise<{ form?: {id,name}, error?: string }>}
@@ -45,7 +45,8 @@ export async function createAndPinLeadForm({ supabase, userId, metaAccessToken, 
     return { error: `Meta rejected the form: ${err.message}` };
   }
 
-  // Pin onto the plan — the approved plan is the contract push runs.
+  // Pin onto the plan — the approved plan is the contract push runs. Also store
+  // the spec so the creative-tab editor repopulates on reopen.
   const { data: planRow } = await supabase
     .from("campaign_plans")
     .select("plan_data")
@@ -53,9 +54,11 @@ export async function createAndPinLeadForm({ supabase, userId, metaAccessToken, 
     .eq("user_id", userId)
     .maybeSingle();
   if (planRow?.plan_data) {
+    let next = pinPlanLeadForm(planRow.plan_data, { id: form.id, name: form.name });
+    next = setPlanLeadFormSpec(next, spec);
     await supabase
       .from("campaign_plans")
-      .update({ plan_data: pinPlanLeadForm(planRow.plan_data, { id: form.id, name: form.name }) })
+      .update({ plan_data: next })
       .eq("id", planId)
       .eq("user_id", userId);
   }

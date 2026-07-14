@@ -34,6 +34,7 @@ export default function PreLaunchGates({
   creativesReady = false,
   creativesCompleteCount = 0,
   creativesTotal = 0,
+  onGoToForm = null,
 }) {
   const { gates, isLoading, error, refresh, allHardGatesPassed } =
     useLaunchChecks(planId);
@@ -115,11 +116,13 @@ export default function PreLaunchGates({
           // into THIS plan (the approved plan is the contract push executes) —
           // a multi-account user picks which account this campaign runs on.
           const extraProps =
-            g.id === "pixel" || g.id === "meta_account" || g.id === "lead_form"
+            g.id === "pixel" || g.id === "meta_account"
               ? { onConnected: refresh, planId }
-              : g.id === "facebook_page"
-                ? { onConnected: refresh }
-                : null;
+              : g.id === "lead_form"
+                ? { onGoToForm }
+                : g.id === "facebook_page"
+                  ? { onConnected: refresh }
+                  : null;
           return <Component key={g.id} gate={g} {...extraProps} />;
         })}
         {complianceRequired && (

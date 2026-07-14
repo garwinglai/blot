@@ -21,7 +21,7 @@ import DescriptionField from "./fields/DescriptionField";
  * (what the ad IS), then headline + body (what it SAYS), then CTA
  * + description (the actionable / supporting bits).
  */
-export default function CreativeEditableFields({ creative, planId, planLandingUrl, leadDestination = null, leadFormName = null, onSaved, onPreviewChange }) {
+export default function CreativeEditableFields({ creative, planId, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onSaved, onPreviewChange }) {
   const adIndex = creative?.ad_index;
 
   if (!creative) return null;
@@ -37,6 +37,8 @@ export default function CreativeEditableFields({ creative, planId, planLandingUr
         planLandingUrl={planLandingUrl}
         leadDestination={leadDestination}
         leadFormName={leadFormName}
+        leadFormSpec={leadFormSpec}
+        onLeadFormSaved={onLeadFormSaved}
         onSaved={onSaved}
       />
       <HeadlineField {...shared} />

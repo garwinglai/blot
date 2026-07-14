@@ -27,6 +27,7 @@ export default function LaunchReviewView({
   creativesReady = false,
   creativesCompleteCount = 0,
   creativesTotal = 0,
+  onGoToForm,
 }) {
   const planData = plan?.plan_data || null;
   const { campaignsCount, adSetsCount } = countLaunchStructure(planData);
@@ -52,6 +53,7 @@ export default function LaunchReviewView({
         creativesReady={creativesReady}
         creativesCompleteCount={creativesCompleteCount}
         creativesTotal={creativesTotal}
+        onGoToForm={onGoToForm}
       />
 
       {planAudience?.list && (

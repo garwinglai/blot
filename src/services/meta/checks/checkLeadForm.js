@@ -2,15 +2,16 @@
  * Pre-launch gate: Instant Form completed for THIS plan.
  *
  * Only relevant for a LEADS plan running the Instant Form (in-ad) destination.
- * Meta MANDATES a privacy-policy URL to create a lead form, so we don't
- * prefill one at build — the form is created when the user supplies the URL
- * here, in the launch review. Until then this is a hard, blocking gate so the
- * launch button stays disabled.
+ * Meta MANDATES a privacy-policy URL to create a lead form. The form is
+ * configured in the creative tab's Destination editor (config + live preview),
+ * NOT inline here — so when it's unfinished this gate is a POINTER: it blocks
+ * launch and sends the user back to the form editor ("Go to form") rather than
+ * asking for the URL in a review-tab modal.
  *
  * Severity:
  *   - not an Instant Form leads plan → soft (filtered out of the UI)
  *   - form attached (lead_form_id pinned) → hard, ok:true
- *   - Instant Form but no form yet → hard, ok:false (complete-form CTA)
+ *   - Instant Form but no form yet → hard, ok:false ("Go to form" → creative tab)
  *
  * Gate schema (shared): { id, ok, severity, title, detail, cta, meta? }
  */
@@ -50,9 +51,9 @@ export function checkLeadForm({ planData }) {
     id: "lead_form",
     ok: false,
     severity: "hard",
-    title: "Complete your lead form",
-    detail: "This campaign collects leads with a Meta Instant Form. Add your privacy policy URL to finish the form — Meta requires one before it can run.",
-    cta: { label: "Complete form", href: null },
-    meta: { needs_completion: true },
+    title: "Finish your lead form",
+    detail: "This campaign collects leads with a Meta Instant Form. Add your privacy policy in the form on the Creatives tab — Meta requires one before the ad can run.",
+    cta: { label: "Go to form", href: null },
+    meta: { needs_completion: true, go_to: "creative" },
   };
 }

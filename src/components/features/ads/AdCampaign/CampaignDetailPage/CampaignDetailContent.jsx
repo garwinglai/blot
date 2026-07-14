@@ -779,6 +779,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
               creativesReady={creativesReady}
               creativesCompleteCount={creativesCompleteCount}
               creativesTotal={creativesTotal}
+              onGoToForm={() => setViewedStep("creative")}
             />
           ) : resolvedStep === "creative" ? (
             <CreativesTab campaign={campaign} />
