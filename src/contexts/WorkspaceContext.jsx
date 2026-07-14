@@ -119,8 +119,11 @@ export function WorkspaceProvider({ children }) {
     // Preserve the panel's existing data when caller omits the data arg — this
     // is how the sidebar / chat-card "switch back" returns the user to their
     // last sub-view. Callers that mean "reset this panel" must pass {}.
+    // EXCEPTION: the Plans panel always opens to its LIST on a bare open (no data)
+    // — sidebar click, switch-back, or reopen. An explicit open with a campaignId
+    // (chat "View plan" pill, deep link) still jumps straight to that plan.
     const nextData = data === undefined
-      ? (panelDataByPanelRef.current[panel] ?? {})
+      ? (panel === "plan" ? {} : (panelDataByPanelRef.current[panel] ?? {}))
       : (data ?? {});
     setActivePanel(panel);
     setPanelDataByPanel((prev) => ({ ...prev, [panel]: nextData }));
@@ -136,14 +139,10 @@ export function WorkspaceProvider({ children }) {
   }, [syncUrl]);
 
   const closePanel = useCallback(() => {
-    // Keep panelDataByPanel + openedPanels — persistent panels stay warm so
-    // switching away and back keeps each panel's sub-view. EXCEPTION: the Plans
-    // panel resets to its list on close, so reopening it shows all plans rather
-    // than snapping back to the last plan the user was viewing.
-    setActivePanel((prev) => {
-      if (prev === "plan") setPanelDataByPanel((data) => ({ ...data, plan: {} }));
-      return null;
-    });
+    setActivePanel(null);
+    // Keep panelDataByPanel + openedPanels — persistent panels stay warm. (The
+    // Plans panel still reopens to its list; that reset lives in openPanel so it
+    // covers every open path, not just close→reopen.)
     setChatScope(null);
     syncUrl(null, {});
   }, [syncUrl]);
