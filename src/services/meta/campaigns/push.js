@@ -19,7 +19,7 @@ import { buildPlacementCustomizedSpec } from "@/services/meta/ads/placementCusto
 import { resolveSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
 import { resolveUsStateRegionKeys } from "@/services/meta/geo/resolveRegionKeys";
 import { noopPushLog } from "./pushLogger";
-import { getPlanLeadDestination, getPlanLeadFormId } from "@/lib/ads/plan/planAccessors";
+import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { getAdSetDestination, getAdSetLeadFormId } from "@/lib/ads/plan/adSetAccessors";
 
 /** Fetch a Facebook Page the ad account can promote through. */
@@ -240,22 +240,27 @@ export async function pushPlanToMeta({
     log("instagram_resolved", { igUserId: igUserId || null, fromOverride: !!igUserIdOverride });
 
     const metaObjective = toPlatformObjective(planData.objective, "meta");
-    const { optimizationGoal, billingEvent, promotedObject, destinationType } = resolveOptimization(planData, pixelId, pageId);
     const ctaType = defaultCta(planData.objective);
-    // Instant Form lead ads attach the pinned form to the creative CTA. Only
-    // used when the plan runs the INSTANT_FORM path (destinationType ON_AD).
-    const leadFormId = destinationType === "ON_AD" ? getPlanLeadFormId(planData) : null;
-    if (destinationType === "ON_AD" && !leadFormId) {
-      throw new Error("This Instant Form campaign has no lead form yet. Ask Blot to create one, then push.");
-    }
     // brandKit carries { industry, sub_niche }. sub_niche is the per-campaign
     // answer (from plan_data) for the 5 ambiguous industries. Together they
     // determine the final special_ad_categories array Meta requires.
     const specialAdCategories = resolveSpecialAdCategories(brandKit || {}, brandKit?.sub_niche || null);
     const isLifetime = planData.budget_period === "lifetime" || planData.budget_period === "total";
     const campaigns = getCampaignsFromPlan(planData);
+
+    // Pre-flight: resolve + validate EVERY ad set's destination BEFORE creating
+    // anything on Meta. Destination is per-ad-set now (one set can run an Instant
+    // Form while another runs a website URL), so a missing pixel / Page / form
+    // must fail fast here — not mid-push after a campaign is already live, which
+    // would orphan-archive it. A campaign with no ad sets validates via a bare
+    // set so a leads plan still trips the "no form yet" check.
+    for (const c of campaigns) {
+      const sets = c.ad_sets?.length ? c.ad_sets : [{}];
+      for (const adSet of sets) resolveAdSetOptimization(planData, adSet, { pixelId, pageId });
+    }
+
     log("plan_resolved", {
-      objective: planData.objective, metaObjective, optimizationGoal,
+      objective: planData.objective, metaObjective,
       hasPixel: !!pixelId, specialAdCategories, isLifetime,
       campaignCount: campaigns.length,
     });
@@ -265,8 +270,7 @@ export async function pushPlanToMeta({
     for (const campaignEntry of campaigns) {
       const result = await pushSingleCampaign({
         accessToken, adAccountId, pageId, igUserId, campaignEntry, planData, campaignName,
-        metaObjective, optimizationGoal, billingEvent, promotedObject, destinationType,
-        ctaType, leadFormId, specialAdCategories, isLifetime,
+        metaObjective, pixelId, ctaType, specialAdCategories, isLifetime,
         experiments, generatedAds, landingPageUrl,
         defensiveExclusionAudienceId, log,
       });
@@ -295,8 +299,7 @@ export async function pushPlanToMeta({
  */
 async function pushSingleCampaign({
   accessToken, adAccountId, pageId, igUserId, campaignEntry, planData, campaignName,
-  metaObjective, optimizationGoal, billingEvent, promotedObject, destinationType,
-  ctaType, leadFormId, specialAdCategories, isLifetime,
+  metaObjective, pixelId, ctaType, specialAdCategories, isLifetime,
   experiments, generatedAds, landingPageUrl,
   defensiveExclusionAudienceId, log = noopPushLog,
 }) {
@@ -371,8 +374,7 @@ async function pushSingleCampaign({
   try {
     return await pushAdSetsAndAds({
       accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
-      ctaType, leadFormId, isLifetime, isCBO, isDCO, metaCampaignId, label,
-      optimizationGoal, billingEvent, promotedObject, destinationType,
+      pixelId, ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
       experiments, generatedAds, landingPageUrl,
       defensiveExclusionAudienceId, log,
     });
@@ -386,14 +388,17 @@ async function pushSingleCampaign({
 
 async function pushAdSetsAndAds({
   accessToken, adAccountId, pageId, igUserId, campaignEntry, planData,
-  ctaType, leadFormId, isLifetime, isCBO, isDCO, metaCampaignId, label,
-  optimizationGoal, billingEvent, promotedObject, destinationType,
+  pixelId, ctaType, isLifetime, isCBO, isDCO, metaCampaignId, label,
   experiments, generatedAds, landingPageUrl,
   defensiveExclusionAudienceId, log = noopPushLog,
 }) {
   // ── Create ad sets ──
   const adSets = campaignEntry.ad_sets || [];
   const metaAdSetIds = [];
+  // Per-ad-set destination, keyed by the live Meta ad-set id, so the creative
+  // pass can attach the right form / landing URL to each ad based on the ad set
+  // it lands in (mixed form + website in one campaign). Single ad set → one entry.
+  const adSetDestByMetaId = {};
 
   // Resolve any state targeting to Meta region keys up front (one cached lookup
   // for the unique set of states across every ad set). plan_data stores states
@@ -460,6 +465,15 @@ async function pushAdSetsAndAds({
     // opts in via targeting.advantage_audience === true on the plan ad_set.
     const wantsAdvantageAudience = adSet.targeting?.advantage_audience === true;
 
+    // Destination is per-ad-set: resolve THIS ad set's optimization + form/url.
+    // A single consolidated ad set with no override resolves identically to the
+    // old plan-level values (see resolveAdSetOptimization parity tests), so
+    // existing plans push byte-for-byte the same. Pre-flight already validated
+    // every set, so this can't throw here after the campaign is live.
+    const {
+      optimizationGoal, billingEvent, promotedObject, destinationType, leadFormId, landingUrl,
+    } = resolveAdSetOptimization(planData, adSet, { pixelId, pageId });
+
     const params = {
       name: adSet.name, campaignId: metaCampaignId, targeting, status: "PAUSED",
       optimizationGoal, billingEvent, destinationType,
@@ -501,25 +515,19 @@ async function pushAdSetsAndAds({
     if (planData.schedule?.start_date) params.startTime = new Date(planData.schedule.start_date).toISOString();
     if (planData.schedule?.end_date) params.endTime = new Date(planData.schedule.end_date).toISOString();
 
-    // promotedObject is campaign-wide, but for SALES the conversion event can
-    // vary per ad set (buildSalesPlan cascades PURCHASE→ATC on a thin ad set).
-    // READ the ad set's own optimization_event when present and honor it; else
-    // fall back to the campaign-wide promotedObject. Single-event plans resolve
-    // identically. LEADS/awareness keep the campaign-wide object (LEAD is fixed).
-    if (promotedObject) {
-      const adSetEvent = planData.objective === "SALES" ? (adSet.optimization_event || null) : null;
-      params.promotedObject = adSetEvent
-        ? { ...promotedObject, custom_event_type: adSetEvent }
-        : promotedObject;
-    }
+    // promotedObject is resolved per ad set (the SALES per-ad-set conversion
+    // event and the LEADS form/pixel promoted object are both folded into
+    // resolveAdSetOptimization). Null for upper-funnel — skip when absent.
+    if (promotedObject) params.promotedObject = promotedObject;
     log("adset_create_start", {
-      metaCampaignId, name: adSet.name,
+      metaCampaignId, name: adSet.name, destinationType: destinationType || null,
       dailyBudgetCents: params.dailyBudget || null,
       lifetimeBudgetCents: params.lifetimeBudget || null,
       exclusions: plannedExclusions.length, advantageAudience: wantsAdvantageAudience,
     });
     const metaAdSet = await createAdSet(accessToken, adAccountId, params);
     metaAdSetIds.push(metaAdSet.id);
+    adSetDestByMetaId[metaAdSet.id] = { leadFormId, destinationType, landingUrl };
     log("adset_created", { metaAdSetId: metaAdSet.id, name: adSet.name });
   }
 
@@ -546,16 +554,18 @@ async function pushAdSetsAndAds({
   const readyAdCount = generatedAds.filter((ad) => ad.image_url && ad.status !== "failed").length;
   log("creatives_start", { mode: isDCO ? "dco" : "fixed", readyAds: readyAdCount, adSets: metaAdSetIds.length });
   try {
+    const defaultDest = adSetDestByMetaId[metaAdSetIds[0]]
+      || { leadFormId: null, destinationType: undefined, landingUrl: null };
     if (isDCO) {
       await pushDcoCreatives({
         accessToken, adAccountId, pageId, igUserId, metaAdSetIds,
-        generatedAds, experiments, landingPageUrl, ctaType, leadFormId, label,
+        generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, label,
         createdAds, log,
       });
     } else {
       await pushFixedCreatives({
         accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
-        generatedAds, experiments, landingPageUrl, ctaType, leadFormId, label,
+        generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, defaultDest, label,
         createdAds, log,
       });
     }
@@ -594,7 +604,7 @@ async function pushAdSetsAndAds({
 /** Create DCO creative with asset_feed_spec and attach to ad sets. */
 async function pushDcoCreatives({
   accessToken, adAccountId, pageId, igUserId, metaAdSetIds,
-  generatedAds, experiments, landingPageUrl, ctaType, leadFormId, label,
+  generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, label,
   createdAds, log = noopPushLog,
 }) {
   const readyAds = generatedAds.filter((ad) => ad.image_url && ad.status !== "failed");
@@ -606,7 +616,8 @@ async function pushDcoCreatives({
   // DCO instant-form ad would silently drop the form. Fail loud (caught upstream
   // as a creative warning; campaign + ad sets still land) instead of shipping a
   // form-less lead ad. Our leads builder ships fixed creatives, so this is rare.
-  if (leadFormId) {
+  const anyLeadForm = Object.values(adSetDestByMetaId).some((d) => d?.leadFormId);
+  if (anyLeadForm) {
     throw new Error("Instant Form ads can't use dynamic (DCO) creative yet. Use fixed creatives for this lead campaign.");
   }
 
@@ -645,7 +656,7 @@ async function pushDcoCreatives({
 /** Create fixed creatives (one per generated ad) and attach to ad sets. */
 async function pushFixedCreatives({
   accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
-  generatedAds, experiments, landingPageUrl, ctaType, leadFormId, label,
+  generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, defaultDest, label,
   createdAds, log = noopPushLog,
 }) {
   const expMap = Object.fromEntries(experiments.map((e) => [e.id, e]));
@@ -670,7 +681,6 @@ async function pushFixedCreatives({
     // but the fixed path used to drop it. Send it when present so the ad's
     // supporting line actually fills on placements that render it.
     const description = pickText(exp.descriptions) || "";
-    const adLinkUrl = appendUtms(landingPageUrl, label, angleId);
 
     // Resolve which Meta ad set this ad belongs to. Manual-assigned ads carry
     // metadata.ad_set_id_local; ads without that scope (legacy AI-rendered)
@@ -681,6 +691,15 @@ async function pushFixedCreatives({
       : metaAdSetIds;
 
     if (targetMetaAdSetIds.length === 0) continue;
+
+    // Per-ad-set destination: the ad inherits the form / landing URL of the ad
+    // set it lands in. A fanned ad (no binding) uses the default (first ad set)
+    // — correct for single-destination plans; Phase 4 binds every ad to a set so
+    // a mixed plan never fans a form ad into a website ad set. The form/link is
+    // decided HERE (on the creative's CTA), matching Meta's model.
+    const dest = adSetDestByMetaId[targetMetaAdSetIds[0]] || defaultDest;
+    const adLeadFormId = dest?.leadFormId || null;
+    const adLinkUrl = appendUtms(dest?.landingUrl || landingPageUrl, label, angleId);
 
     log("creative_create_start", { generatedAdId: ad.id, angleId, adSets: targetMetaAdSetIds.length });
 
@@ -695,7 +714,7 @@ async function pushFixedCreatives({
     // customized asset_feed_spec path doesn't thread — use the single-image
     // link spec (which does) so the form always attaches. Multi-ratio instant
     // forms are a later refinement.
-    const placementSpec = leadFormId ? null : buildPlacementCustomizedSpec({
+    const placementSpec = adLeadFormId ? null : buildPlacementCustomizedSpec({
       variants: ad.metadata?.asset_variants,
       pageId,
       instagramUserId: igUserId,
@@ -716,7 +735,7 @@ async function pushFixedCreatives({
           name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
           objectStorySpec: buildLinkAdSpec({
             pageId, igUserId, imageHash: ad.metadata?.meta_image_hash, imageUrl: ad.image_url, link: adLinkUrl,
-            message, headline, description, ctaType, leadFormId,
+            message, headline, description, ctaType, leadFormId: adLeadFormId,
           }),
         };
     const creative = await createCreative(accessToken, adAccountId, creativeParams);
