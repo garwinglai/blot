@@ -1,12 +1,16 @@
 "use client";
 
+import { useState } from "react";
 import { PlusIcon } from "@heroicons/react/24/outline";
 import { useCampaignPlan } from "@/hooks/campaign";
+import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import { getAdSets, getAdSetDestination } from "@/lib/ads/plan/adSetAccessors";
+import { classifyCreativeImpact } from "@/lib/ads/plan/classifyCreativeImpact";
 import {
   buildAdSetDestinationUpdate, buildAdSetLandingUrlUpdate, buildAddAdSet, buildRemoveAdSet,
 } from "@/lib/ads/plan/adSetEditTransforms";
 import PlanAdSetCard from "./PlanAdSetCard";
+import RegenConsentBanner from "./RegenConsentBanner";
 
 /**
  * Ad sets step of the plan wizard (Brief -> Ad sets -> Creatives -> Review).
@@ -15,10 +19,18 @@ import PlanAdSetCard from "./PlanAdSetCard";
  * PLAN surface where the user controls each ad set's destination — Meta puts the
  * conversion location on the ad set, so one campaign can mix an Instant Form ad
  * set with a website ad set. Edits PATCH the plan (deep-merge overwrites the
- * ad-set array wholesale) and revalidate. See BLOT-AD-SETS-PAGE-PLAN.md.
+ * ad-set array wholesale) and revalidate.
+ *
+ * Changing a destination is a "content" edit (the CTA + framing shift), so when
+ * creatives already exist we classify the blast radius and surface a regenerate-
+ * consent banner — never silently re-burn credits or ship stale ads. onRegenerate
+ * (from the parent) resets + rebuilds. See BLOT-AD-SETS-PAGE-PLAN.md.
  */
-export default function PlanAdSetsTab({ campaign }) {
+export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
   const { plan, mutate } = useCampaignPlan(campaign?.id);
+  const { draft } = useCohortDraft(campaign?.id ? plan?.id : null);
+  const [pendingRegen, setPendingRegen] = useState(null);
+  const [regenBusy, setRegenBusy] = useState(false);
 
   if (!plan?.id) {
     return <p className="text-[13px] text-slate/60 p-6">Loading ad sets…</p>;
@@ -26,6 +38,7 @@ export default function PlanAdSetsTab({ campaign }) {
 
   const planData = plan.plan_data || {};
   const adSets = getAdSets(planData);
+  const hasCreatives = (draft?.creatives?.length || 0) > 0;
 
   async function updatePlan(partial) {
     if (!partial || Object.keys(partial).length === 0) return;
@@ -37,6 +50,25 @@ export default function PlanAdSetsTab({ campaign }) {
     await mutate();
   }
 
+  // Apply an edit, then decide whether the creatives are now stale. Only prompt
+  // when the edit actually invalidates content AND ads already exist.
+  async function editWithImpact(partial, field) {
+    await updatePlan(partial);
+    const impact = classifyCreativeImpact({ field });
+    if (impact.prompt && hasCreatives && onRegenerate) setPendingRegen({ reason: impact.reason });
+  }
+
+  async function handleRegenerate() {
+    if (!onRegenerate) return;
+    setRegenBusy(true);
+    try {
+      await onRegenerate();
+      setPendingRegen(null);
+    } finally {
+      setRegenBusy(false);
+    }
+  }
+
   return (
     <div className="max-w-2xl mx-auto p-6 space-y-4">
       <div>
@@ -45,6 +77,15 @@ export default function PlanAdSetsTab({ campaign }) {
           Each ad set controls who sees the ads and where leads land. One can use an Instant Form while another sends people to your site.
         </p>
       </div>
+
+      {pendingRegen && (
+        <RegenConsentBanner
+          reason={pendingRegen.reason}
+          busy={regenBusy}
+          onKeep={() => setPendingRegen(null)}
+          onRegenerate={handleRegenerate}
+        />
+      )}
 
       {adSets.length === 0 ? (
         <p className="text-[13px] text-slate/70">
@@ -59,7 +100,7 @@ export default function PlanAdSetsTab({ campaign }) {
               adSet={adSet}
               destination={getAdSetDestination(planData, adSet)}
               canRemove={adSets.length > 1}
-              onSetDestination={(loc, url) => updatePlan(buildAdSetDestinationUpdate(planData, i, loc, url))}
+              onSetDestination={(loc, url) => editWithImpact(buildAdSetDestinationUpdate(planData, i, loc, url), "destination")}
               onSetLandingUrl={(url) => updatePlan(buildAdSetLandingUrlUpdate(planData, i, url))}
               onRemove={() => updatePlan(buildRemoveAdSet(planData, i))}
             />

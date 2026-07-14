@@ -288,7 +288,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // creative_cohort_drafts.
   // Load for any brief surface (incl. a launched plan in the Plan panel) so the
   // Creatives step + dot stay accurate post-launch, not just during draft.
-  const { draft: readinessCohort, refresh: refreshReadinessCohort } = useCohortDraft(
+  const { draft: readinessCohort, refresh: refreshReadinessCohort, resetDraft: resetReadinessCohort } = useCohortDraft(
     showBrief && plan?.id ? plan.id : null,
   );
   // The creative phase has begun once the start route has written phase_state
@@ -382,6 +382,19 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
       setActionError(err?.message || "Failed to start building creatives.");
       setStartingCreatives(false);
     }
+  }
+
+  // Regenerate the creatives after an invalidating edit (destination change,
+  // etc.), gated by the user's explicit consent on the Ad sets page. Clears the
+  // cohort then re-runs the same build path — a fresh cohort matching the edited
+  // plan. Best-effort reset: if it fails we still kick a rebuild.
+  async function handleRegenerateCreatives() {
+    try {
+      await resetReadinessCohort?.();
+    } catch (e) {
+      console.warn("[regen] cohort reset failed, rebuilding anyway", e?.message);
+    }
+    await handleStartCreatives({ navigate: false });
   }
 
   // Clear the build-the-ads loading flag once the creative phase is observed
@@ -817,7 +830,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
               onGoToForm={() => setViewedStep("creative")}
             />
           ) : adSetsFlow && resolvedStep === "adsets" ? (
-            <PlanAdSetsTab campaign={campaign} />
+            <PlanAdSetsTab campaign={campaign} onRegenerate={handleRegenerateCreatives} />
           ) : resolvedStep === "creative" ? (
             <CreativesTab campaign={campaign} />
           ) : (
