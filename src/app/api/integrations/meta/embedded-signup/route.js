@@ -98,7 +98,14 @@ export async function POST(request) {
       platform_username: meData.name,
       access_token: accessToken,
       token_expires_at: null, // System-user token configured as Never Expire
-      scopes: ["ads_management", "ads_read", "business_management", "pages_read_engagement", "pages_show_list"],
+      // The grant set this app's Login for Business configuration requests. Keep
+      // in sync with that configuration in the Meta dashboard — pages_manage_ads
+      // (create Instant Forms at push) and leads_retrieval (read the leads) must
+      // be enabled there for lead campaigns, or push fails with a #200 on the Page.
+      scopes: [
+        "ads_management", "ads_read", "business_management",
+        "pages_read_engagement", "pages_show_list", "pages_manage_ads", "leads_retrieval",
+      ],
       is_active: true,
       connected_at: new Date().toISOString(),
       last_synced_at: new Date().toISOString(),

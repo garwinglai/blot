@@ -212,7 +212,15 @@ export async function getLongLivedToken(shortLivedToken) {
  */
 export function buildAuthUrl(state) {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-  const scopes = ["ads_management", "ads_read", "business_management", "pages_read_engagement", "pages_show_list"].join(",");
+  // pages_manage_ads → create the Instant Form (leadgen_forms) at push;
+  // leads_retrieval → read the leads that form collects. Both are required for
+  // lead campaigns. The primary connect path (embedded signup) grants these via
+  // the Login for Business configuration in the Meta dashboard, NOT here — this
+  // scope list only drives the redirect-OAuth fallback.
+  const scopes = [
+    "ads_management", "ads_read", "business_management",
+    "pages_read_engagement", "pages_show_list", "pages_manage_ads", "leads_retrieval",
+  ].join(",");
 
   const url = new URL("https://www.facebook.com/v25.0/dialog/oauth");
   url.searchParams.set("client_id", process.env.META_APP_ID);
