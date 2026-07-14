@@ -20,7 +20,10 @@ import { useCampaignReport } from "./ReportTab/useCampaignReport";
 import CampaignTabView from "./CampaignTabView";
 import PlanTab from "./PlanTab";
 import CreativesTab, { useCreativesReadiness } from "./CreativesTab";
+import PlanAdSetsTab from "./PlanAdSetsTab";
 import WizardFooter from "./PlanBriefView/WizardFooter";
+import { adSetsFlowEnabled } from "@/lib/ads/adSetsFlowEnabled";
+import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { useLaunchChecks } from "@/hooks/launch/useLaunchChecks";
 import LaunchReviewView from "./LaunchReviewView";
 import LaunchProgressModal from "./LaunchProgressModal";
@@ -47,7 +50,10 @@ function isPlanComplete(planData) {
 
 const VALID_TABS = ["campaign", "report"];
 const VALID_VIEWS = ["campaign", "adsets", "ads", "assets"];
-const VALID_STEPS = ["plan", "creative", "launch"];
+// "adsets" is only navigable when the Ad Sets flow is on, but it stays a valid
+// step key here so a deep-linked ?step=adsets resolves instead of 404-ing to a
+// blank; the render + footer gate it behind the flag.
+const VALID_STEPS = ["plan", "adsets", "creative", "launch"];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Wizard collapse (§4.5): the locked 4-state ladder is gone. A draft plan is a
@@ -305,6 +311,13 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // navigation, not a status-gated lock.
   const resolvedStep = viewedStep || defaultViewedStep();
 
+  // Ad Sets flow (NEXT_PUBLIC_AD_SETS_FLOW): adds the Ad sets tab, generates
+  // creatives eagerly at plan time, and collapses the footer to one Review
+  // button. Default off — legacy behavior is untouched.
+  const adSetsFlow = adSetsFlowEnabled();
+  const planComplete = !!plan?.plan_data && isPlanComplete(plan.plan_data);
+  const adSetsReady = !!plan?.plan_data && getAdSets(plan.plan_data).length > 0;
+
   // Pre-launch audience check fires for any live draft with a plan (launch is
   // reachable throughout draft now). The list cache is SWR-shared.
   const wantsAudienceCheck = isDraft && !!plan;
@@ -333,7 +346,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // reconciliation so Blot's first reply cites real numbers), then dispatches
   // the directive through the standard chat orchestration. Idempotent: hitting
   // it again on an existing cohort just re-opens the discussion.
-  async function handleStartCreatives() {
+  async function handleStartCreatives({ navigate = true } = {}) {
     if (!plan?.id || startingCreatives) return;
     setActionError(null);
     // Hold the loading state — cleared by the effect below once phase_state is
@@ -342,8 +355,10 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     // and chat had spun up, which let the user fire "Build the ads" twice.
     setStartingCreatives(true);
     try {
-      // Show the Creatives section so the user watches the build happen.
-      setViewedStep("creative");
+      // Show the Creatives section so the user watches the build happen. In the
+      // Ad Sets flow this fires eagerly (auto, at plan time), so we DON'T yank
+      // the user's view — they navigate freely while ads build in the background.
+      if (navigate) setViewedStep("creative");
       if (typeof window === "undefined") return;
       let directive = "Let's build the ads.";
       try {
@@ -575,6 +590,26 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // readiness check uses.
   const cohortEmpty = (readinessCohort?.creatives?.length || 0) === 0;
 
+  // Ad Sets flow: creatives are generated EAGERLY at plan time — no "Build the
+  // ads" click. Once the plan is complete and the creative phase hasn't started,
+  // auto-fire the same start path (without navigating away). Guarded by a ref so
+  // it fires at most once per plan, and by creativePhaseStarted/startingCreatives
+  // so a reload after generation began never re-triggers (the route is idempotent
+  // too, but we don't want to re-burn credits or re-open chat). Placed after
+  // cohortEmpty so every dep is initialized before the dep array reads them.
+  const autoStartedRef = useRef(null);
+  useEffect(() => {
+    if (!adSetsFlow || !showBrief) return;
+    if (!plan?.id || !planComplete) return;
+    if (!cohortEmpty || creativePhaseStarted || startingCreatives) return;
+    if (autoStartedRef.current === plan.id) return;
+    autoStartedRef.current = plan.id;
+    handleStartCreatives({ navigate: false });
+    // handleStartCreatives is a stable closure over plan; the ref guard makes
+    // re-runs no-ops, so we intentionally don't list it as a dep.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adSetsFlow, showBrief, plan?.id, planComplete, cohortEmpty, creativePhaseStarted, startingCreatives]);
+
   const showWizardFooter = activeTab === "plan" && showBrief && !!plan;
   // Compliance ack surfaces inline on the live plan panel for any draft that
   // needs it (the same ack also appears in the Review section's pre-launch
@@ -781,6 +816,8 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
               creativesTotal={creativesTotal}
               onGoToForm={() => setViewedStep("creative")}
             />
+          ) : adSetsFlow && resolvedStep === "adsets" ? (
+            <PlanAdSetsTab campaign={campaign} />
           ) : resolvedStep === "creative" ? (
             <CreativesTab campaign={campaign} />
           ) : (
@@ -805,12 +842,14 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           creativesReady={creativesReady}
           cohortEmpty={cohortEmpty}
           creativePhaseStarted={creativePhaseStarted}
-          planComplete={isPlanComplete(plan.plan_data)}
+          planComplete={planComplete}
           viewedStep={resolvedStep}
           onStepClick={setViewedStep}
           reviewRevealed={reviewRevealed}
           hardGateBlocked={hardGateBlocked}
           complianceBlocked={complianceBlocksPush}
+          adSetsFlow={adSetsFlow}
+          adSetsReady={adSetsReady}
         />
       )}
       {launchModal}

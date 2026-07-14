@@ -23,6 +23,25 @@ const STEPS = [
   { key: "launch", label: "Review" },
 ];
 
+// Ad Sets flow (NEXT_PUBLIC_AD_SETS_FLOW): a 4th surface, and everything is
+// generated at plan time — so the footer is one button ("Review"), never a
+// sequenced Build/Review/Launch. All four dots are always visible (free nav).
+const STEPS_WITH_ADSETS = [
+  { key: "plan", label: "Plan" },
+  { key: "adsets", label: "Ad sets" },
+  { key: "creative", label: "Creatives" },
+  { key: "launch", label: "Review" },
+];
+
+// Ad Sets flow action: no "Build the ads" step (creatives are eager-generated).
+// One button that's "Review" (enabled once plan + ad sets + creatives are all
+// ready) and becomes "Launch to Meta" on the Review step.
+function actionForAdSetsFlow({ onReview, onPush, onViewCampaign, isLaunched, onReviewStep, reviewReady, launchBlocked }) {
+  if (isLaunched) return { label: "View Campaign", handler: onViewCampaign, disabled: !onViewCampaign, nav: true };
+  if (onReviewStep) return { label: "Launch to Meta", handler: launchBlocked ? null : onPush, disabled: launchBlocked };
+  return { label: "Review", handler: reviewReady ? onReview : null, disabled: !reviewReady };
+}
+
 // The single primary action. Sequenced: "Build the ads" while the cohort is
 // empty → "Review" once creatives are staged (advances to and reveals the
 // Review step) → "Launch to Meta" once the user is on the Review step. Both
@@ -111,31 +130,49 @@ export default function WizardFooter({
   // compliance ack. Either unmet disables launch.
   hardGateBlocked = false,
   complianceBlocked = false,
+  // Ad Sets flow (NEXT_PUBLIC_AD_SETS_FLOW): 4 always-visible tabs + single
+  // Review button; creatives are eager-generated so there's no Build step.
+  adSetsFlow = false,
+  adSetsReady = true,
 }) {
   const isLaunched = status === "pushed" || !!success;
   const onReviewStep = viewedStep === "launch";
-  // Hide the Review dot until it's been revealed (or the plan is launched).
-  const steps =
-    reviewRevealed || onReviewStep || isLaunched ? STEPS : STEPS.filter((s) => s.key !== "launch");
+  // Ad Sets flow shows all four dots always (free nav). Legacy flow hides the
+  // Review dot until it's been revealed (or the plan is launched).
+  const steps = adSetsFlow
+    ? STEPS_WITH_ADSETS
+    : reviewRevealed || onReviewStep || isLaunched
+      ? STEPS
+      : STEPS.filter((s) => s.key !== "launch");
   const viewedIdx = steps.findIndex((s) => s.key === viewedStep);
-  const action = actionFor({
-    onStartCreatives,
-    onReview,
-    onPush,
-    onViewCampaign,
-    creativesReady,
-    cohortEmpty,
-    creativePhaseStarted,
-    isLaunched,
-    onReviewStep,
-    hardGateBlocked,
-    complianceBlocked,
-  });
+  const action = adSetsFlow
+    ? actionForAdSetsFlow({
+        onReview, onPush, onViewCampaign, isLaunched, onReviewStep,
+        reviewReady: planComplete && adSetsReady && creativesReady,
+        launchBlocked: !creativesReady || hardGateBlocked || complianceBlocked,
+      })
+    : actionFor({
+        onStartCreatives,
+        onReview,
+        onPush,
+        onViewCampaign,
+        creativesReady,
+        cohortEmpty,
+        creativePhaseStarted,
+        isLaunched,
+        onReviewStep,
+        hardGateBlocked,
+        complianceBlocked,
+      });
   // Hint next to the button while Review is the action but still disabled
   // (creatives not complete). Tells the user what unlocks the button rather
   // than leaving a dead grey button unexplained. Hidden during the loading
   // state — the button itself reads "Working…" then.
   const showCompleteHint = !busy && action.label === "Review" && action.disabled;
+  // In the Ad Sets flow the Review button is disabled while creatives are still
+  // eager-generating — say so, rather than the generic "complete to review".
+  const hintText =
+    adSetsFlow && creativePhaseStarted && !creativesReady ? "building your ads…" : "complete to review";
 
   // Per-step completion. Plan is complete only when every data point on the
   // Plan page is filled (planComplete) — not merely because a draft exists.
@@ -144,6 +181,7 @@ export default function WizardFooter({
   // and creatives are ready (i.e. launch is unblocked).
   const completedFor = (key) => {
     if (key === "plan") return planComplete;
+    if (key === "adsets") return adSetsReady;
     if (key === "creative") return !cohortEmpty && creativesReady;
     if (key === "launch") {
       return (
@@ -189,7 +227,7 @@ export default function WizardFooter({
         </div>
         <div className="flex items-center gap-3 shrink-0">
           {showCompleteHint && (
-            <span className="text-[12px] text-slate whitespace-nowrap">complete to review</span>
+            <span className="text-[12px] text-slate whitespace-nowrap">{hintText}</span>
           )}
           <button
             type="button"
