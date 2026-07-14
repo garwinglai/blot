@@ -698,7 +698,12 @@ async function pushFixedCreatives({
     // a mixed plan never fans a form ad into a website ad set. The form/link is
     // decided HERE (on the creative's CTA), matching Meta's model.
     const dest = adSetDestByMetaId[targetMetaAdSetIds[0]] || defaultDest;
-    const adLeadFormId = dest?.leadFormId || null;
+    // Per-ad Instant Form (Slice B): the form attached to THIS ad wins over the
+    // ad set's form — but only when the ad set runs an Instant Form (ON_AD). A
+    // website ad set never carries a form, even if a stale one rides the creative.
+    const adLeadFormId = dest?.destinationType === "ON_AD"
+      ? (ad.metadata?.lead_form_id || dest?.leadFormId || null)
+      : null;
     const adLinkUrl = appendUtms(dest?.landingUrl || landingPageUrl, label, angleId);
 
     log("creative_create_start", { generatedAdId: ad.id, angleId, adSets: targetMetaAdSetIds.length });

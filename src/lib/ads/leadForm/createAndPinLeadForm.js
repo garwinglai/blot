@@ -20,7 +20,7 @@ import { friendlyLeadFormError } from "./friendlyLeadFormError";
 /**
  * @returns {Promise<{ form?: {id,name}, error?: string }>}
  */
-export async function createAndPinLeadForm({ supabase, userId, metaAccessToken, planId, spec }) {
+export async function createAndPinLeadForm({ supabase, userId, metaAccessToken, planId, spec, pin = "plan" }) {
   if (!metaAccessToken) return { error: "Meta isn't connected. Connect the ad account in Settings, then create the form." };
   if (!planId) return { error: "No plan to attach the form to." };
 
@@ -48,8 +48,12 @@ export async function createAndPinLeadForm({ supabase, userId, metaAccessToken, 
     return { error: friendlyLeadFormError(err?.message) };
   }
 
-  // Pin onto the plan — the approved plan is the contract push runs. Also store
-  // the spec so the creative-tab editor repopulates on reopen.
+  // Pin onto the plan as the campaign default — the approved plan is the
+  // contract push runs. Also store the spec so the editor repopulates on reopen.
+  // pin:"none" skips this (the per-ad path writes the form onto specific
+  // creatives itself and manages the default separately).
+  if (pin === "none") return { form };
+
   const { data: planRow } = await supabase
     .from("campaign_plans")
     .select("plan_data")

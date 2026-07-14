@@ -28,19 +28,20 @@ import { normalizePrivacyUrl } from "@/lib/ads/leadForm/normalizePrivacyUrl";
  */
 export default function LandingUrlField({ planId, adIndex, creative, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onSaved }) {
   if (leadDestination === "INSTANT_FORM") {
-    return <InstantFormDestination planId={planId} leadFormName={leadFormName} leadFormSpec={leadFormSpec} onLeadFormSaved={onLeadFormSaved} />;
+    return <InstantFormDestination planId={planId} adIndex={adIndex} creative={creative} leadFormName={leadFormName} leadFormSpec={leadFormSpec} onLeadFormSaved={onLeadFormSaved} />;
   }
   return <WebsiteLandingUrl planId={planId} adIndex={adIndex} creative={creative} planLandingUrl={planLandingUrl} onSaved={onSaved} />;
 }
 
-// Instant Form: the campaign's in-ad form. It's campaign-wide, so it's the same
-// on every ad. Edit opens the full form editor (config + Meta-like preview);
-// the missing-privacy state is what the launch review points back to. Meta
-// needs a privacy policy before the form can go live, so an unfinished form
-// shows a red "Needs privacy policy" note.
-function InstantFormDestination({ planId, leadFormName, leadFormSpec, onLeadFormSaved }) {
+// Instant Form: the in-ad form for THIS ad. Prefers the ad's own form (Slice B —
+// per-ad forms) and falls back to the campaign form. Edit opens the full editor
+// (config + Meta-like preview + a per-ad apply picker). Meta needs a privacy
+// policy before the form can go live, so an unfinished form shows a red note.
+function InstantFormDestination({ planId, adIndex, creative, leadFormName, leadFormSpec, onLeadFormSaved }) {
   const [editing, setEditing] = useState(false);
-  const needsPrivacy = !!normalizePrivacyUrl(leadFormSpec?.privacyPolicyUrl).error;
+  const adFormName = creative?.lead_form_name || leadFormName;
+  const adSpec = creative?.lead_form_spec || leadFormSpec;
+  const needsPrivacy = !!normalizePrivacyUrl(adSpec?.privacyPolicyUrl).error;
 
   return (
     <FieldShell label="Destination" hint="in-ad form" as="div">
@@ -49,7 +50,7 @@ function InstantFormDestination({ planId, leadFormName, leadFormSpec, onLeadForm
           <span className="shrink-0 text-[10px] font-medium text-plum bg-plum/[0.08] px-1.5 py-0.5 rounded">
             Instant Form
           </span>
-          <span className="text-ink truncate flex-1">{leadFormName || "Lead form"}</span>
+          <span className="text-ink truncate flex-1">{adFormName || "Lead form"}</span>
           <button onClick={() => setEditing(true)}
             className="shrink-0 inline-flex items-center gap-1 text-[11px] text-plum hover:text-plum/80 transition-colors">
             <PencilSquareIcon className="w-3.5 h-3.5" /> Edit
@@ -58,7 +59,7 @@ function InstantFormDestination({ planId, leadFormName, leadFormSpec, onLeadForm
         <p className={`text-[11px] mt-1.5 leading-snug ${needsPrivacy ? "text-red-500" : "text-slate/60"}`}>
           {needsPrivacy
             ? "Needs a privacy policy link before it can launch. Click Edit to add it."
-            : "Leads fill this out inside the ad — no landing page. Same form across every ad."}
+            : "Leads fill this out inside the ad — no landing page."}
         </p>
       </div>
       {editing && (
@@ -66,7 +67,8 @@ function InstantFormDestination({ planId, leadFormName, leadFormSpec, onLeadForm
           isOpen={editing}
           onClose={() => setEditing(false)}
           planId={planId}
-          spec={leadFormSpec}
+          currentAdIndex={adIndex}
+          spec={adSpec}
           onSaved={onLeadFormSaved}
         />
       )}

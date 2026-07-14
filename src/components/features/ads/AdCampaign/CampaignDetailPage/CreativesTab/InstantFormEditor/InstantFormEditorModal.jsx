@@ -2,30 +2,45 @@
 
 import { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
+import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import FormConfigColumn from "./FormConfigColumn";
 import FormPreview from "./FormPreview";
+import ApplyToAdsPicker from "./ApplyToAdsPicker";
 import { hydrateSpec, isPrivacyValid } from "./formSpec";
 
 /**
  * InstantFormEditorModal — configure the Meta Instant Form for a leads plan.
  *
- * Every ad in a leads campaign captures leads through ONE campaign-wide form
- * (Meta owns it on the Page). This is the single place the user configures it.
- * The left column is the editor; the right column is a phone mockup that mimics
- * what a lead SEES when they tap the ad's form — so the user knows exactly what
- * they're shipping before it goes live.
+ * The in-ad form leads fill out. The form attaches to the ad's creative (Meta's
+ * model), so it can differ per ad — this editor saves to whichever ads you pick
+ * (the current ad by default, or all). The left column is the editor; the right
+ * column is a phone mockup that mimics what a lead SEES when they tap the form.
  *
- * Save posts the full spec to /api/plans/[id]/lead-form. Meta MANDATES a
- * privacy-policy URL to CREATE the form, so without one we still save the spec
- * as a draft (the launch review flags the missing policy and points back here).
- * With a valid privacy URL the endpoint creates the Meta form and pins it.
+ * Save posts the spec + chosen ad indices to /api/plans/[id]/lead-form. Meta
+ * MANDATES a privacy-policy URL to CREATE the form, so without one we still save
+ * the spec as a draft (a red note flags the missing policy). With a valid
+ * privacy URL the endpoint creates the Meta form and attaches it to the ads.
  */
-export default function InstantFormEditorModal({ isOpen, onClose, planId, spec: initialSpec, onSaved }) {
+export default function InstantFormEditorModal({ isOpen, onClose, planId, currentAdIndex = null, spec: initialSpec, onSaved }) {
   const [spec, setSpec] = useState(() => hydrateSpec(initialSpec));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const { draft, refresh } = useCohortDraft(planId);
+  const creatives = draft?.creatives || [];
+  // Which ads to save to. The ad you opened from is checked by default; the
+  // picker lets you extend to all ads or a subset.
+  const [selected, setSelected] = useState(() => new Set(currentAdIndex != null ? [currentAdIndex] : []));
 
   const patch = (fields) => setSpec((s) => ({ ...s, ...fields }));
+  const toggle = (idx) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  const selectAll = (all) =>
+    setSelected(all ? new Set(creatives.map((c) => c.ad_index)) : new Set(currentAdIndex != null ? [currentAdIndex] : []));
 
   async function save() {
     setSaving(true);
@@ -34,11 +49,11 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, spec: 
       const res = await fetch(`/api/plans/${planId}/lead-form`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(spec),
+        body: JSON.stringify({ ...spec, adIndices: [...selected] }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body?.error || "Couldn't save the form.");
-      await onSaved?.();
+      await Promise.all([onSaved?.(), refresh?.()]);
       onClose();
     } catch (err) {
       setError(err.message);
@@ -47,16 +62,26 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, spec: 
     }
   }
 
+  const appliedCount = selected.size;
+
   return (
     <Modal isOpen={isOpen} onClose={onClose} maxWidth="max-w-3xl" showCloseButton
       title="Instant Form" closeOnBackdrop={false}>
       <p className="text-[13px] text-slate/70 -mt-2 mb-4">
-        This is the form leads fill out inside your ad. Same form on every ad in the campaign.
+        This is the form leads fill out inside your ad.
       </p>
       <div className="grid grid-cols-1 md:grid-cols-[1fr_260px] gap-6">
         <FormConfigColumn spec={spec} patch={patch} />
         <FormPreview spec={spec} />
       </div>
+
+      <ApplyToAdsPicker
+        creatives={creatives}
+        selected={selected}
+        onToggle={toggle}
+        onSelectAll={selectAll}
+        currentAdIndex={currentAdIndex}
+      />
 
       {error && <p className="text-[12px] text-red-600 mt-4">{error}</p>}
 
@@ -65,6 +90,7 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, spec: 
           {isPrivacyValid(spec)
             ? "Ready to launch."
             : "Add your privacy policy link to finish. You can save now and add it later."}
+          {creatives.length > 1 && ` Saving to ${appliedCount} ${appliedCount === 1 ? "ad" : "ads"}.`}
         </p>
         <div className="flex items-center gap-2">
           <button onClick={onClose} className="text-[13px] px-3 py-2 text-slate hover:text-ink transition-colors">
