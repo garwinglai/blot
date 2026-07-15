@@ -5,13 +5,12 @@ import PlanContextRow from "./PlanContext/PlanContextRow";
 import BudgetEditor, { formatBudget } from "./PlanContext/editors/BudgetEditor";
 import ScheduleEditor, { formatSchedule } from "./PlanContext/editors/ScheduleEditor";
 import ObjectiveEditor from "./PlanContext/editors/ObjectiveEditor";
-import OptimizationEventEditor from "./PlanContext/editors/OptimizationEventEditor";
 import BudgetLevelEditor, { budgetLevelLabel as budgetLevelShort } from "./PlanContext/editors/BudgetLevelEditor";
 import BidStrategyEditor, { formatBidStrategy } from "./PlanContext/editors/BidStrategyEditor";
 import SpendCapEditor, { formatSpendCap } from "./PlanContext/editors/SpendCapEditor";
 import TrackingParamsEditor, { formatTrackingParams } from "./PlanContext/editors/TrackingParamsEditor";
 import DestinationEditor from "./PlanContext/editors/DestinationEditor";
-import { pickBudgetContext, buildObjectiveUpdate, buildOptimizationEventUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildTrackingParamsUpdate, buildDestinationUpdate, getPlanLeadDestination } from "./PlanContext/planContextHelpers";
+import { pickBudgetContext, buildObjectiveUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildTrackingParamsUpdate, buildDestinationUpdate, getPlanLeadDestination } from "./PlanContext/planContextHelpers";
 
 // "Campaign setup" block — Meta-level mechanics rendered as a bordered
 // table. Each row uses the shared PlanContextRow grid (label | value |
@@ -27,7 +26,6 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
   const objective = campaign?.objective || v5?.objective;
   const budget = pickBudgetContext({ planData, vm });
   const schedule = planData.schedule || vm?.campaign?.schedule || null;
-  const optimization = pickOptimizationEvent(adSets);
   const sacList = campaign?.special_ad_categories?.length
     ? campaign.special_ad_categories
     : v5?.specialAdCategories;
@@ -81,15 +79,8 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
             <span className="text-ink">{offerSummary.value}</span>
           </PlanContextRow>
         )}
-        {optimization && !isLeads && (
-          <PlanContextRow
-            label={optimizationRowLabel(objective)}
-            onEdit={isEditable ? open("optimization") : null}
-            complete={!!optimization}
-          >
-            <span className="text-ink">{labelEvent(optimization)}</span>
-          </PlanContextRow>
-        )}
+        {/* Conversion event / optimization goal moved to each ad-set card —
+            Meta keeps it per ad set, so it lives on the Ad sets tab now. */}
         {isLeads && (
           <PlanContextRow
             label="Lead destination"
@@ -146,13 +137,6 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         onClose={close}
         currentObjective={objective}
         onSave={(next) => updatePlan(buildObjectiveUpdate(planData, next), { regenerate: ["goal"] })}
-      />
-      <OptimizationEventEditor
-        isOpen={openModal === "optimization"}
-        onClose={close}
-        objective={objective}
-        currentEvent={optimization}
-        onSave={(event) => updatePlan(buildOptimizationEventUpdate(planData, event))}
       />
       <BudgetLevelEditor
         isOpen={openModal === "budget_level"}
@@ -214,23 +198,6 @@ function buildOfferSummary(offer) {
   return { value: offer.description, aside: asideParts.length ? asideParts.join(" · ") : null };
 }
 
-function pickOptimizationEvent(adSets) {
-  if (!adSets.length) return null;
-  const events = adSets.map((a) => a?.optimization_event).filter(Boolean);
-  if (!events.length) return null;
-  const unique = Array.from(new Set(events));
-  return unique[0];
-}
-
-// Meta frames delivery optimization differently by objective. Conversion
-// objectives (Sales) optimize toward a CONVERSION EVENT — Purchase, Add to
-// cart — a real editable choice. Upper-funnel objectives (Traffic, Awareness,
-// Engagement) optimize toward a delivery GOAL — landing page views, reach,
-// ThruPlay. Leads is hidden entirely (the event is fixed to Lead).
-function optimizationRowLabel(objective) {
-  return objective === "OUTCOME_SALES" ? "Conversion event" : "Optimization goal";
-}
-
 function objectiveLabel(o) {
   if (o === "OUTCOME_SALES") return "Sales";
   if (o === "OUTCOME_LEADS") return "Leads";
@@ -239,26 +206,6 @@ function objectiveLabel(o) {
   if (o === "OUTCOME_AWARENESS") return "Awareness";
   if (o === "OUTCOME_ENGAGEMENT") return "Engagement";
   return o;
-}
-
-function labelEvent(event) {
-  if (event === "PURCHASE") return "Purchase";
-  if (event === "ADD_TO_CART") return "Add to cart";
-  if (event === "INITIATE_CHECKOUT") return "Initiate checkout";
-  if (event === "VIEW_CONTENT") return "View content";
-  if (event === "LEAD") return "Lead";
-  if (event === "QUALITY_LEAD") return "Quality lead";
-  if (event === "INSTALL") return "App install";
-  if (event === "LINK_CLICK") return "Link click";
-  // Upper-funnel optimization goals (Traffic / Awareness / Engagement) surface
-  // here too — map them so the row reads in plain English, not raw Meta enums.
-  if (event === "LANDING_PAGE_VIEWS") return "Landing page views";
-  if (event === "THRUPLAY") return "ThruPlay (video)";
-  if (event === "REACH") return "Reach";
-  if (event === "IMPRESSIONS") return "Impressions";
-  if (event === "AD_RECALL_LIFT") return "Ad recall";
-  if (event === "POST_ENGAGEMENT") return "Post engagement";
-  return event;
 }
 
 function sacLabel(s) {

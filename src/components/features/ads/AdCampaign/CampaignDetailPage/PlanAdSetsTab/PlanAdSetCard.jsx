@@ -10,8 +10,10 @@ import AdSetCustomAudiencesEditor from "./AdSetCustomAudiencesEditor";
 import AdSetPlacementsEditor from "./AdSetPlacementsEditor";
 import AdSetDetailedTargetingEditor from "./AdSetDetailedTargetingEditor";
 import AdSetDestinationEditor from "./AdSetDestinationEditor";
-import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate } from "@/lib/ads/plan/adSetEditTransforms";
+import OptimizationEventEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/OptimizationEventEditor";
+import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate, buildAdSetOptimizationEventUpdate } from "@/lib/ads/plan/adSetEditTransforms";
 import { customAudiencesSummary } from "@/lib/ads/plan/customAudienceOptions";
+import { labelEvent, optimizationRowLabel } from "@/lib/ads/plan/optimizationEventLabels";
 
 /**
  * One editable ad set in the plan wizard, rendered with the same PlanContextRow
@@ -33,6 +35,11 @@ export default function PlanAdSetCard({
   // always sends to the website, so the destination row is read-only there —
   // editing it would stamp the LEAD event and break the push.
   const isLeads = planData?.objective === "LEADS";
+  // Meta objective (OUTCOME_SALES / OUTCOME_TRAFFIC…) — the OptimizationEventEditor
+  // keys its valid events off this. The conversion event is per ad set in Meta,
+  // so it lives on this card. Hidden for LEADS (the event is fixed to Lead).
+  const metaObjective = planData?.campaigns?.[0]?.objective || null;
+  const showOptEvent = !!metaObjective && metaObjective !== "OUTCOME_LEADS";
   const [openModal, setOpenModal] = useState(null);
   const t = adSet?.targeting || {};
 
@@ -71,6 +78,15 @@ export default function PlanAdSetCard({
         <PlanContextRow label="Destination" aside={destinationAside(isForm)} complete={Boolean(destination)} onEdit={isLeads ? edit("destination") : null}>
           <span className="text-ink">{isForm ? "Instant Form" : "Website"}</span>
         </PlanContextRow>
+        {showOptEvent && (
+          <PlanContextRow
+            label={optimizationRowLabel(metaObjective)}
+            complete={Boolean(adSet?.optimization_event)}
+            onEdit={edit("optimization")}
+          >
+            <span className="text-ink">{labelEvent(adSet?.optimization_event)}</span>
+          </PlanContextRow>
+        )}
         <PlanContextRow label="Audience" complete onEdit={edit("audience")}>
           <span className="text-ink">{audienceSummary(adSet)}</span>
         </PlanContextRow>
@@ -96,6 +112,13 @@ export default function PlanAdSetCard({
         current={destination}
         onClose={() => setOpenModal(null)}
         onSave={(loc) => onSetDestination(loc)}
+      />
+      <OptimizationEventEditor
+        isOpen={openModal === "optimization"}
+        onClose={() => setOpenModal(null)}
+        objective={metaObjective}
+        currentEvent={adSet?.optimization_event}
+        onSave={(event) => onSave(buildAdSetOptimizationEventUpdate(planData, index, event))}
       />
       <AudienceEditor
         isOpen={openModal === "audience"}

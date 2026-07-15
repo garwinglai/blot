@@ -3,6 +3,7 @@ import {
   buildAdSetDestinationUpdate, buildAdSetLandingUrlUpdate, buildAddAdSet, buildRemoveAdSet,
   buildAdSetAudienceUpdate, buildAdSetGeoUpdate, buildAdSetBudgetUpdate,
   buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate,
+  buildAdSetOptimizationEventUpdate,
 } from "../adSetEditTransforms";
 import { getAdSets, getAdSetDestination } from "../adSetAccessors";
 
@@ -69,6 +70,15 @@ describe("buildAdSetDestinationUpdate (SALES) — never writes LEAD", () => {
     const next = apply(plan, buildAdSetDestinationUpdate(plan, 0, "WEBSITE"));
     expect(getAdSets(next)[0].optimization_event).toBe("PURCHASE");
     expect(getAdSets(next)[0].promoted_object.custom_event_type).toBe("PURCHASE");
+  });
+});
+
+describe("buildAdSetOptimizationEventUpdate — per-ad-set conversion event", () => {
+  it("sets only the target ad set's event, leaving siblings", () => {
+    const plan = v5([{ name: "A", optimization_event: "PURCHASE" }, { name: "B", optimization_event: "PURCHASE" }]);
+    const next = apply(plan, buildAdSetOptimizationEventUpdate(plan, 1, "ADD_TO_CART"));
+    expect(getAdSets(next)[0].optimization_event).toBe("PURCHASE"); // untouched
+    expect(getAdSets(next)[1].optimization_event).toBe("ADD_TO_CART");
   });
 });
 

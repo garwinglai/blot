@@ -103,6 +103,16 @@ export function buildAdSetDestinationUpdate(planData, index, location, landingUr
   return adSetContainerPartial(planData, next);
 }
 
+/**
+ * Set ONE ad set's conversion / optimization event. Meta keeps this per ad set,
+ * so only the target ad set changes — siblings keep their own event (buildSalesPlan
+ * can cascade PURCHASE on the main set and a shallower event on a thin one).
+ */
+export function buildAdSetOptimizationEventUpdate(planData, index, event) {
+  const next = getAdSets(planData).map((a, i) => (i === index ? { ...a, optimization_event: event } : a));
+  return adSetContainerPartial(planData, next);
+}
+
 /** Set ONE website ad set's landing URL (no destination change). */
 export function buildAdSetLandingUrlUpdate(planData, index, landingUrl) {
   const next = getAdSets(planData).map((a, i) => (i === index ? { ...a, landing_url: landingUrl || null } : a));
