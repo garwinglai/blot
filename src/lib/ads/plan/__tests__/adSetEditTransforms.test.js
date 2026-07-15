@@ -3,7 +3,7 @@ import {
   buildAdSetDestinationUpdate, buildAdSetLandingUrlUpdate, buildAddAdSet, buildRemoveAdSet,
   buildAdSetAudienceUpdate, buildAdSetGeoUpdate, buildAdSetBudgetUpdate,
   buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate,
-  buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate,
+  buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, buildAdSetLanguagesUpdate,
 } from "../adSetEditTransforms";
 import { getAdSets, getAdSetDestination } from "../adSetAccessors";
 
@@ -79,6 +79,26 @@ describe("buildAdSetOptimizationEventUpdate — per-ad-set conversion event", ()
     const next = apply(plan, buildAdSetOptimizationEventUpdate(plan, 1, "ADD_TO_CART"));
     expect(getAdSets(next)[0].optimization_event).toBe("PURCHASE"); // untouched
     expect(getAdSets(next)[1].optimization_event).toBe("ADD_TO_CART");
+  });
+});
+
+describe("buildAdSetLanguagesUpdate — per-ad-set languages (locales)", () => {
+  it("stores deduped { key, name } locales on the target ad set only", () => {
+    const plan = v5([{ name: "A", targeting: { countries: ["US"] } }, { name: "B", targeting: {} }]);
+    const next = apply(plan, buildAdSetLanguagesUpdate(plan, 0, [
+      { key: 6, name: "English (US)" }, { key: 6, name: "English (US)" }, { key: 23, name: "Spanish" },
+    ]));
+    expect(getAdSets(next)[0].targeting.locales).toEqual([{ key: 6, name: "English (US)" }, { key: 23, name: "Spanish" }]);
+    expect(getAdSets(next)[0].targeting.countries).toEqual(["US"]); // preserved
+    expect(getAdSets(next)[1].targeting.locales).toBeUndefined();
+  });
+
+  it("drops entries with a non-numeric key, and clears with an empty list", () => {
+    const plan = v5([{ name: "A", targeting: { locales: [{ key: 6, name: "English" }] } }]);
+    const withJunk = apply(plan, buildAdSetLanguagesUpdate(plan, 0, [{ name: "Nameless" }, { key: "abc" }]));
+    expect(getAdSets(withJunk)[0].targeting.locales).toEqual([]);
+    const cleared = apply(plan, buildAdSetLanguagesUpdate(plan, 0, []));
+    expect(getAdSets(cleared)[0].targeting.locales).toEqual([]);
   });
 });
 

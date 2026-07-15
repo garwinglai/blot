@@ -11,8 +11,9 @@ import AdSetPlacementsEditor from "./AdSetPlacementsEditor";
 import AdSetDetailedTargetingEditor from "./AdSetDetailedTargetingEditor";
 import AdSetDestinationEditor from "./AdSetDestinationEditor";
 import AdSetDaypartingEditor from "./AdSetDaypartingEditor";
+import AdSetLanguagesEditor from "./AdSetLanguagesEditor";
 import OptimizationEventEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/OptimizationEventEditor";
-import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate, buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, DAYPART_DAY_LABELS } from "@/lib/ads/plan/adSetEditTransforms";
+import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate, buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, buildAdSetLanguagesUpdate, DAYPART_DAY_LABELS } from "@/lib/ads/plan/adSetEditTransforms";
 import { customAudiencesSummary } from "@/lib/ads/plan/customAudienceOptions";
 import { labelEvent, optimizationRowLabel } from "@/lib/ads/plan/optimizationEventLabels";
 
@@ -100,6 +101,9 @@ export default function PlanAdSetCard({
         <PlanContextRow label="Region" complete onEdit={edit("region")}>
           <span className="text-ink">{regionSummary(adSet)}</span>
         </PlanContextRow>
+        <PlanContextRow label="Languages" complete onEdit={edit("languages")}>
+          <span className="text-ink">{languagesSummary(adSet)}</span>
+        </PlanContextRow>
         <PlanContextRow label="Placements" aside={placementsCaption(adSet)} complete onEdit={edit("placements")}>
           <span className="text-ink">{placementsSummary(adSet)}</span>
         </PlanContextRow>
@@ -171,6 +175,12 @@ export default function PlanAdSetCard({
         isLifetime={isLifetime}
         onClose={() => setOpenModal(null)}
         onSave={(window) => onSave(buildAdSetDaypartingUpdate(planData, index, window))}
+      />
+      <AdSetLanguagesEditor
+        isOpen={openModal === "languages"}
+        adSet={adSet}
+        onClose={() => setOpenModal(null)}
+        onSave={(locales) => onSave(buildAdSetLanguagesUpdate(planData, index, locales))}
       />
     </div>
   );
@@ -246,6 +256,15 @@ function placementsSummary(adSet) {
   const base = p.map((x) => names[x] || x).join(", ");
   const narrowed = p.some((x) => Array.isArray(adSet?.targeting?.[`${x}_positions`]) && adSet.targeting[`${x}_positions`].length);
   return narrowed ? `${base} · select positions` : base;
+}
+
+// Languages: all languages (default) or the restricted list.
+function languagesSummary(adSet) {
+  const list = adSet?.targeting?.locales;
+  if (!Array.isArray(list) || list.length === 0) return "All languages";
+  const names = list.map((l) => l?.name).filter(Boolean);
+  if (names.length <= 2) return names.join(", ");
+  return `${names[0]} + ${names.length - 1} more`;
 }
 
 // Ad schedule: "Runs all the time" (default) or a day + hour window.

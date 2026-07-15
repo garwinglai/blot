@@ -480,6 +480,13 @@ async function pushAdSetsAndAds({
       }
     }
 
+    // Languages — Meta wants raw numeric locale keys. Empty/absent = all
+    // languages (Meta's default), so we only send a restriction when set.
+    if (Array.isArray(t.locales) && t.locales.length) {
+      const keys = t.locales.map((l) => Number(l?.key ?? l)).filter((n) => Number.isFinite(n));
+      if (keys.length) targeting.locales = keys;
+    }
+
     // Detailed targeting — interests. Sent via flexible_spec (Meta's current
     // structure) as { id, name } refs. With Advantage+ Audience these are a
     // starting suggestion Meta expands beyond; without it, a hard constraint.

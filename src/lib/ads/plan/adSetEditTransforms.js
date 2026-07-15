@@ -296,6 +296,27 @@ export function buildAdSetPlacementsUpdate(planData, index, { automatic, platfor
   return adSetContainerPartial(planData, next);
 }
 
+/**
+ * Set ONE ad set's languages (Meta locales). Stored as [{ key, name }] — push
+ * sends the numeric keys. Empty = all languages (Meta's default). Dedups by key,
+ * drops entries missing a numeric key.
+ */
+export function buildAdSetLanguagesUpdate(planData, index, locales) {
+  const clean = [];
+  const seen = new Set();
+  for (const l of Array.isArray(locales) ? locales : []) {
+    const key = Number(l?.key);
+    if (!Number.isFinite(key) || seen.has(key)) continue;
+    seen.add(key);
+    clean.push({ key, name: l?.name ? String(l.name) : String(key) });
+  }
+  const next = getAdSets(planData).map((a, i) => {
+    if (i !== index) return a;
+    return { ...a, targeting: { ...(a?.targeting || {}), locales: clean } };
+  });
+  return adSetContainerPartial(planData, next);
+}
+
 /** Day labels by Meta's adset_schedule index (0 = Sunday … 6 = Saturday). */
 export const DAYPART_DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
