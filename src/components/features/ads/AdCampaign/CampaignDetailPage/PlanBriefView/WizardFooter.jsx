@@ -19,7 +19,7 @@ import { ArrowRightIcon } from "@heroicons/react/24/outline";
 // before then.
 const STEPS = [
   { key: "plan", label: "Campaign" },
-  { key: "creative", label: "Creatives" },
+  { key: "creative", label: "Ads" },
   { key: "launch", label: "Review" },
 ];
 
@@ -29,7 +29,7 @@ const STEPS = [
 const STEPS_WITH_ADSETS = [
   { key: "plan", label: "Campaign" },
   { key: "adsets", label: "Ad sets" },
-  { key: "creative", label: "Creatives" },
+  { key: "creative", label: "Ads" },
   { key: "launch", label: "Review" },
 ];
 
@@ -196,7 +196,11 @@ export default function WizardFooter({
       <div className="px-4 py-3 max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <div className="flex items-center gap-2 min-w-0">
           {steps.map((step, i) => {
-            const clickable = !!onStepClick && !isLaunched;
+            // Tabs stay navigable after launch — the brief becomes a read-only
+            // record, but the user can still click back through Campaign / Ad
+            // sets / Ads to review what shipped. (Editing is gated separately by
+            // the brief's isEditable, not by hiding navigation.)
+            const clickable = !!onStepClick;
             const isViewed = i === viewedIdx;
             return (
               <div key={step.key} className="flex items-center gap-2">
