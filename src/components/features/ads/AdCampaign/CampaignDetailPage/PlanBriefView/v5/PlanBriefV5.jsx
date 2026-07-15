@@ -4,7 +4,10 @@ import { useCallback, useState } from "react";
 import { mutate as globalMutate } from "swr";
 import { PencilSquareIcon } from "@heroicons/react/24/outline";
 import { useProducts } from "@/hooks/products/useProducts";
+import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
+import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { campaignPlanKey, planCacheId } from "@/hooks/campaign/campaignPlanKey";
+import GeneratingBanner from "../../GeneratingBanner";
 import CampaignSetupBlock from "./CampaignSetupBlock";
 // import BenchmarksBlock from "./BenchmarksBlock"; // hidden — see the Benchmarks section below
 import PriorKnowledge from "../../PriorKnowledge";
@@ -19,7 +22,11 @@ import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 // Meta's real structure. updatePlan owns the SWR cache write so sibling surfaces
 // re-derive from one place.
 export default function PlanBriefV5({ plan, vm, v5, brandKit, cacheCampaignId }) {
-  const isEditable = plan?.status !== "pushed";
+  // Lock editing while the creative batch is generating (a half-built plan
+  // shouldn't shift under the user), and once pushed to Meta (read-only record).
+  const { draft: cohortDraft } = useCohortDraft(plan?.id);
+  const generating = getPhaseState(cohortDraft?.locked_state).status === PHASE_STATUSES.GENERATING;
+  const isEditable = plan?.status !== "pushed" && !generating;
   // Write edits back to the exact key useCampaignPlan loaded the plan under.
   // cacheCampaignId is threaded from the loader; the plan-field fallbacks keep
   // this correct if a caller forgets to pass it. plan.campaign_id alone is null
@@ -48,6 +55,7 @@ export default function PlanBriefV5({ plan, vm, v5, brandKit, cacheCampaignId })
 
   return (
     <div className="space-y-10">
+      {generating && <GeneratingBanner />}
       <SummaryPreamble
         plan={plan}
         vm={vm}

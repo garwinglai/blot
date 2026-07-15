@@ -4,7 +4,9 @@ import { useState } from "react";
 import { PlusIcon } from "@heroicons/react/24/outline";
 import { useCampaignPlan } from "@/hooks/campaign";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
+import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { getAdSets, getAdSetDestination } from "@/lib/ads/plan/adSetAccessors";
+import GeneratingBanner from "../GeneratingBanner";
 import { classifyCreativeImpact } from "@/lib/ads/plan/classifyCreativeImpact";
 import {
   buildAdSetDestinationUpdate, buildAddAdSet, buildRemoveAdSet,
@@ -43,9 +45,11 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
   const planData = plan.plan_data || {};
   const adSets = getAdSets(planData);
   const hasCreatives = (draft?.creatives?.length || 0) > 0;
-  // Once pushed to Meta the plan is a read-only record — every ad-set edit,
-  // add, and remove is hidden. Matches the Campaign brief's isEditable gate.
-  const isEditable = plan.status !== "pushed";
+  // While the creative batch is generating, lock editing — a half-built plan
+  // shouldn't shift under the user. Also locked once pushed to Meta (read-only
+  // record). Matches the Campaign brief's isEditable gate.
+  const generating = getPhaseState(draft?.locked_state).status === PHASE_STATUSES.GENERATING;
+  const isEditable = plan.status !== "pushed" && !generating;
 
   async function updatePlan(partial) {
     if (!partial || Object.keys(partial).length === 0) return;
@@ -102,6 +106,8 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
       <p className="text-[13px] text-slate leading-relaxed mb-4">
         Each ad set controls who sees the ads and where leads land. One can use an Instant Form while another sends people to your site.
       </p>
+
+      {generating && <GeneratingBanner />}
 
       {pendingRegen && (
         <div className="mb-4">
