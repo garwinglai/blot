@@ -158,6 +158,28 @@ export function buildAdSetCustomAudiencesUpdate(planData, index, { include = [],
   return adSetContainerPartial(planData, next);
 }
 
+/** Valid Meta ad platforms for manual placement. Order = display order. */
+export const PLACEMENT_PLATFORMS = ["facebook", "instagram", "audience_network", "messenger"];
+
+/**
+ * Set ONE ad set's placements. Advantage+ (automatic) = no publisher_platforms,
+ * which is how push signals "let Meta deliver everywhere" — so automatic stores
+ * an empty array (push guards on length). Manual stores the chosen platforms.
+ * Invalid platform names are dropped. Positions are left to Meta (all valid ones
+ * per platform) — position-level control is a later slice.
+ */
+export function buildAdSetPlacementsUpdate(planData, index, { automatic, platforms } = {}) {
+  const picked = automatic
+    ? []
+    : [...new Set((Array.isArray(platforms) ? platforms : []).filter((p) => PLACEMENT_PLATFORMS.includes(p)))];
+  const next = getAdSets(planData).map((a, i) => {
+    if (i !== index) return a;
+    const t = a?.targeting || {};
+    return { ...a, targeting: { ...t, publisher_platforms: picked } };
+  });
+  return adSetContainerPartial(planData, next);
+}
+
 /** Duplicate the last ad set as a new one (fresh name + local id), re-split budget evenly. */
 export function buildAddAdSet(planData) {
   const adSets = getAdSets(planData);

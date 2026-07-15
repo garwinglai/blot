@@ -6,7 +6,8 @@ import AudienceEditor from "@/components/features/ads/AdCampaign/CampaignDetailP
 import RegionEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/RegionEditor";
 import AdSetBudgetEditor from "./AdSetBudgetEditor";
 import AdSetCustomAudiencesEditor from "./AdSetCustomAudiencesEditor";
-import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate } from "@/lib/ads/plan/adSetEditTransforms";
+import AdSetPlacementsEditor from "./AdSetPlacementsEditor";
+import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate } from "@/lib/ads/plan/adSetEditTransforms";
 import { customAudiencesSummary } from "@/lib/ads/plan/customAudienceOptions";
 
 /**
@@ -80,6 +81,7 @@ export default function PlanAdSetCard({
         <EditableRow label="Audience" value={audienceSummary(adSet)} onEdit={() => setOpenModal("audience")} />
         <EditableRow label="Custom audiences" value={customAudiencesSummary(adSet)} onEdit={() => setOpenModal("customAudiences")} />
         <EditableRow label="Region" value={regionSummary(adSet)} onEdit={() => setOpenModal("region")} />
+        <EditableRow label="Placements" value={placementsSummary(adSet)} onEdit={() => setOpenModal("placements")} />
         {canEditBudget ? (
           <EditableRow label="Budget" value={budgetSummary(adSet, budgetLevel)} onEdit={() => setOpenModal("budget")} />
         ) : (
@@ -112,6 +114,12 @@ export default function PlanAdSetCard({
         adSet={adSet}
         adSetIndex={index}
         onSave={onSave}
+      />
+      <AdSetPlacementsEditor
+        isOpen={openModal === "placements"}
+        adSet={adSet}
+        onClose={() => setOpenModal(null)}
+        onSave={(payload) => onSave(buildAdSetPlacementsUpdate(planData, index, payload))}
       />
       <AdSetBudgetEditor
         isOpen={openModal === "budget"}
@@ -174,6 +182,14 @@ function regionSummary(adSet) {
   if (t.regions?.length) return `${t.regions.length} region${t.regions.length === 1 ? "" : "s"}`;
   const countries = t.countries?.length ? t.countries : ["US"];
   return countries.join(", ");
+}
+
+// Placements: Advantage+ (Meta delivers everywhere) or a manual platform list.
+function placementsSummary(adSet) {
+  const p = adSet?.targeting?.publisher_platforms;
+  if (!Array.isArray(p) || p.length === 0) return "Advantage+";
+  const names = { facebook: "Facebook", instagram: "Instagram", audience_network: "Audience Network", messenger: "Messenger" };
+  return p.map((x) => names[x] || x).join(", ");
 }
 
 function budgetSummary(adSet, budgetLevel) {

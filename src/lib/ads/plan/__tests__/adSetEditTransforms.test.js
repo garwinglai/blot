@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildAdSetDestinationUpdate, buildAdSetLandingUrlUpdate, buildAddAdSet, buildRemoveAdSet,
   buildAdSetAudienceUpdate, buildAdSetGeoUpdate, buildAdSetBudgetUpdate,
-  buildAdSetCustomAudiencesUpdate,
+  buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate,
 } from "../adSetEditTransforms";
 import { getAdSets, getAdSetDestination } from "../adSetAccessors";
 
@@ -148,6 +148,23 @@ describe("buildAdSetCustomAudiencesUpdate — sets ONE ad set's include/exclude 
     const t = getAdSets(next)[0].targeting;
     expect(t.custom_audiences).toEqual([{ id: "lal1" }]); // deduped, replaced old
     expect(t.excluded_custom_audiences).toEqual([]); // cleared
+  });
+});
+
+describe("buildAdSetPlacementsUpdate — sets ONE ad set's placements", () => {
+  it("manual stores the picked platforms (invalid dropped) on the target ad set only", () => {
+    const plan = v5([{ name: "A", targeting: { countries: ["US"] } }, { name: "B", targeting: {} }]);
+    const next = apply(plan, buildAdSetPlacementsUpdate(plan, 0, { automatic: false, platforms: ["instagram", "bogus", "facebook"] }));
+    const sets = getAdSets(next);
+    expect(sets[0].targeting.publisher_platforms).toEqual(["instagram", "facebook"]);
+    expect(sets[0].targeting.countries).toEqual(["US"]); // preserved
+    expect(sets[1].targeting.publisher_platforms).toBeUndefined(); // untouched
+  });
+
+  it("automatic stores an empty list (push reads that as Advantage+)", () => {
+    const plan = v5([{ name: "A", targeting: { publisher_platforms: ["instagram"] } }]);
+    const next = apply(plan, buildAdSetPlacementsUpdate(plan, 0, { automatic: true }));
+    expect(getAdSets(next)[0].targeting.publisher_platforms).toEqual([]);
   });
 });
 

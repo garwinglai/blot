@@ -452,6 +452,17 @@ async function pushAdSetsAndAds({
     if (typeof t.age_max === "number") targeting.age_max = t.age_max;
     if (Array.isArray(t.genders) && t.genders.length) targeting.genders = t.genders;
 
+    // Placements. No publisher_platforms = Advantage+ Placements (automatic) —
+    // Meta's default and recommendation, so we omit it and let Meta deliver
+    // everywhere. A non-empty list = manual restriction to the chosen platforms;
+    // we leave positions unset so Meta uses all valid positions for each.
+    if (Array.isArray(t.publisher_platforms) && t.publisher_platforms.length) {
+      targeting.publisher_platforms = t.publisher_platforms;
+      for (const key of ["facebook_positions", "instagram_positions", "audience_network_positions", "messenger_positions"]) {
+        if (Array.isArray(t[key]) && t[key].length) targeting[key] = t[key];
+      }
+    }
+
     // Pull planned exclusions + Advantage+ Audience flag from plan_data. The
     // strategist sets these on each ad_set's targeting object; createAdSet
     // (adsets/write.js) merges them into the Meta API call.
