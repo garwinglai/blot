@@ -80,10 +80,10 @@ export default function PlanAdSetCard({
 
       <div className="mt-3 border-t border-slate/12 pt-3 space-y-2">
         <EditableRow label="Audience" value={audienceSummary(adSet)} onEdit={() => setOpenModal("audience")} />
-        <EditableRow label="Detailed targeting" value={interestsSummary(adSet)} onEdit={() => setOpenModal("interests")} />
-        <EditableRow label="Custom audiences" value={customAudiencesSummary(adSet)} onEdit={() => setOpenModal("customAudiences")} />
+        <EditableRow label="Detailed targeting" value={interestsSummary(adSet)} caption={adSet?.targeting_rationale || null} onEdit={() => setOpenModal("interests")} />
+        <EditableRow label="Custom audiences" value={customAudiencesSummary(adSet)} caption={customAudiencesCaption(adSet)} onEdit={() => setOpenModal("customAudiences")} />
         <EditableRow label="Region" value={regionSummary(adSet)} onEdit={() => setOpenModal("region")} />
-        <EditableRow label="Placements" value={placementsSummary(adSet)} onEdit={() => setOpenModal("placements")} />
+        <EditableRow label="Placements" value={placementsSummary(adSet)} caption={placementsCaption(adSet)} onEdit={() => setOpenModal("placements")} />
         {canEditBudget ? (
           <EditableRow label="Budget" value={budgetSummary(adSet, budgetLevel)} onEdit={() => setOpenModal("budget")} />
         ) : (
@@ -93,12 +93,6 @@ export default function PlanAdSetCard({
           </div>
         )}
       </div>
-
-      {adSet?.targeting_rationale && (
-        <p className="mt-2.5 text-[11px] text-slate/70 leading-snug">
-          <span className="text-slate/50">Blot&rsquo;s call:</span> {adSet.targeting_rationale}
-        </p>
-      )}
 
       <AudienceEditor
         isOpen={openModal === "audience"}
@@ -159,20 +153,27 @@ function Toggle({ active, onClick, children }) {
   );
 }
 
-function EditableRow({ label, value, onEdit }) {
+// One setting row. `caption` is Blot's plain-English reasoning for the value —
+// LLM-authored for detailed targeting, deterministic for the settings whose
+// call is fixed (placements, custom audiences). Renders muted under the row so
+// the card explains the decision instead of showing a passive blank.
+function EditableRow({ label, value, caption, onEdit }) {
   return (
-    <div className="flex items-center justify-between gap-3 text-[12px]">
-      <span className="text-slate/60 shrink-0">{label}</span>
-      <div className="flex items-center gap-2 min-w-0">
-        <span className="text-ink truncate">{value}</span>
-        <button
-          type="button"
-          onClick={onEdit}
-          className="shrink-0 inline-flex items-center gap-1 text-[11px] text-plum hover:text-plum/80 transition-colors"
-        >
-          <PencilSquareIcon className="w-3.5 h-3.5" /> Edit
-        </button>
+    <div>
+      <div className="flex items-center justify-between gap-3 text-[12px]">
+        <span className="text-slate/60 shrink-0">{label}</span>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-ink truncate">{value}</span>
+          <button
+            type="button"
+            onClick={onEdit}
+            className="shrink-0 inline-flex items-center gap-1 text-[11px] text-plum hover:text-plum/80 transition-colors"
+          >
+            <PencilSquareIcon className="w-3.5 h-3.5" /> Edit
+          </button>
+        </div>
       </div>
+      {caption && <p className="mt-0.5 text-[11px] text-slate/55 leading-snug">{caption}</p>}
     </div>
   );
 }
@@ -206,6 +207,27 @@ function interestsSummary(adSet) {
   if (!Array.isArray(list) || list.length === 0) return "Broad (recommended)";
   if (list.length <= 2) return list.map((i) => i.name).filter(Boolean).join(", ");
   return `${list[0]?.name} + ${list.length - 1} more`;
+}
+
+// Deterministic reasoning behind the custom-audience call. Reads the ad set's
+// actual state (no decision made here) — the point is to explain the default so
+// "None" doesn't read as a passive blank, not to pretend Blot chose anything.
+function customAudiencesCaption(adSet) {
+  const t = adSet?.targeting || {};
+  const inc = Array.isArray(t.custom_audiences) ? t.custom_audiences.length : 0;
+  const exc = Array.isArray(t.excluded_custom_audiences) ? t.excluded_custom_audiences.length : 0;
+  if (inc && exc) return "Targeting a lookalike to find similar buyers, and excluding past customers so cold budget isn't wasted on them.";
+  if (exc) return "Excluding past customers so cold budget isn't spent on people who already bought.";
+  if (inc) return "Targeting the saved audiences you picked.";
+  return "No customer list connected yet, so there's nothing to retarget or exclude.";
+}
+
+// Deterministic reasoning behind the placements call. Advantage+ is the fixed
+// right default at nearly every budget; manual only when the user restricted it.
+function placementsCaption(adSet) {
+  const p = adSet?.targeting?.publisher_platforms;
+  if (Array.isArray(p) && p.length) return "Delivering only on the placements you picked.";
+  return "Advantage+ placements so Meta delivers wherever it converts, which beats hand-picking.";
 }
 
 // Placements: Advantage+ (Meta delivers everywhere) or a manual platform list.
