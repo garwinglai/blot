@@ -49,4 +49,24 @@ describe("checkFacebookPageSelected", () => {
     expect(r.ok).toBe(true);
     expect(r.detail).toMatch(/12345/);
   });
+
+  // A plan that pins its own Page (Campaign › Identity) satisfies the gate even
+  // when the account has no default page — push uses the pinned page, so must the gate.
+  it("passes on a plan-pinned identity when the account has no default page", () => {
+    const r = checkFacebookPageSelected(
+      { ad_account_id: "act_1", access_token: "tok_live", metadata: {} },
+      { page_id: "999", page_name: "Ellie Pad" },
+    );
+    expect(r.ok).toBe(true);
+    expect(r.detail).toMatch(/Ellie Pad/);
+  });
+
+  it("the plan-pinned page wins over the account default in the gate detail", () => {
+    const r = checkFacebookPageSelected(
+      { ad_account_id: "act_1", access_token: "tok_live", metadata: { page_id: "111", page_name: "Account Page" } },
+      { page_id: "999", page_name: "Pinned Page" },
+    );
+    expect(r.ok).toBe(true);
+    expect(r.detail).toMatch(/Pinned Page/);
+  });
 });

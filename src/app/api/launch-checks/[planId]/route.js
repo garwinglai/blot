@@ -96,7 +96,7 @@ export async function GET(_request, { params }) {
 
     // ── Run the hard gates (2 sync + 2 async)
     const metaAccount = checkMetaAccountConnected(integration);
-    const fbPage = checkFacebookPageSelected(integration);
+    const fbPage = checkFacebookPageSelected(integration, plan.plan_data?.identity);
 
     // Funding source — only call Meta if the prior gates passed (no
     // point burning an API call when no account is selected). When Meta

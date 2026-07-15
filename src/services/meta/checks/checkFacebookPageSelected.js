@@ -23,7 +23,7 @@ function metaIsUsable(integration) {
   return true;
 }
 
-export function checkFacebookPageSelected(integration) {
+export function checkFacebookPageSelected(integration, pinnedIdentity = null) {
   // Cascade: Meta isn't usable — defer the action to the meta_account row.
   if (!metaIsUsable(integration)) {
     return {
@@ -36,8 +36,14 @@ export function checkFacebookPageSelected(integration) {
     };
   }
 
-  const pageId = integration?.metadata?.page_id;
-  const pageName = integration?.metadata?.page_name;
+  // Honor the SAME page push uses: a plan that pins its own Page (Campaign ›
+  // Identity) satisfies the gate even if the account has no default selected —
+  // push reads plan.identity.page_id || account page, so the gate must too.
+  const pinnedPageId = pinnedIdentity?.page_id || null;
+  const pageId = pinnedPageId || integration?.metadata?.page_id;
+  const pageName = pinnedPageId
+    ? pinnedIdentity?.page_name || null
+    : integration?.metadata?.page_name;
 
   if (!pageId) {
     // Page selection only happens inside Meta's embedded-signup popup, so

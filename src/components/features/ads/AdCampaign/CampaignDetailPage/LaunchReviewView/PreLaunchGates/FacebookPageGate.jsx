@@ -5,10 +5,13 @@ import GateRow from "./GateRow";
 import GatePickerModal from "./GatePickerModal";
 import { useGatePicker } from "@/hooks/launch/useGatePicker";
 
-// Facebook page gate. The page drives every creative + the Instant Form lead
-// path. Users pick from a modal list of their advertisable pages (no OAuth
-// re-run) — for both the initial selection and later changes. onConnected
-// refreshes the launch checks so the row flips after a change.
+// Facebook page gate — a pure READINESS check now. Which page the ads post as is
+// chosen on the Campaign tab's Identity row (per-plan), so this no longer offers
+// a "Change" picker (that was a second page picker writing a different field).
+// It stays a check that a usable page exists, and keeps the first-time connect
+// path: an account with NO page can still pick one here, since Campaign Identity
+// has nothing to choose from until the account has at least one page.
+// onConnected refreshes the launch checks after that first-time selection.
 export default function FacebookPageGate({ gate, onConnected }) {
   const [open, setOpen] = useState(false);
 
@@ -25,44 +28,27 @@ export default function FacebookPageGate({ gate, onConnected }) {
 
   if (!gate) return null;
 
-  const modal = (
-    <GatePickerModal
-      isOpen={open}
-      onClose={() => setOpen(false)}
-      title={gate.ok ? "Change Facebook page" : "Pick a Facebook page"}
-      prompt="Pick the page your ads and lead forms run from."
-      noun="page"
-      emptyHint="Create one in Meta Business Suite, then check again."
-      picker={picker}
-    />
-  );
+  // Connected: readiness satisfied — plain green row. Picking WHICH page happens
+  // in Campaign › Identity.
+  if (gate.ok) return <GateRow {...gate} />;
 
-  // Green row: settled, but changeable — quiet "Change" on the right.
-  if (gate.ok) {
-    return (
-      <>
-        <GateRow
-          {...gate}
-          action={
-            <button
-              type="button"
-              onClick={() => setOpen(true)}
-              className="text-[12px] font-medium text-plum hover:underline whitespace-nowrap"
-            >
-              Change
-            </button>
-          }
-        />
-        {modal}
-      </>
-    );
-  }
-
+  // Not connected (first-time): offer to connect/pick a page, since the account
+  // needs at least one before Campaign Identity can choose.
   const cta = gate.cta ? { label: gate.cta?.label || "Pick a page", onClick: () => setOpen(true) } : null;
   return (
     <>
       <GateRow {...gate} cta={cta} />
-      {gate.cta && modal}
+      {gate.cta && (
+        <GatePickerModal
+          isOpen={open}
+          onClose={() => setOpen(false)}
+          title="Pick a Facebook page"
+          prompt="Pick the page your ads and lead forms run from. You can change it per campaign later in the Identity setting."
+          noun="page"
+          emptyHint="Create one in Meta Business Suite, then check again."
+          picker={picker}
+        />
+      )}
     </>
   );
 }
