@@ -12,6 +12,7 @@ import TrackingParamsEditor, { formatTrackingParams } from "./PlanContext/editor
 import IdentityEditor, { formatIdentity } from "./PlanContext/editors/IdentityEditor";
 import DestinationEditor from "./PlanContext/editors/DestinationEditor";
 import { useMetaPages } from "@/hooks/meta/useMetaPages";
+import { assessABTestViability } from "@/playbooks/abTest";
 import { pickBudgetContext, buildObjectiveUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildTrackingParamsUpdate, buildIdentityUpdate, buildDestinationUpdate, getPlanLeadDestination } from "./PlanContext/planContextHelpers";
 
 // "Campaign setup" block — Meta-level mechanics rendered as a bordered
@@ -40,6 +41,17 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
   const bidStrategy = campaign?.bid_strategy || "LOWEST_COST_WITHOUT_CAP";
   const bidCapCents = campaign?.bid_amount_cents ?? null;
   const bidRationale = campaign?.bid_rationale || null;
+  // A/B test is a DECISION, not a control: Blot judges whether a split test is
+  // viable (budget can support two significant cells) and almost always says no,
+  // pooling signal in one campaign. Sales-only (needs a cost-per-sale to judge).
+  const abTest =
+    objective === "OUTCOME_SALES"
+      ? assessABTestViability({
+          dailyBudgetCents: budget.dailyCents,
+          targetCpaCents: planData.economics?.target_cpa_cents,
+          durationDays: budget.durationDays,
+        })
+      : null;
   // Lead destination — only meaningful for LEADS. Prefer the explicit plan field,
   // else derive from the ad-set config (LEAD_GENERATION/page_id → Instant Form).
   const isLeads = objective === "OUTCOME_LEADS";
@@ -100,6 +112,15 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         {campaign && (
           <PlanContextRow label="Bid strategy" aside={bidRationale || undefined} onEdit={isEditable ? open("bid") : null} complete>
             <span className="text-ink">{formatBidStrategy(bidStrategy, bidCapCents)}</span>
+          </PlanContextRow>
+        )}
+        {abTest && (
+          <PlanContextRow
+            label="A/B test"
+            aside={abTest.stale ? `${abTest.reason} (Meta guidance is due for a refresh.)` : abTest.reason}
+            complete
+          >
+            <span className="text-ink">{abTest.recommend ? "Recommended" : "Not recommended"}</span>
           </PlanContextRow>
         )}
         <PlanContextRow
