@@ -33,7 +33,11 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
   const [regenBusy, setRegenBusy] = useState(false);
 
   if (!plan?.id) {
-    return <p className="text-[13px] text-slate/60 p-6">Loading ad sets…</p>;
+    return (
+      <div className="min-w-0 mx-auto w-full pb-8 max-w-2xl">
+        <p className="text-[13px] text-slate/60">Loading ad sets…</p>
+      </div>
+    );
   }
 
   const planData = plan.plan_data || {};
@@ -73,21 +77,34 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
   }
 
   return (
-    <div className="max-w-2xl mx-auto p-6 space-y-4">
-      <div>
-        <h3 className="text-[15px] font-semibold text-ink">Ad sets</h3>
-        <p className="text-[12px] text-slate/70 mt-0.5">
-          Each ad set controls who sees the ads and where leads land. One can use an Instant Form while another sends people to your site.
-        </p>
+    <div className="min-w-0 mx-auto w-full pb-8 max-w-2xl">
+      {/* Title + "Add an ad set" share one row (button right-aligned), matching
+          the Campaign brief's section header rhythm. Description sits below. */}
+      <div className="flex items-center justify-between gap-3 mb-2">
+        <h2 className="text-[15px] font-semibold text-ink">Ad sets</h2>
+        {isEditable && (
+          <button
+            type="button"
+            onClick={() => updatePlan(buildAddAdSet(planData))}
+            className="shrink-0 inline-flex items-center gap-1.5 text-[12px] font-medium text-plum hover:text-plum/80 transition-colors"
+          >
+            <PlusIcon className="w-4 h-4" /> Add an ad set
+          </button>
+        )}
       </div>
+      <p className="text-[13px] text-slate leading-relaxed mb-4">
+        Each ad set controls who sees the ads and where leads land. One can use an Instant Form while another sends people to your site.
+      </p>
 
       {pendingRegen && (
-        <RegenConsentBanner
-          reason={pendingRegen.reason}
-          busy={regenBusy}
-          onKeep={() => setPendingRegen(null)}
-          onRegenerate={handleRegenerate}
-        />
+        <div className="mb-4">
+          <RegenConsentBanner
+            reason={pendingRegen.reason}
+            busy={regenBusy}
+            onKeep={() => setPendingRegen(null)}
+            onRegenerate={handleRegenerate}
+          />
+        </div>
       )}
 
       {adSets.length === 0 ? (
@@ -111,16 +128,6 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
             />
           ))}
         </div>
-      )}
-
-      {isEditable && (
-        <button
-          type="button"
-          onClick={() => updatePlan(buildAddAdSet(planData))}
-          className="inline-flex items-center gap-1.5 text-[12px] font-medium text-plum hover:text-plum/80 transition-colors"
-        >
-          <PlusIcon className="w-4 h-4" /> Add an ad set
-        </button>
       )}
     </div>
   );
