@@ -619,6 +619,7 @@ async function pushAdSetsAndAds({
       await pushDcoCreatives({
         accessToken, adAccountId, pageId, igUserId, metaAdSetIds,
         generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, label,
+        urlParams: planData?.tracking?.url_params || null,
         createdAds, log,
       });
     } else {
@@ -665,6 +666,7 @@ async function pushAdSetsAndAds({
 async function pushDcoCreatives({
   accessToken, adAccountId, pageId, igUserId, metaAdSetIds,
   generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, label,
+  urlParams = null,
   createdAds, log = noopPushLog,
 }) {
   const readyAds = generatedAds.filter((ad) => ad.image_url && ad.status !== "failed");
@@ -687,8 +689,12 @@ async function pushDcoCreatives({
   // here in preference to the plan-level fallback. DCO's link_urls accepts
   // multiple website_url entries — but Meta's component-rotation semantics
   // need verification before we ship mixed-destination DCO ads.
+  // Tracking (UTMs) on the shared DCO link. Components rotate, so there's no
+  // single ad angle — the {ad}/utm_content row resolves empty and drops, leaving
+  // the campaign-level tags (source/medium/campaign).
+  const dcoLinkUrl = appendUtms(landingPageUrl, label, null, urlParams);
   const { assetFeedSpec, objectStorySpec } = buildAssetFeedSpec({
-    generatedAds: readyAds, experiments, landingPageUrl, ctaType, pageId,
+    generatedAds: readyAds, experiments, landingPageUrl: dcoLinkUrl, ctaType, pageId,
   });
   // Give IG placements an identity (DCO serves across IG too). Harmless when null.
   if (igUserId) objectStorySpec.instagram_user_id = igUserId;
