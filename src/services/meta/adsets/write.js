@@ -88,6 +88,11 @@ export async function createAdSet(accessToken, adAccountId, params) {
   if (Array.isArray(params.adsetSchedule) && params.adsetSchedule.length) {
     body.adset_schedule = JSON.stringify(params.adsetSchedule);
   }
+  // Attribution window — array of { event_type, window_days }. Caller gates on a
+  // conversion optimization goal (Meta rejects it otherwise).
+  if (Array.isArray(params.attributionSpec) && params.attributionSpec.length) {
+    body.attribution_spec = JSON.stringify(params.attributionSpec);
+  }
   const res = await client.request(`/${accountId}/adsets`, { method: "POST", body });
   return { id: res.id };
 }

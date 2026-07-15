@@ -22,6 +22,7 @@ import { noopPushLog } from "./pushLogger";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { getAdSetDestination, getAdSetLeadFormId } from "@/lib/ads/plan/adSetAccessors";
 import { resolveUrlParams, applyUrlParams } from "@/lib/ads/plan/trackingParams";
+import { attributionSpec } from "@/lib/ads/plan/attributionPresets";
 
 /** Fetch a Facebook Page the ad account can promote through. */
 export async function fetchPageId(accessToken, adAccountId) {
@@ -574,6 +575,13 @@ async function pushAdSetsAndAds({
           );
         }
       }
+    }
+
+    // Attribution window — only valid on a conversion (OFFSITE_CONVERSIONS) ad
+    // set; Meta rejects it elsewhere. Only send when the user picked a non-default
+    // window (unset = Meta's default, which is the same 7d-click/1d-view).
+    if (optimizationGoal === "OFFSITE_CONVERSIONS" && adSet.attribution_window) {
+      params.attributionSpec = attributionSpec(adSet.attribution_window);
     }
 
     // Dayparting (ad schedule): a day + hour window. Meta only honors it on a

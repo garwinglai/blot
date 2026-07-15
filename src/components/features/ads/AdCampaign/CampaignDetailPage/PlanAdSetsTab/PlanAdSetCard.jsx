@@ -12,10 +12,12 @@ import AdSetDetailedTargetingEditor from "./AdSetDetailedTargetingEditor";
 import AdSetDestinationEditor from "./AdSetDestinationEditor";
 import AdSetDaypartingEditor from "./AdSetDaypartingEditor";
 import AdSetLanguagesEditor from "./AdSetLanguagesEditor";
+import AdSetAttributionEditor from "./AdSetAttributionEditor";
 import OptimizationEventEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/OptimizationEventEditor";
-import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate, buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, buildAdSetLanguagesUpdate, DAYPART_DAY_LABELS } from "@/lib/ads/plan/adSetEditTransforms";
+import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate, buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, buildAdSetLanguagesUpdate, buildAdSetAttributionUpdate, DAYPART_DAY_LABELS } from "@/lib/ads/plan/adSetEditTransforms";
 import { customAudiencesSummary } from "@/lib/ads/plan/customAudienceOptions";
 import { labelEvent, optimizationRowLabel } from "@/lib/ads/plan/optimizationEventLabels";
+import { attributionLabel } from "@/lib/ads/plan/attributionPresets";
 
 /**
  * One editable ad set in the plan wizard, rendered with the same PlanContextRow
@@ -110,6 +112,11 @@ export default function PlanAdSetCard({
         <PlanContextRow label="Ad schedule" aside={daypartingAside(adSet, isLifetime)} complete onEdit={edit("dayparting")}>
           <span className="text-ink">{daypartingSummary(adSet)}</span>
         </PlanContextRow>
+        {metaObjective === "OUTCOME_SALES" && (
+          <PlanContextRow label="Attribution" aside="How long a click or view is credited (reporting only)" complete onEdit={edit("attribution")}>
+            <span className="text-ink">{attributionLabel(adSet?.attribution_window)}</span>
+          </PlanContextRow>
+        )}
         <PlanContextRow label="Budget" complete={budgetComplete} onEdit={canEditBudget ? edit("budget") : null}>
           <span className="text-ink">{budgetSummary(adSet, budgetLevel)}</span>
         </PlanContextRow>
@@ -181,6 +188,12 @@ export default function PlanAdSetCard({
         adSet={adSet}
         onClose={() => setOpenModal(null)}
         onSave={(locales) => onSave(buildAdSetLanguagesUpdate(planData, index, locales))}
+      />
+      <AdSetAttributionEditor
+        isOpen={openModal === "attribution"}
+        adSet={adSet}
+        onClose={() => setOpenModal(null)}
+        onSave={(key) => onSave(buildAdSetAttributionUpdate(planData, index, key))}
       />
     </div>
   );

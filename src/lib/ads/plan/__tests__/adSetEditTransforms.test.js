@@ -4,6 +4,7 @@ import {
   buildAdSetAudienceUpdate, buildAdSetGeoUpdate, buildAdSetBudgetUpdate,
   buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate,
   buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, buildAdSetLanguagesUpdate,
+  buildAdSetAttributionUpdate,
 } from "../adSetEditTransforms";
 import { getAdSets, getAdSetDestination } from "../adSetAccessors";
 
@@ -99,6 +100,21 @@ describe("buildAdSetLanguagesUpdate — per-ad-set languages (locales)", () => {
     expect(getAdSets(withJunk)[0].targeting.locales).toEqual([]);
     const cleared = apply(plan, buildAdSetLanguagesUpdate(plan, 0, []));
     expect(getAdSets(cleared)[0].targeting.locales).toEqual([]);
+  });
+});
+
+describe("buildAdSetAttributionUpdate — per-ad-set attribution window", () => {
+  it("stores a non-default preset key on the target ad set only", () => {
+    const plan = v5([{ name: "A" }, { name: "B" }]);
+    const next = apply(plan, buildAdSetAttributionUpdate(plan, 0, "1d_click"));
+    expect(getAdSets(next)[0].attribution_window).toBe("1d_click");
+    expect(getAdSets(next)[1].attribution_window).toBeUndefined();
+  });
+
+  it("the default preset clears the stored value (unset = Meta default)", () => {
+    const plan = v5([{ name: "A", attribution_window: "1d_click" }]);
+    const next = apply(plan, buildAdSetAttributionUpdate(plan, 0, "7d_click_1d_view"));
+    expect(getAdSets(next)[0].attribution_window).toBeNull();
   });
 });
 

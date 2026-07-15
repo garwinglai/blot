@@ -13,6 +13,7 @@
 
 import { getAdSets } from "./adSetAccessors";
 import { intentToPlanGeo } from "./planEditTransforms";
+import { ATTRIBUTION_DEFAULT } from "./attributionPresets";
 
 /** Build the minimal update partial that replaces the ad-set list in-shape. */
 function adSetContainerPartial(planData, nextAdSets) {
@@ -314,6 +315,17 @@ export function buildAdSetLanguagesUpdate(planData, index, locales) {
     if (i !== index) return a;
     return { ...a, targeting: { ...(a?.targeting || {}), locales: clean } };
   });
+  return adSetContainerPartial(planData, next);
+}
+
+/**
+ * Set ONE ad set's attribution window (preset key, e.g. "7d_click_1d_view").
+ * The default key clears the stored value (unset = Meta's default at push, which
+ * IS 7-day click / 1-day view). Only meaningful on a conversion ad set.
+ */
+export function buildAdSetAttributionUpdate(planData, index, presetKey) {
+  const value = presetKey && presetKey !== ATTRIBUTION_DEFAULT ? presetKey : null;
+  const next = getAdSets(planData).map((a, i) => (i === index ? { ...a, attribution_window: value } : a));
   return adSetContainerPartial(planData, next);
 }
 
