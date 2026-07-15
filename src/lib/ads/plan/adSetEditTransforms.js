@@ -127,6 +127,18 @@ export function buildAdSetGeoUpdate(planData, index, intent) {
   return adSetContainerPartial(planData, next);
 }
 
+/**
+ * Set ONE ad set's daily budget (cents). Only meaningful under ad-set budgets
+ * (ABO) — with a campaign budget (CBO) Meta distributes automatically, so the UI
+ * gates editing. budget_cents wins at push over budget_split_pct; we leave the
+ * split in place so a lifetime campaign's per-ad-set share is untouched.
+ */
+export function buildAdSetBudgetUpdate(planData, index, dailyCents) {
+  const cents = Math.max(0, Math.round(Number(dailyCents) || 0));
+  const next = getAdSets(planData).map((a, i) => (i === index ? { ...a, budget_cents: cents } : a));
+  return adSetContainerPartial(planData, next);
+}
+
 /** Duplicate the last ad set as a new one (fresh name + local id), re-split budget evenly. */
 export function buildAddAdSet(planData) {
   const adSets = getAdSets(planData);

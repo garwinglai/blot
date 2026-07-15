@@ -4,7 +4,8 @@ import { useState } from "react";
 import { TrashIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
 import AudienceEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/AudienceEditor";
 import RegionEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/RegionEditor";
-import { buildAdSetAudienceUpdate } from "@/lib/ads/plan/adSetEditTransforms";
+import AdSetBudgetEditor from "./AdSetBudgetEditor";
+import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate } from "@/lib/ads/plan/adSetEditTransforms";
 
 /**
  * One editable ad set in the plan wizard. Mirrors Meta's ad-set settings so the
@@ -23,6 +24,17 @@ export default function PlanAdSetCard({
   const [url, setUrl] = useState(adSet?.landing_url || "");
   const [openModal, setOpenModal] = useState(null);
   const t = adSet?.targeting || {};
+
+  // Per-ad-set budgets exist only under ABO (ad-set budgets). Under CBO the
+  // campaign owns the budget and Meta splits it, so the row stays read-only.
+  // Lifetime ABO uses a split, not a daily amount, so we gate on daily too.
+  const budgetLevel = planData?.campaigns?.[0]?.budget_level || planData?.budget_level || "campaign";
+  const isLifetime = planData?.budget_period === "lifetime" || planData?.budget_period === "total";
+  const canEditBudget = budgetLevel === "adset" && !isLifetime;
+  const planDailyCents = planData?.daily_budget_cents || (isLifetime ? 0 : planData?.budget_cents) || 0;
+  const adSetDaily = adSet?.budget_cents > 0
+    ? adSet.budget_cents
+    : Math.round(planDailyCents * ((adSet?.budget_split_pct || 0) / 100));
 
   return (
     <div className="rounded-lg border border-slate/20 bg-card p-4">
@@ -65,10 +77,14 @@ export default function PlanAdSetCard({
       <div className="mt-3 border-t border-slate/12 pt-3 space-y-2">
         <EditableRow label="Audience" value={audienceSummary(adSet)} onEdit={() => setOpenModal("audience")} />
         <EditableRow label="Region" value={regionSummary(adSet)} onEdit={() => setOpenModal("region")} />
-        <div className="flex items-center justify-between text-[12px]">
-          <span className="text-slate/60">Budget</span>
-          <span className="text-ink">{budgetSummary(adSet)}</span>
-        </div>
+        {canEditBudget ? (
+          <EditableRow label="Budget" value={budgetSummary(adSet, budgetLevel)} onEdit={() => setOpenModal("budget")} />
+        ) : (
+          <div className="flex items-center justify-between text-[12px]">
+            <span className="text-slate/60">Budget</span>
+            <span className="text-ink">{budgetSummary(adSet, budgetLevel)}</span>
+          </div>
+        )}
       </div>
 
       <AudienceEditor
@@ -87,6 +103,12 @@ export default function PlanAdSetCard({
         adSet={adSet}
         adSetIndex={index}
         onSave={onSave}
+      />
+      <AdSetBudgetEditor
+        isOpen={openModal === "budget"}
+        onClose={() => setOpenModal(null)}
+        dailyCents={adSetDaily}
+        onSave={(cents) => onSave(buildAdSetBudgetUpdate(planData, index, cents))}
       />
     </div>
   );
@@ -145,7 +167,9 @@ function regionSummary(adSet) {
   return countries.join(", ");
 }
 
-function budgetSummary(adSet) {
+function budgetSummary(adSet, budgetLevel) {
+  // CBO: the campaign owns the budget and Meta distributes it.
+  if (budgetLevel !== "adset") return "Controlled by campaign";
   if (typeof adSet?.budget_cents === "number" && adSet.budget_cents > 0) {
     return `$${(adSet.budget_cents / 100).toFixed(2)}/day`;
   }

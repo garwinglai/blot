@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildAdSetDestinationUpdate, buildAdSetLandingUrlUpdate, buildAddAdSet, buildRemoveAdSet,
-  buildAdSetAudienceUpdate, buildAdSetGeoUpdate,
+  buildAdSetAudienceUpdate, buildAdSetGeoUpdate, buildAdSetBudgetUpdate,
 } from "../adSetEditTransforms";
 import { getAdSets, getAdSetDestination } from "../adSetAccessors";
 
@@ -107,6 +107,26 @@ describe("buildAdSetAudienceUpdate — changes ONE ad set's demographics", () =>
     expect(t.age_min).toBe(13); // clamped to 13
     expect(t.age_max).toBe(65); // clamped to 65
     expect(t.genders).toEqual([2]); // invalid gender dropped
+  });
+});
+
+describe("buildAdSetBudgetUpdate — sets ONE ad set's daily budget", () => {
+  it("sets budget_cents on the target ad set only, leaving the split intact", () => {
+    const plan = v5([
+      { name: "A", budget_split_pct: 50 },
+      { name: "B", budget_split_pct: 50 },
+    ]);
+    const next = apply(plan, buildAdSetBudgetUpdate(plan, 0, 2500));
+    const sets = getAdSets(next);
+    expect(sets[0].budget_cents).toBe(2500);
+    expect(sets[0].budget_split_pct).toBe(50); // split untouched (lifetime still works)
+    expect(sets[1].budget_cents).toBeUndefined(); // other ad set untouched
+  });
+
+  it("floors negatives/garbage to 0", () => {
+    const plan = v5([{ name: "A" }]);
+    expect(getAdSets(apply(plan, buildAdSetBudgetUpdate(plan, 0, -5))) [0].budget_cents).toBe(0);
+    expect(getAdSets(apply(plan, buildAdSetBudgetUpdate(plan, 0, "x"))) [0].budget_cents).toBe(0);
   });
 });
 
