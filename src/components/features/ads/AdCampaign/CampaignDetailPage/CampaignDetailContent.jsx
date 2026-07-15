@@ -288,7 +288,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // creative_cohort_drafts.
   // Load for any brief surface (incl. a launched plan in the Plan panel) so the
   // Creatives step + dot stay accurate post-launch, not just during draft.
-  const { draft: readinessCohort, refresh: refreshReadinessCohort, resetDraft: resetReadinessCohort } = useCohortDraft(
+  const { draft: readinessCohort, isLoading: readinessCohortLoading, refresh: refreshReadinessCohort, resetDraft: resetReadinessCohort } = useCohortDraft(
     showBrief && plan?.id ? plan.id : null,
   );
   // The creative phase has begun once the start route has written phase_state
@@ -614,6 +614,12 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   useEffect(() => {
     if (!adSetsFlow || !showBrief) return;
     if (!plan?.id || !planComplete) return;
+    // WAIT for the cohort fetch to settle before deciding. On a reload the draft
+    // loads as null, so cohortEmpty reads true and creativePhaseStarted reads
+    // false for a beat — firing here would re-send "Let's build the ads." on
+    // every refresh. Once loaded, a plan whose phase already started reads
+    // creativePhaseStarted=true and is correctly skipped.
+    if (readinessCohortLoading) return;
     if (!cohortEmpty || creativePhaseStarted || startingCreatives) return;
     if (autoStartedRef.current === plan.id) return;
     autoStartedRef.current = plan.id;
@@ -621,7 +627,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     // handleStartCreatives is a stable closure over plan; the ref guard makes
     // re-runs no-ops, so we intentionally don't list it as a dep.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adSetsFlow, showBrief, plan?.id, planComplete, cohortEmpty, creativePhaseStarted, startingCreatives]);
+  }, [adSetsFlow, showBrief, plan?.id, planComplete, readinessCohortLoading, cohortEmpty, creativePhaseStarted, startingCreatives]);
 
   const showWizardFooter = activeTab === "plan" && showBrief && !!plan;
   // Compliance ack surfaces inline on the live plan panel for any draft that
