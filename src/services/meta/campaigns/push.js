@@ -320,6 +320,11 @@ async function pushSingleCampaign({
   const campaignParams = {
     name: label, objective: metaObjective, status: "PAUSED", specialAdCategories: campaignSac,
   };
+  // Optional campaign spend cap (lifetime ceiling on total spend). Stored in
+  // cents on plan_data; createCampaign sends it in cents. Per-campaign field for
+  // the multi-campaign shape, else the plan-level value.
+  const spendCapCents = campaignEntry.spend_cap_cents ?? planData.spend_cap_cents ?? null;
+  if (spendCapCents != null && spendCapCents > 0) campaignParams.spendCapCents = spendCapCents;
   // Translate the LLM-articulated delivery_type to Meta API params. ASC requires
   // a catalog_id to attach as promoted_object — sanityCheck.checkCatalogForAsc
   // already rejects ASC plans without a catalog upstream, but we re-validate

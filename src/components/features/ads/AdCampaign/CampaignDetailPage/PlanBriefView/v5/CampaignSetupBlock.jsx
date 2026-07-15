@@ -8,6 +8,7 @@ import ObjectiveEditor from "./PlanContext/editors/ObjectiveEditor";
 import OptimizationEventEditor from "./PlanContext/editors/OptimizationEventEditor";
 import BudgetLevelEditor, { budgetLevelLabel as budgetLevelShort } from "./PlanContext/editors/BudgetLevelEditor";
 import BidStrategyEditor, { formatBidStrategy } from "./PlanContext/editors/BidStrategyEditor";
+import SpendCapEditor, { formatSpendCap } from "./PlanContext/editors/SpendCapEditor";
 import DestinationEditor from "./PlanContext/editors/DestinationEditor";
 import { pickBudgetContext, buildObjectiveUpdate, buildOptimizationEventUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildDestinationUpdate, getPlanLeadDestination } from "./PlanContext/planContextHelpers";
 
@@ -30,6 +31,7 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
     ? campaign.special_ad_categories
     : v5?.specialAdCategories;
   const budgetLevel = campaign?.budget_level || planData.budget_level || "campaign";
+  const spendCapCents = campaign?.spend_cap_cents ?? planData.spend_cap_cents ?? null;
   const firstAdSet = adSets[0] || {};
   const bidStrategy = firstAdSet.bid_strategy || "LOWEST_COST_WITHOUT_CAP";
   const bidCapCents = firstAdSet.bid_amount_cents ?? null;
@@ -102,6 +104,14 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
             <span className="text-ink">{formatBidStrategy(bidStrategy, bidCapCents)}</span>
           </PlanContextRow>
         )}
+        <PlanContextRow
+          label="Spend cap"
+          aside="Optional ceiling on total campaign spend"
+          onEdit={isEditable ? open("spend_cap") : null}
+          complete
+        >
+          <span className="text-ink">{formatSpendCap(spendCapCents)}</span>
+        </PlanContextRow>
         {sacList?.length > 0 && (
           <PlanContextRow label="Ad category" aside="Required by Meta for this industry" complete>
             <span className="text-ink">{sacList.map(sacLabel).join(", ")}</span>
@@ -154,6 +164,12 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         onClose={close}
         currentLocation={leadDestination}
         onSave={(location) => updatePlan(buildDestinationUpdate(planData, location))}
+      />
+      <SpendCapEditor
+        isOpen={openModal === "spend_cap"}
+        onClose={close}
+        capCents={spendCapCents}
+        onSave={(cents) => updatePlan({ spend_cap_cents: cents })}
       />
     </div>
   );

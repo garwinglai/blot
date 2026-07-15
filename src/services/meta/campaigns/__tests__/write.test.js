@@ -59,6 +59,20 @@ describe("createCampaign — Advantage+ Shopping (ASC) wiring", () => {
     expect(requestMock).not.toHaveBeenCalled();
   });
 
+  it("sends spend_cap in cents when spendCapCents is set", async () => {
+    await createCampaign("token", "act_1", {
+      name: "Test", objective: "OUTCOME_SALES", spendCapCents: 50000,
+    });
+    expect(lastBody().spend_cap).toBe("50000");
+  });
+
+  it("omits spend_cap when unset or zero", async () => {
+    await createCampaign("token", "act_1", { name: "Test", objective: "OUTCOME_SALES" });
+    expect(lastBody().spend_cap).toBeUndefined();
+    await createCampaign("token", "act_1", { name: "Test", objective: "OUTCOME_SALES", spendCapCents: 0 });
+    expect(lastBody().spend_cap).toBeUndefined();
+  });
+
   it("preserves existing budget + special_ad_categories when ASC fields added", async () => {
     await createCampaign("token", "act_1", {
       name: "Test", objective: "OUTCOME_SALES",

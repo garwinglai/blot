@@ -28,6 +28,14 @@ export async function createCampaign(accessToken, adAccountId, params) {
     body.bid_strategy = params.bidStrategy;
     if (params.bidAmount != null) body.bid_amount = String(params.bidAmount);
   }
+  // Campaign spend cap — a LIFETIME ceiling on total campaign spend, optional.
+  // UNIT: unlike the ACCOUNT spend_cap (setAccountSpendCap, which writes whole
+  // dollars), the CAMPAIGN object's spend_cap is in the account currency's
+  // minimum unit (cents for USD) per Meta's docs — so we send cents as-is.
+  // Campaign creates PAUSED, so the user verifies the cap in Meta before spend.
+  if (params.spendCapCents != null && params.spendCapCents > 0) {
+    body.spend_cap = String(Math.round(params.spendCapCents));
+  }
   body.special_ad_categories = JSON.stringify(params.specialAdCategories || []);
   // ABO (no campaign budget) requires this field explicitly
   if (!params.dailyBudget && !params.lifetimeBudget) {
