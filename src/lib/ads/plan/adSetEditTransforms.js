@@ -139,6 +139,25 @@ export function buildAdSetBudgetUpdate(planData, index, dailyCents) {
   return adSetContainerPartial(planData, next);
 }
 
+/**
+ * Set ONE ad set's custom audiences — include (target) + exclude. Both are
+ * stored as `[{ id }]` on the ad set's targeting, matching the shape push reads
+ * (custom_audiences / excluded_custom_audiences). `include` and `exclude` are
+ * arrays of Meta audience IDs; the caller keeps them disjoint (Meta rejects an
+ * id in both). Empty arrays clear that side.
+ */
+export function buildAdSetCustomAudiencesUpdate(planData, index, { include = [], exclude = [] } = {}) {
+  const toRefs = (ids) => [...new Set((Array.isArray(ids) ? ids : []).filter(Boolean).map(String))].map((id) => ({ id }));
+  const inc = toRefs(include);
+  const exc = toRefs(exclude);
+  const next = getAdSets(planData).map((a, i) => {
+    if (i !== index) return a;
+    const t = a?.targeting || {};
+    return { ...a, targeting: { ...t, custom_audiences: inc, excluded_custom_audiences: exc } };
+  });
+  return adSetContainerPartial(planData, next);
+}
+
 /** Duplicate the last ad set as a new one (fresh name + local id), re-split budget evenly. */
 export function buildAddAdSet(planData) {
   const adSets = getAdSets(planData);

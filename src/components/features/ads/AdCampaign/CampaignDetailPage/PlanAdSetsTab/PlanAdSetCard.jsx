@@ -5,7 +5,9 @@ import { TrashIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
 import AudienceEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/AudienceEditor";
 import RegionEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/RegionEditor";
 import AdSetBudgetEditor from "./AdSetBudgetEditor";
-import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate } from "@/lib/ads/plan/adSetEditTransforms";
+import AdSetCustomAudiencesEditor from "./AdSetCustomAudiencesEditor";
+import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate } from "@/lib/ads/plan/adSetEditTransforms";
+import { customAudiencesSummary } from "@/lib/ads/plan/customAudienceOptions";
 
 /**
  * One editable ad set in the plan wizard. Mirrors Meta's ad-set settings so the
@@ -76,6 +78,7 @@ export default function PlanAdSetCard({
 
       <div className="mt-3 border-t border-slate/12 pt-3 space-y-2">
         <EditableRow label="Audience" value={audienceSummary(adSet)} onEdit={() => setOpenModal("audience")} />
+        <EditableRow label="Custom audiences" value={customAudiencesSummary(adSet)} onEdit={() => setOpenModal("customAudiences")} />
         <EditableRow label="Region" value={regionSummary(adSet)} onEdit={() => setOpenModal("region")} />
         {canEditBudget ? (
           <EditableRow label="Budget" value={budgetSummary(adSet, budgetLevel)} onEdit={() => setOpenModal("budget")} />
@@ -95,6 +98,12 @@ export default function PlanAdSetCard({
         ageMax={t.age_max}
         genders={t.genders}
         onSave={(payload) => onSave(buildAdSetAudienceUpdate(planData, index, payload))}
+      />
+      <AdSetCustomAudiencesEditor
+        isOpen={openModal === "customAudiences"}
+        adSet={adSet}
+        onClose={() => setOpenModal(null)}
+        onSave={(payload) => onSave(buildAdSetCustomAudiencesUpdate(planData, index, payload))}
       />
       <RegionEditor
         isOpen={openModal === "region"}

@@ -110,6 +110,39 @@ describe("createAdSet — excluded_custom_audiences", () => {
   });
 });
 
+describe("createAdSet — custom_audiences (include)", () => {
+  it("merges customAudiences into targeting.custom_audiences", async () => {
+    await createAdSet("token", "act_1", {
+      name: "X", campaignId: "c1",
+      targeting: { geo_locations: { countries: ["US"] } },
+      customAudiences: [{ id: "aud_lookalike" }],
+    });
+    expect(lastTargeting().custom_audiences).toEqual([{ id: "aud_lookalike" }]);
+  });
+
+  it("merges with existing custom_audiences without duplicates", async () => {
+    await createAdSet("token", "act_1", {
+      name: "X", campaignId: "c1",
+      targeting: {
+        geo_locations: { countries: ["US"] },
+        custom_audiences: [{ id: "aud_existing" }, { id: "aud_dupe" }],
+      },
+      customAudiences: [{ id: "aud_dupe" }, { id: "aud_new" }],
+    });
+    const inc = lastTargeting().custom_audiences.map((a) => a.id);
+    expect(inc).toEqual(["aud_existing", "aud_dupe", "aud_new"]);
+  });
+
+  it("does NOT set custom_audiences when empty array or omitted", async () => {
+    await createAdSet("token", "act_1", {
+      name: "X", campaignId: "c1",
+      targeting: { geo_locations: { countries: ["US"] } },
+      customAudiences: [],
+    });
+    expect(lastTargeting().custom_audiences).toBeUndefined();
+  });
+});
+
 describe("createAdSet — targeting normalization", () => {
   it("accepts targeting as a plain object", async () => {
     await createAdSet("token", "act_1", {

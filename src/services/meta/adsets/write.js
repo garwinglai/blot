@@ -41,6 +41,23 @@ export async function createAdSet(accessToken, adAccountId, params) {
     targeting.excluded_custom_audiences = existing;
   }
 
+  // Custom audiences to INCLUDE (target) — e.g. a lookalike for prospecting or
+  // the past-customers list itself for retargeting. Mirror of the exclude merge
+  // above; dedup by id. Meta rejects an id that appears in both lists, so the UI
+  // is 3-state per audience (off / target / exclude) to keep them disjoint.
+  if (Array.isArray(params.customAudiences) && params.customAudiences.length > 0) {
+    const existing = Array.isArray(targeting.custom_audiences) ? targeting.custom_audiences : [];
+    const seen = new Set(existing.map((a) => a?.id || a));
+    for (const a of params.customAudiences) {
+      const id = typeof a === "string" ? a : a?.id;
+      if (id && !seen.has(id)) {
+        existing.push({ id });
+        seen.add(id);
+      }
+    }
+    targeting.custom_audiences = existing;
+  }
+
   const body = {
     name: params.name,
     campaign_id: params.campaignId,

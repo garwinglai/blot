@@ -459,12 +459,25 @@ async function pushAdSetsAndAds({
       ? [...adSet.targeting.excluded_custom_audiences]
       : [];
 
+    // Custom audiences to INCLUDE (target) — lookalikes for prospecting, the
+    // customer list itself for retargeting. Push mirror of the exclude path.
+    const includedAudiences = Array.isArray(adSet.targeting?.custom_audiences)
+      ? adSet.targeting.custom_audiences
+      : [];
+    const includeIdSet = new Set(includedAudiences.map((a) => a?.id || a));
+
     // Defensive auto-injection of past-customer exclusion. If the user picked
     // a customer list AND no ad_set already excludes that audience, inject it.
     // Belt-and-suspenders against the strategist forgetting to wire exclusion.
-    // Skip "cold_prospecting" sentinel — caller resolves it to null.
+    // Skip "cold_prospecting" sentinel — caller resolves it to null. Never
+    // exclude an audience the user explicitly TARGETS on this ad set — Meta
+    // rejects the same id in both lists (e.g. a retargeting ad set).
     const exclusionIdSet = new Set(plannedExclusions.map((a) => a?.id || a));
-    if (defensiveExclusionAudienceId && !exclusionIdSet.has(defensiveExclusionAudienceId)) {
+    if (
+      defensiveExclusionAudienceId &&
+      !exclusionIdSet.has(defensiveExclusionAudienceId) &&
+      !includeIdSet.has(defensiveExclusionAudienceId)
+    ) {
       plannedExclusions.push({ id: defensiveExclusionAudienceId });
     }
 
@@ -486,6 +499,7 @@ async function pushAdSetsAndAds({
       optimizationGoal, billingEvent, destinationType,
       advantageAudience: wantsAdvantageAudience,
       excludedCustomAudiences: plannedExclusions,
+      customAudiences: includedAudiences,
       // CBO: campaign owns the bid strategy — pass null so the ad set doesn't
       // send a conflicting one. ABO: undefined → write.js applies the no-cap
       // default (or the ad set's own bid_strategy if we wire it later).

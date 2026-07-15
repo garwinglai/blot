@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildAdSetDestinationUpdate, buildAdSetLandingUrlUpdate, buildAddAdSet, buildRemoveAdSet,
   buildAdSetAudienceUpdate, buildAdSetGeoUpdate, buildAdSetBudgetUpdate,
+  buildAdSetCustomAudiencesUpdate,
 } from "../adSetEditTransforms";
 import { getAdSets, getAdSetDestination } from "../adSetAccessors";
 
@@ -127,6 +128,26 @@ describe("buildAdSetBudgetUpdate — sets ONE ad set's daily budget", () => {
     const plan = v5([{ name: "A" }]);
     expect(getAdSets(apply(plan, buildAdSetBudgetUpdate(plan, 0, -5))) [0].budget_cents).toBe(0);
     expect(getAdSets(apply(plan, buildAdSetBudgetUpdate(plan, 0, "x"))) [0].budget_cents).toBe(0);
+  });
+});
+
+describe("buildAdSetCustomAudiencesUpdate — sets ONE ad set's include/exclude audiences", () => {
+  it("writes disjoint include + exclude as { id } refs on the target ad set only", () => {
+    const plan = v5([{ name: "A", targeting: { countries: ["US"] } }, { name: "B", targeting: {} }]);
+    const next = apply(plan, buildAdSetCustomAudiencesUpdate(plan, 0, { include: ["lal1"], exclude: ["cust1", "cust2"] }));
+    const sets = getAdSets(next);
+    expect(sets[0].targeting.custom_audiences).toEqual([{ id: "lal1" }]);
+    expect(sets[0].targeting.excluded_custom_audiences).toEqual([{ id: "cust1" }, { id: "cust2" }]);
+    expect(sets[0].targeting.countries).toEqual(["US"]); // other targeting preserved
+    expect(sets[1].targeting.custom_audiences).toBeUndefined(); // other ad set untouched
+  });
+
+  it("dedups ids and clears a side when its array is empty", () => {
+    const plan = v5([{ name: "A", targeting: { custom_audiences: [{ id: "old" }], excluded_custom_audiences: [{ id: "x" }] } }]);
+    const next = apply(plan, buildAdSetCustomAudiencesUpdate(plan, 0, { include: ["lal1", "lal1"], exclude: [] }));
+    const t = getAdSets(next)[0].targeting;
+    expect(t.custom_audiences).toEqual([{ id: "lal1" }]); // deduped, replaced old
+    expect(t.excluded_custom_audiences).toEqual([]); // cleared
   });
 });
 
