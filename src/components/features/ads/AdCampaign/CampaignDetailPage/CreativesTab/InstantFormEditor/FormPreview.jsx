@@ -83,14 +83,14 @@ export default function FormPreview({ spec, hasIntro = false, business = {} }) {
   );
 }
 
-// The ordered screens a lead walks through, matching Meta's real flow. The
-// intro + questions screens only appear when they have content; prefill,
-// privacy, and the thank-you message always ship.
+// The ordered screens a lead walks through, matching Meta's real flow. When an
+// intro screen is added it leads as page 1 (making the flow 4 screens); custom
+// questions get their own screen when present; prefill, privacy, and the
+// thank-you message always ship.
 function buildScreens(spec, hasIntro) {
-  const introComplete = hasIntro && spec.headline?.trim() && spec.description?.trim();
   const customQs = (spec.customQuestions || []).filter((q) => q.label?.trim());
   const screens = [];
-  if (introComplete) screens.push({ key: "intro", label: "Welcome", cta: "Continue" });
+  if (hasIntro) screens.push({ key: "intro", label: "Intro", cta: "Continue" });
   if (customQs.length) screens.push({ key: "questions", label: "Questions", cta: "Continue", customQs });
   screens.push({ key: "prefill", label: "Prefill information", cta: "Continue" });
   screens.push({ key: "privacy", label: "Privacy review", cta: "Submit" });
@@ -109,8 +109,12 @@ function renderScreen(screen, spec, business) {
 function IntroScreen({ spec }) {
   return (
     <div className="text-left">
-      <p className="text-[14px] font-semibold text-ink leading-snug">{spec.headline?.trim()}</p>
-      <p className="text-[11px] text-slate/70 leading-snug mt-1.5">{spec.description?.trim()}</p>
+      <p className="text-[14px] font-semibold text-ink leading-snug">
+        {spec.headline?.trim() || <span className="text-slate/40">Your headline</span>}
+      </p>
+      <p className="text-[11px] text-slate/70 leading-snug mt-1.5">
+        {spec.description?.trim() || <span className="text-slate/40">A line of text shown under the headline.</span>}
+      </p>
     </div>
   );
 }

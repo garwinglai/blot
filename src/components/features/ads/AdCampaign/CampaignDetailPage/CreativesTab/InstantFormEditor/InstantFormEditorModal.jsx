@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
-import { useBrandKit } from "@/hooks/brand";
+import { useBrandKit, useAssets } from "@/hooks/brand";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import FormConfigColumn from "./FormConfigColumn";
 import FormPreview from "./FormPreview";
@@ -32,11 +32,16 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
   const { draft, refresh } = useCohortDraft(planId);
   const creatives = draft?.creatives || [];
   // Business identity for the preview's privacy + thank-you screens, so the
-  // mockup reads exactly like the live form leads will see.
+  // mockup reads exactly like the live form leads will see. Name is nested under
+  // brandKit.business; the logo is a brand asset (is_logo), not a top-level field.
   const { brandKit } = useBrandKit();
+  // rawAssets is unfiltered — the filtered `assets` list can hide the logo behind
+  // the active category tab, so we search the full set for the brand's logo.
+  const { rawAssets } = useAssets();
+  const logoAsset = (rawAssets || []).find((a) => a.is_logo || a.asset_category === "logo");
   const business = {
-    name: brandKit?.business_name || brandKit?.brand_name || null,
-    avatarUrl: brandKit?.logo_url || null,
+    name: brandKit?.business?.business_name || null,
+    avatarUrl: logoAsset?.url || null,
   };
   // Which ads to save to. The ad you opened from is checked by default; the
   // picker lets you extend to all ads or a subset.
