@@ -49,12 +49,19 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
 
   async function updatePlan(partial) {
     if (!partial || Object.keys(partial).length === 0) return;
-    await fetch(`/api/plans/${plan.id}`, {
+    const res = await fetch(`/api/plans/${plan.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ plan_data: partial }),
     });
-    await mutate();
+    const data = await res.json().catch(() => ({}));
+    // Throw on failure so the editing modal keeps its loading state, surfaces
+    // the error, and stays open instead of silently closing on a failed save.
+    if (!res.ok || !data?.plan) throw new Error(data?.error || `Save failed (${res.status})`);
+    // Write the server's response straight into the cache (no refetch) so the
+    // page updates the instant the modal closes — same optimistic path the
+    // Campaign brief uses.
+    await mutate({ plan: data.plan }, { revalidate: false });
   }
 
   // Apply an edit, then decide whether the creatives are now stale. Only prompt

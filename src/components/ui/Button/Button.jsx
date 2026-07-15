@@ -40,7 +40,14 @@ export default function Button({
       className={`${baseStyles} ${variants[variant]} ${sizes[size]} ${className} disabled:cursor-not-allowed`}
       {...props}
     >
-      {loading ? "Loading..." : children}
+      {loading ? (
+        <span className="inline-flex items-center gap-2">
+          <span className="w-3.5 h-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" />
+          {children}
+        </span>
+      ) : (
+        children
+      )}
     </button>
   );
 }

@@ -91,7 +91,7 @@ export default function PlanAdSetCard({
         isOpen={openModal === "destination"}
         current={destination}
         onClose={() => setOpenModal(null)}
-        onSave={(loc) => { onSetDestination(loc); setOpenModal(null); }}
+        onSave={(loc) => onSetDestination(loc)}
       />
       <AudienceEditor
         isOpen={openModal === "audience"}
