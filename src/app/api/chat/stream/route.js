@@ -26,6 +26,7 @@ import { isStreamAbortOnDisconnectEnabled } from "@/lib/ai/agents/blot/streamAbo
 import { runNewCampaignChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/newCampaignChoice";
 import { persistAssetMentions } from "@/lib/ai/agents/blot/stateHelpers/persistAssetMentions";
 import { loadCreativePhaseContext } from "@/lib/ai/agents/blot/contextBlocks/loadCreativePhase";
+import { adSetsFlowEnabled } from "@/lib/ads/adSetsFlowEnabled";
 import { classifyMode } from "@/lib/ai/classification/classifyMode";
 import { buildCampaignAnalystContext } from "@/lib/ai/agents/analyst/routeHandler";
 import { buildMultiActionDirective } from "@/lib/ai/shared/multiActionDetector";
@@ -903,7 +904,16 @@ export async function POST(request) {
               const activeAdIndex = typeof pageContext?.active_ad_index === "number"
                 ? pageContext.active_ad_index
                 : null;
-              creativePhaseContext = await loadCreativePhaseContext({
+              // Ad Sets flow one-shots the whole plan (campaign → ad sets → ads,
+              // all eager-generated), which initializes the cohort phase_state.
+              // That would otherwise make the MAIN planning chat drop into the old
+              // conversational "let's build ad 1" creative phase right after the
+              // plan renders — wrong for this flow. Per-ad editing on the Ads page
+              // still uses the creative phase, and those turns carry an
+              // active_ad_index, so we only suppress it when no specific ad is in
+              // scope (i.e. the general campaign chat).
+              const suppressCreativePhase = adSetsFlowEnabled() && activeAdIndex === null;
+              creativePhaseContext = suppressCreativePhase ? null : await loadCreativePhaseContext({
                 supabase,
                 userId: user.id,
                 campaignId,

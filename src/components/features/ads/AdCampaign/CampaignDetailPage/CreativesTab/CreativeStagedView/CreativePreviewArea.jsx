@@ -34,7 +34,7 @@ const PLACEMENT_TABS = [
   { id: "reels", label: "Reels" },
 ];
 
-export default function CreativePreviewArea({ creative, brand, products, planId, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, liveOverlay = {}, onPreviewChange }) {
+export default function CreativePreviewArea({ creative, brand, products, planId, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, liveOverlay = {}, onPreviewChange, readOnly = false }) {
   const [activeTab, setActiveTab] = useState("feed");
   const [activeAspect, setActiveAspect] = useState("1:1");
   const [regenOpen, setRegenOpen] = useState(false);
@@ -145,7 +145,10 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
           but without the "dead zone" outside the form's overflow box. */}
       <div className="flex-1 min-h-0 pl-4 pr-4 pt-4 pb-6 overflow-y-auto">
         <div className="flex flex-col @min-[620px]/creative:flex-row @min-[620px]/creative:items-start gap-4">
-          <div className="flex-1 min-w-0">
+          {/* Read-only after push: a disabled fieldset natively locks every
+              input, textarea, and button inside (copy, asset swap, CTA, lead
+              form), so the launched ads render as a view-only record. */}
+          <fieldset disabled={readOnly} className="flex-1 min-w-0 border-0 p-0 m-0">
             <CreativeEditableFields
               creative={creative}
               planId={planId}
@@ -156,7 +159,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
               onLeadFormSaved={onLeadFormSaved}
               onPreviewChange={onPreviewChange}
             />
-          </div>
+          </fieldset>
 
           <div className="shrink-0 self-stretch @min-[620px]/creative:sticky @min-[620px]/creative:top-0 @min-[620px]/creative:self-start">
             {/* Regenerate ad sits at the top of the preview column,
@@ -168,7 +171,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                 "Asset" label text (the button's 2px gradient ring +
                 py-1 padding push its text ~6px below its own box top
                 while the Asset label has no top inset). */}
-            {showRegenerate && (
+            {showRegenerate && !readOnly && (
               <>
                 <div className="flex justify-end -mt-1.5">
                   <RegenerateAllButton

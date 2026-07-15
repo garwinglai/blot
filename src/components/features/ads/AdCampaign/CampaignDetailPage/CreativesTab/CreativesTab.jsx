@@ -48,6 +48,10 @@ export default function CreativesTab({ campaign }) {
   const phaseState = getPhaseState(cohortDraft?.locked_state);
   const cohortRowCount = cohortDraft?.creatives?.length || 0;
   const isGenerating = phaseState.status === PHASE_STATUSES.GENERATING;
+  // Once pushed to Meta the ads are a read-only record — the whole editor
+  // (copy, asset, CTA, lead form, regenerate) locks. Edits here wouldn't sync
+  // to the live Meta ad anyway, so showing them editable would mislead.
+  const readOnly = plan.status === "pushed";
 
   // Pre-seed window: runBatch just kicked off but hasn't written the first
   // row yet. Show the generic generating state for the few seconds before
@@ -111,6 +115,7 @@ export default function CreativesTab({ campaign }) {
         leadFormSpec={leadFormSpec}
         onLeadFormSaved={mutatePlan}
         generationProgress={isGenerating ? phaseState.generation_progress : null}
+        readOnly={readOnly}
       />
     </div>
   );

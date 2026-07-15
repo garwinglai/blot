@@ -7,7 +7,7 @@ import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import { getAdSets, getAdSetDestination } from "@/lib/ads/plan/adSetAccessors";
 import { classifyCreativeImpact } from "@/lib/ads/plan/classifyCreativeImpact";
 import {
-  buildAdSetDestinationUpdate, buildAdSetLandingUrlUpdate, buildAddAdSet, buildRemoveAdSet,
+  buildAdSetDestinationUpdate, buildAddAdSet, buildRemoveAdSet,
 } from "@/lib/ads/plan/adSetEditTransforms";
 import PlanAdSetCard from "./PlanAdSetCard";
 import RegenConsentBanner from "./RegenConsentBanner";
@@ -39,6 +39,9 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
   const planData = plan.plan_data || {};
   const adSets = getAdSets(planData);
   const hasCreatives = (draft?.creatives?.length || 0) > 0;
+  // Once pushed to Meta the plan is a read-only record — every ad-set edit,
+  // add, and remove is hidden. Matches the Campaign brief's isEditable gate.
+  const isEditable = plan.status !== "pushed";
 
   async function updatePlan(partial) {
     if (!partial || Object.keys(partial).length === 0) return;
@@ -101,8 +104,8 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
               planData={planData}
               destination={getAdSetDestination(planData, adSet)}
               canRemove={adSets.length > 1}
-              onSetDestination={(loc, url) => editWithImpact(buildAdSetDestinationUpdate(planData, i, loc, url), "destination")}
-              onSetLandingUrl={(url) => updatePlan(buildAdSetLandingUrlUpdate(planData, i, url))}
+              isEditable={isEditable}
+              onSetDestination={(loc) => editWithImpact(buildAdSetDestinationUpdate(planData, i, loc), "destination")}
               onSave={updatePlan}
               onRemove={() => updatePlan(buildRemoveAdSet(planData, i))}
             />
@@ -110,13 +113,15 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => updatePlan(buildAddAdSet(planData))}
-        className="inline-flex items-center gap-1.5 text-[12px] font-medium text-plum hover:text-plum/80 transition-colors"
-      >
-        <PlusIcon className="w-4 h-4" /> Add an ad set
-      </button>
+      {isEditable && (
+        <button
+          type="button"
+          onClick={() => updatePlan(buildAddAdSet(planData))}
+          className="inline-flex items-center gap-1.5 text-[12px] font-medium text-plum hover:text-plum/80 transition-colors"
+        >
+          <PlusIcon className="w-4 h-4" /> Add an ad set
+        </button>
+      )}
     </div>
   );
 }

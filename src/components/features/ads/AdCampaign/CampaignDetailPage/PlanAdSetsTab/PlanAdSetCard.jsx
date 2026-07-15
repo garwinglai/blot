@@ -1,31 +1,34 @@
 "use client";
 
 import { useState } from "react";
-import { TrashIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
+import { TrashIcon } from "@heroicons/react/24/outline";
+import PlanContextRow from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/PlanContextRow";
 import AudienceEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/AudienceEditor";
 import RegionEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/RegionEditor";
 import AdSetBudgetEditor from "./AdSetBudgetEditor";
 import AdSetCustomAudiencesEditor from "./AdSetCustomAudiencesEditor";
 import AdSetPlacementsEditor from "./AdSetPlacementsEditor";
 import AdSetDetailedTargetingEditor from "./AdSetDetailedTargetingEditor";
+import AdSetDestinationEditor from "./AdSetDestinationEditor";
 import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate } from "@/lib/ads/plan/adSetEditTransforms";
 import { customAudiencesSummary } from "@/lib/ads/plan/customAudienceOptions";
 
 /**
- * One editable ad set in the plan wizard. Mirrors Meta's ad-set settings so the
- * brief reads like Ads Manager: destination (conversion location), audience
- * (Advantage+ or age/gender), region (geo), and budget. Two cards in one
- * campaign can differ — one Instant Form + US-wide, one website + a single
- * state. Audience + Region open the same editors the campaign brief used, scoped
- * to THIS ad set. Budget stays read-only (its editor is the follow-up).
+ * One editable ad set in the plan wizard, rendered with the same PlanContextRow
+ * grid the Campaign setup uses (label | value | Edit, with a quiet description
+ * below) so the two surfaces read consistently. Mirrors Meta's ad-set settings:
+ * destination, audience, detailed targeting, custom audiences, region,
+ * placements, budget. The website URL is NOT here — it lives on the Ads page.
+ *
+ * `isEditable` is false once the plan is pushed to Meta: every row drops its
+ * Edit affordance and the card becomes a read-only record.
  */
 export default function PlanAdSetCard({
-  index, adSet, planData, destination, canRemove,
-  onSetDestination, onSetLandingUrl, onSave, onRemove,
+  index, adSet, planData, destination, canRemove, isEditable = true,
+  onSetDestination, onSave, onRemove,
 }) {
   const name = adSet?.name || adSet?.role || `Ad set ${index + 1}`;
   const isForm = destination === "INSTANT_FORM";
-  const [url, setUrl] = useState(adSet?.landing_url || "");
   const [openModal, setOpenModal] = useState(null);
   const t = adSet?.targeting || {};
 
@@ -40,60 +43,49 @@ export default function PlanAdSetCard({
     ? adSet.budget_cents
     : Math.round(planDailyCents * ((adSet?.budget_split_pct || 0) / 100));
 
+  const edit = (name) => (isEditable ? () => setOpenModal(name) : null);
+
   return (
-    <div className="rounded-lg border border-slate/20 bg-card p-4">
-      <div className="flex items-center justify-between gap-3">
+    <div className="rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper overflow-hidden">
+      <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-1">
         <span className="text-[13px] font-medium text-ink truncate">{name}</span>
-        {canRemove && (
+        {isEditable && canRemove && (
           <button onClick={onRemove} aria-label="Remove ad set" className="p-1 text-slate/50 hover:text-red-500 transition-colors">
             <TrashIcon className="w-4 h-4" />
           </button>
         )}
       </div>
 
-      <div className="mt-3">
-        <span className="block text-[11px] text-slate/60 mb-1.5">Where leads land</span>
-        <div className="inline-flex rounded-md border border-slate/25 p-0.5 gap-0.5">
-          <Toggle active={isForm} onClick={() => onSetDestination("INSTANT_FORM")}>Instant Form</Toggle>
-          <Toggle active={!isForm} onClick={() => onSetDestination("WEBSITE", url || null)}>Website</Toggle>
-        </div>
+      <div className="[&>*]:px-4">
+        <PlanContextRow label="Destination" aside={destinationAside(isForm)} onEdit={edit("destination")}>
+          <span className="text-ink">{isForm ? "Instant Form" : "Website"}</span>
+        </PlanContextRow>
+        <PlanContextRow label="Audience" onEdit={edit("audience")}>
+          <span className="text-ink">{audienceSummary(adSet)}</span>
+        </PlanContextRow>
+        <PlanContextRow label="Detailed targeting" aside={adSet?.targeting_rationale || undefined} onEdit={edit("interests")}>
+          <span className="text-ink">{interestsSummary(adSet)}</span>
+        </PlanContextRow>
+        <PlanContextRow label="Custom audiences" aside={customAudiencesCaption(adSet)} onEdit={edit("customAudiences")}>
+          <span className="text-ink">{customAudiencesSummary(adSet)}</span>
+        </PlanContextRow>
+        <PlanContextRow label="Region" onEdit={edit("region")}>
+          <span className="text-ink">{regionSummary(adSet)}</span>
+        </PlanContextRow>
+        <PlanContextRow label="Placements" aside={placementsCaption(adSet)} onEdit={edit("placements")}>
+          <span className="text-ink">{placementsSummary(adSet)}</span>
+        </PlanContextRow>
+        <PlanContextRow label="Budget" onEdit={canEditBudget ? edit("budget") : null}>
+          <span className="text-ink">{budgetSummary(adSet, budgetLevel)}</span>
+        </PlanContextRow>
       </div>
 
-      {isForm ? (
-        <p className="text-[11px] text-slate/60 mt-2 leading-snug">
-          Leads fill a form inside the ad — no landing page. Uses the campaign form for now.
-        </p>
-      ) : (
-        <div className="mt-2">
-          <label className="block text-[11px] text-slate/60 mb-1">Landing URL</label>
-          <input
-            type="url"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            onBlur={() => onSetLandingUrl(url)}
-            placeholder="https://yoursite.com/offer"
-            className="w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 bg-paper text-ink focus:outline-none focus:ring-2 focus:ring-plum/30"
-          />
-          <p className="text-[11px] text-slate/60 mt-1">Needs your Meta pixel to track leads.</p>
-        </div>
-      )}
-
-      <div className="mt-3 border-t border-slate/12 pt-3 space-y-2">
-        <EditableRow label="Audience" value={audienceSummary(adSet)} onEdit={() => setOpenModal("audience")} />
-        <EditableRow label="Detailed targeting" value={interestsSummary(adSet)} caption={adSet?.targeting_rationale || null} onEdit={() => setOpenModal("interests")} />
-        <EditableRow label="Custom audiences" value={customAudiencesSummary(adSet)} caption={customAudiencesCaption(adSet)} onEdit={() => setOpenModal("customAudiences")} />
-        <EditableRow label="Region" value={regionSummary(adSet)} onEdit={() => setOpenModal("region")} />
-        <EditableRow label="Placements" value={placementsSummary(adSet)} caption={placementsCaption(adSet)} onEdit={() => setOpenModal("placements")} />
-        {canEditBudget ? (
-          <EditableRow label="Budget" value={budgetSummary(adSet, budgetLevel)} onEdit={() => setOpenModal("budget")} />
-        ) : (
-          <div className="flex items-center justify-between text-[12px]">
-            <span className="text-slate/60">Budget</span>
-            <span className="text-ink">{budgetSummary(adSet, budgetLevel)}</span>
-          </div>
-        )}
-      </div>
-
+      <AdSetDestinationEditor
+        isOpen={openModal === "destination"}
+        current={destination}
+        onClose={() => setOpenModal(null)}
+        onSave={(loc) => { onSetDestination(loc); setOpenModal(null); }}
+      />
       <AudienceEditor
         isOpen={openModal === "audience"}
         onClose={() => setOpenModal(null)}
@@ -139,43 +131,11 @@ export default function PlanAdSetCard({
   );
 }
 
-function Toggle({ active, onClick, children }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`text-[12px] px-2.5 py-1 rounded transition-colors ${
-        active ? "bg-plum text-cream" : "text-slate hover:text-ink"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-// One setting row. `caption` is Blot's plain-English reasoning for the value —
-// LLM-authored for detailed targeting, deterministic for the settings whose
-// call is fixed (placements, custom audiences). Renders muted under the row so
-// the card explains the decision instead of showing a passive blank.
-function EditableRow({ label, value, caption, onEdit }) {
-  return (
-    <div>
-      <div className="flex items-center justify-between gap-3 text-[12px]">
-        <span className="text-slate/60 shrink-0">{label}</span>
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-ink truncate">{value}</span>
-          <button
-            type="button"
-            onClick={onEdit}
-            className="shrink-0 inline-flex items-center gap-1 text-[11px] text-plum hover:text-plum/80 transition-colors"
-          >
-            <PencilSquareIcon className="w-3.5 h-3.5" /> Edit
-          </button>
-        </div>
-      </div>
-      {caption && <p className="mt-0.5 text-[11px] text-slate/55 leading-snug">{caption}</p>}
-    </div>
-  );
+// Where this ad set's leads land — the one-line description under the value.
+function destinationAside(isForm) {
+  return isForm
+    ? "Leads fill a form inside the ad. No landing page needed."
+    : "Sends people to your site. The link is set on the Ads page.";
 }
 
 // Demographics: Advantage+ (Meta auto-targets) or a detailed age/gender range.
@@ -190,18 +150,7 @@ function audienceSummary(adSet) {
   return parts.join(" · ");
 }
 
-// Geo: radius, specific states, or countries.
-function regionSummary(adSet) {
-  const t = adSet?.targeting || {};
-  if (t.custom_locations?.length) return "Near your location";
-  if (t.regions?.length) return `${t.regions.length} region${t.regions.length === 1 ? "" : "s"}`;
-  const countries = t.countries?.length ? t.countries : ["US"];
-  return countries.join(", ");
-}
-
 // Detailed targeting: named interests, or a deliberate broad call when empty.
-// Empty is Blot's decision (broad + Advantage+), not a passive blank — so it
-// reads "Broad (recommended)", with the reasoning surfaced separately below.
 function interestsSummary(adSet) {
   const list = adSet?.targeting?.interests;
   if (!Array.isArray(list) || list.length === 0) return "Broad (recommended)";
@@ -210,8 +159,8 @@ function interestsSummary(adSet) {
 }
 
 // Deterministic reasoning behind the custom-audience call. Reads the ad set's
-// actual state (no decision made here) — the point is to explain the default so
-// "None" doesn't read as a passive blank, not to pretend Blot chose anything.
+// actual state (no decision made here) — explains the default so "None" doesn't
+// read as a passive blank.
 function customAudiencesCaption(adSet) {
   const t = adSet?.targeting || {};
   const inc = Array.isArray(t.custom_audiences) ? t.custom_audiences.length : 0;
@@ -220,6 +169,15 @@ function customAudiencesCaption(adSet) {
   if (exc) return "Excluding past customers so cold budget isn't spent on people who already bought.";
   if (inc) return "Targeting the saved audiences you picked.";
   return "No customer list connected yet, so there's nothing to retarget or exclude.";
+}
+
+// Geo: radius, specific states, or countries.
+function regionSummary(adSet) {
+  const t = adSet?.targeting || {};
+  if (t.custom_locations?.length) return "Near your location";
+  if (t.regions?.length) return `${t.regions.length} region${t.regions.length === 1 ? "" : "s"}`;
+  const countries = t.countries?.length ? t.countries : ["US"];
+  return countries.join(", ");
 }
 
 // Deterministic reasoning behind the placements call. Advantage+ is the fixed
