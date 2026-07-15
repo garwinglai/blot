@@ -9,8 +9,9 @@ import OptimizationEventEditor from "./PlanContext/editors/OptimizationEventEdit
 import BudgetLevelEditor, { budgetLevelLabel as budgetLevelShort } from "./PlanContext/editors/BudgetLevelEditor";
 import BidStrategyEditor, { formatBidStrategy } from "./PlanContext/editors/BidStrategyEditor";
 import SpendCapEditor, { formatSpendCap } from "./PlanContext/editors/SpendCapEditor";
+import TrackingParamsEditor, { formatTrackingParams } from "./PlanContext/editors/TrackingParamsEditor";
 import DestinationEditor from "./PlanContext/editors/DestinationEditor";
-import { pickBudgetContext, buildObjectiveUpdate, buildOptimizationEventUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildDestinationUpdate, getPlanLeadDestination } from "./PlanContext/planContextHelpers";
+import { pickBudgetContext, buildObjectiveUpdate, buildOptimizationEventUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildTrackingParamsUpdate, buildDestinationUpdate, getPlanLeadDestination } from "./PlanContext/planContextHelpers";
 
 // "Campaign setup" block — Meta-level mechanics rendered as a bordered
 // table. Each row uses the shared PlanContextRow grid (label | value |
@@ -112,6 +113,14 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         >
           <span className="text-ink">{formatSpendCap(spendCapCents)}</span>
         </PlanContextRow>
+        <PlanContextRow
+          label="Tracking"
+          aside="UTMs added to every ad link so clicks show in your analytics"
+          onEdit={isEditable ? open("tracking") : null}
+          complete
+        >
+          <span className="text-ink">{formatTrackingParams(planData)}</span>
+        </PlanContextRow>
         {sacList?.length > 0 && (
           <PlanContextRow label="Ad category" aside="Required by Meta for this industry" complete>
             <span className="text-ink">{sacList.map(sacLabel).join(", ")}</span>
@@ -170,6 +179,12 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         onClose={close}
         capCents={spendCapCents}
         onSave={(cents) => updatePlan({ spend_cap_cents: cents })}
+      />
+      <TrackingParamsEditor
+        isOpen={openModal === "tracking"}
+        onClose={close}
+        planData={planData}
+        onSave={(rows) => updatePlan(buildTrackingParamsUpdate(planData, rows))}
       />
     </div>
   );

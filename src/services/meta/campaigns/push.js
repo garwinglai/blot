@@ -21,6 +21,7 @@ import { resolveUsStateRegionKeys } from "@/services/meta/geo/resolveRegionKeys"
 import { noopPushLog } from "./pushLogger";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { getAdSetDestination, getAdSetLeadFormId } from "@/lib/ads/plan/adSetAccessors";
+import { resolveUrlParams, applyUrlParams } from "@/lib/ads/plan/trackingParams";
 
 /** Fetch a Facebook Page the ad account can promote through. */
 export async function fetchPageId(accessToken, adAccountId) {
@@ -185,19 +186,15 @@ function defaultCta(objective) {
   return "LEARN_MORE";
 }
 
-/** Append UTM params to a URL. */
-function appendUtms(url, campaignName, angleId) {
+/**
+ * Append the campaign's tracking parameters (UTMs) to a URL. `urlParams` is the
+ * plan's editable template (null → Blot's default four UTMs); {campaign} / {ad}
+ * tokens resolve to the campaign name and this ad's angle id.
+ */
+function appendUtms(url, campaignName, angleId, urlParams = null) {
   if (!url) return url;
-  try {
-    const u = new URL(url);
-    u.searchParams.set("utm_source", "meta");
-    u.searchParams.set("utm_medium", "paid");
-    u.searchParams.set("utm_campaign", campaignName);
-    if (angleId) u.searchParams.set("utm_content", angleId);
-    return u.toString();
-  } catch {
-    return url;
-  }
+  const resolved = resolveUrlParams(urlParams, { campaignName, angleId });
+  return applyUrlParams(url, resolved);
 }
 
 /**
@@ -613,6 +610,7 @@ async function pushAdSetsAndAds({
       await pushFixedCreatives({
         accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
         generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, defaultDest, label,
+        urlParams: planData?.tracking?.url_params || null,
         createdAds, log,
       });
     }
@@ -704,6 +702,7 @@ async function pushDcoCreatives({
 async function pushFixedCreatives({
   accessToken, adAccountId, pageId, igUserId, metaAdSetIds, adSetIdLocalToMeta,
   generatedAds, experiments, landingPageUrl, ctaType, adSetDestByMetaId, defaultDest, label,
+  urlParams = null,
   createdAds, log = noopPushLog,
 }) {
   const expMap = Object.fromEntries(experiments.map((e) => [e.id, e]));
@@ -751,7 +750,7 @@ async function pushFixedCreatives({
     const adLeadFormId = dest?.destinationType === "ON_AD"
       ? (ad.metadata?.lead_form_id || dest?.leadFormId || null)
       : null;
-    const adLinkUrl = appendUtms(dest?.landingUrl || landingPageUrl, label, angleId);
+    const adLinkUrl = appendUtms(dest?.landingUrl || landingPageUrl, label, angleId, urlParams);
 
     log("creative_create_start", { generatedAdId: ad.id, angleId, adSets: targetMetaAdSetIds.length });
 

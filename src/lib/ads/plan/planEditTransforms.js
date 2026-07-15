@@ -278,6 +278,24 @@ export function buildBidStrategyUpdate(planData, strategy, bidAmountCents = null
 }
 
 /**
+ * Set the campaign's URL tracking parameters (UTMs). Rows are cleaned — a key is
+ * required, keys are trimmed + deduped — and stored under plan_data.tracking.
+ * An empty result falls back to Blot's default at read time (getPlanUrlParams),
+ * so "clear everything" is the same as "use the default".
+ */
+export function buildTrackingParamsUpdate(planData, rows) {
+  const clean = [];
+  const seen = new Set();
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const key = String(r?.key ?? "").trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    clean.push({ key, value: String(r?.value ?? "").trim() });
+  }
+  return { tracking: { ...(planData?.tracking || {}), url_params: clean } };
+}
+
+/**
  * Lead destination (Meta conversion location) — WEBSITE vs INSTANT_FORM. Campaign-
  * wide by Meta rule: the type lives on the ad set (optimization_goal +
  * promoted_object + destination_type), so switching it fans across every ad set.
