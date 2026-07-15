@@ -22,6 +22,7 @@ export {
   buildBudgetLevelUpdate,
   buildBidStrategyUpdate,
   buildTrackingParamsUpdate,
+  buildIdentityUpdate,
   buildDestinationUpdate,
   buildAudienceUpdate,
   pickCurrentCountry,

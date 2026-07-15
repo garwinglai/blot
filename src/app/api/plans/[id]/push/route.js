@@ -118,7 +118,10 @@ export async function POST(request, { params }) {
     // Load the research "instagram" integration so a connected IG linked to the
     // ads Page counts as the identity too. resolveInstagramIdentity ranks the
     // sources; status drives the pre-launch warning below.
-    const adsPageId = integration.metadata?.page_id || null;
+    // A plan can pin its own Page (Identity picker) — that overrides the
+    // account's connected Page. The linked Instagram re-resolves from whichever
+    // Page wins (resolveInstagramIdentity below keys off adsPageId).
+    const adsPageId = plan.plan_data?.identity?.page_id || integration.metadata?.page_id || null;
     const { data: instagramIntegration } = await supabase
       .from("user_integrations")
       .select("metadata")

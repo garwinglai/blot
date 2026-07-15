@@ -286,6 +286,17 @@ export function buildBidStrategyUpdate(planData, strategy, bidAmountCents = null
 }
 
 /**
+ * Pin the campaign's identity (which Facebook Page the ads post as; the linked
+ * Instagram follows the Page). A null/empty pageId clears the pin, so push falls
+ * back to the account's connected Page. Stored plan-level (Blot uses one identity
+ * per campaign push), overriding the account default at launch.
+ */
+export function buildIdentityUpdate(planData, { pageId, pageName } = {}) {
+  if (!pageId) return { identity: null };
+  return { identity: { page_id: String(pageId), page_name: pageName || null } };
+}
+
+/**
  * Set the campaign's URL tracking parameters (UTMs). Rows are cleaned — a key is
  * required, keys are trimmed + deduped — and stored under plan_data.tracking.
  * An empty result falls back to Blot's default at read time (getPlanUrlParams),

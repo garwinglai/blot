@@ -9,8 +9,10 @@ import BudgetLevelEditor, { budgetLevelLabel as budgetLevelShort } from "./PlanC
 import BidStrategyEditor, { formatBidStrategy } from "./PlanContext/editors/BidStrategyEditor";
 import SpendCapEditor, { formatSpendCap } from "./PlanContext/editors/SpendCapEditor";
 import TrackingParamsEditor, { formatTrackingParams } from "./PlanContext/editors/TrackingParamsEditor";
+import IdentityEditor, { formatIdentity } from "./PlanContext/editors/IdentityEditor";
 import DestinationEditor from "./PlanContext/editors/DestinationEditor";
-import { pickBudgetContext, buildObjectiveUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildTrackingParamsUpdate, buildDestinationUpdate, getPlanLeadDestination } from "./PlanContext/planContextHelpers";
+import { useMetaPages } from "@/hooks/meta/useMetaPages";
+import { pickBudgetContext, buildObjectiveUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildTrackingParamsUpdate, buildIdentityUpdate, buildDestinationUpdate, getPlanLeadDestination } from "./PlanContext/planContextHelpers";
 
 // "Campaign setup" block — Meta-level mechanics rendered as a bordered
 // table. Each row uses the shared PlanContextRow grid (label | value |
@@ -20,6 +22,8 @@ import { pickBudgetContext, buildObjectiveUpdate, buildBudgetLevelUpdate, buildB
 export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePlan }) {
   const planData = plan?.plan_data || {};
   const [openModal, setOpenModal] = useState(null);
+  // Identity display name (pinned Page, else the account's connected Page).
+  const { connectedPageName } = useMetaPages();
 
   const campaign = v5?.campaigns?.[0];
   const adSets = Array.isArray(campaign?.ad_sets) ? campaign.ad_sets : [];
@@ -114,6 +118,14 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         >
           <span className="text-ink">{formatTrackingParams(planData)}</span>
         </PlanContextRow>
+        <PlanContextRow
+          label="Identity"
+          aside="The Page your ads post as; Instagram follows the linked account"
+          onEdit={isEditable ? open("identity") : null}
+          complete
+        >
+          <span className="text-ink">{formatIdentity(planData, connectedPageName)}</span>
+        </PlanContextRow>
         {sacList?.length > 0 && (
           <PlanContextRow label="Ad category" aside="Required by Meta for this industry" complete>
             <span className="text-ink">{sacList.map(sacLabel).join(", ")}</span>
@@ -171,6 +183,12 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         onClose={close}
         planData={planData}
         onSave={(rows) => updatePlan(buildTrackingParamsUpdate(planData, rows))}
+      />
+      <IdentityEditor
+        isOpen={openModal === "identity"}
+        onClose={close}
+        planData={planData}
+        onSave={(sel) => updatePlan(buildIdentityUpdate(planData, sel))}
       />
     </div>
   );
