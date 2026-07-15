@@ -51,3 +51,33 @@ export async function searchAdInterests(accessToken, query, { limit = 25 } = {})
       path: Array.isArray(r.path) ? r.path.join(" › ") : null,
     }));
 }
+
+/**
+ * Resolve plain interest NAMES to real Meta interest refs [{ id, name }].
+ * The strategist LLM decides interest names (it can't know Meta's opaque ids),
+ * so we look each up against the live taxonomy at build time and take the exact
+ * name match when present, else the top result. Fail-OPEN per name: a lookup
+ * that errors or finds nothing is skipped, so a bad name never blocks the plan —
+ * the audience just stays broad for that slot.
+ * @returns {Promise<Array<{ id, name }>>} deduped resolved interests
+ */
+export async function resolveInterestNames(accessToken, names, { max = 6 } = {}) {
+  if (!accessToken || !Array.isArray(names)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of names.slice(0, max)) {
+    const q = (raw || "").trim();
+    if (!q) continue;
+    try {
+      const results = await searchAdInterests(accessToken, q, { limit: 5 });
+      const hit = results.find((r) => r.name.toLowerCase() === q.toLowerCase()) || results[0];
+      if (hit && !seen.has(hit.id)) {
+        seen.add(hit.id);
+        out.push({ id: hit.id, name: hit.name });
+      }
+    } catch {
+      // fail-open: skip this name, keep the audience broad for it
+    }
+  }
+  return out;
+}

@@ -30,10 +30,32 @@ import { tool } from "ai";
 import { z } from "zod";
 import { BLOT_TO_META } from "@/lib/ads/business/objectiveMapping";
 import { emptyWorkingDraft } from "@/lib/ai/agents/strategist/schema";
+import { resolveInterestNames } from "@/services/meta/targeting/searchInterests";
 import { loadStrategistContext } from "@/lib/ai/agents/strategist/loadContext";
 import { computeBudgetRecommendation } from "@/lib/ai/agents/strategist/computeBudgetRecommendation";
 import { articulateProposedPlan } from "@/lib/ai/agents/strategist/proposeAndEmit";
 import { fusedEmitPlanDocument } from "@/lib/ai/agents/strategist/sharedHelpers";
+
+/**
+ * Fetch the user's Meta access token from any active meta integration row.
+ * The token is user-level (shared across a user's ad-account rows), so any row
+ * works — we avoid .single()/.maybeSingle() so a multi-account user doesn't
+ * error (see the Meta multi-account model). Returns null when not connected;
+ * callers fail-open (targeting stays broad). Used only to resolve interest
+ * names → real Meta ids at build; never account-scoped.
+ */
+async function metaAccessTokenForUser(supabase, userId) {
+  if (!supabase || !userId) return null;
+  const { data } = await supabase
+    .from("user_integrations")
+    .select("access_token")
+    .eq("user_id", userId)
+    .eq("platform", "meta")
+    .eq("is_active", true)
+    .not("access_token", "is", null)
+    .limit(1);
+  return data?.[0]?.access_token || null;
+}
 
 /**
  * Translate a saved geo-default intent (Brand Kit → Business) into the
@@ -291,6 +313,15 @@ export const campaignPlanInputSchema = z.object({
         .min(0)
         .nullish()
         .describe("A HARD lifetime ceiling on total campaign spend, in cents (e.g. 500000 = $5,000 total), ONLY when the user explicitly asked for one AND confirmed the number this conversation. This is money consent — it pauses delivery once hit — so never infer it from the budget or set it as a default. Most campaigns should have NO cap (budget x duration already governs spend, and a cap can throttle learning); omit unless the user named a total ceiling and said yes to it. See the SPEND CEILING beat in buildSimplePrompt."),
+      seed_interests: z
+        .array(z.string())
+        .max(6)
+        .nullish()
+        .describe("Detailed-targeting interest NAMES (not IDs) to narrow the cold prospecting audience — ONLY when the product is genuinely niche and a cold audience needs a starting signal to find the right people. 2 to 4 plain names like ['Yoga','Pilates']; they resolve to real Meta interests at build. OMIT to keep targeting broad, which is the default and usually the better call (Meta's algorithm finds buyers from the creative + pixel, and narrowing early starves the test). See the AUDIENCE TARGETING beat in buildSimplePrompt."),
+      targeting_reason: z
+        .string()
+        .nullish()
+        .describe("One plain sentence on the audience-targeting call you made and why — broad to let Meta's algorithm optimize, or the interests you seeded and the niche that justified them. Renders on the prospecting ad set so the user sees your reasoning instead of a blank label. Pass it whenever you build."),
       // The OFFER — the deal, not the message. The highest-leverage lever and the
       // one that changes the economics. Pass ONLY an offer the user has confirmed
       // this conversation (propose it, they agree, THEN build) — never fabricate a
@@ -449,6 +480,25 @@ export async function runCampaignPlanEmit({ args, context }) {
       if (args.spend_cap_cents != null && args.spend_cap_cents > 0) {
         wd.user_inputs.spend_cap_cents = args.spend_cap_cents;
       }
+
+      // Blot's audience-targeting call. seed_interests arrive as plain NAMES (the
+      // LLM can't know Meta's opaque interest ids), so resolve them to {id,name}
+      // against the live taxonomy — llmPlanToPlanData applies them to the
+      // prospecting ad set and push sends them. Fail-open: no token or nothing
+      // resolves → the audience stays broad (the default). The rationale renders
+      // on the ad set either way, so the user sees the call, not a blank.
+      if (Array.isArray(args.seed_interests) && args.seed_interests.length) {
+        try {
+          const token = await metaAccessTokenForUser(supabase, userId);
+          if (token) {
+            const resolved = await resolveInterestNames(token, args.seed_interests);
+            if (resolved.length) wd.user_inputs.seed_interests = resolved;
+          }
+        } catch (err) {
+          console.warn("[proposeCampaignPlan] interest resolution failed:", err?.message);
+        }
+      }
+      if (args.targeting_reason) wd.user_inputs.targeting_reason = args.targeting_reason.trim();
 
       // The confirmed OFFER (the deal) → user_inputs.offer. Its margin/AOV impact
       // is folded into the economics at BOTH resolution points (the budget cascade

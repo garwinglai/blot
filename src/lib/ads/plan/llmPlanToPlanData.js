@@ -174,6 +174,14 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
     },
   };
 
+  // Blot's audience-targeting call, decided during gathering. seed_interests
+  // (already resolved to real Meta {id,name} in proposeCampaignPlan) narrow the
+  // cold prospecting audience; targeting_reason renders the reasoning on the ad
+  // set so the brief shows a deliberate call, not a blank. Applied AFTER the
+  // translate so it overrides the LLM's empty targeting. No-op when Blot stayed
+  // broad and gave no reason — existing plans build byte-for-byte the same.
+  applyTargetingDecision(planData, workingDraft);
+
   // === PLAN_DATA (PERSISTED) SCHEMA ===
   // Final translated plan_data JSONB — this is what gets saved to
   // campaign_plans.plan_data and read by getCampaignsFromPlan + push.js.
@@ -184,6 +192,27 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
   console.dir(planData, { depth: null, colors: true, maxArrayLength: null });
 
   return planData;
+}
+
+/**
+ * Apply Blot's gathering-phase audience call to the PROSPECTING ad set (always
+ * the first ad set — buildSalesPlan/buildLeadsPlan push it first, retention
+ * second). Interests narrow only the cold audience; retention keeps its
+ * past-customer targeting. targeting_rationale lives on the ad-set root (not
+ * inside `targeting`), so push ignores it — it's display only. Mutates in place;
+ * no-op when there's neither a seed nor a reason.
+ */
+function applyTargetingDecision(planData, workingDraft) {
+  const ui = workingDraft?.user_inputs || {};
+  const seed = Array.isArray(ui.seed_interests)
+    ? ui.seed_interests.filter((i) => i?.id && i?.name).map((i) => ({ id: String(i.id), name: i.name }))
+    : [];
+  const reason = typeof ui.targeting_reason === "string" ? ui.targeting_reason.trim() : "";
+  if (!seed.length && !reason) return;
+  const prospecting = planData?.campaigns?.[0]?.ad_sets?.[0];
+  if (!prospecting) return;
+  if (reason) prospecting.targeting_rationale = reason;
+  if (seed.length) prospecting.targeting = { ...(prospecting.targeting || {}), interests: seed };
 }
 
 /**

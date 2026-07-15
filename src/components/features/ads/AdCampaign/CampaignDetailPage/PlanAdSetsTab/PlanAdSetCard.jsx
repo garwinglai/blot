@@ -94,6 +94,12 @@ export default function PlanAdSetCard({
         )}
       </div>
 
+      {adSet?.targeting_rationale && (
+        <p className="mt-2.5 text-[11px] text-slate/70 leading-snug">
+          <span className="text-slate/50">Blot&rsquo;s call:</span> {adSet.targeting_rationale}
+        </p>
+      )}
+
       <AudienceEditor
         isOpen={openModal === "audience"}
         onClose={() => setOpenModal(null)}
@@ -192,10 +198,12 @@ function regionSummary(adSet) {
   return countries.join(", ");
 }
 
-// Detailed targeting: named interests, or Meta-decides when empty.
+// Detailed targeting: named interests, or a deliberate broad call when empty.
+// Empty is Blot's decision (broad + Advantage+), not a passive blank — so it
+// reads "Broad (recommended)", with the reasoning surfaced separately below.
 function interestsSummary(adSet) {
   const list = adSet?.targeting?.interests;
-  if (!Array.isArray(list) || list.length === 0) return "Meta decides";
+  if (!Array.isArray(list) || list.length === 0) return "Broad (recommended)";
   if (list.length <= 2) return list.map((i) => i.name).filter(Boolean).join(", ");
   return `${list[0]?.name} + ${list.length - 1} more`;
 }

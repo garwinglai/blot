@@ -87,6 +87,23 @@ describe("llmPlanToPlanData", () => {
     expect(plan.budget_period).toBe("daily");
   });
 
+  it("applies Blot's targeting call (interests + rationale) to the prospecting ad set", () => {
+    const ctx = makeCtx();
+    ctx.workingDraft.user_inputs.seed_interests = [{ id: "6003", name: "Yoga" }, { id: "6004", name: "Pilates" }];
+    ctx.workingDraft.user_inputs.targeting_reason = "Niche fitness product, seeded to help Meta find the right buyers.";
+    const prospecting = llmPlanToPlanData(makeLlmPlan(), ctx).campaigns[0].ad_sets[0];
+    expect(prospecting.targeting.interests).toEqual([{ id: "6003", name: "Yoga" }, { id: "6004", name: "Pilates" }]);
+    expect(prospecting.targeting_rationale).toBe("Niche fitness product, seeded to help Meta find the right buyers.");
+  });
+
+  it("stays broad with no interests when Blot gave no seed (rationale still surfaces)", () => {
+    const ctx = makeCtx();
+    ctx.workingDraft.user_inputs.targeting_reason = "Kept broad so Meta's algorithm can find buyers from the creative.";
+    const prospecting = llmPlanToPlanData(makeLlmPlan(), ctx).campaigns[0].ad_sets[0];
+    expect(prospecting.targeting.interests).toEqual([]);
+    expect(prospecting.targeting_rationale).toBe("Kept broad so Meta's algorithm can find buyers from the creative.");
+  });
+
   it("threads a user-consented spend cap from user_inputs onto plan_data, else null", () => {
     const withCap = makeCtx();
     withCap.workingDraft.user_inputs.spend_cap_cents = 500000;
