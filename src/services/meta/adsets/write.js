@@ -83,6 +83,11 @@ export async function createAdSet(accessToken, adAccountId, params) {
   if (params.destinationType) body.destination_type = params.destinationType;
   if (params.startTime) body.start_time = params.startTime;
   if (params.endTime) body.end_time = params.endTime;
+  // Dayparting — array of { days, start_minute, end_minute, timezone_type }.
+  // Meta requires a lifetime budget for this; the caller only sets it there.
+  if (Array.isArray(params.adsetSchedule) && params.adsetSchedule.length) {
+    body.adset_schedule = JSON.stringify(params.adsetSchedule);
+  }
   const res = await client.request(`/${accountId}/adsets`, { method: "POST", body });
   return { id: res.id };
 }

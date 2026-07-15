@@ -296,6 +296,31 @@ export function buildAdSetPlacementsUpdate(planData, index, { automatic, platfor
   return adSetContainerPartial(planData, next);
 }
 
+/** Day labels by Meta's adset_schedule index (0 = Sunday … 6 = Saturday). */
+export const DAYPART_DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/**
+ * Set ONE ad set's ad schedule (dayparting) — a single day + hour window, e.g.
+ * "Mon–Fri, 8am–11pm". Stored as { days:[0-6], start_hour, end_hour }; null =
+ * runs all the time (Meta's default, no adset_schedule sent). Meta only honors
+ * this on a LIFETIME budget, which the editor enforces. An empty day list or a
+ * non-positive window clears it back to 24/7.
+ */
+export function buildAdSetDaypartingUpdate(planData, index, window) {
+  const clean = normalizeDaypart(window);
+  const next = getAdSets(planData).map((a, i) => (i === index ? { ...a, dayparting: clean } : a));
+  return adSetContainerPartial(planData, next);
+}
+
+function normalizeDaypart(w) {
+  if (!w) return null;
+  const days = [...new Set((Array.isArray(w.days) ? w.days : []).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b);
+  const startHour = Math.min(Math.max(Math.round(Number(w.startHour) || 0), 0), 23);
+  const endHour = Math.min(Math.max(Math.round(Number(w.endHour) || 0), 1), 24);
+  if (!days.length || endHour <= startHour) return null; // invalid → 24/7
+  return { days, start_hour: startHour, end_hour: endHour };
+}
+
 /** Duplicate the last ad set as a new one (fresh name + local id), re-split budget evenly. */
 export function buildAddAdSet(planData) {
   const adSets = getAdSets(planData);

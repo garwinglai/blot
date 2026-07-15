@@ -569,6 +569,17 @@ async function pushAdSetsAndAds({
       }
     }
 
+    // Dayparting (ad schedule): a day + hour window. Meta only honors it on a
+    // LIFETIME budget, so we only send it there (the editor gates the same way).
+    if (isLifetime && Array.isArray(adSet.dayparting?.days) && adSet.dayparting.days.length) {
+      params.adsetSchedule = [{
+        days: adSet.dayparting.days,
+        start_minute: adSet.dayparting.start_hour * 60,
+        end_minute: Math.min(adSet.dayparting.end_hour * 60, 1440),
+        timezone_type: "USER",
+      }];
+    }
+
     // Schedule applies regardless of budget type — user's picked start/end dates
     // flow to Meta for both daily and lifetime budgets, ABO and CBO adsets.
     if (planData.schedule?.start_date) params.startTime = new Date(planData.schedule.start_date).toISOString();

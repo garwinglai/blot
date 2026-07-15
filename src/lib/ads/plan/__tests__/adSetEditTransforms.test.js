@@ -3,7 +3,7 @@ import {
   buildAdSetDestinationUpdate, buildAdSetLandingUrlUpdate, buildAddAdSet, buildRemoveAdSet,
   buildAdSetAudienceUpdate, buildAdSetGeoUpdate, buildAdSetBudgetUpdate,
   buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate,
-  buildAdSetOptimizationEventUpdate,
+  buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate,
 } from "../adSetEditTransforms";
 import { getAdSets, getAdSetDestination } from "../adSetAccessors";
 
@@ -79,6 +79,28 @@ describe("buildAdSetOptimizationEventUpdate — per-ad-set conversion event", ()
     const next = apply(plan, buildAdSetOptimizationEventUpdate(plan, 1, "ADD_TO_CART"));
     expect(getAdSets(next)[0].optimization_event).toBe("PURCHASE"); // untouched
     expect(getAdSets(next)[1].optimization_event).toBe("ADD_TO_CART");
+  });
+});
+
+describe("buildAdSetDaypartingUpdate — per-ad-set ad schedule", () => {
+  it("stores a normalized day+hour window on the target ad set only", () => {
+    const plan = v5([{ name: "A" }, { name: "B" }]);
+    const next = apply(plan, buildAdSetDaypartingUpdate(plan, 0, { days: [5, 1, 1, 3], startHour: 8, endHour: 23 }));
+    expect(getAdSets(next)[0].dayparting).toEqual({ days: [1, 3, 5], start_hour: 8, end_hour: 23 });
+    expect(getAdSets(next)[1].dayparting).toBeUndefined();
+  });
+
+  it("null / empty days / inverted window clears to 24/7 (null)", () => {
+    const plan = v5([{ name: "A", dayparting: { days: [1], start_hour: 8, end_hour: 23 } }]);
+    expect(getAdSets(apply(plan, buildAdSetDaypartingUpdate(plan, 0, null)))[0].dayparting).toBeNull();
+    expect(getAdSets(apply(plan, buildAdSetDaypartingUpdate(plan, 0, { days: [], startHour: 8, endHour: 23 })))[0].dayparting).toBeNull();
+    expect(getAdSets(apply(plan, buildAdSetDaypartingUpdate(plan, 0, { days: [1], startHour: 20, endHour: 9 })))[0].dayparting).toBeNull();
+  });
+
+  it("drops out-of-range days and clamps hours", () => {
+    const plan = v5([{ name: "A" }]);
+    const next = apply(plan, buildAdSetDaypartingUpdate(plan, 0, { days: [0, 7, -1, 6], startHour: -3, endHour: 30 }));
+    expect(getAdSets(next)[0].dayparting).toEqual({ days: [0, 6], start_hour: 0, end_hour: 24 });
   });
 });
 

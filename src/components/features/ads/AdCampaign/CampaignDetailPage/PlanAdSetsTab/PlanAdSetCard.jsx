@@ -10,8 +10,9 @@ import AdSetCustomAudiencesEditor from "./AdSetCustomAudiencesEditor";
 import AdSetPlacementsEditor from "./AdSetPlacementsEditor";
 import AdSetDetailedTargetingEditor from "./AdSetDetailedTargetingEditor";
 import AdSetDestinationEditor from "./AdSetDestinationEditor";
+import AdSetDaypartingEditor from "./AdSetDaypartingEditor";
 import OptimizationEventEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/OptimizationEventEditor";
-import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate, buildAdSetOptimizationEventUpdate } from "@/lib/ads/plan/adSetEditTransforms";
+import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate, buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, DAYPART_DAY_LABELS } from "@/lib/ads/plan/adSetEditTransforms";
 import { customAudiencesSummary } from "@/lib/ads/plan/customAudienceOptions";
 import { labelEvent, optimizationRowLabel } from "@/lib/ads/plan/optimizationEventLabels";
 
@@ -102,6 +103,9 @@ export default function PlanAdSetCard({
         <PlanContextRow label="Placements" aside={placementsCaption(adSet)} complete onEdit={edit("placements")}>
           <span className="text-ink">{placementsSummary(adSet)}</span>
         </PlanContextRow>
+        <PlanContextRow label="Ad schedule" aside={daypartingAside(adSet, isLifetime)} complete onEdit={edit("dayparting")}>
+          <span className="text-ink">{daypartingSummary(adSet)}</span>
+        </PlanContextRow>
         <PlanContextRow label="Budget" complete={budgetComplete} onEdit={canEditBudget ? edit("budget") : null}>
           <span className="text-ink">{budgetSummary(adSet, budgetLevel)}</span>
         </PlanContextRow>
@@ -160,6 +164,13 @@ export default function PlanAdSetCard({
         onClose={() => setOpenModal(null)}
         dailyCents={adSetDaily}
         onSave={(cents) => onSave(buildAdSetBudgetUpdate(planData, index, cents))}
+      />
+      <AdSetDaypartingEditor
+        isOpen={openModal === "dayparting"}
+        adSet={adSet}
+        isLifetime={isLifetime}
+        onClose={() => setOpenModal(null)}
+        onSave={(window) => onSave(buildAdSetDaypartingUpdate(planData, index, window))}
       />
     </div>
   );
@@ -235,6 +246,33 @@ function placementsSummary(adSet) {
   const base = p.map((x) => names[x] || x).join(", ");
   const narrowed = p.some((x) => Array.isArray(adSet?.targeting?.[`${x}_positions`]) && adSet.targeting[`${x}_positions`].length);
   return narrowed ? `${base} · select positions` : base;
+}
+
+// Ad schedule: "Runs all the time" (default) or a day + hour window.
+function daypartingSummary(adSet) {
+  const dp = adSet?.dayparting;
+  if (!dp || !Array.isArray(dp.days) || !dp.days.length) return "Runs all the time";
+  return `${daysLabel(dp.days)}, ${hourLabel(dp.start_hour)}–${hourLabel(dp.end_hour)}`;
+}
+
+function daypartingAside(adSet, isLifetime) {
+  if (adSet?.dayparting?.days?.length) return "Runs only on the days and hours you picked, in the viewer's time zone.";
+  if (!isLifetime) return "Runs all day. Scheduling specific hours needs a lifetime budget.";
+  return undefined;
+}
+
+function daysLabel(days) {
+  const sorted = [...days].sort((a, b) => a - b);
+  if (sorted.join() === "1,2,3,4,5") return "Mon–Fri";
+  if (sorted.join() === "0,6") return "Weekends";
+  if (sorted.length === 7) return "Every day";
+  return sorted.map((d) => DAYPART_DAY_LABELS[d]).join(", ");
+}
+
+function hourLabel(h) {
+  if (h === 0 || h === 24) return "12am";
+  if (h === 12) return "12pm";
+  return h < 12 ? `${h}am` : `${h - 12}pm`;
 }
 
 function budgetSummary(adSet, budgetLevel) {
