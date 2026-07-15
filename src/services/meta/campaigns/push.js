@@ -78,13 +78,26 @@ const UPPER_FUNNEL_GOALS = {
   AWARENESS: { REACH: "REACH", THRUPLAY: "THRUPLAY", default: "REACH" },
 };
 
+// Meta only accepts these custom_event_type values on a SALES
+// (OFFSITE_CONVERSIONS) campaign. An ad set can carry a stale / incompatible
+// event — e.g. LEAD, which the ad-set destination editor used to stamp on any
+// "Website" ad set — and Meta rejects it at push ("This conversion event isn't
+// available with the objective you selected"). Coerce anything off-list to the
+// first valid candidate, then PURCHASE, so a SALES campaign can never push a
+// non-sales conversion event regardless of how the plan got edited.
+const SALES_CONVERSION_EVENTS = new Set(["PURCHASE", "INITIATE_CHECKOUT", "ADD_TO_CART", "VIEW_CONTENT"]);
+function validSalesEvent(...candidates) {
+  for (const c of candidates) if (SALES_CONVERSION_EVENTS.has(c)) return c;
+  return "PURCHASE";
+}
+
 /** Map Blot objective to Meta optimization_goal + promoted_object + destination_type. */
 export function resolveOptimization(planData, pixelId, pageId = null) {
   const obj = planData.objective;
   const event = planData.optimization_event || "PURCHASE";
   if (obj === "SALES") {
     if (!pixelId) throw new Error("SALES campaigns require a Meta pixel. Connect a pixel in Settings before pushing.");
-    return { optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS", promotedObject: { pixel_id: pixelId, custom_event_type: event } };
+    return { optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS", promotedObject: { pixel_id: pixelId, custom_event_type: validSalesEvent(planData.optimization_event) } };
   }
   if (obj === "LEADS") {
     // Two paths, keyed off the plan's lead destination (Campaign-setup editor).
@@ -135,8 +148,10 @@ export function resolveAdSetOptimization(planData, adSet, { pixelId = null, page
   if (obj === "SALES") {
     if (!pixelId) throw new Error("SALES campaigns require a Meta pixel. Connect a pixel in Settings before pushing.");
     // SALES conversion event can vary per ad set (buildSalesPlan cascades
-    // PURCHASE→ATC on a thin ad set). Honor the ad set's own event, else plan.
-    const event = adSet?.optimization_event || planData.optimization_event || "PURCHASE";
+    // PURCHASE→ATC on a thin ad set). Honor the ad set's own event, else plan —
+    // but only if it's a valid sales event, so a stale LEAD (or any non-sales
+    // value) falls back instead of getting rejected by Meta at push.
+    const event = validSalesEvent(adSet?.optimization_event, planData.optimization_event);
     return {
       optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
       promotedObject: { pixel_id: pixelId, custom_event_type: event },

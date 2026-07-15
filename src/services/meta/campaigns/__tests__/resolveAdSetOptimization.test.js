@@ -76,4 +76,20 @@ describe("resolveAdSetOptimization — mixed destinations in one plan", () => {
     const r = resolveAdSetOptimization(salesPlan, { optimization_event: "ADD_TO_CART" }, { pixelId: "px1" });
     expect(r.promotedObject).toEqual({ pixel_id: "px1", custom_event_type: "ADD_TO_CART" });
   });
+
+  // Regression: a SALES ad set carrying a stale LEAD event (written by the ad-set
+  // destination editor before it was objective-aware) must NOT push LEAD — Meta
+  // rejects it ("conversion event isn't available with the objective"). It falls
+  // back to the plan's valid sales event.
+  it("coerces a stale non-sales event (LEAD) to the plan's sales event", () => {
+    const salesPlan = { objective: "SALES", optimization_event: "PURCHASE" };
+    const r = resolveAdSetOptimization(salesPlan, { optimization_event: "LEAD" }, { pixelId: "px1" });
+    expect(r.promotedObject).toEqual({ pixel_id: "px1", custom_event_type: "PURCHASE" });
+  });
+
+  it("falls back to PURCHASE when both ad-set and plan events are non-sales", () => {
+    const salesPlan = { objective: "SALES", optimization_event: "LEAD" };
+    const r = resolveAdSetOptimization(salesPlan, { optimization_event: "LEAD" }, { pixelId: "px1" });
+    expect(r.promotedObject).toEqual({ pixel_id: "px1", custom_event_type: "PURCHASE" });
+  });
 });

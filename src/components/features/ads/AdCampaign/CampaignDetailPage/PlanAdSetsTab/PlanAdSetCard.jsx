@@ -29,6 +29,10 @@ export default function PlanAdSetCard({
 }) {
   const name = adSet?.name || adSet?.role || `Ad set ${index + 1}`;
   const isForm = destination === "INSTANT_FORM";
+  // Instant Form vs website is a LEADS choice. A SALES / upper-funnel ad set
+  // always sends to the website, so the destination row is read-only there —
+  // editing it would stamp the LEAD event and break the push.
+  const isLeads = planData?.objective === "LEADS";
   const [openModal, setOpenModal] = useState(null);
   const t = adSet?.targeting || {};
 
@@ -64,7 +68,7 @@ export default function PlanAdSetCard({
       </div>
 
       <div className="[&>*]:px-4">
-        <PlanContextRow label="Destination" aside={destinationAside(isForm)} complete={Boolean(destination)} onEdit={edit("destination")}>
+        <PlanContextRow label="Destination" aside={destinationAside(isForm)} complete={Boolean(destination)} onEdit={isLeads ? edit("destination") : null}>
           <span className="text-ink">{isForm ? "Instant Form" : "Website"}</span>
         </PlanContextRow>
         <PlanContextRow label="Audience" complete onEdit={edit("audience")}>

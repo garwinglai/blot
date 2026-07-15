@@ -42,15 +42,47 @@ function withEvenSplit(adSets) {
   return adSets.map((a, i) => ({ ...a, budget_split_pct: pcts[i] }));
 }
 
+/** Valid Meta conversion events for a SALES (OFFSITE_CONVERSIONS) ad set. */
+const SALES_CONVERSION_EVENTS = new Set(["PURCHASE", "INITIATE_CHECKOUT", "ADD_TO_CART", "VIEW_CONTENT"]);
+
 /**
  * Set ONE ad set's conversion location. Mirrors buildDestinationUpdate's field
  * mapping (optimization_goal / destination_type / promoted_object) so an edit
  * produces the same shapes the builder + push resolver expect — but only for the
  * ad set at `index`. WEBSITE also stamps the ad set's landing_url.
+ *
+ * Instant Form vs website-lead-form is a LEADS concept: only a LEADS campaign
+ * fires the LEAD event. For a SALES / upper-funnel campaign the destination is
+ * always the website and the conversion event must stay the objective's own
+ * (never LEAD), or Meta rejects the push. So for non-LEADS objectives this only
+ * (re)confirms a WEBSITE destination with the plan's sales event.
  */
 export function buildAdSetDestinationUpdate(planData, index, location, landingUrl = null) {
-  const loc = location === "WEBSITE" ? "WEBSITE" : "INSTANT_FORM";
+  const isLeads = planData?.objective === "LEADS";
   const pixelId = planData?.pixel_id || null;
+
+  // Non-LEADS: destination is the website, conversion event stays the sales
+  // event. Never write LEAD (that's what broke the SALES push).
+  if (!isLeads) {
+    const salesEvent = SALES_CONVERSION_EVENTS.has(planData?.optimization_event)
+      ? planData.optimization_event
+      : "PURCHASE";
+    const next = getAdSets(planData).map((a, i) => {
+      if (i !== index) return a;
+      return {
+        ...a,
+        conversion_location: "WEBSITE",
+        optimization_goal: "OFFSITE_CONVERSIONS",
+        optimization_event: salesEvent,
+        destination_type: "WEBSITE",
+        promoted_object: { pixel_id: pixelId, custom_event_type: salesEvent, page_id: null, application_id: null, object_store_url: null },
+        landing_url: landingUrl || a.landing_url || null,
+      };
+    });
+    return adSetContainerPartial(planData, next);
+  }
+
+  const loc = location === "WEBSITE" ? "WEBSITE" : "INSTANT_FORM";
   const optimization_goal = loc === "WEBSITE" ? "OFFSITE_CONVERSIONS" : "LEAD_GENERATION";
   const destination_type = loc === "WEBSITE" ? "WEBSITE" : "ON_AD";
 

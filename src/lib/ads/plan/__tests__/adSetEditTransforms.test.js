@@ -12,9 +12,12 @@ const v5 = (adSets, extra = {}) => ({ campaigns: [{ ad_sets: adSets }], pixel_id
 // Apply an update partial the way PATCH's deep-merge does (arrays wholesale).
 const apply = (plan, partial) => ({ ...plan, ...partial });
 
-describe("buildAdSetDestinationUpdate — changes ONE ad set, leaves the rest", () => {
+// Instant Form vs website (the LEAD-firing destination) is a LEADS concept, so
+// these cases pin objective: "LEADS".
+describe("buildAdSetDestinationUpdate (LEADS) — changes ONE ad set, leaves the rest", () => {
+  const leads = (adSets, extra = {}) => flat(adSets, { objective: "LEADS", ...extra });
   it("switches ad set 1 to WEBSITE while ad set 0 stays a form", () => {
-    const plan = flat([{ name: "A", conversion_location: "INSTANT_FORM" }, { name: "B", conversion_location: "INSTANT_FORM" }]);
+    const plan = leads([{ name: "A", conversion_location: "INSTANT_FORM" }, { name: "B", conversion_location: "INSTANT_FORM" }]);
     const next = apply(plan, buildAdSetDestinationUpdate(plan, 1, "WEBSITE", "https://x.com/lp"));
     expect(getAdSetDestination(next, getAdSets(next)[0])).toBe("INSTANT_FORM");
     expect(getAdSetDestination(next, getAdSets(next)[1])).toBe("WEBSITE");
@@ -25,23 +28,47 @@ describe("buildAdSetDestinationUpdate — changes ONE ad set, leaves the rest", 
   });
 
   it("does NOT touch the plan-level lead_conversion_location (per-ad-set wins)", () => {
-    const plan = flat([{ name: "A" }, { name: "B" }], { lead_conversion_location: "INSTANT_FORM" });
+    const plan = leads([{ name: "A" }, { name: "B" }], { lead_conversion_location: "INSTANT_FORM" });
     const next = apply(plan, buildAdSetDestinationUpdate(plan, 0, "WEBSITE"));
     expect(next.lead_conversion_location).toBe("INSTANT_FORM");
   });
 
   it("works in the v5 campaigns[] shape", () => {
-    const plan = v5([{ name: "A" }, { name: "B" }]);
+    const plan = v5([{ name: "A" }, { name: "B" }], { objective: "LEADS" });
     const next = apply(plan, buildAdSetDestinationUpdate(plan, 0, "WEBSITE"));
     expect(next.campaigns[0].ad_sets[0].conversion_location).toBe("WEBSITE");
     expect(next.campaigns[0].ad_sets[1].conversion_location).toBeUndefined();
   });
 
   it("switching to INSTANT_FORM sets the page promoted object", () => {
-    const plan = flat([{ name: "A", promoted_object: { pixel_id: "px1" }, page_id: "pg9" }]);
+    const plan = leads([{ name: "A", promoted_object: { pixel_id: "px1" }, page_id: "pg9" }]);
     const next = apply(plan, buildAdSetDestinationUpdate(plan, 0, "INSTANT_FORM"));
     expect(getAdSets(next)[0].destination_type).toBe("ON_AD");
     expect(getAdSets(next)[0].optimization_goal).toBe("LEAD_GENERATION");
+  });
+});
+
+// Regression: for a SALES (non-LEADS) plan the destination is always the
+// website and the conversion event must stay a sales event. The transform must
+// NEVER stamp LEAD, which is what made a SALES push fail at Meta.
+describe("buildAdSetDestinationUpdate (SALES) — never writes LEAD", () => {
+  it("keeps the plan's sales event and pixel, no LEAD", () => {
+    const plan = v5([{ name: "A" }], { objective: "SALES", optimization_event: "PURCHASE" });
+    const next = apply(plan, buildAdSetDestinationUpdate(plan, 0, "WEBSITE", "https://x.com/lp"));
+    const set = getAdSets(next)[0];
+    expect(set.conversion_location).toBe("WEBSITE");
+    expect(set.optimization_event).toBe("PURCHASE");
+    expect(set.promoted_object).toEqual({
+      pixel_id: "px1", custom_event_type: "PURCHASE", page_id: null, application_id: null, object_store_url: null,
+    });
+    expect(set.landing_url).toBe("https://x.com/lp");
+  });
+
+  it("defaults to PURCHASE when the plan event isn't a valid sales event", () => {
+    const plan = v5([{ name: "A" }], { objective: "SALES", optimization_event: "LEAD" });
+    const next = apply(plan, buildAdSetDestinationUpdate(plan, 0, "WEBSITE"));
+    expect(getAdSets(next)[0].optimization_event).toBe("PURCHASE");
+    expect(getAdSets(next)[0].promoted_object.custom_event_type).toBe("PURCHASE");
   });
 });
 
