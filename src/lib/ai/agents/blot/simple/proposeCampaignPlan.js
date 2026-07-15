@@ -285,6 +285,12 @@ export const campaignPlanInputSchema = z.object({
         .string()
         .nullish()
         .describe("The user's goal for THIS campaign in their OWN words, when they express one — especially scaling appetite or margin sensitivity (e.g. 'scale this hard, fine paying more per sale to win volume', 'keep every sale profitable, margins are tight', 'just want some initial traffic first'). Pass it VERBATIM when stated: it's how the strategist reasons about the cost-per-sale posture (aggressive vs profit-protective) and honor-but-advise on the objective. Omit when the user gave only a product + budget with no stated intent."),
+      spend_cap_cents: z
+        .number()
+        .int()
+        .min(0)
+        .nullish()
+        .describe("A HARD lifetime ceiling on total campaign spend, in cents (e.g. 500000 = $5,000 total), ONLY when the user explicitly asked for one AND confirmed the number this conversation. This is money consent — it pauses delivery once hit — so never infer it from the budget or set it as a default. Most campaigns should have NO cap (budget x duration already governs spend, and a cap can throttle learning); omit unless the user named a total ceiling and said yes to it. See the SPEND CEILING beat in buildSimplePrompt."),
       // The OFFER — the deal, not the message. The highest-leverage lever and the
       // one that changes the economics. Pass ONLY an offer the user has confirmed
       // this conversation (propose it, they agree, THEN build) — never fabricate a
@@ -435,6 +441,14 @@ export async function runCampaignPlanEmit({ args, context }) {
       // Without this the strategist never sees the framing and the posture stays
       // balanced no matter what the user said.
       if (args.campaign_goal) wd.user_inputs.campaign_goal = args.campaign_goal;
+
+      // A user-confirmed HARD spend ceiling → user_inputs.spend_cap_cents, which
+      // llmPlanToPlanData writes onto plan_data.spend_cap_cents and push sends to
+      // Meta as the campaign spend_cap. Only present when the user consented to a
+      // total cap (the schema/prompt gate it); omit = no cap, the default.
+      if (args.spend_cap_cents != null && args.spend_cap_cents > 0) {
+        wd.user_inputs.spend_cap_cents = args.spend_cap_cents;
+      }
 
       // The confirmed OFFER (the deal) → user_inputs.offer. Its margin/AOV impact
       // is folded into the economics at BOTH resolution points (the budget cascade

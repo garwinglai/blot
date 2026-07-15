@@ -87,6 +87,14 @@ describe("llmPlanToPlanData", () => {
     expect(plan.budget_period).toBe("daily");
   });
 
+  it("threads a user-consented spend cap from user_inputs onto plan_data, else null", () => {
+    const withCap = makeCtx();
+    withCap.workingDraft.user_inputs.spend_cap_cents = 500000;
+    expect(llmPlanToPlanData(makeLlmPlan(), withCap).spend_cap_cents).toBe(500000);
+    // No cap in the gathering flow → no cap on the plan (the default).
+    expect(llmPlanToPlanData(makeLlmPlan(), makeCtx()).spend_cap_cents).toBeNull();
+  });
+
   it("persists the upper-funnel cost-per-result bar top-level from decision_context", () => {
     const trafficPlan = makeLlmPlan({
       campaigns: [{ ...makeLlmPlan().campaigns[0], objective: "OUTCOME_TRAFFIC" }],

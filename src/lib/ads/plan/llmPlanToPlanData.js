@@ -125,6 +125,12 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
     budget_cents: totalDailyCents > 0 ? totalDailyCents : (workingDraft?.user_inputs?.budget_intent?.amount_cents ?? null),
     budget_period: workingDraft?.user_inputs?.budget_intent?.period || "daily",
 
+    // Optional HARD spend cap (cents) — only set when the user consented to a
+    // total ceiling during gathering (proposeCampaignPlan gates it). Push sends
+    // it to Meta as the campaign spend_cap; the brief exposes it as an editable
+    // row. Null = no cap, the default (budget x duration governs spend).
+    spend_cap_cents: workingDraft?.user_inputs?.spend_cap_cents ?? null,
+
     // Schedule (legacy field name)
     schedule: workingDraft?.user_inputs?.budget_intent?.start_date || workingDraft?.user_inputs?.budget_intent?.duration_days
       ? {
