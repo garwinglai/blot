@@ -191,16 +191,23 @@ function regionSummary(adSet) {
 // right default at nearly every budget; manual only when the user restricted it.
 function placementsCaption(adSet) {
   const p = adSet?.targeting?.publisher_platforms;
-  if (Array.isArray(p) && p.length) return "Delivering only on the placements you picked.";
-  return "Advantage+ placements so Meta delivers wherever it converts, which beats hand-picking.";
+  if (!Array.isArray(p) || !p.length)
+    return "Advantage+ placements so Meta delivers wherever it converts, which beats hand-picking.";
+  const narrowed = p.some((x) => Array.isArray(adSet?.targeting?.[`${x}_positions`]) && adSet.targeting[`${x}_positions`].length);
+  return narrowed
+    ? "Delivering only on the platforms and positions you picked."
+    : "Delivering only on the platforms you picked.";
 }
 
 // Placements: Advantage+ (Meta delivers everywhere) or a manual platform list.
+// A "+ positions" tag flags any ad set narrowed below its full position set.
 function placementsSummary(adSet) {
   const p = adSet?.targeting?.publisher_platforms;
   if (!Array.isArray(p) || p.length === 0) return "Advantage+";
   const names = { facebook: "Facebook", instagram: "Instagram", audience_network: "Audience Network", messenger: "Messenger" };
-  return p.map((x) => names[x] || x).join(", ");
+  const base = p.map((x) => names[x] || x).join(", ");
+  const narrowed = p.some((x) => Array.isArray(adSet?.targeting?.[`${x}_positions`]) && adSet.targeting[`${x}_positions`].length);
+  return narrowed ? `${base} · select positions` : base;
 }
 
 function budgetSummary(adSet, budgetLevel) {

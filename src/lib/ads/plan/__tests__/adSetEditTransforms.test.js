@@ -161,10 +161,40 @@ describe("buildAdSetPlacementsUpdate — sets ONE ad set's placements", () => {
     expect(sets[1].targeting.publisher_platforms).toBeUndefined(); // untouched
   });
 
-  it("automatic stores an empty list (push reads that as Advantage+)", () => {
-    const plan = v5([{ name: "A", targeting: { publisher_platforms: ["instagram"] } }]);
+  it("automatic stores an empty list and clears stale position keys", () => {
+    const plan = v5([{ name: "A", targeting: { publisher_platforms: ["instagram"], instagram_positions: ["reels"] } }]);
     const next = apply(plan, buildAdSetPlacementsUpdate(plan, 0, { automatic: true }));
-    expect(getAdSets(next)[0].targeting.publisher_platforms).toEqual([]);
+    const t = getAdSets(next)[0].targeting;
+    expect(t.publisher_platforms).toEqual([]);
+    expect(t.instagram_positions).toBeUndefined(); // stale key cleared
+  });
+
+  it("persists only a strict subset of positions (full set means 'all', so omitted)", () => {
+    const plan = v5([{ name: "A", targeting: {} }]);
+    const next = apply(plan, buildAdSetPlacementsUpdate(plan, 0, {
+      automatic: false,
+      platforms: ["instagram", "facebook"],
+      positions: {
+        instagram: ["reels", "story"], // subset → persisted
+        facebook: ["feed", "facebook_reels", "story", "video_feeds", "marketplace", "instream_video", "search", "right_hand_column"], // all → omitted
+      },
+    }));
+    const t = getAdSets(next)[0].targeting;
+    expect(t.publisher_platforms).toEqual(["instagram", "facebook"]);
+    expect(t.instagram_positions).toEqual(["reels", "story"]);
+    expect(t.facebook_positions).toBeUndefined();
+  });
+
+  it("drops invalid position keys and positions for unpicked platforms", () => {
+    const plan = v5([{ name: "A", targeting: {} }]);
+    const next = apply(plan, buildAdSetPlacementsUpdate(plan, 0, {
+      automatic: false,
+      platforms: ["instagram"],
+      positions: { instagram: ["reels", "bogus"], facebook: ["feed"] },
+    }));
+    const t = getAdSets(next)[0].targeting;
+    expect(t.instagram_positions).toEqual(["reels"]); // bogus dropped
+    expect(t.facebook_positions).toBeUndefined(); // facebook not picked
   });
 });
 

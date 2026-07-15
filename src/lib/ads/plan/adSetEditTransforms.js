@@ -184,20 +184,72 @@ export function buildAdSetInterestsUpdate(planData, index, interests) {
 export const PLACEMENT_PLATFORMS = ["facebook", "instagram", "audience_network", "messenger"];
 
 /**
+ * Position options per platform (Meta's *_positions field values). Order =
+ * display order. This is a curated common subset — enough to hand-pick where an
+ * ad shows within a platform, without surfacing every rare Meta position. An ad
+ * set that keeps ALL of a platform's positions is stored as "no positions"
+ * (omitted at push), which tells Meta to use every valid one.
+ */
+export const PLACEMENT_POSITIONS = {
+  facebook: [
+    { key: "feed", label: "Feed" },
+    { key: "facebook_reels", label: "Reels" },
+    { key: "story", label: "Stories" },
+    { key: "video_feeds", label: "Video feeds" },
+    { key: "marketplace", label: "Marketplace" },
+    { key: "instream_video", label: "In-stream video" },
+    { key: "search", label: "Search results" },
+    { key: "right_hand_column", label: "Right column" },
+  ],
+  instagram: [
+    { key: "stream", label: "Feed" },
+    { key: "reels", label: "Reels" },
+    { key: "story", label: "Stories" },
+    { key: "explore", label: "Explore" },
+    { key: "profile_feed", label: "Profile feed" },
+  ],
+  audience_network: [
+    { key: "classic", label: "Native, banner & interstitial" },
+    { key: "rewarded_video", label: "Rewarded video" },
+  ],
+  messenger: [
+    { key: "messenger_home", label: "Inbox" },
+    { key: "story", label: "Stories" },
+  ],
+};
+
+/** The four Meta targeting keys that carry position restrictions. */
+const POSITION_KEYS = PLACEMENT_PLATFORMS.map((p) => `${p}_positions`);
+
+/**
  * Set ONE ad set's placements. Advantage+ (automatic) = no publisher_platforms,
  * which is how push signals "let Meta deliver everywhere" — so automatic stores
- * an empty array (push guards on length). Manual stores the chosen platforms.
- * Invalid platform names are dropped. Positions are left to Meta (all valid ones
- * per platform) — position-level control is a later slice.
+ * an empty array (push guards on length) and clears any stale position keys.
+ * Manual stores the chosen platforms; `positions` optionally narrows within a
+ * platform. A platform kept at its full position set (or empty) stores no
+ * position key, letting Meta use every valid one — only a strict subset is
+ * persisted. Invalid platform / position names are dropped.
  */
-export function buildAdSetPlacementsUpdate(planData, index, { automatic, platforms } = {}) {
+export function buildAdSetPlacementsUpdate(planData, index, { automatic, platforms, positions } = {}) {
   const picked = automatic
     ? []
     : [...new Set((Array.isArray(platforms) ? platforms : []).filter((p) => PLACEMENT_PLATFORMS.includes(p)))];
   const next = getAdSets(planData).map((a, i) => {
     if (i !== index) return a;
-    const t = a?.targeting || {};
-    return { ...a, targeting: { ...t, publisher_platforms: picked } };
+    const t = { ...(a?.targeting || {}) };
+    // Rebuild placement fields from scratch so deselecting a platform or
+    // widening back to Advantage+ can never leave a stale position key behind.
+    for (const key of POSITION_KEYS) delete t[key];
+    t.publisher_platforms = picked;
+    if (!automatic) {
+      for (const p of picked) {
+        const all = PLACEMENT_POSITIONS[p].map((o) => o.key);
+        const sel = [...new Set((positions?.[p] || []).filter((k) => all.includes(k)))];
+        // Persist only a strict subset — full or empty means "all positions".
+        if (sel.length && sel.length < all.length) t[`${p}_positions`] = sel;
+      }
+    }
+    return { ...a, targeting: t };
   });
   return adSetContainerPartial(planData, next);
 }
