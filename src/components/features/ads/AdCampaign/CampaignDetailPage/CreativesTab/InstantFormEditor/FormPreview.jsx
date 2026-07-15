@@ -179,8 +179,10 @@ function ThankYouScreen({ spec, business }) {
     <div className="text-center">
       <div className="flex justify-center -mt-8 mb-1.5">
         {business?.avatarUrl ? (
+          // object-contain (not cover) + inner padding so any logo aspect ratio
+          // fits fully inside the circle instead of being cropped at the edges.
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={business.avatarUrl} alt="" className="w-12 h-12 rounded-full object-cover bg-white ring-4 ring-white" />
+          <img src={business.avatarUrl} alt="" className="w-12 h-12 rounded-full object-contain bg-white p-1.5 ring-4 ring-white" />
         ) : (
           <div className="w-12 h-12 rounded-full bg-slate/15 ring-4 ring-white flex items-center justify-center text-[13px] font-semibold text-slate">
             {name.charAt(0).toUpperCase()}
