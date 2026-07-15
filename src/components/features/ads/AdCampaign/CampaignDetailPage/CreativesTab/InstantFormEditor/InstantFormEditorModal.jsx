@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
+import { useBrandKit } from "@/hooks/brand";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import FormConfigColumn from "./FormConfigColumn";
 import FormPreview from "./FormPreview";
@@ -30,6 +31,13 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
   const [error, setError] = useState(null);
   const { draft, refresh } = useCohortDraft(planId);
   const creatives = draft?.creatives || [];
+  // Business identity for the preview's privacy + thank-you screens, so the
+  // mockup reads exactly like the live form leads will see.
+  const { brandKit } = useBrandKit();
+  const business = {
+    name: brandKit?.business_name || brandKit?.brand_name || null,
+    avatarUrl: brandKit?.logo_url || null,
+  };
   // Which ads to save to. The ad you opened from is checked by default; the
   // picker lets you extend to all ads or a subset.
   const [selected, setSelected] = useState(() => new Set(currentAdIndex != null ? [currentAdIndex] : []));
@@ -39,11 +47,10 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
   // Intro screen is opt-in. It counts as "present" only when the loaded form has
   // a COMPLETE intro (both headline and body) — a stray leftover headline that
   // Meta won't ship reads as no intro. The user adds/removes it explicitly;
-  // removing wipes the copy. `previewTab` toggles the mock between card and form.
+  // removing wipes the copy. The preview steps through all screens on its own.
   const [hasIntro, setHasIntro] = useState(() => Boolean(initialSpec?.headline && initialSpec?.description));
-  const [previewTab, setPreviewTab] = useState("form");
-  const addIntro = () => { setHasIntro(true); setPreviewTab("intro"); };
-  const removeIntro = () => { setHasIntro(false); setPreviewTab("form"); patch({ headline: "", description: "" }); };
+  const addIntro = () => setHasIntro(true);
+  const removeIntro = () => { setHasIntro(false); patch({ headline: "", description: "" }); };
 
   const toggle = (idx) =>
     setSelected((s) => {
@@ -127,7 +134,7 @@ export default function InstantFormEditorModal({ isOpen, onClose, planId, curren
       </p>
       <div className="grid grid-cols-1 md:grid-cols-[1fr_320px] gap-6">
         <FormConfigColumn spec={spec} patch={patch} hasIntro={hasIntro} onAddIntro={addIntro} onRemoveIntro={removeIntro} />
-        <FormPreview spec={spec} hasIntro={hasIntro} activeTab={previewTab} onTabChange={setPreviewTab} />
+        <FormPreview spec={spec} hasIntro={hasIntro} business={business} />
       </div>
     </Modal>
   );

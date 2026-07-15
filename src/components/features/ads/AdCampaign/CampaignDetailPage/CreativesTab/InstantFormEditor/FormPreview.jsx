@@ -1,104 +1,232 @@
 "use client";
 
-import { contactLabel, isPrivacyValid } from "./formSpec";
+import { useEffect, useState } from "react";
+import { XMarkIcon, ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
+import { contactLabel } from "./formSpec";
 
 /**
- * Phone mockup that mimics Meta's Instant Form as a lead sees it. When an intro
- * screen is on, the preview gets two tabs — "Intro screen" (the context card the
- * lead sees first) and "Form" (the questions + privacy + thank-you). The point
- * is truth: the user previews exactly what ships, in the order it ships.
+ * Faithful replica of Meta's Instant Form as a lead actually sees it, stepped
+ * screen by screen: [Welcome] → [Questions] → Prefill information → Privacy
+ * review → Message for leads. Same copy, same layout, same bottom "N of M"
+ * navigation Meta shows in Ads Manager — filled with THIS business's info
+ * (name, logo, privacy link, thank-you copy) so the user previews exactly what
+ * ships, no surprises at launch.
  */
-export default function FormPreview({ spec, hasIntro = false, activeTab = "form", onTabChange }) {
+export default function FormPreview({ spec, hasIntro = false, business = {} }) {
+  const screens = buildScreens(spec, hasIntro);
+  const [step, setStep] = useState(0);
+
+  // Jump to the intro the moment it's added (so the user sees what they made),
+  // and keep the step in range as screens appear/disappear.
+  useEffect(() => {
+    if (hasIntro && screens[0]?.key === "intro") setStep(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasIntro]);
+  useEffect(() => {
+    setStep((s) => Math.min(s, screens.length - 1));
+  }, [screens.length]);
+
+  const active = screens[step] || screens[0];
+  const formCount = screens.filter((s) => s.key !== "thankyou").length;
+  const progress =
+    active.key === "thankyou"
+      ? null
+      : (screens.slice(0, step + 1).filter((s) => s.key !== "thankyou").length) / formCount;
+
   return (
     <div className="md:sticky md:top-0">
-      {hasIntro ? (
-        <div className="flex items-center gap-1 mb-2">
-          <PreviewTab label="Intro screen" active={activeTab === "intro"} onClick={() => onTabChange?.("intro")} />
-          <PreviewTab label="Form" active={activeTab === "form"} onClick={() => onTabChange?.("form")} />
+      <p className="text-[11px] text-slate/60 mb-2">What leads see</p>
+
+      <div className="rounded-[1.75rem] border-[6px] border-coal/80 bg-[#EBEDF0] overflow-hidden shadow-md">
+        {/* Header on the grey chrome — X always, back chevron once past screen 1 */}
+        <div className="flex items-center justify-between px-3 h-9">
+          {step > 0 ? (
+            <button type="button" onClick={() => setStep((s) => s - 1)} aria-label="Back" className="text-coal/70">
+              <ChevronLeftIcon className="w-4 h-4" />
+            </button>
+          ) : (
+            <span className="w-4" />
+          )}
+          <XMarkIcon className="w-4 h-4 text-coal/70" />
         </div>
+
+        {/* White form card floating on the grey chrome */}
+        <div className="px-3 pb-3">
+          <div className="rounded-lg bg-white shadow-sm px-3 py-3 min-h-[210px]">
+            {renderScreen(active, spec, business)}
+          </div>
+        </div>
+
+        {/* Action bar pinned to the phone bottom: progress + CTA */}
+        <div className="bg-white border-t border-slate/10 px-3 py-2.5">
+          {progress != null && (
+            <div className="h-1 rounded-full bg-slate/15 mb-2.5 overflow-hidden">
+              <div className="h-full rounded-full bg-[#367C2B]" style={{ width: `${Math.round(progress * 100)}%` }} />
+            </div>
+          )}
+          <div className="rounded-md bg-[#1877F2] text-white text-center text-[11px] font-semibold py-2">
+            {active.cta}
+          </div>
+        </div>
+      </div>
+
+      {/* Meta's preview nav strip: which screen + step count + arrows */}
+      <div className="flex items-center justify-between mt-2 px-1">
+        <span className="text-[11px] font-medium text-slate">{active.label}</span>
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] text-slate tabular-nums">{step + 1} of {screens.length}</span>
+          <NavArrow dir="prev" disabled={step === 0} onClick={() => setStep((s) => s - 1)} />
+          <NavArrow dir="next" disabled={step === screens.length - 1} onClick={() => setStep((s) => s + 1)} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// The ordered screens a lead walks through, matching Meta's real flow. The
+// intro + questions screens only appear when they have content; prefill,
+// privacy, and the thank-you message always ship.
+function buildScreens(spec, hasIntro) {
+  const introComplete = hasIntro && spec.headline?.trim() && spec.description?.trim();
+  const customQs = (spec.customQuestions || []).filter((q) => q.label?.trim());
+  const screens = [];
+  if (introComplete) screens.push({ key: "intro", label: "Welcome", cta: "Continue" });
+  if (customQs.length) screens.push({ key: "questions", label: "Questions", cta: "Continue", customQs });
+  screens.push({ key: "prefill", label: "Prefill information", cta: "Continue" });
+  screens.push({ key: "privacy", label: "Privacy review", cta: "Submit" });
+  screens.push({ key: "thankyou", label: "Message for leads", cta: "Done" });
+  return screens;
+}
+
+function renderScreen(screen, spec, business) {
+  if (screen.key === "intro") return <IntroScreen spec={spec} />;
+  if (screen.key === "questions") return <QuestionsScreen questions={screen.customQs} />;
+  if (screen.key === "privacy") return <PrivacyScreen spec={spec} business={business} />;
+  if (screen.key === "thankyou") return <ThankYouScreen spec={spec} business={business} />;
+  return <PrefillScreen spec={spec} />;
+}
+
+function IntroScreen({ spec }) {
+  return (
+    <div className="text-left">
+      <p className="text-[14px] font-semibold text-ink leading-snug">{spec.headline?.trim()}</p>
+      <p className="text-[11px] text-slate/70 leading-snug mt-1.5">{spec.description?.trim()}</p>
+    </div>
+  );
+}
+
+function QuestionsScreen({ questions }) {
+  return (
+    <div className="text-left space-y-3">
+      {questions.map((q, i) => (
+        <AnswerField key={i} label={q.label} />
+      ))}
+    </div>
+  );
+}
+
+// Meta's prefill screen: "Contact information" + the info dot, then the contact
+// fields it auto-fills from the lead's profile.
+function PrefillScreen({ spec }) {
+  return (
+    <div className="text-left">
+      <div className="flex items-center gap-1.5">
+        <p className="text-[14px] font-semibold text-ink">Contact information</p>
+        <InfoDot />
+      </div>
+      <p className="text-[11px] text-ink/80 mt-1 mb-3">Confirm the details you&apos;d like to share with us:</p>
+      <div className="space-y-3">
+        {(spec.standardFields || []).map((f) => (
+          <AnswerField key={f} label={contactLabel(f)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Meta's exact privacy copy, with the business name and the user's own privacy
+// link dropped in. The Facebook Data Policy line is fixed; "Privacy Policy" is
+// the business's link (a placeholder note when it's still missing).
+function PrivacyScreen({ spec, business }) {
+  const name = business?.name || "this business";
+  const hasLink = Boolean(spec.privacyPolicyUrl?.trim());
+  return (
+    <div className="text-left">
+      <p className="text-[13px] font-semibold text-ink mb-2">Privacy policy</p>
+      <p className="text-[11px] text-slate/70 leading-relaxed">
+        By clicking Submit, you agree to send your info to {name} who agrees to use it according to their
+        privacy policy. Facebook will also use it subject to our Data Policy, including to auto-fill forms for ads.
+      </p>
+      <p className="text-[11px] font-semibold text-[#1877F2] mt-2.5">View Facebook Data Policy.</p>
+      {hasLink ? (
+        <p className="text-[11px] font-semibold text-[#1877F2]">Privacy Policy</p>
       ) : (
-        <p className="text-[11px] text-slate/60 mb-2">What leads see</p>
+        <p className="text-[11px] text-red-500">Add your privacy policy link</p>
       )}
-
-      <div className="rounded-[1.75rem] border-[6px] border-coal/80 bg-card overflow-hidden shadow-md">
-        <div className="h-5 bg-coal/80" />
-        {hasIntro && activeTab === "intro"
-          ? <IntroCardScreen spec={spec} />
-          : <FormScreen spec={spec} />}
-      </div>
     </div>
   );
 }
 
-// The context card: headline + body, then a button to continue into the form.
-// Matches Meta's intro screen. Placeholders show while the copy is still empty.
-function IntroCardScreen({ spec }) {
+// The confirmation screen: page avatar + name, the thank-you copy, and Meta's
+// fixed "you successfully submitted" note.
+function ThankYouScreen({ spec, business }) {
+  const name = business?.name || "Your business";
   return (
-    <div className="p-4 min-h-[220px] flex flex-col text-left">
-      <p className="text-[14px] font-semibold text-ink leading-snug">
-        {spec.headline?.trim() || <span className="text-slate/40">Your headline</span>}
-      </p>
-      <p className="text-[11px] text-slate/70 leading-snug mt-1.5 flex-1">
-        {spec.description?.trim() || <span className="text-slate/40">A line of text shown under the headline.</span>}
-      </p>
-      <div className="rounded-md bg-[#1877F2] text-white text-center text-[11px] font-medium py-2 mt-3">
-        Continue
+    <div className="text-center">
+      <div className="flex justify-center -mt-8 mb-1.5">
+        {business?.avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={business.avatarUrl} alt="" className="w-12 h-12 rounded-full object-cover bg-white ring-4 ring-white" />
+        ) : (
+          <div className="w-12 h-12 rounded-full bg-slate/15 ring-4 ring-white flex items-center justify-center text-[13px] font-semibold text-slate">
+            {name.charAt(0).toUpperCase()}
+          </div>
+        )}
       </div>
+      <p className="text-[11px] text-slate/60">{name}</p>
+      <p className="text-[13px] font-semibold text-ink mt-1">{spec.thankYouTitle?.trim() || "Thanks — we got it."}</p>
+      <p className="text-[11px] text-ink/80 mt-1">{spec.thankYouBody?.trim() || "We'll be in touch shortly."}</p>
+      <div className="border-t border-slate/15 my-3" />
+      <p className="text-[10px] text-slate/60 flex items-center justify-center gap-1">
+        <InfoDot small /> You successfully submitted your responses.
+      </p>
     </div>
   );
 }
 
-function FormScreen({ spec }) {
-  const hasPrivacy = isPrivacyValid(spec);
+function AnswerField({ label }) {
   return (
-    <>
-      <div className="p-4 space-y-3 text-left">
-        {spec.standardFields.map((f) => (
-          <PreviewField key={f} label={contactLabel(f)} />
-        ))}
-        {spec.customQuestions.filter((q) => q.label?.trim()).map((q, i) => (
-          <PreviewField key={`c${i}`} label={q.label} />
-        ))}
-
-        <div className="flex items-start gap-1.5 pt-1">
-          <div className="w-3 h-3 mt-0.5 rounded-[3px] border border-slate/40 shrink-0" />
-          <p className={`text-[9px] leading-snug ${hasPrivacy ? "text-slate/70" : "text-red-500"}`}>
-            {hasPrivacy ? "I agree to the privacy policy." : "Privacy policy required"}
-          </p>
-        </div>
-
-        <div className="rounded-md bg-[#1877F2] text-white text-center text-[11px] font-medium py-2">
-          Submit
-        </div>
-      </div>
-
-      <div className="border-t border-slate/15 p-4 space-y-1">
-        <p className="text-[11px] font-semibold text-ink">{spec.thankYouTitle?.trim() || "Thanks — we got it."}</p>
-        <p className="text-[10px] text-slate/70 leading-snug">{spec.thankYouBody?.trim() || "We'll be in touch shortly."}</p>
-      </div>
-    </>
+    <div>
+      <p className="text-[10px] text-slate/55 mb-1">{label}</p>
+      <p className="text-[12px] text-slate/40">Enter your answer.</p>
+      <div className="border-b border-slate/25 mt-1" />
+    </div>
   );
 }
 
-function PreviewTab({ label, active, onClick }) {
+function InfoDot({ small = false }) {
+  return (
+    <span
+      className={`inline-flex items-center justify-center rounded-full bg-coal text-white italic ${
+        small ? "w-3 h-3 text-[7px]" : "w-3.5 h-3.5 text-[8px]"
+      }`}
+    >
+      i
+    </span>
+  );
+}
+
+function NavArrow({ dir, disabled, onClick }) {
+  const Icon = dir === "prev" ? ChevronLeftIcon : ChevronRightIcon;
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`text-[11px] px-2.5 py-1 rounded-md transition-colors ${
-        active ? "bg-plum/10 text-plum font-medium" : "text-slate/60 hover:text-ink"
-      }`}
+      disabled={disabled}
+      aria-label={dir === "prev" ? "Previous screen" : "Next screen"}
+      className="w-6 h-6 flex items-center justify-center rounded border border-slate/25 text-coal/70 disabled:opacity-30 hover:bg-slate/5 transition-colors"
     >
-      {label}
+      <Icon className="w-3.5 h-3.5" />
     </button>
-  );
-}
-
-function PreviewField({ label }) {
-  return (
-    <div>
-      <p className="text-[9px] text-slate/60 mb-0.5">{label}</p>
-      <div className="h-6 rounded-md border border-slate/20 bg-paper" />
-    </div>
   );
 }
