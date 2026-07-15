@@ -138,9 +138,24 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > A
         },
         "reason_code": "budget_signal_tier",
       },
+      {
+        "explanation": "Automatic bidding so Meta spends the full budget for the most results while it learns. That is the right call for a fresh test with no performance history to bid against yet.",
+        "inputs": {
+          "break_even_cents": 2475,
+          "posture": null,
+        },
+        "key": "bid_strategy",
+        "output": {
+          "amount_cents": null,
+          "strategy": "LOWEST_COST_WITHOUT_CAP",
+        },
+        "reason_code": "default_automatic",
+      },
     ],
   },
   "campaign": {
+    "bid_amount_cents": null,
+    "bid_rationale": "Automatic bidding so Meta spends the full budget for the most results while it learns. That is the right call for a fresh test with no performance history to bid against yet.",
     "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
     "budget_period": "daily",
     "buying_type": "AUCTION",
@@ -282,9 +297,24 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > B
         },
         "reason_code": "budget_signal_tier",
       },
+      {
+        "explanation": "Automatic bidding so Meta spends the full budget for the most results while it learns. That is the right call for a fresh test with no performance history to bid against yet.",
+        "inputs": {
+          "break_even_cents": 2475,
+          "posture": null,
+        },
+        "key": "bid_strategy",
+        "output": {
+          "amount_cents": null,
+          "strategy": "LOWEST_COST_WITHOUT_CAP",
+        },
+        "reason_code": "default_automatic",
+      },
     ],
   },
   "campaign": {
+    "bid_amount_cents": null,
+    "bid_rationale": "Automatic bidding so Meta spends the full budget for the most results while it learns. That is the right call for a fresh test with no performance history to bid against yet.",
     "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
     "budget_period": "daily",
     "buying_type": "AUCTION",
@@ -459,9 +489,24 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > C
         },
         "reason_code": "budget_signal_tier",
       },
+      {
+        "explanation": "Automatic bidding so Meta spends the full budget for the most results while it learns. That is the right call for a fresh test with no performance history to bid against yet.",
+        "inputs": {
+          "break_even_cents": 2475,
+          "posture": null,
+        },
+        "key": "bid_strategy",
+        "output": {
+          "amount_cents": null,
+          "strategy": "LOWEST_COST_WITHOUT_CAP",
+        },
+        "reason_code": "default_automatic",
+      },
     ],
   },
   "campaign": {
+    "bid_amount_cents": null,
+    "bid_rationale": "Automatic bidding so Meta spends the full budget for the most results while it learns. That is the right call for a fresh test with no performance history to bid against yet.",
     "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
     "budget_period": "daily",
     "buying_type": "AUCTION",
@@ -636,9 +681,24 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > D
         },
         "reason_code": "budget_signal_tier",
       },
+      {
+        "explanation": "Automatic bidding so Meta spends the full budget for the most results while it learns. That is the right call for a fresh test with no performance history to bid against yet.",
+        "inputs": {
+          "break_even_cents": 2475,
+          "posture": null,
+        },
+        "key": "bid_strategy",
+        "output": {
+          "amount_cents": null,
+          "strategy": "LOWEST_COST_WITHOUT_CAP",
+        },
+        "reason_code": "default_automatic",
+      },
     ],
   },
   "campaign": {
+    "bid_amount_cents": null,
+    "bid_rationale": "Automatic bidding so Meta spends the full budget for the most results while it learns. That is the right call for a fresh test with no performance history to bid against yet.",
     "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
     "budget_period": "lifetime",
     "buying_type": "AUCTION",
@@ -780,9 +840,24 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > E
         },
         "reason_code": "budget_signal_tier",
       },
+      {
+        "explanation": "Automatic bidding so Meta spends the full budget for the most results while it learns. That is the right call for a fresh test with no performance history to bid against yet.",
+        "inputs": {
+          "break_even_cents": 2475,
+          "posture": null,
+        },
+        "key": "bid_strategy",
+        "output": {
+          "amount_cents": null,
+          "strategy": "LOWEST_COST_WITHOUT_CAP",
+        },
+        "reason_code": "default_automatic",
+      },
     ],
   },
   "campaign": {
+    "bid_amount_cents": null,
+    "bid_rationale": "Automatic bidding so Meta spends the full budget for the most results while it learns. That is the right call for a fresh test with no performance history to bid against yet.",
     "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
     "budget_period": "daily",
     "buying_type": "AUCTION",
@@ -924,9 +999,24 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > F
         },
         "reason_code": "budget_signal_tier",
       },
+      {
+        "explanation": "Automatic bidding so Meta spends the full budget for the most results while it learns. That is the right call for a fresh test with no performance history to bid against yet.",
+        "inputs": {
+          "break_even_cents": 2475,
+          "posture": null,
+        },
+        "key": "bid_strategy",
+        "output": {
+          "amount_cents": null,
+          "strategy": "LOWEST_COST_WITHOUT_CAP",
+        },
+        "reason_code": "default_automatic",
+      },
     ],
   },
   "campaign": {
+    "bid_amount_cents": null,
+    "bid_rationale": "Automatic bidding so Meta spends the full budget for the most results while it learns. That is the right call for a fresh test with no performance history to bid against yet.",
     "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
     "budget_period": "daily",
     "buying_type": "AUCTION",

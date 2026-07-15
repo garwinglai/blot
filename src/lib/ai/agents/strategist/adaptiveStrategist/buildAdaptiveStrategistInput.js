@@ -127,6 +127,9 @@ export function buildAdaptiveStrategistInput({ workingDraft, contextSnapshot }) 
     // not decided → the builder's legacy default. buildSalesPlan honors it,
     // bounded only by readability.
     ad_count: ui.agreed_ad_count ?? null,
+    // Cost-per-sale posture (from the user's stated goal) → bid strategy in
+    // buildSalesPlan's bidStrategy playbook. Null → automatic (the default).
+    bid_posture: ui.bid_posture ?? null,
     pixel_id: pixelId,
     customer_list_audiences: resolveCustomerListAudiences(ui.customer_list_choice, cs.meta?.audiences),
     cohort: cs.business?.cohort || null,

@@ -31,9 +31,11 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
     : v5?.specialAdCategories;
   const budgetLevel = campaign?.budget_level || planData.budget_level || "campaign";
   const spendCapCents = campaign?.spend_cap_cents ?? planData.spend_cap_cents ?? null;
-  const firstAdSet = adSets[0] || {};
-  const bidStrategy = firstAdSet.bid_strategy || "LOWEST_COST_WITHOUT_CAP";
-  const bidCapCents = firstAdSet.bid_amount_cents ?? null;
+  // Bid strategy is campaign-level (CBO) — the builder sets it there and push
+  // reads it there, so read + edit at the campaign, not the ad set.
+  const bidStrategy = campaign?.bid_strategy || "LOWEST_COST_WITHOUT_CAP";
+  const bidCapCents = campaign?.bid_amount_cents ?? null;
+  const bidRationale = campaign?.bid_rationale || null;
   // Lead destination — only meaningful for LEADS. Prefer the explicit plan field,
   // else derive from the ad-set config (LEAD_GENERATION/page_id → Instant Form).
   const isLeads = objective === "OUTCOME_LEADS";
@@ -92,7 +94,7 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
           </PlanContextRow>
         )}
         {campaign && (
-          <PlanContextRow label="Bid strategy" onEdit={isEditable ? open("bid") : null} complete>
+          <PlanContextRow label="Bid strategy" aside={bidRationale || undefined} onEdit={isEditable ? open("bid") : null} complete>
             <span className="text-ink">{formatBidStrategy(bidStrategy, bidCapCents)}</span>
           </PlanContextRow>
         )}

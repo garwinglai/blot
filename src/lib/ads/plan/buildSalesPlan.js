@@ -23,6 +23,7 @@ import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrde
 import { PLAN_VERSION, ADVANTAGE_STATE_BY_OBJECTIVE, AD_SET_ROLE } from "./planDataSchema";
 import { buildAdSet } from "./helpers/buildAdSet";
 import { buildProspectingTargeting, buildRetentionTargeting } from "./helpers/buildTargeting";
+import { resolveBidStrategy } from "@/playbooks/bidStrategy";
 
 const OPTIMIZATION_EVENT_TO_META = {
   PURCHASE: "PURCHASE",
@@ -100,6 +101,10 @@ export function buildSalesPlan(input) {
     // agreed_ad_count). Sizes the prospecting test; honored, clamped only to
     // readability. Null on the deterministic path → legacy default.
     ad_count: chosen_ad_count = null,
+    // Cost-per-sale posture the strategist read from the user's stated goal
+    // ("keep every sale profitable" → profit_protective). Drives the bid
+    // strategy via the bidStrategy playbook. Null → automatic (the default).
+    bid_posture = null,
   } = input;
 
   const auditEntries = [];
@@ -339,12 +344,29 @@ export function buildSalesPlan(input) {
         : `Prospecting gets ${prospectingAds} ads at $${(split.prospecting / 100).toFixed(0)}/day.${ad_sets[1] ? ` Retention gets ${ad_sets[1].ads_per_ad_set} at $${(split.retention / 100).toFixed(0)}/day.` : ""}`,
   });
 
+  // ─ Bid strategy ───────────────────────────────────────────────────────────
+  // Automatic by default (right for a fresh test). The bidStrategy playbook only
+  // deviates on a named trigger — today: a profit-protective posture gets a cost
+  // cap at break-even. break_even_cents = per-order contribution margin.
+  const break_even_cents =
+    product_focus.margin_percent > 0 ? Math.round(aov_cents * (product_focus.margin_percent / 100)) : null;
+  const bid = resolveBidStrategy({ posture: bid_posture, breakEvenCents: break_even_cents });
+  auditEntries.push({
+    key: "bid_strategy",
+    inputs: { posture: bid_posture, break_even_cents },
+    output: { strategy: bid.strategy, amount_cents: bid.amountCents },
+    reason_code: bid.reasonCode,
+    explanation: bid.reason,
+  });
+
   // ─ Campaign ─────────────────────────────────────────────────────────────
   const campaign = {
     name: `${brand_name} — ${product_focus.name}`,
     objective: "OUTCOME_SALES",
     buying_type: "AUCTION",
-    bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+    bid_strategy: bid.strategy,
+    bid_amount_cents: bid.amountCents,
+    bid_rationale: bid.reason,
     budget_period: budget.period,
     daily_budget_cents: budget.period === "daily" ? daily_budget_cents : null,
     lifetime_budget_cents: budget.period === "lifetime" ? budget.lifetime_budget_cents : null,

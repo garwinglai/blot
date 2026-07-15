@@ -24,6 +24,34 @@ const BASE_INPUT = {
   cohort: { size: 1450, repeat_rate: 0.34, avg_ltv_cents: 8200, match_count: null },
 };
 
+describe("buildSalesPlan — bid strategy (posture-driven)", () => {
+  it("default (no posture) → automatic bidding, no cap", () => {
+    const out = buildSalesPlan(BASE_INPUT);
+    expect(out.campaign.bid_strategy).toBe("LOWEST_COST_WITHOUT_CAP");
+    expect(out.campaign.bid_amount_cents).toBeNull();
+  });
+
+  it("profit_protective → cost cap at break-even (aov * margin% = 4500 * 55% = 2475)", () => {
+    const out = buildSalesPlan({ ...BASE_INPUT, bid_posture: "profit_protective" });
+    expect(out.campaign.bid_strategy).toBe("COST_CAP");
+    expect(out.campaign.bid_amount_cents).toBe(2475);
+    expect(out.campaign.bid_rationale).toContain("break-even");
+  });
+
+  it("aggressive posture stays automatic (bid cap needs prior data, not a cold launch)", () => {
+    const out = buildSalesPlan({ ...BASE_INPUT, bid_posture: "aggressive" });
+    expect(out.campaign.bid_strategy).toBe("LOWEST_COST_WITHOUT_CAP");
+    expect(out.campaign.bid_amount_cents).toBeNull();
+  });
+
+  it("profit_protective with no margin → automatic (no amount-less cap)", () => {
+    const noMargin = { ...BASE_INPUT, product_focus: { ...BASE_INPUT.product_focus, margin_percent: 0 } };
+    const out = buildSalesPlan({ ...noMargin, bid_posture: "profit_protective" });
+    expect(out.campaign.bid_strategy).toBe("LOWEST_COST_WITHOUT_CAP");
+    expect(out.campaign.bid_amount_cents).toBeNull();
+  });
+});
+
 describe("buildSalesPlan", () => {
   describe("happy path — DTC with retention triggered", () => {
     it("produces a 2-ad-set plan with correct shape", () => {

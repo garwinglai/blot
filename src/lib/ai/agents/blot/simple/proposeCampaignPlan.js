@@ -307,6 +307,10 @@ export const campaignPlanInputSchema = z.object({
         .string()
         .nullish()
         .describe("The user's goal for THIS campaign in their OWN words, when they express one — especially scaling appetite or margin sensitivity (e.g. 'scale this hard, fine paying more per sale to win volume', 'keep every sale profitable, margins are tight', 'just want some initial traffic first'). Pass it VERBATIM when stated: it's how the strategist reasons about the cost-per-sale posture (aggressive vs profit-protective) and honor-but-advise on the objective. Omit when the user gave only a product + budget with no stated intent."),
+      bid_posture: z
+        .enum(["aggressive", "profit_protective", "neutral"])
+        .nullish()
+        .describe("The cost-per-sale posture you read from the user's goal, which sets the bid strategy. 'profit_protective' ONLY when the user explicitly said margins are tight or every sale must stay profitable — it makes Blot set a cost cap at break-even (protects against loss, but learns slower). 'aggressive' when they want volume and will pay more per sale. 'neutral' (or omit) is the default and gives automatic bidding, the right call for almost every fresh test — do NOT set profit_protective just because a product exists; require an explicit profit/margin signal. See the BID POSTURE beat in buildSimplePrompt."),
       spend_cap_cents: z
         .number()
         .int()
@@ -472,6 +476,12 @@ export async function runCampaignPlanEmit({ args, context }) {
       // Without this the strategist never sees the framing and the posture stays
       // balanced no matter what the user said.
       if (args.campaign_goal) wd.user_inputs.campaign_goal = args.campaign_goal;
+      // Structured cost-per-sale posture → bid strategy. Only a non-neutral,
+      // explicit posture changes the bid (profit_protective → cost cap at
+      // break-even in the bidStrategy playbook); neutral/omitted stays automatic.
+      if (args.bid_posture && args.bid_posture !== "neutral") {
+        wd.user_inputs.bid_posture = args.bid_posture;
+      }
 
       // A user-confirmed HARD spend ceiling → user_inputs.spend_cap_cents, which
       // llmPlanToPlanData writes onto plan_data.spend_cap_cents and push sends to

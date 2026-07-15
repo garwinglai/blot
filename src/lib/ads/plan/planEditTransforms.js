@@ -274,7 +274,15 @@ export function buildBidStrategyUpdate(planData, strategy, bidAmountCents = null
   const wantsCap = BID_CAP_STRATEGIES.has(strategy);
   const amount = wantsCap && Number(bidAmountCents) > 0 ? Math.round(Number(bidAmountCents)) : null;
   const strat = wantsCap && amount ? strategy : "LOWEST_COST_WITHOUT_CAP";
-  return fanOutAdSets(planData, (a) => ({ ...a, bid_strategy: strat, bid_amount_cents: amount }));
+  // Bid strategy is a CAMPAIGN-level Meta field (CBO), and campaign-level is what
+  // push reads — so the edit MUST land there, not on the ad sets (writing ad-set
+  // level silently never reached Meta). A user edit is their explicit choice, so
+  // clear Blot's rationale.
+  const patch = { bid_strategy: strat, bid_amount_cents: amount, bid_rationale: null };
+  if (Array.isArray(planData.campaigns)) {
+    return { campaigns: planData.campaigns.map((c) => ({ ...c, ...patch })) };
+  }
+  return patch; // flat-shape plans: push reads planData.bid_strategy
 }
 
 /**
