@@ -158,6 +158,28 @@ export function buildAdSetCustomAudiencesUpdate(planData, index, { include = [],
   return adSetContainerPartial(planData, next);
 }
 
+/**
+ * Set ONE ad set's detailed-targeting interests. Stored as [{ id, name }] on the
+ * ad set's targeting (the shape push reads + Meta needs back). Deduped by id;
+ * name is required so push can send it and the chip can render. Empty clears.
+ */
+export function buildAdSetInterestsUpdate(planData, index, interests) {
+  const seen = new Set();
+  const clean = (Array.isArray(interests) ? interests : [])
+    .map((i) => ({ id: String(i?.id ?? ""), name: i?.name || "" }))
+    .filter((i) => {
+      if (!i.id || !i.name || seen.has(i.id)) return false;
+      seen.add(i.id);
+      return true;
+    });
+  const next = getAdSets(planData).map((a, i) => {
+    if (i !== index) return a;
+    const t = a?.targeting || {};
+    return { ...a, targeting: { ...t, interests: clean } };
+  });
+  return adSetContainerPartial(planData, next);
+}
+
 /** Valid Meta ad platforms for manual placement. Order = display order. */
 export const PLACEMENT_PLATFORMS = ["facebook", "instagram", "audience_network", "messenger"];
 

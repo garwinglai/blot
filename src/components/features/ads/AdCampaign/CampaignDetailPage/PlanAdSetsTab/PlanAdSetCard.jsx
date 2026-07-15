@@ -7,7 +7,8 @@ import RegionEditor from "@/components/features/ads/AdCampaign/CampaignDetailPag
 import AdSetBudgetEditor from "./AdSetBudgetEditor";
 import AdSetCustomAudiencesEditor from "./AdSetCustomAudiencesEditor";
 import AdSetPlacementsEditor from "./AdSetPlacementsEditor";
-import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate } from "@/lib/ads/plan/adSetEditTransforms";
+import AdSetDetailedTargetingEditor from "./AdSetDetailedTargetingEditor";
+import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate } from "@/lib/ads/plan/adSetEditTransforms";
 import { customAudiencesSummary } from "@/lib/ads/plan/customAudienceOptions";
 
 /**
@@ -79,6 +80,7 @@ export default function PlanAdSetCard({
 
       <div className="mt-3 border-t border-slate/12 pt-3 space-y-2">
         <EditableRow label="Audience" value={audienceSummary(adSet)} onEdit={() => setOpenModal("audience")} />
+        <EditableRow label="Detailed targeting" value={interestsSummary(adSet)} onEdit={() => setOpenModal("interests")} />
         <EditableRow label="Custom audiences" value={customAudiencesSummary(adSet)} onEdit={() => setOpenModal("customAudiences")} />
         <EditableRow label="Region" value={regionSummary(adSet)} onEdit={() => setOpenModal("region")} />
         <EditableRow label="Placements" value={placementsSummary(adSet)} onEdit={() => setOpenModal("placements")} />
@@ -100,6 +102,12 @@ export default function PlanAdSetCard({
         ageMax={t.age_max}
         genders={t.genders}
         onSave={(payload) => onSave(buildAdSetAudienceUpdate(planData, index, payload))}
+      />
+      <AdSetDetailedTargetingEditor
+        isOpen={openModal === "interests"}
+        adSet={adSet}
+        onClose={() => setOpenModal(null)}
+        onSave={(interests) => onSave(buildAdSetInterestsUpdate(planData, index, interests))}
       />
       <AdSetCustomAudiencesEditor
         isOpen={openModal === "customAudiences"}
@@ -182,6 +190,14 @@ function regionSummary(adSet) {
   if (t.regions?.length) return `${t.regions.length} region${t.regions.length === 1 ? "" : "s"}`;
   const countries = t.countries?.length ? t.countries : ["US"];
   return countries.join(", ");
+}
+
+// Detailed targeting: named interests, or Meta-decides when empty.
+function interestsSummary(adSet) {
+  const list = adSet?.targeting?.interests;
+  if (!Array.isArray(list) || list.length === 0) return "Meta decides";
+  if (list.length <= 2) return list.map((i) => i.name).filter(Boolean).join(", ");
+  return `${list[0]?.name} + ${list.length - 1} more`;
 }
 
 // Placements: Advantage+ (Meta delivers everywhere) or a manual platform list.

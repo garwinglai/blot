@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildAdSetDestinationUpdate, buildAdSetLandingUrlUpdate, buildAddAdSet, buildRemoveAdSet,
   buildAdSetAudienceUpdate, buildAdSetGeoUpdate, buildAdSetBudgetUpdate,
-  buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate,
+  buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate,
 } from "../adSetEditTransforms";
 import { getAdSets, getAdSetDestination } from "../adSetAccessors";
 
@@ -165,6 +165,27 @@ describe("buildAdSetPlacementsUpdate — sets ONE ad set's placements", () => {
     const plan = v5([{ name: "A", targeting: { publisher_platforms: ["instagram"] } }]);
     const next = apply(plan, buildAdSetPlacementsUpdate(plan, 0, { automatic: true }));
     expect(getAdSets(next)[0].targeting.publisher_platforms).toEqual([]);
+  });
+});
+
+describe("buildAdSetInterestsUpdate — sets ONE ad set's interests", () => {
+  it("stores deduped { id, name } interests on the target ad set only", () => {
+    const plan = v5([{ name: "A", targeting: { countries: ["US"] } }, { name: "B", targeting: {} }]);
+    const next = apply(plan, buildAdSetInterestsUpdate(plan, 0, [
+      { id: "6003", name: "Yoga" }, { id: "6003", name: "Yoga" }, { id: "6004", name: "Running" },
+    ]));
+    const sets = getAdSets(next);
+    expect(sets[0].targeting.interests).toEqual([{ id: "6003", name: "Yoga" }, { id: "6004", name: "Running" }]);
+    expect(sets[0].targeting.countries).toEqual(["US"]); // preserved
+    expect(sets[1].targeting.interests).toBeUndefined(); // untouched
+  });
+
+  it("drops entries missing an id or name, and clears with an empty list", () => {
+    const plan = v5([{ name: "A", targeting: { interests: [{ id: "6003", name: "Yoga" }] } }]);
+    const withJunk = apply(plan, buildAdSetInterestsUpdate(plan, 0, [{ id: "6005" }, { name: "Nameless" }]));
+    expect(getAdSets(withJunk)[0].targeting.interests).toEqual([]);
+    const cleared = apply(plan, buildAdSetInterestsUpdate(plan, 0, []));
+    expect(getAdSets(cleared)[0].targeting.interests).toEqual([]);
   });
 });
 

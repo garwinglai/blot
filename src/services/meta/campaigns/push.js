@@ -468,6 +468,16 @@ async function pushAdSetsAndAds({
       }
     }
 
+    // Detailed targeting — interests. Sent via flexible_spec (Meta's current
+    // structure) as { id, name } refs. With Advantage+ Audience these are a
+    // starting suggestion Meta expands beyond; without it, a hard constraint.
+    if (Array.isArray(t.interests) && t.interests.length) {
+      const interests = t.interests
+        .map((i) => ({ id: String(i?.id ?? i), name: i?.name }))
+        .filter((i) => i.id && i.name);
+      if (interests.length) targeting.flexible_spec = [{ interests }];
+    }
+
     // Pull planned exclusions + Advantage+ Audience flag from plan_data. The
     // strategist sets these on each ad_set's targeting object; createAdSet
     // (adsets/write.js) merges them into the Meta API call.
