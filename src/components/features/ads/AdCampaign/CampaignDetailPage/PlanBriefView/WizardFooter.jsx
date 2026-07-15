@@ -167,12 +167,11 @@ export default function WizardFooter({
   // Hint next to the button while Review is the action but still disabled
   // (creatives not complete). Tells the user what unlocks the button rather
   // than leaving a dead grey button unexplained. Hidden during the loading
-  // state — the button itself reads "Working…" then.
-  const showCompleteHint = !busy && action.label === "Review" && action.disabled;
-  // In the Ad Sets flow the Review button is disabled while creatives are still
-  // eager-generating — say so, rather than the generic "complete to review".
-  const hintText =
-    adSetsFlow && creativePhaseStarted && !creativesReady ? "building your ads…" : "complete to review";
+  // state, and while ads are still generating — the "Generating creatives…"
+  // banner on each page already carries that, so the footer stays quiet.
+  const generatingAds = adSetsFlow && creativePhaseStarted && !creativesReady;
+  const showCompleteHint = !busy && action.label === "Review" && action.disabled && !generatingAds;
+  const hintText = "complete to review";
 
   // Per-step completion. Plan is complete only when every data point on the
   // Plan page is filled (planComplete) — not merely because a draft exists.
