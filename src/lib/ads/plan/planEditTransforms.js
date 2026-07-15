@@ -262,12 +262,18 @@ export function buildAudienceUpdate(planData, { advantage, ageMin, ageMax, gende
 }
 
 /**
- * Set the bid strategy across every ad set. COST_CAP carries a cost-cap amount
- * (the most you'll pay per result, cents); the automatic strategy clears it.
+ * Set the bid strategy across every ad set. Both cap strategies carry an amount
+ * (cents): COST_CAP is the max average cost per result, LOWEST_COST_WITH_BID_CAP
+ * (Bid cap) is the max per-auction bid. The automatic strategy clears it. A cap
+ * chosen without a valid amount degrades to automatic so push never sends an
+ * amount-less cap, which Meta rejects.
  */
+const BID_CAP_STRATEGIES = new Set(["COST_CAP", "LOWEST_COST_WITH_BID_CAP"]);
+
 export function buildBidStrategyUpdate(planData, strategy, bidAmountCents = null) {
-  const strat = strategy === "COST_CAP" ? "COST_CAP" : "LOWEST_COST_WITHOUT_CAP";
-  const amount = strat === "COST_CAP" && Number(bidAmountCents) > 0 ? Math.round(Number(bidAmountCents)) : null;
+  const wantsCap = BID_CAP_STRATEGIES.has(strategy);
+  const amount = wantsCap && Number(bidAmountCents) > 0 ? Math.round(Number(bidAmountCents)) : null;
+  const strat = wantsCap && amount ? strategy : "LOWEST_COST_WITHOUT_CAP";
   return fanOutAdSets(planData, (a) => ({ ...a, bid_strategy: strat, bid_amount_cents: amount }));
 }
 
