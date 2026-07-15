@@ -29,6 +29,7 @@ import { resolveCalibratedMetrics } from "@/lib/ads/business/rollupMetricsFromCa
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 
 import { toDailyCents, formatBudgetDisplay } from "@/lib/utils/budget";
+import { retryDbWrite } from "@/lib/utils/retryDbWrite";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { computeOptimizationEvent } from "@/lib/ads/business/computeOptimizationEventCascade";
 import { BLOT_TO_META, isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
@@ -941,22 +942,27 @@ export function createProposePlanDocumentTool(context) {
           source_sub_niche: prefilled?.source_inputs_snapshot?.sub_niche || null,
           source_business_model: prefilled?.source_inputs_snapshot?.business_model || null,
         } : {};
-        const { data: row, error } = await supabase
-          .from("campaign_plans")
-          .insert({
-            user_id: userId,
-            conversation_id: conversationId || null,
-            status: "draft",
-            plan_data: planData,
-            version: 1,
-            current_phase: "learning",
-            viability,
-            campaign_entity_id: campaignEntityId,
-            campaign_entity_ids: campaignEntityIds,
-            ...v5Cols,
-          })
-          .select("id")
-          .single();
+        // The plan is fully built by here (expensive). Retry the final save on a
+        // transient network blip so a dropped Supabase connection ("fetch failed")
+        // doesn't throw the whole build away and force a manual retry.
+        const { data: row, error } = await retryDbWrite(() =>
+          supabase
+            .from("campaign_plans")
+            .insert({
+              user_id: userId,
+              conversation_id: conversationId || null,
+              status: "draft",
+              plan_data: planData,
+              version: 1,
+              current_phase: "learning",
+              viability,
+              campaign_entity_id: campaignEntityId,
+              campaign_entity_ids: campaignEntityIds,
+              ...v5Cols,
+            })
+            .select("id")
+            .single(),
+        );
         if (error) return JSON.stringify({ error: `Failed to save plan: ${error.message}` });
         planId = row.id;
       }
