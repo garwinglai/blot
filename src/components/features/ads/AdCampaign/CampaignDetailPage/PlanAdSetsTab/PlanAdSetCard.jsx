@@ -45,6 +45,13 @@ export default function PlanAdSetCard({
 
   const edit = (name) => (isEditable ? () => setOpenModal(name) : null);
 
+  // Per-row completion marker (plum check), matching the Campaign brief. Every
+  // ad-set setting is Blot-decided at plan-build, so these are complete once the
+  // plan exists — budget is the one that can genuinely lack a value (an ABO ad
+  // set with no amount and no split), so it gets a real check.
+  const budgetComplete =
+    budgetLevel !== "adset" || adSet?.budget_cents > 0 || typeof adSet?.budget_split_pct === "number";
+
   return (
     <div className="rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper overflow-hidden">
       <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-1">
@@ -57,25 +64,25 @@ export default function PlanAdSetCard({
       </div>
 
       <div className="[&>*]:px-4">
-        <PlanContextRow label="Destination" aside={destinationAside(isForm)} onEdit={edit("destination")}>
+        <PlanContextRow label="Destination" aside={destinationAside(isForm)} complete={Boolean(destination)} onEdit={edit("destination")}>
           <span className="text-ink">{isForm ? "Instant Form" : "Website"}</span>
         </PlanContextRow>
-        <PlanContextRow label="Audience" onEdit={edit("audience")}>
+        <PlanContextRow label="Audience" complete onEdit={edit("audience")}>
           <span className="text-ink">{audienceSummary(adSet)}</span>
         </PlanContextRow>
-        <PlanContextRow label="Detailed targeting" aside={adSet?.targeting_rationale || undefined} onEdit={edit("interests")}>
+        <PlanContextRow label="Detailed targeting" aside={adSet?.targeting_rationale || undefined} complete onEdit={edit("interests")}>
           <span className="text-ink">{interestsSummary(adSet)}</span>
         </PlanContextRow>
-        <PlanContextRow label="Custom audiences" aside={customAudiencesCaption(adSet)} onEdit={edit("customAudiences")}>
+        <PlanContextRow label="Custom audiences" aside={customAudiencesCaption(adSet)} complete onEdit={edit("customAudiences")}>
           <span className="text-ink">{customAudiencesSummary(adSet)}</span>
         </PlanContextRow>
-        <PlanContextRow label="Region" onEdit={edit("region")}>
+        <PlanContextRow label="Region" complete onEdit={edit("region")}>
           <span className="text-ink">{regionSummary(adSet)}</span>
         </PlanContextRow>
-        <PlanContextRow label="Placements" aside={placementsCaption(adSet)} onEdit={edit("placements")}>
+        <PlanContextRow label="Placements" aside={placementsCaption(adSet)} complete onEdit={edit("placements")}>
           <span className="text-ink">{placementsSummary(adSet)}</span>
         </PlanContextRow>
-        <PlanContextRow label="Budget" onEdit={canEditBudget ? edit("budget") : null}>
+        <PlanContextRow label="Budget" complete={budgetComplete} onEdit={canEditBudget ? edit("budget") : null}>
           <span className="text-ink">{budgetSummary(adSet, budgetLevel)}</span>
         </PlanContextRow>
       </div>
