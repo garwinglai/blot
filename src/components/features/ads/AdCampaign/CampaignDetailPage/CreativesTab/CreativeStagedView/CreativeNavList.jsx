@@ -5,6 +5,7 @@ import { ChevronDoubleLeftIcon, ChevronDoubleRightIcon } from "@heroicons/react/
 import { deriveStatus, isCreativeStarted } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { getAdSets, getCreativeAdSetIndex } from "@/lib/ads/plan/adSetAccessors";
 import { adSetNavLabel, buildAdName } from "@/lib/ads/plan/naming";
+import Tooltip from "@/components/ui/Tooltip";
 import { isPrivacyValid } from "../InstantFormEditor/formSpec";
 
 /**
@@ -47,15 +48,24 @@ export default function CreativeNavList({
   const grouped = groupByAdSet(creatives, planData);
   const flat = (creatives || []).slice().sort((a, b) => (a.ad_index ?? 0) - (b.ad_index ?? 0));
 
-  // Hover tooltip on each ad — the truncated label can hide both which ad set
-  // the ad lives under and its own full name, so the title surfaces both:
-  // ad set name on the first line, ad name on the second.
-  const tooltipFor = (c) => {
+  // The ad set an ad belongs to — used in the hover tooltip since the truncated
+  // nav label can hide both which set the ad lives under and its own full name.
+  const adSetLabelFor = (c) => {
     const adSets = getAdSets(planData);
     const idx = getCreativeAdSetIndex(c, planData);
-    const adSetName = adSets[idx] ? adSetNavLabel(adSets[idx], idx, { planData }) : `Ad set ${idx + 1}`;
-    return `${adSetName}\n${buildAdName(c)}`;
+    return adSets[idx] ? adSetNavLabel(adSets[idx], idx, { planData }) : `Ad set ${idx + 1}`;
   };
+  // Combined string for the native-title fallbacks (collapsed rail + narrow
+  // strip): ad set on the first line, ad name on the second.
+  const tooltipFor = (c) => `${adSetLabelFor(c)}\n${buildAdName(c)}`;
+  // Rich two-line label for the portal Tooltip on the wide left menu, where the
+  // nav lives in an overflow-auto column that would clip a nested CSS tooltip.
+  const adTooltipLabel = (c) => (
+    <span className="block text-left">
+      <span className="block font-semibold">{buildAdName(c)}</span>
+      <span className="block text-paper/70">{adSetLabelFor(c)}</span>
+    </span>
+  );
 
   // While the batch is generating, status is ORDINAL (by completion count),
   // not content-based — the boxes don't hydrate until each ad lands, so a
@@ -186,7 +196,6 @@ export default function CreativeNavList({
                     <button
                       type="button"
                       onClick={() => onFocus?.(c.ad_index)}
-                      title={tooltipFor(c)}
                       className={`w-full flex items-center gap-2 pl-4 pr-2 py-1.5 rounded-md text-[12px] text-left transition-colors ${
                         isFocused
                           ? "bg-plum/10 text-plum"
@@ -194,7 +203,9 @@ export default function CreativeNavList({
                       }`}
                     >
                       <StatusIndicator status={liveStatusFor(c)} />
-                      <span className="flex-1 truncate">{adName}</span>
+                      <Tooltip label={adTooltipLabel(c)} className="flex-1 min-w-0">
+                        <span className="block w-full truncate">{adName}</span>
+                      </Tooltip>
                     </button>
                   </li>
                 );
