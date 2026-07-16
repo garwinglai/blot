@@ -66,7 +66,7 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
 
   if (!plan?.id) {
     return (
-      <div className="min-w-0 mx-auto w-full pb-8 max-w-2xl">
+      <div className="min-w-0 w-full pb-8">
         <p className="text-[13px] text-slate/60">Loading ad sets…</p>
       </div>
     );
@@ -134,24 +134,19 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
   }
 
   return (
-    // Three-track layout: a left rail, the centered content, and a right spacer
-    // that MIRRORS the rail's width — so the content column stays centered in the
-    // panel whether or not the rail is showing, at any panel width. Below the
-    // rail's breakpoint the gutters collapse and the content centers on its own
-    // (mx-auto). The @container context is the campaign detail tree, so this
-    // reshapes with the PANEL width, not the viewport.
-    <div className="min-w-0 mx-auto w-full pb-8 max-w-2xl @min-[880px]:max-w-6xl flex flex-col @min-[880px]:flex-row @min-[880px]:gap-6">
-      {/* Left rail — a jump menu of ad sets so a long list is one click away
-          instead of a scroll. Shown for any 1+ ad sets; hidden only when the
-          panel is too narrow to fit a side rail without crowding the cards, or
-          before any ad set exists (the "not built yet" empty state). */}
+    // Left rail + content, left-aligned as a group. The rail is ALWAYS shown
+    // (it's the jump menu for the ad sets) — it never drops out on a narrow
+    // panel. It stays narrow so it doesn't eat real estate; its labels truncate
+    // and a hover tooltip surfaces the full name. The content column takes the
+    // rest and grows/shrinks with the panel — no centering, no max-width cap —
+    // so the cards track the panel width, docked against the rail.
+    <div className="min-w-0 w-full pb-8 flex gap-4">
       {adSets.length > 0 && (
-        <div className="hidden @min-[880px]:block w-44 shrink-0">
+        <div className="shrink-0 w-32">
           <AdSetNavRail adSets={adSets} planData={planData} />
         </div>
       )}
-      <div className="min-w-0 flex-1 flex justify-center">
-      <div className="min-w-0 w-full max-w-2xl">
+      <div className="min-w-0 flex-1">
       {/* Title + "Add an ad set" share one row (button right-aligned), matching
           the Campaign brief's section header rhythm. Description sits below. */}
       <div className="flex items-center justify-between gap-3 mb-2">
@@ -216,9 +211,6 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
         onManual={handleAddManually}
       />
       </div>
-      </div>
-      {/* Right spacer mirrors the rail so the content column stays centered. */}
-      {adSets.length > 0 && <div aria-hidden className="hidden @min-[880px]:block w-44 shrink-0" />}
     </div>
   );
 }
