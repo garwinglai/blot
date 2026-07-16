@@ -34,6 +34,7 @@ export default function PreLaunchGates({
   creativesReady = false,
   creativesCompleteCount = 0,
   creativesTotal = 0,
+  adSetCoverage = null,
   onGoToForm = null,
 }) {
   const { gates, isLoading, error, refresh, allHardGatesPassed } =
@@ -77,8 +78,14 @@ export default function PreLaunchGates({
   const creativesOk = !!creativesReady && creativesTotal > 0;
   const complianceOk = complianceRequired ? !!complianceAck : true;
 
+  // Per-ad-set coverage — only meaningful with more than one ad set. A single
+  // consolidated set is already covered by "Creatives ready", so the row would
+  // just be a duplicate. With >1 set, each must carry at least one complete ad.
+  const multiAdSet = (adSetCoverage?.total || 0) > 1;
+  const adSetsCoveredOk = !multiAdSet || !!adSetCoverage?.allCovered;
+
   const localAllOk =
-    allHardGatesPassed && creativesOk && (!complianceRequired || complianceOk);
+    allHardGatesPassed && creativesOk && adSetsCoveredOk && (!complianceRequired || complianceOk);
 
   const subtext = localAllOk
     ? "All clear. Ready to push to Meta."
@@ -152,6 +159,19 @@ export default function PreLaunchGates({
           }
           ok={creativesOk}
         />
+        {multiAdSet && (
+          <GateRow
+            title="Every ad set has ads"
+            detail={
+              adSetsCoveredOk
+                ? `All ${adSetCoverage.total} ad sets have at least one ad.`
+                : `${adSetCoverage.uncovered.map((u) => u.name).join(", ")} ${
+                    adSetCoverage.uncovered.length === 1 ? "has" : "have"
+                  } no ads yet. Add at least one in the Ads step.`
+            }
+            ok={adSetsCoveredOk}
+          />
+        )}
       </div>
     </section>
   );

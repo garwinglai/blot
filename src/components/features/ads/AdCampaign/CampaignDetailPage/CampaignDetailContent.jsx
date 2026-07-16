@@ -24,6 +24,7 @@ import PlanAdSetsTab from "./PlanAdSetsTab";
 import WizardFooter from "./PlanBriefView/WizardFooter";
 import { adSetsFlowEnabled } from "@/lib/ads/adSetsFlowEnabled";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
+import { getAdSetCoverage } from "@/lib/ads/plan/adSetReadiness";
 import { useLaunchChecks } from "@/hooks/launch/useLaunchChecks";
 import LaunchReviewView from "./LaunchReviewView";
 import LaunchProgressModal from "./LaunchProgressModal";
@@ -317,6 +318,12 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   const adSetsFlow = adSetsFlowEnabled();
   const planComplete = !!plan?.plan_data && isPlanComplete(plan.plan_data);
   const adSetsReady = !!plan?.plan_data && getAdSets(plan.plan_data).length > 0;
+  // Per-ad-set coverage — every ad set must carry at least one complete ad
+  // before launch. Closes the gap where a manually-added ad set with no ads
+  // still passed the loose length>0 checks. Only enforced with >1 ad set; a
+  // single consolidated set is already covered by the "Creatives ready" gate.
+  const adSetCoverage = getAdSetCoverage(plan?.plan_data, readinessCohort?.creatives || []);
+  const adSetsCovered = getAdSets(plan?.plan_data).length <= 1 || adSetCoverage.allCovered;
 
   // Pre-launch audience check fires for any live draft with a plan (launch is
   // reachable throughout draft now). The list cache is SWR-shared.
@@ -833,6 +840,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
               creativesReady={creativesReady}
               creativesCompleteCount={creativesCompleteCount}
               creativesTotal={creativesTotal}
+              adSetCoverage={adSetCoverage}
               onGoToForm={() => setViewedStep("creative")}
             />
           ) : adSetsFlow && resolvedStep === "adsets" ? (
@@ -869,6 +877,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           complianceBlocked={complianceBlocksPush}
           adSetsFlow={adSetsFlow}
           adSetsReady={adSetsReady}
+          adSetsCovered={adSetsCovered}
         />
       )}
       {launchModal}

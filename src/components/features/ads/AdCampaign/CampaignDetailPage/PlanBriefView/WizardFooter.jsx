@@ -134,6 +134,10 @@ export default function WizardFooter({
   // Review button; creatives are eager-generated so there's no Build step.
   adSetsFlow = false,
   adSetsReady = true,
+  // Every ad set carries at least one complete ad. A manually-added set with no
+  // ads can't launch (Meta rejects an empty ad set), so this blocks launch on
+  // top of creativesReady. Defaults true so the legacy single-set flow is a no-op.
+  adSetsCovered = true,
 }) {
   const isLaunched = status === "pushed" || !!success;
   const onReviewStep = viewedStep === "launch";
@@ -149,7 +153,7 @@ export default function WizardFooter({
     ? actionForAdSetsFlow({
         onReview, onPush, onViewCampaign, isLaunched, onReviewStep,
         reviewReady: planComplete && adSetsReady && creativesReady,
-        launchBlocked: !creativesReady || hardGateBlocked || complianceBlocked,
+        launchBlocked: !creativesReady || !adSetsCovered || hardGateBlocked || complianceBlocked,
       })
     : actionFor({
         onStartCreatives,
@@ -184,7 +188,8 @@ export default function WizardFooter({
     if (key === "creative") return !cohortEmpty && creativesReady;
     if (key === "launch") {
       return (
-        isLaunched || (!cohortEmpty && creativesReady && !hardGateBlocked && !complianceBlocked)
+        isLaunched ||
+        (!cohortEmpty && creativesReady && adSetsCovered && !hardGateBlocked && !complianceBlocked)
       );
     }
     return false;

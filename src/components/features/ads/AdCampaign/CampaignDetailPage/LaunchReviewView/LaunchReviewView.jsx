@@ -27,6 +27,7 @@ export default function LaunchReviewView({
   creativesReady = false,
   creativesCompleteCount = 0,
   creativesTotal = 0,
+  adSetCoverage = null,
   onGoToForm,
 }) {
   const planData = plan?.plan_data || null;
@@ -53,6 +54,7 @@ export default function LaunchReviewView({
         creativesReady={creativesReady}
         creativesCompleteCount={creativesCompleteCount}
         creativesTotal={creativesTotal}
+        adSetCoverage={adSetCoverage}
         onGoToForm={onGoToForm}
       />
 
