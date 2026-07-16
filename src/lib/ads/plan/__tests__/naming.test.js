@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildCampaignName,
   buildAdSetName,
+  adSetNavLabel,
   buildAdName,
   audienceLabel,
   geoLabel,
@@ -58,6 +59,18 @@ describe("buildAdSetName", () => {
 
   it("geoLabel falls back to US", () => {
     expect(geoLabel({}, {})).toBe("US");
+  });
+});
+
+describe("adSetNavLabel", () => {
+  it("prefixes the ordinal so two sets sharing an audience are distinguishable", () => {
+    const a = { role: "prospecting", targeting_core: { geo_locations: { countries: ["US"] } } };
+    expect(adSetNavLabel(a, 0)).toBe("Ad set 1 | Broad | US");
+    expect(adSetNavLabel(a, 1)).toBe("Ad set 2 | Broad | US");
+  });
+
+  it("keeps a user override after the ordinal", () => {
+    expect(adSetNavLabel({ name_override: "My Set", role: "prospecting" }, 2)).toBe("Ad set 3 | My Set");
   });
 });
 

@@ -14,6 +14,7 @@
 import { getAdSets } from "./adSetAccessors";
 import { intentToPlanGeo } from "./planEditTransforms";
 import { ATTRIBUTION_DEFAULT } from "./attributionPresets";
+import { buildAdSetName } from "./naming";
 
 /** Build the minimal update partial that replaces the ad-set list in-shape. */
 function adSetContainerPartial(planData, nextAdSets) {
@@ -354,19 +355,29 @@ function normalizeDaypart(w) {
   return { days, start_hour: startHour, end_hour: endHour };
 }
 
-/** Duplicate the last ad set as a new one (fresh name + local id), re-split budget evenly. */
-export function buildAddAdSet(planData) {
+/**
+ * Duplicate the last ad set as a new one (convention name + fresh local id),
+ * re-split budget evenly. `config` lets a caller (e.g. a Blot-proposed plan
+ * edit) set the new set's role + a plain-language targeting note; targeting
+ * itself stays the inherited broad + Advantage+ default (the modern default —
+ * the user refines interests via the UI editors, which fetch real Meta IDs).
+ */
+export function buildAddAdSet(planData, config = {}) {
   const adSets = getAdSets(planData);
   const base = adSets[adSets.length - 1] || {};
   const n = adSets.length + 1;
   const copy = {
     ...base,
-    name: `Ad set ${n}`,
-    role: base.role || "prospecting",
+    role: config?.role || base.role || "prospecting",
     ad_set_id_local: `local_adset_${n}`,
+    name_override: null, // a fresh ad set names itself, never inherits the parent's rename
     lead_form_id: null, // a fresh ad set picks its own form / destination
     lead_form_name: null,
+    ...(config?.audience_note ? { targeting_rationale: config.audience_note } : {}),
   };
+  // Name by convention ({Audience} | {Geo}) rather than a bare ordinal, so the
+  // stored name reads like a media buyer's and the Meta push name follows suit.
+  copy.name = buildAdSetName(copy, { planData });
   return adSetContainerPartial(planData, withEvenSplit([...adSets, copy]));
 }
 

@@ -34,6 +34,14 @@ const PLACEMENT_TABS = [
   { id: "reels", label: "Reels" },
 ];
 
+// The preview scales with the panel instead of sitting at a fixed 280px, so it
+// grows and shrinks as the user resizes the workspace. `cqw` tracks the
+// `@container/creative` width (the panel, not the viewport), and the clamp
+// floors it at 220px so it never collapses and caps it at 340px so it doesn't
+// crowd out the form column. Everything inside the frame is aspect-ratio based,
+// so the whole preview reflows as one group.
+const PREVIEW_WIDTH = "clamp(220px, 32cqw, 340px)";
+
 export default function CreativePreviewArea({ creative, brand, products, planId, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, liveOverlay = {}, onPreviewChange, readOnly = false }) {
   const [activeTab, setActiveTab] = useState("feed");
   const [activeAspect, setActiveAspect] = useState("1:1");
@@ -239,7 +247,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                 cta={previewCta}
                 aspectRatio="4/5"
                 fit="contain"
-                width={280}
+                width={PREVIEW_WIDTH}
               />
             )}
             {activeTab === "stories" && (
@@ -249,7 +257,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                 copy={previewCopy}
                 cta={previewCta}
                 fit="contain"
-                width={280}
+                width={PREVIEW_WIDTH}
               />
             )}
             {activeTab === "reels" && (
@@ -259,7 +267,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                 copy={previewCopy}
                 cta={previewCta}
                 fit="contain"
-                width={280}
+                width={PREVIEW_WIDTH}
               />
             )}
           </div>

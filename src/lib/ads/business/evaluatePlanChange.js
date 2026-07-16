@@ -22,6 +22,8 @@ import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
 import { detectCascadedChanges } from "@/lib/ads/business/detectCascadedChanges";
 import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
+import { buildAddAdSet } from "@/lib/ads/plan/adSetEditTransforms";
+import { deepMergePlanData } from "@/lib/ads/plan/planEditTransforms";
 
 const FIELD_LABELS = {
   budget_cents: "budget",
@@ -38,6 +40,7 @@ const FIELD_LABELS = {
   optimization_event: "optimization event",
   test_angles: "creative angles",
   test_ads: "ads tested",
+  add_ad_set: "new ad set",
 };
 
 const VERDICT_RANK = { good: 0, neutral: 1, risky: 2, bad: 3 };
@@ -167,6 +170,8 @@ function evaluateField(field, newValue, plan, hypothetical, brandKit) {
       return { field, ...handleMargin(newValue) };
     case "aov_cents":
       return { field, ...handleAov(newValue) };
+    case "add_ad_set":
+      return { field, ...handleAddAdSet(newValue, hypothetical) };
     default:
       return {
         field,
@@ -365,6 +370,27 @@ function handleTargetMetric(field, newValue, hypothetical, brandKit) {
   };
 }
 
+// Adding an ad set is a structural change. The hypothetical already carries the
+// new set (applyChanges runs buildAddAdSet), so its count is accurate and the
+// bundled budget change is judged against the RIGHT number of sets. Neutral by
+// default — the real risk (thin budget across more sets) surfaces on the budget
+// row's own learning-phase verdict when a budget change is bundled in.
+function handleAddAdSet(newValue, hypothetical) {
+  const count = getAdSetsFromPlan(hypothetical).length;
+  const role = (newValue && newValue.role) || "prospecting";
+  return {
+    verdict: "neutral",
+    reasoning:
+      `Adds a ${role} ad set, bringing the campaign to ${count} ad sets. ` +
+      `Budget splits across them, so each set gets a smaller share — check the budget line so every set still clears Meta's learning phase.`,
+    sources: ["learningPhaseViability"],
+    recommendedValue: null,
+    recommendedReasoning: null,
+    needsWebSearch: false,
+    webSearchQuery: null,
+  };
+}
+
 function handleMargin(newValue) {
   return {
     verdict: "neutral",
@@ -419,10 +445,18 @@ function deepClone(plan) {
 }
 
 function applyChanges(plan, changes) {
+  let next = plan;
   for (const c of changes) {
-    setNested(plan, c.field, c.newValue);
+    if (c.field === "add_ad_set") {
+      // Structural: actually append the ad set to the hypothetical so downstream
+      // viability math (adSetCount → learning-phase budget split) is honest.
+      const partial = buildAddAdSet(next, c.newValue && typeof c.newValue === "object" ? c.newValue : {});
+      next = deepMergePlanData(next, partial);
+    } else {
+      setNested(next, c.field, c.newValue);
+    }
   }
-  return plan;
+  return next;
 }
 
 function setNested(obj, path, value) {

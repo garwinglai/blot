@@ -115,7 +115,7 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
     <div className="h-full flex flex-col @md/creative:flex-row overflow-hidden">
       <div
         className={`shrink-0 w-full max-h-[110px] @md/creative:max-h-none border-b border-slate/10 @md/creative:border-b-0 @md/creative:border-r bg-paper/40 transition-[width] duration-150 ${
-          isNavCollapsed ? "@md/creative:w-8" : "@md/creative:w-[188px]"
+          isNavCollapsed ? "@md/creative:w-8" : "@md/creative:w-[141px]"
         }`}
       >
         <CreativeNavList

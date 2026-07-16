@@ -8,7 +8,7 @@ import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { getPlanLandingUrl, getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
-import { buildAdSetName } from "@/lib/ads/plan/naming";
+import { adSetNavLabel } from "@/lib/ads/plan/naming";
 import { makeBlankCreative } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import CreativeHeroState from "./CreativeHeroState";
 import CreativeStagedView from "./CreativeStagedView";
@@ -106,7 +106,7 @@ export default function CreativesTab({ campaign }) {
   const leadFormName = plan?.plan_data?.lead_form_name || null;
   const leadFormSpec = plan?.plan_data?.lead_form_spec || null;
 
-  const adSetNames = getAdSets(plan.plan_data).map((a) => buildAdSetName(a, { planData: plan.plan_data }));
+  const adSetNames = getAdSets(plan.plan_data).map((a, i) => adSetNavLabel(a, i, { planData: plan.plan_data }));
 
   // Manually add an ad to a chosen ad set — appends an empty box (with its
   // ad_set_index) so it lands under that set's section, ready to build. Focus

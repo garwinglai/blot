@@ -4,7 +4,7 @@ import { CheckIcon } from "@heroicons/react/24/solid";
 import { ChevronDoubleLeftIcon, ChevronDoubleRightIcon } from "@heroicons/react/24/outline";
 import { deriveStatus, isCreativeStarted } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { getAdSets, getCreativeAdSetIndex } from "@/lib/ads/plan/adSetAccessors";
-import { buildAdSetName, buildAdName } from "@/lib/ads/plan/naming";
+import { adSetNavLabel, buildAdName } from "@/lib/ads/plan/naming";
 import { isPrivacyValid } from "../InstantFormEditor/formSpec";
 
 /**
@@ -46,6 +46,16 @@ export default function CreativeNavList({
 }) {
   const grouped = groupByAdSet(creatives, planData);
   const flat = (creatives || []).slice().sort((a, b) => (a.ad_index ?? 0) - (b.ad_index ?? 0));
+
+  // Hover tooltip on each ad — the truncated label can hide both which ad set
+  // the ad lives under and its own full name, so the title surfaces both:
+  // ad set name on the first line, ad name on the second.
+  const tooltipFor = (c) => {
+    const adSets = getAdSets(planData);
+    const idx = getCreativeAdSetIndex(c, planData);
+    const adSetName = adSets[idx] ? adSetNavLabel(adSets[idx], idx, { planData }) : `Ad set ${idx + 1}`;
+    return `${adSetName}\n${buildAdName(c)}`;
+  };
 
   // While the batch is generating, status is ORDINAL (by completion count),
   // not content-based — the boxes don't hydrate until each ad lands, so a
@@ -122,7 +132,7 @@ export default function CreativeNavList({
                 <button
                   type="button"
                   onClick={() => onFocus?.(c.ad_index)}
-                  title={buildAdName(c)}
+                  title={tooltipFor(c)}
                   className={`flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[12px] whitespace-nowrap transition-colors ${
                     isFocused ? "bg-plum/10 text-plum" : "text-ink hover:bg-slate/5"
                   }`}
@@ -162,6 +172,11 @@ export default function CreativeNavList({
             <p className="px-2 mb-1 text-[11px] font-medium text-slate/70 truncate" title={label}>
               {label}
             </p>
+            {items.length === 0 && (
+              // A newly-added ad set with no ads yet — a quiet cue instead of a
+              // blank section, so the user knows where the new set landed.
+              <p className="pl-4 pr-2 py-1.5 text-[11px] text-slate/50 italic">No ads yet</p>
+            )}
             <ul className="space-y-0.5">
               {items.map((c) => {
                 const isFocused = c.ad_index === focusedAdIndex;
@@ -171,7 +186,7 @@ export default function CreativeNavList({
                     <button
                       type="button"
                       onClick={() => onFocus?.(c.ad_index)}
-                      title={adName}
+                      title={tooltipFor(c)}
                       className={`w-full flex items-center gap-2 pl-4 pr-2 py-1.5 rounded-md text-[12px] text-left transition-colors ${
                         isFocused
                           ? "bg-plum/10 text-plum"
@@ -241,6 +256,10 @@ function StatusIndicator({ status }) {
 function groupByAdSet(creatives, planData) {
   const adSets = getAdSets(planData);
   const groups = new Map();
+  // Seed a section for EVERY plan ad set — even one with no ads yet — so a
+  // freshly-added ad set shows up as an (empty) section ready to build into,
+  // instead of appearing only once it already has creatives.
+  adSets.forEach((_, i) => groups.set(i, []));
   for (const c of creatives || []) {
     const idx = getCreativeAdSetIndex(c, planData);
     if (!groups.has(idx)) groups.set(idx, []);
@@ -250,7 +269,7 @@ function groupByAdSet(creatives, planData) {
     .sort((a, b) => a[0] - b[0])
     .map(([idx, items]) => ({
       idx,
-      label: adSets[idx] ? buildAdSetName(adSets[idx], { planData }) : `Ad set ${idx + 1}`,
+      label: adSets[idx] ? adSetNavLabel(adSets[idx], idx, { planData }) : `Ad set ${idx + 1}`,
       items: items.sort((a, b) => (a.ad_index ?? 0) - (b.ad_index ?? 0)),
     }));
 }

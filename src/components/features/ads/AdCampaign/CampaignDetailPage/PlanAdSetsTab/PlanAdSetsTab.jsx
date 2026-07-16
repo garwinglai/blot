@@ -14,6 +14,7 @@ import {
 import PlanAdSetCard from "./PlanAdSetCard";
 import RegenConsentBanner from "./RegenConsentBanner";
 import AddAdSetModal from "./AddAdSetModal";
+import AdSetNavRail from "./AdSetNavRail";
 
 // Kick off a Blot advice turn from a UI action — posts the text as a user
 // message and streams Blot's reply with a thinking indicator (same bridge the
@@ -21,18 +22,24 @@ import AddAdSetModal from "./AddAdSetModal";
 // a pin forces ANALYZE mode (route.js), which reads live performance and can't
 // reason about a planning-stage plan. Unpinned, the plan reaches Blot as
 // pageContext.plan_data (the user is viewing it), so Blot advises with the
-// full plan in hand. Option B — Blot recommends, the user applies via the UI.
+// full plan in hand — and, on the recompute path, proposes a plan-update card
+// (propose_plan_edit) the user approves to apply.
 function askBlot(text) {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent("blot:auto-send", { detail: { text } }));
 }
 
-// User-voiced prompts (auto-send posts them as the user's message). Both are
-// advisory — Blot recommends, the user applies. Recompute asks for a
-// before-you-add read + the specific changes it would make; manual asks it to
-// review the set the user just added and coach the setup.
+// User-voiced prompts (auto-send posts them as the user's message).
+//
+// Recompute is Option A — consent-gated re-strategy: Blot weighs the whole
+// funnel and, if it recommends proceeding, puts up ONE plan-update card with
+// every change (the new ad set, the budget to fund it, any ad/objective ripple)
+// that applies on approval. The user has the final say.
+//
+// Manual stays advisory — the user already added the set via the UI, so Blot
+// just coaches the setup (no auto-edit).
 const RECOMPUTE_PROMPT =
-  "I'm thinking about adding another ad set to this campaign. Before I do, walk me through it: is there enough budget to support one, should it test a different audience or angle than what's already running, and would you even recommend it? Tell me exactly what you'd change about the current plan and I'll make the edits.";
+  "I want to add another ad set to this campaign. Think it through end to end before you answer: is there enough budget to support one, should it test a different audience or angle than what's already running, and does it ripple anywhere else — budget up, the objective, or the extra ads the new set will need? If you'd recommend it, put up a single plan update with everything you'd change so I can approve it in one go. If you'd advise against it, tell me why. I have the final say.";
 const MANUAL_PROMPT =
   "I just added another ad set to this campaign myself. Give me your honest read before I set it up: is there enough budget to run another ad set here, should it test a different audience or angle than what's already running, and anything I should watch out for? Then help me decide what this new ad set should target.";
 
@@ -118,15 +125,21 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
     askBlot(MANUAL_PROMPT);
   }
 
-  // "Let Blot rework the plan" (Option B) — Blot reads the plan and recommends
-  // what it would change; the user applies via the UI. No auto-edit.
+  // "See what Blot recommends" (Option A) — Blot weighs the full funnel and, if
+  // it recommends adding the set, surfaces one plan-update card the user approves
+  // to apply every change at once. Consent-gated; the user has the final say.
   function handleRecompute() {
     setShowAddModal(false);
     askBlot(RECOMPUTE_PROMPT);
   }
 
   return (
-    <div className="min-w-0 mx-auto w-full pb-8 max-w-2xl">
+    <div className="min-w-0 mx-auto w-full pb-8 max-w-2xl @3xl:max-w-4xl flex gap-6">
+      {/* Left rail — a jump menu of ad sets so a long list is one click away
+          instead of a scroll. Only worth showing with 2+ sets; hidden on narrow
+          panels where it would crowd the cards. */}
+      {adSets.length > 1 && <AdSetNavRail adSets={adSets} planData={planData} />}
+      <div className="min-w-0 flex-1 max-w-2xl">
       {/* Title + "Add an ad set" share one row (button right-aligned), matching
           the Campaign brief's section header rhythm. Description sits below. */}
       <div className="flex items-center justify-between gap-3 mb-2">
@@ -165,18 +178,21 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
       ) : (
         <div className="space-y-3">
           {adSets.map((adSet, i) => (
-            <PlanAdSetCard
-              key={adSet.id ?? i}
-              index={i}
-              adSet={adSet}
-              planData={planData}
-              destination={getAdSetDestination(planData, adSet)}
-              canRemove={adSets.length > 1}
-              isEditable={isEditable}
-              onSetDestination={(loc) => editWithImpact(buildAdSetDestinationUpdate(planData, i, loc), "destination")}
-              onSave={updatePlan}
-              onRemove={() => updatePlan(buildRemoveAdSet(planData, i))}
-            />
+            // `id` is the rail's scroll anchor; scroll-mt keeps the card clear of
+            // the sticky tab header when jumped to.
+            <div key={adSet.id ?? i} id={`adset-${i}`} className="scroll-mt-4">
+              <PlanAdSetCard
+                index={i}
+                adSet={adSet}
+                planData={planData}
+                destination={getAdSetDestination(planData, adSet)}
+                canRemove={adSets.length > 1}
+                isEditable={isEditable}
+                onSetDestination={(loc) => editWithImpact(buildAdSetDestinationUpdate(planData, i, loc), "destination")}
+                onSave={updatePlan}
+                onRemove={() => updatePlan(buildRemoveAdSet(planData, i))}
+              />
+            </div>
           ))}
         </div>
       )}
@@ -187,6 +203,7 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
         onRecompute={handleRecompute}
         onManual={handleAddManually}
       />
+      </div>
     </div>
   );
 }

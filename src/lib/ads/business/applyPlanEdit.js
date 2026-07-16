@@ -24,6 +24,7 @@ import {
   buildTestStructureUpdate,
   deepMergePlanData,
 } from "@/lib/ads/plan/planEditTransforms";
+import { buildAddAdSet } from "@/lib/ads/plan/adSetEditTransforms";
 
 const REGEN_RULES = {
   budget_cents: ["budget", "decision_whys", "learning_phase", "structure"],
@@ -56,6 +57,9 @@ const REGEN_RULES = {
   optimization_event: ["decision_whys"],
   test_angles: ["decision_whys"],
   test_ads: ["decision_whys"],
+  // Adding an ad set changes the campaign's shape — re-split budget, re-check
+  // learning-phase viability, and refresh the rationale ledger + structure.
+  add_ad_set: ["budget", "structure", "learning_phase", "decision_whys"],
 };
 
 // Fields that don't map to a flat plan_data path — they translate to a
@@ -68,6 +72,7 @@ const SEMANTIC_FIELDS = new Set([
   "aov_cents",
   "test_angles",
   "test_ads",
+  "add_ad_set",
 ]);
 
 // Translate one semantic field into its plan_data partial, given the plan as it
@@ -88,6 +93,11 @@ function semanticPartial(field, value, mergedPlan) {
       return buildTestStructureUpdate(mergedPlan, { angles: value });
     case "test_ads":
       return buildTestStructureUpdate(mergedPlan, { ads: value });
+    case "add_ad_set":
+      // Structural: append a new ad set (re-splitting budget) against the plan
+      // as it stands after prior changes in this batch, so a bundled budget
+      // bump is already in place when the split is computed.
+      return buildAddAdSet(mergedPlan, value && typeof value === "object" ? value : {});
     default:
       return {};
   }

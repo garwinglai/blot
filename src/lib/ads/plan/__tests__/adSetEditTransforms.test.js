@@ -168,6 +168,26 @@ describe("buildAddAdSet / buildRemoveAdSet — with even budget re-split", () =>
     expect(pcts).toEqual([34, 33, 33]);
   });
 
+  it("names the new set by convention (not 'Ad set N') and drops the parent's rename", () => {
+    // Parent broad set in the US, with a user rename. The clone must NOT inherit
+    // the override — it names itself from its own audience + geo.
+    const plan = flat([{ name: "My renamed set", name_override: "My renamed set", targeting: { countries: ["US"] } }]);
+    const next = apply(plan, buildAddAdSet(plan));
+    const added = getAdSets(next)[1];
+    expect(added.name_override).toBeNull();
+    expect(added.name).toBe("Broad | US");
+  });
+
+  it("honors config.role + config.audience_note on the new set", () => {
+    const plan = flat([{ name: "A", role: "prospecting", targeting: { countries: ["US"] } }]);
+    const next = apply(plan, buildAddAdSet(plan, { role: "retargeting", audience_note: "Past 30-day site visitors" }));
+    const added = getAdSets(next)[1];
+    expect(added.role).toBe("retargeting");
+    expect(added.targeting_rationale).toBe("Past 30-day site visitors");
+    // Retargeting role changes the convention name (audienceLabel reads the role).
+    expect(added.name).toBe("Retargeting | US");
+  });
+
   it("removes an ad set and re-splits", () => {
     const plan = flat([{ name: "A" }, { name: "B" }, { name: "C" }]);
     const next = apply(plan, buildRemoveAdSet(plan, 1));

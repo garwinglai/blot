@@ -102,4 +102,30 @@ describe("buildPlanEditPayload — semantic field translation (chat ⇄ brief pa
     expect(updates.campaigns[0].objective).toBe("OUTCOME_LEADS");
     expect(updates.campaigns[0].ad_sets[0].targeting.geo_locations.countries).toEqual(["GB"]);
   });
+
+  it("add_ad_set appends a new ad set (even split) with structure/budget regen", () => {
+    const { updates, regenerate } = buildPlanEditPayload({
+      changes: [{ field: "add_ad_set", new_value: { role: "prospecting", audience_note: "New interest test" } }],
+      planData: samplePlan(),
+    });
+    // getAdSets prefers the flat ad_sets tree, so the partial targets it.
+    expect(updates.ad_sets).toHaveLength(2);
+    expect(updates.ad_sets.map((a) => a.budget_split_pct)).toEqual([50, 50]);
+    expect(updates.ad_sets[1].targeting_rationale).toBe("New interest test");
+    expect(regenerate).toContain("structure");
+    expect(regenerate).toContain("budget");
+  });
+
+  it("bundles add_ad_set with a budget bump (comprehensive up-funnel edit)", () => {
+    const { updates } = buildPlanEditPayload({
+      changes: [
+        { field: "budget_cents", new_value: 12000 },
+        { field: "add_ad_set", new_value: { role: "prospecting" } },
+      ],
+      planData: samplePlan(),
+    });
+    // Both land in one payload: the raised campaign budget AND the second set.
+    expect(updates.budget_cents).toBe(12000);
+    expect(updates.ad_sets).toHaveLength(2);
+  });
 });

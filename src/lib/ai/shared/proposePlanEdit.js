@@ -41,6 +41,9 @@ const ALLOWED_FIELDS = new Set([
   "optimization_event",   // Meta conversion event, e.g. "PURCHASE" / "ADD_TO_CART" / "LEAD"
   "test_angles",          // number of creative angles the test runs
   "test_ads",             // total ad variants across all angles
+  // Structural: adds a NEW ad set to the campaign (not a scalar edit). new_value
+  // is a small object { role, audience_note } — see applyPlanEdit's buildAddAdSet.
+  "add_ad_set",
 ]);
 
 export function createProposePlanEditTool(context) {
@@ -52,7 +55,16 @@ export function createProposePlanEditTool(context) {
       "the user asks to change anything about a plan that already exists (budget, duration, " +
       "objective, audience, creative angles, targets, etc.). Returns a structured pending_action " +
       "that surfaces a HITL approval card in the chat. The plan is NOT mutated until the user " +
-      "clicks Apply on the card. " +
+      "clicks Apply on the card. Bundle everything a request touches into a SINGLE call — the " +
+      "card applies all changes together. " +
+      "ADDING AN AD SET is a structural change with ripple effects: use the `add_ad_set` field, " +
+      "and think through the whole funnel before you propose. A new ad set splits the budget, so " +
+      "it usually needs a `budget_cents` increase to keep every set above Meta's learning-phase " +
+      "floor; it may warrant more `test_ads`/`test_angles` (the new set needs its own creative); " +
+      "and for a retention/retargeting set the `objective` or structure may shift. Propose ALL of " +
+      "these together in one call so the user approves the complete picture, not a fragment. If " +
+      "you would advise against adding the set, say so in chat and don't call this — the user has " +
+      "the final say. " +
       "DO NOT call propose_plan_document for changes — that tool is for first-time plan creation only " +
       "and will error if you call it when a plan already exists.",
     inputSchema: z.object({
@@ -66,7 +78,8 @@ export function createProposePlanEditTool(context) {
                   "schedule.duration_days, schedule.start_date, schedule.end_date, objective, " +
                   "audience.type, audience.description, success_metrics.target_roas, " +
                   "success_metrics.target_cpa_cents, success_metrics.kpis, margin_percent, " +
-                  "product_focus, aov_cents, region, optimization_event, test_angles, test_ads."
+                  "product_focus, aov_cents, region, optimization_event, test_angles, test_ads, " +
+                  "add_ad_set."
               ),
             new_value: z
               .any()
@@ -74,7 +87,10 @@ export function createProposePlanEditTool(context) {
                 "The new value. Cents for money (budget_cents, aov_cents, target CPA). " +
                   "Number for durations and test_angles/test_ads. String for objective " +
                   "(e.g. OUTCOME_LEADS), region (ISO country code like CA), and optimization_event " +
-                  "(e.g. PURCHASE). Array for kpis."
+                  "(e.g. PURCHASE). Array for kpis. " +
+                  "For add_ad_set: an object { role, audience_note } — role is \"prospecting\" or " +
+                  "\"retargeting\", audience_note is a plain-language line on who this new set targets " +
+                  "(the set is created broad + Advantage+; the user refines exact interests in the UI)."
               ),
             user_reason: z
               .string()

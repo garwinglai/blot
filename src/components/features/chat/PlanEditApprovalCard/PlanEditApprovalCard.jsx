@@ -366,6 +366,7 @@ const FIELD_LABELS = {
   optimization_event: "optimization event",
   test_angles: "creative angles",
   test_ads: "ads tested",
+  add_ad_set: "new ad set",
 };
 
 function humanLabel(field) {
@@ -373,6 +374,13 @@ function humanLabel(field) {
 }
 
 function formatValue(field, value) {
+  // Structural add — new_value is an object; render it as a phrase, and show
+  // "—" on the from side (there was no such set before).
+  if (field === "add_ad_set") {
+    if (value == null) return "—";
+    const role = (value && value.role) || "prospecting";
+    return `New ${role} ad set`;
+  }
   if (value == null || value === "") return "(unset)";
   if (field === "budget_cents" || field === "success_metrics.target_cpa_cents" || field === "aov_cents") {
     return `$${Math.round(value / 100)}`;

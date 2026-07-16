@@ -107,6 +107,18 @@ export function buildAdSetName(adSet, { planData } = {}) {
   return join([audienceLabel(adSet), geoLabel(adSet, planData)]);
 }
 
+/**
+ * "Ad set 1 | Broad | US" — the media-buyer nav label: the ad set's ordinal
+ * (its position in the campaign, the way Meta numbers them) plus its identity.
+ * Used wherever ad sets are listed for navigation — the Ads page nav, the
+ * add-ad picker, and the Ad sets page rail — so the ordinal disambiguates two
+ * sets that happen to share an audience + geo.
+ */
+export function adSetNavLabel(adSet, index, { planData } = {}) {
+  const n = (Number.isInteger(index) ? index : 0) + 1;
+  return join([`Ad set ${n}`, buildAdSetName(adSet, { planData })]);
+}
+
 // ── Ad ───────────────────────────────────────────────────────────────────
 
 /** Static / Video / Carousel — from what the creative actually carries. */

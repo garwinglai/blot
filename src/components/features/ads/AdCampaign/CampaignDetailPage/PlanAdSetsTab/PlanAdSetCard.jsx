@@ -15,6 +15,7 @@ import AdSetLanguagesEditor from "./AdSetLanguagesEditor";
 import AdSetAttributionEditor from "./AdSetAttributionEditor";
 import OptimizationEventEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/OptimizationEventEditor";
 import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate, buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, buildAdSetLanguagesUpdate, buildAdSetAttributionUpdate, DAYPART_DAY_LABELS } from "@/lib/ads/plan/adSetEditTransforms";
+import { adSetNavLabel } from "@/lib/ads/plan/naming";
 import { customAudiencesSummary } from "@/lib/ads/plan/customAudienceOptions";
 import { labelEvent, optimizationRowLabel } from "@/lib/ads/plan/optimizationEventLabels";
 import { attributionLabel } from "@/lib/ads/plan/attributionPresets";
@@ -33,7 +34,7 @@ export default function PlanAdSetCard({
   index, adSet, planData, destination, canRemove, isEditable = true,
   onSetDestination, onSave, onRemove,
 }) {
-  const name = adSet?.name || adSet?.role || `Ad set ${index + 1}`;
+  const name = adSetNavLabel(adSet, index, { planData });
   const isForm = destination === "INSTANT_FORM";
   // Instant Form vs website is a LEADS choice. A SALES / upper-funnel ad set
   // always sends to the website, so the destination row is read-only there —
