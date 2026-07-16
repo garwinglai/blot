@@ -36,6 +36,7 @@ import { groundUpperFunnelResultCost as defaultGroundResultCost } from "./ground
 import { projectConversionExpectedCost as defaultProjectExpectedCost } from "./projectConversionExpectedCost";
 import { legalOptionsFor, isLegalChoice } from "@/lib/ads/guardrails/legalOptions";
 import { routeObjective } from "@/lib/ads/plan/routeObjective";
+import { guidanceVersion } from "@/playbooks/metaGuidance";
 
 export async function runAdaptiveStrategist({
   builderInput,
@@ -136,6 +137,15 @@ export async function runAdaptiveStrategist({
     ok: true,
     choice,
     structure,
-    grounding: { manifest, menu, numbers, result_cost: resultCost || null, expected_outcome: expectedOutcome || null },
+    grounding: {
+      manifest,
+      menu,
+      numbers,
+      result_cost: resultCost || null,
+      expected_outcome: expectedOutcome || null,
+      // Which Meta guidance version this choice was grounded on (dated) — so a
+      // plan made on stale guidance is visible in the decision audit.
+      guidance: guidanceVersion(),
+    },
   };
 }

@@ -1,6 +1,34 @@
 import { describe, it, expect } from "vitest";
 import { assessABTestViability } from "../abTest";
-import { META_GUIDANCE, isGuidanceStale } from "../metaGuidance";
+import { META_GUIDANCE, isGuidanceStale, renderStrategyGuidance, guidanceVersion } from "../metaGuidance";
+
+describe("renderStrategyGuidance", () => {
+  it("renders the structural principles with a dated freshness stamp when fresh", () => {
+    const out = renderStrategyGuidance(new Date("2026-08-01"));
+    expect(out).toMatch(/reviewed 2026-07-15/);
+    expect(out).not.toMatch(/stale/i);
+    // A load-bearing Andromeda principle is present.
+    expect(out).toMatch(/Creative diversity is the primary performance lever/);
+    expect(out).toMatch(/default to CBO/i);
+  });
+
+  it("flags staleness past the review-due date", () => {
+    const out = renderStrategyGuidance(new Date("2027-01-01"));
+    expect(out).toMatch(/PAST its .* review date/);
+    expect(out).toMatch(/possibly stale/i);
+  });
+});
+
+describe("guidanceVersion", () => {
+  it("stamps the dated version + staleness for the decision audit", () => {
+    expect(guidanceVersion(new Date("2026-08-01"))).toEqual({
+      last_reviewed: META_GUIDANCE.lastReviewed,
+      next_review_due: META_GUIDANCE.nextReviewDue,
+      stale: false,
+    });
+    expect(guidanceVersion(new Date("2027-01-01")).stale).toBe(true);
+  });
+});
 
 describe("isGuidanceStale", () => {
   it("false before the review-due date, true after", () => {

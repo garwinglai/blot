@@ -63,6 +63,10 @@ describe("buildChoicePrompt", () => {
     expect(p).toMatch(/Default to broad/i);
     expect(p).toMatch(/Cold start/i);
     expect(p).toMatch(/Schwartz/i);
+    // The structural (Andromeda) guidance now comes from the dated metaGuidance
+    // module, so the prompt carries a freshness stamp Blot grounds on.
+    expect(p).toMatch(/Meta structural guidance \(Advantage\+\/Andromeda\)/);
+    expect(p).toMatch(/reviewed 2026-07-15/);
     // Framed as posture, with the anti-template guard intact.
     expect(p).toMatch(/posture, not rules to recite/i);
     expect(p).toMatch(/a competitor could run verbatim is a failed angle/i);
