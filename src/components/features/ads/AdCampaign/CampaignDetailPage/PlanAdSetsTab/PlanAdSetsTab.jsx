@@ -13,6 +13,28 @@ import {
 } from "@/lib/ads/plan/adSetEditTransforms";
 import PlanAdSetCard from "./PlanAdSetCard";
 import RegenConsentBanner from "./RegenConsentBanner";
+import AddAdSetModal from "./AddAdSetModal";
+
+// Kick off a Blot advice turn from a UI action — posts the text as a user
+// message and streams Blot's reply with a thinking indicator (same bridge the
+// creative regen + report cards use). Deliberately does NOT pin the campaign:
+// a pin forces ANALYZE mode (route.js), which reads live performance and can't
+// reason about a planning-stage plan. Unpinned, the plan reaches Blot as
+// pageContext.plan_data (the user is viewing it), so Blot advises with the
+// full plan in hand. Option B — Blot recommends, the user applies via the UI.
+function askBlot(text) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("blot:auto-send", { detail: { text } }));
+}
+
+// User-voiced prompts (auto-send posts them as the user's message). Both are
+// advisory — Blot recommends, the user applies. Recompute asks for a
+// before-you-add read + the specific changes it would make; manual asks it to
+// review the set the user just added and coach the setup.
+const RECOMPUTE_PROMPT =
+  "I'm thinking about adding another ad set to this campaign. Before I do, walk me through it: is there enough budget to support one, should it test a different audience or angle than what's already running, and would you even recommend it? Tell me exactly what you'd change about the current plan and I'll make the edits.";
+const MANUAL_PROMPT =
+  "I just added another ad set to this campaign myself. Give me your honest read before I set it up: is there enough budget to run another ad set here, should it test a different audience or angle than what's already running, and anything I should watch out for? Then help me decide what this new ad set should target.";
 
 /**
  * Ad sets step of the plan wizard (Brief -> Ad sets -> Creatives -> Review).
@@ -33,6 +55,7 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
   const { draft } = useCohortDraft(campaign?.id ? plan?.id : null);
   const [pendingRegen, setPendingRegen] = useState(null);
   const [regenBusy, setRegenBusy] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(false);
 
   if (!plan?.id) {
     return (
@@ -87,6 +110,21 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
     }
   }
 
+  // "Add it myself" — append the ad set (a clone of the last, so it inherits
+  // grounded defaults the user edits), then hand off to Blot for a review pass.
+  async function handleAddManually() {
+    setShowAddModal(false);
+    await updatePlan(buildAddAdSet(planData));
+    askBlot(MANUAL_PROMPT);
+  }
+
+  // "Let Blot rework the plan" (Option B) — Blot reads the plan and recommends
+  // what it would change; the user applies via the UI. No auto-edit.
+  function handleRecompute() {
+    setShowAddModal(false);
+    askBlot(RECOMPUTE_PROMPT);
+  }
+
   return (
     <div className="min-w-0 mx-auto w-full pb-8 max-w-2xl">
       {/* Title + "Add an ad set" share one row (button right-aligned), matching
@@ -96,7 +134,7 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
         {isEditable && (
           <button
             type="button"
-            onClick={() => updatePlan(buildAddAdSet(planData))}
+            onClick={() => setShowAddModal(true)}
             className="shrink-0 inline-flex items-center gap-1.5 text-[12px] font-medium text-plum hover:text-plum/80 transition-colors"
           >
             <PlusIcon className="w-4 h-4" /> Add an ad set
@@ -142,6 +180,13 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
           ))}
         </div>
       )}
+
+      <AddAdSetModal
+        isOpen={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        onRecompute={handleRecompute}
+        onManual={handleAddManually}
+      />
     </div>
   );
 }
