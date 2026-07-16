@@ -3,6 +3,8 @@
 import { CheckIcon } from "@heroicons/react/24/solid";
 import { ChevronDoubleLeftIcon, ChevronDoubleRightIcon } from "@heroicons/react/24/outline";
 import { deriveStatus, isCreativeStarted } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { getAdSets, getCreativeAdSetIndex } from "@/lib/ads/plan/adSetAccessors";
+import { buildAdSetName, buildAdName } from "@/lib/ads/plan/naming";
 import { isPrivacyValid } from "../InstantFormEditor/formSpec";
 
 /**
@@ -11,11 +13,12 @@ import { isPrivacyValid } from "../InstantFormEditor/formSpec";
  * PANEL's actual width (it's user-resizable), not the viewport:
  *
  *   - wide panel (≥@md, i.e. ≥448px): vertical column on the left, grouped
- *     by angle label, each ad listed under its angle with a status indicator.
+ *     by AD SET (Campaign → Ad set → Ad, the way Meta + media buyers read it),
+ *     each ad listed under its set with a media-buyer name + status indicator.
  *   - narrow panel (<@md): horizontal scrollable strip on top, ads inline as
- *     compact chips. Angle grouping is dropped — the ad index + status dot
- *     is enough to identify each at this width, and stacking would eat too
- *     much vertical space.
+ *     compact chips. Ad-set grouping is dropped — the name + status dot is
+ *     enough to identify each at this width, and stacking would eat too much
+ *     vertical space.
  *
  * Click an ad → focuses it in the preview pane below (narrow) or to the right
  * (wide). No edits here — chat is the editor; this is read-only navigation.
@@ -27,6 +30,7 @@ import { isPrivacyValid } from "../InstantFormEditor/formSpec";
  */
 export default function CreativeNavList({
   creatives,
+  planData = null,
   focusedAdIndex,
   onFocus,
   isCollapsed = false,
@@ -40,7 +44,7 @@ export default function CreativeNavList({
   requiresLeadForm = false,
   planFormSpec = null,
 }) {
-  const grouped = groupByAngle(creatives);
+  const grouped = groupByAdSet(creatives, planData);
   const flat = (creatives || []).slice().sort((a, b) => (a.ad_index ?? 0) - (b.ad_index ?? 0));
 
   // While the batch is generating, status is ORDINAL (by completion count),
@@ -118,13 +122,13 @@ export default function CreativeNavList({
                 <button
                   type="button"
                   onClick={() => onFocus?.(c.ad_index)}
-                  title={c.angle?.label || `Ad ${c.ad_index + 1}`}
-                  className={`flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[12px] transition-colors ${
+                  title={buildAdName(c)}
+                  className={`flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[12px] whitespace-nowrap transition-colors ${
                     isFocused ? "bg-plum/10 text-plum" : "text-ink hover:bg-slate/5"
                   }`}
                 >
                   <StatusIndicator status={liveStatusFor(c)} />
-                  <span>Ad {c.ad_index + 1}</span>
+                  <span>{buildAdName(c)}</span>
                 </button>
               </li>
             );
@@ -153,19 +157,21 @@ export default function CreativeNavList({
             </button>
           </div>
         )}
-        {grouped.map(({ label, items }) => (
-          <div key={label}>
-            <p className="px-2 mb-1 text-[11px] font-medium text-slate/70">
+        {grouped.map(({ idx, label, items }) => (
+          <div key={idx}>
+            <p className="px-2 mb-1 text-[11px] font-medium text-slate/70 truncate" title={label}>
               {label}
             </p>
             <ul className="space-y-0.5">
               {items.map((c) => {
                 const isFocused = c.ad_index === focusedAdIndex;
+                const adName = buildAdName(c);
                 return (
                   <li key={c.ad_index}>
                     <button
                       type="button"
                       onClick={() => onFocus?.(c.ad_index)}
+                      title={adName}
                       className={`w-full flex items-center gap-2 pl-4 pr-2 py-1.5 rounded-md text-[12px] text-left transition-colors ${
                         isFocused
                           ? "bg-plum/10 text-plum"
@@ -173,7 +179,7 @@ export default function CreativeNavList({
                       }`}
                     >
                       <StatusIndicator status={liveStatusFor(c)} />
-                      <span className="flex-1 truncate">Ad {c.ad_index + 1}</span>
+                      <span className="flex-1 truncate">{adName}</span>
                     </button>
                   </li>
                 );
@@ -192,15 +198,15 @@ export default function CreativeNavList({
               <button
                 type="button"
                 onClick={() => onFocus?.(c.ad_index)}
-                title={c.angle?.label || `Ad ${c.ad_index + 1}`}
-                className={`flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[12px] transition-colors ${
+                title={buildAdName(c)}
+                className={`flex items-center gap-1.5 px-2 py-1.5 rounded-md text-[12px] whitespace-nowrap transition-colors ${
                   isFocused
                     ? "bg-plum/10 text-plum"
                     : "text-ink hover:bg-slate/5"
                 }`}
               >
                 <StatusIndicator status={liveStatusFor(c)} />
-                <span>Ad {c.ad_index + 1}</span>
+                <span>{buildAdName(c)}</span>
               </button>
             </li>
           );
@@ -228,19 +234,23 @@ function StatusIndicator({ status }) {
   );
 }
 
-function groupByAngle(creatives) {
+// Group ads under their ad set — sections match how Meta structures a campaign
+// (Campaign → Ad set → Ad), the way media buyers read it. Each ad maps to a set
+// via getCreativeAdSetIndex (the Step 0 linkage); the section header is the ad
+// set's name, the items are the ads. Ordered by ad-set index, then ad index.
+function groupByAdSet(creatives, planData) {
+  const adSets = getAdSets(planData);
   const groups = new Map();
   for (const c of creatives || []) {
-    const label =
-      c.angle?.label ||
-      c.angle?.framework ||
-      "Unassigned";
-    if (!groups.has(label)) groups.set(label, []);
-    groups.get(label).push(c);
+    const idx = getCreativeAdSetIndex(c, planData);
+    if (!groups.has(idx)) groups.set(idx, []);
+    groups.get(idx).push(c);
   }
-  // Keep insertion order: angles appear in the order their first ad was created.
-  return Array.from(groups.entries()).map(([label, items]) => ({
-    label,
-    items: items.sort((a, b) => (a.ad_index ?? 0) - (b.ad_index ?? 0)),
-  }));
+  return Array.from(groups.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([idx, items]) => ({
+      idx,
+      label: adSets[idx] ? buildAdSetName(adSets[idx], { planData }) : `Ad set ${idx + 1}`,
+      items: items.sort((a, b) => (a.ad_index ?? 0) - (b.ad_index ?? 0)),
+    }));
 }

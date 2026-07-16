@@ -56,7 +56,7 @@ function applyOverlay(creative, overlay) {
  * "Generating ad N of M" so the user has a clear progress signal alongside
  * the streaming nav items. Pass null when not in the generating phase.
  */
-export default function CreativeStagedView({ draft, brand, products, planId, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, generationProgress = null, readOnly = false }) {
+export default function CreativeStagedView({ draft, brand, products, planId, planData = null, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, generationProgress = null, readOnly = false }) {
   const creatives = draft?.creatives || [];
   // Collapse state lives here so the column width can shrink when the
   // user hides the nav — no point keeping a 112px empty column visible.
@@ -115,11 +115,12 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
     <div className="h-full flex flex-col @md/creative:flex-row overflow-hidden">
       <div
         className={`shrink-0 w-full max-h-[110px] @md/creative:max-h-none border-b border-slate/10 @md/creative:border-b-0 @md/creative:border-r bg-paper/40 transition-[width] duration-150 ${
-          isNavCollapsed ? "@md/creative:w-8" : "@md/creative:w-[114px]"
+          isNavCollapsed ? "@md/creative:w-8" : "@md/creative:w-[188px]"
         }`}
       >
         <CreativeNavList
           creatives={creatives}
+          planData={planData}
           focusedAdIndex={focused?.ad_index}
           onFocus={onFocus}
           isCollapsed={isNavCollapsed}

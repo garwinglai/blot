@@ -109,6 +109,7 @@ export default function CreativesTab({ campaign }) {
         brand={brandForPreview}
         products={productsForPreview}
         planId={plan.id}
+        planData={plan.plan_data}
         planLandingUrl={planLandingUrl}
         leadDestination={leadDestination}
         leadFormName={leadFormName}
