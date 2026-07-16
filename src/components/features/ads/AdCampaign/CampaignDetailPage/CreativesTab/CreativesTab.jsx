@@ -7,9 +7,13 @@ import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import { getIndustryByLabel } from "@/playbooks/industriesMeta";
 import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { getPlanLandingUrl, getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
+import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
+import { buildAdSetName } from "@/lib/ads/plan/naming";
+import { makeBlankCreative } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import CreativeHeroState from "./CreativeHeroState";
 import CreativeStagedView from "./CreativeStagedView";
 import CreativeGeneratingState from "./CreativeGeneratingState";
+import AddAdButton from "./AddAdButton";
 
 /**
  * Creatives step (post-approve, pre-launch).
@@ -33,7 +37,7 @@ export default function CreativesTab({ campaign }) {
   const { plan, mutate: mutatePlan } = useCampaignPlan(campaign?.id);
   const { brandKit } = useBrandKit();
   const { products } = useProducts();
-  const { draft: cohortDraft, isLoading: cohortLoading } = useCohortDraft(plan?.id);
+  const { draft: cohortDraft, isLoading: cohortLoading, saveDraft } = useCohortDraft(plan?.id);
 
   if (!plan?.id) {
     return <p className="text-[13px] text-slate/60 p-6">Loading creatives…</p>;
@@ -102,22 +106,50 @@ export default function CreativesTab({ campaign }) {
   const leadFormName = plan?.plan_data?.lead_form_name || null;
   const leadFormSpec = plan?.plan_data?.lead_form_spec || null;
 
+  const adSetNames = getAdSets(plan.plan_data).map((a) => buildAdSetName(a, { planData: plan.plan_data }));
+
+  // Manually add an ad to a chosen ad set — appends an empty box (with its
+  // ad_set_index) so it lands under that set's section, ready to build. Focus
+  // it first so the mutate-triggered re-render opens the new box in the editor.
+  async function handleAddAd(adSetIndex) {
+    const creatives = cohortDraft?.creatives || [];
+    const nextIndex = creatives.reduce((m, c) => Math.max(m, c.ad_index ?? -1), -1) + 1;
+    const blank = makeBlankCreative({
+      ad_index: nextIndex,
+      ad_set_index: adSetIndex,
+      landing_url: planLandingUrl,
+    });
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("ad", String(nextIndex));
+      window.history.replaceState(null, "", url.toString());
+    }
+    await saveDraft([...creatives, blank], cohortDraft?.locked_state || {});
+  }
+
   return (
-    <div className="h-full min-h-0 @container/creative">
-      <CreativeStagedView
-        draft={cohortDraft}
-        brand={brandForPreview}
-        products={productsForPreview}
-        planId={plan.id}
-        planData={plan.plan_data}
-        planLandingUrl={planLandingUrl}
-        leadDestination={leadDestination}
-        leadFormName={leadFormName}
-        leadFormSpec={leadFormSpec}
-        onLeadFormSaved={mutatePlan}
-        generationProgress={isGenerating ? phaseState.generation_progress : null}
-        readOnly={readOnly}
-      />
+    <div className="h-full min-h-0 flex flex-col @container/creative">
+      {!readOnly && !isGenerating && (
+        <div className="shrink-0 flex items-center justify-end px-3 py-2 border-b border-slate/10">
+          <AddAdButton adSetNames={adSetNames} onAdd={handleAddAd} />
+        </div>
+      )}
+      <div className="flex-1 min-h-0">
+        <CreativeStagedView
+          draft={cohortDraft}
+          brand={brandForPreview}
+          products={productsForPreview}
+          planId={plan.id}
+          planData={plan.plan_data}
+          planLandingUrl={planLandingUrl}
+          leadDestination={leadDestination}
+          leadFormName={leadFormName}
+          leadFormSpec={leadFormSpec}
+          onLeadFormSaved={mutatePlan}
+          generationProgress={isGenerating ? phaseState.generation_progress : null}
+          readOnly={readOnly}
+        />
+      </div>
     </div>
   );
 }
