@@ -6,8 +6,8 @@ import { adSetNavLabel } from "@/lib/ads/plan/naming";
  * Sticky jump-nav for the Ad sets page — lists the campaign's ad sets so a long
  * list is one click away instead of a scroll. Each item smooth-scrolls to its
  * card (anchored by `id="adset-{i}"` in PlanAdSetsTab). Read-only navigation;
- * editing stays on the cards. Hidden on narrow panels (the parent gates it to
- * 2+ ad sets), where it would crowd the cards.
+ * editing stays on the cards. The parent controls width + when it shows (hidden
+ * only on panels too narrow for a side rail); the rail just sticks to the top.
  */
 export default function AdSetNavRail({ adSets = [], planData = null }) {
   function jumpTo(i) {
@@ -16,7 +16,7 @@ export default function AdSetNavRail({ adSets = [], planData = null }) {
   }
 
   return (
-    <nav className="hidden @3xl:block shrink-0 w-44 self-start sticky top-4">
+    <nav className="self-start sticky top-4">
       <p className="px-2 mb-1 text-[11px] font-medium text-slate/70">Ad sets</p>
       <ul className="space-y-0.5">
         {adSets.map((a, i) => {

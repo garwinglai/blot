@@ -65,6 +65,12 @@ export function createProposePlanEditTool(context) {
       "these together in one call so the user approves the complete picture, not a fragment. If " +
       "you would advise against adding the set, say so in chat and don't call this — the user has " +
       "the final say. " +
+      "When you propose add_ad_set, EMPHASIZE in your chat reply that the new set is created broad " +
+      "(Advantage+) and that the user should refine its exact interests on the Ad sets page after " +
+      "applying — most users miss this, so make it clear. Then recommend 2-3 specific interest " +
+      "search terms to try, grounded in this brand + the audience you have in mind (e.g. for a dog " +
+      "bed: 'Dog owners', 'Pet supplies', 'Petco'). Do NOT put interest IDs in the tool call — the " +
+      "set stays broad; the user picks the real interests in the UI. " +
       "DO NOT call propose_plan_document for changes — that tool is for first-time plan creation only " +
       "and will error if you call it when a plan already exists.",
     inputSchema: z.object({
