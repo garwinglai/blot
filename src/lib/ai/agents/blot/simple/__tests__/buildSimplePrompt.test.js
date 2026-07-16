@@ -148,6 +148,26 @@ describe("buildSimplePrompt — lean prompt flag", () => {
   });
 });
 
+describe("buildSimplePrompt — THEIR OWN CREATIVES beat (asks about ads, not a product photo)", () => {
+  afterEach(() => {
+    delete process.env.LEAN_PROMPT_ENABLED;
+  });
+
+  for (const variant of ["true", "false"]) {
+    it(`asks about finished/reference ADS, never a product photo it already has (lean=${variant})`, () => {
+      process.env.LEAN_PROMPT_ENABLED = variant;
+      const out = buildSimplePrompt({});
+      // The reframed beat leads with the corrected intent.
+      expect(out).toContain("ASK ABOUT ADS, NOT A PRODUCT PHOTO");
+      // The product image is already the seed — Blot must not re-ask for it here.
+      expect(out).toMatch(/already in hand/i);
+      expect(out).toMatch(/FINISHED AD/);
+      // The old framing that produced the redundant "product photo?" ask is gone.
+      expect(out).not.toMatch(/ask whether they already have ads or images/i);
+    });
+  }
+});
+
 describe("buildSimplePrompt — OFFER beat (P3, both variants)", () => {
   afterEach(() => {
     delete process.env.LEAN_PROMPT_ENABLED;
