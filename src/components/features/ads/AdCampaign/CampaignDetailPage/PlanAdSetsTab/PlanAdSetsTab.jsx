@@ -63,6 +63,24 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
   const [pendingRegen, setPendingRegen] = useState(null);
   const [regenBusy, setRegenBusy] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
+  // One ad set per page — the rail switches which set is shown (not a scroll).
+  // Seed from the ?adset= URL param so the view is deep-linkable and survives a
+  // refresh, mirroring the Ads page's ?ad= pattern.
+  const [selectedIndex, setSelectedIndex] = useState(() => {
+    if (typeof window === "undefined") return 0;
+    const n = Number(new URL(window.location.href).searchParams.get("adset"));
+    return Number.isInteger(n) && n >= 0 ? n : 0;
+  });
+
+  // Reflect the selected ad set in the URL (replaceState — no router push) so the
+  // page behaves like a page: back/forward + refresh land on the same set.
+  function selectAdSet(i) {
+    setSelectedIndex(i);
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("adset", String(i));
+    window.history.replaceState(null, "", url.toString());
+  }
 
   if (!plan?.id) {
     return (
@@ -74,6 +92,8 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
 
   const planData = plan.plan_data || {};
   const adSets = getAdSets(planData);
+  // Clamp so a removed set can't leave the view pointing past the end.
+  const activeIndex = adSets.length ? Math.min(Math.max(selectedIndex, 0), adSets.length - 1) : 0;
   const hasCreatives = (draft?.creatives?.length || 0) > 0;
   // While the creative batch is generating, lock editing — a half-built plan
   // shouldn't shift under the user. Also locked once pushed to Meta (read-only
@@ -118,11 +138,20 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
   }
 
   // "Add it myself" — append the ad set (a clone of the last, so it inherits
-  // grounded defaults the user edits), then hand off to Blot for a review pass.
+  // grounded defaults the user edits), land on the new set, then hand off to
+  // Blot for a review pass.
   async function handleAddManually() {
     setShowAddModal(false);
+    const newIndex = adSets.length; // buildAddAdSet appends to the end
     await updatePlan(buildAddAdSet(planData));
+    selectAdSet(newIndex);
     askBlot(MANUAL_PROMPT);
+  }
+
+  // Remove a set, then move the view to a set that still exists.
+  async function handleRemoveAdSet(i) {
+    await updatePlan(buildRemoveAdSet(planData, i));
+    selectAdSet(Math.max(0, i - 1));
   }
 
   // "See what Blot recommends" (Option A) — Blot weighs the full funnel and, if
@@ -135,18 +164,18 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
 
   return (
     // Left rail + content, left-aligned as a group. The rail is ALWAYS shown
-    // (it's the jump menu for the ad sets) — it never drops out on a narrow
+    // (it's the page switcher for the ad sets) — it never drops out on a narrow
     // panel. It stays narrow so it doesn't eat real estate; its labels truncate
-    // and a hover tooltip surfaces the full name. The content column takes the
-    // rest and grows/shrinks with the panel — no centering, no max-width cap —
-    // so the cards track the panel width, docked against the rail.
+    // and a hover tooltip surfaces the full name. The content column caps at the
+    // Campaign brief's width (max-w-2xl) so the card doesn't stretch with the
+    // panel — it stays readable, docked against the rail.
     <div className="min-w-0 w-full pb-8 flex gap-4">
       {adSets.length > 0 && (
         <div className="shrink-0 w-32">
-          <AdSetNavRail adSets={adSets} planData={planData} />
+          <AdSetNavRail adSets={adSets} planData={planData} activeIndex={activeIndex} onSelect={selectAdSet} />
         </div>
       )}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 max-w-2xl">
       {/* Title + "Add an ad set" share one row (button right-aligned), matching
           the Campaign brief's section header rhythm. Description sits below. */}
       <div className="flex items-center justify-between gap-3 mb-2">
@@ -183,25 +212,20 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
           No ad sets yet. They&apos;re built with your plan — finish the brief and they&apos;ll appear here.
         </p>
       ) : (
-        <div className="space-y-3">
-          {adSets.map((adSet, i) => (
-            // `id` is the rail's scroll anchor; scroll-mt keeps the card clear of
-            // the sticky tab header when jumped to.
-            <div key={adSet.id ?? i} id={`adset-${i}`} className="scroll-mt-4">
-              <PlanAdSetCard
-                index={i}
-                adSet={adSet}
-                planData={planData}
-                destination={getAdSetDestination(planData, adSet)}
-                canRemove={adSets.length > 1}
-                isEditable={isEditable}
-                onSetDestination={(loc) => editWithImpact(buildAdSetDestinationUpdate(planData, i, loc), "destination")}
-                onSave={updatePlan}
-                onRemove={() => updatePlan(buildRemoveAdSet(planData, i))}
-              />
-            </div>
-          ))}
-        </div>
+        // One ad set per page — only the rail-selected set renders. Keyed by the
+        // active index so switching sets remounts the card (fresh editor state).
+        <PlanAdSetCard
+          key={adSets[activeIndex]?.id ?? activeIndex}
+          index={activeIndex}
+          adSet={adSets[activeIndex]}
+          planData={planData}
+          destination={getAdSetDestination(planData, adSets[activeIndex])}
+          canRemove={adSets.length > 1}
+          isEditable={isEditable}
+          onSetDestination={(loc) => editWithImpact(buildAdSetDestinationUpdate(planData, activeIndex, loc), "destination")}
+          onSave={updatePlan}
+          onRemove={() => handleRemoveAdSet(activeIndex)}
+        />
       )}
 
       <AddAdSetModal
