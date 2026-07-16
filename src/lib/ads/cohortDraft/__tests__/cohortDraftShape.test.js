@@ -286,6 +286,11 @@ describe("makeBlankCreative", () => {
     const c = makeBlankCreative({ ad_index: 0 });
     expect(c.ad_set_role).toBe("cold");
   });
+
+  it("defaults ad_set_index to 0 (the consolidated set) and honors an explicit one", () => {
+    expect(makeBlankCreative({ ad_index: 0 }).ad_set_index).toBe(0);
+    expect(makeBlankCreative({ ad_index: 0, ad_set_index: 2 }).ad_set_index).toBe(2);
+  });
 });
 
 describe("seedCreatives", () => {
@@ -299,6 +304,8 @@ describe("seedCreatives", () => {
     expect(cs[1].ad_set_role).toBe("cold");
     expect(cs[2].ad_set_role).toBe("retargeting");
     expect(cs.map((c) => c.ad_index)).toEqual([0, 1, 2]);
+    // Each group is one ad set → its position stamps ad_set_index.
+    expect(cs.map((c) => c.ad_set_index)).toEqual([0, 0, 1]);
   });
 
   it("returns empty array on no groups", () => {

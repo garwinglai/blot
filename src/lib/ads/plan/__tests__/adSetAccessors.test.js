@@ -1,8 +1,27 @@
 import { describe, it, expect } from "vitest";
 import {
   getAdSets, replaceAdSets, updateAdSetAt, getAdSetDestination,
-  getAdSetLeadFormId, getAdSetLandingUrl, hasMultipleAdSets,
+  getAdSetLeadFormId, getAdSetLandingUrl, hasMultipleAdSets, getCreativeAdSetIndex,
 } from "../adSetAccessors";
+
+describe("getCreativeAdSetIndex", () => {
+  const twoSets = { ad_sets: [{ role: "prospecting" }, { role: "retention" }] };
+
+  it("prefers the creative's own ad_set_index, clamped to a real ad set", () => {
+    expect(getCreativeAdSetIndex({ ad_set_index: 1 }, twoSets)).toBe(1);
+    expect(getCreativeAdSetIndex({ ad_set_index: 9 }, twoSets)).toBe(1); // clamped
+    expect(getCreativeAdSetIndex({ ad_set_index: -3 }, twoSets)).toBe(0); // clamped
+  });
+
+  it("defaults to 0 on a single consolidated ad set", () => {
+    expect(getCreativeAdSetIndex({ ad_set_role: "retargeting" }, { ad_sets: [{ role: "prospecting" }] })).toBe(0);
+  });
+
+  it("falls back by role for older drafts with no ad_set_index", () => {
+    expect(getCreativeAdSetIndex({ ad_set_role: "retargeting" }, twoSets)).toBe(1);
+    expect(getCreativeAdSetIndex({ ad_set_role: "cold" }, twoSets)).toBe(0);
+  });
+});
 
 const flat = (adSets, extra = {}) => ({ ad_sets: adSets, ...extra });
 const v5 = (adSets, extra = {}) => ({ campaigns: [{ ad_sets: adSets }], ...extra });

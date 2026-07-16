@@ -1,0 +1,87 @@
+import { describe, it, expect } from "vitest";
+import {
+  buildCampaignName,
+  buildAdSetName,
+  buildAdName,
+  audienceLabel,
+  geoLabel,
+  ratioLabel,
+  formatCampaignMonth,
+} from "../naming";
+
+describe("buildCampaignName", () => {
+  it("renders Product | Objective | Funnel | YYYY-MM", () => {
+    expect(
+      buildCampaignName({ productName: "Leo Bed", objective: "OUTCOME_SALES", startDate: "2026-07-15" }),
+    ).toBe("Leo Bed | Sales | Prospecting | 2026-07");
+  });
+
+  it("uses Retargeting for a warm audience", () => {
+    expect(
+      buildCampaignName({ productName: "Leo Bed", objective: "TRAFFIC", audienceType: "warm", startDate: "2026-07-15" }),
+    ).toBe("Leo Bed | Traffic | Retargeting | 2026-07");
+  });
+
+  it("falls back to 'Campaign' with no real product", () => {
+    expect(buildCampaignName({ productName: "", objective: "SALES" })).toBe("Campaign");
+    expect(buildCampaignName({ productName: "Campaign", objective: "SALES" })).toBe("Campaign");
+  });
+
+  it("formatCampaignMonth parses YYYY-MM-DD without a UTC day shift", () => {
+    expect(formatCampaignMonth("2026-01-31")).toBe("2026-01");
+  });
+});
+
+describe("buildAdSetName", () => {
+  it("names a broad prospecting set by audience + geo", () => {
+    const adSet = { role: "prospecting", targeting_core: { geo_locations: { countries: ["US"] } } };
+    expect(buildAdSetName(adSet)).toBe("Broad | US");
+  });
+
+  it("names a retargeting set with its window", () => {
+    const adSet = { role: "retention", retention_window_days: 30, targeting: { countries: ["US"] } };
+    expect(audienceLabel(adSet)).toBe("Retargeting 30d");
+    expect(buildAdSetName(adSet)).toBe("Retargeting 30d | US");
+  });
+
+  it("names an interest-targeted set", () => {
+    const adSet = {
+      role: "prospecting",
+      targeting_core: { interests: [{ name: "Home Decor" }, { name: "Interior Design" }], geo_locations: { countries: ["US"] } },
+    };
+    expect(buildAdSetName(adSet)).toBe("Interest: Home Decor, Interior Design | US");
+  });
+
+  it("honors a user override", () => {
+    expect(buildAdSetName({ name_override: "My Set", role: "prospecting" })).toBe("My Set");
+  });
+
+  it("geoLabel falls back to US", () => {
+    expect(geoLabel({}, {})).toBe("US");
+  });
+});
+
+describe("buildAdName", () => {
+  it("names an ad by angle + format, omitting ratio for a multi-ratio set", () => {
+    const c = {
+      ad_index: 0,
+      angle: { label: "Cost vs disposables" },
+      asset_variants: { "1:1": { asset_id: "a" }, "4:5": { asset_id: "b" }, "9:16": { asset_id: "c" } },
+    };
+    expect(buildAdName(c)).toBe("Cost vs disposables | Static");
+    expect(ratioLabel(c)).toBe(null);
+  });
+
+  it("includes a single pinned ratio", () => {
+    const c = { ad_index: 1, angle: { label: "Founder story" }, format: "video", asset_variants: { "9:16": { asset_id: "a" } } };
+    expect(buildAdName(c)).toBe("Founder story | Video | 9:16");
+  });
+
+  it("falls back to 'Ad N' for an empty seeded box", () => {
+    expect(buildAdName({ ad_index: 2, angle: null })).toBe("Ad 3");
+  });
+
+  it("honors a user override", () => {
+    expect(buildAdName({ ad_index: 0, name_override: "Hero ad" })).toBe("Hero ad");
+  });
+});

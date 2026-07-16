@@ -1,0 +1,147 @@
+/**
+ * Single source of truth for DISPLAY names across the ad hierarchy —
+ * campaign, ad set, ad. Auto-generated from plan_data + creative data, and
+ * editable everywhere: a stored `name_override` always wins over the derived
+ * name, so a user rename sticks without freezing the auto-name for siblings.
+ *
+ * Convention (locked 2026-07-15) — pipe-delimited, plain words, no codes:
+ *   Campaign: {Product} | {Objective} | {Funnel} | {YYYY-MM}
+ *   Ad set:   {Audience} | {Geo}              (placement only when isolated)
+ *   Ad:       {Angle} | {Format} | {Ratio}    (+ vN on a refresh)
+ *
+ * Each level names the variable that lives AT that level (mirrors the Meta
+ * hierarchy): campaign = the strategy, ad set = the who, ad = what they see.
+ * Name only what's unique at each level — the tree already carries the rest.
+ *
+ * Pure — no IO. Callers persist any override; this only derives.
+ */
+
+const JOIN = " | ";
+const clean = (s) => (typeof s === "string" ? s.trim() : "");
+const join = (parts) => parts.map(clean).filter(Boolean).join(JOIN);
+
+// ── Campaign ─────────────────────────────────────────────────────────────
+
+const OBJECTIVE_LABELS = {
+  OUTCOME_SALES: "Sales",
+  OUTCOME_LEADS: "Leads",
+  OUTCOME_TRAFFIC: "Traffic",
+  OUTCOME_AWARENESS: "Awareness",
+  OUTCOME_ENGAGEMENT: "Engagement",
+  OUTCOME_APP_PROMOTION: "App",
+  SALES: "Sales",
+  LEADS: "Leads",
+  TRAFFIC: "Traffic",
+  AWARENESS: "Awareness",
+  ENGAGEMENT: "Engagement",
+  APP: "App",
+};
+
+export function objectiveLabel(objective) {
+  return OBJECTIVE_LABELS[objective] || "Sales";
+}
+
+/**
+ * "YYYY-MM" from an optional "YYYY-MM-DD" start date. Parses the parts
+ * directly (never new Date(str), which reads UTC midnight and can shift the
+ * month across timezones). Falls back to the current month when absent.
+ */
+export function formatCampaignMonth(startDate) {
+  const m = typeof startDate === "string" && startDate.match(/^(\d{4})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}`;
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/**
+ * {Product} | {Objective} | {Funnel} | {YYYY-MM}
+ * The month versions the name so two campaigns for the same product don't
+ * collide, and keeps the list sortable. audienceType "warm" → Retargeting.
+ */
+export function buildCampaignName({ productName, objective, audienceType, startDate } = {}) {
+  const product = clean(productName);
+  if (!product || product === "Campaign") return "Campaign";
+  const funnel = audienceType === "warm" ? "Retargeting" : "Prospecting";
+  return join([product, objectiveLabel(objective), funnel, formatCampaignMonth(startDate)]);
+}
+
+// ── Ad set ───────────────────────────────────────────────────────────────
+
+/** Primary country code for an ad set, else the plan default, else "US". */
+export function geoLabel(adSet, planData) {
+  const t = adSet?.targeting_core || adSet?.targeting || {};
+  const country =
+    t?.geo_locations?.countries?.[0] ||
+    t?.countries?.[0] ||
+    planData?.geo?.countries?.[0] ||
+    null;
+  return country || "US";
+}
+
+/**
+ * The audience an ad set targets, named the way a media buyer scans it. Order
+ * matters: retargeting reads first (it's the clearest signal), then a named
+ * lookalike, then interests, else broad. This is the ad set's identity.
+ */
+export function audienceLabel(adSet) {
+  if (!adSet) return "Broad";
+  const role = clean(adSet.ad_set_role || adSet.role).toLowerCase();
+  if (role === "retargeting" || role === "warm" || role === "retention") {
+    const days = adSet.retention_window_days || adSet.retargeting_window_days;
+    return days ? `Retargeting ${days}d` : "Retargeting";
+  }
+  const t = adSet.targeting_core || adSet.targeting || {};
+  const lal = (t.custom_audiences || []).find((a) => /lookalike|lal/i.test(a?.name || a?.type || ""));
+  if (lal) return clean(lal.name) || "Lookalike";
+  const interests = (t.flexible_spec?.[0]?.interests || t.interests || [])
+    .map((i) => clean(i?.name))
+    .filter(Boolean);
+  if (interests.length) return `Interest: ${interests.slice(0, 2).join(", ")}`;
+  return "Broad";
+}
+
+/** {Audience} | {Geo} — override wins. */
+export function buildAdSetName(adSet, { planData } = {}) {
+  const override = clean(adSet?.name_override);
+  if (override) return override;
+  return join([audienceLabel(adSet), geoLabel(adSet, planData)]);
+}
+
+// ── Ad ───────────────────────────────────────────────────────────────────
+
+/** Static / Video / Carousel — from what the creative actually carries. */
+export function formatLabel(creative) {
+  const explicit = clean(creative?.format).toLowerCase();
+  if (explicit === "video" || creative?.is_video) return "Video";
+  if (explicit === "carousel" || Array.isArray(creative?.cards)) return "Carousel";
+  return "Static";
+}
+
+/**
+ * The ad's ratio token. Blot generates a multi-ratio set per creative, so a
+ * single primary ratio isn't meaningful — return null (omitted from the name)
+ * when the ad carries more than one aspect, and the specific ratio only when
+ * it's pinned to one.
+ */
+export function ratioLabel(creative) {
+  const variants = creative?.asset_variants;
+  if (variants && typeof variants === "object") {
+    const keys = Object.keys(variants);
+    if (keys.length === 1) return keys[0];
+    if (keys.length > 1) return null; // multi-ratio set — no single ratio to name
+  }
+  return clean(creative?.ratio) || null;
+}
+
+/** {Angle} | {Format} | {Ratio} — override wins; ratio omitted when multi. */
+export function buildAdName(creative, { fallbackIndex } = {}) {
+  const override = clean(creative?.name_override);
+  if (override) return override;
+  const angle = clean(creative?.angle?.label) || clean(creative?.angle?.framework);
+  // Format + ratio only qualify a real angle. With no angle the box is empty
+  // (nothing built yet), so fall back to the ordinal — matching the old
+  // "Ad N" until it's built.
+  if (angle) return join([angle, formatLabel(creative), ratioLabel(creative)]);
+  const n = Number.isInteger(fallbackIndex) ? fallbackIndex : creative?.ad_index;
+  return `Ad ${(Number.isInteger(n) ? n : 0) + 1}`;
+}

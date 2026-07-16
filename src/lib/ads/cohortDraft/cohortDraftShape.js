@@ -385,10 +385,16 @@ export function resolveBindTarget(creatives, { ad_index, angle } = {}) {
  * Create a blank creative for a given ad index + role. Used when seeding
  * a fresh draft from the plan's intended ad count.
  */
-export function makeBlankCreative({ ad_index, ad_set_role = "cold", landing_url = null }) {
+export function makeBlankCreative({ ad_index, ad_set_role = "cold", ad_set_index = 0, landing_url = null }) {
   return {
     ad_index,
     ad_set_role,
+    // Which ad set this ad belongs to — the ordinal position in the plan's
+    // ad_sets[]. Defaults to 0 (the single consolidated set that holds every
+    // ad by default). Retargeting and manually-added sets carry their own
+    // index. Read it via getCreativeAdSetIndex, which falls back from
+    // ad_set_role for older drafts that predate this field (no backfill).
+    ad_set_index,
     angle: null,
     asset_id: null,
     landing_url: landing_url || null,
@@ -420,18 +426,23 @@ export function makeBlankCreative({ ad_index, ad_set_role = "cold", landing_url 
 
 /**
  * Seed N blank creatives. Convenience for "create a draft for an
- * approved plan that needs M cold + N retargeting ads".
+ * approved plan that needs M cold + N retargeting ads". Each group maps to
+ * one ad set, so the group's position stamps ad_set_index (unless the group
+ * carries an explicit ad_set_index).
  *
- * @param {Array<{count: number, role: string}>} groups
+ * @param {Array<{count: number, role: string, ad_set_index?: number}>} groups
  */
 export function seedCreatives(groups) {
   const creatives = [];
   let idx = 0;
-  for (const g of groups || []) {
+  (groups || []).forEach((g, gi) => {
+    const ad_set_index = Number.isInteger(g.ad_set_index) ? g.ad_set_index : gi;
     for (let i = 0; i < (g.count || 0); i++) {
-      creatives.push(makeBlankCreative({ ad_index: idx++, ad_set_role: g.role || "cold" }));
+      creatives.push(
+        makeBlankCreative({ ad_index: idx++, ad_set_role: g.role || "cold", ad_set_index }),
+      );
     }
-  }
+  });
   return creatives;
 }
 
@@ -447,6 +458,9 @@ export function validateCreative(creative) {
   }
   if (typeof creative.ad_index !== "number") {
     return { valid: false, reason: "ad_index must be a number" };
+  }
+  if (creative.ad_set_index != null && typeof creative.ad_set_index !== "number") {
+    return { valid: false, reason: "ad_set_index must be a number or null" };
   }
   if (creative.cta != null && typeof creative.cta !== "string") {
     return { valid: false, reason: "cta must be a string or null" };

@@ -91,3 +91,30 @@ export function getAdSetLandingUrl(adSet) {
 export function hasMultipleAdSets(planData) {
   return getAdSets(planData).length > 1;
 }
+
+/**
+ * Which ad set a creative belongs to — its ordinal index into the plan's
+ * ad_sets[]. Prefers the creative's own `ad_set_index` (clamped to a real
+ * ad set). Older drafts predate that field, so it falls back by mapping the
+ * creative's semantic `ad_set_role` ("cold" / "retargeting") onto the plan's
+ * ad set roles ("prospecting" / "retention"): a retargeting-flavored creative
+ * lands on a retention ad set when one exists, everything else on the first
+ * (prospecting / consolidated) set. Lazy migration — no backfill.
+ */
+export function getCreativeAdSetIndex(creative, planData) {
+  const adSets = getAdSets(planData);
+  const count = adSets.length;
+  if (Number.isInteger(creative?.ad_set_index)) {
+    if (count === 0) return 0;
+    return Math.min(Math.max(creative.ad_set_index, 0), count - 1);
+  }
+  if (count <= 1) return 0;
+  const role = String(creative?.ad_set_role || "").toLowerCase();
+  if (/retarget|retention|warm/.test(role)) {
+    const i = adSets.findIndex((a) =>
+      /retarget|retention|warm/.test(String(a?.role || "").toLowerCase()),
+    );
+    if (i !== -1) return i;
+  }
+  return 0;
+}
