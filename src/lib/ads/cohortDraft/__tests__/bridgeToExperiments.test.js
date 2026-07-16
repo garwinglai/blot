@@ -9,10 +9,11 @@
 import { describe, it, expect, vi } from "vitest";
 import { bridgeCohortToRows, persistBridge } from "../bridgeToExperiments";
 
-function completeCreative({ ad_index, angleLabel, headline, primary, cta, asset = "asset-1", role = "cold", placements = null }) {
+function completeCreative({ ad_index, angleLabel, headline, primary, cta, asset = "asset-1", role = "cold", placements = null, ad_set_index }) {
   return {
     ad_index,
     ad_set_role: role,
+    ...(ad_set_index != null ? { ad_set_index } : {}),
     angle: { label: angleLabel },
     asset_id: asset,
     cta,
@@ -74,15 +75,35 @@ describe("bridgeCohortToRows (pure transform)", () => {
     expect(out.experiments[0].angle_id).toBe("problem_solution");
   });
 
-  it("attaches metadata.ad_set_id_local + placements + asset_id to each ad", () => {
+  it("keys ad_set_id_local by ad set, not ad_index — no planData collapses to set 0", () => {
     const creatives = [
       completeCreative({ ad_index: 0, angleLabel: "Benefit", headline: "H", primary: "P", cta: "X", asset: "asset-A", role: "cold", placements: ["feed"] }),
       completeCreative({ ad_index: 1, angleLabel: "Benefit", headline: "H2", primary: "P2", cta: "X", asset: "asset-B", role: "retargeting", placements: null }),
     ];
     const out = bridgeCohortToRows(creatives);
     const ads = out.adsPerExperimentIndex[0];
-    expect(ads[0]).toMatchObject({ asset_id: "asset-A", ad_set_id_local: "local_cold_0", placements: ["feed"], angle_id: "benefit" });
-    expect(ads[1]).toMatchObject({ asset_id: "asset-B", ad_set_id_local: "local_retargeting_1", placements: null });
+    // With no plan context, every ad lands in the single consolidated set (0).
+    expect(ads[0]).toMatchObject({ asset_id: "asset-A", ad_set_id_local: "local_ad_set_0", placements: ["feed"], angle_id: "benefit" });
+    expect(ads[1]).toMatchObject({ asset_id: "asset-B", ad_set_id_local: "local_ad_set_0", placements: null });
+  });
+
+  it("routes each ad to its ad set on a multi-set plan (explicit index + role fallback)", () => {
+    const planData = { ad_sets: [{ role: "prospecting" }, { role: "retention" }] };
+    const creatives = [
+      // Explicit ad_set_index (e.g. a manually-added ad) → that set.
+      completeCreative({ ad_index: 0, angleLabel: "Benefit", headline: "H", primary: "P", cta: "X", asset: "a0", ad_set_index: 1 }),
+      // No ad_set_index, retargeting role → the retention set via getCreativeAdSetIndex fallback.
+      completeCreative({ ad_index: 1, angleLabel: "Benefit", headline: "H2", primary: "P2", cta: "X", asset: "a1", role: "retargeting" }),
+      // Cold role → the prospecting set (index 0).
+      completeCreative({ ad_index: 2, angleLabel: "Benefit", headline: "H3", primary: "P3", cta: "X", asset: "a2", role: "cold" }),
+    ];
+    const byAsset = {};
+    for (const ad of bridgeCohortToRows(creatives, planData).adsPerExperimentIndex.flat()) {
+      byAsset[ad.asset_id] = ad.ad_set_id_local;
+    }
+    expect(byAsset.a0).toBe("local_ad_set_1");
+    expect(byAsset.a1).toBe("local_ad_set_1");
+    expect(byAsset.a2).toBe("local_ad_set_0");
   });
 
   it("excludes incomplete ads from the bridge output", () => {

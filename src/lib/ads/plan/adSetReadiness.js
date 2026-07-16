@@ -10,7 +10,7 @@
  * Pure — no IO.
  */
 
-import { getAdSets, getCreativeAdSetIndex } from "./adSetAccessors";
+import { getAdSets, getCreativeAdSetIndex, adSetInheritsCreativePool } from "./adSetAccessors";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { buildAdSetName } from "./naming";
 
@@ -37,13 +37,13 @@ export function getAdSetCoverage(planData, creatives) {
 
   const uncovered = [];
   adSets.forEach((adSet, index) => {
-    if ((completeByIndex.get(index) || 0) < 1) {
-      uncovered.push({
-        index,
-        name: buildAdSetName(adSet, { planData }),
-        adCount: totalByIndex.get(index) || 0,
-      });
-    }
+    if ((completeByIndex.get(index) || 0) >= 1) return; // has its own ads
+    if (adSetInheritsCreativePool(adSet)) return; // retention reuses the pool
+    uncovered.push({
+      index,
+      name: buildAdSetName(adSet, { planData }),
+      adCount: totalByIndex.get(index) || 0,
+    });
   });
 
   return {

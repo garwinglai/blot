@@ -60,9 +60,20 @@ export async function runCreativeBridge({ supabase, userId, planId }) {
     };
   }
 
+  // The bridge needs the plan's ad sets to key each ad to its Meta ad set
+  // (getCreativeAdSetIndex). Fetch plan_data alongside the cohort — a null here
+  // degrades safely to the single consolidated ad set (index 0).
+  const { data: planRow } = await supabase
+    .from("campaign_plans")
+    .select("plan_data")
+    .eq("id", planId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  const planData = planRow?.plan_data || null;
+
   let bridged;
   try {
-    bridged = await persistBridge({ supabase, userId, planId, creatives });
+    bridged = await persistBridge({ supabase, userId, planId, creatives, planData });
   } catch (bridgeErr) {
     console.error("[runCreativeBridge:bridge]", bridgeErr);
     return {

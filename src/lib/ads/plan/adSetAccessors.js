@@ -93,6 +93,16 @@ export function hasMultipleAdSets(planData) {
 }
 
 /**
+ * True when an ad set reuses the shared creative pool instead of carrying its
+ * own ads. A retention / retargeting set re-runs the prospecting creatives
+ * against a warm audience, so it needs no dedicated cohort ads — at push it
+ * inherits the pool, and it never blocks launch on "this set has no ads".
+ */
+export function adSetInheritsCreativePool(adSet) {
+  return /retarget|retention|warm/.test(String(adSet?.role || "").toLowerCase());
+}
+
+/**
  * Which ad set a creative belongs to — its ordinal index into the plan's
  * ad_sets[]. Prefers the creative's own `ad_set_index` (clamped to a real
  * ad set). Older drafts predate that field, so it falls back by mapping the

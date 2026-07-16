@@ -624,8 +624,14 @@ async function pushAdSetsAndAds({
   // each ad lands only in its assigned ad set (no fan-out to all sets).
   const adSetIdLocalToMeta = {};
   adSets.forEach((adSet, i) => {
-    const local = adSet.ad_set_id_local || `local_${adSet.role || `idx${i}`}`;
-    if (metaAdSetIds[i]) adSetIdLocalToMeta[local] = metaAdSetIds[i];
+    if (!metaAdSetIds[i]) return;
+    // Canonical key: position, matching the bridge's `local_ad_set_${index}`
+    // (ads carry ad_set_index → this Meta ad set). Also key by the ad set's own
+    // local id + legacy role key so ads bridged under the older format still
+    // resolve; anything unmatched falls back to fanning across all sets.
+    adSetIdLocalToMeta[`local_ad_set_${i}`] = metaAdSetIds[i];
+    const legacy = adSet.ad_set_id_local || `local_${adSet.role || `idx${i}`}`;
+    adSetIdLocalToMeta[legacy] = metaAdSetIds[i];
   });
 
   // Creative + ad creation is best-effort: while the Meta App is in
@@ -755,6 +761,19 @@ async function pushFixedCreatives({
   const expMap = Object.fromEntries(experiments.map((e) => [e.id, e]));
   const readyAds = generatedAds.filter((ad) => ad.image_url && ad.status !== "failed");
 
+  // Which Meta ad sets have at least one ad routed to them (by ad_set_id_local).
+  // An ad set with none is an "orphan" — e.g. an auto-generated retention set
+  // that reuses the prospecting creative pool, or any set whose ads weren't
+  // partitioned. Every routed ad also fans into orphan sets, so they still run
+  // the full pool; sets that DO have their own ads stay partitioned.
+  const routedMetaIds = new Set();
+  for (const ad of readyAds) {
+    const lid = ad.metadata?.ad_set_id_local || null;
+    const mid = lid ? adSetIdLocalToMeta?.[lid] : null;
+    if (mid) routedMetaIds.add(mid);
+  }
+  const orphanMetaIds = metaAdSetIds.filter((id) => !routedMetaIds.has(id));
+
   for (const ad of readyAds) {
     const exp = expMap[ad.experiment_id] || {};
     const angleId = exp.angle_id || "";
@@ -775,12 +794,14 @@ async function pushFixedCreatives({
     // supporting line actually fills on placements that render it.
     const description = pickText(exp.descriptions) || "";
 
-    // Resolve which Meta ad set this ad belongs to. Manual-assigned ads carry
-    // metadata.ad_set_id_local; ads without that scope (legacy AI-rendered)
+    // Resolve which Meta ad set(s) this ad belongs to. Routed ads carry
+    // metadata.ad_set_id_local → their own set PLUS any orphan set (which
+    // inherits the shared pool). Unrouted ads (legacy AI-rendered, no local id)
     // fall back to attaching to every ad set (preserves prior behavior).
     const localId = ad.metadata?.ad_set_id_local || null;
-    const targetMetaAdSetIds = localId && adSetIdLocalToMeta?.[localId]
-      ? [adSetIdLocalToMeta[localId]]
+    const ownMetaId = localId ? adSetIdLocalToMeta?.[localId] : null;
+    const targetMetaAdSetIds = ownMetaId
+      ? Array.from(new Set([ownMetaId, ...orphanMetaIds]))
       : metaAdSetIds;
 
     if (targetMetaAdSetIds.length === 0) continue;

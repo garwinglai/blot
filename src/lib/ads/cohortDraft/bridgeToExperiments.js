@@ -22,6 +22,7 @@
  */
 
 import { deriveStatus } from "./cohortDraftShape";
+import { getCreativeAdSetIndex } from "@/lib/ads/plan/adSetAccessors";
 
 /**
  * Group cohort creatives by angle and build the experiment + generated-ad
@@ -39,7 +40,7 @@ import { deriveStatus } from "./cohortDraftShape";
  * inserts experiments first to get IDs, then maps those IDs onto the ads
  * before inserting generated_ads.
  */
-export function bridgeCohortToRows(creatives) {
+export function bridgeCohortToRows(creatives, planData = null) {
   const completeCreatives = (creatives || []).filter(
     (c) => deriveStatus(c) === "complete",
   );
@@ -92,7 +93,12 @@ export function bridgeCohortToRows(creatives) {
     adsPerExperimentIndex.push(
       ads.map((c) => ({
         asset_id: c.asset_id || null,
-        ad_set_id_local: `local_${c.ad_set_role || "cold"}_${c.ad_index}`,
+        // Which Meta ad set this ad lands in: keyed on the creative's ad set
+        // (getCreativeAdSetIndex — the ad_set_index field, or a role fallback for
+        // older drafts), NOT the unique ad_index. Ads sharing an ad_set_index share
+        // this local id, so they group into the SAME Meta ad set (plan_data.ad_sets
+        // at that position). push.js maps `local_ad_set_${i}` → the i-th Meta ad set.
+        ad_set_id_local: `local_ad_set_${getCreativeAdSetIndex(c, planData)}`,
         // Per-ad Instant Form (Slice B): carry the per-ad form SPEC so push can
         // create + attach a form for THIS creative's CTA. Null → push falls back
         // to the campaign default spec. lead_form_id is legacy (pre-created forms
@@ -120,8 +126,8 @@ export function bridgeCohortToRows(creatives) {
  *
  * @returns {Promise<{ experiment_count: number, ad_count: number }>}
  */
-export async function persistBridge({ supabase, userId, planId, creatives }) {
-  const { experiments, adsPerExperimentIndex } = bridgeCohortToRows(creatives);
+export async function persistBridge({ supabase, userId, planId, creatives, planData = null }) {
+  const { experiments, adsPerExperimentIndex } = bridgeCohortToRows(creatives, planData);
   if (experiments.length === 0) {
     return { experiment_count: 0, ad_count: 0 };
   }

@@ -83,6 +83,6 @@ describe("runCreativeBridge", () => {
     expect(res.httpStatus).toBe(200);
     expect(res.bridged).toEqual({ experiment_count: 2, ad_count: 3 });
     expect(res.creatives).toBe(creatives);
-    expect(persistBridge).toHaveBeenCalledWith({ supabase: expect.anything(), userId: "u", planId: "p", creatives });
+    expect(persistBridge).toHaveBeenCalledWith({ supabase: expect.anything(), userId: "u", planId: "p", creatives, planData: null });
   });
 });

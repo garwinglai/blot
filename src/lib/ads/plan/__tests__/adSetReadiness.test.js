@@ -41,4 +41,17 @@ describe("getAdSetCoverage", () => {
     const r = getAdSetCoverage(plan(2), [completeAd(0), completeAd(1)]);
     expect(r.allCovered).toBe(true);
   });
+
+  it("a retention set with no ads is covered (it reuses the shared pool)", () => {
+    // Prospecting (0) has ads; retention (1) has none but reuses the pool → not flagged.
+    const retentionPlan = {
+      ad_sets: [
+        { role: "prospecting", targeting_core: { geo_locations: { countries: ["US"] } } },
+        { role: "retention", targeting_core: { geo_locations: { countries: ["US"] } } },
+      ],
+    };
+    const r = getAdSetCoverage(retentionPlan, [completeAd(0)]);
+    expect(r.allCovered).toBe(true);
+    expect(r.uncovered).toEqual([]);
+  });
 });
