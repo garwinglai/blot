@@ -17,15 +17,15 @@ import { CheckIcon } from "@heroicons/react/24/outline";
  * button into the row it applies to.
  */
 export default function DiffRow({
-  status, label, fromDisplay, toDisplay, faded,
-  selectable = false, included = true, onToggle,
+  status, label, fromDisplay, toDisplay, faded, indent = false,
+  selectable = false, included = true, onToggle, disabledToggle = false,
   usingBlot = false, swapLabel, onToggleBlot,
 }) {
   const dim = faded || (selectable && !included);
   return (
-    <div className={`flex items-center gap-3 py-1 ${dim ? "opacity-50" : ""}`}>
+    <div className={`flex items-center gap-3 py-1 ${indent ? "pl-6" : ""} ${dim ? "opacity-50" : ""}`}>
       {selectable ? (
-        <Checkbox checked={included} onToggle={onToggle} />
+        <Checkbox checked={included} onToggle={onToggle} disabled={disabledToggle} />
       ) : (
         <Indicator status={status} />
       )}
@@ -49,14 +49,17 @@ export default function DiffRow({
   );
 }
 
-function Checkbox({ checked, onToggle }) {
+function Checkbox({ checked, onToggle, disabled = false }) {
   return (
     <button
       type="button"
       onClick={onToggle}
+      disabled={disabled}
       role="checkbox"
       aria-checked={checked}
       className={`flex-shrink-0 w-4 h-4 rounded flex items-center justify-center border transition-colors ${
+        disabled ? "cursor-not-allowed" : ""
+      } ${
         checked
           ? "bg-plum border-plum text-cream hover:bg-plum/90"
           : "bg-transparent border-slate/40 hover:border-slate/60"

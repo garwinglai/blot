@@ -153,6 +153,27 @@ export function createProposePlanEditTool(context) {
         });
       }
 
+      // An ad set is nothing without ads — never let one reach the card empty.
+      // This forces the ads conversation (count → angle per ad → share images (#)
+      // or generate) to happen BEFORE the card, exactly like campaign planning.
+      const emptyAdSet = changes.find(
+        (c) =>
+          c.field === "add_ad_set" &&
+          (!c.new_value ||
+            !Array.isArray(c.new_value.ads) ||
+            c.new_value.ads.filter((a) => a && typeof a.angle === "string" && a.angle.trim()).length === 0)
+      );
+      if (emptyAdSet) {
+        return JSON.stringify({
+          error:
+            "An ad set needs at least one ad. Do NOT propose the card yet. First define the ads WITH the user, " +
+            "the same way you would in campaign planning: recommend how many ads this new set should run, propose " +
+            "the specific angle for each, and ask whether they'll share their own images (they type # to pick an " +
+            "asset) or you should generate from the product image. Then call this tool with add_ad_set.ads = " +
+            "[{ angle, seed_asset_id? }, ...] — one entry per ad, each with a real angle.",
+        });
+      }
+
       // Filter out no-op changes (AI sometimes includes fields that already match)
       const effectiveChanges = changes.filter((c) => {
         const current = currentFieldValue(plan, c.field);

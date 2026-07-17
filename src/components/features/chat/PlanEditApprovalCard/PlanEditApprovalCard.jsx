@@ -6,23 +6,15 @@ import DiffRow from "./DiffRow";
 import CascadeWarning from "./CascadeWarning";
 
 /**
- * PlanEditApprovalCard — HITL approval surface for plan changes proposed in chat.
+ * PlanEditApprovalCard — approval surface for plan changes proposed in chat.
  *
- * Four states:
- *  1. pending      — empty checkboxes + adaptive 2-or-3 buttons
- *  2. applying     — sequential row animation, no buttons
- *  3. applied      — checked rows, no buttons (permanent)
- *  4. final-no-op  — faded rows + italic label ("kept as is" or "no action taken")
+ * Rows are a DISPLAY-ROW model: most changes are one row, but an add_ad_set change
+ * expands into an ad-set row PLUS one indented row per ad it will build. Every row
+ * is individually selectable, so the user can drop an ad (or the whole set) before
+ * applying — Apply passes only the checked ads to generation.
  *
- * State machine:
- *  - "applied" / "kept_as_is" come from message metadata (persisted, survives reload)
- *  - "stale" comes from a derived isStale prop computed by ChatHistory walk
- *  - "applying" is local state during the API request
- *  - "pending" is the default
- *
- * Three button variants are adaptive:
- *  - Blot has a stronger recommendation → 3 buttons (Blot's version, your version, keep)
- *  - Blot agrees with the user → 2 buttons (Apply, keep)
+ * Four states: pending (checkboxes + adaptive buttons), applying (row animation),
+ * applied (checked, permanent), final-no-op (faded + "kept as is"/"no action").
  */
 export default function PlanEditApprovalCard({
   pendingAction,
@@ -40,9 +32,6 @@ export default function PlanEditApprovalCard({
   const guardrailViolation = evaluation.guardrailViolation;
   const recommendation = evaluation.recommendation;
 
-  // Context shown on the card: the one-line summary of what the user asked to
-  // change, and a verdict-driven accent tone (apricot when something needs
-  // attention, plum otherwise) that colors the brand accent + header.
   const summary = payload.summary || null;
   const tone =
     guardrailViolation || evaluation.verdict === "risky" || evaluation.verdict === "bad"
@@ -55,15 +44,12 @@ export default function PlanEditApprovalCard({
   const [errorMessage, setErrorMessage] = useState(null);
   const requestSettledRef = useRef(false);
 
-  // Per-row selection — every change starts checked; the user unchecks any they
-  // don't want. Index-aligned with proposedChanges.
-  const [included, setIncluded] = useState(() => proposedChanges.map(() => true));
-  // Per-row value pick — for a row where Blot recommends a different value, the
-  // user can swap to Blot's number. Default false (keep the user's asked value).
+  // Display rows: add_ad_set → an ad-set row + one row per ad; everything else → one row.
+  const pendingRows = useMemo(() => buildDisplayRows(proposedChanges, payload), [proposedChanges, payload]);
+  // Per-row checkbox keyed by stable row key (default checked) + per-field Blot-value swap.
+  const [checked, setChecked] = useState(() => Object.fromEntries(pendingRows.map((r) => [r.key, true])));
   const [useBlot, setUseBlot] = useState(() => proposedChanges.map(() => false));
 
-  // Track mount state so the animation loop bails if the component unmounts
-  // mid-apply. Otherwise setState fires on an unmounted component.
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -75,8 +61,7 @@ export default function PlanEditApprovalCard({
   const isPersistedDone = appliedStatus === "applied" || appliedStatus === "kept_as_is";
   const isFinalNoOp = appliedStatus === "kept_as_is" || (isStale && phase === "idle");
 
-  // Raw Blot-recommended value per field (only where Blot substitutes a different
-  // number than the user asked for). Drives the per-row "use Blot's X" swap.
+  // Raw Blot-recommended value per field (only where Blot substitutes a different number).
   const blotValueByField = useMemo(() => {
     const map = {};
     for (const rc of recommendation?.changes || []) {
@@ -87,21 +72,12 @@ export default function PlanEditApprovalCard({
 
   // ── Render: applied (persisted, permanent) ─────────────────────────────────
   if (appliedStatus === "applied") {
-    const rows = appliedChanges?.length ? appliedChanges : proposedChanges;
+    const rows = buildDisplayRows(appliedChanges?.length ? appliedChanges : proposedChanges, payload);
     return (
       <Shell summary={summary} tone={tone}>
-        {rows.map((c, i) => {
-          const display = renderChangeDisplay(c, payload);
-          return (
-            <DiffRow
-              key={`${c.field}-${i}`}
-              status="done"
-              label={display.label}
-              fromDisplay={display.from}
-              toDisplay={display.to}
-            />
-          );
-        })}
+        {rows.map((r) => (
+          <DiffRow key={r.key} status="done" indent={r.indent} label={r.label} fromDisplay={r.from} toDisplay={r.to} />
+        ))}
       </Shell>
     );
   }
@@ -109,21 +85,12 @@ export default function PlanEditApprovalCard({
   // ── Render: kept-as-is or stale (final no-op) ──────────────────────────────
   if (isFinalNoOp || isPersistedDone) {
     const labelText = appliedStatus === "kept_as_is" ? "kept as is" : "no action taken";
+    const rows = buildDisplayRows(proposedChanges, payload);
     return (
       <Shell summary={summary} tone={tone}>
-        {proposedChanges.map((c, i) => {
-          const display = renderChangeDisplay(c, payload);
-          return (
-            <DiffRow
-              key={`${c.field}-${i}`}
-              status="muted"
-              label={display.label}
-              fromDisplay={display.from}
-              toDisplay={display.to}
-              faded
-            />
-          );
-        })}
+        {rows.map((r) => (
+          <DiffRow key={r.key} status="muted" indent={r.indent} label={r.label} fromDisplay={r.from} toDisplay={r.to} faded />
+        ))}
         <p className="mt-2 text-[11px] italic text-slate/60">{labelText}</p>
       </Shell>
     );
@@ -131,47 +98,76 @@ export default function PlanEditApprovalCard({
 
   // ── Pending or applying ────────────────────────────────────────────────────
   const isApplying = phase === "applying-user";
-  // Checkboxes appear whenever the bundle has more than one change (a single
-  // change just applies or doesn't). Each row can still swap to Blot's value.
-  const selectableRows = proposedChanges.length > 1;
-  const noneIncluded = selectableRows && !included.some(Boolean);
-  const applyDisabled = isApplying || !!guardrailViolation || !messageIdReady || noneIncluded;
+  // Checkboxes appear whenever there's more than one display row (a lone change
+  // just applies or doesn't). add_ad_set always expands to 2+ rows.
+  const selectableRows = pendingRows.length > 1;
 
-  function toggleRow(i) {
-    setIncluded((prev) => prev.map((v, idx) => (idx === i ? !v : v)));
+  function toggleRow(key) {
+    setChecked((prev) => ({ ...prev, [key]: !prev[key] }));
   }
-  function toggleBlot(i) {
-    setUseBlot((prev) => prev.map((v, idx) => (idx === i ? !v : v)));
+  function toggleBlot(ci) {
+    setUseBlot((prev) => prev.map((v, i) => (i === ci ? !v : v)));
   }
 
-  // Resolve one proposed change into what actually applies: Blot's value if the
-  // user swapped to it and Blot has one, otherwise the user's asked value.
-  function resolveChange(c, i) {
+  // Resolve a field change to the value that applies (Blot's if the user swapped).
+  function resolveField(c, ci) {
     const blotVal = blotValueByField[c.field];
-    if (useBlot[i] && blotVal !== undefined) return { ...c, new_value: blotVal };
+    if (useBlot[ci] && blotVal !== undefined) return { ...c, new_value: blotVal };
     return c;
   }
 
+  // Build the changes to apply from the checked rows. For add_ad_set, keep only the
+  // ads whose rows are checked; skip the whole change if the ad-set row is unchecked.
+  function resolveAppliedChanges() {
+    const out = [];
+    proposedChanges.forEach((c, ci) => {
+      const setKey = `c${ci}`;
+      const rowOn = !selectableRows || checked[setKey];
+      if (c.field === "add_ad_set") {
+        if (!rowOn) return;
+        const ads = Array.isArray(c.new_value?.ads) ? c.new_value.ads : [];
+        const keptAds = selectableRows ? ads.filter((_, ai) => checked[`c${ci}-a${ai}`]) : ads;
+        out.push({ ...c, new_value: { ...c.new_value, ads: keptAds } });
+      } else {
+        if (!rowOn) return;
+        out.push(resolveField(c, ci));
+      }
+    });
+    return out;
+  }
+
+  // Invalid: an ad set is checked but every one of its ads is unchecked. An ad set
+  // with zero ads is meaningless — block Apply with a hint instead of shipping it.
+  const adSetInvalid =
+    selectableRows &&
+    proposedChanges.some(
+      (c, ci) =>
+        c.field === "add_ad_set" &&
+        checked[`c${ci}`] &&
+        Array.isArray(c.new_value?.ads) &&
+        c.new_value.ads.length > 0 &&
+        !c.new_value.ads.some((_, ai) => checked[`c${ci}-a${ai}`])
+    );
+
+  const resolvedChanges = resolveAppliedChanges();
+  const anyUnchecked = selectableRows && pendingRows.some((r) => !checked[r.key]);
+  const applyDisabled =
+    isApplying || !!guardrailViolation || !messageIdReady || resolvedChanges.length === 0 || adSetInvalid;
+
   async function handleApply() {
     if (applyDisabled) return;
-    const changesToApply = proposedChanges
-      .map((c, i) => ({ c, i }))
-      .filter(({ i }) => !selectableRows || included[i])
-      .map(({ c, i }) => resolveChange(c, i));
+    const changesToApply = resolveAppliedChanges();
     if (changesToApply.length === 0) return;
     setActiveChanges(changesToApply);
     setPhase("applying-user");
     setErrorMessage(null);
     requestSettledRef.current = false;
 
-    const initialStatuses = changesToApply.map((_, i) => (i === 0 ? "spinning" : "pending"));
-    setRowStatuses(initialStatuses);
+    const applyRows = buildDisplayRows(changesToApply, payload);
+    setRowStatuses(applyRows.map((_, i) => (i === 0 ? "spinning" : "pending")));
 
     const applyPromise = (async () => {
       try {
-        // Per-row swaps already baked the chosen value into each change, so the
-        // payload builder treats this as the user's version and records an
-        // override only where the applied value still differs from Blot's.
         await onApply(changesToApply, { useBlotVersion: false });
         requestSettledRef.current = true;
         return { ok: true };
@@ -181,13 +177,13 @@ export default function PlanEditApprovalCard({
       }
     })();
 
-    // Sequential animation, hybrid pacing — pause on the last row if the
-    // request hasn't settled yet so we never lie about completion.
+    // Sequential row animation — pause on the last row until the request settles
+    // so the card never claims completion early.
     const ROW_DURATION_MS = 400;
-    for (let i = 0; i < changesToApply.length; i++) {
+    for (let i = 0; i < applyRows.length; i++) {
       await sleep(ROW_DURATION_MS);
       if (!mountedRef.current) return;
-      const isLastRow = i === changesToApply.length - 1;
+      const isLastRow = i === applyRows.length - 1;
       if (!isLastRow) {
         setRowStatuses((prev) => {
           const next = [...prev];
@@ -218,10 +214,7 @@ export default function PlanEditApprovalCard({
 
     if (onPersistStatus) {
       try {
-        await onPersistStatus({
-          status: "applied",
-          appliedChanges: changesToApply,
-        });
+        await onPersistStatus({ status: "applied", appliedChanges: changesToApply });
       } catch (_) {
         // non-fatal
       }
@@ -242,58 +235,52 @@ export default function PlanEditApprovalCard({
 
   // Transient "done" view between local apply and the persisted status flowing back
   if (phase === "done" && !isPersistedDone) {
+    const rows = buildDisplayRows(activeChanges, payload);
     return (
       <Shell summary={summary} tone={tone}>
-        {activeChanges.map((c, i) => {
-          const display = renderChangeDisplay(c, payload);
-          return (
-            <DiffRow
-              key={`${c.field}-${i}`}
-              status="done"
-              label={display.label}
-              fromDisplay={display.from}
-              toDisplay={display.to}
-            />
-          );
-        })}
+        {rows.map((r) => (
+          <DiffRow key={r.key} status="done" indent={r.indent} label={r.label} fromDisplay={r.from} toDisplay={r.to} />
+        ))}
       </Shell>
     );
   }
 
   // ── Active state: pending or applying ──────────────────────────────────────
+  const rows = isApplying ? buildDisplayRows(activeChanges, payload) : pendingRows;
   return (
     <Shell summary={summary} tone={tone}>
-      {(isApplying ? activeChanges : proposedChanges).map((c, i) => {
-        const display = renderChangeDisplay(c, payload);
-        // A row can swap to Blot's value when Blot recommends a different number.
-        const hasBlot = !isApplying && !!display.blotSuggestion;
-        const rowUsesBlot = hasBlot && useBlot[i];
-        const activeTo = rowUsesBlot ? display.blotSuggestion : display.to;
+      {rows.map((r, i) => {
+        const parentChecked = r.kind === "ad" ? checked[`c${r.changeIndex}`] !== false : true;
+        const rowChecked = checked[r.key] !== false && parentChecked;
+        const hasBlot = !isApplying && r.kind === "field" && !!r.blotSuggestion;
+        const rowUsesBlot = hasBlot && useBlot[r.changeIndex];
+        const activeTo = rowUsesBlot ? r.blotSuggestion : r.to;
         const swapLabel = hasBlot
           ? rowUsesBlot
-            ? `use your ${display.to}`
-            : `use Blot's ${display.blotSuggestion}`
+            ? `use your ${r.to}`
+            : `use Blot's ${r.blotSuggestion}`
           : null;
         return (
           <DiffRow
-            key={`${c.field}-${i}`}
+            key={r.key}
             status={isApplying ? rowStatuses[i] || "pending" : "pending"}
-            label={display.label}
-            fromDisplay={display.from}
-            toDisplay={isApplying ? display.to : activeTo}
+            indent={r.indent}
+            label={r.label}
+            fromDisplay={r.from}
+            toDisplay={isApplying ? r.to : activeTo}
             selectable={!isApplying && selectableRows}
-            included={included[i]}
-            onToggle={() => toggleRow(i)}
+            included={rowChecked}
+            disabledToggle={r.kind === "ad" && !parentChecked}
+            onToggle={() => toggleRow(r.key)}
             usingBlot={rowUsesBlot}
             swapLabel={swapLabel}
-            onToggleBlot={hasBlot ? () => toggleBlot(i) : null}
+            onToggleBlot={hasBlot ? () => toggleBlot(r.changeIndex) : null}
           />
         );
       })}
 
-      {/* Blot's read on the change — the "why" that makes the decision
-          informed. Hidden once applying so the card reads as pure progress,
-          and skipped when a guardrail message is already carrying the point. */}
+      {/* Blot's read on the change — the "why". Hidden while applying, and skipped
+          when a guardrail message is already carrying the point. */}
       {!isApplying && !guardrailViolation && evaluation.reasoning && (
         <p className="mt-2.5 pt-2.5 border-t border-slate/10 text-[11.5px] text-slate leading-relaxed">
           {evaluation.reasoning}
@@ -309,6 +296,9 @@ export default function PlanEditApprovalCard({
         requiresMetaRecreation={evaluation.requiresMetaRecreation}
       />
 
+      {adSetInvalid && !isApplying && (
+        <p className="mt-2 text-[11px] text-apricot-deep">An ad set needs at least one ad — keep one checked.</p>
+      )}
       {errorMessage && <p className="mt-2 text-[11px] text-apricot">{errorMessage}</p>}
 
       <div className="mt-3 flex items-center justify-end gap-2">
@@ -323,9 +313,7 @@ export default function PlanEditApprovalCard({
           disabled={applyDisabled}
           loading={phase === "applying-user"}
         >
-          {selectableRows && included.some((v) => !v)
-            ? `Apply ${included.filter(Boolean).length} selected`
-            : "Apply"}
+          {anyUnchecked ? "Apply selected" : "Apply"}
         </Button>
         <Button
           variant="ghost"
@@ -346,10 +334,55 @@ export default function PlanEditApprovalCard({
 // ───────────────────────────────────────────────────────────────────────────
 
 /**
- * Single shell — a defined paper surface with a plum (or apricot) left accent
- * that ties the card to the brand, a small header label, and the one-line
- * summary of what's changing for context. All colors are theme tokens so the
- * card re-themes cleanly in dark mode.
+ * Flatten changes into display rows. An add_ad_set change becomes an ad-set row
+ * plus one indented row per ad; every other change is a single row. Keys are
+ * stable (`c<changeIndex>` for the change/set, `c<i>-a<j>` for its ads) so the
+ * per-row checkbox state survives re-renders.
+ */
+function buildDisplayRows(changes, payload) {
+  const rows = [];
+  (changes || []).forEach((c, ci) => {
+    const d = renderChangeDisplay(c, payload);
+    if (c.field === "add_ad_set") {
+      rows.push({ key: `c${ci}`, changeIndex: ci, kind: "adset", label: d.label, from: d.from, to: d.to });
+      const ads = Array.isArray(c.new_value?.ads) ? c.new_value.ads : [];
+      ads.forEach((ad, ai) => {
+        rows.push({
+          key: `c${ci}-a${ai}`,
+          changeIndex: ci,
+          adIndex: ai,
+          kind: "ad",
+          indent: true,
+          label: `Ad ${ai + 1}`,
+          from: "",
+          to: adRowText(ad),
+        });
+      });
+    } else {
+      rows.push({
+        key: `c${ci}`,
+        changeIndex: ci,
+        kind: "field",
+        label: d.label,
+        from: d.from,
+        to: d.to,
+        blotSuggestion: d.blotSuggestion,
+      });
+    }
+  });
+  return rows;
+}
+
+/** One ad row's text — its angle plus how it'll be made. */
+function adRowText(ad) {
+  const angle = typeof ad?.angle === "string" ? ad.angle.trim() : "";
+  const src = ad?.seed_asset_id ? "from your image" : "Blot generates";
+  return angle ? `${angle} · ${src}` : src;
+}
+
+/**
+ * Single shell — a defined paper surface with a plum (or apricot) left accent,
+ * a small header label, and the one-line summary of what's changing.
  */
 function Shell({ children, summary, tone = "plum" }) {
   const accent = tone === "apricot" ? "border-l-apricot/50" : "border-l-plum/40";
