@@ -29,6 +29,27 @@ describe("buildSimplePrompt — [ACTIVE PRODUCT] block", () => {
   });
 });
 
+describe("buildSimplePrompt — [ADDING AN AD SET] block", () => {
+  it("includes the strategist flow + shared gather guidance when a plan is in scope", () => {
+    const out = buildSimplePrompt({ plan: { objective: "OUTCOME_SALES" } });
+    expect(out).toContain("[ADDING AN AD SET");
+    // The shared creative-gather guidance is embedded (not duplicated).
+    expect(out).toContain("[GATHERING THE ADS' CREATIVE");
+    expect(out).toContain("ASK FOR THEIR IDEAS FIRST");
+    expect(out).toContain("ASK ABOUT THEIR OWN CREATIVES");
+  });
+
+  it("omits the block on analyze turns (that route manages a live campaign, not plan edits)", () => {
+    const out = buildSimplePrompt({ plan: { objective: "OUTCOME_SALES" }, mode: "analyze" });
+    expect(out).not.toContain("[ADDING AN AD SET");
+  });
+
+  it("omits the block when there is no plan in scope", () => {
+    const out = buildSimplePrompt({ plan: null });
+    expect(out).not.toContain("[ADDING AN AD SET");
+  });
+});
+
 describe("buildSimplePrompt — [INSTANT FORM] block", () => {
   it("prompts to create a form for a leads plan set to Instant Form", () => {
     const out = buildSimplePrompt({ plan: { objective: "OUTCOME_LEADS", lead_conversion_location: "INSTANT_FORM" } });

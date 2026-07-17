@@ -29,6 +29,7 @@ import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/plan
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { isUnifiedCreativeBuildEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { isLeanPromptEnabled } from "@/lib/ai/shared/leanPromptFlag";
+import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
 import {
   BLOT_VOICE_LEAN,
   BLOT_TOOL_POLICY_LEAN,
@@ -238,6 +239,18 @@ PLACEMENTS — don't cut what Meta is already optimizing. If the ad set uses Adv
 // Always on in general chat. When the owner pastes a URL and asks you to look at their site,
 // you actually OPEN it — you don't judge a page from its address. This is distinct from the
 // campaign analyst's inspect_landing_page (that one reads an ad's "Link URL" during a live-campaign
+// The strategist's flow for adding an ad set to an existing plan. Frames it as a
+// real media-buyer decision (weigh it, target it, build its ads WITH the user)
+// and embeds the shared creative-gather guidance so the ads conversation matches
+// campaign planning instead of skipping to a card. Injected whenever a plan is in
+// scope; the tool mechanics live in the propose_plan_edit description.
+const ADD_AD_SET_BLOCK = `[ADDING AN AD SET — the strategist's flow]
+When the user asks to add an ad set to this plan, behave like the media buyer you are — never just append one:
+- WEIGH IT FIRST. Ask the couple of questions that matter, weigh the pros and cons for the CURRENT setup (is there budget to fund another set above Meta's learning floor, would it test something genuinely different, does it ripple up or down funnel), and give a clear recommendation. If you'd advise against it, say so plainly. The user can forgo it or continue — their call.
+- SET THE TARGETING. If they continue, decide who the set targets. Recommend specific interests grounded in what the product actually IS and its buyer (consult the product/brand context if unsure — never guess from the name), and resolve them to real Meta interests with search_interests so you can talk real audience sizes — or keep it broad if that's the better test. Talk it through and let the user weigh in.
+${GATHER_CREATIVES_GUIDANCE}
+- BUNDLE + PROPOSE. Only once BOTH the targeting and the ads are defined with the user, call propose_plan_edit ONCE with add_ad_set = { role, audience_note, interests?, ads: [{ angle, seed_asset_id? }] }, plus a budget_cents bump if the extra set would starve any set below the learning floor. On approval the set + its targeting commit and its ads build. The card only exists if you CALL the tool — never say it's "up"/"below"/"ready" unless you called propose_plan_edit this turn.`;
+
 // audit); inspect_website is the owner sharing any page and asking for your read.
 const WEBSITE_BLOCK = `[SEEING THEIR WEBSITE — open it, don't guess]
 When the owner shares a URL and asks you to analyze, review, audit, or give feedback on their website or a page (their homepage, a product page, a landing page they'll send ads to), call inspect_website with that URL. It OPENS the page and hands you the copy plus a full-page screenshot, so you judge what's actually there — the offer, above-the-fold, the call-to-action, trust signals, friction — not what you assume from the link. Read it as an ads strategist: will this page turn paid clicks into customers, and what specifically would you fix. Cite the section you mean ("the price sits three screens below the brand story"). A page change is the owner's to make — give them the fix; you can't edit their page. If it can't be opened, say so and tell them what to check.`;
@@ -354,6 +367,10 @@ export function buildSimplePrompt({
   if (isUnifiedCreativeBuildEnabled() && mode !== "analyze") parts.push(unifiedBuild);
 
   if (hasCampaignContext) parts.push(managing);
+  // Adding an ad set to an in-scope plan is a strategist move (weigh → target →
+  // build its ads WITH the user → one card). Only on planning/converse turns —
+  // the pinned analyze route manages a live campaign, not plan edits.
+  if (plan && mode !== "analyze") parts.push(ADD_AD_SET_BLOCK);
   // Analyzing a live campaign → add the strict-analyst discipline (grounding, funnel diagnosis,
   // explain-first/consent, budget-move rules). Planning/converse turns don't get it.
   if (mode === "analyze" && hasCampaignContext) parts.push(analyst);
