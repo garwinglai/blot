@@ -36,7 +36,7 @@ describe("buildSimplePrompt — [ADDING AN AD SET] block", () => {
     // The shared creative-gather guidance is embedded (not duplicated).
     expect(out).toContain("[GATHERING THE ADS' CREATIVE");
     expect(out).toContain("ASK FOR THEIR IDEAS FIRST");
-    expect(out).toContain("ASK ABOUT THEIR OWN CREATIVES");
+    expect(out).toContain("ALWAYS ASK ABOUT THEIR CREATIVES");
   });
 
   it("omits the block on analyze turns (that route manages a live campaign, not plan edits)", () => {
