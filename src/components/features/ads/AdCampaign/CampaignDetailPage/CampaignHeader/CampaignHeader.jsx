@@ -29,8 +29,8 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, onRem
 
   return (
     <header className="mb-6 min-w-0 flex flex-col items-start gap-2 @min-[420px]:flex-row @min-[420px]:items-center @min-[420px]:justify-between @min-[420px]:gap-4">
-      <div className="min-w-0 max-w-full">
-        <h1 className="text-lg font-medium text-ink min-w-0 flex">
+      <div className="min-w-0 max-w-full @min-[420px]:flex-1">
+        <h1 className="text-lg font-medium text-ink min-w-0 flex w-full">
           {canEditName && onRename ? (
             <InlineNameEditor
               value={campaign.name}

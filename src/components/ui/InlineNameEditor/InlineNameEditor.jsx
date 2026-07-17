@@ -70,8 +70,8 @@ export default function InlineNameEditor({
   }
 
   return (
-    <span className="group/name inline-flex items-center gap-1.5 min-w-0">
-      <span className={`truncate ${textClassName}`}>{value || placeholder}</span>
+    <span className="group/name inline-flex items-center gap-1.5 min-w-0 max-w-full">
+      <span className={`truncate min-w-0 ${textClassName}`}>{value || placeholder}</span>
       {canEdit && (
         <button
           type="button"
