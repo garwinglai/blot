@@ -786,7 +786,11 @@ export async function POST(request) {
         try {
           // Page context → structured `unified*` blocks passed to buildBlotPrompt as context.
           const VALID_PANELS = ["campaigns", "products", "assets", "canvas", "brandkit", "plan"];
-          const hasPlanContext = pageContext?.plan_data && pageContext?.planId;
+          // A planId alone is enough to load the plan — the server reads plan_data
+          // fresh from the DB below, so we never depend on the client shipping a
+          // (possibly stale or not-yet-loaded) plan_data snapshot. This keeps the
+          // live plan structure in front of Blot whenever the chat is scoped to a plan.
+          const hasPlanContext = pageContext?.planId && /^[\w-]+$/.test(pageContext.planId);
           const hasValidPanel = pageContext?.panel && VALID_PANELS.includes(pageContext.panel);
           const safeContext = hasPlanContext || hasValidPanel ? pageContext : null;
           let activePlan = null;
@@ -800,21 +804,18 @@ export async function POST(request) {
           let unifiedWebSearchBlock = "";
           if (safeContext) {
             if (hasPlanContext) {
-              activePlan = safeContext.plan_data;
-              activePlanId = /^[\w-]+$/.test(safeContext.planId) ? safeContext.planId : null;
-              // The client snapshot can lag behind direct UI edits (add / remove /
-              // rename ad set). Reload the plan_data from the DB by id so the prompt
-              // always renders the CURRENT structure, not a stale tally. Best-effort:
-              // on any miss we keep the client snapshot.
-              if (activePlanId) {
-                const { data: freshPlan } = await supabase
-                  .from("campaign_plans")
-                  .select("plan_data")
-                  .eq("user_id", user.id)
-                  .eq("id", activePlanId)
-                  .maybeSingle();
-                if (freshPlan?.plan_data) activePlan = freshPlan.plan_data;
-              }
+              activePlanId = safeContext.planId;
+              // Load plan_data FRESH from the DB by id — the source of truth. The
+              // client's plan_data (if any) is only a fallback when the load misses,
+              // so a direct UI edit (add / remove / rename ad set) is always
+              // reflected, and the block shows even if the client shipped no snapshot.
+              const { data: freshPlan } = await supabase
+                .from("campaign_plans")
+                .select("plan_data")
+                .eq("user_id", user.id)
+                .eq("id", activePlanId)
+                .maybeSingle();
+              activePlan = freshPlan?.plan_data || safeContext.plan_data || null;
             }
             if (hasValidPanel) {
               const safeCid =

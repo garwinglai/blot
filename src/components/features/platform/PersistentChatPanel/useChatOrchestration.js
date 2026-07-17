@@ -314,10 +314,15 @@ export function useChatOrchestration() {
         // plan exists in this conversation, we always send it so the chat stays
         // plan-aware whether or not the side panel is open. The panel field stays
         // accurate to whatever the user is actually viewing.
-        const planContextFields = resolvedPlanId && plan?.plan_data
+        // Send the planId whenever the conversation is scoped to a plan — the
+        // server reads plan_data fresh from the DB, so we don't gate on the plan
+        // hook having loaded plan_data (which left Blot without the live structure
+        // for the first turns after opening a plan). plan_data rides along as a
+        // fallback when present.
+        const planContextFields = resolvedPlanId
           ? {
               planId: resolvedPlanId,
-              plan_data: plan.plan_data,
+              ...(plan?.plan_data ? { plan_data: plan.plan_data } : {}),
               brand_kit_summary: {
                 business_name: brandKit?.business?.name || brandKit?.business_name || null,
                 industry: brandKit?.business?.industry || brandKit?.industry || null,

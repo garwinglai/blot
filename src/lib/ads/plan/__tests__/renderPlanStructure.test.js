@@ -22,8 +22,9 @@ describe("renderPlanStructure", () => {
       ],
     };
     const out = renderPlanStructure(plan);
-    expect(out).toContain("[CURRENT PLAN STRUCTURE]");
-    expect(out).toMatch(/source of truth/i);
+    expect(out).toContain("[CURRENT PLAN STRUCTURE");
+    expect(out).toMatch(/ONLY correct source|answer from here/i);
+    expect(out).toMatch(/NEVER count or infer from earlier messages/);
     expect(out).toContain("Campaign: Leo Bed | Traffic | Prospecting | 2026-07");
     expect(out).toContain("Traffic");
     expect(out).toContain("$50/day (campaign budget)");

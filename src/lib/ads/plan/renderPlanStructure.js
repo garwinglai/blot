@@ -60,8 +60,8 @@ export function renderPlanStructure(planData) {
   if (meta.length) header.push(meta.join(" · "));
 
   return [
-    "[CURRENT PLAN STRUCTURE]",
-    "This is the LIVE plan as it stands right now — the source of truth for how many ad sets exist and how each is set up. The user edits ad sets directly in the UI (adding, removing, renaming), so trust THIS count and setup over any running tally earlier in the conversation.",
+    "[CURRENT PLAN STRUCTURE — AUTHORITATIVE, REBUILT LIVE THIS TURN]",
+    "This is the plan exactly as it stands RIGHT NOW, read fresh from the database this turn. It is the ONLY correct source for how many ad sets exist and how each is set up. ALWAYS answer questions about the current setup (how many ad sets or ads, what's targeted, the budget, the objective) from THIS block. NEVER count or infer from earlier messages: the user adds, removes, and renames ad sets directly in the UI between your turns, so the conversation goes stale within a single session (they may have added an ad set five messages ago and removed it since). If anything you remember from the chat disagrees with this block, THIS BLOCK IS RIGHT and your memory is stale — do not hedge, just answer from here.",
     ...header,
     `Ad sets (${adSets.length}):`,
     ...adSets.map((a, i) => adSetLine(a, i, planData, budgetLevel, isLeads)),

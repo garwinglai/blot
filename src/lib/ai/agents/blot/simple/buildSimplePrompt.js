@@ -310,15 +310,33 @@ export function buildSimplePrompt({
   const managing = lean ? MANAGING_BLOCK_LEAN : MANAGING_BLOCK;
   const analyst = lean ? CAMPAIGN_ANALYST_DISCIPLINE_LEAN : CAMPAIGN_ANALYST_DISCIPLINE;
 
+  // Live plan structure — the current ad-set layout straight from plan_data, so
+  // Blot always answers from the real count + setup, not a running tally from
+  // chat. Computed up front so a strong pointer can lead the prompt (front-loaded
+  // authority) while the detailed block sits with the campaign data below.
+  const planStructureBlock = renderPlanStructure(plan);
+
   const parts = [
     voice,
     toolPolicy,
     behavior,
     format,
+  ];
+  // Front-loaded directive: in analyze mode the analyst-discipline block tells
+  // Blot to "ground in the data/metrics above", which can make it skip the plan
+  // structure lower down and answer a "how many ad sets?" question from stale
+  // conversation memory. This lead line makes the live plan block authoritative
+  // for all current-setup questions, in every mode.
+  if (planStructureBlock) {
+    parts.push(
+      "[LIVE PLAN — READ THIS FIRST] A [CURRENT PLAN STRUCTURE] block appears further below. It is rebuilt live every turn and is the ONLY authoritative source for the plan's current setup — how many ad sets and ads exist, their targeting, budget, and objective. For ANY question about the current setup or counts, answer from that block. NEVER count or infer from the conversation history: the user adds and removes ad sets in the UI between turns, so the chat log goes stale. If your memory of the chat disagrees with the block, the block is right."
+    );
+  }
+  parts.push(
     buildTodayLine(timeZone),
     planning,
     WEBSITE_BLOCK,
-  ];
+  );
 
   // Unified build supersedes the plan-then-creative endgame. Not for analyze
   // turns (those manage a live campaign, not build a new one).
@@ -330,10 +348,8 @@ export function buildSimplePrompt({
   if (mode === "analyze" && hasCampaignContext) parts.push(analyst);
   if (businessContext) parts.push(`\n[BUSINESS CONTEXT]\n${businessContext}`);
   if (hasCampaignContext && campaignContext) parts.push(campaignContext);
-  // Live plan structure — the current ad-set layout straight from plan_data, so
-  // Blot always sees the real count + setup (not a running tally from chat).
-  // Rendered whenever a plan is in context, planning or otherwise.
-  const planStructureBlock = renderPlanStructure(plan);
+  // The detailed live plan structure (computed up top for the front-loaded
+  // pointer). Sits with the campaign data so the counts read alongside it.
   if (planStructureBlock) parts.push(`\n${planStructureBlock}`);
   // Per-turn directives + context the route assembled: notification / action / focused-recommendation
   // handoffs, picker selections, multi-action, web-search results, product context. Placed after the
