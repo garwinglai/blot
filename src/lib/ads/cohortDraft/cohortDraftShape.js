@@ -46,6 +46,11 @@
 
 export const ROW_KEYS = ["angle", "asset", "landing_url", "cta", "copy"];
 
+// Row keys the PATCH endpoint accepts. A superset of ROW_KEYS: name_override is
+// editable but NOT part of completeness/status (ROW_KEYS drives that), so it
+// lives here instead of polluting the fill logic.
+export const WRITABLE_ROW_KEYS = [...ROW_KEYS, "name_override"];
+
 // Required rows for an ad to count as "complete". Description and
 // landing_url are optional (landing_url falls back to plan-level URL).
 const REQUIRED_FOR_COMPLETE = ["angle", "asset", "cta", "copy"];
@@ -217,6 +222,10 @@ export function applyRowUpdate(creative, rowKey, value) {
       break;
     case "copy":
       next.copy = mergeCopy(creative.copy, value);
+      break;
+    case "name_override":
+      // A user rename of the ad. Blank clears it (falls back to the derived name).
+      next.name_override = typeof value === "string" && value.trim() ? value.trim() : null;
       break;
     default:
       return creative;

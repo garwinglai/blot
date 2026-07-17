@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   ROW_KEYS,
+  WRITABLE_ROW_KEYS,
   isRowFilled,
   deriveStatus,
   reconcileStatuses,
@@ -66,6 +67,23 @@ describe("isRowFilled", () => {
 
   it("returns false for unknown row keys", () => {
     expect(isRowFilled(filled, "unknown")).toBe(false);
+  });
+
+  it("name_override is writable but NOT a completeness key (stays out of ROW_KEYS)", () => {
+    expect(ROW_KEYS).not.toContain("name_override");
+    expect(WRITABLE_ROW_KEYS).toContain("name_override");
+    // A blank ad without a name_override is still 'empty' — the name never gates fill.
+    expect(isRowFilled(blank, "name_override")).toBe(false);
+  });
+});
+
+describe("applyRowUpdate — name_override", () => {
+  it("sets a trimmed override and clears on blank, without touching status inputs", () => {
+    const named = applyRowUpdate(filled, "name_override", "  Hero ad  ");
+    expect(named.name_override).toBe("Hero ad");
+    expect(named.angle).toEqual(filled.angle); // rename doesn't disturb content
+    const cleared = applyRowUpdate(named, "name_override", "   ");
+    expect(cleared.name_override).toBeNull();
   });
 });
 

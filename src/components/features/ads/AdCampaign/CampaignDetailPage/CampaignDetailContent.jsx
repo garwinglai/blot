@@ -597,6 +597,33 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     }
   }
 
+  // Rename the campaign from the header. Writes BOTH the campaigns row (the
+  // header's display name) and plan_data.campaign_name (what the Meta push reads)
+  // so the edited name is consistent everywhere. Optimistic mutate on both caches.
+  async function handleRenameCampaign(name) {
+    const clean = (name || "").trim();
+    if (!clean || !dbRecord?.id) return;
+    try {
+      const res = await fetch(`/api/campaigns/${dbRecord.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: clean }),
+      });
+      if (!res.ok) throw new Error("Failed to rename campaign");
+      if (plan?.id) {
+        await fetch(`/api/plans/${plan.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ plan_data: { campaign_name: clean } }),
+        });
+        mutatePlan();
+      }
+      if (typeof mutateCampaign === "function") mutateCampaign();
+    } catch (err) {
+      console.warn("[renameCampaign]", err?.message);
+    }
+  }
+
   // User confirmed re-running the analysis after linking a product. Kicks off the
   // same report pass the link used to trigger automatically, then dismisses the
   // prompt regardless of which tab is open.
@@ -761,6 +788,8 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           onLinkProduct={!showBrief ? () => setLinkProductOpen(true) : null}
           onRemoveProduct={!showBrief && linkedProduct ? () => handleLinkProduct(null) : null}
           wentLiveAt={dbRecord?.went_live_at}
+          onRename={handleRenameCampaign}
+          canEditName={showBrief && plan?.status !== "pushed"}
         />
         {!showBrief && (
           <CampaignTabs

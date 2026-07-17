@@ -115,6 +115,20 @@ export function buildAdSetOptimizationEventUpdate(planData, index, event) {
   return adSetContainerPartial(planData, next);
 }
 
+/**
+ * Rename ONE ad set — stores `name_override` (which buildAdSetName reads first,
+ * so it wins over the derived {Audience} | {Geo} name). Also mirrors to `name`
+ * so the Meta push name matches. Blank clears the override back to the derived
+ * name.
+ */
+export function buildAdSetNameUpdate(planData, index, name) {
+  const clean = typeof name === "string" ? name.trim() : "";
+  const next = getAdSets(planData).map((a, i) =>
+    i === index ? { ...a, name_override: clean || null, name: clean || a.name } : a
+  );
+  return adSetContainerPartial(planData, next);
+}
+
 /** Set ONE website ad set's landing URL (no destination change). */
 export function buildAdSetLandingUrlUpdate(planData, index, landingUrl) {
   const next = getAdSets(planData).map((a, i) => (i === index ? { ...a, landing_url: landingUrl || null } : a));

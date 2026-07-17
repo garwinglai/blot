@@ -4,8 +4,9 @@ import {
   buildAdSetAudienceUpdate, buildAdSetGeoUpdate, buildAdSetBudgetUpdate,
   buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate,
   buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, buildAdSetLanguagesUpdate,
-  buildAdSetAttributionUpdate,
+  buildAdSetAttributionUpdate, buildAdSetNameUpdate,
 } from "../adSetEditTransforms";
+import { buildAdSetName } from "../naming";
 import { getAdSets, getAdSetDestination } from "../adSetAccessors";
 
 const flat = (adSets, extra = {}) => ({ ad_sets: adSets, pixel_id: "px1", ...extra });
@@ -223,6 +224,20 @@ describe("buildAddAdSet / buildRemoveAdSet — with even budget re-split", () =>
     const sets = getAdSets(next);
     expect(sets.map((s) => s.name)).toEqual(["A", "C"]);
     expect(sets.every((s) => s.budget_split_pct === 50)).toBe(true);
+  });
+
+  it("buildAdSetNameUpdate sets the override (wins in buildAdSetName) + mirrors name; blank clears", () => {
+    const plan = flat([{ name: "Broad | US", targeting: { countries: ["US"] } }, { name: "B" }]);
+    const renamed = apply(plan, buildAdSetNameUpdate(plan, 0, "  Pet Lovers  "));
+    const set0 = getAdSets(renamed)[0];
+    expect(set0.name_override).toBe("Pet Lovers");
+    expect(set0.name).toBe("Pet Lovers");
+    expect(buildAdSetName(set0, { planData: renamed })).toBe("Pet Lovers"); // override wins
+    expect(getAdSets(renamed)[1].name).toBe("B"); // siblings untouched
+    // Blank clears the override back to the derived name.
+    const cleared = apply(renamed, buildAdSetNameUpdate(renamed, 0, "  "));
+    expect(getAdSets(cleared)[0].name_override).toBeNull();
+    expect(buildAdSetName(getAdSets(cleared)[0], { planData: cleared })).toBe("Broad | US");
   });
 
   it("refuses to remove the last ad set", () => {

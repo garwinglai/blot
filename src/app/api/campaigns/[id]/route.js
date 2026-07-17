@@ -66,11 +66,16 @@ export async function GET(_request, { params }) {
 /**
  * PATCH /api/campaigns/[id]
  *
- * Edit a campaign row. Currently the only editable field is `product_id` — the
- * product this campaign is selling. Linking a product (with its margin) is what
- * lets the analyzer judge real profit instead of return on ad spend alone. Pass
- * product_id: null to unlink. UUID only (we update a known campaign by its id).
+ * Edit a campaign row. Editable fields:
+ *   - product_id — the product this campaign sells (with its margin, lets the
+ *     analyzer judge real profit). Pass null to unlink.
+ *   - name — the campaign's display name (user rename). Trimmed, non-empty,
+ *     capped. The plan_data.campaign_name is updated separately by the client
+ *     (that's what the Meta push reads).
+ * UUID only (we update a known campaign by its id).
  */
+const NAME_MAX = 200;
+
 export async function PATCH(request, { params }) {
   try {
     const { user, error: authError, supabase } = await getAuthUser();
@@ -84,30 +89,45 @@ export async function PATCH(request, { params }) {
     }
 
     const body = await request.json().catch(() => ({}));
-    if (!("product_id" in body)) {
+    const hasProduct = "product_id" in body;
+    const hasName = "name" in body;
+    if (!hasProduct && !hasName) {
       return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
     }
-    const productId = body.product_id;
 
-    // Linking (not unlinking): the product must exist and belong to the user.
-    if (productId !== null) {
-      if (typeof productId !== "string" || !UUID_RE.test(productId)) {
-        return NextResponse.json({ error: "Invalid product id" }, { status: 400 });
+    const updates = { updated_at: new Date().toISOString() };
+
+    if (hasName) {
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      if (!name) {
+        return NextResponse.json({ error: "Campaign name can't be empty" }, { status: 400 });
       }
-      const { data: product } = await supabase
-        .from("products")
-        .select("id")
-        .eq("user_id", user.id)
-        .eq("id", productId)
-        .maybeSingle();
-      if (!product) {
-        return NextResponse.json({ error: "Product not found" }, { status: 404 });
+      updates.name = name.slice(0, NAME_MAX);
+    }
+
+    if (hasProduct) {
+      const productId = body.product_id;
+      // Linking (not unlinking): the product must exist and belong to the user.
+      if (productId !== null) {
+        if (typeof productId !== "string" || !UUID_RE.test(productId)) {
+          return NextResponse.json({ error: "Invalid product id" }, { status: 400 });
+        }
+        const { data: product } = await supabase
+          .from("products")
+          .select("id")
+          .eq("user_id", user.id)
+          .eq("id", productId)
+          .maybeSingle();
+        if (!product) {
+          return NextResponse.json({ error: "Product not found" }, { status: 404 });
+        }
       }
+      updates.product_id = productId;
     }
 
     const { data: campaign, error } = await supabase
       .from("campaigns")
-      .update({ product_id: productId, updated_at: new Date().toISOString() })
+      .update(updates)
       .eq("user_id", user.id)
       .eq("id", id)
       .select("*")

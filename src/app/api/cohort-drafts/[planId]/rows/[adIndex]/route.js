@@ -20,7 +20,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import {
   applyRowUpdate,
   setLock,
-  ROW_KEYS,
+  WRITABLE_ROW_KEYS,
 } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,9 +47,9 @@ export async function PATCH(request, { params }) {
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
     const { row_key, value, lock } = body || {};
-    if (!ROW_KEYS.includes(row_key)) {
+    if (!WRITABLE_ROW_KEYS.includes(row_key)) {
       return NextResponse.json(
-        { error: `row_key must be one of: ${ROW_KEYS.join(", ")}` },
+        { error: `row_key must be one of: ${WRITABLE_ROW_KEYS.join(", ")}` },
         { status: 400 },
       );
     }

@@ -14,8 +14,9 @@ import AdSetDaypartingEditor from "./AdSetDaypartingEditor";
 import AdSetLanguagesEditor from "./AdSetLanguagesEditor";
 import AdSetAttributionEditor from "./AdSetAttributionEditor";
 import OptimizationEventEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/OptimizationEventEditor";
-import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate, buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, buildAdSetLanguagesUpdate, buildAdSetAttributionUpdate, DAYPART_DAY_LABELS } from "@/lib/ads/plan/adSetEditTransforms";
-import { adSetNavLabel } from "@/lib/ads/plan/naming";
+import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate, buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, buildAdSetLanguagesUpdate, buildAdSetAttributionUpdate, buildAdSetNameUpdate, DAYPART_DAY_LABELS } from "@/lib/ads/plan/adSetEditTransforms";
+import { buildAdSetName } from "@/lib/ads/plan/naming";
+import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
 import { customAudiencesSummary } from "@/lib/ads/plan/customAudienceOptions";
 import { labelEvent, optimizationRowLabel } from "@/lib/ads/plan/optimizationEventLabels";
 import { attributionLabel } from "@/lib/ads/plan/attributionPresets";
@@ -34,7 +35,7 @@ export default function PlanAdSetCard({
   index, adSet, planData, destination, canRemove, isEditable = true,
   onSetDestination, onSave, onRemove,
 }) {
-  const name = adSetNavLabel(adSet, index, { planData });
+  const identity = buildAdSetName(adSet, { planData });
   const isForm = destination === "INSTANT_FORM";
   // Instant Form vs website is a LEADS choice. A SALES / upper-funnel ad set
   // always sends to the website, so the destination row is read-only there —
@@ -71,7 +72,20 @@ export default function PlanAdSetCard({
   return (
     <div className="rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper overflow-hidden">
       <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-1">
-        <span className="text-[13px] font-medium text-ink truncate">{name}</span>
+        {/* "Ad set N" is the structural ordinal (fixed); the identity after the
+            divider is the editable name (name_override wins in buildAdSetName). */}
+        <div className="flex items-center gap-1.5 min-w-0 text-[13px] font-medium">
+          <span className="shrink-0 text-slate/50">Ad set {index + 1}</span>
+          <span aria-hidden className="shrink-0 text-slate/30">|</span>
+          <InlineNameEditor
+            value={identity}
+            onCommit={(next) => onSave(buildAdSetNameUpdate(planData, index, next))}
+            canEdit={isEditable}
+            ariaLabel="Rename ad set"
+            textClassName="text-ink"
+            inputClassName="text-[13px] font-medium text-ink w-48"
+          />
+        </div>
         {isEditable && canRemove && (
           <button onClick={onRemove} aria-label="Remove ad set" className="p-1 text-slate/50 hover:text-red-500 transition-colors">
             <TrashIcon className="w-4 h-4" />

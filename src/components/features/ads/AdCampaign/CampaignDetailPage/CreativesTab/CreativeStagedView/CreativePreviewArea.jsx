@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { mutate as globalMutate } from "swr";
 import { motion } from "motion/react";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { useAssets } from "@/hooks/brand";
@@ -12,6 +13,8 @@ import {
 import CreativeEditableFields from "../CreativeEditableFields";
 import RegenerateAdModal from "./RegenerateAdModal";
 import { CREATIVE_ASPECTS } from "@/lib/ads/creative/aspectRatio";
+import { buildAdName } from "@/lib/ads/plan/naming";
+import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
 
 /**
  * Right pane of the staged view: editable form fields (left) sit side-by-side
@@ -95,6 +98,27 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
     };
   }, []);
 
+  // Rename the ad — writes name_override via the same cohort-draft rows endpoint
+  // the fields use, then pushes the fresh draft into the SWR cache (same key
+  // useFieldSaver settles) so the nav + title update immediately.
+  const handleRenameAd = useCallback(async (next) => {
+    if (!planId || creative?.ad_index == null) return;
+    try {
+      const res = await fetch(`/api/cohort-drafts/${planId}/rows/${creative.ad_index}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ row_key: "name_override", value: next }),
+      });
+      if (!res.ok) return;
+      const { draft } = await res.json();
+      if (typeof planId === "string") {
+        globalMutate(["cohort-draft", planId], { draft }, { revalidate: false });
+      }
+    } catch (err) {
+      console.error("[rename-ad]", err?.message);
+    }
+  }, [planId, creative?.ad_index]);
+
   const effectiveAssetId = "asset_id" in liveOverlay
     ? liveOverlay.asset_id
     : (creative?.asset_id || null);
@@ -146,6 +170,18 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
+      {/* Ad title — the ad's name (angle-derived by default, editable). Sits
+          above the editor as the page heading for the focused ad. */}
+      <div className="shrink-0 px-4 pt-3 pb-1 min-w-0">
+        <InlineNameEditor
+          value={buildAdName(creative)}
+          onCommit={handleRenameAd}
+          canEdit={!readOnly}
+          ariaLabel="Rename ad"
+          textClassName="text-[13px] font-semibold text-ink"
+          inputClassName="text-[13px] font-semibold text-ink w-full max-w-xs"
+        />
+      </div>
       {/* Editable fields (left) + preview (right, sticky). The whole pane
           is the scroll container so the wheel works anywhere in the area,
           not just over the form column. The preview is `sticky top-4` so

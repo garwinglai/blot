@@ -4,6 +4,7 @@ import { PauseCircleIcon } from "@heroicons/react/24/solid";
 import StatusDot from "../../CampaignsPage/StatusDot";
 import HeaderProduct from "./HeaderProduct";
 import { getDeliveryReason } from "./deliveryStatus";
+import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
 
 // A paused campaign that has never gone live (no `wentLiveAt`) reads as "In Meta
 // drafts"; one that ran and stopped reads as "Paused". The `campaign` object is
@@ -17,7 +18,7 @@ function statusKey(campaign, wentLiveAt) {
   return s || "draft";
 }
 
-export default function CampaignHeader({ campaign, product, onLinkProduct, onRemoveProduct, wentLiveAt }) {
+export default function CampaignHeader({ campaign, product, onLinkProduct, onRemoveProduct, wentLiveAt, onRename = null, canEditName = false }) {
   const key = statusKey(campaign, wentLiveAt);
   // Why isn't it delivering, from real signals (effective status + Meta issues)
   // rather than the lifetime-spend `isSpending` flag, which isn't wired on the
@@ -29,7 +30,18 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, onRem
   return (
     <header className="mb-6 min-w-0 flex flex-col items-start gap-2 @min-[420px]:flex-row @min-[420px]:items-center @min-[420px]:justify-between @min-[420px]:gap-4">
       <div className="min-w-0 max-w-full">
-        <h1 className="text-lg font-medium text-ink truncate">{campaign.name}</h1>
+        <h1 className="text-lg font-medium text-ink min-w-0 flex">
+          {canEditName && onRename ? (
+            <InlineNameEditor
+              value={campaign.name}
+              onCommit={onRename}
+              ariaLabel="Rename campaign"
+              inputClassName="text-lg font-medium text-ink w-full"
+            />
+          ) : (
+            <span className="truncate">{campaign.name}</span>
+          )}
+        </h1>
         <div className="mt-1 flex items-center flex-wrap gap-x-2.5 gap-y-1 text-xs text-slate">
           <StatusDot status={key} />
           {showNotSpending && (
