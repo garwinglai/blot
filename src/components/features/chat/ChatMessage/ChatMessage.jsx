@@ -15,6 +15,9 @@ import MultiActionApprovalCard from "../MultiActionApprovalCard";
 import FieldRevisionApprovalCard from "../FieldRevisionApprovalCard";
 import AssetUploadPromptCard from "../AssetUploadPromptCard";
 import { buildPlanEditPayload } from "@/lib/ads/business/applyPlanEdit";
+import { mutate as globalMutate } from "swr";
+import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
+import { adSetGenerationEnabled } from "@/lib/ads/adSetGenerationEnabled";
 import AudienceTypeChoice from "../AudienceTypeChoice";
 import BudgetConfirmChoice from "../BudgetConfirmChoice";
 import BusinessAddressChoice from "../BusinessAddressChoice";
@@ -33,6 +36,33 @@ import PanelLinkButton from "./PanelLinkButton";
 import { GeneratedImageList } from "../GeneratedImageCard";
 import { GeneratedVideoList } from "../GeneratedVideoCard";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+
+// After an add_ad_set change is applied, if it carried an `ads` list, kick off
+// building those creatives for the freshly-added set (the last one). Flag-gated
+// so it never spends credits until enabled. Fire-and-forget: the request keeps
+// the serverless function alive while it generates, and every plan surface shows
+// the GENERATING state via the cohort-draft poll, so we don't block the card.
+function maybeBuildAdSetCreatives(planId, appliedChanges, updatedPlan) {
+  if (!adSetGenerationEnabled() || !planId || !updatedPlan?.plan_data) return;
+  const addChange = (appliedChanges || []).find((c) => c?.field === "add_ad_set");
+  const ads = addChange?.new_value?.ads;
+  if (!Array.isArray(ads) || ads.length === 0) return;
+  // The new set is the one buildAddAdSet appended — the last in the list.
+  const adSetIndex = getAdSets(updatedPlan.plan_data).length - 1;
+  if (adSetIndex < 0) return;
+  fetch(`/api/plans/${planId}/build-ad-set-creatives`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ad_set_index: adSetIndex, ads }),
+  }).catch((err) => console.error("[add-ad-set] creative build failed to start", err));
+  // The endpoint flips the cohort draft to GENERATING before it starts building,
+  // but plan surfaces only poll WHILE generating. Revalidate the draft a beat
+  // later so an open Creatives/Ad-sets/Plan tab notices the flip and starts its
+  // own 2s poll. Two nudges cover a slow first write.
+  const key = ["cohort-draft", planId];
+  setTimeout(() => globalMutate(key), 700);
+  setTimeout(() => globalMutate(key), 2000);
+}
 
 
 const USER_MENTION_COLORS = {
@@ -574,7 +604,14 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               // test scale) fan out against the live plan_data.
               planData: currentPlan?.plan_data || pendingAction.payload?.plan_snapshot || null,
             });
-            return onPlanEditApply(updates, { regenerate });
+            const updatedPlan = await onPlanEditApply(updates, { regenerate });
+            // If the applied bundle added a set with ads, build its creatives now.
+            maybeBuildAdSetCreatives(
+              pendingAction.payload?.plan_id || currentPlan?.id,
+              changesToApply,
+              updatedPlan,
+            );
+            return updatedPlan;
           }}
           onPersistStatus={async ({ status, appliedChanges }) => {
             // Defensive: never PATCH a temp id even if the button somehow fires.

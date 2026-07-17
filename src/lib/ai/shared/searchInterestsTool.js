@@ -1,0 +1,64 @@
+/**
+ * search_interests tool — resolve plain interest terms to real Meta interest
+ * refs {id, name} with audience size, so Blot can pick targeting DURING the chat
+ * and carry the chosen interests into a plan-update (add_ad_set) proposal.
+ *
+ * Meta's interest ids are opaque, so Blot can't invent them. It names terms
+ * ("Dog owners", "Petco"), this tool looks each up against the live taxonomy,
+ * and returns options with audience size. Blot then includes the {id, name} it
+ * wants in the add_ad_set bundle's `interests` — the set launches with them set
+ * instead of staying broad. Read-only; nothing is committed here.
+ */
+
+import { tool } from "ai";
+import { z } from "zod";
+import { searchAdInterests } from "@/services/meta/targeting/searchInterests";
+
+export function createSearchInterestsTool(context) {
+  const { metaAccessToken } = context || {};
+
+  return tool({
+    description:
+      "Look up Meta detailed-targeting interests by name and get their real id + " +
+      "audience size. Use this while discussing WHO a new ad set should target, so " +
+      "you can recommend specific interests grounded in real audience sizes (e.g. " +
+      "'Dog owners is 45M people, Petco is 2M') and then include the chosen ones in " +
+      "an add_ad_set proposal. Pass the plain terms you'd search in Ads Manager; the " +
+      "tool returns the closest matches for each. Take the {id, name} of the ones you " +
+      "want and put them in the add_ad_set change's `interests` array so the set " +
+      "launches with real targeting instead of staying fully broad.",
+    inputSchema: z.object({
+      terms: z
+        .array(z.string())
+        .min(1)
+        .max(6)
+        .describe(
+          "Plain-language interest terms to look up (e.g. [\"Dog owners\", \"Pet supplies\", \"Petco\"]). " +
+            "1-6 terms per call."
+        ),
+    }),
+    execute: async ({ terms }) => {
+      if (!metaAccessToken) {
+        return {
+          error: "not_connected",
+          message: "No Meta connection is available, so interests can't be looked up. The ad set can still launch broad.",
+        };
+      }
+      const unique = [...new Set((terms || []).map((t) => (t || "").trim()).filter(Boolean))].slice(0, 6);
+      const results = [];
+      for (const term of unique) {
+        try {
+          const matches = await searchAdInterests(metaAccessToken, term, { limit: 6 });
+          results.push({
+            term,
+            matches: matches.map((m) => ({ id: m.id, name: m.name, reach: m.reach, path: m.path })),
+          });
+        } catch {
+          // Fail-open per term so one bad lookup never blocks the others.
+          results.push({ term, matches: [] });
+        }
+      }
+      return { results };
+    },
+  });
+}

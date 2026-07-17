@@ -60,19 +60,22 @@ export function createProposePlanEditTool(context) {
       "ADDING AN AD SET is a bigger, structural change — treat it as a CONVERSATION, not a one-shot " +
       "card. When the user asks to add an ad set, do NOT call this tool on the first turn. Instead, " +
       "reply in chat with your honest read: is there budget to support another set, should it test a " +
-      "different audience or angle than what's running, does it ripple up or down funnel (budget, " +
-      "objective, the extra ads the new set needs), and would you actually recommend it. Give a clear " +
-      "recommendation, then ASK the user whether they want to go ahead. If you'd advise against it, " +
-      "say so plainly. The user has the final say. " +
-      "ONLY after the user confirms they want to proceed, call this tool with the `add_ad_set` field, " +
-      "bundling everything the change touches into ONE call — the new set, a `budget_cents` increase " +
-      "if needed to keep every set above Meta's learning-phase floor, more `test_ads`/`test_angles` " +
-      "for the new set's creative, and any `objective` shift — so they approve the complete picture. " +
-      "In that same reply, EMPHASIZE that the new set is created broad (Advantage+) and that they " +
-      "should refine its exact interests on the Ad sets page after applying (most users miss this), " +
-      "and recommend 2-3 specific interest search terms to try, grounded in this brand + the audience " +
-      "you have in mind (e.g. for a dog bed: 'Dog owners', 'Pet supplies', 'Petco'). Do NOT put " +
-      "interest IDs in the tool call — the set stays broad; the user picks the real interests in the UI. " +
+      "different audience or angle than what's running, does it ripple up or down funnel, and would you " +
+      "actually recommend it. Give a clear recommendation. If you'd advise against it, say so plainly. " +
+      "The user has the final say. THEN, once they want to proceed, WALK THROUGH the setup over a few " +
+      "turns before proposing the card — do the whole nine yards: " +
+      "(1) TARGETING — decide who this set targets. Recommend specific interests grounded in this brand " +
+      "and use search_interests to resolve them to real Meta interests with audience sizes; talk the " +
+      "options through and let the user weigh in. " +
+      "(2) ADS — decide how many ads and what angles this set runs; propose angles the user reacts to. " +
+      "(3) CREATIVES — ask if they want to share their own images for these ads (they type # to pick " +
+      "an asset) or have you generate them from the product image. " +
+      "Move at the user's pace; don't cram all steps into one message. " +
+      "ONLY after the setup is defined, call this tool ONCE with the `add_ad_set` field carrying the " +
+      "full picture — role, audience_note, the resolved `interests`, and the `ads` (each with its angle " +
+      "and any shared/generated seed_asset_id) — bundled with a `budget_cents` increase if the extra " +
+      "set would push any set below Meta's learning-phase floor, and any `objective` shift. That single " +
+      "card is the complete change; on Apply it adds the set with its targeting AND builds the creatives. " +
       "DO NOT call propose_plan_document for changes — that tool is for first-time plan creation only " +
       "and will error if you call it when a plan already exists.",
     inputSchema: z.object({
@@ -96,9 +99,15 @@ export function createProposePlanEditTool(context) {
                   "Number for durations and test_angles/test_ads. String for objective " +
                   "(e.g. OUTCOME_LEADS), region (ISO country code like CA), and optimization_event " +
                   "(e.g. PURCHASE). Array for kpis. " +
-                  "For add_ad_set: an object { role, audience_note } — role is \"prospecting\" or " +
-                  "\"retargeting\", audience_note is a plain-language line on who this new set targets " +
-                  "(the set is created broad + Advantage+; the user refines exact interests in the UI)."
+                  "For add_ad_set: an object { role, audience_note, interests?, ads? }. role is " +
+                  "\"prospecting\" or \"retargeting\". audience_note is a plain-language line on who this " +
+                  "new set targets. interests (optional) is an array of { id, name } you resolved with " +
+                  "search_interests — include them so the set launches with real targeting instead of " +
+                  "staying broad; omit to keep it broad + Advantage+. ads (optional) is an array of " +
+                  "{ angle, seed_asset_id? } describing the ads to build for THIS set — angle is a short " +
+                  "line on the creative angle/hook, seed_asset_id is a #-shared or generated image id to " +
+                  "build that ad from (omit to generate from the product image). When ads is present, " +
+                  "applying the change also kicks off building those creatives for the new set."
               ),
             user_reason: z
               .string()

@@ -28,6 +28,7 @@ import { webSearchTool } from "@/lib/ai/shared/webSearch";
 import { buildImageTools } from "@/lib/ai/agents/blot/imageTools/buildImageTools";
 import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
+import { createSearchInterestsTool } from "@/lib/ai/shared/searchInterestsTool";
 import { createCreateLeadFormTool } from "@/lib/ai/shared/createLeadForm";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { createSimpleProposePlanTool } from "./proposeCampaignPlan";
@@ -77,6 +78,14 @@ export function buildSimpleTools(ctx = {}) {
   const planEdit =
     ctx.plan && ctx.planId ? { propose_plan_edit: createProposePlanEditTool(ctx) } : {};
 
+  // Resolve interest terms to real Meta ids while discussing a new ad set's
+  // targeting, so an add_ad_set proposal can carry actual interests. Needs an
+  // editable plan in scope + a Meta connection to search the taxonomy.
+  const interestSearch =
+    ctx.plan && ctx.planId && ctx.metaAccessToken
+      ? { search_interests: createSearchInterestsTool(ctx) }
+      : {};
+
   // Instant Form creation — only when there's a leads plan running the in-ad
   // form destination. The tool creates the Meta form + pins it to the plan so
   // push can attach it. Gated tight so it doesn't clutter non-leads turns.
@@ -109,6 +118,7 @@ export function buildSimpleTools(ctx = {}) {
     ...images,
     ...analyst,
     ...planEdit,
+    ...interestSearch,
     ...leadForm,
     ...restore,
     ...unifiedBuild,
