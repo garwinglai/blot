@@ -63,19 +63,29 @@ export function createProposePlanEditTool(context) {
       "different audience or angle than what's running, does it ripple up or down funnel, and would you " +
       "actually recommend it. Give a clear recommendation. If you'd advise against it, say so plainly. " +
       "The user has the final say. THEN, once they want to proceed, WALK THROUGH the setup over a few " +
-      "turns before proposing the card — do the whole nine yards: " +
-      "(1) TARGETING — decide who this set targets. Recommend specific interests grounded in this brand " +
-      "and use search_interests to resolve them to real Meta interests with audience sizes; talk the " +
-      "options through and let the user weigh in. " +
-      "(2) ADS — decide how many ads and what angles this set runs; propose angles the user reacts to. " +
-      "(3) CREATIVES — ask if they want to share their own images for these ads (they type # to pick " +
-      "an asset) or have you generate them from the product image. " +
-      "Move at the user's pace; don't cram all steps into one message. " +
-      "ONLY after the setup is defined, call this tool ONCE with the `add_ad_set` field carrying the " +
-      "full picture — role, audience_note, the resolved `interests`, and the `ads` (each with its angle " +
-      "and any shared/generated seed_asset_id) — bundled with a `budget_cents` increase if the extra " +
-      "set would push any set below Meta's learning-phase floor, and any `objective` shift. That single " +
-      "card is the complete change; on Apply it adds the set with its targeting AND builds the creatives. " +
+      "turns before proposing the card — do the whole nine yards, and LEAD each step with your own " +
+      "recommendation (the user came for your judgment, not just questions): " +
+      "(1) TARGETING — decide who this set targets. Recommend specific interests GROUNDED IN WHAT THE " +
+      "PRODUCT ACTUALLY IS and who buys it, not the product's name. If you're not certain of the " +
+      "product's category, consult the product catalog / brand context FIRST — a 'Leo Bed' that is a dog " +
+      "bed is pet furniture, its buyers are dog owners, NOT interior-design shoppers. Then use " +
+      "search_interests to resolve your terms to real Meta interests with audience sizes and recommend " +
+      "the 1-2 you'd run and why. " +
+      "(2) ADS — do NOT skip this. After targeting is agreed, work the ads WITH the user: recommend how " +
+      "many ads and the specific angle(s) you'd run for THIS audience, and get their reaction. " +
+      "(3) CREATIVES — ask if they want to share their own images for these ads (they type # to pick an " +
+      "asset) or have you generate them from the product image. " +
+      "Move at the user's pace; don't cram all steps into one message, and don't jump from targeting " +
+      "straight to the card — the ads/creatives conversation happens first. " +
+      "ONLY after the WHOLE setup (targeting + ads + creatives) is defined, call this tool ONCE with the " +
+      "`add_ad_set` field carrying the full picture — role, audience_note, the resolved `interests`, and " +
+      "the `ads` (each with its angle and any shared/generated seed_asset_id) — bundled with a " +
+      "`budget_cents` increase if the extra set would push any set below Meta's learning-phase floor, and " +
+      "any `objective` shift. On Apply it adds the set with its targeting AND builds the creatives. " +
+      "CRITICAL — THE CARD IS CREATED ONLY BY CALLING THIS TOOL. It does not exist until you call it. " +
+      "NEVER tell the user a change is 'proposed below', 'ready for your approval', 'the card is up', or " +
+      "that you 'put it up' / 'got the IDs and proposed it' UNLESS you actually called propose_plan_edit " +
+      "in this SAME response. When the setup is agreed, CALL the tool — do not narrate calling it. " +
       "DO NOT call propose_plan_document for changes — that tool is for first-time plan creation only " +
       "and will error if you call it when a plan already exists.",
     inputSchema: z.object({

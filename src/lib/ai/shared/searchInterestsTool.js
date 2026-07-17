@@ -20,13 +20,16 @@ export function createSearchInterestsTool(context) {
   return tool({
     description:
       "Look up Meta detailed-targeting interests by name and get their real id + " +
-      "audience size. Use this while discussing WHO a new ad set should target, so " +
-      "you can recommend specific interests grounded in real audience sizes (e.g. " +
-      "'Dog owners is 45M people, Petco is 2M') and then include the chosen ones in " +
-      "an add_ad_set proposal. Pass the plain terms you'd search in Ads Manager; the " +
-      "tool returns the closest matches for each. Take the {id, name} of the ones you " +
-      "want and put them in the add_ad_set change's `interests` array so the set " +
-      "launches with real targeting instead of staying fully broad.",
+      "audience size. Use this while discussing WHO a new ad set should target. " +
+      "BEFORE you search, GROUND your terms in what the product ACTUALLY is and who " +
+      "buys it — not the product's name. A 'Leo Bed' that is a dog bed is pet " +
+      "furniture; its buyers are dog owners and pet shoppers, so search 'Dog owners', " +
+      "'Pet supplies', 'Dog Lovers' — NOT 'Interior design' or 'Modern furniture'. If " +
+      "you're not certain what the product is or its category, consult the product " +
+      "catalog / brand context FIRST, then search. Pass the plain terms you'd type in " +
+      "Ads Manager; the tool returns the closest matches for each with audience size. " +
+      "Recommend the 1-2 you'd run and why, then put the chosen {id, name} in the " +
+      "add_ad_set change's `interests` array so the set launches with real targeting.",
     inputSchema: z.object({
       terms: z
         .array(z.string())

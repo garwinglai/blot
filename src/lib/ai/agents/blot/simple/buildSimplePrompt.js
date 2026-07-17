@@ -163,7 +163,18 @@ function buildMentionsBlock(mentions) {
 function buildActiveProductBlock(activeProduct) {
   if (!activeProduct?.id) return "";
   const name = activeProduct.title ? `${activeProduct.title} ` : "";
-  return `\n\n[ACTIVE PRODUCT] The product in focus for this conversation (tagged earlier — it persists across turns even when not re-@-mentioned). When a tool needs a product_id, or the user says "it" / "build it" without tagging a product, use THIS id verbatim — never invent one from a title or URL:\n${name}(${activeProduct.id})`;
+  // Surface what descriptive signals we have (URL, type) so Blot knows WHAT the
+  // product actually is — the title alone ("Leo Bed") can be ambiguous and Blot
+  // must not guess its category (a dog bed is pet furniture, not home decor).
+  const hints = [];
+  if (activeProduct.product_url) hints.push(`url: ${activeProduct.product_url}`);
+  if (activeProduct.product_type && activeProduct.product_type !== "physical_product") {
+    hints.push(`type: ${activeProduct.product_type}`);
+  }
+  const hintLine = hints.length
+    ? `\n${hints.join(" · ")}\nIf what this product IS (its category, its buyer) still isn't clear, consult the product catalog / brand context before you reason about audiences or interests — never guess the category from the name.`
+    : "";
+  return `\n\n[ACTIVE PRODUCT] The product in focus for this conversation (tagged earlier — it persists across turns even when not re-@-mentioned). When a tool needs a product_id, or the user says "it" / "build it" without tagging a product, use THIS id verbatim — never invent one from a title or URL:\n${name}(${activeProduct.id})${hintLine}`;
 }
 
 /**
