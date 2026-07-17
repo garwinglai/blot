@@ -25,9 +25,12 @@ import AdSetNavRail from "./AdSetNavRail";
 // pageContext.plan_data (the user is viewing it), so Blot advises with the
 // full plan in hand — and, on the recompute path, proposes a plan-update card
 // (propose_plan_edit) the user approves to apply.
-function askBlot(text) {
+// planId scopes the chat to THIS plan (unpinned) so Blot reads the current plan
+// structure even before it has adopted the plan into conversation metadata — the
+// fix for "how many ad sets?" answering from stale chat instead of the real plan.
+function askBlot(text, planId = null) {
   if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent("blot:auto-send", { detail: { text } }));
+  window.dispatchEvent(new CustomEvent("blot:auto-send", { detail: { text, planId } }));
 }
 
 // User-voiced prompts (auto-send posts them as the user's message, so they read
@@ -188,7 +191,7 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
     } finally {
       setBusy(false);
     }
-    askBlot(MANUAL_PROMPT);
+    askBlot(MANUAL_PROMPT, plan.id);
   }
 
   // Remove a set, then move the view to a set that still exists. Busy state so
@@ -208,7 +211,7 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
   // to apply every change at once. Consent-gated; the user has the final say.
   function handleRecompute() {
     setShowAddModal(false);
-    askBlot(RECOMPUTE_PROMPT);
+    askBlot(RECOMPUTE_PROMPT, plan.id);
   }
 
   return (

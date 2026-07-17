@@ -34,10 +34,21 @@ export const THINKING_INTENTS = new Set([
 
 // Build messages array from history + new user message.
 // Filter out empty content (Anthropic rejects it).
-export function toMessages(history, userMessage) {
+//
+// `groundingBlock` (optional) is authoritative CURRENT state (e.g. the live plan
+// structure) injected RIGHT BEFORE the user's message — the most-recent context
+// the model reads. Placement matters: the system prompt sits above the whole
+// history, so a state block there loses to dense, repeated claims in recent chat
+// ("2 ad sets" said five turns ago). Attached to the latest user turn, the truth
+// is the last thing read, so it wins. Prepended to the user message (not a
+// separate turn) to avoid consecutive-same-role merges.
+export function toMessages(history, userMessage, groundingBlock = "") {
   const msgs = history
     .filter((m) => m.content && m.content.trim())
     .map((m) => ({ role: m.role, content: m.content }));
-  msgs.push({ role: "user", content: userMessage });
+  const finalUser = groundingBlock && groundingBlock.trim()
+    ? `${groundingBlock}\n\n─────────────\n[The block above is the live, current state as of THIS moment — trust it over anything said earlier in this chat. Now answer the user's message:]\n\n${userMessage}`
+    : userMessage;
+  msgs.push({ role: "user", content: finalUser });
   return msgs;
 }

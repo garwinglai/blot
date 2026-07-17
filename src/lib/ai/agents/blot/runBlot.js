@@ -18,6 +18,7 @@
 import { randomUUID } from "crypto";
 import { debitLLM } from "@/lib/billing/credits";
 import { buildSimplePrompt } from "./simple/buildSimplePrompt";
+import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
 import { resolveGatherImageVision } from "./simple/resolveGatherImageVision";
 import { buildSimpleTools } from "./simple/buildSimpleTools";
@@ -418,6 +419,12 @@ export async function runBlot(args) {
     priorKnowledge = await fetchPriorKnowledgeForProduct({ adminClient: supabase, userId, productId: activeProductId }).catch(() => null);
   }
 
+  // The live plan structure — the authoritative CURRENT setup (ad-set count,
+  // targeting, budget, objective). Injected at the TAIL of the turn (right before
+  // the user's message) so recency beats stale "2 ad sets" claims in the chat
+  // history; the system prompt only carries the RULE to trust it (see buildSimplePrompt).
+  const planStateBlock = renderPlanStructure(activePlan, { isLive: activePlanIsLive });
+
   const systemPrompt = simpleCreative
     ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone })
     : buildSimplePrompt({
@@ -437,8 +444,11 @@ export async function runBlot(args) {
         // for a leads campaign set to the in-ad form destination.
         plan: activePlan,
         // Whether that plan is launched (live) or still a draft — drives the plan
-        // structure block's lifecycle stage (no learning-phase advice on a draft).
+        // awareness directive (no learning-phase advice on a draft).
         planIsLive: activePlanIsLive,
+        // Whether a live plan-state block is attached to this turn — buildSimplePrompt
+        // renders the "trust the attached state, not the chat history" directive.
+        hasPlanState: !!planStateBlock,
         // Mid-plan turns analyze nothing — they plan. Otherwise pass the classified mode so the
         // analyst discipline fires on "analyze" turns over a live campaign.
         mode: state.hasWorkingDraft ? "plan" : mode,
@@ -605,6 +615,8 @@ export async function runBlot(args) {
       ),
       history: enrichHistoryWithImages(history),
       systemPrompt,
+      // Live plan state at the tail — most-recent context, overrides stale chat.
+      groundingBlock: planStateBlock,
       tools,
       model: resolvedModel,
       mode: effectiveMode,

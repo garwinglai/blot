@@ -26,7 +26,6 @@ import {
 } from "@/lib/ai/shared/voice";
 import { OPTIMIZATION_EVENT_POSTURE } from "@/lib/ads/business/optimizationEventPosture";
 import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
-import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { isUnifiedCreativeBuildEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { isLeanPromptEnabled } from "@/lib/ai/shared/leanPromptFlag";
@@ -297,6 +296,10 @@ export function buildSimplePrompt({
   sharedImages = [],
   plan = null,
   planIsLive = false,
+  // A live CURRENT PLAN STATE block is attached to the user's latest message this
+  // turn (injected by runBlot → chatStreamUnified for recency). When true we add
+  // the directive telling Blot to trust it over the chat history.
+  hasPlanState = false,
 } = {}) {
   // Lean prompt (BLOT-PROMPT-DIET.md): swap in the ~40%-lighter blocks behind the
   // flag. Same load-bearing judgment, decision-tree prose cut, one silence-default
@@ -311,29 +314,22 @@ export function buildSimplePrompt({
   const managing = lean ? MANAGING_BLOCK_LEAN : MANAGING_BLOCK;
   const analyst = lean ? CAMPAIGN_ANALYST_DISCIPLINE_LEAN : CAMPAIGN_ANALYST_DISCIPLINE;
 
-  // Live plan structure — the current ad-set layout straight from plan_data, so
-  // Blot always answers from the real count + setup, not a running tally from
-  // chat. Computed up front so a strong pointer can lead the prompt (front-loaded
-  // authority) while the detailed block sits with the campaign data below.
-  const planStructureBlock = renderPlanStructure(plan, { isLive: planIsLive });
-
   const parts = [
     voice,
     toolPolicy,
     behavior,
     format,
   ];
-  // Front-loaded directive: in analyze mode the analyst-discipline block tells
-  // Blot to "ground in the data/metrics above", which can make it skip the plan
-  // structure lower down and answer a "how many ad sets?" question from stale
-  // conversation memory. This lead line makes the live plan block authoritative
-  // for all current-setup questions, in every mode. On a draft it also flags that
-  // nothing is live yet, so Blot doesn't give learning-phase advice pre-launch.
-  if (planStructureBlock) {
+  // Plan-awareness directive. The actual CURRENT PLAN STATE (ad-set count,
+  // targeting, budget, objective) is attached to the user's LATEST message this
+  // turn (runBlot injects it there so recency beats stale "2 ad sets" claims sitting
+  // in the chat history). Here we only tell Blot the block exists and to trust it —
+  // and, on a draft, that nothing is live so it shouldn't give learning-phase advice.
+  if (hasPlanState) {
     parts.push(
       planIsLive
-        ? "[PLAN — READ THIS FIRST] A [CURRENT PLAN STRUCTURE] block appears below with this campaign's plan of record. For the CURRENT count + setup of a live campaign, prefer the live Meta data; use the plan block for the strategy it launched on. Never answer setup questions by counting from the conversation history."
-        : "[LIVE PLAN — READ THIS FIRST] A [CURRENT PLAN STRUCTURE] block appears further below. This campaign is a DRAFT still being planned — it is NOT live on Meta, so give pre-launch advice only (no learning-phase timing, 48-hour holds, or mid-flight budget talk). That block is rebuilt live every turn and is the ONLY authoritative source for the current setup — how many ad sets and ads exist, targeting, budget, objective. For ANY question about the current setup or counts, answer from it. NEVER count or infer from the conversation history: the user adds and removes ad sets in the UI between turns, so the chat log goes stale. If your memory disagrees with the block, the block is right."
+        ? "[PLAN AWARENESS] A CURRENT PLAN STRUCTURE block is attached to the user's latest message — this campaign's plan of record. For the current count + setup of this LIVE campaign, prefer the live Meta data above; use the attached plan for the strategy it launched on. NEVER answer a setup/count question by counting from earlier messages in this chat."
+        : "[PLAN AWARENESS] A CURRENT PLAN STRUCTURE block is attached to the user's latest message. It is rebuilt live every turn and is the ONLY authoritative source for this plan's setup — how many ad sets and ads exist, their targeting, budget, and objective. Answer EVERY question about the current setup or counts from THAT block, never from earlier messages: the user adds and removes ad sets in the UI between your turns, so the chat log goes stale (they may have discussed adding an ad set, or added then removed one — only the attached block reflects reality). This campaign is a DRAFT — not live on Meta yet — so give pre-launch advice only: NO learning-phase timing, 48-hour holds, judging results after 7 days, or mid-flight budget talk."
     );
   }
   parts.push(
@@ -352,9 +348,6 @@ export function buildSimplePrompt({
   if (mode === "analyze" && hasCampaignContext) parts.push(analyst);
   if (businessContext) parts.push(`\n[BUSINESS CONTEXT]\n${businessContext}`);
   if (hasCampaignContext && campaignContext) parts.push(campaignContext);
-  // The detailed live plan structure (computed up top for the front-loaded
-  // pointer). Sits with the campaign data so the counts read alongside it.
-  if (planStructureBlock) parts.push(`\n${planStructureBlock}`);
   // Per-turn directives + context the route assembled: notification / action / focused-recommendation
   // handoffs, picker selections, multi-action, web-search results, product context. Placed after the
   // campaign data so the imperatives are grounded in — and read right after — the numbers above.

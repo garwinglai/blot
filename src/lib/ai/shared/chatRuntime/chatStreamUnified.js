@@ -22,6 +22,9 @@ export async function* chatStreamUnified({
   message,
   history = [],
   systemPrompt,
+  // Authoritative CURRENT state (e.g. the live plan structure) injected right
+  // before the user's message so recency beats stale claims in the chat history.
+  groundingBlock = "",
   tools = {},
   model: preferredModel = null,
   mode = "converse",
@@ -54,7 +57,7 @@ export async function* chatStreamUnified({
   // from cache at 0.1x instead of full price. Behavior-neutral — the model sees
   // identical input. Non-Anthropic fallbacks ignore the `anthropic` namespace.
   const cachePrompt = isPromptCacheEnabled();
-  const conversation = toMessages(history, message);
+  const conversation = toMessages(history, message, groundingBlock);
   const messages = cachePrompt
     ? [
         {
@@ -443,7 +446,7 @@ export async function* chatStreamUnified({
         "fast",
         {
           system: retrySystem,
-          messages: toMessages(history, message),
+          messages: toMessages(history, message, groundingBlock),
           maxTokens: 1000,
           ...(providerOptions && { providerOptions }),
           ...(abortSignal && { abortSignal }),
@@ -484,7 +487,7 @@ export async function* chatStreamUnified({
         "chat",
         {
           system: systemPrompt,
-          messages: toMessages(history, message),
+          messages: toMessages(history, message, groundingBlock),
           maxTokens: 16000,
           ...(providerOptions && { providerOptions }),
           ...(abortSignal && { abortSignal }),

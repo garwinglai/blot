@@ -173,6 +173,10 @@ export function useChatOrchestration() {
       // A ledger card (a check / question / manual task) passes its id so the
       // record_analysis_outcome tool resolves THIS exact row when the owner answers.
       const ledgerItemId = e?.detail?.ledgerItemId || null;
+      // A plan surface (e.g. the Ad sets page) passes its planId so the chat scopes
+      // to the plan the user is editing WITHOUT pinning (pinning forces analyze
+      // mode). Flows to handleSend as extraMetadata.scopePlanId → pageContext.planId.
+      const planId = e?.detail?.planId || null;
       const extraBody =
         campaignId || focusRecommendationId || ledgerItemId
           ? {
@@ -181,7 +185,8 @@ export function useChatOrchestration() {
               ...(ledgerItemId ? { ledger_item_id: ledgerItemId } : {}),
             }
           : null;
-      handleSendRef.current?.(text, {}, null, null, null, [], null, null, null, null, extraBody);
+      const scopeMeta = planId ? { scopePlanId: planId } : null;
+      handleSendRef.current?.(text, {}, null, null, null, [], null, null, scopeMeta, null, extraBody);
     }
     window.addEventListener("blot:auto-send", onAutoSend);
     return () => window.removeEventListener("blot:auto-send", onAutoSend);
@@ -314,15 +319,20 @@ export function useChatOrchestration() {
         // plan exists in this conversation, we always send it so the chat stays
         // plan-aware whether or not the side panel is open. The panel field stays
         // accurate to whatever the user is actually viewing.
+        // Which plan this turn is about. An explicit scopePlanId (e.g. a UI action
+        // on the Ad sets page firing blot:auto-send) wins over the conversation's
+        // resolvedPlanId, so the chat scopes to the plan the user is actually
+        // editing — even before Blot has "adopted" it into conversation metadata.
+        const effectivePlanId = extraMetadata?.scopePlanId || resolvedPlanId;
         // Send the planId whenever the conversation is scoped to a plan — the
         // server reads plan_data fresh from the DB, so we don't gate on the plan
         // hook having loaded plan_data (which left Blot without the live structure
-        // for the first turns after opening a plan). plan_data rides along as a
-        // fallback when present.
-        const planContextFields = resolvedPlanId
+        // for the first turns after opening a plan). The client plan_data rides
+        // along only when it's for THIS plan (else the server-fresh copy wins).
+        const planContextFields = effectivePlanId
           ? {
-              planId: resolvedPlanId,
-              ...(plan?.plan_data ? { plan_data: plan.plan_data } : {}),
+              planId: effectivePlanId,
+              ...(effectivePlanId === resolvedPlanId && plan?.plan_data ? { plan_data: plan.plan_data } : {}),
               brand_kit_summary: {
                 business_name: brandKit?.business?.name || brandKit?.business_name || null,
                 industry: brandKit?.business?.industry || brandKit?.industry || null,
