@@ -103,7 +103,7 @@ describe("buildPlanEditPayload — semantic field translation (chat ⇄ brief pa
     expect(updates.campaigns[0].ad_sets[0].targeting.geo_locations.countries).toEqual(["GB"]);
   });
 
-  it("add_ad_set appends a new ad set (even split) with structure/budget regen", () => {
+  it("add_ad_set appends a new ad set (even split) and NEVER requests structure regen", () => {
     const { updates, regenerate } = buildPlanEditPayload({
       changes: [{ field: "add_ad_set", new_value: { role: "prospecting", audience_note: "New interest test" } }],
       planData: samplePlan(),
@@ -112,12 +112,14 @@ describe("buildPlanEditPayload — semantic field translation (chat ⇄ brief pa
     expect(updates.ad_sets).toHaveLength(2);
     expect(updates.ad_sets.map((a) => a.budget_split_pct)).toEqual([50, 50]);
     expect(updates.ad_sets[1].targeting_rationale).toBe("New interest test");
-    expect(regenerate).toContain("structure");
     expect(regenerate).toContain("budget");
+    // The PATCH "structure" regen rebuilds ad_sets from scratch and would wipe
+    // the appended set — must NOT be requested for an add_ad_set.
+    expect(regenerate).not.toContain("structure");
   });
 
-  it("bundles add_ad_set with a budget bump (comprehensive up-funnel edit)", () => {
-    const { updates } = buildPlanEditPayload({
+  it("bundling a budget bump can't smuggle structure regen back in (clobber guard)", () => {
+    const { updates, regenerate } = buildPlanEditPayload({
       changes: [
         { field: "budget_cents", new_value: 12000 },
         { field: "add_ad_set", new_value: { role: "prospecting" } },
@@ -127,5 +129,24 @@ describe("buildPlanEditPayload — semantic field translation (chat ⇄ brief pa
     // Both land in one payload: the raised campaign budget AND the second set.
     expect(updates.budget_cents).toBe(12000);
     expect(updates.ad_sets).toHaveLength(2);
+    // budget_cents alone would request "structure"; with an add_ad_set present it
+    // is stripped so the appended set survives the PATCH regen.
+    expect(regenerate).not.toContain("structure");
+  });
+
+  it("add_ad_set seeds Blot-resolved interests onto the new set + drops Advantage+", () => {
+    const { updates } = buildPlanEditPayload({
+      changes: [{
+        field: "add_ad_set",
+        new_value: {
+          role: "prospecting",
+          interests: [{ id: "6003", name: "Dog owners" }, { id: "6004", name: "Petco" }],
+        },
+      }],
+      planData: samplePlan(),
+    });
+    const added = updates.ad_sets[1];
+    expect(added.targeting.interests).toEqual([{ id: "6003", name: "Dog owners" }, { id: "6004", name: "Petco" }]);
+    expect(added.targeting.advantage_audience).toBe(false);
   });
 });

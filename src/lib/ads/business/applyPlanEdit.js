@@ -133,6 +133,17 @@ export function buildPlanEditPayload({ changes, evaluation, useBlotVersion = fal
     fieldRegen.forEach((flag) => regenerateSet.add(flag));
   }
 
+  // Adding an ad set EXPLICITLY authors the ad-set array (buildAddAdSet appended
+  // the new set). The PATCH route's "structure" regen rebuilds ad_sets from
+  // scratch via buildCampaignStructure, which would DISCARD that appended set.
+  // A bundled budget_cents change requests "structure" on its own, so stripping
+  // it only from add_ad_set's own rules isn't enough — drop it for the whole
+  // batch whenever an add_ad_set is present. Budget/viability still refresh via
+  // the "budget" + "learning_phase" flags, which read the ad sets, never rebuild.
+  if (changes.some((c) => c.field === "add_ad_set")) {
+    regenerateSet.delete("structure");
+  }
+
   // Build the user_overrides entries to APPEND server-side. The PATCH route
   // reads the existing array and appends atomically — never compute the merged
   // array client-side, because two rapid edits would both read a stale SWR
