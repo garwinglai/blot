@@ -21,7 +21,7 @@ export function createArchiveEntityTool(context) {
   return tool({
     description:
       "Archive a campaign, ad set, or ad on Meta. Call this when the user says archive, " +
-      "delete, remove, or kill permanently. Archive is irreversible — the approval card " +
+      "delete, remove, or kill permanently. Archive is irreversible — the confirm step " +
       "includes an explicit 'are you sure?' confirmation step. Prefer pause for temporary stops. " +
       "Nothing hits Meta until the user approves + confirms.",
     inputSchema: z.object({

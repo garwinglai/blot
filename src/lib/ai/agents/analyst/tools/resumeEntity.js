@@ -21,7 +21,7 @@ export function createResumeEntityTool(context) {
   return tool({
     description:
       "Resume a paused campaign, ad set, or ad on Meta. Call this whenever the user says resume, " +
-      "unpause, restart, or turn back on. Surfaces a HITL approval card with a dormancy warning when " +
+      "unpause, restart, or turn back on. Surfaces a confirm step with a dormancy warning when " +
       "the entity has been paused 7+ days. Nothing hits Meta until the user approves.",
     inputSchema: z.object({
       entity_type: z.enum(ENTITY_TYPES),

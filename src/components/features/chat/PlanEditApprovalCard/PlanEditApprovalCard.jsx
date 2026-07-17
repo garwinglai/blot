@@ -55,6 +55,13 @@ export default function PlanEditApprovalCard({
   const [errorMessage, setErrorMessage] = useState(null);
   const requestSettledRef = useRef(false);
 
+  // Per-row selection — every change starts checked; the user unchecks any they
+  // don't want. Index-aligned with proposedChanges.
+  const [included, setIncluded] = useState(() => proposedChanges.map(() => true));
+  // Per-row value pick — for a row where Blot recommends a different value, the
+  // user can swap to Blot's number. Default false (keep the user's asked value).
+  const [useBlot, setUseBlot] = useState(() => proposedChanges.map(() => false));
+
   // Track mount state so the animation loop bails if the component unmounts
   // mid-apply. Otherwise setState fires on an unmounted component.
   const mountedRef = useRef(true);
@@ -68,13 +75,14 @@ export default function PlanEditApprovalCard({
   const isPersistedDone = appliedStatus === "applied" || appliedStatus === "kept_as_is";
   const isFinalNoOp = appliedStatus === "kept_as_is" || (isStale && phase === "idle");
 
-  // Build merged "Blot's version" — substitutes only the disagreed fields
-  const blotChanges = useMemo(() => {
-    if (!recommendation?.changes) return null;
-    return recommendation.changes.map((rc) => ({
-      field: rc.field,
-      new_value: rc.value,
-    }));
+  // Raw Blot-recommended value per field (only where Blot substitutes a different
+  // number than the user asked for). Drives the per-row "use Blot's X" swap.
+  const blotValueByField = useMemo(() => {
+    const map = {};
+    for (const rc of recommendation?.changes || []) {
+      if (rc.isBlotSubstitution) map[rc.field] = rc.value;
+    }
+    return map;
   }, [recommendation]);
 
   // ── Render: applied (persisted, permanent) ─────────────────────────────────
@@ -122,15 +130,37 @@ export default function PlanEditApprovalCard({
   }
 
   // ── Pending or applying ────────────────────────────────────────────────────
-  const isApplying = phase === "applying-blot" || phase === "applying-user";
-  const showAdaptiveBlotButton = !!recommendation && !guardrailViolation;
-  const applyDisabled = isApplying || !!guardrailViolation || !messageIdReady;
+  const isApplying = phase === "applying-user";
+  // Checkboxes appear whenever the bundle has more than one change (a single
+  // change just applies or doesn't). Each row can still swap to Blot's value.
+  const selectableRows = proposedChanges.length > 1;
+  const noneIncluded = selectableRows && !included.some(Boolean);
+  const applyDisabled = isApplying || !!guardrailViolation || !messageIdReady || noneIncluded;
 
-  async function handleApply(useBlotVersion) {
+  function toggleRow(i) {
+    setIncluded((prev) => prev.map((v, idx) => (idx === i ? !v : v)));
+  }
+  function toggleBlot(i) {
+    setUseBlot((prev) => prev.map((v, idx) => (idx === i ? !v : v)));
+  }
+
+  // Resolve one proposed change into what actually applies: Blot's value if the
+  // user swapped to it and Blot has one, otherwise the user's asked value.
+  function resolveChange(c, i) {
+    const blotVal = blotValueByField[c.field];
+    if (useBlot[i] && blotVal !== undefined) return { ...c, new_value: blotVal };
+    return c;
+  }
+
+  async function handleApply() {
     if (applyDisabled) return;
-    const changesToApply = useBlotVersion && blotChanges ? blotChanges : proposedChanges;
+    const changesToApply = proposedChanges
+      .map((c, i) => ({ c, i }))
+      .filter(({ i }) => !selectableRows || included[i])
+      .map(({ c, i }) => resolveChange(c, i));
+    if (changesToApply.length === 0) return;
     setActiveChanges(changesToApply);
-    setPhase(useBlotVersion ? "applying-blot" : "applying-user");
+    setPhase("applying-user");
     setErrorMessage(null);
     requestSettledRef.current = false;
 
@@ -139,7 +169,10 @@ export default function PlanEditApprovalCard({
 
     const applyPromise = (async () => {
       try {
-        await onApply(changesToApply, { useBlotVersion });
+        // Per-row swaps already baked the chosen value into each change, so the
+        // payload builder treats this as the user's version and records an
+        // override only where the applied value still differs from Blot's.
+        await onApply(changesToApply, { useBlotVersion: false });
         requestSettledRef.current = true;
         return { ok: true };
       } catch (err) {
@@ -232,14 +265,28 @@ export default function PlanEditApprovalCard({
     <Shell summary={summary} tone={tone}>
       {(isApplying ? activeChanges : proposedChanges).map((c, i) => {
         const display = renderChangeDisplay(c, payload);
+        // A row can swap to Blot's value when Blot recommends a different number.
+        const hasBlot = !isApplying && !!display.blotSuggestion;
+        const rowUsesBlot = hasBlot && useBlot[i];
+        const activeTo = rowUsesBlot ? display.blotSuggestion : display.to;
+        const swapLabel = hasBlot
+          ? rowUsesBlot
+            ? `use your ${display.to}`
+            : `use Blot's ${display.blotSuggestion}`
+          : null;
         return (
           <DiffRow
             key={`${c.field}-${i}`}
             status={isApplying ? rowStatuses[i] || "pending" : "pending"}
             label={display.label}
             fromDisplay={display.from}
-            toDisplay={display.to}
-            blotSuggestion={isApplying ? null : display.blotSuggestion}
+            toDisplay={isApplying ? display.to : activeTo}
+            selectable={!isApplying && selectableRows}
+            included={included[i]}
+            onToggle={() => toggleRow(i)}
+            usingBlot={rowUsesBlot}
+            swapLabel={swapLabel}
+            onToggleBlot={hasBlot ? () => toggleBlot(i) : null}
           />
         );
       })}
@@ -268,27 +315,17 @@ export default function PlanEditApprovalCard({
         {!messageIdReady && !isApplying && (
           <span className="mr-auto text-[10px] text-slate/50 italic">saving</span>
         )}
-        {showAdaptiveBlotButton && (
-          <Button
-            variant="secondary"
-            size="sm"
-            className="!px-3 !py-1 !text-[11px] !rounded-md"
-            onClick={() => handleApply(true)}
-            disabled={applyDisabled}
-            loading={phase === "applying-blot"}
-          >
-            Apply Blot's
-          </Button>
-        )}
         <Button
-          variant={showAdaptiveBlotButton ? "outline" : "secondary"}
+          variant="secondary"
           size="sm"
           className="!px-3 !py-1 !text-[11px] !rounded-md"
-          onClick={() => handleApply(false)}
+          onClick={handleApply}
           disabled={applyDisabled}
           loading={phase === "applying-user"}
         >
-          {showAdaptiveBlotButton ? "Apply yours" : "Apply"}
+          {selectableRows && included.some((v) => !v)
+            ? `Apply ${included.filter(Boolean).length} selected`
+            : "Apply"}
         </Button>
         <Button
           variant="ghost"

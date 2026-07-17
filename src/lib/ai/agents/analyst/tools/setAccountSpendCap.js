@@ -4,7 +4,7 @@
  * Account-level: it affects EVERY active campaign, not just the one in view. The tool reads
  * the live account state (only a self-imposed cap is API-fixable; a disabled/unsettled account
  * is a billing problem we route to manual) and computes the blast radius — the other active
- * campaigns that will resume delivery — so the approval card can surface it before consent.
+ * campaigns that will resume delivery — so the confirm step can surface it before consent.
  *
  * Per feedback_no_hard_blocks: the blast radius and the Meta floor surface as WARNINGS on the
  * card, never tool errors. Nothing hits Meta until the user approves.
@@ -24,7 +24,7 @@ export function createSetAccountSpendCapTool(context) {
       "Raise or remove the AD-ACCOUNT spending limit (the total the whole account is allowed to " +
       "spend). Call this when the user wants to lift an account spend cap or give the account more " +
       "headroom. This is ACCOUNT-LEVEL — it lets every active campaign resume, not just the one in " +
-      "view, so the approval card surfaces which other campaigns will start spending. Nothing hits " +
+      "view, so the confirm step surfaces which other campaigns will start spending. Nothing hits " +
       "Meta until the user approves.",
     inputSchema: z.object({
       remove_cap: z.boolean().optional().describe("True to remove the limit entirely"),

@@ -14,34 +14,7 @@ import {
 } from "@/lib/ads/plan/adSetEditTransforms";
 import PlanAdSetCard from "./PlanAdSetCard";
 import RegenConsentBanner from "./RegenConsentBanner";
-import AddAdSetModal from "./AddAdSetModal";
 import AdSetNavRail from "./AdSetNavRail";
-
-// Kick off a Blot advice turn from a UI action — posts the text as a user
-// message and streams Blot's reply with a thinking indicator (same bridge the
-// creative regen + report cards use). Deliberately does NOT pin the campaign:
-// a pin forces ANALYZE mode (route.js), which reads live performance and can't
-// reason about a planning-stage plan. Unpinned, the plan reaches Blot as
-// pageContext.plan_data (the user is viewing it), so Blot advises with the
-// full plan in hand — and, on the recompute path, proposes a plan-update card
-// (propose_plan_edit) the user approves to apply.
-// planId scopes the chat to THIS plan (unpinned) so Blot reads the current plan
-// structure even before it has adopted the plan into conversation metadata — the
-// fix for "how many ad sets?" answering from stale chat instead of the real plan.
-function askBlot(text, planId = null) {
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent("blot:auto-send", { detail: { text, planId } }));
-}
-
-// User-voiced prompts (auto-send posts them as the user's message, so they read
-// like something the user typed — short + natural). The detailed behavior lives
-// where it belongs (Blot's system prompt + the propose_plan_edit tool
-// description), NOT stuffed into the visible message:
-//   - Recompute → Blot gives its read + recommendation and ASKS before proposing
-//     a plan-update card (consultative, not a forced card). See proposePlanEdit.
-//   - Manual → the user already added the set via the UI, so Blot coaches it.
-const RECOMPUTE_PROMPT = "Add a new ad set for me.";
-const MANUAL_PROMPT = "I just added a new ad set myself. What should I know before I set it up?";
 
 // Resizable rail bounds (px). Narrow default so the card gets the room; the user
 // drags wider when the ad-set names run long.
@@ -69,7 +42,6 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
   const { draft } = useCohortDraft(campaign?.id ? plan?.id : null);
   const [pendingRegen, setPendingRegen] = useState(null);
   const [regenBusy, setRegenBusy] = useState(false);
-  const [showAddModal, setShowAddModal] = useState(false);
   // A structural mutation (add / remove ad set) is in flight — dims the content
   // + shows a spinner so the change is visible while the PATCH round-trips.
   const [busy, setBusy] = useState(false);
@@ -179,10 +151,11 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
     }
   }
 
-  // "Add it myself" — append a fresh broad ad set (the user edits it), land on
-  // the new set, then hand off to Blot for a review pass.
-  async function handleAddManually() {
-    setShowAddModal(false);
+  // "Add an ad set" — append a fresh broad ad set and land on it. The button is a
+  // direct action now: no modal, no chat hand-off. If the user wants Blot to weigh
+  // in on whether to add one (and set up its targeting, ads, and creatives), they
+  // ask Blot in chat, where it recommends and proposes the change for approval.
+  async function handleAddAdSet() {
     const newIndex = adSets.length; // buildAddAdSet appends to the end
     setBusy(true);
     try {
@@ -191,7 +164,6 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
     } finally {
       setBusy(false);
     }
-    askBlot(MANUAL_PROMPT, plan.id);
   }
 
   // Remove a set, then move the view to a set that still exists. Busy state so
@@ -204,14 +176,6 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
     } finally {
       setBusy(false);
     }
-  }
-
-  // "See what Blot recommends" (Option A) — Blot weighs the full funnel and, if
-  // it recommends adding the set, surfaces one plan-update card the user approves
-  // to apply every change at once. Consent-gated; the user has the final say.
-  function handleRecompute() {
-    setShowAddModal(false);
-    askBlot(RECOMPUTE_PROMPT, plan.id);
   }
 
   return (
@@ -249,8 +213,9 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
         {isEditable && (
           <button
             type="button"
-            onClick={() => setShowAddModal(true)}
-            className="shrink-0 inline-flex items-center gap-1.5 text-[12px] font-medium text-plum hover:text-plum/80 transition-colors"
+            onClick={handleAddAdSet}
+            disabled={busy}
+            className="shrink-0 inline-flex items-center gap-1.5 text-[12px] font-medium text-plum hover:text-plum/80 transition-colors disabled:opacity-50"
           >
             <PlusIcon className="w-4 h-4" /> Add an ad set
           </button>
@@ -302,12 +267,6 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
         </div>
       )}
 
-      <AddAdSetModal
-        isOpen={showAddModal}
-        onClose={() => setShowAddModal(false)}
-        onRecompute={handleRecompute}
-        onManual={handleAddManually}
-      />
       </div>
     </div>
   );

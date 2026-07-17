@@ -27,12 +27,12 @@ export function createPauseEntityTool(context) {
       "Pause a campaign, ad set, or ad on Meta. Call this whenever the user says pause, stop, turn off, " +
       "or kill — also when performance analysis clearly warrants it. When the user specifies a duration " +
       "(e.g. 'pause for 10 days', 'pause until next Monday'), pass resume_after_days so Blot surfaces a " +
-      "resume recommendation when the window elapses. Surfaces a HITL approval card; nothing hits Meta " +
+      "resume recommendation when the window elapses. Surfaces a confirm step; nothing hits Meta " +
       "until the user approves.",
     inputSchema: z.object({
       entity_type: z.enum(ENTITY_TYPES).describe("What to pause: campaign, adset, or ad"),
       entity_id: z.string().describe("Meta ID of the entity"),
-      entity_name: z.string().describe("Human-readable name shown on the approval card"),
+      entity_name: z.string().describe("Human-readable name shown on the confirm step"),
       reason: z.string().min(10).describe("Strategic reason with specific numbers (e.g., 'CPA $45 vs $20 target, 0 conversions in 5 days')"),
       resume_after_days: z
         .number()

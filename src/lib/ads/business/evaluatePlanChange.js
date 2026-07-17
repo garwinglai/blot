@@ -381,9 +381,10 @@ function handleAddAdSet(newValue, hypothetical) {
   return {
     verdict: "neutral",
     reasoning:
-      `Adds a ${role} ad set, bringing the campaign to ${count} ad sets. ` +
-      `Budget splits across them, so each set gets a smaller share — check the budget line so every set still clears Meta's learning phase. ` +
-      `The new set starts broad (Advantage+). After you apply, refine its interests on the Ad sets page.`,
+      `Adds a ${role} ad set, so the campaign will run ${count} ad sets. ` +
+      `Your daily budget splits evenly across them, so each set gets a smaller share of the spend. ` +
+      `Give the new set its own audience or angle so the extra set earns its keep. ` +
+      `It starts with broad targeting, and you can fine-tune it once the change is applied.`,
     sources: ["learningPhaseViability"],
     recommendedValue: null,
     recommendedReasoning: null,

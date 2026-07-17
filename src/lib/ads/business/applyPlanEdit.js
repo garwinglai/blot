@@ -143,7 +143,10 @@ export function buildPlanEditPayload({ changes, evaluation, useBlotVersion = fal
       const subst = evaluation.recommendation.changes.find(
         (rc) => rc.field === c.field && rc.isBlotSubstitution
       );
-      if (subst) {
+      // Record an override ONLY when the applied value still differs from Blot's.
+      // The card now lets the user adopt Blot's number per row; when they do,
+      // c.new_value equals subst.value and it's not an override signal.
+      if (subst && String(subst.value) !== String(c.new_value)) {
         overridesToAppend.push({
           timestamp: new Date().toISOString(),
           field: c.field,

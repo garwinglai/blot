@@ -50,7 +50,7 @@ export function createProposeCreativeTool(context) {
       "Add an already-generated creative to a live ad set — the COMMIT step, called once the owner " +
       "okays the creative. Does NOT generate (use generate_ad / edit_image for that). Pass the chosen " +
       "image's id (from a generate_ad result), the ad set to add it to, and the copy. This surfaces a " +
-      "standard approval card; on approval the ad is added to the ad set. Adding a fresh ad RESTARTS " +
+      "confirm step; on approval the ad is added to the ad set. Adding a fresh ad RESTARTS " +
       "the ad set's learning phase (warned on the card).",
     inputSchema: z.object({
       ad_set_id: z.string().describe("Meta ad set ID to add the creative to (the recommended entity)"),

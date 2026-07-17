@@ -1,5 +1,5 @@
 /**
- * propose_plan_edit tool — surface a HITL approval card for a plan change.
+ * propose_plan_edit tool — surface a confirm step for a plan change.
  *
  * The AI calls this whenever the user asks to change anything about a plan that
  * already exists. The tool runs the proposed change(s) through the deterministic
@@ -54,7 +54,7 @@ export function createProposePlanEditTool(context) {
       "Propose one or more changes to the user's open campaign plan. Call this whenever " +
       "the user asks to change anything about a plan that already exists (budget, duration, " +
       "objective, audience, creative angles, targets, etc.). Returns a structured pending_action " +
-      "that surfaces a HITL approval card in the chat. The plan is NOT mutated until the user " +
+      "that surfaces a confirm step in the chat. The plan is NOT mutated until the user " +
       "clicks Apply on the card. Bundle everything a request touches into a SINGLE call — the " +
       "card applies all changes together. " +
       "ADDING AN AD SET is a bigger, structural change — treat it as a CONVERSATION, not a one-shot " +
@@ -112,7 +112,7 @@ export function createProposePlanEditTool(context) {
         .string()
         .describe(
           "One-sentence plain-language summary of what the user is asking to change. " +
-            "Will appear in the approval card header."
+            "Shown at the top of the change the user reviews and approves."
         ),
     }),
     execute: async ({ changes, summary }) => {

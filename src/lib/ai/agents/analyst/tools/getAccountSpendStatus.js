@@ -38,7 +38,7 @@ export function createGetAccountSpendStatusTool(context) {
         if (hasCampaignContext && a.accountStatus === "active") {
           result.blot_can_change_it =
             "You can raise or remove this cap for the user yourself with the set_account_spend_cap tool " +
-            "(it surfaces an approval card; nothing changes until they approve). OFFER to do it. Do not " +
+            "(it surfaces a confirm step; nothing changes until they approve). OFFER to do it. Do not " +
             "tell them to go to Meta settings unless they'd rather do it themselves.";
         }
         return JSON.stringify(result);

@@ -221,15 +221,20 @@ export function buildAdSetCustomAudiencesUpdate(planData, index, { include = [],
  * ad set's targeting (the shape push reads + Meta needs back). Deduped by id;
  * name is required so push can send it and the chip can render. Empty clears.
  */
-export function buildAdSetInterestsUpdate(planData, index, interests) {
+/** Sanitize a raw interests list into Meta-shaped {id, name} rows, deduped. */
+function cleanInterests(interests) {
   const seen = new Set();
-  const clean = (Array.isArray(interests) ? interests : [])
+  return (Array.isArray(interests) ? interests : [])
     .map((i) => ({ id: String(i?.id ?? ""), name: i?.name || "" }))
     .filter((i) => {
       if (!i.id || !i.name || seen.has(i.id)) return false;
       seen.add(i.id);
       return true;
     });
+}
+
+export function buildAdSetInterestsUpdate(planData, index, interests) {
+  const clean = cleanInterests(interests);
   const next = getAdSets(planData).map((a, i) => {
     if (i !== index) return a;
     const t = a?.targeting || {};
@@ -400,6 +405,15 @@ export function buildAddAdSet(planData, config = {}) {
   const adSets = getAdSets(planData);
   const base = adSets[adSets.length - 1] || {};
   const n = adSets.length + 1;
+  // Start broad (inherits geo/placements, resets audience). If the caller passes
+  // resolved interests (Blot picked them in chat), seed them onto the set and
+  // drop Advantage+ audience expansion so the interests actually bound delivery.
+  const targeting = broadTargetingFrom(base.targeting);
+  const interests = cleanInterests(config?.interests);
+  if (interests.length) {
+    targeting.interests = interests;
+    targeting.advantage_audience = false;
+  }
   const copy = {
     ...base,
     role: config?.role || "prospecting",
@@ -407,7 +421,7 @@ export function buildAddAdSet(planData, config = {}) {
     name_override: null, // a fresh ad set names itself, never inherits the parent's rename
     lead_form_id: null, // a fresh ad set picks its own form / destination
     lead_form_name: null,
-    targeting: broadTargetingFrom(base.targeting),
+    targeting,
     targeting_rationale: config?.audience_note || null, // never inherit the base set's rationale
   };
   // Name by convention ({Audience} | {Geo}) rather than a bare ordinal, so the

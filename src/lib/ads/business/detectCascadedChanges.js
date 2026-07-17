@@ -109,17 +109,22 @@ export function detectCascadedChanges(originalPlan, hypotheticalPlan, brandKit) 
   }
 
   // ── Creative spec change ──
+  // Only a REAL structure change cascades into the creative format. Without a
+  // structure change the format "difference" is just a default-value artifact
+  // (e.g. an older plan with no stored creative_format reads as "static_ads"),
+  // which produced a nonsense "ADVANTAGE_PLUS → ADVANTAGE_PLUS" warning.
   const origFormat = originalPlan.campaigns?.[0]?.creative_format || "static_ads";
   const newFormat = hypDecision.creativeSpec?.format || "static_ads";
-  if (newFormat !== origFormat) {
+  if (hypDecision.structure !== origStructure && newFormat !== origFormat) {
     changes.push({
       field: "creative_format",
       from: origFormat,
       to: newFormat,
-      reason: `Campaign structure changed from ${origStructure} to ${hypDecision.structure} — creative format updates from ${origFormat} to ${newFormat}.`,
+      reason: `Campaign structure changed from ${origStructure} to ${hypDecision.structure}, so the creative format updates from ${origFormat} to ${newFormat}.`,
       severity: "creative_change",
     });
   }
 
-  return changes;
+  // Final guard: never surface a "change" whose before and after are identical.
+  return changes.filter((c) => String(c.from) !== String(c.to));
 }

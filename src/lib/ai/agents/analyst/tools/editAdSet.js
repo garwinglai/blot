@@ -30,7 +30,7 @@ export function createEditAdSetTool(context) {
       "until the user approves; Meta validates the change first.",
     inputSchema: z.object({
       entity_id: z.string().describe("Meta ad set ID to edit"),
-      entity_name: z.string().describe("Ad set name, for the approval card"),
+      entity_name: z.string().describe("Ad set name, for the confirm step"),
       publisher_platforms: z
         .array(z.enum(["facebook", "instagram", "audience_network", "messenger"]))
         .min(1)
