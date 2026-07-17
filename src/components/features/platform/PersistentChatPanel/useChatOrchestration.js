@@ -483,13 +483,24 @@ export function useChatOrchestration() {
 
   // Workspace bridge — a panel (e.g. the Plan list) asked to open a specific
   // conversation. Switch to it unless it's already the active chat.
+  //
+  // Use navigateToConversation (history.replaceState) here, NOT selectConversation
+  // (router.push). The panel that fired this request (PlanPanel.openPlan) just set
+  // ?panel=plan&cid=<campaign> via history.replaceState. A router.push races with
+  // that replaceState — it doesn't update window.location synchronously, so the
+  // panel's tab-sync replaceState re-pins the OLD path and the conversation-path
+  // update is dropped. The browser URL then keeps the previously-viewed
+  // conversation in the path while cid points at the new plan, and a refresh loads
+  // the wrong chat. navigateToConversation writes path + current search in one
+  // replaceState, so it composes with the panel's writes and the URL stays correct.
   useEffect(() => {
     if (!openConvRequest || openConvRequest.seq === openConvSeqRef.current) return;
     openConvSeqRef.current = openConvRequest.seq;
     if (openConvRequest.id && openConvRequest.id !== currentId) {
-      handleSelectConversation(openConvRequest.id);
+      navigateToConversation(openConvRequest.id);
+      setShowLibrary(false);
     }
-  }, [openConvRequest, currentId, handleSelectConversation]);
+  }, [openConvRequest, currentId, navigateToConversation]);
 
   const handleSendQuickReply = useCallback(
     // Third arg (extraBody) lets callers pass top-level keys to the chat

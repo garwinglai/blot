@@ -179,19 +179,22 @@ export function useConversations(initialId = null) {
   }, []);
 
   const selectConversation = useCallback((id) => {
-    // Touch updated_at so this conversation sorts to the top of the library
+    // Touch updated_at so this conversation sorts to the top of the library.
     fetch(`/api/conversations/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
     }).then(() => mutate()).catch(() => {});
-    // Set state immediately so useChat re-fetches messages right away.
-    // router.push triggers a soft nav that can briefly render with stale params,
-    // so we can't rely on the useEffect sync alone.
-    navigatingToRef.current = id;
-    setCurrentId(id);
-    router.push(`/home/${id}${typeof window !== "undefined" ? window.location.search : ""}`);
-  }, [router, mutate]);
+    // Switch via history.replaceState (navigateToConversation), NOT router.push.
+    // A router.push races with any panel that owns its slice of the URL through
+    // replaceState (the Plan panel's cid/step/ad/adset writes, its tab-sync): the
+    // push doesn't update window.location synchronously, the panel's replaceState
+    // re-pins the OLD path, and the browser path freezes on the previous
+    // conversation while the chat shows the new one. A refresh then loads the
+    // wrong chat. replaceState writes path + current search atomically, so it
+    // composes with the panel's writes and the URL always stays consistent.
+    navigateToConversation(id);
+  }, [mutate, navigateToConversation]);
 
   const updateConversationTitle = useCallback(
     async (id, title) => {

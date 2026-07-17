@@ -98,10 +98,15 @@ export function createProposePlanEditTool(context) {
                   "new set targets. interests (optional) is an array of { id, name } you resolved with " +
                   "search_interests — include them so the set launches with real targeting instead of " +
                   "staying broad; omit to keep it broad + Advantage+. ads (optional) is an array of " +
-                  "{ angle, seed_asset_id? } describing the ads to build for THIS set — angle is a short " +
-                  "line on the creative angle/hook, seed_asset_id is a #-shared or generated image id to " +
-                  "build that ad from (omit to generate from the product image). When ads is present, " +
-                  "applying the change also kicks off building those creatives for the new set."
+                  "{ angle, seed_asset_id?, seed_use? } describing the ads to build for THIS set — angle " +
+                  "is a short line on the creative angle/hook, seed_asset_id is a #-shared image id to use " +
+                  "for that ad (omit to generate from the product image). seed_use tells the system how to " +
+                  "use that shared image and MUST match the `use:` from the [SHARED IMAGES] read: " +
+                  "\"drop_in\" runs the user's image AS THE AD unchanged (their finished/ad-ready image — " +
+                  "you still write the copy, the image is NOT regenerated), \"like_this\" recreates its " +
+                  "look around the product, \"seed\" generates a new ad using it as a starting point (a raw " +
+                  "product photo). Default is drop_in so a finished creative the user shared to USE is not " +
+                  "regenerated. When ads is present, applying the change also builds those ads."
               ),
             user_reason: z
               .string()

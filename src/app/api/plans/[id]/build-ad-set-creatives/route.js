@@ -71,7 +71,14 @@ export async function POST(request, { params }) {
     const box = makeBlankCreative({ ad_index: nextIndex++, ad_set_role: adSetRole, ad_set_index: adSetIndex });
     const angleText = typeof a?.angle === "string" ? a.angle.trim() : "";
     box.angle = angleText ? { label: angleText.slice(0, 80), description: angleText } : null;
-    if (a?.seed_asset_id) box.provided_image = { asset_id: String(a.seed_asset_id), use: "seed" };
+    if (a?.seed_asset_id) {
+      // How to use the user's shared image — drop_in = run it AS-IS (no image gen,
+      // just write copy), like_this = recreate its look around the product, seed =
+      // generate a new ad from it. Blot sets this from the [SHARED IMAGES] read;
+      // default drop_in so a shared image the user wants USED isn't regenerated.
+      const use = ["drop_in", "like_this", "seed"].includes(a?.seed_use) ? a.seed_use : "drop_in";
+      box.provided_image = { asset_id: String(a.seed_asset_id), use };
+    }
     return box;
   });
   await writeDraft(supabase, user.id, planId, [...(creatives || []), ...newBoxes], locked_state);
