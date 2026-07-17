@@ -356,11 +356,31 @@ function normalizeDaypart(w) {
 }
 
 /**
- * Duplicate the last ad set as a new one (convention name + fresh local id),
- * re-split budget evenly. `config` lets a caller (e.g. a Blot-proposed plan
- * edit) set the new set's role + a plain-language targeting note; targeting
- * itself stays the inherited broad + Advantage+ default (the modern default —
- * the user refines interests via the UI editors, which fetch real Meta IDs).
+ * A fresh BROAD audience derived from a base ad set's targeting: keeps what's
+ * campaign-level (geo, languages, placements) and resets the AUDIENCE to broad
+ * Advantage+ — dropping the base set's interests, custom audiences, and any
+ * age/gender narrowing. This is why a newly-added set doesn't just duplicate the
+ * last set (e.g. "Interest: Pets") — it's a clean slate the user (or Blot's
+ * follow-up) refines. Interests are picked in the UI (real Meta IDs), never here.
+ */
+function broadTargetingFrom(t = {}) {
+  const next = { advantage_audience: true };
+  const carry = ["countries", "regions", "custom_locations", "geo_locations", "local_address", "locales", "publisher_platforms"];
+  for (const k of carry) if (t[k] !== undefined) next[k] = t[k];
+  for (const p of PLACEMENT_PLATFORMS) {
+    const key = `${p}_positions`;
+    if (t[key] !== undefined) next[key] = t[key];
+  }
+  return next;
+}
+
+/**
+ * Add a new ad set (convention name + fresh local id), re-split budget evenly.
+ * The new set starts BROAD — geo/placements carry over from the last set, but
+ * the audience resets (no inherited interests), so sets stay differentiated
+ * instead of cloning "Interest: Pets" down the list. `config` lets a caller
+ * (e.g. a Blot-proposed plan edit) set the role (prospecting vs retargeting →
+ * different name) and a plain-language targeting note shown as the rationale.
  */
 export function buildAddAdSet(planData, config = {}) {
   const adSets = getAdSets(planData);
@@ -368,12 +388,13 @@ export function buildAddAdSet(planData, config = {}) {
   const n = adSets.length + 1;
   const copy = {
     ...base,
-    role: config?.role || base.role || "prospecting",
+    role: config?.role || "prospecting",
     ad_set_id_local: `local_adset_${n}`,
     name_override: null, // a fresh ad set names itself, never inherits the parent's rename
     lead_form_id: null, // a fresh ad set picks its own form / destination
     lead_form_name: null,
-    ...(config?.audience_note ? { targeting_rationale: config.audience_note } : {}),
+    targeting: broadTargetingFrom(base.targeting),
+    targeting_rationale: config?.audience_note || null, // never inherit the base set's rationale
   };
   // Name by convention ({Audience} | {Geo}) rather than a bare ordinal, so the
   // stored name reads like a media buyer's and the Meta push name follows suit.

@@ -188,6 +188,35 @@ describe("buildAddAdSet / buildRemoveAdSet — with even budget re-split", () =>
     expect(added.name).toBe("Retargeting | US");
   });
 
+  it("starts BROAD — drops the base set's interests + rationale (no 'Interest: Pets' clone)", () => {
+    // A set already narrowed to a Pets interest, with a stale rationale.
+    const plan = flat([{
+      name: "Interest: Pets | US",
+      role: "prospecting",
+      targeting_rationale: "pet parents from the creative signals",
+      targeting: { countries: ["US"], interests: [{ id: "1", name: "Pets" }], advantage_audience: true },
+    }]);
+    const added = getAdSets(apply(plan, buildAddAdSet(plan)))[1];
+    // Audience reset → broad; geo carried over.
+    expect(added.targeting.interests).toBeUndefined();
+    expect(added.targeting.advantage_audience).toBe(true);
+    expect(added.targeting.countries).toEqual(["US"]);
+    expect(added.targeting_rationale).toBeNull();
+    expect(added.name).toBe("Broad | US");
+  });
+
+  it("carries geo + placements over to the new broad set", () => {
+    const plan = flat([{
+      name: "A", role: "prospecting",
+      targeting: { countries: ["CA"], publisher_platforms: ["facebook"], facebook_positions: ["feed"], interests: [{ id: "9", name: "Dogs" }] },
+    }]);
+    const added = getAdSets(apply(plan, buildAddAdSet(plan)))[1];
+    expect(added.targeting.countries).toEqual(["CA"]);
+    expect(added.targeting.publisher_platforms).toEqual(["facebook"]);
+    expect(added.targeting.facebook_positions).toEqual(["feed"]);
+    expect(added.targeting.interests).toBeUndefined(); // audience still resets
+  });
+
   it("removes an ad set and re-splits", () => {
     const plan = flat([{ name: "A" }, { name: "B" }, { name: "C" }]);
     const next = apply(plan, buildRemoveAdSet(plan, 1));

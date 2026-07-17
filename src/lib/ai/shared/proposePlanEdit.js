@@ -57,20 +57,22 @@ export function createProposePlanEditTool(context) {
       "that surfaces a HITL approval card in the chat. The plan is NOT mutated until the user " +
       "clicks Apply on the card. Bundle everything a request touches into a SINGLE call — the " +
       "card applies all changes together. " +
-      "ADDING AN AD SET is a structural change with ripple effects: use the `add_ad_set` field, " +
-      "and think through the whole funnel before you propose. A new ad set splits the budget, so " +
-      "it usually needs a `budget_cents` increase to keep every set above Meta's learning-phase " +
-      "floor; it may warrant more `test_ads`/`test_angles` (the new set needs its own creative); " +
-      "and for a retention/retargeting set the `objective` or structure may shift. Propose ALL of " +
-      "these together in one call so the user approves the complete picture, not a fragment. If " +
-      "you would advise against adding the set, say so in chat and don't call this — the user has " +
-      "the final say. " +
-      "When you propose add_ad_set, EMPHASIZE in your chat reply that the new set is created broad " +
-      "(Advantage+) and that the user should refine its exact interests on the Ad sets page after " +
-      "applying — most users miss this, so make it clear. Then recommend 2-3 specific interest " +
-      "search terms to try, grounded in this brand + the audience you have in mind (e.g. for a dog " +
-      "bed: 'Dog owners', 'Pet supplies', 'Petco'). Do NOT put interest IDs in the tool call — the " +
-      "set stays broad; the user picks the real interests in the UI. " +
+      "ADDING AN AD SET is a bigger, structural change — treat it as a CONVERSATION, not a one-shot " +
+      "card. When the user asks to add an ad set, do NOT call this tool on the first turn. Instead, " +
+      "reply in chat with your honest read: is there budget to support another set, should it test a " +
+      "different audience or angle than what's running, does it ripple up or down funnel (budget, " +
+      "objective, the extra ads the new set needs), and would you actually recommend it. Give a clear " +
+      "recommendation, then ASK the user whether they want to go ahead. If you'd advise against it, " +
+      "say so plainly. The user has the final say. " +
+      "ONLY after the user confirms they want to proceed, call this tool with the `add_ad_set` field, " +
+      "bundling everything the change touches into ONE call — the new set, a `budget_cents` increase " +
+      "if needed to keep every set above Meta's learning-phase floor, more `test_ads`/`test_angles` " +
+      "for the new set's creative, and any `objective` shift — so they approve the complete picture. " +
+      "In that same reply, EMPHASIZE that the new set is created broad (Advantage+) and that they " +
+      "should refine its exact interests on the Ad sets page after applying (most users miss this), " +
+      "and recommend 2-3 specific interest search terms to try, grounded in this brand + the audience " +
+      "you have in mind (e.g. for a dog bed: 'Dog owners', 'Pet supplies', 'Petco'). Do NOT put " +
+      "interest IDs in the tool call — the set stays broad; the user picks the real interests in the UI. " +
       "DO NOT call propose_plan_document for changes — that tool is for first-time plan creation only " +
       "and will error if you call it when a plan already exists.",
     inputSchema: z.object({
