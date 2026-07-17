@@ -25,6 +25,9 @@ describe("renderPlanStructure", () => {
     expect(out).toContain("[CURRENT PLAN STRUCTURE");
     expect(out).toMatch(/ONLY correct source|answer from here/i);
     expect(out).toMatch(/NEVER count or infer from earlier messages/);
+    // Default is DRAFT — no live-campaign advice, block is the truth.
+    expect(out).toMatch(/STAGE: DRAFT/);
+    expect(out).toMatch(/do NOT talk about learning-phase/i);
     expect(out).toContain("Campaign: Leo Bed | Traffic | Prospecting | 2026-07");
     expect(out).toContain("Traffic");
     expect(out).toContain("$50/day (campaign budget)");
@@ -55,6 +58,17 @@ describe("renderPlanStructure", () => {
     });
     expect(three).toContain("Ad sets (3):");
     expect(three).toMatch(/3\. Ad set 3 \| Retargeting/);
+  });
+
+  it("marks a LIVE campaign differently — defers to live Meta, no draft authority", () => {
+    const plan = { objective: "OUTCOME_SALES", ad_sets: [{ role: "prospecting" }] };
+    const live = renderPlanStructure(plan, { isLive: true });
+    expect(live).toMatch(/STAGE: LIVE/);
+    expect(live).toMatch(/live Meta data.*CURRENT truth/i);
+    expect(live).not.toMatch(/do NOT talk about learning-phase/i);
+    // Draft keeps the strict "answer from here" authority; live doesn't.
+    expect(renderPlanStructure(plan, { isLive: false })).toMatch(/NEVER count or infer from earlier messages/);
+    expect(live).not.toMatch(/NEVER count or infer from earlier messages/);
   });
 
   it("shows per-set budget share only under ad-set budgets (ABO)", () => {

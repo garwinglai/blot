@@ -293,6 +293,7 @@ export async function runBlot(args) {
     selectedAdAccountId = null,
     activePlan = null,
     activePlanId = null,
+    activePlanIsLive = false,
     pageContextSnapshot = null,
     activeCampaignId = null,
     newChatNudge = null,
@@ -435,6 +436,9 @@ export async function runBlot(args) {
         // Active plan_data — lets the prompt add the Instant Form guidance only
         // for a leads campaign set to the in-ad form destination.
         plan: activePlan,
+        // Whether that plan is launched (live) or still a draft — drives the plan
+        // structure block's lifecycle stage (no learning-phase advice on a draft).
+        planIsLive: activePlanIsLive,
         // Mid-plan turns analyze nothing — they plan. Otherwise pass the classified mode so the
         // analyst discipline fires on "analyze" turns over a live campaign.
         mode: state.hasWorkingDraft ? "plan" : mode,

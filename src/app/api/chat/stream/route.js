@@ -795,6 +795,7 @@ export async function POST(request) {
           const safeContext = hasPlanContext || hasValidPanel ? pageContext : null;
           let activePlan = null;
           let activePlanId = null;
+          let activePlanStatus = null;
           let hasCampaignContext = false;
           let pageContextSnapshot = null;
           let unifiedCampaignContext = "";
@@ -811,11 +812,12 @@ export async function POST(request) {
               // reflected, and the block shows even if the client shipped no snapshot.
               const { data: freshPlan } = await supabase
                 .from("campaign_plans")
-                .select("plan_data")
+                .select("plan_data, status")
                 .eq("user_id", user.id)
                 .eq("id", activePlanId)
                 .maybeSingle();
               activePlan = freshPlan?.plan_data || safeContext.plan_data || null;
+              activePlanStatus = freshPlan?.status || null;
             }
             if (hasValidPanel) {
               const safeCid =
@@ -836,6 +838,40 @@ export async function POST(request) {
               unifiedPanelKnowledge = panelResult.knowledge;
               hasCampaignContext = panelResult.hasCampaignContext;
               pageContextSnapshot = panelResult.snapshot;
+            }
+          }
+
+          // Plan fallback: when the chat is pinned to (or scoped to) a campaign
+          // but the client sent no planId, the live plan structure would be
+          // missing and Blot would answer setup questions ("how many ad sets?")
+          // from stale chat memory. Load the campaign's latest plan so the
+          // structure block is always present. For a DRAFT this is the truth; for
+          // a LIVE campaign it's the plan of record (the live Meta structure stays
+          // the current source). Only runs when no plan was resolved above.
+          if (!activePlan) {
+            const scopedCampaignId =
+              campaignId
+              || (pageContext?.campaignId && /^[\w-]+$/.test(pageContext.campaignId) ? pageContext.campaignId : null);
+            if (scopedCampaignId) {
+              const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(scopedCampaignId);
+              const { data: scopedCampaign } = isUuid
+                ? await supabase.from("campaigns").select("id").eq("user_id", user.id).eq("id", scopedCampaignId).maybeSingle()
+                : await supabase.from("campaigns").select("id").eq("user_id", user.id).eq("meta_campaign_id", scopedCampaignId).maybeSingle();
+              if (scopedCampaign?.id) {
+                const { data: scopedPlan } = await supabase
+                  .from("campaign_plans")
+                  .select("id, plan_data, status")
+                  .eq("user_id", user.id)
+                  .eq("campaign_entity_id", scopedCampaign.id)
+                  .order("created_at", { ascending: false })
+                  .limit(1)
+                  .maybeSingle();
+                if (scopedPlan?.plan_data) {
+                  activePlan = scopedPlan.plan_data;
+                  activePlanId = activePlanId || scopedPlan.id;
+                  activePlanStatus = scopedPlan.status || null;
+                }
+              }
             }
           }
 
@@ -1070,6 +1106,10 @@ export async function POST(request) {
               selectedAdAccountId: effectiveAdAccountId,
               activePlan,
               activePlanId,
+              // "pushed" = launched to Meta → live; anything else is a draft still
+              // being planned. Drives the lifecycle stage in the plan structure block
+              // (no learning-phase advice on a draft).
+              activePlanIsLive: activePlanStatus === "pushed",
               pageContextSnapshot,
               needsExtendedThinking,
               model: model || null,

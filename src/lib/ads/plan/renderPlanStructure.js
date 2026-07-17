@@ -39,7 +39,7 @@ function adSetLine(adSet, i, planData, budgetLevel, isLeads) {
   return `  ${i + 1}. Ad set ${i + 1} | ${name} — ${parts.filter(Boolean).join(", ")}`;
 }
 
-export function renderPlanStructure(planData) {
+export function renderPlanStructure(planData, { isLive = false } = {}) {
   if (!planData) return "";
   const adSets = getAdSets(planData);
   if (!adSets.length) return "";
@@ -59,9 +59,21 @@ export function renderPlanStructure(planData) {
   if (Number.isFinite(duration) && duration > 0) meta.push(`${duration} days`);
   if (meta.length) header.push(meta.join(" · "));
 
+  // Lifecycle stage — so Blot never gives live-campaign advice (learning phase,
+  // 48-hour holds, mid-flight budget moves) on a DRAFT that hasn't launched, and
+  // knows whether this block or the live Meta data is the current truth.
+  const stage = isLive
+    ? "STAGE: LIVE — this campaign has launched on Meta. The live Meta data elsewhere in this prompt is the CURRENT truth for the count + setup; the structure below is the plan it launched on (defer to the live data if they differ)."
+    : "STAGE: DRAFT (planning) — this campaign is still being planned and is NOT live on Meta. Nothing is running, spending, or in a learning phase yet. Give pre-launch planning advice only: do NOT talk about learning-phase timing, waiting 48 hours, judging results after 7 days, or mid-flight budget changes — none of that applies until it launches. The structure below is the current truth for the setup.";
+
+  const authority = isLive
+    ? "For the current count + setup, prefer the live Meta data above; use this as the plan of record."
+    : "This is the plan exactly as it stands RIGHT NOW, read fresh from the database this turn. It is the ONLY correct source for how many ad sets exist and how each is set up. ALWAYS answer questions about the current setup (how many ad sets or ads, what's targeted, the budget, the objective) from THIS block. NEVER count or infer from earlier messages: the user adds, removes, and renames ad sets directly in the UI between your turns, so the conversation goes stale within a single session (they may have added an ad set five messages ago and removed it since). If anything you remember from the chat disagrees with this block, THIS BLOCK IS RIGHT and your memory is stale — do not hedge, just answer from here.";
+
   return [
     "[CURRENT PLAN STRUCTURE — AUTHORITATIVE, REBUILT LIVE THIS TURN]",
-    "This is the plan exactly as it stands RIGHT NOW, read fresh from the database this turn. It is the ONLY correct source for how many ad sets exist and how each is set up. ALWAYS answer questions about the current setup (how many ad sets or ads, what's targeted, the budget, the objective) from THIS block. NEVER count or infer from earlier messages: the user adds, removes, and renames ad sets directly in the UI between your turns, so the conversation goes stale within a single session (they may have added an ad set five messages ago and removed it since). If anything you remember from the chat disagrees with this block, THIS BLOCK IS RIGHT and your memory is stale — do not hedge, just answer from here.",
+    stage,
+    authority,
     ...header,
     `Ad sets (${adSets.length}):`,
     ...adSets.map((a, i) => adSetLine(a, i, planData, budgetLevel, isLeads)),
