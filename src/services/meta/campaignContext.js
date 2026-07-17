@@ -391,6 +391,70 @@ function buildCampaignSection(campaign, adSets = []) {
   return lines.join("\n");
 }
 
+/**
+ * Render the FULL live settings for one ad set (from the transformed Meta ad
+ * set), so a pinned chat sees every knob the plan surface exposes — optimization
+ * event, destination, detailed interests, custom audiences, placements,
+ * languages, schedule, attribution — in real time, not just age/gender/geo.
+ * Returns an array of lines (empties dropped); pure, unit-testable.
+ */
+export function renderAdSetSettings(as) {
+  const t = as?.targeting || {};
+  const out = [];
+
+  if (as?.optimizationGoalDisplay || as?.optimizationGoal) {
+    out.push(`Optimizing for: ${as.optimizationGoalDisplay || as.optimizationGoal}`);
+  }
+  if (as?.destinationType) {
+    const d = as.destinationType === "ON_AD" ? "Instant Form (in-ad)"
+      : as.destinationType === "WEBSITE" ? "Website" : as.destinationType;
+    out.push(`Destination: ${d}`);
+  }
+
+  const interests = (t.flexibleSpec || [])
+    .flatMap((spec) => spec?.interests || [])
+    .map((i) => i?.name)
+    .filter(Boolean);
+  out.push(interests.length
+    ? `Detailed interests: ${interests.join(", ")}`
+    : "Detailed interests: none (broad / Advantage+ audience)");
+
+  const audLabel = (a) => a?.name || (a?.id ? `audience ${a.id}` : null);
+  const inc = (t.customAudiences || []).map(audLabel).filter(Boolean);
+  const exc = (t.excludedCustomAudiences || []).map(audLabel).filter(Boolean);
+  if (inc.length) out.push(`Custom audiences included: ${inc.join(", ")}`);
+  if (exc.length) out.push(`Custom audiences excluded: ${exc.join(", ")}`);
+
+  const platforms = t.publisherPlatforms || [];
+  if (!platforms.length) {
+    out.push("Placements: Advantage+ (automatic — Meta delivers everywhere it converts)");
+  } else {
+    const named = { facebook: "Facebook", instagram: "Instagram", messenger: "Messenger", audience_network: "Audience Network" };
+    const posOf = { facebook: t.facebookPositions, instagram: t.instagramPositions, messenger: t.messengerPositions, audience_network: t.audienceNetworkPositions };
+    const bits = platforms.map((p) => {
+      const positions = posOf[p] || [];
+      return positions.length ? `${named[p] || p} (${positions.join(", ")})` : (named[p] || p);
+    });
+    out.push(`Placements: manual — ${bits.join("; ")}`);
+  }
+
+  if ((t.locales || []).length) out.push(`Languages: restricted to ${t.locales.length} locale(s)`);
+
+  if (Array.isArray(as?.schedule) && as.schedule.length) {
+    out.push(`Ad schedule: custom dayparting (${as.schedule.length} window${as.schedule.length === 1 ? "" : "s"})`);
+  }
+
+  if (Array.isArray(as?.attributionSpec) && as.attributionSpec.length) {
+    const spec = as.attributionSpec
+      .map((s) => `${s.window_days ?? "?"}-day ${String(s.event_type || "").toLowerCase().replace(/_/g, " ")}`.trim())
+      .filter(Boolean)
+      .join(", ");
+    if (spec) out.push(`Attribution: ${spec}`);
+  }
+
+  return out;
+}
+
 function buildAdSetsSection(adSets) {
   const lines = ["## Ad sets", ""];
   const money = (c) => (c != null ? `$${(c / 100).toFixed(2)}` : "—");
@@ -418,6 +482,7 @@ function buildAdSetsSection(adSets) {
       `Status: ${as.status}`,
       asBudgetCents ? `Budget: ${asBudgetPeriod} ${money(asBudgetCents)} (current_budget_cents: ${asBudgetCents})` : "Budget: none on this ad set (campaign-level / CBO)",
       targetingLine,
+      ...renderAdSetSettings(as),
       `Spend: ${spend} | Results: ${fmt(ins?.conversions)} | Cost/result: ${cpr}`,
       ""
     );
