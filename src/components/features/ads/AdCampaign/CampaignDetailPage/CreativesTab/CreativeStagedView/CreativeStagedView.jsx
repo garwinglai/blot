@@ -10,6 +10,13 @@ import CreativeEmptyPane from "./CreativeEmptyPane";
 import BlobbyHeader from "@/components/features/home/WelcomeMessage/BlobbyHeader";
 import { isCreativeStarted } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
+// Resizable nav bounds (px) for the wide side-by-side layout. Default matches
+// the prior fixed width; drag the divider to widen when ad-set names run long.
+const NAV_MIN_W = 112;
+const NAV_MAX_W = 360;
+const NAV_DEFAULT_W = 141;
+const NAV_WIDTH_KEY = "adsNavWidth";
+
 /**
  * Merge the live (in-progress, un-PATCHed) form values onto a creative
  * so callers can derive an up-to-the-keystroke status. We can't wait for
@@ -63,6 +70,38 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
   // Only applies in wide-panel layout; the narrow top-strip layout
   // doesn't collapse.
   const [isNavCollapsed, setIsNavCollapsed] = useState(false);
+  // Draggable nav width (wide layout only). Persisted + clamped. `navDragging`
+  // suppresses the width transition mid-drag so it tracks the pointer 1:1.
+  const [navWidth, setNavWidth] = useState(() => {
+    if (typeof window === "undefined") return NAV_DEFAULT_W;
+    const v = Number(window.localStorage.getItem(NAV_WIDTH_KEY));
+    return Number.isFinite(v) && v >= NAV_MIN_W && v <= NAV_MAX_W ? v : NAV_DEFAULT_W;
+  });
+  const [navDragging, setNavDragging] = useState(false);
+
+  // Drag the divider to resize the nav. Handlers are local to the drag so the
+  // width captured at pointer-down stays stable; the final width persists.
+  function startNavDrag(e) {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = navWidth;
+    let latest = startW;
+    setNavDragging(true);
+    const move = (ev) => {
+      latest = Math.min(NAV_MAX_W, Math.max(NAV_MIN_W, startW + (ev.clientX - startX)));
+      setNavWidth(latest);
+    };
+    const end = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      document.body.style.userSelect = "";
+      setNavDragging(false);
+      if (typeof window !== "undefined") window.localStorage.setItem(NAV_WIDTH_KEY, String(latest));
+    };
+    document.body.style.userSelect = "none";
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+  }
   // Live overlay of the user's in-progress field edits. Lives at this
   // level so both the preview (for real-time copy/CTA/asset rendering)
   // and the nav (for real-time status derivation) can read it.
@@ -113,10 +152,13 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
   // strip on top, preview below.
   return (
     <div className="h-full flex flex-col @md/creative:flex-row overflow-hidden">
+      {/* CSS var carries the draggable width; the container query decides whether
+          to use it (wide, side-by-side) or full-width (narrow, stacked strip). */}
       <div
-        className={`shrink-0 w-full max-h-[110px] @md/creative:max-h-none border-b border-slate/10 @md/creative:border-b-0 @md/creative:border-r bg-paper/40 transition-[width] duration-150 ${
-          isNavCollapsed ? "@md/creative:w-8" : "@md/creative:w-[141px]"
-        }`}
+        style={{ "--nav-w": `${navWidth}px` }}
+        className={`shrink-0 w-full max-h-[110px] @md/creative:max-h-none border-b border-slate/10 @md/creative:border-b-0 @md/creative:border-r bg-paper/40 ${
+          navDragging ? "" : "transition-[width] duration-150"
+        } ${isNavCollapsed ? "@md/creative:w-8" : "@md/creative:w-[var(--nav-w)]"}`}
       >
         <CreativeNavList
           creatives={creatives}
@@ -132,6 +174,19 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
           planFormSpec={leadFormSpec}
         />
       </div>
+      {/* Draggable divider — wide layout only, hidden when the nav is collapsed.
+          Sits on the nav's right border; the line lights up on hover/drag. */}
+      {!isNavCollapsed && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize ad menu"
+          onPointerDown={startNavDrag}
+          className="group/resize hidden @md/creative:flex shrink-0 w-3 -ml-1.5 z-10 cursor-col-resize justify-center touch-none select-none"
+        >
+          <div className="w-px bg-transparent group-hover/resize:bg-plum/50 transition-colors" />
+        </div>
+      )}
       <div className="flex-1 min-h-0 min-w-0">
         {isGenerating ? (
           <GeneratingPane
