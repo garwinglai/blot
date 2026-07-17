@@ -53,6 +53,79 @@ export async function buildCampaignContext(supabase, userId, campaignId) {
   }
 }
 
+// ── Strategy + change-ledger context (completes the pinned chat) ─────────────
+
+/**
+ * DB-only strategy + change-ledger context that COMPLETES the pinned analyst
+ * context so a post-launch chat reasons over ALL context, not just live metrics
+ * + health. Adds the plan it launched on, the decision log (ongoing changes),
+ * plan checkpoints, and product learnings — the strategic intent + change
+ * history buildCampaignContext (health + advisory ledger) and fetchCampaignContext
+ * (live Meta structure) don't carry. No Meta calls; all from the DB.
+ *
+ * The plan renders here ONLY when the stored analysis hasn't already persisted
+ * one (buildCampaignContext's health block renders be.plan when it has), mirroring
+ * assembleCampaignContext's dedup so the plan never doubles.
+ *
+ * `campaignId` may be a campaigns-table UUID or a Meta campaign id.
+ */
+export async function buildStrategyLedgerContext(supabase, userId, campaignId) {
+  try {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(campaignId);
+    const { data: campaign } = isUuid
+      ? await supabase.from("campaigns").select("id, meta_campaign_id, product_id").eq("user_id", userId).eq("id", campaignId).maybeSingle()
+      : await supabase.from("campaigns").select("id, meta_campaign_id, product_id").eq("user_id", userId).eq("meta_campaign_id", campaignId).maybeSingle();
+    if (!campaign) return "";
+    const metaId = campaign.meta_campaign_id;
+
+    const [planResult, decisionResult, learningsResult, checkpointResult, healthMap] = await Promise.all([
+      supabase.from("campaign_plans")
+        .select("plan_data").eq("campaign_entity_id", campaign.id)
+        .order("created_at", { ascending: false }).limit(1).maybeSingle(),
+      metaId
+        ? supabase.from("decision_log")
+            .select("recommendation, action_taken, outcome, created_at")
+            .eq("user_id", userId).eq("campaign_id", metaId)
+            .order("created_at", { ascending: false }).limit(5)
+        : Promise.resolve({ data: [] }),
+      campaign.product_id
+        ? supabase.from("product_learnings")
+            .select("winning_angles, losing_angles, actual_metrics, projected_metrics, variance, blot_assessment, total_spend_cents")
+            .eq("user_id", userId).eq("product_id", campaign.product_id)
+            .order("created_at", { ascending: false }).limit(1).maybeSingle()
+        : Promise.resolve({ data: null }),
+      metaId
+        ? supabase.from("plan_checkpoints")
+            .select("checkpoint_day, checkpoint_type, projected_metrics, actual_metrics, variance, assessment, recommendation")
+            .eq("user_id", userId).eq("campaign_id", metaId)
+            .order("checkpoint_day", { ascending: false }).limit(3)
+        : Promise.resolve({ data: [] }),
+      metaId ? fetchCampaignHealthData(supabase, userId, [metaId]) : Promise.resolve({}),
+    ]);
+
+    const pd = planResult?.data?.plan_data || {};
+    const decisions = decisionResult?.data || [];
+    const learnings = learningsResult?.data || null;
+    const checkpoints = checkpointResult?.data || [];
+    const health = metaId ? (healthMap?.[metaId]?.health || null) : null;
+
+    let ctx = "";
+    // Plan: only when the analysis hasn't already persisted one (that renders in
+    // the health block) — mirrors assembleCampaignContext so the plan never doubles.
+    if (!health?.break_even_signal?.plan) {
+      const planSummary = buildPlanSummary(pd);
+      if (planSummary) ctx += fmtPlanContext(planSummary);
+    }
+    if (decisions.length) ctx += fmtDecisions(decisions);
+    if (checkpoints.length) ctx += fmtCheckpoints(checkpoints);
+    if (learnings) ctx += fmtLearnings(learnings);
+    return ctx;
+  } catch (err) {
+    console.error("[buildStrategyLedgerContext] Failed:", err.message);
+    return "";
+  }
+}
+
 // ── Full campaign context (Phase 3A) ────────────────────────────
 
 /**

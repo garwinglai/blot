@@ -955,8 +955,9 @@ export async function POST(request) {
 
           // ── Final dispatch ──
           // Every turn runs through runBlot. A pinned campaign (not in creative phase) analyzes:
-          // build the analyst's breakdown-rich context (breakdowns + health) here so nothing
-          // earlier can overwrite it, and force analyze mode so the analyst-discipline block fires.
+          // build the analyst's FULL post-launch context (live Meta structure + breakdowns + health
+          // + the plan + change/decision ledger) here so nothing earlier can overwrite it, and force
+          // analyze mode so the analyst-discipline block fires.
           {
             const unifiedKnowledge =
               knowledgeBlocksForUnified
