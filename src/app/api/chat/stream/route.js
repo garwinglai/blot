@@ -802,6 +802,19 @@ export async function POST(request) {
             if (hasPlanContext) {
               activePlan = safeContext.plan_data;
               activePlanId = /^[\w-]+$/.test(safeContext.planId) ? safeContext.planId : null;
+              // The client snapshot can lag behind direct UI edits (add / remove /
+              // rename ad set). Reload the plan_data from the DB by id so the prompt
+              // always renders the CURRENT structure, not a stale tally. Best-effort:
+              // on any miss we keep the client snapshot.
+              if (activePlanId) {
+                const { data: freshPlan } = await supabase
+                  .from("campaign_plans")
+                  .select("plan_data")
+                  .eq("user_id", user.id)
+                  .eq("id", activePlanId)
+                  .maybeSingle();
+                if (freshPlan?.plan_data) activePlan = freshPlan.plan_data;
+              }
             }
             if (hasValidPanel) {
               const safeCid =

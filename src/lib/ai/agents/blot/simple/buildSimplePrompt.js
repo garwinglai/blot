@@ -26,6 +26,7 @@ import {
 } from "@/lib/ai/shared/voice";
 import { OPTIMIZATION_EVENT_POSTURE } from "@/lib/ads/business/optimizationEventPosture";
 import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
+import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { isUnifiedCreativeBuildEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { isLeanPromptEnabled } from "@/lib/ai/shared/leanPromptFlag";
@@ -329,6 +330,11 @@ export function buildSimplePrompt({
   if (mode === "analyze" && hasCampaignContext) parts.push(analyst);
   if (businessContext) parts.push(`\n[BUSINESS CONTEXT]\n${businessContext}`);
   if (hasCampaignContext && campaignContext) parts.push(campaignContext);
+  // Live plan structure — the current ad-set layout straight from plan_data, so
+  // Blot always sees the real count + setup (not a running tally from chat).
+  // Rendered whenever a plan is in context, planning or otherwise.
+  const planStructureBlock = renderPlanStructure(plan);
+  if (planStructureBlock) parts.push(`\n${planStructureBlock}`);
   // Per-turn directives + context the route assembled: notification / action / focused-recommendation
   // handoffs, picker selections, multi-action, web-search results, product context. Placed after the
   // campaign data so the imperatives are grounded in — and read right after — the numbers above.
