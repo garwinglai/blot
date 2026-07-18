@@ -8,14 +8,10 @@
  * GENERATING loading state the plan's initial creatives use, so every plan surface
  * shows progress and the user reviews the results in the Creatives tab.
  *
- * Gated behind NEXT_PUBLIC_AD_SET_GENERATION (default off) so applying an
- * add_ad_set never spends image credits until the loop is dogfooded.
- *
  * Body: { ad_set_index: number, ads: [{ angle: string, seed_asset_id?: string }] }
  */
 
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { adSetGenerationEnabled } from "@/lib/ads/adSetGenerationEnabled";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { makeBlankCreative } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { loadDraft, writeDraft, patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
@@ -33,11 +29,6 @@ function json(body, status = 200) {
 }
 
 export async function POST(request, { params }) {
-  // Flag gate: off → no boxes written, no credits spent. The plan structure +
-  // targeting were already applied by the PATCH; the user builds creatives via
-  // the normal "Build the ads" flow.
-  if (!adSetGenerationEnabled()) return json({ skipped: true, reason: "disabled" });
-
   const { user, error: authError, supabase } = await getAuthUser();
   if (authError || !user) return json({ error: "Unauthorized" }, 401);
 

@@ -22,7 +22,6 @@ import PlanTab from "./PlanTab";
 import CreativesTab, { useCreativesReadiness } from "./CreativesTab";
 import PlanAdSetsTab from "./PlanAdSetsTab";
 import WizardFooter from "./PlanBriefView/WizardFooter";
-import { adSetsFlowEnabled } from "@/lib/ads/adSetsFlowEnabled";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { getAdSetCoverage } from "@/lib/ads/plan/adSetReadiness";
 import { useLaunchChecks } from "@/hooks/launch/useLaunchChecks";
@@ -100,13 +99,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   const [viewedStep, setViewedStep] = useState(() => {
     const s = searchParams?.get("step");
     return VALID_STEPS.includes(s) ? s : null;
-  });
-  // The Review step (launch-readiness checklist) stays hidden until the user
-  // advances to it — the default wizard view is two steps (Plan · Creatives).
-  // Revealed once the user clicks "Review", or immediately if the URL deep-links
-  // to the launch step.
-  const [reviewRevealed, setReviewRevealed] = useState(() => {
-    return searchParams?.get("step") === "launch";
   });
   const [datePreset, setDatePreset] = useState("maximum");
   const [scrolled, setScrolled] = useState(false);
@@ -345,10 +337,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // navigation, not a status-gated lock.
   const resolvedStep = viewedStep || defaultViewedStep();
 
-  // Ad Sets flow (NEXT_PUBLIC_AD_SETS_FLOW): adds the Ad sets tab, generates
-  // creatives eagerly at plan time, and collapses the footer to one Review
-  // button. Default off — legacy behavior is untouched.
-  const adSetsFlow = adSetsFlowEnabled();
   const planComplete = !!plan?.plan_data && isPlanComplete(plan.plan_data);
   const adSetsReady = !!plan?.plan_data && getAdSets(plan.plan_data).length > 0;
   // Per-ad-set coverage — every ad set must carry at least one complete ad
@@ -455,7 +443,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // wizard dot — the launch-readiness checklist (pixel, Meta account, funding)
   // only matters once the ads are staged, so it stays hidden until here.
   function handleReview() {
-    setReviewRevealed(true);
     setViewedStep("launch");
   }
 
@@ -679,7 +666,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // cohortEmpty so every dep is initialized before the dep array reads them.
   const autoStartedRef = useRef(null);
   useEffect(() => {
-    if (!adSetsFlow || !showBrief) return;
+    if (!showBrief) return;
     if (!plan?.id || !planComplete) return;
     // WAIT for the cohort fetch to settle before deciding. On a reload the draft
     // loads as null, so cohortEmpty reads true and creativePhaseStarted reads
@@ -694,7 +681,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     // handleStartCreatives is a stable closure over plan; the ref guard makes
     // re-runs no-ops, so we intentionally don't list it as a dep.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adSetsFlow, showBrief, plan?.id, planComplete, readinessCohortLoading, cohortEmpty, creativePhaseStarted, startingCreatives]);
+  }, [showBrief, plan?.id, planComplete, readinessCohortLoading, cohortEmpty, creativePhaseStarted, startingCreatives]);
 
   const showWizardFooter = activeTab === "plan" && showBrief && !!plan;
   // Compliance ack surfaces inline on the live plan panel for any draft that
@@ -742,11 +729,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   useEffect(() => {
     if (showBrief && activeTab !== "plan") setActiveTab("plan");
   }, [showBrief, activeTab]);
-
-  // Once launched, the Review step is part of the record — keep its dot visible.
-  useEffect(() => {
-    if (plan?.status === "pushed" || pushSuccess) setReviewRevealed(true);
-  }, [plan?.status, pushSuccess]);
 
   // When a fresh open requests a tab (e.g. the chat "View report" card while the
   // campaign panel is already open), switch to it. Keyed on navTick so each
@@ -905,7 +887,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
               adSetCoverage={adSetCoverage}
               onGoToForm={() => setViewedStep("creative")}
             />
-          ) : adSetsFlow && resolvedStep === "adsets" ? (
+          ) : resolvedStep === "adsets" ? (
             <PlanAdSetsTab campaign={campaign} onRegenerate={handleRegenerateCreatives} />
           ) : resolvedStep === "creative" ? (
             <CreativesTab campaign={campaign} />
@@ -922,7 +904,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
       {showWizardFooter && (
         <WizardFooter
           status={plan.status || "draft"}
-          onStartCreatives={handleStartCreatives}
           onReview={handleReview}
           onPush={handlePush}
           onViewCampaign={handleViewCampaign}
@@ -934,10 +915,8 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           planComplete={planComplete}
           viewedStep={resolvedStep}
           onStepClick={setViewedStep}
-          reviewRevealed={reviewRevealed}
           hardGateBlocked={hardGateBlocked}
           complianceBlocked={complianceBlocksPush}
-          adSetsFlow={adSetsFlow}
           adSetsReady={adSetsReady}
           adSetsCovered={adSetsCovered}
         />

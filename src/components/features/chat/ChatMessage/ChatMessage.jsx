@@ -17,7 +17,6 @@ import AssetUploadPromptCard from "../AssetUploadPromptCard";
 import { buildPlanEditPayload } from "@/lib/ads/business/applyPlanEdit";
 import { mutate as globalMutate } from "swr";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
-import { adSetGenerationEnabled } from "@/lib/ads/adSetGenerationEnabled";
 import AudienceTypeChoice from "../AudienceTypeChoice";
 import BudgetConfirmChoice from "../BudgetConfirmChoice";
 import BusinessAddressChoice from "../BusinessAddressChoice";
@@ -38,20 +37,19 @@ import { GeneratedVideoList } from "../GeneratedVideoCard";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 // After an add_ad_set change is applied, if it carried an `ads` list, kick off
-// building those creatives for the freshly-added set (the last one). Flag-gated
-// so it never spends credits until enabled. Fire-and-forget: the request keeps
-// the serverless function alive while it generates, and every plan surface shows
-// the GENERATING state via the cohort-draft poll, so we don't block the card.
+// building those creatives for the freshly-added set (the last one).
+// Fire-and-forget: the request keeps the serverless function alive while it
+// generates, and every plan surface shows the GENERATING state via the
+// cohort-draft poll, so we don't block the card.
 function maybeBuildAdSetCreatives(planId, appliedChanges, updatedPlan) {
-  const genEnabled = adSetGenerationEnabled();
   const addChange = (appliedChanges || []).find((c) => c?.field === "add_ad_set");
   const ads = addChange?.new_value?.ads;
   console.info(
-    `[chat:flow] maybeBuildAdSetCreatives planId=${planId || "none"} genEnabled=${genEnabled} `
+    `[chat:flow] maybeBuildAdSetCreatives planId=${planId || "none"} `
     + `hasAddChange=${!!addChange} adsCount=${Array.isArray(ads) ? ads.length : 0} `
     + `hasPlanData=${!!updatedPlan?.plan_data}`,
   );
-  if (!genEnabled || !planId || !updatedPlan?.plan_data) return;
+  if (!planId || !updatedPlan?.plan_data) return;
   if (!Array.isArray(ads) || ads.length === 0) return;
   // The new set is the one buildAddAdSet appended — the last in the list.
   const adSetIndex = getAdSets(updatedPlan.plan_data).length - 1;
