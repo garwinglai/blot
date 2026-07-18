@@ -5,6 +5,18 @@ import { Button } from "@/components/ui/Button";
 import DiffRow from "./DiffRow";
 import CascadeWarning from "./CascadeWarning";
 
+// Cross-tree signal: the plan's "Launch to Meta" button lives in the campaign
+// detail page — a SIBLING React tree to the chat, with no shared state. So the
+// instant an edit starts applying we fire a window event (scoped by planId) that
+// the launch button listens for and disables itself against, and clear it when the
+// apply settles. Mirrors the existing blot:* window-event pattern used elsewhere.
+function emitPlanApply(planId, active) {
+  if (typeof window === "undefined" || !planId) return;
+  window.dispatchEvent(
+    new CustomEvent(active ? "blot:plan-apply-start" : "blot:plan-apply-done", { detail: { planId } }),
+  );
+}
+
 /**
  * PlanEditApprovalCard — approval surface for plan changes proposed in chat.
  *
@@ -158,66 +170,74 @@ export default function PlanEditApprovalCard({
     if (applyDisabled) return;
     const changesToApply = resolveAppliedChanges();
     if (changesToApply.length === 0) return;
-    setActiveChanges(changesToApply);
-    setPhase("applying-user");
-    setErrorMessage(null);
-    requestSettledRef.current = false;
+    // Disable the plan's Launch button for the whole apply so the user can't push
+    // a half-updated plan to Meta mid-edit. Cleared in finally, always.
+    const applyingPlanId = payload.plan_id || null;
+    emitPlanApply(applyingPlanId, true);
+    try {
+      setActiveChanges(changesToApply);
+      setPhase("applying-user");
+      setErrorMessage(null);
+      requestSettledRef.current = false;
 
-    const applyRows = buildDisplayRows(changesToApply, payload);
-    setRowStatuses(applyRows.map((_, i) => (i === 0 ? "spinning" : "pending")));
+      const applyRows = buildDisplayRows(changesToApply, payload);
+      setRowStatuses(applyRows.map((_, i) => (i === 0 ? "spinning" : "pending")));
 
-    const applyPromise = (async () => {
-      try {
-        await onApply(changesToApply, { useBlotVersion: false });
-        requestSettledRef.current = true;
-        return { ok: true };
-      } catch (err) {
-        requestSettledRef.current = true;
-        return { ok: false, error: err?.message || "Failed to apply changes" };
-      }
-    })();
+      const applyPromise = (async () => {
+        try {
+          await onApply(changesToApply, { useBlotVersion: false });
+          requestSettledRef.current = true;
+          return { ok: true };
+        } catch (err) {
+          requestSettledRef.current = true;
+          return { ok: false, error: err?.message || "Failed to apply changes" };
+        }
+      })();
 
-    // Sequential row animation — pause on the last row until the request settles
-    // so the card never claims completion early.
-    const ROW_DURATION_MS = 400;
-    for (let i = 0; i < applyRows.length; i++) {
-      await sleep(ROW_DURATION_MS);
-      if (!mountedRef.current) return;
-      const isLastRow = i === applyRows.length - 1;
-      if (!isLastRow) {
-        setRowStatuses((prev) => {
-          const next = [...prev];
-          next[i] = "done";
-          next[i + 1] = "spinning";
-          return next;
-        });
-      } else {
-        while (!requestSettledRef.current) {
-          // eslint-disable-next-line no-await-in-loop
-          await sleep(80);
-          if (!mountedRef.current) return;
+      // Sequential row animation — pause on the last row until the request settles
+      // so the card never claims completion early.
+      const ROW_DURATION_MS = 400;
+      for (let i = 0; i < applyRows.length; i++) {
+        await sleep(ROW_DURATION_MS);
+        if (!mountedRef.current) return;
+        const isLastRow = i === applyRows.length - 1;
+        if (!isLastRow) {
+          setRowStatuses((prev) => {
+            const next = [...prev];
+            next[i] = "done";
+            next[i + 1] = "spinning";
+            return next;
+          });
+        } else {
+          while (!requestSettledRef.current) {
+            // eslint-disable-next-line no-await-in-loop
+            await sleep(80);
+            if (!mountedRef.current) return;
+          }
         }
       }
-    }
 
-    const result = await applyPromise;
-    if (!mountedRef.current) return;
-    if (!result.ok) {
-      setRowStatuses((prev) => prev.map(() => "pending"));
-      setPhase("idle");
-      setErrorMessage(result.error || "Something went wrong.");
-      return;
-    }
-
-    setRowStatuses((prev) => prev.map(() => "done"));
-    setPhase("done");
-
-    if (onPersistStatus) {
-      try {
-        await onPersistStatus({ status: "applied", appliedChanges: changesToApply });
-      } catch (_) {
-        // non-fatal
+      const result = await applyPromise;
+      if (!mountedRef.current) return;
+      if (!result.ok) {
+        setRowStatuses((prev) => prev.map(() => "pending"));
+        setPhase("idle");
+        setErrorMessage(result.error || "Something went wrong.");
+        return;
       }
+
+      setRowStatuses((prev) => prev.map(() => "done"));
+      setPhase("done");
+
+      if (onPersistStatus) {
+        try {
+          await onPersistStatus({ status: "applied", appliedChanges: changesToApply });
+        } catch (_) {
+          // non-fatal
+        }
+      }
+    } finally {
+      emitPlanApply(applyingPlanId, false);
     }
   }
 

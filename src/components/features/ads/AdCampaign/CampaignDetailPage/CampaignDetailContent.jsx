@@ -225,6 +225,35 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   const { allHardGatesPassed } = useLaunchChecks(launchChecksPlanId);
   const hardGateBlocked = !!launchChecksPlanId && allHardGatesPassed === false;
   const { brandKit } = useBrandKit();
+
+  // Disable "Launch to Meta" while a chat approval-card edit is applying to THIS
+  // plan. The card (a sibling React tree) fires plan-apply-start on Apply and
+  // plan-apply-done when it settles; both carry the planId so another plan's edit
+  // never gates this one. A safety timeout clears a stuck flag so a dropped "done"
+  // can't disable launch forever.
+  const applyPlanId = plan?.id || null;
+  useEffect(() => {
+    if (typeof window === "undefined" || !applyPlanId) return undefined;
+    let safety;
+    function onStart(e) {
+      if (e?.detail?.planId !== applyPlanId) return;
+      setApplyingPlanEdit(true);
+      clearTimeout(safety);
+      safety = setTimeout(() => setApplyingPlanEdit(false), 45_000);
+    }
+    function onDone(e) {
+      if (e?.detail?.planId !== applyPlanId) return;
+      clearTimeout(safety);
+      setApplyingPlanEdit(false);
+    }
+    window.addEventListener("blot:plan-apply-start", onStart);
+    window.addEventListener("blot:plan-apply-done", onDone);
+    return () => {
+      clearTimeout(safety);
+      window.removeEventListener("blot:plan-apply-start", onStart);
+      window.removeEventListener("blot:plan-apply-done", onDone);
+    };
+  }, [applyPlanId]);
   const { products } = useProducts();
 
   // The product this campaign sells, resolved from the DB row's product_id. Drives
@@ -266,6 +295,10 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // observed started — so the button can't be re-fired in the gap between the
   // start request returning and the cohort/chat actually spinning up.
   const [startingCreatives, setStartingCreatives] = useState(false);
+  // A chat approval-card edit is applying to THIS plan right now. Fired by the
+  // PlanEditApprovalCard (a sibling tree) via window events so the launch button
+  // disables the instant Apply is clicked and can't push a half-updated plan.
+  const [applyingPlanEdit, setApplyingPlanEdit] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [pushBlocked, setPushBlocked] = useState(null);
   const [pushWarning, setPushWarning] = useState(null);
@@ -893,7 +926,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           onReview={handleReview}
           onPush={handlePush}
           onViewCampaign={handleViewCampaign}
-          busy={busy || startingCreatives}
+          busy={busy || startingCreatives || applyingPlanEdit}
           success={pushSuccess}
           creativesReady={creativesReady}
           cohortEmpty={cohortEmpty}
