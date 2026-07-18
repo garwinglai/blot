@@ -9,10 +9,13 @@
  * across distinct visual territories, so the campaign tests genuinely different
  * creative, not near-duplicates.
  *
- * The product stays LOCKED by the image model from the reference photo, and brand
- * DNA (palette, treatment) is held by the render's style anchor — so "diverse"
- * means the WORLD around the product (environment, lighting, camera, technique),
- * never the product's look or the brand's identity.
+ * Aesthetic bar: NATIVE Meta feed ads, not cinematic product films. Diversity
+ * means the WORLD around the product (environment, framing, technique), while
+ * every ad stays a clean, real-looking feed photo. Each brief also DECIDES whether
+ * a few words belong on that ad's image (overlay_text).
+ *
+ * The product stays LOCKED by the image model from the reference photo — so
+ * "diverse" never means the product's look or the brand's identity.
  *
  * Pure + side-effect free (mirrors buildVisualConceptPrompt) so it's unit-testable
  * without a model call.
@@ -48,23 +51,25 @@ export function buildCohortDirectionsPrompt({
   const n = ads.length;
 
   return [
-    `You are the creative director for a SET of ${n} Meta ad${n === 1 ? "" : "s"} for the SAME product — one creative test. Produce a single JSON object matching the schema: one brief per ad, each with the HOOK it leads with and the SCENE that argues it.`,
+    `You are the creative director for a SET of ${n} Meta ad${n === 1 ? "" : "s"} for the SAME product — one creative test. Produce a single JSON object matching the schema: one brief per ad, each with the HOOK it leads with, the SCENE that argues it, and whether any words go on the image.`,
     "",
-    "The product photo is LOCKED — an image model keeps the product exactly as it appears in the reference (same shape, colors, label, materials). So you design only the CONCEPT and world around the product; never its own appearance. The look comes from the product itself plus the scene you write — there is no separate style image.",
+    "The product photo is LOCKED — an image model keeps the product exactly as it appears in the reference (same shape, colors, label, materials). So you design only the scene around the product; never its own appearance. The look comes from the product itself plus the scene you write — there is no separate style image.",
     hasProductImage
       ? "A photo of the actual product is attached below. STUDY it first — its real form, colors, materials, scale, how it's held or used — so every scene physically fits this exact object."
       : null,
     "",
-    `## The ${n} ad${n === 1 ? "" : "s"} in this set — each SELLS its own angle (argue it visually, in one glance, with NO words)`,
+    `## The ${n} ad${n === 1 ? "" : "s"} in this set — each SELLS its own angle`,
     ads.map(renderAd).join("\n"),
     "",
-    "## Make each a real AD CONCEPT, not a product beauty shot",
-    "A scroll-stopping ad SHOWS the angle's argument — it makes the viewer FEEL the reason to buy. It does not place the product in a nice scene and lean on a caption. Litmus test: if a scene only makes sense once you add words on top, it has failed.",
-    "Reach for the ONE technique that best argues each ad's buyer_reason:",
+    "## Make each a real ad, not a plain product shot",
+    "Show each angle's argument in one glance. Reach for the ONE technique that best sells each ad's buyer_reason:",
     "- CONTRAST (contrast): stage the product against the worse alternative it replaces — the messy, wasteful, costly, or frustrating old way — so the win reads instantly, side by side.",
-    "- PROBLEM MOMENT (problem_moment): dramatize the exact pain the product ends, with the product present as the fix.",
+    "- PROBLEM MOMENT (problem_moment): show the exact pain the product ends, with the product present as the fix.",
     "- BEFORE / AFTER (before_after): show the change the product creates.",
     "- PAYOFF IN USE (payoff_in_use): the target person in their real world, visibly better off because of the product.",
+    "",
+    "## Keep them NATIVE — real feed photos, not movie stills",
+    "Every ad must look like a real photo someone would scroll past: clean, natural, even light and everyday settings. Do NOT art-direct them like films — no cinematic color grading, no teal/orange tint, no heavy shadows or dark drama, no glow or lens flare, no staged studio theatrics.",
     "",
     "## The HOOK each ad leads with",
     "For every ad, write the one-line hook the copy opens with — the first thing the viewer reads (~5-12 words). This is the single source of truth the copy will DELIVER, so make it land.",
@@ -76,11 +81,11 @@ export function buildCohortDirectionsPrompt({
     "## SPREAD THE SET — this is the whole point of doing them together",
     "You can see all the ads at once, so make them a real test of DIFFERENT creative, not one idea shot several ways. Across the set:",
     "- No two ads may share the same ENVIRONMENT / setting family (e.g. don't put three of them on a kitchen counter).",
-    "- Vary the LIGHTING and mood (bright daylight vs. warm evening vs. moody studio, etc.) — no two the same.",
-    "- Vary the CAMERA framing and angle (tight macro vs. wide lifestyle vs. overhead flat-lay, etc.) — no two the same.",
+    "- Vary the LIGHTING — but keep all of it natural and clean (bright daylight vs. soft indoor light vs. open shade), never moody or cinematic. No two the same.",
+    "- Vary the CAMERA framing and angle (tight close-up vs. wide lifestyle vs. overhead flat-lay, etc.) — no two the same.",
     "- Lean on DIFFERENT techniques across the set where the angles allow, rather than repeating one.",
     "- Even two ads that share an angle must look CLEARLY different — different territory, not a re-crop.",
-    "Each ad must still argue ITS angle honestly; diversity never means forcing a scene that betrays the angle. If two angles genuinely pull toward a similar world, keep the concepts but split them hard on lighting and camera.",
+    "Each ad must still argue ITS angle honestly; diversity never means forcing a scene that betrays the angle. If two angles genuinely pull toward a similar world, keep the concepts but split them hard on setting and camera.",
     "",
     "## Grounding",
     product?.title
@@ -89,15 +94,16 @@ export function buildCohortDirectionsPrompt({
     business.industry ? `Industry: ${business.industry}` : null,
     business.target_audience ? `Audience (stage the scenes for them): ${business.target_audience}` : null,
     valueProps.length
-      ? `Brand value props (use as visual cues, do not caption them): ${valueProps.join("; ")}`
+      ? `Brand value props (show them, don't caption them): ${valueProps.join("; ")}`
       : null,
     "",
-    "## Hard rules (every scene)",
-    "- Design the scene, concept, and story only — never the product's own design (the reference photo is the source of truth for how it looks).",
-    "- The picture must argue its angle on its own. No text, headlines, captions, logos, watermarks, or UI anywhere in the image — the words live in the ad copy, generated separately.",
-    "- One vivid paragraph each, concrete and shootable: name the environment, the lighting and mood, how the product sits in the moment, the camera framing, and the supporting elements that carry the argument. Don't stack marketing adjectives ('premium, beautiful') — name what's actually in frame.",
+    "## Words on the image — decide per ad",
+    'For each ad, decide whether a few words ON the image make it a stronger ad. Many great static ads carry one short line or offer (e.g. "50% OFF", "Never scrub again"). If it helps an ad, put that short line in its overlay_text (a few words, no sentences); if the picture lands on its own, leave overlay_text empty. Keep the scene text itself free of words — on-image words live in overlay_text.',
     "",
-    "First think in set_reasoning about how you're spreading the ads across distinct hooks AND distinct environments/lighting/camera so none overlap. Then write each ad's hook, technique, and scene.",
+    "## Keep it simple (every scene)",
+    "Write ONE short, plain paragraph per ad describing only the scene around the product — never its design. Name what's actually in frame: the setting, the props, how the product is used. Don't stack marketing adjectives ('premium, beautiful'). No logos or watermarks.",
+    "",
+    "First think in set_reasoning about how you're spreading the ads across distinct hooks AND distinct environments/framing so none overlap. Then write each ad's hook, technique, scene, and overlay_text.",
   ]
     .filter(Boolean)
     .join("\n");

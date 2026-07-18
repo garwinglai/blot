@@ -43,21 +43,22 @@ describe("buildVisualConceptPrompt", () => {
     expect(p).toContain("warm natural light");
   });
 
-  it("omits hint/style lines when not provided, and never asks for in-image text", () => {
+  it("omits hint/style lines when not provided, and lets the art director decide on-image text", () => {
     const p = buildVisualConceptPrompt({ creativeCtx: baseCtx, angle: baseAngle, product });
     expect(p).not.toContain("The user specifically asked for");
     expect(p).not.toContain("consistent look across");
-    expect(p).toContain("No text, headlines, captions, logos"); // hard rule present
+    // On-image text is now the art director's decision (overlay_text), not banned.
+    expect(p).toContain("overlay_text");
+    expect(p).toMatch(/Words on the image/i);
   });
 
-  it("pushes for a real ad concept, not a beauty shot + caption", () => {
+  it("pushes for a real ad, not a plain product shot, and steers native (not cinematic)", () => {
     const p = buildVisualConceptPrompt({ creativeCtx: baseCtx, angle: baseAngle, product });
-    expect(p).toContain("AD CONCEPT");
-    // The anti-beauty-shot principle, phrased in both the full and lean variants.
-    expect(p).toMatch(/Litmus test/i);
-    expect(p).toContain("CONTRAST"); // at least one named ad technique
-    // It must tell the model the image argues the angle without on-image text.
-    expect(p).toMatch(/argue the angle on its own/i);
+    expect(p).toMatch(/real ad, not a plain product shot/i);
+    expect(p).toContain("contrast"); // at least one named ad technique
+    // Native feed photo, explicitly NOT a movie still.
+    expect(p).toMatch(/NATIVE/);
+    expect(p).toMatch(/no cinematic color grad/i);
   });
 
   it("tells the art director to study the attached photo when one is provided", () => {
@@ -80,14 +81,14 @@ describe("buildVisualConceptPrompt", () => {
     expect(typeof p).toBe("string");
   });
 
-  it("reframes the image goal to a traffic objective (earn the click, not the purchase)", () => {
+  it("reframes the image goal to the campaign objective", () => {
     const p = buildVisualConceptPrompt({
       creativeCtx: { ...baseCtx, plan: { objective: "TRAFFIC" } },
       angle: baseAngle,
       product,
     });
     expect(p).toContain("this is a Traffic campaign");
-    expect(p).toMatch(/a traffic image earns the click/i);
+    expect(p).toContain("The image's job here:");
   });
 
   it("defaults to a Sales posture when the plan has no objective", () => {

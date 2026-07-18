@@ -32,7 +32,14 @@ export const visualConceptSchema = z.object({
     .min(20)
     .max(1200)
     .describe(
-      "A concrete, art-directed AD CONCEPT for an image model — it must ARGUE the angle visually (e.g. the product staged against the worse alternative, the problem it ends, or the payoff in real use), not just sit in a pretty setting with the benefit implied. Name the environment, lighting and mood, how the product is staged or used, camera framing, and the supporting elements that carry the argument. Describe only the world around the product (its appearance is locked from the reference). One vivid paragraph, 3-5 sentences (keep it under ~1000 characters). No text, headlines, logos, or watermarks.",
+      "A short, plain scene for an image model that ARGUES the angle in one glance (the product used in a real moment, staged against the worse alternative, or a before/after change) — not a plain product-on-white shot. A NATIVE feed photo: clean, natural, even light and an everyday setting; NOT a movie still (no cinematic color grade, moody drama, or glow). Name only what's in frame — the setting, the props, how the product is used. Describe the world around the product (its appearance is locked from the reference). ONE short paragraph, 1-3 sentences. Keep on-image words in overlay_text, not here. No logos or watermarks.",
+    ),
+  overlay_text: z
+    .string()
+    .max(48)
+    .optional()
+    .describe(
+      'OPTIONAL short line of text to render ON the image if it makes a stronger ad (e.g. "50% OFF", "Never scrub again") — a few words, no sentences. Leave empty/omit when the picture argues on its own.',
     ),
 });
 
@@ -78,7 +85,8 @@ export async function generateVisualConcept({
     const { object } = await Promise.race([callPromise, timeoutPromise]);
     const scene = typeof object?.scene === "string" ? object.scene.trim() : "";
     if (!scene) return null;
-    return { scene, reasoning: object.visual_reasoning || null };
+    const overlayText = typeof object?.overlay_text === "string" ? object.overlay_text.trim() : "";
+    return { scene, reasoning: object.visual_reasoning || null, overlay_text: overlayText || null };
   } catch (err) {
     console.warn("[generateVisualConcept] failed:", err?.message, { angle: angle?.label });
     return null;

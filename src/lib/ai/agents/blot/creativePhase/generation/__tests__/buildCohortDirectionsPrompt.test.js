@@ -45,9 +45,16 @@ describe("buildCohortDirectionsPrompt — set-level art direction with forced di
     expect(prompt).not.toMatch(/style anchor/i);
   });
 
-  it("keeps the product locked and forbids text/logos in the scene", () => {
+  it("keeps the product locked and lets each ad decide on-image text", () => {
     expect(prompt).toMatch(/product photo is locked/i);
-    expect(prompt).toMatch(/no text, headlines, captions, logos/i);
+    // On-image words are now a per-ad decision (overlay_text), not banned outright.
+    expect(prompt).toContain("overlay_text");
+    expect(prompt).toMatch(/Words on the image/i);
+  });
+
+  it("steers the whole set native, not cinematic", () => {
+    expect(prompt).toMatch(/NATIVE/);
+    expect(prompt).toMatch(/no cinematic color grad/i);
   });
 
   it("holds diversity subordinate to the angle (never betray the angle for variety)", () => {

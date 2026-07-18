@@ -48,7 +48,14 @@ export const cohortDirectionsSchema = z.object({
           .min(20)
           .max(1200)
           .describe(
-            "A concrete, art-directed AD CONCEPT for an image model — it must ARGUE this ad's angle visually. Name the environment, lighting and mood, how the product is staged or used, camera framing, and the supporting elements. Describe only the world around the product (its appearance is locked). One vivid paragraph, 3-5 sentences (keep it under ~1000 characters). No text, logos, or watermarks.",
+            "A short, plain scene for an image model that ARGUES this ad's angle in one glance — not a plain product-on-white shot. A NATIVE feed photo: clean, natural, even light and an everyday setting; NOT a movie still (no cinematic color grade, moody drama, or glow). Name only what's in frame — the setting, the props, how the product is used. Describe the world around the product (its appearance is locked). ONE short paragraph, 1-3 sentences. Keep on-image words in overlay_text, not here. No logos or watermarks.",
+          ),
+        overlay_text: z
+          .string()
+          .max(48)
+          .optional()
+          .describe(
+            'OPTIONAL short line of text to render ON this ad\'s image if it makes a stronger ad (e.g. "50% OFF", "Never scrub again") — a few words, no sentences. Leave empty/omit when the picture argues on its own.',
           ),
       }),
     )
@@ -105,8 +112,14 @@ export async function planCohortVisualDirections({
     for (const d of object?.directions || []) {
       const scene = typeof d?.scene === "string" ? d.scene.trim() : "";
       const hook = typeof d?.hook === "string" ? d.hook.trim() : "";
+      const overlayText = typeof d?.overlay_text === "string" ? d.overlay_text.trim() : "";
       if (Number.isInteger(d?.ad_index) && scene) {
-        byIndex[d.ad_index] = { scene, hook: hook || null, technique: d.technique || null };
+        byIndex[d.ad_index] = {
+          scene,
+          hook: hook || null,
+          technique: d.technique || null,
+          overlay_text: overlayText || null,
+        };
       }
     }
     return Object.keys(byIndex).length ? byIndex : null;

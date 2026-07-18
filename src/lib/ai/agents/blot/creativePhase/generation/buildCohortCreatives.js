@@ -235,6 +235,9 @@ export async function buildCohortCreatives({
       // hand it over so generateOneCreative skips the per-box art director. Null
       // (cohort disabled / failed / as-is box) → per-box direction, as before.
       const directedScene = cohortDirections?.[box.ad_index]?.scene || null;
+      // On-image words the cohort director decided for this ad (may be null). Rides
+      // with directedScene so the text pairs with the scene it was written for.
+      const directedOverlayText = cohortDirections?.[box.ad_index]?.overlay_text || null;
 
       // Produce the ad within a small attempt budget. Attempt 1 uses the
       // cohort-planned scene; a retry re-rolls with fresh art direction. Retries
@@ -249,6 +252,7 @@ export async function buildCohortCreatives({
         const candidate = await generateOneCreative({
           ...baseArgs,
           directedScene: attempt === 1 ? directedScene : null,
+          directedOverlayText: attempt === 1 ? directedOverlayText : null,
         });
 
         if (candidate.error || !candidate.imageResult?.ok) {

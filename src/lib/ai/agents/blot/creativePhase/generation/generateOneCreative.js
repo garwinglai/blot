@@ -60,6 +60,8 @@ export async function generateOneCreative({
   directedScene = null, // pre-planned scene from the cohort diversity pass — when
                         // set, use it directly and SKIP the per-box art director
                         // (the set was already directed together for diversity)
+  directedOverlayText = null, // cohort-decided on-image words for this ad (pairs
+                              // with directedScene). null → no text / decide per-box.
   directedHook = null,  // pre-planned hook from the cohort brief pass — the copy
                         // LEADS with this exact line instead of re-inventing one
   useImageAsIs = false, // user's image is ad-ready — skip Fal, only write copy
@@ -223,6 +225,10 @@ export async function generateOneCreative({
   // director is a QUALITY-PRESERVING fallback for a failed cohort pass — still a
   // real, art-directed scene.
   let scene = directedScene || null;
+  // On-image text is the art director's call. The cohort pass decides it alongside
+  // the scene (directedOverlayText); the per-box fallback decides it in the same
+  // call. An explicit headlineInImage (studio override) still wins when set.
+  let overlayText = directedOverlayText || null;
   if (!scene) {
     const visual = await generateVisualConcept({
       creativeCtx: resolvedCtx,
@@ -236,6 +242,7 @@ export async function generateOneCreative({
       productImageUrls: seedUrls,
     });
     scene = visual?.scene || scenePrompt || null;
+    if (visual?.overlay_text) overlayText = visual.overlay_text;
   }
   // HONEST FAILURE over a degraded ad: if no real scene could be art-directed,
   // do NOT ship a generic "product on a background" filler. Leave the box open
@@ -255,7 +262,8 @@ export async function generateOneCreative({
   const instruction = buildAdInstruction({
     prompt: scene,
     products,
-    headline: headlineInImage || null,
+    // Explicit override first, else the art director's decision (may be null).
+    headline: headlineInImage || overlayText || null,
   });
 
   const imagePromise = runEditImage({
