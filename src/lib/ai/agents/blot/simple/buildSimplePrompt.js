@@ -261,9 +261,11 @@ When the owner shares a URL and asks you to analyze, review, audit, or give feed
  * blind (a money/disposables ad got labeled the aesthetic angle). Ad-ready ads
  * carry their real angle (leads_with) so the ad's angle can follow the image.
  */
-// Map the vision-read image_kind to the natural `use` so the LLM's asset_mapping
-// follows the grounded read instead of guessing. drop_in is ONLY ever for a
-// genuinely ad-ready finished ad; a product/lifestyle photo is seed or like_this.
+// Map the vision-read image_kind to the natural DEFAULT `use` so the LLM's
+// asset_mapping follows the grounded read instead of guessing. This is ONLY a
+// default for when the user hasn't said what to do — an explicit "use/run this
+// image" always overrides to drop_in (a plain photo CAN be dropped in as-is),
+// per the block guidance below.
 function suggestedUseForImage(i) {
   if (i.ad_ready || i.image_kind === "finished_ad") return "drop_in";
   if (i.image_kind === "product_photo") return "seed";
@@ -286,7 +288,7 @@ function buildSharedImagesBlock(sharedImages) {
   return [
     "[SHARED IMAGES] What the user shared this conversation (you can't see pixels — this is a vision read):",
     ...lines,
-    "The `use:` on each line is the read from what the image IS — default to it. drop_in is ONLY for a genuinely ad-ready finished ad (marketing text baked in); NEVER drop_in a bare product or lifestyle photo (it would run as a raw photo). Override the suggested use only if the user explicitly said otherwise (e.g. they call a product photo their finished ad). When a shared image is a FINISHED AD you'll run as-is, set that ad's ANGLE to match what the image argues (its angle above) — never assign an unrelated angle to it. Before you build, read back to the user what each image is and how you'll use it, and confirm. Use these exact asset ids in asset_mapping.",
+    "The `use:` on each line is the DEFAULT read from what the image IS — follow it ONLY when the user hasn't said what to do with the image. THE USER'S WORDS WIN. If they say to use / run / keep / go with an image (\"use this creative\", \"run image 2\", \"use this one as-is\"), that is drop_in: you run those EXACT pixels as the ad's visual and generate NO new image — whatever the default read says. A plain product or lifestyle photo CAN be dropped in (Meta runs those every day); you just write the copy for it. Only build a NEW image (like_this / seed) when the user actually wants one — they say \"make one like this\", \"build around this\", \"a fresh scene\", or don't ask for the exact image. When a shared image is a FINISHED AD (text baked in), set that ad's ANGLE to match what the image argues (its angle above) — never assign an unrelated angle to it. Before you build, read back to the user what each image is and how you'll use it, and confirm. Use these exact asset ids in asset_mapping.",
   ].join("\n");
 }
 

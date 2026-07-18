@@ -104,6 +104,17 @@ describe("buildSimplePrompt — [SHARED IMAGES] block", () => {
     expect(out).not.toContain("runnable as-is (drop_in)");
   });
 
+  it("lets an explicit 'use this' override the default read to drop_in — even for a plain photo (no forced regenerate)", () => {
+    const out = buildSimplePrompt({
+      sharedImages: [{ asset_id: RAW_ID, ad_ready: false, image_kind: "lifestyle", depicts: "the bed in a bright room" }],
+    });
+    // the user's words win — drop_in is allowed for a plain photo when asked
+    expect(out).toMatch(/user'?s words win/i);
+    expect(out).toMatch(/plain product or lifestyle photo CAN be dropped in/i);
+    // the old hard block that caused the regression is gone
+    expect(out).not.toMatch(/NEVER drop_in a bare product or lifestyle photo/i);
+  });
+
   it("omits the injected vision block when no images were shared", () => {
     // The static build guidance references "[SHARED IMAGES]" by name, so assert on
     // the injected block's own content (its header sentence) — that only appears

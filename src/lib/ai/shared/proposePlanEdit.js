@@ -105,11 +105,12 @@ export function createProposePlanEditTool(context) {
                   "is a short line on the creative angle/hook, seed_asset_id is a #-shared image id to use " +
                   "for that ad (omit to generate from the product image). seed_use tells the system how to " +
                   "use that shared image and MUST match the `use:` from the [SHARED IMAGES] read: " +
-                  "\"drop_in\" runs the user's image AS THE AD unchanged (their finished/ad-ready image — " +
-                  "you still write the copy, the image is NOT regenerated), \"like_this\" recreates its " +
-                  "look around the product, \"seed\" generates a new ad using it as a starting point (a raw " +
-                  "product photo). Default is drop_in so a finished creative the user shared to USE is not " +
-                  "regenerated. When ads is present, applying the change also builds those ads."
+                  "\"drop_in\" runs the user's image AS THE AD unchanged (NO new image is generated, you only " +
+                  "write the copy) — use it whenever the user says to use/run an image as the creative, whether " +
+                  "it's a finished ad OR a plain product/lifestyle photo (\"use this creative\" / \"run image 2\" " +
+                  "is drop_in even for a plain photo); \"like_this\" recreates its look around the product; " +
+                  "\"seed\" generates a new ad using it as a starting point. Default is drop_in so an image the " +
+                  "user shared to USE is not regenerated. When ads is present, applying the change also builds those ads."
               ),
             user_reason: z
               .string()
