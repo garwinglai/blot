@@ -62,9 +62,12 @@ export function createProposePlanEditTool(context) {
       "follow the [ADDING AN AD SET] guidance in your instructions, which covers exactly how to gather " +
       "the targeting and the ads (ask the user's ideas first, handle their own creatives vs generating). " +
       "ONLY after that whole setup is defined, call this tool ONCE with `add_ad_set` = " +
-      "{ role, audience_note, interests?, ads: [{ angle, seed_asset_id? }] }, bundled with a `budget_cents` " +
+      "{ role, audience_note, interests?, ads: [{ angle, seed_asset_id?, seed_use? }] }, bundled with a `budget_cents` " +
       "increase if the extra set would push any set below Meta's learning-phase floor. The `ads` array is " +
-      "REQUIRED and non-empty — a set with no ads is rejected. On Apply it adds the set with its targeting " +
+      "REQUIRED and non-empty — a set with no ads is rejected. The ads can MIX image modes: one ad can drop in " +
+      "the user's finished image as-is (seed_use \"drop_in\"), another can recreate a reference look " +
+      "(\"like_this\"), another can generate from scratch (no seed_asset_id) — set each ad's seed_asset_id + " +
+      "seed_use independently from the [SHARED IMAGES] read. On Apply it adds the set with its targeting " +
       "AND builds the ads. " +
       "CRITICAL — THE CARD IS CREATED ONLY BY CALLING THIS TOOL. It does not exist until you call it. " +
       "NEVER tell the user a change is 'proposed below', 'ready for your approval', 'the card is up', or " +
