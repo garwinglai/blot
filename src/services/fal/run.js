@@ -24,6 +24,7 @@
 import { getFalClient } from "./client";
 import { modelForOp } from "./models";
 import { reserveGeneration, refundGeneration, getCredits } from "@/lib/billing/credits";
+import { logEvent } from "@/lib/utils/eventLog";
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_MAX_RETRIES = 2; // 3 attempts total
@@ -57,6 +58,22 @@ function falErrorDetail(err) {
   return detail;
 }
 
+/**
+ * Serialize the fal error detail at FULL depth for the warn log. `console.warn`'s
+ * default inspect depth (2) collapses the two fields that actually explain a 422 —
+ * `fieldErrors[].loc` (which field the model rejected) and `fieldErrors[].input`
+ * (what we sent) — into `[Array]` / `[Object]`, so a content refusal reads as
+ * unexplainable. fal's fieldErrors/body are plain JSON, but wrap in try/catch in
+ * case an unexpected error object carries a circular ref.
+ */
+function falErrorDetailString(err) {
+  try {
+    return JSON.stringify(falErrorDetail(err), null, 2);
+  } catch {
+    return String(err?.message || "unserializable fal error");
+  }
+}
+
 function isRetryable(err) {
   const status = statusOf(err);
   if (status && RETRYABLE_STATUS.has(status)) return true;
@@ -78,9 +95,19 @@ function normalizeError(err) {
       suggestion: "Try again, or simplify what you're asking for.",
     };
   }
+  // A transient upstream/server error that exhausted retries — another try may work.
+  if (status && RETRYABLE_STATUS.has(status)) {
+    return {
+      error: "The image service had a hiccup.",
+      suggestion: "Give it a moment and try again.",
+    };
+  }
+  // Fatal (e.g. a 422 the model returned for this specific input) — retrying the
+  // exact same thing won't help. Keep the user message simple and point them at
+  // support; the full technical reason is captured in event_logs for us to review.
   return {
     error: "Couldn't generate that image.",
-    suggestion: "Try again in a moment, or rephrase your request.",
+    suggestion: "Try a different image or wording. If it keeps happening, reach out to support.",
   };
 }
 
@@ -191,8 +218,7 @@ export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFA
       lastErr = err;
       const retryable = isRetryable(err);
       console.warn(
-        `[fal/run] ${op} (${slug}) attempt ${attempt + 1}/${maxRetries + 1} failed: ${err?.message}${retryable && attempt < maxRetries ? " — retrying" : ""}`,
-        falErrorDetail(err),
+        `[fal/run] ${op} (${slug}) attempt ${attempt + 1}/${maxRetries + 1} failed: ${err?.message}${retryable && attempt < maxRetries ? " — retrying" : ""}\n${falErrorDetailString(err)}`,
       );
       if (!retryable || attempt === maxRetries) break;
       await sleep(500 * 2 ** attempt); // 500ms, 1s, 2s...
@@ -210,6 +236,36 @@ export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFA
       console.error("[fal/run] credit refund after failure failed:", refundErr?.message);
     }
   }
+  // Persist the failure to event_logs so we can see WHICH user hit WHAT error
+  // and why — the user only ever sees the simple normalizeError message, while
+  // the full fal reason (status, fieldErrors, requestId, the prompt we sent)
+  // lands here for us to review. Awaited (not fire-and-forget after return) so
+  // the write completes before a serverless function can freeze; logEvent never
+  // throws, so it can't break the failure path.
+  await logEvent({
+    level: "error",
+    source: "fal",
+    eventType: `fal.${op}_failed`,
+    message: rawErrorDetail(lastErr),
+    context: {
+      op,
+      slug,
+      status: statusOf(lastErr),
+      request_id: lastErr?.requestId || null,
+      // The full upstream reason: which field the model rejected (loc) and what
+      // it saw (input). This is the diagnostic gold the console log truncated.
+      field_errors: lastErr?.fieldErrors ?? lastErr?.body?.detail ?? null,
+      // What we sent — prompt text + image count, not the raw signed URLs.
+      prompt: typeof mergedInput?.prompt === "string" ? mergedInput.prompt.slice(0, 1000) : null,
+      image_count: Array.isArray(mergedInput?.image_urls)
+        ? mergedInput.image_urls.length
+        : (mergedInput?.image_url ? 1 : 0),
+      aspect_ratio: mergedInput?.aspect_ratio || null,
+      attempts: maxRetries + 1,
+    },
+    userId: meter?.userId || null,
+  });
+
   // `detail` carries the real reason (status + validation/refusal text) for
   // callers that want to surface it (reels, during the test phase). The
   // normalized error/suggestion stay user-friendly for the image tools.

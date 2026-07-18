@@ -5,10 +5,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const { mockSubscribe } = vi.hoisted(() => ({ mockSubscribe: vi.fn() }));
 vi.mock("../client", () => ({ getFalClient: () => ({ subscribe: mockSubscribe }) }));
 
+// Mock the DB event logger so failures don't hit the real admin Supabase client,
+// and so we can assert what gets persisted for us to review.
+const { mockLogEvent } = vi.hoisted(() => ({ mockLogEvent: vi.fn() }));
+vi.mock("@/lib/utils/eventLog", () => ({ logEvent: mockLogEvent }));
+
 import { runFalOp, extractImageUrl, extractImageMeta, extractVideoUrl } from "../run";
 
 beforeEach(() => {
   mockSubscribe.mockReset();
+  mockLogEvent.mockReset();
 });
 
 describe("runFalOp", () => {
@@ -57,6 +63,40 @@ describe("runFalOp", () => {
 
   it("unknown op throws (loud, not silent)", async () => {
     await expect(runFalOp({ op: "nope", input: {} })).rejects.toThrow(/Unknown op/);
+  });
+
+  it("fatal 422 → simple user message + full reason persisted to event_logs", async () => {
+    const err = new Error("Unprocessable Entity");
+    err.status = 422;
+    err.requestId = "req-abc-123";
+    // The real reason lives here — what the console log used to truncate to [Array]/[Object].
+    err.fieldErrors = [
+      { loc: ["body"], msg: "Could not generate images with the given prompts and images.", type: "invalid_request" },
+    ];
+    mockSubscribe.mockRejectedValue(err);
+
+    const r = await runFalOp({
+      op: "edit",
+      input: { prompt: "make an ad for this", image_urls: ["u1", "u2"] },
+      maxRetries: 0,
+    });
+
+    // User side: simple, and for a fatal error points to support (not "keep retrying").
+    expect(r.ok).toBe(false);
+    expect(r.suggestion).toMatch(/reach out to support/i);
+    expect(mockSubscribe).toHaveBeenCalledTimes(1); // 422 is not retried
+
+    // Our side: the full technical reason is captured in event_logs.
+    expect(mockLogEvent).toHaveBeenCalledTimes(1);
+    const logged = mockLogEvent.mock.calls[0][0];
+    expect(logged.level).toBe("error");
+    expect(logged.source).toBe("fal");
+    expect(logged.eventType).toBe("fal.edit_failed");
+    expect(logged.context.status).toBe(422);
+    expect(logged.context.request_id).toBe("req-abc-123");
+    expect(logged.context.field_errors).toEqual(err.fieldErrors);
+    expect(logged.context.image_count).toBe(2);
+    expect(logged.context.prompt).toBe("make an ad for this");
   });
 });
 
