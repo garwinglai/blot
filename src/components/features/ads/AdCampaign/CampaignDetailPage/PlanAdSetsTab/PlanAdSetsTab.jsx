@@ -1,12 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { PlusIcon } from "@heroicons/react/24/outline";
+import { useHeaderActionSlot } from "../headerActionSlot";
 import { useCampaignPlan } from "@/hooks/campaign";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { getAdSets, getAdSetDestination } from "@/lib/ads/plan/adSetAccessors";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
+import { Button } from "@/components/ui";
 import GeneratingBanner from "../GeneratingBanner";
 import { classifyCreativeImpact } from "@/lib/ads/plan/classifyCreativeImpact";
 import {
@@ -40,6 +43,9 @@ const RAIL_WIDTH_KEY = "adSetRailWidth";
 export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
   const { plan, mutate } = useCampaignPlan(campaign?.id);
   const { draft } = useCohortDraft(campaign?.id ? plan?.id : null);
+  // The "Add an ad set" button renders in the campaign header (page-title row)
+  // via this slot, so it doesn't eat a content row on the page.
+  const headerActionEl = useHeaderActionSlot();
   const [pendingRegen, setPendingRegen] = useState(null);
   const [regenBusy, setRegenBusy] = useState(false);
   // A structural mutation (add / remove ad set) is in flight — dims the content
@@ -206,21 +212,23 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
         </>
       )}
       <div className="min-w-0 flex-1 max-w-2xl pl-1">
-      {/* Title + "Add an ad set" share one row (button right-aligned), matching
-          the Campaign brief's section header rhythm. Description sits below. */}
-      <div className="flex items-center justify-between gap-3 mb-2">
-        <h2 className="text-[15px] font-semibold text-ink">Ad sets</h2>
-        {isEditable && (
-          <button
-            type="button"
-            onClick={handleAddAdSet}
-            disabled={busy}
-            className="shrink-0 inline-flex items-center gap-1.5 text-[12px] font-medium text-plum hover:text-plum/80 transition-colors disabled:opacity-50"
-          >
-            <PlusIcon className="w-4 h-4" /> Add an ad set
-          </button>
-        )}
-      </div>
+      {/* "Add an ad set" lives in the campaign header (page-title row) via the
+          header action slot — see headerActionSlot.js — so it stays out of the
+          content and the same header button switches to "Add ad" on the Ads
+          step. Only the section title sits here. */}
+      {isEditable && headerActionEl && createPortal(
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={handleAddAdSet}
+          disabled={busy}
+          className="shrink-0 gap-1.5"
+        >
+          <PlusIcon className="w-4 h-4" /> Add an ad set
+        </Button>,
+        headerActionEl,
+      )}
+      <h2 className="text-[15px] font-semibold text-ink mb-2">Ad sets</h2>
       <p className="text-[13px] text-slate leading-relaxed mb-4">
         Each ad set controls who sees the ads and where leads land. One can use an Instant Form while another sends people to your site.
       </p>

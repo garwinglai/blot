@@ -14,6 +14,7 @@ import { resolveListFromPlan } from "@/lib/audiences/resolveListFromPlan";
 import { getIndustryByLabel, resolveMetaSpecialCategories } from "@/playbooks/industriesMeta";
 import CampaignHeader from "./CampaignHeader";
 import CampaignTabs from "./CampaignTabs";
+import { HeaderActionSlotProvider } from "./headerActionSlot";
 import ReportTab from "./ReportTab";
 import ReportControls from "./ReportTab/ReportControls";
 import { useCampaignReport } from "./ReportTab/useCampaignReport";
@@ -282,6 +283,10 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // sibling of the scroll container — that lets it sit flush against the panel
   // bottom with no scroll-container padding between it and the panel edge.
   const [busy, setBusy] = useState(false);
+  // DOM node for the header action slot. The active plan tab (Ad sets / Ads)
+  // portals its "Add …" button into this node so it renders in the page-title
+  // row. State (not a ref) so consumers re-render once the slot mounts.
+  const [headerActionEl, setHeaderActionEl] = useState(null);
   // Build-the-ads has its own loading flag (separate from `busy`, which push
   // also uses). It stays true from the click until the creative phase is
   // observed started — so the button can't be re-fired in the gap between the
@@ -788,6 +793,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     // Panels live in a drag-resizable column whose width is independent of the
     // viewport, so descendants use @min-[...] container queries (not md:/lg:
     // viewport breakpoints) to reshape as the panel is dragged narrower/wider.
+    <HeaderActionSlotProvider value={headerActionEl}>
     <div className="@container flex flex-col h-full min-h-0">
       <div
         className={`sticky top-0 bg-paper/70 z-10 px-3 transition-shadow duration-200 ${
@@ -805,6 +811,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           wentLiveAt={dbRecord?.went_live_at}
           onRename={handleRenameCampaign}
           canEditName={showBrief && plan?.status !== "pushed"}
+          rightSlot={showBrief ? <div ref={setHeaderActionEl} className="flex items-center" /> : null}
         />
         {!showBrief && (
           <CampaignTabs
@@ -953,5 +960,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
         </div>
       </Modal>
     </div>
+    </HeaderActionSlotProvider>
   );
 }

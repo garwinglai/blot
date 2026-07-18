@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { mutate as globalMutate } from "swr";
 import { motion } from "motion/react";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { useAssets } from "@/hooks/brand";
@@ -12,9 +11,8 @@ import {
 } from "../PlacementPreviews";
 import CreativeEditableFields from "../CreativeEditableFields";
 import RegenerateAdModal from "./RegenerateAdModal";
+import AdTitleBar from "./AdTitleBar";
 import { CREATIVE_ASPECTS } from "@/lib/ads/creative/aspectRatio";
-import { buildAdName } from "@/lib/ads/plan/naming";
-import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
 
 /**
  * Right pane of the staged view: editable form fields (left) sit side-by-side
@@ -37,6 +35,26 @@ const PLACEMENT_TABS = [
   { id: "reels", label: "Reels" },
 ];
 
+// Which image ratio each placement tab is served, in the same fallback order
+// the push flow uses (placementCustomization GROUP_RATIO_PREFERENCE). The
+// preview reads the ratio off the active tab — the ratio chips are a read-only
+// readout of what exists, not a picker — so what you see matches what Meta gets.
+const TAB_RATIO_PREFERENCE = {
+  feed: ["4:5", "1:1"],
+  stories: ["9:16", "4:5", "1:1"],
+  reels: ["9:16", "4:5", "1:1"],
+};
+
+// First ratio in the tab's preference chain that actually has an asset. Always
+// resolves (the chain ends at 1:1, which is the primary image).
+function pickServedRatio(tab, variantAssetId) {
+  const pref = TAB_RATIO_PREFERENCE[tab] || ["1:1"];
+  for (const r of pref) {
+    if (variantAssetId(r)) return r;
+  }
+  return "1:1";
+}
+
 // The preview scales with the panel instead of sitting at a fixed 280px, so it
 // grows and shrinks as the user resizes the workspace. `cqw` tracks the
 // `@container/creative` width (the panel, not the viewport), and the clamp
@@ -45,9 +63,8 @@ const PLACEMENT_TABS = [
 // so the whole preview reflows as one group.
 const PREVIEW_WIDTH = "clamp(220px, 32cqw, 340px)";
 
-export default function CreativePreviewArea({ creative, brand, products, planId, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, liveOverlay = {}, onPreviewChange, readOnly = false }) {
+export default function CreativePreviewArea({ creative, brand, products, planId, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onDeleteAd = null, liveOverlay = {}, onPreviewChange, readOnly = false }) {
   const [activeTab, setActiveTab] = useState("feed");
-  const [activeAspect, setActiveAspect] = useState("1:1");
   const [regenOpen, setRegenOpen] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const safetyTimerRef = useRef(null);
@@ -98,50 +115,33 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
     };
   }, []);
 
-  // Rename the ad — writes name_override via the same cohort-draft rows endpoint
-  // the fields use, then pushes the fresh draft into the SWR cache (same key
-  // useFieldSaver settles) so the nav + title update immediately.
-  const handleRenameAd = useCallback(async (next) => {
-    if (!planId || creative?.ad_index == null) return;
-    try {
-      const res = await fetch(`/api/cohort-drafts/${planId}/rows/${creative.ad_index}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ row_key: "name_override", value: next }),
-      });
-      if (!res.ok) return;
-      const { draft } = await res.json();
-      if (typeof planId === "string") {
-        globalMutate(["cohort-draft", planId], { draft }, { revalidate: false });
-      }
-    } catch (err) {
-      console.error("[rename-ad]", err?.message);
-    }
-  }, [planId, creative?.ad_index]);
-
   const effectiveAssetId = "asset_id" in liveOverlay
     ? liveOverlay.asset_id
     : (creative?.asset_id || null);
 
-  // Per-aspect image set. Variants are valid only while the 1:1 still matches
-  // the box's primary asset_id (a manual swap leaves them stale). Each aspect
-  // chip previews its own generated image; when a variant is missing we fall
-  // back to the primary so the surface still renders.
+  // Per-ratio image set. Variants are valid only while the 1:1 still matches the
+  // box's primary asset_id (a manual swap leaves the reframed set stale). The
+  // preview shows the ratio the ACTIVE PLACEMENT TAB is served (see push's
+  // placement customization) — not a user-chosen ratio — so it mirrors delivery.
   const variants = creative?.asset_variants;
   const variantsValid =
     variants && variants["1:1"]?.asset_id && variants["1:1"].asset_id === (creative?.asset_id || null);
 
-  const aspectAvailable = (aspect) =>
-    variantsValid ? Boolean(variants[aspect]?.asset_id) : Boolean(effectiveAssetId);
+  // The asset for a given ratio, or null when that size wasn't generated. 1:1
+  // always resolves to the primary image (the size every ad has).
+  const variantAssetId = (ratio) =>
+    (variantsValid && variants[ratio]?.asset_id) || (ratio === "1:1" ? effectiveAssetId : null);
 
-  const aspectAssetId =
-    (variantsValid && variants[activeAspect]?.asset_id) || effectiveAssetId;
-  const aspectAsset = aspectAssetId
-    ? (assets || []).find((a) => a.id === aspectAssetId) || null
+  const servedRatio = pickServedRatio(activeTab, variantAssetId);
+  const previewAssetId = variantAssetId(servedRatio) || effectiveAssetId;
+  const previewAsset = previewAssetId
+    ? (assets || []).find((a) => a.id === previewAssetId) || null
     : null;
-  const assetForPreview = aspectAsset
-    ? { url: aspectAsset.url, mime_type: aspectAsset.mime_type || "image/jpeg" }
+  const assetForPreview = previewAsset
+    ? { url: previewAsset.url, mime_type: previewAsset.mime_type || "image/jpeg" }
     : null;
+
+  const activeTabLabel = PLACEMENT_TABS.find((t) => t.id === activeTab)?.label || "this placement";
 
   const previewCopy = {
     primary_text: "primary_text" in liveOverlay
@@ -170,62 +170,47 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      {/* Ad title — the ad's name (angle-derived by default, editable). Sits
-          above the editor as the page heading for the focused ad. */}
-      <div className="shrink-0 px-4 pt-3 pb-1 min-w-0">
-        <InlineNameEditor
-          value={buildAdName(creative)}
-          onCommit={handleRenameAd}
-          canEdit={!readOnly}
-          ariaLabel="Rename ad"
-          textClassName="text-[13px] font-semibold text-ink"
-          inputClassName="text-[13px] font-semibold text-ink w-full max-w-xs"
-        />
-      </div>
-      {/* Editable fields (left) + preview (right, sticky). The whole pane
-          is the scroll container so the wheel works anywhere in the area,
-          not just over the form column. The preview is `sticky top-4` so
-          it visually stays in place as the form scrolls — same UX as before
-          but without the "dead zone" outside the form's overflow box. */}
-      <div className="flex-1 min-h-0 pl-4 pr-4 pt-4 pb-6 overflow-y-auto">
-        <div className="flex flex-col @min-[620px]/creative:flex-row @min-[620px]/creative:items-start gap-4">
-          {/* Read-only after push: a disabled fieldset natively locks every
-              input, textarea, and button inside (copy, asset swap, CTA, lead
-              form), so the launched ads render as a view-only record. */}
-          <fieldset disabled={readOnly} className="flex-1 min-w-0 border-0 p-0 m-0">
-            <CreativeEditableFields
-              creative={creative}
-              planId={planId}
-              planLandingUrl={planLandingUrl}
-              leadDestination={leadDestination}
-              leadFormName={leadFormName}
-              leadFormSpec={leadFormSpec}
-              onLeadFormSaved={onLeadFormSaved}
-              onPreviewChange={onPreviewChange}
-            />
-          </fieldset>
+      {/* Ad title row — editable name on the left, "Regenerate ad" + delete on
+          the right. Shared with the empty pane via AdTitleBar so both surfaces
+          carry the same affordances. */}
+      <AdTitleBar creative={creative} planId={planId} onDeleteAd={onDeleteAd} readOnly={readOnly}>
+        {showRegenerate && !readOnly && (
+          <RegenerateAllButton
+            onClick={() => setRegenOpen(true)}
+            loading={isRegenerating}
+          />
+        )}
+      </AdTitleBar>
+      {/* Editable fields (left) + preview (right). Wide layout (side-by-side):
+          each column is its own scroll region, so a long form and a tall
+          preview move independently — scrolling the copy never nudges the
+          preview and vice versa. Narrow layout (stacked): the row collapses to
+          a column and the whole area scrolls as one, since separate scrollbars
+          make no sense when they're on top of each other. Container queries
+          (not viewport) drive the switch because the panel is resizable. */}
+      <div className="flex-1 min-h-0 flex flex-col @min-[620px]/creative:flex-row gap-4 px-4 overflow-y-auto @min-[620px]/creative:overflow-hidden">
+        {/* Read-only after push: a disabled fieldset natively locks every
+            input, textarea, and button inside (copy, asset swap, CTA, lead
+            form), so the launched ads render as a view-only record. */}
+        <fieldset
+          disabled={readOnly}
+          className="min-w-0 border-0 p-0 m-0 pt-4 pb-6 @min-[620px]/creative:flex-1 @min-[620px]/creative:min-h-0 @min-[620px]/creative:overflow-y-auto @min-[620px]/creative:pr-3"
+        >
+          <CreativeEditableFields
+            creative={creative}
+            planId={planId}
+            planLandingUrl={planLandingUrl}
+            leadDestination={leadDestination}
+            leadFormName={leadFormName}
+            leadFormSpec={leadFormSpec}
+            onLeadFormSaved={onLeadFormSaved}
+            onPreviewChange={onPreviewChange}
+          />
+        </fieldset>
 
-          <div className="shrink-0 self-stretch @min-[620px]/creative:sticky @min-[620px]/creative:top-0 @min-[620px]/creative:self-start">
-            {/* Regenerate ad sits at the top of the preview column,
-                right-aligned. `sticky top-0` (not top-4) so the column
-                pins flush with the scroll container's content top —
-                top-4 stacked on top of the parent's pt-4 created a
-                16px ghost gap above the button. The -mt-1.5 (-6px)
-                then lifts the button TEXT baseline to match the
-                "Asset" label text (the button's 2px gradient ring +
-                py-1 padding push its text ~6px below its own box top
-                while the Asset label has no top inset). */}
-            {showRegenerate && !readOnly && (
-              <>
-                <div className="flex justify-end -mt-1.5">
-                  <RegenerateAllButton
-                    onClick={() => setRegenOpen(true)}
-                    loading={isRegenerating}
-                  />
-                </div>
-                <div className="border-t border-slate/15 mt-3 mb-3" />
-              </>
-            )}
+        <div className="shrink-0 pt-4 pb-6 @min-[620px]/creative:min-h-0 @min-[620px]/creative:overflow-y-auto @min-[620px]/creative:pr-2">
+            {/* Regenerate ad moved up to the ad-title row; the preview column
+                now leads with the placement tabs. */}
             <div className="mb-2 flex items-center gap-1">
               {PLACEMENT_TABS.map((t) => (
                 <button
@@ -242,39 +227,43 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                 </button>
               ))}
             </div>
-            {/* Aspect selector — preview each generated size in the chosen
-                surface. The preview frame stays fixed; the image is letterboxed
-                like a real device. A missing variant (legacy single-asset boxes)
-                greys out. plum is a fixed brand color, card/slate swap together,
-                so every state holds in light + dark. */}
-            <div className="mb-3 flex items-center gap-1">
+            {/* Read-only size readout. The chips are NOT a picker — the ratio
+                is chosen by the active placement tab (what Meta actually serves
+                there). A chip is highlighted when it's the size served to the
+                current tab, plain when it exists but isn't served here, and
+                dashed/faint when that size wasn't generated. */}
+            <div className="mb-1.5 flex items-center gap-1.5" role="list" aria-label="Generated sizes">
               {CREATIVE_ASPECTS.map((ar) => {
-                const available = aspectAvailable(ar);
-                const active = activeAspect === ar;
+                const exists = Boolean(variantAssetId(ar));
+                const served = ar === servedRatio;
                 return (
-                  <button
+                  <span
                     key={ar}
-                    type="button"
-                    disabled={!available}
-                    onClick={() => setActiveAspect(ar)}
-                    className={`text-[10px] px-2 py-0.5 rounded-full border transition-colors ${
-                      active
-                        ? "bg-plum/10 text-plum border-plum/50"
-                        : available
-                          ? "bg-card text-slate border-slate/25 hover:border-slate"
-                          : "bg-card text-slate/30 border-slate/15 cursor-not-allowed"
+                    role="listitem"
+                    title={
+                      served
+                        ? `Served to ${activeTabLabel}`
+                        : exists
+                          ? "Generated"
+                          : "Not generated. Meta auto-crops the square here."
+                    }
+                    className={`text-[10px] px-2 py-0.5 rounded-full border ${
+                      served
+                        ? "bg-plum/10 text-plum border-plum/50 font-medium"
+                        : exists
+                          ? "bg-card text-slate border-slate/25"
+                          : "bg-transparent text-slate/35 border-slate/20 border-dashed"
                     }`}
-                    title={available ? `Preview ${ar}` : `${ar} not generated yet`}
                   >
                     {ar}
-                  </button>
+                  </span>
                 );
               })}
             </div>
             {/* The frame is FIXED per surface (feed 4:5, stories/reels 9:16);
-                the selected variant is letterboxed inside it (fit="contain") so
-                a non-matching aspect shows device-real gray/black bars instead
-                of resizing the preview. */}
+                the served variant is letterboxed inside it (fit="contain") so a
+                non-matching size shows device-real gray/black bars instead of
+                resizing the preview. */}
             {activeTab === "feed" && (
               <FeedAdPreview
                 asset={assetForPreview}
@@ -308,7 +297,6 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
             )}
           </div>
         </div>
-      </div>
 
       <RegenerateAdModal
         isOpen={regenOpen}
@@ -327,12 +315,11 @@ function firstVariantText(arr) {
 }
 
 /**
- * Inline button used at the top of the preview pane to redraft the ad.
+ * Inline button on the ad-title row (right-aligned) to redraft the ad.
  * Dark "ink" pill wrapped in a 2px animated brand-gradient ring — same
  * color cycle as the WorkspaceShell splitter. No blur: the ring stays
- * tight to the button so the unit's visible top edge aligns cleanly with
- * the "Asset" label in the form column next to it. Hover inverts to a
- * paper pill with ink text.
+ * tight to the button so it reads as one compact unit next to the ad
+ * title. Hover inverts to a paper pill with ink text.
  */
 function RegenerateAllButton({ onClick, disabled = false, loading = false }) {
   return (

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { PlusIcon } from "@heroicons/react/24/outline";
+import { Button } from "@/components/ui";
 
 /**
  * "Add ad" on the Ads page. With one ad set it adds straight to it; with more
@@ -19,14 +20,15 @@ export default function AddAdButton({ adSetNames = [], onAdd, disabled = false }
 
   return (
     <div className="relative">
-      <button
-        type="button"
+      <Button
+        variant="primary"
+        size="sm"
         onClick={handleClick}
         disabled={disabled}
-        className="inline-flex items-center gap-1.5 text-[12px] font-medium text-plum hover:text-plum/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        className="gap-1.5"
       >
         <PlusIcon className="w-4 h-4" /> Add ad
-      </button>
+      </Button>
       {open && !single && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />

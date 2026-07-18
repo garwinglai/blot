@@ -18,7 +18,7 @@ function statusKey(campaign, wentLiveAt) {
   return s || "draft";
 }
 
-export default function CampaignHeader({ campaign, product, onLinkProduct, onRemoveProduct, wentLiveAt, onRename = null, canEditName = false }) {
+export default function CampaignHeader({ campaign, product, onLinkProduct, onRemoveProduct, wentLiveAt, onRename = null, canEditName = false, rightSlot = null }) {
   const key = statusKey(campaign, wentLiveAt);
   // Why isn't it delivering, from real signals (effective status + Meta issues)
   // rather than the lifetime-spend `isSpending` flag, which isn't wired on the
@@ -56,6 +56,7 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, onRem
         </div>
       </div>
       {onLinkProduct && <HeaderProduct product={product} onLinkProduct={onLinkProduct} onRemoveProduct={onRemoveProduct} />}
+      {rightSlot}
     </header>
   );
 }

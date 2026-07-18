@@ -63,7 +63,7 @@ function applyOverlay(creative, overlay) {
  * "Generating ad N of M" so the user has a clear progress signal alongside
  * the streaming nav items. Pass null when not in the generating phase.
  */
-export default function CreativeStagedView({ draft, brand, products, planId, planData = null, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, generationProgress = null, readOnly = false }) {
+export default function CreativeStagedView({ draft, brand, products, planId, planData = null, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onDeleteAd = null, generationProgress = null, readOnly = false }) {
   const creatives = draft?.creatives || [];
   // Collapse state lives here so the column width can shrink when the
   // user hides the nav — no point keeping a 112px empty column visible.
@@ -206,6 +206,7 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
             leadFormName={leadFormName}
             leadFormSpec={leadFormSpec}
             onLeadFormSaved={onLeadFormSaved}
+            onDeleteAd={onDeleteAd}
             liveOverlay={liveOverlay}
             onPreviewChange={onPreviewChange}
             readOnly={readOnly}
@@ -213,8 +214,14 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
         ) : (
           // Box seeded with an angle but nothing built into it yet — keep the
           // body a clean empty state (Blottie + chat invite) instead of an
-          // empty form. The left nav still lists the angles + ads.
-          <CreativeEmptyPane />
+          // empty form. The left nav still lists the angles + ads. The title
+          // bar still shows so an empty box can be renamed or deleted.
+          <CreativeEmptyPane
+            creative={focused}
+            planId={planId}
+            onDeleteAd={onDeleteAd}
+            readOnly={readOnly}
+          />
         )}
       </div>
     </div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { createPortal } from "react-dom";
+import { useHeaderActionSlot } from "../headerActionSlot";
 import { useCampaignPlan } from "@/hooks/campaign";
 import { useBrandKit } from "@/hooks/brand";
 import { useProducts } from "@/hooks/products";
@@ -38,6 +40,9 @@ export default function CreativesTab({ campaign }) {
   const { brandKit } = useBrandKit();
   const { products } = useProducts();
   const { draft: cohortDraft, isLoading: cohortLoading, saveDraft } = useCohortDraft(plan?.id);
+  // "Add ad" renders in the campaign header (page-title row) via this slot, so
+  // it doesn't eat a content row. Hook must run before the early returns below.
+  const headerActionEl = useHeaderActionSlot();
 
   if (!plan?.id) {
     return <p className="text-[13px] text-slate/60 p-6">Loading creatives…</p>;
@@ -127,12 +132,25 @@ export default function CreativesTab({ campaign }) {
     await saveDraft([...creatives, blank], cohortDraft?.locked_state || {});
   }
 
+  // Remove an ad from the draft — drops the row and re-saves via the same PUT
+  // path. locked_state is passed through untouched so the phase status (and any
+  // other ad's locks) survive; the removed ad's index is never reused (new ads
+  // take max+1). CreativeStagedView's URL-snap effect re-points ?ad= when the
+  // focused ad disappears, so no navigation handling is needed here.
+  async function handleDeleteAd(adIndex) {
+    const creatives = cohortDraft?.creatives || [];
+    const next = creatives.filter((c) => c.ad_index !== adIndex);
+    await saveDraft(next, cohortDraft?.locked_state || {});
+  }
+
   return (
     <div className="h-full min-h-0 flex flex-col @container/creative">
-      {!readOnly && !isGenerating && (
-        <div className="shrink-0 flex items-center justify-end px-3 py-2 border-b border-slate/10">
-          <AddAdButton adSetNames={adSetNames} onAdd={handleAddAd} />
-        </div>
+      {/* "Add ad" lives in the campaign header (page-title row) via the header
+          action slot — see headerActionSlot.js — so it stays out of the content
+          and the same header button reads "Add an ad set" on the Ad sets step. */}
+      {!readOnly && !isGenerating && headerActionEl && createPortal(
+        <AddAdButton adSetNames={adSetNames} onAdd={handleAddAd} />,
+        headerActionEl,
       )}
       <div className="flex-1 min-h-0">
         <CreativeStagedView
@@ -146,6 +164,7 @@ export default function CreativesTab({ campaign }) {
           leadFormName={leadFormName}
           leadFormSpec={leadFormSpec}
           onLeadFormSaved={mutatePlan}
+          onDeleteAd={handleDeleteAd}
           generationProgress={isGenerating ? phaseState.generation_progress : null}
           readOnly={readOnly}
         />
