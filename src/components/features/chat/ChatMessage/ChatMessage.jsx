@@ -43,18 +43,33 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 // the serverless function alive while it generates, and every plan surface shows
 // the GENERATING state via the cohort-draft poll, so we don't block the card.
 function maybeBuildAdSetCreatives(planId, appliedChanges, updatedPlan) {
-  if (!adSetGenerationEnabled() || !planId || !updatedPlan?.plan_data) return;
+  const genEnabled = adSetGenerationEnabled();
   const addChange = (appliedChanges || []).find((c) => c?.field === "add_ad_set");
   const ads = addChange?.new_value?.ads;
+  console.info(
+    `[chat:flow] maybeBuildAdSetCreatives planId=${planId || "none"} genEnabled=${genEnabled} `
+    + `hasAddChange=${!!addChange} adsCount=${Array.isArray(ads) ? ads.length : 0} `
+    + `hasPlanData=${!!updatedPlan?.plan_data}`,
+  );
+  if (!genEnabled || !planId || !updatedPlan?.plan_data) return;
   if (!Array.isArray(ads) || ads.length === 0) return;
   // The new set is the one buildAddAdSet appended — the last in the list.
   const adSetIndex = getAdSets(updatedPlan.plan_data).length - 1;
   if (adSetIndex < 0) return;
+  console.info(
+    `[chat:flow] → POST build-ad-set-creatives adSetIndex=${adSetIndex} ads=`
+    + JSON.stringify(ads.map((a) => ({ angle: a?.angle?.slice?.(0, 40), seed: a?.seed_asset_id ? "yes" : "no", use: a?.seed_use || "default" }))),
+  );
   fetch(`/api/plans/${planId}/build-ad-set-creatives`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ad_set_index: adSetIndex, ads }),
-  }).catch((err) => console.error("[add-ad-set] creative build failed to start", err));
+  })
+    .then(async (res) => {
+      const body = await res.json().catch(() => ({}));
+      console.info(`[chat:flow] build-ad-set-creatives responded status=${res.status} body=${JSON.stringify(body)}`);
+    })
+    .catch((err) => console.error("[chat:flow] build-ad-set-creatives failed to start", err));
   // The endpoint flips the cohort draft to GENERATING before it starts building,
   // but plan surfaces only poll WHILE generating. Revalidate the draft a beat
   // later so an open Creatives/Ad-sets/Plan tab notices the flip and starts its
@@ -608,7 +623,14 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           // UUID, fail with a 500, and leave the card in a falsely-applied state.
           messageIdReady={Boolean(message.id) && !String(message.id).startsWith("temp-")}
           onApply={async (changesToApply, { useBlotVersion }) => {
-            if (!onPlanEditApply) return;
+            console.info(
+              `[chat:flow] card APPLY clicked useBlot=${useBlotVersion} changes=`
+              + JSON.stringify((changesToApply || []).map((c) => c.field)),
+            );
+            if (!onPlanEditApply) {
+              console.warn("[chat:flow] APPLY aborted — no onPlanEditApply handler wired");
+              return;
+            }
             const { updates, regenerate } = buildPlanEditPayload({
               changes: changesToApply,
               evaluation: pendingAction.payload?.evaluation,
@@ -617,7 +639,20 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               // test scale) fan out against the live plan_data.
               planData: currentPlan?.plan_data || pendingAction.payload?.plan_snapshot || null,
             });
-            const updatedPlan = await onPlanEditApply(updates, { regenerate });
+            console.info(
+              `[chat:flow] PATCH plan payload updateKeys=${JSON.stringify(Object.keys(updates || {}))} `
+              + `regenerate=${JSON.stringify(regenerate || [])}`,
+            );
+            let updatedPlan;
+            try {
+              updatedPlan = await onPlanEditApply(updates, { regenerate });
+            } catch (err) {
+              console.error("[chat:flow] PATCH plan FAILED", err);
+              throw err;
+            }
+            console.info(
+              `[chat:flow] PATCH plan OK adSets=${getAdSets(updatedPlan?.plan_data || {}).length} planId=${updatedPlan?.id || "?"}`,
+            );
             // If the applied bundle added a set with ads, build its creatives now.
             maybeBuildAdSetCreatives(
               pendingAction.payload?.plan_id || currentPlan?.id,

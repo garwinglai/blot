@@ -45,7 +45,11 @@ export async function POST(request, { params }) {
   const body = await request.json().catch(() => ({}));
   const adSetIndex = Number(body?.ad_set_index);
   const ads = Array.isArray(body?.ads) ? body.ads : [];
+  console.info(
+    `[chat:flow] build-ad-set-creatives START planId=${planId} adSetIndex=${adSetIndex} adsCount=${ads.length}`,
+  );
   if (!planId || !Number.isInteger(adSetIndex) || adSetIndex < 0 || ads.length === 0) {
+    console.warn(`[chat:flow] build-ad-set-creatives invalid_input planId=${planId} adSetIndex=${adSetIndex} adsCount=${ads.length}`);
     return json({ error: "invalid_input" }, 400);
   }
 
@@ -82,6 +86,10 @@ export async function POST(request, { params }) {
     return box;
   });
   await writeDraft(supabase, user.id, planId, [...(creatives || []), ...newBoxes], locked_state);
+  console.info(
+    `[chat:flow] build-ad-set-creatives wrote ${newBoxes.length} box(es) modes=`
+    + JSON.stringify(newBoxes.map((b) => b.provided_image?.use || "generate")),
+  );
 
   // Flip to GENERATING so every plan surface shows the loading state, fill the
   // open boxes (resumable — only builds what's not complete), then settle. Meter
@@ -95,8 +103,10 @@ export async function POST(request, { params }) {
       planId,
       plan,
     });
+    console.info(`[chat:flow] build-ad-set-creatives DONE result=${JSON.stringify(result)}`);
     return json({ ok: true, requested: newBoxes.length, ...result });
   } catch (err) {
+    console.error("[chat:flow] build-ad-set-creatives generation_failed", err);
     return json({ error: err?.message || "generation_failed" }, 500);
   } finally {
     await patchPhaseState(supabase, user.id, planId, { status: PHASE_STATUSES.READY_FOR_EDIT });

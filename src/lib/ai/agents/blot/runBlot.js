@@ -404,8 +404,17 @@ export async function runBlot(args) {
         sharedImages = await resolveGatherImageVision({
           supabase, userId, conversationId, conversation, assetIds: gatherAssetIds,
         });
+        console.info(
+          `[chat:flow] shared-image vision read ${sharedImages.length} image(s): `
+          + JSON.stringify(sharedImages.map((i) => ({
+            id: String(i.asset_id).slice(0, 8),
+            ad_ready: i.ad_ready,
+            kind: i.image_kind,
+            depicts: i.depicts?.slice?.(0, 50),
+          }))),
+        );
       } catch (err) {
-        console.warn("[blot:simple] gather image vision failed:", err?.message);
+        console.warn("[chat:flow] gather image vision FAILED:", err?.message);
       }
     }
   }

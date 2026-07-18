@@ -216,6 +216,11 @@ export function useChat(conversationId) {
         created_at: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, optimisticUserMessage]);
+      console.info(
+        `[chat:flow] SEND "${String(content).slice(0, 80)}" `
+        + `mentions={assets:${mentions?.assets?.length || 0},products:${mentions?.products?.length || 0}} `
+        + `images=${imageUrlsForMeta.length} model=${model || "default"}`,
+      );
 
       setIsLoading(true);
       reveal.reset();

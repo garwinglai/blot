@@ -128,7 +128,24 @@ export function createProposePlanEditTool(context) {
         ),
     }),
     execute: async ({ changes, summary }) => {
+      const addSets = (changes || [])
+        .filter((c) => c.field === "add_ad_set")
+        .map((c) => ({
+          role: c.new_value?.role,
+          interests: (c.new_value?.interests || []).map((i) => i?.name),
+          ads: (c.new_value?.ads || []).map((a) => ({
+            angle: a?.angle?.slice?.(0, 40),
+            seed: a?.seed_asset_id ? "yes" : "no",
+            use: a?.seed_use || "default",
+          })),
+        }));
+      console.info(
+        "[chat:flow] propose_plan_edit called fields="
+        + JSON.stringify((changes || []).map((c) => c.field))
+        + (addSets.length ? " add_ad_set=" + JSON.stringify(addSets) : ""),
+      );
       if (!plan || !planId) {
+        console.warn("[chat:flow] propose_plan_edit — NO active plan/planId in context");
         return JSON.stringify({
           error: "No active plan in this conversation. Use propose_plan_document to create one first.",
         });
