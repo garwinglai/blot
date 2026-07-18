@@ -121,6 +121,21 @@ export function useCohortDraft(planId) {
     return () => window.removeEventListener("blot:chat-turn-complete", onChatTurnComplete);
   }, [validId, mutate]);
 
+  // The canvas editor committed an edited ad image (Edit button on the asset →
+  // "Update creative"). It saved a new asset, rebound the ad server-side, and
+  // handed back the fresh draft. Absorb it directly so the editor shows the new
+  // image without a refetch round-trip. Scoped to this plan.
+  useEffect(() => {
+    if (typeof window === "undefined" || !validId) return;
+    function onAdImageUpdated(e) {
+      if (e?.detail?.planId !== validId) return;
+      if (e.detail.draft) mutate({ draft: e.detail.draft }, { revalidate: false });
+      else mutate();
+    }
+    window.addEventListener("blot:ad-image-updated", onAdImageUpdated);
+    return () => window.removeEventListener("blot:ad-image-updated", onAdImageUpdated);
+  }, [validId, mutate]);
+
   // ── Mutation: bulk save (PUT)
   const saveDraft = useCallback(
     async (creatives, lockedState) => {

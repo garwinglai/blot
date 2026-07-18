@@ -1,0 +1,170 @@
+/**
+ * POST /api/cohort-drafts/[planId]/edit-image
+ *
+ * Commit a canvas-edited image back onto ONE ad in the creative draft.
+ *
+ * The user opens an ad's image in the Canvas (Edit button on the asset), reworks
+ * it (text, crop, background), and clicks "Update creative". The flattened result
+ * arrives here as a data URL. We:
+ *   1. upload the edited bytes into the user's assets bucket,
+ *   2. INSERT a brand-new `assets` row (fresh UUID) — the OLD asset is never
+ *      touched or overwritten, so the original stays in the library,
+ *   3. point the ad's `asset` row at the new asset id (applyRowUpdate) and persist.
+ *
+ * Mirrors the row PATCH endpoint's auth + draft load; the only extra work is
+ * turning the data URL into a durable asset first. Returns the updated draft (so
+ * the editor re-renders) plus the new asset (so the assets cache can absorb it).
+ *
+ * Body:   { ad_index: number, image_data_url: string }
+ * Returns: { draft, asset }
+ */
+
+import { NextResponse } from "next/server";
+import { randomUUID } from "crypto";
+import { getAuthUser } from "@/lib/utils/withAuth";
+import { applyRowUpdate } from "@/lib/ads/cohortDraft/cohortDraftShape";
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_BYTES = 15 * 1024 * 1024; // matches the assets upload ceiling
+const SIGNED_URL_TTL_SECONDS = 31_536_000; // 1 year
+const MIME_EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+
+// Decode a `data:image/<png|jpeg|webp>;base64,...` URL into { mime, buffer }, or
+// null if it's malformed, the wrong type, or over the size ceiling.
+function decodeDataUrl(dataUrl) {
+  const m =
+    typeof dataUrl === "string" &&
+    dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,(.+)$/);
+  if (!m) return null;
+  const buffer = Buffer.from(m[2], "base64");
+  if (buffer.length === 0 || buffer.length > MAX_BYTES) return null;
+  return { mime: m[1], buffer };
+}
+
+export async function POST(request, { params }) {
+  try {
+    const { user, error: authError, supabase } = await getAuthUser();
+    if (authError || !user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { planId } = await params;
+    if (!planId || !UUID_PATTERN.test(planId)) {
+      return NextResponse.json({ error: "Invalid plan id" }, { status: 400 });
+    }
+
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+    const adIndex = Number(body?.ad_index);
+    if (!Number.isInteger(adIndex) || adIndex < 0) {
+      return NextResponse.json({ error: "Invalid ad_index" }, { status: 400 });
+    }
+    const decoded = decodeDataUrl(body?.image_data_url);
+    if (!decoded) {
+      return NextResponse.json(
+        { error: "Invalid or oversized image_data_url" },
+        { status: 400 },
+      );
+    }
+
+    // ── Load the draft (and confirm the ad exists) BEFORE spending a storage
+    // write, so a bad ad_index fails cheaply.
+    const { data: draft, error: loadErr } = await supabase
+      .from("creative_cohort_drafts")
+      .select("id, plan_id, user_id, creatives, locked_state, created_at, updated_at")
+      .eq("plan_id", planId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (loadErr) {
+      console.error("[edit-image load]", loadErr.message);
+      return NextResponse.json({ error: loadErr.message }, { status: 500 });
+    }
+    if (!draft) {
+      return NextResponse.json({ error: "Draft not found" }, { status: 404 });
+    }
+    const idx = (draft.creatives || []).findIndex((c) => c?.ad_index === adIndex);
+    if (idx === -1) {
+      return NextResponse.json(
+        { error: `No creative with ad_index=${adIndex} in this draft` },
+        { status: 404 },
+      );
+    }
+
+    // ── Upload the edited bytes into the assets bucket under the user's prefix. A
+    // timestamp + random id keeps the path unique and never collides with the
+    // original image's object.
+    const ext = MIME_EXT[decoded.mime] || "png";
+    const storagePath = `${user.id}/${Date.now()}_${randomUUID()}.${ext}`;
+    const { error: uploadErr } = await supabase.storage
+      .from("assets")
+      .upload(storagePath, decoded.buffer, { contentType: decoded.mime, upsert: false });
+    if (uploadErr) {
+      console.error("[edit-image upload]", uploadErr.message);
+      return NextResponse.json({ error: "Storage upload failed" }, { status: 500 });
+    }
+
+    const { data: signed, error: signErr } = await supabase.storage
+      .from("assets")
+      .createSignedUrl(storagePath, SIGNED_URL_TTL_SECONDS);
+    if (signErr || !signed?.signedUrl) {
+      await supabase.storage.from("assets").remove([storagePath]);
+      console.error("[edit-image sign]", signErr?.message);
+      return NextResponse.json({ error: "Failed to sign URL" }, { status: 500 });
+    }
+
+    // ── INSERT a new asset row (fresh UUID). The original asset is left intact.
+    const { data: asset, error: insertErr } = await supabase
+      .from("assets")
+      .insert({
+        user_id: user.id,
+        file_name: `canvas-edit_${Date.now()}.${ext}`,
+        file_type: "image",
+        file_size: decoded.buffer.byteLength,
+        storage_path: storagePath,
+        mime_type: decoded.mime,
+        source_url: signed.signedUrl,
+        description: "Edited in canvas",
+      })
+      .select()
+      .single();
+    if (insertErr) {
+      await supabase.storage.from("assets").remove([storagePath]);
+      console.error("[edit-image insert]", insertErr.message);
+      return NextResponse.json({ error: "Failed to save asset" }, { status: 500 });
+    }
+
+    // ── Point the ad at the new asset. applyRowUpdate("asset", id) swaps asset_id
+    // and re-derives status; a stale asset_variants set is ignored downstream (the
+    // 1:1 no longer matches the new asset_id), exactly like a manual asset swap.
+    const updatedCreatives = [...draft.creatives];
+    updatedCreatives[idx] = applyRowUpdate(draft.creatives[idx], "asset", asset.id);
+
+    const { data: saved, error: saveErr } = await supabase
+      .from("creative_cohort_drafts")
+      .update({ creatives: updatedCreatives })
+      .eq("id", draft.id)
+      .select("id, plan_id, user_id, creatives, locked_state, created_at, updated_at")
+      .single();
+    if (saveErr) {
+      // The asset is already saved to the library; only the bind failed. Surface
+      // the error but leave the new asset in place (the user can re-pick it).
+      console.error("[edit-image bind]", saveErr.message);
+      return NextResponse.json({ error: saveErr.message }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      draft: saved,
+      asset: { ...asset, url: signed.signedUrl },
+    });
+  } catch (err) {
+    console.error("[edit-image] error:", err);
+    return NextResponse.json(
+      { error: err?.message || "Failed to update image" },
+      { status: 500 },
+    );
+  }
+}

@@ -1,13 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { PhotoIcon, ArrowsPointingOutIcon } from "@heroicons/react/24/outline";
+import { PhotoIcon, ArrowsPointingOutIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
 import { useAssets } from "@/hooks/brand";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { Modal } from "@/components/ui/Modal";
 import { CREATIVE_ASPECTS, aspectToCss } from "@/lib/ads/creative/aspectRatio";
 import { useFieldSaver } from "../useFieldSaver";
 import FieldShell from "./FieldShell";
 import AssetPickerModal from "./AssetPickerModal";
+
+// Default display size of the primary (editable) creative image. Big enough to
+// judge the ad at a glance without opening the enlarge modal.
+const PRIMARY_SIZE = 208;
 
 /**
  * Attaches an asset (image/video) to a creative. row_key="asset" stores the
@@ -15,15 +20,16 @@ import AssetPickerModal from "./AssetPickerModal";
  * `asset_variants` map ({ "1:1", "4:5", "9:16" }) generated together on "Use
  * this creative".
  *
- * Layout: the "Asset" label and the add/change button sit on one header row
- * (label left, button right). Below, each generated aspect shows as a small
- * thumbnail in a row; clicking one enlarges it. Legacy boxes (no variants) show
- * the single asset thumbnail.
+ * Layout: the "Asset" label and the add/change button sit on one header row.
+ * Below, the primary image shows large with an "Edit" button (bottom-right) that
+ * opens the canvas editor; any extra aspect variants show as small thumbnails
+ * beside it. Legacy boxes (no variants) show the single asset large.
  */
 export default function AssetField({ planId, adIndex, creative, onSaved, onPreviewChange }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [enlarged, setEnlarged] = useState(null); // { url, label } | null
   const { rawAssets } = useAssets();
+  const { openCanvasModal } = useWorkspace();
 
   const { value, onChange, saving, error } = useFieldSaver({
     planId, adIndex, rowKey: "asset",
@@ -43,6 +49,17 @@ export default function AssetField({ planId, adIndex, creative, onSaved, onPrevi
     setPickerOpen(false);
   };
 
+  // Open the canvas editor on this ad's image. On "Update creative" the canvas
+  // saves a NEW asset and rebinds the ad (see /edit-image); the old asset stays.
+  const handleEdit = (thumb) => {
+    if (!thumb?.asset?.url) return;
+    openCanvasModal({
+      imageUrl: thumb.asset.url,
+      assetId: thumb.asset.id,
+      adEdit: { planId, adIndex },
+    });
+  };
+
   // Variants are valid only while the 1:1 still matches the box's asset_id. A
   // manual asset swap (via the picker) leaves the old variant set stale, so we
   // fall back to showing just the chosen asset until it's regenerated.
@@ -50,7 +67,7 @@ export default function AssetField({ planId, adIndex, creative, onSaved, onPrevi
   const variantsValid =
     variants && variants["1:1"]?.asset_id && variants["1:1"].asset_id === value;
 
-  // The row of thumbnails to render.
+  // The thumbnails to render. First entry is the primary (editable) image.
   const thumbs = [];
   if (variantsValid) {
     for (const ar of CREATIVE_ASPECTS) {
@@ -63,6 +80,9 @@ export default function AssetField({ planId, adIndex, creative, onSaved, onPrevi
     if (a?.url) thumbs.push({ label: null, url: a.url, asset: a });
   }
 
+  const primary = thumbs[0] || null;
+  const secondaries = thumbs.slice(1);
+
   return (
     <>
       <FieldShell
@@ -73,11 +93,20 @@ export default function AssetField({ planId, adIndex, creative, onSaved, onPrevi
         error={error}
         hint={<ChangeButton onClick={() => setPickerOpen(true)} hasAsset={Boolean(value)} />}
       >
-        {thumbs.length > 0 ? (
-          <div className="flex items-end gap-2.5">
-            {thumbs.map((t) => (
-              <VariantThumb key={t.label || "asset"} thumb={t} onEnlarge={() => setEnlarged(t)} />
-            ))}
+        {primary ? (
+          <div className="flex items-start gap-3">
+            <PrimaryAsset
+              thumb={primary}
+              onEnlarge={() => setEnlarged(primary)}
+              onEdit={() => handleEdit(primary)}
+            />
+            {secondaries.length > 0 && (
+              <div className="flex items-end gap-2.5 pt-1">
+                {secondaries.map((t) => (
+                  <VariantThumb key={t.label || "asset"} thumb={t} onEnlarge={() => setEnlarged(t)} />
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           <button
@@ -122,8 +151,58 @@ export default function AssetField({ planId, adIndex, creative, onSaved, onPrevi
 }
 
 /**
- * One aspect thumbnail, sized to its ratio (fixed height, ratio-derived width).
- * Click to enlarge. Label sits underneath.
+ * The primary (editable) creative image, shown large. Click to enlarge; the
+ * "Edit" button (bottom-right) opens the canvas editor. Videos show a placeholder
+ * and no Edit button (the canvas edits images only).
+ */
+function PrimaryAsset({ thumb, onEnlarge, onEdit }) {
+  const isImage = thumb.asset?.url && !(thumb.asset?.mime_type || "").startsWith("video/");
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <div
+        className="group relative rounded-lg border border-slate/25 overflow-hidden bg-paper"
+        style={{ width: PRIMARY_SIZE, aspectRatio: aspectToCss(thumb.label || "1:1") }}
+      >
+        <button
+          type="button"
+          onClick={onEnlarge}
+          aria-label={`Enlarge ${thumb.label || "asset"}`}
+          className="block w-full h-full cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-plum/30"
+        >
+          {isImage ? (
+            <img src={thumb.url} alt="" className="w-full h-full object-cover" />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-slate/60">
+              <PhotoIcon className="w-8 h-8" />
+            </div>
+          )}
+          {/* Enlarge affordance — surfaces on hover, mirrors the variant thumbs. */}
+          <div className="absolute inset-0 bg-coal/0 group-hover:bg-coal/20 transition-colors flex items-center justify-center pointer-events-none">
+            <ArrowsPointingOutIcon className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+          </div>
+        </button>
+        {isImage && (
+          <button
+            type="button"
+            onClick={onEdit}
+            aria-label="Edit image"
+            className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-md bg-coal/70 px-2 py-1 text-[11px] font-medium text-white backdrop-blur-sm hover:bg-coal/85 transition-colors focus:outline-none focus:ring-2 focus:ring-white/50"
+          >
+            <PencilSquareIcon className="w-3.5 h-3.5" />
+            Edit
+          </button>
+        )}
+      </div>
+      {thumb.label && (
+        <span className="text-[10px] text-slate/60 font-medium leading-none">{thumb.label}</span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One secondary aspect thumbnail, sized to its ratio (fixed height, ratio-derived
+ * width). Click to enlarge. Label sits underneath.
  */
 function VariantThumb({ thumb, onEnlarge }) {
   const isImage = thumb.asset?.url && !(thumb.asset?.mime_type || "").startsWith("video/");

@@ -33,9 +33,14 @@ export default function CanvasModal() {
 
   if (!open) return null;
 
-  const editing = !!canvasModal.chatEdit;
+  // "Editing" (isolated, commit-back) covers both a chat creative and an ad's
+  // image from the Creatives editor. Either shows the Update-creative flow.
+  const editing = !!(canvasModal.chatEdit || canvasModal.adEdit);
   const seedKey = editing
-    ? `edit:${canvasModal.chatEdit?.entryId || canvasModal.imageUrl || "creative"}`
+    ? `edit:${canvasModal.chatEdit?.entryId
+        || (canvasModal.adEdit ? `ad:${canvasModal.adEdit.planId}:${canvasModal.adEdit.adIndex}` : null)
+        || canvasModal.imageUrl
+        || "creative"}`
     : canvasModal.assetId || canvasModal.imageUrl || "blank";
 
   const content = (
@@ -58,7 +63,8 @@ export default function CanvasModal() {
             key={seedKey}
             seedImageUrl={canvasModal.imageUrl}
             seedAssetId={canvasModal.assetId}
-            chatEdit={editing ? canvasModal.chatEdit : null}
+            chatEdit={canvasModal.chatEdit || null}
+            adEdit={canvasModal.adEdit || null}
             onClose={closeCanvasModal}
           />
         </div>

@@ -70,9 +70,9 @@ function AddImageButton({ onClick }) {
  * X to remove it. Editing is a single instruction box — describe the change and
  * the model localizes it. In-memory session, no schema changes.
  */
-export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = null, onClose }) {
+export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = null, adEdit = null, onClose }) {
   const s = useCanvasStudio();
-  const { rawAssets, isLoading: assetsLoading, updateGeneratedImageUrl, saveGeneratedImage } = useAssets();
+  const { rawAssets, isLoading: assetsLoading, updateGeneratedImageUrl, saveGeneratedImage, refetch: refetchAssets } = useAssets();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState(null);
   // Set while committing an edited image back onto the chat card it came from.
@@ -201,10 +201,15 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
   const aiAction = (action) => runAi((src) => s.applyAction(src.url, action));
   const aiReshape = (ar, label) => runAi((src) => s.applyReshape(src.url, ar, label));
 
-  // Opened from a chat creative's Edit button: flatten the current composite
-  // (base + text/shapes + crop) and write it back onto that same card, then
-  // close the modal. The chat refreshes via blot:generation-complete.
-  const canUpdateCreative = !!(chatEdit?.messageId && chatEdit?.entryId && s.image);
+  // Opened from an Edit button to commit the edited composite back onto the
+  // creative it came from — either a chat creative card (chatEdit) or an ad in
+  // the Creatives editor (adEdit). Flatten the composite (base + text/shapes +
+  // crop), persist, then close.
+  const canUpdateCreative = !!(
+    ((chatEdit?.messageId && chatEdit?.entryId) ||
+      (adEdit?.planId && Number.isInteger(adEdit?.adIndex))) &&
+    s.image
+  );
   const handleUpdateCreative = async () => {
     if (!canUpdateCreative || updatingCreative) return;
     setUpdatingCreative(true);
@@ -215,6 +220,29 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
         s.setError("Couldn't read the edited image. Try a different image source.");
         return;
       }
+
+      // Ad-image edit: save a NEW asset and point the ad at it (the original
+      // asset stays in the library — no overwrite). Then refresh the assets
+      // cache and fire an event so the Creatives editor re-renders with the new
+      // image via its cohort-draft SWR.
+      if (adEdit?.planId) {
+        const r = await fetch(`/api/cohort-drafts/${adEdit.planId}/edit-image`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ad_index: adEdit.adIndex, image_data_url: dataUrl }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d?.error || `Update failed (${r.status})`);
+        await refetchAssets?.();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("blot:ad-image-updated", {
+            detail: { planId: adEdit.planId, adIndex: adEdit.adIndex, draft: d.draft },
+          }));
+        }
+        onClose?.();
+        return;
+      }
+
       const res = await updateGeneratedImageUrl({
         message_id: chatEdit.messageId,
         entry_id: chatEdit.entryId,
@@ -277,7 +305,7 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
       {/* Header — title + what the canvas is for. pr-9 keeps the copy clear of
           the panel's top-right close (X) button. */}
       <div className="shrink-0 pr-9">
-        <h2 className="text-base font-semibold text-ink">{chatEdit ? "Edit creative" : "Canvas"}</h2>
+        <h2 className="text-base font-semibold text-ink">{chatEdit || adEdit ? "Edit creative" : "Canvas"}</h2>
         <p className="text-[12px] text-slate/70 leading-snug mt-0.5">
           Fine-tune a single image — add or rework text, remove backgrounds, and edit specific spots. For larger generations, use chat.
         </p>
@@ -286,7 +314,7 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
       {/* Editing a chat creative: this is an isolated canvas for just that image.
           Reassure the user their own workspace is safe and one click away.
           Dismissible — they only need to read it once. */}
-      {chatEdit && !noteDismissed && (
+      {(chatEdit || adEdit) && !noteDismissed && (
         <div className="shrink-0 flex items-start gap-2 rounded-lg bg-plum/8 border border-plum/15 px-3 py-2 text-[12px] text-ink/80 leading-snug">
           <span className="min-w-0">
             You're editing this creative. Save it back to the ad with Update creative, or close to discard your changes.
