@@ -382,6 +382,25 @@ export function useChat(conversationId) {
             );
             // Revalidate to fetch updated conversation metadata (e.g. hasNoImages, hasProductImages)
             mutate();
+            // The assistant row persists in the BACKGROUND (the server closes the
+            // stream first for latency), so the single revalidation above can win
+            // the race and return BEFORE the real row is committed — leaving this
+            // message stranded on its temp- id. Any HITL card on it (the plan-edit
+            // approval card) then sits disabled showing "saving" until a window
+            // focus or manual refresh happens to refetch. Reconcile by retrying the
+            // fetch with backoff until the temp id is swapped for the real one.
+            if (String(message.id || "").startsWith("temp-")) {
+              (async () => {
+                for (const delay of [400, 800, 1500, 2500, 4000]) {
+                  await new Promise((r) => setTimeout(r, delay));
+                  // Bail if a conversation switch superseded this send.
+                  if (conversationIdRef.current !== activeConversationId) return;
+                  // Reconciled once no temp- assistant message remains.
+                  if (!messagesRef.current.some((m) => String(m?.id || "").startsWith("temp-"))) return;
+                  await mutate();
+                }
+              })();
+            }
             // If this turn saved a business address to the Brand Kit (address card,
             // "Save as default"), the server committed the write before streaming.
             // Revalidate the shared brand-kit cache so a persistently-mounted
