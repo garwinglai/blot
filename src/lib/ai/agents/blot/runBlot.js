@@ -937,8 +937,15 @@ export async function runBlot(args) {
       })
       .select()
       .single()
-      .then(({ error: aiMsgError }) => {
-        if (aiMsgError) console.error("[runBlot] Failed to save assistant message:", aiMsgError);
+      .then(({ data: savedMsg, error: aiMsgError }) => {
+        if (aiMsgError) {
+          console.error("[chat:msgid] SERVER insert FAILED:", aiMsgError);
+        } else {
+          console.info(
+            `[chat:msgid] SERVER persisted assistant msg id=${savedMsg?.id} `
+            + `pending_action=${messageMetadata?.pending_action?.action || "none"} tempMirror=${optimisticMessage.id}`,
+          );
+        }
       });
   }
 

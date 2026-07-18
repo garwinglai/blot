@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useState, useEffect } from "react";
 import { motion } from "motion/react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -355,6 +355,19 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   const cascaded = cascadedPendingAction !== undefined ? cascadedPendingAction : localCascaded;
   const setCascaded = onCascadedPendingActionChange || setLocalCascaded;
   const pendingAction = cascaded || message.metadata?.pending_action;
+
+  // Diagnostic: track when a plan-edit approval card is blocked because the
+  // message is still on a temp id (Apply shows "saving" and is disabled). Logs
+  // on every id/readiness change so the not-ready → ready transition is visible.
+  const isPlanEditCard = !rejected && pendingAction?.action === "update_plan";
+  const planEditIdReady = Boolean(message.id) && !String(message.id).startsWith("temp-");
+  useEffect(() => {
+    if (!isPlanEditCard) return;
+    console.info(
+      `[chat:msgid] PlanEditApprovalCard msgId=${message.id} messageIdReady=${planEditIdReady} `
+      + `${planEditIdReady ? "→ Apply ENABLED" : "→ Apply DISABLED (showing 'saving')"}`,
+    );
+  }, [isPlanEditCard, message.id, planEditIdReady]);
 
   const handleApprovalSuccess = (result) => {
     if (result?.creative_batch_pending) {
