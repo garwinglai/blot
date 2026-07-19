@@ -3,6 +3,8 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { isBlockedUrl } from "@/lib/utils/ssrf";
 import { smartCrawlBrand } from "@/services/scraping/smartCrawl";
 import { analyzeBrandFromContent, analyzeVisualProfile, classifyImages, filterImagesBySize } from "@/lib/ai";
+import { meterForLLM } from "@/lib/billing/credits";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { classifyIndustry } from "@/lib/ai/agents/brand/classifyIndustry";
 import { deriveBrandFeedstock, mergeFeedstock } from "@/services/firecrawl/deriveBrandFeedstock";
 // Price matching deferred — runs after user selects images to import
@@ -434,6 +436,9 @@ export async function POST(request) {
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
+      // Scope every brand-import LLM call (analysis, visual profile, feedstock,
+      // image classification) for COGS metering; the router reads this store.
+      const _usageMeter = meterForLLM({ userId: user.id, supabase }, "brand");
       let closed = false;
       const send = (event) => {
         if (closed) return;
@@ -453,11 +458,11 @@ export async function POST(request) {
         let resolveVisualProfile;
         const visualProfilePromise = new Promise((resolve) => { resolveVisualProfile = resolve; });
 
-        const crawlResult = await smartCrawlBrand(url, {
+        const crawlResult = await runWithUsageMeter(_usageMeter, () => smartCrawlBrand(url, {
           maxAdditionalPages: 3,
           onHomepageReady: (homepage) => {
             if (homepage.screenshot) {
-              analyzeVisualProfile(homepage.screenshot)
+              runWithUsageMeter(_usageMeter, () => analyzeVisualProfile(homepage.screenshot))
                 .catch((err) => {
                   console.error("[Brand Import] Visual profile analysis failed:", err.message);
                   return { visual_profile: {}, ad_guidance: {} };
@@ -467,7 +472,7 @@ export async function POST(request) {
               resolveVisualProfile({ visual_profile: {}, ad_guidance: {} });
             }
           },
-        });
+        }));
 
         if (!crawlResult || !crawlResult.homepage) {
           send({ type: "error", error: "Failed to crawl website" });
@@ -533,7 +538,7 @@ export async function POST(request) {
         // industry are passed as null since we don't have the analysis result
         // yet — the LLM extracts directly from scraped content, so the names
         // are nice-to-have context rather than load-bearing.
-        const [textAnalysis, visualResult, businessProfileResult, prefilteredImages, derivedFeedstock] = await Promise.all([
+        const [textAnalysis, visualResult, businessProfileResult, prefilteredImages, derivedFeedstock] = await runWithUsageMeter(_usageMeter, () => Promise.all([
           analyzeBrandFromContent(crawlData),
           visualProfilePromise,
           supabase.from("business_profiles").select("id").eq("user_id", user.id).order("last_scraped_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
@@ -547,7 +552,7 @@ export async function POST(request) {
             console.error("[Brand Import] Feedstock derivation failed:", err.message);
             return { declined: true, decline_reason: err.message, pain_points: [], use_cases: [], brand_story: "", positioning_notes: "", brand_voice_examples: [] };
           }),
-        ]);
+        ]));
 
         console.log(`[Brand Import] Phase 2 (analysis): ${((Date.now() - phase2Start) / 1000).toFixed(1)}s`, {
           feedstock_declined: derivedFeedstock?.declined || false,
@@ -660,7 +665,7 @@ export async function POST(request) {
         // behind a CDN URL can update without the URL changing).
         const [imageClassResult, logoResult] = await Promise.all([
           hasImages
-            ? classifyImagesForSelection(crawlResult.allImages, analysis, prefilteredImages)
+            ? runWithUsageMeter(_usageMeter, () => classifyImagesForSelection(crawlResult.allImages, analysis, prefilteredImages))
                 .catch((err) => {
                   console.error("[Brand Import] Image classification failed:", err.message);
                   return { classifiedImages: [], photography_style: null };

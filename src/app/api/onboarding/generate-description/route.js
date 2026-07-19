@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/services/database/server";
 import { generateTextWithFallback } from "@/lib/ai/core";
+import { meterForLLM } from "@/lib/billing/credits";
 
 /**
  * POST /api/onboarding/generate-description
@@ -25,6 +26,7 @@ export async function POST(request) {
         "You are a marketing copywriter. Write a concise 2-sentence business description based on the company's product catalog. Focus on what they sell and who it's for. Return ONLY the description text.",
       prompt: `Business: ${business_name || "Unknown"}\nIndustry: ${industry || "Unknown"}\nProducts: ${productList}`,
       maxTokens: 200,
+      meter: meterForLLM({ userId: user.id, supabase }, "onboarding"),
     });
 
     return NextResponse.json({ description: text.trim() });

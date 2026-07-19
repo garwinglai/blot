@@ -205,6 +205,10 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     creativeImages,
     landingPage,
     timeZone,
+    // COGS metering for the analyzer's Opus call (the single highest-cost LLM path).
+    // adminClient is the service-role client; debitLLM uses its own admin client, so
+    // any truthy supabase here just satisfies the meter guard.
+    meter: userId ? { userId, supabase: adminClient, action: "analysis" } : undefined,
   };
   const result = onEvent
     ? await streamReason(facts, reasonCtx, (partial) =>

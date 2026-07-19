@@ -6,6 +6,25 @@
 
 import { generateText, generateObject, streamText } from "ai";
 import { MODELS, CHAINS } from "./modelRegistry";
+import { recordLLMUsage } from "@/lib/billing/credits";
+import { getUsageMeter } from "@/lib/billing/usageContext";
+
+/**
+ * Post-paid COGS metering for a completed router call. Opt-in: only fires when the
+ * caller passed a `meter` ({ userId, supabase, action }) in options. Debits the
+ * ACTUAL winning model's usage (not the first-attempted), keyed by the registry
+ * key so LLM_PRICES resolves correctly. Never throws — a metering failure must not
+ * break the LLM response. Awaited so the write completes before a serverless
+ * function can freeze.
+ */
+async function meterRouterUsage(meter, modelKey, usage) {
+  if (!meter?.userId) return;
+  try {
+    await recordLLMUsage({ meter, model: modelKey, usage });
+  } catch (e) {
+    console.error("[Router] usage metering failed:", e?.message);
+  }
+}
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
@@ -75,6 +94,10 @@ export async function generateTextWithFallback(tier, options) {
   const chain = CHAINS[tier];
   if (!chain?.length) throw new Error(`[Router] Unknown tier: ${tier}`);
 
+  // `meter` is a router concern, not an AI SDK option — strip before the call.
+  // Explicit meter wins; otherwise fall back to the request-scoped ALS meter.
+  const { meter: explicitMeter, ...sdkOptions } = options;
+  const meter = explicitMeter ?? getUsageMeter();
   let lastError;
 
   for (const key of chain) {
@@ -86,7 +109,8 @@ export async function generateTextWithFallback(tier, options) {
 
     try {
       // console.log(`[Router] generateText → ${key} (${config.label})`);
-      const result = await generateText({ ...options, model: config.model });
+      const result = await generateText({ ...sdkOptions, model: config.model });
+      await meterRouterUsage(meter, key, result.usage);
       return result;
     } catch (err) {
       lastError = err;
@@ -119,7 +143,10 @@ export async function generateObjectWithFallback(tier, options) {
   // `providerOptionsFor(modelKey)` lets the caller pick provider options PER candidate model
   // (e.g. dialect-aware thinking: Sonnet's enabled+budget vs Opus's adaptive+effort). It wins
   // over a static `providerOptions`; a null return means "no provider options for this model".
-  const { providerOptionsFor, ...staticOptions } = options;
+  // `meter` is a router concern, not an AI SDK option — strip before the call.
+  // Explicit meter wins; otherwise fall back to the request-scoped ALS meter.
+  const { providerOptionsFor, meter: explicitMeter, ...staticOptions } = options;
+  const meter = explicitMeter ?? getUsageMeter();
   const enrichedOptions = {
     experimental_repairText: defaultRepairText,
     ...staticOptions,
@@ -134,6 +161,7 @@ export async function generateObjectWithFallback(tier, options) {
       : enrichedOptions;
     try {
       const result = await generateObject({ ...callOptions, model: config.model });
+      await meterRouterUsage(meter, key, result.usage);
       return result;
     } catch (err) {
       lastError = err;
@@ -214,6 +242,13 @@ function mergeProviderOptions(config, options) {
 export function streamTextWithFallback(tier, options, preferredModel) {
   const chain = CHAINS[tier];
   if (!chain?.length) throw new Error(`[Router] Unknown tier: ${tier}`);
+
+  // `meter` is a router concern, not an AI SDK option — strip before the call.
+  // The main chat path does NOT pass a meter (runBlot debits it separately, so
+  // metering here too would double-charge); this hook covers any other streaming
+  // caller that opts in.
+  const { meter, ...streamOptions } = options;
+  options = streamOptions;
 
   // Build the attempt order: preferred (if specified + valid) first, then
   // every other chain entry in original order. Skip duplicates.
@@ -352,6 +387,14 @@ export function streamTextWithFallback(tier, options, preferredModel) {
     const finalErr = lastErr || new Error("[Router:stream] all models in chain failed before yielding any output");
     rejectUsage(finalErr);
     throw finalErr;
+  }
+
+  // Opt-in COGS metering. `winner.key` is set at commit (before usage resolves),
+  // so it's populated by the time this fires. Detached from the caller's await.
+  if (meter?.userId) {
+    usagePromise
+      .then((usage) => meterRouterUsage(meter, winner.key, usage))
+      .catch(() => {});
   }
 
   const wrappedResult = {

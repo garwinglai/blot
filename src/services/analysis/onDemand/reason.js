@@ -14,6 +14,7 @@
 import { z } from "zod";
 import { streamObject } from "ai";
 import { generateObjectWithFallback, resolveModelConfig } from "@/lib/ai/core/router";
+import { recordLLMUsage } from "@/lib/billing/credits";
 import { buildTodayLine } from "@/lib/utils/dateFormat";
 import { RECOMMENDABLE_ACTION_KEYS, getLever } from "@/lib/ads/actions/registry";
 import { META_BEST_PRACTICES } from "./metaBestPractices";
@@ -693,6 +694,7 @@ export async function reason(factSheet, context = {}) {
       system,
       messages: msgs,
       maxOutputTokens: ANALYZER_MAX_OUTPUT_TOKENS,
+      meter: context.meter, // COGS metering (undefined for background/unauthed runs)
       ...(ANALYZER_THINKING ? { providerOptionsFor: analyzerProviderOptions } : { temperature }),
     });
 
@@ -750,6 +752,13 @@ export async function streamReason(factSheet, context = {}, onPartial) {
     });
     for await (const partial of result.partialObjectStream) onPartial?.(partial);
     const object = await result.object; // validated final (throws if the schema fails)
+    // Raw streamObject bypasses the router, so meter here explicitly. `key` is the
+    // registry key resolveModelConfig chose (LLM_PRICES key). Never blocks the return.
+    try {
+      await recordLLMUsage({ meter: context.meter, model: key, usage: await result.usage });
+    } catch (e) {
+      console.error("[analyzer:streamReason] usage metering failed:", e?.message);
+    }
     return { ok: true, analysis: coerce(object) };
   } catch (err) {
     console.warn(`[analyzer:streamReason] stream failed (${err.message}); using non-stream fallback`);

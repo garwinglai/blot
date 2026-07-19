@@ -10,7 +10,7 @@ const TIMEOUT_MS = 15_000;
  * @param {Object} params.supabase - Supabase client
  * @returns {Promise<Map<string, string>>} Map of image id to processed URL
  */
-export async function prepareImages({ images, supabase }) {
+export async function prepareImages({ images, supabase, meter }) {
   const seen = new Set();
   const unique = images.filter((img) => {
     if (seen.has(img.id)) return false;
@@ -38,7 +38,7 @@ export async function prepareImages({ images, supabase }) {
 
   const processed = await withConcurrency(
     toProcess,
-    (img) => processOne(img, supabase),
+    (img) => processOne(img, supabase, meter),
     3
   );
 
@@ -49,10 +49,10 @@ export async function prepareImages({ images, supabase }) {
   return resultMap;
 }
 
-async function processOne(image, supabase) {
+async function processOne(image, supabase, meter) {
   try {
     const processedUrl = await withTimeout(
-      removeBackground(image.url),
+      removeBackground(image.url, { meter }),
       TIMEOUT_MS
     );
 

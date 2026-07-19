@@ -17,6 +17,7 @@
 
 import { randomUUID } from "crypto";
 import { debitLLM } from "@/lib/billing/credits";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { buildSimplePrompt } from "./simple/buildSimplePrompt";
 import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
@@ -265,7 +266,24 @@ export function computeBlotState({ conversation, hasCampaignContext, phase, inte
  * @param {boolean} [args.needsExtendedThinking]
  * @param {string} [args.model]
  */
+/**
+ * Establish the request-scoped usage meter so EVERY LLM call made while this turn
+ * runs — the strategist stack, creative copy/vision, the analyst tool's analyzer —
+ * is metered for COGS by the router, without threading `meter` through each deep
+ * signature. The chat STREAM itself is metered separately below (debitLLM), and
+ * streamTextWithFallback deliberately ignores this store, so there's no double
+ * charge. Unauthenticated turns (no userId) run unmetered — same rule as images.
+ */
 export async function runBlot(args) {
+  return runWithUsageMeter(
+    args?.userId && args?.supabase
+      ? { userId: args.userId, supabase: args.supabase, action: "chat" }
+      : null,
+    () => runBlotImpl(args),
+  );
+}
+
+async function runBlotImpl(args) {
   const {
     controller,
     encoder,

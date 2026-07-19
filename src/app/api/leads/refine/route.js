@@ -6,11 +6,13 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { refineLeadQuery } from "@/lib/ai";
+import { meterForLLM } from "@/lib/billing/credits";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
 
 export async function POST(request) {
   try {
     // Authenticate user
-    const { user, error: authError } = await getAuthUser();
+    const { user, error: authError, supabase } = await getAuthUser();
 
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -26,8 +28,11 @@ export async function POST(request) {
       );
     }
 
-    // Refine the query using Claude
-    const result = await refineLeadQuery(query.trim());
+    // Refine the query using Claude — metered (router reads the ALS store).
+    const result = await runWithUsageMeter(
+      meterForLLM({ userId: user.id, supabase }, "leads"),
+      () => refineLeadQuery(query.trim()),
+    );
 
     return NextResponse.json({
       original: query,

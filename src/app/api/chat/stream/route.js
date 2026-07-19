@@ -6,7 +6,8 @@
 
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
-import { getCredits } from "@/lib/billing/credits";
+import { getCredits, meterForLLM } from "@/lib/billing/credits";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { TOPUP_PER_CREDIT_USD } from "@/lib/billing/creditConfig";
 import { generateTitle } from "@/lib/ai";
 import { formatBrandKitAsContext } from "@/services/data-context";
@@ -362,6 +363,7 @@ export async function POST(request) {
           plan_status: conversation.metadata?.plan_status,
           campaign_id: conversation.metadata?.campaign_id,
         },
+        meter: meterForLLM({ userId: user.id, supabase }, "classify"),
       }).catch(() => null);
       // Default to CONVERSE when the classifier's verdict is missing or empty.
       // The pre-existing `hasProductMention ? PLAN : CONVERSE` fallback was
@@ -424,7 +426,7 @@ export async function POST(request) {
     // Kick off title generation early (runs concurrently with stream)
     const shouldGenerateTitle = !conversation.title && (!history || history.length === 0);
     const titlePromise = shouldGenerateTitle
-      ? generateTitle(content).catch((err) => {
+      ? runWithUsageMeter(meterForLLM({ userId: user.id, supabase }, "titler"), () => generateTitle(content)).catch((err) => {
           console.error("Title gen failed:", err);
           return null;
         })
@@ -717,10 +719,12 @@ export async function POST(request) {
 
     // Kick off web search early so it overlaps with DB writes below
     const searchResultsPromise = shouldWebSearch
-      ? fetchWebSearchResults(content, {
-          businessName: brandKit?.business_name,
-          nicheCategory: brandKit?.industry,
-        }).catch(() => null)
+      ? runWithUsageMeter(meterForLLM({ userId: user.id, supabase }, "web_search"), () =>
+          fetchWebSearchResults(content, {
+            businessName: brandKit?.business_name,
+            nicheCategory: brandKit?.industry,
+          }),
+        ).catch(() => null)
       : null;
 
     // Deterministic multi-action detection — see shared/multiActionDetector.js

@@ -62,15 +62,23 @@ export const creditsForTopupUsd = (usd) => Math.round((Number(usd) || 0) / TOPUP
 // ── LLM cost (per 1M tokens, USD) ────────────────────────────────────
 // Used to cost a chat / LLM turn from its actual token usage, then convert to
 // credits. Verified list prices (2026). Thinking/reasoning tokens bill as output.
+//
+// KEYED BY MODEL-REGISTRY KEY (modelRegistry.js MODELS), NOT the SDK model id —
+// every caller (debitLLM, router metering) passes the registry key (e.g.
+// "claude-opus"), so the keys here must match those exactly. A previous version
+// keyed this by SDK id ("claude-sonnet-4-6"), which silently never matched and
+// billed every model at the Sonnet default — most damagingly under-charging Opus.
 
 export const LLM_PRICES = {
-  "claude-sonnet-4-6": { input: 3, output: 15, cacheRead: 0.3 },
-  "claude-haiku-4-5-20251001": { input: 1, output: 5, cacheRead: 0.1 },
+  "claude-sonnet": { input: 3, output: 15, cacheRead: 0.3 },
+  "claude-opus": { input: 5, output: 25, cacheRead: 0.5 },
+  "claude-haiku": { input: 1, output: 5, cacheRead: 0.1 },
   "gpt-5.2": { input: 1.75, output: 14 },
+  "o4-mini": { input: 1.1, output: 4.4 },
   "gemini-2.5-pro": { input: 1.25, output: 10 },
   "gemini-2.5-flash": { input: 0.3, output: 2.5 },
 };
-const DEFAULT_LLM_PRICE = LLM_PRICES["claude-sonnet-4-6"];
+const DEFAULT_LLM_PRICE = LLM_PRICES["claude-sonnet"];
 
 /** Real dollar cost of one LLM call from its token usage. */
 export function costUsdForLLM(model, usage = {}) {

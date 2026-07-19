@@ -73,7 +73,7 @@ const FALLBACK = {
  * @param {Object} [params.metadata] - Conversation metadata (active_plan_id, campaign_id)
  * @returns {Promise<{ mode: string, knowledge_topics: string[], needs_web_search: boolean, needs_extended_thinking: boolean }>}
  */
-export async function classifyMode({ content, recentMessages = [], metadata = {} }) {
+export async function classifyMode({ content, recentMessages = [], metadata = {}, meter }) {
   // Deterministic override — campaign_id anchors the conversation to a live
   // campaign so the user is implicitly asking about it.
   if (metadata.campaign_id) {
@@ -108,6 +108,7 @@ export async function classifyMode({ content, recentMessages = [], metadata = {}
       system: CLASSIFIER_PROMPT,
       prompt: `${recentContext ? `Recent conversation:\n${recentContext}\n\n` : ""}${contextHints}User message: ${content}`,
       maxTokens: 256,
+      meter, // COGS metering — this classifier fires on every chat turn
     });
 
     return object;

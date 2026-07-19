@@ -10,6 +10,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { generateTextWithFallback } from "@/lib/ai/core";
+import { meterForLLM } from "@/lib/billing/credits";
 import { parseJsonFromResponse } from "@/lib/utils/jsonParser";
 import { VOICE_SPECTRUMS } from "@/data/brandOptions";
 
@@ -141,6 +142,7 @@ export async function POST() {
       system: "You fill in missing brand profile fields based on business context and product data. Only fill fields you can confidently infer — return null for fields where you lack sufficient context. Output valid JSON only.",
       prompt,
       maxTokens: 1024,
+      meter: meterForLLM({ userId: user.id, supabase }, "brand"),
     });
 
     const filled = parseJsonFromResponse(text, "Gap fill");

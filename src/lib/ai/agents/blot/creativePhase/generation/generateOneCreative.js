@@ -36,6 +36,7 @@ import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { meterFor } from "@/lib/billing/credits";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateSingleAd } from "./generateSingleAd";
 import { generateVisualConcept } from "./generateVisualConcept";
@@ -44,7 +45,22 @@ import { generateReplicationConcept } from "./generateReplicationConcept";
 // fetchProductGrounding lives in @/lib/ai/shared/productImages (imported above)
 // — shared with the generate_ad image tool instead of duplicated here.
 
-export async function generateOneCreative({
+/**
+ * Meters every LLM copy/concept/vision call this creative build makes (via the ALS
+ * store the router reads) using the userId/supabase already on the args — so the
+ * creative TEXT calls are metered from ANY entry (chat build_campaign or the
+ * build-ad-set-creatives route), not just the image bytes.
+ */
+export async function generateOneCreative(args) {
+  const userId = args?.userId ?? args?.ctx?.userId;
+  const supabase = args?.supabase ?? args?.ctx?.supabase;
+  return runWithUsageMeter(
+    userId && supabase ? { userId, supabase, action: "creative" } : null,
+    () => generateOneCreativeImpl(args),
+  );
+}
+
+async function generateOneCreativeImpl({
   ctx,
   supabase,
   userId,

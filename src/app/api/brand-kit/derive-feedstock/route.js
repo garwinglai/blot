@@ -18,6 +18,8 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { meterForLLM } from "@/lib/billing/credits";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import {
   deriveBrandFeedstock,
   mergeFeedstock,
@@ -72,13 +74,17 @@ export async function POST(request) {
       );
     }
 
-    // Derive
-    const derived = await deriveBrandFeedstock({
-      brand_name: businessProfile.business_name || null,
-      industry: businessProfile.industry || null,
-      scraped_pages: scrapedPages,
-      review_excerpts: reviewExcerpts,
-    });
+    // Derive — meter its LLM call (router reads the ALS store).
+    const derived = await runWithUsageMeter(
+      meterForLLM({ userId: user.id, supabase }, "brand"),
+      () =>
+        deriveBrandFeedstock({
+          brand_name: businessProfile.business_name || null,
+          industry: businessProfile.industry || null,
+          scraped_pages: scrapedPages,
+          review_excerpts: reviewExcerpts,
+        }),
+    );
 
     if (derived.declined) {
       return NextResponse.json({ derived, updated: false });

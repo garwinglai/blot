@@ -13,6 +13,7 @@ import { buildVariationMatrix } from "./variationMatrix";
 import { deriveBrandColors, deriveTypography } from "./templateRegistry";
 import { renderAd } from "./renderAd";
 import { runQualityGates } from "./qualityGates";
+import { meterFor } from "@/lib/billing/credits";
 
 export async function renderCreativeBatch({ supabase, userId, experimentId, brandKit }) {
   const { data: experiment } = await supabase
@@ -35,7 +36,11 @@ export async function renderCreativeBatch({ supabase, userId, experimentId, bran
     backgroundRemoved: img.background_removed,
     transparentUrl: img.transparent_url,
   }));
-  const imageMap = await prepareImages({ images: enrichedImages, supabase });
+  const imageMap = await prepareImages({
+    images: enrichedImages,
+    supabase,
+    meter: meterFor({ userId, supabase }, "image"),
+  });
   const preparedImages = productImages.map(img => ({ id: img.id, url: imageMap.get(img.id) || img.url }));
 
   // Build variation matrix

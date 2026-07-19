@@ -14,6 +14,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai/core";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { detectSinceLastChecked } from "./detectSinceLastChecked";
 import { detectThingsToWatch } from "./detectThingsToWatch";
 import { detectWins } from "./detectWins";
@@ -101,7 +102,17 @@ detectors will be empty — that is correct, not a bug. In that case:
  *
  * @returns {Promise<{ output, cache_hit, content_hash }>}
  */
-export async function synthesizeOverview({
+export async function synthesizeOverview(args) {
+  // Meter the overview synthesis LLM call (router reads the ALS store).
+  return runWithUsageMeter(
+    args?.userId && args?.supabase
+      ? { userId: args.userId, supabase: args.supabase, action: "overview" }
+      : null,
+    () => synthesizeOverviewImpl(args),
+  );
+}
+
+async function synthesizeOverviewImpl({
   supabase,
   userId,
   campaignId,

@@ -28,6 +28,41 @@ export const meterFor = (context, action) =>
     : undefined;
 
 /**
+ * Build a `meter` for an LLM/token-billed call from a tool's context. Same shape
+ * and no-user semantics as `meterFor` (background jobs run unmetered), but the
+ * default action is "chat" and `action` labels the ledger row (e.g. "analysis",
+ * "strategist", "creative", "brand", "classify") so COGS is attributable by
+ * feature. Pass this as `meter` in a router call's options; the router debits the
+ * ACTUAL winning model's usage after the call resolves.
+ */
+export const meterForLLM = (context, action = "chat") =>
+  context?.userId && context?.supabase
+    ? { userId: context.userId, supabase: context.supabase, action }
+    : undefined;
+
+/**
+ * Normalize a Vercel AI SDK usage object (inputTokens/outputTokens/reasoningTokens,
+ * or the older promptTokens/completionTokens) and post-paid debit it. Called by the
+ * router after every metered LLM call. No-op without a meter or usage. `model` is a
+ * model-registry key (LLM_PRICES key). Never throws (debitLLM swallows).
+ */
+export async function recordLLMUsage({ meter, model, usage }) {
+  if (!meter?.userId || !usage) return;
+  const inputTokens = usage.inputTokens ?? usage.promptTokens ?? usage.prompt ?? 0;
+  const outputTokens = usage.outputTokens ?? usage.completionTokens ?? usage.completion ?? 0;
+  const reasoning = usage.reasoningTokens ?? 0;
+  const total = usage.totalTokens ?? (inputTokens + outputTokens + reasoning);
+  if (!(total > 0) && !(outputTokens > 0)) return;
+  await debitLLM({
+    userId: meter.userId,
+    model,
+    action: meter.action || "chat",
+    tokens: { prompt: inputTokens, completion: outputTokens + reasoning, total },
+    metadata: { action: meter.action || "chat", ...(meter.metadata || {}) },
+  });
+}
+
+/**
  * Current credits + plan. `balance` is the total held across both pools;
  * `spendable` is what the user can actually spend right now — it honors the
  * auto-spend rule (purchased credits are held back only for active-sub users who
@@ -147,7 +182,7 @@ export async function refundGeneration({ userId, slug, fromSub = null, fromRollo
  * reject — we debit the cost and floor at 0 (a final turn may run slightly past
  * the balance; the real cost is still recorded for COGS).
  */
-export async function debitLLM({ userId, model, tokens, metadata = {} }) {
+export async function debitLLM({ userId, model, tokens, action = "chat", metadata = {} }) {
   if (!userId || !tokens || !(tokens.total > 0)) return;
   const usage = {
     prompt: tokens.prompt || 0,
@@ -164,7 +199,7 @@ export async function debitLLM({ userId, model, tokens, metadata = {} }) {
     // Service role only — debit_credits EXECUTE is revoked from anon/authenticated.
     const admin = createAdminClient();
     const { data, error } = await admin.rpc("debit_credits", {
-      p_user_id: userId, p_amount: credits, p_action: "chat", p_model: model,
+      p_user_id: userId, p_amount: credits, p_action: action, p_model: model,
       p_est_cost_usd: cost, p_metadata: metadata,
     });
     if (error) {
@@ -175,7 +210,7 @@ export async function debitLLM({ userId, model, tokens, metadata = {} }) {
     if (!row?.ok && (row?.balance ?? 0) > 0) {
       // Couldn't afford the full turn — floor to the remaining balance.
       await admin.rpc("debit_credits", {
-        p_user_id: userId, p_amount: row.balance, p_action: "chat", p_model: model,
+        p_user_id: userId, p_amount: row.balance, p_action: action, p_model: model,
         p_est_cost_usd: cost, p_metadata: { ...metadata, floored: true },
       });
     }
