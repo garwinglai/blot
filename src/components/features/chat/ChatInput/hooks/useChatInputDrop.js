@@ -10,7 +10,7 @@ export default function useChatInputDrop({
   draftImages,
   setDraftImages,
   onUploadFile,
-  onImagesAdded,
+  onInsertAssetMention,
   onInsertProductMention,
 }) {
   const [isDragOver, setIsDragOver] = useState(false);
@@ -50,7 +50,7 @@ export default function useChatInputDrop({
             setDraftImages((prev) =>
               prev.some((i) => i.id === asset.id) ? prev : [...prev, { id: asset.id, url: asset.url, name }]
             );
-            onImagesAdded?.(asset.id);
+            onInsertAssetMention?.(name);
             inputRef.current?.focus();
           }
         } catch (err) {
@@ -90,7 +90,7 @@ export default function useChatInputDrop({
                   ? prev
                   : [...prev, { id: asset.id, url: asset.url, name: asset.file_name || file.name, researchId: parsed.id }]
               );
-              onImagesAdded?.(asset.id);
+              onInsertAssetMention?.(asset.file_name || file.name);
               inputRef.current?.focus();
             }
           } catch (err) {
@@ -111,16 +111,17 @@ export default function useChatInputDrop({
           return;
         }
 
-        // Single asset drop — add the thumbnail to the row. No text token: the
-        // thumbnail is the reference (grounding recovered at submit time).
+        // Single asset drop — add the thumbnail to the row and drop a #name
+        // token so it's referenced and highlighted (the row derives its
+        // highlight from the token).
         const { id, url, name } = parsed;
         if (!url || !name) return;
         setDraftImages((prev) => (prev.some((i) => i.id === id) ? prev : [...prev, { id, url, name }]));
-        onImagesAdded?.(id);
+        onInsertAssetMention?.(name);
         inputRef.current?.focus();
       } catch (_) {}
     },
-    [setDraftImages, onUploadFile, draftImages, onImagesAdded, onInsertProductMention]
+    [setDraftImages, onUploadFile, draftImages, onInsertAssetMention, onInsertProductMention]
   );
 
   return { isDragOver, isUploadingDrop, handleDragOver, handleDragLeave, handleDrop };

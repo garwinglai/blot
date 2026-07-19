@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useCallback } from "react";
-import usePlatformModKey from "@/hooks/usePlatformModKey";
+import { useMemo, useCallback } from "react";
 
 /**
  * Returns the correct mention string for an image:
@@ -21,71 +20,27 @@ export default function useChatImageRow({
   setActiveImageIds,
   multiSelectOrder,
   setMultiSelectOrder,
+  insertAssetMention,
+  removeAssetMention,
 }) {
   const combinedImages = useMemo(
     () => draftImages.map((i) => ({ ...i, isPersisted: false })),
     [draftImages]
   );
 
-  // Platform-aware modifier label for the multi-select hint (⌘ on Mac, Ctrl else).
-  const modKeyLabel = usePlatformModKey();
-
-  // Keep selection consistent with the persistent working set: drop ids for
-  // images that have left the row, and always keep one image selected as the
-  // reference whenever the row is non-empty.
-  useEffect(() => {
-    const ids = combinedImages.map((i) => i.id);
-    const idSet = new Set(ids);
-    setMultiSelectOrder((prev) => {
-      let next = prev.filter((id) => idSet.has(id));
-      if (next.length === 0 && ids.length > 0) next = [ids[0]];
-      return next.length === prev.length && next.every((id, i) => id === prev[i]) ? prev : next;
-    });
-    setActiveImageIds((prev) => {
-      const next = new Set([...prev].filter((id) => idSet.has(id)));
-      if (next.size === 0 && ids.length > 0) next.add(ids[0]);
-      if (next.size === prev.size && [...next].every((id) => prev.has(id))) return prev;
-      return next;
-    });
-  }, [combinedImages, setActiveImageIds, setMultiSelectOrder]);
-
+  // Clicking a thumbnail toggles its reference. Highlight is derived from the
+  // message text (the thumbnail is highlighted exactly when its `#name` token is
+  // present), so this handler just adds or removes that token — highlighting
+  // drops the name into chat, unhighlighting takes it back out. Both plain and
+  // modifier clicks toggle; several images can be tagged at once by clicking
+  // each. The reconcile effect in useChatInput turns the resulting tokens back
+  // into the active set + numbered badges.
   const handleThumbnailClick = useCallback(
-    (image, event) => {
-      const id = image.id;
-
-      // Modifier key → toggle in/out of the multi-select (Cmd on Mac, Ctrl on
-      // Windows; Alt also works), preserving pick order. Never deselect the last
-      // image — the row always keeps one reference.
-      if (event.altKey || event.metaKey || event.ctrlKey) {
-        setMultiSelectOrder((prev) => {
-          if (prev.includes(id)) return prev.length === 1 ? prev : prev.filter((x) => x !== id);
-          return [...prev, id];
-        });
-        setActiveImageIds((prev) => {
-          if (prev.has(id)) {
-            if (prev.size === 1) return prev;
-            const next = new Set(prev);
-            next.delete(id);
-            return next;
-          }
-          return new Set(prev).add(id);
-        });
-        return;
-      }
-
-      // Plain click → make this the sole reference image. When it's the only
-      // image in the row and already active, allow unchecking it so the user
-      // can send with no reference image. (The keep-one-selected effect only
-      // re-runs when the image set changes, so this deselect persists.)
-      if (combinedImages.length === 1 && activeImageIds.has(id)) {
-        setActiveImageIds(new Set());
-        setMultiSelectOrder([]);
-        return;
-      }
-      setActiveImageIds(new Set([id]));
-      setMultiSelectOrder([id]);
+    (image) => {
+      if (activeImageIds.has(image.id)) removeAssetMention?.(image.name);
+      else insertAssetMention?.(image.name);
     },
-    [combinedImages, activeImageIds, setActiveImageIds, setMultiSelectOrder]
+    [activeImageIds, insertAssetMention, removeAssetMention]
   );
 
   const handleRemoveDraft = useCallback(
@@ -127,6 +82,5 @@ export default function useChatImageRow({
     handleThumbnailClick,
     handleRemoveDraft,
     getSelectionNumber,
-    modKeyLabel,
   };
 }

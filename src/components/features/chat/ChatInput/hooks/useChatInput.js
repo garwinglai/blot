@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
 import { useMentions } from "./useMentions";
 import useChatInputDrop from "./useChatInputDrop";
-import { resolveMentionsFromText } from "../utils/resolveMentions";
+import { resolveMentionsFromText, scanMentions } from "../utils/resolveMentions";
 
 /**
  * Replace #oldName with #newName in text, as whole mention tokens only.
@@ -12,11 +12,6 @@ function replaceAssetMention(text, oldName, newName) {
   if (!oldName || oldName === newName) return text;
   const escaped = oldName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return text.replace(new RegExp(`#${escaped}(?=\\s|$)`, "g"), `#${newName}`);
-}
-
-/** The text mention an image is tied to: @ProductTitle for product images, #name for assets. */
-function tokenFor(img) {
-  return img.productTitle ? `@${img.productTitle}` : `#${img.name}`;
 }
 
 /** Whether `token` (e.g. "#snow") appears in `text` as a whole mention token. */
@@ -128,28 +123,8 @@ export default function useChatInput({
     pruneMentionsFromText,
   } = useMentions({ assets, products });
 
-  // Tagging or dropping an image makes it ACTIVE in the image role — that's the
-  // contract: an image only reaches the model if it's in the active set, so the
-  // act of tagging selects it (appended in pick order, never capped). The user
-  // can still deselect via cmd/alt-click or remove it with the row's X.
-  const activateImages = useCallback((ids) => {
-    const list = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
-    if (list.length === 0) return;
-    setActiveImageIds((prev) => {
-      const next = new Set(prev);
-      list.forEach((id) => next.add(id));
-      return next.size === prev.size ? prev : next;
-    });
-    setMultiSelectOrder((prev) => {
-      const seen = new Set(prev);
-      const added = list.filter((id) => !seen.has(id));
-      return added.length ? [...prev, ...added] : prev;
-    });
-  }, []);
-
-  // Inverse of activateImages: drop the given ids from the working row and
-  // selection. Used by cmd/alt-clicking an already-picked item in the picker
-  // modal to deselect it.
+  // Drop the given ids from the working row and selection. Used by cmd/alt-
+  // clicking an already-picked item in the picker modal to deselect it.
   const removeImages = useCallback((ids) => {
     const list = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
     if (list.length === 0) return;
@@ -192,37 +167,91 @@ export default function useChatInput({
     requestAnimationFrame(() => inputRef.current?.focus());
   }, [value, handleInputChange]);
 
+  // Insert a #assetName mention token at the cursor (or append). Mirrors
+  // insertProductMention: the token keeps the asset's name visible in the
+  // message, and the image row derives its highlight from the token's presence
+  // (tag or click a thumbnail → token appears → thumbnail highlights; delete the
+  // token → thumbnail unhighlights). Skips if the token is already present.
+  const insertAssetMention = useCallback((name) => {
+    if (!name) return;
+    const token = `#${name}`;
+    if (tokenInText(value, token)) return; // already tagged — don't duplicate
+    const el = inputRef.current;
+    const cursor = el?.selectionStart ?? value.length;
+    const before = value.slice(0, cursor);
+    const after = value.slice(cursor);
+    const needsLead = before.length > 0 && !/\s$/.test(before);
+    const needsTrail = after.length === 0 || !/^\s/.test(after);
+    const insertion = `${needsLead ? " " : ""}${token}${needsTrail ? " " : ""}`;
+    const next = `${before}${insertion}${after}`;
+    const newCursor = before.length + insertion.length;
+    setValue(next);
+    pendingCursorRef.current = newCursor;
+    handleInputChange(next, newCursor);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, [value, handleInputChange]);
+
+  // Remove a #assetName token from the message (whole-token match). Used when
+  // the user unhighlights a thumbnail — the reference name disappears from chat.
+  const removeAssetMention = useCallback((name) => {
+    if (!name) return;
+    const escaped = `#${name}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const next = value
+      .replace(new RegExp(`\\s*${escaped}(?=\\s|$)`, "g"), " ")
+      .replace(/[ \t]{2,}/g, " ")
+      .trimEnd();
+    if (next === value) return;
+    setValue(next);
+    pendingCursorRef.current = next.length;
+    handleInputChange(next, next.length);
+  }, [value, handleInputChange]);
+
   const { isDragOver, isUploadingDrop, handleDragOver, handleDragLeave, handleDrop } = useChatInputDrop({
     inputRef,
     draftImages,
     setDraftImages,
     onUploadFile,
-    onImagesAdded: activateImages,
+    onInsertAssetMention: insertAssetMention,
     onInsertProductMention: insertProductMention,
   });
 
-  // Bidirectional text↔row sync. Tagging a product/asset adds its thumbnail
-  // (handleOptionSelect / drop, which also set fromMention); deleting the
-  // `@product` / `#asset` token here removes that thumbnail again. Only images
-  // added FROM a live mention participate — research drops and post-send
-  // working-set images (fromMention cleared on submit) are independent of the
-  // text and stay put. An image survives if EITHER its literal token is still
-  // present OR its id still resolves against the catalog: the literal check
-  // keeps restored drafts alive before the catalog loads, and the id check
-  // keeps a thumbnail alive across an asset rename (which rewrites the token).
+  // Derive the image row's highlight from the message text. An asset thumbnail
+  // is highlighted (and sent as a reference) exactly when its `#name` token is
+  // present in the composer — the token IS the highlight. This makes both
+  // directions flow through one source of truth (the text): tagging via `#`,
+  // clicking a thumbnail, or dropping an image inserts the token → the thumbnail
+  // highlights; deleting the token (or sending, which clears the text) drops the
+  // highlight. Order follows the tokens' order in the text so the numbered
+  // badges stay stable. Thumbnails themselves persist as a working set — only
+  // the row's X removes them. Products are `@` tokens resolved at submit and
+  // never appear here. Matching runs against the row (draftImages) so freshly
+  // uploaded/dropped images resolve even before the assets catalog refreshes.
   useEffect(() => {
-    const resolved = resolveMentionsFromText(value, { products, assets });
-    const productIds = new Set(resolved.products);
-    const assetIds = new Set(resolved.assets);
-    setDraftImages((prev) => {
-      const next = prev.filter((img) => {
-        if (!img.fromMention) return true;
-        if (tokenInText(value, tokenFor(img))) return true;
-        return img.productId ? productIds.has(img.productId) : assetIds.has(img.id);
-      });
-      return next.length === prev.length ? prev : next;
+    const rowAssets = draftImages.filter(
+      (i) => !i.productId && !i.productTitle && i.name,
+    );
+    const orderedIds = [];
+    for (const seg of scanMentions(value, { assets: rowAssets, products })) {
+      if (
+        seg.kind === "mention" &&
+        seg.resolved &&
+        seg.type === "asset" &&
+        !orderedIds.includes(seg.id)
+      ) {
+        orderedIds.push(seg.id);
+      }
+    }
+    setActiveImageIds((prev) => {
+      const next = new Set(orderedIds);
+      if (next.size === prev.size && orderedIds.every((id) => prev.has(id))) return prev;
+      return next;
     });
-  }, [value, products, assets]);
+    setMultiSelectOrder((prev) =>
+      prev.length === orderedIds.length && prev.every((id, i) => id === orderedIds[i])
+        ? prev
+        : orderedIds,
+    );
+  }, [value, draftImages, products]);
 
   // Prune selectedMentions on every text change. Without this, deleting an
   // @-mention from the input leaves a stale id in state, so submit sends the
@@ -297,9 +326,11 @@ export default function useChatInput({
     skipNextWriteRef.current = true;
     setValue(restoredText);
     setDraftImages(restoredImages);
-    // Adopted carryover keeps its selection; otherwise each conversation owns
-    // its working set, so its selection starts fresh — the reconciliation effect
-    // in useChatImageRow picks a default reference.
+    // Selection is derived from the restored text by the highlight effect (a
+    // thumbnail lights up when its `#name` token is in the message), so a fresh
+    // conversation starts with nothing highlighted and a restored draft re-lights
+    // whatever tokens it saved. Seed the adopted carryover's selection anyway so
+    // there's no flash before that effect runs on the next tick.
     setActiveImageIds(adoptedSelection ? adoptedSelection.activeImageIds : new Set());
     setMultiSelectOrder(adoptedSelection ? adoptedSelection.multiSelectOrder : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -549,23 +580,27 @@ export default function useChatInput({
         inputRef.current?.focus();
         return;
       } else if (option.type === "asset") {
+        // Asset → add the thumbnail to the row AND drop a #label token in the
+        // text (parity with @product). The token keeps the asset's name visible
+        // in chat, and the row derives its highlight from the token. Replace the
+        // trigger the user typed with the token.
         if (option.url) {
           setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label }]));
-          activateImages(option.id);
         }
+        const token = `#${option.label}`;
+        const before = value.slice(0, trigger.triggerIndex);
+        const after = value.slice(trigger.triggerIndex + 1 + (trigger.query?.length || 0));
+        const needsTrail = after.length === 0 || !/^\s/.test(after);
+        const cleaned = `${before}${token}${needsTrail ? " " : ""}${after}`;
+        const cursor = before.length + token.length + (needsTrail ? 1 : 0);
+        setValue(cleaned);
+        pendingCursorRef.current = cursor;
+        handleInputChange(cleaned, cursor);
+        inputRef.current?.focus();
+        return;
       }
-      // Tagging adds the thumbnail to the row — no @label/#label token in the
-      // text. Remove the trigger the user typed and close the dropdown; the
-      // attached image is the reference (grounding recovered at submit time).
-      const before = value.slice(0, trigger.triggerIndex);
-      const after = value.slice(trigger.triggerIndex + 1 + (trigger.query?.length || 0));
-      const cleaned = before + after;
-      setValue(cleaned);
-      pendingCursorRef.current = before.length;
-      handleInputChange(cleaned, before.length);
-      inputRef.current?.focus();
     },
-    [value, trigger, activateImages, handleInputChange]
+    [value, trigger, handleInputChange]
   );
 
   const openSearchModal = useCallback((type) => {
@@ -656,8 +691,10 @@ export default function useChatInput({
       const close = () => { setSearchModalOpen(false); inputRef.current?.focus(); };
       if (list.length === 0) { close(); return; }
 
-      // Assets → thumbnails in the row, activated in pick order. ChatImageRow is
-      // assets-only; the thumbnail itself is the reference (no text token).
+      // Assets → thumbnails in the row. Products → no thumbnail (ChatImageRow is
+      // assets-only). BOTH get an inline token (#asset / @product) so the
+      // reference stays visible in chat and the row derives its highlight from
+      // the asset token.
       const assetOpts = list.filter((o) => o.type === "asset" && o.url);
       if (assetOpts.length) {
         setDraftImages((prev) => {
@@ -667,13 +704,16 @@ export default function useChatInput({
           }
           return next;
         });
-        activateImages(assetOpts.map((a) => a.id));
       }
 
-      // Products → inline @mention tokens. Strip the open trigger query the user
-      // typed, then append each token, threading the running text so every token
-      // lands instead of the last write winning.
-      const productOpts = list.filter((o) => o.type === "product");
+      // Strip the open trigger query the user typed, then append each token,
+      // threading the running text so every token lands instead of the last
+      // write winning. Assets first (their thumbnails were just added), then
+      // products.
+      const tokens = [
+        ...assetOpts.map((a) => `#${a.label}`),
+        ...list.filter((o) => o.type === "product").map((p) => `@${p.label}`),
+      ];
       let text = value;
       let insertAt = value.length;
       if (trigger) {
@@ -682,8 +722,7 @@ export default function useChatInput({
         text = before + after;
         insertAt = before.length;
       }
-      for (const p of productOpts) {
-        const token = `@${p.label}`;
+      for (const token of tokens) {
         if (tokenInText(text, token)) continue;
         const b = text.slice(0, insertAt);
         const a = text.slice(insertAt);
@@ -701,7 +740,7 @@ export default function useChatInput({
 
       close();
     },
-    [value, trigger, activateImages, handleInputChange]
+    [value, trigger, handleInputChange]
   );
 
   const closeSearchModal = useCallback(() => setSearchModalOpen(false), []);
@@ -753,6 +792,8 @@ export default function useChatInput({
     pendingCursorRef,
     clearTriggerAndAddNew,
     insertTrigger,
+    insertAssetMention,
+    removeAssetMention,
     canSubmit: (!!value.trim() || draftImages.length > 0) && !isSubmitting && !disabled,
   };
 }

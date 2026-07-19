@@ -74,6 +74,8 @@ export default function ChatInput({
     setActiveImageIds: ui.setActiveImageIds,
     multiSelectOrder: ui.multiSelectOrder,
     setMultiSelectOrder: ui.setMultiSelectOrder,
+    insertAssetMention: ui.insertAssetMention,
+    removeAssetMention: ui.removeAssetMention,
   });
 
   // Auto-focus input when streaming finishes (isLoading: true→false) so the
@@ -98,9 +100,24 @@ export default function ChatInput({
   // disables the textarea because the user can't safely type during a drop.
   const isBusy = ui.isSubmitting || ui.isUploadingDrop;
 
+  // The image row IS a valid catalog for mention resolution: a `#name` token for
+  // an image sitting in the row must render resolved (glow, not an "unmatched"
+  // warning) even before the assets SWR list catches a just-dropped upload. Union
+  // the catalog with the row so freshly added images resolve immediately.
+  const mentionAssets = useMemo(() => {
+    const byId = new Map();
+    for (const a of assets) byId.set(a.id, a);
+    for (const i of ui.draftImages) {
+      if (!i.productId && !i.productTitle && i.name && !byId.has(i.id)) {
+        byId.set(i.id, { id: i.id, name: i.name });
+      }
+    }
+    return Array.from(byId.values());
+  }, [assets, ui.draftImages]);
+
   const unresolvedMentions = useMemo(
-    () => findUnresolvedMentions(ui.value, { products, assets }),
-    [ui.value, products, assets]
+    () => findUnresolvedMentions(ui.value, { products, assets: mentionAssets }),
+    [ui.value, products, mentionAssets]
   );
   const showUnresolvedHint = unresolvedMentions.length > 0 && !ui.trigger;
 
@@ -161,9 +178,9 @@ export default function ChatInput({
               getSelectionNumber={imageRow.getSelectionNumber}
             />
           </div>
-          {imageRow.combinedImages.length > 1 && (
+          {imageRow.combinedImages.length > 0 && (
             <p className="text-[11px] text-ink/50 select-none whitespace-nowrap shrink-0">
-              {imageRow.modKeyLabel} + click
+              Click to tag
             </p>
           )}
         </div>
@@ -238,7 +255,7 @@ export default function ChatInput({
             onHighlightIndex={ui.onHighlightIndex}
             onAddNew={ui.clearTriggerAndAddNew}
             products={products}
-            assets={assets}
+            assets={mentionAssets}
             compact={compact}
           />
         </motion.div>
