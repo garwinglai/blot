@@ -27,6 +27,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { editImage } from "@/services/fal";
 import { meterFor } from "@/lib/billing/credits";
 import { saveImageUrlToAssets } from "@/services/assets/saveImageUrlToAssets";
+import { reframeInstruction, VARIANT_ASPECTS } from "@/lib/ads/creative/reframe";
 import {
   getCreativeContext,
   markEntrySaved,
@@ -46,32 +47,8 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 // Reuse the creative-phase image timeouts (see generateOneCreative).
 const VARIANT_TIMEOUT_MS = 120_000;
 const VARIANT_MAX_RETRIES = 1;
-// The 1:1 is the reused preview; we only GENERATE these two.
-const VARIANT_ASPECTS = ["4:5", "9:16"];
 
 const multiRatioEnabled = () => process.env.CREATIVE_MULTI_RATIO_ENABLED !== "false";
-
-// Map an aspect label to a human description for the reframe instruction.
-const ASPECT_DESC = {
-  "4:5": "4:5 vertical (portrait) format",
-  "9:16": "9:16 full-screen vertical (stories/reels) format",
-};
-
-/**
- * Instruction that reshapes the ALREADY-APPROVED image into a new aspect ratio
- * by outpainting its background — NOT a fresh scene. The subject, products,
- * colors, lighting, and any text must stay identical; only the canvas grows.
- */
-function reframeInstruction(aspect) {
-  const desc = ASPECT_DESC[aspect] || `${aspect} format`;
-  return (
-    `Recompose this exact image into a ${desc}. ` +
-    `Keep the subject, product(s), composition, lighting, colors, and any existing text EXACTLY as they appear — ` +
-    `do not redraw, replace, move, recolor, or restyle them, and do not add new subjects or props. ` +
-    `Naturally extend the existing background (outpaint) to fill the new canvas so nothing important is cropped and the framing feels intentional. ` +
-    `The result must look like the SAME photo re-framed for ${aspect}, not a different or newly generated image.`
-  );
-}
 
 export async function POST(request, { params }) {
   try {

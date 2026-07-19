@@ -29,9 +29,14 @@
  * share one source of truth.
  */
 
+import { getPlacementGroup } from "@/lib/ads/creative/placementGroups";
+
 /**
- * Ratio → Meta placement groups. The union of all three `customization_spec`
- * objects is intended to span the full Advantage+ automatic-placement surface.
+ * Ratio → Meta placement groups, derived from the shared canonical definition
+ * ([src/lib/ads/creative/placementGroups.js]) so the push and the preview map
+ * placements identically. Legacy keys (vertical/feed/square) are kept here as a
+ * back-compat view — the surface objects ARE the shared ones, so the union
+ * still spans the full Advantage+ surface and rule identity is stable.
  *
  * - vertical (9:16): Stories + Reels across Facebook and Instagram.
  * - feed (4:5):      The primary in-feed surfaces (portrait renders tallest here).
@@ -40,32 +45,18 @@
  *                    fallback image for any group whose variant is absent.
  */
 export const PLACEMENT_GROUPS = {
-  vertical: {
-    publisher_platforms: ["facebook", "instagram"],
-    facebook_positions: ["story", "facebook_reels"],
-    instagram_positions: ["story", "reels"],
-  },
-  feed: {
-    publisher_platforms: ["facebook", "instagram"],
-    facebook_positions: ["feed"],
-    instagram_positions: ["stream", "profile_feed", "explore"],
-  },
-  square: {
-    publisher_platforms: ["facebook", "instagram", "audience_network", "messenger"],
-    facebook_positions: ["marketplace", "video_feeds", "right_hand_column", "search", "instream_video"],
-    instagram_positions: ["ig_search"],
-    audience_network_positions: ["classic", "rewarded_video"],
-    messenger_positions: ["messenger_home", "story"],
-  },
+  vertical: getPlacementGroup("stories_reels").surfaces,
+  feed: getPlacementGroup("feed").surfaces,
+  square: getPlacementGroup("other").surfaces,
 };
 
 // Which ratio each group prefers, in fallback order. Every chain ends at "1:1"
 // (the primary, always present once any variant exists) so a group never lacks
-// an image.
+// an image. Sourced from the same canonical groups.
 const GROUP_RATIO_PREFERENCE = {
-  vertical: ["9:16", "4:5", "1:1"],
-  feed: ["4:5", "1:1"],
-  square: ["1:1", "4:5"],
+  vertical: getPlacementGroup("stories_reels").ratioPreference,
+  feed: getPlacementGroup("feed").ratioPreference,
+  square: getPlacementGroup("other").ratioPreference,
 };
 
 /**

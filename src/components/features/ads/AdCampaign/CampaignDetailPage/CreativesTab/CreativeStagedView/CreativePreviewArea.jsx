@@ -12,7 +12,6 @@ import {
 import CreativeEditableFields from "../CreativeEditableFields";
 import RegenerateAdModal from "./RegenerateAdModal";
 import AdTitleBar from "./AdTitleBar";
-import { CREATIVE_ASPECTS } from "@/lib/ads/creative/aspectRatio";
 
 /**
  * Right pane of the staged view: editable form fields (left) sit side-by-side
@@ -29,32 +28,6 @@ import { CREATIVE_ASPECTS } from "@/lib/ads/creative/aspectRatio";
  * each ad's status indicator. We just thread them through here.
  */
 
-const PLACEMENT_TABS = [
-  { id: "feed", label: "Feed" },
-  { id: "stories", label: "Stories" },
-  { id: "reels", label: "Reels" },
-];
-
-// Which image ratio each placement tab is served, in the same fallback order
-// the push flow uses (placementCustomization GROUP_RATIO_PREFERENCE). The
-// preview reads the ratio off the active tab — the ratio chips are a read-only
-// readout of what exists, not a picker — so what you see matches what Meta gets.
-const TAB_RATIO_PREFERENCE = {
-  feed: ["4:5", "1:1"],
-  stories: ["9:16", "4:5", "1:1"],
-  reels: ["9:16", "4:5", "1:1"],
-};
-
-// First ratio in the tab's preference chain that actually has an asset. Always
-// resolves (the chain ends at 1:1, which is the primary image).
-function pickServedRatio(tab, variantAssetId) {
-  const pref = TAB_RATIO_PREFERENCE[tab] || ["1:1"];
-  for (const r of pref) {
-    if (variantAssetId(r)) return r;
-  }
-  return "1:1";
-}
-
 // The preview scales with the panel instead of sitting at a fixed 280px, so it
 // grows and shrinks as the user resizes the workspace. `cqw` tracks the
 // `@container/creative` width (the panel, not the viewport), and the clamp
@@ -62,6 +35,15 @@ function pickServedRatio(tab, variantAssetId) {
 // crowd out the form column. Everything inside the frame is aspect-ratio based,
 // so the whole preview reflows as one group.
 const PREVIEW_WIDTH = "clamp(220px, 32cqw, 340px)";
+
+// Placement previews the user can flip between. Beta: every placement shows the
+// same 1:1 image (Meta adapts it per placement at delivery — see push). Kept as
+// preview-only navigation, not a per-placement editor.
+const PLACEMENT_TABS = [
+  { id: "feed", label: "Feed" },
+  { id: "stories", label: "Stories" },
+  { id: "reels", label: "Reels" },
+];
 
 export default function CreativePreviewArea({ creative, brand, products, planId, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onDeleteAd = null, liveOverlay = {}, onPreviewChange, readOnly = false }) {
   const [activeTab, setActiveTab] = useState("feed");
@@ -119,29 +101,15 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
     ? liveOverlay.asset_id
     : (creative?.asset_id || null);
 
-  // Per-ratio image set. Variants are valid only while the 1:1 still matches the
-  // box's primary asset_id (a manual swap leaves the reframed set stale). The
-  // preview shows the ratio the ACTIVE PLACEMENT TAB is served (see push's
-  // placement customization) — not a user-chosen ratio — so it mirrors delivery.
-  const variants = creative?.asset_variants;
-  const variantsValid =
-    variants && variants["1:1"]?.asset_id && variants["1:1"].asset_id === (creative?.asset_id || null);
-
-  // The asset for a given ratio, or null when that size wasn't generated. 1:1
-  // always resolves to the primary image (the size every ad has).
-  const variantAssetId = (ratio) =>
-    (variantsValid && variants[ratio]?.asset_id) || (ratio === "1:1" ? effectiveAssetId : null);
-
-  const servedRatio = pickServedRatio(activeTab, variantAssetId);
-  const previewAssetId = variantAssetId(servedRatio) || effectiveAssetId;
-  const previewAsset = previewAssetId
-    ? (assets || []).find((a) => a.id === previewAssetId) || null
+  // Beta: every placement previews the same 1:1 primary image. Meta adapts it
+  // per placement at delivery (see the push note below). Per-placement crops are
+  // deferred, so there's no variant resolution here — just the primary asset.
+  const previewAsset = effectiveAssetId
+    ? (assets || []).find((a) => a.id === effectiveAssetId) || null
     : null;
   const assetForPreview = previewAsset
     ? { url: previewAsset.url, mime_type: previewAsset.mime_type || "image/jpeg" }
     : null;
-
-  const activeTabLabel = PLACEMENT_TABS.find((t) => t.id === activeTab)?.label || "this placement";
 
   const previewCopy = {
     primary_text: "primary_text" in liveOverlay
@@ -209,9 +177,11 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
         </fieldset>
 
         <div className="shrink-0 pt-4 pb-6 @min-[620px]/creative:min-h-0 @min-[620px]/creative:overflow-y-auto @min-[620px]/creative:pr-2">
-            {/* Regenerate ad moved up to the ad-title row; the preview column
-                now leads with the placement tabs. */}
-            <div className="mb-2 flex items-center gap-1">
+            {/* Placement pills — flip the preview between surfaces. Beta: every
+                surface shows the same 1:1 image, letterboxed into that placement's
+                frame (fit="contain"). Meta adapts the single image per placement
+                at delivery; per-placement crops are deferred. */}
+            <div className="mb-3 flex items-center gap-1">
               {PLACEMENT_TABS.map((t) => (
                 <button
                   key={t.id}
@@ -227,43 +197,6 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                 </button>
               ))}
             </div>
-            {/* Read-only size readout. The chips are NOT a picker — the ratio
-                is chosen by the active placement tab (what Meta actually serves
-                there). A chip is highlighted when it's the size served to the
-                current tab, plain when it exists but isn't served here, and
-                dashed/faint when that size wasn't generated. */}
-            <div className="mb-1.5 flex items-center gap-1.5" role="list" aria-label="Generated sizes">
-              {CREATIVE_ASPECTS.map((ar) => {
-                const exists = Boolean(variantAssetId(ar));
-                const served = ar === servedRatio;
-                return (
-                  <span
-                    key={ar}
-                    role="listitem"
-                    title={
-                      served
-                        ? `Served to ${activeTabLabel}`
-                        : exists
-                          ? "Generated"
-                          : "Not generated. Meta auto-crops the square here."
-                    }
-                    className={`text-[10px] px-2 py-0.5 rounded-full border ${
-                      served
-                        ? "bg-plum/10 text-plum border-plum/50 font-medium"
-                        : exists
-                          ? "bg-card text-slate border-slate/25"
-                          : "bg-transparent text-slate/35 border-slate/20 border-dashed"
-                    }`}
-                  >
-                    {ar}
-                  </span>
-                );
-              })}
-            </div>
-            {/* The frame is FIXED per surface (feed 4:5, stories/reels 9:16);
-                the served variant is letterboxed inside it (fit="contain") so a
-                non-matching size shows device-real gray/black bars instead of
-                resizing the preview. */}
             {activeTab === "feed" && (
               <FeedAdPreview
                 asset={assetForPreview}

@@ -52,8 +52,6 @@ function fail(message, status) {
  * @param {string} args.userId
  * @param {string} args.url - http(s) source image URL
  * @param {string} [args.derivationType]
- * @param {number|null} [args.width] - pixel width (e.g. from the Fal result)
- * @param {number|null} [args.height]
  * @param {string|null} [args.fileName]
  * @param {string|null} [args.assetCategory]
  * @returns {Promise<Object>} the inserted asset row + `url` (signed)
@@ -63,8 +61,6 @@ export async function saveImageUrlToAssets({
   userId,
   url,
   derivationType = "generated",
-  width = null,
-  height = null,
   fileName = null,
   assetCategory = null,
 }) {
@@ -110,10 +106,10 @@ export async function saveImageUrlToAssets({
     throw fail("Failed to sign URL", 500);
   }
 
-  // ── Insert assets row (with pixel dimensions when the caller knows them)
-  const w = Number.isFinite(Number(width)) && Number(width) > 0 ? Math.round(Number(width)) : null;
-  const h = Number.isFinite(Number(height)) && Number(height) > 0 ? Math.round(Number(height)) : null;
-
+  // ── Insert assets row. NOTE: pixel dimensions are intentionally NOT stored —
+  // the assets table has no original_width/original_height columns, and nothing
+  // reads them (aspectRatioLabel has no callers). Passing them made the insert
+  // fail, which silently broke multi-ratio variant generation.
   const { data: asset, error: insertErr } = await supabase
     .from("assets")
     .insert({
@@ -125,8 +121,6 @@ export async function saveImageUrlToAssets({
       mime_type: mimeType,
       source_url: signedUrlData.signedUrl,
       description: derivationType ? `AI-generated (${derivationType})` : "AI-generated",
-      ...(w && { original_width: w }),
-      ...(h && { original_height: h }),
       ...(assetCategory && { asset_category: assetCategory }),
     })
     .select()
