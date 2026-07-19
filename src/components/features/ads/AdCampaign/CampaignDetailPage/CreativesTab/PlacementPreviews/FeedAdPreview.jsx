@@ -21,10 +21,14 @@ export default function FeedAdPreview({
   brand = {},             // { name, avatar_url }
   copy = {},              // { primary_text, headline, description }
   cta = "LEARN_MORE",
-  aspectRatio = "1/1",    // "1/1" | "4/5" | "9/16" — the fixed feed frame
+  aspectRatio = "1/1",    // "1/1" | "4/5" | "9/16" fixed frame, or "auto"
   fit = "cover",          // "cover" (fill+crop) | "contain" (letterbox on gray)
   width = 320,
 }) {
+  // "auto": render the image at its NATURAL aspect (no fixed frame, no
+  // letterbox) — matches the real feed, where a 1:1 shows square and a 4:5 shows
+  // portrait, both edge-to-edge with no top/bottom bars.
+  const natural = aspectRatio === "auto";
   const ar = aspectRatio === "4/5" ? "4/5" : aspectRatio === "9/16" ? "9/16" : "1/1";
   const objectFit = fit === "contain" ? "object-contain" : "object-cover";
   const isImage = asset?.url && !(asset?.mime_type || "").startsWith("video/");
@@ -86,12 +90,17 @@ export default function FeedAdPreview({
         </p>
       )}
 
-      {/* Image — fixed frame; `contain` letterboxes a non-matching variant on
-          a neutral gray so it reads like the real feed crop instead of resizing. */}
+      {/* Image — "auto" renders at natural height (no frame, no bars, real feed
+          behavior); a fixed ar `contain`-letterboxes a non-matching variant on
+          neutral gray so it reads like the real crop instead of resizing. */}
       {isImage ? (
-        <div className="bg-slate/10" style={{ aspectRatio: ar }}>
-          <img src={asset.url} alt="" className={`w-full h-full ${objectFit}`} />
-        </div>
+        natural ? (
+          <img src={asset.url} alt="" className="block w-full h-auto" />
+        ) : (
+          <div className="bg-slate/10" style={{ aspectRatio: ar }}>
+            <img src={asset.url} alt="" className={`w-full h-full ${objectFit}`} />
+          </div>
+        )
       ) : (
         <PreviewEmptyState aspectRatio={ar} hint={asset?.url ? "Video preview not shown" : "Drop a 1:1 or 4:5 asset on this ad"} />
       )}

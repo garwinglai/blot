@@ -157,22 +157,26 @@ export default function AssetField({ planId, adIndex, creative, onSaved, onPrevi
  */
 function PrimaryAsset({ thumb, onEnlarge, onEdit }) {
   const isImage = thumb.asset?.url && !(thumb.asset?.mime_type || "").startsWith("video/");
+  // Known ratio (a labelled variant) → frame to that ratio. A single asset with
+  // no label → render at the image's NATURAL aspect instead of forcing a square,
+  // so a 4:5 shows as 4:5 with no crop.
+  const known = Boolean(thumb.label);
   return (
     <div className="flex flex-col items-start gap-1">
       <div
         className="group relative rounded-lg border border-slate/25 overflow-hidden bg-paper"
-        style={{ width: PRIMARY_SIZE, aspectRatio: aspectToCss(thumb.label || "1:1") }}
+        style={known ? { width: PRIMARY_SIZE, aspectRatio: aspectToCss(thumb.label) } : { width: PRIMARY_SIZE }}
       >
         <button
           type="button"
           onClick={onEnlarge}
           aria-label={`Enlarge ${thumb.label || "asset"}`}
-          className="block w-full h-full cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-plum/30"
+          className={`block w-full cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-plum/30 ${known ? "h-full" : ""}`}
         >
           {isImage ? (
-            <img src={thumb.url} alt="" className="w-full h-full object-cover" />
+            <img src={thumb.url} alt="" className={known ? "w-full h-full object-cover" : "block w-full h-auto"} />
           ) : (
-            <div className="w-full h-full flex items-center justify-center text-slate/60">
+            <div className={`flex items-center justify-center text-slate/60 ${known ? "w-full h-full" : "w-full aspect-square"}`}>
               <PhotoIcon className="w-8 h-8" />
             </div>
           )}

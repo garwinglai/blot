@@ -203,8 +203,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                 brand={previewBrand}
                 copy={previewCopy}
                 cta={previewCta}
-                aspectRatio="4/5"
-                fit="contain"
+                aspectRatio="auto"
                 width={PREVIEW_WIDTH}
               />
             )}
