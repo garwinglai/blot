@@ -107,6 +107,11 @@ export const LLM_PRICES = {
   "claude-haiku": { input: 1, output: 5, cacheRead: 0.1 },
   "gpt-5.2": { input: 1.75, output: 14 },
   "o4-mini": { input: 1.1, output: 4.4 },
+  "gemini-3.5-flash": { input: 1.5, output: 9 },
+  "gemini-3.1-flash-lite": { input: 0.25, output: 1.5 },
+  // Retired from MODELS (2.5 line shuts down 2026-10-16) but kept priced: an
+  // unknown key falls back to DEFAULT_LLM_PRICE (Sonnet, $3/$15), which would
+  // silently overcharge any in-flight or replayed usage by up to 10x.
   "gemini-2.5-pro": { input: 1.25, output: 10 },
   "gemini-2.5-flash": { input: 0.3, output: 2.5 },
 };

@@ -26,5 +26,5 @@
 export function resolveChatModel({ mode, needsExtendedThinking = false } = {}) {
   if (mode === "analyze") return "claude-opus";
   if (mode === "plan" || needsExtendedThinking) return "claude-sonnet";
-  return "gemini-2.5-flash";
+  return "gemini-3.1-flash-lite";
 }

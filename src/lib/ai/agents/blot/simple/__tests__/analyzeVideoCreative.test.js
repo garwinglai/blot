@@ -5,7 +5,7 @@ const { generateTextWithFallback } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/ai/core/router", () => ({ generateTextWithFallback }));
 
-import { analyzeVideoCreative, MAX_INLINE_VIDEO_BYTES } from "../analyzeVideoCreative";
+import { analyzeVideoCreative, MAX_INLINE_VIDEO_BYTES, reasonForReadFailure } from "../analyzeVideoCreative";
 import { CHAINS, MODELS } from "@/lib/ai/core/modelRegistry";
 
 beforeEach(() => generateTextWithFallback.mockReset());
@@ -40,12 +40,46 @@ describe("analyzeVideoCreative", () => {
     generateTextWithFallback.mockResolvedValue(null);
     const out = await analyzeVideoCreative({ bytes: Buffer.from("MP4"), mimeType: "video/mp4" });
     expect(out.ok).toBe(false);
-    expect(out.reason).toMatch(/couldn't watch/i);
+    // Nothing in a destructure TypeError points at the provider, so this lands
+    // on the file-side wording. Provider-side blame is covered separately.
+    expect(out.reason).toMatch(/couldn't read that video/i);
   });
 
   it("treats an empty analysis as a failure, not a review", async () => {
     generateTextWithFallback.mockResolvedValue({ text: "   " });
     expect((await analyzeVideoCreative({ bytes: Buffer.from("MP4") })).ok).toBe(false);
+  });
+});
+
+describe("reasonForReadFailure — blame the right thing", () => {
+  // Caught in live testing: Gemini billing was depleted and Blot told the user
+  // to re-export a perfectly good H.264 MP4, sending them after a fix that
+  // could never work.
+  const providerErrors = [
+    "Your prepayment credits are depleted.",
+    "You exceeded your current quota, please check your plan and billing details",
+    "Quota exceeded for metric: generate_content_free_tier_requests",
+    "429 Too Many Requests",
+    "503 Service Unavailable",
+    "API key not valid",
+  ];
+  for (const msg of providerErrors) {
+    it(`does not blame the file for: ${msg.slice(0, 40)}`, () => {
+      const reason = reasonForReadFailure(new Error(msg));
+      expect(reason).toMatch(/on my side/i);
+      expect(reason).not.toMatch(/re-export/i);
+    });
+  }
+
+  it("suggests a re-export only when nothing points at the provider", () => {
+    const reason = reasonForReadFailure(new Error("unexpected token in moov atom"));
+    expect(reason).toMatch(/re-export/i);
+  });
+
+  it("never claims the video was seen", () => {
+    for (const msg of [...providerErrors, "corrupt file"]) {
+      expect(reasonForReadFailure(new Error(msg))).not.toMatch(/I watched|I saw/i);
+    }
   });
 });
 

@@ -64,6 +64,32 @@ function isRetryable(err) {
   );
 }
 
+/**
+ * Is this error about THIS MODEL being gone, rather than the request being bad?
+ *
+ * isRetryable's "4xx would fail on every model identically" rule holds for a
+ * malformed request, but NOT for a retired model: a 404 on model A says nothing
+ * about model B, and aborting the chain there defeats the entire point of having
+ * one. Caught live — Google retired gemini-2.5-pro ("no longer available to new
+ * users"), the router threw on the first entry, and gemini-2.5-flash (which
+ * works fine) was never tried. The whole video review died on a healthy chain.
+ */
+export function isModelUnavailable(err) {
+  if (!err) return false;
+  const codes = [err.statusCode, err.status, err.lastError?.statusCode, err.lastError?.status, err.cause?.statusCode];
+  if (codes.includes(404)) return true;
+  const msg = ((err.message || "") + " " + (err.lastError?.message || "")).toLowerCase();
+  return (
+    msg.includes("no longer available")
+    || msg.includes("not available")
+    || msg.includes("is not found")
+    || msg.includes("model not found")
+    || msg.includes("was not found")
+    || msg.includes("is deprecated")
+    || msg.includes("has been deprecated")
+  );
+}
+
 // ── Model config resolution ─────────────────────────────────────────
 
 /**
@@ -114,6 +140,12 @@ export async function generateTextWithFallback(tier, options) {
       return result;
     } catch (err) {
       lastError = err;
+      // A retired/unknown model is this entry's problem, not the request's —
+      // advance the chain instead of aborting it.
+      if (isModelUnavailable(err)) {
+        console.warn(`[Router] ${key} unavailable: ${err.message}. Trying next...`);
+        continue;
+      }
       console.warn(`[Router] ${key} failed: ${err.message}. ${isRetryable(err) ? "Trying next..." : "Not retryable."}`);
       if (!isRetryable(err)) throw err;
     }
@@ -165,6 +197,11 @@ export async function generateObjectWithFallback(tier, options) {
       return result;
     } catch (err) {
       lastError = err;
+      // Retired/unknown model: advance the chain rather than aborting it.
+      if (isModelUnavailable(err)) {
+        console.warn(`[Router] ${key} unavailable: ${err.message}. Trying next...`);
+        continue;
+      }
       if (!isRetryable(err)) throw err;
     }
   }

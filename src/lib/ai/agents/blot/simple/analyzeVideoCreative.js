@@ -72,6 +72,22 @@ export async function analyzeVideoCreative({ bytes, mimeType, goal, meter }) {
     return { ok: true, analysis };
   } catch (err) {
     console.warn("[analyzeVideoCreative] video read failed:", err?.message);
-    return { ok: false, reason: "I couldn't watch that video (the read failed). Try again, or re-export it as an MP4." };
+    return { ok: false, reason: reasonForReadFailure(err) };
   }
+}
+
+/**
+ * Blame the right thing. A provider outage, an exhausted quota, or a depleted
+ * billing account is NOT the user's file — telling them to re-export a perfectly
+ * good MP4 sends them chasing a fix that can't work. (Caught live: Gemini
+ * billing was empty and Blot advised re-exporting an H.264 MP4.) Only claim the
+ * file might be at fault when nothing says otherwise.
+ */
+export function reasonForReadFailure(err) {
+  const msg = String(err?.message || "").toLowerCase();
+  const providerDown =
+    /quota|billing|credit|rate.?limit|429|prepayment|exceeded|api key|permission|unauthenticated|401|403|404|503|overloaded|unavailable|not available|no longer available|not found|deprecated|model/.test(msg);
+  return providerDown
+    ? "I couldn't reach the model that watches video just now, so I haven't seen your clip. That's on my side, not your file. Try again in a bit."
+    : "I couldn't read that video. If it isn't an MP4, MOV, or WebM, re-exporting as an MP4 usually fixes it.";
 }

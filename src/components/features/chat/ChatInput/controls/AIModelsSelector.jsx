@@ -53,7 +53,7 @@ const CATEGORIES = [
     icon: CpuChipIcon,
     models: [
       { id: "claude-sonnet",    name: "Claude Sonnet 4",  desc: "Creative quality", tier: 3 },
-      { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash", desc: "Fast & cheap",     tier: 1 },
+      { id: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash Lite", desc: "Fast & cheap", tier: 1 },
       { id: "gpt-5.2",          name: "GPT-5.2",          desc: "All-around",       tier: 2 },
     ],
   },

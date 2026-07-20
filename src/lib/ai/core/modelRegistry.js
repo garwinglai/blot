@@ -82,25 +82,36 @@ export const MODELS = {
 
   // ── Google (direct SDK) ──
 
-  "gemini-2.5-pro": {
-    model: google("gemini-2.5-pro"),
-    label: "Gemini 2.5 Pro",
+  // The whole 2.5 line (pro, flash, flash-lite) shuts down 2026-10-16, and
+  // Google enforces early: gemini-2.5-pro already 404s for projects without
+  // prior usage ("no longer available to new users"). Both entries below are
+  // current-generation replacements, mapped to hold each tier's COST profile:
+  //   2.5-pro   $1.25/$10   → 3.5-flash       $1.50/$9.00   (flagship, ~same)
+  //   2.5-flash $0.30/$2.50 → 3.1-flash-lite  $0.25/$1.50   (fast, cheaper)
+  // Do NOT promote 3.5-flash into the `fast` chain — at $1.50 input it is 5x
+  // gemini-2.5-flash and would quietly multiply COGS on the highest-volume path.
+
+  // Google's named replacement for 2.5-flash. Verified live on a real mp4: it
+  // reported camera MOTION ("slowly zooms in on a dark burrow"), which needs
+  // multiple decoded frames. No shutdown date announced. Head of `video`.
+  "gemini-3.5-flash": {
+    model: google("gemini-3.5-flash"),
+    label: "Gemini 3.5 Flash",
     provider: "Google",
-    providerOptions: {
-      google: { thinkingConfig: { thinkingBudget: 10000 } },
-    },
-    reasoningStreams: true,
+    providerOptions: {},
+    reasoningStreams: false,
     tier: "flagship",
   },
 
-  "gemini-2.5-flash": {
-    model: google("gemini-2.5-flash"),
-    label: "Gemini 2.5 Flash",
+  // Fast tier + video backstop. Current-generation (shutdown no earlier than
+  // 2027-05-07) and video-verified ("slow, smooth push-in toward the base of
+  // the tree"), so it outlives the 2.5 wave it replaces.
+  "gemini-3.1-flash-lite": {
+    model: google("gemini-3.1-flash-lite"),
+    label: "Gemini 3.1 Flash Lite",
     provider: "Google",
-    providerOptions: {
-      google: { thinkingConfig: { thinkingBudget: 10000 } },
-    },
-    reasoningStreams: true,
+    providerOptions: {},
+    reasoningStreams: false,
     tier: "fast",
   },
 };
@@ -113,13 +124,19 @@ export const CHAINS = {
   // brain can be tuned independently. Both entries are Anthropic (the analyzer forces the
   // native output_format path, which the per-model thinking dialect rides on).
   analysis: ["claude-opus", "claude-sonnet"],
-  chat:    ["claude-sonnet", "gpt-5.2", "gemini-2.5-pro"],
-  fast:    ["o4-mini", "gemini-2.5-flash", "claude-haiku"],
-  vision:  ["gpt-5.2", "gemini-2.5-pro", "claude-sonnet"],
+  chat:    ["claude-sonnet", "gpt-5.2", "gemini-3.5-flash"],
+  fast:    ["o4-mini", "gemini-3.1-flash-lite", "claude-haiku"],
+  vision:  ["gpt-5.2", "gemini-3.5-flash", "claude-sonnet"],
   // VIDEO understanding — Gemini only. Anthropic and OpenAI take images and PDFs,
   // not video, so this chain must never fall back onto them: a video part sent to
   // a non-Gemini model errors (or worse, is silently ignored and the model
   // hallucinates a description). Gemini samples ~1 fps + audio with timestamps.
-  video:   ["gemini-2.5-pro", "gemini-2.5-flash"],
+  // Both entries verified against the live API on a real mp4, and both are
+  // current-generation. Deliberately NOT gemini-2.5-pro (Google already cut it
+  // off for projects without prior usage — "no longer available to new users",
+  // 404) and NOT gemini-2.5-flash: it works today but sits on the same
+  // 2026-10-16 shutdown wave, and Google has been enforcing that wave early and
+  // without warning. A fallback that dies with the thing it backs up is not one.
+  video:   ["gemini-3.5-flash", "gemini-3.1-flash-lite"],
   premium: ["claude-sonnet", "gpt-5.2"],
 };
