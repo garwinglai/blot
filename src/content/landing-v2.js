@@ -184,8 +184,18 @@ export const INTEGRATIONS_V2 = [
 // Asset slots render labeled placeholders until the real export is dropped in.
 export const HOW_IT_WORKS_V2 = [
   {
-    id: "brand",
+    id: "plan",
     eyebrow: "Step 1",
+    title: "Strategize, plan, create campaign with a single prompt.",
+    titleAccent: "single prompt",
+    caption: "Blot creates, you approve. That's it.",
+    prompt: "Create a campaign for my product with my $100/day budget.",
+    asset: null,
+    assetLabel: "Campaign plan brief + ad setup summary",
+  },
+  {
+    id: "brand",
+    eyebrow: "Step 2",
     title: "Blot learns about your business once, remembers forever.",
     caption:
       "No need to re-brief each time, and no AI slop. Blot learns your business and becomes your brand ambassador forever. Your business, your voice.",
@@ -193,7 +203,7 @@ export const HOW_IT_WORKS_V2 = [
   },
   {
     id: "create",
-    eyebrow: "Step 2",
+    eyebrow: "Step 3",
     title: "Generate winning, on-brand ads in seconds.",
     caption:
       "Share a product photo and/or competitor ad: Blot builds and/or replicates for you, instantly.",
@@ -216,15 +226,6 @@ export const HOW_IT_WORKS_V2 = [
       { label: "On-brand ad 2", src: "/products/couch/generated_1781049945080.png" },
       { label: "On-brand ad 3", src: "/products/couch/generated_1781049945953.png" },
     ],
-  },
-  {
-    id: "plan",
-    eyebrow: "Step 3",
-    title: "Blot strategizes, plans, and creates your campaigns directly in Meta.",
-    caption: "Blot creates, you approve. That's it.",
-    prompt: "Create a campaign for my product with my $100/day budget.",
-    asset: null,
-    assetLabel: "Campaign plan brief + ad setup summary",
   },
   {
     id: "analyze",

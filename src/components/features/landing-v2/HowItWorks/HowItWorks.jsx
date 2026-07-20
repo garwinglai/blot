@@ -2,6 +2,7 @@ import { HOW_IT_WORKS_V2 } from "@/content/landing-v2";
 import HowItWorksStep from "./HowItWorksStep";
 import BrandChatCard from "./BrandChatCard";
 import CreateChatCard from "./CreateChatCard";
+import StepTitle from "./StepTitle";
 import CreativeCarousel from "./CreativeCarousel";
 import PlanBriefShowcase from "./PlanBriefShowcase";
 import AnalyzeShowcase from "./AnalyzeShowcase";
@@ -30,9 +31,7 @@ function UnifiedStep({ step, card, flipped }) {
         <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-slate">
           {step.eyebrow}
         </p>
-        <h3 className="text-2xl md:text-3xl font-bold tracking-tight text-ink">
-          {step.title}
-        </h3>
+        <StepTitle step={step} />
         <p className="mt-3 text-base leading-relaxed text-ink/75">{step.caption}</p>
       </div>
       <div className={flipped ? "md:order-1" : ""}>{card}</div>
@@ -49,9 +48,7 @@ function CreateStep({ step }) {
         <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-slate">
           {step.eyebrow}
         </p>
-        <h3 className="text-2xl md:text-3xl font-bold tracking-tight text-ink">
-          {step.title}
-        </h3>
+        <StepTitle step={step} />
         <p className="mt-3 text-base leading-relaxed text-ink/75">{step.caption}</p>
         {step.exchange && (
           <div className="mt-6">

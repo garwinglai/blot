@@ -1,5 +1,6 @@
 import AssetSlot from "./AssetSlot";
 import MiniChat from "./MiniChat";
+import StepTitle from "./StepTitle";
 
 // Chat line that triggers the step, styled as a mini chat bubble.
 function PromptChip({ text }) {
@@ -23,9 +24,7 @@ export default function HowItWorksStep({ step, index, visual, flipped: flippedPr
         <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-slate">
           {step.eyebrow}
         </p>
-        <h3 className="text-2xl md:text-3xl font-bold tracking-tight text-ink">
-          {step.title}
-        </h3>
+        <StepTitle step={step} />
         <p className="mt-3 text-base leading-relaxed text-ink/75">{step.caption}</p>
 
         {step.exchange ? (
