@@ -4,6 +4,16 @@ import { useState, useCallback } from "react";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB (match api/assets/upload)
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml", "application/pdf"];
+// Videos take a different route (signed URL -> `videos` bucket -> finalize), so
+// they get their own ceiling. onUploadFile routes by type; see useChatOrchestration.
+const MAX_VIDEO_DROP_SIZE = 100 * 1024 * 1024; // 100MB (match api/assets/video-upload-url)
+const VIDEO_EXTS = ["mp4", "mov", "webm"];
+
+// Some browsers report an empty `file.type` for .mov, so fall back to extension.
+function isVideoDrop(file) {
+  if ((file.type || "").startsWith("video/")) return true;
+  return VIDEO_EXTS.includes((file.name?.split(".").pop() ?? "").toLowerCase());
+}
 
 export default function useChatInputDrop({
   inputRef,
@@ -34,21 +44,27 @@ export default function useChatInputDrop({
       const files = e.dataTransfer.files;
       if (files?.length > 0 && onUploadFile) {
         const file = files[0];
-        if (!ALLOWED_TYPES.includes(file.type)) {
-          alert("Invalid file type. Allowed: JPG, PNG, GIF, WebP, SVG, PDF");
+        const isVideo = isVideoDrop(file);
+        if (!isVideo && !ALLOWED_TYPES.includes(file.type)) {
+          alert("Invalid file type. Allowed: JPG, PNG, GIF, WebP, SVG, PDF, MP4, MOV, WebM");
           return;
         }
-        if (file.size > MAX_FILE_SIZE) {
-          alert("File size exceeds 10MB limit");
+        if (isVideo ? file.size > MAX_VIDEO_DROP_SIZE : file.size > MAX_FILE_SIZE) {
+          alert(isVideo ? "Video exceeds the 100MB limit" : "File size exceeds 10MB limit");
           return;
         }
         try {
           setIsUploadingDrop(true);
+          // onUploadFile routes by media type: a video goes to the `videos`
+          // bucket via the signed-URL flow and is saved to the user's library
+          // just like an image, so it's there for later reuse.
           const asset = await onUploadFile(file);
           if (asset) {
             const name = asset.file_name || file.name;
             setDraftImages((prev) =>
-              prev.some((i) => i.id === asset.id) ? prev : [...prev, { id: asset.id, url: asset.url, name }]
+              prev.some((i) => i.id === asset.id)
+                ? prev
+                : [...prev, { id: asset.id, url: asset.url, name, isVideo }]
             );
             onInsertAssetMention?.(name);
             inputRef.current?.focus();

@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useUser, useAssets, useChat, useConversations, useProducts, useDesktopNotification } from "@/hooks";
 import { usePlan } from "@/hooks/usePlan";
 import { useBrandKit } from "@/hooks/brand";
+import { isVideoFile } from "@/hooks/brand/useAssets";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useHomeScroll } from "@/components/features/home/useHomeScroll";
 import { extractImagesFromMessages } from "@/lib/utils/extractImagesFromMessages";
@@ -27,7 +28,17 @@ export function useChatOrchestration() {
   const [scrollContainerEl, setScrollContainerEl] = useState(null);
   const [innerContentEl, setInnerContentEl] = useState(null);
   const { userName } = useUser();
-  const { assets, uploadFile } = useAssets();
+  const { assets, uploadFile: uploadImageFile, uploadVideo } = useAssets();
+  // One upload entry point for chat, routed by media type. Videos can't go
+  // through /api/assets/upload: that writes to the `assets` bucket and is
+  // capped by the Vercel request body limit. uploadVideo mints a signed URL,
+  // uploads straight to the `videos` bucket, then finalizes the asset row —
+  // so a video dropped in chat is saved to the user's library like any other
+  // asset. Both return the same asset shape, so callers don't branch.
+  const uploadFile = useCallback(
+    (file) => (isVideoFile(file) ? uploadVideo(file) : uploadImageFile(file)),
+    [uploadVideo, uploadImageFile],
+  );
   const { products } = useProducts();
   const { activePanel, panelData, chatScope, newChatSignal, librarySignal, openConvRequest, openPanel, closePanel, setActiveConversationId } = useWorkspace();
   const newChatSignalRef = useRef(newChatSignal);

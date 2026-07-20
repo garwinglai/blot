@@ -5,13 +5,21 @@ import useSWR, { mutate as globalMutate } from "swr";
 import { transformAssetForDisplay, filterAssets, sortAssets } from "@/lib/utils/assetTransforms";
 import { createClient } from "@/services/database/client";
 
-const VIDEO_MIME_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
-const MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100MB
+export const VIDEO_MIME_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
+export const VIDEO_EXTENSIONS = ["mp4", "mov", "webm"];
+export const MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100MB
 
-function isVideoFile(file) {
+/**
+ * Is this dropped/picked File a video? Extension is the fallback because some
+ * browsers hand back an empty `file.type` for .mov, which would otherwise route
+ * a video into the image upload path and fail on the wrong bucket.
+ */
+export function isVideoFile(file) {
+  if (!file) return false;
   if (VIDEO_MIME_TYPES.includes(file.type)) return true;
-  const ext = "." + (file.name?.split(".").pop() ?? "").toLowerCase();
-  return [".mp4", ".mov", ".webm"].includes(ext);
+  if ((file.type || "").startsWith("video/")) return true;
+  const ext = (file.name?.split(".").pop() ?? "").toLowerCase();
+  return VIDEO_EXTENSIONS.includes(ext);
 }
 
 const fetchAssets = async () => {
