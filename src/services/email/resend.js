@@ -568,6 +568,96 @@ export async function sendOpsAlertEmail({ message, context = null, source = "mon
   }
 }
 
+/**
+ * Notify the Blot team when a user submits feedback (a bug report or a note)
+ * from the in-app widget. Goes to team@blot.dev (override via FEEDBACK_NOTIFY_EMAIL).
+ * Reply-to is the submitting user so a reply reaches them directly. Best-effort:
+ * no RESEND key just no-ops so the feedback DB write is never blocked.
+ *
+ * @param {{ type: 'bug'|'note', message: string, stepsToReproduce?: string|null,
+ *   userEmail?: string|null, pageUrl?: string|null, userAgent?: string|null,
+ *   viewport?: string|null, consoleLogs?: Array<any>|null }} args
+ * @returns {Promise<{success: boolean, error?: string}>}
+ */
+export async function sendFeedbackNotificationEmail({
+  type,
+  message,
+  stepsToReproduce = null,
+  userEmail = null,
+  pageUrl = null,
+  userAgent = null,
+  viewport = null,
+  consoleLogs = null,
+}) {
+  try {
+    const resend = getResendClient();
+    if (!resend) {
+      console.warn("RESEND_API_KEY not configured, skipping feedback notification email");
+      return { success: false, error: "Email service not configured" };
+    }
+
+    const to = process.env.FEEDBACK_NOTIFY_EMAIL || process.env.CONTACT_NOTIFY_EMAIL || "team@blot.dev";
+    const isBug = type === "bug";
+    const label = isBug ? "Bug report" : "Note";
+    const esc = (s) =>
+      String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const safeMessage = esc(message).replace(/\n/g, "<br />");
+    const safeSteps = stepsToReproduce ? esc(stepsToReproduce).replace(/\n/g, "<br />") : "";
+    const logsText =
+      Array.isArray(consoleLogs) && consoleLogs.length
+        ? consoleLogs
+            .slice(0, 20)
+            .map((l) => (typeof l === "string" ? l : JSON.stringify(l)))
+            .join("\n")
+        : "";
+    const safeLogs = logsText ? esc(logsText) : "";
+
+    const { data, error } = await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
+      to: [to],
+      ...(userEmail ? { replyTo: userEmail } : {}),
+      subject: `[Blot ${label}] ${String(message).slice(0, 80)}`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+          <body style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background:#fff;">
+            <table role="presentation" style="width:100%;border-collapse:collapse;"><tr><td style="padding:40px 20px;">
+              <table role="presentation" style="max-width:600px;margin:0 auto;width:100%;"><tr><td>
+                <p style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:${isBug ? "#b45309" : "#7c5cff"};margin:0 0 8px;">New ${label.toLowerCase()}</p>
+                <h1 style="font-size:20px;font-weight:600;color:#1a1a1a;margin:0 0 16px;line-height:1.4;">${label}</h1>
+                <p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0 0 16px;">
+                  From: <strong style="color:#1a1a1a;">${userEmail ? esc(userEmail) : "unknown user"}</strong>
+                </p>
+                <div style="background:#f8f8f8;border-radius:8px;padding:20px;margin:0 0 16px;">
+                  <p style="font-size:16px;line-height:1.6;color:#1a1a1a;margin:0;">${safeMessage}</p>
+                </div>
+                ${safeSteps ? `<div style="background:#f8f8f8;border-radius:8px;padding:20px;margin:0 0 16px;"><div style="font-size:13px;color:#6a6a6a;margin:0 0 6px;">Steps to reproduce</div><div style="font-size:15px;line-height:1.6;color:#1a1a1a;">${safeSteps}</div></div>` : ""}
+                <div style="font-size:13px;line-height:1.8;color:#6a6a6a;margin:0 0 16px;">
+                  ${pageUrl ? `<div>Page: <strong style="color:#1a1a1a;">${esc(pageUrl)}</strong></div>` : ""}
+                  ${viewport ? `<div>Viewport: ${esc(viewport)}</div>` : ""}
+                  ${userAgent ? `<div>Browser: ${esc(userAgent)}</div>` : ""}
+                </div>
+                ${safeLogs ? `<div style="font-size:13px;color:#6a6a6a;margin:0 0 6px;">Recent console logs</div><pre style="background:#f8f8f8;border-radius:8px;padding:16px;font-size:12px;line-height:1.5;color:#1a1a1a;overflow-x:auto;white-space:pre-wrap;">${safeLogs}</pre>` : ""}
+              </td></tr></table>
+            </td></tr></table>
+          </body>
+        </html>
+      `,
+      text: `New ${label.toLowerCase()}\n\nFrom: ${userEmail || "unknown user"}\n\n${message}\n${stepsToReproduce ? `\nSteps to reproduce:\n${stepsToReproduce}\n` : ""}${pageUrl ? `\nPage: ${pageUrl}` : ""}${viewport ? `\nViewport: ${viewport}` : ""}${userAgent ? `\nBrowser: ${userAgent}` : ""}${logsText ? `\n\nRecent console logs:\n${logsText}` : ""}`,
+    });
+
+    if (error) {
+      console.error("Resend feedback notification email error:", error);
+      return { success: false, error: error.message };
+    }
+    return { success: true, data };
+  } catch (error) {
+    console.error("Error sending feedback notification email:", error);
+    return { success: false, error: error.message };
+  }
+}
+
 export async function sendVerificationEmail(email, confirmationUrl) {
   try {
     const resend = getResendClient();

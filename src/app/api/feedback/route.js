@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { sendFeedbackNotificationEmail } from "@/services/email";
 
 export async function POST(request) {
   try {
@@ -42,6 +43,22 @@ export async function POST(request) {
     if (error) {
       console.error("Failed to save feedback:", error);
       return NextResponse.json({ error: "Failed to submit feedback" }, { status: 500 });
+    }
+
+    // Notify the team by email. Best-effort — never block the submit on email.
+    try {
+      await sendFeedbackNotificationEmail({
+        type,
+        message: message.trim(),
+        stepsToReproduce: type === "bug" ? (stepsToReproduce || "").trim() || null : null,
+        userEmail: user.email || null,
+        pageUrl: pageUrl || null,
+        userAgent: userAgent || null,
+        viewport: viewport || null,
+        consoleLogs: Array.isArray(consoleLogs) ? consoleLogs.slice(0, 20) : null,
+      });
+    } catch (emailError) {
+      console.error("Failed to send feedback notification email:", emailError);
     }
 
     return NextResponse.json({ success: true, feedback });

@@ -9,5 +9,6 @@ export {
   sendSubscriptionCanceledEmail,
   sendRefundClearedEmail,
   sendOpsAlertEmail,
+  sendFeedbackNotificationEmail,
 } from "./resend";
 export { sendCriticalAlert, maybeSendAlert } from "./campaignAlerts";

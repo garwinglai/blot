@@ -90,10 +90,6 @@ export default function FeedbackModal({ isOpen, onClose, type = "bug" }) {
             />
           )}
 
-          <p className="text-xs text-slate">
-            Page URL, browser info, and recent console errors are captured automatically.
-          </p>
-
           <div className="flex gap-3 pt-1">
             <Button
               variant="primary"
