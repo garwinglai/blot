@@ -31,6 +31,10 @@ export default function PricingV2({ onOpenSignup }) {
           <PricingCard key={plan.planId} plan={plan} onOpenSignup={onOpenSignup} />
         ))}
       </div>
+
+      <p className="mx-auto mt-8 max-w-2xl text-center text-sm leading-relaxed text-slate">
+        {PRICING_V2.usageNote}
+      </p>
     </section>
   );
 }

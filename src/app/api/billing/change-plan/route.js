@@ -4,7 +4,7 @@
  *
  *   UPGRADE (Light→Pro): takes effect now. Stripe charges the prorated difference
  *     immediately (always_invoice + error_if_incomplete, so a failed card aborts
- *     with no changes), then we grant the FULL credit delta (+2,000) into the
+ *     with no changes), then we grant the FULL credit delta (+20,000) into the
  *     expiring subscription pool for the rest of this period. No Pro signup bonus.
  *   DOWNGRADE (Pro→Light): scheduled at period end via a Stripe subscription
  *     schedule. The user keeps their current plan + credits until then; the next

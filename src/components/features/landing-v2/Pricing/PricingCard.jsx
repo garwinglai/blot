@@ -10,7 +10,7 @@ const fmt = (n) => n.toLocaleString("en-US");
 export default function PricingCard({ plan, onOpenSignup }) {
   const config = PLANS[plan.planId];
   const featured = !!plan.featured;
-  // Pro-only upgrade bonus, valued at the à-la-carte top-up rate ($0.05/credit).
+  // Pro-only upgrade bonus, valued at the à-la-carte top-up rate ($0.005/credit).
   const bonusWorthUsd = Math.round(PRO_SIGNUP_BONUS * TOPUP_PER_CREDIT_USD);
 
   return (

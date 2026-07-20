@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ClipboardDocumentIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
 import ReferralHistoryModal from "@/components/features/billing/ReferralHistoryModal";
+import { REFERRAL_REWARD } from "@/lib/billing/creditConfig";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -11,7 +12,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * Refer-a-friend card. Sends an invite email with the user's referral link, and
  * offers a copyable link. The reward lands when the friend subscribes to Pro.
  */
-export default function ReferAFriendCard({ link, rewardCredits = 1000, bare = false }) {
+// Default reads config rather than a literal — a hardcoded copy silently went
+// stale when the credit unit was rescaled.
+export default function ReferAFriendCard({ link, rewardCredits = REFERRAL_REWARD, bare = false }) {
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);

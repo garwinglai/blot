@@ -631,13 +631,18 @@ export async function POST(request) {
         // mis-classification downstream can get an ad account banned. If the
         // classifier isn't confident, we store null and force the user to
         // pick manually (with the verify-checkbox UX gating Continue).
-        const industryClassification = await classifyIndustry({
-          businessName: textAnalysis.business_name,
-          businessDescription: textAnalysis.business_description,
-          industryHint: textAnalysis.industry,
-          targetAudience: textAnalysis.target_audience,
-          contentSample: allMarkdown,
-        });
+        // Metered like its siblings above — classifyIndustry hits the router
+        // ("fast" tier), so run it inside the same usage-meter scope or the turn
+        // debits nothing.
+        const industryClassification = await runWithUsageMeter(_usageMeter, () =>
+          classifyIndustry({
+            businessName: textAnalysis.business_name,
+            businessDescription: textAnalysis.business_description,
+            industryHint: textAnalysis.industry,
+            targetAudience: textAnalysis.target_audience,
+            contentSample: allMarkdown,
+          }),
+        );
 
         const analysis = {
           ...textAnalysis,

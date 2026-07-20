@@ -3,10 +3,14 @@
  *
  * Orchestrates the 3-tier band cascade for a single product and writes the
  * resolved bands to `products.expected_bands`. Called by:
- *   1. Product setup / save flow (initial fill)
- *   2. Refresh API endpoint (manual user button)
- *   3. Background cron (90-day TTL refresh)
- *   4. Lazy fallback at plan time when cache is empty
+ *   1. Lazy fallback at plan time (JIT) — the strategist calls this with
+ *      force=false right before composing a plan (sharedHelpers.js). This is the
+ *      primary path: first plan for a product pays the cost, later plans hit the
+ *      90-day TTL cache and skip the work in a few ms.
+ *   2. Refresh API endpoint (manual "Refresh benchmarks" button, force=true)
+ *
+ * There is NO background cron for this — refresh is entirely JIT + cached. (The
+ * aggregate-benchmarks cron builds the platform-wide corpus, not product bands.)
  *
  * Stores only BASE bands (12-13 metrics depending on creative mix). Per-plan
  * synthetics (impression count, margin_adjusted_roas) are computed at plan
@@ -21,6 +25,8 @@
  */
 
 import { resolveExpectedBands } from "@/lib/ads/business/resolveExpectedBands";
+import { meterForLLM } from "@/lib/billing/credits";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
 
 // Source: master §6 TTL convention + benchmark_research_cache TTL | confidence: HIGH
 const TTL_DAYS = 90;
@@ -95,16 +101,25 @@ export async function refreshProductBands({ supabase, productId, force = false }
   };
   console.info(`[Path C] refreshProductBands product=${productId} → running cascade (force=${force}, dims=${JSON.stringify(dimensions)})`);
   const startMs = Date.now();
-  const bands = await resolveExpectedBands({
-    supabase,
-    userId: product.user_id,
-    productId: product.id,
-    dimensions,
-    economics,
-    // Cohort data for AOV variance fetched separately when available;
-    // null fallback uses default ±15% spread.
-    cohort: null,
-  });
+  // The cascade's top tier is researchBenchmarkBands — a premium-model call with
+  // live web search, one of our most expensive LLM ops. Meter it to the product
+  // owner here so EVERY caller (setup fill, manual button, background cron, lazy
+  // plan-time fallback) bills the user, not the house. The router debits via this
+  // ALS scope. product.user_id is always present (selected above).
+  const bands = await runWithUsageMeter(
+    meterForLLM({ userId: product.user_id, supabase }, "benchmarks"),
+    () =>
+      resolveExpectedBands({
+        supabase,
+        userId: product.user_id,
+        productId: product.id,
+        dimensions,
+        economics,
+        // Cohort data for AOV variance fetched separately when available;
+        // null fallback uses default ±15% spread.
+        cohort: null,
+      }),
+  );
   const elapsedMs = Date.now() - startMs;
   const tierCounts = (bands || []).reduce((acc, b) => {
     const t = b?.source?.tier || "unknown";

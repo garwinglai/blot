@@ -21,7 +21,7 @@ import {
   markSubscriptionCanceled,
   clawbackCredits,
 } from "@/lib/billing/credits";
-import { planForStripePrice, planById } from "@/lib/billing/creditConfig";
+import { planForStripePrice, planById, creditsForTopupUsd } from "@/lib/billing/creditConfig";
 import { sendRefundClearedEmail } from "@/services/email";
 
 export const runtime = "nodejs";
@@ -104,11 +104,19 @@ export async function POST(request) {
             updated_at: new Date().toISOString(),
           }).eq("user_id", userId);
         } else if (s.mode === "payment" && s.metadata?.type === "topup") {
+          // Credits from DOLLARS PAID, not session metadata. The metadata was
+          // stamped at checkout time, so a session created before the
+          // CREDITS_PER_USD 100->1000 deploy carries the old unit — honoring it
+          // would grant 1/10th the value the customer paid for. The dollar
+          // amount is scale-invariant, so recomputing is always correct.
+          const amountUsd = (s.amount_total || 0) / 100;
           await recordTopupPayment({
             userId,
             paymentIntentId: s.payment_intent,
-            amountUsd: (s.amount_total || 0) / 100,
-            credits: Number(s.metadata.credits) || 0,
+            amountUsd,
+            credits: amountUsd > 0
+              ? creditsForTopupUsd(amountUsd)
+              : Number(s.metadata.credits) || 0,
             metadata: { session: s.id },
           });
         }

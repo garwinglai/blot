@@ -13,7 +13,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { createAdminClient } from "@/services/database/admin";
 import { getStripe } from "@/services/stripe";
 import { recordTopupPayment, recordSubscriptionInvoice } from "@/lib/billing/credits";
-import { planForStripePrice } from "@/lib/billing/creditConfig";
+import { planForStripePrice, creditsForTopupUsd } from "@/lib/billing/creditConfig";
 
 export const runtime = "nodejs";
 
@@ -47,11 +47,16 @@ export async function POST(request) {
   }
 
   if (session.mode === "payment" && session.payment_status === "paid" && session.metadata?.type === "topup") {
+    // Credits from DOLLARS PAID, not session metadata — see the webhook for why
+    // (pre-rescale sessions carry the old credit unit; dollars don't).
+    const topupUsd = (session.amount_total || 0) / 100;
     await recordTopupPayment({
       userId: user.id,
       paymentIntentId: idOf(session.payment_intent),
-      amountUsd: (session.amount_total || 0) / 100,
-      credits: Number(session.metadata.credits) || 0,
+      amountUsd: topupUsd,
+      credits: topupUsd > 0
+        ? creditsForTopupUsd(topupUsd)
+        : Number(session.metadata.credits) || 0,
       metadata: { session: session.id, via: "confirm" },
     });
   } else if (session.mode === "subscription" && session.subscription) {
@@ -65,7 +70,7 @@ export async function POST(request) {
         .eq("user_id", user.id);
 
       const line = inv.lines?.data?.[0];
-      // Resolve which plan was bought so a Light checkout grants 1,000 (not the
+      // Resolve which plan was bought so a Light checkout grants 10,000 (not the
       // Pro default). The session's stamped metadata is the primary source; the
       // invoice line's price is the fallback. billing_reason is subscription_create
       // for this first invoice, which is what unlocks the Pro signup bonus.

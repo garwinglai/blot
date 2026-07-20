@@ -36,6 +36,8 @@ export async function POST(request, { params }) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
+    // refreshProductBands meters its own expensive cascade to the product owner,
+    // so this manual refresh is billed without wrapping it here.
     const result = await refreshProductBands({ supabase, productId: id, force: true });
 
     if (!result.refreshed) {

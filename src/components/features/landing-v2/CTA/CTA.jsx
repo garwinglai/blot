@@ -1,3 +1,5 @@
+import { SIGNUP_GRANT } from "@/lib/billing/creditConfig";
+
 export default function CTAV2({ onOpenSignup, onOpenContact }) {
   return (
     <div className="flex h-full items-center justify-center px-6 py-10">
@@ -19,7 +21,11 @@ export default function CTAV2({ onOpenSignup, onOpenContact }) {
             Ask us anything
           </button>
         </div>
-        <p className="mt-5 text-xs text-slate">100 free credits. No card required.</p>
+        {/* Interpolated, not literal — this was the one spot in the app that
+            hardcoded the grant and would have contradicted every other surface. */}
+        <p className="mt-5 text-xs text-slate">
+          {SIGNUP_GRANT.toLocaleString()} free credits. No card required.
+        </p>
       </div>
     </div>
   );

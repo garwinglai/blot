@@ -29,7 +29,7 @@ export const HERO_V2 = {
     { label: "ROAS", direction: "up" },
     { label: "CPA", direction: "down" },
   ],
-  // Signup CTA (direct signup, 100 free credits)
+  // Signup CTA (direct signup, free credits from SIGNUP_GRANT)
   ctaPrimary: "Get my agent now",
   // {signup} is filled in-component from SIGNUP_GRANT; "N credits" is highlighted.
   creditsNote: "Join for free and get {signup} credits to try.",
@@ -477,4 +477,9 @@ export const PRICING_V2 = {
     "Buy more credits anytime, they never expire",
   ],
   cta: "Join waitlist",
+  // Honest, usage-based billing: credits are spent at the real cost of the work.
+  // Cheaper models and quick answers cost less; the flagship model and image
+  // generation cost more. No fixed per-message fee, no markup games.
+  usageNote:
+    "You only spend credits for what the AI actually uses. A quick answer costs a few. Building a full campaign with images costs more. Cheaper models cost fewer credits, so you never overpay for work that did not need them.",
 };
