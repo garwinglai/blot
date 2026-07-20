@@ -4,6 +4,14 @@ vi.mock("@/services/assets/resolveAssetUrls", () => ({
   resolveAssetUrls: vi.fn(async (_s, _u, ids) =>
     Object.fromEntries((ids || []).map((id) => [id, `https://cdn/${id}.png`])),
   ),
+  resolveAssetMedia: vi.fn(async (_s, _u, ids) =>
+    Object.fromEntries(
+      (ids || []).map((id) => [
+        id,
+        { url: `https://cdn/${id}.png`, mimeType: "image/png", fileType: "image", isVideo: false },
+      ]),
+    ),
+  ),
 }));
 vi.mock("../../creativePhase/vision/describeProvidedImages", () => ({
   describeProvidedImages: vi.fn(async (imgs) =>

@@ -26,6 +26,18 @@ const VISION_TIER = "vision";
 // working memory frays (mirrors runCohortVisionPass's MAX_ASSETS).
 const MAX_IMAGES = 12;
 
+// Not a member of IMAGE_KINDS: the vision model must never emit it (it only
+// ever sees stills). Stamped by us on the synthetic row a video gets instead
+// of a vision read, so downstream can tell "video" from "unreadable image".
+export const VIDEO_KIND = "video";
+
+export const isVideoAsset = (i) =>
+  i?.isVideo === true
+  || i?.is_video === true
+  || i?.fileType === "video"
+  || !!i?.mimeType?.startsWith("video/")
+  || !!i?.mime_type?.startsWith("video/");
+
 export const IMAGE_KINDS = [
   "finished_ad",   // composed ad: product + headline/marketing text baked in
   "product_photo", // clean product shot, no ad text
@@ -77,10 +89,26 @@ const SYSTEM_PROMPT = [
  * @returns {Promise<Array<{asset_id, ad_ready, image_kind, has_text_overlay, depicts, leads_with}>>}
  */
 export async function describeProvidedImages(images) {
-  const valid = (Array.isArray(images) ? images : [])
-    .filter((i) => i?.asset_id && i?.url)
-    .slice(0, MAX_IMAGES);
-  if (valid.length === 0) return [];
+  const usable = (Array.isArray(images) ? images : []).filter((i) => i?.asset_id && i?.url);
+
+  // MIME GUARD. The vision tier takes `type: "image"` parts only — handing it a
+  // .mp4 url errors or returns garbage. Videos get a synthetic row instead of a
+  // vision read: they stay IN the catalog (so Blot knows the user shared one and
+  // can talk about it) but are never described as a static and never bound as
+  // one. Critique of a video goes through critique_creative, not this pass.
+  const videos = usable.filter(isVideoAsset);
+  const valid = usable.filter((i) => !isVideoAsset(i)).slice(0, MAX_IMAGES);
+  const videoRows = videos.map((v) => ({
+    asset_id: v.asset_id,
+    ad_ready: false,
+    image_kind: VIDEO_KIND,
+    has_text_overlay: false,
+    background: null,
+    depicts: null,
+    leads_with: null,
+    is_video: true,
+  }));
+  if (valid.length === 0) return videoRows;
 
   const parts = [
     { type: "text", text: `Analyze these ${valid.length} image(s), numbered in order:` },
@@ -97,7 +125,7 @@ export async function describeProvidedImages(images) {
       messages: [{ role: "user", content: parts }],
     });
     const rows = Array.isArray(object?.images) ? object.images : [];
-    return valid.map((img, i) => {
+    return [...videoRows, ...valid.map((img, i) => {
       const r = rows.find((x) => x.index === i) || {};
       return {
         asset_id: img.asset_id,
@@ -108,12 +136,12 @@ export async function describeProvidedImages(images) {
         depicts: typeof r.depicts === "string" ? r.depicts : null,
         leads_with: typeof r.leads_with === "string" ? r.leads_with : null,
       };
-    });
+    })];
   } catch (err) {
     console.warn("[describeProvidedImages] vision pass failed:", err?.message);
     // Degrade, don't break: return neutral rows so the caller still caches a
     // result (no ad_ready claims it can't back up) and doesn't re-run forever.
-    return valid.map((img) => ({
+    return [...videoRows, ...valid.map((img) => ({
       asset_id: img.asset_id,
       ad_ready: false,
       image_kind: "other",
@@ -122,6 +150,6 @@ export async function describeProvidedImages(images) {
       depicts: null,
       leads_with: null,
       describe_failed: true,
-    }));
+    }))];
   }
 }

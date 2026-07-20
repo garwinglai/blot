@@ -103,3 +103,54 @@ describe("applyAssetMapping — bind user images onto boxes, never silently drop
     expect(applyAssetMapping(input, undefined).boxes).toBe(input);
   });
 });
+
+describe("applyAssetMapping — videos are rejected, not bound", () => {
+  it("never binds a video to a creative box", () => {
+    // A creative box is a STATIC ad box: the Meta push builds link_data with an
+    // image_hash and has no video path. Binding a video here meant the ad either
+    // vanished at push time or uploaded video bytes to /adimages.
+    const { boxes: out, placed, rejectedVideos } = applyAssetMapping(
+      boxes(),
+      [{ ad_index: 0, asset_id: ASSET_A, use: "drop_in" }],
+      [ASSET_A],
+    );
+    expect(out[0].provided_image).toBeNull();
+    expect(placed).toEqual([]);
+    expect(rejectedVideos).toEqual([ASSET_A]);
+  });
+
+  it("the rescue pass does not re-home a rejected video onto an open box", () => {
+    // The rescue pass is deliberately aggressive so a bad ad_index never loses
+    // a user creative. That same eagerness would have rescued a video.
+    const { boxes: out, rejectedVideos } = applyAssetMapping(
+      boxes(),
+      [{ ad_index: 99, asset_id: ASSET_A, use: "drop_in" }],
+      [ASSET_A],
+    );
+    expect(out.every((b) => b.provided_image === null)).toBe(true);
+    expect(rejectedVideos).toEqual([ASSET_A]);
+  });
+
+  it("binds the images and rejects only the video in a mixed mapping", () => {
+    const { boxes: out, placed, rejectedVideos } = applyAssetMapping(
+      boxes(),
+      [
+        { ad_index: 0, asset_id: ASSET_A, use: "drop_in" },
+        { ad_index: 1, asset_id: ASSET_B, use: "drop_in" },
+      ],
+      [ASSET_B],
+    );
+    expect(out[0].provided_image).toEqual({ asset_id: ASSET_A, use: "drop_in" });
+    expect(out[1].provided_image).toBeNull();
+    expect(placed).toEqual([ASSET_A]);
+    expect(rejectedVideos).toEqual([ASSET_B]);
+  });
+
+  it("is a no-op when no video ids are passed (back-compat)", () => {
+    const { placed, rejectedVideos } = applyAssetMapping(boxes(), [
+      { ad_index: 0, asset_id: ASSET_A, use: "drop_in" },
+    ]);
+    expect(placed).toEqual([ASSET_A]);
+    expect(rejectedVideos).toEqual([]);
+  });
+});

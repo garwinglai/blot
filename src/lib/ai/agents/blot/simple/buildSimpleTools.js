@@ -37,6 +37,7 @@ import { createBuildCampaignTool } from "./buildCampaign";
 import { createSaveProductDetailsTool } from "./saveProductDetails";
 import { createRestoreRecommendationTool } from "./restoreRecommendation";
 import { createInspectWebsiteTool } from "./inspectWebsite";
+import { createCritiqueCreativeTool } from "./critiqueCreative";
 import { isUnifiedCreativeBuildEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 
 export function buildSimpleTools(ctx = {}) {
@@ -69,6 +70,12 @@ export function buildSimpleTools(ctx = {}) {
   // analyzer's scrape/tile/vision primitive). Ungated — this is a general-chat capability, not a
   // campaign-pinned one, so the owner can ask "analyze my website" from any thread.
   const website = { inspect_website: createInspectWebsiteTool() };
+  // Actually LOOK at a creative the owner shared and critique it. Ungated: they
+  // can ask "what do you think of this ad?" from any thread, campaign or not.
+  // The shared-image vision read is a router (ad_ready / seed-or-not), not a
+  // critic — without this tool Blot gives design feedback off a one-line
+  // classification. Handles video too (Gemini watches it; Claude can't).
+  const critique = { critique_creative: createCritiqueCreativeTool(ctx) };
   const images = buildImageTools(ctx);
   // Analyst: list_campaigns + run_campaign_report, plus action tools (pause /
   // scale / resume / duplicate / archive) when a campaign is in scope, else the
@@ -121,6 +128,7 @@ export function buildSimpleTools(ctx = {}) {
     ...consult,
     ...search,
     ...website,
+    ...critique,
     ...images,
     ...analyst,
     ...planEdit,

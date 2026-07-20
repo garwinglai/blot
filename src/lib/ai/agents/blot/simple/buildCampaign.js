@@ -31,6 +31,7 @@ import {
   PHASE_STATUSES, HARD_GAP_IDS, closeHardGap, defaultHardGaps,
 } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
+import { resolveAssetMedia } from "@/services/assets/resolveAssetUrls";
 import { getPlanLandingUrl, getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 
 export function createBuildCampaignTool(context) {
@@ -158,9 +159,21 @@ export function createBuildCampaignTool(context) {
         // seed) so BUILDING uses the real image instead of generating over it.
         // applyAssetMapping honors the LLM's ad_index hint, else rescues the
         // image onto an open box — it never silently drops a user creative.
-        const { boxes: seeded, placed, unplaceable } = applyAssetMapping(
+        // Creative boxes are STATIC ad boxes (the Meta push has no video path),
+        // so a mapped video must be rejected here and reported — not bound and
+        // then silently lost at push time.
+        const mappedIds = (asset_mapping || []).map((m) => m?.asset_id).filter(Boolean);
+        const mappedMedia = mappedIds.length
+          ? await resolveAssetMedia(supabase, userId, mappedIds)
+          : {};
+        const videoAssetIds = Object.entries(mappedMedia)
+          .filter(([, m]) => m?.isVideo)
+          .map(([id]) => id);
+
+        const { boxes: seeded, placed, unplaceable, rejectedVideos } = applyAssetMapping(
           seedCreativesFromAngles({ angles, planLandingUrl }),
           asset_mapping,
+          videoAssetIds,
         );
         // `unplaceable` means more shared images than ad boxes — should not
         // happen now that ad_count is floored by the distinct-asset count, but
@@ -172,9 +185,15 @@ export function createBuildCampaignTool(context) {
             requested: asset_mapping.length,
             placed: placed.length,
             unplaceable: unplaceable.length,
+            rejected_videos: rejectedVideos.length,
           });
           if (unplaceable.length > 0) {
             assetNote = `${unplaceable.length} of the images you shared couldn't be placed — the plan has fewer ads than images you gave me. I built with the rest; tell me if you want more ads so they all run.`;
+          }
+          if (rejectedVideos.length > 0) {
+            const n = rejectedVideos.length;
+            const videoNote = `I couldn't include ${n === 1 ? "the video you shared" : `${n} of the videos you shared`}. Blot can only launch image ads right now, so ${n === 1 ? "it" : "they"} would have failed at launch. I built the campaign with your images. Ask me to review the video and I'll give you feedback on it.`;
+            assetNote = assetNote ? `${assetNote}\n\n${videoNote}` : videoNote;
           }
         }
         // Fresh cohort for a fresh plan — start with an empty locked_state.

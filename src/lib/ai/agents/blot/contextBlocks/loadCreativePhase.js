@@ -22,7 +22,7 @@ import { getPhaseState, hasStartedCreativePhase } from "@/lib/ai/agents/blot/cre
 import { patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
 import { buildCreativePhaseContext, readCreativeOffer } from "@/lib/ai/agents/blot/creativePhase/buildCreativePhaseContext";
 import { describeProvidedImages } from "@/lib/ai/agents/blot/creativePhase/vision/describeProvidedImages";
-import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
+import { resolveAssetMedia } from "@/services/assets/resolveAssetUrls";
 import { getPlanProduct, getPlanProductName } from "@/lib/ads/plan/planAccessors";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
@@ -135,14 +135,16 @@ async function resolveProvidedImages({ supabase, userId, planId, planData, locke
   const cached = Array.isArray(phase.provided_images) ? phase.provided_images : [];
   const cachedById = new Map(cached.map((c) => [c.asset_id, c]));
 
-  const urlById = await resolveAssetUrls(supabase, userId, assetIds);
+  // Media (not just url) so describeProvidedImages can route videos away from
+  // the image-only vision call instead of handing it an .mp4.
+  const mediaById = await resolveAssetMedia(supabase, userId, assetIds);
 
   // Catalog only images we haven't seen yet — steady-state cost is zero.
-  const undescribed = assetIds.filter((id) => !cachedById.has(id) && urlById[id]);
+  const undescribed = assetIds.filter((id) => !cachedById.has(id) && mediaById[id]);
   let catalog = cached.filter((c) => assetIds.includes(c.asset_id)); // drop removed
   if (undescribed.length > 0) {
     const fresh = await describeProvidedImages(
-      undescribed.map((id) => ({ asset_id: id, url: urlById[id] })),
+      undescribed.map((id) => ({ asset_id: id, ...mediaById[id] })),
     );
     catalog = [...catalog, ...fresh];
     // Best-effort cache write — a failure just means we describe again next
@@ -153,7 +155,7 @@ async function resolveProvidedImages({ supabase, userId, planId, planData, locke
   }
 
   // URLs aren't persisted (they can rotate); asset_id is the durable key.
-  return catalog.map((c) => ({ ...c, url: urlById[c.asset_id] || null }));
+  return catalog.map((c) => ({ ...c, url: mediaById[c.asset_id]?.url || null }));
 }
 
 async function fetchTotalAssetCount(supabase, userId) {

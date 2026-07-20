@@ -23,6 +23,7 @@
 
 import { deriveStatus } from "./cohortDraftShape";
 import { getCreativeAdSetIndex } from "@/lib/ads/plan/adSetAccessors";
+import { resolveAssetMedia } from "@/services/assets/resolveAssetUrls";
 
 /**
  * Group cohort creatives by angle and build the experiment + generated-ad
@@ -167,8 +168,8 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
   //    3858258) — which silently drops every ad while the campaign + ad set
   //    still create. A SIGNED url carries a token that grants Meta the fetch.
   //    Long TTL (the bridge re-runs on every push, so these are always fresh,
-  //    but the margin covers a delayed retry).
-  const SIGNED_URL_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+  //    but the margin covers a delayed retry). resolveAssetMedia owns the TTL
+  //    now — one year, matching resolveProductImages / buildBrandKit.
   // Collect the primary asset_id AND every per-ratio variant asset_id so Meta
   // gets a signed URL for each aspect. Placement asset customization (in push)
   // serves the 4:5 to feeds and the 9:16 to Stories/Reels, so those variants
@@ -184,28 +185,17 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
         .filter((id) => typeof id === "string" && id),
     ),
   ];
-  let assetById = {};
+  // Signed URL + media type per asset. resolveAssetMedia is bucket-aware (videos
+  // live in a separate bucket) and carries mime through — without the type, a
+  // video reaches the image-only Meta push and is either dropped silently or
+  // POSTed to /adimages as bogus image bytes.
+  let mediaById = {};
   if (assetIds.length > 0) {
-    const { data: rows = [] } = await supabase
-      .from("assets")
-      .select("id, storage_path, file_name")
-      .eq("user_id", userId)
-      .in("id", assetIds);
-    const withPaths = (rows || []).filter((r) => r?.storage_path);
-    const paths = withPaths.map((r) => r.storage_path);
-    if (paths.length > 0) {
-      const { data: signed = [], error: signErr } = await supabase.storage
-        .from("assets")
-        .createSignedUrls(paths, SIGNED_URL_TTL_SECONDS);
-      if (signErr) {
-        console.warn("[bridge] createSignedUrls failed:", signErr.message);
-      }
-      // createSignedUrls preserves input order — align by index back to asset id.
-      (signed || []).forEach((s, i) => {
-        if (s?.signedUrl && !s.error) assetById[withPaths[i].id] = s.signedUrl;
-      });
-    }
+    mediaById = await resolveAssetMedia(supabase, userId, assetIds);
   }
+  const assetById = Object.fromEntries(
+    Object.entries(mediaById).map(([id, m]) => [id, m.url]),
+  );
 
   // 3. Insert experiments first, capturing the new IDs.
   const expRows = experiments.map((e) => ({
@@ -247,6 +237,12 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
           asset_id: ad.asset_id,
           angle_id: ad.angle_id,
           placements: ad.placements,
+          // Media type of the bound asset, so the push can branch instead of
+          // assuming every creative is a static. Slice 2 promotes this to a
+          // real column; metadata keeps it migration-free for now.
+          media_type: ad.asset_id
+            ? (mediaById[ad.asset_id]?.isVideo ? "video" : "image")
+            : null,
           // Attach the signed URL to each ratio so the push's placement asset
           // customization can map them onto Meta surfaces without re-signing.
           asset_variants: signVariantUrls(ad.asset_variants, assetById),

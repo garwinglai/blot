@@ -116,5 +116,10 @@ export const CHAINS = {
   chat:    ["claude-sonnet", "gpt-5.2", "gemini-2.5-pro"],
   fast:    ["o4-mini", "gemini-2.5-flash", "claude-haiku"],
   vision:  ["gpt-5.2", "gemini-2.5-pro", "claude-sonnet"],
+  // VIDEO understanding — Gemini only. Anthropic and OpenAI take images and PDFs,
+  // not video, so this chain must never fall back onto them: a video part sent to
+  // a non-Gemini model errors (or worse, is silently ignored and the model
+  // hallucinates a description). Gemini samples ~1 fps + audio with timestamps.
+  video:   ["gemini-2.5-pro", "gemini-2.5-flash"],
   premium: ["claude-sonnet", "gpt-5.2"],
 };

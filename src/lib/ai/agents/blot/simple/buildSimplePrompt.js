@@ -278,6 +278,12 @@ function buildSharedImagesBlock(sharedImages) {
   if (imgs.length === 0) return "";
   const lines = imgs.map((i) => {
     const depicts = i.depicts ? ` — ${i.depicts}` : "";
+    // A video was never vision-read (the read is image-only), and the Meta push
+    // is image-only too. Say both plainly so Blot doesn't invent a description
+    // it doesn't have or promise an ad it can't launch.
+    if (i.is_video || i.image_kind === "video") {
+      return `- asset ${i.asset_id} → VIDEO. You have NOT seen it (the image read can't open video) and video ads can't be launched yet — do NOT bind it to an ad or describe its contents. To give feedback on it, call critique_creative. Tell the user plainly that video ads aren't supported yet if they want to run it.`;
+    }
     if (i.ad_ready) {
       const angle = i.leads_with ? ` It argues this angle: "${i.leads_with}".` : "";
       return `- asset ${i.asset_id}${depicts} → FINISHED AD, runnable as-is (use: drop_in).${angle}`;
@@ -286,8 +292,9 @@ function buildSharedImagesBlock(sharedImages) {
     return `- asset ${i.asset_id}${depicts} → raw image${kind} → use: ${suggestedUseForImage(i)}.`;
   });
   return [
-    "[SHARED IMAGES] What the user shared this conversation (you can't see pixels — this is a vision read):",
+    "[SHARED IMAGES] What the user shared this conversation. These lines are a CLASSIFICATION (ad-ready or not, seed or not) — they are NOT a look at the creative. They tell you how to USE an image, never how GOOD it is.",
     ...lines,
+    "If the user asks what you think of a creative — feedback, a critique, whether it's any good, what to change — call critique_creative with its asset id and answer from that. Never give design, hook, or copy feedback off the one-line read above: it can't support it, and guessing reads as confident nonsense.",
     "The `use:` on each line is the DEFAULT read from what the image IS — follow it ONLY when the user hasn't said what to do with the image. THE USER'S WORDS WIN. If they say to use / run / keep / go with an image (\"use this creative\", \"run image 2\", \"use this one as-is\"), that is drop_in: you run those EXACT pixels as the ad's visual and generate NO new image — whatever the default read says. A plain product or lifestyle photo CAN be dropped in (Meta runs those every day); you just write the copy for it. Only build a NEW image (like_this / seed) when the user actually wants one — they say \"make one like this\", \"build around this\", \"a fresh scene\", or don't ask for the exact image. When a shared image is a FINISHED AD (text baked in), set that ad's ANGLE to match what the image argues (its angle above) — never assign an unrelated angle to it. Before you build, read back to the user what each image is and how you'll use it, and confirm. Use these exact asset ids in asset_mapping.",
   ].join("\n");
 }

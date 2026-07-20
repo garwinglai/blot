@@ -16,7 +16,7 @@
  * to the URL annotation, never blocked.
  */
 
-import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
+import { resolveAssetMedia } from "@/services/assets/resolveAssetUrls";
 import { describeProvidedImages } from "../creativePhase/vision/describeProvidedImages";
 
 const CACHE_KEY = "shared_image_vision";
@@ -26,13 +26,17 @@ export async function resolveGatherImageVision({ supabase, userId, conversationI
   if (ids.length === 0 || !supabase || !userId) return [];
 
   const cached = conversation?.metadata?.[CACHE_KEY] || {};
-  const urlById = await resolveAssetUrls(supabase, userId, ids);
+  // Media (not just url) so describeProvidedImages can route videos away from
+  // the image-only vision call instead of handing it an .mp4.
+  const mediaById = await resolveAssetMedia(supabase, userId, ids);
 
   // Describe only images we haven't seen — steady-state cost is zero.
-  const undescribed = ids.filter((id) => !cached[id] && urlById[id]);
+  const undescribed = ids.filter((id) => !cached[id] && mediaById[id]);
   const catalog = { ...cached };
   if (undescribed.length > 0) {
-    const fresh = await describeProvidedImages(undescribed.map((id) => ({ asset_id: id, url: urlById[id] })));
+    const fresh = await describeProvidedImages(
+      undescribed.map((id) => ({ asset_id: id, ...mediaById[id] })),
+    );
     for (const row of fresh) if (row?.asset_id) catalog[row.asset_id] = row;
     // Fresh read → merge → write so a concurrent working_draft write (same turn)
     // isn't clobbered. Best-effort; a lost write self-heals (re-described next turn).
@@ -53,5 +57,7 @@ export async function resolveGatherImageVision({ supabase, userId, conversationI
   }
 
   // Attach a freshly-resolved URL (not persisted — signed URLs rotate).
-  return ids.filter((id) => catalog[id]).map((id) => ({ ...catalog[id], url: urlById[id] || null }));
+  return ids
+    .filter((id) => catalog[id])
+    .map((id) => ({ ...catalog[id], url: mediaById[id]?.url || null }));
 }

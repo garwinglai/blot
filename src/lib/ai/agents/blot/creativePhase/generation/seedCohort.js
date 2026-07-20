@@ -36,14 +36,23 @@ import { makeBlankCreative } from "@/lib/ads/cohortDraft/cohortDraftShape";
  *
  * Pure — clones boxes, mutates nothing. Returns { boxes, placed, unplaceable }.
  */
-export function applyAssetMapping(boxes, assetMapping = []) {
+export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) {
   if (!Array.isArray(boxes) || !Array.isArray(assetMapping) || assetMapping.length === 0) {
-    return { boxes, placed: [], unplaceable: [] };
+    return { boxes, placed: [], unplaceable: [], rejectedVideos: [] };
   }
+  // A creative box is a STATIC ad box — the Meta push builds link_data with an
+  // image_hash and has no video path. Binding a video here means the ad either
+  // vanishes at push time or uploads video bytes to /adimages. Reject it up
+  // front so the caller can tell the user, instead of failing three layers down.
+  const videoIds = new Set(videoAssetIds || []);
+  const rejectedVideos = assetMapping
+    .filter((m) => m?.asset_id && videoIds.has(m.asset_id))
+    .map((m) => m.asset_id);
+
   const entries = assetMapping
-    .filter((m) => m && m.asset_id)
+    .filter((m) => m && m.asset_id && !videoIds.has(m.asset_id))
     .map((m) => ({ asset_id: m.asset_id, use: m.use || "drop_in", ad_index: m.ad_index }));
-  if (entries.length === 0) return { boxes, placed: [], unplaceable: [] };
+  if (entries.length === 0) return { boxes, placed: [], unplaceable: [], rejectedVideos };
 
   const next = boxes.map((b) => ({ ...b }));
   const isEmpty = (b) => b && !b.provided_image;
@@ -76,7 +85,7 @@ export function applyAssetMapping(boxes, assetMapping = []) {
     }
   }
 
-  return { boxes: next, placed, unplaceable };
+  return { boxes: next, placed, unplaceable, rejectedVideos };
 }
 
 export function seedCreativesFromAngles({ angles, planLandingUrl = null, visionByAssetId = {} }) {
