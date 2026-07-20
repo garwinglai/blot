@@ -1,6 +1,7 @@
 import { PRICING_V2 } from "@/content/landing-v2";
 import { SIGNUP_GRANT } from "@/lib/billing/creditConfig";
 import PricingCard from "./PricingCard";
+import HighlightText from "../HighlightText";
 
 const fmt = (n) => n.toLocaleString("en-US");
 
@@ -18,7 +19,10 @@ export default function PricingV2({ onOpenSignup }) {
           {PRICING_V2.heading}
         </h2>
         <p className="mt-4 text-base md:text-lg font-semibold text-ink">
-          {PRICING_V2.subhead.replace("{signup}", fmt(SIGNUP_GRANT))}
+          <HighlightText
+            text={PRICING_V2.subhead.replace("{signup}", fmt(SIGNUP_GRANT))}
+            accent={`${fmt(SIGNUP_GRANT)} credits`}
+          />
         </p>
       </div>
 

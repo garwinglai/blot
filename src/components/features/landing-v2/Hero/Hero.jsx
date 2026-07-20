@@ -5,7 +5,11 @@ import {
   ArrowTrendingDownIcon,
 } from "@heroicons/react/24/solid";
 import { HERO_V2 } from "@/content/landing-v2";
+import { SIGNUP_GRANT } from "@/lib/billing/creditConfig";
 import HeroChatInput from "./HeroChatInput";
+import HighlightText from "../HighlightText";
+
+const fmt = (n) => n.toLocaleString("en-US");
 
 // Outcome pills: the metrics Blot moves, each with its good-result direction.
 function MetricPill({ label, direction }) {
@@ -69,7 +73,12 @@ export default function HeroV2({ onOpenSignup }) {
 
       <HeroChatInput onOpenSignup={onOpenSignup} />
 
-      <p className="mt-5 text-sm md:text-base font-semibold text-ink">{HERO_V2.creditsNote}</p>
+      <p className="mt-5 text-sm md:text-base font-semibold text-ink">
+        <HighlightText
+          text={HERO_V2.creditsNote.replace("{signup}", fmt(SIGNUP_GRANT))}
+          accent={`${fmt(SIGNUP_GRANT)} credits`}
+        />
+      </p>
     </div>
   );
 }

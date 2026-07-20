@@ -31,7 +31,8 @@ export const HERO_V2 = {
   ],
   // Signup CTA (direct signup, 100 free credits)
   ctaPrimary: "Get my agent now",
-  creditsNote: "Join for free and get 100 credits to try.",
+  // {signup} is filled in-component from SIGNUP_GRANT; "N credits" is highlighted.
+  creditsNote: "Join for free and get {signup} credits to try.",
 };
 
 export const PILLARS = [
@@ -197,6 +198,7 @@ export const HOW_IT_WORKS_V2 = [
     id: "brand",
     eyebrow: "Step 2",
     title: "Blot learns about your business once, remembers forever.",
+    titleAccent: ["learns", "forever"],
     caption:
       "No need to re-brief each time, and no AI slop. Blot learns your business and becomes your brand ambassador forever. Your business, your voice.",
     prompt: "here's my store: nomohaus.com",
@@ -205,6 +207,7 @@ export const HOW_IT_WORKS_V2 = [
     id: "create",
     eyebrow: "Step 3",
     title: "Generate winning, on-brand ads in seconds.",
+    titleAccent: ["Generate", "in seconds"],
     caption:
       "Share a product photo and/or competitor ad: Blot builds and/or replicates for you, instantly.",
     prompt: "generate a similar ad for me with my product",
@@ -231,6 +234,7 @@ export const HOW_IT_WORKS_V2 = [
     id: "analyze",
     eyebrow: "Step 4",
     title: "Blot monitors your campaign, surface findings, and recommends action.",
+    titleAccent: ["monitors", "findings", "action"],
     caption:
       "Set Blot to monitor your campaigns daily or hourly, it's your choice. Or, turn off monitoring and ask Blot when you want.",
     prompt: "how are my ads doing?",
@@ -405,8 +409,9 @@ export const FAQS_V2 = [
   },
   {
     question: "Can I try Blot for free?",
+    // {signup} is filled in-component from SIGNUP_GRANT; "N free credits" is highlighted.
     answer:
-      "Yes. For a limited time, every account starts with 100 free credits and no credit card required. Use them to research competitors, build a brand kit, generate ads, and plan a campaign.",
+      "Yes. For a limited time, every account starts with {signup} free credits and no credit card required. Use them to research competitors, build a brand kit, generate ads, and plan a campaign.",
     shimmer: { delay: 0, duration: 8 },
   },
 ];

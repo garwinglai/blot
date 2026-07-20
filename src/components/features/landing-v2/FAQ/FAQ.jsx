@@ -3,7 +3,11 @@
 import { useState } from "react";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import { FAQS_V2 } from "@/content/landing-v2";
+import { SIGNUP_GRANT } from "@/lib/billing/creditConfig";
 import { CTAV2 } from "../CTA";
+import HighlightText from "../HighlightText";
+
+const fmt = (n) => n.toLocaleString("en-US");
 
 function ShimmerDivider({ delay, duration }) {
   return (
@@ -42,7 +46,10 @@ function FAQItem({ number, question, answer, bullets, pricingLink, onOpenPricing
         }`}
       >
         <p className="text-slate text-sm leading-relaxed">
-          {answer}
+          <HighlightText
+            text={answer.replace("{signup}", fmt(SIGNUP_GRANT))}
+            accent={`${fmt(SIGNUP_GRANT)} free credits`}
+          />
           {pricingLink && onOpenPricing && (
             <>
               {" "}
