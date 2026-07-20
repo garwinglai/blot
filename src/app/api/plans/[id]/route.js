@@ -19,6 +19,8 @@ import { getCampaignsFromPlan, getAdSetsFromPlan, getAdSetAudienceRole } from "@
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 import { planRequiresReapproval } from "@/lib/ads/business/planRequiresReapproval";
+import { shouldSkipDegradedStructureRegen, hasStrategicEdit } from "@/lib/ads/business/restrategizeDiff";
+import { mergeLedger } from "@/lib/ads/business/editLedger";
 
 export async function GET(request, { params }) {
   try {
@@ -55,12 +57,12 @@ export async function PATCH(request, { params }) {
 
     const { id } = await params;
     const body = await request.json();
-    const { plan_data: updates, status: newStatus, regenerate } = body;
+    const { plan_data: updates, status: newStatus, regenerate, edit_source: editSource } = body;
 
     // Fetch existing plan
     const { data: existing, error: fetchErr } = await supabase
       .from("campaign_plans")
-      .select("id, plan_data, status, version, campaign_entity_id")
+      .select("id, plan_data, status, version, campaign_entity_id, conversation_id")
       .eq("id", id)
       .eq("user_id", user.id)
       .single();
@@ -266,7 +268,21 @@ export async function PATCH(request, { params }) {
       // ad_sets array only — full plan regeneration lives in prefillPlanFields
       // (Phase 7 wiring). Structure_decision + budget_type are set to
       // Advantage+ defaults to keep downstream consumers happy.
-      if (regenerate.includes("structure")) {
+      //
+      // Slice 4: this rebuild is the DEGRADED (cohort:null) path. When the
+      // rethink is on, it drives structural follow-ons as SUGGESTIONS instead —
+      // so skip the silent rebuild for every strategic edit EXCEPT an objective
+      // change (which needs a rebuild to stay pushable — buildObjectiveUpdate
+      // only rewrites the objective field, not the ad-set shape/event).
+      const skipDegradedStructure = shouldSkipDegradedStructureRegen(
+        existing.plan_data,
+        pd,
+        process.env.RESTRATEGIZE_ON_EDIT_ENABLED === "true",
+      );
+      if (skipDegradedStructure) {
+        console.info(`[restrategize] planId=${id} skipped degraded structure recompute (rethink drives it)`);
+      }
+      if (regenerate.includes("structure") && !skipDegradedStructure) {
         const durationDays = pd.schedule?.duration_days || 14;
         const dailyCents = toDailyCents(pd.budget_cents || 5000, pd.budget_period || "daily", durationDays);
         const metaObj = pd.objective?.startsWith("OUTCOME_") ? pd.objective : `OUTCOME_${pd.objective || "LEADS"}`;
@@ -392,7 +408,39 @@ export async function PATCH(request, { params }) {
       });
     }
 
-    return NextResponse.json({ plan });
+    // Manual strategic edit → append to the edit LEDGER instead of firing a Blot
+    // turn. The ledger accumulates edits; the user reanalyzes on demand from the
+    // ledger card in chat (Re-review). Chat-origin edits are skipped — they
+    // already surface the rethink on the propose_plan_edit card. Gated OFF by
+    // default; non-fatal.
+    let editLedger = null;
+    if (
+      process.env.RESTRATEGIZE_ON_EDIT_ENABLED === "true" &&
+      editSource !== "chat" &&
+      existing.conversation_id &&
+      updates &&
+      updatePayload.plan_data &&
+      hasStrategicEdit(existing.plan_data || {}, updatePayload.plan_data)
+    ) {
+      try {
+        const { data: conv } = await supabase
+          .from("conversations")
+          .select("metadata")
+          .eq("id", existing.conversation_id)
+          .maybeSingle();
+        const merged = mergeLedger(conv?.metadata?.edit_ledger || null, existing.plan_data || {}, updatePayload.plan_data);
+        editLedger = { plan_id: id, updated_at: new Date().toISOString(), ...merged };
+        await supabase
+          .from("conversations")
+          .update({ metadata: { ...(conv?.metadata || {}), edit_ledger: editLedger } })
+          .eq("id", existing.conversation_id);
+        console.info(`[ledger] planId=${id} appended — ${editLedger.entries.length} pending edit(s)`);
+      } catch (e) {
+        console.warn(`[ledger] planId=${id} append failed: ${e?.message}`);
+      }
+    }
+
+    return NextResponse.json({ plan, edit_ledger: editLedger });
   } catch (err) {
     console.error("[plans/patch]", err);
     return NextResponse.json({ error: err.message }, { status: 500 });

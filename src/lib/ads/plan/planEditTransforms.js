@@ -379,6 +379,18 @@ export function buildAovUpdate(aovCents) {
 }
 
 /**
+ * Set gross margin %. Mirrors ProductEditor — writes every persistence path the
+ * break-even / target-CPA cascade reads so all surfaces re-derive consistently.
+ */
+export function buildMarginUpdate(marginPct) {
+  return {
+    margin_percent: marginPct,
+    economics: { margin_percent: marginPct },
+    source_inputs_snapshot: { margin_percent: marginPct },
+  };
+}
+
+/**
  * Resize the creative test. Either `angles` or `ads` (or both) may be set;
  * the other holds at its current value, and ads_per_angle is recomputed —
  * matching TestingEditor. test_structure deep-merges, preserving siblings.

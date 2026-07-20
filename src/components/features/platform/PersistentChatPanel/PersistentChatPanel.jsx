@@ -4,6 +4,7 @@ import { AnimatePresence } from "motion/react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import { ChatInput } from "@/components/features/chat";
 import ViewPlanPill from "@/components/features/chat/ViewPlanPill";
+import EditLedgerCard from "@/components/features/chat/EditLedgerCard";
 import IdleView from "@/components/features/home/IdleView";
 import ActiveView from "@/components/features/home/ActiveView";
 import HomeChatLibrary from "@/components/features/home/HomeChatLibrary";
@@ -119,6 +120,12 @@ function ChatView({ o }) {
           </div>
         )}
         <div className="max-w-2xl mx-auto">
+          <EditLedgerCard
+            ledger={o.editLedger}
+            onReReview={o.onLedgerReReview}
+            onDeny={o.onLedgerDeny}
+            busy={o.isLoading}
+          />
           <ChatInput
             conversationId={o.currentId}
             onSubmit={o.handleSend}

@@ -3,29 +3,24 @@
 import { useState } from "react";
 import { TopNav } from "@/components/features/landing/TopNav";
 import { Footer } from "@/components/features/landing/Footer";
-import { LoginModal } from "@/components/features/auth";
+import { WaitlistModal } from "@/components/features/landing/WaitlistModal";
 
 export default function BlogLayout({ children }) {
-  const [isLoginOpen, setIsLoginOpen] = useState(false);
-  const [loginDefaultSignUp, setLoginDefaultSignUp] = useState(true);
+  const [isWaitlistOpen, setIsWaitlistOpen] = useState(false);
 
-  const openSignup = () => {
-    setLoginDefaultSignUp(true);
-    setIsLoginOpen(true);
-  };
+  const openWaitlist = () => setIsWaitlistOpen(true);
 
   return (
     <>
-      <TopNav onOpenSignup={openSignup} />
+      <TopNav onOpenSignup={openWaitlist} />
 
       <div className="pt-14 min-h-screen bg-paper">{children}</div>
 
       <Footer />
 
-      <LoginModal
-        isOpen={isLoginOpen}
-        onClose={() => setIsLoginOpen(false)}
-        defaultSignUp={loginDefaultSignUp}
+      <WaitlistModal
+        isOpen={isWaitlistOpen}
+        onClose={() => setIsWaitlistOpen(false)}
       />
     </>
   );

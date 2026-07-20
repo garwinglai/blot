@@ -48,7 +48,7 @@ export function usePlan(planId) {
   );
 
   const updatePlan = useCallback(
-    async (updates, { regenerate } = {}) => {
+    async (updates, { regenerate, editSource } = {}) => {
       if (!planId) return null;
       // Optimistic update — deep merge so nested updates like
       // { schedule: { duration_days: 21 } } do not wipe sibling fields.
@@ -59,6 +59,9 @@ export function usePlan(planId) {
 
       const body = { plan_data: updates };
       if (regenerate) body.regenerate = regenerate;
+      // Chat-origin edits already surfaced the rethink on the approval card;
+      // flag them so the server skips the manual-edit chat "mention".
+      if (editSource) body.edit_source = editSource;
 
       const res = await fetch(`/api/plans/${planId}`, {
         method: "PATCH",
@@ -82,6 +85,13 @@ export function usePlan(planId) {
       const briefKey = campaignPlanKey(planCacheId({ plan: data.plan }));
       if (briefKey) globalMutate(briefKey, { plan: data.plan }, { revalidate: false });
       globalMutate("campaigns-list");
+      // Manual strategic edits are recorded in the edit ledger by the PATCH. This
+      // hook powers the chat-apply path (edit_source: "chat"), which the server
+      // never ledgers (the propose card already showed the rethink), so there's
+      // nothing to surface here.
+      if (data.edit_ledger && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("blot:ledger-updated", { detail: { ledger: data.edit_ledger } }));
+      }
       return data.plan;
     },
     [planId, plan, mutate]

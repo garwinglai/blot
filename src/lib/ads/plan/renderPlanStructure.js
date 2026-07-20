@@ -47,8 +47,12 @@ export function renderPlanStructure(planData, { isLive = false } = {}) {
   const objective = planData.objective || planData.campaigns?.[0]?.objective || null;
   const isLeads = String(objective || "").toUpperCase().includes("LEAD");
   const budgetLevel = planData.campaigns?.[0]?.budget_level || planData.budget_level || "campaign";
-  const budgetStr = dollars(planData.budget_cents);
-  const perPeriod = planData.budget_period === "lifetime" || planData.budget_period === "total" ? "total" : "day";
+  // For a daily budget, show the DAILY amount — budget_cents is the lifetime
+  // mirror (daily × days), so rendering it with a "/day" suffix would read as a
+  // budget 14× too large (e.g. "$280/day" for a $20/day plan).
+  const isLifetime = planData.budget_period === "lifetime" || planData.budget_period === "total";
+  const perPeriod = isLifetime ? "total" : "day";
+  const budgetStr = dollars(isLifetime ? planData.budget_cents : (planData.daily_budget_cents ?? planData.budget_cents));
   const duration = planData.schedule?.duration_days;
 
   const header = [];

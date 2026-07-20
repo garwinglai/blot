@@ -61,6 +61,73 @@ describe("buildPlanEditPayload — semantic field translation (chat ⇄ brief pa
     expect(regenerate).not.toContain("goal");
   });
 
+  it("budget_control maps CBO/ABO to budget_level (campaign/adset) across campaigns", () => {
+    const abo = buildPlanEditPayload({
+      changes: [{ field: "budget_control", new_value: "ABO" }],
+      planData: samplePlan(),
+    });
+    expect(abo.updates.budget_level).toBe("adset");
+    expect(abo.updates.campaigns[0].budget_level).toBe("adset");
+    const cbo = buildPlanEditPayload({
+      changes: [{ field: "budget_control", new_value: "CBO" }],
+      planData: { ...samplePlan(), budget_level: "adset" },
+    });
+    expect(cbo.updates.budget_level).toBe("campaign");
+  });
+
+  it("stacks a budget + budget_control change in one card (the CBO-correction bundle)", () => {
+    const { updates } = buildPlanEditPayload({
+      changes: [
+        { field: "budget_cents", new_value: 22300 },
+        { field: "budget_control", new_value: "CBO" },
+      ],
+      planData: { ...samplePlan(), budget_level: "adset" },
+    });
+    expect(updates.budget_cents).toBe(22300);
+    expect(updates.budget_level).toBe("campaign");
+  });
+
+  // Real v5 plans are campaigns-only (route.js deletes the flat ad_sets mirror).
+  const canonicalPlan = () => ({
+    objective: "OUTCOME_SALES",
+    campaigns: [{ ad_sets: [{ name: "Cold", optimization_event: "PURCHASE", targeting: {} }] }],
+  });
+
+  it("routes a per-ad-set edit by ad_set_index to its transform", () => {
+    const { updates, regenerate } = buildPlanEditPayload({
+      changes: [{ field: "adset_optimization_event", ad_set_index: 0, new_value: "ADD_TO_CART" }],
+      planData: canonicalPlan(),
+    });
+    expect(updates.campaigns[0].ad_sets[0].optimization_event).toBe("ADD_TO_CART");
+    // Per-ad-set edits never trigger a structure rebuild.
+    expect(regenerate).not.toContain("structure");
+  });
+
+  it("routes a per-ad-set budget edit (ABO) by index", () => {
+    const { updates } = buildPlanEditPayload({
+      changes: [{ field: "adset_budget", ad_set_index: 0, new_value: 5000 }],
+      planData: canonicalPlan(),
+    });
+    expect(updates.campaigns[0].ad_sets[0].budget_cents).toBe(5000);
+  });
+
+  it("margin_percent mirrors across the economics persistence paths", () => {
+    const { updates } = buildPlanEditPayload({
+      changes: [{ field: "margin_percent", new_value: 45 }],
+      planData: samplePlan(),
+    });
+    expect(updates.margin_percent).toBe(45);
+    expect(updates.economics.margin_percent).toBe(45);
+  });
+
+  it("lead_conversion_location fans the LEADS destination across ad-sets", () => {
+    const { updates } = buildPlanEditPayload({
+      changes: [{ field: "lead_conversion_location", new_value: "WEBSITE" }],
+      planData: samplePlan(),
+    });
+    expect(updates.lead_conversion_location).toBe("WEBSITE");
+  });
+
   it("aov_cents mirrors to every persistence path the cascade reads", () => {
     const { updates } = buildPlanEditPayload({
       changes: [{ field: "aov_cents", new_value: 9000 }],

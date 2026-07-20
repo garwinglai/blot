@@ -10,6 +10,7 @@ import { useHomeScroll } from "@/components/features/home/useHomeScroll";
 import { extractImagesFromMessages } from "@/lib/utils/extractImagesFromMessages";
 import { resolveMentionsFromText } from "@/components/features/chat/ChatInput/utils/resolveMentions";
 import { getUserTimeZone } from "@/lib/utils/timezone";
+import { clearLedger } from "@/lib/ads/business/editLedger";
 
 /**
  * Orchestrates conversation lifecycle: hooks, state derivation, handlers.
@@ -177,6 +178,9 @@ export function useChatOrchestration() {
       // to the plan the user is editing WITHOUT pinning (pinning forces analyze
       // mode). Flows to handleSend as extraMetadata.scopePlanId → pageContext.planId.
       const planId = e?.detail?.planId || null;
+      // A hidden seed (e.g. the manual-edit re-evaluation) reads as Blot acting on
+      // its own — the user bubble is suppressed, only Blot's streamed response shows.
+      const hidden = e?.detail?.hidden || false;
       const extraBody =
         campaignId || focusRecommendationId || ledgerItemId
           ? {
@@ -185,7 +189,11 @@ export function useChatOrchestration() {
               ...(ledgerItemId ? { ledger_item_id: ledgerItemId } : {}),
             }
           : null;
-      const scopeMeta = planId ? { scopePlanId: planId } : null;
+      const scopeMetaObj = {
+        ...(planId ? { scopePlanId: planId } : {}),
+        ...(hidden ? { seed_hidden: true } : {}),
+      };
+      const scopeMeta = Object.keys(scopeMetaObj).length ? scopeMetaObj : null;
       handleSendRef.current?.(text, {}, null, null, null, [], null, null, scopeMeta, null, extraBody);
     }
     window.addEventListener("blot:auto-send", onAutoSend);
@@ -663,6 +671,65 @@ export function useChatOrchestration() {
     }
   }, [resolvedPlanId, plan, msgs, activePanel, panelData?.campaignId, openPanel, closePanel]);
 
+  // ── Edit ledger (BLOT-EDIT-LEDGER) ──────────────────────────────────────────
+  // Manual strategic edits accumulate in conversations.metadata.edit_ledger and
+  // surface as a card above the composer. Re-review runs ONE Blot re-analysis
+  // over all of them; Deny discards. Either clears the ledger.
+  const [editLedger, setEditLedger] = useState(null);
+
+  // Seed from the loaded conversation (survives reload) — only an active,
+  // non-empty ledger; a terminal one shouldn't resurrect on reload.
+  useEffect(() => {
+    const led = conversationData?.conversation?.metadata?.edit_ledger;
+    setEditLedger(led && led.status === "collecting" && led.entries?.length ? led : null);
+  }, [conversationData]);
+
+  // Live update when a manual edit appends (PlanBriefV5 / usePlan dispatch this).
+  useEffect(() => {
+    function onLedger(e) {
+      const led = e?.detail?.ledger;
+      if (led) setEditLedger(led.status === "collecting" && led.entries?.length ? led : null);
+    }
+    window.addEventListener("blot:ledger-updated", onLedger);
+    return () => window.removeEventListener("blot:ledger-updated", onLedger);
+  }, []);
+
+  const clearLedgerRemote = useCallback(async (status) => {
+    const cleared = clearLedger(editLedger, status);
+    setEditLedger(cleared);
+    if (currentId) {
+      try {
+        await fetch(`/api/conversations/${currentId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ metadata: { edit_ledger: cleared } }),
+        });
+      } catch { /* non-fatal — the ledger is a convenience, not source of truth */ }
+    }
+    // Drop the confirmation shortly after; the next edit starts a fresh ledger.
+    setTimeout(() => setEditLedger((cur) => (cur?.status === status ? null : cur)), 3500);
+  }, [editLedger, currentId]);
+
+  const onLedgerReReview = useCallback(() => {
+    const entries = editLedger?.entries || [];
+    if (!entries.length) return;
+    const list = entries.map((e) => `${e.label} ${e.from} to ${e.to}`).join(", ");
+    window.dispatchEvent(
+      new CustomEvent("blot:auto-send", {
+        detail: {
+          hidden: true,
+          planId: editLedger?.plan_id || resolvedPlanId,
+          text:
+            `I made these edits to the plan: ${list}. Call reevaluate_plan to re-check the strategy against ` +
+            "all of them, then give me your read and propose any follow-on changes.",
+        },
+      }),
+    );
+    clearLedgerRemote("reanalyzed");
+  }, [editLedger, resolvedPlanId, clearLedgerRemote]);
+
+  const onLedgerDeny = useCallback(() => clearLedgerRemote("denied"), [clearLedgerRemote]);
+
   return {
     // Identity & assets
     userName, assets, uploadFile, products, activePanel,
@@ -686,6 +753,8 @@ export function useChatOrchestration() {
     handleSendQuickReply, handleConfirmProductSelection, handleViewPlan, refetchMessages,
     // Plan panel state
     planViewed, hasPlan,
+    // Edit ledger
+    editLedger, onLedgerReReview, onLedgerDeny,
     // UI state
     showLibrary, setShowLibrary, prefillText, setPrefillText,
     outOfCredits, setOutOfCredits, homeResetKey,

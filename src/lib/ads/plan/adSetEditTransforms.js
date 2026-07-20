@@ -12,6 +12,7 @@
  */
 
 import { getAdSets } from "./adSetAccessors";
+import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 import { intentToPlanGeo } from "./planEditTransforms";
 import { ATTRIBUTION_DEFAULT } from "./attributionPresets";
 import { buildAdSetName } from "./naming";
@@ -60,7 +61,9 @@ const SALES_CONVERSION_EVENTS = new Set(["PURCHASE", "INITIATE_CHECKOUT", "ADD_T
  * (re)confirms a WEBSITE destination with the plan's sales event.
  */
 export function buildAdSetDestinationUpdate(planData, index, location, landingUrl = null) {
-  const isLeads = planData?.objective === "LEADS";
+  // objective arrives as Blot short ("LEADS") OR Meta long ("OUTCOME_LEADS")
+  // depending on how the plan was built — normalize so both read as leads.
+  const isLeads = normalizeToBlotObjective(planData?.objective) === "LEADS";
   const pixelId = planData?.pixel_id || null;
 
   // Non-LEADS: destination is the website, conversion event stays the sales
@@ -436,4 +439,17 @@ export function buildRemoveAdSet(planData, index) {
   if (adSets.length <= 1) return {}; // keep at least one ad set
   const next = adSets.filter((_, i) => i !== index);
   return adSetContainerPartial(planData, withEvenSplit(next));
+}
+
+/**
+ * Reduce the campaign to `targetCount` ad sets by dropping the trailing sets
+ * (retention is built last, so this removes it first) and re-splitting budget.
+ * Reduction-only — a request to grow the count is a no-op here, because adding a
+ * set needs its own ads (that runs through the add_ad_set flow, not this).
+ */
+export function buildSetAdSetCount(planData, targetCount) {
+  const adSets = getAdSets(planData);
+  const target = Math.max(1, Number(targetCount) || 0);
+  if (!target || target >= adSets.length) return {};
+  return adSetContainerPartial(planData, withEvenSplit(adSets.slice(0, target)));
 }

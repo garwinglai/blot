@@ -262,7 +262,10 @@ export async function* chatStreamUnified({
             ...(parsed.build_started && { build_started: true }),
           };
           yield { planDocument };
-        } else if (part.toolName === "propose_plan_edit" && parsed.pending_action) {
+        } else if (
+          (part.toolName === "propose_plan_edit" || part.toolName === "reevaluate_plan") &&
+          parsed.pending_action
+        ) {
           pendingAction = parsed.pending_action;
           yield { pendingAction };
         } else if (parsed.pending_action?.action === "campaign_action") {

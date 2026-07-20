@@ -49,6 +49,12 @@ export default function PlanBriefV5({ plan, vm, v5, brandKit, cacheCampaignId })
     // The PATCH bumps that timestamp, so refetch the list to re-sort the edited
     // plan to the top — switching panel→list in-app won't refetch on its own.
     globalMutate("campaigns-list");
+    // A manual strategic edit is recorded in the edit LEDGER (not an immediate
+    // re-analysis). Nudge the chat's ledger card to reflect the new entry.
+    if (data.edit_ledger && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("blot:ledger-updated", { detail: { ledger: data.edit_ledger } }));
+    }
+    return data.plan;
   }, [plan?.id, cacheKey]);
 
   if (!vm || !v5) return null;

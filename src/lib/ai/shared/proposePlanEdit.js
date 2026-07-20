@@ -15,8 +15,12 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { evaluatePlanChange } from "@/lib/ads/business/evaluatePlanChange";
-import { pickCurrentCountry } from "@/lib/ads/plan/planEditTransforms";
+import { pickCurrentCountry, deepMergePlanData } from "@/lib/ads/plan/planEditTransforms";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
+import { getAdSetsFromPlan } from "@/lib/ads/draft";
+import { buildPlanEditPayload } from "@/lib/ads/business/applyPlanEdit";
+import { restrategizeOnEdit } from "@/lib/ads/business/restrategizeOnEdit";
+import { rethinkSuggestionToApply } from "@/lib/ads/business/restrategizeDiff";
 
 const ALLOWED_FIELDS = new Set([
   "campaign_name",
@@ -44,10 +48,34 @@ const ALLOWED_FIELDS = new Set([
   // Structural: adds a NEW ad set to the campaign (not a scalar edit). new_value
   // is a small object { role, audience_note } — see applyPlanEdit's buildAddAdSet.
   "add_ad_set",
+  // Structural: reduce the ad-set count (new_value = target number of ad sets).
+  // Drops the retention set and re-splits budget. Reduction only — to ADD a set
+  // use add_ad_set (it needs its own ads).
+  "set_ad_set_count",
+  // CBO vs ABO — where the budget lives. new_value is "CBO" or "ABO".
+  "budget_control",
+  // Other campaign-level mechanics.
+  "bid_strategy",             // strategy string, e.g. "LOWEST_COST_WITHOUT_CAP" / "COST_CAP"
+  "lead_conversion_location", // LEADS destination: "WEBSITE" or "INSTANT_FORM"
+  "spend_cap_cents",          // campaign spend ceiling, cents (null = no cap)
+  // Per-ad-set fields — REQUIRE ad_set_index (0-based). See the new_value shapes
+  // in the schema description.
+  "adset_optimization_event",
+  "adset_budget",
+  "adset_audience",
+  "adset_interests",
+  "adset_geo",
+  "adset_destination",
+  "adset_placements",
+  "adset_languages",
+  "adset_attribution",
+  "adset_dayparting",
+  "adset_custom_audiences",
+  "adset_name",
 ]);
 
 export function createProposePlanEditTool(context) {
-  const { plan, brandKit, planId } = context || {};
+  const { plan, brandKit, planId, supabase, userId, conversationId } = context || {};
 
   return tool({
     description:
@@ -87,7 +115,15 @@ export function createProposePlanEditTool(context) {
                   "audience.type, audience.description, success_metrics.target_roas, " +
                   "success_metrics.target_cpa_cents, success_metrics.kpis, margin_percent, " +
                   "product_focus, aov_cents, region, optimization_event, test_angles, test_ads, " +
-                  "add_ad_set."
+                  "add_ad_set, set_ad_set_count (reduce the number of ad sets, new_value = target count), " +
+                  "budget_control (CBO vs ABO, new_value = \"CBO\" or \"ABO\"), bid_strategy, " +
+                  "lead_conversion_location (\"WEBSITE\" or \"INSTANT_FORM\"), spend_cap_cents. " +
+                  "PER-AD-SET fields (REQUIRE ad_set_index, 0-based): adset_optimization_event (event string), " +
+                  "adset_budget (daily cents), adset_audience ({advantage, ageMin, ageMax, genders}), " +
+                  "adset_interests ([{id,name}]), adset_geo ({country}), adset_destination (\"WEBSITE\"|\"INSTANT_FORM\"), " +
+                  "adset_placements ({automatic, platforms, positions}), adset_languages ([locale codes]), " +
+                  "adset_attribution (preset key), adset_dayparting (window), adset_custom_audiences ({include,exclude}), " +
+                  "adset_name (string)."
               ),
             new_value: z
               .any()
@@ -111,6 +147,14 @@ export function createProposePlanEditTool(context) {
                   "is drop_in even for a plain photo); \"like_this\" recreates its look around the product; " +
                   "\"seed\" generates a new ad using it as a starting point. Default is drop_in so an image the " +
                   "user shared to USE is not regenerated. When ads is present, applying the change also builds those ads."
+              ),
+            ad_set_index: z
+              .number()
+              .int()
+              .optional()
+              .describe(
+                "0-based ad-set index. REQUIRED for the per-ad-set fields (adset_*), ignored otherwise. " +
+                  "Use the plan's current ad-set order (the first ad set is 0)."
               ),
             user_reason: z
               .string()
@@ -200,6 +244,39 @@ export function createProposePlanEditTool(context) {
         proposedChanges: effectiveChanges.map((c) => ({ field: c.field, newValue: c.new_value })),
       });
 
+      // Re-strategize on edit (Slice 2). Apply the proposed changes to the plan
+      // IN MEMORY, re-run the strategist with real inputs, and bundle the reasoned
+      // follow-on diff onto the card so the user approves the whole picture at
+      // once. Suggest-only — nothing is applied here; the card still gates.
+      // Gated off by default; non-fatal so a rethink miss never blocks the card.
+      let rethink = null;
+      if (process.env.RESTRATEGIZE_ON_EDIT_ENABLED === "true" && supabase && userId && conversationId) {
+        try {
+          const { updates } = buildPlanEditPayload({ changes: effectiveChanges, planData: plan });
+          const afterPlanData = deepMergePlanData(plan, updates);
+          const result = await restrategizeOnEdit({
+            supabase,
+            userId,
+            conversationId,
+            beforePlanData: plan,
+            afterPlanData,
+          });
+          const warnings = result.ok ? result.warnings || [] : [];
+          if (result.ok && (result.suggestions.length > 0 || warnings.length > 0)) {
+            // Attach the apply spec so the card can apply each recommendation
+            // on approve. Non-applyable ones (ad-set growth) carry apply: null
+            // and render as advisory only.
+            const suggestions = result.suggestions.map((s) => ({
+              ...s,
+              apply: rethinkSuggestionToApply(s),
+            }));
+            rethink = { suggestions, warnings, bet: result.bet };
+          }
+        } catch (e) {
+          console.warn("[restrategize] propose_plan_edit rethink failed:", e?.message);
+        }
+      }
+
       const pendingAction = {
         action: "update_plan",
         payload: {
@@ -228,7 +305,13 @@ export function createProposePlanEditTool(context) {
             optimization_event: currentFieldValue(plan, "optimization_event"),
             test_angles: currentFieldValue(plan, "test_angles"),
             test_ads: currentFieldValue(plan, "test_ads"),
+            set_ad_set_count: currentFieldValue(plan, "set_ad_set_count"),
+            budget_control: currentFieldValue(plan, "budget_control"),
           },
+          // Follow-on changes Blot would make given this edit (fewer ad sets,
+          // fewer ads, a shallower event), each with a reason. Rendered on the
+          // card as "Blot also recommends". Null when the plan is still sound.
+          rethink,
         },
         reason: evaluation.reasoning,
       };
@@ -257,6 +340,10 @@ function currentFieldValue(plan, field) {
       return getAdAndAngleCounts(plan).angleCount;
     case "test_ads":
       return getAdAndAngleCounts(plan).adCount;
+    case "set_ad_set_count":
+      return getAdSetsFromPlan(plan).length;
+    case "budget_control":
+      return (plan?.campaigns?.[0]?.budget_level || plan?.budget_level) === "adset" ? "ABO" : "CBO";
     default:
       return getNested(plan, field);
   }

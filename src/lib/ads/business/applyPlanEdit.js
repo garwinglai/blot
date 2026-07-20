@@ -21,10 +21,46 @@ import {
   buildOptimizationEventUpdate,
   buildObjectiveUpdate,
   buildAovUpdate,
+  buildMarginUpdate,
   buildTestStructureUpdate,
+  buildBudgetLevelUpdate,
+  buildBidStrategyUpdate,
+  buildDestinationUpdate,
   deepMergePlanData,
 } from "@/lib/ads/plan/planEditTransforms";
-import { buildAddAdSet } from "@/lib/ads/plan/adSetEditTransforms";
+import {
+  buildAddAdSet,
+  buildSetAdSetCount,
+  buildAdSetOptimizationEventUpdate,
+  buildAdSetBudgetUpdate,
+  buildAdSetAudienceUpdate,
+  buildAdSetInterestsUpdate,
+  buildAdSetGeoUpdate,
+  buildAdSetDestinationUpdate,
+  buildAdSetPlacementsUpdate,
+  buildAdSetLanguagesUpdate,
+  buildAdSetAttributionUpdate,
+  buildAdSetDaypartingUpdate,
+  buildAdSetCustomAudiencesUpdate,
+  buildAdSetNameUpdate,
+} from "@/lib/ads/plan/adSetEditTransforms";
+
+// Per-ad-set fields: routed by ad_set_index to the matching transform. new_value
+// shapes are documented in propose_plan_edit's schema.
+const PER_AD_SET_TRANSFORMS = {
+  adset_optimization_event: (pd, i, v) => buildAdSetOptimizationEventUpdate(pd, i, v),
+  adset_budget: (pd, i, v) => buildAdSetBudgetUpdate(pd, i, v),
+  adset_audience: (pd, i, v) => buildAdSetAudienceUpdate(pd, i, v || {}),
+  adset_interests: (pd, i, v) => buildAdSetInterestsUpdate(pd, i, v || []),
+  adset_geo: (pd, i, v) => buildAdSetGeoUpdate(pd, i, v),
+  adset_destination: (pd, i, v) => buildAdSetDestinationUpdate(pd, i, v?.location || v, v?.landing_url || null),
+  adset_placements: (pd, i, v) => buildAdSetPlacementsUpdate(pd, i, v || {}),
+  adset_languages: (pd, i, v) => buildAdSetLanguagesUpdate(pd, i, v || []),
+  adset_attribution: (pd, i, v) => buildAdSetAttributionUpdate(pd, i, v),
+  adset_dayparting: (pd, i, v) => buildAdSetDaypartingUpdate(pd, i, v),
+  adset_custom_audiences: (pd, i, v) => buildAdSetCustomAudiencesUpdate(pd, i, v || {}),
+  adset_name: (pd, i, v) => buildAdSetNameUpdate(pd, i, v),
+};
 
 const REGEN_RULES = {
   budget_cents: ["budget", "decision_whys", "learning_phase", "structure"],
@@ -60,7 +96,22 @@ const REGEN_RULES = {
   // Adding an ad set changes the campaign's shape — re-split budget, re-check
   // learning-phase viability, and refresh the rationale ledger + structure.
   add_ad_set: ["budget", "structure", "learning_phase", "decision_whys"],
+  // Reducing the ad-set count (a re-strategize follow-on) EXPLICITLY authors the
+  // ad-set array — re-split budget + re-check viability, but never "structure"
+  // (that would rebuild the sets from scratch and undo the removal). Stripped
+  // from the whole batch below alongside add_ad_set.
+  set_ad_set_count: ["budget", "learning_phase", "decision_whys"],
+  // CBO vs ABO — where the budget lives. Refresh the rationale ledger; no
+  // structure rebuild (the ad sets stay, only the budget level moves).
+  budget_control: ["decision_whys"],
+  // Campaign-level mechanics — refresh the rationale ledger.
+  bid_strategy: ["decision_whys"],
+  lead_conversion_location: ["decision_whys"],
+  spend_cap_cents: ["decision_whys"],
 };
+
+// Per-ad-set edits refresh the rationale ledger only (no structure rebuild).
+const PER_AD_SET_REGEN = ["decision_whys"];
 
 // Fields that don't map to a flat plan_data path — they translate to a
 // structural partial (fan-out across ad-sets, nested economics) computed
@@ -73,6 +124,11 @@ const SEMANTIC_FIELDS = new Set([
   "test_angles",
   "test_ads",
   "add_ad_set",
+  "set_ad_set_count",
+  "budget_control",
+  "margin_percent",
+  "bid_strategy",
+  "lead_conversion_location",
 ]);
 
 // Translate one semantic field into its plan_data partial, given the plan as it
@@ -98,6 +154,24 @@ function semanticPartial(field, value, mergedPlan) {
       // as it stands after prior changes in this batch, so a bundled budget
       // bump is already in place when the split is computed.
       return buildAddAdSet(mergedPlan, value && typeof value === "object" ? value : {});
+    case "set_ad_set_count":
+      // Structural: reduce to `value` ad sets (drops the retention set, re-splits
+      // budget). A re-strategize follow-on when a smaller budget no longer
+      // justifies a second set. Reduction-only (buildSetAdSetCount no-ops growth).
+      return buildSetAdSetCount(mergedPlan, value);
+    case "budget_control":
+      // CBO/ABO — where the budget lives. Accept the media-buyer terms (CBO/ABO)
+      // and map to the plan_data budget_level (campaign/adset).
+      return buildBudgetLevelUpdate(mergedPlan, String(value).toUpperCase() === "ABO" ? "adset" : "campaign");
+    case "margin_percent":
+      // Mirror margin to every persistence path the break-even cascade reads.
+      return buildMarginUpdate(value);
+    case "bid_strategy":
+      // Campaign-level bid strategy (CBO). value is a strategy string.
+      return buildBidStrategyUpdate(mergedPlan, value);
+    case "lead_conversion_location":
+      // LEADS destination: WEBSITE (website lead form) vs INSTANT_FORM (in-ad).
+      return buildDestinationUpdate(mergedPlan, value);
     default:
       return {};
   }
@@ -122,15 +196,23 @@ export function buildPlanEditPayload({ changes, evaluation, useBlotVersion = fal
   // stands after prior changes in this batch, then deep-merge so fan-out edits
   // compose instead of clobbering each other's ad-set arrays.
   for (const c of changes) {
-    if (SEMANTIC_FIELDS.has(c.field)) {
+    const perAdSet = c.ad_set_index != null && PER_AD_SET_TRANSFORMS[c.field];
+    if (perAdSet) {
+      // Per-ad-set edit: route by index to the matching transform against the
+      // plan as it stands after prior changes in this batch.
+      const mergedPlan = deepMergePlanData(planData || {}, updates);
+      const partial = PER_AD_SET_TRANSFORMS[c.field](mergedPlan, c.ad_set_index, c.new_value);
+      updates = deepMergePlanData(updates, partial);
+      PER_AD_SET_REGEN.forEach((flag) => regenerateSet.add(flag));
+    } else if (SEMANTIC_FIELDS.has(c.field)) {
       const mergedPlan = deepMergePlanData(planData || {}, updates);
       const partial = semanticPartial(c.field, c.new_value, mergedPlan);
       updates = deepMergePlanData(updates, partial);
+      (REGEN_RULES[c.field] || []).forEach((flag) => regenerateSet.add(flag));
     } else {
       setNested(updates, c.field, c.new_value);
+      (REGEN_RULES[c.field] || []).forEach((flag) => regenerateSet.add(flag));
     }
-    const fieldRegen = REGEN_RULES[c.field] || [];
-    fieldRegen.forEach((flag) => regenerateSet.add(flag));
   }
 
   // Adding an ad set EXPLICITLY authors the ad-set array (buildAddAdSet appended
@@ -140,7 +222,11 @@ export function buildPlanEditPayload({ changes, evaluation, useBlotVersion = fal
   // it only from add_ad_set's own rules isn't enough — drop it for the whole
   // batch whenever an add_ad_set is present. Budget/viability still refresh via
   // the "budget" + "learning_phase" flags, which read the ad sets, never rebuild.
-  if (changes.some((c) => c.field === "add_ad_set")) {
+  // add_ad_set and set_ad_set_count both EXPLICITLY author the ad-set array; a
+  // "structure" regen (from their own rules or a bundled budget_cents change)
+  // would rebuild the sets from scratch and discard that authored shape. Drop it
+  // for the whole batch — budget/viability still refresh via their own flags.
+  if (changes.some((c) => c.field === "add_ad_set" || c.field === "set_ad_set_count")) {
     regenerateSet.delete("structure");
   }
 

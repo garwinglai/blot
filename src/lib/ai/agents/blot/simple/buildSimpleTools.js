@@ -28,6 +28,7 @@ import { webSearchTool } from "@/lib/ai/shared/webSearch";
 import { buildImageTools } from "@/lib/ai/agents/blot/imageTools/buildImageTools";
 import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
+import { createReevaluatePlanTool } from "./reevaluatePlan";
 import { createSearchInterestsTool } from "@/lib/ai/shared/searchInterestsTool";
 import { createCreateLeadFormTool } from "@/lib/ai/shared/createLeadForm";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
@@ -78,6 +79,11 @@ export function buildSimpleTools(ctx = {}) {
   const planEdit =
     ctx.plan && ctx.planId ? { propose_plan_edit: createProposePlanEditTool(ctx) } : {};
 
+  // Re-check the plan's strategy after a MANUAL edit (fired by a hidden turn from
+  // the brief UI). Runs the grounded rethink and puts up a follow-ons card.
+  const reevaluate =
+    ctx.plan && ctx.planId ? { reevaluate_plan: createReevaluatePlanTool(ctx) } : {};
+
   // Resolve interest terms to real Meta ids while discussing a new ad set's
   // targeting, so an add_ad_set proposal can carry actual interests. Needs an
   // editable plan in scope + a Meta connection to search the taxonomy.
@@ -118,6 +124,7 @@ export function buildSimpleTools(ctx = {}) {
     ...images,
     ...analyst,
     ...planEdit,
+    ...reevaluate,
     ...interestSearch,
     ...leadForm,
     ...restore,

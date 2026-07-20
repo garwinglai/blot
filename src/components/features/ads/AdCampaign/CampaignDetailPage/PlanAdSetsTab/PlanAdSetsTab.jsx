@@ -136,6 +136,11 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
     // page updates the instant the modal closes — same optimistic path the
     // Campaign brief uses.
     await mutate({ plan: data.plan }, { revalidate: false });
+    // A strategic ad-set edit is recorded in the edit ledger — nudge the chat's
+    // ledger card to reflect the new entry.
+    if (data.edit_ledger && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("blot:ledger-updated", { detail: { ledger: data.edit_ledger } }));
+    }
   }
 
   // Apply an edit, then decide whether the creatives are now stale. Only prompt

@@ -4,7 +4,7 @@ import {
   buildAdSetAudienceUpdate, buildAdSetGeoUpdate, buildAdSetBudgetUpdate,
   buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate,
   buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, buildAdSetLanguagesUpdate,
-  buildAdSetAttributionUpdate, buildAdSetNameUpdate,
+  buildAdSetAttributionUpdate, buildAdSetNameUpdate, buildSetAdSetCount,
 } from "../adSetEditTransforms";
 import { buildAdSetName } from "../naming";
 import { getAdSets, getAdSetDestination } from "../adSetAccessors";
@@ -243,6 +243,38 @@ describe("buildAddAdSet / buildRemoveAdSet — with even budget re-split", () =>
   it("refuses to remove the last ad set", () => {
     const plan = flat([{ name: "A" }]);
     expect(buildRemoveAdSet(plan, 0)).toEqual({});
+  });
+});
+
+describe("buildSetAdSetCount — reduction-only, drops trailing (retention) sets", () => {
+  it("reduces 2 → 1, keeping the prospecting set and re-splitting to 100", () => {
+    const plan = v5([
+      { name: "Prospecting", role: "prospecting" },
+      { name: "Retention", role: "retention" },
+    ]);
+    const next = apply(plan, buildSetAdSetCount(plan, 1));
+    const sets = getAdSets(next);
+    expect(sets.map((s) => s.name)).toEqual(["Prospecting"]);
+    expect(sets[0].budget_split_pct).toBe(100);
+  });
+
+  it("reduces 3 → 2 and re-splits 50/50", () => {
+    const plan = v5([{ name: "A" }, { name: "B" }, { name: "C" }]);
+    const sets = getAdSets(apply(plan, buildSetAdSetCount(plan, 2)));
+    expect(sets.map((s) => s.name)).toEqual(["A", "B"]);
+    expect(sets.every((s) => s.budget_split_pct === 50)).toBe(true);
+  });
+
+  it("no-ops a request to grow or hold the count (add needs its own ads)", () => {
+    const plan = v5([{ name: "A" }, { name: "B" }]);
+    expect(buildSetAdSetCount(plan, 2)).toEqual({});
+    expect(buildSetAdSetCount(plan, 3)).toEqual({});
+  });
+
+  it("clamps to at least one ad set", () => {
+    const plan = v5([{ name: "A" }, { name: "B" }]);
+    const sets = getAdSets(apply(plan, buildSetAdSetCount(plan, 0)));
+    expect(sets.map((s) => s.name)).toEqual(["A"]);
   });
 });
 

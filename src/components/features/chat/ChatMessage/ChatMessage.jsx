@@ -643,7 +643,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             );
             let updatedPlan;
             try {
-              updatedPlan = await onPlanEditApply(updates, { regenerate });
+              updatedPlan = await onPlanEditApply(updates, { regenerate, editSource: "chat" });
             } catch (err) {
               console.error("[chat:flow] PATCH plan FAILED", err);
               throw err;

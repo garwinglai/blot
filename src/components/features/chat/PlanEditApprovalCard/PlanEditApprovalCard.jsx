@@ -62,6 +62,14 @@ export default function PlanEditApprovalCard({
   const [checked, setChecked] = useState(() => Object.fromEntries(pendingRows.map((r) => [r.key, true])));
   const [useBlot, setUseBlot] = useState(() => proposedChanges.map(() => false));
 
+  // Re-strategize follow-ons ("Blot also recommends"). Applyable ones default
+  // checked so approving the card applies the whole picture at once; advisory
+  // ones (apply: null) render without a checkbox.
+  const rethinkSuggestions = payload.rethink?.suggestions || [];
+  const [rethinkChecked, setRethinkChecked] = useState(() =>
+    Object.fromEntries(rethinkSuggestions.map((s, i) => [i, !!s.apply])),
+  );
+
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -120,6 +128,17 @@ export default function PlanEditApprovalCard({
   function toggleBlot(ci) {
     setUseBlot((prev) => prev.map((v, i) => (i === ci ? !v : v)));
   }
+  function toggleRethink(i) {
+    setRethinkChecked((prev) => ({ ...prev, [i]: !prev[i] }));
+  }
+
+  // The checked, applyable follow-ons translated to change entries. Appended to
+  // the user's changes on Apply so they land through the same PATCH path.
+  function resolveRethinkChanges() {
+    return rethinkSuggestions
+      .map((s, i) => (s.apply && rethinkChecked[i] ? s.apply : null))
+      .filter(Boolean);
+  }
 
   // Resolve a field change to the value that applies (Blot's if the user swapped).
   function resolveField(c, ci) {
@@ -168,24 +187,28 @@ export default function PlanEditApprovalCard({
 
   async function handleApply() {
     if (applyDisabled) return;
-    const changesToApply = resolveAppliedChanges();
-    if (changesToApply.length === 0) return;
+    const userChanges = resolveAppliedChanges();
+    if (userChanges.length === 0) return;
+    // Bundle the checked "Blot also recommends" follow-ons so they apply through
+    // the same PATCH. Rows animate/persist on the user's own changes; the
+    // recommendations ride along in the payload.
+    const changesToSend = [...userChanges, ...resolveRethinkChanges()];
     // Disable the plan's Launch button for the whole apply so the user can't push
     // a half-updated plan to Meta mid-edit. Cleared in finally, always.
     const applyingPlanId = payload.plan_id || null;
     emitPlanApply(applyingPlanId, true);
     try {
-      setActiveChanges(changesToApply);
+      setActiveChanges(userChanges);
       setPhase("applying-user");
       setErrorMessage(null);
       requestSettledRef.current = false;
 
-      const applyRows = buildDisplayRows(changesToApply, payload);
+      const applyRows = buildDisplayRows(userChanges, payload);
       setRowStatuses(applyRows.map((_, i) => (i === 0 ? "spinning" : "pending")));
 
       const applyPromise = (async () => {
         try {
-          await onApply(changesToApply, { useBlotVersion: false });
+          await onApply(changesToSend, { useBlotVersion: false });
           requestSettledRef.current = true;
           return { ok: true };
         } catch (err) {
@@ -231,7 +254,7 @@ export default function PlanEditApprovalCard({
 
       if (onPersistStatus) {
         try {
-          await onPersistStatus({ status: "applied", appliedChanges: changesToApply });
+          await onPersistStatus({ status: "applied", appliedChanges: userChanges });
         } catch (_) {
           // non-fatal
         }
@@ -314,6 +337,10 @@ export default function PlanEditApprovalCard({
       <CascadeWarning
         cascadedChanges={evaluation.cascadedChanges}
         requiresMetaRecreation={evaluation.requiresMetaRecreation}
+        rethinkSuggestions={!isApplying ? rethinkSuggestions : null}
+        rethinkChecked={rethinkChecked}
+        onToggleRethink={!isApplying ? toggleRethink : null}
+        rethinkWarnings={!isApplying ? payload.rethink?.warnings : null}
       />
 
       {adSetInvalid && !isApplying && (
@@ -419,12 +446,16 @@ function Shell({ children, summary, tone = "plum" }) {
 }
 
 function renderChangeDisplay(change, payload) {
-  const label = humanLabel(change.field);
+  const isAdSet = change.ad_set_index != null;
+  const baseLabel = humanLabel(change.field);
+  const label = isAdSet ? `Ad set ${change.ad_set_index + 1} · ${baseLabel}` : baseLabel;
   const planSnapshot = payload?.plan_snapshot || payload?.planSnapshot || null;
   const evaluation = payload?.evaluation || {};
   const recommendation = evaluation.recommendation;
 
-  const from = planSnapshot ? formatValue(change.field, getNested(planSnapshot, change.field)) : "";
+  // Per-ad-set edits have no plan_snapshot "from" (the snapshot only carries
+  // plan-level fields), so show just the new value.
+  const from = isAdSet ? "" : planSnapshot ? formatValue(change.field, getNested(planSnapshot, change.field)) : "";
   const to = formatValue(change.field, change.new_value);
 
   let blotSuggestion = null;
@@ -457,6 +488,23 @@ const FIELD_LABELS = {
   test_angles: "creative angles",
   test_ads: "ads tested",
   add_ad_set: "new ad set",
+  set_ad_set_count: "ad sets",
+  budget_control: "budget control",
+  bid_strategy: "bid strategy",
+  lead_conversion_location: "lead destination",
+  spend_cap_cents: "spend cap",
+  adset_optimization_event: "optimization event",
+  adset_budget: "budget",
+  adset_audience: "audience",
+  adset_interests: "interests",
+  adset_geo: "region",
+  adset_destination: "destination",
+  adset_placements: "placements",
+  adset_languages: "languages",
+  adset_attribution: "attribution window",
+  adset_dayparting: "ad schedule",
+  adset_custom_audiences: "custom audiences",
+  adset_name: "name",
 };
 
 function humanLabel(field) {
@@ -471,6 +519,17 @@ function formatValue(field, value) {
     const role = (value && value.role) || "prospecting";
     return `New ${role} ad set`;
   }
+  // Per-ad-set values (varied shapes) — a short readable summary.
+  if (field === "adset_budget") return value != null ? `$${Math.round(value / 100)}/day` : "(unset)";
+  if (field === "adset_optimization_event") return String(value).replace(/_/g, " ").toLowerCase();
+  if (field === "adset_interests")
+    return Array.isArray(value) ? `${value.length} interest${value.length === 1 ? "" : "s"}` : "updated";
+  if (field === "adset_destination" || field === "lead_conversion_location")
+    return value === "WEBSITE" ? "website form" : value === "INSTANT_FORM" ? "in-ad form" : String(value);
+  if (field === "adset_geo") return value?.country || "updated";
+  if (field === "adset_name") return String(value);
+  if (field === "spend_cap_cents") return value ? `$${Math.round(value / 100)}` : "no cap";
+  if (typeof field === "string" && field.startsWith("adset_")) return "updated";
   if (value == null || value === "") return "(unset)";
   if (field === "budget_cents" || field === "success_metrics.target_cpa_cents" || field === "aov_cents") {
     return `$${Math.round(value / 100)}`;

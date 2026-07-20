@@ -16,6 +16,7 @@ import AdSetAttributionEditor from "./AdSetAttributionEditor";
 import OptimizationEventEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/OptimizationEventEditor";
 import { buildAdSetAudienceUpdate, buildAdSetBudgetUpdate, buildAdSetCustomAudiencesUpdate, buildAdSetPlacementsUpdate, buildAdSetInterestsUpdate, buildAdSetOptimizationEventUpdate, buildAdSetDaypartingUpdate, buildAdSetLanguagesUpdate, buildAdSetAttributionUpdate, buildAdSetNameUpdate, DAYPART_DAY_LABELS } from "@/lib/ads/plan/adSetEditTransforms";
 import { buildAdSetName } from "@/lib/ads/plan/naming";
+import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
 import { customAudiencesSummary } from "@/lib/ads/plan/customAudienceOptions";
 import { labelEvent, optimizationRowLabel } from "@/lib/ads/plan/optimizationEventLabels";
@@ -40,7 +41,7 @@ export default function PlanAdSetCard({
   // Instant Form vs website is a LEADS choice. A SALES / upper-funnel ad set
   // always sends to the website, so the destination row is read-only there —
   // editing it would stamp the LEAD event and break the push.
-  const isLeads = planData?.objective === "LEADS";
+  const isLeads = normalizeToBlotObjective(planData?.objective) === "LEADS";
   // Meta objective (OUTCOME_SALES / OUTCOME_TRAFFIC…) — the OptimizationEventEditor
   // keys its valid events off this. The conversion event is per ad set in Meta,
   // so it lives on this card. Hidden for LEADS (the event is fixed to Lead).
