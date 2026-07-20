@@ -12,6 +12,7 @@ import { extractImagesFromMessages } from "@/lib/utils/extractImagesFromMessages
 import { resolveMentionsFromText } from "@/components/features/chat/ChatInput/utils/resolveMentions";
 import { getUserTimeZone } from "@/lib/utils/timezone";
 import { clearLedger } from "@/lib/ads/business/editLedger";
+import { gateCreditsOrSignal } from "@/lib/billing/preflightClient";
 
 /**
  * Orchestrates conversation lifecycle: hooks, state derivation, handlers.
@@ -78,6 +79,31 @@ export function useChatOrchestration() {
   const [prefillText, setPrefillText] = useState(null);
   const [pendingMessage, setPendingMessage] = useState(null);
   const [outOfCredits, setOutOfCredits] = useState({ open: false, plan: "free" });
+
+  // Pre-flight credit gate for actions that fire an LLM/gen turn while carrying
+  // staged work (the edit ledger, a regen). Returns true if the action may
+  // proceed. On insufficient credits it opens the out-of-credits modal (via the
+  // shared blot:out-of-credits signal below) and returns false so the caller can
+  // KEEP the user's staged work instead of clearing it into a 402. Fails OPEN on
+  // a transport error — the server gate on the turn is the real backstop, so a
+  // status blip never blocks a payer.
+  const ensureCredits = useCallback(() => gateCreditsOrSignal(), []);
+
+  // The out-of-credits modal lives here, but the gate fires from components that
+  // can't reach it (regen banner, report cards). They raise blot:out-of-credits;
+  // we own the modal state, so open it here. One modal, many callers.
+  useEffect(() => {
+    function onOOC(e) {
+      setOutOfCredits({
+        open: true,
+        plan: e?.detail?.plan || "free",
+        heldBack: e?.detail?.heldBack || false,
+        purchasedDollars: e?.detail?.purchasedDollars || 0,
+      });
+    }
+    window.addEventListener("blot:out-of-credits", onOOC);
+    return () => window.removeEventListener("blot:out-of-credits", onOOC);
+  }, []);
   const [homeResetKey, setHomeResetKey] = useState(0);
   const [planViewed, _setPlanViewed] = useState(false);
 
@@ -721,9 +747,14 @@ export function useChatOrchestration() {
     setTimeout(() => setEditLedger((cur) => (cur?.status === status ? null : cur)), 3500);
   }, [editLedger, currentId]);
 
-  const onLedgerReReview = useCallback(() => {
+  const onLedgerReReview = useCallback(async () => {
     const entries = editLedger?.entries || [];
     if (!entries.length) return;
+    // Gate on credits FIRST. Re-review fires an LLM turn (reevaluate_plan); if the
+    // user can't afford it, keep the ledger card so they can re-review once they
+    // top up. Clearing it here (the old behavior) lost their accumulated edits to
+    // an out-of-credits turn that never ran.
+    if (!(await ensureCredits())) return;
     const list = entries.map((e) => `${e.label} ${e.from} to ${e.to}`).join(", ");
     window.dispatchEvent(
       new CustomEvent("blot:auto-send", {
@@ -737,7 +768,7 @@ export function useChatOrchestration() {
       }),
     );
     clearLedgerRemote("reanalyzed");
-  }, [editLedger, resolvedPlanId, clearLedgerRemote]);
+  }, [editLedger, resolvedPlanId, clearLedgerRemote, ensureCredits]);
 
   const onLedgerDeny = useCallback(() => clearLedgerRemote("denied"), [clearLedgerRemote]);
 

@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react
 import { useMentions } from "./useMentions";
 import useChatInputDrop from "./useChatInputDrop";
 import { resolveMentionsFromText, scanMentions } from "../utils/resolveMentions";
+import { gateCreditsOrSignal } from "@/lib/billing/preflightClient";
 
 /**
  * Replace #oldName with #newName in text, as whole mention tokens only.
@@ -108,6 +109,10 @@ export default function useChatInput({
   // key even mid-switch. writeTimerRef holds the pending debounce timeout.
   const activeIdRef = useRef(conversationId);
   const writeTimerRef = useRef(null);
+  // Guards the async credit pre-flight window in handleSubmit: the input isn't
+  // cleared until the check resolves, so without this a double-Enter could fire
+  // two sends in that ~50ms gap.
+  const submitInFlightRef = useRef(false);
   const skipNextWriteRef = useRef(false);
 
   const {
@@ -457,10 +462,23 @@ export default function useChatInput({
     }
   }, [trigger, value, options.length]);
 
-  const handleSubmit = useCallback(() => {
+  const handleSubmit = useCallback(async () => {
     // Never submit while Blot is still replying. The user stops the stream first
     // (Stop button or Esc), then sends — no queuing, no concurrent turns.
     if ((!value.trim() && draftImages.length === 0) || disabled || isLoading) return;
+    if (submitInFlightRef.current) return; // re-entry guard for the async gate below
+
+    // Credit pre-flight — runs on EVERY chat send (home, planning, build ads,
+    // campaign analysis all reach this one hook). If the user can't afford the
+    // turn, keep their typed message and pop the out-of-credits modal (via the
+    // shared blot:out-of-credits signal the panel listens for) instead of
+    // clearing the composer into a blank page. Fails OPEN on a transport error —
+    // the server gate on the turn is the real backstop.
+    submitInFlightRef.current = true;
+    const canAfford = await gateCreditsOrSignal();
+    submitInFlightRef.current = false;
+    if (!canAfford) return; // modal shown; do NOT clear the input or fire the turn
+
     const messageContent = value.trim() || (draftImages.length > 0 ? "Here are my product images." : "");
 
     // The reference image(s) for this send — the active selection over the

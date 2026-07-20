@@ -33,6 +33,7 @@ import { CampaignLoadingState, CampaignErrorState } from "./CampaignDetailPageSt
 import LinkProductModal from "./LinkProductModal";
 import { Modal, Button } from "@/components/ui";
 import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
+import { gateCreditsOrSignal } from "@/lib/billing/preflightClient";
 import { formatSchedule } from "./PlanBriefView/v5/PlanContext/editors/ScheduleEditor";
 import { pickCurrentCountry } from "./PlanBriefView/v5/PlanContext/planContextHelpers";
 
@@ -165,7 +166,10 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   useEffect(() => {
     if (report.running) setReanalyzeNudge(false);
   }, [report.running]);
-  const handleReanalyze = useCallback(() => {
+  const handleReanalyze = useCallback(async () => {
+    // Analysis is an LLM turn — check credits first so a broke user sees the
+    // add-credits modal instantly instead of a wasted run.
+    if (!(await gateCreditsOrSignal())) return;
     setReanalyzeNudge(false);
     setSelectedAnalysisId(null); // a new run always shows the fresh read, not a history view
     return report.runReport?.();
@@ -379,8 +383,11 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // reconciliation so Blot's first reply cites real numbers), then dispatches
   // the directive through the standard chat orchestration. Idempotent: hitting
   // it again on an existing cohort just re-opens the discussion.
-  async function handleStartCreatives({ navigate = true } = {}) {
+  async function handleStartCreatives({ navigate = true, skipCreditGate = false } = {}) {
     if (!plan?.id || startingCreatives) return;
+    // Building ads fires an LLM turn — gate first, unless the caller already did
+    // (regen gates before it deletes the cohort, so it passes skipCreditGate).
+    if (!skipCreditGate && !(await gateCreditsOrSignal())) return;
     setActionError(null);
     // Hold the loading state — cleared by the effect below once phase_state is
     // observed on the cohort draft, NOT here. Setting it false right after the
@@ -422,12 +429,20 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // cohort then re-runs the same build path — a fresh cohort matching the edited
   // plan. Best-effort reset: if it fails we still kick a rebuild.
   async function handleRegenerateCreatives() {
+    // Gate on credits BEFORE deleting the staged cohort. The rebuild fires an LLM
+    // turn the user must afford; if they can't, keep the staged creatives intact
+    // (the reset below hard-DELETEs them) and surface the add-credits modal. No
+    // wasted call, no silently burned work.
+    if (!(await gateCreditsOrSignal())) return;
     try {
       await resetReadinessCohort?.();
     } catch (e) {
       console.warn("[regen] cohort reset failed, rebuilding anyway", e?.message);
     }
-    await handleStartCreatives({ navigate: false });
+    // Already gated above (before the cohort delete) — don't re-gate and risk a
+    // race where credits vanish between the two checks, deleting the cohort but
+    // blocking the rebuild.
+    await handleStartCreatives({ navigate: false, skipCreditGate: true });
   }
 
   // Clear the build-the-ads loading flag once the creative phase is observed
@@ -652,7 +667,8 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // User confirmed re-running the analysis after linking a product. Kicks off the
   // same report pass the link used to trigger automatically, then dismisses the
   // prompt regardless of which tab is open.
-  function confirmReanalyze() {
+  async function confirmReanalyze() {
+    if (!(await gateCreditsOrSignal())) return;
     if (typeof report.runReport === "function") report.runReport();
     setReanalyzeAfterLink(null);
   }
