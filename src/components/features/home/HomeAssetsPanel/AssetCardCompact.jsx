@@ -145,9 +145,16 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
     [asset.id, onToggleSelect]
   );
 
+  // Videos drag into chat too — Blot can review one (critique_creative reads it
+  // on a model that can watch video). `isVideo` rides along so the chat row
+  // renders a <video> instead of a broken <img>, and so the composer can label
+  // it. It is a UI hint only: the server re-resolves media type by asset id.
   const handleDragStart = (e) => {
-    if (!isImage || !asset.url) return;
-    e.dataTransfer.setData("application/json", JSON.stringify({ id: asset.id, url: asset.url, name: asset.name }));
+    if ((!isImage && !isVideo) || !asset.url) return;
+    e.dataTransfer.setData(
+      "application/json",
+      JSON.stringify({ id: asset.id, url: asset.url, name: asset.name, isVideo }),
+    );
     e.dataTransfer.effectAllowed = "copy";
     e.dataTransfer.setData("text/plain", `@${asset.name}`);
   };
@@ -159,10 +166,10 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
       <div
         className={`relative aspect-square bg-silver/30 rounded-lg overflow-visible ${
           (isImage || isVideo) && asset.url ? "cursor-pointer" : ""
-        } ${isImage && asset.url ? "active:cursor-grabbing" : ""} ${
+        } ${(isImage || isVideo) && asset.url ? "active:cursor-grabbing" : ""} ${
           selected ? "ring-2 ring-plum" : ""
         }`}
-        draggable={isImage && !!asset.url}
+        draggable={(isImage || isVideo) && !!asset.url}
         onDragStart={handleDragStart}
         onClick={() => { if ((isImage || isVideo) && asset.url) setShowPreview(true); }}
       >

@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
-import { XMarkIcon, CheckIcon } from "@heroicons/react/16/solid";
+import { XMarkIcon, CheckIcon, PlayIcon } from "@heroicons/react/16/solid";
 
 export default function ChatImageRowThumbnail({
   image,
@@ -12,8 +12,11 @@ export default function ChatImageRowThumbnail({
   multiSelectOrder,
 }) {
   const isProduct = Boolean(image.productId && image.productTitle);
+  // A video in the row would render as a broken <img>. Fall back to sniffing the
+  // url when the flag is absent (older draft rows, or a path that didn't set it).
+  const isVideo = image.isVideo || /\.(mp4|mov|webm)(\?|$)/i.test(image.url || "");
   const handleDragStart = (e) => {
-    const payload = { id: image.id, url: image.url, name: image.name };
+    const payload = { id: image.id, url: image.url, name: image.name, isVideo };
 
     // If part of a multi-select, encode all selected images
     if (multiSelectOrder?.includes(image.id) && multiSelectOrder.length > 1) {
@@ -47,13 +50,32 @@ export default function ChatImageRowThumbnail({
             : "ring-1 ring-ink/10"
         }`}
       >
-        <img
-          src={image.url}
-          alt={image.name}
-          className="w-full h-full object-cover"
-          draggable={false}
-        />
+        {isVideo ? (
+          <video
+            src={image.url}
+            preload="metadata"
+            muted
+            playsInline
+            className="w-full h-full object-cover pointer-events-none"
+          />
+        ) : (
+          <img
+            src={image.url}
+            alt={image.name}
+            className="w-full h-full object-cover"
+            draggable={false}
+          />
+        )}
       </button>
+
+      {/* Play glyph — the one signal that this attachment is a video, not a still. */}
+      {isVideo && (
+        <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <span className="w-4 h-4 rounded-full bg-coal/70 flex items-center justify-center">
+            <PlayIcon className="w-2 h-2 text-cream translate-x-[0.5px]" />
+          </span>
+        </span>
+      )}
 
       {/* Apricot checkmark — indicates the asset is selected */}
       {isActive && (

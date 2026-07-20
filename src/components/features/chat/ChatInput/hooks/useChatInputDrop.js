@@ -114,9 +114,11 @@ export default function useChatInputDrop({
         // Single asset drop — add the thumbnail to the row and drop a #name
         // token so it's referenced and highlighted (the row derives its
         // highlight from the token).
-        const { id, url, name } = parsed;
+        const { id, url, name, isVideo } = parsed;
         if (!url || !name) return;
-        setDraftImages((prev) => (prev.some((i) => i.id === id) ? prev : [...prev, { id, url, name }]));
+        setDraftImages((prev) =>
+          prev.some((i) => i.id === id) ? prev : [...prev, { id, url, name, isVideo: !!isVideo }],
+        );
         onInsertAssetMention?.(name);
         inputRef.current?.focus();
       } catch (_) {}

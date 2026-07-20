@@ -119,6 +119,10 @@ export default function AssetPickerView({
                             label: asset.name || asset.file_name,
                             type: "asset",
                             url: asset.url,
+                            // Not the mention kind (`type` above) — the media
+                            // kind, so the composer row renders a <video>
+                            // rather than a broken <img>.
+                            isVideo,
                           },
                           e.metaKey || e.altKey || e.ctrlKey
                         )

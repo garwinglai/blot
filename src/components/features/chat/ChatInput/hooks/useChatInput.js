@@ -585,7 +585,7 @@ export default function useChatInput({
         // in chat, and the row derives its highlight from the token. Replace the
         // trigger the user typed with the token.
         if (option.url) {
-          setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label }]));
+          setDraftImages((prev) => (prev.some((i) => i.id === option.id) ? prev : [...prev, { id: option.id, url: option.url, name: option.label, isVideo: !!option.isVideo }]));
         }
         const token = `#${option.label}`;
         const before = value.slice(0, trigger.triggerIndex);
@@ -700,7 +700,9 @@ export default function useChatInput({
         setDraftImages((prev) => {
           const next = [...prev];
           for (const a of assetOpts) {
-            if (!next.some((i) => i.id === a.id)) next.push({ id: a.id, url: a.url, name: a.label });
+            if (!next.some((i) => i.id === a.id)) {
+              next.push({ id: a.id, url: a.url, name: a.label, isVideo: !!a.isVideo });
+            }
           }
           return next;
         });
