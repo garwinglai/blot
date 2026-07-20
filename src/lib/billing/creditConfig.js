@@ -16,7 +16,7 @@ export const usdToCredits = (usd) => Math.max(1, Math.ceil((usd || 0) * CREDITS_
 // ── Plans ────────────────────────────────────────────────────────────
 
 export const PLANS = {
-  free: { id: "free", label: "Free", credits: 1000, monthlyGrant: 0, priceUsd: 0 },
+  free: { id: "free", label: "Free", credits: 100, monthlyGrant: 0, priceUsd: 0 },
   light: {
     id: "light",
     label: "Light",
@@ -60,7 +60,7 @@ export function planForStripePrice(priceId) {
 }
 
 /** Credits a brand-new account (and waitlist members) receive to try Blot. */
-export const SIGNUP_GRANT = 1000;
+export const SIGNUP_GRANT = 100;
 
 /**
  * One-time bonus credits granted to anyone who upgrades to Pro. Lands in the

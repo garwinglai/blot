@@ -14,8 +14,8 @@ function PromptChip({ text }) {
 // One step row: copy on one side, a visual on the other. Pass `visual` to
 // override the default screenshot slot (e.g. the live brand-kit showcase).
 // Alternates sides by index for rhythm.
-export default function HowItWorksStep({ step, index, visual }) {
-  const flipped = index % 2 === 1;
+export default function HowItWorksStep({ step, index, visual, flipped: flippedProp }) {
+  const flipped = flippedProp ?? index % 2 === 1;
 
   return (
     <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-2 md:gap-14">

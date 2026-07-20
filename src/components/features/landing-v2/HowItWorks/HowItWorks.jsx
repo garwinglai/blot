@@ -1,7 +1,6 @@
 import { HOW_IT_WORKS_V2 } from "@/content/landing-v2";
 import HowItWorksStep from "./HowItWorksStep";
 import BrandChatCard from "./BrandChatCard";
-import ResearchShowcase from "./ResearchShowcase";
 import CreateChatCard from "./CreateChatCard";
 import CreativeCarousel from "./CreativeCarousel";
 import PlanBriefShowcase from "./PlanBriefShowcase";
@@ -13,18 +12,17 @@ import StepProgress from "./StepProgress";
 function renderStep(step, i) {
   if (step.id === "brand")
     return <UnifiedStep step={step} card={<BrandChatCard />} flipped={false} />;
-  if (step.id === "research") return <ResearchShowcase step={step} />;
   if (step.id === "create") return <CreateStep step={step} />;
   if (step.id === "plan")
     return <HowItWorksStep step={step} index={i} visual={<PlanBriefShowcase />} />;
   if (step.id === "analyze")
-    return <HowItWorksStep step={step} index={i} visual={<AnalyzeShowcase />} />;
+    return <HowItWorksStep step={step} index={i} visual={<AnalyzeShowcase />} flipped={false} />;
   return <HowItWorksStep step={step} index={i} />;
 }
 
-// Steps 1 (URL → brand) and 2 (research) are unified: copy on one side, a single
-// chat card that holds the prompt AND the result on the other. No separate
-// prompt chip — the chat lives in the card. `flipped` alternates the sides.
+// Step 1 (URL → brand) is unified: copy on one side, a single chat card that
+// holds the prompt AND the result on the other. No separate prompt chip — the
+// chat lives in the card. `flipped` alternates the sides.
 function UnifiedStep({ step, card, flipped }) {
   return (
     <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-2 md:gap-14">

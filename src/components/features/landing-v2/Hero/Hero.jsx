@@ -52,9 +52,11 @@ export default function HeroV2({ onOpenSignup }) {
 
       <p className="max-w-lg text-[15px] md:text-[17px] text-slate leading-relaxed mb-8">
         {subhead.pre}
-        <span className="text-slate/70 line-through decoration-slate/40 decoration-1 [text-decoration-skip-ink:none]">
-          {valueLine.strike}
-        </span>
+        {valueLine.strike && (
+          <span className="text-slate/70 line-through decoration-slate/40 decoration-1 [text-decoration-skip-ink:none]">
+            {valueLine.strike}
+          </span>
+        )}
         {valueLine.mid}
         <span className="text-ink font-semibold">{valueLine.emphasis}</span>
       </p>
@@ -67,7 +69,7 @@ export default function HeroV2({ onOpenSignup }) {
 
       <HeroChatInput onOpenSignup={onOpenSignup} />
 
-      <p className="mt-5 text-[13px] text-slate/80">{HERO_V2.creditsNote}</p>
+      <p className="mt-5 text-sm md:text-base font-semibold text-ink">{HERO_V2.creditsNote}</p>
     </div>
   );
 }

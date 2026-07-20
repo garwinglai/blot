@@ -19,7 +19,7 @@ export default function CTAV2({ onOpenSignup, onOpenContact }) {
             Ask us anything
           </button>
         </div>
-        <p className="mt-5 text-xs text-slate">1,000 free credits. No card required.</p>
+        <p className="mt-5 text-xs text-slate">100 free credits. No card required.</p>
       </div>
     </div>
   );

@@ -10,16 +10,16 @@ export const HERO_V2 = {
     { text: "workflow in seconds." },
     // { text: "in seconds, and start driving more sales today." },
   ],
-  // One support line: the agency price struck, then the payoff. Renders as
-  // pre + (strike) + mid + emphasis = "A $3,000/mo ad agency at your fingertips."
+  // One support line. Renders as
+  // pre + (strike) + mid + emphasis = "An entire ad agency at your fingertips."
   subhead: {
-    pre: "A ",
+    pre: "An entire ",
   },
   // Eyebrow above the headline: "Your AI [Meta] Meta Ads Copilot"
   metaEyebrow: { pre: "Your AI", post: "Meta Ads Copilot" },
   valueLine: {
-    strike: "$3,000/mo",
-    mid: " ad agency ",
+    strike: "",
+    mid: "ad agency ",
     emphasis: "at your fingertips.",
   },
   // Outcome pills above the chat input: the metrics Blot moves, with the
@@ -29,9 +29,9 @@ export const HERO_V2 = {
     { label: "ROAS", direction: "up" },
     { label: "CPA", direction: "down" },
   ],
-  // Signup CTA (direct signup, 1,000 free credits)
+  // Signup CTA (direct signup, 100 free credits)
   ctaPrimary: "Get my agent now",
-  creditsNote: "Get 1,000 free credits instantly. 30 seconds to get started.",
+  creditsNote: "Join for free and get 100 credits to try.",
 };
 
 export const PILLARS = [
@@ -192,18 +192,8 @@ export const HOW_IT_WORKS_V2 = [
     prompt: "here's my store: nomohaus.com",
   },
   {
-    id: "research",
-    eyebrow: "Step 2",
-    title: "Find and use already winning ads.",
-    caption:
-      "Replicate succesful competitor ads or boost a popular Instagram posts. Blot will find, analyze, and recommend.",
-    prompt: "show me competitor ads for pet brands",
-    asset: null,
-    assetLabel: "Competitor ad research results in chat",
-  },
-  {
     id: "create",
-    eyebrow: "Step 3",
+    eyebrow: "Step 2",
     title: "Generate winning, on-brand ads in seconds.",
     caption:
       "Share a product photo and/or competitor ad: Blot builds and/or replicates for you, instantly.",
@@ -229,7 +219,7 @@ export const HOW_IT_WORKS_V2 = [
   },
   {
     id: "plan",
-    eyebrow: "Step 4",
+    eyebrow: "Step 3",
     title: "Blot strategizes, plans, and creates your campaigns directly in Meta.",
     caption: "Blot creates, you approve. That's it.",
     prompt: "Create a campaign for my product with my $100/day budget.",
@@ -238,7 +228,7 @@ export const HOW_IT_WORKS_V2 = [
   },
   {
     id: "analyze",
-    eyebrow: "Step 5",
+    eyebrow: "Step 4",
     title: "Blot monitors your campaign, surface findings, and recommends action.",
     caption:
       "Set Blot to monitor your campaigns daily or hourly, it's your choice. Or, turn off monitoring and ask Blot when you want.",
@@ -415,7 +405,7 @@ export const FAQS_V2 = [
   {
     question: "Can I try Blot for free?",
     answer:
-      "Yes. For a limited time, every account starts with 1,000 free credits and no credit card required. Use them to research competitors, build a brand kit, generate ads, and plan a campaign.",
+      "Yes. For a limited time, every account starts with 100 free credits and no credit card required. Use them to research competitors, build a brand kit, generate ads, and plan a campaign.",
     shimmer: { delay: 0, duration: 8 },
   },
 ];
@@ -441,8 +431,8 @@ export const POWERED_BY = [
 export const PRICING_V2 = {
   eyebrow: "Pricing",
   heading: "Every plan does everything.",
-  subhead:
-    "Same AI team, same models on both. The only difference is how much you run each month.",
+  // {signup} is filled in-component from SIGNUP_GRANT.
+  subhead: "Join for free and get {signup} credits to try.",
   // "Access to every model" showcase — every plan uses all of these.
   models: {
     label: "Access to every model",
@@ -460,7 +450,6 @@ export const PRICING_V2 = {
         "Launch 2 to 3 campaigns a month",
         "About 60 AI ad images from your product photos",
         "Run a performance analysis whenever you want",
-        "Hundreds of planning messages",
       ],
     },
     {
@@ -477,11 +466,9 @@ export const PRICING_V2 = {
   ],
   // Shared across both plans — the parts that never change by tier.
   sharedFeatures: [
-    "Connect Meta, Shopify, Canva, Dropbox, Google Drive",
+    "Connect Meta, Shopify, Canva",
     "Your approval before anything goes live",
     "Buy more credits anytime, they never expire",
   ],
   cta: "Join waitlist",
-  // {signup} is filled in-component from SIGNUP_GRANT.
-  footnote: "Start with {signup} free credits. No card required.",
 };

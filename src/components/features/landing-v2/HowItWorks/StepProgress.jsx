@@ -8,7 +8,6 @@ import { motion } from "framer-motion";
 // rail never drifts out of sync with the content order.
 const LABELS = {
   brand: "Learn",
-  research: "Research",
   create: "Create",
   plan: "Launch",
   analyze: "Monitor",
