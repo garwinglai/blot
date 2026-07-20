@@ -142,7 +142,8 @@ translator → HITL):
 
 ## Status: COMPLETE
 
-All four user-facing behaviors are live behind `RESTRATEGIZE_ON_EDIT_ENABLED`:
+All four user-facing behaviors are live. The `RESTRATEGIZE_ON_EDIT_ENABLED` flag referenced in
+the slice notes below was RETIRED 2026-07-20 — this is the default and only path:
 - Manual edit → Blot posts a chat mention of the follow-ons + any soundness warning.
 - Chat-asked edit → follow-ons + warnings bundled onto one approval card, approvable together.
 - No changes needed → nothing surfaced (plan was sound).

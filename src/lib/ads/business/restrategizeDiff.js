@@ -45,17 +45,15 @@ function bidStrategyOf(plan) {
 }
 
 /**
- * Slice 4: when the rethink is on, the deterministic (degraded, cohort:null)
- * structure recompute should NOT silently rebuild the ad sets — the rethink
- * surfaces those changes as suggestions instead. The ONE exception is an
- * objective change: `buildObjectiveUpdate` only rewrites the objective field, so
- * without a rebuild the ad sets keep the old objective's event/shape and the plan
- * can't push. So skip the degraded rebuild for every strategic edit EXCEPT an
- * objective change.
+ * The deterministic (degraded, cohort:null) structure recompute should NOT
+ * silently rebuild the ad sets — the rethink surfaces those changes as
+ * suggestions instead. The ONE exception is an objective change:
+ * `buildObjectiveUpdate` only rewrites the objective field, so without a rebuild
+ * the ad sets keep the old objective's event/shape and the plan can't push. So
+ * skip the degraded rebuild for every strategic edit EXCEPT an objective change.
  * @returns {boolean} true → skip the deterministic structure recompute
  */
-export function shouldSkipDegradedStructureRegen(before, after, flagOn) {
-  if (!flagOn) return false;
+export function shouldSkipDegradedStructureRegen(before, after) {
   const objectiveChanged = (before?.objective || null) !== (after?.objective || null);
   return !objectiveChanged;
 }

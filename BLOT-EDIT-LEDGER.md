@@ -2,7 +2,7 @@
 
 **Status:** In progress (started 2026-07-19)
 **Owner:** Garwing
-Extends [[BLOT-RESTRATEGIZE-ON-EDIT]]. Behind `RESTRATEGIZE_ON_EDIT_ENABLED`.
+Extends [[BLOT-RESTRATEGIZE-ON-EDIT]]. `RESTRATEGIZE_ON_EDIT_ENABLED` is RETIRED — always on.
 
 ## Problem
 
@@ -72,7 +72,8 @@ wants edits to accumulate into a **ledger** and only reanalyze on demand.
 
 All six slices shipped. Manual edits (campaign setup + ad set page) accumulate in the chat
 ledger; Re-review runs one grounded re-analysis over all of them; Blot can propose changes to
-every editable field (campaign + per-ad-set). Behind `RESTRATEGIZE_ON_EDIT_ENABLED`. Full suite
+every editable field (campaign + per-ad-set). Flag `RESTRATEGIZE_ON_EDIT_ENABLED` RETIRED
+2026-07-20 — this is the only path now. Full suite
 3056 pass.
 
 Follow-up (not blocking): a few object ad-set fields (interests/placements/etc.) compare via a

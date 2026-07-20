@@ -269,16 +269,12 @@ export async function PATCH(request, { params }) {
       // (Phase 7 wiring). Structure_decision + budget_type are set to
       // Advantage+ defaults to keep downstream consumers happy.
       //
-      // Slice 4: this rebuild is the DEGRADED (cohort:null) path. When the
-      // rethink is on, it drives structural follow-ons as SUGGESTIONS instead —
-      // so skip the silent rebuild for every strategic edit EXCEPT an objective
-      // change (which needs a rebuild to stay pushable — buildObjectiveUpdate
-      // only rewrites the objective field, not the ad-set shape/event).
-      const skipDegradedStructure = shouldSkipDegradedStructureRegen(
-        existing.plan_data,
-        pd,
-        process.env.RESTRATEGIZE_ON_EDIT_ENABLED === "true",
-      );
+      // This rebuild is the DEGRADED (cohort:null) path. The rethink drives
+      // structural follow-ons as SUGGESTIONS instead — so skip the silent
+      // rebuild for every strategic edit EXCEPT an objective change (which needs
+      // a rebuild to stay pushable — buildObjectiveUpdate only rewrites the
+      // objective field, not the ad-set shape/event).
+      const skipDegradedStructure = shouldSkipDegradedStructureRegen(existing.plan_data, pd);
       if (skipDegradedStructure) {
         console.info(`[restrategize] planId=${id} skipped degraded structure recompute (rethink drives it)`);
       }
@@ -411,11 +407,9 @@ export async function PATCH(request, { params }) {
     // Manual strategic edit → append to the edit LEDGER instead of firing a Blot
     // turn. The ledger accumulates edits; the user reanalyzes on demand from the
     // ledger card in chat (Re-review). Chat-origin edits are skipped — they
-    // already surface the rethink on the propose_plan_edit card. Gated OFF by
-    // default; non-fatal.
+    // already surface the rethink on the propose_plan_edit card. Non-fatal.
     let editLedger = null;
     if (
-      process.env.RESTRATEGIZE_ON_EDIT_ENABLED === "true" &&
       editSource !== "chat" &&
       existing.conversation_id &&
       updates &&

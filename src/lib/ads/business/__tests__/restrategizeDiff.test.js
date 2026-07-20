@@ -35,16 +35,12 @@ describe("reconstructWorkingDraftFromPlan", () => {
 });
 
 describe("shouldSkipDegradedStructureRegen", () => {
-  it("never skips when the flag is off (legacy behavior)", () => {
-    expect(shouldSkipDegradedStructureRegen({ objective: "SALES" }, { objective: "SALES" }, false)).toBe(false);
-  });
-
-  it("skips when flag on and objective is unchanged (rethink drives it)", () => {
-    expect(shouldSkipDegradedStructureRegen({ objective: "SALES" }, { objective: "SALES" }, true)).toBe(true);
+  it("skips when the objective is unchanged (rethink drives it)", () => {
+    expect(shouldSkipDegradedStructureRegen({ objective: "SALES" }, { objective: "SALES" })).toBe(true);
   });
 
   it("does NOT skip when the objective changed (rebuild needed to stay pushable)", () => {
-    expect(shouldSkipDegradedStructureRegen({ objective: "SALES" }, { objective: "LEADS" }, true)).toBe(false);
+    expect(shouldSkipDegradedStructureRegen({ objective: "SALES" }, { objective: "LEADS" })).toBe(false);
   });
 });
 

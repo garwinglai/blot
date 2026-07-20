@@ -244,13 +244,13 @@ export function createProposePlanEditTool(context) {
         proposedChanges: effectiveChanges.map((c) => ({ field: c.field, newValue: c.new_value })),
       });
 
-      // Re-strategize on edit (Slice 2). Apply the proposed changes to the plan
-      // IN MEMORY, re-run the strategist with real inputs, and bundle the reasoned
-      // follow-on diff onto the card so the user approves the whole picture at
-      // once. Suggest-only — nothing is applied here; the card still gates.
-      // Gated off by default; non-fatal so a rethink miss never blocks the card.
+      // Re-strategize on edit. Apply the proposed changes to the plan IN MEMORY,
+      // re-run the strategist with real inputs, and bundle the reasoned follow-on
+      // diff onto the card so the user approves the whole picture at once.
+      // Suggest-only — nothing is applied here; the card still gates.
+      // Non-fatal so a rethink miss never blocks the card.
       let rethink = null;
-      if (process.env.RESTRATEGIZE_ON_EDIT_ENABLED === "true" && supabase && userId && conversationId) {
+      if (supabase && userId && conversationId) {
         try {
           const { updates } = buildPlanEditPayload({ changes: effectiveChanges, planData: plan });
           const afterPlanData = deepMergePlanData(plan, updates);
