@@ -14,6 +14,7 @@ import { FAQV2 } from "./FAQ";
 import { PricingV2 } from "./Pricing";
 import { BackToTop } from "./BackToTop";
 import { AskQuestionModal } from "./AskQuestion";
+import { WaitlistModal } from "../landing/WaitlistModal";
 import { LoginModal } from "@/components/features/auth";
 
 function PaperTexture() {
@@ -66,8 +67,8 @@ function HeroSection({ onOpenSignup }) {
 }
 
 export default function LandingPageV2() {
-  const [isLoginOpen, setIsLoginOpen] = useState(false);
-  const [loginDefaultSignUp, setLoginDefaultSignUp] = useState(true);
+  const [isWaitlistOpen, setIsWaitlistOpen] = useState(false);
+  const [isSignInOpen, setIsSignInOpen] = useState(false);
   const [isContactOpen, setIsContactOpen] = useState(false);
 
   // Pricing lives in-page now: nav + FAQ links smooth-scroll to the section.
@@ -75,17 +76,17 @@ export default function LandingPageV2() {
     document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" });
   const openContact = () => setIsContactOpen(true);
 
-  // Signup-first: hero, nav, and CTA open the modal in sign-up mode.
-  const openSignup = () => {
-    setLoginDefaultSignUp(true);
-    setIsLoginOpen(true);
-  };
-  const closeLogin = () => setIsLoginOpen(false);
+  // Waitlist-first: hero, nav, and CTA open the waitlist modal.
+  const openWaitlist = () => setIsWaitlistOpen(true);
+  const closeWaitlist = () => setIsWaitlistOpen(false);
+
+  // Footer sign-in keeps a way in for testing while the waitlist gate is up.
+  const openSignIn = () => setIsSignInOpen(true);
 
   return (
     <>
       <TopNav
-        onOpenSignup={openSignup}
+        onOpenSignup={openWaitlist}
         onOpenContact={openContact}
         onOpenPricing={openPricing}
       />
@@ -93,23 +94,25 @@ export default function LandingPageV2() {
       <div className="bg-paper relative">
         <PaperTexture />
 
-        <HeroSection onOpenSignup={openSignup} />
+        <HeroSection onOpenSignup={openWaitlist} />
 
         <HowItWorksV2 />
         <TaglineV2 />
         <FAQV2
           onOpenPricing={openPricing}
-          onOpenSignup={openSignup}
+          onOpenSignup={openWaitlist}
           onOpenContact={openContact}
         />
-        <PricingV2 onOpenSignup={openSignup} />
-        <Footer />
+        <PricingV2 onOpenSignup={openWaitlist} />
+        <Footer onSignIn={openSignIn} />
       </div>
 
+      <WaitlistModal isOpen={isWaitlistOpen} onClose={closeWaitlist} />
+
       <LoginModal
-        isOpen={isLoginOpen}
-        onClose={closeLogin}
-        defaultSignUp={loginDefaultSignUp}
+        isOpen={isSignInOpen}
+        onClose={() => setIsSignInOpen(false)}
+        defaultSignUp={false}
       />
 
       <AskQuestionModal

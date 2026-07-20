@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 
-export default function Footer() {
+export default function Footer({ onSignIn }) {
   const currentYear = new Date().getFullYear();
 
   return (
@@ -27,6 +27,18 @@ export default function Footer() {
           >
             Terms of Service
           </Link>
+          {onSignIn && (
+            <>
+              <span className="text-slate/30">|</span>
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="text-xs text-slate/60 hover:text-slate transition-colors"
+              >
+                Sign in
+              </button>
+            </>
+          )}
         </div>
 
         <p className="text-xs text-slate/60">© {currentYear} Blot Studios</p>

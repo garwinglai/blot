@@ -10,7 +10,7 @@ export default function CTAV2({ onOpenSignup, onOpenContact }) {
             onClick={onOpenSignup}
             className="w-full px-8 py-3 bg-coal text-cream text-base font-medium rounded-lg transition-all duration-200 hover:opacity-90"
           >
-            Start free in 5 seconds
+            Join waitlist
           </button>
           <button
             onClick={onOpenContact}
