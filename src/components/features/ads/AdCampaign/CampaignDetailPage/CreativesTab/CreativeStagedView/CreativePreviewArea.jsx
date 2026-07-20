@@ -50,7 +50,10 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
   const [regenOpen, setRegenOpen] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const safetyTimerRef = useRef(null);
-  const { assets } = useAssets();
+  // rawAssets, not assets: the transformed list renames mime_type -> mimeType
+  // and is subject to the hook's own tab/search filters. A by-id lookup wants
+  // the raw rows.
+  const { rawAssets } = useAssets();
 
   // Posts the regen prompt into chat via the same `blot:auto-send` pipe
   // CampaignDetailContent uses for plan-approval auto-prompts. Blot
@@ -105,10 +108,10 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
   // per placement at delivery (see the push note below). Per-placement crops are
   // deferred, so there's no variant resolution here — just the primary asset.
   const previewAsset = effectiveAssetId
-    ? (assets || []).find((a) => a.id === effectiveAssetId) || null
+    ? (rawAssets || []).find((a) => a.id === effectiveAssetId) || null
     : null;
   const assetForPreview = previewAsset
-    ? { url: previewAsset.url, mime_type: previewAsset.mime_type || "image/jpeg" }
+    ? { url: previewAsset.url, mime_type: previewAsset.mime_type || "" }
     : null;
 
   const previewCopy = {

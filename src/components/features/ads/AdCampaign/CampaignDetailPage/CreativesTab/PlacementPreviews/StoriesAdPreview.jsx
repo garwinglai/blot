@@ -3,6 +3,7 @@
 import { ctaLabel } from "./ctaLabels";
 import { truncateForDisplay } from "./truncateForDisplay";
 import PreviewEmptyState from "./PreviewEmptyState";
+import PreviewMedia, { hasPreviewableMedia } from "./PreviewMedia";
 
 /**
  * Stories placement preview — Meta's full-bleed 9:16 vertical format.
@@ -23,7 +24,7 @@ export default function StoriesAdPreview({
   fit = "cover",          // "cover" (fill+crop) | "contain" (letterbox in frame)
   width = 220,
 }) {
-  const isImage = asset?.url && !(asset?.mime_type || "").startsWith("video/");
+  const hasMedia = hasPreviewableMedia(asset);
   const objectFit = fit === "contain" ? "object-contain" : "object-cover";
   const { text: captionText, truncated: captionTruncated } = truncateForDisplay("primary_text", copy?.primary_text || "");
 
@@ -32,9 +33,9 @@ export default function StoriesAdPreview({
       className="relative bg-black border border-slate/15 rounded-2xl overflow-hidden text-white shadow-sm"
       style={{ width, aspectRatio: "9/16" }}
     >
-      {/* Image background */}
-      {isImage ? (
-        <img src={asset.url} alt="" className={`absolute inset-0 w-full h-full ${objectFit}`} />
+      {/* Creative background */}
+      {hasMedia ? (
+        <PreviewMedia asset={asset} className={`absolute inset-0 w-full h-full ${objectFit}`} />
       ) : (
         <div className="absolute inset-0">
           <PreviewEmptyState aspectRatio="9/16" hint="Stories needs a 9:16 asset" />

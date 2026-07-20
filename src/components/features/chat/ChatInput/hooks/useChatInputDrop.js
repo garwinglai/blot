@@ -25,6 +25,9 @@ export default function useChatInputDrop({
 }) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [isUploadingDrop, setIsUploadingDrop] = useState(false);
+  // What's being uploaded, so the overlay can name it. "file" covers the PDF
+  // case, where neither "image" nor "video" is honest.
+  const [uploadKind, setUploadKind] = useState("image");
 
   const handleDragOver = useCallback((e) => {
     if (e.dataTransfer.types?.includes("application/json") || e.dataTransfer.types?.includes("Files")) {
@@ -54,6 +57,7 @@ export default function useChatInputDrop({
           return;
         }
         try {
+          setUploadKind(isVideo ? "video" : file.type === "application/pdf" ? "file" : "image");
           setIsUploadingDrop(true);
           // onUploadFile routes by media type: a video goes to the `videos`
           // bucket via the signed-URL flow and is saved to the user's library
@@ -91,6 +95,7 @@ export default function useChatInputDrop({
         if (parsed.source === "research" && parsed.fetchUrl && onUploadFile) {
           if (draftImages.some((i) => i.researchId === parsed.id)) return;
           try {
+            setUploadKind("image");
             setIsUploadingDrop(true);
             const resp = await fetch(parsed.fetchUrl);
             if (!resp.ok) throw new Error("Could not load that image");
@@ -142,5 +147,5 @@ export default function useChatInputDrop({
     [setDraftImages, onUploadFile, draftImages, onInsertAssetMention, onInsertProductMention]
   );
 
-  return { isDragOver, isUploadingDrop, handleDragOver, handleDragLeave, handleDrop };
+  return { isDragOver, isUploadingDrop, uploadKind, handleDragOver, handleDragLeave, handleDrop };
 }

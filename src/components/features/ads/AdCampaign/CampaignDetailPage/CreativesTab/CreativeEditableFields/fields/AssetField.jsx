@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { PhotoIcon, ArrowsPointingOutIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
+import { PlayIcon } from "@heroicons/react/24/solid";
 import { useAssets } from "@/hooks/brand";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { Modal } from "@/components/ui/Modal";
@@ -138,11 +139,21 @@ export default function AssetField({ planId, adIndex, creative, onSaved, onPrevi
       >
         {enlarged && (
           <div className="flex items-center justify-center p-2">
-            <img
-              src={enlarged.url}
-              alt=""
-              className="max-h-[72vh] w-auto rounded-md object-contain"
-            />
+            {(enlarged.asset?.mime_type || "").startsWith("video/") ? (
+              <video
+                src={enlarged.url}
+                controls
+                autoPlay
+                playsInline
+                className="max-h-[72vh] w-auto rounded-md"
+              />
+            ) : (
+              <img
+                src={enlarged.url}
+                alt=""
+                className="max-h-[72vh] w-auto rounded-md object-contain"
+              />
+            )}
           </div>
         )}
       </Modal>
@@ -176,14 +187,20 @@ function PrimaryAsset({ thumb, onEnlarge, onEdit }) {
           {isImage ? (
             <img src={thumb.url} alt="" className={known ? "w-full h-full object-cover" : "block w-full h-auto"} />
           ) : (
-            <div className={`flex items-center justify-center text-slate/60 ${known ? "w-full h-full" : "w-full aspect-square"}`}>
-              <PhotoIcon className="w-8 h-8" />
-            </div>
+            <video
+              src={`${thumb.url}#t=0.1`}
+              muted
+              playsInline
+              preload="metadata"
+              className={known ? "w-full h-full object-cover" : "block w-full h-auto"}
+            />
           )}
           {/* Enlarge affordance — surfaces on hover, mirrors the variant thumbs. */}
           <div className="absolute inset-0 bg-coal/0 group-hover:bg-coal/20 transition-colors flex items-center justify-center pointer-events-none">
             <ArrowsPointingOutIcon className="w-5 h-5 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
           </div>
+          {/* Video marker — bottom-LEFT so it never collides with Edit. */}
+          {!isImage && <VideoBadge />}
         </button>
         {isImage && (
           <button
@@ -222,18 +239,35 @@ function VariantThumb({ thumb, onEnlarge }) {
         {isImage ? (
           <img src={thumb.url} alt="" className="w-full h-full object-cover" />
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-slate/60">
-            <PhotoIcon className="w-5 h-5" />
-          </div>
+          <video
+            src={`${thumb.url}#t=0.1`}
+            muted
+            playsInline
+            preload="metadata"
+            className="w-full h-full object-cover"
+          />
         )}
         <div className="absolute inset-0 bg-coal/0 group-hover:bg-coal/25 transition-colors flex items-center justify-center">
           <ArrowsPointingOutIcon className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
         </div>
+        {!isImage && <VideoBadge />}
       </button>
       {thumb.label && (
         <span className="text-[10px] text-slate/60 font-medium leading-none">{thumb.label}</span>
       )}
     </div>
+  );
+}
+
+/**
+ * Marks a thumbnail as video. Sits bottom-left so it clears the Edit button on
+ * the primary asset, and stays visible through the hover overlay.
+ */
+function VideoBadge() {
+  return (
+    <span className="absolute bottom-2 left-2 inline-flex items-center justify-center rounded-full bg-coal/70 p-1.5 backdrop-blur-sm pointer-events-none">
+      <PlayIcon className="w-3 h-3 text-cream translate-x-px" />
+    </span>
   );
 }
 

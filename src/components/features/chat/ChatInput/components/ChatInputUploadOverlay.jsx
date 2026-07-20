@@ -3,7 +3,7 @@
 import { motion, AnimatePresence } from "motion/react";
 import { LoadingSpinner } from "@/components/ui";
 
-export default function ChatInputUploadOverlay({ isUploading }) {
+export default function ChatInputUploadOverlay({ isUploading, kind = "image" }) {
   return (
     <AnimatePresence>
       {isUploading && (
@@ -17,7 +17,7 @@ export default function ChatInputUploadOverlay({ isUploading }) {
       >
         <div className="flex items-center gap-3 text-cream">
           <LoadingSpinner size="sm" className="!border-cream/30 !border-t-paper !w-4 !h-4" />
-          <span className="text-sm font-medium">Uploading image…</span>
+          <span className="text-sm font-medium">Uploading {kind}…</span>
         </div>
       </motion.div>
       )}

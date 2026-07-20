@@ -213,7 +213,7 @@ export default function ChatInput({
           onDragLeave={ui.handleDragLeave}
           onDrop={ui.handleDrop}
         >
-          <ChatInputUploadOverlay isUploading={ui.isUploadingDrop} />
+          <ChatInputUploadOverlay isUploading={ui.isUploadingDrop} kind={ui.uploadKind} />
           <ChatInputToolbar
             modelSelections={{
               image: { model: ui.imageModel, auto: ui.imageAuto },

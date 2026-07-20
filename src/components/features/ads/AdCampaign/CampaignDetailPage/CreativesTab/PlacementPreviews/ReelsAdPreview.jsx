@@ -3,6 +3,7 @@
 import { ctaLabel } from "./ctaLabels";
 import { truncateForDisplay } from "./truncateForDisplay";
 import PreviewEmptyState from "./PreviewEmptyState";
+import PreviewMedia, { hasPreviewableMedia } from "./PreviewMedia";
 
 /**
  * Reels placement preview — Meta's 9:16 vertical Reels/Instagram Reels
@@ -24,7 +25,7 @@ export default function ReelsAdPreview({
   fit = "cover",          // "cover" (fill+crop) | "contain" (letterbox in frame)
   width = 220,
 }) {
-  const isImage = asset?.url && !(asset?.mime_type || "").startsWith("video/");
+  const hasMedia = hasPreviewableMedia(asset);
   const objectFit = fit === "contain" ? "object-contain" : "object-cover";
   const { text: captionText, truncated: captionTruncated } = truncateForDisplay("primary_text", copy?.primary_text || "");
 
@@ -34,11 +35,11 @@ export default function ReelsAdPreview({
       style={{ width, aspectRatio: "9/16" }}
     >
       {/* Background */}
-      {isImage ? (
-        <img src={asset.url} alt="" className={`absolute inset-0 w-full h-full ${objectFit}`} />
+      {hasMedia ? (
+        <PreviewMedia asset={asset} className={`absolute inset-0 w-full h-full ${objectFit}`} />
       ) : (
         <div className="absolute inset-0">
-          <PreviewEmptyState aspectRatio="9/16" hint="Reels needs a 9:16 asset (or video)" />
+          <PreviewEmptyState aspectRatio="9/16" hint="Reels needs a 9:16 asset" />
         </div>
       )}
 

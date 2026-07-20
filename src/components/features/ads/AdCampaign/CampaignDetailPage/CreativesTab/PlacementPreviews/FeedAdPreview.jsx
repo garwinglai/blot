@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ctaLabel } from "./ctaLabels";
 import { truncateForDisplay } from "./truncateForDisplay";
 import PreviewEmptyState from "./PreviewEmptyState";
+import PreviewMedia, { hasPreviewableMedia } from "./PreviewMedia";
 
 /**
  * Feed placement preview — Meta's mobile Facebook/Instagram feed UI.
@@ -31,7 +32,7 @@ export default function FeedAdPreview({
   const natural = aspectRatio === "auto";
   const ar = aspectRatio === "4/5" ? "4/5" : aspectRatio === "9/16" ? "9/16" : "1/1";
   const objectFit = fit === "contain" ? "object-contain" : "object-cover";
-  const isImage = asset?.url && !(asset?.mime_type || "").startsWith("video/");
+  const hasMedia = hasPreviewableMedia(asset);
 
   // Truncate at Meta's documented display thresholds (125 / 40 / 27 chars),
   // not the preview card's own line wrapping. See truncateForDisplay.js.
@@ -90,19 +91,19 @@ export default function FeedAdPreview({
         </p>
       )}
 
-      {/* Image — "auto" renders at natural height (no frame, no bars, real feed
-          behavior); a fixed ar `contain`-letterboxes a non-matching variant on
-          neutral gray so it reads like the real crop instead of resizing. */}
-      {isImage ? (
+      {/* Creative — "auto" renders at natural height (no frame, no bars, real
+          feed behavior); a fixed ar `contain`-letterboxes a non-matching variant
+          on neutral gray so it reads like the real crop instead of resizing. */}
+      {hasMedia ? (
         natural ? (
-          <img src={asset.url} alt="" className="block w-full h-auto" />
+          <PreviewMedia asset={asset} className="block w-full h-auto" natural />
         ) : (
           <div className="bg-slate/10" style={{ aspectRatio: ar }}>
-            <img src={asset.url} alt="" className={`w-full h-full ${objectFit}`} />
+            <PreviewMedia asset={asset} className={`w-full h-full ${objectFit}`} />
           </div>
         )
       ) : (
-        <PreviewEmptyState aspectRatio={ar} hint={asset?.url ? "Video preview not shown" : "Drop a 1:1 or 4:5 asset on this ad"} />
+        <PreviewEmptyState aspectRatio={ar} hint="Drop a 1:1 or 4:5 asset on this ad" />
       )}
 
       {/* CTA card */}

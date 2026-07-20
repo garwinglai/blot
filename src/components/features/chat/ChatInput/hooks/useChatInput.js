@@ -206,7 +206,7 @@ export default function useChatInput({
     handleInputChange(next, next.length);
   }, [value, handleInputChange]);
 
-  const { isDragOver, isUploadingDrop, handleDragOver, handleDragLeave, handleDrop } = useChatInputDrop({
+  const { isDragOver, isUploadingDrop, uploadKind, handleDragOver, handleDragLeave, handleDrop } = useChatInputDrop({
     inputRef,
     draftImages,
     setDraftImages,
@@ -755,6 +755,7 @@ export default function useChatInput({
     isSubmitting,
     isDragOver,
     isUploadingDrop,
+    uploadKind,
     selectedModel,
     setSelectedModel,
     videoModel,
