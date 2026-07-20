@@ -55,7 +55,7 @@ export default function EditLedgerCard({ ledger, onReReview, onDeny, busy = fals
           onClick={onDeny}
           disabled={busy}
         >
-          Deny
+          Don&apos;t review
         </Button>
       </div>
     </div>
