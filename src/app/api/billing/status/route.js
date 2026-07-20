@@ -5,8 +5,10 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { getStripe } from "@/services/stripe";
 import {
   PLANS,
+  PAID_PLAN_IDS,
   SIGNUP_GRANT,
   PRO_SIGNUP_BONUS,
   REFERRAL_REWARD,
@@ -29,9 +31,29 @@ export async function GET() {
 
   const { data: uc } = await supabase
     .from("user_credits")
-    .select("plan, balance, subscription_balance, monthly_grant, subscription_status, period_start, period_end, early_bird, auto_spend_purchased, refund_requested_at")
+    .select("plan, balance, subscription_balance, monthly_grant, subscription_status, period_start, period_end, early_bird, auto_spend_purchased, refund_requested_at, pending_plan, stripe_subscription_id")
     .eq("user_id", user.id)
     .maybeSingle();
+
+  // The renewal date (used for "resets on", the cancel date, and the downgrade
+  // switch date) must never read stale. The DB value can lag if a renewal webhook
+  // was missed, so for an active subscriber we source it live from Stripe. Falls
+  // back to the stored value if Stripe is unreachable.
+  let periodEnd = uc?.period_end || null;
+  const activeSub =
+    uc?.stripe_subscription_id &&
+    ["active", "canceling", "past_due"].includes(uc?.subscription_status);
+  if (activeSub) {
+    try {
+      const sub = await getStripe().subscriptions.retrieve(uc.stripe_subscription_id);
+      // Stripe's 2025+ API moved current_period_end off the subscription onto each
+      // item; fall back to the top-level field for older API versions.
+      const end = sub?.items?.data?.[0]?.current_period_end ?? sub?.current_period_end;
+      if (end) periodEnd = new Date(end * 1000).toISOString();
+    } catch {
+      /* keep the stored value */
+    }
+  }
 
   // balance column = purchased pool; subscription_balance = plan/free allotment.
   const planBalance = uc?.subscription_balance || 0;
@@ -60,7 +82,7 @@ export async function GET() {
     monthlyGrant: uc?.monthly_grant || 0,
     subscriptionStatus: uc?.subscription_status || "inactive",
     refundRequested: !!uc?.refund_requested_at,
-    periodEnd: uc?.period_end || null,
+    periodEnd,
     earlyBird: uc?.early_bird || false,
     // Defaults to true (matches the column default) so the toggle reflects the
     // live spend behavior even before the column exists / for legacy rows.
@@ -69,6 +91,16 @@ export async function GET() {
     referralReward: REFERRAL_REWARD,
     referralLink: `${appUrl()}/?ref=${user.id}`,
     freeGrant: SIGNUP_GRANT,
+    // The plan the account switches to at period end (scheduled downgrade), or null.
+    pendingPlan: uc?.pending_plan || null,
+    // Every paid plan the change-plan / checkout UI can offer, cheapest first.
+    plans: PAID_PLAN_IDS.map((id) => ({
+      id,
+      label: PLANS[id].label,
+      credits: PLANS[id].monthlyGrant,
+      priceUsd: PLANS[id].priceUsd,
+    })),
+    // Kept for back-compat with the single-plan client.
     pro: { credits: PLANS.pro.credits, priceUsd: PLANS.pro.priceUsd },
     topup: { perCreditUsd: TOPUP_PER_CREDIT_USD, minUsd: TOPUP_MIN_USD, presets: TOPUP_PRESETS_USD },
   });

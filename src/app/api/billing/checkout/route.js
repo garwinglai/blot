@@ -9,7 +9,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { createAdminClient } from "@/services/database/admin";
 import { getStripe } from "@/services/stripe";
-import { PLANS, TOPUP_MIN_USD, TOPUP_MAX_USD, creditsForTopupUsd } from "@/lib/billing/creditConfig";
+import { PLANS, PAID_PLAN_IDS, TOPUP_MIN_USD, TOPUP_MAX_USD, creditsForTopupUsd } from "@/lib/billing/creditConfig";
 
 export const runtime = "nodejs";
 
@@ -38,7 +38,9 @@ export async function POST(request) {
     return NextResponse.json({ error: "Billing is not configured yet." }, { status: 503 });
   }
 
-  const { type, amountUsd } = await request.json();
+  // `plan` selects which subscription price to buy (defaults to pro for back-compat
+  // with the single-plan client). Only paid plans are checkout-able.
+  const { type, amountUsd, plan = "pro" } = await request.json();
   const admin = createAdminClient();
 
   const customerId = await getOrCreateCustomer(stripe, admin, user.id, user.email);
@@ -58,15 +60,21 @@ export async function POST(request) {
 
   let session;
   if (type === "subscription") {
-    if (!PLANS.pro.stripePriceId) {
+    if (!PAID_PLAN_IDS.includes(plan)) {
+      return NextResponse.json({ error: "Invalid plan." }, { status: 400 });
+    }
+    const priceId = PLANS[plan].stripePriceId;
+    if (!priceId) {
       return NextResponse.json({ error: "Subscription price not configured." }, { status: 503 });
     }
     session = await stripe.checkout.sessions.create({
       ...common,
       mode: "subscription",
-      line_items: [{ price: PLANS.pro.stripePriceId, quantity: 1 }],
-      subscription_data: { metadata: { userId: user.id } },
-      metadata: { userId: user.id, type: "subscription" },
+      line_items: [{ price: priceId, quantity: 1 }],
+      // Stamp the plan on the subscription so the webhook can resolve it even before
+      // the price→plan map is consulted (belt-and-suspenders with planForStripePrice).
+      subscription_data: { metadata: { userId: user.id, plan } },
+      metadata: { userId: user.id, type: "subscription", plan },
     });
   } else if (type === "topup") {
     const amt = Number(amountUsd);

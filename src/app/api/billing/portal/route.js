@@ -10,6 +10,38 @@ import { getStripe } from "@/services/stripe";
 
 export const runtime = "nodejs";
 
+// Cached across warm invocations so we don't list/create a config every open.
+let cachedPortalConfigId = null;
+
+/**
+ * A portal configuration with PLAN SWITCHING DISABLED — upgrades/downgrades must
+ * go through our /api/billing/change-plan flow so the credit-delta and scheduled-
+ * downgrade logic always runs. Cancel, card update, and invoices stay on. Reused
+ * by tag (metadata.blot) so repeated opens don't clutter the Stripe account.
+ */
+async function getLockedPortalConfig(stripe, appUrl) {
+  if (cachedPortalConfigId) return cachedPortalConfigId;
+  const list = await stripe.billingPortal.configurations.list({ limit: 100 });
+  const existing = list.data.find((c) => c.active && c.metadata?.blot === "locked_plan_switch");
+  if (existing) {
+    cachedPortalConfigId = existing.id;
+    return existing.id;
+  }
+  const created = await stripe.billingPortal.configurations.create({
+    business_profile: { headline: "Manage your Blot subscription" },
+    metadata: { blot: "locked_plan_switch" },
+    default_return_url: `${appUrl}/settings?tab=billing`,
+    features: {
+      subscription_update: { enabled: false },
+      subscription_cancel: { enabled: true, mode: "at_period_end" },
+      payment_method_update: { enabled: true },
+      invoice_history: { enabled: true },
+    },
+  });
+  cachedPortalConfigId = created.id;
+  return created.id;
+}
+
 export async function POST(request) {
   const { user, error: authError } = await getAuthUser();
   if (authError || !user) {
@@ -31,8 +63,10 @@ export async function POST(request) {
   }
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin;
+  const configuration = await getLockedPortalConfig(stripe, appUrl);
   const session = await stripe.billingPortal.sessions.create({
     customer: uc.stripe_customer_id,
+    configuration,
     return_url: `${appUrl}/settings?tab=billing`,
   });
 

@@ -1,7 +1,7 @@
 /**
- * Schedule the Pro subscription to end at the current period's end and flag the
- * account "canceling" (keeps Pro + plan credits until then). Shared by the cancel
- * endpoint and the refund-request flow — a refund also cancels. Safe for comped
+ * Schedule the paid subscription to end at the current period's end and flag the
+ * account "canceling" (keeps the plan + plan credits until then). Shared by the
+ * cancel endpoint and the refund-request flow — a refund also cancels. Safe for comped
  * accounts with no Stripe subscription: it just flags the status.
  *
  * Returns { ok: true } or { ok: false, error } so callers can map it to a response.
@@ -25,6 +25,12 @@ export async function scheduleCancellation(userId, email) {
   if (uc?.stripe_subscription_id) {
     try {
       const stripe = getStripe();
+      // A pending downgrade makes the subscription schedule-managed, and Stripe
+      // rejects a direct cancel on those — release the schedule first so the
+      // subscription is plain, then cancel at period end. (Canceling supersedes the
+      // downgrade; the account drops to free when the period ends either way.)
+      const sub = await stripe.subscriptions.retrieve(uc.stripe_subscription_id);
+      if (sub.schedule) await stripe.subscriptionSchedules.release(sub.schedule);
       await stripe.subscriptions.update(uc.stripe_subscription_id, { cancel_at_period_end: true });
     } catch (err) {
       console.error("[billing] scheduleCancellation stripe failed:", err.message);
@@ -36,7 +42,7 @@ export async function scheduleCancellation(userId, email) {
   // (drop to free, forfeit leftover plan credits) when the period actually ends.
   await admin
     .from("user_credits")
-    .update({ subscription_status: "canceling", updated_at: new Date().toISOString() })
+    .update({ subscription_status: "canceling", pending_plan: null, updated_at: new Date().toISOString() })
     .eq("user_id", userId);
 
   // Let the user know, but only on the first cancellation — a refund request from

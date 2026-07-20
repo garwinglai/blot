@@ -51,7 +51,7 @@ export async function POST(request) {
   const { data: debits } = await ledgerQuery;
   const creditsUsedThisPeriod = (debits || []).reduce((s, r) => s + Math.max(0, -(r.delta || 0)), 0);
 
-  // Most recent subscription payment — the $99 the founder would refund.
+  // Most recent subscription payment — the charge the founder would refund.
   const { data: lastPay } = await admin
     .from("payments")
     .select("amount_usd, stripe_invoice_id, stripe_payment_intent_id, created_at")

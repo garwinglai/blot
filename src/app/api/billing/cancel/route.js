@@ -1,7 +1,7 @@
 /**
- * POST /api/billing/cancel — schedule the Pro subscription to end at period end.
+ * POST /api/billing/cancel — schedule the paid subscription to end at period end.
  *
- * The user keeps Pro access and their remaining plan credits for the rest of the
+ * The user keeps plan access and their remaining plan credits for the rest of the
  * billing period they already paid for. Stripe stops billing (cancel_at_period_end)
  * and, when the period actually ends, fires customer.subscription.deleted — that's
  * where markSubscriptionCanceled drops the user to free and forfeits leftover plan

@@ -1,6 +1,6 @@
 /**
  * GET /api/billing/history — unified billing history for the current user:
- * real payments (Pro subscriptions, credit top-ups) plus promotional credit
+ * real payments (subscriptions, credit top-ups) plus promotional credit
  * grants (signup gift, referral reward, Pro bonus). Paid payments are
  * downloadable via /api/billing/invoice/[id]; grants have no invoice.
  */
@@ -43,7 +43,7 @@ export async function GET() {
     items.push({
       kind: "payment",
       id: p.id,
-      label: p.type === "subscription" ? "Pro subscription" : "Credit top-up",
+      label: p.type === "subscription" ? "Subscription" : "Credit top-up",
       amountUsd: Number(p.amount_usd) || 0,
       credits: p.credits_granted || 0,
       status: p.status,

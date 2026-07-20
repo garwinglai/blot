@@ -13,6 +13,7 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { createAdminClient } from "@/services/database/admin";
 import { getStripe } from "@/services/stripe";
 import { recordTopupPayment, recordSubscriptionInvoice } from "@/lib/billing/credits";
+import { planForStripePrice } from "@/lib/billing/creditConfig";
 
 export const runtime = "nodejs";
 
@@ -64,10 +65,17 @@ export async function POST(request) {
         .eq("user_id", user.id);
 
       const line = inv.lines?.data?.[0];
+      // Resolve which plan was bought so a Light checkout grants 1,000 (not the
+      // Pro default). The session's stamped metadata is the primary source; the
+      // invoice line's price is the fallback. billing_reason is subscription_create
+      // for this first invoice, which is what unlocks the Pro signup bonus.
+      const plan = session.metadata?.plan || planForStripePrice(line?.price?.id) || "pro";
       await recordSubscriptionInvoice({
         userId: user.id,
         invoiceId: inv.id,
         amountUsd: (inv.amount_paid || 0) / 100,
+        plan,
+        billingReason: inv.billing_reason || "subscription_create",
         periodStart: line?.period?.start ? new Date(line.period.start * 1000).toISOString() : null,
         periodEnd: line?.period?.end ? new Date(line.period.end * 1000).toISOString() : null,
       });

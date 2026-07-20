@@ -17,6 +17,14 @@ export const usdToCredits = (usd) => Math.max(1, Math.ceil((usd || 0) * CREDITS_
 
 export const PLANS = {
   free: { id: "free", label: "Free", credits: 1000, monthlyGrant: 0, priceUsd: 0 },
+  light: {
+    id: "light",
+    label: "Light",
+    credits: 1000,
+    monthlyGrant: 1000, // re-granted each renewal
+    priceUsd: 45,
+    stripePriceId: process.env.STRIPE_PRICE_LIGHT,
+  },
   pro: {
     id: "pro",
     label: "Pro",
@@ -26,6 +34,30 @@ export const PLANS = {
     stripePriceId: process.env.STRIPE_PRICE_PRO,
   },
 };
+
+/** The ordered set of PAID plans, cheapest first. Drives upgrade/downgrade tiering
+ *  and the pricing UI so adding a tier is a one-line change here. */
+export const PAID_PLAN_IDS = ["light", "pro"];
+
+/** Rank of a paid plan (higher = more credits). -1 for free/unknown. Used to tell
+ *  an upgrade from a downgrade without hardcoding the pair. */
+export const planRank = (planId) => PAID_PLAN_IDS.indexOf(planId);
+
+/** Resolve a plan config by id (falls back to free for anything unknown). */
+export const planById = (planId) => PLANS[planId] || PLANS.free;
+
+/**
+ * Map a Stripe price id back to our plan id — the webhook's single source of
+ * truth for "which plan is this invoice/subscription for". Returns null when the
+ * price matches no configured plan (env not set, or a stale price).
+ */
+export function planForStripePrice(priceId) {
+  if (!priceId) return null;
+  for (const id of PAID_PLAN_IDS) {
+    if (PLANS[id].stripePriceId && PLANS[id].stripePriceId === priceId) return id;
+  }
+  return null;
+}
 
 /** Credits a brand-new account (and waitlist members) receive to try Blot. */
 export const SIGNUP_GRANT = 1000;

@@ -427,7 +427,7 @@ export async function sendRefundRequestEmail({ email, plan, creditsUsed, credits
   }
 }
 
-/** To the user: their Pro subscription is set to cancel. */
+/** To the user: their paid subscription is set to cancel. */
 export async function sendSubscriptionCanceledEmail({ email, periodEnd }) {
   try {
     const resend = getResendClient();
@@ -441,22 +441,22 @@ export async function sendSubscriptionCanceledEmail({ email, periodEnd }) {
     const { data, error } = await resend.emails.send({
       from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
       to: [email],
-      subject: "Your Blot Pro subscription is canceling",
+      subject: "Your Blot subscription is canceling",
       html: `
         <!DOCTYPE html><html><head><meta charset="utf-8"></head>
         <body style="margin:0;padding:40px 20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background:#fff;color:#1a1a1a;">
           <div style="max-width:560px;margin:0 auto;">
             <h1 style="font-size:22px;font-weight:600;margin:0 0 16px;">Your subscription is canceling</h1>
             <p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0 0 12px;">
-              Your Blot Pro subscription is set to end ${endsOn ? `on <strong style="color:#1a1a1a;">${endsOn}</strong>` : "at the end of your current billing period"}.
-              You'll keep Pro and your remaining plan credits until then, then move to the free plan.
+              Your Blot subscription is set to end ${endsOn ? `on <strong style="color:#1a1a1a;">${endsOn}</strong>` : "at the end of your current billing period"}.
+              You'll keep your plan and remaining plan credits until then, then move to the free plan.
             </p>
             <p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0;">
               Your purchased credits always stay. Changed your mind? You can resubscribe anytime from Settings.
             </p>
           </div>
         </body></html>`,
-      text: `Your Blot Pro subscription is set to end ${endsOn ? `on ${endsOn}` : "at the end of your current billing period"}. You'll keep Pro and your remaining plan credits until then, then move to the free plan. Purchased credits always stay. You can resubscribe anytime from Settings.`,
+      text: `Your Blot subscription is set to end ${endsOn ? `on ${endsOn}` : "at the end of your current billing period"}. You'll keep your plan and remaining plan credits until then, then move to the free plan. Purchased credits always stay. You can resubscribe anytime from Settings.`,
     });
     if (error) {
       console.error("Resend subscription-canceled email error:", error);
@@ -469,7 +469,7 @@ export async function sendSubscriptionCanceledEmail({ email, periodEnd }) {
   }
 }
 
-/** To the user: their refund has been processed and Pro has ended. */
+/** To the user: their refund has been processed and their paid plan has ended. */
 export async function sendRefundClearedEmail({ email }) {
   try {
     const resend = getResendClient();
@@ -491,12 +491,12 @@ export async function sendRefundClearedEmail({ email }) {
               depending on your bank.
             </p>
             <p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0;">
-              Your Pro plan has ended and you're now on the free plan. Your purchased credits are still
+              Your paid plan has ended and you're now on the free plan. Your purchased credits are still
               available. Thanks for giving Blot a try.
             </p>
           </div>
         </body></html>`,
-      text: `We've processed your refund. It should appear on your statement within a few business days. Your Pro plan has ended and you're now on the free plan. Your purchased credits are still available. Thanks for giving Blot a try.`,
+      text: `We've processed your refund. It should appear on your statement within a few business days. Your paid plan has ended and you're now on the free plan. Your purchased credits are still available. Thanks for giving Blot a try.`,
     });
     if (error) {
       console.error("Resend refund-cleared email error:", error);

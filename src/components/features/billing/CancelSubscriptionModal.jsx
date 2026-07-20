@@ -6,17 +6,20 @@ import { Button } from "@/components/ui/Button";
 import { PLANS } from "@/lib/billing/creditConfig";
 import { REFUND_WINDOW_DAYS, REFUND_MAX_USED_PCT } from "@/lib/billing/refundPolicy";
 
-const REFUND_CREDIT_CAP = Math.round(PLANS.pro.monthlyGrant * REFUND_MAX_USED_PCT);
-
 /**
- * Cancel / refund flow for a Pro subscription (no Stripe portal redirect).
+ * Cancel / refund flow for a paid subscription (no Stripe portal redirect).
  *
  * Two views: plain cancel (keep credits until period end, no money back) and a
  * refund request. Requesting a refund ALSO cancels the subscription, so it's a
  * confirmation step that captures why, warns it cancels, and shows the policy.
  * onConfirm cancels; onChanged refreshes billing after a refund request.
  */
-export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, onChanged, periodEnd, initialMode = "cancel", refundRequested = false }) {
+export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, onChanged, periodEnd, plan = "pro", monthlyGrant, initialMode = "cancel", refundRequested = false }) {
+  // Plan-aware label + credit cap, so a Light subscriber sees "Light" and their
+  // real 10%-of-1,000 cap (not the hardcoded Pro numbers).
+  const planLabel = PLANS[plan]?.label || "your plan";
+  const grant = monthlyGrant && monthlyGrant > 0 ? monthlyGrant : PLANS[plan]?.monthlyGrant || PLANS.pro.monthlyGrant;
+  const refundCreditCap = Math.round(grant * REFUND_MAX_USED_PCT);
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState(initialMode); // cancel | refund
   const [refundState, setRefundState] = useState("idle"); // idle | sending | sent | error
@@ -85,24 +88,24 @@ export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, on
       {refundState === "sent" ? (
         <p className="text-sm text-slate">
           Thanks. We'll review your refund within 1 to 2 business days and email you.
-          If it's approved, your Pro plan and monthly plan credits end then. Your purchased credits stay.
+          If it's approved, your {planLabel} plan and monthly plan credits end then. Your purchased credits stay.
         </p>
       ) : mode === "refund" && refundRequested ? (
         <p className="text-sm text-slate">
           You've already requested a refund. We're reviewing it and will email you within 1 to 2
-          business days. If it's approved, your Pro plan and monthly plan credits end then.
+          business days. If it's approved, your {planLabel} plan and monthly plan credits end then.
           Your purchased credits stay.
         </p>
       ) : mode === "refund" ? (
         <>
           <p className="text-sm text-slate mb-4">
             Requesting a refund stops your subscription from renewing. If we approve it, your
-            Pro plan and monthly plan credits end right away. Your purchased credits always stay.
+            {" "}{planLabel} plan and monthly plan credits end right away. Your purchased credits always stay.
           </p>
 
           <div className="rounded-lg bg-coal/5 p-3 text-xs text-slate leading-relaxed mb-4">
             <span className="font-medium text-ink">Refund eligibility.</span>{" "}
-            Within {REFUND_WINDOW_DAYS} days of your last payment and under {REFUND_CREDIT_CAP.toLocaleString()} credits used.
+            Within {REFUND_WINDOW_DAYS} days of your last payment and under {refundCreditCap.toLocaleString()} credits used.
             Past that you can still request one and we'll review it personally.
           </div>
 
@@ -131,7 +134,7 @@ export default function CancelSubscriptionModal({ isOpen, onClose, onConfirm, on
       ) : (
         <>
           <p className="text-sm text-slate mb-5">
-            You'll keep Pro and your remaining credits {endsOn ? `until ${endsOn}` : "until the end of your current billing period"}.
+            You'll keep {planLabel} and your remaining credits {endsOn ? `until ${endsOn}` : "until the end of your current billing period"}.
             After that you won't be billed again and you'll move to the free plan.
             Purchased credits always stay.
           </p>

@@ -21,6 +21,7 @@ import {
   markSubscriptionCanceled,
   clawbackCredits,
 } from "@/lib/billing/credits";
+import { planForStripePrice, planById } from "@/lib/billing/creditConfig";
 import { sendRefundClearedEmail } from "@/services/email";
 
 export const runtime = "nodejs";
@@ -30,6 +31,30 @@ async function userIdForCustomer(admin, customerId) {
   const { data } = await admin
     .from("user_credits").select("user_id").eq("stripe_customer_id", customerId).maybeSingle();
   return data?.user_id || null;
+}
+
+/**
+ * Which plan an invoice is for. A create/renewal invoice has one plan line; a
+ * proration invoice (upgrade) carries both the old (credit) and new (charge) price
+ * lines, so we fall back to the subscription's CURRENT price, then its metadata.
+ * (Only create/cycle actually grant credits, so the value only has to be right
+ * there — but this stays correct for all reasons.)
+ */
+async function resolveInvoicePlan(stripe, inv) {
+  const subId = typeof inv.subscription === "string" ? inv.subscription : inv.subscription?.id;
+  if (subId) {
+    try {
+      const sub = await stripe.subscriptions.retrieve(subId);
+      const fromPrice = planForStripePrice(sub.items?.data?.[0]?.price?.id);
+      if (fromPrice) return fromPrice;
+      if (sub.metadata?.plan) return sub.metadata.plan;
+    } catch { /* fall through to the line scan */ }
+  }
+  for (const line of inv.lines?.data || []) {
+    const p = planForStripePrice(line.price?.id);
+    if (p) return p;
+  }
+  return "pro";
 }
 
 export async function POST(request) {
@@ -96,13 +121,44 @@ export async function POST(request) {
         if (!userId) break;
 
         const line = inv.lines?.data?.[0];
+        const plan = await resolveInvoicePlan(stripe, inv);
         await recordSubscriptionInvoice({
           userId,
           invoiceId: inv.id,
           amountUsd: (inv.amount_paid || 0) / 100,
+          plan,
+          billingReason: inv.billing_reason,
           periodStart: line?.period?.start ? new Date(line.period.start * 1000).toISOString() : null,
           periodEnd: line?.period?.end ? new Date(line.period.end * 1000).toISOString() : null,
         });
+        break;
+      }
+
+      case "customer.subscription.updated": {
+        // Keep the plan label + status in sync when a subscription's price changes
+        // (upgrade takes effect immediately; a scheduled downgrade's price flips at
+        // period end). Credits are NEVER granted here — only invoice.paid grants —
+        // and pending_plan is left untouched so a scheduled downgrade banner stays.
+        const sub = event.data.object;
+        const userId = await userIdForCustomer(admin, sub.customer);
+        if (!userId) break;
+        const planId = planForStripePrice(sub.items?.data?.[0]?.price?.id) || sub.metadata?.plan || null;
+        const status = sub.cancel_at_period_end
+          ? "canceling"
+          : sub.status === "active" || sub.status === "trialing"
+            ? "active"
+            : sub.status;
+        const update = { subscription_status: status, updated_at: new Date().toISOString() };
+        if (planId) {
+          update.plan = planId;
+          update.monthly_grant = planById(planId).monthlyGrant;
+        }
+        // 2025+ API keeps current_period_end on the item; fall back for older versions.
+        const periodEnd = sub.items?.data?.[0]?.current_period_end ?? sub.current_period_end;
+        if (periodEnd) {
+          update.period_end = new Date(periodEnd * 1000).toISOString();
+        }
+        await admin.from("user_credits").update(update).eq("user_id", userId);
         break;
       }
 

@@ -434,21 +434,54 @@ export const POWERED_BY = [
 ];
 
 // Pricing section. Dollar + credit numbers are NOT hardcoded here — the Pricing
-// component reads them from creditConfig (PLANS.pro, PRO_SIGNUP_BONUS) so the
-// page can never drift from billing. This holds the copy + feature list only.
+// component reads them from creditConfig (PLANS.light, PLANS.pro, PRO_SIGNUP_BONUS)
+// so the page can never drift from billing. This holds the copy + per-plan use
+// cases only. Both plans get the full team and every model — the only difference
+// is monthly credit volume, so the use-case counts scale ~3x from Light to Pro.
 export const PRICING_V2 = {
   eyebrow: "Pricing",
-  heading: "One plan. Everything Blot does.",
-  features: [
-    "Top AI models: Claude, GPT-5.2, Gemini",
-    "Unlimited campaign plans",
-    "AI ad images from your product photos",
-    "Performance analysis: scale, kill, refresh",
+  heading: "Every plan does everything.",
+  subhead:
+    "Same AI team, same models on both. The only difference is how much you run each month.",
+  // "Access to every model" showcase — every plan uses all of these.
+  models: {
+    label: "Access to every model",
+    groups: [
+      { kind: "Chat & strategy", names: ["Claude", "GPT-5.2", "Gemini"] },
+      { kind: "Ad images", names: ["Nano Banana", "Flux", "Seedream"] },
+    ],
+  },
+  // planId maps to creditConfig PLANS[planId] for price + credits.
+  plans: [
+    {
+      planId: "light",
+      badge: "Best for new businesses",
+      useCases: [
+        "Launch 2 to 3 campaigns a month",
+        "About 60 AI ad images from your product photos",
+        "Run a performance analysis whenever you want",
+        "Hundreds of planning messages",
+      ],
+    },
+    {
+      planId: "pro",
+      badge: "Best for businesses already running ads",
+      featured: true,
+      useCases: [
+        "Everything in Light, 3x the volume",
+        "Run 8 to 10 campaigns a month",
+        "About 200 AI ad images",
+        "Analyze every campaign, as often as you want",
+      ],
+    },
+  ],
+  // Shared across both plans — the parts that never change by tier.
+  sharedFeatures: [
     "Connect Meta, Shopify, Canva, Dropbox, Google Drive",
     "Your approval before anything goes live",
-    "Buy more credits anytime, never expire",
+    "Buy more credits anytime, they never expire",
   ],
-  cta: "Start free",
-  // Footnote ties the free tier to the paid one. {signup} is filled in-component.
-  footnote: "Start with {signup} free credits. Upgrade to Pro when you're ready.",
+  cta: "Join waitlist",
+  // {signup} is filled in-component from SIGNUP_GRANT.
+  footnote: "Start with {signup} free credits. No card required.",
 };

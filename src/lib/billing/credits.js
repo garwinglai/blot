@@ -9,6 +9,7 @@ import { getStripe } from "@/services/stripe";
 import {
   SIGNUP_GRANT,
   PLANS,
+  planById,
   PRO_SIGNUP_BONUS,
   REFERRAL_REWARD,
   creditsForGeneration,
@@ -316,26 +317,58 @@ export async function grantReferralReward(referredUserId) {
  * granted amount. (Upgrading to Pro also grants a separate one-time bonus — see
  * grantProSignupBonus — not a recurring boost here.)
  */
-export async function grantMonthlyCredits({ userId, periodStart, periodEnd }) {
+export async function grantMonthlyCredits({ userId, plan = "pro", periodStart, periodEnd }) {
   if (!userId) return 0;
   const admin = createAdminClient();
 
-  const amount = PLANS.pro.monthlyGrant;
+  const amount = planById(plan).monthlyGrant;
 
   await admin.rpc("reset_monthly_credits", {
     p_user_id: userId, p_amount: amount,
     p_metadata: { period_start: periodStart, period_end: periodEnd },
   });
   await admin.from("user_credits").update({
-    plan: "pro",
+    plan,
     monthly_grant: amount,
     period_start: periodStart,
     period_end: periodEnd,
     subscription_status: "active",
+    // A renewal is the moment a scheduled downgrade takes effect — the period the
+    // user "finished out" is over, so clear the pending flag now that `plan` is set.
+    pending_plan: null,
     refund_requested_at: null, // fresh period — a prior refund request no longer applies
     updated_at: new Date().toISOString(),
   }).eq("user_id", userId);
   return amount;
+}
+
+/**
+ * Immediately top up a mid-cycle UPGRADE with the credit delta between the two
+ * plans (e.g. Light→Pro = +2,000), landing in the EXPIRING subscription pool so it
+ * spends this period and expires at renewal like the rest of the monthly grant.
+ * Idempotent on the upgrade invoice id (a ledger marker) so a webhook retry or a
+ * double API call can't grant it twice. No pro bonus rides along — upgrades get
+ * only the delta (product decision). Returns credits granted (0 if already done or
+ * not an upgrade).
+ */
+export async function applyUpgradeCreditDelta({ userId, fromPlan, toPlan, invoiceId }) {
+  if (!userId || !invoiceId) return 0;
+  const delta = planById(toPlan).monthlyGrant - planById(fromPlan).monthlyGrant;
+  if (delta <= 0) return 0; // not an upgrade
+  const admin = createAdminClient();
+
+  // Idempotency: the invoice id is the natural key for this one upgrade.
+  const marker = `upgrade_delta:${invoiceId}`;
+  const { data: prior } = await admin
+    .from("credit_ledger")
+    .select("id").eq("user_id", userId).contains("metadata", { upgrade_marker: marker }).limit(1);
+  if (prior && prior.length > 0) return 0;
+
+  await admin.rpc("grant_credits", {
+    p_user_id: userId, p_amount: delta, p_reason: "upgrade_delta", p_bucket: "subscription",
+    p_metadata: { upgrade_marker: marker, from_plan: fromPlan, to_plan: toPlan, invoice_id: invoiceId },
+  });
+  return delta;
 }
 
 /**
@@ -418,16 +451,29 @@ export async function recordTopupPayment({ userId, paymentIntentId, amountUsd, c
 }
 
 /**
- * Idempotently record a subscription invoice payment and grant the monthly
- * credits + the one-time Pro upgrade bonus. Deduped on the INVOICE id, which is
- * always present and unique per invoice/renewal — unlike a PaymentIntent, which
- * recent Stripe API versions no longer expose on the Invoice object. (Invoice ids
- * are `in_…` and PaymentIntent ids `pi_…`, so they never collide in the shared
- * unique column.)
+ * Idempotently record a subscription invoice payment and grant credits. Deduped on
+ * the INVOICE id, which is always present and unique per invoice/renewal — unlike a
+ * PaymentIntent, which recent Stripe API versions no longer expose on the Invoice
+ * object. (Invoice ids are `in_…` and PaymentIntent ids `pi_…`, so they never
+ * collide in the shared unique column.)
+ *
+ * `plan` is resolved by the webhook from the invoice's Stripe price; `billingReason`
+ * is Stripe's `invoice.billing_reason` and decides what happens:
+ *   - subscription_create → new subscription: grant the plan's monthly + (Pro only)
+ *     the one-time signup bonus.
+ *   - subscription_cycle  → renewal (incl. the renewal AFTER a scheduled downgrade):
+ *     re-grant the plan's monthly. No signup bonus (idempotent + create-only anyway).
+ *   - subscription_update → a mid-cycle UPGRADE's prorated invoice: record the
+ *     revenue only. The credit delta is granted by applyUpgradeCreditDelta (driven
+ *     from the change-plan API so it never lands on a failed payment), NOT here — a
+ *     full monthly grant here would double the credits.
  */
-export async function recordSubscriptionInvoice({ userId, invoiceId, amountUsd, periodStart, periodEnd }) {
+export async function recordSubscriptionInvoice({
+  userId, invoiceId, amountUsd, plan = "pro", billingReason = "subscription_cycle", periodStart, periodEnd,
+}) {
   if (!userId || !invoiceId) return;
   const admin = createAdminClient();
+  const isUpgradeProration = billingReason === "subscription_update";
   // Resolve + store the real PI so a future refund (which only carries the PI)
   // matches this row exactly. Dedup stays on the invoice id.
   const piId = await resolveInvoicePaymentIntent(invoiceId);
@@ -447,17 +493,18 @@ export async function recordSubscriptionInvoice({ userId, invoiceId, amountUsd, 
       { onConflict: "stripe_payment_intent_id", ignoreDuplicates: true }
     )
     .select("id");
-  if (inserted && inserted.length > 0) {
-    const granted = await grantMonthlyCredits({ userId, periodStart, periodEnd });
-    await admin
-      .from("payments")
-      .update({ credits_granted: granted || 0 })
-      .eq("stripe_invoice_id", invoiceId);
-    // One-time bonus on the first Pro upgrade (idempotent, no-op after).
-    await grantProSignupBonus(userId);
-    // Reward whoever referred this user, now that they've converted to Pro.
-    await grantReferralReward(userId);
-  }
+  if (!inserted || inserted.length === 0) return; // duplicate delivery
+  // Upgrade proration: revenue is recorded above; credits are the delta, granted
+  // separately (and idempotently) by the change-plan flow. Do NOT grant a month here.
+  if (isUpgradeProration) return;
+
+  const granted = await grantMonthlyCredits({ userId, plan, periodStart, periodEnd });
+  await admin.from("payments").update({ credits_granted: granted || 0 }).eq("stripe_invoice_id", invoiceId);
+  // One-time bonus only on a brand-new Pro subscription (never on an upgrade to Pro
+  // or a renewal — product decision). Idempotent regardless.
+  if (billingReason === "subscription_create" && plan === "pro") await grantProSignupBonus(userId);
+  // Reward whoever referred this user, now that they've converted to a paid plan.
+  await grantReferralReward(userId);
 }
 
 /**
