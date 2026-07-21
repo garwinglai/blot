@@ -8,17 +8,31 @@ export default function useShopifyImport({ saveToProducts = true, checkTable = "
   const [products, setProducts] = useState([]);
   const [importResult, setImportResult] = useState(null);
   const [error, setError] = useState(null);
+  const [needsConnect, setNeedsConnect] = useState(false); // false | "connect" | "reconnect"
+  const [shop, setShop] = useState(null); // known store domain, for reconnect
 
   const fetchProducts = useCallback(async () => {
     setStatus("loading");
     setError(null);
+    setNeedsConnect(false);
     try {
       const res = await fetch(`/api/shopify/products?refresh=true&all=true&check=${checkTable}`);
       if (!res.ok) {
-        const msg = res.status === 404
-          ? "Connect Shopify first in Settings"
-          : "Failed to load products";
-        setError(msg);
+        let data = {};
+        try { data = await res.json(); } catch { /* non-JSON */ }
+        // Shopify tokens never expire — "reconnect" only happens on revoke/uninstall,
+        // and the store is known so we can reconnect inline. "connect" (never linked)
+        // has no known store, so it routes the user to Settings.
+        const connectState = data.error === "needs_reconnect" ? "reconnect"
+          : (data.error === "not_connected" || res.status === 404) ? "connect"
+            : false;
+        setNeedsConnect(connectState);
+        if (data.shop) setShop(data.shop);
+        setError(
+          connectState === "reconnect" ? "Your Shopify connection needs to be reconnected."
+            : connectState === "connect" ? "Connect Shopify to import your products."
+              : "Failed to load products."
+        );
         setStatus("error");
         return;
       }
@@ -29,7 +43,7 @@ export default function useShopifyImport({ saveToProducts = true, checkTable = "
       setError("Network error. Please try again.");
       setStatus("error");
     }
-  }, []);
+  }, [checkTable]);
 
   const importImages = useCallback(async (selectedIds) => {
     setStatus("importing");
@@ -63,7 +77,8 @@ export default function useShopifyImport({ saveToProducts = true, checkTable = "
     setProducts([]);
     setImportResult(null);
     setError(null);
+    setNeedsConnect(false);
   }, []);
 
-  return { status, products, importResult, error, fetchProducts, importImages, reset };
+  return { status, products, importResult, error, needsConnect, shop, fetchProducts, importImages, reset };
 }

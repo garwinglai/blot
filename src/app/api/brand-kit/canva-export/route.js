@@ -7,7 +7,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { refreshCanvaToken } from "@/services/integrations/canva";
+import { getValidToken } from "@/services/integrations";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 
 const CANVA_API = "https://api.canva.com/rest/v1";
@@ -28,26 +28,8 @@ export async function POST(request) {
       return NextResponse.json({ error: `Max ${MAX_DESIGNS} designs` }, { status: 400 });
     }
 
-    const { data: integration } = await supabase
-      .from("user_integrations")
-      .select("id, access_token, refresh_token, token_expires_at")
-      .eq("user_id", user.id)
-      .eq("platform", "canva")
-      .eq("is_active", true)
-      .maybeSingle();
-
-    if (!integration?.access_token) {
-      return NextResponse.json({ error: "canva_not_connected" }, { status: 400 });
-    }
-
-    let token = integration.access_token;
-    if (new Date(integration.token_expires_at) < new Date()) {
-      try {
-        token = await refreshCanvaToken(supabase, integration);
-      } catch {
-        return NextResponse.json({ error: "token_expired" }, { status: 401 });
-      }
-    }
+    const { token, error: tokenError, status } = await getValidToken(supabase, user.id, "canva");
+    if (tokenError) return NextResponse.json({ error: tokenError }, { status });
 
     // Process in batches to respect rate limits (20 exports/min)
     const results = [];

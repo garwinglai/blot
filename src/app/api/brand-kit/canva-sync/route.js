@@ -7,6 +7,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { getValidToken } from "@/services/integrations";
 
 export async function POST() {
   const { user, error: authError, supabase } = await getAuthUser();
@@ -15,21 +16,10 @@ export async function POST() {
   }
 
   try {
-    const { data: integration } = await supabase
-      .from("user_integrations")
-      .select("access_token, token_expires_at")
-      .eq("user_id", user.id)
-      .eq("platform", "canva")
-      .eq("is_active", true)
-      .maybeSingle();
-
-    if (!integration?.access_token) {
-      return NextResponse.json({ error: "canva_not_connected" }, { status: 400 });
-    }
-
-    if (new Date(integration.token_expires_at) < new Date()) {
-      return NextResponse.json({ error: "token_expired" }, { status: 401 });
-    }
+    // Route through the JIT gateway so the token refreshes here too (this
+    // endpoint previously never refreshed, unlike browse/export).
+    const { error: tokenError, status } = await getValidToken(supabase, user.id, "canva");
+    if (tokenError) return NextResponse.json({ error: tokenError }, { status });
 
     // The Canva Connect API does not expose a /brand-kits endpoint.
     // See https://www.canva.dev/docs/connect/api-reference/

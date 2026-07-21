@@ -4,4 +4,6 @@ export {
   exchangeShopifyCode,
   revokeShopifyToken,
   createShopifyClient,
+  encodeShopifyState,
+  decodeShopifyState,
 } from "./oauth";

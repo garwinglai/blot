@@ -6,9 +6,8 @@
  */
 
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { validateShopDomain, buildShopifyAuthUrl } from "@/services/integrations/shopify";
+import { validateShopDomain, buildShopifyAuthUrl, encodeShopifyState } from "@/services/integrations/shopify";
 
 export async function GET(request) {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL;
@@ -30,17 +29,9 @@ export async function GET(request) {
       );
     }
 
-    // Generate CSRF state token (encode shop in it for the callback)
-    const state = `${crypto.randomUUID()}:${shop}`;
-
-    const cookieStore = await cookies();
-    cookieStore.set("shopify_oauth_state", state, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 60 * 10,
-      path: "/",
-    });
+    // HMAC-signed state carries shop + user ID so the callback needs no cookies
+    // (they get dropped on the popup's cross-site redirect back from Shopify).
+    const state = encodeShopifyState(shop, user.id);
 
     const authUrl = buildShopifyAuthUrl(shop, state);
     return NextResponse.redirect(authUrl);

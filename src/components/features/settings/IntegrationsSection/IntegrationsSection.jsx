@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+import { mutate } from "swr";
 import { useRouter } from "next/navigation";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useBrandKit } from "@/hooks";
@@ -19,6 +21,11 @@ import InstagramConnectedModal from "./InstagramConnectedModal";
 
 export default function IntegrationsSection() {
   const router = useRouter();
+  // A needs_reconnection flag set elsewhere (e.g. the import modal on /home)
+  // won't show on the card until the integrations list revalidates. The SWR
+  // hook is configured revalidateOnFocus:false + 60s dedup, so force a refresh
+  // when this tab mounts so an expired/revoked connection surfaces here.
+  useEffect(() => { mutate("user-integrations"); }, []);
   const { openPanel } = useWorkspace();
   // Navigate with the panel param in the URL directly. openPanel() only mutates
   // the CURRENT URL via replaceState, so calling it before router.push leaves
@@ -140,6 +147,7 @@ export default function IntegrationsSection() {
         onClose={() => setCanvaSyncOpen(false)}
         canvaSync={canvaSync}
         onGoToAssets={() => { setCanvaSyncOpen(false); goToAssets(); }}
+        onReconnect={() => handleConnect(INTEGRATIONS.canva)}
       />
 
       <MetaConnectedModal

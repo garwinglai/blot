@@ -1,13 +1,25 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { Modal } from "@/components/ui/Modal";
 import ProductGrid from "./ProductGrid";
 import useShopifyImport from "@/hooks/assets/useShopifyImport";
+import useOAuthReconnect from "@/hooks/integrations/useOAuthReconnect";
 
 export default function ShopifyImportModal({ isOpen, onClose, saveToProducts = true, checkTable = "assets" }) {
-  const { status, products, importResult, error, fetchProducts, importImages, reset } = useShopifyImport({ saveToProducts, checkTable });
+  const router = useRouter();
+  const { status, products, importResult, error, needsConnect, shop, fetchProducts, importImages, reset } = useShopifyImport({ saveToProducts, checkTable });
   const [selectedIds, setSelectedIds] = useState([]);
+  const [reconnectFailed, setReconnectFailed] = useState(false);
+
+  // Reconnect in a popup (the store domain is known), then resume the fetch.
+  const { reconnect, reconnecting } = useOAuthReconnect({
+    platform: "shopify",
+    params: shop ? { shop } : undefined,
+    onSuccess: () => { setReconnectFailed(false); fetchProducts(); },
+    onError: () => setReconnectFailed(true),
+  });
 
   useEffect(() => {
     if (isOpen && status === "idle") fetchProducts();
@@ -79,11 +91,36 @@ export default function ShopifyImportModal({ isOpen, onClose, saveToProducts = t
       )}
 
       {status === "error" && (
-        <div className="space-y-3">
-          <p className="text-sm text-apricot">{error}</p>
-          <button onClick={handleClose} className="px-4 py-2 text-slate hover:text-ink text-sm font-medium transition-colors">
-            Close
-          </button>
+        <div className="space-y-4">
+          <p className="text-sm text-slate">{error}</p>
+          {reconnectFailed && (
+            <p className="text-sm text-apricot">Reconnect didn&apos;t complete. Try again, or connect in Settings.</p>
+          )}
+          <div className="flex items-center gap-2">
+            {needsConnect === "reconnect" ? (
+              <button
+                onClick={() => { setReconnectFailed(false); reconnect(); }}
+                disabled={reconnecting}
+                className="px-4 py-2.5 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium text-sm transition-colors disabled:opacity-60"
+              >
+                {reconnecting ? "Waiting for Shopify..." : "Reconnect Shopify"}
+              </button>
+            ) : needsConnect === "connect" ? (
+              <button
+                onClick={() => { handleClose(); router.push("/settings?tab=integrations"); }}
+                className="px-4 py-2.5 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium text-sm transition-colors"
+              >
+                Go to Settings
+              </button>
+            ) : (
+              <button onClick={fetchProducts} className="px-4 py-2.5 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium text-sm transition-colors">
+                Try again
+              </button>
+            )}
+            <button onClick={handleClose} className="px-4 py-2 text-slate hover:text-ink text-sm font-medium transition-colors">
+              Close
+            </button>
+          </div>
         </div>
       )}
     </Modal>

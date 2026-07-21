@@ -11,12 +11,15 @@ import { mutate } from "swr";
 export default function useSettingsCanvaSync() {
   const [status, setStatus] = useState("idle"); // idle | syncing | done | error | no_brand_kit
   const [error, setError] = useState(null);
+  const [needsReconnect, setNeedsReconnect] = useState(false);
   const [conflict, setConflict] = useState(null);
   const canvaRef = useRef(null);
+  const resumeRef = useRef(false); // resume the sync after a reconnect completes
 
   const startSync = useCallback(async () => {
     setStatus("syncing");
     setError(null);
+    setNeedsReconnect(false);
     setConflict(null);
 
     try {
@@ -27,7 +30,9 @@ export default function useSettingsCanvaSync() {
 
       const canvaData = await canvaRes.json();
       if (canvaData.error) {
-        setError(canvaData.error === "token_expired" ? "Canva session expired — please reconnect" : "Could not fetch brand kit");
+        const expired = canvaData.error === "needs_reconnect";
+        setNeedsReconnect(expired);
+        setError(expired ? "Your Canva connection expired." : "Could not fetch brand kit.");
         setStatus("error");
         return;
       }
@@ -70,14 +75,25 @@ export default function useSettingsCanvaSync() {
     await applyCanvaData(canvaData, { useColors: useCanvaColors, useFonts: useCanvaFonts });
   }, []);
 
-  // Set connected state directly (skip brand kit sync — Canva Connect API has no /brand-kits endpoint)
+  // Called by the Settings OAuth handler after a successful connect. If a sync
+  // was armed (user hit "Reconnect" from the error state), resume it; otherwise
+  // just mark connected (Canva Connect API has no /brand-kits endpoint).
   const setConnected = useCallback(() => {
+    if (resumeRef.current) {
+      resumeRef.current = false;
+      startSync();
+      return;
+    }
     setStatus("done");
     setError(null);
+    setNeedsReconnect(false);
     setConflict(null);
-  }, []);
+  }, [startSync]);
 
-  return { status, error, conflict, startSync, resolveConflict, setConnected };
+  // Arm a resume so the next successful reconnect re-runs the sync.
+  const armResync = useCallback(() => { resumeRef.current = true; }, []);
+
+  return { status, error, needsReconnect, conflict, startSync, resolveConflict, setConnected, armResync };
 }
 
 async function applyCanvaData(canvaData, { useColors, useFonts }) {

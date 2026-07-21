@@ -8,17 +8,26 @@ export default function useCanvaImport() {
   const [designs, setDesigns] = useState([]);
   const [importResult, setImportResult] = useState(null);
   const [error, setError] = useState(null);
+  const [needsConnect, setNeedsConnect] = useState(false); // false | "connect" | "reconnect"
 
   const browse = useCallback(async () => {
     setStatus("loading");
     setError(null);
+    setNeedsConnect(false);
     try {
       const res = await fetch("/api/brand-kit/canva-browse", { method: "POST" });
       if (!res.ok) {
-        const msg = res.status === 404
-          ? "Connect Canva first in Settings"
-          : "Failed to load Canva designs";
-        setError(msg);
+        let code = null;
+        try { code = (await res.json())?.error; } catch { /* non-JSON */ }
+        const connectState = code === "needs_reconnect" ? "reconnect"
+          : (code === "not_connected" || res.status === 404) ? "connect"
+            : false;
+        setNeedsConnect(connectState);
+        setError(
+          connectState === "reconnect" ? "Your Canva connection expired."
+            : connectState === "connect" ? "Connect Canva to import your designs."
+              : "Failed to load Canva designs."
+        );
         setStatus("error");
         return;
       }
@@ -60,7 +69,8 @@ export default function useCanvaImport() {
     setDesigns([]);
     setImportResult(null);
     setError(null);
+    setNeedsConnect(false);
   }, []);
 
-  return { status, designs, importResult, error, browse, importDesigns, reset };
+  return { status, designs, importResult, error, needsConnect, browse, importDesigns, reset };
 }

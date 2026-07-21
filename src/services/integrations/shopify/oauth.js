@@ -8,6 +8,8 @@
  * - Uses Shopify API version 2024-10
  */
 
+import crypto from "crypto";
+
 const SHOPIFY_API_VERSION = "2024-10";
 const FETCH_TIMEOUT = 10000; // 10s timeout on all Shopify calls
 
@@ -63,6 +65,41 @@ export function buildShopifyAuthUrl(shop, state) {
   url.searchParams.set("state", state);
 
   return url.toString();
+}
+
+/**
+ * Encode shop + user ID into a signed OAuth state parameter (no cookie needed).
+ * Mirrors the Canva signed-state pattern — survives the popup round-trip where
+ * cookies (CSRF state AND the auth session) can be dropped on the cross-site
+ * redirect back from Shopify. The HMAC is the CSRF protection.
+ */
+export function encodeShopifyState(shop, userId) {
+  const secret = process.env.SHOPIFY_API_SECRET;
+  if (!secret) throw new Error("SHOPIFY_API_SECRET must be configured");
+  const data = JSON.stringify({ s: shop, u: userId, t: Date.now() });
+  const sig = crypto.createHmac("sha256", secret).update(data).digest("base64url");
+  return Buffer.from(data).toString("base64url") + "." + sig;
+}
+
+/**
+ * Decode and verify a signed Shopify OAuth state parameter.
+ * Returns { shop, userId } or null if invalid/expired.
+ */
+export function decodeShopifyState(stateParam) {
+  try {
+    const secret = process.env.SHOPIFY_API_SECRET;
+    if (!secret) return null;
+    const [dataB64, sig] = (stateParam || "").split(".");
+    if (!dataB64 || !sig) return null;
+    const data = Buffer.from(dataB64, "base64url").toString();
+    const expected = crypto.createHmac("sha256", secret).update(data).digest("base64url");
+    if (sig !== expected) return null;
+    const parsed = JSON.parse(data);
+    if (Date.now() - parsed.t > 600_000) return null;
+    return { shop: parsed.s, userId: parsed.u };
+  } catch {
+    return null;
+  }
 }
 
 /**

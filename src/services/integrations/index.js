@@ -1,3 +1,6 @@
+// Shared JIT token gateway (Canva, Shopify)
+export { getValidToken, markIntegrationNeedsReconnect } from "./getValidToken";
+
 // Meta
 export {
   createMetaClient,

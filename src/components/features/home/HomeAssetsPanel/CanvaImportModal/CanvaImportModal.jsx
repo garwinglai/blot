@@ -4,10 +4,17 @@ import { useState, useEffect } from "react";
 import { Modal } from "@/components/ui/Modal";
 import DesignGrid from "@/components/features/onboarding/OnboardingFlow/steps/DesignGrid";
 import useCanvaImport from "@/hooks/assets/useCanvaImport";
+import useOAuthReconnect from "@/hooks/integrations/useOAuthReconnect";
 
 export default function CanvaImportModal({ isOpen, onClose }) {
-  const { status, designs, importResult, error, browse, importDesigns, reset } = useCanvaImport();
+  const { status, designs, importResult, error, needsConnect, browse, importDesigns, reset } = useCanvaImport();
   const [selectedIds, setSelectedIds] = useState([]);
+
+  // Reconnect in a popup, then resume the browse the user came here for.
+  const { reconnect, reconnecting } = useOAuthReconnect({
+    platform: "canva",
+    onSuccess: () => browse(),
+  });
 
   useEffect(() => {
     if (isOpen && status === "idle") browse();
@@ -87,11 +94,31 @@ export default function CanvaImportModal({ isOpen, onClose }) {
       )}
 
       {status === "error" && (
-        <div className="space-y-3">
-          <p className="text-sm text-apricot">{error}</p>
-          <button onClick={handleClose} className="px-4 py-2 text-slate hover:text-ink text-sm font-medium transition-colors">
-            Close
-          </button>
+        <div className="space-y-4">
+          <p className="text-sm text-slate">{error}</p>
+          <div className="flex items-center gap-2">
+            {needsConnect ? (
+              <button
+                onClick={reconnect}
+                disabled={reconnecting}
+                className="px-4 py-2.5 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium text-sm transition-colors disabled:opacity-60"
+              >
+                {reconnecting
+                  ? "Waiting for Canva..."
+                  : needsConnect === "reconnect" ? "Reconnect Canva" : "Connect Canva"}
+              </button>
+            ) : (
+              <button
+                onClick={browse}
+                className="px-4 py-2.5 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium text-sm transition-colors"
+              >
+                Try again
+              </button>
+            )}
+            <button onClick={handleClose} className="px-4 py-2 text-slate hover:text-ink text-sm font-medium transition-colors">
+              Close
+            </button>
+          </div>
         </div>
       )}
     </Modal>

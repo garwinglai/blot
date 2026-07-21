@@ -7,9 +7,8 @@
  */
 
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { getAuthUser } from "@/lib/utils/withAuth";
-import { exchangeShopifyCode, createShopifyClient } from "@/services/integrations/shopify";
+import { createAdminClient } from "@/services/database/admin";
+import { exchangeShopifyCode, createShopifyClient, decodeShopifyState } from "@/services/integrations/shopify";
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
@@ -25,35 +24,25 @@ export async function GET(request) {
       );
     }
 
-    // Validate CSRF state token
-    const cookieStore = await cookies();
-    const storedState = cookieStore.get("shopify_oauth_state")?.value;
-
-    if (!storedState || storedState !== state) {
-      console.error("[Shopify Callback] State mismatch");
+    // Verify HMAC-signed state (CSRF protection + carries shop + user ID).
+    // No cookies here — they get dropped on the popup's cross-site redirect.
+    const decoded = decodeShopifyState(state);
+    if (!decoded) {
+      console.error("[Shopify Callback] Invalid or expired state");
       return NextResponse.redirect(
         new URL("/settings/oauth-callback?error=shopify_state_mismatch", baseUrl)
       );
     }
 
-    cookieStore.delete("shopify_oauth_state");
-
-    // Extract shop domain from the stored state (format: "uuid:shop.myshopify.com")
-    // Use this instead of the query param to prevent shop domain tampering
-    const shop = storedState.split(":").slice(1).join(":");
-    if (!shop) {
+    // Shop comes from the signed state, not the query param (tamper-proof)
+    const { shop, userId } = decoded;
+    if (!shop || !userId) {
       return NextResponse.redirect(
         new URL("/settings/oauth-callback?error=shopify_invalid_state", baseUrl)
       );
     }
 
-    // Get authenticated user
-    const { user, error: authError, supabase } = await getAuthUser();
-    if (authError || !user) {
-      return NextResponse.redirect(
-        new URL("/settings/oauth-callback?error=unauthorized", baseUrl)
-      );
-    }
+    const supabase = createAdminClient();
 
     // Exchange code for permanent access token
     const { accessToken, scope } = await exchangeShopifyCode(shop, code);
@@ -67,14 +56,14 @@ export async function GET(request) {
     await supabase
       .from("user_integrations")
       .delete()
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .eq("platform", "shopify");
 
     // Insert new integration record — Shopify tokens are permanent, no expiry
     const { error: insertError } = await supabase
       .from("user_integrations")
       .insert({
-        user_id: user.id,
+        user_id: userId,
         platform: "shopify",
         platform_user_id: String(shopInfo.id),
         platform_username: shopInfo.name,

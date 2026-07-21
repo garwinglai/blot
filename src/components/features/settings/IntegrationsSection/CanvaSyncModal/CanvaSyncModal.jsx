@@ -5,9 +5,16 @@ import { Modal } from "@/components/ui/Modal";
 import CanvaConflictContent from "./CanvaConflictContent";
 import IntegrationConnectedContent from "../IntegrationConnectedContent";
 
-export default function CanvaSyncModal({ isOpen, onClose, canvaSync, onGoToAssets }) {
-  const { status, error, conflict, startSync, resolveConflict } = canvaSync;
+export default function CanvaSyncModal({ isOpen, onClose, canvaSync, onGoToAssets, onReconnect }) {
+  const { status, error, needsReconnect, conflict, startSync, resolveConflict, armResync } = canvaSync;
   const [resolved, setResolved] = useState(false);
+
+  // Arm the resume, then hand off to the existing Settings OAuth popup. On
+  // success its message handler calls setConnected, which resumes the sync.
+  const handleReconnect = () => {
+    armResync();
+    onReconnect?.();
+  };
 
   const showSuccess = status === "done" && (resolved || !conflict);
 
@@ -54,10 +61,13 @@ export default function CanvaSyncModal({ isOpen, onClose, canvaSync, onGoToAsset
 
       {status === "error" && (
         <div className="space-y-3">
-          <p className="text-sm text-apricot">{error || "Could not import Canva data."}</p>
+          <p className="text-sm text-slate">{error || "Could not import Canva data."}</p>
           <div className="flex gap-3">
-            <button onClick={startSync} className="px-4 py-2 bg-plum text-white rounded-lg hover:bg-plum/90 text-sm font-medium transition-colors">
-              Retry
+            <button
+              onClick={needsReconnect ? handleReconnect : startSync}
+              className="px-4 py-2 bg-plum text-white rounded-lg hover:bg-plum/90 text-sm font-medium transition-colors"
+            >
+              {needsReconnect ? "Reconnect Canva" : "Retry"}
             </button>
             <button onClick={onClose} className="px-4 py-2 text-slate hover:text-ink text-sm font-medium transition-colors">
               Skip

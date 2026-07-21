@@ -8,6 +8,7 @@
 
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { getIntegration } from "@/lib/utils/getIntegration";
+import { markIntegrationNeedsReconnect } from "@/services/integrations";
 import { fetchProducts as fetchShopifyProducts } from "@/services/shopify/products";
 import { deriveThumbPath } from "@/services/assets/thumbnails";
 import { VALID_PRODUCT_TYPES } from "@/constants/productTypes";
@@ -59,11 +60,11 @@ export async function GET(request) {
   // Refresh path — needs Shopify credentials
   if (refresh) {
     const { user, integration, error: intError, supabase, status } = await getIntegration("shopify");
-    if (intError) return Response.json({ error: intError }, { status });
+    if (intError) return Response.json({ error: "not_connected" }, { status: status || 400 });
 
     const shop = integration.metadata?.shop_domain;
     const token = integration.access_token;
-    if (!shop || !token) return Response.json({ error: "Invalid Shopify credentials" }, { status: 400 });
+    if (!shop || !token) return Response.json({ error: "not_connected" }, { status: 400 });
 
     try {
       const { products: fresh } = await fetchShopifyProducts(shop, token, 50);
@@ -94,8 +95,14 @@ export async function GET(request) {
         })),
       });
     } catch (err) {
+      // Shopify tokens don't expire — a 401 means the merchant revoked/uninstalled.
+      // Flag the row (lights up Settings) and tell the client to reconnect.
+      if (err.code === 401) {
+        await markIntegrationNeedsReconnect(supabase, integration);
+        return Response.json({ error: "needs_reconnect", shop }, { status: 401 });
+      }
       console.error("[Products] Refresh error:", err.message);
-      return Response.json({ error: "Failed to fetch from Shopify" }, { status: 500 });
+      return Response.json({ error: "shopify_api_error" }, { status: 500 });
     }
   }
 
