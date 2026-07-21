@@ -15,6 +15,7 @@
  */
 
 import { refreshMetaTokenIfNeeded } from "@/services/integrations/meta/refreshToken";
+import { markIntegrationNeedsReconnect } from "@/services/integrations";
 import { syncMetaMetrics, resolveSyncWindow } from "@/services/analysis/syncMetrics";
 import { syncShopifyOrders } from "@/services/analysis/syncShopify";
 import {
@@ -106,12 +107,20 @@ export async function processUserPipeline(adminClient, integration) {
 
   // Fetch & upsert Shopify orders if connected
   const { data: shopifyInt } = await adminClient
-    .from("user_integrations").select("access_token, metadata")
+    .from("user_integrations").select("id, access_token, metadata")
     .eq("user_id", userId).eq("platform", "shopify").eq("is_active", true).maybeSingle();
 
   if (shopifyInt?.metadata?.shop) {
-    const shopifyRow = await syncShopifyOrders(shopifyInt.metadata.shop, shopifyInt.access_token);
-    await upsertShopifyOrders(adminClient, userId, shopifyRow);
+    try {
+      const shopifyRow = await syncShopifyOrders(shopifyInt.metadata.shop, shopifyInt.access_token);
+      await upsertShopifyOrders(adminClient, userId, shopifyRow);
+    } catch (err) {
+      // A revoked/uninstalled Shopify token only shows up as a 401 here. Flag it
+      // so Settings surfaces Reconnect instead of Blot silently grading strategy
+      // on stale store data.
+      if (err.code === 401) await markIntegrationNeedsReconnect(adminClient, shopifyInt);
+      else console.warn(`[cron] Shopify order sync failed for user ${userId}:`, err.message);
+    }
   }
 
   // Import unrecognized Meta campaigns and sync statuses. A campaign that went

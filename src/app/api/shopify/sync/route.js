@@ -7,6 +7,7 @@
  */
 
 import { getIntegration } from "@/lib/utils/getIntegration";
+import { markIntegrationNeedsReconnect } from "@/services/integrations";
 import { syncShopifyData } from "@/services/shopify/syncShopifyData";
 import { syncProductCatalog } from "@/services/shopify/syncProductCatalog";
 import { getBusinessEconomics } from "@/lib/db/businessEconomics";
@@ -32,6 +33,9 @@ export async function POST() {
   try {
     await syncProductCatalog(supabase, user.id, shop, token);
   } catch (err) {
+    // Opportunistic dead-token detection on app load (this call is skipped once
+    // descriptions are backfilled, so the analysis cron is the reliable path).
+    if (err.code === 401) await markIntegrationNeedsReconnect(supabase, integration);
     console.warn("[Shopify Sync] catalog refresh failed:", err.message);
   }
 

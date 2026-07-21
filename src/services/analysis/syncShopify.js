@@ -24,6 +24,10 @@ export async function syncShopifyOrders(shop, accessToken) {
       aov_cents: Math.round((result.aov || 0) * 100),
     };
   } catch (err) {
+    // A revoked/uninstalled token surfaces as 401 (Shopify tokens never expire,
+    // so this is the only "dead token" signal). Re-throw so the caller can flag
+    // it for reconnect instead of silently analyzing on stale data.
+    if (err.code === 401) throw err;
     console.error("[syncShopifyOrders] Failed:", err.message);
     return null;
   }
