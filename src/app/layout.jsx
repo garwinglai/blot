@@ -46,8 +46,14 @@ export const metadata = {
     url: "https://www.blot.dev",
     siteName: "Blot",
     type: "website",
-    // TODO: replace with a dedicated 1200x630 OG image at /og-image.png
-    images: [{ url: "/logo/primary.png", width: 512, height: 512, alt: "Blot" }],
+    // The share-card image is generated at src/app/opengraph-image.js
+    // (1200x630, branded). Next injects og:image automatically.
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Blot",
+    description: "AI Marketing Assistant App | Blot",
+    // Image comes from src/app/twitter-image.js automatically.
   },
   icons: {
     icon: [

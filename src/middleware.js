@@ -11,6 +11,10 @@ export async function middleware(request) {
     pathname.startsWith("/auth/") ||
     pathname.startsWith("/logo") ||
     pathname.startsWith("/images") ||
+    // Social-share card images (Open Graph / Twitter). Scrapers fetch these
+    // directly, so they must never be bounced to the auth redirect.
+    pathname === "/opengraph-image" ||
+    pathname === "/twitter-image" ||
     pathname.includes(".")
   ) {
     return NextResponse.next();
