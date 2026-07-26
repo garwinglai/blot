@@ -102,7 +102,7 @@ export default function WizardFooter({
 
   return (
     <div className="bg-paper border-t border-slate/15 shadow-[0_-2px_8px_-2px_rgba(15,23,42,0.06)]">
-      <div className="px-4 py-3 max-w-2xl mx-auto flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <div className="px-6 py-3 flex items-center justify-between gap-x-6">
         <div className="flex items-center gap-2 min-w-0">
           {steps.map((step, i) => {
             // Tabs stay navigable after launch — the brief becomes a read-only
@@ -151,7 +151,7 @@ export default function WizardFooter({
                 ? // Launched: a green "done" affirmation that also navigates to the
                   // live campaign. Stays green, shows an arrow, and is clickable.
                   "px-4 py-2 rounded-lg bg-sage text-cream text-[13px] font-medium hover:bg-sage/90 transition-colors whitespace-nowrap inline-flex items-center gap-1.5 disabled:bg-slate/30 disabled:cursor-not-allowed"
-                : "px-4 py-2 rounded-lg bg-plum text-cream text-[13px] font-medium hover:bg-plum/90 transition-colors whitespace-nowrap disabled:bg-slate/30 disabled:cursor-not-allowed"
+                : "px-4 py-2 rounded-lg bg-apricot text-ink text-[13px] font-medium hover:bg-apricot/90 transition-colors whitespace-nowrap disabled:bg-slate/30 disabled:cursor-not-allowed"
             }
           >
             {action.nav && <CheckIcon className="w-3.5 h-3.5" strokeWidth={3} />}
@@ -172,16 +172,16 @@ function SectionDot({ viewed, completed }) {
   //   inactive            → quiet grey ring
   if (viewed && completed) {
     return (
-      <span className="w-4 h-4 rounded-full border-2 border-plum bg-paper flex items-center justify-center">
-        <CheckIcon className="w-2.5 h-2.5 text-plum" strokeWidth={3} />
+      <span className="w-4 h-4 rounded-full border-2 border-apricot bg-paper flex items-center justify-center">
+        <CheckIcon className="w-2.5 h-2.5 text-apricot-deep" strokeWidth={3} />
       </span>
     );
   }
   if (viewed) {
-    return <span className="w-4 h-4 rounded-full border-2 border-plum bg-paper" />;
+    return <span className="w-4 h-4 rounded-full border-2 border-apricot bg-paper" />;
   }
   if (completed) {
-    return <CheckCircleIcon className="w-4 h-4 text-plum" />;
+    return <CheckCircleIcon className="w-4 h-4 text-apricot" />;
   }
   return <span className="w-4 h-4 rounded-full border-2 border-slate/30" />;
 }
