@@ -438,12 +438,19 @@ export function useChatOrchestration() {
         }
       } catch (err) {
         if (err?.type === "out_of_credits") {
-          setOutOfCredits({
-            open: true,
-            plan: err.plan || "free",
-            heldBack: err.heldBack || false,
-            purchasedDollars: err.purchasedDollars || 0,
-          });
+          // Route through the shared signal so BOTH the modal (our listener
+          // below) and the composer-restore (ChatInput) fire off one event. The
+          // optimistic user bubble + thinking dots already showed while the
+          // server checked, so the user got instant feedback before this.
+          window.dispatchEvent(
+            new CustomEvent("blot:out-of-credits", {
+              detail: {
+                plan: err.plan || "free",
+                heldBack: err.heldBack || false,
+                purchasedDollars: err.purchasedDollars || 0,
+              },
+            }),
+          );
         }
       } finally {
         setPendingMessage(null);

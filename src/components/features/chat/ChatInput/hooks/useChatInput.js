@@ -4,7 +4,6 @@ import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react
 import { useMentions } from "./useMentions";
 import useChatInputDrop from "./useChatInputDrop";
 import { resolveMentionsFromText, scanMentions } from "../utils/resolveMentions";
-import { gateCreditsOrSignal } from "@/lib/billing/preflightClient";
 
 /**
  * Replace #oldName with #newName in text, as whole mention tokens only.
@@ -60,6 +59,17 @@ const draftHasContent = (id, text, draftImages) =>
  */
 let pendingWorkingSetCarryover = null;
 
+/**
+ * Module-scoped baton for restoring the just-sent text when a send bounces for
+ * lack of credits. Must be module-scoped, NOT a per-instance ref: sending from a
+ * NEW chat creates a conversation and remounts ChatInput (idle → active) BEFORE
+ * the 402 fires, so the instance that stashed the text is gone by the time the
+ * out-of-credits event lands. A module baton survives that remount so whichever
+ * instance is mounted when the event fires can put the words back. Set at submit,
+ * consumed on restore, cleared when the user types.
+ */
+let pendingCreditRestore = null;
+
 export default function useChatInput({
   conversationId = null,
   onSubmit,
@@ -109,10 +119,6 @@ export default function useChatInput({
   // key even mid-switch. writeTimerRef holds the pending debounce timeout.
   const activeIdRef = useRef(conversationId);
   const writeTimerRef = useRef(null);
-  // Guards the async credit pre-flight window in handleSubmit: the input isn't
-  // cleared until the check resolves, so without this a double-Enter could fire
-  // two sends in that ~50ms gap.
-  const submitInFlightRef = useRef(false);
   const skipNextWriteRef = useRef(false);
 
   const {
@@ -462,24 +468,18 @@ export default function useChatInput({
     }
   }, [trigger, value, options.length]);
 
-  const handleSubmit = useCallback(async () => {
+  const handleSubmit = useCallback(() => {
     // Never submit while Blot is still replying. The user stops the stream first
     // (Stop button or Esc), then sends — no queuing, no concurrent turns.
     if ((!value.trim() && draftImages.length === 0) || disabled || isLoading) return;
-    if (submitInFlightRef.current) return; // re-entry guard for the async gate below
-
-    // Credit pre-flight — runs on EVERY chat send (home, planning, build ads,
-    // campaign analysis all reach this one hook). If the user can't afford the
-    // turn, keep their typed message and pop the out-of-credits modal (via the
-    // shared blot:out-of-credits signal the panel listens for) instead of
-    // clearing the composer into a blank page. Fails OPEN on a transport error —
-    // the server gate on the turn is the real backstop.
-    submitInFlightRef.current = true;
-    const canAfford = await gateCreditsOrSignal();
-    submitInFlightRef.current = false;
-    if (!canAfford) return; // modal shown; do NOT clear the input or fire the turn
 
     const messageContent = value.trim() || (draftImages.length > 0 ? "Here are my product images." : "");
+    // Stash the text so the out-of-credits handler can restore it. We send
+    // optimistically (instant user bubble + thinking dots upstream) rather than
+    // gating first, so the composer clears now and the credit check happens on the
+    // server; if it bounces, the blot:out-of-credits listener puts this text back.
+    // Module-scoped so it survives the new-chat remount (idle → active).
+    pendingCreditRestore = messageContent;
 
     // The reference image(s) for this send — the active selection over the
     // working set, in pick order. The working set itself stays put so the user
@@ -694,9 +694,32 @@ export default function useChatInput({
       setValue(newValue);
       handleInputChange(newValue, e.target.selectionStart);
       resizeTextarea();
+      // The user is typing again — drop any pending restore so a later
+      // out-of-credits (e.g. from a button action) can't resurrect old text.
+      pendingCreditRestore = null;
     },
     [handleInputChange, resizeTextarea]
   );
+
+  // Restore the just-sent text when a send bounces for lack of credits. The
+  // modal is opened by the panel; here we only put the words back so the user
+  // can top up and resend without retyping. Reads the module-scoped baton so it
+  // works whether the send stayed in this instance (existing chat) or remounted
+  // into a new one (new chat). Guarded on an empty composer so a button-triggered
+  // out-of-credits (nothing pending) or a resend after typing is a no-op.
+  useEffect(() => {
+    function onOOC() {
+      const text = pendingCreditRestore;
+      if (!text || value) return; // nothing pending, or the user already typed
+      pendingCreditRestore = null;
+      setValue(text);
+      try {
+        sessionStorage.setItem(draftKeyFor(activeIdRef.current), serializeDraft(activeIdRef.current, text, draftImages));
+      } catch {}
+    }
+    window.addEventListener("blot:out-of-credits", onOOC);
+    return () => window.removeEventListener("blot:out-of-credits", onOOC);
+  }, [value, draftImages]);
 
   // Commit a confirmed selection from the picker modal. The modal stages the
   // user's picks and only calls this on Enter / the Add button — clicking away
