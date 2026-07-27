@@ -4,6 +4,7 @@ import { isBlockedUrl } from "@/lib/utils/ssrf";
 import { smartCrawlBrand } from "@/services/scraping/smartCrawl";
 import { analyzeBrandFromContent, analyzeVisualProfile, classifyImages, filterImagesBySize } from "@/lib/ai";
 import { meterForLLM } from "@/lib/billing/credits";
+import { outOfCreditsResponse, hasCompletedOnboarding } from "@/lib/billing/creditGate";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { classifyIndustry } from "@/lib/ai/agents/brand/classifyIndustry";
 import { deriveBrandFeedstock, mergeFeedstock } from "@/services/firecrawl/deriveBrandFeedstock";
@@ -405,6 +406,15 @@ export async function POST(request) {
   const { user, error: authError, supabase } = await getAuthUser();
   if (authError) {
     return NextResponse.json({ error: authError }, { status: 401 });
+  }
+
+  // Website scrape/analysis is FREE during onboarding (first run), but the same
+  // action later from the brand-kit panel is a paid LLM run. Gate only once the
+  // user has finished onboarding — keyed off the server-side onboarding flag, not
+  // the request body, so it can't be spoofed.
+  if (user && (await hasCompletedOnboarding(user.id, supabase))) {
+    const gate = await outOfCreditsResponse(user.id, supabase);
+    if (gate) return gate;
   }
 
   const body = await request.json();

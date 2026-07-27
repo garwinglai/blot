@@ -7,6 +7,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { refineLeadQuery } from "@/lib/ai";
 import { meterForLLM } from "@/lib/billing/credits";
+import { outOfCreditsResponse } from "@/lib/billing/creditGate";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 
 export async function POST(request) {
@@ -17,6 +18,10 @@ export async function POST(request) {
     if (authError || !user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    // Paid LLM call — gate before running it.
+    const gate = await outOfCreditsResponse(user.id, supabase);
+    if (gate) return gate;
 
     // Parse request body
     const { query } = await request.json();

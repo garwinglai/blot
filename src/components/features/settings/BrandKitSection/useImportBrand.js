@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { mutate } from "swr";
+import { gateCreditsOrSignal } from "@/lib/billing/preflightClient";
 
 /**
  * Hook for handling brand import from URL with streaming progress
@@ -28,6 +29,12 @@ export function useImportBrand() {
   }, []);
 
   const handleImport = async (url) => {
+    // This is the brand-kit PANEL re-scrape (onboarding uses a different hook and
+    // stays free). It's a paid LLM run, so gate before firing: if the user can't
+    // afford it, pop the add-credits modal and stop — no wasted call. Fails open
+    // on a transport error; the server gate is the backstop.
+    if (!(await gateCreditsOrSignal())) return null;
+
     setIsImporting(true);
     setImportError(null);
     setProgress([]);

@@ -14,12 +14,18 @@ import { getMetaIntegration } from "@/lib/utils/getMetaIntegration";
 import { createAdminClient } from "@/services/database/admin";
 import { analyzeCampaign } from "@/services/analysis/onDemand/analyzeCampaign";
 import { isSyntheticCampaignId, syntheticEnabled } from "@/services/analysis/onDemand/__fixtures__/syntheticCampaign";
+import { outOfCreditsResponse } from "@/lib/billing/creditGate";
 
 export async function POST(request, { params }) {
-  const { user, error: authError } = await getAuthUser();
+  const { user, error: authError, supabase } = await getAuthUser();
   if (authError || !user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  // Analysis is a paid LLM turn — gate before touching Meta or the stream so a
+  // user with no credits gets the 402 (and the modal) instantly, no wasted run.
+  const gate = await outOfCreditsResponse(user.id, supabase);
+  if (gate) return gate;
 
   // The browser's IANA timezone, so the analyzer renders dates in the owner's zone (not server UTC).
   const { timeZone = null } = await request.json().catch(() => ({}));
