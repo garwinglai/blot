@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import { motion, AnimatePresence } from "motion/react";
 import { XMarkIcon, TrashIcon, DocumentTextIcon, PencilIcon, CheckIcon, MagnifyingGlassIcon, PhotoIcon } from "@heroicons/react/24/outline";
@@ -121,7 +122,7 @@ export default function HomeChatLibrary({
     }
   }, [hasMore, isLoadingMore, onLoadMore]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === "undefined") return null;
 
   const formatDate = (dateString) => {
     const date = new Date(dateString);
@@ -138,7 +139,10 @@ export default function HomeChatLibrary({
     return `${date.toLocaleDateString()} @ ${time}`;
   };
 
-  return (
+  // Portal to <body> so the overlay escapes the chat column's stacking context
+  // (a `relative z-10` ancestor). Without this, z-[100] is trapped below the
+  // root-level sidebar (z-[70]) and bottom dock (z-[90]).
+  return createPortal(
     <AnimatePresence>
       <motion.div
         key="library-overlay"
@@ -371,6 +375,7 @@ export default function HomeChatLibrary({
           </Button>
         </div>
       </Modal>
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
