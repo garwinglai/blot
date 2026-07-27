@@ -13,6 +13,7 @@ import { useEffect, useRef } from "react";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useChatOrchestration } from "./useChatOrchestration";
 import { useGettingStarted } from "@/hooks/getting-started";
+import ChatContextChip from "@/app/(platform)/ChatContextChip";
 
 export default function PersistentChatPanel() {
   const o = useChatOrchestration();
@@ -45,6 +46,25 @@ export default function PersistentChatPanel() {
 
   return (
     <div className="h-full flex flex-col overflow-hidden relative">
+      {/* Soft separator at the top — mirror of the composer's. Only as wide as
+          the input (max-w-2xl), fading out toward both edges, cast downward over
+          messages as they scroll under the top edge. */}
+      <div className="pointer-events-none absolute top-0 inset-x-0 px-4 z-10">
+        <div
+          className="max-w-2xl mx-auto h-3"
+          style={{
+            background:
+              "radial-gradient(ellipse 72% 100% at 50% 0%, rgba(15,23,42,0.14), transparent 72%)",
+          }}
+        />
+      </div>
+      {/* Chat-scope chip — which conversation this column is bound to. Floats
+          over the top as an overlay so messages scroll clean to the top edge
+          behind it. pointer-events-none lets clicks reach the messages under
+          it; self-hides when there's no scope. */}
+      <div className="absolute top-2 inset-x-0 z-10 flex justify-center pointer-events-none empty:hidden">
+        <ChatContextChip />
+      </div>
       <AnimatePresence mode="wait" initial={false}>
         {!o.hasActiveConversation ? (
           <IdleView
@@ -103,14 +123,38 @@ function ChatView({ o }) {
   // cursor is over the input or its image row.
   const footer = (
     <div ref={overlayRef} className="sticky bottom-0 z-20">
-      {/* Fade so chat messages dissolve into the input area as they scroll
-          behind it, instead of clipping at a hard edge above the bg-paper block. */}
-      <div className="pointer-events-none absolute -top-16 left-0 right-0 h-16 bg-gradient-to-t from-paper to-transparent" />
-      {/* pr-4 mirrors the message list's right padding (ActiveView) so the
-          composer's animated border ring clears the scroll container's
+      {/* View Plan floats as an overlay directly above the composer (over the
+          messages) instead of occupying a paper row, so the conversation runs
+          all the way down to the top of the input. Only the pill is clickable;
+          the rest lets messages through. */}
+      {o.hasPlan && (
+        <div className="absolute bottom-full inset-x-0 px-4 pb-2 pointer-events-none">
+          <div className="max-w-2xl mx-auto flex justify-end">
+            <div className="pointer-events-auto">
+              <ViewPlanPill onClick={o.handleViewPlan} viewed={o.planViewed} />
+            </div>
+          </div>
+        </div>
+      )}
+      {/* px-4 matches the message list's gutter (ActiveView) so the composer
+          and the messages share the same inset from the chat card's border,
+          and the composer's animated border ring clears the scroll container's
           right-side scrollbar + overflow-x-hidden clip when a panel narrows
-          the chat column. Left stays at 12px to keep the composer aligned. */}
-      <div className="pl-3 pr-4 pt-2 pb-3 bg-paper">
+          the chat column. */}
+      <div className="relative px-4 pt-2 pb-3 bg-paper">
+        {/* Soft separator above the composer — a shadow only as wide as the
+            input (max-w-2xl), fading out toward both the left and right edges
+            instead of a full-width line. Matters most when the panel closes and
+            the chat goes full-width. */}
+        <div className="pointer-events-none absolute bottom-full inset-x-0 px-4">
+          <div
+            className="max-w-2xl mx-auto h-3"
+            style={{
+              background:
+                "radial-gradient(ellipse 72% 100% at 50% 100%, rgba(15,23,42,0.14), transparent 72%)",
+            }}
+          />
+        </div>
         {o.error && (
           <div className="max-w-2xl mx-auto px-4 py-2 pr-10 mb-4 text-sm text-apricot bg-apricot/10 rounded-lg relative">
             <p>{o.error}</p>
@@ -137,11 +181,6 @@ function ChatView({ o }) {
             compact={!!o.plan}
             prefillText={o.prefillText}
             onPrefillConsumed={() => o.setPrefillText(null)}
-            planAction={
-              o.hasPlan ? (
-                <ViewPlanPill onClick={o.handleViewPlan} viewed={o.planViewed} />
-              ) : null
-            }
           />
         </div>
       </div>

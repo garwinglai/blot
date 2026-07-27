@@ -53,7 +53,6 @@ export default function ActiveView({
   // either the messages or the input region change height.
   return (
     <div className="flex-1 flex flex-col overflow-hidden min-h-0">
-      <div className="absolute top-0 left-0 right-0 h-12 bg-gradient-to-b from-paper to-transparent z-10 pointer-events-none" />
       <div ref={scrollContainerRef} className="flex flex-col flex-1 min-h-0 h-0 overflow-y-auto overflow-x-hidden">
         {/* flex-1 makes this wrapper fill the viewport when the conversation is
             short (so the input stays pinned to the bottom) and grow past it when
@@ -65,7 +64,7 @@ export default function ActiveView({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
-            className="w-full px-2 pr-4 flex-1 pb-4"
+            className="w-full px-4 flex-1 pb-4"
           >
             <div className="max-w-2xl mx-auto">
             {isLoadingOlder && (

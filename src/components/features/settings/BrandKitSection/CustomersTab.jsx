@@ -1,15 +1,16 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import CustomerDataSection from "./CustomerDataSection";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 /**
  * Brand Kit → Customers tab. Thin wrapper (mirrors BusinessTab) that hosts the
  * customer-data management view. Brand Kit is a panel, so "connect Meta" links
- * route to the Settings Integrations tab rather than switching an in-panel tab.
+ * open the Settings panel on its Integrations tab rather than switching an
+ * in-panel tab.
  */
 export default function CustomersTab() {
-  const router = useRouter();
-  const handleSwitchTab = (tab) => router.push(`/settings?tab=${tab}`);
+  const { openPanel } = useWorkspace();
+  const handleSwitchTab = (tab) => openPanel("settings", { tab });
   return <CustomerDataSection onSwitchTab={handleSwitchTab} />;
 }

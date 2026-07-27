@@ -38,6 +38,11 @@
      instead of going white-on-white. Overridden in .dark below. */
   --color-card: #ffffff;
 
+  /* Sunken surface — sits BELOW paper. A darker shade of the same warm cream,
+     used to recess a region from the page (e.g. the chat column) so it reads
+     as a distinct panel without changing hue. Overridden in .dark below. */
+  --color-sand: #f4f0ea;
+
   /* Brand accents — constant across themes */
   --color-plum: #795da5;
   --color-grape: #bba8cF;
@@ -72,6 +77,7 @@
   --color-slate: #9a948b; /* secondary text, lifted for legibility on dark */
   --color-silver: #6b665e; /* borders / dividers / control tracks */
   --color-card: #262320; /* elevated surface — one step lifted from paper */
+  --color-sand: #141210; /* sunken surface — one step darker than paper */
   --dot-color: rgba(239, 233, 224, 0.07);
 }
 

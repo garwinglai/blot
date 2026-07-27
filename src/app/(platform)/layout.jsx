@@ -1,18 +1,19 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { FeedbackWidget } from "@/components/features/feedback";
-import { WorkspaceProvider } from "@/contexts/WorkspaceContext";
+import { WorkspaceProvider, useWorkspace } from "@/contexts/WorkspaceContext";
 import { CanvasProvider } from "@/contexts/CanvasContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { useOnboarding } from "@/hooks";
+import { useGettingStarted } from "@/hooks/getting-started";
+import { GettingStartedChecklist } from "@/components/features/home/GettingStartedChecklist";
 import AppSidebar from "@/components/features/platform/AppSidebar";
 import ChatRailPanel from "@/components/features/platform/ChatRailPanel";
 import WorkspaceShell from "@/components/features/platform/WorkspaceShell";
 import CanvasModal from "@/components/features/platform/CanvasModal";
-import TopBar from "./TopBar";
-import TopBarLogo from "./TopBarLogo";
+import SidebarLogo from "./SidebarLogo";
 
 // Runs from the SSR'd HTML before the platform paints, so dark mode never
 // flashes light first. Only platform routes render this layout, so the public
@@ -30,6 +31,38 @@ function PaperTexture() {
         mixBlendMode: "overlay",
       }}
     />
+  );
+}
+
+// Floating onboarding checklist. Lived in the old top bar; now anchored to the
+// top-right corner of the screen as an overlay so the workspace columns run
+// clean to the top edge. Auto-marks "Review brand kit" when the brand kit panel
+// opens, same as before.
+function GettingStartedFloat() {
+  const { checklist, isChecklistVisible, dismissChecklist, markItemComplete } = useGettingStarted();
+  const { activePanel } = useWorkspace();
+  const [isCelebrating, setIsCelebrating] = useState(false);
+
+  const brandKitMarkedRef = useRef(false);
+  useEffect(() => {
+    if (activePanel === "brandkit" && isChecklistVisible && !checklist?.items?.brand_kit_reviewed && !brandKitMarkedRef.current) {
+      brandKitMarkedRef.current = true;
+      markItemComplete("brand_kit_reviewed");
+    }
+  }, [activePanel, isChecklistVisible, checklist?.items?.brand_kit_reviewed, markItemComplete]);
+
+  if (!isChecklistVisible && !isCelebrating) return null;
+
+  return (
+    <div className="absolute top-3 right-4 z-30">
+      <GettingStartedChecklist
+        checklist={checklist}
+        onDismiss={dismissChecklist}
+        onMarkComplete={markItemComplete}
+        onCelebrationStart={() => setIsCelebrating(true)}
+        onCelebrationEnd={() => setIsCelebrating(false)}
+      />
+    </div>
   );
 }
 
@@ -63,7 +96,6 @@ function OnboardingGuard({ children }) {
 
 export default function PlatformLayout({ children }) {
   const pathname = usePathname();
-  const isSettings = pathname.startsWith("/settings");
   const isDocumentation = pathname.startsWith("/documentation");
   const isOnboarding = pathname.startsWith("/onboarding");
   // Temporary preview route for the Phase 5 plan-brief redesign. Renders
@@ -93,26 +125,27 @@ export default function PlatformLayout({ children }) {
     <WorkspaceProvider>
       <CanvasProvider>
         <OnboardingGuard>
-          <div className="bg-paper h-screen relative flex">
+          <div className="bg-sand h-screen relative flex">
             <PaperTexture />
-            {/* Pinned to the screen's top-left, outside the rail/workspace
-                columns, so the logo aligns flush to the device's left edge. */}
-            <TopBarLogo />
-            {/* Full-height left rail — history button + sidebar centered as one
-                unit against the full viewport height. In-flow + shrink-0 so it
-                reserves horizontal space and any opened panel renders to its
-                right, never beneath it. TopBar sits above the workspace only. */}
-            <div className="flex flex-col items-stretch justify-center gap-3 pl-5 pr-2.5 shrink-0 w-[calc(68px+1.875rem)]">
+            {/* Col 1 — full-height left rail. Logo pinned at the top, then the
+                nav groups stacked top-down (New/History/Alerts + panel nav +
+                Settings/Docs). shrink-0 so it reserves horizontal space and the
+                workspace columns render to its right, running clean to the top. */}
+            {/* pb-32 reserves room for the fixed feedback widget (note / bug at
+                bottom-left, ~116px tall) so the expanded sidebar caps just above
+                those icons instead of running over them. */}
+            <div className="flex flex-col items-stretch justify-start gap-2 pl-4 pr-3 pt-3 pb-32 shrink-0 min-h-0 w-[calc(60px+1.75rem)]">
+              <SidebarLogo />
               <ChatRailPanel />
               <AppSidebar />
             </div>
-            <div className="flex flex-col flex-1 min-w-0">
-              <TopBar />
-              <div className="flex flex-1 min-h-0 relative z-10 overflow-hidden">
-                <WorkspaceShell />
-              </div>
+            {/* Cols 2 + 3 — panel + chat, filling the full viewport height. */}
+            <div className="flex flex-1 min-h-0 relative z-10 overflow-hidden">
+              <WorkspaceShell />
             </div>
-            {(isSettings || isDocumentation || isDesignPreview) && (
+            {/* Onboarding checklist floats over the top-right corner. */}
+            <GettingStartedFloat />
+            {(isDocumentation || isDesignPreview) && (
               <div className="absolute inset-0 bg-paper overflow-y-auto z-10">
                 {children}
               </div>

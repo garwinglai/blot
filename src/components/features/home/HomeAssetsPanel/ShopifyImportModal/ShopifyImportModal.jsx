@@ -1,14 +1,14 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { Modal } from "@/components/ui/Modal";
 import ProductGrid from "./ProductGrid";
 import useShopifyImport from "@/hooks/assets/useShopifyImport";
 import useOAuthReconnect from "@/hooks/integrations/useOAuthReconnect";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 export default function ShopifyImportModal({ isOpen, onClose, saveToProducts = true, checkTable = "assets" }) {
-  const router = useRouter();
+  const { openPanel } = useWorkspace();
   const { status, products, importResult, error, needsConnect, shop, fetchProducts, importImages, reset } = useShopifyImport({ saveToProducts, checkTable });
   const [selectedIds, setSelectedIds] = useState([]);
   const [reconnectFailed, setReconnectFailed] = useState(false);
@@ -107,7 +107,7 @@ export default function ShopifyImportModal({ isOpen, onClose, saveToProducts = t
               </button>
             ) : needsConnect === "connect" ? (
               <button
-                onClick={() => { handleClose(); router.push("/settings?tab=integrations"); }}
+                onClick={() => { handleClose(); openPanel("settings", { tab: "integrations" }); }}
                 className="px-4 py-2.5 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium text-sm transition-colors"
               >
                 Go to Settings

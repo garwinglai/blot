@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 const fmtUsd = (n) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
 
@@ -22,7 +22,7 @@ export default function OutOfCreditsModal({
   heldBack = false,
   purchasedDollars = 0,
 }) {
-  const router = useRouter();
+  const { openPanel } = useWorkspace();
   const [enabling, setEnabling] = useState(false);
   const isFree = plan === "free";
   // Purchased credits exist but are switched off — one toggle unblocks them.
@@ -30,7 +30,7 @@ export default function OutOfCreditsModal({
 
   const goToBilling = () => {
     onClose();
-    router.push("/settings?tab=billing");
+    openPanel("settings", { tab: "billing" });
   };
 
   // Turn added-credits usage on so the held-back purchased credits become

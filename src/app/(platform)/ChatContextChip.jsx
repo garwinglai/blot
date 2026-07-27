@@ -21,7 +21,7 @@ export default function ChatContextChip() {
   if (!label || !activePanel) return null;
 
   return (
-    <div className="inline-flex w-max items-center gap-1.5 px-2.5 py-1 rounded-full bg-paper/70 backdrop-blur-md text-[11px] text-ink/75">
+    <div className="inline-flex w-max items-center gap-1.5 px-2.5 py-1 rounded-full bg-sand border border-slate/15 shadow-[0_2px_8px_-2px_rgba(15,23,42,0.15)] text-[11px] text-ink/75">
       <ChatBubbleLeftIcon className="w-3 h-3 shrink-0 text-ink/60" />
       <span className="whitespace-nowrap">{label}</span>
     </div>

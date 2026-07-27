@@ -9,7 +9,7 @@ export default function SidebarButton({ icon: Icon, label, active, onClick, disa
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`relative flex flex-col items-center gap-1 w-full rounded-md px-0.5 py-2 text-sm transition-colors ${
+      className={`relative flex flex-col items-center gap-1 w-full rounded-md px-0.5 py-1.5 text-sm transition-colors ${
         active ? "nav-glow-text" : "text-slate hover:text-ink"
       } ${disabled ? "opacity-40 pointer-events-none" : ""}`}
     >

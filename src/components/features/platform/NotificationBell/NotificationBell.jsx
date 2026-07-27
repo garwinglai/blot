@@ -4,16 +4,19 @@ import { useRef, useState, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { BellIcon, Cog6ToothIcon } from "@heroicons/react/24/outline";
 import { useNotifications, useClickOutside } from "@/hooks";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import NotificationItem from "./NotificationItem";
 import CriticalModal from "./CriticalModal";
 
-export default function NotificationBell() {
+export default function NotificationBell({ variant = "topbar" }) {
+  const isRail = variant === "rail";
   const [open, setOpen] = useState(false);
   const [criticalNotif, setCriticalNotif] = useState(null);
   const ref = useRef(null);
   const scrollRef = useRef(null);
   const [showScrollFade, setShowScrollFade] = useState(false);
   const router = useRouter();
+  const { openPanel } = useWorkspace();
   const { notifications, unreadCount, isLoading, deleteNotification, resolveNotification, chatFromNotification, clearAll } = useNotifications();
 
   useClickOutside(ref, () => setOpen(false));
@@ -59,28 +62,50 @@ export default function NotificationBell() {
 
   const handleOpenSettings = useCallback(() => {
     setOpen(false);
-    router.push("/settings?tab=notifications");
-  }, [router]);
+    openPanel("settings", { tab: "notifications" });
+  }, [openPanel]);
 
   const badge = unreadCount > 0 ? (unreadCount > 9 ? "9+" : String(unreadCount)) : null;
 
   return (
     <div ref={ref} className={`relative ${open ? "z-50" : ""}`}>
-      <button
-        onClick={() => setOpen((prev) => !prev)}
-        className="p-1.5 rounded-lg text-ink/70 hover:text-ink/50 active:text-ink/40 transition-colors relative"
-        aria-label="Notifications"
-      >
-        <BellIcon className="w-5 h-5" />
-        {badge && (
-          <span className="absolute -top-0.5 -right-0.5 bg-plum text-white text-[10px] font-medium min-w-[16px] h-4 rounded-full flex items-center justify-center px-1">
-            {badge}
+      {isRail ? (
+        // Rail row — icon over a thin label, matching the New/History rows. The
+        // badge rides the bell glyph itself so it stays visible above the label.
+        <button
+          onClick={() => setOpen((prev) => !prev)}
+          aria-label="Notifications"
+          className="relative flex flex-col items-center gap-1 w-full rounded-md px-0.5 py-1.5 text-sm text-slate hover:text-ink transition-colors"
+        >
+          <span className="relative">
+            <BellIcon className="w-5 h-5 shrink-0" />
+            {badge && (
+              <span className="absolute -top-1.5 -right-1.5 bg-plum text-white text-[10px] font-medium min-w-[16px] h-4 rounded-full flex items-center justify-center px-1">
+                {badge}
+              </span>
+            )}
           </span>
-        )}
-      </button>
+          <span className="w-full text-center text-[10px] font-light leading-tight tracking-tight whitespace-nowrap">
+            Alerts
+          </span>
+        </button>
+      ) : (
+        <button
+          onClick={() => setOpen((prev) => !prev)}
+          className="p-1.5 rounded-lg text-ink/70 hover:text-ink/50 active:text-ink/40 transition-colors relative"
+          aria-label="Notifications"
+        >
+          <BellIcon className="w-5 h-5" />
+          {badge && (
+            <span className="absolute -top-0.5 -right-0.5 bg-plum text-white text-[10px] font-medium min-w-[16px] h-4 rounded-full flex items-center justify-center px-1">
+              {badge}
+            </span>
+          )}
+        </button>
+      )}
 
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-80 bg-paper border border-slate/20 rounded-xl shadow-lg max-h-[570px] flex flex-col z-50 overflow-hidden">
+        <div className={`absolute ${isRail ? "left-full ml-2 top-0" : "right-0 top-full mt-2"} w-80 bg-paper border border-slate/20 rounded-xl shadow-lg max-h-[570px] flex flex-col z-50 overflow-hidden`}>
           <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate/10 shrink-0">
             <div className="flex items-center gap-2">
               <button
