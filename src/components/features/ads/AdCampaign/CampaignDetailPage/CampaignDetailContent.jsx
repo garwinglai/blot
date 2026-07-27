@@ -33,7 +33,7 @@ import { CampaignLoadingState, CampaignErrorState } from "./CampaignDetailPageSt
 import LinkProductModal from "./LinkProductModal";
 import { Modal, Button } from "@/components/ui";
 import { resolveCampaignFetchTarget } from "@/lib/ads/business/resolveCampaignFetchTarget";
-import { gateCreditsOrSignal } from "@/lib/billing/preflightClient";
+import { gateCreditsOrSignal, freeLimitGateOrSignal } from "@/lib/billing/preflightClient";
 import { formatSchedule } from "./PlanBriefView/v5/PlanContext/editors/ScheduleEditor";
 import { pickCurrentCountry } from "./PlanBriefView/v5/PlanContext/planContextHelpers";
 
@@ -167,8 +167,9 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     if (report.running) setReanalyzeNudge(false);
   }, [report.running]);
   const handleReanalyze = useCallback(async () => {
-    // Analysis is an LLM turn — check credits first so a broke user sees the
-    // add-credits modal instantly instead of a wasted run.
+    // Free plan gets 1 analysis run — check that first (subscribe prompt), then
+    // credits (add-credits modal). Both on click, before any wasted run.
+    if (!(await freeLimitGateOrSignal("analysis"))) return;
     if (!(await gateCreditsOrSignal())) return;
     setReanalyzeNudge(false);
     setSelectedAnalysisId(null); // a new run always shows the fresh read, not a history view
@@ -474,6 +475,11 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // Launch again can't silently launch.
   async function handlePush({ confirmed = false } = {}) {
     if (!plan?.id) return;
+    // Free-plan gate ON CLICK — before opening the launch modal or touching the
+    // server. A free user over their 1-campaign limit sees the subscribe prompt
+    // immediately; a retry of their existing campaign is allowed (planId lets the
+    // server resolve that). Server push gate is the backstop.
+    if (!(await freeLimitGateOrSignal("campaign", { planId: plan.id }))) return;
     setActionError(null);
     setPushBlocked(null);
     // Catch hard blockers before the modal: if a pre-launch gate or the special
@@ -676,6 +682,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // same report pass the link used to trigger automatically, then dismisses the
   // prompt regardless of which tab is open.
   async function confirmReanalyze() {
+    if (!(await freeLimitGateOrSignal("analysis"))) return;
     if (!(await gateCreditsOrSignal())) return;
     if (typeof report.runReport === "function") report.runReport();
     setReanalyzeAfterLink(null);

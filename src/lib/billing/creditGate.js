@@ -54,34 +54,39 @@ function freeLimitResponse(limit) {
 }
 
 /**
- * Free accounts get ONE campaign pushed to Meta, lifetime. Returns a 402
- * free_limit response only when a free user tries to push a SECOND distinct
- * campaign. A re-push/retry of the SAME campaign (the plan already created a Meta
- * campaign) never counts — pass `planHasMetaCampaign: true` for that. Subscribers
- * are never limited. Count = campaigns with a meta_campaign_id (successful pushes).
+ * True when a FREE user is over their 1-campaign limit for a NEW push. A
+ * re-push/retry of the SAME campaign (the plan already created a Meta campaign)
+ * never counts — pass `planHasMetaCampaign: true`. Subscribers: always false.
+ * Count = campaigns with a meta_campaign_id (successful pushes). This is the
+ * shared predicate used by BOTH the server push gate and the client pre-check
+ * endpoint, so they can never disagree.
  */
-export async function freeCampaignPushBlocked(userId, supabase, { planHasMetaCampaign } = {}) {
-  if (planHasMetaCampaign) return null; // retry / edit-sync of the same campaign
-  if ((await getUserPlan(userId, supabase)) !== "free") return null;
+export async function isFreeCampaignPushBlocked(userId, supabase, { planHasMetaCampaign } = {}) {
+  if (planHasMetaCampaign) return false; // retry / edit-sync of the same campaign
+  if ((await getUserPlan(userId, supabase)) !== "free") return false;
   const { count } = await supabase
     .from("campaigns").select("id", { count: "exact", head: true })
     .eq("user_id", userId).not("meta_campaign_id", "is", null);
-  if ((count ?? 0) < 1) return null; // their first campaign — allowed
-  return freeLimitResponse("campaign");
+  return (count ?? 0) >= 1;
 }
 
-/**
- * Free accounts get ONE analysis run, lifetime. Returns a 402 free_limit response
- * once a free user has any prior run. Count = campaign_health_scores rows (one per
- * run). Subscribers are never limited.
- */
-export async function freeAnalysisBlocked(userId, supabase) {
-  if ((await getUserPlan(userId, supabase)) !== "free") return null;
+/** True when a FREE user has already used their 1 analysis run. Subscribers: false. */
+export async function isFreeAnalysisBlocked(userId, supabase) {
+  if ((await getUserPlan(userId, supabase)) !== "free") return false;
   const { count } = await supabase
     .from("campaign_health_scores").select("id", { count: "exact", head: true })
     .eq("user_id", userId);
-  if ((count ?? 0) < 1) return null;
-  return freeLimitResponse("analysis");
+  return (count ?? 0) >= 1;
+}
+
+/** 402 free_limit(campaign) response, or null. Server push-gate wrapper. */
+export async function freeCampaignPushBlocked(userId, supabase, opts) {
+  return (await isFreeCampaignPushBlocked(userId, supabase, opts)) ? freeLimitResponse("campaign") : null;
+}
+
+/** 402 free_limit(analysis) response, or null. Server report-gate wrapper. */
+export async function freeAnalysisBlocked(userId, supabase) {
+  return (await isFreeAnalysisBlocked(userId, supabase)) ? freeLimitResponse("analysis") : null;
 }
 
 /**
