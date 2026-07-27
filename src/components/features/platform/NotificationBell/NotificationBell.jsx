@@ -10,6 +10,7 @@ import CriticalModal from "./CriticalModal";
 
 export default function NotificationBell({ variant = "topbar" }) {
   const isRail = variant === "rail";
+  const isCircle = variant === "circle";
   const [open, setOpen] = useState(false);
   const [criticalNotif, setCriticalNotif] = useState(null);
   const ref = useRef(null);
@@ -69,7 +70,22 @@ export default function NotificationBell({ variant = "topbar" }) {
 
   return (
     <div ref={ref} className={`relative ${open ? "z-50" : ""}`}>
-      {isRail ? (
+      {isCircle ? (
+        // Circular dock button — matches the feedback widget (note / bug) so the
+        // three sit as one bottom-left cluster. Badge rides the top-right edge.
+        <button
+          onClick={() => setOpen((prev) => !prev)}
+          aria-label="Notifications"
+          className="group relative w-10 h-10 rounded-full bg-paper border border-silver/40 shadow-md flex items-center justify-center text-slate hover:text-plum hover:border-plum/40 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200"
+        >
+          <BellIcon className="w-5 h-5" />
+          {badge && (
+            <span className="absolute -top-1 -right-1 bg-plum text-white text-[10px] font-medium min-w-[16px] h-4 rounded-full flex items-center justify-center px-1">
+              {badge}
+            </span>
+          )}
+        </button>
+      ) : isRail ? (
         // Rail row — icon over a thin label, matching the New/History rows. The
         // badge rides the bell glyph itself so it stays visible above the label.
         <button
@@ -105,7 +121,7 @@ export default function NotificationBell({ variant = "topbar" }) {
       )}
 
       {open && (
-        <div className={`absolute ${isRail ? "left-full ml-2 top-0" : "right-0 top-full mt-2"} w-80 bg-paper border border-slate/20 rounded-xl shadow-lg max-h-[570px] flex flex-col z-50 overflow-hidden`}>
+        <div className={`absolute ${isCircle ? "left-full ml-2 bottom-0" : isRail ? "left-full ml-2 top-0" : "right-0 top-full mt-2"} w-80 bg-paper border border-slate/20 rounded-xl shadow-lg max-h-[570px] flex flex-col z-50 overflow-hidden`}>
           <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate/10 shrink-0">
             <div className="flex items-center gap-2">
               <button

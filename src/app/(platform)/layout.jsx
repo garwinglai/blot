@@ -131,10 +131,10 @@ export default function PlatformLayout({ children }) {
                 nav groups stacked top-down (New/History/Alerts + panel nav +
                 Settings/Docs). shrink-0 so it reserves horizontal space and the
                 workspace columns render to its right, running clean to the top. */}
-            {/* pb-32 reserves room for the fixed feedback widget (note / bug at
-                bottom-left, ~116px tall) so the expanded sidebar caps just above
-                those icons instead of running over them. */}
-            <div className="flex flex-col items-stretch justify-start gap-2 pl-4 pr-3 pt-3 pb-32 shrink-0 min-h-0 w-[calc(60px+1.75rem)]">
+            {/* pb-44 reserves room for the fixed bottom-left dock (alerts / note
+                / bug, ~144px tall at bottom-6) so the expanded sidebar caps just
+                above those buttons instead of running over them. */}
+            <div className="flex flex-col items-stretch justify-start gap-2 pl-4 pr-3 pt-3 pb-44 shrink-0 min-h-0 w-[calc(60px+1.75rem)]">
               <SidebarLogo />
               <ChatRailPanel />
               <AppSidebar />

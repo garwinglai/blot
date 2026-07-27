@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import FeedbackModal from "./FeedbackModal";
+import { NotificationBell } from "@/components/features/platform/NotificationBell";
 import { initConsoleCapture } from "@/lib/utils/consoleCapture";
 
 export default function FeedbackWidget() {
@@ -13,7 +14,14 @@ export default function FeedbackWidget() {
 
   return (
     <>
-      <div className="fixed bottom-6 left-6 z-[60] flex flex-col items-center gap-3">
+      {/* z-[90] keeps the whole dock — and the notification dropdown that opens
+          from it — above the sidebar (z-[70]) and panels, so an open alerts list
+          is never clipped behind them. */}
+      <div className="fixed bottom-6 left-6 z-[90] flex flex-col items-center gap-3">
+        {/* Notifications — same circular shape as note / bug so the three read
+            as one bottom-left dock. Dropdown opens up-and-right to stay onscreen. */}
+        <NotificationBell variant="circle" />
+
         {/* Leave a note */}
         <button
           onClick={() => setModalType("note")}
