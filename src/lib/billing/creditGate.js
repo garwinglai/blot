@@ -54,15 +54,14 @@ function freeLimitResponse(limit) {
 }
 
 /**
- * True when a FREE user is over their 1-campaign limit for a NEW push. A
- * re-push/retry of the SAME campaign (the plan already created a Meta campaign)
- * never counts — pass `planHasMetaCampaign: true`. Subscribers: always false.
- * Count = campaigns with a meta_campaign_id (successful pushes). This is the
- * shared predicate used by BOTH the server push gate and the client pre-check
- * endpoint, so they can never disagree.
+ * True when a FREE user already has a campaign live on Meta (their one free
+ * launch). Subscribers: always false. Count = campaigns with a meta_campaign_id
+ * (successful pushes). No re-push exemption is needed here: the push route
+ * rejects re-pushing an already-`pushed` plan before this gate runs, so any push
+ * that reaches it is a NEW campaign attempt. Shared by the server push gate and
+ * the client pre-check endpoint so they can never disagree.
  */
-export async function isFreeCampaignPushBlocked(userId, supabase, { planHasMetaCampaign } = {}) {
-  if (planHasMetaCampaign) return false; // retry / edit-sync of the same campaign
+export async function isFreeCampaignPushBlocked(userId, supabase) {
   if ((await getUserPlan(userId, supabase)) !== "free") return false;
   const { count } = await supabase
     .from("campaigns").select("id", { count: "exact", head: true })
@@ -80,8 +79,8 @@ export async function isFreeAnalysisBlocked(userId, supabase) {
 }
 
 /** 402 free_limit(campaign) response, or null. Server push-gate wrapper. */
-export async function freeCampaignPushBlocked(userId, supabase, opts) {
-  return (await isFreeCampaignPushBlocked(userId, supabase, opts)) ? freeLimitResponse("campaign") : null;
+export async function freeCampaignPushBlocked(userId, supabase) {
+  return (await isFreeCampaignPushBlocked(userId, supabase)) ? freeLimitResponse("campaign") : null;
 }
 
 /** 402 free_limit(analysis) response, or null. Server report-gate wrapper. */

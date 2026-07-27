@@ -32,15 +32,13 @@ export async function preflightCredits() {
  * On-click gate for the free-plan count limits. Checks BEFORE firing a campaign
  * push or an analysis run so a free user who's out of allowance sees the
  * FreeLimitModal instantly (via the blot:free-limit signal) instead of the action
- * running or a modal flashing. `kind` is "campaign" | "analysis"; pass `planId`
- * for the campaign check so a retry of an already-pushed plan is allowed. Returns
- * true if the action may proceed. Fails OPEN on a transport error — the server
- * gate on the action is the real backstop.
+ * running or a modal flashing. `kind` is "campaign" | "analysis". Returns true if
+ * the action may proceed. Fails OPEN on a transport error — the server gate on
+ * the action is the real backstop.
  */
-export async function freeLimitGateOrSignal(kind, { planId } = {}) {
+export async function freeLimitGateOrSignal(kind) {
   try {
-    const qs = planId ? `?planId=${encodeURIComponent(planId)}` : "";
-    const res = await fetch(`/api/credits/free-limits${qs}`);
+    const res = await fetch("/api/credits/free-limits");
     if (!res.ok) return true;
     const data = await res.json();
     const blocked = kind === "analysis" ? data.analysisBlocked : data.campaignBlocked;

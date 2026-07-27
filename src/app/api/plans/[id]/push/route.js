@@ -86,15 +86,11 @@ export async function POST(request, { params }) {
       );
     }
 
-    // Free accounts get ONE campaign launched to Meta (lifetime). A retry of a
-    // plan that already created a Meta campaign is the SAME campaign, so it never
-    // counts (planHasMetaCampaign). A second, distinct campaign returns free_limit
-    // and the FreeLimitModal. Subscribers are never limited here.
-    const planHasMetaCampaign = !!(
-      plan.campaign_entity_id ||
-      (Array.isArray(plan.campaign_entity_ids) && plan.campaign_entity_ids.length)
-    );
-    const freeGate = await freeCampaignPushBlocked(user.id, supabase, { planHasMetaCampaign });
+    // Free accounts get ONE campaign launched to Meta (lifetime). Any push here
+    // is a new campaign (re-pushing a live plan is already rejected above), so a
+    // free user who already has a campaign in Meta gets free_limit + the
+    // FreeLimitModal. Subscribers are never limited here.
+    const freeGate = await freeCampaignPushBlocked(user.id, supabase);
     if (freeGate) return freeGate;
 
     // ── Meta credentials ──

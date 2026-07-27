@@ -476,10 +476,9 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   async function handlePush({ confirmed = false } = {}) {
     if (!plan?.id) return;
     // Free-plan gate ON CLICK — before opening the launch modal or touching the
-    // server. A free user over their 1-campaign limit sees the subscribe prompt
-    // immediately; a retry of their existing campaign is allowed (planId lets the
-    // server resolve that). Server push gate is the backstop.
-    if (!(await freeLimitGateOrSignal("campaign", { planId: plan.id }))) return;
+    // server. A free user who already launched their one campaign sees the
+    // subscribe prompt immediately. Server push gate is the backstop.
+    if (!(await freeLimitGateOrSignal("campaign"))) return;
     setActionError(null);
     setPushBlocked(null);
     // Catch hard blockers before the modal: if a pre-launch gate or the special
