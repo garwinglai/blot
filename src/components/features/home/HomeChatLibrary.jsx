@@ -145,7 +145,7 @@ export default function HomeChatLibrary({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 bg-coal/50 z-[60] flex items-start justify-start pt-20 pb-4 px-4"
+        className="fixed inset-0 bg-coal/50 z-[100] flex items-start justify-start pt-20 pb-4 px-4"
         onClick={onClose}
       >
         {/* Pane container with glow border */}
