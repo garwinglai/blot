@@ -33,6 +33,7 @@ import { emptyWorkingDraft } from "@/lib/ai/agents/strategist/schema";
 import { resolveInterestNames } from "@/services/meta/targeting/searchInterests";
 import { loadStrategistContext } from "@/lib/ai/agents/strategist/loadContext";
 import { computeBudgetRecommendation } from "@/lib/ai/agents/strategist/computeBudgetRecommendation";
+import { readEconomicsPin, buildEconomicsPin, persistEconomicsPin } from "@/lib/ads/business/economicsPin";
 import { articulateProposedPlan } from "@/lib/ai/agents/strategist/proposeAndEmit";
 import { fusedEmitPlanDocument } from "@/lib/ai/agents/strategist/sharedHelpers";
 
@@ -622,6 +623,13 @@ export async function runCampaignPlanEmit({ args, context }) {
       // a phantom sale bar). Upper-funnel grounds its own cost-per-result in the
       // strategist instead; the user's confirmed budget (the budget_origin gate
       // above) is the number, no cascade required.
+      // Read the conversation's committed projection (pinned by whichever
+      // surface computed economics first — usually the chat budget advisor).
+      // When present, computeBudgetRecommendation adopts it (Layer P) so the
+      // plan echoes the exact cost-per-sale the user already saw in chat.
+      const pinnedProjection = !isUpperFunnel
+        ? readEconomicsPin(conversation, { productId: resolvedProductId, objective: args.objective })
+        : null;
       let budgetRec = null;
       if (!isUpperFunnel) {
         try {
@@ -632,6 +640,7 @@ export async function runCampaignPlanEmit({ args, context }) {
             cacheUpdates: {},
             supabase,
             userId,
+            pinnedProjection,
           });
         } catch (err) {
           console.warn("[simple:propose] budgetRec compute failed:", err?.message);
@@ -673,6 +682,28 @@ export async function runCampaignPlanEmit({ args, context }) {
         console.info("[simple:propose] upper-funnel objective — skipping the cost-per-sale budget cascade");
       }
       if (budgetRec) wd.blot_decisions.budget_recommendation = budgetRec;
+
+      // Pin the projection if nothing was pinned yet (plan built before any
+      // chat budget advice). Later surfaces then mirror THIS number. Skip when
+      // a pin already drove the number (Layer P) — re-pinning the same value is
+      // a wasted write. Fire-and-forget: a failed pin just means a recompute.
+      if (budgetRec?.projected_cpa_cents > 0 && !pinnedProjection && resolvedProductId) {
+        await persistEconomicsPin({
+          supabase,
+          conversationId,
+          userId,
+          pin: buildEconomicsPin({
+            productId: resolvedProductId,
+            objective: args.objective,
+            projectedCpaCents: budgetRec.projected_cpa_cents,
+            projectedRangeCents: budgetRec.projected_cpa_range_cents,
+            projectedSource: budgetRec.projected_source,
+            projectedConfidence: budgetRec.projected_confidence,
+            engine: "plan",
+            pinnedAtIso: new Date().toISOString(),
+          }),
+        });
+      }
 
       // ── Articulate the plan structure from the decided inputs + projection ──
       let articulated;

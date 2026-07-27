@@ -26,7 +26,8 @@ import { z } from "zod";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
-import { projectCpaRangeFromFunnel, computeSpendAllocation } from "@/lib/ads/business/mathHelpers";
+import { projectCpaRangeFromFunnel, computeSpendAllocation, recommendedLearningDailyCents } from "@/lib/ads/business/mathHelpers";
+import { readEconomicsPin, buildEconomicsPin, persistEconomicsPin } from "@/lib/ads/business/economicsPin";
 import { normalizeProductType } from "@/constants/productTypes";
 import { buildMissingInputsRows } from "@/lib/ai/agents/strategist/buildRecommendations";
 import { deriveBrandRecognition } from "@/lib/ads/business/deriveBrandRecognition";
@@ -124,17 +125,14 @@ async function buildFunnelProjection({
   });
   if (!range) return null;
 
-  // Budget sizing uses the CONSERVATIVE high end of the CPA range — the daily
-  // floor should survive landing in the expensive auction so we don't under-fund
-  // the learning phase. (Same convention as Path B Layer 3.)
-  const budgetAnchorCpaCents = range.high;
-  const recommendedDailyCents = Math.ceil((budgetAnchorCpaCents * LEARNING_EVENTS) / LEARNING_DAYS);
-
-  // The NARRATED projected CPA is the MIDPOINT — the honest central estimate of
-  // what a sale costs. The high end is the budgeting safety margin, NOT what we
-  // tell the user to expect. Quoting range.high as "the middle" was the bug
-  // where the stated middle always equaled the top of the range.
+  // Budget sizing uses the MIDPOINT of the CPA range — the expected cost per
+  // sale — matching the plan cascade's midpoint policy so chat and the plan
+  // size the learning floor off the same number. The high end still rides in
+  // `range` so Blot can surface the expensive-auction case, but it no longer
+  // silently inflates the recommended budget. Shared helper = same $5 rounding
+  // as the cascade, so identical CPA → identical daily on both surfaces.
   const projectedCpaCents = range.mid;
+  const recommendedDailyCents = recommendedLearningDailyCents(projectedCpaCents, LEARNING_EVENTS);
 
   // Confidence = lowest per-metric confidence (chain only as strong as weakest link).
   const order = { high: 3, moderate: 2, low: 1 };
@@ -172,7 +170,7 @@ async function buildFunnelProjection({
 }
 
 export function createConsultBudgetAssessmentTool(context) {
-  const { brandKit, supabase, userId } = context;
+  const { brandKit, supabase, userId, conversationId, conversation } = context;
 
   return tool({
     description:
@@ -342,12 +340,66 @@ export function createConsultBudgetAssessmentTool(context) {
           }
         }
 
-        // Viability check only when budget is provided. When funnel projection
-        // succeeded, pass its CPA via forcedEffectiveCpaCents so viability
-        // computes the same learning floor as funnelProjection.recommended_daily_cents.
-        // Without this, viability re-resolves CPA from industry-pooled
-        // benchmarks and surfaces a much smaller floor — the LLM then quotes
-        // both and the response contradicts itself.
+        // ── Effective projection + pin (single source of truth) ──────────
+        // One committed cost-per-sale for the whole conversation. Precedence:
+        // the user's own reported number > the conversation's pin > this
+        // product's history > the category funnel. When a pin already exists
+        // we mirror it verbatim, so the chat number and the committed plan
+        // number can never diverge; otherwise, once we have a product-scoped
+        // estimate, we pin it here for every later surface (chat OR plan).
+        let effectiveProjectedCpaCents =
+          userReportedCpaCents ?? historyProjection?.cents ?? funnelProjection?.projected_cpa_cents ?? null;
+        let effectiveProjectionSource =
+          userReportedCpaCents ? "user_reported"
+          : historyProjection?.cents ? "product_history"
+          : funnelProjection ? "category_funnel" : null;
+        let effectiveProjectionConfidence =
+          userReportedCpaCents ? "moderate"
+          : (historyProjection?.confidence ?? funnelProjection?.confidence ?? null);
+        // Range: the funnel already carries a real {low,mid,high}; point
+        // sources (history / user-reported) get a symmetric ±20% band so the
+        // pin always stores a complete range.
+        let effectiveRange = null;
+        if (effectiveProjectedCpaCents != null) {
+          effectiveRange = (effectiveProjectionSource === "category_funnel" && funnelProjection?.range)
+            ? { ...funnelProjection.range }
+            : {
+                low: Math.round(effectiveProjectedCpaCents * 0.8),
+                mid: effectiveProjectedCpaCents,
+                high: Math.round(effectiveProjectedCpaCents * 1.2),
+              };
+        }
+
+        const existingPin = readEconomicsPin(conversation, { productId: product_id, objective });
+        if (existingPin && !userReportedCpaCents) {
+          // Mirror the committed number. A fresh user-reported CPA is the one
+          // signal allowed to override the pin (and re-pin, below).
+          effectiveProjectedCpaCents = existingPin.projected_cpa_range_cents.mid;
+          effectiveRange = existingPin.projected_cpa_range_cents;
+          effectiveProjectionSource = existingPin.projected_source || effectiveProjectionSource;
+          effectiveProjectionConfidence = existingPin.projected_confidence || effectiveProjectionConfidence;
+        } else if (product_id && effectiveProjectedCpaCents != null) {
+          await persistEconomicsPin({
+            supabase,
+            conversationId,
+            userId,
+            pin: buildEconomicsPin({
+              productId: product_id,
+              objective,
+              projectedCpaCents: effectiveProjectedCpaCents,
+              projectedRangeCents: effectiveRange,
+              projectedSource: effectiveProjectionSource,
+              projectedConfidence: effectiveProjectionConfidence,
+              engine: "chat",
+              pinnedAtIso: new Date().toISOString(),
+            }),
+          });
+        }
+
+        // Viability check only when budget is provided. Pass the committed
+        // effective CPA so viability computes the same learning floor as the
+        // headline recommendation. Without this, viability re-resolves CPA from
+        // industry-pooled benchmarks and contradicts itself.
         let viability = null;
         if (daily_budget_cents) {
           const result = learningPhaseViabilityCheck({
@@ -357,10 +409,7 @@ export function createConsultBudgetAssessmentTool(context) {
             metaObjective,
             industryCategory,
             brandKit,
-            // User's real CPA wins; then this product's own history; then the
-            // category funnel — the same precedence the plan uses.
-            forcedEffectiveCpaCents:
-              userReportedCpaCents ?? historyProjection?.cents ?? funnelProjection?.projected_cpa_cents ?? null,
+            forcedEffectiveCpaCents: effectiveProjectedCpaCents,
           });
           viability = {
             learningPhaseRisk: result.learningPhaseRisk,
@@ -379,32 +428,27 @@ export function createConsultBudgetAssessmentTool(context) {
         // LLM how to narrate confidence, and missing_inputs surfaces a
         // recommendations card pointing the user at what to fill to sharpen
         // the answer. The math never comes from training data.
+        // Daily recommendation derives from the ONE effective projection via
+        // the shared helper — same midpoint CPA and same $5 rounding as the
+        // plan cascade, so identical CPA yields an identical daily on both
+        // surfaces. Precision tags how the projection was sourced so the LLM
+        // narrates confidence honestly; only the category/benchmark/generic
+        // tiers can be sharpened with more inputs.
         let dailyRecommendationCents = null;
         let precision = null;
         const missingInputs = [];
 
-        if (userReportedCpaCents) {
-          // Anchor the floor to the user's real CPA: cpa × 50 events / 7 days,
-          // identical to the plan's LAYER U → recommended_daily.
-          dailyRecommendationCents = Math.ceil((userReportedCpaCents * LEARNING_EVENTS) / LEARNING_DAYS);
-          precision = "user_reported";
-        } else if (historyProjection?.cents) {
-          // This product's own past cost per result, weighed against the category
-          // funnel — the strongest signal short of a number the user just reported.
-          dailyRecommendationCents = Math.ceil((historyProjection.cents * LEARNING_EVENTS) / LEARNING_DAYS);
-          precision = "personalized_history";
-        } else if (funnelProjection?.recommended_daily_cents) {
-          dailyRecommendationCents = funnelProjection.recommended_daily_cents;
-          precision = "personalized";
+        if (effectiveProjectedCpaCents != null) {
+          dailyRecommendationCents = recommendedLearningDailyCents(effectiveProjectedCpaCents, LEARNING_EVENTS);
+          precision =
+            effectiveProjectionSource === "user_reported" ? "user_reported"
+            : effectiveProjectionSource === "product_history" ? "personalized_history"
+            : "personalized";
         } else if (benchmarks?.cpa_cents) {
-          dailyRecommendationCents = Math.ceil(
-            (benchmarks.cpa_cents * LEARNING_EVENTS) / LEARNING_DAYS,
-          );
+          dailyRecommendationCents = recommendedLearningDailyCents(benchmarks.cpa_cents, LEARNING_EVENTS);
           precision = "industry_ballpark";
         } else {
-          dailyRecommendationCents = Math.ceil(
-            (GENERIC_FALLBACK_CPA_CENTS * LEARNING_EVENTS) / LEARNING_DAYS,
-          );
+          dailyRecommendationCents = recommendedLearningDailyCents(GENERIC_FALLBACK_CPA_CENTS, LEARNING_EVENTS);
           precision = "generic_fallback";
         }
 
@@ -446,11 +490,8 @@ export function createConsultBudgetAssessmentTool(context) {
                 ? "borderline"
                 : "inadequate";
         }
-        // Unit economics compare the EFFECTIVE projected CPA against break-even.
-        // Precedence matches the plan: user's real number, then this product's own
-        // history, then the category funnel midpoint.
-        const effectiveProjectedCpaCents =
-          userReportedCpaCents ?? historyProjection?.cents ?? funnelProjection?.projected_cpa_cents ?? null;
+        // Unit economics compare the committed effective projected CPA (same
+        // value pinned above) against break-even.
         let unit_economics = null;
         if (effectiveProjectedCpaCents && breakEvenCPA) {
           unit_economics =
@@ -487,30 +528,25 @@ export function createConsultBudgetAssessmentTool(context) {
             ? `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
             : null;
         const daily_recommendation_display = formatDollars(dailyRecommendationCents);
-        const projected_cpa_display = funnelProjection?.projected_cpa_cents
-          ? formatDollars(funnelProjection.projected_cpa_cents)
+        // Projected cost-per-sale = the committed midpoint; the range shows the
+        // honest low–high spread around it so the user sees the uncertainty
+        // before we size on the middle.
+        const projected_cpa_display = effectiveProjectedCpaCents != null
+          ? formatDollars(effectiveProjectedCpaCents)
           : null;
-        const projected_cpa_range_display = funnelProjection?.range
-          ? `${formatDollars(funnelProjection.range.low)}–${formatDollars(funnelProjection.range.high)}`
+        const projected_cpa_range_display = effectiveRange
+          ? `${formatDollars(effectiveRange.low)}–${formatDollars(effectiveRange.high)}`
           : null;
         const break_even_cpa_display = breakEvenCPA ? formatDollarsPrecise(breakEvenCPA) : null;
 
-        // Budget recommendation as a RANGE: low end = EXPECTED cost-per-sale
-        // (range.mid) × 50 ÷ 7, high end = CONSERVATIVE cost (range.high) × 50 ÷ 7.
-        // We anchor the low end on the EXPECTED cost, NOT the optimistic low —
-        // because the conversion projection at a given budget also uses the
-        // expected cost. Using range.low here advertised a budget that only
-        // exits learning in the best-case, then the projection said the user
-        // would fall short at that same budget (the "$251 → 34 sales" contradiction).
-        // With the expected cost, the low end is the budget where you'd actually
-        // hit ~50/week. It's a TOOL output, so Blot quotes it verbatim.
-        const recommendedDailyLowCents = funnelProjection?.range?.mid
-          ? Math.ceil((funnelProjection.range.mid * LEARNING_EVENTS) / LEARNING_DAYS)
-          : null;
-        const recommended_daily_range_display =
-          recommendedDailyLowCents && dailyRecommendationCents
-            ? `${formatDollars(recommendedDailyLowCents)} to ${daily_recommendation_display}`
-            : daily_recommendation_display;
+        // The recommended daily is a SINGLE number now — the midpoint-sized
+        // learning floor — not a low-to-high budget band. The uncertainty the
+        // user needs lives in the projected-CPA range above; the budget itself
+        // is one figure so there's no "which end do I fund" ambiguity. Kept as
+        // *_low_cents / *_range_display (equal to the headline) for output-shape
+        // stability with the LLM narration contract.
+        const recommendedDailyLowCents = dailyRecommendationCents;
+        const recommended_daily_range_display = daily_recommendation_display;
 
         // ── Spend allocation (total budget → daily × duration) ────────────
         // When the user gives a TOTAL, split it against the learning floor so

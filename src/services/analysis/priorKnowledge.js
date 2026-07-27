@@ -45,17 +45,24 @@ export function buildPriorKnowledge(rows, { objective = null, productId = null }
   // Callers name the field differently (analysis: blot_assessment; planner loader:
   // assessment) — read either. Missing → treated as settled (back-compat).
   const assessmentOf = (r) => r.blot_assessment ?? r.assessment ?? null;
-  const settled = all.filter((r) => !isProvisionalAssessment(assessmentOf(r)));
-  const provisional = all.filter((r) => isProvisionalAssessment(assessmentOf(r)));
 
-  // Prefer same-objective priors (like-for-like); fall back to all, flagged.
+  // STRICT same-objective (same product already enforced above). A different
+  // objective's economics — e.g. a Lead campaign's cost-per-lead — must NEVER
+  // anchor this projection; borrowing it is a category error (a lead is not a
+  // sale). When we know the objective and nothing matches, we return null so
+  // the caller falls through to the industry funnel instead. Only when the
+  // objective is unknown do we keep all rows (we can't gate what we can't
+  // identify). Gates BOTH settled and in-flight rows.
   const key = normalizeObjectiveKey(objective);
-  const sameObj = key ? settled.filter((r) => normalizeObjectiveKey(r.objective) === key) : [];
-  const used = sameObj.length ? sameObj : settled;
-  const objective_matched = sameObj.length > 0;
+  const objMatch = (r) => !key || normalizeObjectiveKey(r.objective) === key;
+  const settled = all.filter((r) => !isProvisionalAssessment(assessmentOf(r)) && objMatch(r));
+  const provisional = all.filter((r) => isProvisionalAssessment(assessmentOf(r)) && objMatch(r));
+  const used = settled;
+  const objective_matched = !!key && used.length > 0;
 
   const in_flight = inFlightOf(provisional);
-  // Nothing settled AND nothing in flight → no priors at all.
+  // Nothing same-objective settled AND nothing same-objective in flight → no
+  // usable priors.
   if (!used.length && !in_flight.length) return null;
 
   return {

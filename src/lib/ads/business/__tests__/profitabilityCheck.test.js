@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   computeProfitabilityCheck,
+  computeProfitabilityFromCpa,
   extractBenchmarkMetrics,
 } from "../profitabilityCheck";
 
@@ -268,5 +269,32 @@ describe("extractBenchmarkMetrics", () => {
       ctr_pct: 1.8, conversion_rate_pct: 1.6,
     });
     expect(result.cpmCents).toBeNull();
+  });
+});
+
+describe("computeProfitabilityFromCpa — profit projection from a committed CPA", () => {
+  it("returns null on missing/invalid inputs", () => {
+    expect(computeProfitabilityFromCpa({})).toBeNull();
+    expect(computeProfitabilityFromCpa({ cpaCents: 0, aovCents: 9900, marginPercent: 89, dailyBudgetCents: 10000, durationDays: 14 })).toBeNull();
+  });
+
+  it("derives conversions/roas/verdict from the CPA (Ellie Pad $9 pin)", () => {
+    const r = computeProfitabilityFromCpa({ cpaCents: 900, aovCents: 9900, marginPercent: 89, dailyBudgetCents: 10000, durationDays: 14 });
+    expect(r.totalSpendCents).toBe(140000);
+    expect(r.projectedConversions).toBe(156); // 140000/900 = 155.5 → 156
+    expect(r.projectedRoas).toBe(11); // aov/cpa = 9900/900
+    expect(r.breakEvenCpaCents).toBe(8811); // 9900 × 0.89
+    expect(r.verdict).toBe("green"); // 11 >> break-even ROAS 1.12
+    expect(r.source).toBe("committed_cpa");
+    // impressions/clicks unknowable from a CPA — null, not fabricated.
+    expect(r.projectedImpressions).toBeNull();
+    expect(r.projectedClicks).toBeNull();
+  });
+
+  it("flags red when the committed CPA exceeds break-even", () => {
+    // CPA $120 on an $88.11 break-even → ROAS 0.83 < break-even 1.12 → red.
+    const r = computeProfitabilityFromCpa({ cpaCents: 12000, aovCents: 9900, marginPercent: 89, dailyBudgetCents: 10000, durationDays: 14 });
+    expect(r.verdict).toBe("red");
+    expect(r.projectedProfitCents).toBeLessThan(0);
   });
 });

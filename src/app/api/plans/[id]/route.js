@@ -18,6 +18,7 @@ import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { getCampaignsFromPlan, getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
+import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { planRequiresReapproval } from "@/lib/ads/business/planRequiresReapproval";
 import { shouldSkipDegradedStructureRegen, hasStrategicEdit } from "@/lib/ads/business/restrategizeDiff";
 import { mergeLedger } from "@/lib/ads/business/editLedger";
@@ -118,9 +119,17 @@ export async function PATCH(request, { params }) {
         }
         if (aovCents && aovCents > 0 && marginPercent && marginPercent > 0) {
           pd.success_metrics = pd.success_metrics || {};
-          pd.success_metrics.target_cpa_cents = calculateBreakEvenCPA(aovCents, marginPercent);
+          // target_cpa_cents = the BUFFERED target (the field's canonical
+          // meaning); break_even_cpa_cents = the max-tolerable ceiling. Writing
+          // break-even into the "target" field here was the collision — the
+          // dashboard and edit card read this as the target CPA.
+          pd.success_metrics.target_cpa_cents = computeTargetCpa(aovCents, marginPercent);
+          pd.success_metrics.break_even_cpa_cents = calculateBreakEvenCPA(aovCents, marginPercent);
         }
-        const targetCpaCents = pd.success_metrics?.target_cpa_cents || null;
+        // Downstream feasibility recompute keys on the max-tolerable break-even
+        // CPA (not the buffered target) — same anchor proposePlanDocument uses.
+        const targetCpaCents = pd.success_metrics?.break_even_cpa_cents
+          || (aovCents && marginPercent ? calculateBreakEvenCPA(aovCents, marginPercent) : null);
 
         // Recompute optimization event when objective or budget changes
         let optimizationEvent = pd.optimization_event || "PURCHASE";

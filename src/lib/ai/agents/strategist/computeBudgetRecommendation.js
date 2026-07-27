@@ -55,11 +55,18 @@
  * Each step's output preserves a `projected_source` label so the system
  * prompt and UI can articulate where the number came from honestly.
  *
- * The conservative-end principle: when projection comes from a range (Call A
- * matched ad sets, Call B funnel ranges, or playbook benchmarks), the
- * recommended_daily sizes against the HIGH end (p75 CPM / worst-performing
- * matched ad set) so the budget survives landing in the expensive auction.
- * Calibrated past CPA is a single point estimate — no range surfacing.
+ * The midpoint-sizing principle: every projection resolves to a {low, mid,
+ * high} range, and `projected_cpa_cents` / `recommended_daily_cents` size on
+ * the MIDPOINT — the expected cost per sale, not the worst-case auction. This
+ * is the single number every surface reads (chat budget advice AND the
+ * committed plan), so they can never hand out two different "cost per sale".
+ * The high end stays in `projected_cpa_range_cents` so Blot still surfaces the
+ * expensive-auction case honestly ("could run as high as $X"); it just no
+ * longer silently inflates the recommended budget. Historically the range
+ * layers (relevance / funnel estimator) anchored on the HIGH end while the
+ * point layers (product history / network / user-stated) reported their
+ * central estimate — same engine, two conventions — which is what let the
+ * budget drift between the chat number and the plan number.
  *
  * Force-use override (user opt-in): when `working_draft.user_inputs.budget_intent.force_use_past_data
  * === true`, relevanceMatcher's pre-call learning-phase filter is skipped
@@ -75,7 +82,7 @@ import { applyOfferToEconomics } from "@/lib/ads/business/applyOfferEconomics";
 import { aggregateProductLearnings } from "./loaders/productLearningsLoader";
 import { readPlatformBenchmarkProjection } from "./loaders/platformBenchmarksLoader";
 import { computeBiasMultiplier, widenHighEndByMultiplier } from "./projectionCalibration";
-import { projectCpaFromFunnel, projectCpaRangeFromFunnel, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
+import { projectCpaFromFunnel, projectCpaRangeFromFunnel, calculateBreakEvenCPA, recommendedLearningDailyCents } from "@/lib/ads/business/mathHelpers";
 import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { deriveProductType } from "@/lib/ads/business/resolveBenchmarks";
 import { deriveBrandRecognition } from "@/lib/ads/business/deriveBrandRecognition";
@@ -541,7 +548,7 @@ function buildFunnelEstimatorContext({ contextSnapshot }) {
  * @param {{ workingDraft: Object, contextSnapshot: Object, cache?: Object, cacheUpdates?: Object }} args
  * @returns {Promise<BudgetRecommendation | null>}
  */
-export async function computeBudgetRecommendation({ workingDraft, contextSnapshot, cache, cacheUpdates, supabase = null, userId = null }) {
+export async function computeBudgetRecommendation({ workingDraft, contextSnapshot, cache, cacheUpdates, supabase = null, userId = null, pinnedProjection = null }) {
   const aov = effectiveAov(workingDraft, contextSnapshot);
   const margin = effectiveMargin(workingDraft, contextSnapshot);
   if (aov.value == null || margin.value == null) {
@@ -684,6 +691,24 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     projectedConfidence = "moderate";
     projectedLayer = -1;
     console.log(`[cpa-debug:cascade] LAYER U FIRED — user_stated ($${(projectedCpaCents / 100).toFixed(2)} CPA reported by user, range $${(projectedRange.low / 100).toFixed(2)}-$${(projectedRange.high / 100).toFixed(2)})`);
+  }
+
+  // ── Layer P: pinned projection (the conversation's committed CPA) ──
+  // When an earlier surface (the chat budget advisor, or a prior plan build)
+  // already committed a projected CPA for this product this conversation, we
+  // adopt it verbatim instead of re-running the cascade. This is what makes
+  // the plan echo the exact "cost per sale" the user was already shown — the
+  // fix for the $150-vs-$208 divergence. A fresh user-stated CPA (Layer U,
+  // above) still wins, because a number the user just reported beats a pin.
+  // The pin's mid is already the midpoint estimate, so normalization is a
+  // no-op on it.
+  if (projectedCpaCents == null && intentDimensionsComplete && pinnedProjection?.projected_cpa_range_cents?.mid > 0) {
+    const r = pinnedProjection.projected_cpa_range_cents;
+    projectedCpaCents = r.mid;
+    projectedRange = { low: r.low, mid: r.mid, high: r.high };
+    projectedSource = pinnedProjection.projected_source || "pinned";
+    projectedConfidence = pinnedProjection.projected_confidence || "moderate";
+    console.log(`[cpa-debug:cascade] LAYER P FIRED — pinned projection ($${(projectedCpaCents/100).toFixed(2)} CPA, range $${(r.low/100).toFixed(2)}-$${(r.high/100).toFixed(2)}, source=${projectedSource})`);
   }
 
   // ── Layer 0: per-product Blot history (product_learnings) ──
@@ -829,7 +854,7 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
         projectedRange = projection.range;
         projectedSource = "funnel_estimator_sourced";
         projectedConfidence = projection.confidence;
-        console.log(`[cpa-debug:cascade] LAYER 3 FIRED — funnel_estimator_sourced ($${(projectedCpaCents/100).toFixed(2)} CPA at conservative high end, range $${(projection.range.low/100).toFixed(2)}-$${(projection.range.high/100).toFixed(2)}, ${projection.confidence} confidence)`);
+        console.log(`[cpa-debug:cascade] LAYER 3 FIRED — funnel_estimator_sourced (raw high $${(projectedCpaCents/100).toFixed(2)}, range $${(projection.range.low/100).toFixed(2)}-$${(projection.range.high/100).toFixed(2)}, midpoint-normalized below, ${projection.confidence} confidence)`);
       } else {
         console.log(`[cpa-debug:cascade] Layer 3 skipped — funnelEstimator returned no usable projection (declined: ${funnelEstimate.declined}, reason: ${funnelEstimate.decline_reason || "n/a"}); falling through to playbook fallback`);
       }
@@ -868,7 +893,7 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
         projectedSource = "funnel_estimator_grounded";
         projectedConfidence = projection.confidence;
         funnelEstimate = grounded; // overwrite — same shape, downstream consumers don't differentiate
-        console.log(`[cpa-debug:cascade] LAYER 4 FIRED — funnel_estimator_grounded (Tavily + AI, $${(projectedCpaCents/100).toFixed(2)} CPA at conservative high end, range $${(projection.range.low/100).toFixed(2)}-$${(projection.range.high/100).toFixed(2)}, ${grounded.fetched_url_count || 0} fetched URLs)`);
+        console.log(`[cpa-debug:cascade] LAYER 4 FIRED — funnel_estimator_grounded (Tavily + AI, raw high $${(projectedCpaCents/100).toFixed(2)}, range $${(projection.range.low/100).toFixed(2)}-$${(projection.range.high/100).toFixed(2)}, midpoint-normalized below, ${grounded.fetched_url_count || 0} fetched URLs)`);
       } else {
         console.log(`[cpa-debug:cascade] Layer 4 skipped — grounded estimator declined (${grounded.decline_reason}); falling through to no_projection`);
       }
@@ -902,19 +927,40 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     }
   }
 
+  // ── Midpoint normalization (single source of truth) ──────────────────
+  // Collapse the two per-layer conventions into one: projected_cpa_cents is
+  // ALWAYS the range midpoint (the expected cost per sale). Range layers
+  // (relevance / funnel estimator) set projectedCpaCents to their HIGH end
+  // above; point layers (product history / network / user-stated) set it to
+  // their central estimate but left projectedRange without a `mid`. Here we
+  // reconcile: take the range's mid when present, else the central point
+  // estimate, and rebuild a complete {low, mid, high} range around it. Every
+  // downstream surface reads projected_cpa_cents (= mid), so the chat budget
+  // advice and the committed plan can no longer diverge (the $150-vs-$208 bug).
+  if (projectedCpaCents != null) {
+    const rawRange = projectedRange || {};
+    const midCents = Number.isFinite(rawRange.mid) ? rawRange.mid : projectedCpaCents;
+    const lowCents = Number.isFinite(rawRange.low) ? rawRange.low : Math.round(midCents * 0.8);
+    const highCents = Number.isFinite(rawRange.high) ? rawRange.high : Math.round(midCents * 1.2);
+    projectedRange = { low: lowCents, mid: midCents, high: highCents };
+    projectedCpaCents = midCents;
+  }
+
   // Round the recommendation UP to a clean $5 increment so the number we hand
   // the user is a real dollar amount, not a $1818.22 fractional cents value
   // they can't reasonably type back. Rounding UP (not nearest) is deliberate:
-  // the floor is computed at HIGH-end cost-per-event already, so rounding
-  // DOWN would risk telling the user a budget that doesn't actually clear
-  // Meta's learning-phase floor. Downstream feasibility's
-  // sustainable_ad_set_counts uses Math.floor(stated / minDaily) — without
-  // this rounding, $1818.22 floor + $1818.00 stated = count 0, and the plan
-  // silently degrades from PURCHASE to a softer optimization event even
-  // though the user accepted the very budget we recommended.
+  // rounding DOWN could tell the user a budget that doesn't clear Meta's
+  // learning-phase floor. Downstream feasibility's sustainable_ad_set_counts
+  // uses Math.floor(stated / minDaily) — without this rounding, $1818.22 floor
+  // + $1818.00 stated = count 0, and the plan silently degrades from PURCHASE
+  // to a softer optimization event even though the user accepted the very
+  // budget we recommended. Sizes on the MIDPOINT CPA (see normalization above).
   const recommendedDailyCents = projectedCpaCents != null
-    ? Math.ceil(Math.ceil((projectedCpaCents * LEARNING_EVENTS) / LEARNING_DAYS) / 500) * 500
+    ? recommendedLearningDailyCents(projectedCpaCents, LEARNING_EVENTS)
     : null;
+  // Profitability verdict on the midpoint (expected) CPA — the operating
+  // estimate. The range high stays available for an honest "even in the
+  // expensive-auction case" caveat.
   const profitable = projectedCpaCents != null
     ? projectedCpaCents <= breakEvenCpaCents
     : null;

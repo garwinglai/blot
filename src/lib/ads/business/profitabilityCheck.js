@@ -153,6 +153,77 @@ export function computeProfitabilityCheck(inputs) {
 }
 
 /**
+ * Profitability projection from a KNOWN cost-per-sale, rather than from the
+ * cpm/ctr/cvr funnel. Use this when the conversation has a committed projected
+ * CPA (the economics pin — often empirical, e.g. this product's own past
+ * campaigns) that should override the industry funnel model. Returns the same
+ * shape as computeProfitabilityCheck so every downstream consumer (learning
+ * phase, brief, ledger) reads one set of numbers.
+ *
+ * Impressions/clicks are null — they aren't knowable from a CPA alone, and the
+ * funnel that would supply them is exactly the model we're overriding. Callers
+ * render "—" for those. alternatives are empty: the CPA is the observed truth,
+ * not a funnel to re-lever.
+ *
+ * @param {Object} p
+ * @param {number} p.cpaCents          Committed projected CPA (midpoint), cents
+ * @param {number} p.aovCents
+ * @param {number} p.marginPercent
+ * @param {number} p.dailyBudgetCents
+ * @param {number} p.durationDays
+ * @returns {ProfitabilityResult | null}
+ */
+export function computeProfitabilityFromCpa({ cpaCents, aovCents, marginPercent, dailyBudgetCents, durationDays } = {}) {
+  if (
+    !cpaCents || cpaCents <= 0 ||
+    !aovCents || aovCents <= 0 ||
+    !marginPercent || marginPercent <= 0 ||
+    !dailyBudgetCents || dailyBudgetCents <= 0 ||
+    !durationDays || durationDays <= 0
+  ) {
+    return null;
+  }
+
+  const totalSpendCents = dailyBudgetCents * durationDays;
+  const conversionsExact = totalSpendCents / cpaCents;
+  const revenueCentsExact = conversionsExact * aovCents;
+  const grossProfitCentsExact = revenueCentsExact * (marginPercent / 100);
+  const netProfitCentsExact = grossProfitCentsExact - totalSpendCents;
+
+  // ROAS from the CPA directly: revenue/spend = (conversions×aov)/(conversions×cpa) = aov/cpa.
+  const projectedRoas = aovCents / cpaCents;
+  const breakEvenRoas = calculateBreakEvenROAS(marginPercent);
+  const breakEvenCpaCents = calculateBreakEvenCPA(aovCents, marginPercent);
+
+  const greenThreshold = breakEvenRoas * (1 + VERDICT_BUFFER);
+  const redThreshold = breakEvenRoas * (1 - VERDICT_BUFFER);
+  let verdict;
+  if (projectedRoas >= greenThreshold) verdict = "green";
+  else if (projectedRoas < redThreshold) verdict = "red";
+  else verdict = "amber";
+
+  const gapPct = Math.round(((projectedRoas - breakEvenRoas) / breakEvenRoas) * 100);
+
+  return {
+    verdict,
+    projectedImpressions: null,
+    projectedClicks: null,
+    projectedConversions: Math.round(conversionsExact),
+    projectedRevenueCents: Math.round(revenueCentsExact),
+    projectedProfitCents: Math.round(netProfitCentsExact),
+    projectedRoas: Math.round(projectedRoas * 100) / 100,
+    breakEvenRoas: Math.round(breakEvenRoas * 100) / 100,
+    breakEvenCpaCents,
+    gapPct,
+    totalSpendCents,
+    alternatives: [],
+    // Provenance so consumers can tell this came from the committed CPA, not
+    // the funnel — useful for the brief's "based on your past campaigns" note.
+    source: "committed_cpa",
+  };
+}
+
+/**
  * Generate concrete alternatives that would tip the verdict to green.
  * Up to 3 alternatives, only the realistic ones (within sane bounds).
  *

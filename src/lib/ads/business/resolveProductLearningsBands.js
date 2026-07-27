@@ -29,6 +29,7 @@
 
 import { ALL_BAND_METRICS } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
 import { FINAL_ASSESSMENTS } from "./learningAssessments";
+import { normalizeObjectiveKey } from "./objectiveKey";
 
 // Source: matches L1/L2 conventions (master §6) | confidence: HIGH
 const RECENCY_DAYS_THRESHOLD = 90;
@@ -80,7 +81,14 @@ export async function resolveProductLearningsBands({ supabase, userId, productId
     return bands;
   }
 
-  const matched = (rows || []).filter((r) => !objective || r.objective === objective);
+  // STRICT same-objective (normalized so "OUTCOME_SALES" matches a stored
+  // "Sales"/"SALES", and never matches "Lead Generation"). A Lead campaign's
+  // CTR/CVR are form-fill rates, not purchase rates — feeding them into a Sales
+  // funnel band would badly inflate the projection. When the objective is known
+  // and nothing matches, no product-learnings bands are produced and the caller
+  // falls through to the funnel; only an unknown objective uses all rows.
+  const wantKey = normalizeObjectiveKey(objective);
+  const matched = (rows || []).filter((r) => !wantKey || normalizeObjectiveKey(r.objective) === wantKey);
   const withinLookback = matched.filter((r) => ageDays(r.created_at) <= LOOKBACK_DAYS);
   const recent = matched.filter((r) => ageDays(r.created_at) <= RECENCY_DAYS_THRESHOLD);
 

@@ -72,18 +72,20 @@ describe("buildPriorKnowledge", () => {
     expect(p.last_run_date).toBe("2026-03-01");
   });
 
-  it("prefers same-objective priors and flags when it falls back", () => {
+  it("uses ONLY same-objective priors and returns null when none match", () => {
     const rows = [
       row({ objective: "OUTCOME_SALES", cpa_cents: 800 }),
       row({ objective: "Lead Generation", cpa_cents: 300 }),
     ];
     const sales = buildPriorKnowledge(rows, { objective: "OUTCOME_SALES" });
-    expect(sales.campaign_count).toBe(1);
+    expect(sales.campaign_count).toBe(1); // the Lead row (300) is excluded
+    expect(sales.economics.cpa_cents.mid).toBe(800);
     expect(sales.objective_matched).toBe(true);
 
+    // No same-objective prior → NO anchor (a Lead/Sales cost can't stand in for
+    // an app-install cost). Returns null, not a cross-objective blend.
     const app = buildPriorKnowledge(rows, { objective: "OUTCOME_APP_PROMOTION" });
-    expect(app.campaign_count).toBe(2); // no match → all, flagged
-    expect(app.objective_matched).toBe(false);
+    expect(app).toBeNull();
   });
 
   it("classifies angles: fair win = proven, Meta pick = meta_favored, fair loss = weak", () => {

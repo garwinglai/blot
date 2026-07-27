@@ -17,14 +17,15 @@ import { z } from "zod";
 import { runGuardrails } from "@/lib/ads/guardrails";
 import { llmPlanToPlanData } from "@/lib/ads/plan/llmPlanToPlanData";
 import { BUDGET_TIERS, getBudgetTier } from "@/lib/ads/business/tiers";
-import { calculateBreakEvenROAS, calculateBreakEvenCPA, projectCpaFromFunnel } from "@/lib/ads/business/mathHelpers";
+import { calculateBreakEvenROAS, calculateBreakEvenCPA, projectCpaFromFunnel, projectPlanEconomics, recommendedLearningDailyCents } from "@/lib/ads/business/mathHelpers";
+import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { buildCampaignStructure } from "@/lib/ads/draft/buildCampaignStructure";
 import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { resolveSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
-import { computeProfitabilityCheck, extractBenchmarkMetrics } from "@/lib/ads/business/profitabilityCheck";
+import { computeProfitabilityCheck, computeProfitabilityFromCpa, extractBenchmarkMetrics } from "@/lib/ads/business/profitabilityCheck";
 import { resolveCalibratedMetrics } from "@/lib/ads/business/rollupMetricsFromCampaigns";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 
@@ -187,7 +188,13 @@ export function createProposePlanDocumentTool(context) {
       // objectives keep their CPA fields null (honest) and are judged on the
       // builder's cost-per-result instead.
       const isUpperFunnel = isUpperFunnelObjective(metaObjective);
-      const dailyBudgetCents = toDailyCents(args.budget_cents, args.budget_period, args.schedule?.duration_days || 14);
+      // Flight length — resolved ONCE here (LLM-decided in schedule; 14-day
+      // default only when unset) and threaded to every consumer below (budget
+      // conversion, predictions, creative capacity, economics rollup). Previously
+      // three sites recomputed `schedule?.duration_days || 14` independently,
+      // which drifts the moment any of them is fed a different value.
+      const durationDays = args.schedule?.duration_days || 14;
+      const dailyBudgetCents = toDailyCents(args.budget_cents, args.budget_period, durationDays);
       const budgetTier = getBudgetTier(dailyBudgetCents);
       const tierDef = BUDGET_TIERS[budgetTier];
 
@@ -271,7 +278,15 @@ export function createProposePlanDocumentTool(context) {
       const marginPercent = args.margin_percent || null;
       const priceCents = args.price_cents || null;
       let targetRoas = null;
+      // NOTE: `targetCpaCents` here holds the BREAK-EVEN CPA (aov × margin) — it
+      // is the max-tolerable-CPA anchor the internal feasibility fallbacks use
+      // (optimization-event cascade, creative capacity, learning phase). It is
+      // NOT the buffered target. The persisted `success_metrics.target_cpa_cents`
+      // field (the buffered target, aov × margin × 0.70) is computed separately
+      // as `bufferedTargetCpaCents` below, so the field name and its value agree
+      // and match buildSalesPlan + the dashboard's economics.targetCpaCents.
       let targetCpaCents = null;
+      let bufferedTargetCpaCents = null;
 
       // Skip entirely for upper-funnel — there is no sale to break even on, so
       // both stay null (the honest value the ledger + brief should show).
@@ -280,6 +295,7 @@ export function createProposePlanDocumentTool(context) {
       }
       if (!isUpperFunnel && aovCents && aovCents > 0 && marginPercent && marginPercent > 0) {
         targetCpaCents = calculateBreakEvenCPA(aovCents, marginPercent);
+        bufferedTargetCpaCents = computeTargetCpa(aovCents, marginPercent);
       }
 
       // ── Optimization event — resolved ONCE, LLM-owned ──
@@ -339,20 +355,44 @@ export function createProposePlanDocumentTool(context) {
       });
       const metricsSource = resolvedMetrics.source;
       const benchmarkSource = resolvedBenchmarks?.source || "industry_external";
+
+      // Canonical projected CPA = the conversation's committed midpoint (from
+      // budgetRec, itself pin-aware). This is the ONE cost-per-sale the whole
+      // plan exposes — chat advice, the profit projection, the learning-phase
+      // floor, and the headline all read it, so they can't diverge. Resolved
+      // here (before predictions) so predictions itself can be built from it.
+      const canonicalBudgetRec = workingDraft?.blot_decisions?.budget_recommendation || null;
+      const canonicalCpaCents = canonicalBudgetRec?.projected_cpa_cents > 0
+        ? canonicalBudgetRec.projected_cpa_cents
+        : null;
+
       // Profitability is a conversion concept (projected sales × margin vs
       // spend). Upper-funnel has no sale, so leave predictions null rather than
       // project phantom purchases the brief + ledger would then treat as real.
+      // When we have a committed CPA (often empirical — this product's own past
+      // campaigns), the profit projection is built FROM it and OVERRIDES the
+      // industry cpm/ctr/cvr funnel, so projected sales / ROAS / verdict agree
+      // with the pinned cost per sale. The funnel path is the fallback only when
+      // no committed CPA exists.
       const predictions = isUpperFunnel
         ? null
-        : computeProfitabilityCheck({
-            aovCents,
-            marginPercent,
-            cpmCents: resolvedMetrics.cpmCents,
-            ctrPct: resolvedMetrics.ctrPct,
-            cvrPct: resolvedMetrics.cvrPct,
-            dailyBudgetCents,
-            durationDays: args.schedule?.duration_days || 14,
-          });
+        : canonicalCpaCents
+          ? computeProfitabilityFromCpa({
+              cpaCents: canonicalCpaCents,
+              aovCents,
+              marginPercent,
+              dailyBudgetCents,
+              durationDays,
+            })
+          : computeProfitabilityCheck({
+              aovCents,
+              marginPercent,
+              cpmCents: resolvedMetrics.cpmCents,
+              ctrPct: resolvedMetrics.ctrPct,
+              cvrPct: resolvedMetrics.cvrPct,
+              dailyBudgetCents,
+              durationDays,
+            });
 
       // ── DETERMINISTIC: Metric anomaly snapshot ──
       // When past Meta calibration was used (pastWeight > 0), capture the
@@ -435,11 +475,14 @@ export function createProposePlanDocumentTool(context) {
       // CPA (max tolerable). Break-even CPA for high-AOV products can be $100+,
       // making the min-spend-per-creative unrealistically large and capping
       // creatives at 2. Projected CPA from profitability check uses industry
-      // benchmarks and reflects actual expected cost.
-      const durationDays = args.schedule?.duration_days || 14;
-      const projectedCpaCents = predictions?.projectedConversions > 0
-        ? Math.round(predictions.totalSpendCents / predictions.projectedConversions)
-        : targetCpaCents;
+      // benchmarks and reflects actual expected cost. durationDays resolved once
+      // at the top of execute. canonicalCpaCents resolved above (before
+      // predictions). projectedCpaCents = the committed CPA, falling back to the
+      // predictions-implied CPA, then break-even, only when it's absent.
+      const projectedCpaCents = canonicalCpaCents
+        ?? (predictions?.projectedConversions > 0
+          ? Math.round(predictions.totalSpendCents / predictions.projectedConversions)
+          : targetCpaCents);
       const budgetCreativeCapacity = computeCreativeCapacity({
         dailyBudgetCents,
         targetCpaCents: projectedCpaCents || targetCpaCents,
@@ -515,6 +558,9 @@ export function createProposePlanDocumentTool(context) {
       });
 
       // ── DETERMINISTIC: Learning phase projections ──
+      // projectedCpaCents (the committed pin/cascade CPA) drives events/day +
+      // the min-daily floor, so this block matches the chat advice and the
+      // headline CPA instead of re-deriving from the funnel.
       const learningPhase = buildLearningPhase({
         dailyBudgetCents,
         targetCpaCents,
@@ -522,6 +568,7 @@ export function createProposePlanDocumentTool(context) {
         optimizationEvent,
         durationDays,
         predictions,
+        projectedCpaCents: canonicalCpaCents,
       });
 
       // ── DETERMINISTIC: Game plan with checkpoint schedule ──
@@ -592,7 +639,13 @@ export function createProposePlanDocumentTool(context) {
         // Success (COMPUTED)
         success_metrics: {
           target_roas: targetRoas,
-          target_cpa_cents: targetCpaCents,
+          // target_cpa_cents = the BUFFERED target (aov × margin × 0.70), the
+          // field's canonical meaning across buildSalesPlan, the dashboard, and
+          // the plan-edit card labeled "target CPA". break_even_cpa_cents is the
+          // separate max-tolerable ceiling. Previously this field held break-even
+          // under a "target" name — the collision this slice fixes.
+          target_cpa_cents: bufferedTargetCpaCents ?? targetCpaCents,
+          break_even_cpa_cents: targetCpaCents,
           kpis: args.kpis,
         },
         decision_framework: args.decision_framework,
@@ -681,14 +734,31 @@ export function createProposePlanDocumentTool(context) {
         economics: prefilled?.economics
           ? (() => {
               const next = { ...prefilled.economics };
-              if (predictions?.projectedConversions != null && predictions?.totalSpendCents && dailyBudgetCents > 0) {
+              // Derive weekly conversions + the learning-phase floor from the
+              // CANONICAL projected CPA (same number chat showed), via the
+              // shared rollup helpers — so min_daily here equals the chat
+              // advisor's recommended daily to the dollar. Only when we have a
+              // canonical CPA + a real budget/duration.
+              if (canonicalCpaCents > 0 && dailyBudgetCents > 0 && durationDays > 0) {
+                const pe = projectPlanEconomics({
+                  cpaCents: canonicalCpaCents,
+                  dailyBudgetCents,
+                  durationDays,
+                });
+                if (pe) {
+                  next.projected_weekly_conversions = Math.round(pe.projected_weekly_conversions);
+                  // Same helper (+$5 rounding) the chat advisor uses, so the
+                  // learning floor matches across surfaces exactly.
+                  next.min_daily_budget_cents = recommendedLearningDailyCents(canonicalCpaCents);
+                }
+              } else if (predictions?.projectedConversions != null && predictions?.totalSpendCents && dailyBudgetCents > 0) {
+                // Fallback (no canonical CPA — e.g. a projection-less build):
+                // keep the prior funnel-derived behavior.
                 const durationFromPredictions = predictions.totalSpendCents / dailyBudgetCents;
                 if (durationFromPredictions > 0) {
                   next.projected_weekly_conversions = Math.round(
                     (predictions.projectedConversions / durationFromPredictions) * 7
                   );
-                  // Funnel CPA = total spend / projected conversions.
-                  // min_daily = ceil(50 × funnel_CPA / 7).
                   const funnelCpaCents = Math.round(
                     predictions.totalSpendCents / predictions.projectedConversions
                   );
@@ -726,7 +796,7 @@ export function createProposePlanDocumentTool(context) {
           // doesn't have a persisted budget_recommendation — buildDecisionNotes
           // degrades gracefully (caveats array empty, seasonality skipped).
           computeBudgetRec: workingDraft?.blot_decisions?.budget_recommendation || {
-            target_cpa_cents: targetCpaCents,
+            target_cpa_cents: bufferedTargetCpaCents ?? targetCpaCents,
             break_even_cpa_cents: targetCpaCents,
             projected_cpa_cents: predictions?.cpaCents ?? null,
             projected_confidence: predictions?.confidence ?? null,
@@ -770,6 +840,21 @@ export function createProposePlanDocumentTool(context) {
             ad_set_count: getAdSetsFromPlan(planData).length,
           };
         }
+      }
+
+      // ── Headline expected CPA = the committed projection ─────────────────
+      // expected_cpa_cents is a top-level headline the brief + ledger read.
+      // Historically it came from prefillPlanFields' OWN past-campaign blend,
+      // which could differ from the pinned/cascade CPA the rest of the plan uses
+      // — the "$9 pin vs $19 headline" split dogfooding surfaced. Override it
+      // with the canonical projection so every CPA surface on the plan reads one
+      // number. Confidence maps moderate→med to match the field's enum. Only
+      // for conversion objectives (canonicalCpaCents present).
+      if (canonicalCpaCents > 0) {
+        planData.expected_cpa_cents = canonicalCpaCents;
+        const conf = canonicalBudgetRec?.projected_confidence;
+        const mappedConf = conf === "moderate" ? "med" : conf;
+        if (mappedConf) planData.expected_cpa_confidence = mappedConf;
       }
 
       // ── Blot's decided ad count (BOTH plan paths) ────────────────────────

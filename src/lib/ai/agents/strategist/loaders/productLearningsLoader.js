@@ -54,15 +54,19 @@ export function aggregateProductLearnings({ contextSnapshot, productId, objectiv
   );
   if (base.length === 0) return null;
 
-  // Prefer same-objective priors — a Leads CPA is not comparable to a Sales CPA
-  // (different events). Fall back to all when none share the objective so we never
-  // lose the prior; flag the fallback so the caller can lower confidence.
+  // STRICT same-objective — a Leads cost-per-lead is NOT comparable to a Sales
+  // cost-per-sale (different events entirely), so cross-objective history must
+  // never anchor a projection. When we know the objective and NOTHING shares it,
+  // return null: there is no usable prior, and the cascade falls through to the
+  // industry funnel rather than borrowing the wrong event's cost. Only when the
+  // objective is unknown do we use all rows (we can't gate what we can't
+  // identify). Same product is already enforced above.
   const wantKey = normalizeObjectiveKey(objective);
-  const sameObjective = wantKey
+  const matched = wantKey
     ? base.filter((l) => normalizeObjectiveKey(l.objective) === wantKey)
-    : [];
-  const matched = sameObjective.length > 0 ? sameObjective : base;
-  const objective_matched = sameObjective.length > 0;
+    : base;
+  if (matched.length === 0) return null;
+  const objective_matched = !!wantKey;
 
   // Weight each campaign equally — we don't have impressions/spend on the
   // aggregate at this layer (drilldown tool surfaces deeper detail when the

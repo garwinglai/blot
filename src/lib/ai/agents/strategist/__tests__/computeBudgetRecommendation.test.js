@@ -342,27 +342,47 @@ describe("computeBudgetRecommendation — cascade", () => {
     expect(r.verdict).toBe("too_low");
   });
 
-  it("Profitability check: false when projected CPA exceeds break-even", async () => {
-    // break_even = AOV $750 × 30% margin = $225 CPA. Projected $300 → not profitable.
+  it("Profitability check: false when midpoint projected CPA exceeds break-even", async () => {
+    // break_even = AOV $750 × 30% margin = $225 CPA. mockCallBForCpa(40000)
+    // → midpoint CPA ≈ $280 (0.7 × high), above break-even → not profitable.
+    // Verdict is judged on the MIDPOINT (expected) CPA, not the high end.
     const draft = buildDraft();
     const snap = buildSnapshot({ pastAdSets: [] });
-    mockCallBForCpa(30000);
+    mockCallBForCpa(40000);
     const r = await computeBudgetRecommendation({ workingDraft: draft, contextSnapshot: snap });
     expect(r.profitable).toBe(false);
     expect(r.break_even_cpa_cents).toBe(22500);
   });
 
-  it("Recommended daily = projected_cpa × 50 / 7, rounded up to nearest $5", async () => {
+  it("Recommended daily = MIDPOINT projected_cpa × 50 / 7, rounded up to nearest $5", async () => {
     const draft = buildDraft();
     const snap = buildSnapshot({ pastAdSets: [] });
     mockCallBForCpa(2000);
     const r = await computeBudgetRecommendation({ workingDraft: draft, contextSnapshot: snap });
-    // 2000 × 50 / 7 = 14285.71 → ceil to integer = 14286 → ceil to nearest $5
-    // (500 cents) = 14500. The $5 increment ensures the user is handed a clean
-    // dollar amount they can type back without breaking downstream feasibility's
-    // floor(stated / minDaily) sustainable-count math.
-    const raw = Math.ceil(2000 * 50 / 7);
+    // Sizing is on the MIDPOINT of the CPA range now, not the conservative
+    // high end. projected_cpa_cents IS the midpoint; recommended_daily derives
+    // from it and rounds up to a clean $5 the user can type back.
+    const midCpa = r.projected_cpa_range_cents.mid;
+    expect(r.projected_cpa_cents).toBe(midCpa);
+    const raw = Math.ceil(midCpa * 50 / 7);
     expect(r.recommended_daily_cents).toBe(Math.ceil(raw / 500) * 500);
+  });
+
+  it("projected_cpa_cents equals the range MIDPOINT, not the high end", async () => {
+    const draft = buildDraft();
+    const snap = buildSnapshot({ pastAdSets: [] });
+    // ctr=cvr=1% → cpa = cpm × 10, so low/mid/high CPA = 8000/12000/16000.
+    funnelEstimatorMock.mockResolvedValueOnce({
+      declined: false,
+      cpm_cents: { low: 800, mid: 1200, high: 1600, confidence: "moderate", sources: [{ name: "S", year: 2025 }] },
+      ctr_pct: { low: 1.0, mid: 1.0, high: 1.0, confidence: "moderate", sources: [{ name: "S", year: 2025 }] },
+      cvr_pct: { low: 1.0, mid: 1.0, high: 1.0, confidence: "moderate", sources: [{ name: "S", year: 2025 }] },
+      reasoning: "x", caveats: [],
+    });
+    const r = await computeBudgetRecommendation({ workingDraft: draft, contextSnapshot: snap });
+    expect(r.projected_cpa_range_cents).toEqual({ low: 8000, mid: 12000, high: 16000 });
+    expect(r.projected_cpa_cents).toBe(12000);
+    expect(r.projected_cpa_cents).toBeLessThan(r.projected_cpa_range_cents.high);
   });
 });
 

@@ -100,9 +100,10 @@ describe("aggregateProductLearnings — objective matching", () => {
     expect(leads.objective_matched).toBe(true);
   });
 
-  it("falls back to all priors (flagged) when none share the objective", () => {
+  it("returns null when the objective is known but no prior shares it (no cross-objective anchor)", () => {
+    // A Leads/Sales cost is not a Traffic cost — borrowing it would anchor the
+    // budget on the wrong event. No same-objective prior → no usable history.
     const traffic = aggregateProductLearnings({ contextSnapshot: mixed, productId: "p1", objective: "OUTCOME_TRAFFIC" });
-    expect(traffic.campaign_count).toBe(3);
-    expect(traffic.objective_matched).toBe(false);
+    expect(traffic).toBeNull();
   });
 });

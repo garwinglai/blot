@@ -17,6 +17,11 @@
  * @param {string} params.optimizationEvent - PURCHASE, ADD_TO_CART, LEAD, etc.
  * @param {number} params.durationDays - Campaign duration
  * @param {Object|null} params.predictions - From computeProfitabilityCheck
+ * @param {number|null} [params.projectedCpaCents] - The conversation's committed
+ *   projected CPA (economics pin / cascade midpoint). When present it is the
+ *   single source for events/day AND the min-daily floor, so the learning-phase
+ *   block matches the chat budget advice and the plan's headline CPA. Falls back
+ *   to predictions (events/day) + break-even (floor) only when it's absent.
  * @returns {{ events_needed: number, events_per_day_needed: number,
  *             projected_events_per_day: number|null, min_daily_spend_cents: number|null,
  *             days_to_exit: number|null, status: string }}
@@ -28,6 +33,7 @@ export function buildLearningPhase({
   optimizationEvent,
   durationDays,
   predictions,
+  projectedCpaCents = null,
 }) {
   const eventsNeeded = 50;
   const learningWindowDays = 7;
@@ -36,19 +42,26 @@ export function buildLearningPhase({
   const safeAdSetCount = Math.max(1, adSetCount || 1);
   const dailyPerSet = Math.round(dailyBudgetCents / safeAdSetCount);
 
-  // Estimate events per day from predictions or CPA
+  // Estimate events per day + the min-daily floor.
   let projectedEventsPerDay = null;
   let daysToExit = null;
   let minDailySpendCents = null;
 
-  // Source of truth: predictions from computeProfitabilityCheck (real funnel
-  // math). The previous accessor `predictions.projected.conversions` was wrong
-  // — that path doesn't exist on the predictions shape — so this branch never
-  // fired and execution always fell through to the break-even fallback below,
-  // producing optimistic projections that contradicted the alert/structure
-  // sections. Fixed accessor reads `predictions.projectedConversions` (top
-  // level) and derives durationDays from totalSpendCents / dailyBudgetCents.
-  if (
+  // Source-of-truth precedence for the cost per event:
+  //   1. projectedCpaCents — the conversation's COMMITTED projection (economics
+  //      pin / cascade midpoint). Often empirical (this product's own past
+  //      campaigns), so it overrides the funnel model. Drives BOTH events/day
+  //      and the min-daily floor, so the learning-phase block matches the chat
+  //      advice and the plan's headline CPA exactly.
+  //   2. predictions — funnel projection from computeProfitabilityCheck.
+  //   3. break-even targetCpaCents — optimistic soft estimate.
+  const committedEffectiveCpa = projectedCpaCents > 0
+    ? getEffectiveCpa(projectedCpaCents, optimizationEvent)
+    : 0;
+
+  if (committedEffectiveCpa > 0) {
+    projectedEventsPerDay = Math.round((dailyPerSet / committedEffectiveCpa) * 10) / 10;
+  } else if (
     predictions?.projectedConversions != null
     && predictions?.totalSpendCents
     && dailyBudgetCents > 0
@@ -59,9 +72,8 @@ export function buildLearningPhase({
         Math.round((predictions.projectedConversions / durationFromPredictions) * 10) / 10;
     }
   } else if (targetCpaCents && targetCpaCents > 0) {
-    // Fallback only when predictions aren't available (e.g. plan inputs too
-    // sparse for funnel math). Uses break-even CPA, so projection is
-    // optimistic; downstream callers should treat this as a soft estimate.
+    // Fallback only when neither committed CPA nor predictions are available.
+    // Uses break-even CPA, so projection is optimistic; treat as a soft estimate.
     const effectiveCpa = getEffectiveCpa(targetCpaCents, optimizationEvent);
     if (effectiveCpa > 0) {
       projectedEventsPerDay = Math.round((dailyPerSet / effectiveCpa) * 10) / 10;
@@ -74,10 +86,14 @@ export function buildLearningPhase({
     if (daysToExit > durationDays) daysToExit = durationDays;
   }
 
-  // Min daily spend = CPA x events_per_day_needed
-  if (targetCpaCents && targetCpaCents > 0) {
-    const effectiveCpa = getEffectiveCpa(targetCpaCents, optimizationEvent);
-    minDailySpendCents = effectiveCpa * eventsPerDayNeeded;
+  // Min daily spend to clear learning = cost-per-event × events_per_day_needed.
+  // Keys on the COMMITTED projected CPA when we have one (so this matches the
+  // chat's recommended daily), falling back to break-even otherwise.
+  const floorCpa = committedEffectiveCpa > 0
+    ? committedEffectiveCpa
+    : (targetCpaCents > 0 ? getEffectiveCpa(targetCpaCents, optimizationEvent) : 0);
+  if (floorCpa > 0) {
+    minDailySpendCents = floorCpa * eventsPerDayNeeded;
   }
 
   // Status assessment

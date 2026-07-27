@@ -166,6 +166,74 @@ export function projectCpaRangeWithUncertainty({
 }
 
 /**
+ * The recommended learning-phase daily budget, rounded UP to a clean $5.
+ *
+ * This is the ONE function every surface uses to turn a projected CPA into a
+ * daily budget, so the chat budget advice and the committed plan can't round
+ * differently. `calculateMinBudgetForLearning` gives the raw floor; the $5
+ * rounding makes it a dollar amount the user can type back, and rounding UP
+ * (never nearest) guarantees the number still clears the floor — rounding
+ * down could hand back a budget that silently fails the learning phase and
+ * degrades the plan's optimization event.
+ *
+ * @param {number} cpaCents - Projected CPA in cents (the midpoint estimate)
+ * @param {number} [eventsPerWeek=50]
+ * @returns {number|null} Daily budget in cents, or null when cpa is invalid.
+ */
+export function recommendedLearningDailyCents(cpaCents, eventsPerWeek = 50) {
+  const floor = calculateMinBudgetForLearning(cpaCents, eventsPerWeek);
+  if (!floor) return null;
+  return Math.ceil(floor / 500) * 500;
+}
+
+/**
+ * Deterministic plan-level projection at a CHOSEN budget + duration, off a
+ * single canonical CPA (the midpoint estimate from the budget cascade).
+ *
+ * This is the ONE rollup both the chat budget advisor and the plan builder
+ * call. Before this existed, the chat advisor ran its own inline funnel and
+ * the plan re-ran `computeProfitabilityCheck` on a differently-resolved
+ * CPM/CTR/CVR blend — so "projected sales/week", "total spend", and the
+ * learning-phase floor could all disagree within one conversation. Feeding
+ * every surface the same `cpaCents` (budgetRec.projected_cpa_cents, now the
+ * midpoint) means the numbers never diverge.
+ *
+ * @param {Object} p
+ * @param {number} p.cpaCents            Canonical projected CPA (midpoint), cents
+ * @param {number} p.dailyBudgetCents    Chosen daily budget, cents
+ * @param {number} p.durationDays        Flight length, days
+ * @param {number} [p.learningEvents=50] Events to exit Meta's learning phase
+ * @param {number} [p.learningDays=7]    Window Meta needs to exit learning
+ * @returns {{ total_spend_cents: number, projected_conversions: number,
+ *   projected_weekly_conversions: number, learning_floor_daily_cents: number,
+ *   clears_learning_phase: boolean, days_to_learning_exit: number|null } | null}
+ */
+export function projectPlanEconomics({
+  cpaCents,
+  dailyBudgetCents,
+  durationDays,
+  learningEvents = 50,
+  learningDays = 7,
+} = {}) {
+  if (!(cpaCents > 0) || !(dailyBudgetCents > 0) || !(durationDays > 0)) return null;
+  const totalSpendCents = dailyBudgetCents * durationDays;
+  const projectedConversions = totalSpendCents / cpaCents;
+  const weeklyConversions = (dailyBudgetCents * 7) / cpaCents;
+  const learningFloorDailyCents = calculateMinBudgetForLearning(cpaCents, learningEvents);
+  const eventsPerDay = dailyBudgetCents / cpaCents;
+  const daysToExit = eventsPerDay > 0 ? Math.ceil(learningEvents / eventsPerDay) : null;
+  return {
+    total_spend_cents: Math.round(totalSpendCents),
+    // One decimal — "24.3 sales/week" reads honest without false precision.
+    projected_conversions: Math.round(projectedConversions * 10) / 10,
+    projected_weekly_conversions: Math.round(weeklyConversions * 10) / 10,
+    learning_floor_daily_cents: learningFloorDailyCents,
+    clears_learning_phase: weeklyConversions >= learningEvents,
+    days_to_learning_exit: daysToExit,
+  };
+}
+
+/**
  * Min budget options by duration — highlights 50 events, not daily $.
  * @param {number} targetCPACents - Target CPA in cents
  * @param {number} [totalEvents=50] - Events needed to exit learning
