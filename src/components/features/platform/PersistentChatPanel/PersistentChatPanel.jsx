@@ -9,6 +9,7 @@ import IdleView from "@/components/features/home/IdleView";
 import ActiveView from "@/components/features/home/ActiveView";
 import HomeChatLibrary from "@/components/features/home/HomeChatLibrary";
 import OutOfCreditsModal from "@/components/features/billing/OutOfCreditsModal";
+import FreeLimitModal from "@/components/features/billing/FreeLimitModal";
 import { useEffect, useRef } from "react";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useChatOrchestration } from "./useChatOrchestration";
@@ -110,6 +111,11 @@ export default function PersistentChatPanel() {
         heldBack={o.outOfCredits.heldBack}
         purchasedDollars={o.outOfCredits.purchasedDollars}
         onClose={() => o.setOutOfCredits({ open: false, plan: "free" })}
+      />
+      <FreeLimitModal
+        isOpen={o.freeLimit.open}
+        limit={o.freeLimit.limit}
+        onClose={() => o.setFreeLimit({ open: false, limit: null })}
       />
     </div>
   );

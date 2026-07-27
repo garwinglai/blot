@@ -36,6 +36,19 @@ export function useCampaignReport({ campaignId, health, onRefresh, enabled }) {
       });
       if (!res.ok || !res.body) {
         const data = await res.json().catch(() => ({}));
+        // Free plan used its 1 analysis → subscribe prompt, not an error banner.
+        if (res.status === 402 && data.error === "free_limit") {
+          window.dispatchEvent(new CustomEvent("blot:free-limit", { detail: { limit: data.limit || "analysis" } }));
+          return;
+        }
+        // Out of credits → the add-credits modal (belt-and-suspenders; the button
+        // pre-checks credits, but the server is the real gate).
+        if (res.status === 402 && data.error === "out_of_credits") {
+          window.dispatchEvent(new CustomEvent("blot:out-of-credits", {
+            detail: { plan: data.plan, heldBack: data.heldBack, purchasedDollars: data.purchasedDollars },
+          }));
+          return;
+        }
         throw new Error(data.error || "Analysis failed");
       }
       // Read the NDJSON event stream: `context` (visuals) → repeated `analysis`

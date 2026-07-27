@@ -104,6 +104,18 @@ export function useChatOrchestration() {
     window.addEventListener("blot:out-of-credits", onOOC);
     return () => window.removeEventListener("blot:out-of-credits", onOOC);
   }, []);
+
+  // Free-plan count limit (1 campaign push, 1 analysis run) — distinct from the
+  // credit modal. Button flows (push, reanalyze) that get a 402 free_limit raise
+  // blot:free-limit; we own the modal, so open it here.
+  const [freeLimit, setFreeLimit] = useState({ open: false, limit: null });
+  useEffect(() => {
+    function onFreeLimit(e) {
+      setFreeLimit({ open: true, limit: e?.detail?.limit || "campaign" });
+    }
+    window.addEventListener("blot:free-limit", onFreeLimit);
+    return () => window.removeEventListener("blot:free-limit", onFreeLimit);
+  }, []);
   const [homeResetKey, setHomeResetKey] = useState(0);
   const [planViewed, _setPlanViewed] = useState(false);
 
@@ -806,7 +818,7 @@ export function useChatOrchestration() {
     editLedger, onLedgerReReview, onLedgerDeny,
     // UI state
     showLibrary, setShowLibrary, prefillText, setPrefillText,
-    outOfCredits, setOutOfCredits, homeResetKey,
+    outOfCredits, setOutOfCredits, freeLimit, setFreeLimit, homeResetKey,
     deleteConversation: handleDeleteConversation, deleteAllConversations: handleDeleteAllConversations, updateConversationTitle,
     isLoading,
     welcomeFlow, setWelcomeFlow,

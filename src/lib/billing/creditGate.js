@@ -33,6 +33,57 @@ export async function outOfCreditsResponse(userId, supabase) {
   );
 }
 
+/** The user's plan id (free/light/pro). Defaults to free. */
+export async function getUserPlan(userId, supabase) {
+  const { data } = await supabase
+    .from("user_credits").select("plan").eq("user_id", userId).maybeSingle();
+  return data?.plan || "free";
+}
+
+const FREE_LIMIT_MESSAGE = {
+  campaign: "You've launched your free campaign. Subscribe to launch more.",
+  analysis: "You've run your free analysis. Subscribe to run more.",
+};
+
+/** 402 response the FreeLimitModal renders. `limit` is "campaign" | "analysis". */
+function freeLimitResponse(limit) {
+  return NextResponse.json(
+    { error: "free_limit", limit, plan: "free", message: FREE_LIMIT_MESSAGE[limit] },
+    { status: 402 },
+  );
+}
+
+/**
+ * Free accounts get ONE campaign pushed to Meta, lifetime. Returns a 402
+ * free_limit response only when a free user tries to push a SECOND distinct
+ * campaign. A re-push/retry of the SAME campaign (the plan already created a Meta
+ * campaign) never counts — pass `planHasMetaCampaign: true` for that. Subscribers
+ * are never limited. Count = campaigns with a meta_campaign_id (successful pushes).
+ */
+export async function freeCampaignPushBlocked(userId, supabase, { planHasMetaCampaign } = {}) {
+  if (planHasMetaCampaign) return null; // retry / edit-sync of the same campaign
+  if ((await getUserPlan(userId, supabase)) !== "free") return null;
+  const { count } = await supabase
+    .from("campaigns").select("id", { count: "exact", head: true })
+    .eq("user_id", userId).not("meta_campaign_id", "is", null);
+  if ((count ?? 0) < 1) return null; // their first campaign — allowed
+  return freeLimitResponse("campaign");
+}
+
+/**
+ * Free accounts get ONE analysis run, lifetime. Returns a 402 free_limit response
+ * once a free user has any prior run. Count = campaign_health_scores rows (one per
+ * run). Subscribers are never limited.
+ */
+export async function freeAnalysisBlocked(userId, supabase) {
+  if ((await getUserPlan(userId, supabase)) !== "free") return null;
+  const { count } = await supabase
+    .from("campaign_health_scores").select("id", { count: "exact", head: true })
+    .eq("user_id", userId);
+  if ((count ?? 0) < 1) return null;
+  return freeLimitResponse("analysis");
+}
+
 /**
  * True once the user has finished onboarding. The website scrape/analysis during
  * onboarding is free; the SAME action later from the brand-kit panel is gated.

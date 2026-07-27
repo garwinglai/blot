@@ -518,6 +518,14 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
 
       // JSON path — one of the fast gates fired before we reached Meta.
       const data = await res.json().catch(() => ({}));
+      // Free plan already used its 1 campaign → close the launch modal and show
+      // the subscribe prompt instead of a launch error.
+      if (res.status === 402 && data?.error === "free_limit") {
+        setLaunchModalOpen(false);
+        setLaunchPhase("idle");
+        window.dispatchEvent(new CustomEvent("blot:free-limit", { detail: { limit: data.limit || "campaign" } }));
+        return;
+      }
       if (data?.blocked) {
         // Hard blocker the server caught (raced past the Review gates). Keep the
         // modal open in its "blocked" state — plain reason + a route back to the
