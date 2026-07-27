@@ -10,13 +10,10 @@ import {
   ClipboardDocumentListIcon,
   ChevronDownIcon,
   ChevronUpIcon,
-  MoonIcon,
-  SunIcon,
   Cog6ToothIcon,
   BookOpenIcon,
 } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { useTheme } from "@/contexts/ThemeContext";
 import SidebarButton from "./SidebarButton";
 
 // Icon-over-thin-label row shape shared by the nav buttons — reused for the
@@ -37,31 +34,8 @@ const MENU_ITEMS = [
 const EASE = [0.4, 0, 0.2, 1];
 const DURATION = 0.24;
 
-// Appearance toggle — same vertical icon-over-label shape as the nav buttons.
-// The icon + label state the current theme; clicking flips it.
-function ThemeToggleButton({ isDark, mounted, onToggle }) {
-  const on = mounted && isDark;
-  const Icon = on ? MoonIcon : SunIcon;
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label="Toggle dark mode"
-      onClick={onToggle}
-      className="relative flex flex-col items-center gap-1 w-full rounded-md px-0.5 py-1.5 text-sm text-slate transition-colors hover:text-ink"
-    >
-      <Icon className="w-5 h-5 shrink-0" />
-      <span className="w-full text-center text-[10px] font-light leading-tight tracking-tight whitespace-nowrap">
-        {on ? "Dark" : "Light"}
-      </span>
-    </button>
-  );
-}
-
 export default function AppSidebar() {
   const { activePanel, openPanel, closePanel, isMenuExpanded, toggleMenu } = useWorkspace();
-  const { isDark, toggle: toggleTheme, mounted } = useTheme();
 
   const handlePanelClick = (panelId) => {
     if (activePanel === panelId) closePanel();
@@ -111,7 +85,6 @@ export default function AppSidebar() {
                     onClick={() => handlePanelClick(item.id)}
                   />
                 ))}
-                <ThemeToggleButton isDark={isDark} mounted={mounted} onToggle={toggleTheme} />
 
                 {/* Settings (a panel on the home surface) + Docs (a route). Live
                     under "More" alongside the other expanded rows. */}

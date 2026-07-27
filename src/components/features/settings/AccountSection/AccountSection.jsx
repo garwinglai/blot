@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Modal } from "@/components/ui";
+import { Button, Modal, Toggle } from "@/components/ui";
+import { useTheme } from "@/contexts/ThemeContext";
 import AccountSectionOAuth from "./AccountSectionOAuth";
 import AccountSectionEmail from "./AccountSectionEmail";
 
@@ -17,10 +18,22 @@ export default function AccountSection({
   deleteLoading,
 }) {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const { isDark, mounted, setDark } = useTheme();
 
   return (
     <div>
-      <h2 className="text-lg font-medium text-ink">Hey, it's you!</h2>
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-lg font-medium text-ink">Hey, it's you!</h2>
+        {/* Appearance — moved out of the sidebar. Toggles light/dark. */}
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-sm text-slate">Dark mode</span>
+          <Toggle
+            checked={mounted && isDark}
+            onChange={(next) => setDark(next)}
+            label="Toggle dark mode"
+          />
+        </div>
+      </div>
       <p className="text-sm text-slate mb-4">Your account at a glance</p>
 
       {loading ? (
