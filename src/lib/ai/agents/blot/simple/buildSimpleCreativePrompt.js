@@ -22,7 +22,7 @@ import {
   ANGLE_NARRATION_FORMAT,
   renderAnchorBlock,
 } from "@/lib/ai/agents/blot/contextBlocks/creativePhase";
-import { formatEligibility, renderFormatPlaybook } from "@/playbooks/formatSelectionPlaybook";
+import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 
 // The strategic rigor that makes a cohort actually TEST something: image-first,
 // the angle-count math, diversity, the consent-gated lock, one-at-a-time build
@@ -145,7 +145,7 @@ function buildPlanContextLines(cp) {
   const hasMotionSource = shared.some((i) => i?.is_video || i?.image_kind === "video");
   lines.push("");
   lines.push(
-    renderFormatPlaybook(
+    renderFormatMenu(
       formatEligibility({
         surface: "build",
         hasMotionSource,

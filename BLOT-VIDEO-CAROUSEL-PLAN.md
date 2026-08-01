@@ -158,56 +158,74 @@ input side is ready; the output side (plan → Meta) is the gap.
 - Ship as first-class format for 9:16 Reels/Stories placements.
 
 ### Slice 4.5 — Format-selection intelligence ✅ DECIDER SHIPPED (2026-07-31)
-- **v1 shipped (the honest decider — grounded recommendation, no dishonest auto-builds):**
-  - `playbooks/formatSelectionPlaybook.js` (NEW, cited): `FORMAT_RULES` (image/video/
-    carousel: winsWhen/avoidWhen/requires), `STRATEGY_FORMAT_LEAN`, and the honesty
-    gate `formatEligibility({surface, hasMotionSource, assetCount, aiMotionEnabled,
-    carouselGenEnabled})` + `clampFormatToEligible` guardrail + `renderFormatPlaybook`
-    / `compactFormatGuidance` renderers. 13 tests.
+- **v1 shipped (the honest decider — LLM decides, no prescriptive bias):**
+  - `playbooks/formatSelectionPlaybook.js` (NEW): DELIBERATELY NOT a rulebook —
+    owner rejected "format X is good for message Y" notes as biasing (see
+    [[feedback_no_prescriptive_playbooks]]). Carries ONLY the menu `FORMAT_MENU`
+    (label + requires) + the fact gate `formatEligibility({surface, hasMotionSource,
+    assetCount, aiMotionEnabled, carouselGenEnabled})` + `clampFormatToEligible`
+    guardrail + `renderFormatMenu` / `compactFormatMenu` (menu only, LLM decides
+    which fits). 15 tests. (Was briefly a cited winsWhen/avoidWhen playbook; stripped
+    2026-07-31 per owner.)
   - **KEY GATE:** at `surface:"build"` the cohort generator makes SINGLE IMAGES, so
     carousel is NOT auto-buildable (carouselGenEnabled=false) and video is buildable
     ONLY from a user drop-in clip (aiMotionEnabled=false). image always. On
     `surface:"analysis"/"editor"` carousel needs ≥2 assets. The decider recommends the
     best fit but only auto-builds what's eligible; a non-buildable best-fit is SURFACED
     (share a clip / build in editor), never silently downgraded-and-hidden.
-  - Plan/build: `recommended_format` added to `angleProposalSchema` (covers one-shot
+  - Plan/build: `recommended_format` on `angleProposalSchema` (covers one-shot
     build_campaign + two-step); `seedCreativesFromAngles` carries it onto the box's
-    angle (media_type unchanged — honest); `renderFormatPlaybook(buildEligibility)`
+    angle (media_type unchanged — honest); `renderFormatMenu(buildEligibility)`
     injected into BOTH build prompts (buildSimplePrompt one-shot + buildSimpleCreativePrompt).
-  - Analysis: `proposeCreative` description now carries grounded image-vs-carousel
-    guidance (compactFormatGuidance); video-at-analysis flagged as editor-only (execute
-    route ships image+carousel only — addVideoToAdSet NOT wired there = backfill).
-  - Full suite 3180 green. NOT yet live-verified in-app.
-- **Menu scope (user-picked, 2026-07-31): the PRACTICAL menu** — single image,
-- The strategic judgment that CHOOSES the creative format — currently MISSING.
-  Today: creation defaults to image + user toggles; analysis lets the raw LLM
-  grab carousel ad hoc (no grounded playbook).
-- **Menu scope (user-picked, 2026-07-31): the PRACTICAL menu** — single image,
-  single video, carousel (incl. video cards), and Flexible/Dynamic creative.
-  Every option is buildable from a product image + user assets (NO catalog).
-  Collection + DPA/Advantage+ Catalog are DEFERRED (catalog-gated, own tracks);
-  Slideshow + Instant Experience dropped (low ROI for DTC).
-- **The invariant:** the decider may ONLY recommend a format that is genuinely
-  buildable given the assets on hand — never recommend video with no clip/motion
-  source, never carousel with <2 assets. A `buildable` gate backs every option.
-- **Three parts (each shippable):**
-  - **4.5a — Mixed-media carousel** (video cards): extend the card model +
-    buildCarouselAdSpec + push so a carousel card can be a video. Small lift on
-    the existing carousel.
-  - **4.5b — Flexible/Dynamic creative** (asset_feed_spec): wire the half-built
-    `buildAssetFeedSpec.js` DCO path as a chooseable format. NOTE: this overlaps
-    campaign STRUCTURE (consolidate vs isolate — see [[project_meta_2026_structure]]);
-    reconcile so the decider isn't fighting the ad-set-count logic. Sequence LAST
-    of the three; may split back out if the structural overlap is deep.
-  - **4.5c — The decider**: RESEARCHED, CITED format playbook (when each format
-    wins/loses, keyed to objective + product type + asset availability + angle +
-    placement) + LLM picks per angle with rationale → `buildable` guardrail →
-    HITL surfaced on the plan. Matches [[project_llm_decides_sweep]] (facts →
-    LLM → guardrail → HITL) and [[feedback_research_quality]] (cited rules).
-- Design (matches [[project_llm_decides_sweep]]): facts (product shape,
-  objective, asset count, angle) + a RESEARCHED format playbook → LLM decides
-  format per angle with rationale → guardrail → HITL surfaced on the plan.
-- This is the piece that turns "Blot CAN make carousels" into "Blot KNOWS WHEN to."
+  - Analysis: `proposeCreative` description carries the format MENU (compactFormatMenu),
+    LLM decides; video-at-analysis flagged editor-only (execute route ships
+    image+carousel — addVideoToAdSet NOT wired there = Slice 9).
+  - Full suite green. NOT yet live-verified in-app.
+- **THE GOAL NOW (owner 2026-07-31): "Blot should handle all of it."** The decider
+  recommends, but today it can only AUTO-BUILD image + a user's drop-in clip. The
+  slices below build the missing GENERATION so Blot can produce every format it
+  recommends. As each lands, flip the matching `formatEligibility` flag on
+  (aiMotionEnabled / carouselGenEnabled) and the decider auto-builds it — no
+  decider rewrite. The buildability gate stays; it just opens up.
+
+---
+
+## Build-it-all roadmap (generation capabilities) — commit 2026-07-31
+
+Sequenced so each is independently shippable and flips one eligibility flag.
+
+### Slice 4 — AI product-motion video GENERATION ⬜ (unlocks video auto-build)
+- Route existing `generateReel` (Fal REEL_MODELS, 9:16) into the cohort as a real
+  generated `media_type=video` — the product image is the seed, motion is the pan/
+  push-in "living product photo" (NOT narrative UGC).
+- Deterministic hook-text COMPOSITOR: overlay the approved hook line onto the clip
+  (never model-rendered text — Kling/Veo can't render legible text).
+- New box mode in `resolveBoxMode` + a video branch in buildCohortCreatives/
+  generateOneCreative; push already handles video (Slice 2).
+- Flip `aiMotionEnabled` → true when live. ⚠️ Fal video gen costs $/clip — surface
+  on the approval/apply card.
+
+### Slice 6 — Carousel GENERATION ⬜ (unlocks carousel auto-build)
+- Generate a multi-card carousel at build time: N card images from the product
+  seed, each card its own benefit/scene, deterministic assembly into `cards[]`.
+- New carousel branch in buildCohortCreatives (generate per-card, write cards[]);
+  bridge + push already consume cards (Slice 1).
+- Flip `carouselGenEnabled` → true when live.
+
+### Slice 4.5a — Mixed-media carousel (video cards) ⬜ (rides 4 + 6)
+- Let a carousel card be a VIDEO: extend the card model + buildCarouselAdSpec +
+  push so a card carries a video. Small lift once carousel-gen + video-gen exist.
+
+### Slice 4.5b — Flexible / Dynamic creative (asset_feed_spec) ⬜
+- Wire the half-built `buildAssetFeedSpec.js` DCO path as a chooseable format.
+- ⚠️ Overlaps campaign STRUCTURE (consolidate vs isolate — [[project_meta_2026_structure]]);
+  reconcile so the decider isn't fighting the ad-set-count logic. Sequence after
+  4/6; may split out if the structural overlap runs deep.
+
+### Slice 9 — Video-at-analysis ⬜ (unlocks video in add-creative)
+- Wire `addVideoToAdSet` into the campaign-actions execute route + a video path in
+  `proposeCreative` (resolve a library/generated clip). Then analysis can propose
+  a video ad, not just image/carousel.
 
 ### Slice 5 — AI avatar / true-UGC ⬜ (LAST, flagged)
 - New avatar/lip-sync models. Behind a flag, testing-grade, expectations set.

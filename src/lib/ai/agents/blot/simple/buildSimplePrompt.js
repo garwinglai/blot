@@ -28,7 +28,7 @@ import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/plan
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { isUnifiedCreativeBuildEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
-import { formatEligibility, renderFormatPlaybook } from "@/playbooks/formatSelectionPlaybook";
+import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import {
   PLANNING_BLOCK,
   UNIFIED_BUILD_BLOCK,
@@ -172,7 +172,7 @@ function buildFormatBlock(sharedImages) {
     aiMotionEnabled: false,
     carouselGenEnabled: false,
   });
-  return renderFormatPlaybook(eligibility);
+  return renderFormatMenu(eligibility);
 }
 
 // Instant Form guidance — only when the active plan is a leads campaign set to

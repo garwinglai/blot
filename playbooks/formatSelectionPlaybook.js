@@ -1,120 +1,49 @@
 /**
- * Format-selection playbook — WHICH creative format (single image / video /
- * carousel) to run for a given angle, objective, and set of assets.
+ * Format menu + buildability — the two FACTS the format decider needs, and
+ * nothing more.
  *
- * Consolidates the format guidance that was scattered as prose across
- * creativeDirectionPlaybook.js ("Match format to message") and
- * platformBestPracticesPlaybook.js ("Format recommendations by objective") into
- * one grounded, cited source the decider reads. Blot picks the format; this is
- * the rulebook it applies (facts → LLM → guardrail → HITL, per the LLM-decides
- * pattern), NOT a hardcoded chooser.
+ * DESIGN (deliberate, per owner 2026-07-31): this module does NOT tell Blot
+ * which format is "good for" which message. That judgment belongs to the LLM,
+ * reasoning from the actual product, angle, and what the user has — not to a
+ * static rulebook that would pre-bias every decision (e.g. "video is for demos").
+ * So there is intentionally NO winsWhen / avoidWhen / strategy→format mapping
+ * here. If you're tempted to add "carousel is best for X", don't — surface the
+ * option to the LLM and let it decide.
  *
- * The load-bearing rule: recommend the BEST format for the message, but only
- * AUTO-BUILD one that's actually buildable on the current surface. Blot's
- * generator makes single images (and runs a user's dropped-in clip/photo
- * as-is); it does NOT yet generate carousels or AI video. So at plan/build time
- * carousel + AI-video are RECOMMENDATIONS to surface, not silent auto-builds —
- * `formatEligibility` is the gate that keeps the decider honest.
- *
- * Sources:
- * - Meta Business Help: Ad formats + Advantage+ creative best practices.
- * - Meta Creative best practices (format-by-objective, placement specs).
- * - Motion / Marpipe (2025): format performance in DR eCommerce (static still
- *   wins in many categories — don't assume video always wins).
+ * What this module DOES own is the one thing the LLM must NOT get creative about:
+ * what's actually BUILDABLE right now. Blot generates single images; it cannot
+ * yet generate video or assemble a carousel from nothing. So video needs a real
+ * clip and carousel needs ≥2 assets. `formatEligibility` is that fact gate — it
+ * keeps Blot from recommending a format it can't produce (the silent-mismatch
+ * trap), while leaving the actual choice to the model + the user (HITL).
  */
-
-export const PLAYBOOK_META = {
-  lastReviewed: "2026-07-31",
-  nextReviewDue: "2026-10-31",
-  sources: [
-    { name: "Meta Business Help — Ad formats", url: "https://www.facebook.com/business/ads/ad-formats", accessed: "2026-07-31" },
-    { name: "Meta — Advantage+ creative", url: "https://www.facebook.com/business/help/advantage-plus-creative", accessed: "2026-07-31" },
-    { name: "Motion — Creative format benchmarks", url: "https://motionapp.com/blog", accessed: "2026-07-31" },
-    { name: "Marpipe — Format testing", url: "https://marpipe.com/blog", accessed: "2026-07-31" },
-  ],
-  valuesToVerify: ["FORMAT_RULES"],
-};
 
 export const CREATIVE_FORMATS = ["image", "video", "carousel"];
 
 /**
- * When each format wins, when to avoid it, and what it REQUIRES to be built.
- * `requires` is the honesty gate the eligibility check enforces.
+ * The menu — label + what each format REQUIRES to be built. No opinions on when
+ * to use it; that's the LLM's call.
  */
-export const FORMAT_RULES = {
+export const FORMAT_MENU = {
   image: {
     label: "Single image",
-    winsWhen: [
-      "one clear claim, offer, or price — it reads instantly with no motion",
-      "a clean product shot or lifestyle scene the buyer gets at a glance",
-      "most-aware / offer-led angles (discount, guarantee, bundle)",
-      "you need volume fast and cheap — statics are the cheapest to produce and refresh",
-    ],
-    avoidWhen: [
-      "the value is inherently temporal — a demo or transformation only makes sense in motion",
-    ],
-    // eCommerce reality: static outperforms video in many categories. Never
-    // assume video wins by default.
-    note: "The default, and often the winner in DR eCommerce. Works in every placement.",
     requires: "product image (always available — Blot generates it)",
   },
   video: {
     label: "Single video",
-    winsWhen: [
-      "the message needs MOTION — a demo, how-it-works, before/after, or transformation",
-      "UGC / testimonial energy (a person using or vouching for the product)",
-      "unboxing, texture, scale, or 'it actually does X' proof that a still can't show",
-      "Reels / Stories-first placement (native 9:16, motion expected)",
-    ],
-    avoidWhen: [
-      "the message is a single clear claim or offer — a static converts faster and cheaper",
-      "there is no motion source (no user clip, and AI motion isn't available yet)",
-    ],
-    note: "Higher production cost. Strong on Reels/Stories; don't assume it beats a static in feed.",
-    requires: "a motion source — a user-shared clip today (AI product-motion is a later slice)",
+    requires: "a video clip (a user-shared clip today; AI product-motion is a later slice)",
   },
   carousel: {
     label: "Carousel",
-    winsWhen: [
-      "multiple items, features, or steps — one card per point (feature breakdown, how-to)",
-      "before/after or a sequence/story that pays off card by card",
-      "multiple products or variants the buyer should swipe through",
-      "stacking several proof points (a review or benefit per card)",
-    ],
-    avoidWhen: [
-      "a single simple claim — one strong image beats a padded 2-card carousel",
-      "Stories / Reels-first placement — carousel doesn't swipe there (feed / IG feed only)",
-      "you only have one asset and one thing to say",
-    ],
-    note: "Higher feed engagement for multi-point messages. Feed / IG feed only, 2–10 cards.",
-    requires: "at least 2 assets or points (from existing assets today; build-time generation is a later slice)",
+    requires: "at least 2 assets/cards (existing assets today; build-time generation is a later slice)",
   },
-};
-
-/**
- * Format leanings by angle_strategy — a STARTING lean, not a rule. The angle's
- * message wins ties; this just nudges the obvious fit. Blot may override with a
- * grounded reason.
- */
-export const STRATEGY_FORMAT_LEAN = {
-  offer: "image",          // a clear offer reads instantly
-  cost_value: "image",     // price / value comparison — static
-  risk_reversal: "image",  // guarantee stated plainly
-  social_proof: "carousel", // stack proof points, or a video testimonial
-  authority: "carousel",   // credentials / expert points
-  time_saving: "video",    // show the speed
-  effort_saving: "video",  // show the ease / before-after
-  novelty: "video",        // motion shows the wow
-  desire: "video",         // aspiration reads in motion or lifestyle still
-  pain: "video",           // show the pain moment
-  identity: "image",       // lifestyle still the buyer sees themselves in
-  status: "image",         // aspirational product still
 };
 
 /**
  * The honesty gate. Given the current surface + what assets exist, return which
- * formats can actually be AUTO-BUILT right now. A format that's the best fit but
- * not buildable is surfaced as a recommendation, never silently auto-built.
+ * formats can actually be AUTO-BUILT right now. A format that isn't buildable is
+ * surfaced as a recommendation ("share a clip", "add images in the editor"),
+ * never silently swapped for a weaker format.
  *
  * @param {object} facts
  * @param {"build"|"analysis"|"editor"} facts.surface - where the decision runs.
@@ -139,9 +68,9 @@ export function formatEligibility({
   const image = true;
 
   // Video: needs an actual moving source. A user clip works on any surface; AI
-  // motion (Slice 4) would lift this when it lands.
+  // motion (Slice 4) lifts this when it lands.
   const video = hasMotionSource || aiMotionEnabled;
-  if (!video) reasons.video = "no motion source (no user clip; AI motion not available yet)";
+  if (!video) reasons.video = "no video clip yet — recommend it and ask the user to share one";
 
   // Carousel: needs ≥2 assets/points. On analysis/editor the user has real
   // assets to assemble. At build time the generator makes single images, so
@@ -149,7 +78,7 @@ export function formatEligibility({
   let carousel;
   if (surface === "build") {
     carousel = carouselGenEnabled && assetCount >= 2;
-    if (!carousel) reasons.carousel = "build-time carousel generation not available yet — recommend it, build in the editor";
+    if (!carousel) reasons.carousel = "can't auto-generate a carousel at build yet — recommend it and build it in the editor";
   } else {
     carousel = assetCount >= 2;
     if (!carousel) reasons.carousel = "need at least 2 assets for a carousel";
@@ -159,11 +88,10 @@ export function formatEligibility({
 }
 
 /**
- * Guardrail: reconcile the LLM's recommended format with what's buildable.
- * Never silently downgrade in a way that hides the recommendation — if the best
- * format isn't buildable here, build the best ELIGIBLE fallback and flag the
- * recommendation so the caller can surface it (HITL: "this angle is stronger as
- * a video — share a clip").
+ * Guardrail: reconcile the LLM's chosen format with what's buildable. If the
+ * chosen format isn't buildable here, build the best ELIGIBLE fallback and hand
+ * back the original choice + a note so the caller can SURFACE it (never silently
+ * hide the recommendation).
  *
  * @returns {{format: string, buildable: boolean, recommended: string, surface_note: string|null}}
  */
@@ -172,8 +100,6 @@ export function clampFormatToEligible(recommended, eligibility) {
   if (eligibility?.[want]) {
     return { format: want, buildable: true, recommended: want, surface_note: null };
   }
-  // Not buildable here — fall back to the best eligible format (image is always
-  // eligible) and hand back a note so the recommendation isn't lost.
   const fallback = eligibility?.carousel ? "carousel" : "image";
   return {
     format: fallback,
@@ -184,40 +110,39 @@ export function clampFormatToEligible(recommended, eligibility) {
 }
 
 /**
- * One-line-per-format guidance for embedding in a tool description (compact —
- * `renderFormatPlaybook` is the fuller prompt block). Pass the formats that are
- * actually buildable on the calling surface so the model never picks one it
- * can't ship.
+ * Prompt block: the format menu for THIS surface — what Blot can build now vs.
+ * what to surface as a next step. Deliberately carries NO guidance on which
+ * format fits which message — Blot decides that from the product + angle and
+ * recommends to the user, who picks.
  */
-export function compactFormatGuidance(formats = CREATIVE_FORMATS) {
-  return formats
-    .filter((f) => FORMAT_RULES[f])
-    .map((f) => `${FORMAT_RULES[f].label}: ${FORMAT_RULES[f].winsWhen[0]} — avoid when ${FORMAT_RULES[f].avoidWhen[0]}`)
-    .join(". ");
-}
-
-/**
- * Prose block for the LLM prompt. Lists the format rules and — crucially — which
- * formats are buildable on THIS surface, so Blot recommends the best fit but
- * knows what it can actually produce vs. what to surface as a next step.
- */
-export function renderFormatPlaybook(eligibility = null) {
+export function renderFormatMenu(eligibility = null) {
   const lines = [
-    "[CREATIVE FORMAT] Pick the format that fits each angle's MESSAGE — don't default to a static out of habit, and don't assume video always wins (statics win in many eCommerce categories).",
+    "[CREATIVE FORMAT] You choose the ad format for each angle — single image, video, or carousel. Use your own judgment from the product, the angle, and what the user has; recommend a format and let the USER pick (they decide per ad). Don't default to a static out of habit.",
   ];
-  for (const key of CREATIVE_FORMATS) {
-    const r = FORMAT_RULES[key];
-    lines.push(`- ${r.label}: best for ${r.winsWhen.slice(0, 3).join("; ")}. Avoid when ${r.avoidWhen[0]}. ${r.note}`);
+  if (!eligibility) {
+    lines.push(`Formats: ${CREATIVE_FORMATS.map((f) => FORMAT_MENU[f].label).join(", ")}.`);
+    return lines.join("\n");
   }
-  if (eligibility) {
-    const buildable = CREATIVE_FORMATS.filter((f) => eligibility[f]);
-    const notYet = CREATIVE_FORMATS.filter((f) => !eligibility[f]);
+  const buildable = CREATIVE_FORMATS.filter((f) => eligibility[f]);
+  const notYet = CREATIVE_FORMATS.filter((f) => !eligibility[f]);
+  lines.push(`You can BUILD right now: ${buildable.map((f) => FORMAT_MENU[f].label).join(", ") || "Single image"}.`);
+  if (notYet.length) {
     lines.push(
-      `You can BUILD right now: ${buildable.join(", ") || "image"}.` +
-        (notYet.length
-          ? ` Not auto-buildable here: ${notYet.map((f) => `${f} (${eligibility.reasons?.[f] || "unavailable"})`).join(", ")}. If one of those is genuinely the best fit, RECOMMEND it plainly and say how to get it (share a clip for video; build a carousel in the editor) — never silently ship a weaker format as if it were your pick.`
-          : ""),
+      `Needs an asset first — ${notYet
+        .map((f) => `${FORMAT_MENU[f].label} (${eligibility.reasons?.[f] || FORMAT_MENU[f].requires})`)
+        .join(", ")}. If one of those is your pick, RECOMMEND it plainly and say what to add — never silently ship a different format as if it were your choice.`,
     );
   }
   return lines.join("\n");
+}
+
+/**
+ * Compact menu for embedding in a tool description — labels only, no opinions.
+ * Pass the formats buildable on the calling surface.
+ */
+export function compactFormatMenu(formats = CREATIVE_FORMATS) {
+  return formats
+    .filter((f) => FORMAT_MENU[f])
+    .map((f) => FORMAT_MENU[f].label)
+    .join(", ");
 }

@@ -16,7 +16,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { chatGeneratedPrefix } from "@/services/assets/persistGeneratedImage";
-import { compactFormatGuidance } from "@/playbooks/formatSelectionPlaybook";
+import { compactFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 
 const SIGNED_TTL = 60 * 60 * 24 * 30; // 30 days — the card may sit before the owner approves
 
@@ -54,14 +54,13 @@ export function createProposeCreativeTool(context) {
       "id + headline) and leave image_id/headline off — `message` is the shared primary text. Also pass " +
       "the ad set and copy. This surfaces a confirm step; on approval the ad is added. Adding a fresh ad " +
       "RESTARTS the ad set's learning phase (warned on the card).\n\n" +
-      // Grounded format choice (not ad hoc): pick the format that fits the message.
-      // Only image + carousel ship through this tool today (video-at-analysis is a
-      // later backfill) — so choose between those two on their merits, and for a
-      // video idea tell the owner to build it in the editor instead.
-      "CHOOSING THE FORMAT — " + compactFormatGuidance(["image", "carousel"]) +
-      ". Don't default to a single image out of habit, and don't pad one clear claim into a carousel. " +
-      "If the best fit is a VIDEO (the message needs motion — demo, UGC, transformation), say so and point " +
-      "the owner to add it from the campaign's Creatives editor; this tool ships image and carousel only.",
+      // Format is YOUR call from the creative + the message — not a rulebook.
+      // This tool ships image + carousel only (video-at-analysis is a later
+      // backfill), so choose between those two on their merits. For a video idea,
+      // say so and point the owner to the Creatives editor.
+      "FORMATS this tool can add: " + compactFormatMenu(["image", "carousel"]) +
+      ". You decide which fits — don't default to a single image out of habit. If a VIDEO is the right call, " +
+      "say so and point the owner to add it from the campaign's Creatives editor; this tool ships image and carousel only.",
     inputSchema: z.object({
       ad_set_id: z.string().describe("Meta ad set ID to add the creative to (the recommended entity)"),
       ad_set_name: z.string().describe("Ad set name, for the card"),
