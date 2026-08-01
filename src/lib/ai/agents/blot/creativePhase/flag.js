@@ -18,34 +18,37 @@ export function isUnifiedCreativeBuildEnabled() {
 }
 
 /**
- * Feature flag for build-time CAROUSEL generation (Slice 6).
+ * Build-time CAROUSEL generation (Slice 6) — the DEFAULT path.
  *
- * ON lets buildCohortCreatives generate a multi-card carousel for a box whose
- * angle recommends `carousel` — N distinct card images from the product seed,
- * assembled into `cards[]`. This is what flips `carouselGenEnabled` in the
- * format decider's eligibility gate: with it on, the decider can auto-build a
- * carousel at plan time instead of only recommending it.
+ * Lets buildCohortCreatives generate a multi-card carousel for a box whose angle
+ * recommends `carousel` — N distinct card images from the product seed, assembled
+ * into `cards[]`. Drives `carouselGenEnabled` in the format decider's eligibility,
+ * so Blot can weigh carousel as a real, buildable format and produce it.
  *
- * DEFAULT OFF — ships dark. The generator is new + spends extra image credits
- * (N cards per box), so flip CAROUSEL_GEN_ENABLED="true" once verified in-app.
+ * DEFAULT ON (2026-08-01) — this is Blot's actual path, not a flag to flip. The
+ * ask-first gate means Blot always confirms with the user before generating, so
+ * there's no runaway spend. CAROUSEL_GEN_ENABLED="false" is an emergency kill
+ * switch only.
  */
 export function isCarouselGenEnabled() {
-  return process.env.CAROUSEL_GEN_ENABLED === "true";
+  return process.env.CAROUSEL_GEN_ENABLED !== "false";
 }
 
 /**
- * Feature flag for AI product-motion video GENERATION (Slice 4).
+ * AI product-motion video GENERATION (Slice 4) — the DEFAULT path.
  *
- * ON lets buildCohortCreatives generate a video for a box whose angle recommends
+ * Lets buildCohortCreatives generate a video for a box whose angle recommends
  * `video` even when the user shared no clip: generate the ad image, then animate
- * it into a short "living product photo" clip (generateReel). Flips
- * `aiMotionEnabled` in the format decider's eligibility gate, so the decider can
- * auto-build video, not just recommend it.
+ * it into a short "living product photo" clip (generateReel). Drives
+ * `aiMotionEnabled` in the format decider's eligibility, so Blot can weigh video
+ * as a buildable format and produce it.
  *
- * DEFAULT OFF — ships dark. Video gen spends Fal reel credits ($/clip) and is
- * slow (up to ~5 min); flip AI_MOTION_ENABLED="true" once verified in-app. v1 has
- * no burned-in hook text (the hook rides in the ad copy).
+ * DEFAULT ON (2026-08-01) — Blot's actual path. The ask-first gate means Blot
+ * asks the user for their own clip before generating one, so it only spends the
+ * Fal reel credit ($/clip, ~1-5 min) after the user okays it. AI_MOTION_ENABLED
+ * ="false" is an emergency kill switch only. v1 has no burned-in hook text (the
+ * hook rides in the ad copy).
  */
 export function isAiMotionEnabled() {
-  return process.env.AI_MOTION_ENABLED === "true";
+  return process.env.AI_MOTION_ENABLED !== "false";
 }
