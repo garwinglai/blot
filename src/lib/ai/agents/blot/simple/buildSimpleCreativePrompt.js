@@ -22,6 +22,7 @@ import {
   ANGLE_NARRATION_FORMAT,
   renderAnchorBlock,
 } from "@/lib/ai/agents/blot/contextBlocks/creativePhase";
+import { formatEligibility, renderFormatPlaybook } from "@/playbooks/formatSelectionPlaybook";
 
 // The strategic rigor that makes a cohort actually TEST something: image-first,
 // the angle-count math, diversity, the consent-gated lock, one-at-a-time build
@@ -136,6 +137,24 @@ function buildPlanContextLines(cp) {
   } else {
     lines.push(`- THIS PRODUCT HAS NO IMAGE ON FILE and nothing's been shared, so there's nothing to build from yet. Resurface it now as your FIRST step: ask the user to add a clean product photo (a clear shot on a plain or white background), and give them this exact link to add it on the product — ${addImageLink}. When they tell you it's added or updated, you'll pull it in automatically and build. Don't ask them to paste it into chat, and never pull from their asset library on your own.`);
   }
+
+  // [CREATIVE FORMAT] the grounded decider — pick the format that fits each
+  // angle's message. Honest about what's buildable here: the generator makes
+  // single images, so video is buildable only from a user's shared clip and
+  // carousel is a recommendation to build in the editor (not auto-generated).
+  const hasMotionSource = shared.some((i) => i?.is_video || i?.image_kind === "video");
+  lines.push("");
+  lines.push(
+    renderFormatPlaybook(
+      formatEligibility({
+        surface: "build",
+        hasMotionSource,
+        assetCount: shared.length + (productImageCount > 0 ? 1 : 0),
+        aiMotionEnabled: false,
+        carouselGenEnabled: false,
+      }),
+    ),
+  );
 
   const cs = cp.cohortState;
   if (cs && cs.total > 0) {

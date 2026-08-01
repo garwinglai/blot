@@ -157,15 +157,56 @@ input side is ready; the output side (plan → Meta) is the gap.
 - Deterministic hook-text compositor step (overlay on the clean clip).
 - Ship as first-class format for 9:16 Reels/Stories placements.
 
-### Slice 4.5 — Format-selection intelligence ⬜ (after video spine exists)
-- The strategic judgment that CHOOSES static vs carousel vs video — currently
-  MISSING. Today: creation defaults to image + user toggles; analysis lets the
-  raw LLM grab carousel ad hoc (no grounded playbook).
+### Slice 4.5 — Format-selection intelligence ✅ DECIDER SHIPPED (2026-07-31)
+- **v1 shipped (the honest decider — grounded recommendation, no dishonest auto-builds):**
+  - `playbooks/formatSelectionPlaybook.js` (NEW, cited): `FORMAT_RULES` (image/video/
+    carousel: winsWhen/avoidWhen/requires), `STRATEGY_FORMAT_LEAN`, and the honesty
+    gate `formatEligibility({surface, hasMotionSource, assetCount, aiMotionEnabled,
+    carouselGenEnabled})` + `clampFormatToEligible` guardrail + `renderFormatPlaybook`
+    / `compactFormatGuidance` renderers. 13 tests.
+  - **KEY GATE:** at `surface:"build"` the cohort generator makes SINGLE IMAGES, so
+    carousel is NOT auto-buildable (carouselGenEnabled=false) and video is buildable
+    ONLY from a user drop-in clip (aiMotionEnabled=false). image always. On
+    `surface:"analysis"/"editor"` carousel needs ≥2 assets. The decider recommends the
+    best fit but only auto-builds what's eligible; a non-buildable best-fit is SURFACED
+    (share a clip / build in editor), never silently downgraded-and-hidden.
+  - Plan/build: `recommended_format` added to `angleProposalSchema` (covers one-shot
+    build_campaign + two-step); `seedCreativesFromAngles` carries it onto the box's
+    angle (media_type unchanged — honest); `renderFormatPlaybook(buildEligibility)`
+    injected into BOTH build prompts (buildSimplePrompt one-shot + buildSimpleCreativePrompt).
+  - Analysis: `proposeCreative` description now carries grounded image-vs-carousel
+    guidance (compactFormatGuidance); video-at-analysis flagged as editor-only (execute
+    route ships image+carousel only — addVideoToAdSet NOT wired there = backfill).
+  - Full suite 3180 green. NOT yet live-verified in-app.
+- **Menu scope (user-picked, 2026-07-31): the PRACTICAL menu** — single image,
+- The strategic judgment that CHOOSES the creative format — currently MISSING.
+  Today: creation defaults to image + user toggles; analysis lets the raw LLM
+  grab carousel ad hoc (no grounded playbook).
+- **Menu scope (user-picked, 2026-07-31): the PRACTICAL menu** — single image,
+  single video, carousel (incl. video cards), and Flexible/Dynamic creative.
+  Every option is buildable from a product image + user assets (NO catalog).
+  Collection + DPA/Advantage+ Catalog are DEFERRED (catalog-gated, own tracks);
+  Slideshow + Instant Experience dropped (low ROI for DTC).
+- **The invariant:** the decider may ONLY recommend a format that is genuinely
+  buildable given the assets on hand — never recommend video with no clip/motion
+  source, never carousel with <2 assets. A `buildable` gate backs every option.
+- **Three parts (each shippable):**
+  - **4.5a — Mixed-media carousel** (video cards): extend the card model +
+    buildCarouselAdSpec + push so a carousel card can be a video. Small lift on
+    the existing carousel.
+  - **4.5b — Flexible/Dynamic creative** (asset_feed_spec): wire the half-built
+    `buildAssetFeedSpec.js` DCO path as a chooseable format. NOTE: this overlaps
+    campaign STRUCTURE (consolidate vs isolate — see [[project_meta_2026_structure]]);
+    reconcile so the decider isn't fighting the ad-set-count logic. Sequence LAST
+    of the three; may split back out if the structural overlap is deep.
+  - **4.5c — The decider**: RESEARCHED, CITED format playbook (when each format
+    wins/loses, keyed to objective + product type + asset availability + angle +
+    placement) + LLM picks per angle with rationale → `buildable` guardrail →
+    HITL surfaced on the plan. Matches [[project_llm_decides_sweep]] (facts →
+    LLM → guardrail → HITL) and [[feedback_research_quality]] (cited rules).
 - Design (matches [[project_llm_decides_sweep]]): facts (product shape,
   objective, asset count, angle) + a RESEARCHED format playbook → LLM decides
   format per angle with rationale → guardrail → HITL surfaced on the plan.
-- Deliberately AFTER Slice 2 so the decider spans all three formats at once
-  (not rebuilt when video lands).
 - This is the piece that turns "Blot CAN make carousels" into "Blot KNOWS WHEN to."
 
 ### Slice 5 — AI avatar / true-UGC ⬜ (LAST, flagged)

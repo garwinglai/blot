@@ -28,6 +28,7 @@ import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/plan
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { isUnifiedCreativeBuildEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
+import { formatEligibility, renderFormatPlaybook } from "@/playbooks/formatSelectionPlaybook";
 import {
   PLANNING_BLOCK,
   UNIFIED_BUILD_BLOCK,
@@ -153,6 +154,27 @@ function buildSharedImagesBlock(sharedImages) {
   ].join("\n");
 }
 
+// [CREATIVE FORMAT] — the grounded format decider. Tells Blot to pick the format
+// that fits each angle's message (not default to a static), keyed to what's
+// actually buildable at plan/build time: the generator makes single images, so
+// video is buildable only when the user shared a clip, and carousel/AI-video are
+// recommendations to surface, not auto-builds. Honest by construction via the
+// playbook's eligibility gate.
+function buildFormatBlock(sharedImages) {
+  const hasMotionSource = (Array.isArray(sharedImages) ? sharedImages : []).some(
+    (i) => i?.is_video || i?.image_kind === "video",
+  );
+  const eligibility = formatEligibility({
+    surface: "build",
+    hasMotionSource,
+    assetCount: (Array.isArray(sharedImages) ? sharedImages : []).length,
+    // AI product-motion + build-time carousel generation are later slices.
+    aiMotionEnabled: false,
+    carouselGenEnabled: false,
+  });
+  return renderFormatPlaybook(eligibility);
+}
+
 // Instant Form guidance — only when the active plan is a leads campaign set to
 // the in-ad form destination. Keeps the hint off every non-leads turn. Frames
 // the ONE hard requirement (privacy policy URL) + the completion tradeoff so
@@ -251,6 +273,12 @@ export function buildSimplePrompt({
 
   const sharedImagesBlock = buildSharedImagesBlock(sharedImages);
   if (sharedImagesBlock) parts.push(sharedImagesBlock);
+
+  // Format decider — only when planning/building a campaign, never on analyze
+  // turns (a live campaign's formats are already set; analysis proposes new ones
+  // through its own tool). Placed after shared images so the buildable read
+  // reflects whether the user actually shared a clip.
+  if (mode !== "analyze") parts.push(buildFormatBlock(sharedImages));
 
   const leadFormBlock = buildLeadFormBlock(plan);
   if (leadFormBlock) parts.push(leadFormBlock);

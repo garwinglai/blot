@@ -120,6 +120,13 @@ export function seedCreativesFromAngles({ angles, planLandingUrl = null, visionB
         // The brief pass anchors each ad's hook on it; copy leads with it instead
         // of re-inventing a generic one.
         hook: angle.hook || null,
+        // Blot's grounded format pick for this angle (image | video | carousel).
+        // Captured with the angle so it's surfaced in the plan/editor. The box's
+        // actual media_type stays the generator default (single image); a
+        // carousel / AI-video pick is a recommendation to act on, not an
+        // auto-build (the generator makes single images today). A user's drop-in
+        // clip still becomes a real video via its asset mime, unaffected by this.
+        recommended_format: angle.recommended_format || null,
       };
       // Bind the user's shared image earmarked for this ad (i-th image assigned
       // to this angle), if any. ad_ready comes from the vision catalog so

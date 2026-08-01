@@ -85,6 +85,14 @@ export const angleProposalSchema = z.object({
   // it, the specific hook you proposed in chat is discarded at build.
   hook: z.string().optional()
     .describe("The exact scroll-stopping HOOK LINE you proposed to the user for this angle — the concrete opening the ad will lead with, in their-facing words. These examples are from DIFFERENT products to show the SHAPE only — write THIS product's hook from its own reviews/brand, NEVER copy them: \"Your knife set shouldn't need a manual\", \"Still scrubbing burnt pans at 11pm?\", \"The jacket that survived 40 washes\". Pass the line you actually showed the user; generation leads with it. Omit only if you genuinely proposed no specific hook."),
+  // The creative FORMAT this angle is best expressed in — Blot's grounded pick
+  // from the format playbook (message fit + what's buildable). Surfaced to the
+  // user with the angle. Optional: defaults to image when omitted. NOTE: at
+  // plan/build time the generator only auto-produces single images (+ a user's
+  // drop-in clip as video); a carousel or AI-video recommendation is surfaced as
+  // a next step, not silently auto-built (see formatSelectionPlaybook).
+  recommended_format: z.enum(["image", "video", "carousel"]).optional()
+    .describe("The format this angle should run as, per the [CREATIVE FORMAT] rules — image for a single clear claim/offer, video when the message needs motion (demo/UGC/transformation), carousel for multi-point/feature/step messages. Only recommend video if a motion source exists (a user clip). Omit to default to a single image."),
   // CONFIRM-TIME ONLY: the user's shared images earmarked for this angle's ads.
   // Binds each asset_id to a seeded box (in order: ad 1's image, ad 2's, ...) so
   // BUILDING reads the assignment as a hard fact instead of re-inferring it.
