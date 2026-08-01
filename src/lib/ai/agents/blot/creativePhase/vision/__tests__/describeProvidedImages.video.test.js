@@ -1,15 +1,24 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// vi.mock is hoisted, so the spy must be created via vi.hoisted to exist first.
+// vi.mock is hoisted, so the spies must be created via vi.hoisted to exist first.
 const { generateObjectWithFallback } = vi.hoisted(() => ({
   generateObjectWithFallback: vi.fn(),
 }));
 vi.mock("@/lib/ai/core/router", () => ({ generateObjectWithFallback }));
 
+// The video branch delegates the content read to describeProvidedVideo (its own
+// unit test covers the Gemini call + parsing). Mock it here so this file stays
+// about routing: videos never touch the image vision tier, and whatever the
+// video read returns flows into the row.
+const { describeProvidedVideo } = vi.hoisted(() => ({ describeProvidedVideo: vi.fn() }));
+vi.mock("../describeProvidedVideo", () => ({ describeProvidedVideo }));
+
 import { describeProvidedImages } from "../describeProvidedImages";
 
 const IMG = { asset_id: "img-1", url: "https://cdn/one.jpg", isVideo: false };
 const VID = { asset_id: "vid-1", url: "https://cdn/reel.mp4", isVideo: true };
+
+const NEUTRAL_VIDEO = { depicts: null, leads_with: null, has_text_overlay: false };
 
 function visionReturns(rows) {
   generateObjectWithFallback.mockResolvedValue({ object: { images: rows } });
@@ -18,26 +27,52 @@ function visionReturns(rows) {
 describe("describeProvidedImages — video never reaches the image vision call", () => {
   beforeEach(() => {
     generateObjectWithFallback.mockReset();
+    describeProvidedVideo.mockReset();
+    describeProvidedVideo.mockResolvedValue(NEUTRAL_VIDEO);
     visionReturns([]);
   });
 
-  it("does not call the vision tier at all when every asset is a video", async () => {
+  it("does not call the image vision tier for a video — routes it to the video read", async () => {
     // The regression: a video url was passed as `type: "image"`, which the
     // vision tier can't open — it errored or returned garbage that then got
     // cached as a real read.
     const out = await describeProvidedImages([VID]);
     expect(generateObjectWithFallback).not.toHaveBeenCalled();
+    expect(describeProvidedVideo).toHaveBeenCalledWith({ url: VID.url, mimeType: undefined });
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ asset_id: "vid-1", image_kind: "video", is_video: true });
   });
 
-  it("keeps the video in the catalog but claims nothing about it", async () => {
-    // Dropping it would make Blot blind to an asset the user actually shared,
-    // which is the same silent-lie failure in a different shape.
+  it("keeps ad_ready false so no image path ever binds a video as a still", async () => {
+    // ad_ready stays false regardless of the content read — video binds drop_in
+    // by mime, and a truthy ad_ready could let an image path pick it up.
     const [row] = await describeProvidedImages([VID]);
     expect(row.ad_ready).toBe(false);
+  });
+
+  it("carries the video content read (depicts/leads_with/overlay) into the row", async () => {
+    describeProvidedVideo.mockResolvedValue({
+      depicts: "a runner laces up trail shoes at dawn",
+      leads_with: "durability",
+      has_text_overlay: true,
+    });
+    const [row] = await describeProvidedImages([VID]);
+    expect(row).toMatchObject({
+      asset_id: "vid-1",
+      is_video: true,
+      ad_ready: false,
+      depicts: "a runner laces up trail shoes at dawn",
+      leads_with: "durability",
+      has_text_overlay: true,
+    });
+  });
+
+  it("degrades to null content when the video read comes up empty", async () => {
+    describeProvidedVideo.mockResolvedValue(NEUTRAL_VIDEO);
+    const [row] = await describeProvidedImages([VID]);
     expect(row.depicts).toBeNull();
     expect(row.leads_with).toBeNull();
+    expect(row.has_text_overlay).toBe(false);
   });
 
   it("describes the images and passes ONLY those to the vision tier", async () => {
@@ -57,7 +92,7 @@ describe("describeProvidedImages — video never reaches the image vision call",
     expect(out.find((r) => r.asset_id === "img-1").ad_ready).toBe(true);
   });
 
-  it("still returns the video row when the vision pass throws", async () => {
+  it("still returns the video row when the image vision pass throws", async () => {
     // Resolving to null makes the `object?.images` read path fail inside the
     // try, exercising the same catch as a provider failure. (A mock whose
     // implementation throws is reported as a test failure by vitest 2.1.9 even
@@ -73,6 +108,7 @@ describe("describeProvidedImages — video never reaches the image vision call",
       { asset_id: "v2", url: "https://cdn/x", mime_type: "video/mp4" },
     ]);
     expect(generateObjectWithFallback).not.toHaveBeenCalled();
+    expect(describeProvidedVideo).toHaveBeenCalledWith({ url: "https://cdn/x", mimeType: "video/mp4" });
     expect(out[0].image_kind).toBe("video");
   });
 });

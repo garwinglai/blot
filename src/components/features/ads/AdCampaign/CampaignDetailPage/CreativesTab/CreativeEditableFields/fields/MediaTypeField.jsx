@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { mutate as globalMutate } from "swr";
+import { useAssets } from "@/hooks/brand";
 import FieldShell from "./FieldShell";
 
 const OPTIONS = [
@@ -15,6 +16,13 @@ const OPTIONS = [
  * is set) so the user never loses the asset they already picked; CarouselCardsField
  * takes over from there.
  *
+ * VIDEO is asset-determined, not user-chosen: a creative is a video when its
+ * bound asset is a video file (the push path keys off the asset mime, not the
+ * media_type column — see bridgeToExperiments). So when the bound asset is a
+ * video we show a locked "Video" format and skip the toggle — you change the
+ * format by swapping the asset, not by picking it here. That also matches how a
+ * chat drop-in arrives (media_type stays "image" but the asset is a clip).
+ *
  * PATCHes directly (like the field savers) so it bypasses the hook's ROW_KEYS
  * guard — the server route accepts media_type/cards via WRITABLE_ROW_KEYS.
  */
@@ -23,7 +31,17 @@ export default function MediaTypeField({ planId, adIndex, creative, onSaved, onP
   // Optimistic target: highlight the clicked pill the instant it's clicked,
   // before the PATCH round-trip lands. Reconciles to the saved value on finish.
   const [pending, setPending] = useState(null);
-  const actual = creative?.media_type === "carousel" ? "carousel" : "image";
+
+  const { rawAssets } = useAssets();
+  const boundIsVideo = useMemo(() => {
+    const id = creative?.asset_id;
+    if (!id) return false;
+    const a = (rawAssets || []).find((x) => x.id === id);
+    return (a?.mime_type || "").startsWith("video/");
+  }, [rawAssets, creative?.asset_id]);
+
+  const actual =
+    creative?.media_type === "carousel" ? "carousel" : boundIsVideo ? "video" : "image";
   const current = pending ?? actual;
 
   const patch = useCallback(
@@ -69,6 +87,18 @@ export default function MediaTypeField({ planId, adIndex, creative, onSaved, onP
     },
     [current, busy, creative, patch, onPreviewChange, onBusyChange],
   );
+
+  // Video: locked. The format follows the asset, so there's nothing to toggle —
+  // say so plainly (fix the label, not the tooltip) and point at the asset field.
+  if (current === "video") {
+    return (
+      <FieldShell label="Format" as="div">
+        <div className="w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 bg-paper text-ink/70">
+          Video — set by the asset. Swap it below to change format.
+        </div>
+      </FieldShell>
+    );
+  }
 
   return (
     <FieldShell label="Format" as="div" saving={busy}>

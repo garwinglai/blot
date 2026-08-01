@@ -55,11 +55,20 @@ The structured fields (buyer_reason, anchor_quote, anchor_source, angle_strategy
 function renderSharedImages(shared) {
   const out = [`What the user's ${shared.length} shared image(s) actually are (from a vision read — trust THIS over the filename):`];
   shared.forEach((p, i) => {
+    const desc = p.depicts ? ` — ${p.depicts}` : "";
+    // A video is a ready-to-run video ad, NOT a seed to generate around. It drops
+    // in as-is; Blot writes copy to match the clip (depicts/leads_with from the
+    // video read, when it fit inline). Handle it first so it never gets tagged
+    // "raw seed" and sent to the image generator.
+    if (p.is_video || p.image_kind === "video") {
+      const angle = p.leads_with ? `, leads with ${p.leads_with}` : "";
+      out.push(`  ${i + 1}. [VIDEO — runs as-is (drop-in), write copy to match${angle}]${desc}`);
+      return;
+    }
     const bg = !p.ad_ready && p.background ? `, ${p.background} background` : "";
     const tag = p.ad_ready
       ? `AD-READY (${p.leads_with ? `leads with ${p.leads_with}` : "finished, designed ad"})`
       : `raw ${p.image_kind || "product photo"}${bg} — a SEED to build an ad around, NOT a finished ad`;
-    const desc = p.depicts ? ` — ${p.depicts}` : "";
     out.push(`  ${i + 1}. [${tag}]${desc}`);
   });
   out.push("- A raw product photo is a SEED: you GENERATE an ad around it with generate_creative. It is NOT ad-ready even if its background looks clean — a bare product shot is not an ad. Never set use_image_as_is on a product photo you asked the user for.");

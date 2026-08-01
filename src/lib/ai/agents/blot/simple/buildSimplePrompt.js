@@ -123,12 +123,20 @@ function buildSharedImagesBlock(sharedImages) {
   if (imgs.length === 0) return "";
   const lines = imgs.map((i) => {
     const depicts = i.depicts ? ` — ${i.depicts}` : "";
-    // A video runs as a drop-in video ad now (the push has a video path), but it
-    // was never vision-read (the read is image-only). Make binding MANDATORY and
-    // unambiguous — the model must not treat "unseen / not ad_ready" as a reason
-    // to skip it and generate an image instead (the exact bug this fixes).
+    // A video runs as a drop-in video ad (the push has a video path). Binding is
+    // MANDATORY and unambiguous — the model must not treat "unseen / not ad_ready"
+    // as a reason to skip it and generate an image instead (the exact bug this
+    // fixes). A content read (depicts/leads_with) now comes from the video chain
+    // when the clip fits inline, so Blot writes copy that matches what's ON screen;
+    // when the read came up empty, fall back to binding-only and defer visuals to
+    // critique_creative.
     if (i.is_video || i.image_kind === "video") {
-      return `- asset ${i.asset_id} → VIDEO, a ready-to-run video ad. You MUST map it in asset_mapping with use: drop_in and must NOT generate an image in its place. It plays exactly as-is (no generation, no editing) and does NOT need to be "seen" or "ad_ready" to run. You can't view its contents (the read is image-only), so don't describe what's inside; for visual feedback call critique_creative.`;
+      const seen = i.depicts || i.leads_with;
+      if (seen) {
+        const angle = i.leads_with ? ` It leads with this angle: "${i.leads_with}".` : "";
+        return `- asset ${i.asset_id}${depicts} → VIDEO, a ready-to-run video ad (use: drop_in — it plays exactly as-is, no generation).${angle} Write the ad's copy to match what's in the clip. For deeper visual feedback (hook, pacing, legibility) call critique_creative.`;
+      }
+      return `- asset ${i.asset_id} → VIDEO, a ready-to-run video ad. You MUST map it in asset_mapping with use: drop_in and must NOT generate an image in its place. It plays exactly as-is (no generation, no editing) and does NOT need to be "seen" or "ad_ready" to run. I couldn't read its contents this time, so don't describe what's inside; for visual feedback call critique_creative.`;
     }
     if (i.ad_ready) {
       const angle = i.leads_with ? ` It argues this angle: "${i.leads_with}".` : "";

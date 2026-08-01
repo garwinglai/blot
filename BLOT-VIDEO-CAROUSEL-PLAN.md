@@ -122,15 +122,35 @@ input side is ready; the output side (plan → Meta) is the gap.
 - ⏳ DEFERRED to Slice 3: generalize `describeProvidedImages` video vision (so
   Blot writes copy/angles from the clip's content) + an explicit "Video" format
   in the editor. Not needed for drop-in push, which works via the chat path today.
-- ⚠️ NEEDS LIVE VERIFY: the async `/advideos` upload+poll is IO (not unit-tested);
-  confirm with a real video push to Meta. Multiple videos in one push could
-  approach the 5-min Vercel ceiling (each polls to ready).
+- ✅ LIVE-VERIFIED (2026-07-31): real video pushed to Meta successfully via the
+  `/advideos` upload+poll path. Video ad landed as a video. Watch the 5-min
+  Vercel ceiling if a single push ever carries multiple videos (each polls to
+  ready sequentially).
 
-### Slice 3 — User-provided video → plan ⬜ (rides Slice 2)
-- Un-gate user video end to end: dragged/`#`-tagged video → creative box →
-  Blot attaches angles/hooks/copy from the vision read → plan → push.
-- `build_campaign` stops emitting the "not supported" `assetNote` for video.
-- Highest ROI, zero generation risk.
+### Slice 3 — User-provided video → plan ✅ DONE (2026-07-31)
+- ✅ Video content read: `describeProvidedVideo.js` (NEW) watches the clip on the
+  router's `video` chain (Gemini, same as analyzeVideoCreative), parses a compact
+  DEPICTS / LEADS_WITH / TEXT_OVERLAY read. Inline-only (~18MB cap); any
+  failure/oversize degrades to null content (Blot still binds drop_in, writes copy
+  blind). Wired into `describeProvidedImages` video branch (was a null synthetic
+  row) — cached once per video per conversation like the image read. ad_ready
+  STAYS false so no image path can bind a video as a still.
+- ✅ Prompts now use the read: `buildSimplePrompt` (live one-shot) video branch
+  went from "you can't view its contents, don't describe what's inside" →
+  "write the ad's copy to match what's in the clip" (with leads_with angle),
+  falling back to binding-only when the read came up empty. `buildSimpleCreativePrompt`
+  `renderSharedImages` got a video branch (was mislabeling video as "raw seed →
+  build an ad around" and sending it to the image generator).
+- ✅ Editor "Video" label: `MediaTypeField` derives video from the BOUND ASSET's
+  mime (the media_type column stays "image" on a drop-in; push keys off asset mime
+  via the bridge). Shows a locked "Video — set by the asset" state; image/carousel
+  toggle unchanged. Format is asset-determined, not user-chosen.
+- ✅ Tests: describeProvidedVideo (7) + describeProvidedImages video routing (7
+  rewritten). Full suite 3167 green.
+- Drop-in push already worked (Slice 2) — this makes the COPY match the clip and
+  the editor honest. Zero generation risk.
+- NOT live-verified in-app yet (copy quality is subjective; verify on next real
+  video build that Blot references the clip's content in the headline/body).
 
 ### Slice 4 — AI product-motion video ⬜ (rides Slice 2)
 - Route existing `generateReel` output into the cohort/plan as `media_type=video`.

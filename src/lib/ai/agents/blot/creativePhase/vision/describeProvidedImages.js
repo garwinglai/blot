@@ -19,6 +19,7 @@
 
 import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
+import { describeProvidedVideo } from "./describeProvidedVideo";
 
 const VISION_TIER = "vision";
 
@@ -91,23 +92,32 @@ const SYSTEM_PROMPT = [
 export async function describeProvidedImages(images) {
   const usable = (Array.isArray(images) ? images : []).filter((i) => i?.asset_id && i?.url);
 
-  // MIME GUARD. The vision tier takes `type: "image"` parts only — handing it a
-  // .mp4 url errors or returns garbage. Videos get a synthetic row instead of a
-  // vision read: they stay IN the catalog (so Blot knows the user shared one and
-  // can talk about it) but are never described as a static and never bound as
-  // one. Critique of a video goes through critique_creative, not this pass.
+  // MIME GUARD. The image vision tier takes `type: "image"` parts only — handing
+  // it a .mp4 url errors or returns garbage. Videos are routed to the router's
+  // `video` chain (Gemini) instead: describeProvidedVideo watches the clip and
+  // fills depicts/leads_with/has_text_overlay so Blot can write copy that matches
+  // the video's content. The video still stays IN the catalog and is never
+  // described as a static or bound as one; ad_ready stays false so no image path
+  // ever picks it up (video binds drop_in deterministically by mime). A read that
+  // fails or is too big degrades to null content — Blot writes copy without it.
+  // Deep visual feedback still goes through critique_creative, not this pass.
   const videos = usable.filter(isVideoAsset);
   const valid = usable.filter((i) => !isVideoAsset(i)).slice(0, MAX_IMAGES);
-  const videoRows = videos.map((v) => ({
-    asset_id: v.asset_id,
-    ad_ready: false,
-    image_kind: VIDEO_KIND,
-    has_text_overlay: false,
-    background: null,
-    depicts: null,
-    leads_with: null,
-    is_video: true,
-  }));
+  const videoRows = await Promise.all(
+    videos.map(async (v) => {
+      const content = await describeProvidedVideo({ url: v.url, mimeType: v.mimeType || v.mime_type });
+      return {
+        asset_id: v.asset_id,
+        ad_ready: false,
+        image_kind: VIDEO_KIND,
+        has_text_overlay: content.has_text_overlay === true,
+        background: null,
+        depicts: content.depicts || null,
+        leads_with: content.leads_with || null,
+        is_video: true,
+      };
+    }),
+  );
   if (valid.length === 0) return videoRows;
 
   const parts = [
