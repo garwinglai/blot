@@ -38,7 +38,7 @@ describe("scaleBudget tool", () => {
   it("errors when no campaign context", async () => {
     const tool = createScaleBudgetTool({ hasCampaignContext: false });
     const out = await tool.execute({ ...base, current_budget_cents: 2000, new_budget_cents: 2500 });
-    expect(JSON.parse(out).error).toMatch(/campaign panel/i);
+    expect(JSON.parse(out).error).toMatch(/open one of your campaigns first/i);
   });
 
   it("errors when new equals current (no-op)", async () => {
@@ -118,7 +118,7 @@ describe("scaleBudget tool", () => {
     });
     const out = await tool.execute({ ...base, current_budget_cents: 2000, new_budget_cents: 2200 });
     const payload = extractPayload(out);
-    const cooldown = payload.warnings.find((w) => /cooldown/i.test(w.text));
+    const cooldown = payload.warnings.find((w) => /too soon to scale/i.test(w.headline));
     expect(cooldown).toBeDefined();
     // Phase 4E.1: cooldown warnings now cite adaptive math (Cohen + practitioner),
     // replacing the static practitioner-only default.
@@ -145,7 +145,7 @@ describe("scaleBudget tool", () => {
     });
     const out = await tool.execute({ ...base, current_budget_cents: 2000, new_budget_cents: 2200 });
     const payload = extractPayload(out);
-    const cooldown = payload.warnings.find((w) => /cooldown/i.test(w.text));
+    const cooldown = payload.warnings.find((w) => /too soon to scale/i.test(w.headline));
     expect(cooldown).toBeUndefined();
   });
 

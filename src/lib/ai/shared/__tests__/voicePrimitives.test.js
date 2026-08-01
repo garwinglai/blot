@@ -214,7 +214,7 @@ describe("metricLead", () => {
     });
     expect(out).toBe(
       "**Heads up.** Projected **$42** cost to acquire a customer vs your **$38** break-even cost per customer." +
-      " I'd flag a loss of roughly **$4** in margin per sale at these rates ($120 average order value at 32% product margin).",
+      " You'd lose roughly **$4** in margin per sale at these rates ($120 average order value at 32% product margin).",
     );
   });
 

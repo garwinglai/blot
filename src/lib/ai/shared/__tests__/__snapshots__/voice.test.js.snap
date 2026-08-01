@@ -1,10 +1,9 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`BLOT_FORMAT canonical outputs > byte-stable snapshot — change is intentional 1`] = `
-"CANONICAL OUTPUTS. Match these shapes.
-These are the exact strings Blot's deterministic preamble path emits via voicePrimitives.js. When you write chat text for the same content shape, match the shape (not necessarily the words). Same shape of answer means same shape of reply, every time.
+"CANONICAL OUTPUTS. Match these shapes. These are the exact strings Blot's deterministic preamble emits via voicePrimitives.js, so match the shape, not necessarily the words.
 
-Single recommendation (prose, with the recommended number bolded):
+Single recommendation (prose, recommended number bolded):
 I recommend **$300/day** for 7 days. That gives Meta enough budget to actually find buyers at the projected cost per customer.
 
 Two parallel options (inline prose, comma-joined):
@@ -18,5 +17,5 @@ Three things worth knowing before you commit:
 - **Pick a different product** with stronger economics from your catalog
 
 Profitability or break-even warning (bold-led metric verdict in prose):
-**Heads up.** Projected **$42** cost to acquire a customer vs your **$38** break-even cost per customer. I'd flag a loss of roughly **$4** in margin per sale at these rates ($120 average order value at 32% product margin)."
+**Heads up.** Projected **$42** cost to acquire a customer vs your **$38** break-even cost per customer. You'd lose roughly **$4** in margin per sale at these rates ($120 average order value at 32% product margin)."
 `;

@@ -48,28 +48,38 @@ export function createProposeCreativeTool(context) {
   return tool({
     description:
       "Add an already-generated creative to a live ad set — the COMMIT step, called once the owner " +
-      "okays the creative. Does NOT generate (use generate_ad / edit_image for that). Pass the chosen " +
-      "image's id (from a generate_ad result), the ad set to add it to, and the copy. This surfaces a " +
-      "confirm step; on approval the ad is added to the ad set. Adding a fresh ad RESTARTS " +
-      "the ad set's learning phase (warned on the card).",
+      "okays the creative. Does NOT generate (use generate_ad / edit_image for that). For a single-image " +
+      "ad, pass the chosen image's id + headline. For a CAROUSEL, pass `cards` (2–10, each its own image " +
+      "id + headline) and leave image_id/headline off — `message` is the shared primary text. Also pass " +
+      "the ad set and copy. This surfaces a confirm step; on approval the ad is added. Adding a fresh ad " +
+      "RESTARTS the ad set's learning phase (warned on the card).",
     inputSchema: z.object({
       ad_set_id: z.string().describe("Meta ad set ID to add the creative to (the recommended entity)"),
       ad_set_name: z.string().describe("Ad set name, for the card"),
-      image_id: z.string().describe("The chosen generated image's id (from generate_ad's result, NOT its URL)"),
-      message: z.string().min(1).describe("Primary text (the body copy)"),
-      headline: z.string().min(1).describe("Headline"),
-      description: z.string().optional().describe("Optional supporting line under the headline"),
+      image_id: z.string().optional().describe("Single-image ad: the chosen generated image's id (from generate_ad's result, NOT its URL). Omit when passing `cards`."),
+      headline: z.string().optional().describe("Single-image ad: the headline. Omit when passing `cards` (headlines live per-card)."),
+      cards: z
+        .array(
+          z.object({
+            image_id: z.string().describe("This card's generated image id"),
+            headline: z.string().optional().describe("This card's headline"),
+            description: z.string().optional().describe("This card's supporting line"),
+            link: z.string().optional().describe("Optional per-card destination URL"),
+          }),
+        )
+        .min(2)
+        .max(10)
+        .optional()
+        .describe("CAROUSEL ad: 2–10 cards, each its own image + headline. When set, this is a carousel and image_id/headline are ignored."),
+      message: z.string().min(1).describe("Primary text (the body copy; the shared message for a carousel)"),
+      description: z.string().optional().describe("Single-image ad: optional supporting line under the headline"),
       cta_type: z.string().optional().describe("Meta CTA, e.g. LEARN_MORE, SHOP_NOW, SIGN_UP, GET_OFFER"),
       link: z.string().optional().describe("Destination URL — match the campaign's landing page from context"),
       reason: z.string().min(10).describe("Why this creative, grounded in what's fatiguing or winning"),
     }),
-    execute: async ({ ad_set_id, ad_set_name, image_id, message, headline, description, cta_type, link, reason }) => {
+    execute: async ({ ad_set_id, ad_set_name, image_id, headline, cards, message, description, cta_type, link, reason }) => {
       if (!hasCampaignContext) {
-        return JSON.stringify({ error: "Open a campaign first — adding a creative requires a campaign in context." });
-      }
-      const image_url = await resolveGeneratedImageUrl(supabase, userId, conversationId, image_id);
-      if (!image_url) {
-        return JSON.stringify({ error: "I couldn't find that generated image. Generate it first, then add it." });
+        return JSON.stringify({ error: "Open one of your campaigns first and I can add a creative to it." });
       }
 
       const warnings = [
@@ -81,26 +91,57 @@ export function createProposeCreativeTool(context) {
         },
       ];
 
-      const pendingAction = {
-        action: "campaign_action",
-        payload: {
-          action_type: "add_creative",
-          entity_type: "adset",
-          entity_id: ad_set_id,
-          entity_name: ad_set_name,
-          image_url,
-          message,
-          headline,
-          ...(description && { description }),
-          ...(cta_type && { cta_type }),
-          ...(link && { link }),
-          reason,
-          warnings,
-          is_proactive: false,
-        },
+      const basePayload = {
+        action_type: "add_creative",
+        entity_type: "adset",
+        entity_id: ad_set_id,
+        entity_name: ad_set_name,
+        message,
+        ...(cta_type && { cta_type }),
+        ...(link && { link }),
         reason,
+        warnings,
+        is_proactive: false,
       };
-      return JSON.stringify({ pending_action: pendingAction });
+
+      // Carousel: resolve each card's generated image → URL, dropping any that
+      // don't resolve. Needs ≥2 to run.
+      if (Array.isArray(cards) && cards.length >= 2) {
+        const resolvedCards = [];
+        for (const c of cards) {
+          const url = await resolveGeneratedImageUrl(supabase, userId, conversationId, c.image_id);
+          if (url) resolvedCards.push({ image_url: url, headline: c.headline, description: c.description, link: c.link });
+        }
+        if (resolvedCards.length < 2) {
+          return JSON.stringify({ error: "I couldn't find at least 2 of those generated card images. Generate them first, then add the carousel." });
+        }
+        return JSON.stringify({
+          pending_action: {
+            action: "campaign_action",
+            payload: { ...basePayload, media_type: "carousel", cards: resolvedCards },
+            reason,
+          },
+        });
+      }
+
+      // Single image.
+      const image_url = await resolveGeneratedImageUrl(supabase, userId, conversationId, image_id);
+      if (!image_url) {
+        return JSON.stringify({ error: "I couldn't find that generated image. Generate it first, then add it." });
+      }
+      return JSON.stringify({
+        pending_action: {
+          action: "campaign_action",
+          payload: {
+            ...basePayload,
+            media_type: "image",
+            image_url,
+            ...(headline && { headline }),
+            ...(description && { description }),
+          },
+          reason,
+        },
+      });
     },
   });
 }

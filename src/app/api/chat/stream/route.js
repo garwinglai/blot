@@ -26,6 +26,7 @@ import { runBlot } from "@/lib/ai/agents/blot/runBlot";
 import { isStreamAbortOnDisconnectEnabled } from "@/lib/ai/agents/blot/streamAbortFlag";
 import { runNewCampaignChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/newCampaignChoice";
 import { persistAssetMentions } from "@/lib/ai/agents/blot/stateHelpers/persistAssetMentions";
+import { persistSharedAssetIds } from "@/lib/ai/agents/blot/stateHelpers/persistSharedAssetIds";
 import { loadCreativePhaseContext } from "@/lib/ai/agents/blot/contextBlocks/loadCreativePhase";
 import { classifyMode } from "@/lib/ai/classification/classifyMode";
 import { buildCampaignAnalystContext } from "@/lib/ai/agents/analyst/routeHandler";
@@ -57,7 +58,7 @@ function buildNotificationToolDirective(notifType) {
   };
   const toolName = toolMap[action];
   if (!toolName) return "";
-  return `\n\nACTION REQUIRED: Call ${toolName} IMMEDIATELY with entity_type="${entity_type}" and entity_id="${entity_id}". The user clicked the notification to review this exact recommendation — surface the approval card first, then let them decide. Do NOT ask "what would you like to do" or paraphrase — call the tool first.`;
+  return `\n\nACTION REQUIRED: Call ${toolName} IMMEDIATELY with entity_type="${entity_type}" and entity_id="${entity_id}". The user clicked the notification to review this exact recommendation — set up the change for them to approve first, then let them decide. Do NOT ask "what would you like to do" or paraphrase — call the tool first.`;
 }
 
 const SSE_HEADERS = {
@@ -641,7 +642,7 @@ export async function POST(request) {
             " Ground it in THIS ad's real numbers — pull the specific figures from your analysis that drove the call (the metric that's off, which way it's trending, how it compares to healthy) and tie each to what it means for their results in dollars or customers. Show the evidence, don't gesture at it: 'frequency hit 3.1 and your cost per lead climbed from $5.10 to $7.57 this week' earns the move, 'the creative is fatiguing' just asserts it. This is steering, not a script — pick the numbers that actually matter for THIS move and say them in your own voice, however the explanation naturally flows.";
           const execLine = chat
             ? `\nThe owner clicked to UNDERSTAND this move, not to run it. Talk it through the way a sharp analyst would in chat: lead with the answer, and let the shape of the reply fit the move, not a fixed template.${groundingSteer} Give them enough to decide — what it changes, why these numbers call for it, and the one tradeoff worth knowing. This turn is explain-and-discuss ONLY: do NOT call any action tool, do NOT generate or build anything (no images, no creative, no copy to ship), and do NOT surface a card. Generating a creative counts as building — it waits for their go-ahead, it is not part of explaining. End by asking if they want you to set it up. ONLY after they clearly say yes in a later message do you ${doStep}, for that exact entity (${entityRef}). Never ask which campaign or entity; it is this one. Do NOT re-run the report.`
-            : `\nThe owner clicked to UNDERSTAND this move. Talk it through like a sharp analyst in chat — lead with the answer.${groundingSteer} Cover what it would change, why these numbers call for it, and the tradeoff. This is an insight, not a one-click action — there is no approval card for it. If they want to act, help with the tools you do have (for example, scaling the budget so Meta concentrates spend on the winner), and say plainly when a step has to happen outside Blot. Never surface an approval card claiming THIS move ran. Do NOT re-run the report.`;
+            : `\nThe owner clicked to UNDERSTAND this move. Talk it through like a sharp analyst in chat — lead with the answer.${groundingSteer} Cover what it would change, why these numbers call for it, and the tradeoff. This is an insight, not a one-click action — there is no one-click approval step for it. If they want to act, help with the tools you do have (for example, scaling the budget so Meta concentrates spend on the winner), and say plainly when a step has to happen outside Blot. Never claim THIS move ran or was set up for their approval. Do NOT re-run the report.`;
           knowledgeBlocksForUnified +=
             `\n\n[FOCUSED RECOMMENDATION]\n`
             + `The owner opened this chat by clicking a specific recommendation on the campaign report. Work THIS move with them:\n`
@@ -940,6 +941,23 @@ export async function POST(request) {
               });
             } catch (persistErr) {
               console.warn("[chat/stream] persistAssetMentions failed:", persistErr?.message);
+            }
+            // Also persist to a durable, working-draft-INDEPENDENT store. The
+            // one-shot build_campaign flow never creates a working_draft, so
+            // persistAssetMentions above no-ops there and an asset shared on an
+            // earlier turn (a video especially) is invisible on the "build it"
+            // turn. shared_asset_ids survives across turns so the gather vision +
+            // build always see the full shared set.
+            try {
+              await persistSharedAssetIds({
+                supabase,
+                userId: user.id,
+                conversationId,
+                conversation,
+                assetIds: [...(mentions?.assets || []), ...uploadedAssetIds],
+              });
+            } catch (persistErr) {
+              console.warn("[chat/stream] persistSharedAssetIds failed:", persistErr?.message);
             }
           }
 

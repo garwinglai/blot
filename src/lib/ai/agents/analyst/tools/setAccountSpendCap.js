@@ -34,7 +34,7 @@ export function createSetAccountSpendCapTool(context) {
     }),
     execute: async ({ remove_cap, new_cap_cents, current_campaign_id, reason }) => {
       if (!hasCampaignContext) {
-        return JSON.stringify({ error: "Open a campaign first so I have your account in context." });
+        return JSON.stringify({ error: "Open one of your campaigns first so I can pull up your account." });
       }
       if (!metaAccessToken || !adAccountId) {
         return JSON.stringify({ error: "Meta isn't connected, so I can't change the account spending limit." });

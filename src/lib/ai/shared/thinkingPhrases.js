@@ -1,5 +1,6 @@
 /**
- * Quirky thinking phrases shown while the AI is processing.
+ * Thinking phrases shown while the AI is processing. Plain and task-grounded,
+ * the way a colleague sounds while they work, not an app performing whimsy.
  * Organized by intent with a general fallback pool.
  */
 
@@ -28,38 +29,26 @@ const PERFORMANCE_PHRASES = [
 ];
 
 const GENERAL_PHRASES = [
-  "Pondering...",
-  "Channeling...",
-  "Simmering...",
-  "Percolating...",
-  "Conjuring...",
-  "Marinating...",
-  "Noodling...",
-  "Brewing...",
-  "Mulling it over...",
-  "Hatching ideas...",
-  "Daydreaming productively...",
-  "Connecting the dots...",
-  "Riffing...",
-  "Thinking really hard...",
-  "Considering the possibilities...",
-  "Weighing options...",
-  "Deep in thought...",
-  "Processing...",
-  "Piecing it together...",
-  "Weighing the trade-offs...",
-  "Let me think about this...",
+  "Thinking it through...",
   "Working through it...",
+  "Mulling it over...",
+  "Running the numbers...",
+  "Pulling this together...",
+  "Connecting the dots...",
+  "Considering the possibilities...",
+  "Weighing the options...",
+  "Weighing the trade-offs...",
+  "Deep in thought...",
+  "Piecing it together...",
+  "Putting it all together...",
+  "Let me think about this...",
   "Hmm, interesting...",
   "Turning this over...",
-  "Chewing on that...",
-  "One sec...",
-  "Almost there...",
-  "Putting it all together...",
   "Following a thread...",
-  "Zooming in...",
   "Stepping back to think...",
   "This is a good question...",
+  "One sec...",
+  "Almost there...",
   "Give me a moment...",
 ];
 

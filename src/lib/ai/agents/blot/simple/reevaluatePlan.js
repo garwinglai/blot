@@ -53,7 +53,7 @@ export function createReevaluatePlanTool(context) {
       "the start of a plan re-evaluation turn, before saying anything. It re-runs the strategist against the " +
       "plan as it now stands and returns your grounded read: soundness warnings, recommendations (raise the " +
       "daily budget to $X, or switch to a cheaper objective), and applyable follow-on changes. When there are " +
-      "applyable follow-ons it also puts up an approval card. After it returns: tell the user your read in " +
+      "applyable follow-ons it also puts up a confirm step. After it returns: tell the user your read in " +
       "plain language, lead with whether the plan is still sound, and if it returned recommendations with no " +
       "card, state them plainly. If `objective_advisory` is set, the edit is a MIS-FIT (e.g. a Leads " +
       "objective on an ecommerce product): LEAD with recommending they revert that change, explain why in one " +

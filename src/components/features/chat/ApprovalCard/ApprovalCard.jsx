@@ -15,7 +15,7 @@ function getActionLabel(action, payload) {
     case "push_campaign":
       return "Push campaign live";
     default:
-      return "Campaign action";
+      return "Suggested change";
   }
 }
 
@@ -27,7 +27,7 @@ export default function ApprovalCard({ pendingAction, onSuccess, onReject, onReg
   if (rejected) return null;
 
   const label = getActionLabel(pendingAction.action, pendingAction.payload);
-  const reason = pendingAction.reason || "User approved.";
+  const reason = pendingAction.reason || "";
 
   const handleApprove = async () => {
     const result = await execute(pendingAction);
@@ -51,7 +51,7 @@ export default function ApprovalCard({ pendingAction, onSuccess, onReject, onReg
     <div className="mt-2 rounded-lg border border-ink/20 bg-paper px-3 py-2 text-xs overflow-hidden">
       <div className="-mx-3 -mt-2 px-3 py-2 rounded-t-lg border-b border-slate/20 bg-slate/10 mb-2">
         <p className="text-ink font-medium text-xs">{label}</p>
-        <p className="mt-0.5 text-xs text-slate">{reason}</p>
+        {reason && <p className="mt-0.5 text-xs text-slate">{reason}</p>}
       </div>
       <div className="mt-3 -mx-3 -mb-2 px-3 py-2 rounded-b-lg border-t border-slate/20 bg-slate/10 flex justify-end gap-1">
         <Button variant="ghost" size="sm" className="!px-2 !py-1 !text-xs" onClick={handleReject} disabled={isExecuting}>

@@ -88,6 +88,6 @@ export function reasonForReadFailure(err) {
   const providerDown =
     /quota|billing|credit|rate.?limit|429|prepayment|exceeded|api key|permission|unauthenticated|401|403|404|503|overloaded|unavailable|not available|no longer available|not found|deprecated|model/.test(msg);
   return providerDown
-    ? "I couldn't reach the model that watches video just now, so I haven't seen your clip. That's on my side, not your file. Try again in a bit."
+    ? "I couldn't get a look at your video just now, so I haven't seen your clip. That's on my side, not your file. Try again in a bit."
     : "I couldn't read that video. If it isn't an MP4, MOV, or WebM, re-exporting as an MP4 usually fixes it.";
 }

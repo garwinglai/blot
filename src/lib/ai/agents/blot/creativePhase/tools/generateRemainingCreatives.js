@@ -250,7 +250,7 @@ export async function insertCompletionMessage({ supabase, planId, filled, reques
     const failed = Number.isInteger(requested) ? Math.max(0, requested - filled) : 0;
     let content;
     if (filled === 0) {
-      content = `I couldn't build the ads automatically just now — a generation hiccup, not a quality call. Say "try again" and I'll rerun it, or tell me an angle to start on together.`;
+      content = `I couldn't build the ads just now. Something hiccuped on my end while generating, nothing to do with your product. Say "try again" and I'll rerun it, or tell me an angle and we'll start one together.`;
     } else if (failed > 0) {
       const failWord = failed === 1 ? "ad" : "ads";
       content = `I built ${filled} of ${requested} ${adWord} and loaded them in the editor on the left. ${failed} ${failWord} hit a snag while generating and came up empty — say "try again" and I'll rerun just ${failed === 1 ? "it" : "those"}, or we can build ${failed === 1 ? "it" : "them"} together one at a time.`;

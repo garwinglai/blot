@@ -46,7 +46,7 @@ export function createEditAdSetTool(context) {
     execute: async ({ entity_id, entity_name, publisher_platforms, change_summary, reason }) => {
       if (!hasCampaignContext) {
         return JSON.stringify({
-          error: "Open a campaign panel first — editing an ad set requires an active campaign in context.",
+          error: "Open one of your campaigns first and I can edit its ad set from there.",
         });
       }
 

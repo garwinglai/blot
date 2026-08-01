@@ -36,7 +36,6 @@ import {
 import { creativeObjectivePosture } from "./creativeObjectivePosture.js";
 import { META_LIMITS } from "./metaLimits.js";
 import { HPPA_BODY_EXAMPLES, pickContrastingExample } from "./fewShotExamples.js";
-import { isLeanPromptEnabled } from "@/lib/ai/shared/leanPromptFlag";
 
 export const GLOBAL_SLOP_BLOCKLIST = [
   "unlock", "transform", "elevate", "discover", "journey",
@@ -88,20 +87,7 @@ If signals conflict, lean on the higher-authority signal. Don't paper over it.
 Never fabricate quotes, stats, or claims not present in this context.
 `.trim();
 
-export const DEFAULT_TONE = `
-## Default tone
-
-Write like a smart founder texting a friend who just asked about this product.
-Not like an agency creative writing for a billboard. Not like a marketer trying
-to sound "premium." Direct, concrete, useful. Use the second person ("you"),
-contractions, and the rhythm of normal speech. If a sentence sounds like it
-belongs on a brochure, rewrite it.
-`.trim();
-
-// Lean tone block — same instruction (founder-texting-a-friend, not agency /
-// "premium" brochure voice, second person + contractions) in a third of the
-// words. Gated behind LEAN_PROMPT_ENABLED like the rest of the diet.
-export const DEFAULT_TONE_LEAN = `## Default tone
+export const DEFAULT_TONE = `## Default tone
 Write like a smart founder texting a friend who asked about this product — direct, concrete, second person, contractions, real speech. Never agency-creative or "premium" brochure voice; if a line reads like a brochure, rewrite it.`;
 
 export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corrections = [], directedHook = null }) {
@@ -224,7 +210,7 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
         }`
       : null,
     "",
-    isLeanPromptEnabled() ? DEFAULT_TONE_LEAN : DEFAULT_TONE,
+    DEFAULT_TONE,
     "",
     ...renderLengthGuidance(),
     "",

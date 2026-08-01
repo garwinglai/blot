@@ -46,7 +46,7 @@ describe("insertCompletionMessage — honest about partial failures, never hides
   it("none built → honest generation hiccup, offers retry, never claims success", async () => {
     const msg = await messageFor({ filled: 0, requested: 3 });
     expect(msg).toMatch(/couldn't build the ads/i);
-    expect(msg).toMatch(/generation hiccup, not a quality call/i);
+    expect(msg).toMatch(/nothing to do with your product/i);
     expect(msg).not.toMatch(/weak/i);
     expect(msg).toMatch(/try again/i);
   });

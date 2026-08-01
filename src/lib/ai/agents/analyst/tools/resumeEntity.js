@@ -32,7 +32,7 @@ export function createResumeEntityTool(context) {
     execute: async ({ entity_type, entity_id, entity_name, reason }) => {
       if (!hasCampaignContext) {
         return JSON.stringify({
-          error: "Open a campaign panel first — resume requires an active campaign in context.",
+          error: "Open one of your campaigns first and I can turn it back on from there.",
         });
       }
 
@@ -89,7 +89,7 @@ export function createResumeEntityTool(context) {
       if (daysDormant !== null && daysDormant >= DORMANCY_THRESHOLD_DAYS) {
         warnings.push({
           headline: `Dormant ${daysDormant} days — Meta likely reset learning.`,
-          text: `This ${entity_type} has been dormant ${daysDormant} days. Meta's learning phase has likely reset — expect a 3–5 day period of higher CPA while it re-learns on the restart.`,
+          text: `This ${entity_type === "adset" ? "ad set" : entity_type} has been dormant ${daysDormant} days. Meta's learning phase has likely reset, so expect 3 to 5 days of higher cost per result while it re-learns on the restart.`,
           source: "practitioner_consensus",
           sources_cited: ["Jon Loomer", "Andrew Hubbard"],
         });

@@ -27,7 +27,7 @@ export function createRestoreRecommendationTool(ctx) {
       "('Not now') and now want back. Returns it to their active Recommended moves so you can " +
       "keep working it. Call this ONLY after the owner says they want to act on a move they had " +
       "dismissed. It does not run anything on Meta — the move itself still goes through its own " +
-      "approval card. Takes no arguments: it always acts on the recommendation in focus this turn.",
+      "confirm step. Takes no arguments: it always acts on the recommendation in focus this turn.",
     inputSchema: z.object({}),
     execute: async () => {
       try {

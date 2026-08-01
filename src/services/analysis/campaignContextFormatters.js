@@ -29,7 +29,7 @@ export function buildAccountSpendBlock(acct, heading) {
   }
   lines.push(`- Account status: ${acct.accountStatus} | Can deliver right now: ${acct.canDeliver ? "yes" : "no"}`);
   lines.push(
-    "- You HAVE this number — answer spend-cap questions directly, never say you can't see it. You can also raise or remove it via set_account_spend_cap (approval card; nothing changes until the owner approves).",
+    "- You HAVE this number, so answer spend-cap questions directly and never say you can't see it. You can also raise or remove it via set_account_spend_cap; it puts up a confirm step and nothing changes until the owner approves.",
   );
   return lines.join("\n");
 }

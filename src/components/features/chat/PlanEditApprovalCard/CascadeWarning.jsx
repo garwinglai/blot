@@ -63,7 +63,7 @@ export default function CascadeWarning({
 
       {hasRethink && (
         <div className="mt-3 p-3 rounded-lg bg-plum/6 border border-plum/25">
-          <p className="text-[12px] font-medium text-plum mb-2">Blot also recommends</p>
+          <p className="text-[12px] font-medium text-plum mb-2">A couple of things I'd also suggest</p>
           <ul className="space-y-2">
             {rethinkSuggestions.map((s, i) => {
               const applyable = !!s.apply;
@@ -77,7 +77,7 @@ export default function CascadeWarning({
                   {s.reason && <span className="block text-[11px] text-ink/55 mt-0.5">{s.reason}</span>}
                   {!applyable && (
                     <span className="block text-[11px] text-ink/45 mt-0.5 italic">
-                      Ask Blot to set this up — it needs new ads.
+                      Want me to set this up? It needs new ads.
                     </span>
                   )}
                 </>
@@ -106,7 +106,7 @@ export default function CascadeWarning({
 
       {hasWarnings && (
         <div className="mt-3 p-3 rounded-lg bg-apricot/8 border border-apricot/30">
-          <p className="text-[12px] font-medium text-apricot-deep mb-1">Heads up</p>
+          <p className="text-[12px] font-medium text-apricot-deep mb-1">Worth noting</p>
           {rethinkWarnings.map((w, i) => (
             <p key={i} className="text-[12px] text-ink/75">{w}</p>
           ))}

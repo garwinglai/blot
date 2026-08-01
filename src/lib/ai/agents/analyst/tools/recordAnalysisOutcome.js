@@ -75,7 +75,7 @@ export function createRecordAnalysisOutcomeTool(context) {
       const targetId = ledgerItemId || focusedLedgerItemId;
       if (!targetId) {
         return JSON.stringify({
-          error: "No ledger item in focus. Ask the owner to open the card from the report (Answer / Mark done) so I can record it against the right item.",
+          error: "I'm not sure which item you mean. Ask the owner to open it on their report (Answer / Mark done) so I save your answer against the right one.",
         });
       }
 

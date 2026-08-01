@@ -125,101 +125,58 @@ describe("buildSimplePrompt — [SHARED IMAGES] block", () => {
   });
 });
 
-describe("buildSimplePrompt — format is not hard-gated (full prompt)", () => {
-  // These assert on the FULL prompt's phrasing, so pin the flag off — lean is
-  // now the default.
-  afterEach(() => {
-    delete process.env.LEAN_PROMPT_ENABLED;
-  });
-
+describe("buildSimplePrompt — format is not hard-gated", () => {
   it("emphasizes the @ picker as a chip affordance, not a buried clause", () => {
-    process.env.LEAN_PROMPT_ENABLED = "false";
     const out = buildSimplePrompt({});
     expect(out).toContain("renders as a tappable chip");
   });
 
-  it("no longer forces a prose-only reply after the plan (brevity is a content rule)", () => {
-    process.env.LEAN_PROMPT_ENABLED = "false";
+  it("does not force a prose-only reply after the plan (brevity is a content rule)", () => {
     const out = buildSimplePrompt({});
     expect(out).not.toContain("write ONE short paragraph");
-    expect(out).toContain("CONTENT rule, not a format one");
   });
 });
 
-describe("buildSimplePrompt — lean prompt flag", () => {
-  afterEach(() => {
-    delete process.env.LEAN_PROMPT_ENABLED;
-  });
-
-  it("swaps in a meaningfully smaller prompt than the full fallback", () => {
-    process.env.LEAN_PROMPT_ENABLED = "false";
-    const full = buildSimplePrompt({});
-    process.env.LEAN_PROMPT_ENABLED = "true";
-    const lean = buildSimplePrompt({});
-    // The diet targets ~40% off — assert the lean prompt is at least 25% smaller.
-    expect(lean.length).toBeLessThan(full.length * 0.75);
-  });
-
-  it("lean is now the default; the silence-default (choppiness fix) is lean-only", () => {
-    // Default (no env var) is lean.
-    delete process.env.LEAN_PROMPT_ENABLED;
+describe("buildSimplePrompt — load-bearing judgment", () => {
+  it("keeps the silence-default (choppiness fix)", () => {
     expect(buildSimplePrompt({})).toContain("gather silently, answer once");
-    process.env.LEAN_PROMPT_ENABLED = "false";
-    const full = buildSimplePrompt({});
-    expect(full).not.toContain("gather silently, answer once");
   });
 
-  it("preserves load-bearing judgment in the lean prompt", () => {
-    process.env.LEAN_PROMPT_ENABLED = "true";
-    const lean = buildSimplePrompt({});
-    // math-wins, budget gate, funnel diagnosis, ground-before-speak, HITL
-    expect(lean).toContain("STATE THE CALL");
-    expect(lean).toContain("budget_origin");
-    expect(lean).toContain("GROUND EVERY NUMBER");
-    expect(lean).toContain("check first, then speak once");
+  it("preserves math-wins, budget gate, funnel diagnosis, ground-before-speak", () => {
+    const out = buildSimplePrompt({});
+    expect(out).toContain("STATE THE CALL");
+    expect(out).toContain("budget_origin");
+    expect(out).toContain("GROUND EVERY NUMBER");
+    expect(out).toContain("check first, then speak once");
   });
 });
 
 describe("buildSimplePrompt — THEIR OWN CREATIVES beat (asks about ads, not a product photo)", () => {
-  afterEach(() => {
-    delete process.env.LEAN_PROMPT_ENABLED;
+  it("asks about finished/reference ADS, never a product photo it already has", () => {
+    const out = buildSimplePrompt({});
+    // The reframed beat leads with the corrected intent.
+    expect(out).toContain("ASK ABOUT ADS, NOT A PRODUCT PHOTO");
+    // The product image is already the seed — Blot must not re-ask for it here.
+    expect(out).toMatch(/already in hand/i);
+    expect(out).toMatch(/FINISHED AD/);
+    // The old framing that produced the redundant "product photo?" ask is gone.
+    expect(out).not.toMatch(/ask whether they already have ads or images/i);
   });
-
-  for (const variant of ["true", "false"]) {
-    it(`asks about finished/reference ADS, never a product photo it already has (lean=${variant})`, () => {
-      process.env.LEAN_PROMPT_ENABLED = variant;
-      const out = buildSimplePrompt({});
-      // The reframed beat leads with the corrected intent.
-      expect(out).toContain("ASK ABOUT ADS, NOT A PRODUCT PHOTO");
-      // The product image is already the seed — Blot must not re-ask for it here.
-      expect(out).toMatch(/already in hand/i);
-      expect(out).toMatch(/FINISHED AD/);
-      // The old framing that produced the redundant "product photo?" ask is gone.
-      expect(out).not.toMatch(/ask whether they already have ads or images/i);
-    });
-  }
 });
 
-describe("buildSimplePrompt — OFFER beat (P3, both variants)", () => {
-  afterEach(() => {
-    delete process.env.LEAN_PROMPT_ENABLED;
+describe("buildSimplePrompt — OFFER beat (P3)", () => {
+  it("carries the OFFER beat with both guardrails", () => {
+    const out = buildSimplePrompt({});
+    // The beat exists.
+    expect(out).toContain("OFFER");
+    // Claims guardrail — propose + confirm, never fabricate.
+    expect(out).toMatch(/never fabricate/i);
+    // Economics guardrail — offer's margin hit recomputes break-even.
+    expect(out).toContain("margin_impact_pct_points");
+    expect(out).toMatch(/recomputes break-even/i);
+    // Optional, not forced.
+    expect(out).toMatch(/OPTIONAL|full price/);
+    // Upper-funnel carve-out — offer is messaging, no break-even to recompute.
+    expect(out).toMatch(/no break-even to recompute/i);
   });
-
-  for (const variant of ["true", "false"]) {
-    it(`carries the OFFER beat with both guardrails (lean=${variant})`, () => {
-      process.env.LEAN_PROMPT_ENABLED = variant;
-      const out = buildSimplePrompt({});
-      // The beat exists.
-      expect(out).toContain("OFFER");
-      // Claims guardrail — propose + confirm, never fabricate.
-      expect(out).toMatch(/never fabricate/i);
-      // Economics guardrail — offer's margin hit recomputes break-even.
-      expect(out).toContain("margin_impact_pct_points");
-      expect(out).toMatch(/recomputes break-even/i);
-      // Optional, not forced.
-      expect(out).toMatch(/OPTIONAL|full price/);
-      // Upper-funnel carve-out — offer is messaging, no break-even to recompute.
-      expect(out).toMatch(/no break-even to recompute/i);
-    });
-  }
 });

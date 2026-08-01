@@ -42,7 +42,7 @@ export function createScaleBudgetTool(context) {
     execute: async ({ entity_type, entity_id, entity_name, current_budget_cents, new_budget_cents, reason }) => {
       if (!hasCampaignContext) {
         return JSON.stringify({
-          error: "Open a campaign panel first — scale requires an active campaign in context.",
+          error: "Open one of your campaigns first and I can change its budget from there.",
         });
       }
 
@@ -64,14 +64,14 @@ export function createScaleBudgetTool(context) {
         const half = Math.round(increase_pct / 2);
         warnings.push({
           headline: `${sign}${increase_pct}% is a big jump for one step.`,
-          text: `Meta resets the learning phase above ±20% budget change, and jumps over 50% tend to compound CPA volatility. Consider splitting into two steps of about ${half > 0 ? "+" : ""}${half}% each with a 3-day pause between — lets Meta re-stabilize between moves.`,
+          text: `Meta resets the learning phase above a 20% budget change, and jumps over 50% tend to make your cost per result swing more. Consider splitting into two steps of about ${half > 0 ? "+" : ""}${half}% each with a 3-day pause between, which lets Meta settle between moves.`,
           source: "practitioner_consensus",
           sources_cited: ["Meta Help Center", "Marpipe", "Admetrics"],
         });
       } else if (magnitude > LARGE_INCREASE_PCT) {
         warnings.push({
           headline: `${sign}${increase_pct}% is past Meta's ±20% safe zone.`,
-          text: `Meta resets the learning phase when daily budget changes by more than 20%. Expect 3–5 days of higher, more volatile CPA while it re-learns on the new budget.`,
+          text: `Meta resets the learning phase when daily budget changes by more than 20%. Expect 3 to 5 days of higher, more volatile cost per result while it re-learns on the new budget.`,
           source: "meta_documented",
           sources_cited: ["Meta Help Center"],
         });
@@ -127,7 +127,7 @@ export function createScaleBudgetTool(context) {
           inLearning = true;
           warnings.push({
             headline: "This was just changed, so Meta is likely still relearning.",
-            text: `A ${priorPct > 0 ? "+" : ""}${priorPct}% change ${Math.round(daysAgo)} day(s) ago reset Meta's learning phase. Changing the budget again now restarts the clock and extends the higher-CPA period.`,
+            text: `A ${priorPct > 0 ? "+" : ""}${priorPct}% change ${Math.round(daysAgo)} day(s) ago reset Meta's learning phase. Changing the budget again now restarts the clock and extends the stretch of higher cost per result.`,
             source: "meta_documented",
             sources_cited: ["Meta Help Center"],
           });
@@ -187,7 +187,7 @@ export function createScaleBudgetTool(context) {
           const fitContext = buildCooldownFitContext(cooldown, dailyConversions, cpaVariancePct, inLearning);
           warnings.push({
             headline: "It's too soon to scale again.",
-            text: `Blot recommends a ${daysLabel} cooldown for this ${entity_type}${fitContext}. You last scaled ${Math.round(hoursSinceLastScale)}h ago — about ${hoursRemaining}h remaining. Back-to-back scaling compounds CPA volatility.`,
+            text: `I'd give this ${entity_type === "adset" ? "ad set" : entity_type} about ${daysLabel} before scaling again${fitContext}. You last raised it ${Math.round(hoursSinceLastScale)}h ago, so about ${hoursRemaining}h to go. Scaling back-to-back tends to make your cost per result swing around.`,
             source: "adaptive_math",
             sources_cited: ["Cohen (1988)", "Marpipe", "Admetrics", "Meta Help Center"],
           });
@@ -224,12 +224,12 @@ export function createScaleBudgetTool(context) {
 
 /**
  * Humanize why Blot picked this specific cooldown length, given the inputs.
- * Example output: " (high daily volume, stable CPA)" or " (low volume, noisy CPA)".
+ * Example output: " (high daily volume, steady cost per result)" or " (low volume, jumpy cost per result)".
  */
 function buildCooldownFitContext(cooldownResult, dailyConversions, cpaVariancePct, inLearning) {
   if (cooldownResult.reason === "insufficient_signal_default") return "";
   if (cooldownResult.reason === "learning_phase_minimum" || inLearning) {
-    return " (learning phase — extra time for Meta to stabilize)";
+    return " (still in the learning phase, so extra time for Meta to settle)";
   }
   const parts = [];
   if (typeof dailyConversions === "number") {
@@ -237,8 +237,8 @@ function buildCooldownFitContext(cooldownResult, dailyConversions, cpaVariancePc
     else if (dailyConversions < 5) parts.push("low daily volume");
   }
   if (typeof cpaVariancePct === "number") {
-    if (cpaVariancePct >= 40) parts.push("noisy daily CPA");
-    else if (cpaVariancePct <= 15) parts.push("stable daily CPA");
+    if (cpaVariancePct >= 40) parts.push("jumpy cost per result");
+    else if (cpaVariancePct <= 15) parts.push("steady cost per result");
   }
   return parts.length > 0 ? ` (${parts.join(", ")})` : "";
 }

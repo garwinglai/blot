@@ -45,7 +45,7 @@ export function createPauseEntityTool(context) {
     execute: async ({ entity_type, entity_id, entity_name, reason, resume_after_days }) => {
       if (!hasCampaignContext) {
         return JSON.stringify({
-          error: "Open a campaign panel first — pause requires an active campaign in context.",
+          error: "Open one of your campaigns first and I can pause it from there.",
         });
       }
 
@@ -75,7 +75,7 @@ export function createPauseEntityTool(context) {
           if (inLearning) {
             warnings.push({
               headline: `This ${entity_type} is still in Meta's learning phase.`,
-              text: `Pausing now stops the learning process. When you resume, Meta restarts learning from scratch — expect 3–5 days of higher, volatile CPA before it re-stabilizes. If the pause is short (under a day or two) the impact is smaller, but any pause interrupts the cycle.`,
+              text: `Pausing now stops the learning process. When you resume, Meta restarts learning from scratch, so expect 3 to 5 days of higher, more volatile cost per result before it settles. A short pause (under a day or two) has less impact, but any pause interrupts the cycle.`,
               source: "meta_documented",
               sources_cited: ["Meta Help Center"],
             });

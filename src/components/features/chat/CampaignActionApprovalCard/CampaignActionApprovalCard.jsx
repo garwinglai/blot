@@ -251,7 +251,20 @@ export default function CampaignActionApprovalCard({
 
   return (
     <Shell action_type={action_type} entity_name={entity_name}>
-      {action_type === "add_creative" && payload.image_url && (
+      {action_type === "add_creative" && payload.media_type === "carousel" && Array.isArray(payload.cards) && (
+        <div className="mb-2.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {payload.cards.map((card, i) => (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img key={i} src={card.image_url} alt={card.headline || `Card ${i + 1}`} className="w-14 h-14 rounded-md object-cover border border-slate/10 shrink-0" />
+            ))}
+          </div>
+          {payload.message && <p className="text-[11px] text-slate/65 line-clamp-2 leading-snug mt-1.5">{payload.message}</p>}
+          <p className="text-[10px] text-slate/50 mt-0.5">{payload.cards.length} cards</p>
+        </div>
+      )}
+
+      {action_type === "add_creative" && payload.media_type !== "carousel" && payload.image_url && (
         <div className="mb-2.5 flex items-start gap-2.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={payload.image_url} alt={payload.headline || "Creative"} className="w-14 h-14 rounded-md object-cover border border-slate/10 shrink-0" />
@@ -310,7 +323,7 @@ export default function CampaignActionApprovalCard({
       {!showSnooze && !messageReady && (
         <div className="mt-4 flex items-center justify-end gap-2 text-[12px] text-slate/55">
           <ArrowPathIcon className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-          Preparing this action…
+          Getting this ready...
         </div>
       )}
 
@@ -363,7 +376,7 @@ export default function CampaignActionApprovalCard({
                 loading={phase === "applying"}
                 disabled={phase === "applying"}
               >
-                {confirmation_required ? "Approve…" : "Approve"}
+                {confirmation_required ? "Approve..." : "Approve"}
               </Button>
             </>
           )}
@@ -376,7 +389,7 @@ export default function CampaignActionApprovalCard({
 // ── Sub-components ────────────────────────────────────────────────────────
 
 function Shell({ action_type, entity_name, children }) {
-  const verb = VERB_COPY[action_type] || "Campaign action";
+  const verb = VERB_COPY[action_type] || "Suggested change";
   return (
     <div className="mt-2 rounded-lg border border-slate/15 px-4 py-3.5">
       <div className="mb-2.5">
@@ -485,7 +498,7 @@ function buildTersePrimary(p) {
   }
   if (t === "edit_adset") return `${p.change_summary || `Run on ${humanizePlatforms(p.publisher_platforms)}`}. Restarts Meta's learning phase.`;
   if (t === "add_creative") return `Adds this as a new ad in ${p.entity_name || "the ad set"}, running alongside your current ads.`;
-  if (t === "archive") return "Blot will stop managing it. Data stays in Meta.";
+  if (t === "archive") return "I'll stop managing it. Your data stays in Meta.";
   if (t === "pause") return "Ads stop delivering. Resume anytime.";
   if (t === "resume") return "Ads start delivering again.";
   if (t === "set_account_spend_cap") {
@@ -505,10 +518,10 @@ function buildDetail(p) {
       const rise = p.rise_pct;
       if (rise != null) {
         bits.push(
-          `CPA before the last scale was $${baseline}; it's now ${rise > 0 ? "up" : "down"} ${Math.abs(rise)}%.`
+          `Your cost per result before the last increase was $${baseline}. It's now ${rise > 0 ? "up" : "down"} ${Math.abs(rise)}%.`
         );
       } else {
-        bits.push(`CPA before scaling was $${baseline}.`);
+        bits.push(`Your cost per result before scaling was $${baseline}.`);
       }
     }
     return bits.join(" ");
@@ -528,20 +541,21 @@ function sourceLabel(source) {
   switch (source) {
     case "meta_documented": return "Meta docs";
     case "practitioner_consensus": return "Consensus";
-    case "adaptive_math": return "Blot calc";
+    case "adaptive_math": return "Blot's math";
     case "blot_design": return "Blot";
     default: return source || "";
   }
 }
 
 function buildResultSummary(action_type, payload, data) {
-  if (action_type === "pause") return `Paused ${payload.entity_type} on Meta.`;
-  if (action_type === "resume") return `Resumed ${payload.entity_type} on Meta.`;
-  if (action_type === "archive") return `Archived ${payload.entity_type} on Meta. This is permanent.`;
+  const ent = payload.entity_type === "adset" ? "ad set" : payload.entity_type;
+  if (action_type === "pause") return `Paused ${ent} on Meta.`;
+  if (action_type === "resume") return `Resumed ${ent} on Meta.`;
+  if (action_type === "archive") return `Archived ${ent} on Meta. This is permanent.`;
   if (action_type === "edit_adset") return `Now running on ${humanizePlatforms(data?.result?.publisher_platforms || payload.publisher_platforms)}. Meta is re-learning.`;
   if (action_type === "add_creative") return `Added to ${payload.entity_name || "the ad set"}. Meta is reviewing it now and it starts delivering once that clears.`;
   if (action_type === "scale") {
-    return `Scaled to $${Math.round((payload.new_budget_cents || 0) / 100)}. Blot will watch CPA for 48h.`;
+    return `Scaled to $${Math.round((payload.new_budget_cents || 0) / 100)}. I'll keep an eye on your cost per result for the next couple of days.`;
   }
   if (action_type === "revert") {
     return `Reverted to $${Math.round((payload.new_budget_cents || 0) / 100)}.`;

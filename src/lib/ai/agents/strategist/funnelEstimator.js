@@ -26,7 +26,6 @@
 
 import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
-import { isLeanPromptEnabled } from "@/lib/ai/shared/leanPromptFlag";
 import {
   FULL_METRICS,
   canonicalBucket,
@@ -112,42 +111,7 @@ export const FunnelEstimateResultSchema = z.object({
 
 // ── AI invocation ─────────────────────────────────────────────────────────
 
-const SYSTEM_PROMPT = `You are estimating Meta auction funnel inputs (CPM, CTR, CVR) for a NEW ad campaign that has no past performance data on this account or industry segment.
-
-Your job:
-- Return ranges (low / mid / high) for each metric based on what's published in current industry benchmark data.
-- Cite ≥ 1 published source per non-null metric. Source freshness rules:
-  * PREFER 2025 sources. Try to find a 2025 publication for each metric first.
-  * If you genuinely cannot recall a 2025 source for a specific metric, fall back to a 2024 source for that metric only. Citing a 2024 source means we downgrade that metric's confidence one notch (high → moderate, moderate → low) — that's honest, not a failure.
-  * Pre-2024 sources fail validation outright. Anything older than 2024 means the data predates major Meta auction shifts (iOS privacy, attribution windows, Advantage+ defaults).
-  * It is OK to mix: cite a 2025 source for CPM, a 2024 source for CVR if 2025 CVR data isn't available. The mix is more honest than forcing all-2025 with stretched citations.
-- Reason about THIS product specifically — not generic industry bucket. A $600 winter sports product has different CPM/CTR/CVR than a $30 sports apparel item, even though both are "Sports & Fitness".
-- Decline if you genuinely don't have current data for this combination. Set declined=true with a clear reason. Do NOT fabricate.
-
-What drives each metric:
-- CPM (auction price): industry × audience size × geo × seasonality. Q4 surge is ~30-40% above annual average; Q1 trough ~15-20% below.
-- CTR (creative response): hook quality × audience-product fit × creative format. Industry benchmarks are point estimates of average creative.
-- CVR (purchase response): product-price-bracket × audience role × landing page quality × brand recognition. High-AOV products have lower CVR (consideration purchase).
-
-Unknown-value semantics for brand/pixel inputs:
-- "unknown" on has_social, domain_age_days, or pixel.event_count_lifetime means we have NOT researched / measured that signal yet — NOT that the user has none. Treat unknown as "no signal," do not penalize the estimate as if absence were confirmed. Note the missing signal in caveats so the user knows the floor could shift once we have data.
-
-Hard rules:
-- NEVER cite a source older than 2024. Pre-2024 sources fail validation and reject the whole response.
-- 2025 preferred; 2024 acceptable with confidence downgrade. See freshness rules above.
-- ranges must satisfy low ≤ mid ≤ high and have spread ≥ 30% (mid > low * 1.15) — narrower means you're overconfident.
-- If you cite WordStream, AdEspresso, Triple Whale, or similar — name the specific report and year. "WordStream 2025 Apparel benchmarks" not "WordStream".
-- If you don't have a 2024 OR 2025 source for a metric, set that metric to null. Decline cleanly is better than fabricating a citation that doesn't check out.
-- If competitor density / seasonality / brand maturity meaningfully shifts your estimate, mention it in reasoning + caveats.
-
-Output: structured JSON matching the schema. Decline cleanly if you lack data; do not invent numbers to fill the schema.`;
-
-// Lean rebuild of SYSTEM_PROMPT (BLOT-PROMPT-DIET). Same load-bearing grounding
-// rigor — JSON range contract, per-metric sourcing + freshness, per-product
-// reasoning, unknown-input semantics, spread guardrail, no-fabricate — with the
-// textbook narration ("what drives each metric"), duplicated freshness rules,
-// and unknown-value meta-prose stripped. Gated behind isLeanPromptEnabled().
-const SYSTEM_PROMPT_LEAN = `You are estimating Meta auction funnel inputs (CPM, CTR, CVR) for a NEW ad campaign with no past performance data on this account or industry segment.
+const SYSTEM_PROMPT = `You are estimating Meta auction funnel inputs (CPM, CTR, CVR) for a NEW ad campaign with no past performance data on this account or industry segment.
 
 For each metric, return a range (low ≤ mid ≤ high) with spread ≥ 30% (mid > low × 1.15) — narrower means overconfident. Reason about THIS specific product, price tier, audience role, geo, and season — not a generic industry bucket. A $600 winter sports product estimates differently than a $30 apparel item in the same category (high-AOV → lower CVR; Q4 CPM runs well above the annual average, Q1 below). If competitor density, seasonality, or brand maturity shifts your estimate, say so in reasoning + caveats.
 
@@ -394,7 +358,7 @@ export async function funnelEstimator({
   try {
     const { object } = await generateObjectWithFallback("chat", {
       schema: FunnelEstimateResultSchema,
-      system: isLeanPromptEnabled() ? SYSTEM_PROMPT_LEAN : SYSTEM_PROMPT,
+      system: SYSTEM_PROMPT,
       prompt: buildUserPrompt({ product, intent, brand, customer, pixel, metrics }),
       maxTokens: 2000,
     });

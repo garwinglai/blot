@@ -36,7 +36,7 @@ export function createRecommendRevertScaleTool(context) {
     execute: async ({ entity_type, entity_id, entity_name, scaling_history_index, reason }) => {
       if (!hasCampaignContext) {
         return JSON.stringify({
-          error: "Open a campaign panel first — revert requires an active campaign in context.",
+          error: "Open one of your campaigns first and I can roll back its budget from there.",
         });
       }
 
@@ -61,7 +61,7 @@ export function createRecommendRevertScaleTool(context) {
 
       if (!entry || entry.entity_id !== entity_id || entry.reverted_at) {
         return JSON.stringify({
-          error: "No unreverted scaling_history entry found for this entity. The scale may have already been reverted or the history is empty.",
+          error: "I don't see a recent budget increase on this one to roll back. It may already have been reverted.",
         });
       }
 

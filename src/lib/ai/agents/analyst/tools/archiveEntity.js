@@ -33,7 +33,7 @@ export function createArchiveEntityTool(context) {
     execute: async ({ entity_type, entity_id, entity_name, reason }) => {
       if (!hasCampaignContext) {
         return JSON.stringify({
-          error: "Open a campaign panel first — archive requires an active campaign in context.",
+          error: "Open one of your campaigns first and I can archive it from there.",
         });
       }
 

@@ -10,7 +10,6 @@
  */
 
 export { chatModel, fastModel, visionModel, generateTextWithFallback, generateObjectWithFallback, streamTextWithFallback, buildMentionContext } from "./core";
-export { buildSystemPrompt, MARKETING_SYSTEM_PROMPT, AD_PROMPT_ENHANCER, buildAdPromptEnhancement } from "./shared/chatRuntime/prompts";
 export { generateTitle } from "./agents/titler";
 export { refineLeadQuery } from "./agents/leads";
 export { analyzeBrandFromContent, extractLogoUrl, analyzeVisualProfile, classifyImages, filterImagesBySize } from "./agents/brand";

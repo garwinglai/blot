@@ -14,7 +14,7 @@ export default function EditLedgerCard({ ledger, onReReview, onDeny, busy = fals
   if (ledger.status === "reanalyzed" || ledger.status === "denied") {
     return (
       <div className="mb-3 rounded-lg border border-slate/15 bg-paper px-3 py-2 text-[12px] text-slate">
-        {ledger.status === "reanalyzed" ? "Edits reanalyzed" : "Edits reanalysis denied"}
+        {ledger.status === "reanalyzed" ? "Reviewed your edits." : "Skipped the review."}
       </div>
     );
   }
@@ -25,10 +25,10 @@ export default function EditLedgerCard({ ledger, onReReview, onDeny, busy = fals
   return (
     <div className="mb-3 rounded-lg border border-slate/15 border-l-2 border-l-plum/40 bg-paper px-3 py-2.5">
       <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-plum/70 mb-1">
-        Edits by user ({entries.length})
+        Your edits ({entries.length})
       </p>
       <p className="text-[11.5px] text-slate/80 mb-2 leading-snug">
-        Ask Blot to review these edits and make sure the plan is still set up the best way.
+        Want me to review these and make sure the plan is still set up the best way?
       </p>
       <ul className="space-y-1">
         {entries.map((e) => (

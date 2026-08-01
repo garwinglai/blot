@@ -183,10 +183,10 @@ export function metricLead({
   let consequence = "";
   if (loss?.cents != null) {
     const perUnit = stripBanned(loss.perUnit || "per sale");
-    // First-person Blot voice ("I'd flag") — strategist convention. The loss
-    // is a noun phrase so the perUnit qualifier slots in cleanly whether it
-    // is "per sale" or richer like "in margin per sale".
-    consequence = ` I'd flag a loss of roughly ${keyMetric(loss.cents)} ${perUnit} at these rates`;
+    // Plain-spoken consequence, no performative "I'd flag" framing — just tell
+    // them what happens. The loss is a noun phrase so the perUnit qualifier
+    // slots in cleanly whether it is "per sale" or richer like "in margin per sale".
+    consequence = ` You'd lose roughly ${keyMetric(loss.cents)} ${perUnit} at these rates`;
   }
   let ctx = "";
   if (context) {

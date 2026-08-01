@@ -157,7 +157,7 @@ export default function MultiActionApprovalCard({
   // ── Terminal: done ────────────────────────────────────────────────────────
   if (phase === "done") {
     return (
-      <Shell title="Actions — done">
+      <Shell title="All done">
         <div className="divide-y divide-slate/10">
           {actions.map((action, idx) => {
             const r = rowResults[action.row_id];
@@ -171,8 +171,8 @@ export default function MultiActionApprovalCard({
   // ── Terminal: dismissed ───────────────────────────────────────────────────
   if (phase === "dismissed") {
     return (
-      <Shell title="Actions">
-        <p className="text-[12px] italic text-slate/60">Dismissed — no actions executed.</p>
+      <Shell title="Suggested changes">
+        <p className="text-[12px] italic text-slate/60">Skipped. Nothing changed.</p>
       </Shell>
     );
   }
@@ -181,7 +181,7 @@ export default function MultiActionApprovalCard({
   const approvedCount = Object.values(rowDecisions).filter((d) => d === "approve").length;
 
   return (
-    <Shell title={`${actions.length} things to do`} meta="pick what ships">
+    <Shell title={`${actions.length} things to do`} meta="pick what to apply">
       <div className="divide-y divide-slate/10">
         {actions.map((action, idx) => (
           <RowPending
@@ -461,7 +461,7 @@ function buildTersePrimary(p) {
   if (t === "duplicate") {
     return p.new_name ? `New plan: "${p.new_name}". Launches paused so you can review.` : null;
   }
-  if (t === "archive") return "Blot will stop managing it. Data stays in Meta.";
+  if (t === "archive") return "I'll stop managing it. Your data stays in Meta.";
   if (t === "pause") return "Ads stop delivering. Resume anytime.";
   if (t === "resume") return "Ads start delivering again.";
   if (t === "set_account_spend_cap") {
@@ -481,10 +481,10 @@ function buildDetail(p) {
       const rise = p.rise_pct;
       if (rise != null) {
         bits.push(
-          `CPA before the last scale was $${baseline}; it's now ${rise > 0 ? "up" : "down"} ${Math.abs(rise)}%.`
+          `Your cost per result before the last increase was $${baseline}. It's now ${rise > 0 ? "up" : "down"} ${Math.abs(rise)}%.`
         );
       } else {
-        bits.push(`CPA before scaling was $${baseline}.`);
+        bits.push(`Your cost per result before scaling was $${baseline}.`);
       }
     }
     return bits.join(" ");
@@ -503,7 +503,7 @@ function sourceLabel(source) {
   switch (source) {
     case "meta_documented": return "Meta docs";
     case "practitioner_consensus": return "Consensus";
-    case "adaptive_math": return "Blot calc";
+    case "adaptive_math": return "Blot's math";
     case "blot_design": return "Blot";
     default: return source || "";
   }

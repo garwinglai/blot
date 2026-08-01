@@ -38,7 +38,7 @@ export function createDuplicateCampaignTool(context) {
     execute: async ({ campaign_id, source_name, new_name, source_ad_count, reason }) => {
       if (!hasCampaignContext) {
         return JSON.stringify({
-          error: "Open a campaign panel first — duplicate requires an active campaign in context.",
+          error: "Open one of your campaigns first and I can duplicate it from there.",
         });
       }
 
