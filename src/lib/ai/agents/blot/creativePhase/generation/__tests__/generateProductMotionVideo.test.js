@@ -35,12 +35,13 @@ describe("generateProductMotionVideo", () => {
     expect(out.generatedCopy.headline).toBe("H");
   });
 
-  it("animates the EXACT generated frame with the deterministic motion prompt (no overlay text)", async () => {
+  it("animates the EXACT generated frame with the deterministic motion prompt (no overlay text, no audio)", async () => {
     generateOneCreative.mockResolvedValue(goodImage);
     await generateProductMotionVideo(COMMON);
     expect(generateOneCreative.mock.calls[0][0].directedOverlayText).toBeNull();
     expect(generateReel).toHaveBeenCalledWith(
-      expect.objectContaining({ imageUrl: "https://cdn/frame.png", prompt: PRODUCT_MOTION_PROMPT }),
+      // generateAudio:false avoids the Fal generated-audio content-policy check.
+      expect.objectContaining({ imageUrl: "https://cdn/frame.png", prompt: PRODUCT_MOTION_PROMPT, generateAudio: false }),
     );
   });
 

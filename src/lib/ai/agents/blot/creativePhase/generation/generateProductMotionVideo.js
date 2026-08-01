@@ -73,6 +73,10 @@ export async function generateProductMotionVideo({ baseArgs, planId, userId, sup
       imageUrl: gen.imageResult.url,
       prompt: PRODUCT_MOTION_PROMPT,
       durationSec: MOTION_DURATION_SEC,
+      // A living product photo is SILENT — a slow push-in, no dialogue/music. Off
+      // by design AND to avoid the generated-audio content check that false-flags
+      // benign product scenes ("Output audio has sensitive content", seen live).
+      generateAudio: false,
       meter,
     });
   } catch (err) {

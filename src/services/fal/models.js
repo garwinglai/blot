@@ -62,13 +62,16 @@ export const REEL_MODELS = {
     // Seedance bills PER TOKEN, and token count scales with resolution² ×
     // duration × audio — so 1080p was ~2x the cost of 720p. 720p is the right
     // default for phone-viewed reels; bump to 1080p only for a final render.
-    buildInput: ({ imageUrl, prompt, durationSec, endImageUrl }) => ({
+    buildInput: ({ imageUrl, prompt, durationSec, endImageUrl, generateAudio }) => ({
       image_url: imageUrl,
       prompt,
       resolution: process.env.REEL_SEEDANCE_RESOLUTION || "720p",
       aspect_ratio: "9:16",
       duration: durationSec || DURATION_DEFAULT_SEC,
-      generate_audio: true,
+      // Default on for the user composer; callers can force off (product-motion
+      // clips are silent, and audio triggers a content-policy check on the
+      // generated audio track that false-flags benign product scenes).
+      generate_audio: generateAudio !== false,
       ...(endImageUrl ? { end_image_url: endImageUrl } : {}),
     }),
   },
@@ -81,11 +84,11 @@ export const REEL_MODELS = {
     short: "Kling 3",
     desc: "Cinematic motion",
     slug: process.env.REEL_MODEL_KLING || "fal-ai/kling-video/v3/standard/image-to-video",
-    buildInput: ({ imageUrl, prompt, durationSec, endImageUrl }) => ({
+    buildInput: ({ imageUrl, prompt, durationSec, endImageUrl, generateAudio }) => ({
       start_image_url: imageUrl,
       prompt,
       duration: String(durationSec || DURATION_DEFAULT_SEC),
-      generate_audio: true,
+      generate_audio: generateAudio !== false,
       negative_prompt: REEL_NEGATIVE,
       cfg_scale: 0.5,
       ...(endImageUrl ? { end_image_url: endImageUrl } : {}),
@@ -98,13 +101,13 @@ export const REEL_MODELS = {
     short: "Veo 3.1",
     desc: "Google · top realism",
     slug: process.env.REEL_MODEL_VEO || "fal-ai/veo3.1/image-to-video",
-    buildInput: ({ imageUrl, prompt, durationSec }) => ({
+    buildInput: ({ imageUrl, prompt, durationSec, generateAudio }) => ({
       image_url: imageUrl,
       prompt,
       duration: (durationSec || DURATION_DEFAULT_SEC) >= 8 ? "8s" : "6s",
       aspect_ratio: "9:16",
       resolution: "1080p",
-      generate_audio: true,
+      generate_audio: generateAudio !== false,
       // Veo runs a separate TEXT content-checker on the prompt that false-flags
       // benign product scenes (e.g. "dog settles onto the pet bed") which Seedance
       // and Kling pass cleanly. auto_fix lets Veo auto-rewrite a flagged prompt
