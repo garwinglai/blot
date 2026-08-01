@@ -34,6 +34,8 @@ import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateOneCreative } from "./generateOneCreative";
+import { generateCarouselCards } from "./generateCarouselCards";
+import { isCarouselGenEnabled } from "../flag";
 import { planCohortVisualDirections, isCohortDiversityEnabled } from "./planCohortVisualDirections";
 import { copyFromGeneratedAd } from "./buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
@@ -243,6 +245,47 @@ export async function buildCohortCreatives({
       // On-image words the cohort director decided for this ad (may be null). Rides
       // with directedScene so the text pairs with the scene it was written for.
       const directedOverlayText = cohortDirections?.[box.ad_index]?.overlay_text || null;
+
+      // CAROUSEL GENERATION (Slice 6). When this box's angle recommends a
+      // carousel and carousel-gen is enabled, generate N distinct card images
+      // and bind them as a carousel — only for 'generate' boxes (a drop-in /
+      // reference / as-is box keeps its single-asset path). Honest degrade: one
+      // card → single image; zero cards → the same failure path as below.
+      if (isCarouselGenEnabled() && mode === "generate" && box?.angle?.recommended_format === "carousel") {
+        const { cards, shared, cta } = await generateCarouselCards({ baseArgs, planId, userId, supabase });
+        if (cards.length >= 2 || cards.length === 1) {
+          const { creatives: cur, locked_state } = await loadDraft(supabase, userId, planId);
+          const idx = (cur || []).findIndex((c) => c?.ad_index === box.ad_index);
+          if (idx === -1) return { ok: false };
+          cur[idx] = cards.length >= 2
+            ? applyBind(cur[idx], { angle: box.angle, media_type: "carousel", cards, copy: shared, cta: cta || null })
+            // Only one card came back — ship it as a single image, not a 1-card carousel.
+            : applyBind(cur[idx], { angle: box.angle, asset_id: cards[0].asset_id, copy: shared, cta: cta || null });
+          await writeDraft(supabase, userId, planId, cur, locked_state);
+          filled++;
+          await patchPhaseState(supabase, userId, planId, {
+            generation_progress: {
+              total: (cur || []).length,
+              completed: (cur || []).filter((c) => deriveStatus(c) === "complete").length,
+              current_angle: box.angle?.label || null,
+              started_at: new Date().toISOString(),
+            },
+          });
+          return { ok: true };
+        }
+        // Zero cards generated — treat as a generation failure (same as below).
+        failures++;
+        failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason: "carousel_generation_failed" });
+        await logEvent({
+          level: "warn",
+          source: "creative-build",
+          eventType: "cohort.box_generation_failed",
+          message: `Ad ${box.ad_index} carousel failed to generate`,
+          context: { plan_id: planId, ad_index: box.ad_index, mode, reason: "carousel_generation_failed" },
+          userId,
+        });
+        return { ok: false };
+      }
 
       // Produce the ad within a small attempt budget. Attempt 1 uses the
       // cohort-planned scene; a retry re-rolls with fresh art direction. Retries

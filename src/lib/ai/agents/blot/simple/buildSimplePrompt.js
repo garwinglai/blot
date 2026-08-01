@@ -26,7 +26,7 @@ import {
 } from "@/lib/ai/shared/voice";
 import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
-import { isUnifiedCreativeBuildEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
+import { isUnifiedCreativeBuildEnabled, isCarouselGenEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import {
@@ -168,9 +168,10 @@ function buildFormatBlock(sharedImages) {
     surface: "build",
     hasMotionSource,
     assetCount: (Array.isArray(sharedImages) ? sharedImages : []).length,
-    // AI product-motion + build-time carousel generation are later slices.
+    // AI product-motion is a later slice; build-time carousel generation is
+    // behind a flag (Slice 6) — when on, the decider can auto-build a carousel.
     aiMotionEnabled: false,
-    carouselGenEnabled: false,
+    carouselGenEnabled: isCarouselGenEnabled(),
   });
   return renderFormatMenu(eligibility);
 }

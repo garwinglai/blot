@@ -16,3 +16,19 @@
 export function isUnifiedCreativeBuildEnabled() {
   return process.env.UNIFIED_CREATIVE_BUILD_ENABLED !== "false";
 }
+
+/**
+ * Feature flag for build-time CAROUSEL generation (Slice 6).
+ *
+ * ON lets buildCohortCreatives generate a multi-card carousel for a box whose
+ * angle recommends `carousel` — N distinct card images from the product seed,
+ * assembled into `cards[]`. This is what flips `carouselGenEnabled` in the
+ * format decider's eligibility gate: with it on, the decider can auto-build a
+ * carousel at plan time instead of only recommending it.
+ *
+ * DEFAULT OFF — ships dark. The generator is new + spends extra image credits
+ * (N cards per box), so flip CAROUSEL_GEN_ENABLED="true" once verified in-app.
+ */
+export function isCarouselGenEnabled() {
+  return process.env.CAROUSEL_GEN_ENABLED === "true";
+}

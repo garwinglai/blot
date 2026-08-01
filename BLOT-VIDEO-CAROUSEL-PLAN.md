@@ -205,12 +205,20 @@ Sequenced so each is independently shippable and flips one eligibility flag.
 - Flip `aiMotionEnabled` → true when live. ⚠️ Fal video gen costs $/clip — surface
   on the approval/apply card.
 
-### Slice 6 — Carousel GENERATION ⬜ (unlocks carousel auto-build)
-- Generate a multi-card carousel at build time: N card images from the product
-  seed, each card its own benefit/scene, deterministic assembly into `cards[]`.
-- New carousel branch in buildCohortCreatives (generate per-card, write cards[]);
-  bridge + push already consume cards (Slice 1).
-- Flip `carouselGenEnabled` → true when live.
+### Slice 6 — Carousel GENERATION ✅ SHIPPED behind flag (2026-07-31)
+- `generateCarouselCards.js` (NEW): generates N distinct cards for one box via
+  generateOneCreative, one per CARD_SCENES entry (hero → detail → in-use → …) so
+  cards read as a set, not N duplicates. Saves each, returns {cards, shared, cta}.
+  Failed/oversize cards dropped. 6 tests.
+- buildCohortCreatives worker: carousel branch when `box.angle.recommended_format
+  === "carousel"` + mode `generate` + flag on → generateCarouselCards → applyBind
+  carousel. Honest degrade: 1 card → single image; 0 → same failure path. bridge +
+  push already consume cards[] (Slice 1).
+- Flag `isCarouselGenEnabled()` (CAROUSEL_GEN_ENABLED, DEFAULT OFF — ships dark,
+  spends extra image credits per card). Wired into `carouselGenEnabled` in both
+  build prompts' eligibility so the decider auto-recommends carousel when on.
+- ⚠️ FLIP CAROUSEL_GEN_ENABLED=true to enable; verify card quality/coherence
+  in-app first (each card = a full image gen = $ + ~60-120s). Full suite 3187 green.
 
 ### Slice 4.5a — Mixed-media carousel (video cards) ⬜ (rides 4 + 6)
 - Let a carousel card be a VIDEO: extend the card model + buildCarouselAdSpec +
