@@ -231,7 +231,7 @@ export const campaignPlanInputSchema = z.object({
         .min(1)
         .describe(
           "The campaign flight length in days — YOUR strategic decision, not a fixed default. Decide it from how the budget should be spent. " +
-          "For a TOTAL budget, use consult_budget_assessment's spend_allocation: weigh a higher daily over fewer days (clears the learning floor, cleaner data) vs a lower daily over more days (Learning Limited, seeds the pixel). " +
+          "For a MONTHLY or one-time TOTAL budget, take daily × duration from the consult_budget_assessment budget_allocation option the user confirmed (concentrate at the learning floor for fewer days vs spread over more days, each tagged whether it clears learning). " +
           "For a DAILY budget, pick a test length that gives Meta room to exit learning (~7 days) plus optimized runtime. Decide it deliberately every time — there is no house default.",
         ),
       audience_type: z

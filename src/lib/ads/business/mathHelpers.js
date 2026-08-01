@@ -248,33 +248,3 @@ export function getMinBudgetOptionsForLearning(targetCPACents, totalEvents = 50)
     return { weeks, dailyCents, weeklyCents };
   });
 }
-
-/**
- * Split a TOTAL budget against the learning-phase floor so the strategist can
- * decide daily × duration instead of dividing by an assumed flight length.
- *
- * The floor is the expected daily spend to hit ~50 conversions/week (Meta's
- * learning threshold). `days_at_floor` is how long the total funds that daily.
- * Meta needs those ~50 events within `learningDays` (7) to EXIT learning, so
- * `days_at_floor < learningDays` means no duration clears learning on this
- * total — the honest "raise the budget or run it as pixel-seeding" case.
- *
- * Pure facts, no verdict — the LLM frames the tradeoff and picks the duration.
- *
- * @param {Object} args
- * @param {number} args.totalBudgetCents - The user's lump-sum budget in cents.
- * @param {number} args.floorDailyCents - Expected daily to hit ~50 sales/week.
- * @param {number} [args.learningDays=7] - Days Meta needs to exit learning.
- * @returns {{ days_at_floor: number, learning_window_days: number,
- *   clears_learning_window: boolean, total_to_clear_learning_cents: number } | null}
- */
-export function computeSpendAllocation({ totalBudgetCents, floorDailyCents, learningDays = 7 } = {}) {
-  if (!(totalBudgetCents > 0) || !(floorDailyCents > 0)) return null;
-  const daysAtFloor = Math.round((totalBudgetCents / floorDailyCents) * 10) / 10;
-  return {
-    days_at_floor: daysAtFloor,
-    learning_window_days: learningDays,
-    clears_learning_window: daysAtFloor >= learningDays,
-    total_to_clear_learning_cents: floorDailyCents * learningDays,
-  };
-}

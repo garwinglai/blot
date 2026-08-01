@@ -343,15 +343,16 @@ describe("computeBudgetRecommendation — cascade", () => {
   });
 
   it("Profitability check: false when midpoint projected CPA exceeds break-even", async () => {
-    // break_even = AOV $750 × 30% margin = $225 CPA. mockCallBForCpa(40000)
-    // → midpoint CPA ≈ $280 (0.7 × high), above break-even → not profitable.
-    // Verdict is judged on the MIDPOINT (expected) CPA, not the high end.
+    // break_even = UNIT PRICE $600 × 30% margin = $180 CPA (the fixture's
+    // aov_cents $750 is the shopify_basket proxy and is NOT used for break-even).
+    // mockCallBForCpa(40000) → midpoint CPA ≈ $280, above break-even → not
+    // profitable. Verdict is judged on the MIDPOINT (expected) CPA.
     const draft = buildDraft();
     const snap = buildSnapshot({ pastAdSets: [] });
     mockCallBForCpa(40000);
     const r = await computeBudgetRecommendation({ workingDraft: draft, contextSnapshot: snap });
     expect(r.profitable).toBe(false);
-    expect(r.break_even_cpa_cents).toBe(22500);
+    expect(r.break_even_cpa_cents).toBe(18000);
   });
 
   it("Recommended daily = MIDPOINT projected_cpa × 50 / 7, rounded up to nearest $5", async () => {

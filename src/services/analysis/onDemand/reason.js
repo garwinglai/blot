@@ -291,7 +291,7 @@ const SYSTEM_PROMPT = [
   "  and margin, and judge whether the audience and creative fit it.",
   "- CAMPAIGN PLAN (Blot-built campaigns only): the strategy + the ONE bar this campaign LAUNCHED on.",
   "  Blot made this plan, so read the bet honestly — but know what the numbers are before leaning on them:",
-  "  - `break_even_cpa_cents` is TRUTH (price × margin), not an estimate — this is the profit line. Judge",
+  "  - `break_even_cpa_cents` is TRUTH (unit price × margin by default, or a confirmed order value if the owner set one), not an estimate — this is the profit line. Judge",
   "    profit against THIS and the `economics` block FIRST, always. `target_cpa_cents` is the goal Blot set.",
   "  - `expected_cpa_cents` is the plan's ONE projection, and it carries `expected_cpa_confidence` +",
   "    `expected_cpa_source`. WEIGHT it by both. A `low`-confidence expected CPA (or one whose source is",

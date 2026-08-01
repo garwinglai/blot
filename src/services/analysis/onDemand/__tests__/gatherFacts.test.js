@@ -155,15 +155,17 @@ describe("computeEconomics", () => {
     expect(econ.profitable).toBe(true);
   });
 
-  it("prefers AOV over list price for per-order revenue", () => {
-    // AOV $80 (basket) beats the $50 unit price: break-even CPA = $80 × 50% = $40.
+  it("defaults to unit price (not the shopify basket AOV) when there's no realized AOV", () => {
+    // With no conversion value there's no realized ad-attributed AOV, so it falls
+    // to product economics. The $80 basket AOV (shopify_basket proxy) is NOT used
+    // for break-even — it keys on the $50 unit price: $50 × 50% = $25.
     const econ = computeEconomics(
       { spend: 20000, conversions: 10, funnel: { purchases: 10 } },
-      { margin_pct: 0.5, price_cents: 5000, aov_cents: 8000 },
+      { margin_pct: 0.5, price_cents: 5000, aov_cents: 8000, aov_source: "shopify_basket" },
     );
-    expect(econ.revenue_per_order_cents).toBe(8000);
-    expect(econ.revenue_per_order_source).toBe("product_basket_aov");
-    expect(econ.breakeven_cpa_cents).toBe(4000);
+    expect(econ.revenue_per_order_cents).toBe(5000);
+    expect(econ.revenue_per_order_source).toBe("product_price");
+    expect(econ.breakeven_cpa_cents).toBe(2500);
   });
 
   it("cannot confirm profit when margin is unknown even if price is known", () => {

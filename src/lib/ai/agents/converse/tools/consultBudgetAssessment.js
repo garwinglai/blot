@@ -26,7 +26,8 @@ import { z } from "zod";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { funnelEstimator } from "@/lib/ai/agents/strategist/funnelEstimator";
-import { projectCpaRangeFromFunnel, computeSpendAllocation, recommendedLearningDailyCents } from "@/lib/ads/business/mathHelpers";
+import { projectCpaRangeFromFunnel, recommendedLearningDailyCents } from "@/lib/ads/business/mathHelpers";
+import { computeBudgetAllocationOptions } from "@/lib/ads/business/budgetAllocationOptions";
 import { readEconomicsPin, buildEconomicsPin, persistEconomicsPin } from "@/lib/ads/business/economicsPin";
 import { normalizeProductType } from "@/constants/productTypes";
 import { buildMissingInputsRows } from "@/lib/ai/agents/strategist/buildRecommendations";
@@ -178,14 +179,16 @@ export function createConsultBudgetAssessmentTool(context) {
       "Also returns industry benchmarks, break-even metrics, and optional learning phase viability. " +
       "Call with no budget for benchmark-only questions ('what's a good ROAS?'). " +
       "Call with daily_budget_cents for adequacy questions ('is $100/day enough?'). " +
-      "Call with total_budget_cents when the user gives a LUMP SUM ('I have $2,000') — the tool returns spend_allocation showing how that total splits across daily × duration against the learning floor, so YOU decide how to spend it (a higher daily over fewer days that clears the floor, vs a lower daily over more days that seeds the pixel). Never pre-divide a total by an assumed duration; pass it here and reason from the allocation. " +
+      "Call with monthly_budget_cents when the user gives a RECURRING monthly budget ('I have $2,000/month'), or total_budget_cents for a ONE-TIME lump sum ('I have $2,000 to spend'). Either returns budget_allocation: concrete pickable options (spread evenly, concentrate at the learning floor, or raise the budget) each tagged with whether it clears Meta's ~7-day learning phase — present them and confirm one with the user. Never pre-divide a monthly by 30 or a total by an assumed duration yourself; pass it here and reason from the options. " +
       "For a personalized projection that matches campaign planning, chain consult_product_catalog first and pass product_type + margin_percent + BOTH price_cents AND aov_cents + product_id. price_cents drives the cost projection + learning floor (the customer converts against the advertised price); aov_cents drives break-even. Always pass price_cents — omitting it makes the floor wrong. " +
       "When product_id is passed and this product has run before, the tool returns history_projection: this product's OWN cost per sale/lead weighed against the category estimate (same reasoning the plan uses). If history_projection is present, LEAD WITH ITS number and quote funnelProjection only as the category reference — the product's own recent, clean results beat a category average.",
     inputSchema: z.object({
       daily_budget_cents: z.number().int().positive().optional()
         .describe("Daily budget in cents. Omit for benchmark-only questions. Provide for budget adequacy checks."),
       total_budget_cents: z.number().int().positive().optional()
-        .describe("The user's TOTAL budget in cents when they give a lump sum instead of a daily (e.g. 200000 = $2,000). Returns spend_allocation: how far the total goes at the learning-floor daily, and whether it can run that floor for Meta's ~7-day learning window — so you decide the daily × duration split instead of assuming one."),
+        .describe("The user's ONE-TIME TOTAL budget in cents when they give a lump sum with no recurrence (e.g. 200000 = '$2,000 to spend'). Returns budget_allocation: concrete pickable options (concentrate at the learning floor vs raise the budget) each tagged with whether it clears Meta's ~7-day learning phase. Use monthly_budget_cents instead when the budget recurs each month."),
+      monthly_budget_cents: z.number().int().positive().optional()
+        .describe("The user's RECURRING MONTHLY budget in cents (e.g. 200000 = '$2,000/month'). Returns budget_allocation: concrete pickable options — spread evenly if the natural daily clears the learning floor, otherwise the real tradeoff (concentrate to exit learning and get a clean read, spread thin and stay learning-limited, or raise the budget to sustain the floor all month). NEVER pre-divide a monthly by 30 yourself; pass it here and present the options."),
       objective: z.enum(["SALES", "LEADS", "TRAFFIC", "AWARENESS", "ENGAGEMENT"]).default("SALES")
         .describe("Campaign objective. Default SALES if user hasn't specified."),
       margin_percent: z.number().min(0).max(100).optional()
@@ -210,6 +213,7 @@ export function createConsultBudgetAssessmentTool(context) {
     execute: async ({
       daily_budget_cents,
       total_budget_cents,
+      monthly_budget_cents,
       objective,
       margin_percent,
       aov_cents,
@@ -259,14 +263,22 @@ export function createConsultBudgetAssessmentTool(context) {
           country,
         });
 
-        // Compute break-even from margin if provided
+        // Break-even keys on the ADVERTISED UNIT PRICE, not the basket AOV. For a
+        // cold prospecting campaign the honest revenue per conversion is the price
+        // of the product the ad sells — a first-time cold buyer buys the pad, not
+        // the store's average basket, and the basket AOV isn't ad-attributed. Mirror
+        // of effectiveAov / resolveRevenuePerOrder (unit-price default). The chat tool
+        // can't see aov_source to distinguish an owner-stated AOV from the
+        // shopify_basket proxy, so it defaults to price; the plan-side resolver honors
+        // an explicit user_manual AOV, and the plan is authoritative. AOV substitutes
+        // only when there's no price at all.
         let breakEvenROAS = null;
         let breakEvenCPA = null;
-        const effectiveAov = aov_cents ?? price_cents ?? null;
+        const breakEvenRevenueCents = price_cents ?? aov_cents ?? null;
         if (margin_percent && margin_percent > 0) {
           breakEvenROAS = Math.round((1 / (margin_percent / 100)) * 100) / 100;
-          if (effectiveAov) {
-            breakEvenCPA = Math.round(effectiveAov * (margin_percent / 100));
+          if (breakEvenRevenueCents) {
+            breakEvenCPA = Math.round(breakEvenRevenueCents * (margin_percent / 100));
           }
         }
 
@@ -461,7 +473,7 @@ export function createConsultBudgetAssessmentTool(context) {
         if (precision !== "personalized" && precision !== "personalized_history" && precision !== "user_reported") {
           if (!industryCategory) missingInputs.push({ key: "industry" });
           if (!product_type) missingInputs.push({ key: "product_type" });
-          if (!effectiveAov) missingInputs.push({ key: "product_price" });
+          if (!breakEvenRevenueCents) missingInputs.push({ key: "product_price" });
           if (!aov_cents) missingInputs.push({ key: "product_aov" });
           if (!margin_percent) missingInputs.push({ key: "product_margin" });
         }
@@ -548,30 +560,46 @@ export function createConsultBudgetAssessmentTool(context) {
         const recommendedDailyLowCents = dailyRecommendationCents;
         const recommended_daily_range_display = daily_recommendation_display;
 
-        // ── Spend allocation (total budget → daily × duration) ────────────
-        // When the user gives a TOTAL, split it against the learning floor so
-        // the LLM decides how to spend it instead of dividing by an assumed
-        // duration. The floor here is the EXPECTED daily to hit ~50 sales/week
-        // (the low end of the recommended range); Meta needs ~50 events in
-        // LEARNING_DAYS (7) to exit learning, so days_at_floor < 7 means no
-        // duration clears learning — the honest "seed the pixel or raise it"
-        // case. These are FACTS; the LLM frames the tradeoff and picks the
-        // duration. No arbitrary default anywhere.
-        let spend_allocation = null;
+        // ── Budget allocation (envelope → pickable options) ───────────────
+        // When the user gives an envelope — a recurring MONTHLY budget or a
+        // ONE-TIME total — turn it into concrete options tied to the learning
+        // floor, instead of naively dividing a monthly by 30 or a total by an
+        // assumed duration. The floor here is the daily needed to clear Meta's
+        // learning phase (projected CPA × 50 ÷ 7, $5-rounded). Each option says
+        // whether it clears learning; the LLM presents the tradeoff and confirms
+        // one with the user. Monthly takes precedence when both are somehow set.
+        let budget_allocation = null;
         const floorDailyCents = recommendedDailyLowCents || dailyRecommendationCents;
-        const allocation = computeSpendAllocation({
-          totalBudgetCents: total_budget_cents,
+        const envelopeCents = monthly_budget_cents ?? total_budget_cents ?? null;
+        const envelopePeriod = monthly_budget_cents ? "monthly" : "total";
+        const allocation = computeBudgetAllocationOptions({
+          envelopeCents,
+          period: envelopePeriod,
           floorDailyCents,
           learningDays: LEARNING_DAYS,
         });
         if (allocation) {
-          spend_allocation = {
-            ...allocation,
-            total_budget_cents,
-            total_budget_display: formatDollars(total_budget_cents),
-            floor_daily_cents: floorDailyCents,
-            floor_daily_display: formatDollars(floorDailyCents),
+          budget_allocation = {
+            period: allocation.period,
+            envelope_cents: allocation.envelope_cents,
+            envelope_display: formatDollars(allocation.envelope_cents),
+            floor_daily_cents: allocation.floor_daily_cents,
+            floor_daily_display: formatDollars(allocation.floor_daily_cents),
+            even_daily_cents: allocation.even_daily_cents,
+            even_daily_display: formatDollars(allocation.even_daily_cents),
+            even_clears_learning: allocation.even_clears_learning,
+            days_at_floor: allocation.days_at_floor,
+            clears_learning_at_floor: allocation.clears_learning_at_floor,
+            total_to_clear_learning_cents: allocation.total_to_clear_learning_cents,
             total_to_clear_learning_display: formatDollars(allocation.total_to_clear_learning_cents),
+            monthly_to_sustain_floor_cents: allocation.monthly_to_sustain_floor_cents,
+            monthly_to_sustain_floor_display: formatDollars(allocation.monthly_to_sustain_floor_cents),
+            recommended_key: allocation.recommended_key,
+            options: allocation.options.map((o) => ({
+              ...o,
+              daily_display: formatDollars(o.daily_cents),
+              total_display: formatDollars(o.total_cents),
+            })),
           };
         }
 
@@ -581,7 +609,7 @@ export function createConsultBudgetAssessmentTool(context) {
           recommended_daily_low_cents: recommendedDailyLowCents,
           recommended_daily_range_display,
           precision,
-          ...(spend_allocation && { spend_allocation }),
+          ...(budget_allocation && { budget_allocation }),
           ...(userReportedCpaCents && {
             projection_anchor: "user_reported_cpa",
             user_reported_cpa_cents: userReportedCpaCents,

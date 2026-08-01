@@ -140,28 +140,34 @@ export function productEconomicsIncomplete(draft, contextSnapshot) {
 }
 
 /**
- * Cascade for single-product campaign AOV (the only v5 shape today):
- *   1. User override (per-plan): aov_override_cents
- *   2. product.aov_cents (best signal: real basket math when this product converts;
- *      captures cross-sell / bundle behavior at the product level)
- *   3. product.price_cents (conservative single-unit floor; under-counts cross-sell
- *      but is a SAFE error — keeps us honest about what we know)
+ * Cascade for the VALUE side (revenue per conversion → break-even / target CPA /
+ * ROAS) of a single-product campaign:
+ *   1. Per-plan override (aov_override_cents) — an explicit "use this order value
+ *      for THIS campaign" statement. The only lever that raises break-even above
+ *      unit price today (measured ad-attributed AOV joins it in Phase 2).
+ *   2. product.price_cents — the ADVERTISED UNIT PRICE. This is the DEFAULT.
+ *   3. product.aov_cents (any source) when there's no price — last resort so a
+ *      priced-less product still has economics; flagged honestly.
  *   4. null → gap classifier fires; user fills via product_pricing card
  *
- * INTENTIONALLY NO BUSINESS_ECONOMICS FALLBACK. Account-wide AOV is a weighted
- * average across the catalog, biased by high-AOV products. Using it for a
- * low-priced item (e.g. $10 gift card while business AOV is $1000) inflates
- * revenue projections by 100×, which makes a structurally unprofitable plan
- * look fine and obscures the real economics. The conversion value for a
- * single-product campaign is what THAT product's buyer's basket totals — not
- * what your average customer spends. If we don't know it, fall to product
- * price and accept under-counting cross-sell. That's a conservative error;
- * the user can override on the pricing card.
+ * WHY UNIT PRICE IS THE DEFAULT (not the product AOV, even user_manual):
+ * break-even is the max CPA to acquire ONE cold conversion. A cold Meta
+ * prospecting conversion is a first-time, single-intent order — worth the
+ * advertised price of the product the ad sells, not the store's average basket.
+ * The product-level `aov_cents` (shopify_basket OR user_manual) is a store/basket
+ * average: dominated by returning + multi-item buyers, confounded (an order
+ * "containing the pad" may be driven by OTHER items), and not ad-attributed. A
+ * manually-entered AOV doesn't rescue it — it's still the overall average, the
+ * wrong population for cold. So the product AOV is a CONTEXT signal ("buyers of
+ * this typically spend $99/order → consider a bundle"), never the break-even
+ * driver. Basket upside is EARNED by measured data (Phase 2: ad-attributed AOV
+ * from a past campaign), or stated per-campaign via the override — not assumed.
  *
- * AOV and margin are SOURCE-COUPLED — both come from the product (or both
- * from a user override). They never split sources because product economics
- * are a coupled pair (you can't mix one product's AOV with another's margin
- * and call it the break-even).
+ * STILL NO BUSINESS_ECONOMICS FALLBACK — an account-wide catalog average would
+ * inflate a low-priced item's revenue (a $10 gift card in a $1000-AOV catalog).
+ *
+ * AOV and margin stay SOURCE-COUPLED — you can't pair one product's revenue with
+ * another product's (or the catalog's) margin and call it a break-even.
  *
  * @returns {EffectiveValue}
  */
@@ -169,11 +175,14 @@ export function effectiveAov(draft, contextSnapshot) {
   const u = draft?.user_inputs?.aov_override_cents;
   if (u != null) return { value: u, source: "user_override" };
   const product = chosenProduct(draft, contextSnapshot);
-  if (product?.aov_cents > 0) {
-    return { value: product.aov_cents, source: "product_aov", asOf: undefined };
-  }
+  // Default: advertised unit price — the honest ad-attributable cold-conversion
+  // value. The product AOV (even user_manual) is NOT used for break-even.
   if (product?.price_cents > 0) {
     return { value: product.price_cents, source: "product_price", asOf: undefined };
+  }
+  // No price at all — fall back to whatever AOV exists rather than null out.
+  if (product?.aov_cents > 0) {
+    return { value: product.aov_cents, source: "product_aov_basket", asOf: undefined };
   }
   return NULL_RESULT;
 }

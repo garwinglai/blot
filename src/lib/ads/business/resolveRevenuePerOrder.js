@@ -2,33 +2,30 @@
  * resolveRevenuePerOrder — single source of truth for "what's the per-order
  * revenue we should use for profitability math?"
  *
- * Per-order revenue (AOV — average order value) is what Blot multiplies by
- * conversions to get projected revenue, and what break-even CPA divides
- * margin against. It is NOT the same as the product's listed unit price —
- * an actual order containing this product may include bundled items,
- * upsells, or accessories, and that basket-level total is what Meta
- * captures via purchase action_values.
+ * Per-order revenue is what Blot multiplies by conversions to get projected
+ * revenue, and what break-even CPA divides margin against.
  *
  * Cascade (highest signal first):
- *   1. Past-campaign AOV override — actual ad-driven revenue per order from
- *      a comparable Meta campaign. Truest projection.
- *   2. product.aov_cents — basket AOV computed from order history containing
- *      this product (captures cross-sell, bundle uplift, multi-item carts).
- *      See computeProductCohortMetrics.js:209.
- *   3. product.price_cents — single-item floor. Under-counts cross-sell but
- *      is a SAFE error: it keeps revenue projections conservative when we
- *      don't have basket data, which is the right direction to err.
- *   4. null — caller decides how to surface the gap (typically the
- *      product_pricing intake card).
+ *   1. Measured/override AOV — ad-attributed revenue per order from a comparable
+ *      past Meta campaign (Phase 2) or an explicit per-plan override. Truest, and
+ *      the only lever that raises break-even above unit price today.
+ *   2. product.price_cents — the ADVERTISED UNIT PRICE. THE DEFAULT.
+ *   3. product.aov_cents (any source) when there's no price — last resort so a
+ *      priceless product still has economics.
+ *   4. null — caller surfaces the gap (product_pricing intake card).
  *
- * INTENTIONALLY NO BUSINESS_ECONOMICS / ACCOUNT-WIDE AOV FALLBACK. Account-
- * level AOV is a weighted catalog average biased by high-AOV products;
- * pairing it with a low-priced item (e.g. $10 gift card while business
- * AOV is $1000) would inflate revenue projections by orders of magnitude
- * and make structurally unprofitable plans look fine. The same rationale
- * is documented at length in lib/ai/agents/strategist/resolvers.js — this
- * resolver mirrors that cascade so plan-build math and strategist-phase
- * math agree.
+ * WHY UNIT PRICE IS THE DEFAULT, not the product AOV (even user_manual):
+ * break-even is the max CPA to acquire ONE cold conversion — a first-time,
+ * single-intent order worth the advertised price, not the store's average basket.
+ * The product-level `aov_cents` (shopify_basket OR user_manual) is a store/basket
+ * average: dominated by returning + multi-item buyers, confounded (the order may
+ * be driven by OTHER items), and not ad-attributed. A hand-entered AOV doesn't
+ * rescue it — still the overall average, the wrong population for cold. Basket
+ * upside is EARNED by measured data (step 1), not assumed. Mirror of effectiveAov
+ * in strategist/resolvers.js so plan-build and strategist-phase math agree.
+ *
+ * STILL NO BUSINESS_ECONOMICS / ACCOUNT-WIDE AOV FALLBACK (would inflate a
+ * low-priced item's revenue in a high-AOV catalog).
  */
 
 /**
@@ -66,6 +63,7 @@
  * @returns {ResolvedRevenue | null}
  */
 export function resolveRevenuePerOrder({ override = null, product = null } = {}) {
+  // 1. Measured/override AOV (ad-attributed past campaign, or explicit per-plan).
   if (override && Number.isFinite(override.cents) && override.cents > 0) {
     return {
       cents: override.cents,
@@ -74,17 +72,22 @@ export function resolveRevenuePerOrder({ override = null, product = null } = {})
     };
   }
 
-  if (product && Number.isFinite(product.aov_cents) && product.aov_cents > 0) {
-    return {
-      cents: product.aov_cents,
-      source: "product_basket_aov",
-    };
-  }
-
+  // 2. DEFAULT: advertised unit price — honest, ad-attributable cold-conversion
+  //    value. The product AOV (even user_manual) is a store/basket average, the
+  //    wrong population for cold — not used for break-even (see header).
   if (product && Number.isFinite(product.price_cents) && product.price_cents > 0) {
     return {
       cents: product.price_cents,
       source: "product_price",
+    };
+  }
+
+  // 3. No price at all — last-resort AOV so a priceless product still has
+  //    economics, flagged honestly.
+  if (product && Number.isFinite(product.aov_cents) && product.aov_cents > 0) {
+    return {
+      cents: product.aov_cents,
+      source: "product_basket_aov",
     };
   }
 
@@ -109,7 +112,7 @@ export function describeRevenueSource(source, provenance) {
     case "product_basket_aov":
       return "basket AOV from your order history";
     case "product_price":
-      return "product list price";
+      return "product unit price";
     default:
       return "unknown";
   }

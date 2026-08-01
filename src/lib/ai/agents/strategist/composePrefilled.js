@@ -66,10 +66,14 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
   });
   const baseAovCents = resolvedAov?.cents ?? null;
   const aovSource = resolvedAov?.source ?? null;
+  // Margin is SOURCE-COUPLED with the revenue-per-order above — user override,
+  // else THIS product's margin, else null (the gap classifier then surfaces the
+  // pricing card). No store-wide fallback: pairing a product-scoped revenue with
+  // a catalog-average margin (cs.business.margin_pct / brandKit.profit_margin_percent)
+  // fabricates a break-even — the exact split effectiveMargin's lock forbids, which
+  // this line previously violated.
   const baseMarginPct = ui.margin_override_pct
     ?? product?.margin_pct
-    ?? cs.business?.margin_pct
-    ?? brandKit?.profit_margin_percent
     ?? null;
 
   // OFFER economics — fold the confirmed offer's margin/AOV hit into the numbers
