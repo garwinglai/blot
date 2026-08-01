@@ -39,9 +39,10 @@ describe("formatSelectionPlaybook — no prescriptive guidance (LLM decides)", (
     expect(text).toMatch(/clip is the ONLY way/i);
   });
 
-  it("DOES offer the animate fallback when video is buildable", () => {
+  it("routes a buildable video through build_campaign, NOT the standalone reel tool", () => {
     const text = renderFormatMenu(formatEligibility({ surface: "build", aiMotionEnabled: true }));
-    expect(text).toMatch(/you can animate a product photo/i);
+    expect(text).toMatch(/call build_campaign/i);
+    expect(text).toMatch(/do NOT use generate_reel/i);
   });
 
   it("never promises to assemble the user's own images into a carousel at build", () => {

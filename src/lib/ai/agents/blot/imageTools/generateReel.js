@@ -37,7 +37,10 @@ export function createGenerateReelTool(context) {
       "product photo, an @-mentioned product's image, or a previously generated " +
       "ad image) and a short motion direction describing how the shot should " +
       "move (camera movement, what animates). One ~5s clip per call. This is a " +
-      "video — do NOT use it for still images (use generate_ad / edit_image).",
+      "video — do NOT use it for still images (use generate_ad / edit_image). " +
+      "This makes a STANDALONE reel (saved to the library). Do NOT use it to build " +
+      "a CAMPAIGN ad's video — for that, set the angle's format to video and call " +
+      "build_campaign, which generates the clip into the plan.",
     inputSchema: z.object({
       image_url: z.string().url().describe(
         "URL of the starting frame to animate — a product photo, @-mentioned " +

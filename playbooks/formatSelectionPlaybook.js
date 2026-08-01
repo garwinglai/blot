@@ -130,7 +130,7 @@ export function renderFormatMenu(eligibility = null) {
   // Video — offer the animate fallback ONLY when video is actually buildable
   // (a clip exists, or AI motion is enabled). Otherwise a clip is the ONLY path.
   if (eligibility.video) {
-    lines.push("- Video: ask if they have a short clip to run as the ad. If they don't, you can animate a product photo / generated scene into a clip.");
+    lines.push("- Video: ask if they have a short clip to run as the ad. If they don't, the CAMPAIGN BUILD animates the product into a clip for you — so when they okay it (\"animate it\", \"generate\"), set this angle's recommended_format to \"video\" and call build_campaign; it generates the clip straight into the plan, exactly like an image ad. Do NOT use generate_reel to make a separate preview in chat — that tool is for a STANDALONE reel saved to the library, not a campaign ad's creative.");
   } else {
     lines.push("- Video: you CANNOT generate a video right now — a user-provided clip is the ONLY way to run this angle as a video. Ask if they have one; if they don't, do NOT promise to make a video (say so plainly and use a single image or carousel instead).");
   }
