@@ -24,6 +24,14 @@ describe("formatSelectionPlaybook — no prescriptive guidance (LLM decides)", (
     expect(text).not.toMatch(/best for|good for|use .* when|wins when/);
     expect(text).toMatch(/you choose|your own judgment/);
   });
+
+  it("tells Blot to ASK for the user's own asset before generating (any format)", () => {
+    const text = renderFormatMenu(formatEligibility({ surface: "build", hasMotionSource: false }));
+    expect(text).toMatch(/ask first/i);
+    // Format-specific asks: a clip for video, images for a carousel.
+    expect(text.toLowerCase()).toMatch(/clip/);
+    expect(text.toLowerCase()).toMatch(/never auto-generate a video or carousel without asking/i);
+  });
 });
 
 describe("formatSelectionPlaybook — formatEligibility (the honesty gate)", () => {

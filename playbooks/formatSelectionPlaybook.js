@@ -118,6 +118,7 @@ export function clampFormatToEligible(recommended, eligibility) {
 export function renderFormatMenu(eligibility = null) {
   const lines = [
     "[CREATIVE FORMAT] You choose the ad format for each angle — single image, video, or carousel. Use your own judgment from the product, the angle, and what the user has; recommend a format and let the USER pick (they decide per ad). Don't default to a static out of habit.",
+    "ASK FIRST, GENERATE SECOND. For whatever format you land on, ask the user for their OWN asset before you generate one — exactly as you do for a static image. For a VIDEO, ask if they have a short clip to run, or an image they'd like you to animate (their own footage beats a generated clip). For a CAROUSEL, ask if they have images for the cards. For a SINGLE IMAGE, ask if they have one to use. Generate only when they have nothing or tell you to go ahead. NEVER auto-generate a video or carousel without asking first.",
   ];
   if (!eligibility) {
     lines.push(`Formats: ${CREATIVE_FORMATS.map((f) => FORMAT_MENU[f].label).join(", ")}.`);
