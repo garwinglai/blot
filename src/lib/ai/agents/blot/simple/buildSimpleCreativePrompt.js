@@ -23,7 +23,7 @@ import {
   renderAnchorBlock,
 } from "@/lib/ai/agents/blot/contextBlocks/creativePhase";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
-import { isCarouselGenEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
+import { isCarouselGenEnabled, isAiMotionEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 
 // The strategic rigor that makes a cohort actually TEST something: image-first,
 // the angle-count math, diversity, the consent-gated lock, one-at-a-time build
@@ -151,7 +151,7 @@ function buildPlanContextLines(cp) {
         surface: "build",
         hasMotionSource,
         assetCount: shared.length + (productImageCount > 0 ? 1 : 0),
-        aiMotionEnabled: false,
+        aiMotionEnabled: isAiMotionEnabled(),
         carouselGenEnabled: isCarouselGenEnabled(),
       }),
     ),

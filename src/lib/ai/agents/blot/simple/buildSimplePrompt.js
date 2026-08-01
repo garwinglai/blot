@@ -26,7 +26,7 @@ import {
 } from "@/lib/ai/shared/voice";
 import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
-import { isUnifiedCreativeBuildEnabled, isCarouselGenEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
+import { isUnifiedCreativeBuildEnabled, isCarouselGenEnabled, isAiMotionEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import {
@@ -168,9 +168,10 @@ function buildFormatBlock(sharedImages) {
     surface: "build",
     hasMotionSource,
     assetCount: (Array.isArray(sharedImages) ? sharedImages : []).length,
-    // AI product-motion is a later slice; build-time carousel generation is
-    // behind a flag (Slice 6) — when on, the decider can auto-build a carousel.
-    aiMotionEnabled: false,
+    // Both behind flags: AI product-motion (Slice 4) lets the decider auto-build
+    // video without a user clip; carousel generation (Slice 6) auto-builds a
+    // carousel. When on, the decider treats them as buildable.
+    aiMotionEnabled: isAiMotionEnabled(),
     carouselGenEnabled: isCarouselGenEnabled(),
   });
   return renderFormatMenu(eligibility);

@@ -194,16 +194,31 @@ input side is ready; the output side (plan → Meta) is the gap.
 
 Sequenced so each is independently shippable and flips one eligibility flag.
 
-### Slice 4 — AI product-motion video GENERATION ⬜ (unlocks video auto-build)
-- Route existing `generateReel` (Fal REEL_MODELS, 9:16) into the cohort as a real
-  generated `media_type=video` — the product image is the seed, motion is the pan/
-  push-in "living product photo" (NOT narrative UGC).
-- Deterministic hook-text COMPOSITOR: overlay the approved hook line onto the clip
-  (never model-rendered text — Kling/Veo can't render legible text).
-- New box mode in `resolveBoxMode` + a video branch in buildCohortCreatives/
-  generateOneCreative; push already handles video (Slice 2).
-- Flip `aiMotionEnabled` → true when live. ⚠️ Fal video gen costs $/clip — surface
-  on the approval/apply card.
+### Slice 4 — AI product-motion video GENERATION ✅ v1 SHIPPED behind flag (2026-07-31)
+- `generateProductMotionVideo.js` (NEW): generate the ad image (generateOneCreative)
+  → animate that exact frame into a short clip (generateReel, deterministic
+  PRODUCT_MOTION_PROMPT = slow push-in "living product photo", NOT UGC) → persist.
+  Honest degrade: video step fails but image landed → returns fallbackImageAssetId
+  (caller binds a still); image fails → error. 5 tests.
+- `saveVideoToAssets.js` (NEW): server-side clip→`videos` bucket + assets row
+  (file_type=video), mirrors saveImageToAssets contract (there was no reusable
+  server path — only the save-generated-video API route).
+- buildCohortCreatives worker: video branch when `angle.recommended_format==="video"`
+  + mode generate + flag on. Binds the asset_id; mime drives media_type at the
+  bridge (same as a drop-in clip), so the editor shows "Video" and push runs video.
+- v1 has NO burned-in hook text (owner decision 2026-07-31 — hook rides in the ad
+  copy). Deterministic text COMPOSITOR = deferred slice (no video-text capability
+  exists; needs a mechanism/approval — Fal ffmpeg endpoint or similar).
+- Flag `isAiMotionEnabled()` (AI_MOTION_ENABLED, DEFAULT OFF — ships dark; Fal reel
+  gen = $/clip + slow ~5min). Wired into `aiMotionEnabled` in both build prompts.
+- ⚠️ FLIP AI_MOTION_ENABLED=true to enable; verify clip quality in-app first. Full
+  suite 3192 green.
+
+### Slice 4b — Video hook-text compositor ⬜ (deferred, needs mechanism/approval)
+- Burn the approved hook line onto the generated clip deterministically. No video-
+  text capability in the codebase (no ffmpeg/canvas). Options: a Fal ffmpeg/compose
+  endpoint (external call, not a local lib) or similar. Requires owner approval per
+  the no-new-libraries rule. Until then, v1 clips carry the hook in the ad copy.
 
 ### Slice 6 — Carousel GENERATION ✅ SHIPPED behind flag (2026-07-31)
 - `generateCarouselCards.js` (NEW): generates N distinct cards for one box via

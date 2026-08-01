@@ -32,3 +32,20 @@ export function isUnifiedCreativeBuildEnabled() {
 export function isCarouselGenEnabled() {
   return process.env.CAROUSEL_GEN_ENABLED === "true";
 }
+
+/**
+ * Feature flag for AI product-motion video GENERATION (Slice 4).
+ *
+ * ON lets buildCohortCreatives generate a video for a box whose angle recommends
+ * `video` even when the user shared no clip: generate the ad image, then animate
+ * it into a short "living product photo" clip (generateReel). Flips
+ * `aiMotionEnabled` in the format decider's eligibility gate, so the decider can
+ * auto-build video, not just recommend it.
+ *
+ * DEFAULT OFF — ships dark. Video gen spends Fal reel credits ($/clip) and is
+ * slow (up to ~5 min); flip AI_MOTION_ENABLED="true" once verified in-app. v1 has
+ * no burned-in hook text (the hook rides in the ad copy).
+ */
+export function isAiMotionEnabled() {
+  return process.env.AI_MOTION_ENABLED === "true";
+}

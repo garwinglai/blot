@@ -1,0 +1,99 @@
+/**
+ * generateProductMotionVideo — build an AI product-motion video for ONE box.
+ *
+ * The "living product photo": generate the ad image with the normal engine, then
+ * animate that exact frame into a short vertical clip (a gentle push-in / parallax,
+ * NOT narrative UGC). The generated still is the seed frame, so the clip is the
+ * same designed scene, moving. Copy comes from the still's generation.
+ *
+ * v1 has NO burned-in hook text (owner decision 2026-07-31): the hook lives in the
+ * ad's primary text + headline, like most DTC video ads. A deterministic text
+ * compositor is a later slice.
+ *
+ * Returns { videoAssetId, generatedCopy, fallbackImageAssetId } on success. On a
+ * VIDEO failure after the image succeeded, returns fallbackImageAssetId + copy so
+ * the caller can honestly degrade to a single image instead of failing the box.
+ * Returns { error } only when even the image couldn't be produced.
+ */
+
+import { generateOneCreative } from "./generateOneCreative";
+import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
+import { saveVideoToAssets } from "@/services/assets/saveVideoToAssets";
+import { generateReel } from "@/services/fal";
+
+// Deterministic motion direction — a "living product photo", not a story. Kept
+// here (not LLM-authored) so every product-motion clip moves the same restrained
+// way; the creative variety is in the generated scene, not the camera move.
+export const PRODUCT_MOTION_PROMPT =
+  "Subtle, premium product motion: the camera slowly pushes in on the product with a gentle parallax. " +
+  "The product stays sharp and centered. No people, no added text, no scene change — just a slow, clean, high-end move.";
+
+const MOTION_DURATION_SEC = 5;
+
+/**
+ * @param {Object} args
+ * @param {Object} args.baseArgs - generateOneCreative args for this box.
+ * @param {string} args.planId
+ * @param {string} args.userId
+ * @param {Object} args.supabase
+ * @param {Object} [args.meter]
+ * @returns {Promise<{videoAssetId?: string, fallbackImageAssetId?: string, generatedCopy?: Object, error?: string}>}
+ */
+export async function generateProductMotionVideo({ baseArgs, planId, userId, supabase, meter = null }) {
+  const adIndex = baseArgs?.adIndex;
+
+  // 1. Generate the ad image (the seed frame). No overlay text — the clip carries none.
+  let gen;
+  try {
+    gen = await generateOneCreative({ ...baseArgs, directedOverlayText: null });
+  } catch (err) {
+    return { error: `image_gen_threw: ${err?.message || "unknown"}` };
+  }
+  if (gen?.error || !gen?.imageResult?.ok) {
+    return { error: gen?.error || gen?.imageResult?.error || "image_gen_failed" };
+  }
+  const generatedCopy = gen.generatedCopy || {};
+
+  // Persist the still first — it's both the clip's seed and the honest fallback
+  // if the video step fails.
+  const savedImg = await saveImageToAssets({
+    imageUrl: gen.imageResult.url,
+    fileName: `motion-${String(planId).slice(0, 8)}-ad${adIndex}-frame`,
+    userId,
+    supabase,
+    category: "lifestyle",
+    sourceUrl: gen.imageResult.url,
+  });
+  const fallbackImageAssetId = savedImg?.success ? savedImg.data.id : null;
+
+  // 2. Animate the frame into a clip.
+  let reel;
+  try {
+    reel = await generateReel({
+      imageUrl: gen.imageResult.url,
+      prompt: PRODUCT_MOTION_PROMPT,
+      durationSec: MOTION_DURATION_SEC,
+      meter,
+    });
+  } catch (err) {
+    return { fallbackImageAssetId, generatedCopy, error: `video_gen_threw: ${err?.message || "unknown"}` };
+  }
+  if (!reel?.ok || !reel?.url) {
+    return { fallbackImageAssetId, generatedCopy, error: reel?.error || "video_gen_failed" };
+  }
+
+  // 3. Persist the clip to the library as a first-class video asset.
+  const savedVid = await saveVideoToAssets({
+    videoUrl: reel.url,
+    fileName: `motion-${String(planId).slice(0, 8)}-ad${adIndex}`,
+    userId,
+    supabase,
+    description: "AI product-motion video",
+    sourceUrl: reel.url,
+  });
+  if (!savedVid?.success || !savedVid?.data?.id) {
+    return { fallbackImageAssetId, generatedCopy, error: savedVid?.error || "video_save_failed" };
+  }
+
+  return { videoAssetId: savedVid.data.id, generatedCopy, fallbackImageAssetId };
+}

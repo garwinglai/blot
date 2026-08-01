@@ -35,7 +35,8 @@ import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateOneCreative } from "./generateOneCreative";
 import { generateCarouselCards } from "./generateCarouselCards";
-import { isCarouselGenEnabled } from "../flag";
+import { generateProductMotionVideo } from "./generateProductMotionVideo";
+import { isCarouselGenEnabled, isAiMotionEnabled } from "../flag";
 import { planCohortVisualDirections, isCohortDiversityEnabled } from "./planCohortVisualDirections";
 import { copyFromGeneratedAd } from "./buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
@@ -245,6 +246,56 @@ export async function buildCohortCreatives({
       // On-image words the cohort director decided for this ad (may be null). Rides
       // with directedScene so the text pairs with the scene it was written for.
       const directedOverlayText = cohortDirections?.[box.ad_index]?.overlay_text || null;
+
+      // AI PRODUCT-MOTION VIDEO (Slice 4). When this box's angle recommends video
+      // and AI motion is enabled, generate the ad image and animate it into a clip,
+      // binding it as a video. Only for 'generate' boxes — a user's drop-in clip
+      // already binds as video by its asset mime. Honest degrade: video step fails
+      // but the image landed → bind the image; nothing → the failure path. The
+      // asset's mime drives media_type at the bridge, so binding the asset_id is
+      // enough (no media_type set here), same as a drop-in clip.
+      if (isAiMotionEnabled() && mode === "generate" && box?.angle?.recommended_format === "video") {
+        const res = await generateProductMotionVideo({ baseArgs, planId, userId, supabase });
+        const boundAssetId = res.videoAssetId || res.fallbackImageAssetId || null;
+        if (boundAssetId) {
+          const { creatives: cur, locked_state } = await loadDraft(supabase, userId, planId);
+          const idx = (cur || []).findIndex((c) => c?.ad_index === box.ad_index);
+          if (idx === -1) return { ok: false };
+          cur[idx] = applyBind(cur[idx], {
+            angle: box.angle,
+            asset_id: boundAssetId,
+            copy: copyFromGeneratedAd(res.generatedCopy),
+            cta: res.generatedCopy?.cta || null,
+          });
+          await writeDraft(supabase, userId, planId, cur, locked_state);
+          filled++;
+          if (!res.videoAssetId) {
+            console.warn("[buildCohortCreatives] product-motion degraded to still image", {
+              plan_id: planId, ad_index: box.ad_index, reason: res.error,
+            });
+          }
+          await patchPhaseState(supabase, userId, planId, {
+            generation_progress: {
+              total: (cur || []).length,
+              completed: (cur || []).filter((c) => deriveStatus(c) === "complete").length,
+              current_angle: box.angle?.label || null,
+              started_at: new Date().toISOString(),
+            },
+          });
+          return { ok: true };
+        }
+        failures++;
+        failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason: res.error || "video_generation_failed" });
+        await logEvent({
+          level: "warn",
+          source: "creative-build",
+          eventType: "cohort.box_generation_failed",
+          message: `Ad ${box.ad_index} product-motion video failed to generate`,
+          context: { plan_id: planId, ad_index: box.ad_index, mode, reason: res.error || "video_generation_failed" },
+          userId,
+        });
+        return { ok: false };
+      }
 
       // CAROUSEL GENERATION (Slice 6). When this box's angle recommends a
       // carousel and carousel-gen is enabled, generate N distinct card images
