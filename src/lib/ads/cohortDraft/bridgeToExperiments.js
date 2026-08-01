@@ -111,6 +111,11 @@ export function bridgeCohortToRows(creatives, planData = null) {
         // can map each ratio onto Meta surfaces. Push still ships the primary
         // (1:1) asset_id today — variants are recorded, not yet wired to Meta.
         asset_variants: c.asset_variants || null,
+        // Creative format + carousel cards. Carried raw here (asset_ids not yet
+        // signed); persistBridge resolves each card's asset_id → image_url and
+        // sets the primary image_url to card[0] so push's readyAds filter passes.
+        media_type: c.media_type || "image",
+        cards: c.media_type === "carousel" ? (c.cards || []) : null,
         angle_id: angleId,
       })),
     );
@@ -181,6 +186,9 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
         .flatMap((a) => [
           a.asset_id,
           ...Object.values(a.asset_variants || {}).map((v) => v?.asset_id),
+          // Carousel card images need signed URLs too — each card is its own
+          // Meta child_attachment image.
+          ...((a.cards || []).map((card) => card?.asset_id)),
         ])
         .filter((id) => typeof id === "string" && id),
     ),
@@ -225,10 +233,39 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
     const experimentId = expIdByAngle[e.angle_id];
     if (!experimentId) return;
     for (const ad of adsPerExperimentIndex[i]) {
+      // Carousel: resolve each card's asset_id → signed image_url, dropping cards
+      // whose image didn't resolve. The primary image_url becomes card[0]'s image
+      // (the thumbnail + what push's readyAds filter checks).
+      const isCarousel = ad.media_type === "carousel" && Array.isArray(ad.cards) && ad.cards.length > 0;
+      const resolvedCards = isCarousel
+        ? ad.cards
+            .map((card) => ({
+              asset_id: card.asset_id || null,
+              image_url: card.asset_id ? assetById[card.asset_id] || null : null,
+              headline: card.headline || null,
+              description: card.description || null,
+              cta: card.cta || null,
+              landing_url: card.landing_url || null,
+            }))
+            .filter((card) => card.image_url)
+        : null;
+
+      // Media type: carousel wins; else derive from the bound asset (video vs
+      // image). Slice 2 promotes this to a real column; metadata keeps it
+      // migration-free for now.
+      let mediaType;
+      if (isCarousel) mediaType = "carousel";
+      else if (ad.asset_id) mediaType = mediaById[ad.asset_id]?.isVideo ? "video" : "image";
+      else mediaType = null;
+
+      const primaryImageUrl = isCarousel
+        ? (resolvedCards[0]?.image_url || null)
+        : (ad.asset_id ? assetById[ad.asset_id] || null : null);
+
       adRows.push({
         user_id: userId,
         experiment_id: experimentId,
-        image_url: ad.asset_id ? assetById[ad.asset_id] || null : null,
+        image_url: primaryImageUrl,
         status: "generated",
         metadata: {
           ad_set_id_local: ad.ad_set_id_local,
@@ -237,12 +274,14 @@ export async function persistBridge({ supabase, userId, planId, creatives, planD
           asset_id: ad.asset_id,
           angle_id: ad.angle_id,
           placements: ad.placements,
-          // Media type of the bound asset, so the push can branch instead of
-          // assuming every creative is a static. Slice 2 promotes this to a
-          // real column; metadata keeps it migration-free for now.
-          media_type: ad.asset_id
-            ? (mediaById[ad.asset_id]?.isVideo ? "video" : "image")
-            : null,
+          media_type: mediaType,
+          // For a video creative, the clip URL push uploads to Meta's /advideos.
+          // (image_url above also carries it so the readyAds filter passes.) Null
+          // for image/carousel.
+          video_url: mediaType === "video" ? primaryImageUrl : null,
+          // Resolved carousel cards (image_url + copy per card) for push's
+          // child_attachments builder. Null for non-carousel creatives.
+          cards: resolvedCards,
           // Attach the signed URL to each ratio so the push's placement asset
           // customization can map them onto Meta surfaces without re-signing.
           asset_variants: signVariantUrls(ad.asset_variants, assetById),

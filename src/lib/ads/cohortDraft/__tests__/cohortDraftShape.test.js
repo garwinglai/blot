@@ -362,3 +362,82 @@ describe("validateCreative", () => {
     expect(v.valid).toBe(false);
   });
 });
+
+// ── Carousel (media_type + cards) ────────────────────────────────────────
+
+describe("carousel creatives", () => {
+  const uuid = (n) => `${n}${n}${n}${n}${n}${n}${n}${n}-${n}${n}${n}${n}-${n}${n}${n}${n}-${n}${n}${n}${n}-${n}${n}${n}${n}${n}${n}${n}${n}${n}${n}${n}${n}`;
+
+  it("blank creative defaults to image media_type with empty cards", () => {
+    expect(blank.media_type).toBe("image");
+    expect(blank.cards).toEqual([]);
+  });
+
+  it("asset row is filled once >=2 cards carry an image", () => {
+    const oneCard = { ...blank, media_type: "carousel", cards: [{ asset_id: uuid("a") }] };
+    expect(isRowFilled(oneCard, "asset")).toBe(false);
+    const twoCards = {
+      ...blank,
+      media_type: "carousel",
+      cards: [{ asset_id: uuid("a") }, { asset_id: uuid("b") }],
+    };
+    expect(isRowFilled(twoCards, "asset")).toBe(true);
+  });
+
+  it("carousel copy row needs only the shared primary text (headline is per-card)", () => {
+    const c = {
+      ...blank,
+      media_type: "carousel",
+      copy: { primary_texts: [{ text: "Shared message" }], headlines: [], descriptions: [] },
+    };
+    expect(isRowFilled(c, "copy")).toBe(true);
+  });
+
+  it("image creative still requires both primary text and headline", () => {
+    const c = {
+      ...blank,
+      copy: { primary_texts: [{ text: "Body" }], headlines: [], descriptions: [] },
+    };
+    expect(isRowFilled(c, "copy")).toBe(false);
+  });
+
+  it("a whole carousel bind reaches complete", () => {
+    const bound = applyRowUpdate(
+      applyRowUpdate(
+        applyRowUpdate(
+          { ...blank, media_type: "carousel" },
+          "cards",
+          [{ asset_id: uuid("a"), headline: "One" }, { asset_id: uuid("b"), headline: "Two" }],
+        ),
+        "cta",
+        "SHOP_NOW",
+      ),
+      "copy",
+      { primary_texts: [{ text: "Shop the range" }] },
+    );
+    const withAngle = applyRowUpdate(bound, "angle", { label: "Range" });
+    expect(deriveStatus(withAngle)).toBe("complete");
+  });
+
+  it("normalizeCards trims, drops empties, and caps at 10", () => {
+    const c = applyRowUpdate({ ...blank, media_type: "carousel" }, "cards", [
+      { asset_id: uuid("a"), headline: "  Trim me  ", cta: "" },
+      "not an object",
+      ...Array.from({ length: 15 }, () => ({ asset_id: uuid("b") })),
+    ]);
+    expect(c.cards.length).toBe(10);
+    expect(c.cards[0].headline).toBe("Trim me");
+    expect(c.cards[0].cta).toBe(null);
+  });
+
+  it("validateCreative rejects a bad media_type and non-array cards", () => {
+    expect(validateCreative({ ...blank, media_type: "gif" }).valid).toBe(false);
+    expect(validateCreative({ ...blank, cards: "nope" }).valid).toBe(false);
+    expect(validateCreative({ ...blank, media_type: "carousel", cards: [] }).valid).toBe(true);
+  });
+
+  it("media_type and cards are writable row keys", () => {
+    expect(WRITABLE_ROW_KEYS).toContain("media_type");
+    expect(WRITABLE_ROW_KEYS).toContain("cards");
+  });
+});

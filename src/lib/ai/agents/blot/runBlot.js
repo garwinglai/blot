@@ -414,6 +414,10 @@ async function runBlotImpl(args) {
     const gatherAssetIds = [
       ...new Set([
         ...(state.workingDraft?.user_inputs?.asset_ids || []),
+        // Durable per-conversation shared assets (persistSharedAssetIds) — survives
+        // across turns even when there's no working_draft (the build_campaign flow),
+        // so an asset shared on turn 1 is still seen on the "build it" turn.
+        ...(conversation?.metadata?.shared_asset_ids || []),
         ...(productImages || []).map((p) => p?.assetId).filter(Boolean),
       ]),
     ];
@@ -502,6 +506,11 @@ async function runBlotImpl(args) {
     timeZone,
     userMessage: userMessageContent,
     mentionScope,
+    // The vision read of every shared asset this turn (image + video rows).
+    // build_campaign reads it to deterministically force-bind a shared VIDEO the
+    // model forgot to map (a video can't be generated, so if shared it must run
+    // as-is — never left to LLM adherence).
+    sharedImages,
     // User-selected reel model id; read by the generate_reel tool.
     videoModel,
     // User-selected image-gen model id; read by the image tools.

@@ -102,6 +102,150 @@ export function buildLinkAdSpec({ pageId, igUserId, imageUrl, imageHash, link, m
   };
 }
 
+/**
+ * The carousel object_story_spec. Cards ride `link_data.child_attachments[]`,
+ * each { image_hash, link, name (headline), description, call_to_action }. The
+ * shared primary text is `link_data.message`; the top-level `link` is the
+ * default destination for any card that doesn't set its own.
+ *
+ * The caller resolves each card's durable `imageHash` (via uploadAdImage) and
+ * its per-card link before calling — this stays a pure spec builder, mirroring
+ * buildLinkAdSpec. Meta requires 2–10 cards; the caller enforces the count.
+ *
+ * `multiShareOptimized` defaults true (Meta reorders cards by predicted
+ * performance — the recommended default); pass false to preserve the strategist's
+ * exact card order when sequence carries the story.
+ */
+export function buildCarouselAdSpec({
+  pageId,
+  igUserId,
+  link,
+  message,
+  ctaType,
+  cards,
+  multiShareOptimized = true,
+  multiShareEndCard = true,
+}) {
+  const childAttachments = (cards || [])
+    .filter((c) => c?.imageHash)
+    .map((c) => {
+      const cardLink = c.link || link;
+      const cardCta = c.ctaType || ctaType;
+      return {
+        image_hash: c.imageHash,
+        ...(cardLink && { link: cardLink }),
+        ...(c.headline && { name: c.headline }),
+        ...(c.description && { description: c.description }),
+        ...(cardLink && cardCta && { call_to_action: { type: cardCta, value: { link: cardLink } } }),
+      };
+    });
+  return {
+    page_id: pageId,
+    ...(igUserId && { instagram_user_id: igUserId }),
+    link_data: {
+      link: link || undefined,
+      message,
+      child_attachments: childAttachments,
+      multi_share_optimized: multiShareOptimized,
+      multi_share_end_card: multiShareEndCard,
+    },
+  };
+}
+
+/**
+ * The video object_story_spec. A video creative rides `video_data` (not
+ * link_data): `video_id` is the processed Meta video, and a thumbnail is
+ * REQUIRED — Meta rejects a video creative with no `image_url`/`image_hash`.
+ * video_data names its fields differently from link_data: `title` is the
+ * headline, `link_description` is the supporting line, `message` the body.
+ *
+ * Pure spec builder (mirrors buildLinkAdSpec / buildCarouselAdSpec). The caller
+ * resolves the processed videoId + thumbnail first. Instant-form lead ads carry
+ * the form on the CTA, same as the link path.
+ */
+export function buildVideoAdSpec({ pageId, igUserId, videoId, imageUrl, imageHash, link, message, headline, description, ctaType, leadFormId }) {
+  const callToAction = leadFormId
+    ? { type: ctaType || "SIGN_UP", value: { lead_gen_form_id: leadFormId, ...(link && { link }) } }
+    : (link && ctaType ? { type: ctaType, value: { link } } : null);
+  return {
+    page_id: pageId,
+    ...(igUserId && { instagram_user_id: igUserId }),
+    video_data: {
+      video_id: videoId,
+      ...(imageHash ? { image_hash: imageHash } : imageUrl ? { image_url: imageUrl } : {}),
+      message,
+      ...(headline && { title: headline }),
+      ...(description && { link_description: description }),
+      ...(callToAction && { call_to_action: callToAction }),
+    },
+  };
+}
+
+/**
+ * Upload a video to the account's Meta video library and wait for it to finish
+ * processing. Uses `file_url` (Meta fetches the hosted clip) — no multipart
+ * upload. Meta processes asynchronously, so we poll `status.video_status` until
+ * `ready`; a video creative built against a still-`processing` video fails. The
+ * timeout is bounded so we stay inside the Vercel function ceiling.
+ */
+export async function uploadAdVideo(accessToken, adAccountId, videoUrl, { pollMs = 3000, timeoutMs = 240_000 } = {}) {
+  const client = createMetaClient(accessToken);
+  const accountId = normalizeAdAccountId(adAccountId);
+  const res = await client.request(`/${accountId}/advideos`, { method: "POST", body: { file_url: videoUrl } });
+  const videoId = res.id;
+  if (!videoId) throw new Error("Video upload to Meta returned no id.");
+
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const info = await client.request(`/${videoId}`, { params: { fields: "status" } });
+    const state = info?.status?.video_status;
+    if (state === "ready") return { videoId };
+    if (state === "error") throw new Error("Meta couldn't process this video.");
+    await new Promise((r) => setTimeout(r, pollMs));
+  }
+  throw new Error("Meta video processing timed out. Try a shorter or smaller clip.");
+}
+
+/**
+ * Meta auto-generates thumbnails once a video is processed. Return the preferred
+ * one's Meta-hosted URI (reliable for Meta to fetch, unlike a signed URL), for
+ * use as video_data.image_url. Null when none are available yet.
+ */
+export async function fetchVideoThumbnail(accessToken, videoId) {
+  const client = createMetaClient(accessToken);
+  const res = await client.request(`/${videoId}/thumbnails`, { params: { fields: "uri,is_preferred" } });
+  const thumbs = res?.data || [];
+  const preferred = thumbs.find((t) => t.is_preferred) || thumbs[0];
+  return preferred?.uri || null;
+}
+
+/**
+ * Add a video ad (new creative) to an EXISTING ad set — the video analog of
+ * addCreativeToAdSet. Uploads + waits for the video, resolves a thumbnail, then
+ * reuses buildVideoAdSpec + createCreative + createAd. Created PAUSED by default.
+ */
+export async function addVideoToAdSet(accessToken, adAccountId, params) {
+  const { adSetId, videoUrl, thumbnailUrl, message, headline, description, link, ctaType, pageId, igUserId, name, status } = params;
+  if (!adSetId) throw new Error("addVideoToAdSet requires adSetId");
+  if (!videoUrl) throw new Error("addVideoToAdSet requires videoUrl");
+  if (!pageId) throw new Error("addVideoToAdSet requires pageId");
+
+  const { videoId } = await uploadAdVideo(accessToken, adAccountId, videoUrl);
+  const imageUrl = thumbnailUrl || (await fetchVideoThumbnail(accessToken, videoId));
+  const objectStorySpec = buildVideoAdSpec({ pageId, igUserId, videoId, imageUrl, link, message, headline, description, ctaType });
+  const creative = await createCreative(accessToken, adAccountId, {
+    name: name ? `${name} — video` : "Video creative",
+    objectStorySpec,
+  });
+  const ad = await createAd(accessToken, adAccountId, {
+    name: name || headline || "Video ad",
+    adsetId: adSetId,
+    creativeId: creative.id,
+    status: status || "PAUSED",
+  });
+  return { adId: ad.id, creativeId: creative.id };
+}
+
 /** Download an image to bytes for upload. */
 export async function fetchImageBytes(url) {
   const res = await fetch(url);
@@ -147,6 +291,49 @@ export async function addCreativeToAdSet(accessToken, adAccountId, params) {
   });
   const ad = await createAd(accessToken, adAccountId, {
     name: name || headline || "Refresh ad",
+    adsetId: adSetId,
+    creativeId: creative.id,
+    status: status || "PAUSED",
+  });
+  return { adId: ad.id, creativeId: creative.id };
+}
+
+/**
+ * Add a carousel ad (new creative) to an EXISTING ad set — the carousel analog
+ * of addCreativeToAdSet. Uploads each card's image to a durable Meta hash IN
+ * ORDER, then reuses buildCarouselAdSpec + createCreative + createAd. Created
+ * PAUSED by default. Caller resolves pageId/igUserId/link/ctaType (per-card
+ * link/ctaType optional on each card).
+ */
+export async function addCarouselToAdSet(accessToken, adAccountId, params) {
+  const { adSetId, cards, message, link, ctaType, pageId, igUserId, name, status } = params;
+  if (!adSetId) throw new Error("addCarouselToAdSet requires adSetId");
+  if (!pageId) throw new Error("addCarouselToAdSet requires pageId");
+  if (!Array.isArray(cards) || cards.length < 2) {
+    throw new Error("addCarouselToAdSet requires at least 2 cards");
+  }
+
+  // Upload each card's image to a durable hash, preserving card order.
+  const resolved = [];
+  for (const c of cards) {
+    if (!c?.imageUrl) throw new Error("each carousel card requires imageUrl");
+    const imageHash = await uploadAdImage(accessToken, adAccountId, await fetchImageBytes(c.imageUrl));
+    resolved.push({
+      imageHash,
+      headline: c.headline,
+      description: c.description,
+      link: c.link,
+      ctaType: c.ctaType,
+    });
+  }
+
+  const objectStorySpec = buildCarouselAdSpec({ pageId, igUserId, link, message, ctaType, cards: resolved });
+  const creative = await createCreative(accessToken, adAccountId, {
+    name: name ? `${name} — carousel` : "Carousel creative",
+    objectStorySpec,
+  });
+  const ad = await createAd(accessToken, adAccountId, {
+    name: name || "Carousel ad",
     adsetId: adSetId,
     creativeId: creative.id,
     status: status || "PAUSED",

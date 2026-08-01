@@ -40,18 +40,21 @@ export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) 
   if (!Array.isArray(boxes) || !Array.isArray(assetMapping) || assetMapping.length === 0) {
     return { boxes, placed: [], unplaceable: [], rejectedVideos: [] };
   }
-  // A creative box is a STATIC ad box — the Meta push builds link_data with an
-  // image_hash and has no video path. Binding a video here means the ad either
-  // vanishes at push time or uploads video bytes to /adimages. Reject it up
-  // front so the caller can tell the user, instead of failing three layers down.
+  // Videos now bind as drop-in: the Meta push has a video path (buildVideoAdSpec
+  // + async /advideos upload), so a clip flows through to a video_data ad instead
+  // of being rejected. A video is always drop_in — you can't seed or recreate a
+  // clip through the image models — so its `use` is forced regardless of the hint.
   const videoIds = new Set(videoAssetIds || []);
-  const rejectedVideos = assetMapping
-    .filter((m) => m?.asset_id && videoIds.has(m.asset_id))
-    .map((m) => m.asset_id);
-
   const entries = assetMapping
-    .filter((m) => m && m.asset_id && !videoIds.has(m.asset_id))
-    .map((m) => ({ asset_id: m.asset_id, use: m.use || "drop_in", ad_index: m.ad_index }));
+    .filter((m) => m && m.asset_id)
+    .map((m) => ({
+      asset_id: m.asset_id,
+      use: videoIds.has(m.asset_id) ? "drop_in" : (m.use || "drop_in"),
+      ad_index: m.ad_index,
+    }));
+  // rejectedVideos kept in the shape for callers that destructure it, but the
+  // push now accepts video so nothing is rejected here.
+  const rejectedVideos = [];
   if (entries.length === 0) return { boxes, placed: [], unplaceable: [], rejectedVideos };
 
   const next = boxes.map((b) => ({ ...b }));

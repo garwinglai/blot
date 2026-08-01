@@ -48,8 +48,19 @@ export const ROW_KEYS = ["angle", "asset", "landing_url", "cta", "copy"];
 
 // Row keys the PATCH endpoint accepts. A superset of ROW_KEYS: name_override is
 // editable but NOT part of completeness/status (ROW_KEYS drives that), so it
-// lives here instead of polluting the fill logic.
-export const WRITABLE_ROW_KEYS = [...ROW_KEYS, "name_override"];
+// lives here instead of polluting the fill logic. media_type + cards drive the
+// carousel format: they aren't completeness rows on their own (the `asset` and
+// `copy` rows read them), but the PATCH endpoint must accept them.
+export const WRITABLE_ROW_KEYS = [...ROW_KEYS, "name_override", "media_type", "cards"];
+
+// The creative's media format. `image` (default) = one image + optional 1:1/4:5/
+// 9:16 crop variants. `carousel` = an ordered `cards[]` of 2–10 images, each with
+// its own headline/description/cta/landing_url (the creative-level `copy` holds
+// the shared primary text). `video` = a single video asset (Slice 2). One typed
+// creative, one push dispatcher — no parallel per-format tables.
+export const MEDIA_TYPES = ["image", "video", "carousel"];
+export const MIN_CAROUSEL_CARDS = 2;
+export const MAX_CAROUSEL_CARDS = 10;
 
 // Required rows for an ad to count as "complete". Description and
 // landing_url are optional (landing_url falls back to plan-level URL).
@@ -67,6 +78,12 @@ export function isRowFilled(creative, rowKey) {
     case "angle":
       return Boolean(creative.angle && (creative.angle.label || creative.angle.framework));
     case "asset":
+      // Carousel's "asset" is its cards: filled once ≥2 cards carry an image.
+      // The single asset_id is ignored for carousel (cards are the media).
+      if (creative.media_type === "carousel") {
+        const withImage = (creative.cards || []).filter((c) => c?.asset_id).length;
+        return withImage >= MIN_CAROUSEL_CARDS;
+      }
       return Boolean(creative.asset_id);
     case "landing_url":
       return typeof creative.landing_url === "string" && creative.landing_url.trim().length > 0;
@@ -75,6 +92,9 @@ export function isRowFilled(creative, rowKey) {
     case "copy": {
       const c = creative.copy || {};
       const primary = (c.primary_texts || []).some((p) => p?.text && p.text.trim().length > 0);
+      // Carousel headlines live per-card, so the creative-level copy only needs
+      // the shared primary text (Meta's top-level `message`).
+      if (creative.media_type === "carousel") return primary;
       const headline = (c.headlines || []).some((h) => h?.text && h.text.trim().length > 0);
       return primary && headline;
     }
@@ -227,11 +247,45 @@ export function applyRowUpdate(creative, rowKey, value) {
       // A user rename of the ad. Blank clears it (falls back to the derived name).
       next.name_override = typeof value === "string" && value.trim() ? value.trim() : null;
       break;
+    case "media_type":
+      next.media_type = MEDIA_TYPES.includes(value) ? value : "image";
+      break;
+    case "cards":
+      next.cards = normalizeCards(value);
+      break;
     default:
       return creative;
   }
   next.status = deriveStatus(next);
   return next;
+}
+
+// ── Carousel cards ───────────────────────────────────────────────────────
+
+/**
+ * Coerce a carousel `cards` payload to the canonical shape: an ordered array of
+ * { asset_id (uuid|null), headline, description, cta, landing_url } objects.
+ * Trims strings, drops empties to null, caps at MAX_CAROUSEL_CARDS. Cards
+ * without an image are kept (an in-progress card the user is still filling); the
+ * `asset` completeness check counts only image-bearing cards.
+ */
+export function normalizeCards(input) {
+  if (!Array.isArray(input)) return [];
+  const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  return input
+    .map((c) => {
+      if (!c || typeof c !== "object") return null;
+      const asset_id = typeof c.asset_id === "string" && UUID_RE.test(c.asset_id) ? c.asset_id : null;
+      return {
+        asset_id,
+        headline: str(c.headline),
+        description: str(c.description),
+        cta: str(c.cta),
+        landing_url: str(c.landing_url),
+      };
+    })
+    .filter(Boolean)
+    .slice(0, MAX_CAROUSEL_CARDS);
 }
 
 /**
@@ -299,6 +353,9 @@ export function normalizeCopyInput(copy) {
 export function applyBind(creative, bind) {
   if (!creative || !bind) return creative;
   let next = { ...creative };
+  // Media type first — the asset/copy completeness checks branch on it.
+  if (bind.media_type != null) next = applyRowUpdate(next, "media_type", bind.media_type);
+  if (bind.cards != null) next = applyRowUpdate(next, "cards", bind.cards);
   if (bind.angle != null) next = applyRowUpdate(next, "angle", bind.angle);
   // Multi-ratio bind: when a variant set is provided, store it and derive the
   // PRIMARY asset_id from the 1:1 (falling back to an explicit asset_id, then
@@ -404,6 +461,12 @@ export function makeBlankCreative({ ad_index, ad_set_role = "cold", ad_set_index
     // index. Read it via getCreativeAdSetIndex, which falls back from
     // ad_set_role for older drafts that predate this field (no backfill).
     ad_set_index,
+    // Creative format. Defaults to a single image; flipped to `carousel` (cards)
+    // or `video` (Slice 2) when the user/Blot builds that format into this box.
+    media_type: "image",
+    // Carousel cards (only when media_type === "carousel"): ordered array of
+    // { asset_id, headline, description, cta, landing_url }, 2–10. Empty otherwise.
+    cards: [],
     angle: null,
     asset_id: null,
     landing_url: landing_url || null,
@@ -485,6 +548,12 @@ export function validateCreative(creative) {
   }
   if (creative.asset_variants != null && typeof creative.asset_variants !== "object") {
     return { valid: false, reason: "asset_variants must be an object or null" };
+  }
+  if (creative.media_type != null && !MEDIA_TYPES.includes(creative.media_type)) {
+    return { valid: false, reason: "media_type must be image, video, or carousel" };
+  }
+  if (creative.cards != null && !Array.isArray(creative.cards)) {
+    return { valid: false, reason: "cards must be an array or null" };
   }
   return { valid: true, reason: null };
 }

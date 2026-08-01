@@ -52,9 +52,24 @@ export function createGenerateRemainingCreativesTool(ctx) {
         .describe("Optional image direction to carry across all remaining ads (e.g. 'keep the bright outdoor look')."),
     }),
     execute: async ({ style_note }) => {
+      // Creative-phase pins the plan on ctx. In the planning chat (post
+      // build_campaign), there's no creativePhasePlanId — fall back to the most
+      // recent plan for THIS conversation so "rerun the failed ad" works right
+      // where the completion message lives.
       const resolved = resolvePlanId(ctx);
-      if (resolved.error) return resolved.error;
-      const planId = resolved.planId;
+      let planId = resolved.planId || null;
+      if (!planId && ctx?.conversationId) {
+        const { data: recent } = await supabase
+          .from("campaign_plans")
+          .select("id")
+          .eq("conversation_id", ctx.conversationId)
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        planId = recent?.id || null;
+      }
+      if (!planId) return resolved.error || JSON.stringify({ error: "no_plan_in_context" });
 
       try {
         const auth = await verifyPlan(supabase, userId, planId);

@@ -40,6 +40,7 @@ import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
 import { loadDraft, writeDraft, patchPhaseState } from "../tools/sharedHelpers";
+import { logEvent } from "@/lib/utils/eventLog";
 
 // How many creatives to generate at once. Image gen is nano-banana
 // image-to-image (60-120s each) and hits Fal + memory, so we cap the fan-out
@@ -201,6 +202,10 @@ export async function buildCohortCreatives({
 
   let filled = 0;
   let failures = 0;
+  // Which boxes failed + why — returned to the caller so the completion message
+  // can name them, and logged durably (event_logs) so a failure is diagnosable
+  // after the fact instead of vanishing into console.warn.
+  const failedAds = [];
 
   const worker = async (box) => {
     try {
@@ -248,6 +253,7 @@ export async function buildCohortCreatives({
       // an image within the budget.
       const MAX_ATTEMPTS = 2;
       let gen = null;
+      let lastErr = null;
       for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
         const candidate = await generateOneCreative({
           ...baseArgs,
@@ -257,6 +263,7 @@ export async function buildCohortCreatives({
 
         if (candidate.error || !candidate.imageResult?.ok) {
           const err = candidate.error || candidate.imageResult?.error;
+          lastErr = err || "unknown_generation_error";
           // no_product_image is deterministic — retrying can't conjure a product.
           if (candidate.error === "no_product_image") {
             console.warn("[buildCohortCreatives] box gen failed (unretryable)", {
@@ -277,8 +284,18 @@ export async function buildCohortCreatives({
 
       if (!gen) {
         failures++;
+        failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason: lastErr });
         console.warn("[buildCohortCreatives] box left open — generation failed", {
-          plan_id: planId, ad_index: box.ad_index, mode,
+          plan_id: planId, ad_index: box.ad_index, mode, reason: lastErr,
+        });
+        // Durable so the failure is diagnosable later (console-only vanished before).
+        await logEvent({
+          level: "warn",
+          source: "creative-build",
+          eventType: "cohort.box_generation_failed",
+          message: `Ad ${box.ad_index} failed to generate (${mode})`,
+          context: { plan_id: planId, ad_index: box.ad_index, mode, reason: lastErr },
+          userId,
         });
         return { ok: false };
       }
@@ -302,6 +319,7 @@ export async function buildCohortCreatives({
         });
         if (!saved.success || !saved.data?.id) {
           failures++;
+          failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason: `asset_save_failed: ${saved.error || "unknown"}` });
           console.warn("[buildCohortCreatives] asset save failed", {
             plan_id: planId, ad_index: box.ad_index, error: saved.error,
           });
@@ -336,6 +354,7 @@ export async function buildCohortCreatives({
       return { ok: true };
     } catch (boxErr) {
       failures++;
+      failedAds.push({ ad_index: box?.ad_index, angle: box?.angle?.label || null, reason: `threw: ${boxErr?.message || "unknown"}` });
       console.warn("[buildCohortCreatives] box threw", {
         plan_id: planId, ad_index: box?.ad_index, error: boxErr?.message,
       });
@@ -348,5 +367,5 @@ export async function buildCohortCreatives({
   console.log("[buildCohortCreatives] done", {
     plan_id: planId, filled, requested: openBoxes.length, failures,
   });
-  return { filled, requested: openBoxes.length, failures };
+  return { filled, requested: openBoxes.length, failures, failedAds };
 }

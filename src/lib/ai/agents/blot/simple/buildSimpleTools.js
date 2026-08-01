@@ -34,6 +34,7 @@ import { createCreateLeadFormTool } from "@/lib/ai/shared/createLeadForm";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { createSimpleProposePlanTool } from "./proposeCampaignPlan";
 import { createBuildCampaignTool } from "./buildCampaign";
+import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
 import { createSaveProductDetailsTool } from "./saveProductDetails";
 import { createRestoreRecommendationTool } from "./restoreRecommendation";
 import { createInspectWebsiteTool } from "./inspectWebsite";
@@ -118,8 +119,15 @@ export function buildSimpleTools(ctx = {}) {
   // single yes. Gated — off keeps the two-step propose_plan_document → creative
   // phase flow. When on, both are registered: build_campaign for the full build,
   // propose_plan_document still available for a brief-only ask ("just the plan").
+  // build_campaign for the full build, PLUS generate_remaining_creatives so the
+  // "say try again" offer after a partial build actually has a tool to call —
+  // it reruns ONLY the open/incomplete boxes via the same pipeline (angle-aware,
+  // no duplicates), resolving the just-built plan from the conversation.
   const unifiedBuild = isUnifiedCreativeBuildEnabled()
-    ? { build_campaign: createBuildCampaignTool(ctx) }
+    ? {
+        build_campaign: createBuildCampaignTool(ctx),
+        generate_remaining_creatives: createGenerateRemainingCreativesTool(ctx),
+      }
     : {};
 
   return {

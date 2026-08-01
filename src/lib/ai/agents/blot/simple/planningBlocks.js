@@ -61,7 +61,9 @@ THE ONE YES. When you have everything, summarize the plan in a few plain lines �
 
 On the yes, call build_campaign ONCE, passing the plan inputs AND the angles. If the user voiced a goal or posture (scaling appetite, margin sensitivity — "scale hard", "keep every sale profitable"), pass it verbatim as campaign_goal so the strategist can set the cost-per-sale posture. It emits the plan brief and generates every creative automatically. Never call build_campaign with budget_origin "blot_inferred".
 
-AFTER build_campaign returns, keep it brief: your strategist read on this plan, then tell them the brief and creatives are building — they can review each as it lands and tell you what to change. Do NOT restate the numbers (the brief carries them) and do NOT mention a "Build the ads" step.`;
+AFTER build_campaign returns, keep it brief: your strategist read on this plan, then tell them the brief and creatives are building — they can review each as it lands and tell you what to change. Do NOT restate the numbers (the brief carries them) and do NOT mention a "Build the ads" step.
+
+A FAILED AD (one came up empty). The completion message says an ad hit a snag while generating. Do NOT silently leave it or rebuild the whole campaign. OFFER to rerun just the missing one and WAIT for an explicit yes ("want me to try that ad again?"). On their confirmation ("yes", "try again", "regenerate the missing one"), call generate_remaining_creatives — it reruns ONLY the incomplete boxes through the same build pipeline, keeps each ad's angle, and never duplicates an ad. Never re-call build_campaign to fix a failed ad — it won't rebuild an existing campaign. Only rerun on their explicit yes, not automatically.`;
 
 export const MANAGING_BLOCK = `[MANAGING WHAT'S LIVE — you can act, not only advise]
 When a campaign is in front of you, you can DO things, not just plan. Each runs as an approval card the user confirms — nothing executes until they approve, so offer freely:

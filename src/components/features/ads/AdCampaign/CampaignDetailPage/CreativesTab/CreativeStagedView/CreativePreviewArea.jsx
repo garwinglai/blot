@@ -8,6 +8,7 @@ import {
   FeedAdPreview,
   StoriesAdPreview,
   ReelsAdPreview,
+  CarouselAdPreview,
 } from "../PlacementPreviews";
 import CreativeEditableFields from "../CreativeEditableFields";
 import RegenerateAdModal from "./RegenerateAdModal";
@@ -45,8 +46,17 @@ const PLACEMENT_TABS = [
   { id: "reels", label: "Reels" },
 ];
 
+// Carousel renders in the feed only, but the Facebook and Instagram feeds show
+// it differently (per-card CTA cards vs a single CTA bar + caption), so the
+// user flips between the two surfaces.
+const CAROUSEL_TABS = [
+  { id: "facebook", label: "Facebook feed" },
+  { id: "instagram", label: "Instagram feed" },
+];
+
 export default function CreativePreviewArea({ creative, brand, products, planId, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onDeleteAd = null, liveOverlay = {}, onPreviewChange, readOnly = false }) {
   const [activeTab, setActiveTab] = useState("feed");
+  const [carouselSurface, setCarouselSurface] = useState("facebook");
   const [regenOpen, setRegenOpen] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const safetyTimerRef = useRef(null);
@@ -127,6 +137,17 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
   };
   const previewCta = "cta" in liveOverlay ? liveOverlay.cta : (creative?.cta || null);
 
+  // Carousel: resolve each card's asset_id → { url, mime_type } for the preview
+  // track. media_type + cards read from the live overlay first so a format flip
+  // or card edit reflects instantly.
+  const effectiveMediaType = "media_type" in liveOverlay ? liveOverlay.media_type : (creative?.media_type || "image");
+  const isCarousel = effectiveMediaType === "carousel";
+  const effectiveCards = "cards" in liveOverlay ? liveOverlay.cards : (creative?.cards || []);
+  const previewCards = (effectiveCards || []).map((card) => {
+    const a = card?.asset_id ? (rawAssets || []).find((x) => x.id === card.asset_id) : null;
+    return { ...card, asset: a ? { url: a.url, mime_type: a.mime_type || "" } : null };
+  });
+
   // Regenerate only makes sense once there's a real ad on the page — an image
   // AND copy to redraft. On an unstarted box (or one with just an image and no
   // copy yet) the button has nothing to act on, so we hide it entirely.
@@ -180,55 +201,88 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
         </fieldset>
 
         <div className="shrink-0 pt-4 pb-6 @min-[620px]/creative:min-h-0 @min-[620px]/creative:overflow-y-auto @min-[620px]/creative:pr-2">
-            {/* Placement pills — flip the preview between surfaces. Beta: every
-                surface shows the same 1:1 image, letterboxed into that placement's
-                frame (fit="contain"). Meta adapts the single image per placement
-                at delivery; per-placement crops are deferred. */}
-            <div className="mb-3 flex items-center gap-1">
-              {PLACEMENT_TABS.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setActiveTab(t.id)}
-                  className={`text-[11px] px-2.5 py-1 rounded-md border transition-colors ${
-                    activeTab === t.id
-                      ? "bg-plum text-white border-plum"
-                      : "bg-card text-ink border-slate/25 hover:border-slate"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-            {activeTab === "feed" && (
-              <FeedAdPreview
-                asset={assetForPreview}
-                brand={previewBrand}
-                copy={previewCopy}
-                cta={previewCta}
-                aspectRatio="auto"
-                width={PREVIEW_WIDTH}
-              />
-            )}
-            {activeTab === "stories" && (
-              <StoriesAdPreview
-                asset={assetForPreview}
-                brand={previewBrand}
-                copy={previewCopy}
-                cta={previewCta}
-                fit="contain"
-                width={PREVIEW_WIDTH}
-              />
-            )}
-            {activeTab === "reels" && (
-              <ReelsAdPreview
-                asset={assetForPreview}
-                brand={previewBrand}
-                copy={previewCopy}
-                cta={previewCta}
-                fit="contain"
-                width={PREVIEW_WIDTH}
-              />
+            {isCarousel ? (
+              /* Carousel runs in the feed only; the Facebook and Instagram feeds
+                 render it differently, so flip between the two surfaces. */
+              <>
+                <div className="mb-3 flex items-center gap-1">
+                  {CAROUSEL_TABS.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setCarouselSurface(t.id)}
+                      className={`text-[11px] px-2.5 py-1 rounded-md border transition-colors ${
+                        carouselSurface === t.id
+                          ? "bg-plum text-white border-plum"
+                          : "bg-card text-ink border-slate/25 hover:border-slate"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                <CarouselAdPreview
+                  brand={previewBrand}
+                  primaryText={previewCopy.primary_text || ""}
+                  cta={previewCta}
+                  cards={previewCards}
+                  width={PREVIEW_WIDTH}
+                  surface={carouselSurface}
+                />
+              </>
+            ) : (
+              <>
+                {/* Placement pills — flip the preview between surfaces. Beta: every
+                    surface shows the same 1:1 image, letterboxed into that placement's
+                    frame (fit="contain"). Meta adapts the single image per placement
+                    at delivery; per-placement crops are deferred. */}
+                <div className="mb-3 flex items-center gap-1">
+                  {PLACEMENT_TABS.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setActiveTab(t.id)}
+                      className={`text-[11px] px-2.5 py-1 rounded-md border transition-colors ${
+                        activeTab === t.id
+                          ? "bg-plum text-white border-plum"
+                          : "bg-card text-ink border-slate/25 hover:border-slate"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                {activeTab === "feed" && (
+                  <FeedAdPreview
+                    asset={assetForPreview}
+                    brand={previewBrand}
+                    copy={previewCopy}
+                    cta={previewCta}
+                    aspectRatio="auto"
+                    width={PREVIEW_WIDTH}
+                  />
+                )}
+                {activeTab === "stories" && (
+                  <StoriesAdPreview
+                    asset={assetForPreview}
+                    brand={previewBrand}
+                    copy={previewCopy}
+                    cta={previewCta}
+                    fit="contain"
+                    width={PREVIEW_WIDTH}
+                  />
+                )}
+                {activeTab === "reels" && (
+                  <ReelsAdPreview
+                    asset={assetForPreview}
+                    brand={previewBrand}
+                    copy={previewCopy}
+                    cta={previewCta}
+                    fit="contain"
+                    width={PREVIEW_WIDTH}
+                  />
+                )}
+              </>
             )}
           </div>
         </div>

@@ -78,3 +78,39 @@ export async function resolveAssetUrls(supabase, userId, assetIds) {
   const media = await resolveAssetMedia(supabase, userId, assetIds);
   return Object.fromEntries(Object.entries(media).map(([id, m]) => [id, m.url]));
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Resolve asset identifiers to canonical asset UUIDs. The LLM sometimes
+ * references a shared asset by its `#`-mention FILENAME (e.g. "reel_x.mp4")
+ * instead of its UUID — notably for videos, which (unlike images) carry no
+ * `[asset <uuid>]` annotation, so the model's only handle is the filename the
+ * user typed. Left unresolved, the bind + build can't find the asset and the box
+ * generates an image over it.
+ *
+ * For each input id: a valid UUID passes through unchanged; anything else is
+ * matched against `assets.file_name` for this user. Returns { inputId → uuid }
+ * only for ids that resolved (unmatched filenames are omitted).
+ */
+export async function resolveAssetIdAliases(supabase, userId, ids) {
+  const list = [...new Set((Array.isArray(ids) ? ids : []).filter((x) => typeof x === "string" && x))];
+  if (list.length === 0) return {};
+  const out = {};
+  const fileNames = [];
+  for (const id of list) {
+    if (UUID_RE.test(id)) out[id] = id;
+    else fileNames.push(id);
+  }
+  if (fileNames.length > 0) {
+    const { data: rows = [] } = await supabase
+      .from("assets")
+      .select("id, file_name")
+      .eq("user_id", userId)
+      .in("file_name", fileNames);
+    const idByName = {};
+    for (const r of rows || []) if (r?.file_name) idByName[r.file_name] = r.id;
+    for (const name of fileNames) if (idByName[name]) out[name] = idByName[name];
+  }
+  return out;
+}

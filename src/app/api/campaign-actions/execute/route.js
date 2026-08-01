@@ -25,7 +25,7 @@ import { updateCampaign, copyCampaign, archiveCampaign, setAccountSpendCap } fro
 import { getAdAccountSpendingStatus, getParentCampaignId } from "@/services/meta/campaigns/read";
 import { updateAdSet, archiveAdSet } from "@/services/meta/adsets/write";
 import { getAdSet } from "@/services/meta/adsets/read";
-import { bulkUpdateAds, archiveAd, addCreativeToAdSet } from "@/services/meta/ads/write";
+import { bulkUpdateAds, archiveAd, addCreativeToAdSet, addCarouselToAdSet } from "@/services/meta/ads/write";
 import { fetchPageId, fetchInstagramUserId } from "@/services/meta/campaigns/push";
 import { appendAuditEntry } from "@/lib/ads/business/planAudit";
 import { snapshotEntityMetrics } from "@/services/analysis/snapshotEntityMetrics";
@@ -505,13 +505,33 @@ async function executeEditAdSet({ accessToken, entity_id, actionParams }) {
 // (warned on the card). The image is uploaded as a durable hash inside addCreativeToAdSet.
 
 async function executeAddCreative({ accessToken, adAccountId, entity_id, actionParams }) {
-  const { image_url, message, headline, description, link, cta_type, page_id, instagram_user_id, name, status } = actionParams;
-  if (!image_url) throw new Error("add_creative requires an image.");
+  const { media_type, cards, image_url, message, headline, description, link, cta_type, page_id, instagram_user_id, name, status } = actionParams;
 
   const pageId = page_id || (await fetchPageId(accessToken, adAccountId));
   if (!pageId) throw new Error("Couldn't resolve a Facebook Page to run the ad under. Connect a page in Settings.");
   const igUserId = instagram_user_id || (await fetchInstagramUserId(accessToken, pageId));
 
+  // Carousel: each card's image is uploaded to a durable hash inside
+  // addCarouselToAdSet, preserving card order.
+  if (media_type === "carousel" && Array.isArray(cards) && cards.length >= 2) {
+    const { adId, creativeId } = await addCarouselToAdSet(accessToken, adAccountId, {
+      adSetId: entity_id,
+      cards: cards.map((c) => ({
+        imageUrl: c.image_url,
+        headline: c.headline,
+        description: c.description,
+        link: c.link,
+        ctaType: cta_type,
+      })),
+      message, link, ctaType: cta_type,
+      pageId, igUserId,
+      name: name || "Carousel refresh",
+      status: status || "ACTIVE",
+    });
+    return { adId, creativeId, adSetId: entity_id };
+  }
+
+  if (!image_url) throw new Error("add_creative requires an image.");
   const { adId, creativeId } = await addCreativeToAdSet(accessToken, adAccountId, {
     adSetId: entity_id,
     imageUrl: image_url,

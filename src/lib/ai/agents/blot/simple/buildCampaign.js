@@ -31,7 +31,7 @@ import {
   PHASE_STATUSES, HARD_GAP_IDS, closeHardGap, defaultHardGaps,
 } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
-import { resolveAssetMedia } from "@/services/assets/resolveAssetUrls";
+import { resolveAssetMedia, resolveAssetIdAliases } from "@/services/assets/resolveAssetUrls";
 import { getPlanLandingUrl, getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 
 export function createBuildCampaignTool(context) {
@@ -55,18 +55,38 @@ export function createBuildCampaignTool(context) {
 
       // ── 1. Emit the plan brief (identical pipeline to propose_plan_document) ──
       const { angles: inputAngles, rationale, buyer_reason_map, asset_mapping, ...planArgs } = args;
+
+      // Normalize + backstop the asset mapping up front, so BOTH the ad-count
+      // floor and the bind use the corrected set. LLM adherence on shared videos
+      // is unreliable — it sometimes maps a video with the wrong id, sometimes
+      // omits it — so make binding DETERMINISTIC here instead of trusting the model:
+      //   (a) Ids: the LLM sometimes passes a #mention filename instead of the
+      //       asset UUID (videos especially — they carry no [asset <id>] annotation
+      //       to copy). Resolve those, else the box generates over the asset.
+      //   (b) Missing videos: a video can't be generated, so a shared one must
+      //       ALWAYS run as-is. Force-bind any the mapping missed as drop_in
+      //       (no ad_index → applyAssetMapping's rescue lands it on an open box).
+      const sharedVideoIds = (context.sharedImages || [])
+        .filter((i) => i?.asset_id && (i.is_video || i.image_kind === "video"))
+        .map((i) => i.asset_id);
+      const aliasMap = await resolveAssetIdAliases(supabase, userId, (asset_mapping || []).map((m) => m?.asset_id));
+      const effectiveMapping = (asset_mapping || []).map((m) =>
+        m?.asset_id && aliasMap[m.asset_id] ? { ...m, asset_id: aliasMap[m.asset_id] } : m,
+      );
+      const mappedSet = new Set(effectiveMapping.map((m) => m?.asset_id).filter(Boolean));
+      for (const vid of sharedVideoIds) {
+        if (!mappedSet.has(vid)) {
+          effectiveMapping.push({ asset_id: vid, use: "drop_in" });
+          mappedSet.add(vid);
+        }
+      }
+
       // Ads the user PROVIDED a creative for are non-negotiable — count the
-      // distinct IMAGES (by asset_id, NOT the guessed ad_index) and pass it as
-      // the plan's ad-count FLOOR so there is always a box for every image the
-      // user handed us. Flooring by ad_index used to under-provision when the
-      // LLM's indices collided (e.g. all 0 → floor 1), which then dropped images
-      // for lack of boxes. Distinct-asset flooring guarantees the boxes exist;
-      // applyAssetMapping's rescue guarantees each image lands on one.
-      const providedCreativeCount = new Set(
-        (Array.isArray(asset_mapping) ? asset_mapping : [])
-          .filter((m) => m?.asset_id)
-          .map((m) => m.asset_id),
-      ).size;
+      // distinct assets (by asset_id, NOT the guessed ad_index) and pass it as the
+      // plan's ad-count FLOOR so there's always a box for every asset the user
+      // handed us (now including any force-bound video). applyAssetMapping's rescue
+      // guarantees each lands on one.
+      const providedCreativeCount = mappedSet.size;
       // A test of N distinct angles needs at least N ads — you can't test more
       // angles than ads, and distributeAdsAcrossAngles would otherwise silently
       // drop the angles that land on 0 (the "Blot proposed 2, plan built 1" bug).
@@ -155,14 +175,26 @@ export function createBuildCampaignTool(context) {
           .filter((a) => (Number(a.ad_count_in_angle) || 0) > 0);
         const planLandingUrl = getPlanLandingUrl(planData) || null;
 
-        // Bind the user's shared images onto their boxes (drop-in / like-this /
-        // seed) so BUILDING uses the real image instead of generating over it.
-        // applyAssetMapping honors the LLM's ad_index hint, else rescues the
-        // image onto an open box — it never silently drops a user creative.
-        // Creative boxes are STATIC ad boxes (the Meta push has no video path),
-        // so a mapped video must be rejected here and reported — not bound and
-        // then silently lost at push time.
-        const mappedIds = (asset_mapping || []).map((m) => m?.asset_id).filter(Boolean);
+        // A video must NEVER ride the angle seed path: seedCreativesFromAngles
+        // tags an angle-assigned asset ad_ready:false, which resolveBoxMode reads
+        // as "seed" → the builder tries to feed a video into an IMAGE model (a
+        // stuck box). Videos are force-bound as drop_in via effectiveMapping, the
+        // single video binder — so strip them from every angle to avoid a second,
+        // broken binding.
+        const videoIdSet = new Set(sharedVideoIds);
+        const anglesForSeed = angles.map((a) => ({
+          ...a,
+          provided_image_asset_ids: Array.isArray(a.provided_image_asset_ids)
+            ? a.provided_image_asset_ids.filter((id) => !videoIdSet.has(id))
+            : a.provided_image_asset_ids,
+        }));
+
+        // Bind the user's shared assets onto their boxes (drop-in / like-this /
+        // seed) so BUILDING uses the real asset instead of generating over it.
+        // applyAssetMapping honors the LLM's ad_index hint, else rescues the asset
+        // onto an open box — it never silently drops a user creative. The mapping
+        // was already normalized + video-backstopped up top (effectiveMapping).
+        const mappedIds = effectiveMapping.map((m) => m?.asset_id).filter(Boolean);
         const mappedMedia = mappedIds.length
           ? await resolveAssetMedia(supabase, userId, mappedIds)
           : {};
@@ -170,14 +202,15 @@ export function createBuildCampaignTool(context) {
           .filter(([, m]) => m?.isVideo)
           .map(([id]) => id);
 
-        const { boxes: seeded, placed, unplaceable, rejectedVideos } = applyAssetMapping(
-          seedCreativesFromAngles({ angles, planLandingUrl }),
-          asset_mapping,
+        const { boxes: seeded, placed, unplaceable } = applyAssetMapping(
+          seedCreativesFromAngles({ angles: anglesForSeed, planLandingUrl }),
+          effectiveMapping,
           videoAssetIds,
         );
         // `unplaceable` means more shared images than ad boxes — should not
         // happen now that ad_count is floored by the distinct-asset count, but
         // if it ever does, surface it to the user instead of losing their image.
+        // Videos are no longer rejected here — they bind as drop-in video ads.
         let assetNote = null;
         if (Array.isArray(asset_mapping) && asset_mapping.length) {
           console.info("[build_campaign] asset_mapping applied", {
@@ -185,15 +218,9 @@ export function createBuildCampaignTool(context) {
             requested: asset_mapping.length,
             placed: placed.length,
             unplaceable: unplaceable.length,
-            rejected_videos: rejectedVideos.length,
           });
           if (unplaceable.length > 0) {
             assetNote = `${unplaceable.length} of the images you shared couldn't be placed — the plan has fewer ads than images you gave me. I built with the rest; tell me if you want more ads so they all run.`;
-          }
-          if (rejectedVideos.length > 0) {
-            const n = rejectedVideos.length;
-            const videoNote = `I couldn't include ${n === 1 ? "the video you shared" : `${n} of the videos you shared`}. Blot can only launch image ads right now, so ${n === 1 ? "it" : "they"} would have failed at launch. I built the campaign with your images. Ask me to review the video and I'll give you feedback on it.`;
-            assetNote = assetNote ? `${assetNote}\n\n${videoNote}` : videoNote;
           }
         }
         // Fresh cohort for a fresh plan — start with an empty locked_state.

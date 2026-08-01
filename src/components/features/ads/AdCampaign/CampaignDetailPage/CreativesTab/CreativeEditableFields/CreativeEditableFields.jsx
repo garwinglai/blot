@@ -1,6 +1,9 @@
 "use client";
 
+import { useState } from "react";
+import MediaTypeField from "./fields/MediaTypeField";
 import AssetField from "./fields/AssetField";
+import CarouselCardsField from "./fields/CarouselCardsField";
 import LandingUrlField from "./fields/LandingUrlField";
 import HeadlineField from "./fields/HeadlineField";
 import PrimaryTextField from "./fields/PrimaryTextField";
@@ -24,12 +27,26 @@ import DescriptionField from "./fields/DescriptionField";
 export default function CreativeEditableFields({ creative, planId, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onSaved, onPreviewChange }) {
   const adIndex = creative?.ad_index;
 
+  const [switching, setSwitching] = useState(false);
+
   if (!creative) return null;
   const shared = { planId, adIndex, creative, onSaved, onPreviewChange };
+  const isCarousel = creative.media_type === "carousel";
 
   return (
     <div className="space-y-4">
-      <AssetField {...shared} />
+      <MediaTypeField {...shared} onBusyChange={setSwitching} />
+      {/* Carousel replaces the single asset + per-ad headline/description with a
+          cards editor (each card owns its image + headline + description). The
+          shared primary text, CTA, and destination stay creative-level. While the
+          format PATCH is in flight, show a skeleton so the swap has feedback. */}
+      {switching ? (
+        <FormatSwitchSkeleton />
+      ) : isCarousel ? (
+        <CarouselCardsField {...shared} />
+      ) : (
+        <AssetField {...shared} />
+      )}
       <LandingUrlField
         planId={planId}
         adIndex={adIndex}
@@ -41,10 +58,24 @@ export default function CreativeEditableFields({ creative, planId, planLandingUr
         onLeadFormSaved={onLeadFormSaved}
         onSaved={onSaved}
       />
-      <HeadlineField {...shared} />
+      {!isCarousel && <HeadlineField {...shared} />}
       <PrimaryTextField {...shared} />
       <CtaField {...shared} />
-      <DescriptionField {...shared} />
+      {!isCarousel && <DescriptionField {...shared} />}
+    </div>
+  );
+}
+
+/**
+ * Placeholder shown in the asset/cards slot while the Format toggle's PATCH is
+ * in flight — the switch does a server round-trip (two, when seeding a carousel
+ * card), so this is the "working…" feedback between click and the field swap.
+ */
+function FormatSwitchSkeleton() {
+  return (
+    <div className="space-y-1.5" aria-busy="true">
+      <div className="h-3 w-14 rounded bg-slate/15 animate-pulse" />
+      <div className="w-[208px] max-w-full aspect-square rounded-lg bg-slate/15 animate-pulse" />
     </div>
   );
 }

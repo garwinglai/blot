@@ -9,7 +9,17 @@
 
 import { createCampaign, archiveCampaign } from "./write";
 import { createAdSet } from "@/services/meta/adsets/write";
-import { createAd, createCreative, buildLinkAdSpec } from "@/services/meta/ads/write";
+import {
+  createAd,
+  createCreative,
+  buildLinkAdSpec,
+  buildCarouselAdSpec,
+  buildVideoAdSpec,
+  uploadAdImage,
+  uploadAdVideo,
+  fetchVideoThumbnail,
+  fetchImageBytes,
+} from "@/services/meta/ads/write";
 import { createMetaClient } from "@/services/integrations/meta";
 import { normalizeAdAccountId } from "@/services/meta/utils";
 import { toPlatformObjective } from "@/lib/ads/business/objectiveMapping";
@@ -833,36 +843,97 @@ async function pushFixedCreatives({
     // customized asset_feed_spec path doesn't thread — use the single-image
     // link spec (which does) so the form always attaches. Multi-ratio instant
     // forms are a later refinement.
-    const placementSpec = adLeadFormId ? null : buildPlacementCustomizedSpec({
-      variants: ad.metadata?.asset_variants,
-      pageId,
-      instagramUserId: igUserId,
-      message,
-      headline,
-      description,
-      linkUrl: adLinkUrl,
-      ctaType,
-    });
+    // Carousel: one creative whose cards each carry their own image + copy.
+    // Cards ride generated_ads.metadata.cards (threaded by the bridge). We
+    // branch BEFORE any single-image spec so a carousel never falls through to
+    // buildLinkAdSpec and drops its extra cards. Instant-form carousels aren't
+    // supported yet (a lead ad set needs the form on the CTA) — such an ad set
+    // ships fixed single-image lead ads, so this stays a website/shop format.
+    const isCarousel =
+      ad.metadata?.media_type === "carousel" && Array.isArray(ad.metadata?.cards) && ad.metadata.cards.length >= 2;
+    const isVideo = ad.metadata?.media_type === "video";
 
-    const creativeParams = placementSpec
-      ? {
-          name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
-          objectStorySpec: placementSpec.objectStorySpec,
-          assetFeedSpec: placementSpec.assetFeedSpec,
-        }
-      : {
-          name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
-          objectStorySpec: buildLinkAdSpec({
-            pageId, igUserId, imageHash: ad.metadata?.meta_image_hash, imageUrl: ad.image_url, link: adLinkUrl,
-            message, headline, description, ctaType, leadFormId: adLeadFormId,
-          }),
-        };
-    const creative = await createCreative(accessToken, adAccountId, creativeParams);
-    log("creative_created", {
-      creativeId: creative.id,
-      generatedAdId: ad.id,
-      placementCustomized: Boolean(placementSpec),
-    });
+    let creative;
+    if (isVideo) {
+      // Video: upload the clip to Meta (async — uploadAdVideo polls until the
+      // video is processed), pull Meta's own generated thumbnail (reliable for
+      // Meta to fetch), then build a video_data creative. Branches BEFORE the
+      // image path so a video is never POSTed to /adimages as bogus image bytes.
+      const videoUrl = ad.metadata?.video_url || ad.image_url;
+      const { videoId } = await uploadAdVideo(accessToken, adAccountId, videoUrl);
+      const thumbUrl = await fetchVideoThumbnail(accessToken, videoId);
+      const objectStorySpec = buildVideoAdSpec({
+        pageId, igUserId, videoId, imageUrl: thumbUrl, link: adLinkUrl,
+        message, headline, description, ctaType, leadFormId: adLeadFormId,
+      });
+      creative = await createCreative(accessToken, adAccountId, {
+        name: `${label} — ${angleId || "Video"} — ${ad.id.slice(0, 8)}`,
+        objectStorySpec,
+      });
+      log("creative_created", { creativeId: creative.id, generatedAdId: ad.id, mode: "video" });
+    } else if (isCarousel) {
+      // Upload each card's image to a durable hash, preserving card order. A
+      // card's own landing_url wins over the ad-set/plan destination; every
+      // card link carries the ad's UTMs.
+      const resolvedCards = [];
+      for (const card of ad.metadata.cards) {
+        if (!card?.image_url) continue;
+        const imageHash =
+          card.image_hash || (await uploadAdImage(accessToken, adAccountId, await fetchImageBytes(card.image_url)));
+        resolvedCards.push({
+          imageHash,
+          headline: card.headline || headline,
+          description: card.description || undefined,
+          link: appendUtms(card.landing_url || dest?.landingUrl || landingPageUrl, label, angleId, urlParams),
+          ctaType: card.cta || ctaType,
+        });
+      }
+      // Safety: never POST a 1-card carousel. Skip the ad (campaign + ad sets
+      // already landed) rather than ship a malformed creative.
+      if (resolvedCards.length < 2) {
+        log("carousel_insufficient_cards", { generatedAdId: ad.id, resolved: resolvedCards.length });
+        continue;
+      }
+      const objectStorySpec = buildCarouselAdSpec({
+        pageId, igUserId, link: adLinkUrl, message, ctaType, cards: resolvedCards,
+      });
+      creative = await createCreative(accessToken, adAccountId, {
+        name: `${label} — ${angleId || "Carousel"} — ${ad.id.slice(0, 8)}`,
+        objectStorySpec,
+      });
+      log("creative_created", { creativeId: creative.id, generatedAdId: ad.id, mode: "carousel", cards: resolvedCards.length });
+    } else {
+      const placementSpec = adLeadFormId ? null : buildPlacementCustomizedSpec({
+        variants: ad.metadata?.asset_variants,
+        pageId,
+        instagramUserId: igUserId,
+        message,
+        headline,
+        description,
+        linkUrl: adLinkUrl,
+        ctaType,
+      });
+
+      const creativeParams = placementSpec
+        ? {
+            name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
+            objectStorySpec: placementSpec.objectStorySpec,
+            assetFeedSpec: placementSpec.assetFeedSpec,
+          }
+        : {
+            name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
+            objectStorySpec: buildLinkAdSpec({
+              pageId, igUserId, imageHash: ad.metadata?.meta_image_hash, imageUrl: ad.image_url, link: adLinkUrl,
+              message, headline, description, ctaType, leadFormId: adLeadFormId,
+            }),
+          };
+      creative = await createCreative(accessToken, adAccountId, creativeParams);
+      log("creative_created", {
+        creativeId: creative.id,
+        generatedAdId: ad.id,
+        placementCustomized: Boolean(placementSpec),
+      });
+    }
 
     for (const adSetId of targetMetaAdSetIds) {
       const metaAd = await createAd(accessToken, adAccountId, {

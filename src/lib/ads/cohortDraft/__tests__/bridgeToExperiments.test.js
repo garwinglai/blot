@@ -254,3 +254,36 @@ describe("persistBridge (I/O)", () => {
     expect(supabase._calls.generatedAdsWipeIds).toEqual(["exp-old-1", "exp-old-2"]);
   });
 });
+
+describe("bridgeCohortToRows — carousel", () => {
+  const uid = (n) => `${n}${n}${n}${n}${n}${n}${n}${n}-${n}${n}${n}${n}-${n}${n}${n}${n}-${n}${n}${n}${n}-${n}${n}${n}${n}${n}${n}${n}${n}${n}${n}${n}${n}`;
+
+  const carousel = {
+    ad_index: 0,
+    ad_set_role: "cold",
+    media_type: "carousel",
+    angle: { label: "Range" },
+    cta: "SHOP_NOW",
+    cards: [
+      { asset_id: uid("a"), headline: "One" },
+      { asset_id: uid("b"), headline: "Two" },
+    ],
+    copy: { primary_texts: [{ text: "Shop the range" }], headlines: [], descriptions: [] },
+  };
+
+  it("carries media_type + cards on the ad row and counts as complete", () => {
+    const out = bridgeCohortToRows([carousel]);
+    expect(out.experiments).toHaveLength(1);
+    const ad = out.adsPerExperimentIndex[0][0];
+    expect(ad.media_type).toBe("carousel");
+    expect(ad.cards).toHaveLength(2);
+    expect(ad.cards[0].headline).toBe("One");
+  });
+
+  it("an image creative gets media_type image and null cards", () => {
+    const image = completeCreative({ ad_index: 0, angleLabel: "Benefit", headline: "H", primary: "P", cta: "SHOP_NOW" });
+    const ad = bridgeCohortToRows([image]).adsPerExperimentIndex[0][0];
+    expect(ad.media_type).toBe("image");
+    expect(ad.cards).toBe(null);
+  });
+});

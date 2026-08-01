@@ -104,46 +104,52 @@ describe("applyAssetMapping — bind user images onto boxes, never silently drop
   });
 });
 
-describe("applyAssetMapping — videos are rejected, not bound", () => {
-  it("never binds a video to a creative box", () => {
-    // A creative box is a STATIC ad box: the Meta push builds link_data with an
-    // image_hash and has no video path. Binding a video here meant the ad either
-    // vanished at push time or uploaded video bytes to /adimages.
+describe("applyAssetMapping — videos bind as drop-in", () => {
+  it("binds a video to a creative box (the push now has a video path)", () => {
     const { boxes: out, placed, rejectedVideos } = applyAssetMapping(
       boxes(),
       [{ ad_index: 0, asset_id: ASSET_A, use: "drop_in" }],
       [ASSET_A],
     );
-    expect(out[0].provided_image).toBeNull();
-    expect(placed).toEqual([]);
-    expect(rejectedVideos).toEqual([ASSET_A]);
+    expect(out[0].provided_image).toEqual({ asset_id: ASSET_A, use: "drop_in" });
+    expect(placed).toEqual([ASSET_A]);
+    expect(rejectedVideos).toEqual([]);
   });
 
-  it("the rescue pass does not re-home a rejected video onto an open box", () => {
-    // The rescue pass is deliberately aggressive so a bad ad_index never loses
-    // a user creative. That same eagerness would have rescued a video.
-    const { boxes: out, rejectedVideos } = applyAssetMapping(
+  it("forces use=drop_in for a video even when a different use is hinted", () => {
+    // You can't seed or recreate a clip through the image models, so a video
+    // always runs as-is regardless of the mapping's `use`.
+    const { boxes: out } = applyAssetMapping(
+      boxes(),
+      [{ ad_index: 0, asset_id: ASSET_A, use: "seed" }],
+      [ASSET_A],
+    );
+    expect(out[0].provided_image).toEqual({ asset_id: ASSET_A, use: "drop_in" });
+  });
+
+  it("the rescue pass re-homes a video with a bad ad_index onto an open box", () => {
+    const { boxes: out, placed } = applyAssetMapping(
       boxes(),
       [{ ad_index: 99, asset_id: ASSET_A, use: "drop_in" }],
       [ASSET_A],
     );
-    expect(out.every((b) => b.provided_image === null)).toBe(true);
-    expect(rejectedVideos).toEqual([ASSET_A]);
+    expect(out[0].provided_image).toEqual({ asset_id: ASSET_A, use: "drop_in" });
+    expect(placed).toEqual([ASSET_A]);
   });
 
-  it("binds the images and rejects only the video in a mixed mapping", () => {
+  it("binds both an image (seed) and a video (drop_in) in a mixed mapping", () => {
     const { boxes: out, placed, rejectedVideos } = applyAssetMapping(
       boxes(),
       [
-        { ad_index: 0, asset_id: ASSET_A, use: "drop_in" },
+        { ad_index: 0, asset_id: ASSET_A, use: "seed" },
         { ad_index: 1, asset_id: ASSET_B, use: "drop_in" },
       ],
       [ASSET_B],
     );
-    expect(out[0].provided_image).toEqual({ asset_id: ASSET_A, use: "drop_in" });
-    expect(out[1].provided_image).toBeNull();
-    expect(placed).toEqual([ASSET_A]);
-    expect(rejectedVideos).toEqual([ASSET_B]);
+    expect(out[0].provided_image).toEqual({ asset_id: ASSET_A, use: "seed" });
+    expect(out[1].provided_image).toEqual({ asset_id: ASSET_B, use: "drop_in" });
+    expect(placed).toEqual([ASSET_A, ASSET_B]);
+    expect(rejectedVideos).toEqual([]);
   });
 
   it("is a no-op when no video ids are passed (back-compat)", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PhotoIcon, ArrowsPointingOutIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
 import { PlayIcon } from "@heroicons/react/24/solid";
 import { useAssets } from "@/hooks/brand";
@@ -10,6 +10,7 @@ import { CREATIVE_ASPECTS, aspectToCss } from "@/lib/ads/creative/aspectRatio";
 import { useFieldSaver } from "../useFieldSaver";
 import FieldShell from "./FieldShell";
 import AssetPickerModal from "./AssetPickerModal";
+import ThumbImage from "./ThumbImage";
 
 // Default display size of the primary (editable) creative image. Big enough to
 // judge the ad at a glance without opening the enlarge modal.
@@ -172,12 +173,35 @@ function PrimaryAsset({ thumb, onEnlarge, onEdit }) {
   // no label → render at the image's NATURAL aspect instead of forcing a square,
   // so a 4:5 shows as 4:5 with no crop.
   const known = Boolean(thumb.label);
+  // Skeleton until the media paints, so flipping the Format toggle (which
+  // remounts this field) never flashes an empty box. While loading, a natural
+  // asset reserves a square so the skeleton has a visible area; once loaded it
+  // sizes to the image's real aspect.
+  const [loaded, setLoaded] = useState(false);
+  const mediaRef = useRef(null);
+  useEffect(() => {
+    setLoaded(false);
+    const el = mediaRef.current;
+    if (!el) return;
+    if (isImage) {
+      if (el.complete && el.naturalWidth > 0) setLoaded(true);
+    } else if (el.readyState >= 2) {
+      setLoaded(true);
+    }
+  }, [thumb.url, isImage]);
+  const mediaFit = known ? "w-full h-full object-cover" : "block w-full h-auto";
+  const mediaClass = `${mediaFit} transition-opacity duration-200 ${loaded ? "opacity-100" : "opacity-0"}`;
   return (
     <div className="flex flex-col items-start gap-1">
       <div
         className="group relative rounded-lg border border-slate/25 overflow-hidden bg-paper"
-        style={known ? { width: PRIMARY_SIZE, aspectRatio: aspectToCss(thumb.label) } : { width: PRIMARY_SIZE }}
+        style={
+          known
+            ? { width: PRIMARY_SIZE, aspectRatio: aspectToCss(thumb.label) }
+            : { width: PRIMARY_SIZE, ...(loaded ? {} : { aspectRatio: "1 / 1" }) }
+        }
       >
+        {!loaded && <div className="absolute inset-0 animate-pulse bg-slate/15 pointer-events-none z-[1]" aria-hidden="true" />}
         <button
           type="button"
           onClick={onEnlarge}
@@ -185,14 +209,16 @@ function PrimaryAsset({ thumb, onEnlarge, onEdit }) {
           className={`block w-full cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-plum/30 ${known ? "h-full" : ""}`}
         >
           {isImage ? (
-            <img src={thumb.url} alt="" className={known ? "w-full h-full object-cover" : "block w-full h-auto"} />
+            <img ref={mediaRef} src={thumb.url} alt="" onLoad={() => setLoaded(true)} onError={() => setLoaded(true)} className={mediaClass} />
           ) : (
             <video
+              ref={mediaRef}
               src={`${thumb.url}#t=0.1`}
               muted
               playsInline
               preload="metadata"
-              className={known ? "w-full h-full object-cover" : "block w-full h-auto"}
+              onLoadedData={() => setLoaded(true)}
+              className={mediaClass}
             />
           )}
           {/* Enlarge affordance — surfaces on hover, mirrors the variant thumbs. */}
@@ -236,17 +262,7 @@ function VariantThumb({ thumb, onEnlarge }) {
         className="group relative rounded-md border border-slate/25 overflow-hidden bg-paper hover:border-slate/40 focus:outline-none focus:ring-2 focus:ring-plum/30 transition-colors"
         style={{ height: 84, aspectRatio: aspectToCss(thumb.label || "1:1") }}
       >
-        {isImage ? (
-          <img src={thumb.url} alt="" className="w-full h-full object-cover" />
-        ) : (
-          <video
-            src={`${thumb.url}#t=0.1`}
-            muted
-            playsInline
-            preload="metadata"
-            className="w-full h-full object-cover"
-          />
-        )}
+        <ThumbImage src={thumb.url} isVideo={!isImage} />
         <div className="absolute inset-0 bg-coal/0 group-hover:bg-coal/25 transition-colors flex items-center justify-center">
           <ArrowsPointingOutIcon className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
         </div>
