@@ -42,10 +42,20 @@ const MOTION_DURATION_SEC = 5;
 export async function generateProductMotionVideo({ baseArgs, planId, userId, supabase, meter = null }) {
   const adIndex = baseArgs?.adIndex;
 
-  // 1. Generate the ad image (the seed frame). No overlay text — the clip carries none.
+  // 1. Generate the ad image (the seed frame). CLEAN + VERTICAL:
+  //   - suppressOverlayText: no model-rendered text on the frame (it warps as the
+  //     clip animates and there's no in-video text hook — the message rides in the
+  //     ad's copy).
+  //   - aspectRatio 9:16: generate the frame already vertical so the reel's 9:16
+  //     output doesn't crop a square frame's sides.
   let gen;
   try {
-    gen = await generateOneCreative({ ...baseArgs, directedOverlayText: null });
+    gen = await generateOneCreative({
+      ...baseArgs,
+      directedOverlayText: null,
+      suppressOverlayText: true,
+      aspectRatio: "9:16",
+    });
   } catch (err) {
     return { error: `image_gen_threw: ${err?.message || "unknown"}` };
   }

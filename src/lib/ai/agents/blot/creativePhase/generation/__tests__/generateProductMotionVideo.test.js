@@ -35,10 +35,14 @@ describe("generateProductMotionVideo", () => {
     expect(out.generatedCopy.headline).toBe("H");
   });
 
-  it("animates the EXACT generated frame with the deterministic motion prompt (no overlay text, no audio)", async () => {
+  it("generates a CLEAN, VERTICAL frame (no on-image text) then animates it silently", async () => {
     generateOneCreative.mockResolvedValue(goodImage);
     await generateProductMotionVideo(COMMON);
-    expect(generateOneCreative.mock.calls[0][0].directedOverlayText).toBeNull();
+    const frameArgs = generateOneCreative.mock.calls[0][0];
+    // No model-rendered text (it warps when animated), and 9:16 so the reel's
+    // vertical output doesn't crop a square frame.
+    expect(frameArgs.suppressOverlayText).toBe(true);
+    expect(frameArgs.aspectRatio).toBe("9:16");
     expect(generateReel).toHaveBeenCalledWith(
       // generateAudio:false avoids the Fal generated-audio content-policy check.
       expect.objectContaining({ imageUrl: "https://cdn/frame.png", prompt: PRODUCT_MOTION_PROMPT, generateAudio: false }),

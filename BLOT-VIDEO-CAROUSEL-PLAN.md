@@ -214,11 +214,15 @@ Sequenced so each is independently shippable and flips one eligibility flag.
 - ⚠️ FLIP AI_MOTION_ENABLED=true to enable; verify clip quality in-app first. Full
   suite 3192 green.
 
-### Slice 4b — Video hook-text compositor ⬜ (deferred, needs mechanism/approval)
-- Burn the approved hook line onto the generated clip deterministically. No video-
-  text capability in the codebase (no ffmpeg/canvas). Options: a Fal ffmpeg/compose
-  endpoint (external call, not a local lib) or similar. Requires owner approval per
-  the no-new-libraries rule. Until then, v1 clips carry the hook in the ad copy.
+### Slice 4b — Video hook-text compositor 🪦 DROPPED (owner 2026-08-01)
+- Owner decided: NO in-video text at all. The message rides in the ad's caption +
+  headline. So the deterministic overlay compositor is not built.
+- Related fix (2026-08-01): product-motion frames now generate CLEAN + VERTICAL —
+  `generateOneCreative` gained `suppressOverlayText` (the per-box art director was
+  baking model-rendered text onto the frame, which warped when animated) and
+  `generateProductMotionVideo` passes `aspectRatio: "9:16"` (a 1:1 frame was being
+  cropped by the reel's 9:16 output, cutting off the text). Video = clean silent
+  vertical clip, no text.
 
 ### Slice 6 — Carousel GENERATION ✅ SHIPPED behind flag (2026-07-31)
 - `generateCarouselCards.js` (NEW): generates N distinct cards for one box via

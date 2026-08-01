@@ -84,6 +84,9 @@ async function generateOneCreativeImpl({
   referenceAdUrls = [], // shared ad(s) to COPY the look of, featuring THIS product
   styleNote = null, // consistent-look overlay carried across a batch of ads
   aspectRatio = "1:1", // the preview's shape; square is the reused 1:1 variant
+  suppressOverlayText = false, // force NO on-image text (the video path: model-
+                               // rendered text warps/crops when animated, so the
+                               // clip is clean and the message rides in the copy)
 }) {
   // Ground each reference image with its product's title/description when a
   // product_id was supplied (others stay ungrounded — the image is still the
@@ -244,7 +247,7 @@ async function generateOneCreativeImpl({
   // On-image text is the art director's call. The cohort pass decides it alongside
   // the scene (directedOverlayText); the per-box fallback decides it in the same
   // call. An explicit headlineInImage (studio override) still wins when set.
-  let overlayText = directedOverlayText || null;
+  let overlayText = suppressOverlayText ? null : (directedOverlayText || null);
   if (!scene) {
     const visual = await generateVisualConcept({
       creativeCtx: resolvedCtx,
@@ -258,7 +261,7 @@ async function generateOneCreativeImpl({
       productImageUrls: seedUrls,
     });
     scene = visual?.scene || scenePrompt || null;
-    if (visual?.overlay_text) overlayText = visual.overlay_text;
+    if (visual?.overlay_text && !suppressOverlayText) overlayText = visual.overlay_text;
   }
   // HONEST FAILURE over a degraded ad: if no real scene could be art-directed,
   // do NOT ship a generic "product on a background" filler. Leave the box open
