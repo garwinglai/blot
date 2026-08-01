@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { toDailyCents } from "@/lib/utils/budget";
+import { planRevenuePerOrderCents } from "@/lib/ads/business/planRevenue";
 import { buildV4ViewModel, buildV5ViewModel, isV4Plan, isV5Plan } from "./planViewModel";
 
 /** Parse "7 days" from threshold string, fallback 7. */
@@ -49,8 +50,11 @@ export function usePlanDashboardData(pd, brandKit) {
     const aovCents = v4?.economics.aovCents || brandKit?.aov_cents || brandKit?.business?.aov_cents_override || brandKit?.business?.aov_cents_computed || null;
 
     // Targets (prefer v4 economics, then legacy success_metrics, then recompute).
+    // The recompute keys on per-order revenue (unit price by default), not the
+    // true basket AOV — planRevenuePerOrderCents, falling back to the display aov.
+    const revenuePerOrderCents = planRevenuePerOrderCents(pd) ?? aovCents;
     const targetRoas = pd.success_metrics?.target_roas || (marginPercent ? calculateBreakEvenROAS(marginPercent) : null);
-    const targetCpaCents = v4?.economics.targetCpaCents || pd.success_metrics?.target_cpa_cents || (aovCents && marginPercent ? calculateBreakEvenCPA(aovCents, marginPercent) : null);
+    const targetCpaCents = v4?.economics.targetCpaCents || pd.success_metrics?.target_cpa_cents || (revenuePerOrderCents && marginPercent ? calculateBreakEvenCPA(revenuePerOrderCents, marginPercent) : null);
 
     // Funnel projections from benchmarks. Priority:
     //   1. pd.resolved_metrics — past-blended numbers Blot actually used for

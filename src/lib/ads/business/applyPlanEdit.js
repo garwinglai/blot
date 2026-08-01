@@ -88,6 +88,7 @@ const REGEN_RULES = {
   // testing match the manual editors, which pass NO budget/goal regenerate —
   // critical for optimization_event, since a "budget"/"goal" regen recomputes
   // and would clobber the user's explicit event choice.
+  price_cents: ["decision_whys"],
   aov_cents: ["decision_whys"],
   region: ["decision_whys"],
   optimization_event: ["decision_whys"],

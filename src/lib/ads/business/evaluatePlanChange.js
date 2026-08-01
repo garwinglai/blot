@@ -16,6 +16,7 @@
 import { computePhasedPlan } from "@/playbooks/budgetPacingPlaybook";
 import { learningPhaseViabilityCheck } from "@/lib/ads/business/learningPhaseViability";
 import { buildGoalRecommendation } from "@/playbooks/objectivePlacementPlaybook";
+import { planRevenuePerOrderCents } from "@/lib/ads/business/planRevenue";
 import { runGuardrails } from "@/lib/ads/guardrails";
 import { getBudgetTier } from "@/lib/ads/business/tiers";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
@@ -35,6 +36,7 @@ const FIELD_LABELS = {
   "success_metrics.target_roas": "target ROAS",
   "success_metrics.target_cpa_cents": "target CPA",
   margin_percent: "profit margin",
+  price_cents: "unit price",
   aov_cents: "average order value",
   region: "region",
   optimization_event: "optimization event",
@@ -193,9 +195,10 @@ function handleBudgetOrDuration(field, newValue, hypothetical, brandKit) {
   const metaObjective = toMetaObjective(hypothetical.objective);
   const industry = brandKit.industry || null;
   const margin = brandKit.profit_margin_percent ?? brandKit.margin_percent ?? hypothetical.margin_percent ?? null;
-  // AOV comes from the plan's persisted aov_cents (selected product price), never from
-  // Shopify aggregates. Falls back to null if the plan was created before Phase 1.
-  const aov = hypothetical.aov_cents ?? null;
+  // Per-order revenue for the value/break-even side = revenue_per_order_cents
+  // (unit price by default), never Shopify aggregates or the basket AOV. Legacy
+  // plans fall back to the old aov_cents slot via planRevenuePerOrderCents.
+  const aov = planRevenuePerOrderCents(hypothetical);
   const dollars = (c) => `$${Math.round(c / 100)}`;
 
   const phased = computePhasedPlan({
@@ -278,8 +281,8 @@ function handleObjective(newValue, hypothetical, brandKit) {
   const newGoalKey = (newValue || "").toString().toLowerCase().replace(/^outcome_/, "");
   const dailyBudgetCents = hypothetical.budget_cents;
   const margin = brandKit.profit_margin_percent ?? brandKit.margin_percent ?? hypothetical.margin_percent ?? null;
-  // AOV from the plan, not Shopify aggregates (see handleBudgetOrDuration for rationale).
-  const aov = hypothetical.aov_cents ?? null;
+  // Per-order revenue for break-even, not the basket AOV (see handleBudgetOrDuration).
+  const aov = planRevenuePerOrderCents(hypothetical);
 
   const recommendation = buildGoalRecommendation({
     userGoal: newGoalKey,

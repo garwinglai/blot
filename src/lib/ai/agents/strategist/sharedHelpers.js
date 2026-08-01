@@ -414,15 +414,15 @@ export async function fusedEmitPlanDocument({
       ) || null
     : null;
 
-  // Value-per-order cascade — the SAME resolver the rest of the economics uses
-  // (resolveRevenuePerOrder / effectiveAov), so the plan's break-even matches
-  // chat + the analyzer. Precedence: explicit per-plan override → advertised
-  // UNIT PRICE (the default — an ad-attributable cold-conversion value) →
-  // product basket AOV only as a no-price last resort. The product-level
-  // aov_cents (shopify_basket OR user_manual) is a store average dominated by
-  // returning + multi-item buyers and is NOT used for break-even; that was the
-  // "$88.11 vs $31.10" inflation. This value feeds both the break-even side and
-  // the funnel-events estimate downstream, so unit price is right for both.
+  // Per-order revenue for the VALUE side (break-even / target CPA / ROAS) —
+  // resolved via the SAME cascade the rest of the economics uses
+  // (resolveRevenuePerOrder / effectiveAov): explicit per-plan override →
+  // advertised UNIT PRICE (the default) → product basket AOV only as a no-price
+  // last resort. This is the honest `revenue_per_order_cents`, stored in its own
+  // field. The product-level basket AOV (shopify_basket OR user_manual) is a
+  // store average dominated by returning + multi-item buyers — kept separately
+  // as `aov_cents` for DISPLAY, never the break-even base (that was the
+  // "$88.11 vs $31.10" inflation).
   const revenue = resolveRevenuePerOrder({
     override:
       ui.aov_override_cents != null && ui.aov_override_cents > 0
@@ -430,7 +430,10 @@ export async function fusedEmitPlanDocument({
         : null,
     product,
   });
-  let aovCents = revenue?.cents ?? null;
+  let revenuePerOrderCents = revenue?.cents ?? null;
+  const revenueSource = revenue?.source ?? null;
+  // TRUE basket AOV — display/context only.
+  const basketAovCents = product?.aov_cents != null && product.aov_cents > 0 ? product.aov_cents : null;
 
   let marginPct = null;
   if (ui.margin_override_pct != null) marginPct = ui.margin_override_pct;
@@ -442,7 +445,9 @@ export async function fusedEmitPlanDocument({
   // ui.margin_override_pct above (no product row for a lead-gen business).
   const leadGen = ui.campaign_mode === "lead_gen";
   if (leadGen) {
-    aovCents = effectiveLeadValueCents({ user_inputs: ui });
+    // A lead's value is deal value × close rate — the per-order revenue for a
+    // lead-gen campaign. No product basket applies.
+    revenuePerOrderCents = effectiveLeadValueCents({ user_inputs: ui });
   }
 
   const audienceType =
@@ -484,7 +489,11 @@ export async function fusedEmitPlanDocument({
     },
     audience_type: audienceType,
     audience_description: audienceDescription,
-    aov_cents: aovCents,
+    // revenue_per_order_cents = break-even base (unit price by default).
+    // aov_cents = TRUE basket AOV (display only). price_cents = unit price.
+    revenue_per_order_cents: revenuePerOrderCents,
+    revenue_source: revenueSource,
+    aov_cents: basketAovCents,
     margin_percent: marginPct,
     price_cents: product?.price_cents ?? null,
     image_urls: product?.image_url ? [product.image_url] : [],

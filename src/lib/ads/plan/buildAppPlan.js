@@ -168,7 +168,8 @@ export function buildAppPlan(input) {
   };
 
   const economics = {
-    aov_cents: null,  // Not applicable to apps
+    aov_cents: null,                 // Not applicable to apps
+    revenue_per_order_cents: null,   // Break-even math not applicable to apps
     margin_percent: null,
     target_cpa_cents,
     min_daily_budget_cents,

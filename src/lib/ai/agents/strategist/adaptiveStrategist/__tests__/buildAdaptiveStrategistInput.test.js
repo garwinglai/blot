@@ -194,7 +194,9 @@ describe("buildAdaptiveStrategistInput — feeds buildSalesPlan without divergen
     const structure = buildSalesPlan(builderInput);
     // target_cpa = 4500 * 0.55 * 0.70 = 1732 (matches golden)
     expect(structure.economics.target_cpa_cents).toBe(1732);
-    expect(structure.economics.aov_cents).toBe(4500);
+    // The break-even base is the unit price (revenue_per_order_cents); aov_cents
+    // holds the true basket AOV (null here — the product carries no basket AOV).
+    expect(structure.economics.revenue_per_order_cents).toBe(4500);
     // past-customer exclusion present on prospecting ad set
     expect(structure.ad_sets[0].targeting.excluded_custom_audiences[0].id).toBe("6000001");
   });

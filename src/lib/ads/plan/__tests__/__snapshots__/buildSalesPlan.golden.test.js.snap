@@ -178,7 +178,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > A
     },
   },
   "economics": {
-    "aov_cents": 4500,
+    "aov_cents": null,
     "aov_provenance": {
       "source": "product_price",
     },
@@ -186,7 +186,10 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > A
     "expected_cpa_cents": null,
     "margin_percent": 55,
     "min_daily_budget_cents": 12372,
+    "price_cents": 4500,
     "projected_weekly_conversions": 202,
+    "revenue_per_order_cents": 4500,
+    "revenue_source": "product_price",
     "target_cpa_cents": 1732,
   },
 }
@@ -337,7 +340,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > B
     },
   },
   "economics": {
-    "aov_cents": 4500,
+    "aov_cents": null,
     "aov_provenance": {
       "source": "product_price",
     },
@@ -345,7 +348,10 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > B
     "expected_cpa_cents": null,
     "margin_percent": 55,
     "min_daily_budget_cents": 12372,
+    "price_cents": 4500,
     "projected_weekly_conversions": 202,
+    "revenue_per_order_cents": 4500,
+    "revenue_source": "product_price",
     "target_cpa_cents": 1732,
   },
 }
@@ -529,7 +535,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > C
     },
   },
   "economics": {
-    "aov_cents": 4500,
+    "aov_cents": null,
     "aov_provenance": {
       "source": "product_price",
     },
@@ -537,7 +543,10 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > C
     "expected_cpa_cents": null,
     "margin_percent": 55,
     "min_daily_budget_cents": 12372,
+    "price_cents": 4500,
     "projected_weekly_conversions": 202,
+    "revenue_per_order_cents": 4500,
+    "revenue_source": "product_price",
     "target_cpa_cents": 1732,
   },
 }
@@ -721,7 +730,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > D
     },
   },
   "economics": {
-    "aov_cents": 4500,
+    "aov_cents": null,
     "aov_provenance": {
       "source": "product_price",
     },
@@ -729,7 +738,10 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > D
     "expected_cpa_cents": null,
     "margin_percent": 55,
     "min_daily_budget_cents": 12372,
+    "price_cents": 4500,
     "projected_weekly_conversions": 202,
+    "revenue_per_order_cents": 4500,
+    "revenue_source": "product_price",
     "target_cpa_cents": 1732,
   },
 }
@@ -880,7 +892,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > E
     },
   },
   "economics": {
-    "aov_cents": 4500,
+    "aov_cents": null,
     "aov_provenance": {
       "source": "product_price",
     },
@@ -888,7 +900,10 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > E
     "expected_cpa_cents": null,
     "margin_percent": 55,
     "min_daily_budget_cents": 12372,
+    "price_cents": 4500,
     "projected_weekly_conversions": 12,
+    "revenue_per_order_cents": 4500,
+    "revenue_source": "product_price",
     "target_cpa_cents": 1732,
   },
 }
@@ -1039,7 +1054,7 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > F
     },
   },
   "economics": {
-    "aov_cents": 4500,
+    "aov_cents": null,
     "aov_provenance": {
       "source": "product_price",
     },
@@ -1047,7 +1062,10 @@ exports[`buildSalesPlan — GOLDEN regression (locks SALES math + structure) > F
     "expected_cpa_cents": null,
     "margin_percent": 55,
     "min_daily_budget_cents": 12372,
+    "price_cents": 4500,
     "projected_weekly_conversions": 202,
+    "revenue_per_order_cents": 4500,
+    "revenue_source": "product_price",
     "target_cpa_cents": 1732,
   },
 }

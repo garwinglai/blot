@@ -190,7 +190,8 @@ export function buildUpperFunnelPlan(objective, input) {
   };
 
   const economics = {
-    aov_cents: null,        // No conversion value for upper-funnel objectives
+    aov_cents: null,                 // No basket AOV for upper-funnel objectives
+    revenue_per_order_cents: null,   // No sale to break even on
     margin_percent: null,
     target_cpa_cents: null, // The result is a click / engagement / reach, not a sale
     expected_cost_per_result_cents: expected_cost_per_result_cents || null,

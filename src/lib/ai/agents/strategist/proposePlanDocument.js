@@ -103,12 +103,16 @@ export function createProposePlanDocumentTool(context) {
       scaling_notes: z.string().optional().default("").describe("Optional scaling/refresh notes"),
       // Margin (from intake per-product margins) — nullish: can be number, null, or omitted
       margin_percent: z.number().min(0).max(100).nullish().describe("Profit margin % from intake (per-product average)"),
-      // AOV in cents — pass through from prefilled.aov_cents (selected product price).
-      // Nullish because the user may not have picked a product yet (no Shopify fallback).
-      aov_cents: z.number().int().min(0).nullish().describe("Average order value in cents — from prefilled.aov_cents"),
+      // TRUE basket AOV in cents (store/order average) — DISPLAY/CONTEXT only,
+      // never the break-even base. Nullish; null when the product has no basket AOV.
+      aov_cents: z.number().int().min(0).nullish().describe("TRUE basket AOV in cents (store average) — display only, not the break-even base"),
+      // Per-order revenue for the VALUE side (break-even / target CPA / ROAS).
+      // The honest SoT: unit price by default, raised only by a per-plan or
+      // measured override. Break-even math reads THIS, not aov_cents or price_cents.
+      revenue_per_order_cents: z.number().int().min(0).nullish().describe("Per-order revenue for break-even math — unit price by default, raised by a measured/override AOV"),
+      revenue_source: z.string().nullish().describe("Where revenue_per_order_cents came from (product_price | product_basket_aov | past_campaign_aov)"),
       // Unit price in cents — passed through from the user's selected products row.
-      // Distinct from aov_cents: price is per-unit, aov is per-order (can differ
-      // for bundles/discounts). Persisted on plan_data for the brief.
+      // The ACQUISITION side (funnel CVR/events) keys on this. Persisted for the brief.
       price_cents: z.number().int().min(0).nullish().describe("Product unit price in cents — from the selected products row"),
       // Phase 4C: learning-derived fields. AI must pass these through verbatim
       // from the prefilled values. They are nullish — absent for first-time campaigns.
@@ -162,6 +166,8 @@ export function createProposePlanDocumentTool(context) {
         audience_type: rawArgs.audience_type || prefilled?.audience_type || "cold",
         margin_percent: rawArgs.margin_percent ?? prefilled?.margin_percent ?? null,
         aov_cents: rawArgs.aov_cents ?? prefilled?.aov_cents ?? null,
+        revenue_per_order_cents: rawArgs.revenue_per_order_cents ?? prefilled?.revenue_per_order_cents ?? null,
+        revenue_source: rawArgs.revenue_source ?? prefilled?.revenue_source ?? null,
         price_cents: rawArgs.price_cents ?? prefilled?.price_cents ?? null,
         schedule: rawArgs.schedule || prefilled?.schedule || {},
         image_urls: rawArgs.image_urls || prefilled?.image_urls || [],
@@ -271,12 +277,19 @@ export function createProposePlanDocumentTool(context) {
       );
 
       // ── DETERMINISTIC: Success metrics ──
-      // AOV comes from the user's selected product price (passed via args.aov_cents from
-      // prefillPlanFields). Shopify all-channel AOV is never used — it's biased upward
-      // by email/repeat/direct buyers and would make break-even math dishonest.
-      const aovCents = args.aov_cents || null;
-      const marginPercent = args.margin_percent || null;
+      // Break-even keys on revenue_per_order_cents — the honest per-order revenue
+      // (unit price by default; a measured/override AOV can raise it). Resolve
+      // defensively: explicit revenue_per_order → unit price → basket AOV last
+      // resort, matching resolveRevenuePerOrder. The store basket AOV (args.aov_cents)
+      // is NEVER the break-even base — it's display context only. `priceCents` is the
+      // UNIT PRICE, which the acquisition/funnel side keys on.
+      const basketAovCents = args.aov_cents || null;
       const priceCents = args.price_cents || null;
+      const revenuePerOrderCents =
+        args.revenue_per_order_cents || priceCents || basketAovCents || null;
+      // Break-even / target CPA multiply the per-order revenue, not the basket AOV.
+      const aovCents = revenuePerOrderCents;
+      const marginPercent = args.margin_percent || null;
       let targetRoas = null;
       // NOTE: `targetCpaCents` here holds the BREAK-EVEN CPA (aov × margin) — it
       // is the max-tolerable-CPA anchor the internal feasibility fallbacks use
@@ -316,7 +329,10 @@ export function createProposePlanDocumentTool(context) {
         const budgetImpact = computeBudgetImpact({
           dailyCents: dailyBudgetCents,
           objectiveKey: metaObjective,
-          priceCents: aovCents,
+          // Acquisition/funnel side keys on the UNIT PRICE (what the customer
+          // evaluates at click), not the per-order revenue — a measured override
+          // that raises break-even must not distort the events estimate.
+          priceCents: priceCents || aovCents,
           marginPercent,
           industryCategory,
         });
@@ -669,9 +685,15 @@ export function createProposePlanDocumentTool(context) {
         // which assets the user already shared (vs prompting for upload).
         asset_ids: args.asset_ids || [],
         product_groups: args.product_groups || [],
-        // Margin + AOV + unit price (persisted for updates/regeneration + brief render)
+        // Margin + the three honest revenue fields (persisted for updates/
+        // regeneration + brief render):
+        //   price_cents             — unit price (acquisition base, product truth)
+        //   aov_cents               — TRUE basket AOV (display/context only)
+        //   revenue_per_order_cents — break-even base (unit price by default)
         margin_percent: marginPercent,
-        aov_cents: aovCents,
+        aov_cents: basketAovCents,
+        revenue_per_order_cents: revenuePerOrderCents,
+        revenue_source: args.revenue_source || "product_price",
         price_cents: priceCents,
         // Profitability check — central viability prediction
         predictions,

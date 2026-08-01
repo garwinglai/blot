@@ -155,10 +155,12 @@ function decisionWhy(entry, vm) {
       return readableReason(entry.reason_code);
     case "target_cpa_cents": {
       const inputs = entry.inputs || {};
-      const aov = inputs.aov_cents != null ? `$${Math.round(inputs.aov_cents / 100)}` : null;
+      // inputs.aov_cents here is the per-order revenue (unit price by default) —
+      // the break-even base, not the basket AOV. Label it honestly.
+      const revenue = inputs.aov_cents != null ? `$${Math.round(inputs.aov_cents / 100)}` : null;
       const margin = inputs.margin_percent != null ? `${inputs.margin_percent}% margin` : null;
       const buffer = inputs.buffer_pct != null ? `${Math.round((1 - inputs.buffer_pct) * 100)}% of gross profit per sale` : null;
-      const parts = [aov && `${aov} AOV`, margin, buffer].filter(Boolean);
+      const parts = [revenue && `${revenue} revenue/order`, margin, buffer].filter(Boolean);
       if (parts.length) return `${parts.join(" × ")}. Reserves contribution buffer.`;
       return "Set so each sale clears margin after ad cost.";
     }

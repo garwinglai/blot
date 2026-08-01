@@ -19,6 +19,8 @@ import { getCampaignsFromPlan, getAdSetsFromPlan, getAdSetAudienceRole } from "@
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { calculateBreakEvenROAS, calculateBreakEvenCPA } from "@/lib/ads/business/mathHelpers";
 import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
+import { planRevenuePerOrderCents } from "@/lib/ads/business/planRevenue";
+import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
 import { planRequiresReapproval } from "@/lib/ads/business/planRequiresReapproval";
 import { shouldSkipDegradedStructureRegen, hasStrategicEdit } from "@/lib/ads/business/restrategizeDiff";
 import { mergeLedger } from "@/lib/ads/business/editLedger";
@@ -110,9 +112,23 @@ export async function PATCH(request, { params }) {
         const tierDef = BUDGET_TIERS[pd.budget_tier] || BUDGET_TIERS.tier_0;
         pd.refresh_cadence = tierDef.refreshCadence;
 
-        // ── Fix #2 & #3: Recompute success metrics from margin/AOV ──
+        // ── Fix #2 & #3: Recompute success metrics from margin + per-order revenue ──
+        // Break-even keys on the per-order revenue, NOT the true basket aov_cents.
+        // Re-DERIVE it here so an edited unit price flows through: unit price by
+        // default; a per-plan/measured override (Phase 2) would take precedence.
+        // Keep the persisted revenue_per_order_cents in sync. planRevenuePerOrderCents
+        // is the back-compat fallback for pre-split plans.
         const marginPercent = pd.margin_percent || null;
-        const aovCents = pd.aov_cents || null;
+        const unitPriceCents =
+          pd.price_cents
+          ?? pd.source_inputs_snapshot?.price_cents
+          ?? getPlanProduct(pd)?.price_cents
+          ?? null;
+        const aovCents =
+          pd.revenue_per_order_override_cents
+          ?? unitPriceCents
+          ?? planRevenuePerOrderCents(pd);
+        if (aovCents && aovCents > 0) pd.revenue_per_order_cents = aovCents;
         if (marginPercent && marginPercent > 0) {
           pd.success_metrics = pd.success_metrics || {};
           pd.success_metrics.target_roas = Math.round(calculateBreakEvenROAS(marginPercent) * 10) / 10;

@@ -50,6 +50,21 @@ describe("buildSalesPlan — bid strategy (posture-driven)", () => {
     expect(out.campaign.bid_strategy).toBe("LOWEST_COST_WITHOUT_CAP");
     expect(out.campaign.bid_amount_cents).toBeNull();
   });
+
+  it("with a basket AOV present, break-even keys on UNIT PRICE, not the basket", () => {
+    // Product: $45 unit price, $99 basket AOV. Break-even must use the honest
+    // unit price for a cold conversion — the basket is display context only.
+    const withBasket = {
+      ...BASE_INPUT,
+      product_focus: { ...BASE_INPUT.product_focus, price_cents: 4500, aov_cents: 9900, margin_percent: 55 },
+    };
+    const out = buildSalesPlan(withBasket);
+    expect(out.economics.revenue_per_order_cents).toBe(4500); // unit price, not 9900
+    expect(out.economics.aov_cents).toBe(9900);               // true basket, display only
+    expect(out.economics.price_cents).toBe(4500);
+    // target_cpa = 4500 × 0.55 × 0.70 = 1732 (off the price, NOT 9900).
+    expect(out.economics.target_cpa_cents).toBe(1732);
+  });
 });
 
 describe("buildSalesPlan", () => {
@@ -195,9 +210,11 @@ describe("buildSalesPlan", () => {
       campaign_name: "Spring Sale 2026",
     };
 
-    it("economics.aov_cents = override.cents when supplied", () => {
+    it("economics.revenue_per_order_cents = override.cents when supplied", () => {
       const out = buildSalesPlan({ ...BASE_INPUT, aov_cents_override: OVERRIDE });
-      expect(out.economics.aov_cents).toBe(7300);
+      // The override raises the break-even base (revenue_per_order_cents), not
+      // the true basket aov_cents (which stays sourced from the product).
+      expect(out.economics.revenue_per_order_cents).toBe(7300);
     });
 
     it("target_cpa is computed off the override AOV, not product price", () => {

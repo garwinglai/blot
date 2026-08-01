@@ -9,6 +9,7 @@
  */
 
 import { getPlanProduct, getPlanProductName } from "@/lib/ads/plan/planAccessors";
+import { planRevenuePerOrderCents } from "@/lib/ads/business/planRevenue";
 import { getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft/getCampaignsFromPlan";
 
 export function planRequiresReapproval(oldPlanData, newPlanData) {
@@ -43,8 +44,10 @@ export function planRequiresReapproval(oldPlanData, newPlanData) {
   if (oldPlanData.margin_percent !== newPlanData.margin_percent) {
     return { requires: true, trigger: "margin_changed" };
   }
-  if (oldPlanData.aov_cents !== newPlanData.aov_cents) {
-    return { requires: true, trigger: "aov_changed" };
+  // The break-even base (per-order revenue) changing forces reapproval — a
+  // cosmetic true-basket-AOV edit does not, since break-even doesn't read it.
+  if (planRevenuePerOrderCents(oldPlanData) !== planRevenuePerOrderCents(newPlanData)) {
+    return { requires: true, trigger: "revenue_per_order_changed" };
   }
 
   // Compare product identity by id (scalar), falling back to name — never by

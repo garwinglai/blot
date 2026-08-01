@@ -482,6 +482,7 @@ const FIELD_LABELS = {
   margin_percent: "profit margin",
   product_focus: "product focus",
   campaign_name: "campaign name",
+  price_cents: "unit price",
   aov_cents: "average order value",
   region: "region",
   optimization_event: "optimization event",

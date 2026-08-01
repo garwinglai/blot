@@ -35,6 +35,8 @@ export const LEDGER_FIELDS = [
   { field: "duration", label: "Schedule", read: (pd) => `${pd?.schedule?.duration_days || 14} days` },
   { field: "objective", label: "Objective", read: (pd) => String(pd?.objective || "SALES").replace("OUTCOME_", "") },
   { field: "margin", label: "Profit margin", read: (pd) => (pd?.margin_percent != null ? `${pd.margin_percent}%` : "unset") },
+  // Unit price drives break-even; average order value is context only.
+  { field: "price", label: "Unit price", read: (pd) => (pd?.price_cents != null ? dollars(pd.price_cents) : "unset") },
   { field: "aov", label: "Average order value", read: (pd) => (pd?.aov_cents != null ? dollars(pd.aov_cents) : "unset") },
   { field: "region", label: "Region", read: (pd) => pickCurrentCountry(pd) },
   {

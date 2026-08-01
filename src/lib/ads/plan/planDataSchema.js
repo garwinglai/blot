@@ -256,12 +256,19 @@ import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
  * budget_floor vs actual budget at push time.
  *
  * @typedef {Object} Economics
- * @property {number} aov_cents — Per-order revenue projection in cents. Defaults
- *   to product_focus.price_cents (the unit price), but diverges from it when a
- *   per-plan AOV override is active (see AovProvenance). Break-even and target
- *   CPA math read from this field, NOT product_focus.price_cents.
+ * @property {number|null} price_cents — Advertised UNIT PRICE in cents (product
+ *   truth). The ACQUISITION side (funnel CVR / event estimate) keys on this.
+ * @property {number|null} aov_cents — TRUE basket AOV in cents (store/order
+ *   average from order history or the owner). DISPLAY/CONTEXT only — inflated for
+ *   a cold first purchase, so NEVER the break-even base. Null when unknown.
+ * @property {number} revenue_per_order_cents — Per-order revenue the break-even /
+ *   target-CPA / ROAS math multiplies. Defaults to price_cents (the unit price);
+ *   a measured ad-attributed order value (Phase 2) or an explicit per-plan
+ *   override can raise it above unit price (see AovProvenance). THE SoT for the
+ *   value side — read via planRevenuePerOrderCents(). Was formerly stuffed into
+ *   aov_cents; that field now holds the true basket AOV.
  * @property {number} margin_percent — Gross margin 0–100.
- * @property {number} target_cpa_cents — computeTargetCpa(aov_cents, margin, 0.30).
+ * @property {number} target_cpa_cents — computeTargetCpa(revenue_per_order_cents, margin, 0.30).
  * @property {number} min_daily_budget_cents — ceil((target_cpa × 50) / 7).
  * @property {number} projected_weekly_conversions — (daily × 7) / target_cpa.
  * @property {number | null} expected_cpa_cents — Bayesian-blended prediction

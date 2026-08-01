@@ -35,14 +35,23 @@ export default function ProductEditor({ isOpen, onClose, priceCents, aovCents, m
     nextAovCents !== aovCents ||
     marginN !== marginPercent;
 
-  const profit = isValid ? Math.round((aovN * marginN) / 100) : null;
+  // Gross profit per sale is unit price × margin — break-even keys on the unit
+  // price for a cold conversion, not the basket AOV.
+  const profit = isValid ? Math.round((priceN * marginN) / 100) : null;
 
   const handleSave = () => {
     const updates = {};
     if (nextPriceCents !== priceCents) {
+      // Unit price is the break-even base — write it everywhere the recompute
+      // reads (top-level + product_focus + economics + snapshot). The PATCH route
+      // re-derives revenue_per_order_cents from it.
+      updates.price_cents = nextPriceCents;
       updates.product_focus = { ...(updates.product_focus || {}), price_cents: nextPriceCents };
+      updates.economics = { ...(updates.economics || {}), price_cents: nextPriceCents };
+      updates.source_inputs_snapshot = { ...(updates.source_inputs_snapshot || {}), price_cents: nextPriceCents };
     }
     if (nextAovCents !== aovCents) {
+      // The TRUE basket AOV — display/context only, never the break-even base.
       updates.aov_cents = nextAovCents;
       updates.economics = { ...(updates.economics || {}), aov_cents: nextAovCents };
       updates.source_inputs_snapshot = { ...(updates.source_inputs_snapshot || {}), aov_cents: nextAovCents };
@@ -61,7 +70,7 @@ export default function ProductEditor({ isOpen, onClose, priceCents, aovCents, m
       isOpen={isOpen}
       onClose={onClose}
       title="Product economics"
-      description="Unit price, average order value, and gross margin. Drives every profitability projection."
+      description="Unit price and margin drive break-even. Average order value is context only (a cold buyer converts at the unit price)."
       onSave={handleSave}
       canSave={isValid && changed}
     >

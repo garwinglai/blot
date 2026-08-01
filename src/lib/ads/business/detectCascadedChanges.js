@@ -73,7 +73,9 @@ export function detectCascadedChanges(originalPlan, hypotheticalPlan, brandKit) 
       const impact = computeBudgetImpact({
         dailyCents: hypDailyCents,
         objectiveKey: metaObj,
-        priceCents: hypotheticalPlan.aov_cents || null,
+        // Acquisition/events estimate keys on the UNIT PRICE (legacy plans stuffed
+        // the resolved value into aov_cents, so fall back to it).
+        priceCents: hypotheticalPlan.price_cents || hypotheticalPlan.aov_cents || null,
         marginPercent: hypotheticalPlan.margin_percent || null,
         industryCategory: industry,
       });

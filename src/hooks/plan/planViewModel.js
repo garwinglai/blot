@@ -104,7 +104,11 @@ export function buildV4ViewModel(pd) {
     testStructure: pd.test_structure || null,
 
     economics: {
+      // aovCents = TRUE basket AOV (display only). revenuePerOrderCents = the
+      // break-even base (unit price by default); target_cpa is already derived
+      // from it at write time, so this is here for consumers that recompute.
       aovCents: economics.aov_cents ?? null,
+      revenuePerOrderCents: economics.revenue_per_order_cents ?? economics.aov_cents ?? null,
       marginPercent: economics.margin_percent ?? null,
       targetCpaCents: economics.target_cpa_cents ?? null,
       minDailyBudgetCents: economics.min_daily_budget_cents ?? null,

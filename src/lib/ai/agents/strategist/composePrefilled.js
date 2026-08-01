@@ -130,8 +130,14 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
     industry: industryLabel,
     sub_niche: ui.sub_niche_choice || null,
     business_model: businessModel,
+    // Three honest revenue fields (base, pre-offer):
+    //   price_cents             — unit price (acquisition base)
+    //   aov_cents               — TRUE basket AOV (display/context only)
+    //   revenue_per_order_cents — break-even base (unit price by default)
     price_cents: product?.price_cents ?? null,
-    aov_cents: baseAovCents,
+    aov_cents: product?.aov_cents != null && product.aov_cents > 0 ? product.aov_cents : null,
+    revenue_per_order_cents: baseAovCents,
+    revenue_source: aovSource,
     aov_source: aovSource,
     margin_percent: baseMarginPct,
     pixel_id: ui.pixel_id_choice || cs.meta?.pixel_id || null,

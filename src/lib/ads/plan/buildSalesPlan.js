@@ -380,10 +380,16 @@ export function buildSalesPlan(input) {
   };
 
   // ─ Economics block ──────────────────────────────────────────────────────
-  // aov_cents = per-order revenue (override-aware). aov_provenance carries the
-  // source so the plan brief can render a "From Past Meta · campaign X" badge.
+  // Three honest revenue fields:
+  //   price_cents             — unit price (acquisition base, product truth)
+  //   aov_cents               — TRUE basket AOV (display/context only)
+  //   revenue_per_order_cents — break-even base (override-aware; = unit price by
+  //                             default). aov_provenance carries its source.
   const economics = {
-    aov_cents,
+    price_cents: product_focus.price_cents ?? null,
+    aov_cents: product_focus.aov_cents != null && product_focus.aov_cents > 0 ? product_focus.aov_cents : null,
+    revenue_per_order_cents: aov_cents,
+    revenue_source: aov_source,
     margin_percent: product_focus.margin_percent,
     target_cpa_cents,
     min_daily_budget_cents,
