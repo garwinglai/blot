@@ -72,14 +72,15 @@ export function formatEligibility({
   const video = hasMotionSource || aiMotionEnabled;
   if (!video) reasons.video = "no video clip yet — recommend it and ask the user to share one";
 
-  // Carousel: needs ≥2 assets/points. On analysis/editor the user has real
-  // assets to assemble. At build time the generator makes single images, so
-  // carousel is only auto-buildable once carousel generation lands.
   let carousel;
   if (surface === "build") {
-    carousel = carouselGenEnabled && assetCount >= 2;
+    // Build-time carousel is GENERATED from the product seed — it makes its own
+    // cards, so it does NOT need pre-existing assets, only the generator enabled.
+    carousel = carouselGenEnabled;
     if (!carousel) reasons.carousel = "can't auto-generate a carousel at build yet — recommend it and build it in the editor";
   } else {
+    // Analysis / editor: the cards come from assets that already exist, so a
+    // carousel needs at least 2 of them.
     carousel = assetCount >= 2;
     if (!carousel) reasons.carousel = "need at least 2 assets for a carousel";
   }
@@ -141,6 +142,10 @@ export function renderFormatMenu(eligibility = null) {
   } else {
     lines.push(`- Carousel: you CANNOT auto-generate a carousel here yet (${eligibility.reasons?.carousel || "build it in the editor"}). Recommend it, ship the angle as a single image now, and have the user finish it as a carousel in the editor. Do NOT promise to assemble their images into a carousel at build.`);
   }
+  // Load-bearing: the build only produces a video/carousel if the angle carries
+  // the format. If Blot agrees a format in chat but omits it here, the build
+  // silently ships a single image (the exact bug this prevents).
+  lines.push("CARRY THE FORMAT INTO THE BUILD: whatever format you agree on for an angle, you MUST set it as `recommended_format` on that angle when you call the build tool. If you leave it off, the build ships a plain single image no matter what you told the user.");
   return lines.join("\n");
 }
 

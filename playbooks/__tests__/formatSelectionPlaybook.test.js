@@ -72,11 +72,14 @@ describe("formatSelectionPlaybook — formatEligibility (the honesty gate)", () 
     expect(e.reasons.video).toMatch(/clip/i);
   });
 
-  it("carousel at BUILD time needs carousel generation (off today) even with assets", () => {
-    const e = formatEligibility({ surface: "build", assetCount: 5 });
-    expect(e.carousel).toBe(false);
-    expect(e.reasons.carousel).toMatch(/editor|generate/i);
-    expect(formatEligibility({ surface: "build", assetCount: 5, carouselGenEnabled: true }).carousel).toBe(true);
+  it("carousel at BUILD is gated ONLY by the generator flag, not by asset count", () => {
+    // Flag off → not buildable regardless of assets.
+    expect(formatEligibility({ surface: "build", assetCount: 5 }).carousel).toBe(false);
+    expect(formatEligibility({ surface: "build", assetCount: 5 }).reasons.carousel).toMatch(/editor|generate/i);
+    // Flag on → buildable even with ZERO shared assets: cards are GENERATED from
+    // the product seed (the dogfood bug: assetCount=0 wrongly blocked it).
+    expect(formatEligibility({ surface: "build", assetCount: 0, carouselGenEnabled: true }).carousel).toBe(true);
+    expect(formatEligibility({ surface: "build", carouselGenEnabled: true }).carousel).toBe(true);
   });
 
   it("carousel on the analysis/editor surface just needs >=2 assets", () => {

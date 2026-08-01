@@ -92,7 +92,7 @@ export const angleProposalSchema = z.object({
   // drop-in clip as video); a carousel or AI-video recommendation is surfaced as
   // a next step, not silently auto-built (see formatSelectionPlaybook).
   recommended_format: z.enum(["image", "video", "carousel"]).optional()
-    .describe("The format this angle should run as, per the [CREATIVE FORMAT] rules — image for a single clear claim/offer, video when the message needs motion (demo/UGC/transformation), carousel for multi-point/feature/step messages. Only recommend video if a motion source exists (a user clip). Omit to default to a single image."),
+    .describe("The format you AGREED with the user for this angle (image | video | carousel). REQUIRED whenever the ad should be a video or a carousel — if you omit it, the ad is built as a single IMAGE no matter what you discussed in chat. Set it to match what you and the user landed on. Defaults to image when omitted."),
   // CONFIRM-TIME ONLY: the user's shared images earmarked for this angle's ads.
   // Binds each asset_id to a seeded box (in order: ad 1's image, ad 2's, ...) so
   // BUILDING reads the assignment as a hard fact instead of re-inferring it.
