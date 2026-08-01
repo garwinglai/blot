@@ -264,7 +264,24 @@ export default function CampaignActionApprovalCard({
         </div>
       )}
 
-      {action_type === "add_creative" && payload.media_type !== "carousel" && payload.image_url && (
+      {action_type === "add_creative" && payload.media_type === "video" && payload.video_url && (
+        <div className="mb-2.5 flex items-start gap-2.5">
+          <video
+            src={payload.video_url}
+            className="w-14 h-14 rounded-md object-cover border border-slate/10 shrink-0 bg-black"
+            muted
+            playsInline
+            preload="metadata"
+          />
+          <div className="min-w-0">
+            {payload.headline && <p className="text-[12px] font-medium text-ink truncate">{payload.headline}</p>}
+            {payload.message && <p className="text-[11px] text-slate/65 line-clamp-2 leading-snug">{payload.message}</p>}
+            <p className="text-[10px] text-slate/50 mt-0.5">Video</p>
+          </div>
+        </div>
+      )}
+
+      {action_type === "add_creative" && payload.media_type !== "carousel" && payload.media_type !== "video" && payload.image_url && (
         <div className="mb-2.5 flex items-start gap-2.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={payload.image_url} alt={payload.headline || "Creative"} className="w-14 h-14 rounded-md object-cover border border-slate/10 shrink-0" />

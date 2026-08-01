@@ -17,6 +17,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { chatGeneratedPrefix } from "@/services/assets/persistGeneratedImage";
 import { compactFormatMenu } from "@/playbooks/formatSelectionPlaybook";
+import { resolveAssetMedia } from "@/services/assets/resolveAssetUrls";
 
 const SIGNED_TTL = 60 * 60 * 24 * 30; // 30 days — the card may sit before the owner approves
 
@@ -55,17 +56,19 @@ export function createProposeCreativeTool(context) {
       "the ad set and copy. This surfaces a confirm step; on approval the ad is added. Adding a fresh ad " +
       "RESTARTS the ad set's learning phase (warned on the card).\n\n" +
       // Format is YOUR call from the creative + the message — not a rulebook.
-      // This tool ships image + carousel only (video-at-analysis is a later
-      // backfill), so choose between those two on their merits. For a video idea,
-      // say so and point the owner to the Creatives editor.
-      "FORMATS this tool can add: " + compactFormatMenu(["image", "carousel"]) +
-      ". You decide which fits — don't default to a single image out of habit. If a VIDEO is the right call, " +
-      "say so and point the owner to add it from the campaign's Creatives editor; this tool ships image and carousel only.",
+      // For a VIDEO ad, pass video_asset_id (an existing clip in the library);
+      // generate_ad makes images, not video, so a video here uses a clip the
+      // owner already has.
+      "FORMATS this tool can add: " + compactFormatMenu(["image", "video", "carousel"]) +
+      ". You decide which fits — don't default to a single image out of habit. For a VIDEO ad, pass " +
+      "video_asset_id (a clip already in the owner's library — generate_ad makes images, not video). For a " +
+      "CAROUSEL, pass cards. Otherwise pass image_id for a single image.",
     inputSchema: z.object({
       ad_set_id: z.string().describe("Meta ad set ID to add the creative to (the recommended entity)"),
       ad_set_name: z.string().describe("Ad set name, for the card"),
-      image_id: z.string().optional().describe("Single-image ad: the chosen generated image's id (from generate_ad's result, NOT its URL). Omit when passing `cards`."),
-      headline: z.string().optional().describe("Single-image ad: the headline. Omit when passing `cards` (headlines live per-card)."),
+      image_id: z.string().optional().describe("Single-image ad: the chosen generated image's id (from generate_ad's result, NOT its URL). Omit when passing `cards` or `video_asset_id`."),
+      video_asset_id: z.string().optional().describe("Video ad: the asset id of a clip already in the owner's library (they shared or generated it earlier). Runs the clip as a video ad. Omit for image/carousel."),
+      headline: z.string().optional().describe("Single-image or video ad: the headline. Omit when passing `cards` (headlines live per-card)."),
       cards: z
         .array(
           z.object({
@@ -85,7 +88,7 @@ export function createProposeCreativeTool(context) {
       link: z.string().optional().describe("Destination URL — match the campaign's landing page from context"),
       reason: z.string().min(10).describe("Why this creative, grounded in what's fatiguing or winning"),
     }),
-    execute: async ({ ad_set_id, ad_set_name, image_id, headline, cards, message, description, cta_type, link, reason }) => {
+    execute: async ({ ad_set_id, ad_set_name, image_id, video_asset_id, headline, cards, message, description, cta_type, link, reason }) => {
       if (!hasCampaignContext) {
         return JSON.stringify({ error: "Open one of your campaigns first and I can add a creative to it." });
       }
@@ -111,6 +114,28 @@ export function createProposeCreativeTool(context) {
         warnings,
         is_proactive: false,
       };
+
+      // Video: run a clip the owner already has (shared or generated earlier) as
+      // a video ad. generate_ad makes images, so the clip must exist in the library.
+      if (video_asset_id) {
+        const media = (await resolveAssetMedia(supabase, userId, [video_asset_id]))[video_asset_id];
+        if (!media?.url || !media.isVideo) {
+          return JSON.stringify({ error: "I couldn't find that video in your library (or it isn't a video). Pick a clip the owner shared or generated." });
+        }
+        return JSON.stringify({
+          pending_action: {
+            action: "campaign_action",
+            payload: {
+              ...basePayload,
+              media_type: "video",
+              video_url: media.url,
+              ...(headline && { headline }),
+              ...(description && { description }),
+            },
+            reason,
+          },
+        });
+      }
 
       // Carousel: resolve each card's generated image → URL, dropping any that
       // don't resolve. Needs ≥2 to run.
