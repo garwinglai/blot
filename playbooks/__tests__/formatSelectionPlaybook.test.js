@@ -28,9 +28,29 @@ describe("formatSelectionPlaybook — no prescriptive guidance (LLM decides)", (
   it("tells Blot to ASK for the user's own asset before generating (any format)", () => {
     const text = renderFormatMenu(formatEligibility({ surface: "build", hasMotionSource: false }));
     expect(text).toMatch(/ask first/i);
-    // Format-specific asks: a clip for video, images for a carousel.
     expect(text.toLowerCase()).toMatch(/clip/);
-    expect(text.toLowerCase()).toMatch(/never auto-generate a video or carousel without asking/i);
+    expect(text).toMatch(/never promise a format or asset path you can't fulfill/i);
+  });
+
+  it("does NOT offer to animate/generate a video when video isn't buildable (no over-promise)", () => {
+    // Flags off, no clip → video not buildable. Blot must NOT offer to animate.
+    const text = renderFormatMenu(formatEligibility({ surface: "build", hasMotionSource: false, aiMotionEnabled: false }));
+    expect(text).toMatch(/CANNOT generate a video right now/i);
+    expect(text).toMatch(/clip is the ONLY way/i);
+  });
+
+  it("DOES offer the animate fallback when video is buildable", () => {
+    const text = renderFormatMenu(formatEligibility({ surface: "build", aiMotionEnabled: true }));
+    expect(text).toMatch(/you can animate a product photo/i);
+  });
+
+  it("never promises to assemble the user's own images into a carousel at build", () => {
+    const on = renderFormatMenu(formatEligibility({ surface: "build", carouselGenEnabled: true, assetCount: 3 }));
+    const off = renderFormatMenu(formatEligibility({ surface: "build", carouselGenEnabled: false }));
+    expect(on).toMatch(/GENERATE the cards/i);
+    expect(on).toMatch(/don't promise to assemble the user's own images/i);
+    expect(off).toMatch(/CANNOT auto-generate a carousel here yet/i);
+    expect(off).toMatch(/Do NOT promise to assemble their images/i);
   });
 });
 
@@ -97,11 +117,12 @@ describe("formatSelectionPlaybook — clampFormatToEligible (guardrail)", () => 
 });
 
 describe("formatSelectionPlaybook — renderers", () => {
-  it("renderFormatMenu lists every format and marks what's buildable", () => {
+  it("renderFormatMenu lists every format with its buildable-or-not line", () => {
     const e = formatEligibility({ surface: "build", hasMotionSource: false, assetCount: 0 });
     const text = renderFormatMenu(e);
-    expect(text).toMatch(/BUILD right now: Single image/i);
-    expect(text).toMatch(/Needs an asset first/i);
+    expect(text).toMatch(/- Single image:/);
+    expect(text).toMatch(/- Video:/);
+    expect(text).toMatch(/- Carousel:/);
   });
 
   it("renderFormatMenu without eligibility just lists the menu", () => {

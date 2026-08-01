@@ -118,21 +118,28 @@ export function clampFormatToEligible(recommended, eligibility) {
 export function renderFormatMenu(eligibility = null) {
   const lines = [
     "[CREATIVE FORMAT] You choose the ad format for each angle — single image, video, or carousel. Use your own judgment from the product, the angle, and what the user has; recommend a format and let the USER pick (they decide per ad). Don't default to a static out of habit.",
-    "ASK FIRST, GENERATE SECOND. For whatever format you land on, ask the user for their OWN asset before you generate one — exactly as you do for a static image. For a VIDEO, ask if they have a short clip to run, or an image they'd like you to animate (their own footage beats a generated clip). For a CAROUSEL, ask if they have images for the cards. For a SINGLE IMAGE, ask if they have one to use. Generate only when they have nothing or tell you to go ahead. NEVER auto-generate a video or carousel without asking first.",
+    "ASK FIRST for the user's OWN asset before you generate — their footage/photos beat generated ones. But ONLY offer a generate/animate fallback that's actually possible right now (per each format below). NEVER promise a format or asset path you can't fulfill.",
   ];
   if (!eligibility) {
     lines.push(`Formats: ${CREATIVE_FORMATS.map((f) => FORMAT_MENU[f].label).join(", ")}.`);
     return lines.join("\n");
   }
-  const buildable = CREATIVE_FORMATS.filter((f) => eligibility[f]);
-  const notYet = CREATIVE_FORMATS.filter((f) => !eligibility[f]);
-  lines.push(`You can BUILD right now: ${buildable.map((f) => FORMAT_MENU[f].label).join(", ") || "Single image"}.`);
-  if (notYet.length) {
-    lines.push(
-      `Needs an asset first — ${notYet
-        .map((f) => `${FORMAT_MENU[f].label} (${eligibility.reasons?.[f] || FORMAT_MENU[f].requires})`)
-        .join(", ")}. If one of those is your pick, RECOMMEND it plainly and say what to add — never silently ship a different format as if it were your choice.`,
-    );
+  // Single image — always buildable.
+  lines.push("- Single image: ask if they have an image to use; otherwise you generate from the product photo.");
+  // Video — offer the animate fallback ONLY when video is actually buildable
+  // (a clip exists, or AI motion is enabled). Otherwise a clip is the ONLY path.
+  if (eligibility.video) {
+    lines.push("- Video: ask if they have a short clip to run as the ad. If they don't, you can animate a product photo / generated scene into a clip.");
+  } else {
+    lines.push("- Video: you CANNOT generate a video right now — a user-provided clip is the ONLY way to run this angle as a video. Ask if they have one; if they don't, do NOT promise to make a video (say so plainly and use a single image or carousel instead).");
+  }
+  // Carousel — when buildable, you GENERATE the cards (you do NOT assemble the
+  // user's uploaded images into a carousel at build; that's the editor). When not
+  // buildable, it's an editor task, not a build-time promise.
+  if (eligibility.carousel) {
+    lines.push("- Carousel: you can build it — you GENERATE the cards from the product (2-10). Per-card image swaps are an editor step; don't promise to assemble the user's own images into the carousel at build.");
+  } else {
+    lines.push(`- Carousel: you CANNOT auto-generate a carousel here yet (${eligibility.reasons?.carousel || "build it in the editor"}). Recommend it, ship the angle as a single image now, and have the user finish it as a carousel in the editor. Do NOT promise to assemble their images into a carousel at build.`);
   }
   return lines.join("\n");
 }
