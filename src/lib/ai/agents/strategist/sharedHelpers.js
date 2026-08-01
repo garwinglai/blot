@@ -17,6 +17,7 @@ import { buildCampaignName } from "@/lib/ads/plan/naming";
 import { composePrefilledFromWorkingDraft } from "./composePrefilled";
 import { createProposePlanDocumentTool } from "./proposePlanDocument";
 import { effectiveLeadValueCents } from "./campaignMode";
+import { resolveRevenuePerOrder } from "@/lib/ads/business/resolveRevenuePerOrder";
 import { META_TO_BLOT } from "@/lib/ads/business/objectiveMapping";
 import { refreshProductBands } from "@/services/benchmarks/refreshProductBands";
 import {
@@ -413,13 +414,23 @@ export async function fusedEmitPlanDocument({
       ) || null
     : null;
 
-  // AOV cascade — match the strategist's per-product resolver (StrategistReviewCard
-  // used the same logic before removal). Falls through user override → product
-  // aov_cents → product price_cents.
-  let aovCents = null;
-  if (ui.aov_override_cents != null) aovCents = ui.aov_override_cents;
-  else if (product?.aov_cents != null && product.aov_cents > 0) aovCents = product.aov_cents;
-  else if (product?.price_cents != null && product.price_cents > 0) aovCents = product.price_cents;
+  // Value-per-order cascade — the SAME resolver the rest of the economics uses
+  // (resolveRevenuePerOrder / effectiveAov), so the plan's break-even matches
+  // chat + the analyzer. Precedence: explicit per-plan override → advertised
+  // UNIT PRICE (the default — an ad-attributable cold-conversion value) →
+  // product basket AOV only as a no-price last resort. The product-level
+  // aov_cents (shopify_basket OR user_manual) is a store average dominated by
+  // returning + multi-item buyers and is NOT used for break-even; that was the
+  // "$88.11 vs $31.10" inflation. This value feeds both the break-even side and
+  // the funnel-events estimate downstream, so unit price is right for both.
+  const revenue = resolveRevenuePerOrder({
+    override:
+      ui.aov_override_cents != null && ui.aov_override_cents > 0
+        ? { cents: ui.aov_override_cents }
+        : null,
+    product,
+  });
+  let aovCents = revenue?.cents ?? null;
 
   let marginPct = null;
   if (ui.margin_override_pct != null) marginPct = ui.margin_override_pct;
