@@ -54,13 +54,21 @@ export default function EditLedgerCard({ ledger, onReReview, onDeny, busy = fals
   const entries = ledger.entries || [];
   if (entries.length === 0) return null;
 
+  // Blot is mid-analysis on an EARLIER batch and this is a fresh ledger that
+  // appeared from a new edit. The buttons stay disabled — the user can only
+  // re-review once the running analysis finishes — and we say why instead of
+  // showing a spinner that reads as "you already clicked this."
+  const waitingOnPrevious = busy && pending === null;
+
   return (
     <div className="mb-3 rounded-lg border border-slate/15 border-l-2 border-l-plum/40 bg-paper px-3 py-2.5">
       <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-plum/70 mb-1">
         Your edits ({entries.length})
       </p>
       <p className="text-[11.5px] text-slate/80 mb-2 leading-snug">
-        Want me to review these and make sure the plan is still set up the best way?
+        {waitingOnPrevious
+          ? "Blot is reviewing your last edits. You can review these once it's done."
+          : "Want me to review these and make sure the plan is still set up the best way?"}
       </p>
       <ul className="space-y-1">
         {entries.map((e) => (
@@ -75,7 +83,7 @@ export default function EditLedgerCard({ ledger, onReReview, onDeny, busy = fals
           size="sm"
           className="!px-3 !py-1 !text-[11px] !rounded-md"
           onClick={handleReReview}
-          loading={pending === "review" || busy}
+          loading={pending === "review"}
           disabled={isBusy}
         >
           Re-review plan

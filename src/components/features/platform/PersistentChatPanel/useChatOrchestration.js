@@ -786,7 +786,12 @@ export function useChatOrchestration() {
         },
       }),
     );
-    clearLedgerRemote("reanalyzed");
+    // Await the clear so the ledger is persisted terminal (reanalyzed) before
+    // this resolves. A new edit made while Blot is analyzing then reads a
+    // terminal ledger server-side and starts a FRESH ledger — the edits already
+    // sent for review don't reappear alongside the new one. (mergeLedger resets
+    // on a terminal status.)
+    await clearLedgerRemote("reanalyzed");
   }, [editLedger, resolvedPlanId, clearLedgerRemote, ensureCredits]);
 
   const onLedgerDeny = useCallback(() => clearLedgerRemote("denied"), [clearLedgerRemote]);
