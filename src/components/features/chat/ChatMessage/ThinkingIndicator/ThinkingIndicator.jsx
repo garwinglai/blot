@@ -19,21 +19,8 @@ const CYCLE_INTERVAL_MS = 3000;
  */
 function PipelineStepsBlock({ pipelineSteps }) {
   const timings = useStepTimings(pipelineSteps);
-  const totalSteps = pipelineSteps.length;
-  const activeIdx = pipelineSteps.findIndex((ps) => ps.status === "active");
-  const doneCount = pipelineSteps.filter((ps) => ps.status === "done").length;
-  const currentStepNum = activeIdx >= 0 ? activeIdx + 1 : Math.min(doneCount + 1, totalSteps);
-
-  return (
-    <div className="mt-2">
-      {totalSteps > 1 && (
-        <p className="text-xs text-cream/90 font-medium mb-1">
-          Step {currentStepNum} of {totalSteps}
-        </p>
-      )}
-      <PipelineProgress pipelineSteps={pipelineSteps} timings={timings} />
-    </div>
-  );
+  // The step list IS the progress read — no "Step X of Y" counter on top of it.
+  return <PipelineProgress pipelineSteps={pipelineSteps} timings={timings} />;
 }
 
 export default function ThinkingIndicator({
@@ -77,7 +64,12 @@ export default function ThinkingIndicator({
     }
   }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const displayPhrase = cycledPhrase || step || "Pondering...";
+  // While the build checklist is up, the list carries the status — so hold a
+  // calm, static header instead of the randomly-cycling phrase (two competing
+  // "working…" signals read as noise). Cycling stays for normal thinking turns.
+  const displayPhrase = hasPipeline
+    ? step || "Building your plan"
+    : cycledPhrase || step || "Pondering...";
 
   return (
     <div className="py-3">

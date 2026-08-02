@@ -9,6 +9,7 @@ import CreativePreviewArea from "./CreativePreviewArea";
 import CreativeEmptyPane from "./CreativeEmptyPane";
 import BlobbyHeader from "@/components/features/home/WelcomeMessage/BlobbyHeader";
 import { isCreativeStarted } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { CREATIVE_GEN_ESTIMATES, creativeMediaType, summarizeCreativeGen } from "@/lib/ads/creative/creativeGenEstimate";
 
 // Resizable nav bounds (px) for the wide side-by-side layout. Default matches
 // the prior fixed width; drag the divider to widen when ad-set names run long.
@@ -239,6 +240,9 @@ function GeneratingPane({ creatives, completed, total, currentAngle }) {
   // always sees one row per ad the plan is building.
   const rows = ordered.length ? ordered : Array.from({ length: Math.max(total, 1) }, (_, i) => ({ ad_index: i }));
   const doneCount = Math.min(completed, rows.length);
+  // Overall wait is set by the slowest media type in the plan (boxes run
+  // concurrently), so a plan with a video reads "2 to 4 minutes", not "a minute".
+  const { overallRange } = summarizeCreativeGen(ordered);
   return (
     <div className="h-full flex flex-col items-center justify-center px-8">
       <div className="max-w-sm w-full">
@@ -246,7 +250,7 @@ function GeneratingPane({ creatives, completed, total, currentAngle }) {
           <BlobbyHeader blottieStatic />
           <h3 className="text-[15px] font-semibold text-ink mb-1">Drafting your ads</h3>
           <p className="text-[12px] text-slate/70 leading-relaxed">
-            Writing each ad from your brand voice and the agreed angles.
+            Building each ad&rsquo;s image and copy. This usually takes {overallRange}.
           </p>
         </div>
         <ul className="space-y-2">
@@ -255,6 +259,7 @@ function GeneratingPane({ creatives, completed, total, currentAngle }) {
               key={c.ad_index ?? i}
               adNumber={i + 1}
               angleLabel={c.angle?.label || null}
+              mediaType={creativeMediaType(c)}
               state={i < doneCount ? "done" : i === doneCount ? "generating" : "queued"}
               currentAngle={currentAngle}
             />
@@ -272,8 +277,12 @@ function GeneratingPane({ creatives, completed, total, currentAngle }) {
 // queued (hollow). The generating row is the only one in motion at a time —
 // the substep ticker gives moment-to-moment feedback so the wait never reads
 // as frozen.
-function AdDraftCard({ adNumber, angleLabel, state, currentAngle }) {
+function AdDraftCard({ adNumber, angleLabel, mediaType, state, currentAngle }) {
   const generating = state === "generating";
+  const done = state === "done";
+  // Per-ad expected time by its media type — so the user knows a video ad takes
+  // longer than a static image, and roughly how long each is still running.
+  const est = CREATIVE_GEN_ESTIMATES[mediaType] || CREATIVE_GEN_ESTIMATES.image;
   return (
     <li
       className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors ${
@@ -289,9 +298,12 @@ function AdDraftCard({ adNumber, angleLabel, state, currentAngle }) {
         {generating ? (
           <CreativeDraftTicker currentAngle={currentAngle} compact />
         ) : (
-          <p className="text-[11px] text-slate/55">{state === "done" ? "Ready" : "Queued"}</p>
+          <p className="text-[11px] text-slate/55">{done ? "Ready" : est.label}</p>
         )}
       </div>
+      {!done && (
+        <span className="shrink-0 text-[11px] tabular-nums text-slate/50">{est.short}</span>
+      )}
     </li>
   );
 }
