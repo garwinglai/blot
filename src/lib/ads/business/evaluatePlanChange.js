@@ -22,6 +22,7 @@ import { getBudgetTier } from "@/lib/ads/business/tiers";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { toMetaObjective } from "@/lib/ads/business/objectiveMapping";
 import { detectCascadedChanges } from "@/lib/ads/business/detectCascadedChanges";
+import { editedConceptValues, conceptWasEdited } from "@/lib/ads/business/planFieldConcept";
 import { getAdSetsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 import { buildAddAdSet } from "@/lib/ads/plan/adSetEditTransforms";
 import { deepMergePlanData } from "@/lib/ads/plan/planEditTransforms";
@@ -96,7 +97,14 @@ export function evaluatePlanChange({ plan, brandKit, proposedChanges }) {
   }
 
   // ── Cascade: detect downstream changes (Phase 4B) ──
-  const cascadedChanges = detectCascadedChanges(plan, hypothetical, safeBrandKit);
+  // Cascades are for fields OTHER than the one the user edited. Drop any cascade
+  // on a concept the user just set — re-deriving their field either restates it
+  // (redundant) or contradicts it (confusing: "you set Add to Cart" → "step up to
+  // Purchase"). The user owns that field.
+  const editedMap = editedConceptValues(proposedChanges);
+  const cascadedChanges = detectCascadedChanges(plan, hypothetical, safeBrandKit).filter(
+    (c) => !conceptWasEdited(editedMap, c.field),
+  );
   const requiresMetaRecreation = !!(plan.meta_campaign_id || plan.campaigns?.some(c => c.campaign_entity_id)) &&
     cascadedChanges.some((c) => c.severity === "structure_change");
 
@@ -178,7 +186,9 @@ function evaluateField(field, newValue, plan, hypothetical, brandKit) {
       return {
         field,
         verdict: "neutral",
-        reasoning: `Updating ${FIELD_LABELS[field] || field}.`,
+        // No templated "Updating <field>." filler — the summary and the diff row
+        // already say what's changing. Only real, numeric reasoning earns a line.
+        reasoning: "",
         sources: [],
         recommendedValue: null,
         recommendedReasoning: null,

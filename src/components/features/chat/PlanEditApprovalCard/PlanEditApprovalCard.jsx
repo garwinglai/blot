@@ -322,25 +322,24 @@ export default function PlanEditApprovalCard({
         );
       })}
 
-      {/* Blot's read on the change — the "why". Hidden while applying, and skipped
-          when a guardrail message is already carrying the point. */}
-      {!isApplying && !guardrailViolation && evaluation.reasoning && (
-        <p className="mt-2.5 pt-2.5 border-t border-slate/10 text-[11.5px] text-slate leading-relaxed">
-          {evaluation.reasoning}
-        </p>
-      )}
-
+      {/* Guardrail message stays its own line — it's a hard blocker (disables
+          Apply), not just something to know. */}
       {guardrailViolation && (
         <p className="mt-2 text-[11px] text-apricot-deep">{guardrailViolation.message}</p>
       )}
 
+      {/* One consolidated "what you need to know" block + any applyable extras.
+          Reasoning folds into the notes, and is skipped when a guardrail message
+          is already carrying the point. */}
       <CascadeWarning
-        cascadedChanges={evaluation.cascadedChanges}
+        reasoning={!isApplying && !guardrailViolation ? evaluation.reasoning : null}
+        cascadedChanges={!isApplying ? evaluation.cascadedChanges : null}
         requiresMetaRecreation={evaluation.requiresMetaRecreation}
-        rethinkSuggestions={!isApplying ? rethinkSuggestions : null}
+        suggestions={!isApplying ? rethinkSuggestions : null}
+        warnings={!isApplying ? payload.rethink?.warnings : null}
         rethinkChecked={rethinkChecked}
         onToggleRethink={!isApplying ? toggleRethink : null}
-        rethinkWarnings={!isApplying ? payload.rethink?.warnings : null}
+        tone={tone}
       />
 
       {adSetInvalid && !isApplying && (

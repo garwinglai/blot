@@ -41,6 +41,26 @@ export const OptimizationEvent = Object.freeze({
   LINK_CLICK: "LINK_CLICK",
 });
 
+/** Meta's learning-phase threshold in weekly events per ad set (FACT). */
+export const LEARNING_PHASE_WEEKLY_EVENTS = WEEKLY_EVENT_TARGET;
+
+/**
+ * Pick the optimization event from an already-projected weekly PURCHASE count.
+ * The single source of truth for "which event clears Meta's ~50/week learning
+ * threshold" — shared by computeOptimizationEvent (budget + CPA) and the plan-
+ * edit cascade (funnel-projected events) so both tell the same story.
+ * @param {number} projectedWeeklyPurchases
+ * @returns {"PURCHASE" | "ADD_TO_CART" | "VIEW_CONTENT" | "LINK_CLICK"}
+ */
+export function eventForWeeklyPurchases(projectedWeeklyPurchases) {
+  const p = Number(projectedWeeklyPurchases);
+  if (!Number.isFinite(p) || p <= 0) return OptimizationEvent.LINK_CLICK;
+  if (p >= WEEKLY_EVENT_TARGET) return OptimizationEvent.PURCHASE;
+  if (p * ATC_TO_PURCHASE >= WEEKLY_EVENT_TARGET) return OptimizationEvent.ADD_TO_CART;
+  if (p * VC_TO_PURCHASE >= WEEKLY_EVENT_TARGET) return OptimizationEvent.VIEW_CONTENT;
+  return OptimizationEvent.LINK_CLICK;
+}
+
 /**
  * @param {number} dailyBudgetCents
  * @param {number} targetCpaCents
@@ -55,16 +75,5 @@ export function computeOptimizationEvent(dailyBudgetCents, targetCpaCents) {
   // Missing / invalid target CPA → can't do the math; fall back safely.
   if (!Number.isFinite(cpa) || cpa <= 0) return OptimizationEvent.LINK_CLICK;
 
-  const projectedWeeklyPurchases = (daily * 7) / cpa;
-
-  if (projectedWeeklyPurchases >= WEEKLY_EVENT_TARGET) {
-    return OptimizationEvent.PURCHASE;
-  }
-  if (projectedWeeklyPurchases * ATC_TO_PURCHASE >= WEEKLY_EVENT_TARGET) {
-    return OptimizationEvent.ADD_TO_CART;
-  }
-  if (projectedWeeklyPurchases * VC_TO_PURCHASE >= WEEKLY_EVENT_TARGET) {
-    return OptimizationEvent.VIEW_CONTENT;
-  }
-  return OptimizationEvent.LINK_CLICK;
+  return eventForWeeklyPurchases((daily * 7) / cpa);
 }

@@ -16,6 +16,14 @@ import { recommendBudgetType } from "@/playbooks/campaignLifecyclePlaybook";
 import { getBudgetTier } from "@/lib/ads/business/tiers";
 import { computeBudgetImpact } from "@/lib/ads/business/computeBudgetImpact";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
+import { eventForWeeklyPurchases } from "@/lib/ads/business/computeOptimizationEventCascade";
+
+const EVENT_PLAIN = {
+  PURCHASE: "Purchase",
+  ADD_TO_CART: "Add to Cart",
+  VIEW_CONTENT: "View Content",
+  LINK_CLICK: "Link Click",
+};
 
 export function detectCascadedChanges(originalPlan, hypotheticalPlan, brandKit) {
   const changes = [];
@@ -80,15 +88,18 @@ export function detectCascadedChanges(originalPlan, hypotheticalPlan, brandKit) 
         industryCategory: industry,
       });
       const weeklyPurchases = Math.round(impact.estimatedWeeklyEvents || 0);
-      const newEvent = weeklyPurchases >= 5 ? "PURCHASE" : "ADD_TO_CART";
+      // Same 50/week learning-phase logic as the canonical selector, so the
+      // cascade never contradicts the plan's viability warning.
+      const newEvent = eventForWeeklyPurchases(weeklyPurchases);
       if (newEvent !== origEvent) {
+        const daily = Math.round(hypDailyCents / 100);
         changes.push({
           field: "optimization_event",
           from: origEvent,
           to: newEvent,
-          reason: newEvent === "ADD_TO_CART"
-            ? `At $${Math.round(hypDailyCents / 100)}/day, estimated ${weeklyPurchases} purchases/week isn't enough for Meta to optimize. Stepping down to Add to Cart for faster learning.`
-            : `At $${Math.round(hypDailyCents / 100)}/day, estimated ${weeklyPurchases} purchases/week is enough. Stepping up to Purchase optimization.`,
+          reason: newEvent === "PURCHASE"
+            ? `At $${daily}/day you'd clear ~50 purchases a week, enough for Meta to learn on Purchase.`
+            : `At $${daily}/day, about ${weeklyPurchases} purchases a week is under Meta's ~50 learning mark, so optimize for ${EVENT_PLAIN[newEvent]} to give it enough signal.`,
           severity: "optimization_change",
         });
       }

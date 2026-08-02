@@ -21,6 +21,7 @@ import { getAdSetsFromPlan } from "@/lib/ads/draft";
 import { buildPlanEditPayload } from "@/lib/ads/business/applyPlanEdit";
 import { restrategizeOnEdit } from "@/lib/ads/business/restrategizeOnEdit";
 import { rethinkSuggestionToApply } from "@/lib/ads/business/restrategizeDiff";
+import { editedConceptValues, conceptWasEdited } from "@/lib/ads/business/planFieldConcept";
 
 const ALLOWED_FIELDS = new Set([
   "campaign_name",
@@ -262,11 +263,19 @@ export function createProposePlanEditTool(context) {
             afterPlanData,
           });
           const warnings = result.ok ? result.warnings || [] : [];
-          if (result.ok && (result.suggestions.length > 0 || warnings.length > 0)) {
+          // Drop any suggestion on a concept the user just edited. Same value =
+          // redundant; different value = a one-click revert of their explicit ask
+          // (checking it would silently undo the change). A real soundness concern
+          // still reaches the card through `warnings`.
+          const editedMap = editedConceptValues(effectiveChanges);
+          const freshSuggestions = (result.ok ? result.suggestions : []).filter(
+            (s) => !conceptWasEdited(editedMap, s.field),
+          );
+          if (result.ok && (freshSuggestions.length > 0 || warnings.length > 0)) {
             // Attach the apply spec so the card can apply each recommendation
             // on approve. Non-applyable ones (ad-set growth) carry apply: null
             // and render as advisory only.
-            const suggestions = result.suggestions.map((s) => ({
+            const suggestions = freshSuggestions.map((s) => ({
               ...s,
               apply: rethinkSuggestionToApply(s),
             }));

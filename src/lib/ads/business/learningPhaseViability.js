@@ -262,10 +262,12 @@ export function learningPhaseViabilityCheck({
     ? `average cost per ${eventName} in ${industryCategory || "your industry"}`
     : `your break-even cost per ${eventName} (CPA)`;
 
-  const summary = `Since you picked ${metaObjective === "OUTCOME_SALES" ? "Sales" : metaObjective === "OUTCOME_LEADS" ? "Leads" : "Traffic"}, `
-    + `Meta needs at least 50 ${eventNamePlural} in the first week to figure out who your best customers are. `
-    + `At $${dailyDollars}/day, you'd get about ${projectedWeeklyConversions}. That's not enough for Meta to work with, `
-    + `so your ads will cost more and won't perform as well.`;
+  // 50 events/week is Meta's learning-phase curve — where its algorithm
+  // stabilizes — NOT a hard cutoff. Below it, delivery is learning-limited
+  // (pricier, less steady), not broken. Keep it short and plain.
+  const summary =
+    `At $${dailyDollars}/day you'd get about ${projectedWeeklyConversions} ${eventNamePlural} a week. `
+    + `Meta finishes learning around 50 a week, so below that your ads cost more and results are less steady until budget goes up.`;
 
   const isProductBusiness = businessModel === "product" || businessModel === "mixed";
   // "Stay course" detail is now outcome-aware. The prior text ("Meta still
