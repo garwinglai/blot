@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 
 /**
@@ -9,6 +10,37 @@ import { Button } from "@/components/ui/Button";
  * ledger clears to a brief confirmation. See BLOT-EDIT-LEDGER.md.
  */
 export default function EditLedgerCard({ ledger, onReReview, onDeny, busy = false }) {
+  // Local pending state gives instant click feedback. The parent's `busy` flag
+  // only flips once the LLM stream starts, which is a beat after the click (a
+  // credits check has to round-trip first) — long enough to feel like a dead
+  // button. Setting this synchronously on click closes that gap.
+  const [pending, setPending] = useState(null);
+
+  const isBusy = busy || pending !== null;
+
+  const handleReReview = async () => {
+    if (isBusy) return;
+    setPending("review");
+    try {
+      await onReReview?.();
+    } finally {
+      // If the ledger cleared, the card has already swapped to the confirmation
+      // view and this is a no-op. If it didn't (e.g. out of credits), this
+      // re-enables the buttons so the user can try again.
+      setPending(null);
+    }
+  };
+
+  const handleDeny = async () => {
+    if (isBusy) return;
+    setPending("deny");
+    try {
+      await onDeny?.();
+    } finally {
+      setPending(null);
+    }
+  };
+
   if (!ledger) return null;
 
   if (ledger.status === "reanalyzed" || ledger.status === "denied") {
@@ -42,9 +74,9 @@ export default function EditLedgerCard({ ledger, onReReview, onDeny, busy = fals
           variant="secondary"
           size="sm"
           className="!px-3 !py-1 !text-[11px] !rounded-md"
-          onClick={onReReview}
-          loading={busy}
-          disabled={busy}
+          onClick={handleReReview}
+          loading={pending === "review" || busy}
+          disabled={isBusy}
         >
           Re-review plan
         </Button>
@@ -52,8 +84,9 @@ export default function EditLedgerCard({ ledger, onReReview, onDeny, busy = fals
           variant="ghost"
           size="sm"
           className="!px-3 !py-1 !text-[11px] !rounded-md"
-          onClick={onDeny}
-          disabled={busy}
+          onClick={handleDeny}
+          loading={pending === "deny"}
+          disabled={isBusy}
         >
           Don&apos;t review
         </Button>
