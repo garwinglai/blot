@@ -30,16 +30,6 @@ export {
 // Ads (generated ads, layers, editor)
 export { useAds, useAd, useAdLayers, useAdEditor } from "./ads";
 
-// Leads
-export {
-  useLeads,
-  createLeadSearch,
-  deleteLead,
-  deleteLeadSearch,
-  renameLeadSearch,
-  exportLeads,
-} from "./leads";
-
 // Integrations
 export { useIntegrations } from "./integrations";
 

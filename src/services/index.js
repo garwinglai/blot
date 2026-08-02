@@ -7,9 +7,4 @@ export {
   sendContactQuestionEmail,
 } from "./email";
 export { fetchUserData } from "./data-context";
-export { getExaClient, searchCompanyUrls } from "./exa";
-export {
-  getFirecrawlClient,
-  extractCompanyData,
-  searchAndExtract,
-} from "./firecrawl";
+export { getFirecrawlClient } from "./firecrawl";
