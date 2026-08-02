@@ -174,6 +174,7 @@ function ChatView({ o }) {
             ledger={o.editLedger}
             onReReview={o.onLedgerReReview}
             onDeny={o.onLedgerDeny}
+            onUndo={o.onLedgerUndo}
             busy={o.isLoading}
           />
           <ChatInput

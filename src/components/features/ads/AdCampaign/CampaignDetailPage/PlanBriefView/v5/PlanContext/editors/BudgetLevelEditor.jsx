@@ -58,6 +58,18 @@ export default function BudgetLevelEditor({ isOpen, onClose, currentLevel, adSet
           With one ad set, ABO and CBO behave the same — a split only matters across multiple ad sets.
         </p>
       )}
+      {/* Cross-level effect: where the budget lives changes whether the ad-set
+          Budget row is editable. Flag the ripple at the moment of change. */}
+      {level !== currentLevel && level === "adset" && (
+        <p className="text-[12px] text-slate bg-plum/5 border border-plum/20 rounded-md px-3 py-2">
+          Each ad set gets its own daily budget, editable on the Ad sets step.
+        </p>
+      )}
+      {level !== currentLevel && level === "campaign" && (
+        <p className="text-[12px] text-slate bg-plum/5 border border-plum/20 rounded-md px-3 py-2">
+          Meta controls one budget and shifts it to the best ad set. Ad-set budgets become read-only.
+        </p>
+      )}
     </PlanFieldModal>
   );
 }

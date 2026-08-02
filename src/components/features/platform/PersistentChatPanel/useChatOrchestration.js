@@ -12,6 +12,7 @@ import { extractImagesFromMessages } from "@/lib/utils/extractImagesFromMessages
 import { resolveMentionsFromText } from "@/components/features/chat/ChatInput/utils/resolveMentions";
 import { getUserTimeZone } from "@/lib/utils/timezone";
 import { clearLedger } from "@/lib/ads/business/editLedger";
+import { buildLedgerRevert } from "@/lib/ads/business/ledgerRevert";
 import { gateCreditsOrSignal } from "@/lib/billing/preflightClient";
 
 /**
@@ -796,6 +797,31 @@ export function useChatOrchestration() {
 
   const onLedgerDeny = useCallback(() => clearLedgerRemote("denied"), [clearLedgerRemote]);
 
+  // Undo one ledger row — restore that field to its baseline value. Routes
+  // through the normal plan-edit path (updatePlan → PATCH), so the plan brief
+  // reflects the revert and the server's mergeLedger drops the now-at-baseline
+  // row and re-dispatches the fresh ledger. We remove the row locally first for
+  // instant feedback, rolling back if the write fails.
+  const onLedgerUndo = useCallback(
+    async (entry) => {
+      if (!entry?.field || !editLedger) return;
+      const baseline = editLedger.baseline;
+      const currentPlanData = plan?.plan_data;
+      const revert = baseline && currentPlanData ? buildLedgerRevert(entry, baseline, currentPlanData) : null;
+      if (!revert) return;
+
+      const prev = editLedger;
+      const remaining = (editLedger.entries || []).filter((e) => e.field !== entry.field);
+      setEditLedger(remaining.length ? { ...editLedger, entries: remaining } : null);
+      try {
+        await updatePlan(revert.updates, revert.regenerate?.length ? { regenerate: revert.regenerate } : {});
+      } catch {
+        setEditLedger(prev); // write failed — put the row back
+      }
+    },
+    [editLedger, plan, updatePlan],
+  );
+
   return {
     // Identity & assets
     userName, assets, uploadFile, products, activePanel,
@@ -820,7 +846,7 @@ export function useChatOrchestration() {
     // Plan panel state
     planViewed, hasPlan,
     // Edit ledger
-    editLedger, onLedgerReReview, onLedgerDeny,
+    editLedger, onLedgerReReview, onLedgerDeny, onLedgerUndo,
     // UI state
     showLibrary, setShowLibrary, prefillText, setPrefillText,
     outOfCredits, setOutOfCredits, freeLimit, setFreeLimit, homeResetKey,

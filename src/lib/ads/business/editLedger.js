@@ -100,6 +100,13 @@ export function mergeLedger(existing, before, after) {
   const active = existing && existing.status === "collecting" ? existing : null;
   const byField = new Map((active?.entries || []).map((e) => [e.field, { ...e }]));
 
+  // Snapshot the plan_data as it stood BEFORE the first edit of this ledger, and
+  // preserve it across appends. This is the source of truth the per-row Undo
+  // restores from (buildLedgerRevert reads the baseline value for a field and
+  // feeds it back through the edit transforms). Once the field is back to
+  // baseline, the dedupe below (entry.from === entry.to) drops the row.
+  const baseline = active?.baseline || before || {};
+
   // Dedupe by key: keep the baseline `from`, advance `to`; drop on net-zero.
   const apply = (key, label, b, a) => {
     if (b === a) return;
@@ -126,7 +133,7 @@ export function mergeLedger(existing, before, after) {
     }
   }
 
-  return { status: "collecting", entries: [...byField.values()] };
+  return { status: "collecting", baseline, entries: [...byField.values()] };
 }
 
 /** Mark the ledger terminal (keeps entries for the confirmation display). */
