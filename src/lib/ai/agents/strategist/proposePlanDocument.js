@@ -145,14 +145,9 @@ export function createProposePlanDocumentTool(context) {
       // reasons and proceed; failing a plan over a cosmetic field is the worse bug.
       const NUMERIC_LEAK = /\$\s?\d|\d\s?%|\d+\s?(cpa|roas|cpc|cpm|atc|cvr)/i;
       if (Array.isArray(rawArgs.restraint_reasons)) {
-        const before = rawArgs.restraint_reasons.length;
         rawArgs.restraint_reasons = rawArgs.restraint_reasons.filter(
           (r) => !(r?.reason && NUMERIC_LEAK.test(r.reason)),
         );
-        const dropped = before - rawArgs.restraint_reasons.length;
-        if (dropped > 0) {
-          console.warn(`[proposePlanDocument] dropped ${dropped} restraint_reason(s) with numeric leaks — cosmetic field, build continues`);
-        }
       }
 
       // Defaults from prefilled when LLM omitted v4 args (v5 path leaves them empty).

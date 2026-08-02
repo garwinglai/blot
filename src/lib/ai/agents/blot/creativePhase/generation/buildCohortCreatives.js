@@ -196,18 +196,13 @@ export async function buildCohortCreatives({
       product: resolvedProduct,
       productImageUrls: cohortProductImages,
     });
-    if (cohortDirections) {
-      console.log("[buildCohortCreatives] cohort directions planned", {
-        plan_id: planId, ads: Object.keys(cohortDirections).length,
-      });
-    }
   }
 
   let filled = 0;
   let failures = 0;
   // Which boxes failed + why — returned to the caller so the completion message
   // can name them, and logged durably (event_logs) so a failure is diagnosable
-  // after the fact instead of vanishing into console.warn.
+  // after the fact instead of vanishing into an ephemeral server log.
   const failedAds = [];
 
   const worker = async (box) => {
@@ -269,11 +264,6 @@ export async function buildCohortCreatives({
           });
           await writeDraft(supabase, userId, planId, cur, locked_state);
           filled++;
-          if (!res.videoAssetId) {
-            console.warn("[buildCohortCreatives] product-motion degraded to still image", {
-              plan_id: planId, ad_index: box.ad_index, reason: res.error,
-            });
-          }
           await patchPhaseState(supabase, userId, planId, {
             generation_progress: {
               total: (cur || []).length,
@@ -360,14 +350,8 @@ export async function buildCohortCreatives({
           lastErr = err || "unknown_generation_error";
           // no_product_image is deterministic — retrying can't conjure a product.
           if (candidate.error === "no_product_image") {
-            console.warn("[buildCohortCreatives] box gen failed (unretryable)", {
-              plan_id: planId, ad_index: box.ad_index, mode, error: err,
-            });
             break;
           }
-          console.warn("[buildCohortCreatives] box gen failed", {
-            plan_id: planId, ad_index: box.ad_index, mode, attempt, error: err,
-          });
           continue; // transient (art direction / image) — re-roll if budget left
         }
 
@@ -379,9 +363,6 @@ export async function buildCohortCreatives({
       if (!gen) {
         failures++;
         failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason: lastErr });
-        console.warn("[buildCohortCreatives] box left open — generation failed", {
-          plan_id: planId, ad_index: box.ad_index, mode, reason: lastErr,
-        });
         // Durable so the failure is diagnosable later (console-only vanished before).
         await logEvent({
           level: "warn",
@@ -414,9 +395,6 @@ export async function buildCohortCreatives({
         if (!saved.success || !saved.data?.id) {
           failures++;
           failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason: `asset_save_failed: ${saved.error || "unknown"}` });
-          console.warn("[buildCohortCreatives] asset save failed", {
-            plan_id: planId, ad_index: box.ad_index, error: saved.error,
-          });
           return { ok: false };
         }
         assetId = saved.data.id;
@@ -449,17 +427,11 @@ export async function buildCohortCreatives({
     } catch (boxErr) {
       failures++;
       failedAds.push({ ad_index: box?.ad_index, angle: box?.angle?.label || null, reason: `threw: ${boxErr?.message || "unknown"}` });
-      console.warn("[buildCohortCreatives] box threw", {
-        plan_id: planId, ad_index: box?.ad_index, error: boxErr?.message,
-      });
       return { ok: false };
     }
   };
 
   await runPool(openBoxes, worker, concurrency);
 
-  console.log("[buildCohortCreatives] done", {
-    plan_id: planId, filled, requested: openBoxes.length, failures,
-  });
   return { filled, requested: openBoxes.length, failures, failedAds };
 }

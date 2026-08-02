@@ -128,9 +128,6 @@ export function createBuildCampaignTool(context) {
             already_existed: true,
           });
         }
-        console.warn("[build_campaign] resuming orphan draft — plan row existed with no cohort, re-seeding", {
-          plan_id: emitted.plan_id,
-        });
         // fall through: the seeding block below runs on emitted.plan_id/plan_data.
       }
 
@@ -213,12 +210,6 @@ export function createBuildCampaignTool(context) {
         // Videos are no longer rejected here — they bind as drop-in video ads.
         let assetNote = null;
         if (Array.isArray(asset_mapping) && asset_mapping.length) {
-          console.info("[build_campaign] asset_mapping applied", {
-            plan_id: planId,
-            requested: asset_mapping.length,
-            placed: placed.length,
-            unplaceable: unplaceable.length,
-          });
           if (unplaceable.length > 0) {
             assetNote = `${unplaceable.length} of the images you shared couldn't be placed — the plan has fewer ads than images you gave me. I built with the rest; tell me if you want more ads so they all run.`;
           }
@@ -260,17 +251,10 @@ export function createBuildCampaignTool(context) {
             const res = await buildCohortCreatives({ ctx: context, supabase, userId, planId, plan, product });
             filled = res?.filled || 0;
             if (Number.isInteger(res?.requested)) requested = res.requested;
-          } catch (err) {
-            console.error("[build_campaign] build failed", { plan_id: planId, error: err?.message });
-          }
+          } catch {}
           await patchPhaseState(supabase, userId, planId, { status: PHASE_STATUSES.READY_FOR_EDIT });
           await insertCompletionMessage({ supabase, planId, filled, requested });
-          console.log("[build_campaign] done", { plan_id: planId, filled });
-        }).catch((err) => console.error("[build_campaign] background unhandled", { plan_id: planId, err: err?.message }));
-
-        console.info("[build_campaign] EMITTED + BUILDING", {
-          plan_id: planId, ad_count: planAdCount, angle_count: angles.length,
-        });
+        }).catch(() => {});
 
         return JSON.stringify({
           plan_id: planId,
@@ -283,11 +267,10 @@ export function createBuildCampaignTool(context) {
           ...(assetNote && { asset_note: assetNote }),
           ...(leadFormNote && { lead_form_note: leadFormNote }),
         });
-      } catch (err) {
+      } catch {
         // The plan emitted fine; only the creative seeding/kick failed. Return the
         // plan so the card still renders — the user can build creatives from the
         // creative phase as a fallback.
-        console.error("[build_campaign] seed/kick failed after emit", { plan_id: planId, error: err?.message });
         return JSON.stringify({
           plan_id: planId,
           plan_data: planData,

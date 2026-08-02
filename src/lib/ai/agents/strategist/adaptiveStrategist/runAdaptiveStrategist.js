@@ -37,6 +37,7 @@ import { projectConversionExpectedCost as defaultProjectExpectedCost } from "./p
 import { legalOptionsFor, isLegalChoice } from "@/lib/ads/guardrails/legalOptions";
 import { routeObjective } from "@/lib/ads/plan/routeObjective";
 import { guidanceVersion } from "@/playbooks/metaGuidance";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 
 export async function runAdaptiveStrategist({
   builderInput,
@@ -58,7 +59,11 @@ export async function runAdaptiveStrategist({
   // statedIntent (the user's explicit objective/goal, when captured) lets the
   // strategist honor an explicit ask and advise on any tradeoff; null → infer
   // purely from business signals (the default).
+  // Perf timing (dogfood-only): the two LLM calls below run sequentially and
+  // together dominate plan-build latency — this splits the WHICH.
+  const tChoice = Date.now();
   const raw = await generateChoice({ manifest, menu, numbers, contextSnapshot, statedIntent, priorKnowledge, productName });
+  dogfoodLog(`[perf] · generateChoice ${Date.now() - tChoice}ms`);
   let choice;
   try {
     choice = StrategyChoiceSchema.parse(raw);
@@ -77,11 +82,13 @@ export async function runAdaptiveStrategist({
   // the cited funnelEstimator (CPM + CTR), never a guess. Best-effort → null,
   // which buildUpperFunnelPlan treats as an honest "baseline TBD". Conversion
   // objectives skip this entirely (the sales budget cascade owns their CPA).
+  const tGround = Date.now();
   const resultCost = await groundResultCost({
     objective: choice.objective,
     contextSnapshot,
     builderInput,
   });
+  dogfoodLog(`[perf] · groundResultCost ${Date.now() - tGround}ms (upper-funnel only)`);
 
   // Step 3.6 — ground the EXPECTED cost per result for CONVERSION objectives
   // (Sales / Leads / App). Unlike the upper-funnel bar above (a click cost with
@@ -91,6 +98,7 @@ export async function runAdaptiveStrategist({
   // quoted the category estimate and ignored the product's own results). Null
   // for upper-funnel / when there's no history and no research. Feeds
   // decision_context.expected_outcome, which the plan brief + ledger read.
+  const tProject = Date.now();
   const expectedOutcome = await projectExpectedCost({
     objective: choice.objective,
     contextSnapshot,
@@ -99,6 +107,7 @@ export async function runAdaptiveStrategist({
     breakEvenCpaCents: numbers.breakEvenCpaCents,
     productName,
   });
+  dogfoodLog(`[perf] · projectConversionExpectedCost ${Date.now() - tProject}ms`);
 
   // Step 4 — route to the per-objective builder; code computes all numbers.
   // Merge the LLM's strategic choice into the input so builders that honor it

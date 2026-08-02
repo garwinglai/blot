@@ -22,6 +22,7 @@ import { generateOneCreative } from "./generateOneCreative";
 import { copyFromGeneratedAd } from "./buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { MIN_CAROUSEL_CARDS, MAX_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 
 export const DEFAULT_CAROUSEL_CARDS = 3;
 
@@ -55,52 +56,29 @@ export async function generateCarouselCards({
   cardCount = DEFAULT_CAROUSEL_CARDS,
 }) {
   const n = Math.min(Math.max(MIN_CAROUSEL_CARDS, cardCount), MAX_CAROUSEL_CARDS, CARD_SCENES.length);
+
+  // Cards are independent generations, so fire them concurrently instead of
+  // serially — a 3-card carousel drops from ~3× a single image's time to ~1×.
+  // Each slot resolves to { copy } on success or null on any failure; we keep
+  // the results index-aligned so the finished cards stay in scene order
+  // (hero → detail → in use), and derive the box-level shared copy + CTA from
+  // the first successful card by that same order.
+  const perfStart = Date.now();
+  const results = await Promise.all(
+    Array.from({ length: n }, (_, i) => generateOneCarouselCard(i)),
+  );
+  // Perf timing (dogfood-only, BLOT_DOGFOOD_LOGS=1). Concurrent, so wall time
+  // tracks the slowest single card (~1× an image), not n× as the old loop did.
+  dogfoodLog(`[perf] carousel ${n} cards ${Date.now() - perfStart}ms (concurrent)`);
+
   const cards = [];
   let shared = null;
   let cta = null;
-
-  for (let i = 0; i < n; i++) {
-    let gen = null;
-    try {
-      gen = await generateOneCreative({
-        ...baseArgs,
-        // Each card gets its own scene; no burned-in overlay text on carousel
-        // cards (the headline rides in the card's `name`, not the image).
-        directedScene: CARD_SCENES[i],
-        directedOverlayText: null,
-      });
-    } catch (err) {
-      console.warn("[generateCarouselCards] card gen threw", {
-        plan_id: planId, ad_index: baseArgs?.adIndex, card: i, error: err?.message,
-      });
-      continue;
-    }
-    if (gen?.error || !gen?.imageResult?.ok) {
-      console.warn("[generateCarouselCards] card gen failed", {
-        plan_id: planId, ad_index: baseArgs?.adIndex, card: i,
-        error: gen?.error || gen?.imageResult?.error,
-      });
-      continue;
-    }
-
-    const saved = await saveImageToAssets({
-      imageUrl: gen.imageResult.url,
-      fileName: `carousel-${String(planId).slice(0, 8)}-ad${baseArgs?.adIndex}-card${i}`,
-      userId,
-      supabase,
-      category: "lifestyle",
-      sourceUrl: gen.imageResult.url,
-    });
-    if (!saved?.success || !saved?.data?.id) {
-      console.warn("[generateCarouselCards] card save failed", {
-        plan_id: planId, ad_index: baseArgs?.adIndex, card: i, error: saved?.error,
-      });
-      continue;
-    }
-
-    const copy = gen.generatedCopy || {};
+  for (const result of results) {
+    if (!result) continue;
+    const { copy, assetId } = result;
     cards.push({
-      asset_id: saved.data.id,
+      asset_id: assetId,
       headline: typeof copy.headline === "string" ? copy.headline : null,
       description: typeof copy.description === "string" ? copy.description : null,
     });
@@ -112,4 +90,36 @@ export async function generateCarouselCards({
   }
 
   return { cards, shared, cta };
+
+  async function generateOneCarouselCard(i) {
+    let gen = null;
+    try {
+      gen = await generateOneCreative({
+        ...baseArgs,
+        // Each card gets its own scene; no burned-in overlay text on carousel
+        // cards (the headline rides in the card's `name`, not the image).
+        directedScene: CARD_SCENES[i],
+        directedOverlayText: null,
+      });
+    } catch {
+      return null;
+    }
+    if (gen?.error || !gen?.imageResult?.ok) {
+      return null;
+    }
+
+    const saved = await saveImageToAssets({
+      imageUrl: gen.imageResult.url,
+      fileName: `carousel-${String(planId).slice(0, 8)}-ad${baseArgs?.adIndex}-card${i}`,
+      userId,
+      supabase,
+      category: "lifestyle",
+      sourceUrl: gen.imageResult.url,
+    });
+    if (!saved?.success || !saved?.data?.id) {
+      return null;
+    }
+
+    return { copy: gen.generatedCopy || {}, assetId: saved.data.id };
+  }
 }

@@ -8,8 +8,8 @@
  *   - headline, description (optional), cta
  *
  * Schema validates STRUCTURE + Meta hard caps (api_max chars). Display-
- * threshold warnings (yellow zone) and missing-citation warnings come from
- * validateGeneratedAd as post-hoc soft signals — never throws.
+ * threshold (yellow zone) and missing-citation warnings surface later in the
+ * editor's char counter, not here — never throws.
  *
  * Wall-clock budget: 60s per ad. The slot breakdown adds tokens but the
  * structured purpose-per-slot output typically generates faster than the
@@ -18,33 +18,14 @@
  */
 
 import { generateObjectWithFallback } from "@/lib/ai";
-import { singleAdCreativeSchema, validateGeneratedAd, joinBreakdown } from "./singleAdSchema";
+import { singleAdCreativeSchema, joinBreakdown } from "./singleAdSchema";
 import { buildAdPrompt } from "./buildAdPrompt";
 import { frameworkForAngle } from "./frameworks";
-import { assessAngleFidelity, summarizeFidelityGaps } from "./angleFidelity";
 import { sanitizeGeneratedAd } from "./sanitizeCopy";
 
 const PER_AD_TIMEOUT_MS = 60000;
 
 export async function generateSingleAd({ ctx, angle, adIndex, priorAdsInAngle = [], corrections = [], directedHook = null }) {
-  // Surface a sparse locked angle BEFORE we build to it. Non-blocking (Blot never
-  // hard-rejects) — this makes the silent generation-time fallbacks (invented
-  // hook, framework swap, missing lever) visible in logs + dogfood instead of the
-  // chat agreement quietly not reaching the ad. A per-ad directedHook covers the
-  // hook gap, so don't warn about it when one is supplied.
-  const fidelity = assessAngleFidelity(angle);
-  const unresolved = directedHook
-    ? { ...fidelity, gaps: fidelity.gaps.filter((g) => g.field !== "hook") }
-    : fidelity;
-  if (unresolved.gaps.length > 0) {
-    console.log("[generateSingleAd] angle fidelity gaps", {
-      ad_index: adIndex,
-      angle: angle?.label,
-      gaps: summarizeFidelityGaps(unresolved),
-      effects: unresolved.gaps.map((g) => g.effect),
-    });
-  }
-
   const prompt = buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle, corrections, directedHook });
 
   const callPromise = generateObjectWithFallback("chat", {
@@ -71,12 +52,6 @@ export async function generateSingleAd({ ctx, angle, adIndex, priorAdsInAngle = 
   // so the joined version must always win.
   const joined = joinBreakdown(object.primary_text_breakdown);
   if (joined && joined !== object.primary_text) {
-    console.log("[generateSingleAd] reconciling primary_text from breakdown", {
-      ad_index: adIndex,
-      angle: angle?.label,
-      breakdown_len: joined.length,
-      emitted_len: (object.primary_text || "").length,
-    });
     object.primary_text = joined;
   }
 
@@ -86,18 +61,6 @@ export async function generateSingleAd({ ctx, angle, adIndex, priorAdsInAngle = 
   // fallback. Matches what buildAdPrompt already used.
   const framework = frameworkForAngle(angle);
   object.framework_id = framework.id;
-
-  // Soft validation — char-zone + citation warnings. Logged for monitoring;
-  // the editor's char counter shows the same yellow-zone signal to the user.
-  const warnings = validateGeneratedAd(object, framework);
-  if (warnings.length > 0) {
-    console.log("[generateSingleAd] warnings", {
-      ad_index: adIndex,
-      angle: angle?.label,
-      framework: framework.id,
-      warnings,
-    });
-  }
 
   return object;
 }

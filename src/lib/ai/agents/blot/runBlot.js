@@ -33,6 +33,7 @@ import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook"
 import { pickThinkingPhrase } from "@/lib/ai/shared/thinkingPhrases";
 import { resolveProductImages } from "@/lib/ai/shared/productImages";
 import { resolveCreativeSeedImages } from "./creativePhase/generation/resolveCreativeSeedImages";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import {
   annotateMessageWithImages,
   enrichHistoryWithImages,
@@ -53,7 +54,6 @@ async function fetchProductTitles(supabase, userId, productIds) {
     .eq("user_id", userId)
     .in("id", productIds);
   if (error) {
-    console.warn("[blot:diag] fetch_product_titles failed:", error.message);
     return new Map();
   }
   return new Map((rows || []).map((r) => [r.id, r.title]));
@@ -72,7 +72,6 @@ async function fetchAssetTitles(supabase, userId, assetIds) {
     .eq("user_id", userId)
     .in("id", assetIds);
   if (error) {
-    console.warn("[blot:diag] fetch_asset_titles failed:", error.message);
     return new Map();
   }
   return new Map((rows || []).map((r) => [r.id, r.file_name]));
@@ -193,16 +192,6 @@ async function buildMentionScope(supabase, userId, history, currentMentions, con
         currentAssetIds.length > 0 || histAssetIds.length > 0,
     },
   };
-
-  console.info("[blot:diag] mention_scope built", {
-    current_products: scope.current.products.length,
-    history_products: scope.history.products.length,
-    active_product_id: scope.activeProductId,
-    stored_active_product_id: scope.storedActiveProductId,
-    active_changed_this_turn: scope.activeProductId !== scope.storedActiveProductId,
-    has_used_product_mentions: scope.flags.hasUsedProductMentions,
-    has_used_asset_mentions: scope.flags.hasUsedAssetMentions,
-  });
 
   return scope;
 }
@@ -365,6 +354,11 @@ async function runBlotImpl(args) {
     } catch (_) {}
   };
 
+  // Perf timing (dogfood-only, BLOT_DOGFOOD_LOGS=1): runBlot's own pre-stream
+  // setup (system prompt, tools, shared-image vision, plan-state block) is silent
+  // dead time before the model even starts — measured up to the stream handoff.
+  const runBlotStart = Date.now();
+
   // Echo the persisted user message so the client can swap its optimistic
   // bubble for the real row (carries the real id used as the React key).
   emitSSE({ type: "user_message", message: userMessage });
@@ -426,18 +420,7 @@ async function runBlotImpl(args) {
         sharedImages = await resolveGatherImageVision({
           supabase, userId, conversationId, conversation, assetIds: gatherAssetIds,
         });
-        console.info(
-          `[chat:flow] shared-image vision read ${sharedImages.length} image(s): `
-          + JSON.stringify(sharedImages.map((i) => ({
-            id: String(i.asset_id).slice(0, 8),
-            ad_ready: i.ad_ready,
-            kind: i.image_kind,
-            depicts: i.depicts?.slice?.(0, 50),
-          }))),
-        );
-      } catch (err) {
-        console.warn("[chat:flow] gather image vision FAILED:", err?.message);
-      }
+      } catch {}
     }
   }
 
@@ -530,16 +513,6 @@ async function runBlotImpl(args) {
   };
 
   const tools = simpleCreative ? buildSimpleCreativeTools(ctx) : buildSimpleTools(ctx);
-  {
-    const mentionList = (arr) => ((arr || []).map((m) => m.title || m.id).join(", ") || "none");
-    console.info(
-      "\n[blot:simple] ━━━━━━━━━━ TURN ━━━━━━━━━━\n"
-      + `  user: ${JSON.stringify(userMessageContent)}\n`
-      + `  mentions: products=[${mentionList(hydratedMentions?.products)}] assets=[${mentionList(hydratedMentions?.assets)}]\n`
-      + `  tools available: ${Object.keys(tools).length}\n`
-      + `  (watch [ChatUnified] tool-call/tool-result lines below for what Blot pulled)`,
-    );
-  }
 
   // Image Studio: surface URLs the model otherwise can't see — #-mentioned
   // library assets (only id+filename reach the prompt) and the last image Blot
@@ -594,10 +567,6 @@ async function runBlotImpl(args) {
     ctx.creativeSeedImages = await resolveCreativeSeedImages({
       supabase, userId, imageUrls, history, mentionScope,
     });
-    console.info("[blot:simple] creative seed images resolved", {
-      count: ctx.creativeSeedImages.length,
-      with_product_grounding: ctx.creativeSeedImages.filter((s) => s.productId).length,
-    });
   }
 
   let fullContent = "";
@@ -642,6 +611,8 @@ async function runBlotImpl(args) {
   let streamedSoFar = "";
   let gotDone = false;
   let streamThrew = false;
+
+  dogfoodLog(`[perf] runBlot setup → stream ${Date.now() - runBlotStart}ms (context assembly)`);
 
   try {
     const stream = chatStreamUnified({
@@ -706,6 +677,10 @@ async function runBlotImpl(args) {
             `data: ${JSON.stringify({ type: "plan_document", data: planDocument })}\n\n`,
           ),
         );
+        // The plan card has arrived — retire the build checklist (propose_plan_document
+        // streams pipeline_plan steps while it works) so a completed checklist doesn't
+        // linger beside the closing text until onDone.
+        safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "pipeline_plan", steps: [] })}\n\n`));
         safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "thinking_done" })}\n\n`));
       } else if (chunk.suggestNewChat) {
         suggestNewChat = chunk.suggestNewChat;
@@ -713,38 +688,18 @@ async function runBlotImpl(args) {
         toolError = chunk.tool_error;
       } else if (chunk.recommendations) {
         recommendations = chunk.recommendations;
-        console.info("[blot:diag] runBlot: accumulated recommendations chunk", {
-          soft_row_count: chunk.recommendations?.soft?.length || 0,
-          row_keys: (chunk.recommendations?.soft || []).map((r) => r.key),
-        });
       } else if (chunk.planIntentDetected) {
         planIntentDetected = chunk.planIntentDetected;
-        console.info("[blot:diag] runBlot: accumulated plan_intent_detected chunk", {
-          has_product_context: !!chunk.planIntentDetected.product_context,
-          label: chunk.planIntentDetected.label,
-        });
       } else if (chunk.researchResults) {
         researchResults = chunk.researchResults;
-        console.info("[blot:diag] runBlot: accumulated research_results chunk", {
-          search_term: chunk.researchResults.search_term,
-          ad_count: chunk.researchResults.ads?.length || 0,
-        });
       } else if (chunk.generatedImages) {
         // Image-tool results — concat across tools so multiple image calls in
         // one turn all render. Stamped onto messageMetadata.generated_images below.
         generatedImages = (generatedImages || []).concat(chunk.generatedImages);
-        console.info("[blot:diag] runBlot: accumulated generated_images chunk", {
-          count: chunk.generatedImages.length,
-          total: generatedImages.length,
-        });
       } else if (chunk.generatedVideos) {
         // generate_reel results — same accumulation as images, stamped onto
         // messageMetadata.generated_videos below.
         generatedVideos = (generatedVideos || []).concat(chunk.generatedVideos);
-        console.info("[blot:diag] runBlot: accumulated generated_videos chunk", {
-          count: chunk.generatedVideos.length,
-          total: generatedVideos.length,
-        });
       } else if (chunk.content) {
         // Accumulate the streamed text so an aborted turn (no `done` chunk) can
         // still persist what the user saw. fullContent stays untouched here —
@@ -755,17 +710,13 @@ async function runBlotImpl(args) {
         );
       }
     }
-  } catch (streamError) {
+  } catch {
     streamThrew = true;
     if (abortSignal?.aborted) {
       // Client left mid-stream (navigate away / refresh / switch / Stop). streamText
       // aborted; this is expected, not a failure. Keep the partial (handled below) —
       // do NOT overwrite it with the error fallback.
-      console.info("[runBlot] stream aborted by client disconnect", {
-        partial_chars: streamedSoFar.length,
-      });
     } else {
-      console.error("[runBlot] Stream generator error:", streamError?.message || streamError);
       if (!fullContent.trim()) {
         fullContent = "I'm having trouble processing that right now. Could you try rephrasing your request?";
         safeEnqueue(
@@ -856,12 +807,6 @@ async function runBlotImpl(args) {
   const hasSubstantiveReply = reply.length >= 160 && !reply.startsWith(STREAM_FALLBACK);
   const turnProducedArtifact = hasGeneratedImages || !!planDocument || !!reportCard || hasSubstantiveReply;
   const effectiveToolError = toolError && turnProducedArtifact ? null : toolError;
-  if (toolError && !effectiveToolError) {
-    console.info("[blot:diag] runBlot: tool_error suppressed — turn produced a usable artifact", {
-      failed_tool: toolError.toolName,
-      produced: hasGeneratedImages ? "images" : planDocument ? "plan" : reportCard ? "report" : "reply",
-    });
-  }
 
   const messageMetadata = {
     ...(mode && mode !== "converse" && { mode }),
@@ -907,36 +852,7 @@ async function runBlotImpl(args) {
     ...(truncated && finalContent.trim() && { stopped: true }),
     blot_unified: true,
   };
-  console.info("[blot:diag] runBlot: messageMetadata assembled", {
-    has_recommendations: !!recommendations,
-    recommendations_row_count: recommendations?.soft?.length || 0,
-    has_plan_intent_detected: !!planIntentDetected,
-    has_plan_document: !!planDocument,
-    has_pending_action: !!pendingAction,
-    has_prompt_for_choice: !!promptForChoice,
-    has_tool_error: !!effectiveToolError,
-  });
   const hasMetadata = Object.keys(messageMetadata).length > 0;
-
-  {
-    const emitted = [];
-    if (planDocument) emitted.push(`plan(${planDocument.plan_id})`);
-    if (generatedImages?.length) emitted.push(`images(${generatedImages.length})`);
-    if (generatedVideos?.length) emitted.push(`videos(${generatedVideos.length})`);
-    if (researchResults) emitted.push(`research(${researchResults.ads?.length || 0} ads)`);
-    if (promptForChoice) emitted.push(`choice(${promptForChoice.type})`);
-    if (pendingAction) emitted.push(`approval(${pendingAction.action})`);
-    if (recommendations) emitted.push(`recs(${recommendations.soft?.length || 0})`);
-    if (effectiveToolError) emitted.push(`tool_error(${effectiveToolError.toolName})`);
-    console.info(
-      "\n[blot:simple] ━━━━━━━━━━ RESPONSE ━━━━━━━━━━\n"
-      + `  model: ${resolvedModel}\n`
-      + `  blot said: ${JSON.stringify(finalContent)}\n`
-      + `  emitted: ${emitted.length ? emitted.join(", ") : "text only"}\n`
-      + `  tokens: ${tokens.prompt} in / ${tokens.completion} out\n`
-      + "[blot:simple] ━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-    );
-  }
 
   // Send done + close stream immediately. DB persist runs in background.
   const optimisticMessage = {
@@ -973,16 +889,7 @@ async function runBlotImpl(args) {
       })
       .select()
       .single()
-      .then(({ data: savedMsg, error: aiMsgError }) => {
-        if (aiMsgError) {
-          console.error("[chat:msgid] SERVER insert FAILED:", aiMsgError);
-        } else {
-          console.info(
-            `[chat:msgid] SERVER persisted assistant msg id=${savedMsg?.id} `
-            + `pending_action=${messageMetadata?.pending_action?.action || "none"} tempMirror=${optimisticMessage.id}`,
-          );
-        }
-      });
+      .then(() => {});
   }
 
   // Active product anchor: when this turn's effective active differs from

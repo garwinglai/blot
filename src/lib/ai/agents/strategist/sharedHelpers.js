@@ -359,13 +359,9 @@ export async function fusedEmitPlanDocument({
       (p) => p.id === chosenProductId || p.shopify_product_id === chosenProductId,
     );
     if (chosenProduct) {
-      const hasCached = !!chosenProduct.expected_bands && !!chosenProduct.bands_computed_at;
-      console.info(`[Path C] fusedEmitPlanDocument product=${chosenProduct.id} hasCachedBands=${hasCached} bandsAge=${ageDaysFromIso(chosenProduct.bands_computed_at)}d`);
-
       const refreshResult = await refreshProductBands({
         supabase, productId: chosenProduct.id, force: false,
       });
-      console.info(`[Path C] refreshProductBands result=${JSON.stringify(refreshResult)}`);
 
       // Refetch bands from DB whenever the cache has them but the local
       // contextSnapshot copy doesn't. Happens when:
@@ -388,7 +384,6 @@ export async function fusedEmitPlanDocument({
           chosenProduct.expected_bands = fresh.expected_bands;
           chosenProduct.bands_computed_at = fresh.bands_computed_at;
           chosenProduct.bands_dimensions = fresh.bands_dimensions;
-          console.info(`[Path C] re-synced chosenProduct from DB: bands=${Array.isArray(fresh.expected_bands) ? fresh.expected_bands.length : 0}`);
         }
       }
     }

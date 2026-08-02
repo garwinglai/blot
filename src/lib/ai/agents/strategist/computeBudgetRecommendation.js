@@ -647,30 +647,6 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
   const geoConfirmed = workingDraft?.user_inputs?.geo_intent != null;
   const intentDimensionsComplete = productEconomicsComplete;
 
-  console.log("\n[cpa-debug:computeBudgetRecommendation] CASCADE START");
-  console.dir({
-    aov_cents: aov.value, aov_source: aov.source,
-    margin_pct: margin.value, margin_source: margin.source,
-    break_even_cpa_cents: breakEvenCpaCents,
-    target_cpa_cents: targetCpaCents,
-    product_economics_complete: productEconomicsComplete,
-    audience_confirmed: audienceConfirmed,
-    geo_confirmed: geoConfirmed,
-    intent_dimensions_complete: intentDimensionsComplete,
-    available_inputs: {
-      calibrated_present: !!calibrated?.cpa_blended_cents,
-      calibrated_confidence: calibrated?.confidence || null,
-      past_ad_sets_count: pastAdSets.length,
-      benchmarks_present: !!benchmarks?.cpmCents,
-      benchmark_layer: benchmarks?.layer || null,
-      force_use_past_data: forceUse,
-    },
-  }, { depth: null, colors: true });
-
-  if (!intentDimensionsComplete) {
-    console.log(`[cpa-debug:cascade] AI CALLS GATED — product economics incomplete (margin + (aov_cents OR price_cents)). No projection until confirmed.`);
-  }
-
   // ── Layer U: user-stated performance (highest priority) ──
   // The user reported a real cost-per-sale from their OWN campaigns (passed via
   // propose_plan_document's stated_cpa_cents). Their measured number beats every
@@ -690,7 +666,6 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     projectedSource = "user_stated";
     projectedConfidence = "moderate";
     projectedLayer = -1;
-    console.log(`[cpa-debug:cascade] LAYER U FIRED — user_stated ($${(projectedCpaCents / 100).toFixed(2)} CPA reported by user, range $${(projectedRange.low / 100).toFixed(2)}-$${(projectedRange.high / 100).toFixed(2)})`);
   }
 
   // ── Layer P: pinned projection (the conversation's committed CPA) ──
@@ -708,7 +683,6 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     projectedRange = { low: r.low, mid: r.mid, high: r.high };
     projectedSource = pinnedProjection.projected_source || "pinned";
     projectedConfidence = pinnedProjection.projected_confidence || "moderate";
-    console.log(`[cpa-debug:cascade] LAYER P FIRED — pinned projection ($${(projectedCpaCents/100).toFixed(2)} CPA, range $${(r.low/100).toFixed(2)}-$${(r.high/100).toFixed(2)}, source=${projectedSource})`);
   }
 
   // ── Layer 0: per-product Blot history (product_learnings) ──
@@ -736,7 +710,6 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
         ? "low"
         : learnings.campaign_count >= 3 ? "high" : "moderate";
       projectedLayer = 0;
-      console.log(`[cpa-debug:cascade] LAYER 0 FIRED — product_learnings (${learnings.campaign_count} prior campaign${learnings.campaign_count === 1 ? "" : "s"}, objective_matched=${learnings.objective_matched}, $${(projectedCpaCents/100).toFixed(2)} CPA, range $${(projectedRange.low/100).toFixed(2)}-$${(projectedRange.high/100).toFixed(2)}, last run ${learnings.last_run_date || "n/a"})`);
     }
   }
 
@@ -765,7 +738,6 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
         projectedRange = relevanceMatch.rollup_range_cents;
         projectedSource = "relevance_matched_funnel";
         projectedConfidence = "high"; // homogeneous segment + statistical rollup
-        console.log(`[cpa-debug:cascade] LAYER 1 FIRED (CLEAN-SEGMENT FAST-PATH) — ${relevanceMatch.matched_ad_sets.length} ad sets, $${(projectedCpaCents/100).toFixed(2)} CPA, range $${(projectedRange.low/100).toFixed(2)}-$${(projectedRange.high/100).toFixed(2)}`);
       } else {
         // AI relevance match — use matches when tier qualifies OR force-use is on.
         const shouldUseMatches = relevanceMatch.tier !== "excluded" || forceUse;
@@ -777,7 +749,6 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
             projectedRange = projection.range;
             projectedSource = "relevance_matched_funnel";
             projectedConfidence = projection.confidence;
-            console.log(`[cpa-debug:cascade] LAYER 1 FIRED (AI MATCH, tier=${projection.tier}) — relevance_matched_funnel ($${(projectedCpaCents/100).toFixed(2)} CPA from ${projection.contributing_ad_set_ids?.length || 0} matched ad sets, range $${(projection.range.low/100).toFixed(2)}-$${(projection.range.high/100).toFixed(2)})`);
           } else {
             // No full-funnel matches — try Partial path (cpm_ctr_only matches).
             // Uses user's actual CPM + CTR with industry CVR. Strictly better
@@ -800,20 +771,11 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
               projectedRange = partial.range;
               projectedSource = "relevance_matched_partial";
               projectedConfidence = partial.confidence;
-              console.log(`[cpa-debug:cascade] LAYER 1 FIRED (PARTIAL) — relevance_matched_partial ($${(projectedCpaCents/100).toFixed(2)} CPA from user CPM=${partial.user_cpm_cents}¢ × user CTR=${partial.user_ctr_pct.toFixed(2)}% × industry CVR, range $${(partial.range.low/100).toFixed(2)}-$${(partial.range.high/100).toFixed(2)})`);
-            } else {
-              console.log("[cpa-debug:cascade] Layer 1 AI match skipped — no full-funnel OR partial matches usable; falling through to Call B");
             }
           }
-        } else {
-          console.log(`[cpa-debug:cascade] Layer 1 AI match skipped — tier=excluded (${relevanceMatch.qualifying_events} events, freshest ${relevanceMatch.freshest_recency_days}d) and force_use_past_data=false; falling through to Call B`);
         }
       }
-    } catch (err) {
-      console.warn("[cpa-debug:cascade] relevanceMatcher threw, falling through to Call B:", err.message);
-    }
-  } else if (projectedCpaCents == null && pastAdSets.length === 0) {
-    console.log("[cpa-debug:cascade] Layer 2 skipped — no past_ad_sets in context (clean slate or no Meta connection)");
+    } catch {}
   }
 
   // ── Layer 2: Blot platform_benchmarks (real cross-customer signal) ──
@@ -830,7 +792,6 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
       projectedSource = "layer_2_blot_network";
       projectedConfidence = "high";
       projectedLayer = 2;
-      console.log(`[cpa-debug:cascade] LAYER 2 FIRED — blot_network ($${(projectedCpaCents/100).toFixed(2)} CPA from ${network.campaign_count} matched Blot campaigns, range $${(projectedRange.low/100).toFixed(2)}-$${(projectedRange.high/100).toFixed(2)})`);
     }
   }
 
@@ -854,13 +815,8 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
         projectedRange = projection.range;
         projectedSource = "funnel_estimator_sourced";
         projectedConfidence = projection.confidence;
-        console.log(`[cpa-debug:cascade] LAYER 3 FIRED — funnel_estimator_sourced (raw high $${(projectedCpaCents/100).toFixed(2)}, range $${(projection.range.low/100).toFixed(2)}-$${(projection.range.high/100).toFixed(2)}, midpoint-normalized below, ${projection.confidence} confidence)`);
-      } else {
-        console.log(`[cpa-debug:cascade] Layer 3 skipped — funnelEstimator returned no usable projection (declined: ${funnelEstimate.declined}, reason: ${funnelEstimate.decline_reason || "n/a"}); falling through to playbook fallback`);
       }
-    } catch (err) {
-      console.warn("[cpa-debug:cascade] funnelEstimator threw, falling through to playbook:", err.message);
-    }
+    } catch {}
   }
 
   // ── Layer 4: AI Call B grounded (Tavily web search + AI synthesis) ──
@@ -893,18 +849,8 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
         projectedSource = "funnel_estimator_grounded";
         projectedConfidence = projection.confidence;
         funnelEstimate = grounded; // overwrite — same shape, downstream consumers don't differentiate
-        console.log(`[cpa-debug:cascade] LAYER 4 FIRED — funnel_estimator_grounded (Tavily + AI, raw high $${(projectedCpaCents/100).toFixed(2)}, range $${(projection.range.low/100).toFixed(2)}-$${(projection.range.high/100).toFixed(2)}, midpoint-normalized below, ${grounded.fetched_url_count || 0} fetched URLs)`);
-      } else {
-        console.log(`[cpa-debug:cascade] Layer 4 skipped — grounded estimator declined (${grounded.decline_reason}); falling through to no_projection`);
       }
-    } catch (err) {
-      console.warn("[cpa-debug:cascade] funnelEstimatorGrounded threw, falling through to no_projection:", err.message);
-    }
-    if (projectedCpaCents == null) {
-      console.log("[cpa-debug:cascade] ALL LAYERS FAILED — verdict will be no_projection (Blot will ask user)");
-    }
-  } else if (projectedCpaCents == null && !intentDimensionsComplete) {
-    console.log("[cpa-debug:cascade] verdict no_projection — intent dimensions incomplete, no fallback (we don't fabricate before user provides inputs)");
+    } catch {}
   }
 
   // ── Self-calibration overlay ──────────────────────────────────────────
@@ -920,7 +866,6 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     if (calibration.multiplier > 1.0) {
       const widened = widenHighEndByMultiplier(projectedRange, calibration.multiplier);
       if (widened !== projectedRange) {
-        console.log(`[strategist:calibration] applied multiplier ${calibration.multiplier.toFixed(2)} to ${projectedSource} high end (sample_size=${calibration.sample_size}, confidence=${calibration.confidence})`);
         projectedRange = widened;
         calibrationApplied = calibration;
       }
@@ -1005,18 +950,6 @@ export async function computeBudgetRecommendation({ workingDraft, contextSnapsho
     else if (varianceRatio > TOO_HIGH_THRESHOLD) verdict = "too_high";
     else verdict = "right";
   }
-
-  console.log("[cpa-debug:computeBudgetRecommendation] CASCADE END — final");
-  console.dir({
-    projected_source: projectedSource,
-    projected_cpa: projectedCpaCents != null ? `$${(projectedCpaCents/100).toFixed(2)}` : null,
-    projected_range: projectedRange ? `$${(projectedRange.low/100).toFixed(2)}-$${(projectedRange.high/100).toFixed(2)}` : null,
-    confidence: projectedConfidence,
-    profitable,
-    recommended_daily: recommendedDailyCents != null ? `$${(recommendedDailyCents/100).toFixed(2)}/day` : null,
-    stated_daily: statedDailyCents != null ? `$${(statedDailyCents/100).toFixed(2)}/day` : null,
-    verdict,
-  }, { depth: null, colors: true });
 
   return {
     break_even_cpa_cents: breakEvenCpaCents,

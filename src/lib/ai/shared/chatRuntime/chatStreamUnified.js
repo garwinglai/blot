@@ -12,6 +12,7 @@ import { stepCountIs } from "ai";
 import { streamTextWithFallback } from "../../core";
 import { isPromptCacheEnabled } from "../promptCacheFlag";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import {
   TOOL_THINKING_STEPS,
   THINKING_INTENTS,
@@ -122,7 +123,20 @@ export async function* chatStreamUnified({
   let hasEmittedText = false;
   let needsSeparator = false;
 
+  // Perf timing (dogfood-only, BLOT_DOGFOOD_LOGS=1) for the whole chat turn:
+  // time-to-first-token, each tool round-trip in the multi-step loop (the
+  // dominant cost on planning turns — every consult_* tool is a full model
+  // round-trip), and total turn time + step count.
+  const turnStart = Date.now();
+  let ttftLogged = false;
+  let toolStepCount = 0;
+  const toolStartAt = new Map();
+
   for await (const part of result.fullStream) {
+    if (!ttftLogged && (part.type === "reasoning-delta" || part.type === "text-delta" || part.type === "tool-call")) {
+      dogfoodLog(`[perf] chat turn first-token ${Date.now() - turnStart}ms (${part.type})`);
+      ttftLogged = true;
+    }
     if (part.type === "reasoning-delta") {
       yield { thinking_delta: part.text };
     } else if (part.type === "text-delta") {
@@ -135,7 +149,7 @@ export async function* chatStreamUnified({
       fullContent += text;
       yield { content: text, done: false };
     } else if (part.type === "tool-call") {
-      console.info(`[ChatUnified] tool-call: ${part.toolName}`);
+      toolStartAt.set(part.toolCallId, Date.now());
       // Mark a boundary so the next text-delta gets a paragraph break.
       needsSeparator = true;
       lastToolCalls.push({
@@ -145,8 +159,13 @@ export async function* chatStreamUnified({
       });
       yield { thinking: TOOL_THINKING_STEPS[part.toolName] || "Processing your request..." };
     } else if (part.type === "tool-result") {
+      const startedAt = toolStartAt.get(part.toolCallId);
+      if (startedAt != null) {
+        toolStepCount += 1;
+        dogfoodLog(`[perf] · tool ${part.toolName} ${Date.now() - startedAt}ms`);
+        toolStartAt.delete(part.toolCallId);
+      }
       const output = typeof part.output === "string" ? part.output : JSON.stringify(part.output);
-      console.info(`[ChatUnified] tool-result: ${part.toolName}`, output.substring(0, 200));
       // Key by toolCallId, not toolName — same tool called N times would
       // otherwise overwrite earlier results (e.g. two consult_product_catalog
       // calls for a product comparison: the second result would clobber the
@@ -179,19 +198,11 @@ export async function* chatStreamUnified({
           // return persisted, durable envelope entries. Lift them to a synthetic
           // chunk so runBlot stamps them onto messageMetadata.generated_images;
           // ChatMessage renders GeneratedImageList from there.
-          console.info("[blot:diag] chatStreamUnified: yielding generated_images chunk", {
-            toolName: part.toolName,
-            count: parsed.generated_images.length,
-          });
           yield { generatedImages: parsed.generated_images };
         } else if (Array.isArray(parsed.generated_videos) && parsed.generated_videos.length) {
           // generate_reel returns persisted, durable video envelope entries.
           // Same lift as images → runBlot stamps messageMetadata.generated_videos;
           // ChatMessage renders GeneratedVideoList from there.
-          console.info("[blot:diag] chatStreamUnified: yielding generated_videos chunk", {
-            toolName: part.toolName,
-            count: parsed.generated_videos.length,
-          });
           yield { generatedVideos: parsed.generated_videos };
         } else if (
           (part.toolName === "list_campaigns"
@@ -299,11 +310,6 @@ export async function* chatStreamUnified({
           // inputs by attaching a pre-built soft-row payload. Lift it to a
           // synthetic chunk so runBlot can stamp it onto messageMetadata,
           // and StrategistRecommendationsCard renders below the reply.
-          console.info("[blot:diag] chatStreamUnified: yielding recommendations chunk", {
-            toolName: part.toolName,
-            soft_row_count: parsed.recommendations_payload.soft.length,
-            row_keys: parsed.recommendations_payload.soft.map((r) => r.key),
-          });
           yield { recommendations: parsed.recommendations_payload };
         } else if (part.toolName === "propose_campaign_start" && parsed.plan_intent_detected) {
           // The LLM judged the user expressed campaign-start intent. Lift
@@ -312,10 +318,6 @@ export async function* chatStreamUnified({
           // "Plan a campaign" button below the reply. Replaces the route
           // handler's old auto plan-start bootstrap with a user-confirmed
           // surface (human-in-the-loop, never autonomous).
-          console.info("[blot:diag] chatStreamUnified: yielding plan_intent_detected chunk", {
-            has_product_context: !!parsed.plan_intent_detected.product_context,
-            label: parsed.plan_intent_detected.label,
-          });
           yield { planIntentDetected: parsed.plan_intent_detected };
         } else if (part.toolName === "research_competitor_ads" && parsed.research_results) {
           // research_competitor_ads returned a full page of Meta Ad Library
@@ -324,11 +326,6 @@ export async function* chatStreamUnified({
           // can stamp it onto messageMetadata; ChatMessage renders the
           // OpenResearchPanelCard, which opens the Research panel pre-loaded
           // with these ads.
-          console.info("[blot:diag] chatStreamUnified: yielding research_results chunk", {
-            search_term: parsed.research_results.search_term,
-            ad_count: parsed.research_results.ads?.length || 0,
-            country: parsed.research_results.country,
-          });
           yield { researchResults: parsed.research_results };
         } else if (part.toolName === "request_intake_card" && parsed.intake_card_request) {
           // The LLM called request_intake_card to surface an intake card
@@ -338,10 +335,6 @@ export async function* chatStreamUnified({
           // Without this, the tool succeeds server-side but the card never
           // renders — the assistant message arrives without the metadata
           // ChatMessage.jsx switches on.
-          console.info("[blot:diag] chatStreamUnified: yielding intake_card_request chunk", {
-            card_type: parsed.intake_card_request.card_type,
-            product_id: parsed.intake_card_request.product_id || null,
-          });
           yield { intakeCardRequest: parsed.intake_card_request };
         } else if (parsed.display_markdown) {
           const markdown = `\n\n${parsed.display_markdown}\n\n`;
@@ -376,7 +369,6 @@ export async function* chatStreamUnified({
       } catch (_) {}
     } else if (part.type === "tool-error") {
       const errMsg = part.error?.message || String(part.error);
-      console.error(`[ChatUnified] tool-error: tool=${part.toolName}`, errMsg);
       yield { tool_error: { toolName: part.toolName, error: errMsg } };
     } else if (part.type === "error") {
       // A provider that surfaces a client abort as an error event (rather than an
@@ -385,7 +377,6 @@ export async function* chatStreamUnified({
       if (abortSignal?.aborted) {
         throw Object.assign(new Error("stream aborted"), { name: "AbortError" });
       }
-      console.error(`[ChatUnified] stream error:`, part.error);
       yield {
         tool_error: {
           toolName: "stream",
@@ -408,10 +399,6 @@ export async function* chatStreamUnified({
   // ── Multi-step fallback ──────────────────────────────────────────────
   // When maxSteps silently fails to produce follow-up text after tool calls,
   // make a manual continuation call. Same pattern as chatStreamWithTools.
-  console.info(
-    `[ChatUnified] Stream ended — tools: [${lastToolCalls.map((t) => t.toolName).join(", ")}], content: ${fullContent.length} chars, planDocument: ${!!planDocument}`,
-  );
-
   const consultTools = lastToolCalls.filter((t) => t.toolName.startsWith("consult_"));
   const hasConsultResults =
     consultTools.length > 0 && consultTools.some((t) => lastToolResults[t.toolCallId]);
@@ -426,10 +413,6 @@ export async function* chatStreamUnified({
     && (!fullContent.trim() || (hasConsultResults && contentTooShort));
 
   if (needsFallback && !planDocument) {
-    const toolNames = lastToolCalls.map((t) => t.toolName).join(", ");
-    console.warn(
-      `[ChatUnified] Multi-step fallback triggered: ${toolNames} (content: ${fullContent.length} chars)`,
-    );
     try {
       const toolResultContext = lastToolCalls
         .map((tc) => {
@@ -470,9 +453,7 @@ export async function* chatStreamUnified({
       }
       const retryUsage = await retryResult.usage;
       if (!fallbackTokens) fallbackTokens = retryUsage;
-    } catch (err) {
-      console.error("[ChatUnified] Multi-step fallback failed:", err.message);
-    }
+    } catch {}
   }
 
   // ── No-output retry ─────────────────────────────────────────────────
@@ -484,7 +465,6 @@ export async function* chatStreamUnified({
     && !promptForChoice
     && !planDocument
   ) {
-    console.warn("[ChatUnified] No output generated — retrying without tools");
     try {
       const { result: retryResult } = streamTextWithFallback(
         "chat",
@@ -516,9 +496,7 @@ export async function* chatStreamUnified({
         retryUsage = null;
       }
       if (!fallbackTokens) fallbackTokens = retryUsage;
-    } catch (err) {
-      console.error("[ChatUnified] No-output retry failed:", err.message);
-    }
+    } catch {}
     if (!fullContent.trim()) {
       const hardcodedFallback =
         "I'm having trouble processing that right now. Could you try rephrasing your request?";
@@ -543,8 +521,7 @@ export async function* chatStreamUnified({
   let usage;
   try {
     usage = await result.usage;
-  } catch (_) {
-    console.warn("[ChatUnified] result.usage rejected:", _?.message);
+  } catch {
     usage = null;
   }
 
@@ -553,9 +530,6 @@ export async function* chatStreamUnified({
     const inputText =
       (systemPrompt || "") + message + (history || []).map((h) => h.content).join("");
     const estimatedPrompt = Math.ceil(inputText.length / 4);
-    console.warn(
-      `[ChatUnified] SDK usage unavailable, estimating: ~${estimatedPrompt}+${estimatedCompletion} tokens`,
-    );
     usage = {
       promptTokens: estimatedPrompt,
       completionTokens: estimatedCompletion,
@@ -565,6 +539,7 @@ export async function* chatStreamUnified({
 
   const promptTok = (usage?.promptTokens || 0) + (fallbackTokens?.promptTokens || 0);
   const completionTok = (usage?.completionTokens || 0) + (fallbackTokens?.completionTokens || 0);
+  dogfoodLog(`[perf] chat turn TOTAL ${Date.now() - turnStart}ms (${toolStepCount} tool step${toolStepCount === 1 ? "" : "s"})`);
   yield {
     content: fullContent,
     done: true,

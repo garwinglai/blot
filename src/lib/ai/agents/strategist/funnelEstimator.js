@@ -319,14 +319,6 @@ export async function funnelEstimator({
   const cacheKey = computeCacheKey(bucket);
   const hit = await readCache("pure_recall", bucket);
   if (hit) {
-    console.log("\n[cpa-debug:funnelEstimator] CACHE HIT (global)");
-    console.dir({
-      cache_key: cacheKey.slice(0, 12),
-      declined: hit.output.declined,
-      cpm_range: hit.output.cpm_cents ? `${hit.output.cpm_cents.low}-${hit.output.cpm_cents.high}¢ [${hit.output.cpm_cents.confidence}]` : null,
-      ctr_range: hit.output.ctr_pct ? `${hit.output.ctr_pct.low}-${hit.output.ctr_pct.high}% [${hit.output.ctr_pct.confidence}]` : null,
-      cvr_range: hit.output.cvr_pct ? `${hit.output.cvr_pct.low}-${hit.output.cvr_pct.high}% [${hit.output.cvr_pct.confidence}]` : null,
-    }, { depth: null, colors: true });
     return { ...hit.output, cache_key: cacheKey, source: "cache" };
   }
 
@@ -336,24 +328,12 @@ export async function funnelEstimator({
   //     read MISS before any one wrote.
   const inFlight = inFlightFunnelEstimates.get(cacheKey);
   if (inFlight) {
-    console.log("[cpa-debug:funnelEstimator] IN-FLIGHT HIT — riding existing call", {
-      cache_key: cacheKey.slice(0, 12),
-    });
     return inFlight;
   }
 
   // 2. AI invocation — wrapped in a promise registered to inFlightFunnelEstimates
   //    so a sibling caller with the same cacheKey can ride this same call.
   const callPromise = (async () => {
-  console.log("\n[cpa-debug:funnelEstimator] CACHE MISS — invoking AI Call B (chat tier / Sonnet)");
-  console.dir({
-    cache_key: cacheKey.slice(0, 12),
-    product: { industry: product?.industry, type: product?.type, name: product?.name, price_cents: product?.price_cents, aov_cents: product?.aov_cents, margin_pct: product?.margin_pct },
-    intent: { audience_role: intent?.planned_audience_role, geo: intent?.planned_geo?.countries, opt_event: intent?.planned_optimization_event, current_iso_date: intent?.current_iso_date },
-    brand_recognition: brand?.recognition_signal,
-    customer_signal: { ltv_cents: customer?.ltv_cents, repeat_rate: customer?.repeat_rate },
-    pixel_event_count: pixel?.event_count_lifetime,
-  }, { depth: null, colors: true });
   let aiOutput;
   try {
     const { object } = await generateObjectWithFallback("chat", {
@@ -363,40 +343,7 @@ export async function funnelEstimator({
       maxTokens: 2000,
     });
     aiOutput = object;
-    console.log("[cpa-debug:funnelEstimator] AI Call B returned");
-    if (aiOutput.declined) {
-      console.dir({ declined: true, reason: aiOutput.decline_reason }, { depth: null, colors: true });
-    } else {
-      console.dir({
-        cpm_range: aiOutput.cpm_cents ? `${aiOutput.cpm_cents.low}-${aiOutput.cpm_cents.high}¢ [${aiOutput.cpm_cents.confidence}]` : null,
-        cpm_sources: aiOutput.cpm_cents?.sources?.map((s) => `${s.name} (${s.year})`),
-        ctr_range: aiOutput.ctr_pct ? `${aiOutput.ctr_pct.low}-${aiOutput.ctr_pct.high}% [${aiOutput.ctr_pct.confidence}]` : null,
-        ctr_sources: aiOutput.ctr_pct?.sources?.map((s) => `${s.name} (${s.year})`),
-        cvr_range: aiOutput.cvr_pct ? `${aiOutput.cvr_pct.low}-${aiOutput.cvr_pct.high}% [${aiOutput.cvr_pct.confidence}]` : null,
-        cvr_sources: aiOutput.cvr_pct?.sources?.map((s) => `${s.name} (${s.year})`),
-        reasoning: aiOutput.reasoning,
-        caveats: aiOutput.caveats,
-      }, { depth: null, colors: true });
-    }
   } catch (err) {
-    // Diagnostic dump: log every property AI SDK might expose on the error.
-    // Past attempts gated on specific keys (err.text, err.cause, etc.) and
-    // silently skipped logging when those were undefined. This unconditionally
-    // dumps everything so we can finally see what the model is returning.
-    console.warn("[cpa-debug:funnelEstimator] AI Call B FAILED:", err.message);
-    console.dir({
-      error_name: err?.name,
-      error_keys: Object.getOwnPropertyNames(err || {}),
-      text_excerpt: typeof err?.text === "string" ? err.text.slice(0, 800) : err?.text,
-      value_excerpt: typeof err?.value === "string" ? err.value.slice(0, 800) : err?.value,
-      finish_reason: err?.finishReason,
-      response_id: err?.response?.id,
-      cause_name: err?.cause?.name,
-      cause_message: err?.cause?.message,
-      cause_issues: err?.cause?.issues || err?.cause?.errors,
-      usage: err?.usage,
-    }, { depth: 4, colors: true });
-
     // Cache the failure so the cascade doesn't re-run on every chat turn
     // with identical inputs. Same product/intent/brand reliably fails the
     // same way (it's a schema-mismatch class issue, not transient) — re-

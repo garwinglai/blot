@@ -111,19 +111,15 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     // finished campaign's economics land in product_learnings — no cron needed.
     // Both idempotent; both non-fatal so they can't break the analysis.
     try {
-      const persisted = await persistCampaignLedger({ adminClient, userId, metaCampaignId, fresh });
-      if (persisted) console.log(`[analyzeCampaign] persisted ${persisted} daily ledger rows for ${metaCampaignId}`);
+      await persistCampaignLedger({ adminClient, userId, metaCampaignId, fresh });
       // Gate the mid-flight provisional learning on the analyzer's own read, made
       // objective-aware: delivery real for every objective + enough results for a
       // conversion objective (isRecordableLearning). Reuse the probe unless the
       // window was widened, so the gate matches the data the learning reads.
       const gateFacts = fresh === freshInitial ? probe : gatherFacts(fresh, ctx);
       const gateRecordable = isRecordableLearning(gateFacts.significance, gateFacts.objective_profile);
-      const crystallized = await maybeCrystallizeLearnings({ adminClient, userId, metaCampaignId, fresh, significant: gateRecordable });
-      if (crystallized) console.log(`[analyzeCampaign] crystallized product learnings for ${metaCampaignId}`);
-    } catch (err) {
-      console.error("[analyzeCampaign] ledger/learning persist failed:", err.message);
-    }
+      await maybeCrystallizeLearnings({ adminClient, userId, metaCampaignId, fresh, significant: gateRecordable });
+    } catch {}
   }
 
   // 4. gatherFacts — the deterministic hierarchical fact sheet.
@@ -175,8 +171,6 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     ? { ...(priorAnalyses || {}), open_worklist: openWorklist.items }
     : priorAnalyses;
 
-  // Dogfood log: the exact organized fact sheet + creatives handed to the LLM.
-  logFactSheet(entity?.name || metaCampaignId, facts, creativeImages);
   dogfoodLog(
     `[BLOT DOGFOOD] continuity fed to analyzer for ${entity?.name || metaCampaignId}:`,
     JSON.stringify(priorAnalysesForPrompt || { snapshots: [], budget_moves: [] }, null, 2),
@@ -210,11 +204,16 @@ export async function analyzeCampaign({ adminClient, userId, accessToken, metaCa
     // any truthy supabase here just satisfies the meter guard.
     meter: userId ? { userId, supabase: adminClient, action: "analysis" } : undefined,
   };
+  // Perf timing (dogfood-only, BLOT_DOGFOOD_LOGS=1). The system-prompt prefix is
+  // now Anthropic-cached, so a re-analyze within the 5-min window should start
+  // writing sooner (cache read at 0.1x). Compare a cold run vs a warm re-run here.
+  const reasonStart = Date.now();
   const result = onEvent
     ? await streamReason(facts, reasonCtx, (partial) =>
         onEvent({ type: "analysis", composite_health: partial.composite_health, headline: partial.headline, body: partial.body }),
       )
     : await reason(facts, reasonCtx);
+  dogfoodLog(`[perf] analyzer reason ${Date.now() - reasonStart}ms`);
   const analysis = result.ok ? result.analysis : fallbackAnalysis(facts);
 
   // Platform findings — things the OWNER must fix on Blot (not on Meta), computed
@@ -708,30 +707,6 @@ export async function scopeCampaignFacts({ adminClient, userId, accessToken, met
   return { ok: true, window, status: facts.status, signals: factsToSignals(facts) };
 }
 
-// Dogfood visibility — print the organized fact sheet (everything the LLM reads)
-// and the creatives it can SEE, to the server terminal. Wrapped so a logging slip
-// can never break an analysis run.
-function logFactSheet(label, facts, creativeImages = []) {
-  if (!process.env.BLOT_DOGFOOD_LOGS) return;
-  try {
-    console.log(`\n${"=".repeat(72)}\n[BLOT FACT SHEET] ${label} — status: ${facts.status}\n${"=".repeat(72)}`);
-    console.log(JSON.stringify(facts, null, 2));
-    console.log(
-      `\n[BLOT CREATIVES SEEN] ${creativeImages.length} image(s) sent to the model:`,
-      creativeImages.map((c) => ({
-        ref: c.ref,
-        frame: c.frame_count > 1 ? `${c.frame}/${c.frame_count}` : null,
-        angle: c.angle_id,
-        spend_cents: c.spend_cents,
-        url: c.url,
-      })),
-    );
-    console.log(`${"=".repeat(72)}\n[END FACT SHEET]\n${"=".repeat(72)}\n`);
-  } catch (err) {
-    console.warn("[analyzer] fact-sheet log failed:", err.message);
-  }
-}
-
 // The data the streaming UI needs to render an insight's anchored visual: the
 // benchmark comparison, the per-ad creative thumbnails (grouped by ref — a carousel
 // has several frames), and the result trend. Sent once in the `context` event.
@@ -819,9 +794,7 @@ async function resolveBusinessContext(adminClient, userId, entity) {
   try {
     const econ = await getBusinessEconomics(adminClient, userId);
     if (econ) econMarginPct = econ.profit_margin_percent > 0 ? econ.profit_margin_percent / 100 : null;
-  } catch (err) {
-    console.warn("[analyzer] business_economics read failed:", err.message);
-  }
+  } catch {}
 
   // Pull the linked product (when there is one) for TWO purposes:
   //  1. economics — the product-specific margin/AOV/price (most specific signal);
@@ -873,9 +846,7 @@ async function resolveBusinessContext(adminClient, userId, entity) {
     }
     // An owner-stated average sale value is the most accurate per-sale revenue — prefer it.
     if (byKey.avg_sale_value_cents?.value > 0) context.aov_cents = byKey.avg_sale_value_cents.value;
-  } catch (err) {
-    console.warn("[analyzer] confirmed-facts read failed:", err.message);
-  }
+  } catch {}
 
   // Margin is GROSS (Option B): we have product margin but not shipping, payment
   // fees, or returns — so a profit verdict is gross profit, framed honestly.
@@ -958,8 +929,7 @@ async function resolveProductBenchmark({ context, campaignDetail, metaObjective,
       ai_generated: true,
       all_sources: allSources,
     };
-  } catch (err) {
-    console.warn("[onDemand] product benchmark estimate failed:", err.message);
+  } catch {
     return null;
   }
 }
@@ -1314,8 +1284,7 @@ async function loadOpenWorklist(adminClient, userId, metaCampaignId) {
       items.push({ ref, type, title: l.title, priority_rank: l.priority_rank ?? null, age_days: daysSince(l.created_at) });
     }
     return { items, byRef, moveKeys, ledgerKeys };
-  } catch (err) {
-    console.warn("[analyzeCampaign] loadOpenWorklist failed:", err.message);
+  } catch {
     return empty;
   }
 }
@@ -1335,8 +1304,7 @@ async function applyWorklistDecisions(adminClient, userId, worklist = [], byRef 
       if (w.clear_reason) update.resolution_reason = w.clear_reason;
     }
     if (!Object.keys(update).length) continue;
-    const { error } = await adminClient.from(target.table).update(update).eq("id", target.id).eq("user_id", userId);
-    if (error) console.error("[analyzeCampaign] worklist decision failed:", error.message);
+    await adminClient.from(target.table).update(update).eq("id", target.id).eq("user_id", userId);
   }
 }
 

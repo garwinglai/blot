@@ -30,6 +30,7 @@ import { persistSharedAssetIds } from "@/lib/ai/agents/blot/stateHelpers/persist
 import { loadCreativePhaseContext } from "@/lib/ai/agents/blot/contextBlocks/loadCreativePhase";
 import { classifyMode } from "@/lib/ai/classification/classifyMode";
 import { buildCampaignAnalystContext } from "@/lib/ai/agents/analyst/routeHandler";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { buildMultiActionDirective } from "@/lib/ai/shared/multiActionDetector";
 import { getKnowledgeBlockForTopic } from "@/lib/ads/business/knowledgeBlocks";
 import { MODES } from "@/lib/ai/classification/modeConstants";
@@ -178,9 +179,7 @@ export async function POST(request) {
         .from("conversations")
         .update({ metadata: conversation.metadata })
         .eq("id", conversationId)
-        .then(({ error }) => {
-          if (error) console.error("[chat/stream] pin_campaign_id persist failed:", error.message);
-        });
+        .then(() => {});
     };
     // The campaign the user is actively LOOKING at this turn (campaigns panel open on a campaign).
     const viewedCampaignId =
@@ -217,9 +216,7 @@ export async function POST(request) {
         .from("conversations")
         .update({ metadata: conversation.metadata })
         .eq("id", conversationId)
-        .then(({ error }) => {
-          if (error) console.error("[chat/stream] focus_ledger persist failed:", error.message);
-        });
+        .then(() => {});
     }
     const effectiveLedgerItemId = validLedgerId || conversation.metadata?.focus_ledger_item_id || null;
 
@@ -252,9 +249,7 @@ export async function POST(request) {
         .from("conversations")
         .update({ metadata: conversation.metadata })
         .eq("id", conversationId)
-        .then(({ error }) => {
-          if (error) console.error("[chat/stream] campaign_geo_address persist failed:", error.message);
-        });
+        .then(() => {});
 
       // "Save as default" — persist the same geocoded address to the durable Brand
       // Kit business profile so it shows in the Business tab and is reused on future
@@ -286,11 +281,8 @@ export async function POST(request) {
                 updated_at: new Date().toISOString(),
               })
               .eq("id", bpRow.id);
-            if (addrErr) console.error("[chat/stream] save address to Brand Kit failed:", addrErr.message);
           }
-        } catch (err) {
-          console.error("[chat/stream] save address to Brand Kit threw:", err?.message);
-        }
+        } catch {}
       }
     }
 
@@ -315,9 +307,7 @@ export async function POST(request) {
         .from("conversations")
         .update({ metadata: conversation.metadata })
         .eq("id", conversationId)
-        .then(({ error }) => {
-          if (error) console.error("[chat/stream] selected_ad_account_id persist failed:", error.message);
-        });
+        .then(() => {});
     }
     // A fresh pick wins, else the conversation's remembered account, else null
     // (single-account users + the first multi-account turn, which triggers the picker).
@@ -355,6 +345,9 @@ export async function POST(request) {
     } else if (midPlanLock) {
       earlyClassifiedMode = MODES.PLAN;
     } else {
+      // Perf timing (dogfood-only): classifyMode is a blocking pre-flight LLM
+      // call that gates first-token on non-pinned turns.
+      const tClassify = Date.now();
       earlyClassification = await classifyMode({
         content,
         recentMessages: (history || []).slice(-5),
@@ -366,6 +359,7 @@ export async function POST(request) {
         },
         meter: meterForLLM({ userId: user.id, supabase }, "classify"),
       }).catch(() => null);
+      dogfoodLog(`[perf] classifyMode ${Date.now() - tClassify}ms (pre-flight)`);
       // Default to CONVERSE when the classifier's verdict is missing or empty.
       // The pre-existing `hasProductMention ? PLAN : CONVERSE` fallback was
       // surprising users — a bare @-mention answering "which one?" would
@@ -403,7 +397,6 @@ export async function POST(request) {
               mentions: mentions || {},
             });
           } catch (err) {
-            console.error("[new-campaign-choice trigger] error:", err);
             try {
               controller.enqueue(
                 ncEncoder.encode(`data: ${JSON.stringify({ type: "error", error: err.message })}\n\n`)
@@ -427,10 +420,7 @@ export async function POST(request) {
     // Kick off title generation early (runs concurrently with stream)
     const shouldGenerateTitle = !conversation.title && (!history || history.length === 0);
     const titlePromise = shouldGenerateTitle
-      ? runWithUsageMeter(meterForLLM({ userId: user.id, supabase }, "titler"), () => generateTitle(content)).catch((err) => {
-          console.error("Title gen failed:", err);
-          return null;
-        })
+      ? runWithUsageMeter(meterForLLM({ userId: user.id, supabase }, "titler"), () => generateTitle(content)).catch(() => null)
       : null;
 
     const campaignId = conversation.metadata?.campaign_id;
@@ -770,7 +760,6 @@ export async function POST(request) {
     ]);
 
     if (userMsgError) {
-      console.error("Failed to save user message:", userMsgError);
       return new Response(JSON.stringify({ error: "Failed to save message" }), {
         status: 500,
         headers: { "Content-Type": "application/json" },
@@ -939,9 +928,7 @@ export async function POST(request) {
                 mentions,
                 extraAssetIds: uploadedAssetIds,
               });
-            } catch (persistErr) {
-              console.warn("[chat/stream] persistAssetMentions failed:", persistErr?.message);
-            }
+            } catch {}
             // Also persist to a durable, working-draft-INDEPENDENT store. The
             // one-shot build_campaign flow never creates a working_draft, so
             // persistAssetMentions above no-ops there and an asset shared on an
@@ -956,9 +943,7 @@ export async function POST(request) {
                 conversation,
                 assetIds: [...(mentions?.assets || []), ...uploadedAssetIds],
               });
-            } catch (persistErr) {
-              console.warn("[chat/stream] persistSharedAssetIds failed:", persistErr?.message);
-            }
+            } catch {}
           }
 
           // ── Resolve creative-phase context ──
@@ -996,9 +981,7 @@ export async function POST(request) {
                 // mid-flow shares get classified + bound too.
                 sharedAssetIds: conversation?.metadata?.working_draft?.user_inputs?.asset_ids || [],
               });
-            } catch (err) {
-              console.warn("[chat/stream] loadCreativePhaseContext failed:", err?.message);
-            }
+            } catch {}
           }
           const inCreativePhase = !!creativePhaseContext;
 
@@ -1092,9 +1075,7 @@ export async function POST(request) {
                   .from("conversations")
                   .update({ metadata: conversation.metadata })
                   .eq("id", conversationId)
-                  .then(({ error }) => {
-                    if (error) console.error("[chat/stream] new_chat_nudge debounce persist failed:", error.message);
-                  });
+                  .then(() => {});
               }
             }
 
@@ -1159,7 +1140,6 @@ export async function POST(request) {
             }
           }
         } catch (error) {
-          console.error("Streaming error:", error);
           try {
             controller.enqueue(
               encoder.encode(`data: ${JSON.stringify({ type: "error", error: error.message })}\n\n`)
@@ -1172,7 +1152,6 @@ export async function POST(request) {
 
     return new Response(stream, { headers: SSE_HEADERS });
   } catch (error) {
-    console.error("Chat Stream API Error:", error);
     return new Response(
       JSON.stringify({ error: "Failed to process message", details: error.message }),
       { status: 500, headers: { "Content-Type": "application/json" } }

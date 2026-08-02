@@ -29,7 +29,12 @@ import { runAdaptiveArticulation } from "./adaptiveStrategist/runAdaptiveArticul
  * @param {Object} args
  * @param {Object} args.workingDraft   — gap-complete draft (all HARD gaps closed)
  * @param {Object} args.contextSnapshot
- * @param {Object} [args.budgetRec]    — already-computed budget recommendation
+ * @param {Object|Promise<Object>} [args.budgetRec] — already-computed budget
+ *   recommendation, or a Promise resolving to one. The DEFAULT adaptive path
+ *   never reads it (it reads user_inputs, not the cascade output), so callers
+ *   can hand in a still-in-flight cascade Promise and run the two concurrently;
+ *   only the deterministic FALLBACK below awaits it. Awaiting a plain value is a
+ *   no-op, so passing a resolved value stays valid.
  * @returns {Promise<{ workingDraft: Object, ok: boolean, source: string|null }>}
  */
 export async function articulateProposedPlan({ workingDraft, contextSnapshot, budgetRec }) {
@@ -38,34 +43,33 @@ export async function articulateProposedPlan({ workingDraft, contextSnapshot, bu
   // deterministically — no LLM-articulated numbers. On any failure it returns
   // ok:false and we fall through to the deterministic articulation below, so
   // the flag can never produce a dead end.
+  //
+  // This branch does NOT touch budgetRec, so when the caller passes an in-flight
+  // cascade Promise the adaptive articulation runs fully concurrently with it —
+  // the Promise is only awaited if we reach the deterministic fallback.
   if (isAdaptiveStrategistEnabled()) {
     const adaptive = await runAdaptiveArticulation({ workingDraft, contextSnapshot });
     if (adaptive.ok) {
-      const choice = adaptive.workingDraft?.blot_decisions?.proposed_plan_meta?.choice;
-      console.log(
-        "[articulateProposedPlan] ✓ ADAPTIVE path produced the plan —",
-        `objective=${choice?.objective} event=${choice?.conversion_event}`,
-        `structure=${choice?.structure_approach}`,
-      );
       return adaptive;
     }
-    console.warn("[articulateProposedPlan] adaptive path declined, using deterministic articulation");
   }
 
+  // Only here does the deterministic path need the budget number. Resolve it now
+  // (a no-op for a plain value; awaits the cascade only on this rare fallback).
+  const resolvedBudgetRec = await budgetRec;
   const decisionContext = computeDecisionContext({
     workingDraft,
     contextSnapshot,
-    budgetRecommendation: budgetRec,
+    budgetRecommendation: resolvedBudgetRec,
   });
 
   let articulation;
   try {
     articulation = await proposePlanWithLLM({ workingDraft, contextSnapshot, decisionContext });
-  } catch (err) {
+  } catch {
     // Matches the synthetic path's outer try/catch: an articulator throw means
     // NO proposed_plan this turn (the minimal-safe fallback only runs when the
     // articulator RETURNED a null/invalid plan, not when it threw).
-    console.warn("[proposeAndEmit] proposePlanWithLLM threw, continuing without proposed_plan:", err?.message);
     return { workingDraft, ok: false, source: null };
   }
 

@@ -36,6 +36,7 @@ import { computeBudgetRecommendation } from "@/lib/ai/agents/strategist/computeB
 import { readEconomicsPin, buildEconomicsPin, persistEconomicsPin } from "@/lib/ads/business/economicsPin";
 import { articulateProposedPlan } from "@/lib/ai/agents/strategist/proposeAndEmit";
 import { fusedEmitPlanDocument } from "@/lib/ai/agents/strategist/sharedHelpers";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 
 /**
  * Fetch the user's Meta access token from any active meta integration row.
@@ -374,13 +375,34 @@ export const campaignPlanInputSchema = z.object({
  * both propose_plan_document and build_campaign drive the identical pipeline.
  */
 export async function runCampaignPlanEmit({ args, context }) {
-  const { supabase, userId, conversationId, conversation, brandKit, businessProfile, mentionScope } = context;
+  const { supabase, userId, conversationId, conversation, brandKit, businessProfile, mentionScope, emitSSE } = context;
       if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
       if (!conversationId) return JSON.stringify({ error: "No conversation context to attach the plan to." });
 
       // Upper-funnel objectives have no conversion value, so no break-even /
       // learning-floor math applies — the economics gates below relax for them.
       const isUpperFunnel = ["TRAFFIC", "AWARENESS", "ENGAGEMENT"].includes(args.objective);
+
+      // ── Live build progress ──────────────────────────────────────────────
+      // The plan build is ONE opaque tool step that runs several seconds of work
+      // (the funnel/Tavily grounding alone is 5-15s cold). Without progress the
+      // user stares at a single frozen phrase. Emit the client's pipeline
+      // checklist (pipeline_plan SSE, rendered by PipelineProgress) and re-emit as
+      // each phase lands. The budget cascade + strategy articulation run
+      // CONCURRENTLY (see below), so they're one "Building your strategy" phase;
+      // assembly/persist is the second. Guarded: non-chat callers omit emitSSE.
+      const progressSteps = ["Building your strategy", "Assembling your plan"];
+      const assembleIdx = 1;
+      const emitProgress = (activeIdx) => {
+        if (typeof emitSSE !== "function") return;
+        emitSSE({
+          type: "pipeline_plan",
+          steps: progressSteps.map((label, i) => ({
+            label,
+            status: i < activeIdx ? "done" : i === activeIdx ? "active" : "pending",
+          })),
+        });
+      };
 
       // BUDGET GATE — never build on a budget the user hasn't chosen. Budget is
       // a human-in-the-loop decision: the user either names a number or
@@ -505,9 +527,7 @@ export async function runCampaignPlanEmit({ args, context }) {
             const resolved = await resolveInterestNames(token, args.seed_interests);
             if (resolved.length) wd.user_inputs.seed_interests = resolved;
           }
-        } catch (err) {
-          console.warn("[proposeCampaignPlan] interest resolution failed:", err?.message);
-        }
+        } catch {}
       }
       if (args.targeting_reason) wd.user_inputs.targeting_reason = args.targeting_reason.trim();
 
@@ -630,21 +650,66 @@ export async function runCampaignPlanEmit({ args, context }) {
       const pinnedProjection = !isUpperFunnel
         ? readEconomicsPin(conversation, { productId: resolvedProductId, objective: args.objective })
         : null;
+
+      // Signal the concurrent build phase now that every gate has passed.
+      emitProgress(0);
+
+      // Perf timing (dogfood-only, BLOT_DOGFOOD_LOGS=1). Each phase logs its own
+      // duration from this shared origin, so the WALL time below should track the
+      // SLOWER phase — not the sum — which is the proof the two actually overlap.
+      const perfStart = Date.now();
+      const perfTap = (label) => (v) => {
+        dogfoodLog(`[perf] ${label} ${Date.now() - perfStart}ms`);
+        return v;
+      };
+
+      // ── Budget cascade + strategy articulation, run CONCURRENTLY ──────────
+      // These were sequential, but on the default adaptive path they're
+      // independent: buildAdaptiveStrategistInput reads user_inputs (not the
+      // cascade output), and computeBudgetRecommendation is read-only on the
+      // draft — so a shared read of `wd` is safe. Both are multi-second (the
+      // cascade's Tavily grounding is 5-15s cold; articulation runs generateChoice
+      // + a funnel projection), so overlapping them removes the smaller from the
+      // critical path. The cascade Promise is threaded INTO articulation, where
+      // only the rare deterministic fallback awaits it (the adaptive path ignores
+      // it). Upper-funnel has no cost-per-sale cascade — budgetRec stays null and
+      // articulation runs alone.
       let budgetRec = null;
+      let articulated;
       if (!isUpperFunnel) {
-        try {
-          budgetRec = await computeBudgetRecommendation({
-            workingDraft: wd,
-            contextSnapshot,
-            cache: conversation?.metadata?.strategist_cache || {},
-            cacheUpdates: {},
-            supabase,
-            userId,
-            pinnedProjection,
+        // Never rejects: a failed cascade resolves to null (mirroring the old
+        // try/catch) so the articulation Promise reading it can't be poisoned.
+        const budgetRecPromise = computeBudgetRecommendation({
+          workingDraft: wd,
+          contextSnapshot,
+          cache: conversation?.metadata?.strategist_cache || {},
+          cacheUpdates: {},
+          supabase,
+          userId,
+          pinnedProjection,
+        })
+          .then(perfTap("budget cascade"))
+          .catch(() => {
+            dogfoodLog(`[perf] budget cascade FAILED ${Date.now() - perfStart}ms`);
+            return null;
           });
-        } catch (err) {
-          console.warn("[simple:propose] budgetRec compute failed:", err?.message);
-        }
+        let articulationError = null;
+        const articulationPromise = articulateProposedPlan({
+          workingDraft: wd,
+          contextSnapshot,
+          budgetRec: budgetRecPromise,
+        })
+          .then(perfTap("strategy articulation"))
+          .catch((err) => {
+            articulationError = err;
+            dogfoodLog(`[perf] strategy articulation FAILED ${Date.now() - perfStart}ms`);
+            return null;
+          });
+        [budgetRec, articulated] = await Promise.all([budgetRecPromise, articulationPromise]);
+        dogfoodLog(`[perf] cascade+articulation WALL ${Date.now() - perfStart}ms (concurrent)`);
+
+        // Error precedence matches the old sequential order: a missing/failed
+        // budget bounces FIRST (the articulation result, if any, is discarded).
         if (!budgetRec) {
           // The budget cascade gates on price + margin (AOV falls back to price).
           // Figure out what's ACTUALLY missing on the resolved product so Blot asks
@@ -678,10 +743,33 @@ export async function runCampaignPlanEmit({ args, context }) {
               "I have the product economics but couldn't size the plan just then — give me a moment and ask me to build again.",
           });
         }
+        if (articulationError) {
+          return JSON.stringify({ error: `Plan articulation failed: ${articulationError.message}` });
+        }
       } else {
-        console.info("[simple:propose] upper-funnel objective — skipping the cost-per-sale budget cascade");
+        try {
+          articulated = await articulateProposedPlan({ workingDraft: wd, contextSnapshot, budgetRec: null });
+        } catch (err) {
+          return JSON.stringify({ error: `Plan articulation failed: ${err.message}` });
+        }
+        dogfoodLog(`[perf] strategy articulation ${Date.now() - perfStart}ms (upper-funnel, no cascade)`);
       }
-      if (budgetRec) wd.blot_decisions.budget_recommendation = budgetRec;
+
+      if (!articulated?.ok || !articulated.workingDraft?.blot_decisions?.proposed_plan) {
+        return JSON.stringify({ error: "Couldn't articulate a plan from those inputs. Try restating the budget and product." });
+      }
+
+      // The cascade ran concurrently, so the articulated draft doesn't yet carry
+      // the budget_recommendation that downstream plan_data (llmPlanToPlanData)
+      // reads off blot_decisions. Stamp it on now — this restores the exact draft
+      // the old sequential order produced (wd was mutated before articulation
+      // spread it). The adaptive path never read it, so this is order-safe.
+      if (budgetRec) {
+        articulated.workingDraft.blot_decisions = {
+          ...(articulated.workingDraft.blot_decisions || {}),
+          budget_recommendation: budgetRec,
+        };
+      }
 
       // Pin the projection if nothing was pinned yet (plan built before any
       // chat budget advice). Later surfaces then mirror THIS number. Skip when
@@ -705,18 +793,9 @@ export async function runCampaignPlanEmit({ args, context }) {
         });
       }
 
-      // ── Articulate the plan structure from the decided inputs + projection ──
-      let articulated;
-      try {
-        articulated = await articulateProposedPlan({ workingDraft: wd, contextSnapshot, budgetRec });
-      } catch (err) {
-        return JSON.stringify({ error: `Plan articulation failed: ${err.message}` });
-      }
-      if (!articulated?.ok || !articulated.workingDraft?.blot_decisions?.proposed_plan) {
-        return JSON.stringify({ error: "Couldn't articulate a plan from those inputs. Try restating the budget and product." });
-      }
-
       // ── Emit: composes plan_data, persists campaign + plan, returns the card ──
+      emitProgress(assembleIdx);
+      const emitStart = Date.now();
       const fused = await fusedEmitPlanDocument({
         supabase,
         userId,
@@ -729,6 +808,12 @@ export async function runCampaignPlanEmit({ args, context }) {
       if (!fused.planDocument) {
         return JSON.stringify({ error: fused.error || "Plan emit failed." });
       }
+      dogfoodLog(
+        `[perf] fusedEmit (compose+persist) ${Date.now() - emitStart}ms | plan build total ${Date.now() - perfStart}ms`,
+      );
+      // All stages landed — mark the checklist complete (runBlot clears it when
+      // it streams the plan card so it never lingers past the reveal).
+      emitProgress(progressSteps.length);
 
       // The plan is now PERSISTED. From here on nothing best-effort (the readable
       // log below) may throw and discard the plan_id. A throw past this point used
@@ -746,72 +831,6 @@ export async function runCampaignPlanEmit({ args, context }) {
         // uses this to skip re-seeding/re-kicking a build over the live cohort.
         ...(fused.planDocument.already_existed && { already_existed: true }),
       });
-
-      // ── Readable plan summary (so dogfood logs show the decision, not a blob) ──
-      // NOTE: this reads the PERSISTED plan_data (proposePlanDocument's shape),
-      // which stores CPAs under success_metrics + a hypothesis CPA RANGE, not a
-      // single top-level expected_cpa. We read those real locations so the log
-      // matches what's actually saved + rendered, not an intermediate. Best-effort
-      // only — wrapped so a formatting slip on an unexpected plan shape can never
-      // orphan the plan; if it throws we log the cause (with stack) and still return.
-      try {
-        const pd = fused.planDocument.plan_data || {};
-        const fmt = (c) => (typeof c === "number" ? `$${(c / 100).toFixed(2)}` : "n/a");
-        const sm = pd.success_metrics || {};
-        const cpaRange = pd.hypothesis?.projected_outcomes?.per_sale
-          || pd.hypothesis?.projected_outcomes?.projected_cpa_range_cents
-          || null;
-        const expectedRange = cpaRange
-          ? `${fmt(cpaRange.cpa_low_cents ?? cpaRange.low)}–${fmt(cpaRange.cpa_high_cents ?? cpaRange.high)}`
-          : "n/a";
-        const adSets = (pd.campaigns?.[0]?.ad_sets || []).map((a) => ({
-          role: a.role || a.audience_type,
-          event: a.optimization_event,
-          budget: fmt(a.budget_cents),
-        }));
-        const gates = (pd.decision_notes || [])
-          .filter((n) => n.severity === "critical")
-          .map((n) => n.key);
-        // Geo trace — so dogfood logs prove whether the saved Ad-Defaults region
-        // actually reached the plan (vs silently defaulting to US). Reads the
-        // SAVED intent that was applied and the resulting first ad set's targeting.
-        const adSetGeo = pd.campaigns?.[0]?.ad_sets?.[0]?.targeting || {};
-        const geoTrace = {
-          // What Blot actually passed this turn — the definitive signal that the
-          // geo-decision code is live (absent field = pre-change build). null here
-          // means the tool would have bounced (geo_not_decided) under current code.
-          decided_scope: args.geo_scope || "none",
-          decided_via: decidedGeo ? "blot_decision" : "fallback",
-          decided_label: decidedGeo?.label || null,
-          saved_intent_type: savedGeoIntent?.type || "none",
-          saved_label: savedGeoIntent?.label || null,
-          applied: adSetGeo.custom_locations?.length
-            ? `local radius (${adSetGeo.custom_locations.length} location${adSetGeo.custom_locations.length > 1 ? "s" : ""})`
-            : adSetGeo.regions?.length
-              ? `states: ${adSetGeo.regions.join(", ")}`
-              : `countries: ${(adSetGeo.countries || []).join(", ") || "US (default)"}`,
-        };
-        console.info("[blot:simple] PLAN EMITTED", {
-          plan_id: fused.planDocument.plan_id,
-          campaign: fused.planDocument.campaign_name,
-          objective: pd.objective,
-          geo: geoTrace,
-          daily_budget: fmt(pd.daily_budget_cents),
-          break_even_cpa: fmt(pd.break_even_cpa_cents ?? sm.target_cpa_cents),
-          expected_cpa_range: expectedRange,
-          ad_sets: adSets,
-          blocking_gates: gates.length ? gates : "none (not merged into persisted plan_data)",
-          restraint_count: (pd.restraint_reasons || []).length,
-        });
-      } catch (logErr) {
-        // This is the exact orphan mechanism, now caught: the plan is saved, so
-        // return it — but surface WHAT broke so we can fix the shape assumption.
-        console.error("[blot:simple] PLAN EMITTED — summary log threw AFTER persist (plan saved, returning it anyway)", {
-          plan_id: fused.planDocument.plan_id,
-          error: logErr?.message,
-          stack: logErr?.stack,
-        });
-      }
 
       return result;
 }

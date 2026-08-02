@@ -19,6 +19,42 @@ import { buildTodayLine } from "@/lib/utils/dateFormat";
 import { RECOMMENDABLE_ACTION_KEYS, getLever } from "@/lib/ads/actions/registry";
 import { META_BEST_PRACTICES } from "./metaBestPractices";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
+import { isPromptCacheEnabled } from "@/lib/ai/shared/promptCacheFlag";
+
+/**
+ * Anthropic prompt-caching for the analyzer's static ~6-8k-token system prompt.
+ *
+ * The analyzer is the highest-cost LLM call in the app (Opus 4.8 + deep thinking),
+ * and its system prompt is byte-identical every run. The chat path already caches
+ * its system prefix (chatStreamUnified) but this call sent `system` as a plain
+ * string with no cache marker, so it paid full price every time.
+ *
+ * With caching on (default), the system prompt rides as a leading `system`-role
+ * MESSAGE carrying an ephemeral cacheControl breakpoint instead of the top-level
+ * `system` field. There are no tools on this native output_format path, so
+ * Anthropic's tools→system→messages cache order means one breakpoint on the system
+ * message caches the whole static prefix; analyses within the 5-min window (a
+ * reanalyze, or a cron/batch sweeping several campaigns) read it at 0.1x.
+ *
+ * Behavior-neutral: the model sees identical input either way. Non-Anthropic
+ * fallbacks (Sonnet is also Anthropic here) ignore the namespace harmlessly. The
+ * per-message cacheControl is separate from the call-level providerOptions that
+ * carry thinking + structuredOutputMode, so the two never collide.
+ */
+function systemPayload(system, msgs) {
+  return isPromptCacheEnabled()
+    ? {
+        messages: [
+          {
+            role: "system",
+            content: system,
+            providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
+          },
+          ...msgs,
+        ],
+      }
+    : { system, messages: msgs };
+}
 
 // The curated prior-knowledge block for the analyzer: judge this campaign against
 // the product's OWN history, but the live data wins (analysis framing). Empty
@@ -691,8 +727,8 @@ export async function reason(factSheet, context = {}) {
   const runOnce = (msgs, temperature) =>
     generateObjectWithFallback("analysis", {
       schema: AnalysisSchema,
-      system,
-      messages: msgs,
+      // Caches the static system prefix at an ephemeral breakpoint (see systemPayload).
+      ...systemPayload(system, msgs),
       maxOutputTokens: ANALYZER_MAX_OUTPUT_TOKENS,
       meter: context.meter, // COGS metering (undefined for background/unauthed runs)
       ...(ANALYZER_THINKING ? { providerOptionsFor: analyzerProviderOptions } : { temperature }),
@@ -707,12 +743,6 @@ export async function reason(factSheet, context = {}) {
       return { ok: true, analysis: coerce(object) };
     } catch (err) {
       lastError = err;
-      console.warn(
-        `[analyzer:reason] attempt ${attempt}/2 failed: ${err.message}`,
-        `\n  finishReason: ${err.finishReason ?? "?"}`,
-        `\n  cause: ${(err.cause?.message ?? "").slice(0, 500)}`,
-        `\n  text tail: ${typeof err.text === "string" ? err.text.slice(-300) : "(none)"}`
-      );
     }
   }
 
@@ -720,11 +750,9 @@ export async function reason(factSheet, context = {}) {
   if (hadImages) {
     try {
       const { object } = await runOnce(textOnlyMessages, 0.2);
-      console.warn("[analyzer:reason] recovered text-only after image attempts failed");
       return { ok: true, analysis: coerce(object) };
     } catch (err) {
       lastError = err;
-      console.warn(`[analyzer:reason] text-only fallback also failed: ${err.message}`);
     }
   }
   return { ok: false, error: lastError?.message };
@@ -745,8 +773,8 @@ export async function streamReason(factSheet, context = {}, onPartial) {
     const result = streamObject({
       model: config.model,
       schema: AnalysisSchema,
-      system,
-      messages,
+      // Caches the static system prefix at an ephemeral breakpoint (see systemPayload).
+      ...systemPayload(system, messages),
       maxOutputTokens: ANALYZER_MAX_OUTPUT_TOKENS,
       ...(po ? { providerOptions: po } : { temperature: 0.3 }),
     });
@@ -756,12 +784,9 @@ export async function streamReason(factSheet, context = {}, onPartial) {
     // registry key resolveModelConfig chose (LLM_PRICES key). Never blocks the return.
     try {
       await recordLLMUsage({ meter: context.meter, model: key, usage: await result.usage });
-    } catch (e) {
-      console.error("[analyzer:streamReason] usage metering failed:", e?.message);
-    }
+    } catch {}
     return { ok: true, analysis: coerce(object) };
-  } catch (err) {
-    console.warn(`[analyzer:streamReason] stream failed (${err.message}); using non-stream fallback`);
+  } catch {
     const fb = await reason(factSheet, context);
     if (fb.ok) onPartial?.(fb.analysis);
     return fb;
