@@ -324,7 +324,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // creative_cohort_drafts.
   // Load for any brief surface (incl. a launched plan in the Plan panel) so the
   // Creatives step + dot stay accurate post-launch, not just during draft.
-  const { draft: readinessCohort, isLoading: readinessCohortLoading, refresh: refreshReadinessCohort, resetDraft: resetReadinessCohort } = useCohortDraft(
+  const { draft: readinessCohort, isLoading: readinessCohortLoading, refresh: refreshReadinessCohort } = useCohortDraft(
     showBrief && plan?.id ? plan.id : null,
   );
   // The creative phase has begun once the start route has written phase_state
@@ -384,11 +384,10 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // reconciliation so Blot's first reply cites real numbers), then dispatches
   // the directive through the standard chat orchestration. Idempotent: hitting
   // it again on an existing cohort just re-opens the discussion.
-  async function handleStartCreatives({ navigate = true, skipCreditGate = false } = {}) {
+  async function handleStartCreatives({ navigate = true } = {}) {
     if (!plan?.id || startingCreatives) return;
-    // Building ads fires an LLM turn — gate first, unless the caller already did
-    // (regen gates before it deletes the cohort, so it passes skipCreditGate).
-    if (!skipCreditGate && !(await gateCreditsOrSignal())) return;
+    // Building ads fires an LLM turn — gate on credits first.
+    if (!(await gateCreditsOrSignal())) return;
     setActionError(null);
     // Hold the loading state — cleared by the effect below once phase_state is
     // observed on the cohort draft, NOT here. Setting it false right after the
@@ -423,27 +422,6 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
       setActionError(err?.message || "Failed to start building creatives.");
       setStartingCreatives(false);
     }
-  }
-
-  // Regenerate the creatives after an invalidating edit (destination change,
-  // etc.), gated by the user's explicit consent on the Ad sets page. Clears the
-  // cohort then re-runs the same build path — a fresh cohort matching the edited
-  // plan. Best-effort reset: if it fails we still kick a rebuild.
-  async function handleRegenerateCreatives() {
-    // Gate on credits BEFORE deleting the staged cohort. The rebuild fires an LLM
-    // turn the user must afford; if they can't, keep the staged creatives intact
-    // (the reset below hard-DELETEs them) and surface the add-credits modal. No
-    // wasted call, no silently burned work.
-    if (!(await gateCreditsOrSignal())) return;
-    try {
-      await resetReadinessCohort?.();
-    } catch (e) {
-      console.warn("[regen] cohort reset failed, rebuilding anyway", e?.message);
-    }
-    // Already gated above (before the cohort delete) — don't re-gate and risk a
-    // race where credits vanish between the two checks, deleting the cohort but
-    // blocking the rebuild.
-    await handleStartCreatives({ navigate: false, skipCreditGate: true });
   }
 
   // Clear the build-the-ads loading flag once the creative phase is observed
@@ -925,7 +903,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
               onGoToForm={() => setViewedStep("creative")}
             />
           ) : resolvedStep === "adsets" ? (
-            <PlanAdSetsTab campaign={campaign} onRegenerate={handleRegenerateCreatives} />
+            <PlanAdSetsTab campaign={campaign} />
           ) : resolvedStep === "creative" ? (
             <CreativesTab campaign={campaign} />
           ) : (

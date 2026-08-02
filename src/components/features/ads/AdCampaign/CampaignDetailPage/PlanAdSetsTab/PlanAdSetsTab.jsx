@@ -11,12 +11,10 @@ import { getAdSets, getAdSetDestination } from "@/lib/ads/plan/adSetAccessors";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { Button } from "@/components/ui";
 import GeneratingBanner from "../GeneratingBanner";
-import { classifyCreativeImpact } from "@/lib/ads/plan/classifyCreativeImpact";
 import {
   buildAdSetDestinationUpdate, buildAddAdSet, buildRemoveAdSet,
 } from "@/lib/ads/plan/adSetEditTransforms";
 import PlanAdSetCard from "./PlanAdSetCard";
-import RegenConsentBanner from "./RegenConsentBanner";
 import AdSetNavRail from "./AdSetNavRail";
 
 // Resizable rail bounds (px). Narrow default so the card gets the room; the user
@@ -35,19 +33,14 @@ const RAIL_WIDTH_KEY = "adSetRailWidth";
  * set with a website ad set. Edits PATCH the plan (deep-merge overwrites the
  * ad-set array wholesale) and revalidate.
  *
- * Changing a destination is a "content" edit (the CTA + framing shift), so when
- * creatives already exist we classify the blast radius and surface a regenerate-
- * consent banner — never silently re-burn credits or ship stale ads. onRegenerate
- * (from the parent) resets + rebuilds. See BLOT-AD-SETS-PAGE-PLAN.md.
+ * See BLOT-AD-SETS-PAGE-PLAN.md.
  */
-export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
+export default function PlanAdSetsTab({ campaign }) {
   const { plan, mutate } = useCampaignPlan(campaign?.id);
   const { draft } = useCohortDraft(campaign?.id ? plan?.id : null);
   // The "Add an ad set" button renders in the campaign header (page-title row)
   // via this slot, so it doesn't eat a content row on the page.
   const headerActionEl = useHeaderActionSlot();
-  const [pendingRegen, setPendingRegen] = useState(null);
-  const [regenBusy, setRegenBusy] = useState(false);
   // A structural mutation (add / remove ad set) is in flight — dims the content
   // + shows a spinner so the change is visible while the PATCH round-trips.
   const [busy, setBusy] = useState(false);
@@ -114,7 +107,6 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
   const adSets = getAdSets(planData);
   // Clamp so a removed set can't leave the view pointing past the end.
   const activeIndex = adSets.length ? Math.min(Math.max(selectedIndex, 0), adSets.length - 1) : 0;
-  const hasCreatives = (draft?.creatives?.length || 0) > 0;
   // While the creative batch is generating, lock editing — a half-built plan
   // shouldn't shift under the user. Also locked once pushed to Meta (read-only
   // record). Matches the Campaign brief's isEditable gate.
@@ -140,25 +132,6 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
     // ledger card to reflect the new entry.
     if (data.edit_ledger && typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("blot:ledger-updated", { detail: { ledger: data.edit_ledger } }));
-    }
-  }
-
-  // Apply an edit, then decide whether the creatives are now stale. Only prompt
-  // when the edit actually invalidates content AND ads already exist.
-  async function editWithImpact(partial, field) {
-    await updatePlan(partial);
-    const impact = classifyCreativeImpact({ field });
-    if (impact.prompt && hasCreatives && onRegenerate) setPendingRegen({ reason: impact.reason });
-  }
-
-  async function handleRegenerate() {
-    if (!onRegenerate) return;
-    setRegenBusy(true);
-    try {
-      await onRegenerate();
-      setPendingRegen(null);
-    } finally {
-      setRegenBusy(false);
     }
   }
 
@@ -240,17 +213,6 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
 
       {generating && <GeneratingBanner />}
 
-      {pendingRegen && (
-        <div className="mb-4">
-          <RegenConsentBanner
-            reason={pendingRegen.reason}
-            busy={regenBusy}
-            onKeep={() => setPendingRegen(null)}
-            onRegenerate={handleRegenerate}
-          />
-        </div>
-      )}
-
       {adSets.length === 0 ? (
         <p className="text-[13px] text-slate/70">
           No ad sets yet. They&apos;re built with your plan — finish the brief and they&apos;ll appear here.
@@ -273,7 +235,7 @@ export default function PlanAdSetsTab({ campaign, onRegenerate = null }) {
             destination={getAdSetDestination(planData, adSets[activeIndex])}
             canRemove={adSets.length > 1}
             isEditable={isEditable && !busy}
-            onSetDestination={(loc) => editWithImpact(buildAdSetDestinationUpdate(planData, activeIndex, loc), "destination")}
+            onSetDestination={(loc) => updatePlan(buildAdSetDestinationUpdate(planData, activeIndex, loc))}
             onSave={updatePlan}
             onRemove={() => handleRemoveAdSet(activeIndex)}
           />

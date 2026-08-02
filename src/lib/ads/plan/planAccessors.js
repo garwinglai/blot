@@ -127,26 +127,36 @@ export function pinPlanAdAccount(planData, adAccountId) {
 
 /**
  * The lead destination for a LEADS plan — INSTANT_FORM (Meta-native in-ad form)
- * or WEBSITE (lead event fires on the landing page). Prefer the explicit
- * plan-level field the Campaign-setup editor writes; else infer from the ad
- * set the builder produced (LEAD_GENERATION / page-only promoted_object means
- * Instant Form; OFFSITE_CONVERSIONS / pixel promoted_object means Website).
- * Defaults to INSTANT_FORM — the no-site, no-pixel path that always launches.
- * The single source both the brief UI and Meta push read.
+ * or WEBSITE (lead event fires on the landing page).
+ *
+ * Meta keeps the conversion location on the AD SET, so the ad set is the source
+ * of truth: read the (first) ad set's own destination first — its explicit
+ * `conversion_location`, else the optimization / promoted_object markers the
+ * builder produced (LEAD_GENERATION / page-only promoted_object → Instant Form;
+ * OFFSITE_CONVERSIONS / pixel promoted_object → Website). Only fall back to the
+ * plan-level `lead_conversion_location` before any ad set exists (early intake),
+ * then to INSTANT_FORM (the no-site, no-pixel path that always launches).
+ *
+ * The plan field is written in lockstep with the ad sets at build / chat time,
+ * so this reads identically in the normal case — it only diverges after a
+ * per-ad-set destination edit, where the ad set correctly wins (the plan field
+ * is a default, not an override). Destination is edited per ad set, not campaign-wide.
  *
  * @param {Object} planData
  * @returns {"INSTANT_FORM" | "WEBSITE"}
  */
 export function getPlanLeadDestination(planData) {
-  if (planData?.lead_conversion_location === "WEBSITE") return "WEBSITE";
-  if (planData?.lead_conversion_location === "INSTANT_FORM") return "INSTANT_FORM";
   const adSet = firstAdSet(planData);
+  if (adSet?.conversion_location === "WEBSITE") return "WEBSITE";
+  if (adSet?.conversion_location === "INSTANT_FORM") return "INSTANT_FORM";
   const goal = adSet?.optimization_goal;
   if (goal === "LEAD_GENERATION" || goal === "QUALITY_LEAD") return "INSTANT_FORM";
   if (goal === "OFFSITE_CONVERSIONS") return "WEBSITE";
   const promoted = adSet?.promoted_object || {};
   if (promoted.pixel_id) return "WEBSITE";
   if (promoted.page_id) return "INSTANT_FORM";
+  if (planData?.lead_conversion_location === "WEBSITE") return "WEBSITE";
+  if (planData?.lead_conversion_location === "INSTANT_FORM") return "INSTANT_FORM";
   return "INSTANT_FORM";
 }
 

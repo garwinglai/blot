@@ -11,10 +11,9 @@ import BidStrategyEditor, { formatBidStrategy } from "./PlanContext/editors/BidS
 import SpendCapEditor, { formatSpendCap } from "./PlanContext/editors/SpendCapEditor";
 import TrackingParamsEditor, { formatTrackingParams } from "./PlanContext/editors/TrackingParamsEditor";
 import IdentityEditor, { formatIdentity } from "./PlanContext/editors/IdentityEditor";
-import DestinationEditor from "./PlanContext/editors/DestinationEditor";
 import { useMetaPages } from "@/hooks/meta/useMetaPages";
 import { assessABTestViability } from "@/playbooks/abTest";
-import { pickBudgetContext, buildObjectiveUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildTrackingParamsUpdate, buildIdentityUpdate, buildDestinationUpdate, getPlanLeadDestination } from "./PlanContext/planContextHelpers";
+import { pickBudgetContext, buildObjectiveUpdate, buildBudgetLevelUpdate, buildBidStrategyUpdate, buildTrackingParamsUpdate, buildIdentityUpdate } from "./PlanContext/planContextHelpers";
 
 // "Campaign setup" block — Meta-level mechanics rendered as a bordered
 // table. Each row uses the shared PlanContextRow grid (label | value |
@@ -55,10 +54,8 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
           durationDays: budget.durationDays,
         })
       : null;
-  // Lead destination — only meaningful for LEADS. Prefer the explicit plan field,
-  // else derive from the ad-set config (LEAD_GENERATION/page_id → Instant Form).
-  const isLeads = objective === "OUTCOME_LEADS";
-  const leadDestination = getPlanLeadDestination(planData);
+  // Lead destination is NOT here: Meta keeps the conversion location on the ad
+  // set, so it's edited per ad set on the Ad sets tab (one source of truth).
   const offerSummary = buildOfferSummary(planData.offer);
 
   const close = () => setOpenModal(null);
@@ -117,16 +114,6 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
               complete
             >
               <span className="text-ink">{budgetLevelShort(budgetLevel)}</span>
-            </PlanContextRow>
-          )}
-          {isLeads && (
-            <PlanContextRow
-              label="Lead destination"
-              info="Applies to every ad in the campaign. Meta sets it on the ad set; the specific form or URL is set per ad in Creatives."
-              onEdit={isEditable ? open("destination") : null}
-              complete
-            >
-              <span className="text-ink">{destinationLabel(leadDestination)}</span>
             </PlanContextRow>
           )}
           {campaign && (
@@ -217,12 +204,6 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
         currentCapCents={bidCapCents}
         onSave={(strategy, capCents) => updatePlan(buildBidStrategyUpdate(planData, strategy, capCents))}
       />
-      <DestinationEditor
-        isOpen={openModal === "destination"}
-        onClose={close}
-        currentLocation={leadDestination}
-        onSave={(location) => updatePlan(buildDestinationUpdate(planData, location))}
-      />
       <SpendCapEditor
         isOpen={openModal === "spend_cap"}
         onClose={close}
@@ -243,10 +224,6 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
       />
     </div>
   );
-}
-
-function destinationLabel(loc) {
-  return loc === "WEBSITE" ? "Website lead form" : "Instant Form (in-ad)";
 }
 
 // The offer (the deal) as a read-only strategy lever. Value is the buyer-facing
