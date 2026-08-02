@@ -8,7 +8,8 @@ import InstantFormEditorModal from "../../InstantFormEditor";
 import { normalizePrivacyUrl } from "@/lib/ads/leadForm/normalizePrivacyUrl";
 
 /**
- * Landing URL — where the ad click goes.
+ * Destination — where the ad click goes (labeled "Destination" in the UI;
+ * persisted under the landing_url row key).
  *
  * Pre-fills with the plan's product URL so the user sees the actual
  * destination in the input by default. They only need to edit when they
@@ -44,7 +45,12 @@ function InstantFormDestination({ planId, adIndex, creative, leadFormName, leadF
   const needsPrivacy = !!normalizePrivacyUrl(adSpec?.privacyPolicyUrl).error;
 
   return (
-    <FieldShell label="Destination" hint="in-ad form" as="div">
+    <FieldShell
+      label="Destination"
+      info="Where people go when they tap this ad. This campaign collects leads with an in-ad Instant Form, so there's no landing page to send them to."
+      hint="in-ad form"
+      as="div"
+    >
       <div className="w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 bg-card">
         <div className="flex items-center gap-2 min-w-0">
           <span className="shrink-0 text-[10px] font-medium text-plum bg-plum/[0.08] px-1.5 py-0.5 rounded">
@@ -97,7 +103,8 @@ function WebsiteLandingUrl({ planId, adIndex, creative, planLandingUrl, onSaved 
 
   return (
     <FieldShell
-      label="Landing URL"
+      label="Destination"
+      info="Where people go when they tap this ad. Defaults to your product URL. Change it to send this ad somewhere specific, like a collection or landing page."
       hint={isUsingProductUrl ? "from product URL" : null}
       saving={saving}
       error={error}

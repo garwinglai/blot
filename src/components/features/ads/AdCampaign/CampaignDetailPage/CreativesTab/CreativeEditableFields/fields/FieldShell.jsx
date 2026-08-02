@@ -1,5 +1,8 @@
 "use client";
 
+import { InformationCircleIcon } from "@heroicons/react/24/outline";
+import Tooltip from "@/components/ui/Tooltip";
+
 /**
  * Label + hint live on one row, regular weight, quiet color.
  *
@@ -8,10 +11,14 @@
  * desirable. Pass `as="div"` for fields whose child is a `<button>` —
  * a button inside a label inherits the label's clickable region, which
  * surprises users who click the header row and end up opening modals.
+ *
+ * `info` (optional): static "what is this" help. Renders a ⓘ beside the
+ * label whose text shows on hover/focus — same pattern as PlanContextRow.
  */
 export default function FieldShell({
   label,
   hint,
+  info,
   saving,
   error,
   as = "label",
@@ -27,6 +34,16 @@ export default function FieldShell({
           {label}
           {required && (
             <span className="text-apricot ml-0.5" aria-hidden="true">*</span>
+          )}
+          {info && (
+            <Tooltip label={info} className="align-middle ml-1">
+              <InformationCircleIcon
+                className="w-3.5 h-3.5 text-slate/45 hover:text-slate transition-colors cursor-help"
+                tabIndex={0}
+                role="img"
+                aria-label={`About ${label}`}
+              />
+            </Tooltip>
           )}
         </span>
         <span className="shrink-0 flex items-baseline gap-2 text-[11px]">
