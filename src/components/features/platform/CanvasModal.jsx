@@ -44,7 +44,7 @@ export default function CanvasModal() {
     : canvasModal.assetId || canvasModal.imageUrl || "blank";
 
   const content = (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6">
       {/* Dim backdrop — not click-to-close, so an accidental click outside the
           editor never throws away an in-progress edit. */}
       <div className="absolute inset-0 bg-coal/70 backdrop-blur-sm" />

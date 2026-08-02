@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ModalPortal } from "@/components/ui";
 
 export default function NotificationSettingsModal({ onClose }) {
   const [email, setEmail] = useState(true);
@@ -15,8 +16,9 @@ export default function NotificationSettingsModal({ onClose }) {
   }, [onClose]);
 
   return (
+    <ModalPortal>
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-coal/40 backdrop-blur-sm px-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-coal/40 backdrop-blur-sm px-4"
       onClick={onClose}
     >
       <div
@@ -69,6 +71,7 @@ export default function NotificationSettingsModal({ onClose }) {
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }
 

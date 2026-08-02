@@ -1,5 +1,6 @@
 "use client";
 
+import { ModalPortal } from "@/components/ui";
 import { useMentionSearchModal } from "./useMentionSearchModal";
 import AssetPickerView from "./AssetPickerView";
 import ProductPickerView from "./ProductPickerView";
@@ -28,6 +29,7 @@ export default function MentionSearchModal({
 
   if (triggerType === "product") {
     return (
+      <ModalPortal>
       <ProductPickerView
         search={state.search}
         setSearch={state.setSearch}
@@ -41,11 +43,13 @@ export default function MentionSearchModal({
         itemRefs={state.itemRefs}
         onClose={onClose}
       />
+      </ModalPortal>
     );
   }
 
   if (triggerType === "asset") {
     return (
+      <ModalPortal>
       <AssetPickerView
         search={state.search}
         setSearch={state.setSearch}
@@ -62,6 +66,7 @@ export default function MentionSearchModal({
         itemRefs={state.itemRefs}
         onClose={onClose}
       />
+      </ModalPortal>
     );
   }
 

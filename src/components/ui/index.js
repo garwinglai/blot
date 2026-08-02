@@ -9,6 +9,7 @@ export { GlowEffect } from "./GlowEffect";
 export { GradientTile } from "./GradientTile";
 export { SectionHeader } from "./SectionHeader";
 export { Modal } from "./Modal";
+export { ModalPortal } from "./ModalPortal";
 export { AddButton } from "./AddButton";
 export { EmptyState } from "./EmptyState";
 export { ErrorMessage } from "./ErrorMessage";

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { CheckIcon } from "@heroicons/react/24/solid";
+import { ModalPortal } from "@/components/ui";
 import PixelStatusBadge from "./PixelStatusBadge";
 
 export default function PixelSelectorModal({ integration, onSelect, onGoToCampaigns, onClose }) {
@@ -63,7 +64,8 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
   if (!integration) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <ModalPortal>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center">
       <div className="absolute inset-0 bg-coal/50 backdrop-blur-sm" onClick={onClose} />
       {/* Frame: header + content + actions are siblings. List scrolls inside,
           header and footer stay pinned. max-h-[85vh] leaves breathing room. */}
@@ -104,6 +106,7 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
         )}
       </div>
     </div>
+    </ModalPortal>
   );
 }
 

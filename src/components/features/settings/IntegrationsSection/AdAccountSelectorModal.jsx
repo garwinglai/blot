@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { CheckIcon } from "@heroicons/react/24/solid";
+import { ModalPortal } from "@/components/ui";
 
 const ACCOUNT_STATUS = {
   1: { label: "Active", color: "text-emerald-600" },
@@ -94,7 +95,8 @@ export default function AdAccountSelectorModal({
   const allSelected = selectedIds.length === selectableCount;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <ModalPortal>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center">
       <div
         className="absolute inset-0 bg-coal/50 backdrop-blur-sm"
         onClick={onClose}
@@ -210,5 +212,6 @@ export default function AdAccountSelectorModal({
           </>
       </div>
     </div>
+    </ModalPortal>
   );
 }

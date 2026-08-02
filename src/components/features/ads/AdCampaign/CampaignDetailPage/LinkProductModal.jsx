@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useProducts } from "@/hooks";
+import { ModalPortal } from "@/components/ui";
 import { XMarkIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 
 function money(cents) {
@@ -29,7 +30,8 @@ export default function LinkProductModal({ currentProductId, onLink, onClose }) 
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 px-4" onClick={onClose}>
+    <ModalPortal>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/30 px-4" onClick={onClose}>
       <div className="w-full max-w-md bg-paper rounded-xl shadow-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate/10">
           <div>
@@ -93,5 +95,6 @@ export default function LinkProductModal({ currentProductId, onLink, onClose }) 
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

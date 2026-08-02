@@ -3,6 +3,7 @@
 import { useState, useMemo, useRef, useCallback, lazy, Suspense } from "react";
 import { MagnifyingGlassIcon, CheckIcon, ArrowUpTrayIcon } from "@heroicons/react/24/outline";
 import { useAssets, useIntegrations } from "@/hooks";
+import { ModalPortal } from "@/components/ui";
 import UploadSourcesPopover from "./UploadSourcesPopover";
 
 const CanvaImportModal = lazy(() => import("./CanvaImportModal/CanvaImportModal"));
@@ -71,6 +72,7 @@ export default function ProductImagePicker({ onSelect, onClose }) {
   }, [isUploading, handleFileChange]);
 
   return (
+    <ModalPortal>
     <div className="fixed inset-0 z-[110] flex items-center justify-center">
       <div className="absolute inset-0 bg-coal/20 backdrop-blur-sm" onClick={onClose} />
       <div className="relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full max-w-lg mx-4 overflow-hidden">
@@ -254,5 +256,6 @@ export default function ProductImagePicker({ onSelect, onClose }) {
         </Suspense>
       )}
     </div>
+    </ModalPortal>
   );
 }
