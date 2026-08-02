@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { TrashIcon } from "@heroicons/react/24/outline";
 import PlanContextRow from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/PlanContextRow";
+import MoreOptionsSection from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/MoreOptionsSection";
 import AudienceEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/AudienceEditor";
 import RegionEditor from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/editors/RegionEditor";
 import AdSetBudgetEditor from "./AdSetBudgetEditor";
@@ -95,47 +96,108 @@ export default function PlanAdSetCard({
       </div>
 
       <div className="[&>*]:px-4">
-        <PlanContextRow label="Destination" aside={destinationAside(isForm)} complete={Boolean(destination)} onEdit={isLeads ? edit("destination") : null}>
+        {/* Essentials — who this ad set reaches, where, and for what. */}
+        <PlanContextRow
+          label="Destination"
+          info={destinationInfo(isLeads)}
+          aside={destinationAside(isForm, isLeads)}
+          complete={Boolean(destination)}
+          onEdit={isLeads ? edit("destination") : null}
+        >
           <span className="text-ink">{isForm ? "Instant Form" : "Website"}</span>
         </PlanContextRow>
         {showOptEvent && (
           <PlanContextRow
             label={optimizationRowLabel(metaObjective)}
+            info="The conversion Meta optimizes delivery toward. Stepping up the funnel trades signal quality for more volume."
             complete={Boolean(adSet?.optimization_event)}
             onEdit={edit("optimization")}
           >
             <span className="text-ink">{labelEvent(adSet?.optimization_event)}</span>
           </PlanContextRow>
         )}
-        <PlanContextRow label="Audience" complete onEdit={edit("audience")}>
+        <PlanContextRow
+          label="Audience"
+          info="How Meta finds your buyers. Advantage+ targets from your product and pixel signals; detailed sets age and gender by hand."
+          complete
+          onEdit={edit("audience")}
+        >
           <span className="text-ink">{audienceSummary(adSet)}</span>
         </PlanContextRow>
-        <PlanContextRow label="Detailed targeting" aside={adSet?.targeting_rationale || undefined} complete onEdit={edit("interests")}>
-          <span className="text-ink">{interestsSummary(adSet)}</span>
-        </PlanContextRow>
-        <PlanContextRow label="Custom audiences" aside={customAudiencesCaption(adSet)} complete onEdit={edit("customAudiences")}>
-          <span className="text-ink">{customAudiencesSummary(adSet)}</span>
-        </PlanContextRow>
-        <PlanContextRow label="Region" complete onEdit={edit("region")}>
+        <PlanContextRow
+          label="Region"
+          info="Where this ad set shows ads."
+          complete
+          onEdit={edit("region")}
+        >
           <span className="text-ink">{regionSummary(adSet)}</span>
         </PlanContextRow>
-        <PlanContextRow label="Languages" complete onEdit={edit("languages")}>
-          <span className="text-ink">{languagesSummary(adSet)}</span>
-        </PlanContextRow>
-        <PlanContextRow label="Placements" aside={placementsCaption(adSet)} complete onEdit={edit("placements")}>
-          <span className="text-ink">{placementsSummary(adSet)}</span>
-        </PlanContextRow>
-        <PlanContextRow label="Ad schedule" aside={daypartingAside(adSet, isLifetime)} complete onEdit={edit("dayparting")}>
-          <span className="text-ink">{daypartingSummary(adSet)}</span>
-        </PlanContextRow>
-        {metaObjective === "OUTCOME_SALES" && (
-          <PlanContextRow label="Attribution" aside="How long a click or view is credited (reporting only)" complete onEdit={edit("attribution")}>
-            <span className="text-ink">{attributionLabel(adSet?.attribution_window)}</span>
-          </PlanContextRow>
-        )}
-        <PlanContextRow label="Budget" complete={budgetComplete} onEdit={canEditBudget ? edit("budget") : null}>
+        <PlanContextRow
+          label="Budget"
+          info="How much this ad set spends per day. Only editable when the budget lives on ad sets (ABO), not the campaign (CBO)."
+          complete={budgetComplete}
+          onEdit={canEditBudget ? edit("budget") : null}
+        >
           <span className="text-ink">{budgetSummary(adSet, budgetLevel)}</span>
         </PlanContextRow>
+
+        {/* Advanced — targeting refinements Blot defaults sensibly (broad + Advantage+). */}
+        <MoreOptionsSection>
+          <PlanContextRow
+            label="Placements"
+            info="Where Meta shows this ad set. Advantage+ delivers everywhere and usually performs best; restrict only if you have a reason."
+            aside={placementsCaption(adSet)}
+            complete
+            onEdit={edit("placements")}
+          >
+            <span className="text-ink">{placementsSummary(adSet)}</span>
+          </PlanContextRow>
+          <PlanContextRow
+            label="Detailed targeting"
+            info="Narrow this ad set to specific interests. Leave empty to let Meta find the audience from your creative and pixel signal."
+            aside={adSet?.targeting_rationale || undefined}
+            complete
+            onEdit={edit("interests")}
+          >
+            <span className="text-ink">{interestsSummary(adSet)}</span>
+          </PlanContextRow>
+          <PlanContextRow
+            label="Custom audiences"
+            info="Target or exclude your saved customer lists. Target a lookalike to prospect, or exclude past buyers so cold budget isn't wasted."
+            aside={customAudiencesCaption(adSet)}
+            complete
+            onEdit={edit("customAudiences")}
+          >
+            <span className="text-ink">{customAudiencesSummary(adSet)}</span>
+          </PlanContextRow>
+          <PlanContextRow
+            label="Languages"
+            info="Restrict this ad set to people who use specific languages. Leave empty to reach all, which is usually right."
+            complete
+            onEdit={edit("languages")}
+          >
+            <span className="text-ink">{languagesSummary(adSet)}</span>
+          </PlanContextRow>
+          <PlanContextRow
+            label="Ad schedule"
+            info="Run this ad set only on the days and hours you choose, in the viewer's time zone. Needs a lifetime budget."
+            aside={daypartingAside(adSet, isLifetime)}
+            complete
+            onEdit={edit("dayparting")}
+          >
+            <span className="text-ink">{daypartingSummary(adSet)}</span>
+          </PlanContextRow>
+          {metaObjective === "OUTCOME_SALES" && (
+            <PlanContextRow
+              label="Attribution"
+              info="How long after a click or view Meta counts a conversion. This changes reporting, not who sees the ad."
+              complete
+              onEdit={edit("attribution")}
+            >
+              <span className="text-ink">{attributionLabel(adSet?.attribution_window)}</span>
+            </PlanContextRow>
+          )}
+        </MoreOptionsSection>
       </div>
 
       <AdSetDestinationEditor
@@ -215,8 +277,22 @@ export default function PlanAdSetCard({
   );
 }
 
-// Where this ad set's leads land — the one-line description under the value.
-function destinationAside(isForm) {
+// Static help for the ⓘ icon. Objective-aware: Instant Forms only exist under
+// the Leads objective, so for Sales / Traffic / upper-funnel we explain the
+// destination is the website (rather than imply a form choice that isn't there).
+function destinationInfo(isLeads) {
+  return isLeads
+    ? "Where this ad set's leads land. An Instant Form collects them inside the ad; Website sends people to your site."
+    : "Where this ad set sends people. Instant Forms are only available under the Leads objective, so this campaign sends people to your site.";
+}
+
+// Contextual note under the value (behind the chevron). For a non-Leads
+// campaign the destination is locked to the website — nudge toward the Leads
+// objective for anyone who actually wants an in-ad form.
+function destinationAside(isForm, isLeads) {
+  if (!isLeads) {
+    return "Sends people to your site. Switch the objective to Leads to collect them with an in-ad Instant Form instead.";
+  }
   return isForm
     ? "Leads fill a form inside the ad. No landing page needed."
     : "Sends people to your site. The link is set on the Ads page.";

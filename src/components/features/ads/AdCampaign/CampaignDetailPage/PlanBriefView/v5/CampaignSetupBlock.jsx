@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import PlanContextRow from "./PlanContext/PlanContextRow";
-import BudgetEditor, { formatBudget } from "./PlanContext/editors/BudgetEditor";
+import MoreOptionsSection from "./PlanContext/MoreOptionsSection";
+import BudgetEditor, { formatBudgetSummary } from "./PlanContext/editors/BudgetEditor";
 import ScheduleEditor, { formatSchedule } from "./PlanContext/editors/ScheduleEditor";
 import ObjectiveEditor from "./PlanContext/editors/ObjectiveEditor";
 import BudgetLevelEditor, { budgetLevelLabel as budgetLevelShort } from "./PlanContext/editors/BudgetLevelEditor";
@@ -30,6 +31,8 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
   const adSets = Array.isArray(campaign?.ad_sets) ? campaign.ad_sets : [];
   const objective = campaign?.objective || v5?.objective;
   const budget = pickBudgetContext({ planData, vm });
+  const budgetPeriod = planData.budget_period === "lifetime" || planData.budget_period === "total" ? "lifetime" : "daily";
+  const lifetimeCents = planData.lifetime_budget_cents ?? (budgetPeriod === "lifetime" ? planData.budget_cents : null) ?? null;
   const schedule = planData.schedule || vm?.campaign?.schedule || null;
   const sacList = campaign?.special_ad_categories?.length
     ? campaign.special_ad_categories
@@ -64,94 +67,119 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
   return (
     <div>
       <div className="rounded-lg border border-slate/15 border-l-2 border-l-plum/30 bg-paper overflow-hidden [&>*]:px-4">
-        <PlanContextRow
-          label="Budget"
-          onEdit={isEditable ? open("budget") : null}
-          complete={budget.dailyCents > 0}
-        >
-          <span className="text-ink">{formatBudget(budget.dailyCents)}</span>
-        </PlanContextRow>
-        {campaign && (
+        {/* Essentials — the few things people actually decide. */}
+        {objective && (
           <PlanContextRow
-            label="Budget control"
-            onEdit={isEditable ? open("budget_level") : null}
-            complete
+            label="Objective"
+            info="What the campaign optimizes for. Changing it re-derives the conversion event to match."
+            onEdit={isEditable ? open("objective") : null}
+            complete={!!objective}
           >
-            <span className="text-ink">{budgetLevelShort(budgetLevel)}</span>
+            <span className="text-ink">{objectiveLabel(objective)}</span>
           </PlanContextRow>
         )}
         <PlanContextRow
+          label="Budget"
+          info="How much Meta spends. Daily runs a set amount each day until you pause; lifetime spreads one total across the run and needs an end date."
+          onEdit={isEditable ? open("budget") : null}
+          complete={budget.dailyCents > 0}
+        >
+          <span className="text-ink">{formatBudgetSummary({ period: budgetPeriod, dailyCents: budget.dailyCents, lifetimeCents })}</span>
+        </PlanContextRow>
+        <PlanContextRow
           label="Schedule"
+          info="When the campaign runs. A lifetime budget needs an end date set here."
           onEdit={isEditable ? open("schedule") : null}
           complete={formatSchedule(schedule) !== "—"}
         >
           <span className="text-ink">{formatSchedule(schedule)}</span>
         </PlanContextRow>
-        {objective && (
-          <PlanContextRow label="Objective" onEdit={isEditable ? open("objective") : null} complete={!!objective}>
-            <span className="text-ink">{objectiveLabel(objective)}</span>
-          </PlanContextRow>
-        )}
         {offerSummary && (
-          <PlanContextRow label="Offer" aside={offerSummary.aside || undefined} complete>
+          <PlanContextRow
+            label="Offer"
+            info="The deal your ads run. Change it in chat and Blot recomputes the economics."
+            aside={offerSummary.aside || undefined}
+            complete
+          >
             <span className="text-ink">{offerSummary.value}</span>
           </PlanContextRow>
         )}
-        {/* Conversion event / optimization goal moved to each ad-set card —
-            Meta keeps it per ad set, so it lives on the Ad sets tab now. */}
-        {isLeads && (
+
+        {/* Advanced — power settings Blot has already picked a sensible default
+            for. Conversion event / optimization goal is not here: Meta keeps it
+            per ad set, so it lives on the Ad sets tab. */}
+        <MoreOptionsSection>
+          {campaign && (
+            <PlanContextRow
+              label="Budget control"
+              info="Where the budget lives. Campaign-level lets Meta shift spend to the best ad set; ad-set-level holds a fixed split."
+              onEdit={isEditable ? open("budget_level") : null}
+              complete
+            >
+              <span className="text-ink">{budgetLevelShort(budgetLevel)}</span>
+            </PlanContextRow>
+          )}
+          {isLeads && (
+            <PlanContextRow
+              label="Lead destination"
+              info="Applies to every ad in the campaign. Meta sets it on the ad set; the specific form or URL is set per ad in Creatives."
+              onEdit={isEditable ? open("destination") : null}
+              complete
+            >
+              <span className="text-ink">{destinationLabel(leadDestination)}</span>
+            </PlanContextRow>
+          )}
+          {campaign && (
+            <PlanContextRow
+              label="Bid strategy"
+              info="How Meta bids in the auction. Automatic maximizes results for your budget; a cost or bid cap holds your cost per result."
+              aside={bidRationale || undefined}
+              onEdit={isEditable ? open("bid") : null}
+              complete
+            >
+              <span className="text-ink">{formatBidStrategy(bidStrategy, bidCapCents)}</span>
+            </PlanContextRow>
+          )}
+          {abTest && (
+            <PlanContextRow
+              label="A/B test"
+              info="Whether to split traffic to compare variants. Blot pools signal in one campaign unless the budget can reach a clean read."
+              aside={abTest.stale ? `${abTest.reason} (Meta guidance is due for a refresh.)` : abTest.reason}
+              complete
+            >
+              <span className="text-ink">{abTest.recommend ? "Recommended" : "Not recommended"}</span>
+            </PlanContextRow>
+          )}
           <PlanContextRow
-            label="Lead destination"
-            aside="Applies to every ad in the campaign"
-            onEdit={isEditable ? open("destination") : null}
+            label="Spend cap"
+            info="Optional ceiling on total campaign spend. Leave blank and Meta limits spend by your budget alone."
+            onEdit={isEditable ? open("spend_cap") : null}
             complete
           >
-            <span className="text-ink">{destinationLabel(leadDestination)}</span>
+            <span className="text-ink">{formatSpendCap(spendCapCents)}</span>
           </PlanContextRow>
-        )}
-        {campaign && (
-          <PlanContextRow label="Bid strategy" aside={bidRationale || undefined} onEdit={isEditable ? open("bid") : null} complete>
-            <span className="text-ink">{formatBidStrategy(bidStrategy, bidCapCents)}</span>
-          </PlanContextRow>
-        )}
-        {abTest && (
           <PlanContextRow
-            label="A/B test"
-            aside={abTest.stale ? `${abTest.reason} (Meta guidance is due for a refresh.)` : abTest.reason}
+            label="Tracking"
+            info="UTMs added to every ad's link so clicks show in your analytics. Applies to every ad in the campaign."
+            onEdit={isEditable ? open("tracking") : null}
             complete
           >
-            <span className="text-ink">{abTest.recommend ? "Recommended" : "Not recommended"}</span>
+            <span className="text-ink">{formatTrackingParams(planData)}</span>
           </PlanContextRow>
-        )}
-        <PlanContextRow
-          label="Spend cap"
-          aside="Optional ceiling on total campaign spend"
-          onEdit={isEditable ? open("spend_cap") : null}
-          complete
-        >
-          <span className="text-ink">{formatSpendCap(spendCapCents)}</span>
-        </PlanContextRow>
-        <PlanContextRow
-          label="Tracking"
-          aside="UTMs added to every ad link so clicks show in your analytics"
-          onEdit={isEditable ? open("tracking") : null}
-          complete
-        >
-          <span className="text-ink">{formatTrackingParams(planData)}</span>
-        </PlanContextRow>
-        <PlanContextRow
-          label="Identity"
-          aside="The Page your ads post as; Instagram follows the linked account"
-          onEdit={isEditable ? open("identity") : null}
-          complete
-        >
-          <span className="text-ink">{formatIdentity(planData, connectedPageName)}</span>
-        </PlanContextRow>
-        {sacList?.length > 0 && (
-          <PlanContextRow label="Ad category" aside="Required by Meta for this industry" complete>
-            <span className="text-ink">{sacList.map(sacLabel).join(", ")}</span>
+          <PlanContextRow
+            label="Identity"
+            info="The Page every ad posts as. Instagram runs from the account linked to this Page. Applies to every ad in the campaign."
+            onEdit={isEditable ? open("identity") : null}
+            complete
+          >
+            <span className="text-ink">{formatIdentity(planData, connectedPageName)}</span>
           </PlanContextRow>
-        )}
+          {sacList?.length > 0 && (
+            <PlanContextRow label="Ad category" info="Required by Meta for this industry." complete>
+              <span className="text-ink">{sacList.map(sacLabel).join(", ")}</span>
+            </PlanContextRow>
+          )}
+        </MoreOptionsSection>
       </div>
 
       <ScheduleEditor
@@ -163,7 +191,9 @@ export default function CampaignSetupBlock({ plan, vm, v5, isEditable, updatePla
       <BudgetEditor
         isOpen={openModal === "budget"}
         onClose={close}
+        period={budgetPeriod}
         dailyCents={budget.dailyCents}
+        lifetimeCents={lifetimeCents}
         durationDays={budget.durationDays}
         onSave={updatePlan}
       />

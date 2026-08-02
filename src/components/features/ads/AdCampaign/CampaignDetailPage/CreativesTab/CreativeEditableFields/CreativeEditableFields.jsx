@@ -9,6 +9,7 @@ import HeadlineField from "./fields/HeadlineField";
 import PrimaryTextField from "./fields/PrimaryTextField";
 import CtaField from "./fields/CtaField";
 import DescriptionField from "./fields/DescriptionField";
+import MoreOptionsSection from "@/components/features/ads/AdCampaign/CampaignDetailPage/PlanBriefView/v5/PlanContext/MoreOptionsSection";
 
 /**
  * Editable form for one creative_cohort_drafts row.
@@ -32,6 +33,10 @@ export default function CreativeEditableFields({ creative, planId, planLandingUr
   if (!creative) return null;
   const shared = { planId, adIndex, creative, onSaved, onPreviewChange };
   const isCarousel = creative.media_type === "carousel";
+  // Description is Meta's optional supporting line — tuck it behind "More
+  // options" so the essential copy fields lead, but keep it open when the ad
+  // already has one so existing text is never hidden.
+  const hasDescription = Boolean(creative?.copy?.descriptions?.[0]?.text);
 
   return (
     <div className="space-y-4">
@@ -61,7 +66,11 @@ export default function CreativeEditableFields({ creative, planId, planLandingUr
       {!isCarousel && <HeadlineField {...shared} />}
       <PrimaryTextField {...shared} />
       <CtaField {...shared} />
-      {!isCarousel && <DescriptionField {...shared} />}
+      {!isCarousel && (
+        <MoreOptionsSection label="Add a description" defaultOpen={hasDescription}>
+          <DescriptionField {...shared} />
+        </MoreOptionsSection>
+      )}
     </div>
   );
 }
