@@ -229,7 +229,12 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
         const r = await fetch(`/api/cohort-drafts/${adEdit.planId}/edit-image`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ad_index: adEdit.adIndex, image_data_url: dataUrl }),
+          body: JSON.stringify({
+            ad_index: adEdit.adIndex,
+            // Carousel: rebind ONE card instead of the ad's single asset.
+            ...(Number.isInteger(adEdit.cardIndex) ? { card_index: adEdit.cardIndex } : {}),
+            image_data_url: dataUrl,
+          }),
         });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(d?.error || `Update failed (${r.status})`);

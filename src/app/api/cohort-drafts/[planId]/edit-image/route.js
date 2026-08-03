@@ -11,11 +11,14 @@
  *      touched or overwritten, so the original stays in the library,
  *   3. point the ad's `asset` row at the new asset id (applyRowUpdate) and persist.
  *
+ * With `card_index` the same flow rebinds ONE carousel card instead of the ad's
+ * single asset — the rest of the cards[] array is untouched.
+ *
  * Mirrors the row PATCH endpoint's auth + draft load; the only extra work is
  * turning the data URL into a durable asset first. Returns the updated draft (so
  * the editor re-renders) plus the new asset (so the assets cache can absorb it).
  *
- * Body:   { ad_index: number, image_data_url: string }
+ * Body:   { ad_index: number, image_data_url: string, card_index?: number }
  * Returns: { draft, asset }
  */
 
@@ -63,6 +66,13 @@ export async function POST(request, { params }) {
     if (!Number.isInteger(adIndex) || adIndex < 0) {
       return NextResponse.json({ error: "Invalid ad_index" }, { status: 400 });
     }
+    // Carousel edit: which card the new image belongs to. Absent (or null) means
+    // the ad's single `asset` row, which is the original behaviour.
+    const hasCardIndex = body?.card_index != null;
+    const cardIndex = hasCardIndex ? Number(body.card_index) : null;
+    if (hasCardIndex && (!Number.isInteger(cardIndex) || cardIndex < 0)) {
+      return NextResponse.json({ error: "Invalid card_index" }, { status: 400 });
+    }
     const decoded = decodeDataUrl(body?.image_data_url);
     if (!decoded) {
       return NextResponse.json(
@@ -90,6 +100,15 @@ export async function POST(request, { params }) {
     if (idx === -1) {
       return NextResponse.json(
         { error: `No creative with ad_index=${adIndex} in this draft` },
+        { status: 404 },
+      );
+    }
+    // Same reason: fail a bad card index BEFORE the upload, so it never leaves an
+    // orphan asset in the library.
+    const existingCards = Array.isArray(draft.creatives[idx]?.cards) ? draft.creatives[idx].cards : [];
+    if (cardIndex != null && cardIndex >= existingCards.length) {
+      return NextResponse.json(
+        { error: `No card at index ${cardIndex} on this ad` },
         { status: 404 },
       );
     }
@@ -140,8 +159,17 @@ export async function POST(request, { params }) {
     // ── Point the ad at the new asset. applyRowUpdate("asset", id) swaps asset_id
     // and re-derives status; a stale asset_variants set is ignored downstream (the
     // 1:1 no longer matches the new asset_id), exactly like a manual asset swap.
+    //
+    // Carousel: swap only cards[card_index].asset_id and write the whole array
+    // back through the "cards" row, so headlines/order on every other card ride
+    // through untouched.
     const updatedCreatives = [...draft.creatives];
-    updatedCreatives[idx] = applyRowUpdate(draft.creatives[idx], "asset", asset.id);
+    if (cardIndex != null) {
+      const nextCards = existingCards.map((c, i) => (i === cardIndex ? { ...c, asset_id: asset.id } : c));
+      updatedCreatives[idx] = applyRowUpdate(draft.creatives[idx], "cards", nextCards);
+    } else {
+      updatedCreatives[idx] = applyRowUpdate(draft.creatives[idx], "asset", asset.id);
+    }
 
     const { data: saved, error: saveErr } = await supabase
       .from("creative_cohort_drafts")

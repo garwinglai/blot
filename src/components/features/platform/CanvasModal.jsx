@@ -38,7 +38,9 @@ export default function CanvasModal() {
   const editing = !!(canvasModal.chatEdit || canvasModal.adEdit);
   const seedKey = editing
     ? `edit:${canvasModal.chatEdit?.entryId
-        || (canvasModal.adEdit ? `ad:${canvasModal.adEdit.planId}:${canvasModal.adEdit.adIndex}` : null)
+        || (canvasModal.adEdit
+              ? `ad:${canvasModal.adEdit.planId}:${canvasModal.adEdit.adIndex}:${canvasModal.adEdit.cardIndex ?? "asset"}`
+              : null)
         || canvasModal.imageUrl
         || "creative"}`
     : canvasModal.assetId || canvasModal.imageUrl || "blank";
