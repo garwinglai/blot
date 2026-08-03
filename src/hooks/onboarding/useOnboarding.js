@@ -8,6 +8,13 @@ const DEFAULT_STATE = {
   websiteUrl: null,
   meta: { connected: false, adAccountId: null, pixelStatus: null, skipped: false },
   businessConfirmed: false,
+  // End-of-onboarding questions — see lib/onboarding/surveyOptions.js
+  survey: {
+    acquisitionSource: null,
+    acquisitionSourceOther: null,
+    adsManagedBy: null,
+    monthlyAdBudget: null,
+  },
 };
 
 const fetchOnboardingStatus = async () => {

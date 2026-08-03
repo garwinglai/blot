@@ -1,10 +1,10 @@
 "use client";
 
-export default function StepProgress({ currentStep, totalSteps }) {
+export default function StepProgress({ currentStep, totalSteps, label = "Step" }) {
   return (
     <div className="flex flex-col items-center gap-3">
       <p className="text-sm text-slate">
-        Step {currentStep} of {totalSteps}
+        {label} {currentStep} of {totalSteps}
       </p>
       <div className="flex gap-2">
         {Array.from({ length: totalSteps }, (_, i) => (

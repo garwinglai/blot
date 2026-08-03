@@ -1,5 +1,6 @@
 import { createClient } from "@/services/database/server";
 import { NextResponse } from "next/server";
+import { surveyColumns } from "@/lib/onboarding/surveyColumns";
 
 export async function POST(request) {
   const supabase = await createClient();
@@ -18,7 +19,11 @@ export async function POST(request) {
 
   const { error } = await supabase
     .from("user_profiles")
-    .update({ onboarding_state, updated_at: new Date().toISOString() })
+    .update({
+      onboarding_state,
+      updated_at: new Date().toISOString(),
+      ...surveyColumns(onboarding_state.survey),
+    })
     .eq("user_id", user.id);
 
   if (error) {

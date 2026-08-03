@@ -9,14 +9,22 @@ import WebsiteUrlStep from "./steps/WebsiteUrlStep";
 import SelectProductsStep from "./steps/SelectProductsStep";
 import ConnectMetaStep from "./steps/ConnectMetaStep";
 import ConfirmBusinessStep from "./steps/ConfirmBusinessStep";
+import SurveyStep from "./steps/SurveyStep";
 import useBackgroundImport from "@/hooks/onboarding/useBackgroundImport";
 import useBackgroundShopifyHydration from "@/hooks/onboarding/useBackgroundShopifyHydration";
 import ImportStatusBanner from "./steps/ImportStatusBanner";
+import { ACQUISITION_SOURCES, ADS_MANAGED_BY, MONTHLY_AD_BUDGETS } from "@/lib/onboarding/surveyOptions";
 
 /*
  * Step sequence (dynamic):
  *   Shopify:     website-url → shopify-products → connect-meta → confirm
  *   Non-Shopify: website-url → connect-meta → confirm
+ *   Both then:   survey-source → survey-manager → survey-budget
+ *
+ * The survey questions sit at the very end, after the user has already
+ * invested in entering their business, so they're far more likely to answer.
+ * They count separately from the setup steps ("Question 1 of 3") so the
+ * finish line the user was promised doesn't quietly move.
  *
  * AOV + margin are NOT collected here — they're per-product fields, gathered
  * later via the StrategistProductPricingCard / product table. Business-level
@@ -28,7 +36,9 @@ import ImportStatusBanner from "./steps/ImportStatusBanner";
  * Assets panel. Logo extraction still runs because it's independent of the
  * image classification step.
  */
-function buildSteps(state) {
+const SURVEY_STEPS = ["survey-source", "survey-manager", "survey-budget"];
+
+function buildSetupSteps(state) {
   const steps = ["website-url"];
   if (state.shopify?.connected) {
     steps.push("shopify-products");
@@ -37,7 +47,9 @@ function buildSteps(state) {
   return steps;
 }
 
-const SCROLLABLE_STEPS = new Set(["shopify-products", "confirm"]);
+// Top-aligned + scrollable. The survey cards are tall enough (6-7 options) to
+// clip against the progress header on a short window if vertically centered.
+const SCROLLABLE_STEPS = new Set(["shopify-products", "confirm", ...SURVEY_STEPS]);
 
 export default function OnboardingFlow() {
   const router = useRouter();
@@ -57,10 +69,14 @@ export default function OnboardingFlow() {
     );
   }
 
-  const steps = buildSteps(state);
+  const setupSteps = buildSetupSteps(state);
+  const steps = [...setupSteps, ...SURVEY_STEPS];
   const currentStep = Math.min(state.currentStep || 1, steps.length);
   const currentStepId = steps[currentStep - 1];
-  const totalSteps = steps.length;
+  // Survey questions get their own "Question 1 of 2" counter, so the setup
+  // progress bar still reads 1..N over the setup steps only.
+  const surveyIndex = SURVEY_STEPS.indexOf(currentStepId);
+  const isSurvey = surveyIndex >= 0;
 
   const goToNext = async () => {
     directionRef.current = "forward";
@@ -140,15 +156,23 @@ export default function OnboardingFlow() {
     await goToNext();
   };
 
-  const handleSkipOnboarding = async () => {
-    await completeOnboarding();
-    try { sessionStorage.removeItem("blot:pendingConvId"); } catch {}
-    try { sessionStorage.setItem("blot:welcomeFlow", "true"); } catch {}
-    router.replace("/home");
+  // "Looks good!" on the brand review no longer finishes onboarding — it hands
+  // off to the survey questions.
+  const handleBusinessConfirmed = async () => {
+    directionRef.current = "forward";
+    await updateState({ businessConfirmed: true, currentStep: currentStep + 1 });
+  };
+
+  // Save one survey answer and move to the next question in a single write.
+  const answerAndAdvance = async (patch) => {
+    directionRef.current = "forward";
+    await updateState({
+      survey: { ...(state.survey || {}), ...patch },
+      currentStep: currentStep + 1,
+    });
   };
 
   const handleComplete = async () => {
-    await updateState({ businessConfirmed: true });
     await completeOnboarding();
     try { sessionStorage.removeItem("blot:pendingConvId"); } catch {}
     try { sessionStorage.setItem("blot:welcomeFlow", "true"); } catch {}
@@ -161,6 +185,12 @@ export default function OnboardingFlow() {
       }
     } catch {}
     router.replace("/home");
+  };
+
+  // Last question — saving the answer and finishing are the same click.
+  const handleBudgetAnswer = async (budget) => {
+    await updateState({ survey: { ...(state.survey || {}), monthlyAdBudget: budget } });
+    await handleComplete();
   };
 
   const stepProps = { state, updateState };
@@ -182,7 +212,11 @@ export default function OnboardingFlow() {
             </button>
           )}
           <div className="pointer-events-auto">
-            <StepProgress currentStep={currentStep} totalSteps={totalSteps} />
+            {isSurvey ? (
+              <StepProgress currentStep={surveyIndex + 1} totalSteps={SURVEY_STEPS.length} label="Question" />
+            ) : (
+              <StepProgress currentStep={currentStep} totalSteps={setupSteps.length} />
+            )}
           </div>
         </div>
       </div>
@@ -226,19 +260,45 @@ export default function OnboardingFlow() {
                 brandImport={brandImport}
                 shopifyHydrate={state.shopify?.connected ? shopifyHydrate : null}
                 importUrl={importUrl}
-                onComplete={handleComplete}
+                onComplete={handleBusinessConfirmed}
                 onBack={goToPrev}
+              />
+            )}
+            {currentStepId === "survey-source" && (
+              <SurveyStep
+                title="How did you find Blot?"
+                subtitle="Three quick questions, then you're in."
+                options={ACQUISITION_SOURCES}
+                freeTextFor="other"
+                freeTextPlaceholder="Where did you hear about us?"
+                initialValue={state.survey?.acquisitionSource}
+                initialFreeText={state.survey?.acquisitionSourceOther}
+                onSubmit={(source, other) =>
+                  answerAndAdvance({ acquisitionSource: source, acquisitionSourceOther: other })
+                }
+              />
+            )}
+            {currentStepId === "survey-manager" && (
+              <SurveyStep
+                title="Who runs your ads today?"
+                options={ADS_MANAGED_BY}
+                initialValue={state.survey?.adsManagedBy}
+                onSubmit={(who) => answerAndAdvance({ adsManagedBy: who })}
+              />
+            )}
+            {currentStepId === "survey-budget" && (
+              <SurveyStep
+                title="How much do you plan to spend on ads each month?"
+                subtitle="This shapes the budget Blot recommends. You can change it any time."
+                options={MONTHLY_AD_BUDGETS}
+                ctaLabel="Finish"
+                initialValue={state.survey?.monthlyAdBudget}
+                onSubmit={handleBudgetAnswer}
               />
             )}
           </PageTransition>
         </div>
       </div>
-      <button
-        onClick={handleSkipOnboarding}
-        className="fixed bottom-6 right-6 text-sm text-plum/70 hover:text-plum transition-colors cursor-pointer z-50"
-      >
-        Skip and visit Blot &rarr;
-      </button>
     </div>
   );
 }
