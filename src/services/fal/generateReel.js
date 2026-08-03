@@ -22,7 +22,7 @@
  */
 
 import { runFalOp, extractVideoUrl } from "./run";
-import { reelModelForId } from "./models";
+import { resolveReelModel } from "./models";
 
 // Video generation is slow (30s–several minutes). Default to just under Vercel's
 // 5-min function ceiling so a single clip can complete in-turn during testing.
@@ -36,7 +36,7 @@ export async function generateReel({ imageUrl, prompt, durationSec, endImageUrl,
     return { ok: false, error: "No motion direction.", suggestion: "Describe how the shot should move." };
   }
 
-  const entry = reelModelForId(model);
+  const { entry } = resolveReelModel({ model });
   const result = await runFalOp({
     op: "reel",
     slug: entry.slug,

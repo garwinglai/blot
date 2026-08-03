@@ -124,9 +124,59 @@ export const REEL_MODELS = {
 
 export const DEFAULT_REEL_MODEL = "seedance";
 
+/**
+ * Ranking for Auto. A rank for ordering, never a score to combine with anything.
+ *
+ * KLING LEADS, not Veo, even though Veo has the stronger realism reputation —
+ * same reasoning that puts Nano Banana above Flux Kontext in the image catalog.
+ * Auto picks the best model for THIS job, and the job is a 5-second 9:16 product
+ * clip watched on a phone in a feed. Two things decide it:
+ *
+ *   1. Veo refuses work the others accept. Its separate TEXT content-checker
+ *      false-flags benign product scenes ("dog settles onto the pet bed") that
+ *      Seedance and Kling pass cleanly. For an ads tool a refusal is worse than
+ *      slightly less photorealism — you can ship a good clip, you cannot ship no
+ *      clip. `auto_fix` softens this but carries its own risk: it silently
+ *      rewrites the prompt, so a flagged generation can come back charged and
+ *      off-brief.
+ *   2. Cost lands on the user, not just on us. Credits are derived from COGS, so
+ *      at ~$2.00 a clip Veo exhausts a Light plan's entire monthly budget in five
+ *      videos; Kling at ~$0.84 gives around twelve. A user who runs dry after two
+ *      campaigns reads that as Blot being stingy.
+ *
+ * Veo stays one click away for anyone who wants maximum realism on a hero clip.
+ * If a side-by-side on real products shows Veo clearly ahead, flip these numbers.
+ */
+const REEL_QUALITY = { kling3: 3, veo3: 2, seedance: 1 };
+
 /** Resolve a user-selected reel model id to its catalog entry; falls back to default. */
 export function reelModelForId(id) {
   return REEL_MODELS[id] || REEL_MODELS[DEFAULT_REEL_MODEL];
+}
+
+/**
+ * Pick the reel model for one generation.
+ *
+ *   - Auto ("auto"/empty) → the highest-realism model. Auto leans toward quality,
+ *     and on video the gap between tiers is the most VISIBLE difference a user
+ *     sees in the whole product.
+ *   - Manual → the user's pick.
+ *
+ * Before this existed, "auto" simply missed the REEL_MODELS lookup and fell
+ * through to the default — so the video Auto toggle in the composer did nothing
+ * at all, silently.
+ *
+ * @param {Object} args
+ * @param {string} [args.model] user-selected reel model id, or "auto"
+ * @returns {{ entry: object }}
+ */
+export function resolveReelModel({ model } = {}) {
+  if (!model || model === "auto") {
+    const best = Object.keys(REEL_MODELS)
+      .sort((a, b) => (REEL_QUALITY[b] || 0) - (REEL_QUALITY[a] || 0))[0];
+    return { entry: REEL_MODELS[best] || REEL_MODELS[DEFAULT_REEL_MODEL] };
+  }
+  return { entry: reelModelForId(model) };
 }
 
 // ── Image generation models (image-to-image edit) ───────────────────────────
@@ -141,6 +191,18 @@ export function reelModelForId(id) {
 // footgun: Flux Kontext's multi endpoint is built for ~2 images, so a 3+ product
 // generate_ad or a replicate_ad (reference + 2 elements) would degrade. Nano
 // Banana and Seedream handle several; Nano Banana is the safe high-capacity pick.
+//
+// `quality` ranks these for THE JOB WE DO — product ad creative — not for
+// generic benchmark fidelity. For an ad, the axis that decides whether an image
+// is usable is product identity: a warped or re-imagined product is unshippable
+// no matter how beautiful the render. Nano Banana leads on identity and legible
+// in-image text, which is why it ranks top here despite Flux Kontext carrying
+// the stronger general-fidelity reputation. Reordering these two is a real
+// product call and needs a side-by-side on actual products, not a spec sheet.
+//
+// `inImageText` is a HARD capability, not a preference: an ad whose concept
+// depends on rendered text is broken, not merely worse, from a model that
+// garbles it.
 export const IMAGE_GEN_MODELS = {
   nanobanana: {
     id: "nanobanana",
@@ -149,6 +211,8 @@ export const IMAGE_GEN_MODELS = {
     desc: "Gemini · product + text",
     tier: 2,
     maxRefs: 8,
+    quality: 3,
+    inImageText: true,
     slug: process.env.IMAGE_MODEL_NANOBANANA || NANOBANANA_EDIT_SLUG,
     defaultParams: { num_images: 1 },
   },
@@ -159,6 +223,8 @@ export const IMAGE_GEN_MODELS = {
     desc: "ByteDance · value",
     tier: 1,
     maxRefs: 6,
+    quality: 1,
+    inImageText: false,
     slug: process.env.IMAGE_MODEL_SEEDREAM || "fal-ai/bytedance/seedream/v4/edit",
     defaultParams: { num_images: 1 },
   },
@@ -169,6 +235,8 @@ export const IMAGE_GEN_MODELS = {
     desc: "Black Forest · top fidelity",
     tier: 3,
     maxRefs: 2,
+    quality: 2,
+    inImageText: false,
     slug: process.env.IMAGE_MODEL_FLUX || "fal-ai/flux-pro/kontext/max/multi",
     defaultParams: {},
   },
@@ -183,33 +251,45 @@ export function imageModelForId(id) {
 
 /**
  * Pick the image-gen model for one edit call, deterministically from the call's
- * reference-image count — no AI.
- *   - Auto ("auto"/empty) → Nano Banana (best general: high ref capacity + strong
- *     in-image text).
- *   - Manual → the user's pick, UNLESS it can't handle the ref count (Flux at 3+),
- *     in which case fall back to Nano Banana and return a note the caller can
- *     surface. This is the footgun guard: a wrong manual pick degrades gracefully
- *     instead of producing a warped multi-product image.
+ * own requirements — no AI.
+ *
+ *   - Auto ("auto"/empty) → the HIGHEST-QUALITY model that can actually serve
+ *     this call. Auto leans toward quality, so the value tier is never an Auto
+ *     answer; it stays available as a deliberate manual pick.
+ *   - Manual → the user's pick, UNLESS it cannot meet a hard requirement (Flux at
+ *     3+ refs, or a text-bearing concept on a model that garbles text). Then we
+ *     substitute the best capable model and return a note the caller can surface.
+ *     A wrong manual pick degrades gracefully instead of shipping a warped
+ *     multi-product image or unreadable copy.
+ *
+ * Requirements here are HARD: exceeding maxRefs or needing in-image text does not
+ * make the output worse, it makes it unusable.
  *
  * @param {Object} args
  * @param {number} [args.refCount] number of input reference images for this call
+ * @param {boolean} [args.needsText] the concept renders text inside the image
  * @param {string} [args.model] user-selected image model id, or "auto"
  * @returns {{ entry: object, note?: string }}
  */
-export function resolveImageModel({ refCount = 1, model } = {}) {
-  if (!model || model === "auto") {
-    return { entry: IMAGE_GEN_MODELS[DEFAULT_IMAGE_MODEL] };
-  }
+export function resolveImageModel({ refCount = 1, needsText = false, model } = {}) {
+  const canServe = (e) => (e.maxRefs || 1) >= refCount && (!needsText || e.inImageText);
+  const bestCapable = () =>
+    Object.values(IMAGE_GEN_MODELS)
+      .filter(canServe)
+      .sort((a, b) => (b.quality || 0) - (a.quality || 0))[0]
+    || IMAGE_GEN_MODELS[DEFAULT_IMAGE_MODEL];
+
+  if (!model || model === "auto") return { entry: bestCapable() };
+
   const entry = imageModelForId(model);
-  if ((entry.maxRefs || 1) >= refCount) return { entry };
-  const fallback = IMAGE_GEN_MODELS[DEFAULT_IMAGE_MODEL];
-  return {
-    entry: fallback,
-    note:
-      `${entry.label} handles about ${entry.maxRefs} reference image` +
-      `${entry.maxRefs === 1 ? "" : "s"}; this needs ${refCount}. ` +
-      `Used ${fallback.label} instead.`,
-  };
+  if (canServe(entry)) return { entry };
+
+  const fallback = bestCapable();
+  const reason = (entry.maxRefs || 1) < refCount
+    ? `${entry.label} handles about ${entry.maxRefs} reference image`
+      + `${entry.maxRefs === 1 ? "" : "s"}; this needs ${refCount}.`
+    : `${entry.label} does not render reliable in-image text.`;
+  return { entry: fallback, note: `${reason} Used ${fallback.label} instead.` };
 }
 
 /**

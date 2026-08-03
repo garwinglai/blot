@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
 import { useMentions } from "./useMentions";
+import { useModelPreferences } from "./useModelPreferences";
 import useChatInputDrop from "./useChatInputDrop";
 import { resolveMentionsFromText, scanMentions } from "../utils/resolveMentions";
 
@@ -87,18 +88,11 @@ export default function useChatInput({
 }) {
   const [value, setValue] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [selectedModel, setSelectedModel] = useState("claude-sonnet");
-  // Reel video model the user picks in the composer (test phase: compare quality).
-  // Default Seedance 2.0. Threaded to the generate_reel tool via the request body.
-  const [videoModel, setVideoModel] = useState("seedance");
-  // Image-gen model the user picks for the ad-image tools. Default Nano Banana.
-  // Threaded to the image tools via the request body.
-  const [imageModel, setImageModel] = useState("nanobanana");
-  // Per-category Auto: when on, the model is sent as "auto" so the server resolves
-  // Blot's best default (and, later, per-job routing) instead of the user's pick.
-  const [chatAuto, setChatAuto] = useState(false);
-  const [videoAuto, setVideoAuto] = useState(false);
-  const [imageAuto, setImageAuto] = useState(false);
+  // Per-category model choice (chat / image / video), remembered across sessions
+  // and defaulting to Auto. When a category is on Auto the request carries "auto"
+  // and the SERVER resolves the best model for the turn; otherwise it carries the
+  // pinned id. See useModelPreferences for the unset/auto/pinned tri-state.
+  const modelPrefs = useModelPreferences();
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [searchModalType, setSearchModalType] = useState(null);
   const [dropdownLeft, setDropdownLeft] = useState(0);
@@ -564,20 +558,20 @@ export default function useChatInput({
     // for the entire stream duration.
     setIsSubmitting(true);
     Promise.resolve()
-      // Auto on for a category → send "auto" so the server resolves Blot's best
-      // default. Trailing { videoModel, imageModel } rides the orchestration's
-      // additionalExtraBody arg (position 11) straight into the request body. No
-      // orchestration signature change.
+      // Auto on for a category → send "auto" so the server resolves the best
+      // model for this turn. Trailing { videoModel, imageModel } rides the
+      // orchestration's additionalExtraBody arg (position 11) straight into the
+      // request body. No orchestration signature change.
       .then(() =>
         onSubmit(
-          messageContent, resolvedMentions, chatAuto ? "auto" : selectedModel,
+          messageContent, resolvedMentions, modelPrefs.wireValue("chat"),
           null, null, productImages, null, null, null, null,
-          { videoModel: videoAuto ? "auto" : videoModel, imageModel: imageAuto ? "auto" : imageModel },
+          { videoModel: modelPrefs.wireValue("video"), imageModel: modelPrefs.wireValue("image") },
         ),
       )
       .catch((err) => console.error("[ChatInput] submit failed:", err));
     setTimeout(() => setIsSubmitting(false), 150);
-  }, [value, draftImages, activeImageIds, multiSelectOrder, disabled, isLoading, products, assets, selectedModel, videoModel, imageModel, chatAuto, videoAuto, imageAuto, onSubmit, resetMentions]);
+  }, [value, draftImages, activeImageIds, multiSelectOrder, disabled, isLoading, products, assets, modelPrefs, onSubmit, resetMentions]);
 
   const handleOptionSelect = useCallback(
     (option) => {
@@ -797,18 +791,7 @@ export default function useChatInput({
     isDragOver,
     isUploadingDrop,
     uploadKind,
-    selectedModel,
-    setSelectedModel,
-    videoModel,
-    setVideoModel,
-    imageModel,
-    setImageModel,
-    chatAuto,
-    setChatAuto,
-    videoAuto,
-    setVideoAuto,
-    imageAuto,
-    setImageAuto,
+    modelPrefs,
     searchModalOpen,
     searchModalType,
     closeSearchModal,

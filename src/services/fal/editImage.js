@@ -27,7 +27,7 @@
 import { runFalOp, extractImageUrl, extractImageMeta } from "./run";
 import { resolveImageModel } from "./models";
 
-export async function editImage({ imageUrls, instruction, model, timeoutMs, maxRetries, meter, aspectRatio }) {
+export async function editImage({ imageUrls, instruction, model, timeoutMs, maxRetries, meter, aspectRatio, needsText = false }) {
   const urls = (Array.isArray(imageUrls) ? imageUrls : [imageUrls]).filter(Boolean);
   if (urls.length === 0) {
     return { ok: false, error: "No source image to edit.", suggestion: "Drop an image into the chat first." };
@@ -36,9 +36,12 @@ export async function editImage({ imageUrls, instruction, model, timeoutMs, maxR
     return { ok: false, error: "No edit instruction.", suggestion: "Tell me what to change about the image." };
   }
 
-  // Deterministic model pick from the ref-image count: Auto → best general;
-  // a manual pick that can't handle this many references falls back (with a note).
-  const { entry, note } = resolveImageModel({ refCount: urls.length, model });
+  // Deterministic model pick from this call's hard requirements: Auto → the best
+  // model that can serve them; a manual pick that can't falls back (with a note).
+  // `needsText` is threaded from the caller — the creative brief is where "this
+  // concept renders text inside the image" is actually known, and until a brief
+  // sets it this defaults false (so Auto behaves exactly as it does today).
+  const { entry, note } = resolveImageModel({ refCount: urls.length, needsText, model });
   if (note) console.info(`[fal/editImage] model guard: ${note}`);
   // aspect_ratio is honored by nano-banana-pro/edit (the default tier) — values
   // like "1:1", "4:5", "9:16". Pass it through when the caller wants a specific

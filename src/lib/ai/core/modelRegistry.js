@@ -16,6 +16,31 @@ const openrouter = createOpenRouter({
   apiKey: process.env.OPENROUTER_API_KEY,
 });
 
+// ── Capability vocabulary ────────────────────────────────────────────
+//
+// `capabilities` is what lets Auto pick a model instead of guessing. Two kinds
+// of field, and the difference matters:
+//
+//   HARD (vision / video / tools) — can this model do the job AT ALL. Getting one
+//   wrong produces a BROKEN turn, not a worse one: a video part sent to a
+//   non-Gemini model errors, or (worse) is silently dropped and the model
+//   hallucinates a description of footage it never saw.
+//
+//   SOFT (quality) — an ORDERING for "which of the survivors is best". It is a
+//   rank, never a score: it is compared, never multiplied or averaged into
+//   anything. Higher = better output on hard reasoning and prose.
+//
+// `tools` is "strong" only for models we have actually watched drive a
+// multi-step tool loop reliably. Blot's chat turns are tool-heavy, so a model
+// that merely *supports* function calling is "basic", not "strong".
+
+export const QUALITY = { BASIC: 1, GOOD: 2, HIGH: 3, TOP: 4 };
+
+// `billedBy` is WHO SENDS THE INVOICE, which is not always the model's maker:
+// GPT-5.2 is OpenAI's model but reaches us through OpenRouter, so OpenRouter is
+// who charges us for it. Reconciling our recorded COGS against a real bill has to
+// group by the biller, not the brand.
+
 // ── Model definitions ────────────────────────────────────────────────
 
 export const MODELS = {
@@ -29,6 +54,8 @@ export const MODELS = {
       anthropic: { thinking: { type: "enabled", budgetTokens: 4000 } },
     },
     reasoningStreams: true,
+    capabilities: { vision: true, video: false, tools: "strong", quality: QUALITY.HIGH },
+    billedBy: "Anthropic",
     tier: "flagship",
   },
 
@@ -44,6 +71,8 @@ export const MODELS = {
       anthropic: { thinking: { type: "adaptive" }, effort: "medium" },
     },
     reasoningStreams: true,
+    capabilities: { vision: true, video: false, tools: "strong", quality: QUALITY.TOP },
+    billedBy: "Anthropic",
     tier: "flagship",
   },
 
@@ -53,19 +82,28 @@ export const MODELS = {
     provider: "Anthropic",
     providerOptions: {},
     reasoningStreams: false,
+    capabilities: { vision: true, video: false, tools: "basic", quality: QUALITY.GOOD },
+    billedBy: "Anthropic",
     tier: "fast",
   },
 
   // ── OpenAI (via OpenRouter) ──
 
+  // `usage: { include: true }` turns on OpenRouter usage accounting, which returns
+  // the ACTUAL dollar cost of the call in providerMetadata.openrouter.usage.cost.
+  // OpenRouter is the only provider we use that reports cost at all — Anthropic
+  // and Google return token counts only — so on these models we bill the real
+  // number instead of multiplying tokens by our own price table.
   "gpt-5.2": {
     model: openrouter("openai/gpt-5.2"),
     label: "GPT-5.2",
     provider: "OpenAI",
     providerOptions: {
-      openrouter: { reasoning: { max_tokens: 10000 } },
+      openrouter: { reasoning: { max_tokens: 10000 }, usage: { include: true } },
     },
     reasoningStreams: true,
+    capabilities: { vision: true, video: false, tools: "strong", quality: QUALITY.HIGH },
+    billedBy: "OpenRouter",
     tier: "flagship",
   },
 
@@ -74,9 +112,11 @@ export const MODELS = {
     label: "o4-mini",
     provider: "OpenRouter",
     providerOptions: {
-      openrouter: { reasoning: { max_tokens: 10000 } },
+      openrouter: { reasoning: { max_tokens: 10000 }, usage: { include: true } },
     },
     reasoningStreams: true,
+    capabilities: { vision: true, video: false, tools: "basic", quality: QUALITY.GOOD },
+    billedBy: "OpenRouter",
     tier: "fast",
   },
 
@@ -100,6 +140,8 @@ export const MODELS = {
     provider: "Google",
     providerOptions: {},
     reasoningStreams: false,
+    capabilities: { vision: true, video: true, tools: "basic", quality: QUALITY.HIGH },
+    billedBy: "Google",
     tier: "flagship",
   },
 
@@ -112,6 +154,8 @@ export const MODELS = {
     provider: "Google",
     providerOptions: {},
     reasoningStreams: false,
+    capabilities: { vision: true, video: true, tools: "basic", quality: QUALITY.BASIC },
+    billedBy: "Google",
     tier: "fast",
   },
 };

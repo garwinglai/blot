@@ -15,18 +15,32 @@ import {
 import PriceTier from "./PriceTier";
 
 /**
- * One combined "AI Models" selector for all three generation surfaces — image,
- * video, and chat (LLM). Two levels:
- *   Level 1 — three category rows: [Auto toggle] [icon · title/desc] [›]
- *             Auto on  → title "Auto", desc = the model Blot defaults to.
- *             Auto off → title/desc = the explicitly selected model.
+ * One combined "AI Models" selector for all three generation surfaces. Two levels:
+ *   Level 1 — three category rows: [Auto toggle] [icon · category/state] [›]
+ *             The row names the SURFACE ("Chat"), and the line under it names the
+ *             STATE — "Auto", or the model they pinned. That ordering is the point:
+ *             a user scanning the menu is looking for which surface to change, and
+ *             then for what it is set to right now.
  *   Level 2 — click a row to drill into that category's model list and pick one.
  *
+ * Chat leads because it is the surface users touch on every turn; image and video
+ * only matter once they are generating.
+ *
  * Model ids match the server catalogs (IMAGE_GEN_MODELS, REEL_MODELS, and the
- * chat model registry). Display metadata only; the LLM never picks — the user
- * (or Auto) does.
+ * chat model registry) — the ids are the contract, the rest is display metadata.
+ * The LLM never picks a model; the user does, or Auto resolves one server-side.
  */
 const CATEGORIES = [
+  {
+    key: "chat",
+    label: "Chat",
+    icon: CpuChipIcon,
+    models: [
+      { id: "claude-sonnet",         name: "Claude Sonnet 4.6",     desc: "Creative quality", tier: 3 },
+      { id: "gpt-5.2",               name: "GPT-5.2",               desc: "All-around",       tier: 2 },
+      { id: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash Lite", desc: "Fast & cheap",     tier: 1 },
+    ],
+  },
   {
     key: "image",
     label: "Image",
@@ -45,16 +59,6 @@ const CATEGORIES = [
       { id: "seedance", name: "Seedance 2.0", desc: "ByteDance · short-form", tier: 1 },
       { id: "kling3",   name: "Kling 3.0",    desc: "Cinematic motion",       tier: 2 },
       { id: "veo3",     name: "Veo 3.1",      desc: "Google · top realism",   tier: 3 },
-    ],
-  },
-  {
-    key: "chat",
-    label: "Chat",
-    icon: CpuChipIcon,
-    models: [
-      { id: "claude-sonnet",    name: "Claude Sonnet 4",  desc: "Creative quality", tier: 3 },
-      { id: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash Lite", desc: "Fast & cheap", tier: 1 },
-      { id: "gpt-5.2",          name: "GPT-5.2",          desc: "All-around",       tier: 2 },
     ],
   },
 ];
@@ -95,12 +99,17 @@ function AutoToggle({ on, onToggle }) {
   );
 }
 
-/** Level-1 category row. */
+/**
+ * Level-1 category row: the surface on top, its current state underneath.
+ *
+ * On Auto the state line reads exactly "Auto" and nothing more. It deliberately
+ * does NOT name a model: Auto resolves per turn on the server (a video
+ * attachment, a planning turn, and a quick question do not land on the same
+ * model), so printing one id here would be a guess that reads as a promise.
+ */
 function CategoryRow({ category, selection, onToggleAuto, onOpen }) {
-  const { models, icon: Icon } = category;
-  const m = modelById(models, selection.model);
-  const title = selection.auto ? "Auto" : m.name;
-  const desc = selection.auto ? m.name : m.desc;
+  const { models, icon: Icon, label } = category;
+  const state = selection.auto ? "Auto" : modelById(models, selection.model).name;
   return (
     <button
       onClick={onOpen}
@@ -109,10 +118,14 @@ function CategoryRow({ category, selection, onToggleAuto, onOpen }) {
       <AutoToggle on={selection.auto} onToggle={onToggleAuto} />
       <Icon className="w-3.5 h-3.5 text-slate/50 shrink-0" />
       <div className="min-w-0 flex-1">
-        <div className={`text-xs leading-tight font-medium ${selection.auto ? "nav-glow-text" : "text-cream"}`}>
-          {title}
+        <div className="text-xs leading-tight font-medium text-cream">{label}</div>
+        <div
+          className={`text-[10px] leading-tight mt-0.5 truncate ${
+            selection.auto ? "nav-glow-text" : "text-slate/50"
+          }`}
+        >
+          {state}
         </div>
-        <div className="text-[10px] text-slate/50 leading-tight mt-0.5 truncate">{desc}</div>
       </div>
       <ChevronRightIcon className="w-3.5 h-3.5 text-slate/40 shrink-0" />
     </button>

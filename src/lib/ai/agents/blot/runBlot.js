@@ -599,7 +599,16 @@ async function runBlotImpl(args) {
   const resolvedModel = effectiveMode === "analyze"
     ? "claude-opus"
     : model === "auto"
-      ? resolveChatModel({ mode: effectiveMode, needsExtendedThinking })
+      ? resolveChatModel({
+          mode: effectiveMode,
+          needsExtendedThinking,
+          // Attachments are HARD constraints on the pick, not hints: the wrong
+          // modality breaks the turn outright. `hasImages` covers both dropped
+          // uploads and @product references, since both reach the model as image
+          // parts. We do NOT pass needsTools — the image tools are registered on
+          // every turn, so the flag is always true and would carry no signal.
+          hasImages: imageUrls.length > 0 || productImages.length > 0,
+        })
       : model;
 
   // Partial-persist bookkeeping for the client-disconnect abort path. We
@@ -850,6 +859,12 @@ async function runBlotImpl(args) {
     // "Response stopped early / Continue" affordance so a partial never reads as
     // a finished reply.
     ...(truncated && finalContent.trim() && { stopped: true }),
+    // Which model actually served this turn, and whether Auto chose it. With Auto
+    // on by default the user no longer knows what ran, so a reply that reads
+    // wrong is otherwise untraceable — the credit ledger records the model too,
+    // but only findable by cross-referencing timestamps. Recording it on the
+    // message makes a misroute a one-glance answer.
+    served_by: { model: resolvedModel, auto: model === "auto" },
     blot_unified: true,
   };
   const hasMetadata = Object.keys(messageMetadata).length > 0;
