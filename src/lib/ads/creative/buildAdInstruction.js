@@ -44,8 +44,6 @@
  * @returns {string}
  */
 
-const MAX_DESCRIPTION_CHARS = 500; // enough to ground, not enough to bloat
-
 export function buildAdInstruction({ prompt, products = [], headline = null, mode = "faithful" }) {
   const scene = (prompt || "").trim();
   if (!scene) return "";
@@ -79,20 +77,17 @@ export function buildAdInstruction({ prompt, products = [], headline = null, mod
     );
   }
 
-  // Grounding: what each product IS (helps the model build a fitting scene).
-  // The image remains the source of truth for appearance.
-  const ground = [];
-  for (const p of products) {
-    const title = p?.title?.trim();
-    const description = p?.description?.trim();
-    if (title) {
-      ground.push(`Product: ${title}.`);
-      if (description) ground.push(description.slice(0, MAX_DESCRIPTION_CHARS));
-    } else if (description) {
-      ground.push(description.slice(0, MAX_DESCRIPTION_CHARS));
-    }
-  }
-  if (ground.length) parts.push(ground.join(" "));
+  // Grounding: WHAT the product is, so the scene fits the object. The title, and
+  // only the title.
+  //
+  // The catalog description used to ride along here (up to 500 chars). It is
+  // marketing copy, and an image model draws what it reads: "absorbs and locks
+  // odor" isn't drawable, and "leak-proof core" invites a cutaway diagram. It was
+  // also redundant — the model is looking at the product photo and its identity
+  // is locked to it, so the picture already carries everything about how the
+  // thing LOOKS. The description still does its real work in the copy track.
+  const ground = products.map((p) => p?.title?.trim()).filter(Boolean);
+  if (ground.length) parts.push(ground.map((t) => `Product: ${t}.`).join(" "));
 
   // The creative direction — the ONLY one, and never a baked-in example.
   if (mode === "direct") {

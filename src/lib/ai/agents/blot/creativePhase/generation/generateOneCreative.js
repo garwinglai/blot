@@ -87,7 +87,9 @@ async function generateOneCreativeImpl({
                         // LEADS with this exact line instead of re-inventing one
   useImageAsIs = false, // user's image is ad-ready — skip Fal, only write copy
   referenceAdUrls = [], // shared ad(s) to COPY the look of, featuring THIS product
-  styleNote = null, // consistent-look overlay carried across a batch of ads
+  styleNote = null, // the USER's own "keep this look" ask, carried across a batch.
+                    // Never Blot's invented aesthetic — it lands verbatim in the
+                    // image prompt, which is exactly how a set flattens.
   aspectRatio = "1:1", // the preview's shape; square is the reused 1:1 variant
   suppressOverlayText = false, // force NO on-image text (the video path: model-
                                // rendered text warps/crops when animated, so the

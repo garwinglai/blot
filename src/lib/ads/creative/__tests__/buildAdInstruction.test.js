@@ -30,19 +30,29 @@ describe("buildAdInstruction", () => {
     expect(out.toLowerCase()).toContain("do not add unrelated subjects");
   });
 
-  it("grounds on real product title + description when provided", () => {
+  it("grounds on the real product TITLE", () => {
     const out = buildAdInstruction({
       prompt: "autumn vibe",
       products: [{ title: "Orthopedic Pet Bed", description: "Memory-foam bed for large dogs." }],
     });
     expect(out).toContain("Orthopedic Pet Bed");
-    expect(out).toContain("Memory-foam bed for large dogs.");
   });
 
-  it("caps an over-long description so it grounds without bloating", () => {
-    const long = "x".repeat(2000);
-    const out = buildAdInstruction({ prompt: "scene", products: [{ description: long }] });
-    expect(out).not.toContain("x".repeat(600));
+  // The catalog description is marketing copy and an image model DRAWS what it
+  // reads ("absorbs and locks odor" isn't drawable; "leak-proof core" invites a
+  // cutaway). It's also redundant — the product photo is attached and its
+  // identity is locked to it. The description belongs to the copy track.
+  it("keeps the catalog description OUT of the image prompt", () => {
+    const out = buildAdInstruction({
+      prompt: "autumn vibe",
+      products: [{ title: "Orthopedic Pet Bed", description: "Memory-foam bed for large dogs." }],
+    });
+    expect(out).not.toContain("Memory-foam bed for large dogs.");
+  });
+
+  it("carries no description text even when there is no title to anchor it", () => {
+    const out = buildAdInstruction({ prompt: "scene", products: [{ description: "x".repeat(2000) }] });
+    expect(out).not.toContain("xxxx");
   });
 
   it("bakes a quoted headline verbatim when given", () => {
@@ -84,7 +94,7 @@ describe("buildAdInstruction", () => {
       expect(out).toContain("both together in a cozy cabin");
     });
 
-    it("grounds each product that has catalog data", () => {
+    it("grounds each product by title", () => {
       const out = buildAdInstruction({
         prompt: "on a wooden table",
         products: [
@@ -93,9 +103,9 @@ describe("buildAdInstruction", () => {
         ],
       });
       expect(out).toContain("Ellie Pad");
-      expect(out).toContain("Washable pee pad.");
       expect(out).toContain("Leo Bed");
-      expect(out).toContain("Memory-foam dog bed.");
+      expect(out).not.toContain("Washable pee pad.");
+      expect(out).not.toContain("Memory-foam dog bed.");
     });
 
     it("handles a mix of grounded and ungrounded products without leaking blanks", () => {

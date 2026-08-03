@@ -42,7 +42,11 @@ export function createGenerateRemainingCreativesTool(ctx) {
       style_note: z
         .string()
         .optional()
-        .describe("Optional image direction to carry across all remaining ads (e.g. 'keep the bright outdoor look')."),
+        .describe(
+          "OPTIONAL, and only when the USER asked for a specific look to carry across the rest — pass it in THEIR words (e.g. they said 'keep the bright outdoor look'). " +
+          "Omit it otherwise. Do NOT write your own art direction here: an aesthetic you invent ('bright, airy, modern, clean natural light') goes straight into the image prompt and flattens every remaining ad into the same shot. " +
+          "With no note, each ad is briefed from its own angle and the image model designs the look, which is the better default.",
+        ),
     }),
     execute: async ({ style_note }) => {
       // Creative-phase pins the plan on ctx. In the planning chat (post
