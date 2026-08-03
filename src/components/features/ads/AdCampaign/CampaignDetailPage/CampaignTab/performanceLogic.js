@@ -5,11 +5,15 @@
 import { formatCurrency, formatNumber } from "../shared";
 
 const RESULT_LABELS = {
-  "Lead Generation": "Leads",
-  Conversions: "Purchases",
+  Sales: "Purchases",
+  Leads: "Leads",
   Traffic: "Link clicks",
   Awareness: "Reach",
   Engagement: "Engagements",
+  "App promotion": "Installs",
+  // Legacy spellings still stored on older rows.
+  "Lead Generation": "Leads",
+  Conversions: "Purchases",
   "App Promotion": "Installs",
 };
 

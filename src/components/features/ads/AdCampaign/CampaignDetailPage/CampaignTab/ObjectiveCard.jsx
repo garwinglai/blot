@@ -3,19 +3,25 @@
 import { useMetaCampaign } from "@/hooks";
 import { formatCurrency, formatDate } from "../shared";
 
+const LEADS_EXPLAINER = "Meta is showing your ads to people most likely to submit a lead form.";
+const SALES_EXPLAINER =
+  "Meta is showing your ads to people most likely to take the conversion action you've set (e.g. purchase, sign-up).";
+const APP_EXPLAINER = "Meta is showing your ads to people most likely to install or take action in your app.";
+
 const OBJECTIVE_EXPLAINERS = {
-  "Lead Generation":
-    "Meta is showing your ads to people most likely to submit a lead form.",
-  Conversions:
-    "Meta is showing your ads to people most likely to take the conversion action you've set (e.g. purchase, sign-up).",
+  Sales: SALES_EXPLAINER,
+  Leads: LEADS_EXPLAINER,
+  "App promotion": APP_EXPLAINER,
   Traffic:
     "Meta is showing your ads to people most likely to click through to your site.",
   Awareness:
     "Meta is maximizing reach with your budget — showing your ads to as many people as possible in your audience.",
   Engagement:
     "Meta is showing your ads to people most likely to engage (like, comment, share, save).",
-  "App Promotion":
-    "Meta is showing your ads to people most likely to install or take action in your app.",
+  // Legacy spellings still stored on older rows.
+  "Lead Generation": LEADS_EXPLAINER,
+  Conversions: SALES_EXPLAINER,
+  "App Promotion": APP_EXPLAINER,
 };
 
 export default function ObjectiveCard({ campaign }) {

@@ -21,22 +21,24 @@ function mapStatus(effectiveStatus) {
   return statusMap[effectiveStatus] || "Draft";
 }
 
+// Meta's own Ads Manager wording, so the label here reads identically to what
+// the user sees in Meta. Legacy pre-ODAX enums fold into the same six names.
 function mapObjective(objective) {
   const objectiveMap = {
     OUTCOME_AWARENESS: "Awareness",
     OUTCOME_ENGAGEMENT: "Engagement",
-    OUTCOME_LEADS: "Lead Generation",
-    OUTCOME_SALES: "Conversions",
+    OUTCOME_LEADS: "Leads",
+    OUTCOME_SALES: "Sales",
     OUTCOME_TRAFFIC: "Traffic",
-    OUTCOME_APP_PROMOTION: "App Promotion",
+    OUTCOME_APP_PROMOTION: "App promotion",
     BRAND_AWARENESS: "Awareness",
     REACH: "Awareness",
     LINK_CLICKS: "Traffic",
     POST_ENGAGEMENT: "Engagement",
     PAGE_LIKES: "Engagement",
-    LEAD_GENERATION: "Lead Generation",
-    CONVERSIONS: "Conversions",
-    PRODUCT_CATALOG_SALES: "Conversions",
+    LEAD_GENERATION: "Leads",
+    CONVERSIONS: "Sales",
+    PRODUCT_CATALOG_SALES: "Sales",
     STORE_VISITS: "Traffic",
   };
   return objectiveMap[objective] || objective;

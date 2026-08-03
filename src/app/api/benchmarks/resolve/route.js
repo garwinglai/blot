@@ -22,10 +22,12 @@ import { resolveBenchmarks } from "@/lib/ads/business/resolveBenchmarks";
 import { getBusinessEconomics } from "@/lib/db/businessEconomics";
 
 const OBJECTIVE_TO_BLOT = {
-  // Meta display labels
+  // Meta display labels (current Ads Manager wording + legacy spellings)
+  Sales: "SALES",
+  Leads: "LEADS",
+  "App promotion": "APP",
   "Lead Generation": "LEADS",
   Conversions: "SALES",
-  Sales: "SALES",
   Traffic: "TRAFFIC",
   Awareness: "AWARENESS",
   Engagement: "ENGAGEMENT",

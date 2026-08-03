@@ -22,9 +22,12 @@ import { getBusinessEconomics } from "@/lib/db/businessEconomics";
 // Map Meta display labels (what the campaign object carries) to internal Blot
 // objective constants used throughout the benchmark cascade.
 const OBJECTIVE_TO_BLOT = {
+  Sales: "SALES",
+  Leads: "LEADS",
+  "App promotion": "APP",
+  // Legacy spellings still stored on older rows.
   "Lead Generation": "LEADS",
   Conversions: "SALES",
-  Sales: "SALES",
   Traffic: "TRAFFIC",
   Awareness: "AWARENESS",
   Engagement: "ENGAGEMENT",
