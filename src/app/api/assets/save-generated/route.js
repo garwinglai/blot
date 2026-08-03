@@ -143,6 +143,10 @@ export async function POST(request) {
         height,
         fileName: file_name,
         assetCategory: asset_category,
+        // The envelope recorded what this image was generated from; carry it onto
+        // the asset so the prompt reads back everywhere, not just in chat.
+        generationPrompt: entry.prompt || null,
+        generationSourceAssetId: entry.source_asset_id || null,
       });
     } catch (saveErr) {
       console.error("[save-generated] save asset:", saveErr.message);

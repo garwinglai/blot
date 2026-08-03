@@ -60,7 +60,8 @@ export async function generateProductMotionVideo({ baseArgs, planId, userId, sup
     return { error: `image_gen_threw: ${err?.message || "unknown"}` };
   }
   if (gen?.error || !gen?.imageResult?.ok) {
-    return { error: gen?.error || gen?.imageResult?.error || "image_gen_failed" };
+    // Carry the instruction so a failed clip is as diagnosable as a failed image.
+    return { error: gen?.error || gen?.imageResult?.error || "image_gen_failed", instruction: gen?.instruction || null };
   }
   const generatedCopy = gen.generatedCopy || {};
 
@@ -73,6 +74,7 @@ export async function generateProductMotionVideo({ baseArgs, planId, userId, sup
     supabase,
     category: "lifestyle",
     sourceUrl: gen.imageResult.url,
+    generationPrompt: gen.instruction || null,
   });
   const fallbackImageAssetId = savedImg?.success ? savedImg.data.id : null;
 

@@ -50,6 +50,10 @@ export function createEditImageTool(context) {
           derivationType: "edited",
           prompt: instruction,
           sourceImageUrl: image_url, // inherit the edited creative's ad box
+          // Save on creation so build_campaign can bind this exact image by
+          // asset id — a chat-only entry has no id and is silently dropped
+          // at build, which is what produced a second, different ad image.
+          autoSaveToLibrary: true,
         });
         return JSON.stringify({ generated_images: [entry] });
       } catch (err) {

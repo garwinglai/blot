@@ -23,6 +23,10 @@ export function transformAssetForDisplay(asset) {
     isLogo: asset.is_logo || false,
     assetCategory: asset.asset_category || null,
     description: asset.description || null,
+    // What this image was generated from (null for uploads) + the asset it was
+    // edited from, so a preview can explain the image and link back.
+    generationPrompt: asset.generation_prompt || null,
+    generationSourceAssetId: asset.generation_source_asset_id || null,
     storage_path: asset.storage_path ?? null,
     file_name: asset.file_name,
   };

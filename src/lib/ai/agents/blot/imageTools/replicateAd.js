@@ -89,6 +89,10 @@ export function createReplicateAdTool(context) {
           derivationType: "replicated",
           prompt: prompt || null,
           sourceImageUrl: element_image_urls[0], // inherit if built on a prior creative
+          // Save on creation so build_campaign can bind this exact image by
+          // asset id — a chat-only entry has no id and is silently dropped
+          // at build, which is what produced a second, different ad image.
+          autoSaveToLibrary: true,
         });
         return JSON.stringify({ generated_images: [entry] });
       } catch (err) {

@@ -54,6 +54,10 @@ function fail(message, status) {
  * @param {string} [args.derivationType]
  * @param {string|null} [args.fileName]
  * @param {string|null} [args.assetCategory]
+ * @param {string|null} [args.generationPrompt] - the EXACT instruction the image
+ *        model was given, surfaced wherever this image is previewed
+ * @param {string|null} [args.generationSourceAssetId] - for an edited image, the
+ *        asset it was edited from
  * @returns {Promise<Object>} the inserted asset row + `url` (signed)
  */
 export async function saveImageUrlToAssets({
@@ -63,6 +67,8 @@ export async function saveImageUrlToAssets({
   derivationType = "generated",
   fileName = null,
   assetCategory = null,
+  generationPrompt = null,
+  generationSourceAssetId = null,
 }) {
   if (!supabase || !userId) throw fail("Missing auth context", 401);
   if (!url || typeof url !== "string" || !/^https?:\/\//.test(url)) {
@@ -122,6 +128,8 @@ export async function saveImageUrlToAssets({
       source_url: signedUrlData.signedUrl,
       description: derivationType ? `AI-generated (${derivationType})` : "AI-generated",
       ...(assetCategory && { asset_category: assetCategory }),
+      ...(generationPrompt ? { generation_prompt: generationPrompt } : {}),
+      ...(generationSourceAssetId ? { generation_source_asset_id: generationSourceAssetId } : {}),
     })
     .select()
     .single();

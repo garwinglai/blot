@@ -1,5 +1,6 @@
 "use client";
 
+import { PromptDetail } from "@/components/ui";
 import EditableName from "./EditableName";
 
 // Image format from the URL (or a data: URL's mime) — JPG, PNG, WEBP, etc.
@@ -49,16 +50,26 @@ function Value({ children, title }) {
 
 /**
  * Read-only details for the Canvas studio's active image — name (editable),
- * resolution, aspect, and, for AI-generated images, the source/model/prompt and
- * a clickable base image that navigates back to what it was generated from.
+ * resolution, aspect, and, for AI images, the source/model/prompt and a
+ * clickable base image that navigates back to what it was generated from.
  * Pinned to the bottom of the right panel via mt-auto from the parent column.
+ *
+ * `assetPrompt` covers the case the in-session prompt can't: an image opened
+ * from the library was generated in some earlier session, so its prompt lives on
+ * the asset row, not on this canvas entry. The parent passes it only when the
+ * active image IS that asset.
  */
-export default function ImageDetails({ image, onSelectBase, onRename }) {
+export default function ImageDetails({ image, onSelectBase, onRename, assetPrompt = null }) {
   const generated = image.source === "generated";
   const res = image.width && image.height ? `${image.width} × ${image.height}` : "—";
 
+  // In-session generation wins; otherwise fall back to what the library recorded.
+  const promptText = image.prompt || assetPrompt || null;
+
   return (
-    <div className="mt-auto space-y-1.5 border-t border-slate/15 pt-3">
+    // Caps its own height and scrolls: a long prompt must never push the name
+    // and resolution rows out of the panel.
+    <div className="mt-auto shrink-0 max-h-[45%] overflow-y-auto space-y-1.5 border-t border-slate/15 pt-3">
       <p className="text-[11px] font-medium uppercase tracking-wide text-slate/60">Image details</p>
 
       <Row label="Name">
@@ -94,14 +105,7 @@ export default function ImageDetails({ image, onSelectBase, onRename }) {
           </button>
         </Row>
       )}
-      {generated && image.prompt && (
-        <div className="space-y-0.5 text-[12px]">
-          <span className="text-slate/60">Prompt</span>
-          <p className="leading-snug text-ink line-clamp-3" title={image.prompt}>
-            {image.prompt}
-          </p>
-        </div>
-      )}
+      <PromptDetail prompt={promptText} className="pt-1" />
     </div>
   );
 }

@@ -168,6 +168,15 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
 
   const selectedLayer = s.layers.find((l) => l.id === s.selectedLayerId) || null;
 
+  // The prompt the SOURCE asset was generated from, for images opened out of the
+  // library (their generation happened in an earlier session, so the canvas entry
+  // carries no prompt). Scoped to the seed image itself — once the user edits or
+  // adds another image, that entry's own prompt applies instead.
+  const sourceAssetPrompt =
+    s.image && resolvedSeedUrl && s.image.url === resolvedSeedUrl && source.assetId
+      ? (rawAssets || []).find((a) => a.id === source.assetId)?.generation_prompt || null
+      : null;
+
   // Flatten the live composite (base + overlays) to a native-res PNG: deselect so
   // transformer handles aren't baked in, let React + Konva redraw, then export.
   const flattenComposite = async () => {
@@ -234,6 +243,11 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
             // Carousel: rebind ONE card instead of the ad's single asset.
             ...(Number.isInteger(adEdit.cardIndex) ? { card_index: adEdit.cardIndex } : {}),
             image_data_url: dataUrl,
+            // Provenance for the new asset: the AI instruction that produced this
+            // image (null for a pure crop / text overlay) and the asset it came
+            // from, so the details panel can link back to the original.
+            edit_prompt: s.image?.prompt || null,
+            source_asset_id: source.assetId || null,
           }),
         });
         const d = await r.json().catch(() => ({}));
@@ -252,6 +266,10 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
         message_id: chatEdit.messageId,
         entry_id: chatEdit.entryId,
         image_data_url: dataUrl,
+        // These are new pixels, so the entry's old prompt no longer explains
+        // them. When the canvas edit carried an AI instruction, it becomes the
+        // entry's prompt (the previous one is kept as edited_from_prompt).
+        edit_prompt: s.image?.prompt || null,
       });
       // Opened from a chat creative card (saveToAssets): the edit isn't just a
       // swap on the card, it should land a real, referenceable asset in the
@@ -455,7 +473,14 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
         {/* Right side panel — AI edit, with image details pinned to the bottom. */}
         <div className="shrink-0 w-[244px] flex flex-col overflow-y-auto border-l border-slate/15 pl-3">
           <AIEditPanel hasImage={!!s.image} busy={s.busy} error={s.error} onApply={aiEdit} onAction={aiAction} onReshape={aiReshape} />
-          {s.image && <ImageDetails image={s.image} onSelectBase={s.selectOrAddBase} onRename={s.renameImage} />}
+          {s.image && (
+            <ImageDetails
+              image={s.image}
+              assetPrompt={sourceAssetPrompt}
+              onSelectBase={s.selectOrAddBase}
+              onRename={s.renameImage}
+            />
+          )}
         </div>
       </div>
 

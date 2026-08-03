@@ -18,7 +18,8 @@
  * turning the data URL into a durable asset first. Returns the updated draft (so
  * the editor re-renders) plus the new asset (so the assets cache can absorb it).
  *
- * Body:   { ad_index: number, image_data_url: string, card_index?: number }
+ * Body:   { ad_index: number, image_data_url: string, card_index?: number,
+ *            edit_prompt?: string, source_asset_id?: string }
  * Returns: { draft, asset }
  */
 
@@ -73,6 +74,13 @@ export async function POST(request, { params }) {
     if (hasCardIndex && (!Number.isInteger(cardIndex) || cardIndex < 0)) {
       return NextResponse.json({ error: "Invalid card_index" }, { status: 400 });
     }
+    // What the user asked the canvas to do (an AI edit instruction), plus the
+    // asset this was edited FROM. Both optional — a crop or a text overlay has
+    // no prompt, and the details panel simply shows no prompt section then.
+    const editPrompt = typeof body?.edit_prompt === "string" && body.edit_prompt.trim()
+      ? body.edit_prompt.trim().slice(0, 4000)
+      : null;
+    const sourceAssetId = typeof body?.source_asset_id === "string" ? body.source_asset_id : null;
     const decoded = decodeDataUrl(body?.image_data_url);
     if (!decoded) {
       return NextResponse.json(
@@ -147,6 +155,8 @@ export async function POST(request, { params }) {
         mime_type: decoded.mime,
         source_url: signed.signedUrl,
         description: "Edited in canvas",
+        ...(editPrompt ? { generation_prompt: editPrompt } : {}),
+        ...(sourceAssetId ? { generation_source_asset_id: sourceAssetId } : {}),
       })
       .select()
       .single();

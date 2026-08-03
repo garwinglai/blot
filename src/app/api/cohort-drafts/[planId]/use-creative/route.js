@@ -117,6 +117,10 @@ export async function POST(request, { params }) {
         derivationType: entry.derivation_type || "generated",
         width: entry.width || null,
         height: entry.height || null,
+        // Carry the prompt the chat card was generated from onto the ad's asset,
+        // so the plan's creative preview can explain the image too.
+        generationPrompt: entry.prompt || null,
+        generationSourceAssetId: entry.source_asset_id || null,
       });
     } catch (saveErr) {
       return NextResponse.json(
@@ -171,6 +175,10 @@ export async function POST(request, { params }) {
               derivationType: "generated",
               width: res.width || null,
               height: res.height || null,
+              // A variant is a reframe of the approved 1:1 — record the reframe
+              // instruction and point back at the image it was reframed from.
+              generationPrompt: reframeInstruction(aspect),
+              generationSourceAssetId: primaryAsset?.id || null,
             });
             return { aspect, ok: true, asset_id: asset.id, width: res.width || null, height: res.height || null };
           } catch (e) {

@@ -133,13 +133,17 @@ export function makeGeneratedImage({
   height = null,
   prompt = null,
   creative_context = null,
+  saved_to_asset_id = null,
 }) {
   return {
     id,
     url,
     derivation_type,
     source_asset_id,
-    saved_to_asset_id: null,
+    // Normally null — the user saves from the card. The chat ad-image tools
+    // auto-save instead, so the image is a bindable library asset the moment it
+    // exists (see emitGeneratedImage).
+    saved_to_asset_id,
     generated_at: new Date().toISOString(),
     width,
     height,
@@ -191,11 +195,21 @@ export function markEntrySaved(generatedImages, entryId, savedAssetId) {
  * derivation_type, saved_to_asset_id) is preserved, so the creative still binds
  * with the same copy/angle, now pointing at the edited image.
  */
-export function updateEntryUrl(generatedImages, entryId, newUrl) {
+export function updateEntryUrl(generatedImages, entryId, newUrl, editPrompt = null) {
   if (!Array.isArray(generatedImages)) return generatedImages;
-  return generatedImages.map((entry) =>
-    entry?.id === entryId ? { ...entry, url: newUrl } : entry,
-  );
+  return generatedImages.map((entry) => {
+    if (entry?.id !== entryId) return entry;
+    // New pixels mean the old prompt no longer explains this image. When the
+    // edit carried an instruction, that becomes the entry's prompt (and the
+    // previous one is kept as `edited_from_prompt` so the chain is readable).
+    if (!editPrompt) return { ...entry, url: newUrl };
+    return {
+      ...entry,
+      url: newUrl,
+      prompt: editPrompt,
+      ...(entry.prompt ? { edited_from_prompt: entry.prompt } : {}),
+    };
+  });
 }
 
 /**

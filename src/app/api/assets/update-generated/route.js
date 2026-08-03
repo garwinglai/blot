@@ -14,7 +14,8 @@
  * edits don't clutter the library; the bytes are swept when the conversation is
  * deleted (same lifecycle as the original generated image).
  *
- * Body:   { message_id: uuid, entry_id: string, image_data_url: string }
+ * Body:   { message_id: uuid, entry_id: string, image_data_url: string,
+ *            edit_prompt?: string }
  * Returns: { success: true, url }
  */
 
@@ -57,7 +58,7 @@ export async function POST(request) {
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
 
-    const { message_id, entry_id, image_data_url } = body || {};
+    const { message_id, entry_id, image_data_url, edit_prompt = null } = body || {};
     if (!message_id || !UUID_PATTERN.test(message_id)) {
       return NextResponse.json({ error: "Invalid message_id" }, { status: 400 });
     }
@@ -125,7 +126,12 @@ export async function POST(request) {
       return NextResponse.json({ error: "Failed to sign URL" }, { status: 500 });
     }
 
-    const updated = updateEntryUrl(generatedImages, entry_id, signed.signedUrl);
+    const updated = updateEntryUrl(
+      generatedImages,
+      entry_id,
+      signed.signedUrl,
+      typeof edit_prompt === "string" && edit_prompt.trim() ? edit_prompt.trim().slice(0, 4000) : null,
+    );
     const v = validateGeneratedImages(updated);
     if (!v.valid) {
       console.warn("[update-generated] invalid envelope after update", v.errors);

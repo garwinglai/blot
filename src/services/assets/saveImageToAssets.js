@@ -40,6 +40,11 @@ export function getImageExtension(url, contentType) {
  * @param {string|null} [params.sourceUrl] - Original source URL for dedup
  * @param {string|null} [params.productId] - Link asset to a product (DB UUID)
  * @param {number} [params.sortOrder] - Image order within the product (0 = default)
+ * @param {string|null} [params.generationPrompt] - The EXACT instruction sent to the
+ *        image model. Surfaced to the user wherever this image is previewed, so an
+ *        AI image is never an unexplained artifact. Null for uploads.
+ * @param {string|null} [params.generationSourceAssetId] - For an EDITED image, the
+ *        asset it was edited from (the prompt above is then the edit instruction).
  * @returns {Promise<{success: boolean, data: object|null, error: string|null}>}
  */
 export async function saveImageToAssets({
@@ -47,6 +52,7 @@ export async function saveImageToAssets({
   category, description = null, sourceUrl = null, isLogo = false,
   buffer: inputBuffer = null, contentType: inputContentType = null,
   productId = null, sortOrder = 0,
+  generationPrompt = null, generationSourceAssetId = null,
 }) {
   try {
     // Support direct buffer input (for template-rendered ads)
@@ -150,6 +156,11 @@ export async function saveImageToAssets({
         source_url: sourceUrl || imageUrl || null,
         description,
         resolution_score,
+        // Only stamped when the caller actually generated this image — an upload
+        // has no prompt, and writing an empty string would render a blank
+        // "Prompt" section on every preview.
+        ...(generationPrompt ? { generation_prompt: generationPrompt } : {}),
+        ...(generationSourceAssetId ? { generation_source_asset_id: generationSourceAssetId } : {}),
         ...(productId ? { product_id: productId, sort_order: sortOrder } : {}),
       })
       .select()

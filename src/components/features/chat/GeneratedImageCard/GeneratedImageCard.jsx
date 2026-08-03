@@ -33,7 +33,7 @@ export default function GeneratedImageCard({
   onSaved = null,        // optional callback: (asset) => void
 }) {
   const { saveGeneratedImage } = useAssets();
-  const { openCanvasModal } = useWorkspace();
+  const { openCanvasModal, openPanel } = useWorkspace();
   // Which action is in flight: null | "save" | "use". Lets the two buttons
   // show independent busy labels while both stay disabled during a request.
   const [busyAction, setBusyAction] = useState(null);
@@ -255,7 +255,9 @@ export default function GeneratedImageCard({
                 {derivationLabel(entry.derivation_type)}
               </p>
               {saved ? (
-                <SavedIndicator variant={savedVariant} />
+                // The badge doubles as the way in: the image is in the library
+                // now, so clicking it opens the asset panel on that library.
+                <SavedIndicator variant={savedVariant} onClick={() => openPanel("assets")} />
               ) : (
                 <button
                   type="button"

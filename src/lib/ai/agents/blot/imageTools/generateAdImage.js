@@ -50,6 +50,9 @@ export async function generateAdImage(context, { productImageUrls, productIds, p
     derivationType: "generated",
     prompt,
     sourceImageUrl: referenceUrls[0],
+    // Save on creation so build_campaign can bind this exact image by asset
+    // id — a chat-only entry has no id and gets silently dropped at build.
+    autoSaveToLibrary: true,
   });
   return { ok: true, entry };
 }
