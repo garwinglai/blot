@@ -63,7 +63,7 @@ export function createGenerateCreativeTool(ctx) {
       scene_prompt: z
         .string()
         .optional()
-        .describe("OPTIONAL scene hint, only when the user asked for something specific (e.g. 'on a kitchen counter', 'outdoors at sunset'). Omit it normally — the system already art-directs a distinct scene per angle from the angle's strategy, so you don't hand-write scenes. Pass this only to honor an explicit user request."),
+        .describe("OPTIONAL scene hint, only when the user asked for something specific (e.g. 'on a kitchen counter', 'outdoors at sunset'). Omit it normally — with no hint the ad is briefed from its angle and the image model designs the shot, which is what you want. Pass this ONLY to honor an explicit user request, and in their words."),
       headline_in_image: z
         .string()
         .optional()
@@ -123,7 +123,7 @@ export function createGenerateCreativeTool(ctx) {
         // competitor ad being treated as the product). Needs an actual shared ad.
         const isCopy = copy_reference_ad === true && seedUrls.length > 0 && use_image_as_is !== true;
 
-        const { imageResult, generatedCopy, scene, error } = await generateOneCreative({
+        const { imageResult, generatedCopy, instruction, error } = await generateOneCreative({
           ctx,
           supabase,
           userId,
@@ -169,7 +169,7 @@ export function createGenerateCreativeTool(ctx) {
           ctx,
           sourceUrl: imageResult.url,
           derivationType: use_image_as_is === true ? "provided" : "generated",
-          prompt: scene,
+          prompt: instruction,
           creativeContext,
           width: imageResult.width || null,
           height: imageResult.height || null,

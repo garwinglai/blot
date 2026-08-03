@@ -44,7 +44,7 @@ describe("generateCarouselCards", () => {
     generateOneCreative.mockImplementation(async () => genOk(call++));
     await generateCarouselCards(COMMON);
 
-    const scenes = generateOneCreative.mock.calls.map((c) => c[0].directedScene);
+    const scenes = generateOneCreative.mock.calls.map((c) => c[0].cardScene);
     expect(scenes).toEqual(CARD_SCENES.slice(0, DEFAULT_CAROUSEL_CARDS));
     expect(new Set(scenes).size).toBe(scenes.length); // all distinct
     // Carousel cards never burn in overlay text.

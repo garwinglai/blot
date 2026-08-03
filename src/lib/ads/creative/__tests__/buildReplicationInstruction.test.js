@@ -19,7 +19,7 @@ describe("buildReplicationInstruction", () => {
   it("locks a product element's identity (keep it exactly as shown)", () => {
     const out = buildReplicationInstruction({ elements: [{ role: "product" }] }).toLowerCase();
     expect(out).toContain("the second image is a product");
-    expect(out).toMatch(/keep it exactly as shown/);
+    expect(out).toMatch(/keep its design exactly as shown/);
     expect(out).toMatch(/do not redesign it/);
   });
 

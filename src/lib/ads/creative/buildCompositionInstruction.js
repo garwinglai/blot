@@ -41,10 +41,13 @@ export function buildCompositionInstruction({ prompt = null, headline = null } =
     "background from the second image.",
   );
 
-  // Identity lock on the subject — same discipline as buildAdInstruction.
+  // Identity lock on the subject — same discipline as buildAdInstruction: its
+  // DESIGN is fixed, its pose is not. Landing convincingly in a real background
+  // usually means a different angle or scale than the source photo had.
   parts.push(
-    "Keep the subject exactly as shown in the first image — same shape, colors, " +
-    "materials, label, text, and proportions. Do not redesign it.",
+    "Keep the subject's design exactly as shown in the first image — same colors, " +
+    "materials, pattern, and label. It can be posed and scaled to sit naturally in " +
+    "the background. Do not redesign it.",
   );
 
   // Preserve the provided background — it's the real environment, not a prompt.

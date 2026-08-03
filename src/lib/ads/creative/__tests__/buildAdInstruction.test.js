@@ -7,10 +7,21 @@ describe("buildAdInstruction", () => {
     expect(buildAdInstruction({ prompt: "   " })).toBe("");
   });
 
-  it("locks product identity (keep it exactly as shown)", () => {
+  it("locks the product's DESIGN (what it is), not its pose", () => {
     const out = buildAdInstruction({ prompt: "cozy Christmas living room" }).toLowerCase();
-    expect(out).toContain("keep the product exactly as shown");
-    expect(out).toMatch(/shape, colors|do not redesign/);
+    expect(out).toContain("keep the product's design exactly as shown");
+    expect(out).toMatch(/colors, materials, pattern, and label/);
+    expect(out).toContain("do not redesign it");
+  });
+
+  // Locking "shape and proportions" forbade the thing that makes an ad an ad —
+  // a pad half-out of a washing drum is draped and foreshortened. Identity is
+  // fixed; how the product sits in the frame is the scene's business.
+  it("explicitly frees the product to be posed by the scene", () => {
+    const out = buildAdInstruction({ prompt: "coming out of a washing machine" }).toLowerCase();
+    expect(out).toMatch(/posed however the scene needs/);
+    expect(out).toMatch(/folded or draped, held, in use, or partly out of view/);
+    expect(out).not.toMatch(/proportions/);
   });
 
   it("carries the user's scene verbatim and forbids invented props", () => {
@@ -56,7 +67,7 @@ describe("buildAdInstruction", () => {
       const out = buildAdInstruction({ prompt: "on a kitchen counter" }).toLowerCase();
       expect(out).not.toContain("style reference");
       // The product is still locked and the scene is still the only direction.
-      expect(out).toContain("keep the product exactly as shown");
+      expect(out).toContain("keep the product\u2019s design exactly as shown".replace("\u2019", "'"));
       expect(out).toContain("on a kitchen counter");
     });
   });
@@ -68,7 +79,7 @@ describe("buildAdInstruction", () => {
         products: [{ title: "Ellie Pad" }, { title: "Leo Bed" }],
       });
       expect(out).toContain("2 products");
-      expect(out.toLowerCase()).toContain("keep each product exactly as shown");
+      expect(out.toLowerCase()).toContain("keep each product's design exactly as shown");
       expect(out.toLowerCase()).toMatch(/do not redesign, merge, or leave out/);
       expect(out).toContain("both together in a cozy cabin");
     });
@@ -100,7 +111,7 @@ describe("buildAdInstruction", () => {
 
     it("stays singular for a one-element products array", () => {
       const out = buildAdInstruction({ prompt: "minimal shot", products: [{ title: "Ellie Pad" }] });
-      expect(out.toLowerCase()).toContain("keep the product exactly as shown");
+      expect(out.toLowerCase()).toContain("keep the product's design exactly as shown");
       expect(out).not.toContain("each product");
     });
   });

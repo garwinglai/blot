@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { buildCohortDirectionsPrompt } from "../buildCohortDirectionsPrompt";
-import { isCohortDiversityEnabled } from "../planCohortVisualDirections";
+import { buildCohortBriefsPrompt } from "../buildCohortBriefsPrompt";
+import { isCohortBriefEnabled } from "../planCohortBriefs";
 
 const CTX = {
   business: { industry: "Pets & Animals", target_audience: "design-obsessed pet parents" },
@@ -11,78 +11,86 @@ const ADS = [
   { ad_index: 1, angle: { label: "One pad beats a year of disposables", buyer_reason: "sick of re-buying pads", angle_strategy: "cost" } },
 ];
 
-describe("buildCohortDirectionsPrompt — set-level art direction with forced diversity", () => {
-  const prompt = buildCohortDirectionsPrompt({ creativeCtx: CTX, ads: ADS, product: { title: "Ellie Pad" }, hasProductImage: true });
+describe("buildCohortBriefsPrompt — set-level COPY brief", () => {
+  const prompt = buildCohortBriefsPrompt({ creativeCtx: CTX, ads: ADS, product: { title: "Ellie Pad" }, hasProductImage: true });
 
-  it("directs the WHOLE set together (names the ad count)", () => {
+  it("briefs the WHOLE set together (names the ad count)", () => {
     expect(prompt).toMatch(/set of 2 Meta ad/i);
   });
 
-  it("lists every ad with its angle so the model can differentiate them", () => {
+  it("lists every ad with its angle so the hooks can differ", () => {
     expect(prompt).toContain("Ad 0:");
     expect(prompt).toContain("Ad 1:");
     expect(prompt).toContain("Looks like it belongs");
     expect(prompt).toContain("One pad beats a year of disposables");
   });
 
-  it("mandates spreading environment, lighting, and camera across the set", () => {
-    expect(prompt).toMatch(/no two ads may share the same environment/i);
-    expect(prompt).toMatch(/vary the lighting/i);
-    expect(prompt).toMatch(/vary the camera/i);
-  });
-
-  it("surfaces the approved hook so the ad leads with it", () => {
+  it("carries the approved hook through so copy leads with what the owner signed off on", () => {
     expect(prompt).toContain("Why does every pee pad look like a hospital supply?");
-    expect(prompt).toMatch(/lead this ad's copy with it/i);
+    expect(prompt).toMatch(/lead with THAT line/i);
   });
 
-  it("mandates a distinct hook per ad within the same angle (no repeats)", () => {
-    expect(prompt).toMatch(/hooks? MUST be DISTINCT/i);
-    expect(prompt).toMatch(/scene must visually argue its HOOK/i);
+  it("requires distinct hooks for ads sharing an angle", () => {
+    expect(prompt).toMatch(/hooks MUST be DISTINCT/i);
   });
 
-  it("no longer references the deleted style anchor", () => {
-    expect(prompt).not.toMatch(/style anchor/i);
+  // The point of the rewrite: this pass must not art-direct. A scene written
+  // here is what over-specified the image model into the same flat shot.
+  it("explicitly refuses to art-direct", () => {
+    expect(prompt).toMatch(/You are NOT art-directing/i);
+    expect(prompt).toMatch(/do not describe scenes, settings, props, lighting, or camera/i);
   });
 
-  it("keeps the product locked and lets each ad decide on-image text", () => {
-    expect(prompt).toMatch(/product photo is locked/i);
-    // On-image words are now a per-ad decision (overlay_text), not banned outright.
-    expect(prompt).toContain("overlay_text");
+  it("carries no aesthetic mandate of any kind", () => {
+    expect(prompt).not.toMatch(/cinematic/i);
+    expect(prompt).not.toMatch(/even light/i);
+    expect(prompt).not.toMatch(/everyday setting/i);
+    expect(prompt).not.toMatch(/flat-lay/i);
+  });
+
+  it("still decides on-image words (a copy call, not a look call)", () => {
     expect(prompt).toMatch(/Words on the image/i);
-  });
-
-  it("steers the whole set native, not cinematic", () => {
-    expect(prompt).toMatch(/NATIVE/);
-    expect(prompt).toMatch(/no cinematic color grad/i);
-  });
-
-  it("holds diversity subordinate to the angle (never betray the angle for variety)", () => {
-    expect(prompt).toMatch(/diversity never means forcing a scene that betrays the angle/i);
+    expect(prompt).toContain("overlay_text");
   });
 
   it("notes the product photo is attached when present", () => {
     expect(prompt).toMatch(/photo of the actual product is attached/i);
-    const noImg = buildCohortDirectionsPrompt({ creativeCtx: CTX, ads: ADS, hasProductImage: false });
+    const noImg = buildCohortBriefsPrompt({ creativeCtx: CTX, ads: ADS, hasProductImage: false });
     expect(noImg).not.toMatch(/photo of the actual product is attached/i);
   });
 });
 
-describe("isCohortDiversityEnabled — kill switch (default on)", () => {
-  const orig = process.env.CREATIVE_COHORT_DIVERSITY_ENABLED;
+describe("isCohortBriefEnabled — kill switch (default on)", () => {
+  const origNew = process.env.CREATIVE_COHORT_BRIEF_ENABLED;
+  const origOld = process.env.CREATIVE_COHORT_DIVERSITY_ENABLED;
+  const restore = () => {
+    if (origNew === undefined) delete process.env.CREATIVE_COHORT_BRIEF_ENABLED;
+    else process.env.CREATIVE_COHORT_BRIEF_ENABLED = origNew;
+    if (origOld === undefined) delete process.env.CREATIVE_COHORT_DIVERSITY_ENABLED;
+    else process.env.CREATIVE_COHORT_DIVERSITY_ENABLED = origOld;
+  };
 
   it("defaults on when unset", () => {
+    delete process.env.CREATIVE_COHORT_BRIEF_ENABLED;
     delete process.env.CREATIVE_COHORT_DIVERSITY_ENABLED;
-    expect(isCohortDiversityEnabled()).toBe(true);
-    if (orig !== undefined) process.env.CREATIVE_COHORT_DIVERSITY_ENABLED = orig;
+    expect(isCohortBriefEnabled()).toBe(true);
+    restore();
   });
 
   it('only "false" disables it (kill switch)', () => {
+    process.env.CREATIVE_COHORT_BRIEF_ENABLED = "false";
+    expect(isCohortBriefEnabled()).toBe(false);
+    process.env.CREATIVE_COHORT_BRIEF_ENABLED = "true";
+    expect(isCohortBriefEnabled()).toBe(true);
+    restore();
+  });
+
+  // The old env var stays honored so a deploy that already killed this pass
+  // doesn't silently turn it back on under the new name.
+  it("still honors the older CREATIVE_COHORT_DIVERSITY_ENABLED kill switch", () => {
+    delete process.env.CREATIVE_COHORT_BRIEF_ENABLED;
     process.env.CREATIVE_COHORT_DIVERSITY_ENABLED = "false";
-    expect(isCohortDiversityEnabled()).toBe(false);
-    process.env.CREATIVE_COHORT_DIVERSITY_ENABLED = "true";
-    expect(isCohortDiversityEnabled()).toBe(true);
-    if (orig === undefined) delete process.env.CREATIVE_COHORT_DIVERSITY_ENABLED;
-    else process.env.CREATIVE_COHORT_DIVERSITY_ENABLED = orig;
+    expect(isCohortBriefEnabled()).toBe(false);
+    restore();
   });
 });

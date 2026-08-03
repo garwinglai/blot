@@ -98,7 +98,7 @@ export async function generateCarouselCards({
         ...baseArgs,
         // Each card gets its own scene; no burned-in overlay text on carousel
         // cards (the headline rides in the card's `name`, not the image).
-        directedScene: CARD_SCENES[i],
+        cardScene: CARD_SCENES[i],
         directedOverlayText: null,
       });
     } catch {
@@ -115,6 +115,7 @@ export async function generateCarouselCards({
       supabase,
       category: "lifestyle",
       sourceUrl: gen.imageResult.url,
+      generationPrompt: gen.instruction || null,
     });
     if (!saved?.success || !saved?.data?.id) {
       return null;

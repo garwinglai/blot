@@ -52,10 +52,14 @@ function lockFor(ordinal, role, note) {
     );
   }
   // product / object / unspecified all get the product-style identity lock.
+  // Design is locked, POSE is not — matching a reference ad's composition often
+  // needs the product at a different angle or in a different state than the
+  // catalog photo, and locking proportions blocks exactly that.
   const kind = role === "object" ? "an object" : "a product";
   return (
-    `${where} is ${kind}${hint} — keep it exactly as shown: same shape, colors, ` +
-    "materials, label, text, and proportions. Do not redesign it."
+    `${where} is ${kind}${hint} — keep its design exactly as shown: same colors, ` +
+    "materials, pattern, and label. It can be posed however the composition needs. " +
+    "Do not redesign it."
   );
 }
 

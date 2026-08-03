@@ -13,26 +13,19 @@
  * re-calling fills whatever is still open. Flips status generating →
  * ready_for_edit and drops a completion message when done.
  *
- * Reference images: resolved from the plan's product (the seed). Approved
- * boxes already carry the user's taste in the angles + copy direction; image
- * style-seeding from approved boxes is a follow-up.
+ * Reference images: always the plan's real product photo (or a box's own
+ * provided image). Prior generated ads are never reused as a reference — doing
+ * that made each new ad a re-render of the last one.
  */
 
 import { tool } from "ai";
 import { z } from "zod";
 import {
-  verifyPlan, resolvePlanId, loadDraft, writeDraft, patchPhaseState,
+  verifyPlan, resolvePlanId, loadDraft, patchPhaseState,
 } from "./sharedHelpers";
 import { PHASE_STATUSES } from "../phaseState";
-import { deriveStatus, applyBind } from "@/lib/ads/cohortDraft/cohortDraftShape";
-import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
-import { buildBrandKit } from "@/lib/brand/buildBrandKit";
-import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
-import { generateOneCreative } from "../generation/generateOneCreative";
-import { copyFromGeneratedAd } from "../generation/buildCreativeContext";
-import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
+import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { buildCohortCreatives } from "../generation/buildCohortCreatives";
-import { isUnifiedCreativeBuildEnabled } from "../flag";
 
 export function createGenerateRemainingCreativesTool(ctx) {
   const { supabase, userId } = ctx;
@@ -83,67 +76,10 @@ export function createGenerateRemainingCreativesTool(ctx) {
           return JSON.stringify({ ok: true, nothing_to_do: true, hint: "Every ad is already complete." });
         }
 
-        // Unified build path: fan out with bounded concurrency and NO
-        // pre-approved-seed requirement (buildCohortCreatives builds the first
-        // ads too, honoring each box's provided-image mode). Keeps this tool's
-        // lifecycle framing — flip to generating, run in the background, settle
-        // to ready_for_edit + announce. The legacy sequential loop below stays
-        // the live fallback while the flag is off.
-        if (isUnifiedCreativeBuildEnabled()) {
-          await patchPhaseState(supabase, userId, planId, {
-            status: PHASE_STATUSES.GENERATING,
-            generation_progress: {
-              total: (creatives || []).length,
-              completed: (creatives || []).length - openBoxes.length,
-              current_angle: null,
-              started_at: new Date().toISOString(),
-            },
-          });
-
-          Promise.resolve().then(async () => {
-            let filled = 0;
-            let requested = null;
-            try {
-              const res = await buildCohortCreatives({
-                ctx, supabase, userId, planId, plan, product, styleNote: style_note || null,
-              });
-              filled = res?.filled || 0;
-              if (Number.isInteger(res?.requested)) requested = res.requested;
-            } catch (err) {
-              console.error("[generate_remaining_creatives] unified build failed", {
-                plan_id: planId, error: err?.message,
-              });
-            }
-            await patchPhaseState(supabase, userId, planId, { status: PHASE_STATUSES.READY_FOR_EDIT });
-            await insertCompletionMessage({ supabase, planId, filled, requested });
-            console.log("[generate_remaining_creatives] unified done", { plan_id: planId, filled });
-          }).catch((err) => console.error("[generate_remaining_creatives] unified background unhandled", {
-            plan_id: planId, err: err?.message,
-          }));
-
-          return JSON.stringify({ ok: true, started: true, remaining: openBoxes.length });
-        }
-
-        // Seed from the images the user ALREADY approved (the complete boxes) —
-        // never the asset library. This carries the style the user blessed into
-        // the rest. If nothing's approved yet, there's no seed to match.
-        const approvedAssetIds = [
-          ...new Set(
-            (creatives || [])
-              .filter((c) => deriveStatus(c) === "complete" && c.asset_id)
-              .map((c) => c.asset_id),
-          ),
-        ];
-        const assetUrlMap = await resolveAssetUrls(supabase, userId, approvedAssetIds);
-        const productImageUrls = approvedAssetIds.map((id) => assetUrlMap[id]).filter(Boolean);
-        if (productImageUrls.length === 0) {
-          return JSON.stringify({
-            error: "no_approved_seed",
-            hint: "Build and approve at least one creative with the user first (they click 'Use this creative'), so the rest can match that style. Don't pull from the asset library.",
-          });
-        }
-
-        // Flip to generating + seed progress so the UI shows the batch running.
+        // Fan out with bounded concurrency and NO pre-approved-seed requirement:
+        // buildCohortCreatives builds the first ads too, honoring each box's
+        // provided-image mode. This tool owns the lifecycle framing — flip to
+        // generating, run in the background, settle to ready_for_edit + announce.
         await patchPhaseState(supabase, userId, planId, {
           status: PHASE_STATUSES.GENERATING,
           generation_progress: {
@@ -154,91 +90,29 @@ export function createGenerateRemainingCreativesTool(ctx) {
           },
         });
 
-        // Background fill — build the (expensive) copy context once and reuse
-        // it across every box. Write each box as it lands (resumable).
         Promise.resolve().then(async () => {
           let filled = 0;
+          let requested = null;
           try {
-            const brandKit = await buildBrandKit(supabase, userId);
-            const creativeCtx = await buildCreativePhaseContext({
-              supabase, userId, brandKit, plan, product, proposed: null,
+            const res = await buildCohortCreatives({
+              ctx, supabase, userId, planId, plan, product, styleNote: style_note || null,
             });
-
-            for (const box of openBoxes) {
-              try {
-                const { imageResult, generatedCopy, error } = await generateOneCreative({
-                  ctx, supabase, userId, plan, product,
-                  angle: box.angle,
-                  adIndex: box.ad_index,
-                  productImageUrls,
-                  // style_note is a consistent-look OVERLAY, not the whole scene —
-                  // each box still gets its own angle-specific art direction.
-                  styleNote: style_note || null,
-                  creativeCtx,
-                });
-                if (error || !imageResult?.ok) {
-                  console.warn("[generate_remaining_creatives] box gen failed", {
-                    plan_id: planId, ad_index: box.ad_index, error: error || imageResult?.error,
-                  });
-                  continue;
-                }
-
-                const saved = await saveImageToAssets({
-                  imageUrl: imageResult.url,
-                  fileName: `creative-${planId.slice(0, 8)}-ad${box.ad_index}`,
-                  userId,
-                  supabase,
-                  category: "lifestyle",
-                  sourceUrl: imageResult.url,
-                });
-                if (!saved.success || !saved.data?.id) {
-                  console.warn("[generate_remaining_creatives] asset save failed", {
-                    plan_id: planId, ad_index: box.ad_index, error: saved.error,
-                  });
-                  continue;
-                }
-
-                // Re-load + bind by ad_index so concurrent edits aren't clobbered.
-                const { creatives: cur, locked_state } = await loadDraft(supabase, userId, planId);
-                const idx = (cur || []).findIndex((c) => c?.ad_index === box.ad_index);
-                if (idx === -1) continue;
-                cur[idx] = applyBind(cur[idx], {
-                  angle: box.angle,
-                  asset_id: saved.data.id,
-                  copy: copyFromGeneratedAd(generatedCopy),
-                  cta: generatedCopy?.cta || null,
-                });
-                await writeDraft(supabase, userId, planId, cur, locked_state);
-                filled++;
-
-                await patchPhaseState(supabase, userId, planId, {
-                  generation_progress: {
-                    total: (cur || []).length,
-                    completed: (cur || []).filter((c) => deriveStatus(c) === "complete").length,
-                    current_angle: box.angle?.label || null,
-                    started_at: new Date().toISOString(),
-                  },
-                });
-              } catch (boxErr) {
-                console.warn("[generate_remaining_creatives] box threw", {
-                  plan_id: planId, ad_index: box.ad_index, error: boxErr?.message,
-                });
-              }
-            }
-          } catch (loopErr) {
-            console.error("[generate_remaining_creatives] loop failed", {
-              plan_id: planId, error: loopErr?.message,
+            filled = res?.filled || 0;
+            if (Number.isInteger(res?.requested)) requested = res.requested;
+          } catch (err) {
+            console.error("[generate_remaining_creatives] build failed", {
+              plan_id: planId, error: err?.message,
             });
           }
-
-          // Settle to ready_for_edit and announce, regardless of partial fills
-          // (any box that failed stays open and a re-call resumes it).
           await patchPhaseState(supabase, userId, planId, { status: PHASE_STATUSES.READY_FOR_EDIT });
-          await insertCompletionMessage({ supabase, planId, filled, requested: openBoxes.length });
-          console.log("[generate_remaining_creatives] done", { plan_id: planId, filled, requested: openBoxes.length });
-        }).catch((err) => console.error("[generate_remaining_creatives] background unhandled", { plan_id: planId, err: err?.message }));
+          await insertCompletionMessage({ supabase, planId, filled, requested });
+          console.log("[generate_remaining_creatives] done", { plan_id: planId, filled });
+        }).catch((err) => console.error("[generate_remaining_creatives] background unhandled", {
+          plan_id: planId, err: err?.message,
+        }));
 
         return JSON.stringify({ ok: true, started: true, remaining: openBoxes.length });
+
       } catch (err) {
         console.error("[creativePhase:tool] generate_remaining_creatives failed", {
           plan_id: planId, error: err?.message,

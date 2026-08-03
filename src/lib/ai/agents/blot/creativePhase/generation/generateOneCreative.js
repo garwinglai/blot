@@ -11,8 +11,10 @@
  *   - image: buildAdInstruction + Fal editImage (same path as generate_ad)
  *   - copy:  buildCreativePhaseContext + generateSingleAd (same path as runBatch)
  *
- * Returns { imageResult, generatedCopy, scene } — or { error } when there's no
- * usable product image. Callers inspect imageResult.ok for image failures.
+ * Returns { imageResult, generatedCopy, instruction } — or { error } when there's
+ * no usable product image or no angle to work from. Callers inspect
+ * imageResult.ok for image failures; `instruction` is the exact text the image
+ * model received, and is present even when the image call failed.
  *
  * Pass a pre-built `creativeCtx` to skip rebuilding the (expensive) brand /
  * anchor context — the generate-all loop builds it once and reuses it across
@@ -21,6 +23,7 @@
 
 import { editImage as runEditImage, removeBackground as runRemoveBackground } from "@/services/fal";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
+import { buildAngleBrief, techniqueForAdIndex } from "@/lib/ads/creative/angleDirection";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
 
 // Creative-phase image gen is nano-banana image-to-image with product
@@ -39,7 +42,6 @@ import { meterFor } from "@/lib/billing/credits";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateSingleAd } from "./generateSingleAd";
-import { generateVisualConcept } from "./generateVisualConcept";
 import { generateReplicationConcept } from "./generateReplicationConcept";
 
 // fetchProductGrounding lives in @/lib/ai/shared/productImages (imported above)
@@ -73,11 +75,14 @@ async function generateOneCreativeImpl({
   scenePrompt = null,
   headlineInImage = null,
   creativeCtx = null, // optional pre-built context (generate-all reuses one)
-  directedScene = null, // pre-planned scene from the cohort diversity pass — when
-                        // set, use it directly and SKIP the per-box art director
-                        // (the set was already directed together for diversity)
-  directedOverlayText = null, // cohort-decided on-image words for this ad (pairs
-                              // with directedScene). null → no text / decide per-box.
+  cardScene = null,   // carousel scaffolding: this card's role in the story. Added
+                      // to the angle brief (not a user scene, so it doesn't lock
+                      // the image model into literal mode).
+  directedOverlayText = null, // cohort-decided on-image words for this ad, written
+                              // alongside the hook. null → no text on the image.
+  directedReplaces = null,    // what this product displaces ("disposable pee pads"),
+                              // named by the cohort brief pass. Only the side-by-side
+                              // layout uses it; null → the generic phrasing.
   directedHook = null,  // pre-planned hook from the cohort brief pass — the copy
                         // LEADS with this exact line instead of re-inventing one
   useImageAsIs = false, // user's image is ad-ready — skip Fal, only write copy
@@ -150,7 +155,9 @@ async function generateOneCreativeImpl({
     return {
       imageResult: { ok: true, url: referenceUrls[0] },
       generatedCopy,
-      scene: null,
+      // Nothing was generated — these are the user's own pixels, so there is no
+      // prompt to record against them.
+      instruction: null,
     };
   }
 
@@ -204,24 +211,29 @@ async function generateOneCreativeImpl({
       meter: meterFor(ctx, "image"),
     });
     const [imageResult, generatedCopy] = await Promise.all([imagePromise, copyPromise]);
-    return { imageResult, generatedCopy, scene: concept?.scene || null };
+    return { imageResult, generatedCopy, instruction };
   }
 
-  // ALWAYS cut the product out of its background before generating. This path
-  // builds a brand-new scene per angle, so the seed's original background is
-  // discarded regardless — and a clean, isolated subject keeps the old setting
-  // from bleeding into the new ad. Done unconditionally rather than on an
-  // LLM-set flag: a bare product shot still photographs against *some* surface,
-  // and we can't trust the model to flag every busy seed. Cheap (birefnet),
-  // best-effort per image — a failed cutout falls back to the original URL, so
-  // generation never blocks on it. The ad-ready path returned above, so by here
-  // we are always generating a fresh ad.
-  const seedUrls = await Promise.all(
-    referenceUrls.map(async (url) => {
-      const cut = await runRemoveBackground(url, { meter: meterFor(ctx, "image") });
-      return cut || url;
-    }),
-  );
+  // Feed the product photo AS SHOT by default — background and all.
+  //
+  // This used to always run a birefnet cutout first, on the theory that an
+  // isolated subject keeps the old setting from bleeding into the new ad. In
+  // practice it costs more than it buys: a floating cutout gives the image model
+  // no real light or contact to work from, so the result reads as a product
+  // pasted onto a backdrop. The chat path has never cut anything out and it is
+  // the one producing ads worth running, on the same model.
+  //
+  // CREATIVE_SEED_CUTOUT_ENABLED="true" restores the old behavior per-deploy if a
+  // busy seed ever turns out to need it. Best-effort either way — a failed cutout
+  // falls back to the original URL, so generation never blocks on it.
+  const seedUrls = process.env.CREATIVE_SEED_CUTOUT_ENABLED === "true"
+    ? await Promise.all(
+        referenceUrls.map(async (url) => {
+          const cut = await runRemoveBackground(url, { meter: meterFor(ctx, "image") });
+          return cut || url;
+        }),
+      )
+    : referenceUrls;
 
   // Resolve the copy context once — both the copy and the art-direction call
   // ground on the same brand/product facts. Kick off copy immediately so it runs
@@ -233,43 +245,38 @@ async function generateOneCreativeImpl({
     adIndex: Number.isInteger(adIndex) ? adIndex : 0,
   });
 
-  // ART DIRECTION. When the caller pre-planned this ad's scene as part of a
-  // COHORT pass (planCohortVisualDirections directs the whole set together so the
-  // ads spread across distinct environments/lighting/camera), use it directly and
-  // skip the per-box call — the diversity was already coordinated across siblings.
-  // Otherwise (one-at-a-time curation) art-direct THIS angle on its own: translate
-  // its strategy into a concrete scene so the ad looks distinct and on-message,
-  // instead of a generic hero shot. scenePrompt is the user's explicit scene hint;
-  // styleNote is a consistent-style overlay across a batch. The per-box art
-  // director is a QUALITY-PRESERVING fallback for a failed cohort pass — still a
-  // real, art-directed scene.
-  let scene = directedScene || null;
-  // On-image text is the art director's call. The cohort pass decides it alongside
-  // the scene (directedOverlayText); the per-box fallback decides it in the same
-  // call. An explicit headlineInImage (studio override) still wins when set.
-  let overlayText = suppressOverlayText ? null : (directedOverlayText || null);
-  if (!scene) {
-    const visual = await generateVisualConcept({
-      creativeCtx: resolvedCtx,
-      angle,
-      product,
-      // The user's explicit scene hint (if any) leads the art director.
-      userHint: scenePrompt,
-      styleNote,
-      // Give the art director eyes on the real product (the clean cut-outs) so the
-      // scene it designs physically fits the actual object, not just its name.
-      productImageUrls: seedUrls,
-    });
-    scene = visual?.scene || scenePrompt || null;
-    if (visual?.overlay_text && !suppressOverlayText) overlayText = visual.overlay_text;
+  // DIRECTION. No LLM writes a scene here, on purpose (see angleDirection.js).
+  // Two kinds of direction, treated differently:
+  //   - The USER's own scene (scenePrompt) is a scene: honor it literally, the
+  //     same way the chat path honors "coming out of a washing machine". A
+  //     one-line human brief outperforms a written-out scene, so we don't
+  //     elaborate on it.
+  //   - Otherwise the direction is this ad's ANGLE plus ONE staging technique,
+  //     assigned deterministically from ad_index. The image model designs the
+  //     shot. Because no ad's brief mentions another ad, a set cannot converge —
+  //     diversity comes from the rotation, not from asking a model to spread out.
+  const userScene = typeof scenePrompt === "string" ? scenePrompt.trim() : "";
+  const technique = techniqueForAdIndex(adIndex);
+  const directionParts = userScene
+    ? [userScene]
+    : [
+        buildAngleBrief({ angle, technique, replaces: directedReplaces }),
+        cardScene || null,
+      ].filter(Boolean);
+  // A consistent-look note is the USER's style ask (e.g. "keep the bright
+  // outdoor look"), so it rides along in both modes.
+  if (styleNote) directionParts.push(`Keep this look consistent with the rest of the set: ${styleNote}.`);
+  const direction = directionParts.join(" ");
+  // HONEST FAILURE over a degraded ad: with no angle and no scene there is
+  // nothing to argue, and a generic "product on a background" filler spends real
+  // money. Leave the box open so the owner can retry. (Returns before any Fal
+  // credits are burned.)
+  if (!direction) {
+    return { error: "no_direction" };
   }
-  // HONEST FAILURE over a degraded ad: if no real scene could be art-directed,
-  // do NOT ship a generic "product on a background" filler. Leave the box open
-  // with an honest status so the owner can retry — a bland ad spends real money.
-  // (Returns before any Fal credits are burned.)
-  if (!scene) {
-    return { error: "art_direction_failed" };
-  }
+  // On-image text is a COPY decision, made with the hook by the cohort brief pass
+  // (directedOverlayText). An explicit headlineInImage (studio override) wins.
+  const overlayText = suppressOverlayText ? null : (directedOverlayText || null);
 
   // NO auto style anchor. Blot only ever looks at images the USER provided: the
   // product photo (the seed) and, on the explicit "make an ad like this" path, a
@@ -279,10 +286,13 @@ async function generateOneCreativeImpl({
   // every set to one aesthetic. The look now comes from the product + the
   // art-directed brief.
   const instruction = buildAdInstruction({
-    prompt: scene,
+    prompt: direction,
     products,
-    // Explicit override first, else the art director's decision (may be null).
+    // Explicit override first, else the cohort brief's decision (may be null).
     headline: headlineInImage || overlayText || null,
+    // The user's scene is honored literally; an angle brief is a starting point
+    // the image model is meant to design from.
+    mode: userScene ? "faithful" : "direct",
   });
 
   const imagePromise = runEditImage({
@@ -299,6 +309,8 @@ async function generateOneCreativeImpl({
   // imageResult carries { ok, url, width, height } — the dims flow onto the
   // creative card so the saved 1:1 asset records its native resolution. The
   // 4:5 / 9:16 variants are produced later by reframing this approved image
-  // (see the use-creative route), so no seed/scene needs to ride along here.
-  return { imageResult, generatedCopy, scene };
+  // (see the use-creative route), so no seed needs to ride along here.
+  // `instruction` is the EXACT text the image model got; callers persist it on
+  // the asset so the owner can read why an ad looks the way it does.
+  return { imageResult, generatedCopy, instruction, technique: technique.id };
 }

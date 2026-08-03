@@ -1,37 +1,51 @@
 /**
- * planCohortVisualDirections — ONE LLM call that art-directs the WHOLE creative
- * set at once, so the ads spread across distinct visual territories instead of
- * each being designed blind to its siblings (the near-duplicate problem).
+ * planCohortBriefs — ONE LLM call that writes the COPY brief for a whole creative
+ * set: each ad's opening hook, and whether a short line belongs on its image.
  *
- * Replaces N independent per-angle generateVisualConcept calls with one
- * coordinated pass: fewer LLM calls AND real, forced diversity (no two ads share
- * an environment / lighting / camera). Returns a map ad_index -> { scene,
- * technique }, or null on any failure — a null lets the caller fall back to the
- * per-box art director, so the set still builds (just without coordination).
+ * Written together, with the set in view, for one reason: two ads on the same
+ * angle must not open with the same line. That is a real cross-ad constraint and
+ * text is where it belongs.
  *
- * Kill switch: CREATIVE_COHORT_DIVERSITY_ENABLED="false" reverts to the per-box
- * path (default on).
+ * What this deliberately does NOT do any more is write SCENES. Visual variety is
+ * now structural — each ad is assigned a different staging technique by ad_index
+ * (see angleDirection.js) and the image model designs the shot. Asking one model
+ * to "spread the set" across four angles for the same product anchored it on one
+ * idea, and the scenes it wrote (setting, props, lighting, camera, in 1-3
+ * sentences) over-specified the image model into the same flat shot every time.
+ * A one-line brief plus a locked product photo beats a written-out scene.
+ *
+ * It also names what the product REPLACES, when there is an obvious one. That is
+ * a market-knowledge question (what does a washable pad displace?), so it belongs
+ * to a text model that can see the product — not to the image model, which would
+ * have to guess it while also composing the shot.
+ *
+ * Returns a map ad_index -> { hook, overlay_text, replaces }, or null on any
+ * failure — a null just means each ad falls back to writing its own hook.
+ *
+ * Kill switch: CREATIVE_COHORT_BRIEF_ENABLED="false" (the older
+ * CREATIVE_COHORT_DIVERSITY_ENABLED is still honored) skips the pass entirely.
  */
 
 import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai";
-import { buildCohortDirectionsPrompt } from "./buildCohortDirectionsPrompt";
+import { buildCohortBriefsPrompt } from "./buildCohortBriefsPrompt";
 
-const COHORT_DIRECTIONS_TIMEOUT_MS = 45000;
+const COHORT_BRIEFS_TIMEOUT_MS = 45000;
 const MAX_PRODUCT_IMAGES = 3;
 
-export function isCohortDiversityEnabled() {
+export function isCohortBriefEnabled() {
+  if (process.env.CREATIVE_COHORT_BRIEF_ENABLED === "false") return false;
   return process.env.CREATIVE_COHORT_DIVERSITY_ENABLED !== "false";
 }
 
-export const cohortDirectionsSchema = z.object({
+export const cohortBriefsSchema = z.object({
   set_reasoning: z
     .string()
     .min(20)
     .describe(
-      "How you're spreading the SET across distinct visual territories — the environment, lighting, and camera each ad claims so no two overlap.",
+      "How you're keeping the hooks distinct — the entry point each ad claims, so no two lead with the same idea.",
     ),
-  directions: z
+  briefs: z
     .array(
       z.object({
         ad_index: z.number().int(),
@@ -40,15 +54,14 @@ export const cohortDirectionsSchema = z.object({
           .min(3)
           .max(160)
           .describe(
-            "The one-line hook this ad's copy leads with — the first thing the viewer reads (~5-12 words). Lead with the angle's Approved hook when shown (a close variant is fine); DISTINCT from any other ad in the same angle. Grounded in the real buyer_reason + brand proof; no hype words, no invented stats.",
+            "The one-line hook this ad's copy leads with — the first thing the viewer reads (~5-12 words). Lead with the angle's Approved hook when shown (a close variant is fine); DISTINCT from any other ad in the set. Grounded in the real buyer_reason + brand proof; no hype words, no invented stats.",
           ),
-        technique: z.enum(["contrast", "problem_moment", "before_after", "payoff_in_use"]),
-        scene: z
+        replaces: z
           .string()
-          .min(20)
-          .max(1200)
+          .max(60)
+          .optional()
           .describe(
-            "A short, plain scene for an image model that ARGUES this ad's angle in one glance — not a plain product-on-white shot. A NATIVE feed photo: clean, natural, even light and an everyday setting; NOT a movie still (no cinematic color grade, moody drama, or glow). Name only what's in frame — the setting, the props, how the product is used. Describe the world around the product (its appearance is locked). ONE short paragraph, 1-3 sentences. Keep on-image words in overlay_text, not here. No logos or watermarks.",
+            "The specific thing this product replaces for THIS buyer, as a plain noun phrase of 2-6 words (e.g. \"disposable pee pads\", \"a monthly cleaning service\"). Name it only when there is an obvious one you can see from the product and the angle; omit it entirely rather than guessing. Used to stage a side-by-side, so it must be a real, picturable object — never an abstraction like \"wasted money\".",
           ),
         overlay_text: z
           .string()
@@ -68,9 +81,9 @@ export const cohortDirectionsSchema = z.object({
  * @param {Array}  args.boxes        - open cohort boxes ([{ ad_index, angle }])
  * @param {Object} [args.product]    - { title, description, ... }
  * @param {string[]} [args.productImageUrls] - representative product photo(s) for vision
- * @returns {Promise<Object|null>} map ad_index -> { scene, hook, technique }, or null
+ * @returns {Promise<Object|null>} map ad_index -> { hook, overlay_text, replaces }, or null
  */
-export async function planCohortVisualDirections({
+export async function planCohortBriefs({
   creativeCtx,
   boxes,
   product = null,
@@ -86,45 +99,40 @@ export async function planCohortVisualDirections({
       .filter(Boolean)
       .slice(0, MAX_PRODUCT_IMAGES);
 
-    const prompt = buildCohortDirectionsPrompt({
+    const prompt = buildCohortBriefsPrompt({
       creativeCtx,
       ads,
       product,
       hasProductImage: images.length > 0,
     });
 
-    // Multimodal when we have the product photo — same as the per-angle director,
-    // so the scenes physically fit the real object.
+    // Multimodal when we have the product photo — a hook that names something
+    // visibly true of the real object lands harder than one written from a title.
     const content = [{ type: "text", text: prompt }];
     for (const url of images) content.push({ type: "image", image: url });
 
     const callPromise = generateObjectWithFallback("chat", {
-      schema: cohortDirectionsSchema,
+      schema: cohortBriefsSchema,
       messages: [{ role: "user", content }],
-      temperature: 0.85, // variety, but the diversity mandate carries the spread
+      temperature: 0.85,
     });
     const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error("cohort_directions_timeout")), COHORT_DIRECTIONS_TIMEOUT_MS),
+      setTimeout(() => reject(new Error("cohort_briefs_timeout")), COHORT_BRIEFS_TIMEOUT_MS),
     );
     const { object } = await Promise.race([callPromise, timeoutPromise]);
 
     const byIndex = {};
-    for (const d of object?.directions || []) {
-      const scene = typeof d?.scene === "string" ? d.scene.trim() : "";
-      const hook = typeof d?.hook === "string" ? d.hook.trim() : "";
-      const overlayText = typeof d?.overlay_text === "string" ? d.overlay_text.trim() : "";
-      if (Number.isInteger(d?.ad_index) && scene) {
-        byIndex[d.ad_index] = {
-          scene,
-          hook: hook || null,
-          technique: d.technique || null,
-          overlay_text: overlayText || null,
-        };
+    for (const b of object?.briefs || []) {
+      const hook = typeof b?.hook === "string" ? b.hook.trim() : "";
+      const overlayText = typeof b?.overlay_text === "string" ? b.overlay_text.trim() : "";
+      const replaces = typeof b?.replaces === "string" ? b.replaces.trim() : "";
+      if (Number.isInteger(b?.ad_index) && hook) {
+        byIndex[b.ad_index] = { hook, overlay_text: overlayText || null, replaces: replaces || null };
       }
     }
     return Object.keys(byIndex).length ? byIndex : null;
   } catch (err) {
-    console.warn("[planCohortVisualDirections] failed:", err?.message);
+    console.warn("[planCohortBriefs] failed:", err?.message);
     return null;
   }
 }

@@ -15,6 +15,17 @@
  *     model what the thing IS, so it composes a fitting scene — but the IMAGE
  *     is the source of truth for how it LOOKS, and identity is asserted hard.
  *
+ * Two modes, because the two callers hand in different KINDS of text:
+ *
+ *  - "faithful" (default) — `prompt` is a SCENE somebody asked for (the chat
+ *    path: the user's own words). Carry it exactly; never invent extra subjects,
+ *    props, or story on top of what they said.
+ *  - "direct" — `prompt` is a strategic BRIEF, not a scene (the campaign path:
+ *    what the ad must sell + how to stage it, from angleDirection). There is no
+ *    scene to be faithful to, so the model is told to design one. Forbidding
+ *    invention here is what produced flat, literal ads: a brief with nothing to
+ *    elaborate on renders as an inventory.
+ *
  * Faithful, not inflated: carry the user's scene request; never invent extra
  * subjects, props, or story.
  *
@@ -29,12 +40,13 @@
  *        one entry per product image (grounding optional per entry); length sets
  *        singular vs plural phrasing
  * @param {string|null} [args.headline] — short in-image text to bake (optional)
+ * @param {"faithful"|"direct"} [args.mode] — how to treat `prompt` (see above)
  * @returns {string}
  */
 
 const MAX_DESCRIPTION_CHARS = 500; // enough to ground, not enough to bloat
 
-export function buildAdInstruction({ prompt, products = [], headline = null }) {
+export function buildAdInstruction({ prompt, products = [], headline = null, mode = "faithful" }) {
   const scene = (prompt || "").trim();
   if (!scene) return "";
 
@@ -42,18 +54,28 @@ export function buildAdInstruction({ prompt, products = [], headline = null }) {
   const parts = [];
 
   // Identity lock comes first — the product(s) must stay unmistakably themselves.
+  //
+  // IDENTITY, not presentation. This used to say "same shape… and proportions",
+  // which forbids the thing that makes an ad an ad: a pad half-out of a washing
+  // drum is draped and foreshortened, nothing like its flat catalog proportions.
+  // Locking that made every generation a packshot on a new background. What must
+  // not change is what the product IS — its design, colors, materials, pattern,
+  // branding. How it sits in the frame is the scene's business.
+  const posing = (subject) =>
+    `${subject} can be posed however the scene needs — any angle, folded or ` +
+    "draped, held, in use, or partly out of view.";
   if (count > 1) {
     parts.push(
       `Create an advertising image that places the ${count} products shown in the ` +
-      "provided images together into a new scene. Keep each product exactly as " +
-      "shown — same shape, colors, materials, label, text, and proportions. Do " +
-      "not redesign, merge, or leave out any of them.",
+      "provided images together into a new scene. Keep each product's design exactly " +
+      `as shown — same colors, materials, pattern, and label. ${posing("They")} ` +
+      "Do not redesign, merge, or leave out any of them.",
     );
   } else {
     parts.push(
       "Create an advertising image that places the product shown in the provided " +
-      "image into a new scene. Keep the product exactly as shown — same shape, " +
-      "colors, materials, label, text, and proportions. Do not redesign it.",
+      "image into a new scene. Keep the product's design exactly as shown — same " +
+      `colors, materials, pattern, and label. ${posing("It")} Do not redesign it.`,
     );
   }
 
@@ -72,8 +94,16 @@ export function buildAdInstruction({ prompt, products = [], headline = null }) {
   }
   if (ground.length) parts.push(ground.join(" "));
 
-  // The scene — the ONLY creative direction, straight from the user. No examples.
-  parts.push(`Scene: ${scene}. Build only this; do not add unrelated subjects or props.`);
+  // The creative direction — the ONLY one, and never a baked-in example.
+  if (mode === "direct") {
+    // A brief, not a scene: what's in the frame, then one line handing the rest
+    // over. Kept this short on purpose — every extra sentence here is another
+    // thing the image model renders literally instead of designing around.
+    parts.push(scene);
+    parts.push("Fill in the rest of the shot.");
+  } else {
+    parts.push(`Scene: ${scene}. Build only this; do not add unrelated subjects or props.`);
+  }
 
   // Optional short in-image text — quoted verbatim so it renders accurately.
   if (headline && headline.trim()) {

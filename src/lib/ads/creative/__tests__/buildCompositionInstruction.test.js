@@ -10,7 +10,7 @@ describe("buildCompositionInstruction", () => {
 
   it("locks the subject's identity (keep it exactly as shown)", () => {
     const out = buildCompositionInstruction({}).toLowerCase();
-    expect(out).toContain("keep the subject exactly as shown");
+    expect(out).toContain("keep the subject's design exactly as shown");
     expect(out).toMatch(/shape, colors|do not redesign/);
   });
 
