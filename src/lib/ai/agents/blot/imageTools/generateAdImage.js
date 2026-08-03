@@ -40,7 +40,17 @@ export async function generateAdImage(context, { productImageUrls, productIds, p
     return { ok: false, error: "No product image to build an ad from.", suggestion: "Attach a product photo or @-mention a product with an image." };
   }
 
-  const instruction = buildAdInstruction({ prompt, products, headline: headline || null });
+  const instruction = buildAdInstruction({
+    prompt,
+    products,
+    headline: headline || null,
+    // Same who-is-this-for grounding the campaign path gets, so a chat ad can't
+    // stage the wrong species either.
+    business: {
+      industry: context?.brandKit?.industry || null,
+      audience: context?.brandKit?.target_audience || null,
+    },
+  });
   const result = await runEditImage({ imageUrls: referenceUrls, instruction, model: context?.imageModel, meter: meterFor(context, "image") });
   if (!result.ok) return { ok: false, error: result.error, suggestion: result.suggestion };
 

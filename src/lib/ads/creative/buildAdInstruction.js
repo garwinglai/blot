@@ -41,10 +41,35 @@
  *        singular vs plural phrasing
  * @param {string|null} [args.headline] — short in-image text to bake (optional)
  * @param {"faithful"|"direct"} [args.mode] — how to treat `prompt` (see above)
+ * @param {{industry?: string|null, audience?: string|null}|null} [args.business]
+ *        who the product is FOR — the signal that keeps a pet brand's ad from
+ *        being staged with a human (and vice versa)
  * @returns {string}
  */
 
-export function buildAdInstruction({ prompt, products = [], headline = null, mode = "faithful" }) {
+// Long enough to carry what the product IS (a real description leads with that
+// — "a designer focused pet pee pad" is 30 chars), short enough to cut the
+// claims tail an image model would try to render.
+const MAX_DESCRIPTION_CHARS = 150;
+
+// The audience line answers ONE question: who is in the frame. Its head noun
+// phrase carries that ("Design-obsessed pet parents"); everything after the
+// first clause is positioning prose ("...willing to invest in premium,
+// well-designed accessories") that an image model would try to render. So cut at
+// the first clause boundary and cap hard.
+const MAX_AUDIENCE_CHARS = 60;
+
+export function audienceHead(audience) {
+  const raw = typeof audience === "string" ? audience.trim() : "";
+  if (!raw) return "";
+  const head = raw.split(/\b(?:who|that|which)\b|[,.;:]/)[0].trim();
+  const picked = head || raw;
+  if (picked.length <= MAX_AUDIENCE_CHARS) return picked;
+  const cut = picked.slice(0, MAX_AUDIENCE_CHARS);
+  return cut.slice(0, cut.lastIndexOf(" ")).trim() || cut.trim();
+}
+
+export function buildAdInstruction({ prompt, products = [], headline = null, mode = "faithful", business = null }) {
   const scene = (prompt || "").trim();
   if (!scene) return "";
 
@@ -77,17 +102,43 @@ export function buildAdInstruction({ prompt, products = [], headline = null, mod
     );
   }
 
-  // Grounding: WHAT the product is, so the scene fits the object. The title, and
-  // only the title.
+  // Grounding: WHAT the product is, so the scene fits the object.
   //
-  // The catalog description used to ride along here (up to 500 chars). It is
-  // marketing copy, and an image model draws what it reads: "absorbs and locks
-  // odor" isn't drawable, and "leak-proof core" invites a cutaway diagram. It was
-  // also redundant — the model is looking at the product photo and its identity
-  // is locked to it, so the picture already carries everything about how the
-  // thing LOOKS. The description still does its real work in the copy track.
-  const ground = products.map((p) => p?.title?.trim()).filter(Boolean);
-  if (ground.length) parts.push(ground.map((t) => `Product: ${t}.`).join(" "));
+  // The description is NOT decoration and must not be dropped. A title and a
+  // photo are often not enough to say what the thing is FOR: "Ellie Pad" plus a
+  // striped mat reads as a baby changing pad, and the model duly generated a
+  // crying baby for a dog brand. The description said "a designer focused pet
+  // pee pad" — the word "pet" was the whole fix.
+  //
+  // It is CAPPED instead, because the tail of a long description is marketing
+  // claims ("locks odor", "30-day guarantee") that an image model tries to draw.
+  // What it IS leads; what it PROMISES trails. Keep the head, drop the tail.
+  const ground = [];
+  for (const p of products) {
+    const title = p?.title?.trim();
+    const description = p?.description?.trim();
+    if (title) {
+      ground.push(`Product: ${title}.`);
+      if (description) ground.push(`${description.slice(0, MAX_DESCRIPTION_CHARS)}.`);
+    } else if (description) {
+      ground.push(`${description.slice(0, MAX_DESCRIPTION_CHARS)}.`);
+    }
+  }
+  if (ground.length) parts.push(ground.join(" "));
+
+  // WHO the product is for. This is the signal a title, a photo, and even a
+  // description can miss: "Ellie Pad" + a striped mat read as a baby changing
+  // pad and the model generated a crying BABY for a dog brand. A drink is for
+  // humans or for pets; a bed is for a person or an animal; nothing in the
+  // pixels says which. The business category does, in two words, and it does it
+  // for EVERY product — unlike a description, which only helps when whoever
+  // wrote it happened to name the category.
+  const industry = typeof business?.industry === "string" ? business.industry.trim() : "";
+  const audience = audienceHead(business?.audience);
+  const who = [];
+  if (industry) who.push(`Category: ${industry}.`);
+  if (audience) who.push(`Who it's for: ${audience}.`);
+  if (who.length) parts.push(who.join(" "));
 
   // The creative direction — the ONLY one, and never a baked-in example.
   if (mode === "direct") {

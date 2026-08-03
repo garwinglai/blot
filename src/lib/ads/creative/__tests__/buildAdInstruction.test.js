@@ -30,29 +30,37 @@ describe("buildAdInstruction", () => {
     expect(out.toLowerCase()).toContain("do not add unrelated subjects");
   });
 
-  it("grounds on the real product TITLE", () => {
+  it("grounds on the real product title + description", () => {
     const out = buildAdInstruction({
       prompt: "autumn vibe",
       products: [{ title: "Orthopedic Pet Bed", description: "Memory-foam bed for large dogs." }],
     });
     expect(out).toContain("Orthopedic Pet Bed");
+    expect(out).toContain("Memory-foam bed for large dogs.");
   });
 
-  // The catalog description is marketing copy and an image model DRAWS what it
-  // reads ("absorbs and locks odor" isn't drawable; "leak-proof core" invites a
-  // cutaway). It's also redundant — the product photo is attached and its
-  // identity is locked to it. The description belongs to the copy track.
-  it("keeps the catalog description OUT of the image prompt", () => {
+  // Regression: with the description stripped, "Ellie Pad" + a striped mat photo
+  // read as a baby changing pad and the model generated a crying BABY for a dog
+  // brand. A title and a photo do not always say what the product is FOR — the
+  // description is the only place the category lives.
+  it("carries the category word an image model needs to place the subject", () => {
     const out = buildAdInstruction({
-      prompt: "autumn vibe",
-      products: [{ title: "Orthopedic Pet Bed", description: "Memory-foam bed for large dogs." }],
+      prompt: "in a living room",
+      products: [{ title: "Ellie Pad", description: "A designer focused pet pee pad" }],
     });
-    expect(out).not.toContain("Memory-foam bed for large dogs.");
+    expect(out).toContain("pet pee pad");
   });
 
-  it("carries no description text even when there is no title to anchor it", () => {
-    const out = buildAdInstruction({ prompt: "scene", products: [{ description: "x".repeat(2000) }] });
-    expect(out).not.toContain("xxxx");
+  it("caps a long description so the claims tail can't be drawn", () => {
+    const long = `A pet pee pad. ${"claim ".repeat(200)}`;
+    const out = buildAdInstruction({ prompt: "scene", products: [{ title: "Pad", description: long }] });
+    expect(out).toContain("A pet pee pad.");
+    expect(out).not.toContain("claim ".repeat(40));
+  });
+
+  it("still grounds on a description when there is no title", () => {
+    const out = buildAdInstruction({ prompt: "scene", products: [{ description: "A pet pee pad" }] });
+    expect(out).toContain("A pet pee pad");
   });
 
   it("bakes a quoted headline verbatim when given", () => {
@@ -94,7 +102,7 @@ describe("buildAdInstruction", () => {
       expect(out).toContain("both together in a cozy cabin");
     });
 
-    it("grounds each product by title", () => {
+    it("grounds each product that has catalog data", () => {
       const out = buildAdInstruction({
         prompt: "on a wooden table",
         products: [
@@ -104,8 +112,8 @@ describe("buildAdInstruction", () => {
       });
       expect(out).toContain("Ellie Pad");
       expect(out).toContain("Leo Bed");
-      expect(out).not.toContain("Washable pee pad.");
-      expect(out).not.toContain("Memory-foam dog bed.");
+      expect(out).toContain("Washable pee pad.");
+      expect(out).toContain("Memory-foam dog bed.");
     });
 
     it("handles a mix of grounded and ungrounded products without leaking blanks", () => {
@@ -124,5 +132,54 @@ describe("buildAdInstruction", () => {
       expect(out.toLowerCase()).toContain("keep the product's design exactly as shown");
       expect(out).not.toContain("each product");
     });
+  });
+});
+
+// The category is the only signal that works for EVERY product. A description
+// helps only when whoever wrote it happened to name the species; "Ellie Pad" +
+// a striped mat photo read as a baby changing pad and produced a crying baby
+// for a dog brand. A drink, a bed, a blanket — nothing in the pixels says
+// whether it's for a person or an animal.
+describe("buildAdInstruction — who the product is for", () => {
+  const business = {
+    industry: "Pets & Animals",
+    audience: "Design-obsessed pet parents who value modern home aesthetics and are willing to invest in premium accessories",
+  };
+
+  it("states the category so the right subject is staged", () => {
+    const out = buildAdInstruction({ prompt: "in a living room", products: [{ title: "Ellie Pad" }], business });
+    expect(out).toContain("Category: Pets & Animals.");
+  });
+
+  it("keeps only the audience's head noun phrase, not the positioning prose", () => {
+    const out = buildAdInstruction({ prompt: "scene", products: [{ title: "Ellie Pad" }], business });
+    expect(out).toContain("Who it's for: Design-obsessed pet parents.");
+    expect(out).not.toContain("willing to invest");
+    expect(out).not.toContain("premium");
+  });
+
+  it("works the other way round — a human product reads as human", () => {
+    const out = buildAdInstruction({
+      prompt: "scene",
+      products: [{ title: "Cloud Duvet" }],
+      business: { industry: "Home & Furniture", audience: "New parents furnishing a first home" },
+    });
+    expect(out).toContain("Category: Home & Furniture.");
+    expect(out).toContain("Who it's for: New parents furnishing a first home.");
+  });
+
+  it("omits the block entirely when there's no brand context", () => {
+    const out = buildAdInstruction({ prompt: "scene", products: [{ title: "Ellie Pad" }] });
+    expect(out).not.toContain("Category:");
+    expect(out).not.toContain("Who it's for:");
+  });
+
+  it("survives an audience that is one long unpunctuated run", () => {
+    const out = buildAdInstruction({
+      prompt: "scene",
+      products: [{ title: "X" }],
+      business: { industry: "Pets & Animals", audience: "a".repeat(300) },
+    });
+    expect(out).toMatch(/Who it's for: a{1,60}\./);
   });
 });

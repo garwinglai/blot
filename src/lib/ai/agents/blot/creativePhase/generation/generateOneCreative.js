@@ -290,6 +290,13 @@ async function generateOneCreativeImpl({
   const instruction = buildAdInstruction({
     prompt: direction,
     products,
+    // Who the ad is for — keeps a pet brand's scene from being staged with a
+    // human (the "crying baby on a dog pee pad" bug) regardless of how the
+    // product description happens to be written.
+    business: {
+      industry: resolvedCtx?.business?.industry || null,
+      audience: resolvedCtx?.business?.target_audience || null,
+    },
     // Explicit override first, else the cohort brief's decision (may be null).
     headline: headlineInImage || overlayText || null,
     // The user's scene is honored literally; an angle brief is a starting point
