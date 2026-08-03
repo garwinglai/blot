@@ -1,0 +1,174 @@
+import { describe, it, expect } from "vitest";
+import { normalizeUsage, addUsage, hasUsage, estimateUsage, costFromProviderMetadata } from "../usage";
+import { costUsdForLLM, creditsForLLM, LLM_PRICES } from "../creditConfig";
+
+// The shape @ai-sdk/anthropic v3 actually returns through AI SDK v6. `inputTokens`
+// is the TOTAL — the provider maps it as input + cache_creation + cache_read.
+const v6Usage = ({ input = 0, cacheRead = 0, cacheWrite = 0, output = 0 }) => ({
+  inputTokens: input + cacheRead + cacheWrite,
+  inputTokenDetails: { noCacheTokens: input, cacheReadTokens: cacheRead, cacheWriteTokens: cacheWrite },
+  outputTokens: output,
+  outputTokenDetails: { textTokens: output, reasoningTokens: undefined },
+  totalTokens: input + cacheRead + cacheWrite + output,
+});
+
+describe("reading AI SDK v6 usage", () => {
+  // The regression that motivated this module: call sites read `promptTokens` /
+  // `completionTokens`, which v6 does not define. Reading them yields undefined,
+  // which coerces to zero — so a real turn billed nothing and nothing threw.
+  it("reads v6 field names, which the v4 names would have missed", () => {
+    const usage = v6Usage({ input: 5000, cacheRead: 45000, output: 800 });
+    expect(usage.promptTokens).toBeUndefined();
+    expect(usage.completionTokens).toBeUndefined();
+
+    const u = normalizeUsage(usage);
+    expect(u.inputTokens).toBe(50000);
+    expect(u.outputTokens).toBe(800);
+    expect(u.measured).toBe(true);
+  });
+
+  it("still reads legacy v4 and internal shapes", () => {
+    expect(normalizeUsage({ promptTokens: 100, completionTokens: 20 }).inputTokens).toBe(100);
+    expect(normalizeUsage({ prompt: 100, completion: 20 }).outputTokens).toBe(20);
+  });
+
+  // v6 folds reasoning into outputTokens; v4 reported it separately. Adding it
+  // unconditionally would double-bill thinking tokens on the v6 path.
+  it("does not double-count reasoning tokens on v6 usage", () => {
+    const u = normalizeUsage({
+      inputTokens: 1000,
+      outputTokens: 900, // already includes the 400 thinking tokens
+      outputTokenDetails: { reasoningTokens: 400 },
+      totalTokens: 1900,
+    });
+    expect(u.outputTokens).toBe(900);
+  });
+
+  it("treats a missing or malformed usage object as nothing to bill", () => {
+    expect(hasUsage(normalizeUsage(null))).toBe(false);
+    expect(hasUsage(normalizeUsage({}))).toBe(false);
+    expect(normalizeUsage(undefined).totalTokens).toBe(0);
+  });
+
+  it("bills a retried turn for both streams", () => {
+    const total = addUsage(v6Usage({ input: 1000, output: 100 }), v6Usage({ input: 800, output: 50 }));
+    expect(total.inputTokens).toBe(1800);
+    expect(total.outputTokens).toBe(150);
+  });
+});
+
+describe("cache-aware pricing", () => {
+  // Anthropic serves a cache read at ~10% of fresh input. Billing the whole
+  // `inputTokens` total at the full input rate is the expensive mistake, because
+  // on a long conversation most of the prompt is a cache hit every turn.
+  it("charges cached input at the cache rate, not the full input rate", () => {
+    const heavy = v6Usage({ input: 5000, cacheRead: 45000, output: 800 });
+    const p = LLM_PRICES["claude-sonnet"];
+
+    const expected =
+      (5000 * p.input + 45000 * p.cacheRead + 800 * p.output) / 1_000_000;
+    expect(costUsdForLLM("claude-sonnet", heavy)).toBeCloseTo(expected, 10);
+
+    // What the old math charged: every input token at the fresh rate.
+    const naive = (50000 * p.input + 800 * p.output) / 1_000_000;
+    expect(naive / expected).toBeGreaterThan(3); // the overcharge this fixes
+  });
+
+  it("charges the write premium when a cache entry is created", () => {
+    const p = LLM_PRICES["claude-sonnet"];
+    const withWrite = costUsdForLLM("claude-sonnet", v6Usage({ input: 0, cacheWrite: 10000 }));
+    expect(withWrite).toBeCloseTo((10000 * p.input * 1.25) / 1_000_000, 10);
+    // A write costs MORE than fresh input, and far more than a read.
+    expect(withWrite).toBeGreaterThan(costUsdForLLM("claude-sonnet", v6Usage({ input: 10000 })));
+  });
+
+  // Models with no verified cached-input price must not silently get a discount.
+  // GPT-5.2 has none in the table, but it does not need one: OpenRouter reports
+  // the real dollar cost, which supersedes this math entirely.
+  it("falls back to the full input rate when a model has no cache price", () => {
+    expect(LLM_PRICES["gpt-5.2"].cacheRead).toBeUndefined();
+    const cached = costUsdForLLM("gpt-5.2", v6Usage({ input: 0, cacheRead: 10000 }));
+    const fresh = costUsdForLLM("gpt-5.2", v6Usage({ input: 10000 }));
+    expect(cached).toBeCloseTo(fresh, 10);
+  });
+
+  // Gemini turns on implicit caching by default, so it reports cached tokens
+  // whether or not we asked for a cache. Without a cacheRead price those tokens
+  // billed at the full input rate — a real overcharge on every Gemini turn.
+  it("gives every Gemini model the documented 90% cached-input discount", () => {
+    for (const key of ["gemini-3.5-flash", "gemini-3.1-flash-lite"]) {
+      const p = LLM_PRICES[key];
+      expect(p.cacheRead, `${key} has no cacheRead price`).toBeGreaterThan(0);
+      // Google documents cached input at 10% of standard input on 2.5+ models.
+      expect(p.cacheRead / p.input, `${key} discount`).toBeCloseTo(0.1, 6);
+    }
+  });
+
+  it("bills a cache-heavy Gemini turn far below the naive input rate", () => {
+    const heavy = v6Usage({ input: 2000, cacheRead: 38000, output: 400 });
+    const p = LLM_PRICES["gemini-3.5-flash"];
+    const naive = (40000 * p.input + 400 * p.output) / 1_000_000;
+    expect(costUsdForLLM("gemini-3.5-flash", heavy)).toBeLessThan(naive / 2);
+  });
+
+  // Usage with no cache activity has to price exactly as it did before, or this
+  // change would silently move every non-Anthropic bill.
+  it("leaves uncached turns priced exactly as before", () => {
+    const p = LLM_PRICES["claude-opus"];
+    const usage = v6Usage({ input: 20000, output: 900 });
+    expect(costUsdForLLM("claude-opus", usage)).toBeCloseTo(
+      (20000 * p.input + 900 * p.output) / 1_000_000, 10,
+    );
+    expect(creditsForLLM("claude-opus", usage)).toBeGreaterThan(0);
+  });
+});
+
+describe("the estimate fallback", () => {
+  it("marks estimated usage so an audit can tell it from measured usage", () => {
+    const est = estimateUsage({ inputChars: 7000, outputChars: 3500 });
+    expect(est.measured).toBe(false);
+    expect(est.outputTokens).toBe(1000);
+    expect(normalizeUsage(v6Usage({ input: 10, output: 10 })).measured).toBe(true);
+  });
+
+  // Tool definitions, arguments, and results all pass through the model as
+  // tokens. An estimate that counts only the prompt and the reply undercounts a
+  // tool-heavy Blot turn badly, which is the direction that loses money.
+  it("counts tool traffic as input, not just the prompt and reply", () => {
+    const promptOnly = estimateUsage({ inputChars: 4000, outputChars: 500 });
+    const withTools = estimateUsage({ inputChars: 4000 + 60000, outputChars: 500 });
+    expect(withTools.inputTokens).toBeGreaterThan(promptOnly.inputTokens * 10);
+  });
+});
+
+describe("provider-reported cost wins over our price table", () => {
+  // OpenRouter is the only provider we use that returns a dollar figure.
+  // Anthropic and Google return token counts only, which is why the price table
+  // has to exist at all — but where a real number exists, it is authoritative.
+  it("bills OpenRouter's reported cost instead of token math", () => {
+    const usage = { ...v6Usage({ input: 10000, output: 500 }), reportedCostUsd: 0.0731 };
+    expect(costUsdForLLM("gpt-5.2", usage)).toBe(0.0731);
+    // ...and that is NOT what our table would have computed.
+    expect(costUsdForLLM("gpt-5.2", v6Usage({ input: 10000, output: 500 }))).not.toBe(0.0731);
+  });
+
+  it("reads the cost off OpenRouter provider metadata", () => {
+    expect(costFromProviderMetadata({ openrouter: { usage: { cost: 0.0042 } } })).toBe(0.0042);
+  });
+
+  // Anthropic and Google send no cost, so these must fall through to the table
+  // rather than silently billing zero.
+  it("falls back to the price table when no cost is reported", () => {
+    for (const pm of [null, undefined, {}, { anthropic: {} }, { openrouter: { usage: {} } }]) {
+      expect(costFromProviderMetadata(pm)).toBeNull();
+    }
+    expect(costUsdForLLM("claude-sonnet", v6Usage({ input: 10000, output: 500 }))).toBeGreaterThan(0);
+  });
+
+  it("ignores a zero or malformed reported cost rather than billing nothing", () => {
+    for (const bad of [0, -1, "1.23", NaN, null]) {
+      const usage = { ...v6Usage({ input: 10000, output: 500 }), reportedCostUsd: bad };
+      expect(costUsdForLLM("gpt-5.2", usage), String(bad)).toBeGreaterThan(0);
+    }
+  });
+});

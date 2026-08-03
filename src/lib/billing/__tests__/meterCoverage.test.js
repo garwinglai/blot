@@ -1,0 +1,129 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+
+/**
+ * Structural guard against silent COGS leaks.
+ *
+ * Metering is OPT-IN: a router or Fal call with no meter still runs, still costs
+ * us real money, and returns a perfectly normal-looking response. Nothing fails.
+ * That has now caused the same class of bug more than once — most recently free
+ * reel generation at roughly $2 a clip, and an unmetered LLM call inside every
+ * campaign analysis.
+ *
+ * So the rule is: every file that spends provider money must be ACCOUNTED FOR
+ * here. Either it wires a meter itself, or it names the scope that covers it. A
+ * new AI call site fails this test until someone makes that decision on purpose.
+ *
+ * What this test can and cannot do: it proves someone DECLARED coverage, not
+ * that the declaration is true (an AsyncLocalStorage scope crosses files, so no
+ * static check can follow it). The runtime "UNMETERED" warnings in router.js and
+ * fal/run.js are what catch a declaration that is wrong. Together: this stops
+ * omissions, the warnings stop mistakes.
+ */
+
+// Calls that spend money. streamTextWithFallback is deliberately absent — the
+// chat stream is metered by runBlot's debitLLM, and metering it here too would
+// double-charge (see the invariant in usageContext.js).
+const SPEND_CALL = /\b(generateTextWithFallback|generateObjectWithFallback|runFalOp)\s*\(/;
+
+/**
+ * Files that spend money without wiring a meter themselves, and the scope that
+ * covers them. `runWithUsageMeter` at the named entry point puts a meter in
+ * AsyncLocalStorage for the whole async subtree, which the router reads.
+ *
+ * Adding a line here is a claim you are making. Check it.
+ */
+const COVERED_BY_SCOPE = {
+  // Chat turn — runBlot wraps every tool, strategist, and creative call it makes.
+  "lib/ai/agents/strategist/adaptiveStrategist/generateChoice.js": "runBlot (via proposeCampaignPlan tool)",
+  "lib/ai/agents/strategist/adaptiveStrategist/judgeChoice.js": "runBlot (via generateChoice)",
+  "lib/ai/agents/strategist/llmPlanGenerator/index.js": "runBlot",
+  "lib/ai/agents/strategist/relevanceMatcher.js": "runBlot (via computeBudgetRecommendation)",
+  "lib/ai/agents/strategist/funnelEstimatorGrounded.js": "runBlot (via computeBudgetRecommendation)",
+  "lib/ai/agents/blot/creativePhase/vision/describeProvidedImages.js": "runBlot",
+  "lib/ai/agents/blot/creativePhase/vision/describeProvidedVideo.js": "runBlot (via describeProvidedImages)",
+  "lib/ai/agents/blot/creativePhase/generation/regenerateFields.js": "runBlot (via applyFieldRevision tool)",
+
+  // Campaign analysis — analyzeCampaign wraps the whole pipeline.
+  "lib/ai/agents/strategist/funnelEstimator.js": "runBlot + analyzeCampaign",
+
+  // Creative generation — generateOneCreative and buildCohortCreatives each open
+  // a scope, so everything they call downstream is attributed.
+  "lib/ai/agents/blot/creativePhase/generation/generateSingleAd.js": "generateOneCreative + creative tools",
+  "lib/ai/agents/blot/creativePhase/generation/generateReplicationConcept.js": "generateOneCreative",
+  "lib/ai/agents/blot/creativePhase/generation/planCohortBriefs.js": "buildCohortCreatives",
+
+  // Campaign push.
+  "lib/ai/agents/strategist/generateAngleTestFraming.js": "api/plans/[id]/push route",
+
+  // Brand import / onboarding.
+  "lib/ai/agents/brand/brandAnalysis.js": "api/brand-kit/import route",
+  "lib/ai/agents/brand/classifyIndustry.js": "api/brand-kit/import route",
+  "lib/ai/agents/brand/imageClassification.js": "api/brand-kit/import route",
+  "lib/ai/agents/brand/visualProfileAnalysis.js": "api/brand-kit/import route",
+  "services/scraping/smartCrawl.js": "api/brand-kit/import route",
+  "services/firecrawl/deriveBrandFeedstock.js": "api/brand-kit/import + derive-feedstock routes",
+
+  // Misc single-purpose calls.
+  "lib/ai/agents/titler/generateTitle.js": "api/chat/stream route",
+  "lib/ads/business/researchBenchmarkBands.js": "refreshProductBands",
+};
+
+const SRC = join(process.cwd(), "src");
+
+function walk(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) {
+      if (name === "__tests__" || name === "__evals__" || name === "__fixtures__") continue;
+      walk(full, out);
+    } else if (name.endsWith(".js") || name.endsWith(".jsx")) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+const spenders = walk(SRC)
+  .filter((f) => !f.endsWith(join("ai", "core", "router.js")))
+  .map((f) => ({ rel: relative(SRC, f).split("\\").join("/"), body: readFileSync(f, "utf8") }))
+  .filter((f) => SPEND_CALL.test(f.body));
+
+describe("every money-spending call site is accounted for", () => {
+  it("finds the spend call sites at all (guards the scan itself)", () => {
+    // If a refactor renames the router functions, the regex silently matches
+    // nothing and this suite would "pass" while checking absolutely nothing.
+    expect(spenders.length).toBeGreaterThan(10);
+  });
+
+  it("has no AI call site that neither meters itself nor declares a scope", () => {
+    const unaccounted = spenders
+      .filter((f) => !/\bmeter\b|runWithUsageMeter/.test(f.body))
+      .filter((f) => !COVERED_BY_SCOPE[f.rel])
+      .map((f) => f.rel);
+
+    expect(
+      unaccounted,
+      "These files spend provider money with no meter and no declared covering scope. "
+        + "Either pass meterFor/meterForLLM, wrap the entry point in runWithUsageMeter, "
+        + "or add the file to COVERED_BY_SCOPE naming what covers it.",
+    ).toEqual([]);
+  });
+
+  it("keeps the coverage list free of stale entries", () => {
+    // A file that now meters itself, or no longer spends money, should come OFF
+    // the list — otherwise the list slowly stops meaning anything.
+    const stale = Object.keys(COVERED_BY_SCOPE).filter(
+      (rel) => !spenders.some((f) => f.rel === rel),
+    );
+    expect(stale, "Listed as scope-covered but no longer spends money").toEqual([]);
+  });
+
+  it("names a real covering scope for each entry, not a placeholder", () => {
+    for (const [file, scope] of Object.entries(COVERED_BY_SCOPE)) {
+      expect(scope, file).toBeTruthy();
+      expect(scope.length, file).toBeGreaterThan(4);
+    }
+  });
+});

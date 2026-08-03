@@ -17,6 +17,7 @@ import { makeBlankCreative } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { loadDraft, writeDraft, patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
 import { PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { buildCohortCreatives } from "@/lib/ai/agents/blot/creativePhase/generation/buildCohortCreatives";
+import { outOfCreditsResponse } from "@/lib/billing/creditGate";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -31,6 +32,12 @@ function json(body, status = 200) {
 export async function POST(request, { params }) {
   const { user, error: authError, supabase } = await getAuthUser();
   if (authError || !user) return json({ error: "Unauthorized" }, 401);
+
+  // Fail fast at zero credits. Without this the build still starts: the brief
+  // call is post-paid and each image reserves individually, so the user gets a
+  // half-filled cohort and an unbilled LLM call instead of a clear answer.
+  const gate = await outOfCreditsResponse(user.id, supabase);
+  if (gate) return gate;
 
   const { id: planId } = await params;
   const body = await request.json().catch(() => ({}));

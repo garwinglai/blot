@@ -8,6 +8,7 @@ import { generateText, generateObject, streamText } from "ai";
 import { MODELS, CHAINS } from "./modelRegistry";
 import { recordLLMUsage } from "@/lib/billing/credits";
 import { getUsageMeter } from "@/lib/billing/usageContext";
+import { costFromProviderMetadata } from "@/lib/billing/usage";
 
 /**
  * Post-paid COGS metering for a completed router call. Opt-in: only fires when the
@@ -17,13 +18,38 @@ import { getUsageMeter } from "@/lib/billing/usageContext";
  * break the LLM response. Awaited so the write completes before a serverless
  * function can freeze.
  */
-async function meterRouterUsage(meter, modelKey, usage) {
+async function meterRouterUsage(meter, modelKey, usage, providerMetadata) {
   if (!meter?.userId) return;
   try {
-    await recordLLMUsage({ meter, model: modelKey, usage });
+    // When the provider priced the call itself, bill THAT rather than our own
+    // token math. Only OpenRouter does; everything else falls back to LLM_PRICES.
+    const reportedCostUsd = costFromProviderMetadata(providerMetadata);
+    await recordLLMUsage({
+      meter,
+      model: modelKey,
+      usage: reportedCostUsd ? { ...usage, reportedCostUsd } : usage,
+    });
   } catch (e) {
     console.error("[Router] usage metering failed:", e?.message);
   }
+}
+
+/**
+ * Say so when a call bills nobody.
+ *
+ * Metering is opt-in, so the failure mode of forgetting a meter is SILENT: the
+ * call succeeds, the user is charged nothing, and we eat the COGS. That has now
+ * happened repeatedly. This makes it audible at runtime; the meter-coverage test
+ * is what makes it fail in CI. Genuinely userless work (cron, system jobs) is
+ * expected to be unmetered — those callers pass `unmetered` to say so on purpose.
+ */
+function warnIfUnmetered(meter, tier, unmetered) {
+  if (meter?.userId || unmetered) return;
+  console.warn(
+    `[Router] UNMETERED ${tier} call — no explicit meter and no request-scoped meter in `
+      + `AsyncLocalStorage, so this LLM cost is not billed to anyone. Pass meterForLLM(ctx, "<action>"), `
+      + `wrap the entry point in runWithUsageMeter, or pass unmetered:"<reason>" if that is intended.`,
+  );
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────
@@ -122,8 +148,9 @@ export async function generateTextWithFallback(tier, options) {
 
   // `meter` is a router concern, not an AI SDK option — strip before the call.
   // Explicit meter wins; otherwise fall back to the request-scoped ALS meter.
-  const { meter: explicitMeter, ...sdkOptions } = options;
+  const { meter: explicitMeter, unmetered, ...sdkOptions } = options;
   const meter = explicitMeter ?? getUsageMeter();
+  warnIfUnmetered(meter, tier, unmetered);
   let lastError;
 
   for (const key of chain) {
@@ -136,7 +163,7 @@ export async function generateTextWithFallback(tier, options) {
     try {
       // console.log(`[Router] generateText → ${key} (${config.label})`);
       const result = await generateText({ ...sdkOptions, model: config.model });
-      await meterRouterUsage(meter, key, result.usage);
+      await meterRouterUsage(meter, key, result.usage, result.providerMetadata);
       return result;
     } catch (err) {
       lastError = err;
@@ -177,8 +204,9 @@ export async function generateObjectWithFallback(tier, options) {
   // over a static `providerOptions`; a null return means "no provider options for this model".
   // `meter` is a router concern, not an AI SDK option — strip before the call.
   // Explicit meter wins; otherwise fall back to the request-scoped ALS meter.
-  const { providerOptionsFor, meter: explicitMeter, ...staticOptions } = options;
+  const { providerOptionsFor, meter: explicitMeter, unmetered, ...staticOptions } = options;
   const meter = explicitMeter ?? getUsageMeter();
+  warnIfUnmetered(meter, tier, unmetered);
   const enrichedOptions = {
     experimental_repairText: defaultRepairText,
     ...staticOptions,
@@ -193,7 +221,7 @@ export async function generateObjectWithFallback(tier, options) {
       : enrichedOptions;
     try {
       const result = await generateObject({ ...callOptions, model: config.model });
-      await meterRouterUsage(meter, key, result.usage);
+      await meterRouterUsage(meter, key, result.usage, result.providerMetadata);
       return result;
     } catch (err) {
       lastError = err;
@@ -316,7 +344,7 @@ export function streamTextWithFallback(tier, options, preferredModel) {
 
   // Tracks which model actually served the stream (set on commit). Surfaced
   // for logging / analytics; today's callers don't read it.
-  const winner = { key: null, config: null };
+  const winner = { key: null, config: null, providerMetadata: null };
 
   async function* wrappedFullStream() {
     let lastErr = null;
@@ -382,6 +410,7 @@ export function streamTextWithFallback(tier, options, preferredModel) {
             if (!yielded) {
               winner.key = key;
               winner.config = config;
+              winner.providerMetadata = candidate.providerMetadata;
               resolveUsage(candidate.usage);
               yielded = true;
             }
@@ -392,6 +421,7 @@ export function streamTextWithFallback(tier, options, preferredModel) {
           if (!yielded) {
             winner.key = key;
             winner.config = config;
+            winner.providerMetadata = candidate.providerMetadata;
             resolveUsage(candidate.usage);
             yielded = true;
             if (key !== firstKey) {
@@ -438,6 +468,9 @@ export function streamTextWithFallback(tier, options, preferredModel) {
     fullStream: wrappedFullStream(),
     get usage() { return usagePromise; },
     get activeModelKey() { return winner.key; },
+    // The committed model's provider metadata. Carries OpenRouter's reported
+    // dollar cost, which the caller prefers over our token math when present.
+    get providerMetadata() { return winner.providerMetadata; },
     get activeModelConfig() { return winner.config; },
   };
 

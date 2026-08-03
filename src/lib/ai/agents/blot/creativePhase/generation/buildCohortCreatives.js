@@ -37,13 +37,15 @@ import { generateOneCreative } from "./generateOneCreative";
 import { generateCarouselCards } from "./generateCarouselCards";
 import { generateProductMotionVideo } from "./generateProductMotionVideo";
 import { isCarouselGenEnabled, isAiMotionEnabled } from "../flag";
-import { planCohortVisualDirections, isCohortDiversityEnabled } from "./planCohortVisualDirections";
+import { planCohortBriefs, isCohortBriefEnabled } from "./planCohortBriefs";
 import { copyFromGeneratedAd } from "./buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
 import { loadDraft, writeDraft, patchPhaseState } from "../tools/sharedHelpers";
 import { logEvent } from "@/lib/utils/eventLog";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
+import { meterFor } from "@/lib/billing/credits";
 
 // How many creatives to generate at once. Image gen is nano-banana
 // image-to-image (60-120s each) and hits Fal + memory, so we cap the fan-out
@@ -113,7 +115,21 @@ export function resolveBoxMode(box, urlByAssetId = {}) {
  * @param {string} [args.styleNote]
  * @param {number} [args.concurrency]
  */
-export async function buildCohortCreatives({
+export async function buildCohortCreatives(args) {
+  // Establish the usage meter for the WHOLE build, not just the per-creative
+  // work. generateOneCreative opens its own scope, but the cohort-level LLM calls
+  // (visual-direction planning) and the video generation happen OUT here — and
+  // this function is reachable from `/api/plans/[id]/build-ad-set-creatives`,
+  // which is not inside any chat-turn scope. Without this, those calls ran free.
+  const userId = args?.userId ?? args?.ctx?.userId;
+  const supabase = args?.supabase ?? args?.ctx?.supabase;
+  return runWithUsageMeter(
+    userId && supabase ? { userId, supabase, action: "creative" } : null,
+    () => buildCohortCreativesImpl(args),
+  );
+}
+
+async function buildCohortCreativesImpl({
   ctx,
   supabase,
   userId,
@@ -131,24 +147,21 @@ export async function buildCohortCreatives({
     return { filled: 0, requested: 0, failures: 0, nothing_to_do: true };
   }
 
-  // Resolve every asset URL we might need in ONE batch:
-  //   - the style seed from already-approved boxes (carries the blessed look)
-  //   - each open box's own earmarked provided image (drop-in / seed)
-  const approvedAssetIds = [
-    ...new Set(
-      (creatives || [])
-        .filter((c) => deriveStatus(c) === "complete" && c.asset_id)
-        .map((c) => c.asset_id),
-    ),
-  ];
+  // Resolve each open box's own earmarked provided image (drop-in / seed / like-this).
+  //
+  // NOT resolved any more: the already-complete boxes' images. Those were fed in
+  // as `productImageUrls`, which generateOneCreative treats as the IDENTITY-LOCKED
+  // product reference ("keep the product exactly as shown") — so every ad built
+  // after the first was a re-render of a previous ad, and with 2+ complete boxes
+  // buildAdInstruction switched to its multi-product phrasing and asked for a
+  // collage of them. That is why adding an ad set produced ads that looked like
+  // what was already in the library. The product photo is the only correct
+  // identity reference; a blessed LOOK travels as `styleNote` (text), not as a
+  // reference image.
   const providedAssetIds = [
     ...new Set(openBoxes.map((b) => b?.provided_image?.asset_id).filter(Boolean)),
   ];
-  const urlByAssetId = await resolveAssetUrls(supabase, userId, [
-    ...approvedAssetIds,
-    ...providedAssetIds,
-  ]);
-  const approvedSeedUrls = approvedAssetIds.map((id) => urlByAssetId[id]).filter(Boolean);
+  const urlByAssetId = await resolveAssetUrls(supabase, userId, providedAssetIds);
 
   // Build the (expensive) brand/anchor copy context once and reuse it across
   // every box — same optimization the serial loop used.
@@ -162,23 +175,26 @@ export async function buildCohortCreatives({
     proposed: null,
   });
 
-  // COHORT DIVERSITY PASS: art-direct the whole set together so the ads spread
-  // across distinct environments / lighting / camera instead of each being
-  // designed blind to its siblings (the near-duplicate problem). One LLM call
-  // returns a scene per renderable box. Only worth it with 2+ ads to render;
-  // as-is boxes (drop-in user images) don't render, so they're excluded. On any
-  // failure — or when disabled — cohortDirections stays null and each box falls
-  // back to the per-box art director inside generateOneCreative, so the set
-  // always builds. A partial re-run diversifies whatever is still open.
-  // Only 'generate'/'seed' boxes consume a cohort-planned scene. as_is boxes
-  // don't render at all; reference boxes recreate the user's image look via
-  // their own replication concept, ignoring the cohort scene. Exclude both.
-  let cohortDirections = null;
+  // COHORT BRIEF PASS: one LLM call that writes each ad's HOOK (and whether a
+  // short line belongs on its image) with the whole set in view, so two ads on
+  // the same angle never open with the same line.
+  //
+  // It no longer writes SCENES. Visual diversity is now structural — each ad is
+  // assigned a different staging technique by ad_index (see angleDirection.js) —
+  // rather than something one model is asked to spread across a set it can see
+  // all at once. That asking-nicely approach anchored: shown four angles for one
+  // product, it wrote four variations of one idea, and the written-out scenes
+  // over-specified the image model into the same flat shot every time.
+  //
+  // Only worth it with 2+ ads; as-is boxes don't render, and reference boxes
+  // recreate a user image's look, so both are excluded. On failure the map stays
+  // null and every ad still builds from its own angle.
+  let cohortBriefs = null;
   const renderableBoxes = openBoxes.filter((b) => {
     const m = resolveBoxMode(b, urlByAssetId).mode;
     return m !== "as_is" && m !== "reference";
   });
-  if (isCohortDiversityEnabled() && renderableBoxes.length >= 2) {
+  if (isCohortBriefEnabled() && renderableBoxes.length >= 2) {
     const groundingId =
       resolvedProduct?.product_id ||
       resolvedProduct?.id ||
@@ -187,14 +203,11 @@ export async function buildCohortCreatives({
     const grounding = groundingId
       ? await fetchProductGrounding(supabase, userId, groundingId)
       : null;
-    const cohortProductImages = grounding?.image_url
-      ? [grounding.image_url]
-      : approvedSeedUrls.slice(0, 1);
-    cohortDirections = await planCohortVisualDirections({
+    cohortBriefs = await planCohortBriefs({
       creativeCtx,
       boxes: renderableBoxes,
       product: resolvedProduct,
-      productImageUrls: cohortProductImages,
+      productImageUrls: grounding?.image_url ? [grounding.image_url] : [],
     });
   }
 
@@ -208,13 +221,12 @@ export async function buildCohortCreatives({
   const worker = async (box) => {
     try {
       const { mode, seedUrls, referenceUrl } = resolveBoxMode(box, urlByAssetId);
-      // A box with its own image seeds from THAT; otherwise carry the approved
-      // style forward (empty on the first pass → product-image fallback inside
-      // generateOneCreative). No box is ever blocked on a pre-approved seed.
-      // Reference mode is the exception: the shared image is the STYLE, not the
-      // product — pass [] so generateOneCreative resolves the REAL product from
-      // the catalog (never a prior generated ad) to place into that style.
-      const productImageUrls = mode === "reference" ? [] : (seedUrls || approvedSeedUrls);
+      // A box with its own image seeds from THAT; otherwise pass nothing and let
+      // generateOneCreative fall back to the catalog product photo. Reference
+      // mode passes [] too: the shared image is the STYLE, not the product, so
+      // the real product is resolved downstream. Either way the identity
+      // reference is always a real product photo, never a prior generated ad.
+      const productImageUrls = mode === "reference" ? [] : (seedUrls || []);
 
       // The stable half of the generation args — reused verbatim on a judge retry.
       const baseArgs = {
@@ -226,7 +238,7 @@ export async function buildCohortCreatives({
         angle: box.angle,
         adIndex: box.ad_index,
         productImageUrls,
-        directedHook: cohortDirections?.[box.ad_index]?.hook || null,
+        directedHook: cohortBriefs?.[box.ad_index]?.hook || null,
         styleNote: mode === "generate" ? styleNote || null : null,
         useImageAsIs: mode === "as_is",
         // "Make one like this": recreate the user's shared image's look around the
@@ -234,13 +246,13 @@ export async function buildCohortCreatives({
         referenceAdUrls: mode === "reference" && referenceUrl ? [referenceUrl] : [],
         creativeCtx,
       };
-      // The cohort pass already authored this box's scene for set-wide diversity;
-      // hand it over so generateOneCreative skips the per-box art director. Null
-      // (cohort disabled / failed / as-is box) → per-box direction, as before.
-      const directedScene = cohortDirections?.[box.ad_index]?.scene || null;
-      // On-image words the cohort director decided for this ad (may be null). Rides
-      // with directedScene so the text pairs with the scene it was written for.
-      const directedOverlayText = cohortDirections?.[box.ad_index]?.overlay_text || null;
+      // On-image words the cohort brief decided for this ad (may be null) — written
+      // alongside the hook, so the picture and the opening line agree.
+      const directedOverlayText = cohortBriefs?.[box.ad_index]?.overlay_text || null;
+      // The alternative this product displaces, named by the same pass. Lets the
+      // side-by-side layout stage a real object instead of leaving the image
+      // model to invent the other half of the frame.
+      const directedReplaces = cohortBriefs?.[box.ad_index]?.replaces || null;
 
       // AI PRODUCT-MOTION VIDEO (Slice 4). When this box's angle recommends video
       // and AI motion is enabled, generate the ad image and animate it into a clip,
@@ -250,7 +262,14 @@ export async function buildCohortCreatives({
       // asset's mime drives media_type at the bridge, so binding the asset_id is
       // enough (no media_type set here), same as a drop-in clip.
       if (isAiMotionEnabled() && mode === "generate" && box?.angle?.recommended_format === "video") {
-        const res = await generateProductMotionVideo({ baseArgs, planId, userId, supabase });
+        // The meter is REQUIRED here, not optional: a reel is the single most
+        // expensive thing Blot generates (~$1.50-$2.00 a clip), and runFalOp only
+        // reserves credits when it is given one. Omitting it does not fail — it
+        // silently generates the video for free.
+        const res = await generateProductMotionVideo({
+          baseArgs, planId, userId, supabase,
+          meter: meterFor({ userId, supabase }, "video"),
+        });
         const boundAssetId = res.videoAssetId || res.fallbackImageAssetId || null;
         if (boundAssetId) {
           const { creatives: cur, locked_state } = await loadDraft(supabase, userId, planId);
@@ -281,7 +300,13 @@ export async function buildCohortCreatives({
           source: "creative-build",
           eventType: "cohort.box_generation_failed",
           message: `Ad ${box.ad_index} product-motion video failed to generate`,
-          context: { plan_id: planId, ad_index: box.ad_index, mode, reason: res.error || "video_generation_failed" },
+          context: {
+            plan_id: planId,
+            ad_index: box.ad_index,
+            mode,
+            reason: res.error || "video_generation_failed",
+            instruction: res.instruction || null,
+          },
           userId,
         });
         return { ok: false };
@@ -328,31 +353,36 @@ export async function buildCohortCreatives({
         return { ok: false };
       }
 
-      // Produce the ad within a small attempt budget. Attempt 1 uses the
-      // cohort-planned scene; a retry re-rolls with fresh art direction. Retries
-      // exist ONLY to recover from a transient generation FAILURE (art direction
-      // or image error) — there is NO quality judge. Every ad that generates
-      // ships on its first shot; the owner refines or regenerates any they don't
-      // like. A box is only left open if generation genuinely couldn't produce
-      // an image within the budget.
+      // Produce the ad within a small attempt budget. Retries exist ONLY to
+      // recover from a transient generation FAILURE — there is NO quality judge.
+      // Every ad that generates ships on its first shot; the owner refines or
+      // regenerates any they don't like. A box is only left open if generation
+      // genuinely couldn't produce an image within the budget. The direction is
+      // deterministic now, so a retry is a genuine re-roll of the same brief.
       const MAX_ATTEMPTS = 2;
       let gen = null;
       let lastErr = null;
+      // The instruction from the last attempt, kept so a FAILED box is still
+      // diagnosable. A successful ad records its prompt on the saved asset, but
+      // a failure produces no asset — without this the ads you most want to
+      // inspect are the only ones with no prompt anywhere.
+      let lastInstruction = null;
       for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
         const candidate = await generateOneCreative({
           ...baseArgs,
-          directedScene: attempt === 1 ? directedScene : null,
-          directedOverlayText: attempt === 1 ? directedOverlayText : null,
+          directedOverlayText,
+          directedReplaces,
         });
+        if (candidate.instruction) lastInstruction = candidate.instruction;
 
         if (candidate.error || !candidate.imageResult?.ok) {
           const err = candidate.error || candidate.imageResult?.error;
           lastErr = err || "unknown_generation_error";
-          // no_product_image is deterministic — retrying can't conjure a product.
-          if (candidate.error === "no_product_image") {
+          // Deterministic failures — retrying can't conjure a product or an angle.
+          if (candidate.error === "no_product_image" || candidate.error === "no_direction") {
             break;
           }
-          continue; // transient (art direction / image) — re-roll if budget left
+          continue; // transient image error — re-roll if budget left
         }
 
         // Got a usable ad — ship it. First shot goes through, no quality gate.
@@ -363,19 +393,28 @@ export async function buildCohortCreatives({
       if (!gen) {
         failures++;
         failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason: lastErr });
-        // Durable so the failure is diagnosable later (console-only vanished before).
+        // Durable so the failure is diagnosable later (console-only vanished
+        // before). The instruction rides along: "it failed" is a symptom, the
+        // prompt is the evidence. Null only when the failure landed BEFORE an
+        // instruction existed (no product image / no angle to work from).
         await logEvent({
           level: "warn",
           source: "creative-build",
           eventType: "cohort.box_generation_failed",
           message: `Ad ${box.ad_index} failed to generate (${mode})`,
-          context: { plan_id: planId, ad_index: box.ad_index, mode, reason: lastErr },
+          context: {
+            plan_id: planId,
+            ad_index: box.ad_index,
+            mode,
+            reason: lastErr,
+            instruction: lastInstruction,
+          },
           userId,
         });
         return { ok: false };
       }
 
-      const { imageResult, generatedCopy } = gen;
+      const { imageResult, generatedCopy, instruction } = gen;
 
       // An as-is image is already the user's saved asset — reuse the provided
       // asset_id directly instead of re-saving. A generated image is a fresh Fal
@@ -391,6 +430,9 @@ export async function buildCohortCreatives({
           supabase,
           category: "lifestyle",
           sourceUrl: imageResult.url,
+          // The exact text the image model got — read back on every preview of
+          // this ad, so an owner is never looking at an image they can't explain.
+          generationPrompt: instruction || null,
         });
         if (!saved.success || !saved.data?.id) {
           failures++;

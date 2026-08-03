@@ -38,6 +38,7 @@ import { daysSince } from "@/lib/utils/dateFormat";
 import { outcomeReadyDays } from "@/services/analysis/actionMonitorWindows";
 import { evaluateScaleReadiness } from "@/playbooks/scalingDecisionPlaybook";
 import { buildSyntheticFresh, syntheticContext, syntheticEntity, syntheticRawPlan, isSyntheticCampaignId, syntheticEnabled } from "./__fixtures__/syntheticCampaign";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
 
 // Objective profile key → Meta optimization event (context for the estimator).
 const OPT_EVENT = {
@@ -58,7 +59,21 @@ const OPT_EVENT = {
  * @param {object} [args.campaign]     - campaigns row { id, name, product_id } if already resolved
  * @returns {Promise<{ ok, campaign_id, campaign_entity_id, headline, summary, composite_health, status, error? }>}
  */
-export async function analyzeCampaign({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null, timeZone = null }) {
+export async function analyzeCampaign(args) {
+  // Meter the WHOLE analysis, not just the headline reasoning call. The Opus read
+  // gets an explicit meter below, but the pipeline also runs the funnel estimator
+  // (and anything added later) — those were billing nobody. A request-scoped meter
+  // means every LLM call under this pipeline is attributed by construction, which
+  // is the only version that stays correct as the pipeline grows.
+  return runWithUsageMeter(
+    args?.userId && args?.adminClient
+      ? { userId: args.userId, supabase: args.adminClient, action: "analysis" }
+      : null,
+    () => analyzeCampaignImpl(args),
+  );
+}
+
+async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampaignId, campaign = null, onEvent = null, timeZone = null }) {
   // Synthetic dev/test specimen — a fake LIVE campaign that flows through the REAL
   // pipeline (gatherFacts → reason → persist) with the live-Meta inputs faked. Gated by
   // a sentinel id AND ENABLE_SYNTHETIC_CAMPAIGNS=1 so it can never touch a real campaign.

@@ -154,6 +154,25 @@ function withTimeout(promise, ms) {
  *   refunded if it fails. Insufficient balance returns { ok:false, outOfCredits:true }.
  * @returns {Promise<{ok: true, data: any} | {ok: false, error: string, suggestion: string}>}
  */
+/**
+ * Cost-relevant facts about a generation, read off the payload actually sent.
+ *
+ * Each video model formats duration differently — Seedance an integer, Kling a
+ * numeric string, Veo an enum like "8s" — so normalize to seconds. Anything we
+ * cannot parse returns undefined, which prices at the slug's baseline (today's
+ * behavior) rather than guessing.
+ */
+function generationParams(op, input) {
+  const raw = input?.duration;
+  const durationSec =
+    typeof raw === "number" ? raw : typeof raw === "string" ? parseFloat(raw) : NaN;
+  return {
+    op,
+    ...(Number.isFinite(durationSec) && durationSec > 0 && { durationSec }),
+    ...(input?.resolution && { resolution: input.resolution }),
+  };
+}
+
 export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFAULT_TIMEOUT_MS, maxRetries = DEFAULT_MAX_RETRIES, meter }) {
   const { slug, defaultParams } = slugOverride
     ? { slug: slugOverride, defaultParams: {} }
@@ -165,10 +184,22 @@ export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFA
   // don't spend Fal money at all.
   let reserved = false;
   let reservedSplit = { fromSub: null, fromRollover: null };
-  if (meter?.userId && meter?.supabase) {
+  if (!meter?.userId || !meter?.supabase) {
+    // No meter means NO reservation and NO debit — the generation still runs and
+    // we pay Fal for it. On a reel that is ~$1.50-$2.00 given away per call, and
+    // nothing about the response says anything went wrong. Loud on purpose.
+    console.warn(
+      `[fal/${op}] UNMETERED generation (${slug}) — no meter, so no credits reserved `
+        + `and none debited. This cost is absorbed by us. Pass meterFor(ctx, "image"|"video").`,
+    );
+  } else {
     const res = await reserveGeneration({
       userId: meter.userId, slug, action: meter.action || op,
       supabase: meter.supabase, metadata: meter.metadata || {},
+      // Price from the payload we are ABOUT TO SEND, not from the slug alone.
+      // Reading the real input is what keeps the charge honest: it cannot drift
+      // from what Fal bills us the way a hardcoded per-clip price does.
+      params: generationParams(op, mergedInput),
     });
     if (!res.ok) {
       // `failed` means the credit system itself errored — that is NOT out of

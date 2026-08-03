@@ -19,6 +19,8 @@
  * Changing a price = editing this file. Nothing else hardcodes credit costs.
  */
 
+import { normalizeUsage } from "./usage";
+
 export const CREDITS_PER_USD = 1000; // 1 credit = $0.001 COGS
 
 /** Convert a real dollar cost to credits (always at least 1). */
@@ -118,8 +120,16 @@ export const LLM_PRICES = {
   "claude-haiku": { input: 1, output: 5, cacheRead: 0.1 },
   "gpt-5.2": { input: 1.75, output: 14 },
   "o4-mini": { input: 1.1, output: 4.4 },
-  "gemini-3.5-flash": { input: 1.5, output: 9 },
-  "gemini-3.1-flash-lite": { input: 0.25, output: 1.5 },
+  // Google bills cached input at 10% of standard input on every Gemini 2.5+ model
+  // (a 90% discount), and IMPLICIT caching is on by default — we never configure
+  // a cache, yet Gemini still reports `cachedContentTokenCount`, which is why we
+  // were overcharging here. $0.15 is stated directly on the pricing page for
+  // 3.5 Flash; flash-lite applies the same documented 10% to its input price.
+  // https://ai.google.dev/gemini-api/docs/pricing
+  // NOTE: the per-hour cache STORAGE fee applies to explicit caches only. We
+  // create none, so there is nothing to add for it.
+  "gemini-3.5-flash": { input: 1.5, output: 9, cacheRead: 0.15 },
+  "gemini-3.1-flash-lite": { input: 0.25, output: 1.5, cacheRead: 0.025 },
   // Retired from MODELS (2.5 line shuts down 2026-10-16) but kept priced: an
   // unknown key falls back to DEFAULT_LLM_PRICE (Sonnet, $3/$15), which would
   // silently overcharge any in-flight or replayed usage by up to 10x.
@@ -128,8 +138,36 @@ export const LLM_PRICES = {
 };
 const DEFAULT_LLM_PRICE = LLM_PRICES["claude-sonnet"];
 
-/** Real dollar cost of one LLM call from its token usage. */
+/**
+ * Anthropic charges a premium to WRITE a prompt-cache entry (1.25x input for the
+ * 5-minute TTL) and a deep discount to read one back (the `cacheRead` prices
+ * above). Writing is still worth it: one write pays for itself after a single
+ * read, and a long conversation reads the same prefix on every turn.
+ */
+const CACHE_WRITE_MULTIPLIER = 1.25;
+
+/**
+ * Real dollar cost of one LLM call from its token usage.
+ *
+ * Prices the three input buckets separately. `inputTokens` from the SDK is the
+ * TOTAL (cache reads and writes included), so the fresh-input portion is what's
+ * left after both cache buckets come out. Billing the total at the full input
+ * rate is a large overcharge on multi-turn chats, where most of the prompt is a
+ * cache hit costing a tenth of fresh input.
+ *
+ * A model with no `cacheRead` price (OpenAI/Google entries — we have not verified
+ * their cached-input rates) rates cache reads at full input price. That is the
+ * conservative direction for correctness but it OVERCHARGES the user, so add real
+ * cacheRead prices when verified rather than leaving the fallback in place.
+ */
 export function costUsdForLLM(model, usage = {}) {
+  // Prefer the provider's own figure when we have one (OpenRouter reports it;
+  // Anthropic and Google do not). It is the real charge, already inclusive of
+  // cache discounts and any price change our table has not caught up with —
+  // there is nothing to gain by re-deriving it from tokens.
+  const reported = normalizeUsage(usage).reportedCostUsd;
+  if (reported > 0) return reported;
+
   let p = LLM_PRICES[model];
   if (!p) {
     // Unknown registry key → Sonnet fallback. Could over- OR undercharge
@@ -139,9 +177,16 @@ export function costUsdForLLM(model, usage = {}) {
     );
     p = DEFAULT_LLM_PRICE;
   }
-  const inTok = usage.inputTokens ?? usage.prompt ?? 0;
-  const outTok = (usage.outputTokens ?? usage.completion ?? 0) + (usage.reasoningTokens ?? 0);
-  return (inTok * p.input + outTok * p.output) / 1_000_000;
+  const u = normalizeUsage(usage);
+  const cacheReadPrice = p.cacheRead ?? p.input;
+  const freshInput = Math.max(0, u.inputTokens - u.cacheReadTokens - u.cacheWriteTokens);
+
+  const inputUsd =
+    freshInput * p.input
+    + u.cacheReadTokens * cacheReadPrice
+    + u.cacheWriteTokens * p.input * CACHE_WRITE_MULTIPLIER;
+
+  return (inputUsd + u.outputTokens * p.output) / 1_000_000;
 }
 
 /** Credits for one LLM/chat turn. */
@@ -167,7 +212,37 @@ export const GEN_COSTS_USD = {
   "fal-ai/kling-video/v3/standard/image-to-video": 0.84,
   "fal-ai/veo3.1/image-to-video": 2.0,
 };
+/**
+ * Video is billed by LENGTH, not per clip — all three providers price per second
+ * (Seedance per token, where token count scales with duration × resolution²).
+ * GEN_COSTS_USD above holds the price of the BASELINE clip; this scales it to
+ * what was actually requested.
+ *
+ * Without this, a 10-second reel costs us roughly double a 5-second one and bills
+ * exactly the same. The composer offers 5s and 10s, so that gap is reachable in
+ * one click, and 1080p (env-switchable via REEL_SEEDANCE_RESOLUTION) doubles
+ * Seedance again on top.
+ *
+ * `baselineSec` is the clip length the GEN_COSTS_USD price was verified at. Veo's
+ * shortest option is 6s, so its price is a 6s price, not a 5s one.
+ */
+export const GEN_COST_SCALING = {
+  "bytedance/seedance-2.0/image-to-video": {
+    baselineSec: 5,
+    resolutionFactor: { "480p": 0.5, "720p": 1, "1080p": 2 },
+  },
+  "fal-ai/kling-video/v3/standard/image-to-video": { baselineSec: 5 },
+  "fal-ai/veo3.1/image-to-video": { baselineSec: 6 },
+};
+
+/**
+ * Fallback when a slug carries no price. Split by op because one global default
+ * is a trap: an env-overridden or newly-tiered VIDEO slug billing the image
+ * default would undercharge by ~40x. Guess HIGH for video — an overcharge on an
+ * unknown slug is visible and refundable, an undercharge is silent.
+ */
 const DEFAULT_GEN_COST = 0.05;
+const DEFAULT_GEN_COST_BY_OP = { reel: 2.0, video: 2.0 };
 
 /**
  * Real dollar cost of one image/video generation by Fal slug.
@@ -180,17 +255,31 @@ const DEFAULT_GEN_COST = 0.05;
  * generation, so we ship the generation and surface the pricing gap to us. Fix
  * = add the slug to GEN_COSTS_USD.
  */
-export const costUsdForGeneration = (slug) => {
+export const costUsdForGeneration = (slug, params = {}) => {
   const priced = GEN_COSTS_USD[slug];
   if (priced == null) {
+    const fallback = DEFAULT_GEN_COST_BY_OP[params.op] ?? DEFAULT_GEN_COST;
     console.warn(
-      `[creditConfig] UNPRICED generation slug "${slug}" — billing DEFAULT_GEN_COST $${DEFAULT_GEN_COST}. ` +
-        `Add it to GEN_COSTS_USD; this may undercharge (video defaults are ~40x low).`,
+      `[creditConfig] UNPRICED generation slug "${slug}" (op=${params.op || "?"}) — billing $${fallback}. ` +
+        `Add it to GEN_COSTS_USD.`,
     );
-    return DEFAULT_GEN_COST;
+    return fallback;
   }
-  return priced;
+
+  const scaling = GEN_COST_SCALING[slug];
+  if (!scaling) return priced; // images bill per generation, not per second
+
+  let cost = priced;
+  const sec = Number(params.durationSec);
+  if (Number.isFinite(sec) && sec > 0) cost *= sec / scaling.baselineSec;
+  const resFactor = scaling.resolutionFactor?.[params.resolution];
+  if (resFactor) cost *= resFactor;
+  return cost;
 };
 
-/** Credits for one image/video generation. */
-export const creditsForGeneration = (slug) => usdToCredits(costUsdForGeneration(slug));
+/**
+ * Credits for one image/video generation.
+ * `params` ({ durationSec, resolution, op }) comes from the ACTUAL Fal payload,
+ * so the charge tracks what we were really billed for.
+ */
+export const creditsForGeneration = (slug, params) => usdToCredits(costUsdForGeneration(slug, params));

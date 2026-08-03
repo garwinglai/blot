@@ -13,6 +13,7 @@ import { streamTextWithFallback } from "../../core";
 import { isPromptCacheEnabled } from "../promptCacheFlag";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
+import { addUsage, hasUsage, estimateUsage, costFromProviderMetadata } from "@/lib/billing/usage";
 import {
   TOOL_THINKING_STEPS,
   THINKING_INTENTS,
@@ -525,29 +526,48 @@ export async function* chatStreamUnified({
     usage = null;
   }
 
-  if (!usage?.completionTokens && fullContent.length > 0) {
-    const estimatedCompletion = Math.ceil(fullContent.length / 4);
-    const inputText =
-      (systemPrompt || "") + message + (history || []).map((h) => h.content).join("");
-    const estimatedPrompt = Math.ceil(inputText.length / 4);
-    usage = {
-      promptTokens: estimatedPrompt,
-      completionTokens: estimatedCompletion,
-      totalTokens: estimatedPrompt + estimatedCompletion,
-    };
+  // The turn pays for the retry stream too, when one ran.
+  let billable = addUsage(usage, fallbackTokens);
+
+  // If the provider priced the call itself, carry that through — it beats
+  // multiplying tokens by our own table. Only OpenRouter reports a cost, so this
+  // is null on the Claude and Gemini paths and the table stays the fallback.
+  try {
+    const reported = costFromProviderMetadata(await result.providerMetadata);
+    if (reported) billable = { ...billable, reportedCostUsd: reported };
+  } catch {
+    // Provider metadata is best-effort; never let it break the turn.
   }
 
-  const promptTok = (usage?.promptTokens || 0) + (fallbackTokens?.promptTokens || 0);
-  const completionTok = (usage?.completionTokens || 0) + (fallbackTokens?.completionTokens || 0);
+  if (!hasUsage(billable)) {
+    // The provider gave us nothing (aborted stream, error path, or a model that
+    // omits usage). Estimate — and count the TOOL traffic, which on a Blot turn
+    // routinely dwarfs the system prompt: every tool definition, every set of
+    // arguments, and every tool result went through the model as tokens. The old
+    // estimate here counted only prompt + history + reply, so a tool-heavy turn
+    // billed a fraction of what it actually cost.
+    const toolChars =
+      lastToolCalls.reduce((n, c) => n + (c.toolName?.length || 0) + JSON.stringify(c.args || {}).length, 0)
+      + Object.values(lastToolResults).reduce((n, r) => n + (r?.length || 0), 0);
+    billable = estimateUsage({
+      inputChars:
+        (systemPrompt || "").length
+        + (message || "").length
+        + (history || []).reduce((n, h) => n + (h.content?.length || 0), 0)
+        + toolChars,
+      outputChars: fullContent.length,
+    });
+    console.warn(
+      `[chatStream] no provider usage for this turn — billing an ESTIMATE `
+        + `(~${billable.inputTokens} in / ${billable.outputTokens} out, ${toolStepCount} tool steps).`,
+    );
+  }
+
   dogfoodLog(`[perf] chat turn TOTAL ${Date.now() - turnStart}ms (${toolStepCount} tool step${toolStepCount === 1 ? "" : "s"})`);
   yield {
     content: fullContent,
     done: true,
-    tokens: {
-      prompt: promptTok,
-      completion: completionTok,
-      total: promptTok + completionTok,
-    },
+    tokens: billable,
     pendingAction: pendingAction || undefined,
     promptForChoice: promptForChoice || undefined,
     budgetClarification: budgetClarification || undefined,

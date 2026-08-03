@@ -17,6 +17,7 @@ import {
   creditsForLLM,
   costUsdForLLM,
 } from "./creditConfig";
+import { normalizeUsage } from "./usage";
 
 /**
  * Build a `meter` object for a Fal generation from a tool's context. Returns
@@ -49,16 +50,13 @@ export const meterForLLM = (context, action = "chat") =>
  */
 export async function recordLLMUsage({ meter, model, usage }) {
   if (!meter?.userId || !usage) return;
-  const inputTokens = usage.inputTokens ?? usage.promptTokens ?? usage.prompt ?? 0;
-  const outputTokens = usage.outputTokens ?? usage.completionTokens ?? usage.completion ?? 0;
-  const reasoning = usage.reasoningTokens ?? 0;
-  const total = usage.totalTokens ?? (inputTokens + outputTokens + reasoning);
-  if (!(total > 0) && !(outputTokens > 0)) return;
+  const u = normalizeUsage(usage);
+  if (!(u.totalTokens > 0) && !(u.outputTokens > 0)) return;
   await debitLLM({
     userId: meter.userId,
     model,
     action: meter.action || "chat",
-    tokens: { prompt: inputTokens, completion: outputTokens + reasoning, total },
+    tokens: u,
     metadata: { action: meter.action || "chat", ...(meter.metadata || {}) },
   });
 }
@@ -109,8 +107,10 @@ export async function hasCredits(userId, supabase) {
  * Reserve credits for one generation BEFORE the Fal call (atomic, no overspend).
  * ok=false means insufficient — the caller must NOT run the generation.
  */
-export async function reserveGeneration({ userId, slug, action, metadata = {} }) {
-  const credits = creditsForGeneration(slug);
+export async function reserveGeneration({ userId, slug, action, params = {}, metadata = {} }) {
+  // `params` describes the ACTUAL request (clip length, resolution, op) so a 10s
+  // reel is not billed as a 5s one. Derived from the Fal payload by runFalOp.
+  const credits = creditsForGeneration(slug, params);
   // An RPC error (or a thrown client) is NOT "insufficient funds" — surface it as
   // `failed` so the caller never tells the user they're out of credits when the
   // debit itself broke. (A swallowed RPC error here once masked a SQL bug as
@@ -124,8 +124,8 @@ export async function reserveGeneration({ userId, slug, action, metadata = {} })
       p_amount: credits,
       p_action: action,
       p_model: slug,
-      p_est_cost_usd: costUsdForGeneration(slug),
-      p_metadata: metadata,
+      p_est_cost_usd: costUsdForGeneration(slug, params),
+      p_metadata: { ...metadata, ...(params.durationSec && { duration_sec: params.durationSec }) },
     });
     if (error) {
       console.error("[credits] debit_credits RPC failed:", error.message);
@@ -184,15 +184,24 @@ export async function refundGeneration({ userId, slug, fromSub = null, fromRollo
  * the balance; the real cost is still recorded for COGS).
  */
 export async function debitLLM({ userId, model, tokens, action = "chat", metadata = {} }) {
-  if (!userId || !tokens || !(tokens.total > 0)) return;
+  if (!userId || !tokens) return;
+  const u = normalizeUsage(tokens);
+  if (!(u.totalTokens > 0)) return;
+  // `total` includes thinking tokens — bill everything above input as output.
   const usage = {
-    prompt: tokens.prompt || 0,
-    // `total` includes thinking tokens — bill everything above input as output.
-    completion: Math.max(tokens.completion || 0, (tokens.total || 0) - (tokens.prompt || 0)),
+    ...u,
+    outputTokens: Math.max(u.outputTokens, u.totalTokens - u.inputTokens),
   };
   const credits = creditsForLLM(model, usage);
-  if (credits <= 0) return;
+  if (!(credits > 0)) return;
   const cost = costUsdForLLM(model, usage);
+  // Stamp whether these numbers came from the provider or a fallback estimate,
+  // so a COGS audit can separate measured spend from guessed spend.
+  metadata = {
+    ...metadata,
+    measured: usage.measured,
+    ...(usage.cacheReadTokens > 0 && { cache_read_tokens: usage.cacheReadTokens }),
+  };
 
   // Post-paid: the turn already ran, so a metering failure must never bubble up
   // and break the response. Log and move on.

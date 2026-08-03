@@ -23,6 +23,8 @@ import { buildAnglesFromExperiments } from "@/lib/ads/plan/v5/buildAnglesFromExp
 import { getPlanLandingUrl, getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
 import { runCreativeBridge } from "@/lib/ads/cohortDraft/runCreativeBridge";
 import { generateAngleTestFraming } from "@/lib/ai/agents/strategist/generateAngleTestFraming";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
+import { meterForLLM } from "@/lib/billing/credits";
 
 // Map an internal push-pipeline log step to a client-facing checklist stage.
 // Returns null for steps the UI doesn't surface as a stage transition.
@@ -268,11 +270,16 @@ export async function POST(request, { params }) {
     if (plan.plan_data?.plan_version === "5.0" && plan.plan_data?.test_structure) {
       let hypothesisByAngle = null;
       try {
-        hypothesisByAngle = await generateAngleTestFraming({
-          creatives: bridge.creatives,
-          experiments,
-          planData: plan.plan_data,
-        });
+        // Metered: push is not inside a chat turn, so nothing else establishes a
+        // usage scope for this call.
+        hypothesisByAngle = await runWithUsageMeter(
+          meterForLLM({ userId: user.id, supabase }, "push"),
+          () => generateAngleTestFraming({
+            creatives: bridge.creatives,
+            experiments,
+            planData: plan.plan_data,
+          }),
+        );
       } catch (framingErr) {
         console.warn("[plans/push:test-framing] non-fatal:", framingErr?.message);
       }
