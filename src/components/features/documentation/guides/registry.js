@@ -1,5 +1,5 @@
 // Single source of truth for the docs. Adding a guide = one component file plus
-// one entry here — it drives both the left nav and the ?tab= routing. Order is
+// one entry here — it drives both the panel's guide nav and the ?tab= routing. Order is
 // the reading order: overview first, then setup, then the day-to-day work.
 import OverviewGuide from "./OverviewGuide";
 import GenerateCampaignGuide from "./GenerateCampaignGuide";

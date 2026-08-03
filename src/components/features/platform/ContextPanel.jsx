@@ -38,6 +38,7 @@ const ProductsPanel = dynamic(importWithRetry(() => import("./panels/ProductsPan
 const AssetsPanel = dynamic(importWithRetry(() => import("./panels/AssetsPanel")), { loading: () => <PanelSkeleton /> });
 const BrandKitPanel = dynamic(importWithRetry(() => import("./panels/BrandKitPanel")), { loading: () => <PanelSkeleton /> });
 const SettingsPanel = dynamic(importWithRetry(() => import("./panels/SettingsPanel")), { loading: () => <PanelSkeleton /> });
+const DocsPanel = dynamic(importWithRetry(() => import("./panels/DocsPanel")), { loading: () => <PanelSkeleton /> });
 
 // Error boundary scoped to a single panel layer. If a panel's chunk + retry
 // both fail, that layer shows a recoverable fallback instead of crashing the
@@ -175,6 +176,14 @@ export default function ContextPanel({ onClose }) {
         <div className="absolute inset-0">
           <PanelErrorBoundary panel="settings">
             <SettingsPanel />
+          </PanelErrorBoundary>
+        </div>
+      )}
+
+      {activePanel === "docs" && (
+        <div className="absolute inset-0">
+          <PanelErrorBoundary panel="docs">
+            <DocsPanel />
           </PanelErrorBoundary>
         </div>
       )}

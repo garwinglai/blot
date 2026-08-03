@@ -37,7 +37,7 @@ export default function OverviewGuide() {
         <p>
           New here: set up your Brand Kit and connect Meta first, then create your
           first campaign. Already running ads: skip to Analyze campaigns to see what
-          Blot recommends. Each guide on the left is a two-minute read.
+          Blot recommends. Each guide above is a two-minute read.
         </p>
       </GuideSection>
     </Guide>

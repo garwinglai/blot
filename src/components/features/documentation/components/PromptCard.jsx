@@ -20,7 +20,9 @@ function PromptBox({ tone, heading, children }) {
 
 export function PromptCard({ good, weak }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    // Side by side only when the panel is actually wide enough — the docs live
+    // in a user-resizable panel, so this queries the container, not the viewport.
+    <div className="grid gap-3 @lg:grid-cols-2">
       <PromptBox tone="good" heading="Try this">
         {good}
       </PromptBox>

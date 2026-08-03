@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import {
   RectangleStackIcon,
@@ -15,11 +14,6 @@ import {
 } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import SidebarButton from "./SidebarButton";
-
-// Icon-over-thin-label row shape shared by the nav buttons — reused for the
-// Settings / Docs route links so they sit flush with the rest of the rail.
-const RAIL_ROW = "relative flex flex-col items-center gap-1 w-full rounded-md px-0.5 py-1.5 text-sm text-slate transition-colors hover:text-ink";
-const RAIL_LABEL = "w-full text-center text-[10px] font-light leading-tight tracking-tight whitespace-nowrap";
 
 // `alwaysVisible` items stay pinned. Everything below the divider only appears
 // once the menu is expanded — the chevron pulls the extra rows down/up.
@@ -86,8 +80,8 @@ export default function AppSidebar() {
                   />
                 ))}
 
-                {/* Settings (a panel on the home surface) + Docs (a route). Live
-                    under "More" alongside the other expanded rows. */}
+                {/* Settings + Docs — both panels on the home surface. Live under
+                    "More" alongside the other expanded rows. */}
                 <hr className="border-slate/15 my-1.5 mx-2" />
                 <SidebarButton
                   icon={Cog6ToothIcon}
@@ -95,10 +89,12 @@ export default function AppSidebar() {
                   active={activePanel === "settings"}
                   onClick={() => handlePanelClick("settings")}
                 />
-                <Link href="/documentation" prefetch className={RAIL_ROW}>
-                  <BookOpenIcon className="w-5 h-5 shrink-0" />
-                  <span className={RAIL_LABEL}>Docs</span>
-                </Link>
+                <SidebarButton
+                  icon={BookOpenIcon}
+                  label="Docs"
+                  active={activePanel === "docs"}
+                  onClick={() => handlePanelClick("docs")}
+                />
               </motion.div>
             )}
           </AnimatePresence>

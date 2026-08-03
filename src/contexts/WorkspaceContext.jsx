@@ -9,7 +9,7 @@ const WorkspaceContext = createContext(null);
 // "research" intentionally omitted — the Research feature is disconnected for MVP.
 // openPanel() and the ?panel= deep-link both gate on this list, so dropping it
 // here makes the Research panel unreachable from every entry point at once.
-const VALID_PANELS = ["campaigns", "products", "assets", "brandkit", "settings", "plan"];
+const VALID_PANELS = ["campaigns", "products", "assets", "brandkit", "settings", "plan", "docs"];
 
 // The sidebar panels stay mounted once opened — hiding them via display:none
 // instead of unmounting keeps scroll, filters, SWR cache, and DOM state warm so
