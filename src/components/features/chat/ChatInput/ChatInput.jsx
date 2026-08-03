@@ -121,6 +121,10 @@ export default function ChatInput({
   );
   const showUnresolvedHint = unresolvedMentions.length > 0 && !ui.trigger;
 
+  // Keep the row's bottom margin off when it has nothing in it, so an empty
+  // composer doesn't carry a phantom 12px gap above it.
+  const hasRowContent = imageRow.combinedImages.length > 0 || !!planAction;
+
   // Typewriter placeholder — type out, hold, delete, advance. Only runs when
   // the caller didn't pass an explicit placeholder string AND the input is
   // empty (so the placeholder is actually visible — no point animating bytes
@@ -166,8 +170,15 @@ export default function ChatInput({
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3 mb-3">
-        <div className="flex items-center gap-3 min-w-0">
+      <div
+        className={`flex items-center justify-between gap-3 ${
+          hasRowContent ? "mb-3" : ""
+        }`}
+      >
+        {/* min-w-0 all the way down: without it the thumbnail strip's intrinsic
+            width wins the flex negotiation and pushes View Plan off the row
+            instead of letting the strip shrink and scroll. */}
+        <div className="flex items-center gap-3 min-w-0 flex-1">
           <div className="min-w-0">
             <ChatImageRow
               images={imageRow.combinedImages}
@@ -184,7 +195,14 @@ export default function ChatInput({
             </p>
           )}
         </div>
-        {planAction && <div className="shrink-0">{planAction}</div>}
+        {planAction && (
+          <div className="flex items-center gap-3 shrink-0">
+            {imageRow.combinedImages.length > 0 && (
+              <span className="w-px h-6 bg-ink/10" aria-hidden="true" />
+            )}
+            {planAction}
+          </div>
+        )}
       </div>
       <div className="relative" ref={ui.containerRef}>
         {/* Rotating rainbow clipped to a thin ring: the glow fills this layer,

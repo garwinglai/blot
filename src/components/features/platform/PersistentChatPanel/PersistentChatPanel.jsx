@@ -122,26 +122,11 @@ export default function PersistentChatPanel() {
 }
 
 function ChatView({ o }) {
-  const overlayRef = useRef(null);
-
   // The input region is rendered inside ActiveView's scroll container as a
   // sticky-bottom element so the conversation scrolls natively even when the
   // cursor is over the input or its image row.
   const footer = (
-    <div ref={overlayRef} className="sticky bottom-0 z-20">
-      {/* View Plan floats as an overlay directly above the composer (over the
-          messages) instead of occupying a paper row, so the conversation runs
-          all the way down to the top of the input. Only the pill is clickable;
-          the rest lets messages through. */}
-      {o.hasPlan && (
-        <div className="absolute bottom-full inset-x-0 px-4 pb-2 pointer-events-none">
-          <div className="max-w-2xl mx-auto flex justify-end">
-            <div className="pointer-events-auto">
-              <ViewPlanPill onClick={o.handleViewPlan} viewed={o.planViewed} />
-            </div>
-          </div>
-        </div>
-      )}
+    <div className="sticky bottom-0 z-20">
       {/* px-4 matches the message list's gutter (ActiveView) so the composer
           and the messages share the same inset from the chat card's border,
           and the composer's animated border ring clears the scroll container's
@@ -188,6 +173,13 @@ function ChatView({ o }) {
             compact={!!o.plan}
             prefillText={o.prefillText}
             onPrefillConsumed={() => o.setPrefillText(null)}
+            // View Plan rides the image row above the composer so the pill and
+            // the draft thumbnails share one line instead of stacking.
+            planAction={
+              o.hasPlan ? (
+                <ViewPlanPill onClick={o.handleViewPlan} viewed={o.planViewed} />
+              ) : null
+            }
           />
         </div>
       </div>
