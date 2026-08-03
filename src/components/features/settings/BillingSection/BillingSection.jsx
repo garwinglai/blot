@@ -8,12 +8,7 @@ import CancelSubscriptionModal from "@/components/features/billing/CancelSubscri
 import ReferAFriendCard from "@/components/features/billing/ReferAFriendCard";
 import PaymentHistoryModal from "@/components/features/billing/PaymentHistoryModal";
 import ChangePlanSection from "./ChangePlanSection";
-
-const creditsFor = (amt, perCredit) => Math.round((Number(amt) || 0) / perCredit);
-const fmtUsd = (n) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
-// Whole numbers normally, but 2 decimals for a sub-1% sliver so a large purchased
-// balance still shows real progress (e.g. "0.22%") instead of rounding to "0%".
-const fmtPct = (p) => (p > 0 && p < 1 ? p.toFixed(2) : String(Math.round(p)));
+import { summarizeUsage, fmtUsd, fmtPct } from "@/lib/billing/usageSummary";
 
 /**
  * Billing settings — credit balance, the Free/Pro plans side by side, and
@@ -143,34 +138,22 @@ export default function BillingSection() {
   if (loading) return <div className="py-8 text-slate">Loading...</div>;
   if (!status) return <div className="py-8 text-slate">Couldn't load billing.</div>;
 
-  // "canceling" still has plan access and credits until the period ends.
-  const currentPlan = status.plan;
-  const isPaid =
-    currentPlan !== "free" &&
-    (status.subscriptionStatus === "active" || status.subscriptionStatus === "canceling");
-  const planLabel = status.plans?.find((p) => p.id === currentPlan)?.label || "Free";
-  const planCredits = status.plans?.find((p) => p.id === currentPlan)?.credits || 0;
-  const isCanceling = status.subscriptionStatus === "canceling";
+  // Bars, plan label, and balances — shared with the dock usage meter so the two
+  // surfaces always report the same numbers.
+  const {
+    isPaid,
+    isCanceling,
+    planLabel,
+    planLeft,
+    usagePct,
+    purchasedTotal,
+    purchasedLeft,
+    purchasedPct,
+    purchasedDollars,
+  } = summarizeUsage(status);
+
   const busy = loadingAction !== null;
   const validAmount = Number(customAmount) >= status.topup.minUsd;
-
-  // Plan usage bar — how much of this period's allotment (plan credits for a paid
-  // plan, the free grant otherwise) has been USED. Gray track, purple fill that
-  // grows with usage; empty when nothing is used yet.
-  const allotment = isPaid ? status.monthlyGrant || planCredits : status.freeGrant;
-  const planLeft = status.planBalance;
-  const usedCredits = Math.max(0, allotment - planLeft);
-  const usagePct = allotment > 0 ? Math.max(0, Math.min(100, (usedCredits / allotment) * 100)) : 0;
-
-  // Purchased credits — a separate pool, spent only after plan credits run out.
-  // The bar is scoped to this billing period (purchasedTotal = spent this period +
-  // remaining), so it reads like the plan bar and stays bounded for a pool that
-  // never expires. Resets each renewal.
-  const purchasedTotal = status.purchasedTotal || 0;
-  const purchasedLeft = status.purchasedBalance || 0;
-  const purchasedUsed = Math.max(0, purchasedTotal - purchasedLeft);
-  const purchasedPct = purchasedTotal > 0 ? Math.max(0, Math.min(100, (purchasedUsed / purchasedTotal) * 100)) : 0;
-  const purchasedDollars = purchasedLeft * status.topup.perCreditUsd;
 
   return (
     <div className="max-w-2xl space-y-10">
