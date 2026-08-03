@@ -57,8 +57,11 @@ function FacebookCarousel({ shell, width, brand, primaryText, cta, cards }) {
       <CarouselTrack trackClassName="flex gap-2 overflow-x-auto px-2.5 pb-2 snap-x snap-mandatory" showArrows={cards.length > 1}>
         {cards.map((card, i) => {
           const { text: headlineText } = truncateForDisplay("headline", card.headline || "");
+          // 78% leaves the next card peeking (the swipe cue Meta shows) while
+          // keeping the image itself big enough to read. Matches how much of the
+          // feed width a real Facebook carousel card takes.
           return (
-            <div key={i} className="shrink-0 w-[62%] snap-start rounded-md overflow-hidden border border-slate/15 bg-card">
+            <div key={i} className="shrink-0 w-[78%] snap-start rounded-md overflow-hidden border border-slate/15 bg-card">
               <div className="bg-slate/10 aspect-square">
                 <PreviewMedia asset={card.asset} className="w-full h-full object-cover" />
               </div>
@@ -166,6 +169,8 @@ function CarouselTrack({ children, trackClassName, showArrows = true }) {
   );
 }
 
+// bg-card / text-ink are theme tokens, so the arrow stays legible both ways: a
+// dark glyph on white in light mode, a light glyph on the raised surface in dark.
 function ArrowButton({ dir, onClick }) {
   const isLeft = dir === "left";
   return (
@@ -173,7 +178,7 @@ function ArrowButton({ dir, onClick }) {
       type="button"
       onClick={onClick}
       aria-label={isLeft ? "Previous card" : "Next card"}
-      className={`absolute top-1/2 -translate-y-1/2 ${isLeft ? "left-2" : "right-2"} z-10 w-6 h-6 rounded-full bg-white/90 shadow-sm border border-slate/15 flex items-center justify-center text-ink/70 hover:bg-white transition-colors`}
+      className={`absolute top-1/2 -translate-y-1/2 ${isLeft ? "left-2" : "right-2"} z-10 w-6 h-6 rounded-full bg-card/90 backdrop-blur-sm shadow-sm border border-slate/25 flex items-center justify-center text-ink/80 hover:bg-card hover:text-ink transition-colors`}
     >
       <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         {isLeft ? <path d="M15 18l-6-6 6-6" /> : <path d="M9 18l6-6-6-6" />}

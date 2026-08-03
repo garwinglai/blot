@@ -5,11 +5,11 @@ import { PhotoIcon, ArrowsPointingOutIcon, PencilSquareIcon } from "@heroicons/r
 import { PlayIcon } from "@heroicons/react/24/solid";
 import { useAssets } from "@/hooks/brand";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { Modal } from "@/components/ui/Modal";
 import { CREATIVE_ASPECTS, aspectToCss } from "@/lib/ads/creative/aspectRatio";
 import { useFieldSaver } from "../useFieldSaver";
 import FieldShell from "./FieldShell";
 import AssetPickerModal from "./AssetPickerModal";
+import AssetPreviewModal from "./AssetPreviewModal";
 import ThumbImage from "./ThumbImage";
 
 // Default display size of the primary (editable) creative image. Big enough to
@@ -29,7 +29,7 @@ const PRIMARY_SIZE = 208;
  */
 export default function AssetField({ planId, adIndex, creative, onSaved, onPreviewChange }) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [enlarged, setEnlarged] = useState(null); // { url, label } | null
+  const [enlarged, setEnlarged] = useState(null); // { url, label, asset } | null
   const { rawAssets } = useAssets();
   const { openCanvasModal } = useWorkspace();
 
@@ -131,33 +131,7 @@ export default function AssetField({ planId, adIndex, creative, onSaved, onPrevi
         />
       )}
 
-      <Modal
-        isOpen={Boolean(enlarged)}
-        onClose={() => setEnlarged(null)}
-        maxWidth="max-w-2xl"
-        showCloseButton
-        title={enlarged?.label ? `${enlarged.label}` : "Preview"}
-      >
-        {enlarged && (
-          <div className="flex items-center justify-center p-2">
-            {(enlarged.asset?.mime_type || "").startsWith("video/") ? (
-              <video
-                src={enlarged.url}
-                controls
-                autoPlay
-                playsInline
-                className="max-h-[72vh] w-auto rounded-md"
-              />
-            ) : (
-              <img
-                src={enlarged.url}
-                alt=""
-                className="max-h-[72vh] w-auto rounded-md object-contain"
-              />
-            )}
-          </div>
-        )}
-      </Modal>
+      <AssetPreviewModal preview={enlarged} onClose={() => setEnlarged(null)} />
     </>
   );
 }

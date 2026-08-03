@@ -2,8 +2,9 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { PhotoIcon, DocumentIcon, ChevronDownIcon, PlayIcon, PencilSquareIcon, CheckIcon } from "@heroicons/react/24/outline";
-import { Modal, Button } from "@/components/ui";
+import { Modal, Button, PromptDetail } from "@/components/ui";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { PREVIEW_MODAL_HEIGHT, PREVIEW_FOOTER_HEIGHT } from "@/constants/imagePreview";
 
 const CARD_CATEGORIES = [
   { value: "logo", label: "Logo" },
@@ -302,41 +303,51 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
         showCloseButton
         darkBackdrop
         maxWidth="max-w-3xl"
+        heightClass={PREVIEW_MODAL_HEIGHT}
+        /* Footer: details + prompt scroll on their own at a FIXED height, so a
+           long prompt never shrinks the image above; Edit image stays put. */
+        footer={
+          <div className="flex items-start justify-between gap-6">
+            <div className={`flex-1 min-w-0 ${PREVIEW_FOOTER_HEIGHT} overflow-y-auto pr-1`}>
+              <dl className="grid grid-cols-3 gap-x-6 gap-y-3">
+                <DetailItem label="Resolution" value={dims ? `${dims.w} × ${dims.h} px` : null} />
+                <DetailItem label="Aspect" value={dims ? aspectLabel(dims.w, dims.h) : null} />
+                <DetailItem label="Type" value={fileTypeLabel(asset.name, asset.mimeType)} />
+                <DetailItem label="Size" value={asset.size} />
+                <DetailItem label="Category" value={currentCategory ? currentCategory[0].toUpperCase() + currentCategory.slice(1) : null} />
+                <DetailItem label="Added" value={asset.date} />
+              </dl>
+              {/* Renders nothing for uploads and for anything generated before we
+                  started recording prompts. */}
+              <PromptDetail prompt={asset.generationPrompt} className="mt-3" />
+            </div>
+
+            {isImage && asset.url && (
+              <Button variant="primary" size="sm" onClick={handleEdit} className="shrink-0">
+                <PencilSquareIcon className="w-4 h-4 mr-1.5" />
+                Edit image
+              </Button>
+            )}
+          </div>
+        }
       >
-        {isVideo ? (
-          <video
-            src={asset.url}
-            controls
-            autoPlay
-            playsInline
-            onLoadedMetadata={(e) => setDims({ w: e.target.videoWidth, h: e.target.videoHeight })}
-            className="w-full max-h-[70vh] rounded-lg bg-coal"
-          />
-        ) : (
-          <img
-            src={asset.url}
-            alt={asset.name}
-            onLoad={(e) => setDims({ w: e.target.naturalWidth, h: e.target.naturalHeight })}
-            className="w-full max-h-[70vh] object-contain rounded-lg"
-          />
-        )}
-
-        {/* Footer: details in a 3-col 2-row grid, edit button on the right. */}
-        <div className="mt-4 flex items-end justify-between gap-6 border-t border-slate/15 pt-4">
-          <dl className="grid grid-cols-3 gap-x-6 gap-y-3 flex-1 min-w-0">
-            <DetailItem label="Resolution" value={dims ? `${dims.w} × ${dims.h} px` : null} />
-            <DetailItem label="Aspect" value={dims ? aspectLabel(dims.w, dims.h) : null} />
-            <DetailItem label="Type" value={fileTypeLabel(asset.name, asset.mimeType)} />
-            <DetailItem label="Size" value={asset.size} />
-            <DetailItem label="Category" value={currentCategory ? currentCategory[0].toUpperCase() + currentCategory.slice(1) : null} />
-            <DetailItem label="Added" value={asset.date} />
-          </dl>
-
-          {isImage && asset.url && (
-            <Button variant="primary" size="sm" onClick={handleEdit} className="shrink-0">
-              <PencilSquareIcon className="w-4 h-4 mr-1.5" />
-              Edit image
-            </Button>
+        <div className="h-full flex items-center justify-center">
+          {isVideo ? (
+            <video
+              src={asset.url}
+              controls
+              autoPlay
+              playsInline
+              onLoadedMetadata={(e) => setDims({ w: e.target.videoWidth, h: e.target.videoHeight })}
+              className="max-h-full max-w-full rounded-lg bg-coal"
+            />
+          ) : (
+            <img
+              src={asset.url}
+              alt={asset.name}
+              onLoad={(e) => setDims({ w: e.target.naturalWidth, h: e.target.naturalHeight })}
+              className="max-h-full max-w-full object-contain rounded-lg"
+            />
           )}
         </div>
       </Modal>
