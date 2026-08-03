@@ -13,6 +13,7 @@ export { ModalPortal } from "./ModalPortal";
 export { AddButton } from "./AddButton";
 export { EmptyState } from "./EmptyState";
 export { ErrorMessage } from "./ErrorMessage";
+export { PromptDetail } from "./PromptDetail";
 export { LoadingPlaceholder } from "./LoadingPlaceholder";
 
 // New UI primitives
