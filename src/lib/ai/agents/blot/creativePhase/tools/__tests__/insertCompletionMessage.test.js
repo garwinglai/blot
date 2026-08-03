@@ -21,9 +21,9 @@ function makeSupabase() {
   return { supabase, inserted };
 }
 
-async function messageFor({ filled, requested }) {
+async function messageFor({ filled, requested, outOfCredits = false }) {
   const { supabase, inserted } = makeSupabase();
-  await insertCompletionMessage({ supabase, planId: "p1", filled, requested });
+  await insertCompletionMessage({ supabase, planId: "p1", filled, requested, outOfCredits });
   return inserted[0]?.content || "";
 }
 
@@ -54,5 +54,46 @@ describe("insertCompletionMessage — honest about partial failures, never hides
   it("without a requested count, does not fabricate a failure", async () => {
     const msg = await messageFor({ filled: 2, requested: null });
     expect(msg).toMatch(/^Done — I built the 2 ads/);
+  });
+});
+
+// Running out of credits is not a "snag" — it has a specific cause and a
+// specific fix, and it used to read as a mystery failure. The two facts the
+// owner needs: the finished ads are theirs, and the unfinished ones cost
+// nothing (a refused generation is refunded at the source, see fal/run.js).
+describe("insertCompletionMessage — out of credits", () => {
+  it("names the real reason instead of calling it a snag", async () => {
+    const msg = await messageFor({ filled: 2, requested: 4, outOfCredits: true });
+    expect(msg).toMatch(/ran out of credits/i);
+    expect(msg).not.toMatch(/snag/i);
+  });
+
+  it("confirms the finished ads are saved", async () => {
+    const msg = await messageFor({ filled: 2, requested: 4, outOfCredits: true });
+    expect(msg).toMatch(/built 2 of 4 ads/i);
+    expect(msg).toMatch(/saved in the editor/i);
+  });
+
+  it("says they weren't charged for what didn't generate", async () => {
+    const msg = await messageFor({ filled: 2, requested: 4, outOfCredits: true });
+    expect(msg).toMatch(/weren't charged/i);
+  });
+
+  it("gives the fix — add credits, then retry", async () => {
+    const msg = await messageFor({ filled: 2, requested: 4, outOfCredits: true });
+    expect(msg).toMatch(/add credits/i);
+    expect(msg).toMatch(/try again/i);
+  });
+
+  it("reads cleanly when nothing was built at all", async () => {
+    const msg = await messageFor({ filled: 0, requested: 4, outOfCredits: true });
+    expect(msg).toMatch(/ran out of credits/i);
+    expect(msg).not.toMatch(/built 0/);
+    expect(msg).not.toMatch(/saved in the editor/i);
+  });
+
+  it("singularizes a single failed ad", async () => {
+    const msg = await messageFor({ filled: 3, requested: 4, outOfCredits: true });
+    expect(msg).toMatch(/for the ad that didn't generate/i);
   });
 });

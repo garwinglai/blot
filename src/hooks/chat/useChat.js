@@ -346,6 +346,24 @@ export function useChat(conversationId) {
             if (isStale()) return;
             setStreamingPromptForChoice(data);
           },
+          onOutOfCredits: (data) => {
+            // A generation was refused mid-turn for credits. Raise the SHARED
+            // signal (same one the pre-turn 402 raises) so the billing modal
+            // opens — the user gets the Add credits / Subscribe path instead of
+            // just reading about it. Not stale-gated: the modal is global, and
+            // a user who switched chats still needs to know their spend failed.
+            if (typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("blot:out-of-credits", {
+                  detail: {
+                    plan: data?.plan || "free",
+                    heldBack: data?.heldBack || false,
+                    purchasedDollars: data?.purchasedDollars || 0,
+                  },
+                }),
+              );
+            }
+          },
           onCampaignHealthDirty: (data) => {
             // A chat tool (record_analysis_outcome) just wrote ledger/health data. Tell the
             // open report panel to refetch NOW so the card greens out mid-stream instead of

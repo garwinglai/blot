@@ -24,6 +24,7 @@
 import { getFalClient } from "./client";
 import { modelForOp } from "./models";
 import { reserveGeneration, refundGeneration, getCredits } from "@/lib/billing/credits";
+import { TOPUP_PER_CREDIT_USD } from "@/lib/billing/creditConfig";
 import { logEvent } from "@/lib/utils/eventLog";
 
 const DEFAULT_TIMEOUT_MS = 60_000;
@@ -215,15 +216,34 @@ export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFA
       // Distinguish a true empty balance from purchased credits held back by the
       // auto-spend toggle — the fix differs (buy vs flip a setting).
       let heldBack = false;
+      let plan = "free";
+      let purchasedDollars = 0;
       try {
         const c = await getCredits(meter.userId, meter.supabase);
         heldBack = (c.spendable ?? 0) <= 0 && (c.purchasedLeft ?? 0) > 0;
+        plan = c.plan || "free";
+        purchasedDollars = (c.purchasedLeft ?? 0) * TOPUP_PER_CREDIT_USD;
       } catch {
         // Couldn't check — fall back to the generic out-of-credits message.
       }
+      // Raise the SAME signal the pre-turn gate raises, so the billing modal opens
+      // instead of the user reading about it in chat. Payload matches the 402 the
+      // chat route returns, so the client handler and the modal need no special
+      // case. No-ops without a live stream (background builds).
+      meter.emitSSE?.({
+        type: "out_of_credits",
+        plan,
+        heldBack,
+        purchasedDollars,
+      });
       return {
         ok: false,
         outOfCredits: true,
+        // The exact credit state AT THE MOMENT OF REFUSAL. Callers without a live
+        // stream (the ad-sets build) hand this straight to the billing modal
+        // rather than re-checking: a re-check can report "fine" when a few
+        // credits remain that just aren't enough for THIS generation.
+        creditState: { plan, heldBack, purchasedDollars },
         heldBack,
         error: heldBack ? "Your plan credits ran out." : "You're out of credits for that.",
         suggestion: heldBack

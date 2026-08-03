@@ -11,6 +11,8 @@
  * @param {Function} handlers.onChunk - Called with content chunk
  * @param {Function} handlers.onPromptForChoice - Called with prompt_for_choice data (during stream)
  * @param {Function} handlers.onDone - Called with final message
+ * @param {Function} handlers.onOutOfCredits - Called when a mid-turn generation
+ *   is refused for lack of credits ({ plan, heldBack, purchasedDollars })
  * @param {Function} handlers.onError - Called with error message
  * @returns {Promise<{userMessage: Object|null, assistantMessage: Object|null}>}
  */
@@ -60,6 +62,11 @@ export async function parseSSEStream(reader, handlers) {
           handlers.onPromptForChoice?.(data.data);
         } else if (data.type === "image_result") {
           handlers.onImageResult?.(data.data);
+        } else if (data.type === "out_of_credits") {
+          // Credits ran out MID-turn (a generation the pre-turn gate couldn't
+          // price). Side-channel, not an error: the turn keeps streaming and the
+          // model still explains itself in chat — this just opens the modal too.
+          handlers.onOutOfCredits?.(data);
         } else if (data.type === "campaign_health_dirty") {
           // A chat tool just wrote campaign health/ledger data — the open report should refetch.
           handlers.onCampaignHealthDirty?.(data);

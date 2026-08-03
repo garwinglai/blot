@@ -247,13 +247,15 @@ export function createBuildCampaignTool(context) {
         Promise.resolve().then(async () => {
           let filled = 0;
           let requested = seeded.length;
+          let outOfCredits = false;
           try {
             const res = await buildCohortCreatives({ ctx: context, supabase, userId, planId, plan, product });
             filled = res?.filled || 0;
+            outOfCredits = !!res?.outOfCredits;
             if (Number.isInteger(res?.requested)) requested = res.requested;
           } catch {}
           await patchPhaseState(supabase, userId, planId, { status: PHASE_STATUSES.READY_FOR_EDIT });
-          await insertCompletionMessage({ supabase, planId, filled, requested });
+          await insertCompletionMessage({ supabase, planId, filled, requested, outOfCredits });
         }).catch(() => {});
 
         return JSON.stringify({

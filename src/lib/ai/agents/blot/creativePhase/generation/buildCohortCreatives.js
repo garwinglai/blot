@@ -103,7 +103,10 @@ export function resolveBoxMode(box, urlByAssetId = {}) {
 
 /**
  * Fill every open box in the plan's cohort. Returns { filled, requested,
- * failures }. Caller owns status transitions + the completion message.
+ * failures, failedAds, outOfCredits }. Caller owns status transitions + the
+ * completion message. `outOfCredits` is a structured fact from the billing
+ * layer — every box already built is kept and every failed reservation is
+ * refunded, so the caller's job is only to say so plainly.
  *
  * @param {Object} args
  * @param {Object} args.ctx        - runtime ctx (imageModel, meters, etc.)
@@ -213,12 +216,21 @@ async function buildCohortCreativesImpl({
 
   let filled = 0;
   let failures = 0;
+  // Set the moment a generation is refused for credits. Every remaining box would
+  // be refused the same way, so the pool stops attempting instead of failing N
+  // more times — and the caller can say "I stopped because credits ran out"
+  // rather than the useless "some ads hit a snag".
+  let outOfCredits = false;
+  // Credit state captured at refusal, handed to the billing modal as-is.
+  let creditState = null;
   // Which boxes failed + why — returned to the caller so the completion message
   // can name them, and logged durably (event_logs) so a failure is diagnosable
   // after the fact instead of vanishing into an ephemeral server log.
   const failedAds = [];
 
   const worker = async (box) => {
+    // Credits ran out on an earlier box — stop, don't add another failure.
+    if (outOfCredits) return { ok: false };
     try {
       const { mode, seedUrls, referenceUrl } = resolveBoxMode(box, urlByAssetId);
       // A box with its own image seeds from THAT; otherwise pass nothing and let
@@ -378,6 +390,15 @@ async function buildCohortCreativesImpl({
         if (candidate.error || !candidate.imageResult?.ok) {
           const err = candidate.error || candidate.imageResult?.error;
           lastErr = err || "unknown_generation_error";
+          // A refused reservation is a STRUCTURED fact from the billing layer, not
+          // a string to pattern-match. Carry it up so the completion message can
+          // name the real reason instead of guessing from the error text.
+          if (candidate.imageResult?.outOfCredits) {
+            outOfCredits = true;
+            creditState = candidate.imageResult.creditState || null;
+            lastErr = "out_of_credits";
+            break;
+          }
           // Deterministic failures — retrying can't conjure a product or an angle.
           if (candidate.error === "no_product_image" || candidate.error === "no_direction") {
             break;
@@ -475,5 +496,5 @@ async function buildCohortCreativesImpl({
 
   await runPool(openBoxes, worker, concurrency);
 
-  return { filled, requested: openBoxes.length, failures, failedAds };
+  return { filled, requested: openBoxes.length, failures, failedAds, outOfCredits, creditState };
 }

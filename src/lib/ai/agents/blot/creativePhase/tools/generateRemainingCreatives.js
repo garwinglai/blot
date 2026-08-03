@@ -97,11 +97,13 @@ export function createGenerateRemainingCreativesTool(ctx) {
         Promise.resolve().then(async () => {
           let filled = 0;
           let requested = null;
+          let outOfCredits = false;
           try {
             const res = await buildCohortCreatives({
               ctx, supabase, userId, planId, plan, product, styleNote: style_note || null,
             });
             filled = res?.filled || 0;
+            outOfCredits = !!res?.outOfCredits;
             if (Number.isInteger(res?.requested)) requested = res.requested;
           } catch (err) {
             console.error("[generate_remaining_creatives] build failed", {
@@ -109,7 +111,7 @@ export function createGenerateRemainingCreativesTool(ctx) {
             });
           }
           await patchPhaseState(supabase, userId, planId, { status: PHASE_STATUSES.READY_FOR_EDIT });
-          await insertCompletionMessage({ supabase, planId, filled, requested });
+          await insertCompletionMessage({ supabase, planId, filled, requested, outOfCredits });
           console.log("[generate_remaining_creatives] done", { plan_id: planId, filled });
         }).catch((err) => console.error("[generate_remaining_creatives] background unhandled", {
           plan_id: planId, err: err?.message,
@@ -127,7 +129,7 @@ export function createGenerateRemainingCreativesTool(ctx) {
   });
 }
 
-export async function insertCompletionMessage({ supabase, planId, filled, requested = null }) {
+export async function insertCompletionMessage({ supabase, planId, filled, requested = null, outOfCredits = false }) {
   try {
     const { data: plan } = await supabase
       .from("campaign_plans")
@@ -142,7 +144,16 @@ export async function insertCompletionMessage({ supabase, planId, filled, reques
     // direction or image error), so surface the truth and offer a retry.
     const failed = Number.isInteger(requested) ? Math.max(0, requested - filled) : 0;
     let content;
-    if (filled === 0) {
+    // Credits ran out mid-build. Say exactly that, and say the two things the
+    // owner needs to know: the ads that finished are theirs, and the ones that
+    // didn't cost them nothing (a refused generation is refunded at the source).
+    // "Some ads hit a snag" would send them hunting for a problem that isn't one.
+    if (outOfCredits) {
+      const built = filled > 0
+        ? `I built ${filled} of ${requested} ${adWord} before that, and ${filled === 1 ? "it's" : "they're"} saved in the editor on the left. `
+        : "";
+      content = `I stopped building because you ran out of credits. ${built}You weren't charged for the ${failed === 1 ? "ad" : "ads"} that didn't generate. Add credits and say "try again" and I'll finish the rest.`;
+    } else if (filled === 0) {
       content = `I couldn't build the ads just now. Something hiccuped on my end while generating, nothing to do with your product. Say "try again" and I'll rerun it, or tell me an angle and we'll start one together.`;
     } else if (failed > 0) {
       const failWord = failed === 1 ? "ad" : "ads";

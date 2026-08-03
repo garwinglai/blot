@@ -26,7 +26,18 @@ import { normalizeUsage } from "./usage";
  */
 export const meterFor = (context, action) =>
   context?.userId && context?.supabase
-    ? { userId: context.userId, supabase: context.supabase, action }
+    ? {
+        userId: context.userId,
+        supabase: context.supabase,
+        action,
+        // The live turn's SSE emitter, when there is one. Running out of credits
+        // MID-generation used to surface only as text the model narrated ("you're
+        // out of credits") — the user got a sentence instead of the billing modal
+        // every other out-of-credits path opens. Passing the emitter down lets the
+        // generation layer raise the same signal. Undefined in background jobs,
+        // and emitSSE itself no-ops on a closed stream, so this is safe either way.
+        emitSSE: context.emitSSE,
+      }
     : undefined;
 
 /**
