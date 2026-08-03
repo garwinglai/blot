@@ -11,9 +11,9 @@
  */
 
 export const CREATIVE_GEN_ESTIMATES = {
-  image: { label: "Static image", range: "about a minute", short: "~1 min" },
-  carousel: { label: "Carousel", range: "1 to 2 minutes", short: "1-2 min" },
-  video: { label: "Video", range: "2 to 4 minutes", short: "2-4 min" },
+  image: { label: "Static image", one: "static image", many: "static images", range: "about a minute", short: "~1 min" },
+  carousel: { label: "Carousel", one: "carousel", many: "carousels", range: "1 to 2 minutes", short: "1-2 min" },
+  video: { label: "Video", one: "video", many: "videos", range: "2 to 4 minutes", short: "2-4 min" },
 };
 
 // Slowest-first, so the overall estimate picks the type that gates completion.
@@ -49,4 +49,21 @@ export function summarizeCreativeGen(creatives) {
 
   const slowest = SLOWEST_FIRST.find((t) => counts[t] > 0);
   return { breakdown, overallRange: CREATIVE_GEN_ESTIMATES[slowest].range };
+}
+
+/**
+ * Plain-English media mix for a cohort, e.g. "2 static images and 1 video".
+ * Fastest type first so the reason the wait is long lands last, next to the
+ * time estimate. Returns "" when there's nothing to describe.
+ */
+export function describeCreativeMix(creatives) {
+  const { breakdown } = summarizeCreativeGen(creatives);
+  const parts = breakdown.map(({ type, count }) => {
+    const est = CREATIVE_GEN_ESTIMATES[type];
+    return `${count} ${count === 1 ? est.one : est.many}`;
+  });
+  if (parts.length === 0) return "";
+  if (parts.length === 1) return parts[0];
+  if (parts.length === 2) return `${parts[0]} and ${parts[1]}`;
+  return `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
 }

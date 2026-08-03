@@ -9,7 +9,7 @@ import CreativePreviewArea from "./CreativePreviewArea";
 import CreativeEmptyPane from "./CreativeEmptyPane";
 import BlobbyHeader from "@/components/features/home/WelcomeMessage/BlobbyHeader";
 import { isCreativeStarted } from "@/lib/ads/cohortDraft/cohortDraftShape";
-import { CREATIVE_GEN_ESTIMATES, creativeMediaType, summarizeCreativeGen } from "@/lib/ads/creative/creativeGenEstimate";
+import { CREATIVE_GEN_ESTIMATES, creativeMediaType, describeCreativeMix, summarizeCreativeGen } from "@/lib/ads/creative/creativeGenEstimate";
 
 // Resizable nav bounds (px) for the wide side-by-side layout. Default matches
 // the prior fixed width; drag the divider to widen when ad-set names run long.
@@ -242,7 +242,9 @@ function GeneratingPane({ creatives, completed, total, currentAngle }) {
   const doneCount = Math.min(completed, rows.length);
   // Overall wait is set by the slowest media type in the plan (boxes run
   // concurrently), so a plan with a video reads "2 to 4 minutes", not "a minute".
+  // Naming the mix explains WHY: a video in the batch is what stretches the wait.
   const { overallRange } = summarizeCreativeGen(ordered);
+  const mix = describeCreativeMix(ordered);
   return (
     <div className="h-full flex flex-col items-center justify-center px-8">
       <div className="max-w-sm w-full">
@@ -250,7 +252,9 @@ function GeneratingPane({ creatives, completed, total, currentAngle }) {
           <BlobbyHeader blottieStatic />
           <h3 className="text-[15px] font-semibold text-ink mb-1">Drafting your ads</h3>
           <p className="text-[12px] text-slate/70 leading-relaxed">
-            Building each ad&rsquo;s image and copy. This usually takes {overallRange}.
+            {mix
+              ? `Building ${mix}, with copy for each. This usually takes ${overallRange}.`
+              : `Building each ad's image and copy. This usually takes ${overallRange}.`}
           </p>
         </div>
         <ul className="space-y-2">
