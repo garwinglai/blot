@@ -22,6 +22,7 @@ import { createApplyFieldRevisionTool } from "@/lib/ai/agents/blot/creativePhase
 import { createRequestAssetUploadTool } from "@/lib/ai/agents/blot/creativePhase/tools/requestAssetUpload";
 import { createConsultProductCatalogTool } from "@/lib/ai/agents/converse/tools/consultProductCatalog";
 import { createConsultBrandContextTool } from "@/lib/ai/agents/converse/tools/consultBrandContext";
+import { createResearchCompetitorAdsTool } from "@/lib/ai/agents/converse/tools/researchCompetitorAds";
 import { webSearchTool } from "@/lib/ai/shared/webSearch";
 import { buildImageTools } from "@/lib/ai/agents/blot/imageTools/buildImageTools";
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
@@ -51,7 +52,7 @@ export function buildSimpleCreativeTools(ctx = {}) {
     ...images,
     ...perAd,
     ...planEdit,
-    // Competitor ad research is disconnected for MVP.
+    research_competitor_ads: createResearchCompetitorAdsTool(),
     web_search: webSearchTool,
     consult_product_catalog: createConsultProductCatalogTool(ctx),
     consult_brand_context: createConsultBrandContextTool(ctx),

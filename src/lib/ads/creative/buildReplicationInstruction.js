@@ -1,21 +1,30 @@
 /**
- * Build a faithful ad-replication instruction for nano-banana.
+ * Build an ad-replication instruction for nano-banana, in one of two fidelities.
  *
- * Pure function — no IO, fully unit-testable. Recreates the STYLE of a reference
- * ad (composition, framing, lighting, color mood, energy) while featuring the
- * user's OWN elements — their product, their headshot — in place of whatever the
- * reference showed.
+ * Pure function — no IO, fully unit-testable. Both modes take a reference ad and
+ * feature the user's OWN elements (their product, their headshot) in place of
+ * whatever the reference showed. They differ in how closely the result tracks
+ * the reference:
  *
- * Image-to-image with an ordered array: the reference is ALWAYS the first image
- * (style source only); the user's elements follow in order, each identity-locked.
- * This instruction refers to images by position to match what the replicate_ad
- * tool passes: [reference, element_1, element_2, ...].
+ *   "inspired" (default) — recreate the LOOK: composition, framing, lighting,
+ *     colour mood, energy. The model is free to restage the scene. This is the
+ *     right default for "make me something like this".
  *
- * Three hard rules:
- *  1. Imitate the reference's LOOK, never its content. Do not reproduce its text,
- *     logos, brand marks, or the specific product/person it shows — that's both
- *     the point (feature the user's own things) and an IP-safety line. "Inspired
- *     by", not "cloned".
+ *   "exact" — reproduce the LAYOUT: same composition, crop, camera angle,
+ *     lighting, palette, and text placement, with only two things swapped — the
+ *     product becomes theirs, and the words become theirs. For "replicate this
+ *     ad exactly", where the user has decided the reference's layout already
+ *     works and wants their business dropped into it.
+ *
+ * Image-to-image with an ordered array: the reference is ALWAYS the first image;
+ * the user's elements follow in order, each identity-locked. This instruction
+ * refers to images by position to match what the replicate_ad tool passes:
+ * [reference, element_1, element_2, ...].
+ *
+ * Rules that hold in BOTH modes:
+ *  1. Never reproduce the reference's logo, brand name, watermark, or other brand
+ *     marks. Layout is fair game and is what the user is actually after; a
+ *     competitor's trademarks are not, in either mode.
  *  2. Lock each element's identity. A product stays unmistakably itself (shape,
  *     colors, materials, label) — same discipline as buildAdInstruction. A person
  *     keeps their face, hair, skin tone, and likeness unchanged.
@@ -29,6 +38,8 @@
  * @param {string|null} [args.prompt] — optional direction in the user's terms
  *        ("make it sunnier", "keep the product front and center")
  * @param {string|null} [args.headline] — short in-image text to bake (optional)
+ * @param {'inspired'|'exact'} [args.fidelity="inspired"] — how closely to track
+ *        the reference. See above.
  * @returns {string}
  */
 
@@ -42,7 +53,7 @@ function ordinalFor(elementIndex) {
   return ORDINALS[elementIndex] || `image ${elementIndex + 2}`;
 }
 
-function lockFor(ordinal, role, note) {
+function lockFor(ordinal, role, note, exact = false) {
   const where = ordinal.startsWith("image") ? `The ${ordinal}` : `The ${ordinal} image`;
   const hint = note ? ` (${note.trim().slice(0, MAX_NOTE_CHARS)})` : "";
   if (role === "person") {
@@ -52,39 +63,70 @@ function lockFor(ordinal, role, note) {
     );
   }
   // product / object / unspecified all get the product-style identity lock.
-  // Design is locked, POSE is not — matching a reference ad's composition often
-  // needs the product at a different angle or in a different state than the
-  // catalog photo, and locking proportions blocks exactly that.
   const kind = role === "object" ? "an object" : "a product";
-  return (
+  const design =
     `${where} is ${kind}${hint} — keep its design exactly as shown: same colors, ` +
-    "materials, pattern, and label. It can be posed however the composition needs. " +
-    "Do not redesign it."
-  );
+    "materials, pattern, and label.";
+  // On EXACT the pose is already dictated by the template ("place it where the
+  // reference's product sits, at the same scale and angle"), so the free-pose
+  // licence below would contradict it — and contradictory instructions are
+  // exactly what sends the model off to restage the shot.
+  if (exact) return `${design} Keep its own shape and proportions true.`;
+  // Inspired: design is locked, POSE is not — matching a reference ad's
+  // composition often needs the product at a different angle or state than the
+  // catalog photo, and locking proportions blocks exactly that.
+  return `${design} It can be posed however the composition needs. Do not redesign it.`;
 }
 
-export function buildReplicationInstruction({ elements = [], prompt = null, headline = null } = {}) {
+export function buildReplicationInstruction({
+  elements = [],
+  prompt = null,
+  headline = null,
+  fidelity = "inspired",
+} = {}) {
   const list = Array.isArray(elements) ? elements : [];
+  const exact = fidelity === "exact";
   const parts = [];
 
   const total = list.length + 1; // +1 for the reference image
-  parts.push(
-    `You are given ${total} image(s). The first image is a reference ad — imitate ` +
-    "its overall look: composition, framing, camera angle, lighting, color mood, " +
-    "and energy. Do NOT copy its text, logos, brand marks, or the specific " +
-    "product or person it shows.",
-  );
+  if (exact) {
+    // Positive framing, per Google's nano-banana guidance: "describe what you
+    // want, not what you don't want". An earlier version of this stacked up
+    // prohibitions ("do not restage / reinterpret / redesign / re-crop") and the
+    // model still restaged the shot. Naming what to KEEP works better than
+    // listing what to avoid, and follows the documented multi-image shape:
+    // [references] + [relationship] + [what changes].
+    parts.push(
+      `You are given ${total} image(s). Use the first image as an exact layout ` +
+      "template. Keep its composition, crop, camera angle, background, lighting, " +
+      "shadows, colour palette, and the position, size, and styling of every text " +
+      "block exactly as they are.",
+    );
+    parts.push(
+      "Place the provided product into the spot the reference's product occupies, " +
+      "at the same scale, angle, and lighting.",
+    );
+  } else {
+    parts.push(
+      `You are given ${total} image(s). The first image is a reference ad — imitate ` +
+      "its overall look: composition, framing, camera angle, lighting, color mood, " +
+      "and energy. Do NOT copy its text, logos, brand marks, or the specific " +
+      "product or person it shows.",
+    );
+  }
 
   // Identity lock per element, by position.
   list.forEach((el, i) => {
-    parts.push(lockFor(ordinalFor(i), el?.role || null, el?.note || null));
+    parts.push(lockFor(ordinalFor(i), el?.role || null, el?.note || null, exact));
   });
 
-  // The synthesis line — recreate the style, feature the user's elements.
-  parts.push(
-    "Build a new advertising image that recreates the reference's style but " +
-    "features the provided element(s) instead of whatever the reference showed.",
-  );
+  if (!exact) {
+    // The synthesis line — recreate the style, feature the user's elements.
+    parts.push(
+      "Build a new advertising image that recreates the reference's style but " +
+      "features the provided element(s) instead of whatever the reference showed.",
+    );
+  }
 
   // Optional direction from the user. Faithful — no invented props.
   const direction = (prompt || "").trim();
@@ -92,9 +134,35 @@ export function buildReplicationInstruction({ elements = [], prompt = null, head
     parts.push(`Direction: ${direction}. Do not add unrelated subjects or props.`);
   }
 
-  // Optional short in-image text — quoted verbatim so it renders accurately.
+  // Optional short in-image text — quoted verbatim so it renders accurately
+  // (nano-banana renders quoted strings most reliably).
   if (headline && headline.trim()) {
-    parts.push(`Add the text "${headline.trim()}" in a clear, legible spot that fits the composition.`);
+    parts.push(
+      exact
+        // In exact mode the words have a home already — say which block.
+        ? `Set the main headline to "${headline.trim()}", in the same typeface, weight, and colour as the text it replaces.`
+        : `Add the text "${headline.trim()}" in a clear, legible spot that fits the composition.`,
+    );
+  }
+
+  if (exact) {
+    // KEEP the text blocks and rewrite them. An earlier version stripped all
+    // text when no headline was supplied, which produced a bare product render
+    // with the whole ad — banner, headline, offer bar — deleted. The layout IS
+    // the text placement; emptying it throws away the thing being replicated.
+    parts.push(
+      "Keep every other text block in place and rewrite its wording to suit this " +
+      "product, in the same typeface, weight, and colour.",
+    );
+    // Carrying over the reference's numbers would put another company's review
+    // count, rating, or discount on the user's ad as a factual claim. Layout is
+    // fair to reuse; someone else's proof is not, and neither is their brand.
+    parts.push(
+      "Write the brand name as the user's own. Leave out the reference's logo and " +
+      "watermark, and any review counts, star ratings, or discount figures carried " +
+      "over from it — keep those areas clean unless the wording above supplies a " +
+      "replacement.",
+    );
   }
 
   return parts.join(" ");

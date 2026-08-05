@@ -32,6 +32,7 @@ import NewCampaignSuggestion from "./NewCampaignSuggestion";
 import FreshChatSuggestion from "./FreshChatSuggestion";
 import NewCampaignChoice from "./NewCampaignChoice";
 import PanelLinkButton from "./PanelLinkButton";
+import { OpenResearchPanelCard } from "../OpenResearchPanelCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
 import { GeneratedVideoList } from "../GeneratedVideoCard";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
@@ -66,6 +67,22 @@ function maybeBuildAdSetCreatives(planId, appliedChanges, updatedPlan) {
     .then(async (res) => {
       const body = await res.json().catch(() => ({}));
       console.info(`[chat:flow] build-ad-set-creatives responded status=${res.status} body=${JSON.stringify(body)}`);
+      // Credits ran out partway through building this set. Raise the shared
+      // signal so the billing modal opens with its Add credits path — otherwise
+      // the ads simply stop appearing and nothing says why. creditState is the
+      // balance AT REFUSAL, so the modal shows the right variant (buy more vs
+      // flip on purchased credits you already own).
+      if (body?.outOfCredits && typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("blot:out-of-credits", {
+            detail: {
+              plan: body.creditState?.plan || "free",
+              heldBack: body.creditState?.heldBack || false,
+              purchasedDollars: body.creditState?.purchasedDollars || 0,
+            },
+          }),
+        );
+      }
     })
     .catch((err) => console.error("[chat:flow] build-ad-set-creatives failed to start", err));
   // The endpoint flips the cohort draft to GENERATING before it starts building,
@@ -575,6 +592,9 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         )}
         {hasPlanDocument && (!latestPlanMessageId || message.id === latestPlanMessageId) && planRevising && (
           <p className="mt-3 text-xs text-slate/60 italic">Revising plan...</p>
+        )}
+        {message.metadata?.research_results && (
+          <OpenResearchPanelCard research={message.metadata.research_results} />
         )}
         {message.metadata?.tool_error && (() => {
           // When the error maps to a known integration-missing state (Meta not

@@ -75,9 +75,13 @@ export function createGenerateCreativeTool(ctx) {
       copy_reference_ad: z
         .boolean()
         .optional()
-        .describe("TRUE when the user shared an ad (usually a COMPETITOR or designed ad) and wants its LOOK recreated for THEIR product — 'make it look like this', 'copy this style'. The system recreates the shared ad's composition/lighting/mood and places the user's OWN product in it (the product comes from the catalog automatically — you don't pass it). This is the OPPOSITE of use_image_as_is: as-is RUNS the user's finished ad unchanged; copy_reference_ad REBUILDS the look around the user's product. Only set ONE of the two."),
+        .describe("TRUE when the user shared an ad (usually a COMPETITOR or designed ad) and wants it recreated for THEIR product — 'make it look like this', 'copy this style', 'replicate this exactly'. The user's OWN product comes from the catalog automatically — you don't pass it. This is the OPPOSITE of use_image_as_is: as-is RUNS the user's finished ad unchanged; copy_reference_ad REBUILDS around the user's product. Only set ONE of the two. When you set this, ALSO set replicate_exactly — ask the user which they want first."),
+      replicate_exactly: z
+        .boolean()
+        .optional()
+        .describe("Only meaningful with copy_reference_ad. TRUE = keep the reference's exact layout, crop, lighting, palette, and text placement, swapping in only their product and their words ('replicate it exactly', 'same layout, my product'). FALSE/omitted = recreate the look but restage the scene ('something like this', 'in that style'). ASK THE USER which they want before generating — one short line, e.g. \"Exact layout with your product and copy swapped in, or something in that style?\" — unless their wording already settles it. Neither reproduces the reference's logo or brand name."),
     }),
-    execute: async ({ angle, ad_index, scene_prompt, headline_in_image, use_image_as_is, copy_reference_ad }) => {
+    execute: async ({ angle, ad_index, scene_prompt, headline_in_image, use_image_as_is, copy_reference_ad, replicate_exactly }) => {
       const resolved = resolvePlanId(ctx);
       if (resolved.error) return resolved.error;
       const planId = resolved.planId;
@@ -134,6 +138,8 @@ export function createGenerateCreativeTool(ctx) {
           productImageUrls: isCopy ? [] : seedUrls,
           productIds: isCopy ? null : seeds.map((s) => s.productId || null),
           referenceAdUrls: isCopy ? seedUrls : [],
+          // Only meaningful on the copy path; ignored everywhere else.
+          replicateExactly: isCopy && replicate_exactly === true,
           scenePrompt: scene_prompt,
           headlineInImage: headline_in_image,
           useImageAsIs: use_image_as_is === true,

@@ -87,6 +87,9 @@ async function generateOneCreativeImpl({
                         // LEADS with this exact line instead of re-inventing one
   useImageAsIs = false, // user's image is ad-ready — skip Fal, only write copy
   referenceAdUrls = [], // shared ad(s) to COPY the look of, featuring THIS product
+  replicateExactly = false, // reference path only: keep the reference's exact
+                            // layout and swap in product + words, instead of
+                            // restaging the scene in its style. User's choice.
   styleNote = null, // the USER's own "keep this look" ask, carried across a batch.
                     // Never Blot's invented aesthetic — it lands verbatim in the
                     // image prompt, which is exactly how a set flattens.
@@ -183,30 +186,46 @@ async function generateOneCreativeImpl({
     const productCutout =
       (await runRemoveBackground(referenceUrls[0], { meter: meterFor(ctx, "image") })) || referenceUrls[0];
 
-    // LLM ART DIRECTION with vision into BOTH the reference ad and the product —
-    // it reads what makes the reference work and writes a concrete plan to stage
-    // THIS product in that style for this angle. That direction (not a generic
-    // template) becomes the instruction's creative content; buildReplicationInstruction
-    // only adds the mechanical rails (product identity lock, imitate-look-not-content).
-    // Falls back to the user's hint, then to the bare rails, if the call is flaky.
-    const concept = await generateReplicationConcept({
-      creativeCtx: resolvedCtx,
-      angle,
-      product,
-      productImageUrls: [productCutout],
-      referenceAdUrl,
-    });
-    const direction = concept?.scene || scenePrompt || null;
+    // EXACT mode deliberately skips the art-direction pass below. That step reads
+    // the reference and WRITES A NEW SCENE for this product — creative by design,
+    // and the single biggest source of drift when the user asked for the same
+    // layout back. Describing a picture in words and re-rendering it can't return
+    // the original. So on exact we hand the reference straight to the image model
+    // with swap-only rails, and pass no direction (scenePrompt still applies if
+    // the user explicitly asked for a change). It also saves an LLM call.
+    let direction = null;
+    if (replicateExactly) {
+      direction = scenePrompt || null;
+    } else {
+      // LLM ART DIRECTION with vision into BOTH the reference ad and the product —
+      // it reads what makes the reference work and writes a concrete plan to stage
+      // THIS product in that style for this angle. That direction (not a generic
+      // template) becomes the instruction's creative content; buildReplicationInstruction
+      // only adds the mechanical rails (product identity lock, imitate-look-not-content).
+      // Falls back to the user's hint, then to the bare rails, if the call is flaky.
+      const concept = await generateReplicationConcept({
+        creativeCtx: resolvedCtx,
+        angle,
+        product,
+        productImageUrls: [productCutout],
+        referenceAdUrl,
+      });
+      direction = concept?.scene || scenePrompt || null;
+    }
 
     const instruction = buildReplicationInstruction({
       elements: [{ role: "product", note: products[0]?.title || null }],
       prompt: direction,
       headline: headlineInImage || null,
+      fidelity: replicateExactly ? "exact" : "inspired",
     });
     const imagePromise = runEditImage({
       imageUrls: [referenceAdUrl, productCutout],
       instruction,
       model: ctx?.imageModel,
+      // On exact replication the reference's text blocks ARE the layout being
+      // kept, so the model must be one that renders legible in-image text.
+      needsText: replicateExactly || undefined,
       aspectRatio,
       timeoutMs: CREATIVE_IMAGE_TIMEOUT_MS,
       maxRetries: CREATIVE_IMAGE_MAX_RETRIES,

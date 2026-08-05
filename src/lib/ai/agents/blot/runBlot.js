@@ -498,6 +498,14 @@ async function runBlotImpl(args) {
     videoModel,
     // User-selected image-gen model id; read by the image tools.
     imageModel,
+    // Raw material for replicate_ad's server-side role resolution, so the model
+    // never has to retype a signed url from an earlier turn to say "replicate
+    // that ad". referenceImageUrls is the composer's flag for "this one is a
+    // competitor ad" — the only reliable way to tell it apart from the user's
+    // own product once both are just urls sitting in history.
+    history,
+    imageUrls,
+    referenceImageUrls: (productImages || []).filter((p) => p?.isReference && p?.url).map((p) => p.url),
     // Creative-phase signals — the creative tool surface only registers when
     // there's actually a plan in the creative phase. activeAdIndex flows from
     // pageContext via loadCreativePhase and lets per-ad tools
@@ -556,6 +564,29 @@ async function runBlotImpl(args) {
       .filter((p) => p.url);
   }
   referenceableAnnotation.latestGeneratedUrl = findLatestGeneratedImageUrl(history);
+
+  // Product images for replicate_ad's role resolver, spanning CURRENT AND PRIOR
+  // turns. The annotation above is deliberately current-turn-only (so an old
+  // @-mention can't hijack "edit @Product"), but replication needs the wider
+  // window: Blot asks "exact or similar?", the user answers a turn later, and by
+  // then the @-mention that named their product has scrolled into history. Roles
+  // resolve server-side from this; the model never handles the urls.
+  const replicationProductIds = [
+    ...new Set([
+      ...(mentionScope?.current?.products || []).map((p) => p?.id),
+      ...(mentionScope?.history?.products || []).map((p) => p?.id),
+    ].filter(Boolean)),
+  ];
+  if (replicationProductIds.length) {
+    const [{ data: titleRows }, imageByProductId] = await Promise.all([
+      supabase.from("products").select("id, title").eq("user_id", userId).in("id", replicationProductIds),
+      resolveProductImages(supabase, userId, replicationProductIds),
+    ]);
+    const titleById = new Map((titleRows || []).map((r) => [r.id, r.title]));
+    ctx.referenceableProducts = replicationProductIds
+      .map((id) => ({ url: imageByProductId[id] || null, label: titleById.get(id) || null }))
+      .filter((p) => p.url);
+  }
 
   // Creative phase: resolve the seed images server-side from what the user has
   // shared this conversation (uploads + @-mentioned products + #-mentioned

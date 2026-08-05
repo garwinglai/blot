@@ -1,6 +1,32 @@
 import useSWR from "swr";
 
-const fetcher = (url) => fetch(url).then((r) => r.json());
+/**
+ * Read a response body as JSON without assuming it IS JSON. Any non-JSON
+ * response (an HTML error page, an empty 405 body, a proxy error) otherwise
+ * surfaces as "Unexpected token '<'", which hides the status that actually
+ * explains the failure. Returns null when the body isn't JSON.
+ */
+async function readJson(res) {
+  const text = await res.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/** Throw a message that names the real HTTP status when the body can't explain it. */
+async function throwHttpError(res, fallback) {
+  const data = await readJson(res);
+  throw new Error(data?.error || `${fallback} (HTTP ${res.status})`);
+}
+
+const fetcher = async (url) => {
+  const res = await fetch(url);
+  if (!res.ok) await throwHttpError(res, "Failed to load saved ads");
+  return (await readJson(res)) || { ads: [] };
+};
 
 /**
  * SWR hook for the current user's saved competitor ads. Returns ads sorted
@@ -36,18 +62,22 @@ export async function saveCompetitorAd({ meta_ad_id, search_term, ad_data }) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ meta_ad_id, search_term, ad_data }),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Failed to save ad");
-  return data.ad;
+  if (!res.ok) await throwHttpError(res, "Failed to save ad");
+  return (await readJson(res))?.ad;
 }
 
 /**
  * Unsave by row id (the saved_competitor_ads.id, not the meta ad id).
+ *
+ * The id must be a persisted row id. A row saved moments ago still carries the
+ * `optimistic-` placeholder id until its POST resolves; sending that would hit
+ * the API with a non-uuid and fail on a Postgres type error. Bail loudly instead
+ * — the caller's rollback then restores the row rather than losing it.
  */
 export async function unsaveCompetitorAd(id) {
-  const res = await fetch(`/api/research/saved/${id}`, { method: "DELETE" });
-  if (!res.ok) {
-    const data = await res.json();
-    throw new Error(data.error || "Failed to unsave ad");
+  if (!id || typeof id !== "string" || id.startsWith("optimistic-")) {
+    throw new Error("That ad is still saving. Give it a second and try again.");
   }
+  const res = await fetch(`/api/research/saved/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!res.ok) await throwHttpError(res, "Failed to unsave ad");
 }

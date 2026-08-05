@@ -5,9 +5,13 @@
  * GET  /api/research/latest?conversationId=ID
  *   → { research: { search_term, country, ads, cursor, fetched_at } | null }
  *
- * PUT  /api/research/latest  { conversationId, ads, cursor }
- *   Persists the panel's current set (e.g. after "Find 10 more") onto the most
+ * PUT  /api/research/latest  { conversationId, ads, cursors, media_type }
+ *   Persists the panel's current set (e.g. after "Load more") onto the most
  *   recent research message so it reloads in full. Empty ads = cleared.
+ *
+ *   `cursors` is a map of media type → page cursor, because a cursor is only
+ *   valid for the media type it was issued under. Rows written before this
+ *   existed carry a bare `cursor`; the panel still reads those.
  */
 
 import { NextResponse } from "next/server";
@@ -70,7 +74,7 @@ export async function PUT(request) {
     }
 
     const body = await request.json();
-    const { conversationId, ads, cursor } = body || {};
+    const { conversationId, ads, cursors, media_type: mediaType } = body || {};
     if (!conversationId) {
       return NextResponse.json({ error: "conversationId required" }, { status: 400 });
     }
@@ -106,7 +110,8 @@ export async function PUT(request) {
       research_results: {
         ...(row.metadata?.research_results || {}),
         ads,
-        cursor: cursor ?? null,
+        cursors: cursors && typeof cursors === "object" ? cursors : {},
+        ...(mediaType && { media_type: mediaType }),
       },
     };
     const { error: updateErr } = await supabase

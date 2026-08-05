@@ -5,6 +5,7 @@ import { useMentions } from "./useMentions";
 import { useModelPreferences } from "./useModelPreferences";
 import useChatInputDrop from "./useChatInputDrop";
 import { resolveMentionsFromText, scanMentions } from "../utils/resolveMentions";
+import { buildProductImages } from "../buildProductImages";
 
 /**
  * Replace #oldName with #newName in text, as whole mention tokens only.
@@ -42,6 +43,10 @@ const serializeDraft = (id, text, draftImages) =>
           id: i.id, url: i.url, name: i.name,
           productId: i.productId, productTitle: i.productTitle,
           fromMention: i.fromMention,
+          // Reference-only drops (a competitor ad from Research) have no library
+          // row. Both flags must survive a reload or the restored draft would
+          // submit its synthetic id as a real asset id.
+          isReference: i.isReference, researchId: i.researchId,
         }))
       : [],
   });
@@ -520,7 +525,7 @@ export default function useChatInput({
     // upload/mention). The server accumulates these into the conversation's
     // live shared-image set so the creative phase can classify + bind images
     // the user shares at ANY point, not just the ones frozen into the plan.
-    const productImages = selected.map((i) => ({ url: i.url, imageName: i.name || "Image", assetId: i.id }));
+    const productImages = buildProductImages(selected);
 
     // Sending from a not-yet-created conversation (idle view) creates a new
     // chat. The row belongs to the chat it was used in, so hand the working set

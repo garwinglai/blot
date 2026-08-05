@@ -20,9 +20,11 @@ export function mediaProxy(url) {
 }
 
 // Encode a research card as a chat-input drop. Dragging a card into chat
-// attaches its creative as a reference image. The drop handler fetches via
-// `fetchUrl` — our same-origin proxy, so neither CORS nor ad blockers can block
-// the read — then uploads the bytes to the user's assets for a durable url
+// attaches its creative as a REFERENCE image only — it never lands in the user's
+// assets or their saved research. Saving stays an explicit act (the bookmark on
+// the card). The drop handler fetches via `fetchUrl` — our same-origin proxy, so
+// neither CORS nor ad blockers can block the read — then stores the bytes via
+// /api/chat/reference-upload, which mints a durable url with no library row
 // (Meta CDN urls are signed + expiring, the raw url can't survive persistence).
 export function researchDragData(id, url, name) {
   return JSON.stringify({ source: "research", id, fetchUrl: mediaProxy(url), name: name || "reference" });

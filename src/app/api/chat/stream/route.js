@@ -417,6 +417,12 @@ export async function POST(request) {
           ? imageUrls
           : [];
 
+    // The subset of those that are competitor/reference ads, flagged by the
+    // composer (see buildProductImages). Persisted alongside image_urls below.
+    const referenceImageUrls = (Array.isArray(productImagesFromRequest) ? productImagesFromRequest : [])
+      .filter((p) => p?.url && p.isReference)
+      .map((p) => p.url);
+
     // Kick off title generation early (runs concurrently with stream)
     const shouldGenerateTitle = !conversation.title && (!history || history.length === 0);
     const titlePromise = shouldGenerateTitle
@@ -745,6 +751,12 @@ export async function POST(request) {
         metadata: {
           mentions,
           ...(imageUrlsForMessage?.length > 0 && { image_urls: imageUrlsForMessage }),
+          // Which of those urls are REFERENCE ads (a competitor ad dragged in
+          // from Research) rather than the user's own creative. Only the composer
+          // knows this, and a later turn needs it: "replicate it exactly" can
+          // arrive with two images in play and no other way to tell which is the
+          // ad to copy and which is the product to feature.
+          ...(referenceImageUrls.length > 0 && { reference_image_urls: referenceImageUrls }),
           // The auto-fired seed turn on a notification-opened chat is hidden from
           // the transcript (the client filters seed_hidden), so Blot reads as
           // speaking first. Persist the flag so it stays hidden after a reload.

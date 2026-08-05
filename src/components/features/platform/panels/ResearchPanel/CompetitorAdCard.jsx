@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowTopRightOnSquareIcon, BookmarkIcon, Square2StackIcon } from "@heroicons/react/24/outline";
+import { ArrowTopRightOnSquareIcon, BookmarkIcon, Square2StackIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { BookmarkIcon as BookmarkSolidIcon, PlayCircleIcon } from "@heroicons/react/24/solid";
 import Tooltip from "@/components/ui/Tooltip";
 import { BrandLogo, PlatformLinks, StatusLine } from "./adShared";
@@ -31,7 +31,12 @@ function CreativeMedia({ ad }) {
   );
 }
 
-export default function CompetitorAdCard({ ad, saved, onSave, onUnsave, onOpen }) {
+/**
+ * @param {function} [onDelete] — Saved library only. When passed, the card shows
+ *   a hover delete button over the creative and HIDES the bookmark: in the saved
+ *   grid both would do the same thing, and one clear action per card beats two.
+ */
+export default function CompetitorAdCard({ ad, saved, onSave, onUnsave, onOpen, onDelete }) {
   const headline = ad.ad_creative_link_titles?.[0];
   const primary = ad.ad_creative_bodies?.[0];
   const platforms = ad.publisher_platforms || [];
@@ -53,6 +58,10 @@ export default function CompetitorAdCard({ ad, saved, onSave, onUnsave, onOpen }
     <article
       onClick={onOpen}
       onKeyDown={(e) => {
+        // Only the card itself opens the detail view. Without this, activating a
+        // nested control (delete, bookmark, View) by keyboard bubbles up here and
+        // opens the modal on top of whatever that control just did.
+        if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen?.(); }
       }}
       draggable={!!ad.creative_image_url}
@@ -60,9 +69,23 @@ export default function CompetitorAdCard({ ad, saved, onSave, onUnsave, onOpen }
       role="button"
       tabIndex={0}
       aria-label={`View ${ad.page_name || "ad"} details`}
-      className="bg-paper border border-slate/15 rounded-lg overflow-hidden flex flex-col cursor-pointer hover:border-slate/35 focus:outline-none focus:ring-2 focus:ring-slate/30 transition-colors"
+      className="group relative bg-paper border border-slate/15 rounded-lg overflow-hidden flex flex-col cursor-pointer hover:border-slate/35 focus:outline-none focus:ring-2 focus:ring-slate/30 transition-colors"
     >
       <CreativeMedia ad={ad} />
+
+      {onDelete && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation(); // don't open the detail modal
+            onDelete();
+          }}
+          className="absolute top-2 right-2 p-1.5 rounded-md bg-paper/90 text-slate opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-apricot hover:bg-paper shadow-sm transition"
+          aria-label={`Delete saved ad from ${ad.page_name || "this brand"}`}
+        >
+          <TrashIcon className="w-4 h-4" />
+        </button>
+      )}
 
       <div className="flex flex-col gap-2 p-3 flex-1 min-h-0">
         <header className="flex items-start justify-between gap-2">
@@ -70,16 +93,18 @@ export default function CompetitorAdCard({ ad, saved, onSave, onUnsave, onOpen }
             <p className="text-sm font-semibold text-ink truncate">{ad.page_name || "Unknown brand"}</p>
             <StatusLine ad={ad} />
           </div>
-          <button
-            type="button"
-            onClick={toggleSave}
-            className="shrink-0 p-1 rounded-md text-slate hover:text-ink hover:bg-slate/10 transition-colors"
-            aria-label={saved ? "Remove from saved" : "Save ad"}
-          >
-            {saved
-              ? <BookmarkSolidIcon className="w-4 h-4 text-ink" />
-              : <BookmarkIcon className="w-4 h-4" />}
-          </button>
+          {!onDelete && (
+            <button
+              type="button"
+              onClick={toggleSave}
+              className="shrink-0 p-1 rounded-md text-slate hover:text-ink hover:bg-slate/10 transition-colors"
+              aria-label={saved ? "Remove from saved" : "Save ad"}
+            >
+              {saved
+                ? <BookmarkSolidIcon className="w-4 h-4 text-ink" />
+                : <BookmarkIcon className="w-4 h-4" />}
+            </button>
+          )}
         </header>
 
         {headline && (

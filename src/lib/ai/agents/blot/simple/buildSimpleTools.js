@@ -24,6 +24,7 @@ import { createConsultBudgetAssessmentTool } from "@/lib/ai/agents/converse/tool
 import { createConsultBrandContextTool } from "@/lib/ai/agents/converse/tools/consultBrandContext";
 import { createRequestBusinessAddressTool } from "@/lib/ai/agents/converse/tools/requestBusinessAddress";
 import { createConsultCampaignSummaryTool } from "@/lib/ai/agents/converse/tools/consultCampaignSummary";
+import { createResearchCompetitorAdsTool } from "@/lib/ai/agents/converse/tools/researchCompetitorAds";
 import { webSearchTool } from "@/lib/ai/shared/webSearch";
 import { buildImageTools } from "@/lib/ai/agents/blot/imageTools/buildImageTools";
 import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
@@ -64,8 +65,8 @@ export function buildSimpleTools(ctx = {}) {
     request_business_address: createRequestBusinessAddressTool(),
   };
 
-  // 3. Real work — web, image gen/edit, Meta reads + mutations.
-  // Competitor ad research is disconnected for MVP.
+  // 3. Real work — research, web, image gen/edit, Meta reads + mutations.
+  const research = { research_competitor_ads: createResearchCompetitorAdsTool() };
   const search = { web_search: webSearchTool };
   // See the owner's own site: open + screenshot any URL they paste and analyze it (reuses the
   // analyzer's scrape/tile/vision primitive). Ungated — this is a general-chat capability, not a
@@ -134,6 +135,7 @@ export function buildSimpleTools(ctx = {}) {
     ...math,
     ...drilldowns,
     ...consult,
+    ...research,
     ...search,
     ...website,
     ...critique,

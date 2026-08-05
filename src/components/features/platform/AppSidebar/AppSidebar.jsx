@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import {
   RectangleStackIcon,
+  MagnifyingGlassIcon,
   ShoppingBagIcon,
   PhotoIcon,
   PaintBrushIcon,
@@ -21,6 +22,7 @@ const MENU_ITEMS = [
   { id: "campaigns", icon: RectangleStackIcon, label: "Ads", alwaysVisible: true },
   { id: "plan", icon: ClipboardDocumentListIcon, label: "Plans", alwaysVisible: true },
   { id: "assets", icon: PhotoIcon, label: "Assets", alwaysVisible: true },
+  { id: "research", icon: MagnifyingGlassIcon, label: "Research", alwaysVisible: true },
   { id: "products", icon: ShoppingBagIcon, label: "Products" },
   { id: "brandkit", icon: PaintBrushIcon, label: "Brand Kit" },
 ];
@@ -80,7 +82,7 @@ export default function AppSidebar() {
                   />
                 ))}
 
-                {/* Settings + Docs — both panels on the home surface. Live under
+                {/* Settings + Guides — both panels on the home surface. Live under
                     "More" alongside the other expanded rows. */}
                 <hr className="border-slate/15 my-1.5 mx-2" />
                 <SidebarButton
@@ -91,7 +93,7 @@ export default function AppSidebar() {
                 />
                 <SidebarButton
                   icon={BookOpenIcon}
-                  label="Docs"
+                  label="Guides"
                   active={activePanel === "docs"}
                   onClick={() => handlePanelClick("docs")}
                 />

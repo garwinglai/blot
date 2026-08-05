@@ -79,3 +79,87 @@ describe("buildReplicationInstruction", () => {
     expect(out).toContain("(the founder)");
   });
 });
+
+describe("buildReplicationInstruction — fidelity: exact", () => {
+  const exact = (args = {}) =>
+    buildReplicationInstruction({ elements: [{ role: "product" }], fidelity: "exact", ...args });
+
+  it("names what to KEEP instead of stacking up prohibitions", () => {
+    // Google's nano-banana guidance is explicit: describe what you want, not
+    // what you don't. The prohibition-heavy version restaged the shot anyway.
+    const out = exact().toLowerCase();
+    expect(out).toMatch(/use the first image as an exact layout template/);
+    expect(out).toMatch(/composition, crop, camera angle, background, lighting/);
+    expect(out).toMatch(/position, size, and styling of every text block/);
+    expect(out).not.toMatch(/do not restage|do not reinterpret|do not re-crop|do not .improve./);
+  });
+
+  it("does not tell the model the product can be posed freely", () => {
+    // The template already dictates the pose. Leaving the inspired-mode "posed
+    // however the composition needs" in contradicts that, and contradictory
+    // instructions are what send the model off to restage the shot.
+    const out = exact().toLowerCase();
+    expect(out).not.toMatch(/posed however the composition needs/);
+    expect(out).toMatch(/keep its own shape and proportions true/);
+    // Inspired keeps the free-pose licence, which is correct there.
+    const loose = buildReplicationInstruction({ elements: [{ role: "product" }] }).toLowerCase();
+    expect(loose).toMatch(/posed however the composition needs/);
+  });
+
+  it("drops the inspired-mode wording that invites a new scene", () => {
+    // This is the whole bug: "imitate its overall look" + "build a new
+    // advertising image" is an instruction to make something similar.
+    const out = exact().toLowerCase();
+    expect(out).not.toMatch(/imitate its overall look/);
+    expect(out).not.toMatch(/build a new advertising image/);
+    expect(out).not.toMatch(/recreates the reference's style/);
+  });
+
+  it("places the product where the reference's product sat", () => {
+    const out = exact().toLowerCase();
+    expect(out).toMatch(/place the provided product into the spot the reference's product occupies/);
+    expect(out).toMatch(/same scale, angle, and lighting/);
+    expect(out).toMatch(/keep its design exactly as shown/); // shared identity lock
+  });
+
+  it("sets the headline in the reference's own type when given wording", () => {
+    const out = exact({ headline: "50% OFF" });
+    expect(out).toContain('Set the main headline to "50% OFF"');
+    expect(out.toLowerCase()).toMatch(/same typeface, weight, and colour as the text it replaces/);
+    // Never the inspired-mode "find a nice spot" phrasing.
+    expect(out).not.toMatch(/Add the text/);
+  });
+
+  it("KEEPS and rewrites the remaining text rather than deleting it", () => {
+    // The bug this replaced: with no headline supplied, exact mode used to strip
+    // every text block, returning a bare product render with the whole ad — the
+    // banner, headline, and offer bar — gone. The text placement IS the layout.
+    for (const args of [{}, { headline: "50% OFF" }]) {
+      const out = exact(args).toLowerCase();
+      expect(out).toMatch(/keep every other text block in place and rewrite its wording/);
+      expect(out).not.toMatch(/remove every piece of text/);
+    }
+  });
+
+  it("blocks the competitor's brand marks AND their unverifiable claims", () => {
+    // Carrying over a review count or discount would put another company's
+    // numbers on the user's ad as a factual claim about their business.
+    for (const args of [{}, { headline: "50% OFF" }]) {
+      const out = exact(args).toLowerCase();
+      expect(out).toMatch(/leave out the reference's logo and watermark/);
+      expect(out).toMatch(/review counts, star ratings, or discount figures/);
+      expect(out).toMatch(/write the brand name as the user's own/);
+    }
+  });
+
+  it("still carries an explicit user direction when there is one", () => {
+    const out = exact({ prompt: "make the background warmer" });
+    expect(out).toContain("Direction: make the background warmer.");
+  });
+
+  it("leaves inspired mode as the default for callers that pass nothing", () => {
+    const out = buildReplicationInstruction({ elements: [{ role: "product" }] }).toLowerCase();
+    expect(out).toMatch(/imitate its overall look/);
+    expect(out).not.toMatch(/reproduce it exactly as a template/);
+  });
+});

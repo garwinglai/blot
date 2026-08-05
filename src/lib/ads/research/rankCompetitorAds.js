@@ -1,59 +1,89 @@
 /**
  * Ordering policy for competitor ads, shared by the chat tool
- * (research_competitor_ads) and the "find more" API route so both rank a page
+ * (research_competitor_ads) and the "find more" API route so both order a page
  * the same way.
  *
- * Two signals, no spend/CTR (Meta never exposes those for commercial ads):
- *   1. Longevity — longest-running first. An ad that survives Meta's auction
- *      for months is the strongest public proxy for "this is working".
- *   2. Brand spread — round-robin across advertisers so the top of the list
- *      isn't ten variations from one brand. Nothing is dropped; one brand
- *      running many long-lived ads still appears, just not all in a row.
+ * PROVIDER ORDER LEADS. Whatever order the Ad Library returns is the closest
+ * thing we have to a relevance ranking, so we preserve it and make only two
+ * narrow corrections:
+ *
+ *   1. Collapse near-duplicates. One advertiser often runs the same creative
+ *      many times over — a real "puppy pads" page was 28 ads but only 17 distinct
+ *      creatives, one of them repeated seven times. We keep the best-ranked copy
+ *      and carry a variation count on it.
+ *   2. Break up brand runs. Even after collapsing, one brand can hold the whole
+ *      top of the page. We defer a brand's next ad past one from someone else,
+ *      which changes the order as little as possible.
+ *
+ * What we deliberately DON'T do: sort by how long an ad has run. That was the
+ * old policy and it was actively harmful — it handed the top slot to whatever
+ * had run longest regardless of topic (a six-year-old generic pet-supply ad won
+ * slot #1 for "puppy pads"). Longevity is a great thing to SHOW on a card and to
+ * let the user sort by on demand (sortResearchAds), but it is not a relevance
+ * signal and must never be the default order.
  */
 
-/** Longest-running first. Ads with no start time sink to the bottom. */
-function byLongevityAsc(a, b) {
-  const at = a.ad_delivery_start_time ? new Date(a.ad_delivery_start_time).getTime() : Infinity;
-  const bt = b.ad_delivery_start_time ? new Date(b.ad_delivery_start_time).getTime() : Infinity;
-  return at - bt;
+/** Same advertiser + same words = the same ad, however many times it appears. */
+function dupeKey(ad) {
+  const brand = ad.page_id || ad.page_name || "unknown";
+  const copy = `${ad.ad_creative_link_titles?.[0] || ""} ${ad.ad_creative_bodies?.[0] || ""}`
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
+  return `${brand}::${copy}`;
 }
 
 /**
- * Round-robin by advertiser. Input must already be longevity-sorted, so each
- * brand's queue stays longest-running-first and brands enter in the order of
- * their single longest-running ad.
+ * Keep the first (best-ranked) copy of each creative. `variations` becomes the
+ * larger of Meta's own collation count and how many copies we actually folded
+ * in, so the card can say "5 variations" honestly.
  */
-function interleaveByBrand(ads) {
-  const queues = new Map();
+function collapseDuplicates(ads) {
+  const byKey = new Map();
   for (const ad of ads) {
-    const key = ad.page_id || ad.page_name || "unknown";
-    if (!queues.has(key)) queues.set(key, []);
-    queues.get(key).push(ad);
-  }
-  const lanes = [...queues.values()];
-  const out = [];
-  let drained = false;
-  while (!drained) {
-    drained = true;
-    for (const lane of lanes) {
-      if (lane.length) {
-        out.push(lane.shift());
-        drained = false;
-      }
+    const key = dupeKey(ad);
+    const seen = byKey.get(key);
+    if (!seen) {
+      byKey.set(key, { ...ad, _folded: 1 });
+      continue;
     }
+    seen._folded += 1;
+  }
+  return [...byKey.values()].map(({ _folded, ...ad }) => ({
+    ...ad,
+    variations: Math.max(ad.variations || 0, _folded) || null,
+  }));
+}
+
+/**
+ * Minimal-disturbance brand spread: walk the relevance-ordered list and, when
+ * the next ad repeats the brand we just emitted, pull forward the nearest ad
+ * from a different brand instead. The skipped ad keeps its place in line and is
+ * emitted as soon as it isn't a repeat. Nothing is dropped or re-sorted.
+ */
+function spreadBrands(ads) {
+  const queue = [...ads];
+  const out = [];
+  let lastBrand = null;
+  while (queue.length) {
+    let pick = queue.findIndex((a) => (a.page_id || a.page_name) !== lastBrand);
+    if (pick === -1) pick = 0; // everything left is the same brand — emit in order
+    const [ad] = queue.splice(pick, 1);
+    out.push(ad);
+    lastBrand = ad.page_id || ad.page_name;
   }
   return out;
 }
 
 /**
- * Rank a page of normalized competitor ads: longest-running first, spread
- * across brands, capped so a single huge page can't blow up the panel.
+ * Rank a page of normalized competitor ads: provider relevance order, duplicates
+ * collapsed, brand runs broken up, capped so one huge page can't flood the panel.
  * @param {Object[]} ads — normalized ads (see scrapeCreators/adLibrary normalizeAd)
  * @param {number} [cap=50]
  * @returns {Object[]}
  */
 export function rankCompetitorAds(ads, cap = 50) {
   if (!Array.isArray(ads) || ads.length === 0) return [];
-  const sorted = [...ads].sort(byLongevityAsc);
-  return interleaveByBrand(sorted).slice(0, cap);
+  return spreadBrands(collapseDuplicates(ads)).slice(0, cap);
 }

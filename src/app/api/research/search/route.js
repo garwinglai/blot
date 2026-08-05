@@ -1,12 +1,16 @@
 /**
- * GET /api/research/search?query=X&country=US&cursor=Y
+ * GET /api/research/search?query=X&country=US&cursor=Y&media_type=VIDEO
  *
- * Powers the Research panel's "Find more" — fetches the next full page of
+ * Powers the Research panel's "Load more" — fetches the next full page of
  * competitor ads for a keyword. Cursor pagination returns non-overlapping ads,
  * so the panel can append without re-showing what's already there.
  *
- * Returns { ads, cursor } — ranked longest-running first, spread across brands.
- * Auth-gated (uses the server-side ScrapeCreators key).
+ * media_type pages a DIFFERENT result set, so its cursor is not interchangeable
+ * with the unfiltered one. The panel keeps a cursor per media type and sends the
+ * matching pair; a first page under a new filter simply arrives with no cursor.
+ *
+ * Returns { ads, cursor } — relevance order, duplicates collapsed, brand runs
+ * broken up. Auth-gated (uses the server-side ScrapeCreators key).
  */
 
 import { NextResponse } from "next/server";
@@ -25,6 +29,7 @@ export async function GET(request) {
     const query = sp.get("query");
     const country = (sp.get("country") || "US").toUpperCase();
     const cursor = sp.get("cursor") || null;
+    const mediaType = (sp.get("media_type") || "ALL").toUpperCase();
 
     if (!query) {
       return NextResponse.json({ error: "query required" }, { status: 400 });
@@ -32,7 +37,9 @@ export async function GET(request) {
 
     // Pull the whole next page (one paid call) and rank it the same way the
     // chat tool does, so appended/re-rolled pages match the first.
-    const { ads, cursor: nextCursor } = await searchAdLibrary({ query, country, cursor, limit: 50 });
+    const { ads, cursor: nextCursor } = await searchAdLibrary({
+      query, country, cursor, mediaType, limit: 50,
+    });
     return NextResponse.json({ ads: rankCompetitorAds(ads, 50), cursor: nextCursor });
   } catch (err) {
     console.error("[research/search] error:", err?.message);

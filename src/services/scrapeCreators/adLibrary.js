@@ -72,21 +72,60 @@ export function normalizeAd(raw) {
   };
 }
 
+/** Media buckets Meta will filter on. NONE (text-only) is useless for creative research. */
+export const MEDIA_TYPES = ["ALL", "IMAGE", "VIDEO", "MEME", "IMAGE_AND_MEME"];
+
 /**
  * Search the Ad Library by keyword. Returns { ads, cursor } — the cursor feeds
  * the next page for "find more" (verified non-overlapping across pages).
+ *
+ * DO NOT add sort_by=relevancy_monthly_grouped here. It looks like a free win
+ * (on-topic ads go from ~20/28 to ~27/30) and it is a trap. Measured 2026-08-03
+ * on "puppy pads", that mode returns a COMPLETELY DIFFERENT corpus — zero ad ids
+ * overlap with the default — made of ads launched in the last day or two, and it
+ * overwrites start_date/end_date with the grouping window (both come back as
+ * today, so every ad reads "running 1d"). That destroys the run-length signal the
+ * cards, the panel's sort control, and our honest "we can't see performance"
+ * framing all depend on. It also skews the results to affiliate/UGC churn instead
+ * of the established brands the owner is actually competing with.
+ *
+ * The default corpus is ~71-77% on-topic across keywords with real launch dates
+ * going back years. Relevance is better spent on picking a sharper keyword (see
+ * the COMPETITOR RESEARCH prompt rules) than on a sort that strips the dates.
+ *
+ * IMPORTANT: the cursor belongs to the WHOLE param set, not just the query.
+ * Changing mediaType (or the keyword) invalidates it — start that search over
+ * with cursor:null rather than paging an old cursor into a new result set.
+ *
  * @param {Object} args
  * @param {string} args.query — competitor keyword (e.g. "cat litter")
  * @param {string} [args.country="US"]
  * @param {number} [args.limit=30]
  * @param {string|null} [args.cursor] — page cursor from a previous call
+ * @param {string} [args.mediaType="ALL"] — one of MEDIA_TYPES
+ * @param {boolean} [args.exactPhrase=false] — match the phrase verbatim. Sharper
+ *   top results, but the highest chance of returning nothing. Opt-in only.
  * @returns {Promise<{ ads: Object[], cursor: string|null }>}
  */
-export async function searchAdLibrary({ query, country = "US", limit = 30, cursor = null }) {
+export async function searchAdLibrary({
+  query,
+  country = "US",
+  limit = 30,
+  cursor = null,
+  mediaType = "ALL",
+  exactPhrase = false,
+}) {
   if (!query || typeof query !== "string") {
     throw new Error("query must be a non-empty string");
   }
-  const json = await scGet("/v1/facebook/adLibrary/search/ads", { query, country, cursor });
+  const media = MEDIA_TYPES.includes(mediaType) ? mediaType : "ALL";
+  const json = await scGet("/v1/facebook/adLibrary/search/ads", {
+    query,
+    country,
+    cursor,
+    search_type: exactPhrase ? "keyword_exact_phrase" : "keyword_unordered",
+    ...(media !== "ALL" && { media_type: media }),
+  });
   const results = Array.isArray(json.searchResults) ? json.searchResults : [];
   return { ads: results.slice(0, limit).map(normalizeAd), cursor: json.cursor ?? null };
 }

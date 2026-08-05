@@ -87,12 +87,17 @@ export default function useChatInputDrop({
         const parsed = JSON.parse(json);
 
         // Research drop — a competitor ad/post card dragged from the Research
-        // panel. Its image lives on Meta's CDN behind a signed, expiring url, so
-        // we fetch the bytes through our same-origin proxy (defeats CORS + ad
-        // blockers) and upload them for a durable url the backend can refetch —
-        // the same path a local file drop takes. Attached as a reference image,
-        // no mention (it's not one of the user's named assets/products).
-        if (parsed.source === "research" && parsed.fetchUrl && onUploadFile) {
+        // panel. This is REFERENCE ONLY: the user is about to ask for an ad like
+        // it, not adding a competitor's creative to their own library. So the
+        // bytes go to /api/chat/reference-upload, which stores them WITHOUT an
+        // `assets` row — nothing shows up in the Assets panel, and saving stays
+        // an explicit click (the Research panel's bookmark).
+        //
+        // We still fetch through our same-origin proxy (defeats CORS + ad
+        // blockers) and still need a stored copy rather than the raw Meta CDN
+        // url: the image models fetch reference urls themselves, and Meta's are
+        // signed and expire within days.
+        if (parsed.source === "research" && parsed.fetchUrl) {
           if (draftImages.some((i) => i.researchId === parsed.id)) return;
           try {
             setUploadKind("image");
@@ -101,19 +106,28 @@ export default function useChatInputDrop({
             if (!resp.ok) throw new Error("Could not load that image");
             const blob = await resp.blob();
             const mime = blob.type || "image/jpeg";
-            const ext = (mime.split("/")[1] || "jpg").replace("svg+xml", "svg").replace("jpeg", "jpg");
-            const safe = (parsed.name || "reference").replace(/[^a-z0-9-_]+/gi, "-").slice(0, 40) || "reference";
-            const file = new File([blob], `${safe}.${ext}`, { type: mime });
-            const asset = await onUploadFile(file);
-            if (asset) {
-              setDraftImages((prev) =>
-                prev.some((i) => i.id === asset.id)
-                  ? prev
-                  : [...prev, { id: asset.id, url: asset.url, name: asset.file_name || file.name, researchId: parsed.id }]
-              );
-              onInsertAssetMention?.(asset.file_name || file.name);
-              inputRef.current?.focus();
-            }
+            const ext = (mime.split("/")[1] || "jpg").replace("jpeg", "jpg");
+            const base = (parsed.name || "reference").replace(/[^a-z0-9-_]+/gi, "-").slice(0, 40) || "reference";
+            // The row's #name token is what selects an image at submit, so two
+            // ads from the same brand can't share a name. Suffix only on an
+            // actual collision to keep the common case clean.
+            const name = draftImages.some((i) => i.name === `${base}.${ext}`)
+              ? `${base}-${String(parsed.id).slice(-4)}.${ext}`
+              : `${base}.${ext}`;
+            const form = new FormData();
+            form.append("file", new File([blob], name, { type: mime }));
+            const up = await fetch("/api/chat/reference-upload", { method: "POST", body: form });
+            const data = await up.json();
+            if (!up.ok || !data?.url) throw new Error(data?.error || "Could not add that image");
+            setDraftImages((prev) =>
+              prev.some((i) => i.researchId === parsed.id)
+                ? prev
+                // isReference keeps this out of the asset-id plumbing at submit:
+                // the id below is synthetic (row identity only), not a library row.
+                : [...prev, { id: `ref:${parsed.id}`, url: data.url, name, researchId: parsed.id, isReference: true }]
+            );
+            onInsertAssetMention?.(name);
+            inputRef.current?.focus();
           } catch (err) {
             alert(err.message || "Could not add that image");
           } finally {

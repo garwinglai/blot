@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ArrowsPointingInIcon, ArrowsPointingOutIcon } from "@heroicons/react/16/solid";
 import { useAssets } from "@/hooks/brand";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import {
@@ -38,8 +39,9 @@ export default function GeneratedImageCard({
   // show independent busy labels while both stay disabled during a request.
   const [busyAction, setBusyAction] = useState(null);
   const [err, setErr] = useState(null);
-  // Image renders large by default; click to shrink, click again to expand.
-  const [expanded, setExpanded] = useState(true);
+  // Image renders SMALL by default so a few creatives in a row stay scannable
+  // and the reply below them stays on screen. Click to enlarge, click to shrink.
+  const [expanded, setExpanded] = useState(false);
   // Local override for the saved state — when the server returns success,
   // we flip this without waiting for a chat message refetch.
   const [localSavedAssetId, setLocalSavedAssetId] = useState(null);
@@ -176,13 +178,27 @@ export default function GeneratedImageCard({
         expanded ? "max-w-[450px]" : "max-w-[260px]"
       }`}
     >
+      {/* The whole image is the toggle. The corner glyph is an affordance, not a
+          second control — nothing here says the image is clickable otherwise, and
+          a small default needs that hint more than a large one did. It's a span,
+          not a button, so it can live inside the button without nesting one. */}
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
         aria-label={expanded ? "Shrink image" : "Enlarge image"}
-        className="block w-full aspect-square bg-slate/5 cursor-zoom-in"
+        className={`group relative block w-full aspect-square bg-slate/5 ${
+          expanded ? "cursor-zoom-out" : "cursor-zoom-in"
+        }`}
       >
         <img src={entry.url} alt={derivationLabel(entry.derivation_type)} className="w-full h-full object-contain" />
+        <span
+          aria-hidden="true"
+          className="absolute top-2 right-2 p-1.5 rounded-md bg-coal/55 text-cream opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity"
+        >
+          {expanded
+            ? <ArrowsPointingInIcon className="w-3.5 h-3.5" />
+            : <ArrowsPointingOutIcon className="w-3.5 h-3.5" />}
+        </span>
       </button>
       {/* Action bar on a recessed paper surface. bg-paper sits one step below
           bg-card, so the bar reads as inset in BOTH themes — no hardcoded
