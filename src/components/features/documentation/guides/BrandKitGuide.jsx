@@ -1,43 +1,48 @@
-import { Guide, GuideSection, Steps, Callout } from "../components";
+import { Guide, GuideSection, Steps, Callout, Shot, PanelLink } from "../components";
 
 export default function BrandKitGuide() {
   return (
     <Guide
-      title="Set up your Brand Kit"
-      intro="The Brand Kit is what Blot pulls from every time it writes copy or makes an image. Fill it in once and every ad it generates comes out on-brand instead of generic."
+      title="Brand Kit"
+      intro="Where Blot keeps what it knows about your business. Every ad it writes starts here."
     >
-      <GuideSection title="What goes in it">
-        <Steps
-          items={[
-            "Your logo and brand colors — used across every creative.",
-            "A short description of what you sell and who it's for.",
-            "The voice you want — plain and warm, bold and punchy, premium and quiet.",
-            "Real product photos and any past ads that performed well.",
-            "Claims you can and can't make, so Blot stays on the right side of policy.",
-          ]}
+      <GuideSection id="setup" title="Setting it up">
+        <p>
+          Paste your website and Blot reads it, then fills in what it found. It
+          runs automatically when you sign up, and you can re-run it any time
+          from the <PanelLink panel="brandkit">Brand Kit panel</PanelLink>.
+        </p>
+        <Shot
+          src="/docs/brandkit-url.jpg"
+          alt="The Share your website URL box at the top of the Brand Kit panel with an Analyze button"
+          caption="Paste your site and hit Analyze. Re-run it any time your site changes."
+        />
+        <Shot
+          src="/docs/brandkit.jpg"
+          alt="The Brand Kit panel with Business, Brand, Creative Voice and Customers tabs"
+          caption="Four tabs of what it found. Business is the one worth checking."
         />
       </GuideSection>
 
-      <GuideSection title="Think of it as raw material, not a rulebook">
+      <GuideSection id="expect" title="What to expect">
+        <Steps
+          items={[
+            "What you sell and who buys it, in plain words.",
+            "Your voice, and lines you already use.",
+            "Colors, logos, and type pulled from your site.",
+            "Claims you can and cannot make.",
+          ]}
+        />
         <p>
-          You don't need a locked-down brand guide. The Brand Kit is feedstock for
-          creative, not a rigid persona. Give Blot honest, specific inputs — a few
-          strong product photos beat a long paragraph of adjectives every time.
-        </p>
-      </GuideSection>
-
-      <GuideSection title="Where to find it">
-        <p>
-          Open the Brand Kit panel from the sidebar. You can edit it any time, and
-          changes flow into the next ads Blot creates. Update it whenever your
-          product, offer, or look changes.
+          Websites are often vague about what the product actually is. If the
+          description is fuzzy, fix that one field. It shapes every audience,
+          angle, and headline downstream.
         </p>
       </GuideSection>
 
       <Callout>
-        The single biggest lever on creative quality is uploading real product
-        photos. Blot builds better ads around your actual images than around
-        anything generated from scratch.
+        Changes apply to the next ads Blot makes. Nothing already live is
+        touched.
       </Callout>
     </Guide>
   );

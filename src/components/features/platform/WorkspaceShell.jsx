@@ -24,6 +24,10 @@ const MIN_PANEL_PX_BY_PANEL = {
   products: 360,
   assets: 360,
   brandkit: 360,
+  // Guides carry a fixed 176px index rail beside the prose (plus an on-this-page
+  // rail that hides itself when there is no room), so the floor has to leave a
+  // readable measure next to them rather than squeezing text to a column.
+  docs: 700,
 };
 
 // Convert the active panel's pixel floor into a percentage of the current
@@ -42,6 +46,7 @@ function minPanelPct(containerWidth, panel) {
 const PANEL_OPEN_DEFAULTS = {
   campaigns: 70, // campaign detail has dense plan/launch tables
   plan: 63, // plan brief has the same dense math/table layout
+  docs: 62, // index rail + prose + on-this-page, read side by side with chat
 };
 
 export default function WorkspaceShell() {

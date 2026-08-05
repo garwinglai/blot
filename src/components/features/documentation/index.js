@@ -1,3 +1,4 @@
-// The docs render inside the Docs panel (platform/panels/DocsPanel) — the
-// registry is the only thing the panel needs from this feature folder.
-export { GUIDES } from "./guides/registry";
+// The docs render inside the Guides panel (platform/panels/DocsPanel). The
+// registry drives the left nav and the ?tab= routing.
+export { GUIDES, CATEGORIES, guideBySlug } from "./guides/registry";
+export { DocsNav, GuideToc } from "./components";

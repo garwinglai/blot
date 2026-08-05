@@ -6,14 +6,14 @@ function PromptBox({ tone, heading, children }) {
   const accent = tone === "good" ? "text-sage" : "text-apricot-deep";
   const dot = tone === "good" ? "bg-sage" : "bg-apricot-deep";
   return (
-    <div className="rounded-lg border border-slate/20 bg-card p-4">
-      <div className="flex items-center gap-2 mb-2">
-        <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />
-        <span className={`text-xs font-medium uppercase tracking-wide ${accent}`}>
+    <div className="rounded-lg border border-slate/20 bg-card p-3">
+      <div className="flex items-center gap-1.5 mb-1.5">
+        <span className={`w-1 h-1 rounded-full ${dot}`} />
+        <span className={`text-[10px] font-medium uppercase tracking-wide ${accent}`}>
           {heading}
         </span>
       </div>
-      <p className="text-sm text-ink leading-relaxed">{children}</p>
+      <p className="text-[13.5px] text-ink leading-relaxed">{children}</p>
     </div>
   );
 }
