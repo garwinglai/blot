@@ -82,23 +82,42 @@ export async function runPool(items, worker, concurrency = DEFAULT_CONCURRENCY) 
  * Intent comes from `provided_image.use` (the one-shot build_campaign path) and
  * falls back to `ad_ready` (the multi-turn vision-classified path):
  *   - drop_in / ad_ready → 'as_is'     (skip Fal, use the image exactly, write copy)
+ *   - replicate          → 'reference' + EXACT (keep the ad's layout, swap the product)
  *   - like_this          → 'reference' (recreate the image's look around the product)
  *   - seed / plain       → 'seed'      (generate a new scene from that image)
  *   - nothing earmarked  → 'generate'  (product image / approved-style seed)
- * Pure — no IO. `urlByAssetId` maps the box's provided asset_id to a URL.
+ * Pure — no IO. The box's url comes from one of two places: a library asset
+ * resolved through `urlByAssetId`, or `provided_image.url` set directly — which
+ * is how a REFERENCE AD from the Research panel travels, since it has no
+ * `assets` row and therefore no id to resolve.
  * For 'reference', the image is the STYLE source (referenceUrl), not the product —
  * the real product is resolved downstream, so seedUrls stays null.
+ *
+ * `replicateExactly` picks the fidelity downstream in buildReplicationInstruction
+ * (the same choke point the chat replicate_ad tool uses): exact keeps the
+ * reference's layout, crop, lighting and text placement and swaps in only the
+ * product and the words; inspired restages the scene in that style. Which one is
+ * the USER'S decision, captured in chat and carried here as the `use`.
  */
 export function resolveBoxMode(box, urlByAssetId = {}) {
   const provided = box?.provided_image || null;
-  const providedUrl = provided?.asset_id ? urlByAssetId[provided.asset_id] || null : null;
+  const providedUrl = provided
+    ? provided.url || (provided.asset_id ? urlByAssetId[provided.asset_id] || null : null)
+    : null;
   if (provided && providedUrl) {
     const use = provided.use || (provided.ad_ready === true ? "drop_in" : "seed");
-    if (use === "drop_in") return { mode: "as_is", seedUrls: [providedUrl], referenceUrl: null };
-    if (use === "like_this") return { mode: "reference", seedUrls: null, referenceUrl: providedUrl };
-    return { mode: "seed", seedUrls: [providedUrl], referenceUrl: null };
+    if (use === "drop_in") {
+      return { mode: "as_is", seedUrls: [providedUrl], referenceUrl: null, replicateExactly: false };
+    }
+    if (use === "replicate") {
+      return { mode: "reference", seedUrls: null, referenceUrl: providedUrl, replicateExactly: true };
+    }
+    if (use === "like_this") {
+      return { mode: "reference", seedUrls: null, referenceUrl: providedUrl, replicateExactly: false };
+    }
+    return { mode: "seed", seedUrls: [providedUrl], referenceUrl: null, replicateExactly: false };
   }
-  return { mode: "generate", seedUrls: null, referenceUrl: null };
+  return { mode: "generate", seedUrls: null, referenceUrl: null, replicateExactly: false };
 }
 
 /**
@@ -232,7 +251,7 @@ async function buildCohortCreativesImpl({
     // Credits ran out on an earlier box — stop, don't add another failure.
     if (outOfCredits) return { ok: false };
     try {
-      const { mode, seedUrls, referenceUrl } = resolveBoxMode(box, urlByAssetId);
+      const { mode, seedUrls, referenceUrl, replicateExactly } = resolveBoxMode(box, urlByAssetId);
       // A box with its own image seeds from THAT; otherwise pass nothing and let
       // generateOneCreative fall back to the catalog product photo. Reference
       // mode passes [] too: the shared image is the STYLE, not the product, so
@@ -256,6 +275,12 @@ async function buildCohortCreativesImpl({
         // "Make one like this": recreate the user's shared image's look around the
         // real product (buildReplicationInstruction path in generateOneCreative).
         referenceAdUrls: mode === "reference" && referenceUrl ? [referenceUrl] : [],
+        // "Copy this ad": keep the reference's exact layout and swap in the
+        // product + the user's words, instead of restaging the scene. Same
+        // engine and the same fidelity flag the chat replicate_ad tool uses —
+        // without this the build could only ever produce "in that style", so a
+        // user who asked for a copy got a different ad.
+        replicateExactly: mode === "reference" && replicateExactly,
         creativeCtx,
       };
       // On-image words the cohort brief decided for this ad (may be null) — written

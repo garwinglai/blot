@@ -75,10 +75,13 @@ export async function POST(request, { params }) {
     box.angle = angleText ? { label: angleText.slice(0, 80), description: angleText } : null;
     if (a?.seed_asset_id) {
       // How to use the user's shared image — drop_in = run it AS-IS (no image gen,
-      // just write copy), like_this = recreate its look around the product, seed =
+      // just write copy), replicate = keep that ad's exact layout and swap in the
+      // product + words, like_this = recreate its look around the product, seed =
       // generate a new ad from it. Blot sets this from the [SHARED IMAGES] read;
       // default drop_in so a shared image the user wants USED isn't regenerated.
-      const use = ["drop_in", "like_this", "seed"].includes(a?.seed_use) ? a.seed_use : "drop_in";
+      // `replicate` MUST stay in this list: falling back to drop_in would run the
+      // reference ad's own pixels as the user's ad, product and all.
+      const use = ["drop_in", "replicate", "like_this", "seed"].includes(a?.seed_use) ? a.seed_use : "drop_in";
       box.provided_image = { asset_id: String(a.seed_asset_id), use };
     }
     return box;

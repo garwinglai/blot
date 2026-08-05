@@ -34,6 +34,39 @@ describe("applyAssetMapping — bind user images onto boxes, never silently drop
     expect(out[2].provided_image).toEqual({ asset_id: ASSET_B, use: "seed" });
   });
 
+  it("binds a REFERENCE entry that has a url but no asset_id", () => {
+    // A Research reference ad has no `assets` row on purpose, so it arrives with
+    // a server-resolved url instead of an id. Filtering on asset_id alone is
+    // what used to drop it — the box built in 'generate' mode and the user got
+    // an ad with no relationship to the one they pointed at.
+    const REF_URL = "https://store.co/u1/references/serena.jpg?token=x";
+    const { boxes: out, placed, unplaceable } = applyAssetMapping(boxes(), [
+      { ad_index: 1, asset_id: null, url: REF_URL, use: "replicate", reasoning: "copy this ad" },
+    ]);
+    expect(out[1].provided_image).toEqual({ asset_id: null, use: "replicate", url: REF_URL });
+    expect(placed).toEqual([REF_URL]);
+    expect(unplaceable).toEqual([]);
+  });
+
+  it("RESCUES a reference entry with a bad ad_index instead of dropping it", () => {
+    const REF_URL = "https://store.co/u1/references/serena.jpg?token=x";
+    const { boxes: out, placed } = applyAssetMapping(boxes(), [
+      { ad_index: 42, asset_id: null, url: REF_URL, use: "replicate" },
+    ]);
+    expect(out[0].provided_image).toEqual({ asset_id: null, use: "replicate", url: REF_URL });
+    expect(placed).toEqual([REF_URL]);
+  });
+
+  it("mixes a library asset and a reference in one mapping", () => {
+    const REF_URL = "https://store.co/u1/references/serena.jpg?token=x";
+    const { boxes: out } = applyAssetMapping(boxes(), [
+      { ad_index: 0, asset_id: ASSET_A, use: "drop_in" },
+      { ad_index: 1, asset_id: null, url: REF_URL, use: "replicate" },
+    ]);
+    expect(out[0].provided_image).toEqual({ asset_id: ASSET_A, use: "drop_in" });
+    expect(out[1].provided_image).toEqual({ asset_id: null, use: "replicate", url: REF_URL });
+  });
+
   it("defaults missing use to drop_in", () => {
     const { boxes: out } = applyAssetMapping(boxes(), [{ ad_index: 0, asset_id: ASSET_A, reasoning: "" }]);
     expect(out[0].provided_image).toEqual({ asset_id: ASSET_A, use: "drop_in" });
@@ -72,7 +105,7 @@ describe("applyAssetMapping — bind user images onto boxes, never silently drop
     expect(out[0].provided_image.asset_id).toBe(ASSET_A);
     expect(out[1].provided_image.asset_id).toBe(ASSET_B);
     expect(placed).toEqual([ASSET_A, ASSET_B]);
-    expect(unplaceable).toEqual([{ asset_id: ASSET_C, use: "like_this" }]);
+    expect(unplaceable).toEqual([{ asset_id: ASSET_C, url: null, use: "like_this" }]);
   });
 
   it("ignores entries with no asset_id, keeps valid ones", () => {

@@ -42,10 +42,19 @@ export function storagePathKey(u) {
 export function annotateMessageWithImages(content, imageUrls, productImages = []) {
   if (!imageUrls?.length) return content;
   let sawAssetId = false;
+  let sawReference = false;
   const list = imageUrls
     .map((url, i) => {
       const product = (productImages || []).find((p) => p.url === url);
       const namePart = product?.imageName ? ` (@${product.imageName})` : "";
+      // A competitor ad dragged in from Research is stored WITHOUT a library row
+      // (see /api/chat/reference-upload), so it has no asset_id to name — say so
+      // explicitly. Otherwise the missing [asset <id>] reads as an oversight and
+      // the model either invents one or, worse, leaves the reference unmapped.
+      if (product?.isReference) {
+        sawReference = true;
+        return `image ${i + 1}${namePart} [REFERENCE AD from Research — no asset id, map it with source: "reference"]: ${url}`;
+      }
       // Surface the library asset_id so campaign build can BIND this exact image
       // to a specific ad (asset_mapping). Uploads carry their asset_id through;
       // @-product references may not, so it's best-effort.
@@ -54,9 +63,14 @@ export function annotateMessageWithImages(content, imageUrls, productImages = []
       return `image ${i + 1}${namePart}${idPart}: ${url}`;
     })
     .join(", ");
-  const bindHint = sawAssetId
-    ? ' The [asset <id>] is how you bind an image to a specific ad when building a campaign — put it in asset_mapping with a `use` (drop_in / like_this / seed).'
-    : "";
+  const hints = [];
+  if (sawAssetId) {
+    hints.push('The [asset <id>] is how you bind an image to a specific ad when building a campaign — put it in asset_mapping with a `use` (drop_in / replicate / like_this / seed).');
+  }
+  if (sawReference) {
+    hints.push('A REFERENCE AD has no asset id by design — bind it with an asset_mapping entry of source: "reference", asset_id: null, and the `use` the user asked for (replicate to keep its exact layout, like_this to restage in its style). Leaving it out means that ad builds from scratch and the user gets something they did not ask for.');
+  }
+  const bindHint = hints.length ? ` ${hints.join(" ")}` : "";
   return `${content}\n\n[User attached ${imageUrls.length} image(s), numbered to match the picker row the user sees — when they say "image N", use the one labeled "image N" here: ${list}.${bindHint}]`;
 }
 
@@ -73,10 +87,20 @@ export function enrichHistoryWithImages(history) {
     if (msg.role !== "user" || !msg.metadata?.image_urls?.length) {
       return { role: msg.role, content: msg.content };
     }
+    // Which of these were competitor/reference ads from Research. This is the
+    // ONLY place the role survives to a later turn, and it has to: the user
+    // shares the reference on one turn and says "build it" on another, so by
+    // build time the reference exists only in history. Unmarked, it reads as
+    // just another image and the build silently generates from scratch.
+    const refs = new Set(msg.metadata.reference_image_urls || []);
+    const sawReference = msg.metadata.image_urls.some((url) => refs.has(url));
     const imageList = msg.metadata.image_urls
-      .map((url, i) => `image ${i + 1}: ${url}`)
+      .map((url, i) => `image ${i + 1}${refs.has(url) ? " [REFERENCE AD from Research]" : ""}: ${url}`)
       .join(", ");
-    return { role: msg.role, content: `${msg.content}\n\n[Images attached to this message: ${imageList}]` };
+    const refHint = sawReference
+      ? ' A REFERENCE AD has no library asset id by design. To use one when building a campaign, add an asset_mapping entry with source: "reference" and asset_id: null.'
+      : "";
+    return { role: msg.role, content: `${msg.content}\n\n[Images attached to this message: ${imageList}.${refHint}]` };
   });
 }
 

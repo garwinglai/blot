@@ -52,6 +52,7 @@ describe("resolveBoxMode", () => {
       mode: "as_is",
       seedUrls: ["https://cdn/asis.png"],
       referenceUrl: null,
+      replicateExactly: false,
     });
   });
 
@@ -61,7 +62,50 @@ describe("resolveBoxMode", () => {
       mode: "reference",
       seedUrls: null,
       referenceUrl: "https://cdn/ref.png",
+      replicateExactly: false,
     });
+  });
+
+  it("returns reference + EXACT for a replicate image", () => {
+    // "Copy this ad" must reach buildReplicationInstruction as fidelity:exact.
+    // Before this the build path had no exact mode at all, so a user who asked
+    // for a copy always got an inspired restage of the scene instead.
+    const box = { provided_image: { asset_id: REF_ID, use: "replicate" } };
+    expect(resolveBoxMode(box, urls)).toEqual({
+      mode: "reference",
+      seedUrls: null,
+      referenceUrl: "https://cdn/ref.png",
+      replicateExactly: true,
+    });
+  });
+
+  it("reads a REFERENCE ad's url off the box (no asset_id to resolve)", () => {
+    // A Research reference has no library row, so it travels as a url. Resolving
+    // only through urlByAssetId is what sent this box to 'generate'.
+    const REF_URL = "https://store.co/u1/references/serena.jpg?token=x";
+    const box = { provided_image: { asset_id: null, url: REF_URL, use: "replicate" } };
+    expect(resolveBoxMode(box, urls)).toEqual({
+      mode: "reference",
+      seedUrls: null,
+      referenceUrl: REF_URL,
+      replicateExactly: true,
+    });
+  });
+
+  it("a reference url with use like_this stays INSPIRED", () => {
+    const REF_URL = "https://store.co/u1/references/serena.jpg?token=x";
+    const box = { provided_image: { asset_id: null, url: REF_URL, use: "like_this" } };
+    expect(resolveBoxMode(box, urls)).toMatchObject({
+      mode: "reference",
+      referenceUrl: REF_URL,
+      replicateExactly: false,
+    });
+  });
+
+  it("prefers the box's own url over a stale asset lookup", () => {
+    const REF_URL = "https://store.co/u1/references/serena.jpg?token=x";
+    const box = { provided_image: { asset_id: SEED_ID, url: REF_URL, use: "replicate" } };
+    expect(resolveBoxMode(box, urls).referenceUrl).toBe(REF_URL);
   });
 
   it("returns seed for a seed-use provided image", () => {
@@ -70,6 +114,7 @@ describe("resolveBoxMode", () => {
       mode: "seed",
       seedUrls: ["https://cdn/seed.png"],
       referenceUrl: null,
+      replicateExactly: false,
     });
   });
 
@@ -78,26 +123,28 @@ describe("resolveBoxMode", () => {
       mode: "as_is",
       seedUrls: ["https://cdn/asis.png"],
       referenceUrl: null,
+      replicateExactly: false,
     });
     expect(resolveBoxMode({ provided_image: { asset_id: SEED_ID, ad_ready: false } }, urls)).toEqual({
       mode: "seed",
       seedUrls: ["https://cdn/seed.png"],
       referenceUrl: null,
+      replicateExactly: false,
     });
   });
 
   it("returns generate when no image is earmarked", () => {
     const box = { provided_image: null };
-    expect(resolveBoxMode(box, urls)).toEqual({ mode: "generate", seedUrls: null, referenceUrl: null });
+    expect(resolveBoxMode(box, urls)).toEqual({ mode: "generate", seedUrls: null, referenceUrl: null, replicateExactly: false });
   });
 
   it("falls back to generate when the provided asset_id has no resolvable URL", () => {
     const box = { provided_image: { asset_id: "cccccccc-cccc-cccc-cccc-cccccccccccc", use: "drop_in" } };
-    expect(resolveBoxMode(box, urls)).toEqual({ mode: "generate", seedUrls: null, referenceUrl: null });
+    expect(resolveBoxMode(box, urls)).toEqual({ mode: "generate", seedUrls: null, referenceUrl: null, replicateExactly: false });
   });
 
   it("treats a missing provided_image safely", () => {
-    expect(resolveBoxMode({}, urls)).toEqual({ mode: "generate", seedUrls: null, referenceUrl: null });
-    expect(resolveBoxMode(null, urls)).toEqual({ mode: "generate", seedUrls: null, referenceUrl: null });
+    expect(resolveBoxMode({}, urls)).toEqual({ mode: "generate", seedUrls: null, referenceUrl: null, replicateExactly: false });
+    expect(resolveBoxMode(null, urls)).toEqual({ mode: "generate", seedUrls: null, referenceUrl: null, replicateExactly: false });
   });
 });

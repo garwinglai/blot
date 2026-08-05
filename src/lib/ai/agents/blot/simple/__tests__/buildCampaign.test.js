@@ -22,10 +22,19 @@ vi.mock("@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers", () => ({
 vi.mock("@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives", () => ({
   insertCompletionMessage: vi.fn(async () => {}),
 }));
+// Asset resolution talks to storage; stub it so the mapping logic is what's
+// under test. Aliases pass ids through unchanged (the real fn does that for
+// anything already a uuid), and no mapped asset is a video.
+vi.mock("@/services/assets/resolveAssetUrls", () => ({
+  resolveAssetIdAliases: vi.fn(async (_s, _u, ids) =>
+    Object.fromEntries((ids || []).filter(Boolean).map((id) => [id, id])),
+  ),
+  resolveAssetMedia: vi.fn(async () => ({})),
+}));
 
 import { createBuildCampaignTool } from "../buildCampaign";
 import { runCampaignPlanEmit } from "../proposeCampaignPlan";
-import { seedCreativesFromAngles } from "@/lib/ai/agents/blot/creativePhase/generation/seedCohort";
+import { seedCreativesFromAngles, applyAssetMapping } from "@/lib/ai/agents/blot/creativePhase/generation/seedCohort";
 import { buildCohortCreatives } from "@/lib/ai/agents/blot/creativePhase/generation/buildCohortCreatives";
 import { loadDraft } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
 
@@ -144,6 +153,89 @@ describe("build_campaign", () => {
 
     await new Promise((r) => setTimeout(r, 0));
     expect(buildCohortCreatives).toHaveBeenCalledTimes(1);
+  });
+
+  // ── Reference ads dragged in from the Research panel ──────────────────────
+  // The reported bug: "generate 3 ads, use this reference for the second". Blot
+  // agreed in chat, then built a completely unrelated ad. A Research reference
+  // has no `assets` row by design, so it had no asset_id, so it could not be
+  // named in asset_mapping, so the box built in 'generate' mode — silently.
+  const REF_URL = "https://store.co/u1/references/serena-morgan.jpg?token=x";
+  const refContext = (overrides = {}) => ({
+    supabase: {},
+    userId: "user-1",
+    history: [
+      { role: "user", content: "copy this ad", metadata: { image_urls: [REF_URL], reference_image_urls: [REF_URL] } },
+      { role: "assistant", content: "got it" },
+    ],
+    ...overrides,
+  });
+
+  it("resolves a source:reference entry to the reference url shared EARLIER in the chat", async () => {
+    vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit("66666666-6666-6666-6666-666666666666"));
+    const tool = createBuildCampaignTool(refContext());
+    await tool.execute({
+      ...baseArgs,
+      budget_origin: "user_stated",
+      angles: [
+        { label: "Aesthetic", buyer_reason: "hates the clinical look" },
+        { label: "Cost", buyer_reason: "sick of buying disposables" },
+      ],
+      asset_mapping: [
+        { ad_index: 1, source: "reference", asset_id: null, use: "replicate", reasoning: "user said copy this ad" },
+      ],
+    });
+
+    const mapping = vi.mocked(applyAssetMapping).mock.calls[0][1];
+    expect(mapping).toEqual([
+      { ad_index: 1, source: "reference", asset_id: null, use: "replicate", reasoning: "user said copy this ad", url: REF_URL },
+    ]);
+  });
+
+  it("reports unresolved references instead of quietly generating a different ad", async () => {
+    vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit("77777777-7777-7777-7777-777777777777"));
+    // No reference anywhere in the conversation — the entry can't be honored.
+    const tool = createBuildCampaignTool({ supabase: {}, userId: "user-1", history: [] });
+    const out = JSON.parse(await tool.execute({
+      ...baseArgs,
+      budget_origin: "user_stated",
+      asset_mapping: [{ ad_index: 0, source: "reference", asset_id: null, use: "replicate", reasoning: "" }],
+    }));
+
+    expect(out.reference_note).toMatch(/couldn't find the reference/i);
+    // And the unresolvable entry is dropped rather than binding a null image.
+    expect(vi.mocked(applyAssetMapping).mock.calls[0][1]).toEqual([]);
+  });
+
+  it("serves multiple reference entries from one shared reference (both ads copy it)", async () => {
+    vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit("88888888-8888-8888-8888-888888888888"));
+    const tool = createBuildCampaignTool(refContext());
+    await tool.execute({
+      ...baseArgs,
+      budget_origin: "user_stated",
+      asset_mapping: [
+        { ad_index: 0, source: "reference", asset_id: null, use: "replicate", reasoning: "" },
+        { ad_index: 1, source: "reference", asset_id: null, use: "like_this", reasoning: "" },
+      ],
+    });
+    const mapping = vi.mocked(applyAssetMapping).mock.calls[0][1];
+    expect(mapping.map((m) => m.url)).toEqual([REF_URL, REF_URL]);
+    expect(mapping.map((m) => m.use)).toEqual(["replicate", "like_this"]);
+  });
+
+  it("leaves library entries alone — source defaults to library", async () => {
+    vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit("99999999-9999-9999-9999-999999999999"));
+    const tool = createBuildCampaignTool(refContext());
+    await tool.execute({
+      ...baseArgs,
+      budget_origin: "user_stated",
+      asset_mapping: [
+        { ad_index: 0, source: "library", asset_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", use: "drop_in", reasoning: "" },
+      ],
+    });
+    const mapping = vi.mocked(applyAssetMapping).mock.calls[0][1];
+    expect(mapping[0].url).toBeUndefined();
+    expect(mapping[0].asset_id).toBe("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
   });
 
   it("honors an explicit ad_count above the angle count (variants)", async () => {

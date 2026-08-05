@@ -245,10 +245,13 @@ function GeneratingPane({ creatives, completed, total, currentAngle }) {
   // Naming the mix explains WHY: a video in the batch is what stretches the wait.
   const { overallRange } = summarizeCreativeGen(ordered);
   const mix = describeCreativeMix(ordered);
+  // The header and the "N of M ready" line stay pinned; only the rows scroll,
+  // so a 12-ad plan doesn't push the count off the bottom of the panel. When
+  // the rows fit, the whole block still sits centered in the pane.
   return (
-    <div className="h-full flex flex-col items-center justify-center px-8">
-      <div className="max-w-sm w-full">
-        <div className="text-center mb-5">
+    <div className="h-full flex flex-col items-center justify-center px-8 py-6 overflow-hidden">
+      <div className="max-w-sm w-full max-h-full min-h-0 flex flex-col">
+        <div className="shrink-0 text-center mb-5">
           <BlobbyHeader blottieStatic />
           <h3 className="text-[15px] font-semibold text-ink mb-1">Drafting your ads</h3>
           <p className="text-[12px] text-slate/70 leading-relaxed">
@@ -257,7 +260,7 @@ function GeneratingPane({ creatives, completed, total, currentAngle }) {
               : `Building each ad's image and copy. This usually takes ${overallRange}.`}
           </p>
         </div>
-        <ul className="space-y-2">
+        <ul className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-2 pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate/20">
           {rows.map((c, i) => (
             <AdDraftCard
               key={c.ad_index ?? i}
@@ -269,7 +272,7 @@ function GeneratingPane({ creatives, completed, total, currentAngle }) {
             />
           ))}
         </ul>
-        <p className="mt-4 text-center text-[11px] text-slate/55 tabular-nums">
+        <p className="shrink-0 mt-4 text-center text-[11px] text-slate/55 tabular-nums">
           {doneCount} of {rows.length} ready
         </p>
       </div>
@@ -287,8 +290,17 @@ function AdDraftCard({ adNumber, angleLabel, mediaType, state, currentAngle }) {
   // Per-ad expected time by its media type — so the user knows a video ad takes
   // longer than a static image, and roughly how long each is still running.
   const est = CREATIVE_GEN_ESTIMATES[mediaType] || CREATIVE_GEN_ESTIMATES.image;
+  // With enough ads the active row walks below the fold as earlier ones finish.
+  // Keep it in view so the live row is always the one the user is looking at.
+  // "nearest" means rows already visible don't jump.
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!generating) return;
+    ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [generating]);
   return (
     <li
+      ref={ref}
       className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors ${
         generating ? "border-plum/30 bg-plum/[0.04]" : "border-slate/12"
       }`}

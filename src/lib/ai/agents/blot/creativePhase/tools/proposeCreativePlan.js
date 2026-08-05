@@ -104,14 +104,25 @@ export const assetMappingSchema = z.object({
   // 0-based position of the ad this image is for, in angle order (angle 1's
   // ads come first, then angle 2's, ...). Out-of-range entries are ignored.
   ad_index: z.number().int().min(0),
-  asset_id: z.string().uuid().nullable(),
-  // HOW to use the user's image — the three provenance-clean sources. Blot only
+  // WHICH POOL the image comes from. A competitor/reference ad dragged in from
+  // the Research panel is deliberately NOT a library asset (no `assets` row, so
+  // it never shows up in the user's Assets panel) — which means it has no
+  // asset_id to name. Those entries set source:"reference" and asset_id:null;
+  // build_campaign resolves the actual url server-side from the conversation's
+  // flagged reference ads. Without this the reference had no way in at all and
+  // was silently dropped, and the ad generated from scratch.
+  source: z.enum(["library", "reference"]).default("library")
+    .describe("Which pool this image comes from. \"library\" = an image with an [asset <id>] you can name (the user's uploads, their catalog images, anything you generated in chat). \"reference\" = an ad the user dragged in from the Research panel — it has NO [asset <id>] on purpose, so pass asset_id: null and the server resolves it. When the user points at a Research ad (\"copy this ad\", \"use this reference\"), you MUST use source: \"reference\" — there is no id to look up and omitting the entry silently drops their reference."),
+  asset_id: z.string().uuid().nullable().default(null)
+    .describe("The [asset <id>] for a library image. MUST be null when source is \"reference\"."),
+  // HOW to use the user's image — the provenance-clean sources. Blot only
   // ever uses images the USER shared; never its own prior generations.
   //   drop_in   — their finished ad; use it EXACTLY as-is, generate nothing.
+  //   replicate — keep THIS ad's exact layout, swap in the product + their words.
   //   like_this — recreate THIS image's look/composition around the product.
   //   seed      — generate a new scene using this as the product base image.
-  use: z.enum(["drop_in", "like_this", "seed"]).default("drop_in")
-    .describe("How to use the user's shared image for this ad. drop_in = their finished ad, used exactly as-is (no generation). like_this = recreate this image's style/composition around the product. seed = generate a fresh scene using this image as the product base. Pick from what the user said in chat — if they said 'use this as an ad' → drop_in; 'make one like this' → like_this; 'here's the product photo' → seed."),
+  use: z.enum(["drop_in", "replicate", "like_this", "seed"]).default("drop_in")
+    .describe("How to use the image for this ad. drop_in = their finished ad, used exactly as-is (no generation). replicate = keep the reference ad's EXACT layout, crop, lighting and text placement, swapping in only the user's product and words — for \"copy this ad\", \"replicate it exactly\", \"same layout\". like_this = recreate the look and feel but RESTAGE the scene — for \"something like this\", \"in that style\". seed = generate a fresh scene using this image as the product base. replicate vs like_this is the USER'S call, not yours — ask them in one line if their wording hasn't already settled it."),
   reasoning: z.string(),
 });
 

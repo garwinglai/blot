@@ -94,7 +94,8 @@ export function createProposePlanEditTool(context) {
       "{ role, audience_note, interests?, ads: [{ angle, seed_asset_id?, seed_use? }] }, bundled with a `budget_cents` " +
       "increase if the extra set would push any set below Meta's learning-phase floor. The `ads` array is " +
       "REQUIRED and non-empty — a set with no ads is rejected. The ads can MIX image modes: one ad can drop in " +
-      "the user's finished image as-is (seed_use \"drop_in\"), another can recreate a reference look " +
+      "the user's finished image as-is (seed_use \"drop_in\"), another can copy a reference ad's exact layout " +
+      "(\"replicate\"), another can recreate a reference look in a new scene " +
       "(\"like_this\"), another can generate from scratch (no seed_asset_id) — set each ad's seed_asset_id + " +
       "seed_use independently from the [SHARED IMAGES] read. On Apply it adds the set with its targeting " +
       "AND builds the ads. " +
@@ -145,8 +146,12 @@ export function createProposePlanEditTool(context) {
                   "\"drop_in\" runs the user's image AS THE AD unchanged (NO new image is generated, you only " +
                   "write the copy) — use it whenever the user says to use/run an image as the creative, whether " +
                   "it's a finished ad OR a plain product/lifestyle photo (\"use this creative\" / \"run image 2\" " +
-                  "is drop_in even for a plain photo); \"like_this\" recreates its look around the product; " +
-                  "\"seed\" generates a new ad using it as a starting point. Default is drop_in so an image the " +
+                  "is drop_in even for a plain photo); \"replicate\" keeps that ad's EXACT layout, crop, lighting " +
+                  "and text placement and swaps in only the product and the user's words (\"copy this ad\", " +
+                  "\"same layout\"); \"like_this\" recreates its look around the product in a NEW scene " +
+                  "(\"something like this\", \"in that style\"); " +
+                  "\"seed\" generates a new ad using it as a starting point. replicate vs like_this is the " +
+                  "user's call — ask once if their wording doesn't settle it. Default is drop_in so an image the " +
                   "user shared to USE is not regenerated. When ads is present, applying the change also builds those ads."
               ),
             ad_set_index: z

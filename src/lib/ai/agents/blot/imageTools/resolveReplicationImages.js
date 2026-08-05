@@ -24,6 +24,8 @@
  * around a competitor's product, which is worse than one extra question.
  */
 
+import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
+
 /** Newest-first walk of user messages, so the most recent share wins. */
 function userMessagesNewestFirst(history) {
   const out = [];
@@ -55,17 +57,10 @@ export function resolveReplicationImages({
   productImages = [],
 } = {}) {
   // ── 1. A flagged reference wins outright, this turn first, then back through
-  // history. Nothing else can claim the role.
-  let reference = (referenceImageUrls || []).find(Boolean) || null;
-  if (!reference) {
-    for (const msg of userMessagesNewestFirst(history)) {
-      const flagged = msg?.metadata?.reference_image_urls;
-      if (Array.isArray(flagged) && flagged.length) {
-        reference = flagged.find(Boolean) || null;
-        if (reference) break;
-      }
-    }
-  }
+  // history. Nothing else can claim the role. Shared with build_campaign, which
+  // binds the SAME collected set onto ad boxes — one definition of "which images
+  // are reference ads", so chat replication and campaign replication can't drift.
+  const reference = collectReferenceImageUrls({ history, referenceImageUrls })[0] || null;
 
   // ── 2. Products are always elements.
   const productUrls = (productImages || []).map((p) => p?.url).filter(Boolean);

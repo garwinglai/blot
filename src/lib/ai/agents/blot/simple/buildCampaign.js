@@ -32,6 +32,7 @@ import {
 } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { resolveAssetMedia, resolveAssetIdAliases } from "@/services/assets/resolveAssetUrls";
+import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
 import { getPlanLandingUrl, getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 
 export function createBuildCampaignTool(context) {
@@ -48,7 +49,7 @@ export function createBuildCampaignTool(context) {
       buyer_reason_map: z.string().min(40)
         .describe("The audience's real purchase drivers + top objections, then one line mapping each angle to the DISTINCT driver/objection it owns. Proves no two angles share a reason."),
       asset_mapping: z.array(assetMappingSchema).optional()
-        .describe("Optional. Map specific ads to the user's shared images (by [asset <id>] from the attachment note). Each entry sets HOW to use it via `use`: drop_in (their finished ad, used exactly), like_this (recreate its look around the product), or seed (generate from it as the product base). Only for images the USER shared."),
+        .describe("Optional. Map specific ads to the images the user shared. Two pools, set by `source`: \"library\" images you name by their [asset <id>], and \"reference\" ads the user dragged in from the Research panel — those carry NO [asset <id>] on purpose, so pass source: \"reference\" with asset_id: null and the server resolves the image. Each entry sets HOW to use it via `use`: drop_in (their finished ad, run exactly), replicate (keep a reference ad's exact layout, swap in the product and words), like_this (recreate its look, restaging the scene), or seed (generate from it as the product base). Only for images the USER shared. If the user pointed at a reference ad and you leave it out of this array, their reference is ignored and that ad builds from scratch."),
     }),
     execute: async (args) => {
       if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
@@ -69,10 +70,35 @@ export function createBuildCampaignTool(context) {
       const sharedVideoIds = (context.sharedImages || [])
         .filter((i) => i?.asset_id && (i.is_video || i.image_kind === "video"))
         .map((i) => i.asset_id);
+      //   (c) Reference ads: an ad dragged in from the Research panel has NO
+      //       `assets` row on purpose (it must never enter the user's library),
+      //       so the model has no id to name and marks the entry
+      //       source:"reference" instead. Resolve those to real urls here, from
+      //       the conversation's flagged reference set — the SAME collector the
+      //       chat replicate_ad path uses, so both agree on what a reference is.
+      //       Entries are served in mapping order; with a single reference in
+      //       play (the common case) every entry gets it.
+      const referenceUrls = collectReferenceImageUrls({
+        history: context.history,
+        referenceImageUrls: context.referenceImageUrls,
+      });
+      let refCursor = 0;
+      let unresolvedReferences = 0;
       const aliasMap = await resolveAssetIdAliases(supabase, userId, (asset_mapping || []).map((m) => m?.asset_id));
-      const effectiveMapping = (asset_mapping || []).map((m) =>
-        m?.asset_id && aliasMap[m.asset_id] ? { ...m, asset_id: aliasMap[m.asset_id] } : m,
-      );
+      const effectiveMapping = (asset_mapping || []).map((m) => {
+        if (m?.source === "reference") {
+          // Fall back to the first reference when the model mapped more entries
+          // than the user shared — "copy that ad" for two ads is a real ask.
+          const url = referenceUrls[refCursor] || referenceUrls[0] || null;
+          refCursor += 1;
+          if (!url) {
+            unresolvedReferences += 1;
+            return null;
+          }
+          return { ...m, asset_id: null, url };
+        }
+        return m?.asset_id && aliasMap[m.asset_id] ? { ...m, asset_id: aliasMap[m.asset_id] } : m;
+      }).filter(Boolean);
       const mappedSet = new Set(effectiveMapping.map((m) => m?.asset_id).filter(Boolean));
       for (const vid of sharedVideoIds) {
         if (!mappedSet.has(vid)) {
@@ -214,6 +240,13 @@ export function createBuildCampaignTool(context) {
             assetNote = `${unplaceable.length} of the images you shared couldn't be placed — the plan has fewer ads than images you gave me. I built with the rest; tell me if you want more ads so they all run.`;
           }
         }
+        // A reference entry that resolved to nothing means the ad generated from
+        // scratch instead of from the ad the user pointed at — the exact silent
+        // failure this whole path exists to prevent. Say it out loud so Blot can
+        // tell the user rather than presenting a different ad as what they asked for.
+        const referenceNote = unresolvedReferences > 0
+          ? `${unresolvedReferences} ad(s) were meant to copy a reference ad, but I couldn't find the reference in this conversation — those ads were generated from the product instead. Tell the user plainly and ask them to drag the ad in from Research again.`
+          : null;
         // Fresh cohort for a fresh plan — start with an empty locked_state.
         await writeDraft(supabase, userId, planId, seeded, {});
 
@@ -267,6 +300,7 @@ export function createBuildCampaignTool(context) {
           ad_count: planAdCount,
           angle_count: angles.length,
           ...(assetNote && { asset_note: assetNote }),
+          ...(referenceNote && { reference_note: referenceNote }),
           ...(leadFormNote && { lead_form_note: leadFormNote }),
         });
       } catch {

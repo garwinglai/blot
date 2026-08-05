@@ -45,11 +45,18 @@ export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) 
   // of being rejected. A video is always drop_in — you can't seed or recreate a
   // clip through the image models — so its `use` is forced regardless of the hint.
   const videoIds = new Set(videoAssetIds || []);
+  // An entry is bindable if it names a library asset OR carries a resolved url.
+  // The url case is a REFERENCE AD dragged in from Research: it has no `assets`
+  // row by design, so build_campaign resolves its url server-side and passes it
+  // here. Filtering on asset_id alone is what used to drop those entries on the
+  // floor — the box then built in 'generate' mode and the user's reference was
+  // silently ignored.
   const entries = assetMapping
-    .filter((m) => m && m.asset_id)
+    .filter((m) => m && (m.asset_id || m.url))
     .map((m) => ({
-      asset_id: m.asset_id,
-      use: videoIds.has(m.asset_id) ? "drop_in" : (m.use || "drop_in"),
+      asset_id: m.asset_id || null,
+      url: m.url || null,
+      use: m.asset_id && videoIds.has(m.asset_id) ? "drop_in" : (m.use || "drop_in"),
       ad_index: m.ad_index,
     }));
   // rejectedVideos kept in the shape for callers that destructure it, but the
@@ -68,10 +75,10 @@ export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) 
       ? next.find((b) => b.ad_index === e.ad_index)
       : null;
     if (target && isEmpty(target)) {
-      target.provided_image = { asset_id: e.asset_id, use: e.use };
-      placed.push(e.asset_id);
+      target.provided_image = { asset_id: e.asset_id, use: e.use, ...(e.url && { url: e.url }) };
+      placed.push(e.asset_id || e.url);
     } else {
-      deferred.push({ asset_id: e.asset_id, use: e.use });
+      deferred.push({ asset_id: e.asset_id, url: e.url, use: e.use });
     }
   }
 
@@ -81,8 +88,8 @@ export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) 
   for (const d of deferred) {
     const open = next.find(isEmpty);
     if (open) {
-      open.provided_image = { asset_id: d.asset_id, use: d.use };
-      placed.push(d.asset_id);
+      open.provided_image = { asset_id: d.asset_id, use: d.use, ...(d.url && { url: d.url }) };
+      placed.push(d.asset_id || d.url);
     } else {
       unplaceable.push(d);
     }

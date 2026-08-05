@@ -183,8 +183,16 @@ async function generateOneCreativeImpl({
       adIndex: Number.isInteger(adIndex) ? adIndex : 0,
       directedHook,
     });
-    const productCutout =
-      (await runRemoveBackground(referenceUrls[0], { meter: meterFor(ctx, "image") })) || referenceUrls[0];
+    // INSPIRED restages the product into a new scene, so a clean cutout helps —
+    // the old setting can't bleed into the new composition. EXACT does not:
+    // the chat replicate_ad tool (the path that actually produces good exact
+    // replications) hands the product photo over AS SHOT, and a floating cutout
+    // is what pushes the model toward the bare-product-on-a-backdrop render this
+    // mode already had to be fixed for once. Keep the two inputs identical to
+    // the chat path on exact — same instruction builder, same image shapes.
+    const productCutout = replicateExactly
+      ? referenceUrls[0]
+      : (await runRemoveBackground(referenceUrls[0], { meter: meterFor(ctx, "image") })) || referenceUrls[0];
 
     // EXACT mode deliberately skips the art-direction pass below. That step reads
     // the reference and WRITES A NEW SCENE for this product — creative by design,
