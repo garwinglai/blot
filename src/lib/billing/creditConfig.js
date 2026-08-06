@@ -90,6 +90,17 @@ export const PRO_SIGNUP_BONUS = 15000;
 export const REFERRAL_REWARD = 10000;
 
 /**
+ * One-time reward for leaving an in-app testimonial about Blot. Lands in the
+ * rollover (purchased) pool, so it never expires. Granted at ANY rating —
+ * conditioning it on a positive review is the line that turns an incentivized
+ * review from legal into an FTC problem, so the grant must never read `rating`.
+ *
+ * Paid once per user, ever (testimonials.user_id is UNIQUE), which caps total
+ * exposure at this amount per account.
+ */
+export const TESTIMONIAL_REWARD = 250;
+
+/**
  * Pay-as-you-go top-ups — a flexible dollar amount at a flat rate, priced ABOVE
  * the subscription's effective $0.0033/credit so subscribing stays the better
  * deal. The $5 minimum keeps Stripe's flat $0.30 per-charge fee from eating the

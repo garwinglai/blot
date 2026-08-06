@@ -6,6 +6,7 @@ import { useCampaignPlan } from "@/hooks/campaign";
 import { isV5Plan } from "@/hooks/plan/planViewModel";
 import PlanBrief from "../PlanBriefView/PlanBrief";
 import InferredPlanView from "./InferredPlanView";
+import { ReviewPromptCard } from "@/components/features/feedback";
 
 /**
  * PlanTab — empty / loading / failed / analyzed router for the Plan tab.
@@ -75,17 +76,26 @@ export default function PlanTab({ campaign, isDraft = false, showComplianceAck =
   // v5 plans always render through PlanBrief → PlanBriefV5, regardless of
   // source. Meta-imported v5 plans should see the same diagnostic surface
   // as Blot-authored ones; the v4-only InferredPlanView is a fallback.
-  if (isV5Plan(plan.plan_data)) {
-    return <PlanBrief plan={plan} {...briefProps} />;
-  }
+  //
+  // All three analyzed views get the testimonial ask appended. This is the
+  // other half of the chat mount: the campaign_analyzed milestone is stamped
+  // from this page, so a user can hit the moment we care about without a chat
+  // turn existing to hang a card on. The card self-hides unless eligible, and
+  // both mounts share one SWR key so only one can ever be open.
+  const analyzedView = isV5Plan(plan.plan_data) ? (
+    <PlanBrief plan={plan} {...briefProps} />
+  ) : plan.source === "meta_inferred" ? (
+    <InferredPlanView plan={plan} onReanalyze={analyze} isAnalyzing={isAnalyzing} />
+  ) : (
+    <PlanBrief plan={plan} {...briefProps} />
+  );
 
-  // Analyzed v4 — branch by plan source.
-  if (plan.source === "meta_inferred") {
-    return <InferredPlanView plan={plan} onReanalyze={analyze} isAnalyzing={isAnalyzing} />;
-  }
-
-  // blot_authored v4 → existing chat-pipeline plan view.
-  return <PlanBrief plan={plan} {...briefProps} />;
+  return (
+    <>
+      {analyzedView}
+      <ReviewPromptCard />
+    </>
+  );
 }
 
 function EmptyPanel({ onAnalyze, error }) {

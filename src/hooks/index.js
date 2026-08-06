@@ -41,6 +41,7 @@ export { useClickOutside, useTypewriter } from "./ui";
 
 // Feedback
 export { useFeedback } from "./feedback";
+export { useReviewPrompt } from "./reviews";
 
 // Onboarding
 export {
