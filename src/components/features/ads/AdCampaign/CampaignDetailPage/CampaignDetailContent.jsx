@@ -751,6 +751,23 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navTick]);
 
+  // Jump to a step from outside the panel — e.g. the chat card's "Added to ads"
+  // badge opening the ad it filled. viewedStep is seeded from the URL at mount
+  // only, and this panel stays mounted across opens, so a URL rewrite alone
+  // wouldn't move an already-open panel.
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    function onPlanStep(e) {
+      const step = e?.detail?.step;
+      const forCampaign = e?.detail?.campaignId;
+      if (!VALID_STEPS.includes(step)) return;
+      if (forCampaign && forCampaign !== campaignId) return;
+      setViewedStep(step);
+    }
+    window.addEventListener("blot:plan-step", onPlanStep);
+    return () => window.removeEventListener("blot:plan-step", onPlanStep);
+  }, [campaignId]);
+
   // Rendered in every branch so a successful push keeps the modal mounted even
   // if a background revalidation flips the plan to "pushed" and trips the
   // loading/error early-returns — otherwise the user could lose the Ads
@@ -819,6 +836,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           wentLiveAt={dbRecord?.went_live_at}
           onRename={handleRenameCampaign}
           canEditName={showBrief && plan?.status !== "pushed"}
+          chatCampaignId={dbRecord?.id || campaignId}
           rightSlot={showBrief ? <div ref={setHeaderActionEl} className="flex items-center" /> : null}
         />
         {!showBrief && (

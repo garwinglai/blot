@@ -3,6 +3,7 @@
 import { PauseCircleIcon } from "@heroicons/react/24/solid";
 import StatusDot from "../../CampaignsPage/StatusDot";
 import HeaderProduct from "./HeaderProduct";
+import HeaderChatLink from "./HeaderChatLink";
 import { getDeliveryReason } from "./deliveryStatus";
 import { InlineNameEditor } from "@/components/ui/InlineNameEditor";
 
@@ -18,7 +19,7 @@ function statusKey(campaign, wentLiveAt) {
   return s || "draft";
 }
 
-export default function CampaignHeader({ campaign, product, onLinkProduct, onRemoveProduct, wentLiveAt, onRename = null, canEditName = false, rightSlot = null }) {
+export default function CampaignHeader({ campaign, product, onLinkProduct, onRemoveProduct, wentLiveAt, onRename = null, canEditName = false, rightSlot = null, chatCampaignId = null }) {
   const key = statusKey(campaign, wentLiveAt);
   // Why isn't it delivering, from real signals (effective status + Meta issues)
   // rather than the lifetime-spend `isSpending` flag, which isn't wired on the
@@ -55,7 +56,14 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, onRem
           )}
         </div>
       </div>
-      {onLinkProduct && <HeaderProduct product={product} onLinkProduct={onLinkProduct} onRemoveProduct={onRemoveProduct} />}
+      {/* Right cluster. "Open chat" sits on top so it reads the same in both
+          modes: right-aligned on its own in the plan brief, and directly above
+          the linked product on a live campaign. Both children hide themselves
+          when they have nothing to show, so the column collapses cleanly. */}
+      <div className="shrink-0 flex flex-col items-end gap-2">
+        <HeaderChatLink campaignId={chatCampaignId} />
+        {onLinkProduct && <HeaderProduct product={product} onLinkProduct={onLinkProduct} onRemoveProduct={onRemoveProduct} />}
+      </div>
       {rightSlot}
     </header>
   );

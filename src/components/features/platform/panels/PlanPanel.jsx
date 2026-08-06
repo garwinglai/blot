@@ -27,7 +27,7 @@ const SORT_VALUES = {
 const DEFAULT_DIR = { plan_updated_at: "desc", status: "asc", name: "asc" };
 
 export default function PlanPanel({ campaignId }) {
-  const { openPanel, triggerNewChat, openConversation } = useWorkspace();
+  const { openPanel, triggerNewChat } = useWorkspace();
   const { campaigns: dbCampaigns, isLoading, deleteCampaigns } = useCampaigns();
 
   // Most recently edited plan first by default — matches the "Last edited" column.
@@ -96,25 +96,12 @@ export default function PlanPanel({ campaignId }) {
     setPendingIds([]);
   }, [deleteCampaigns, pendingIds]);
 
-  // Open a plan: show it in the panel AND switch the chat to the conversation
-  // that carries it, so the user always has the right chat open for that plan.
-  // conversation_id rides along on the campaigns list; if it's missing (older
-  // rows, cache lag) we resolve it straight from the plan row as a fallback.
-  const openPlan = useCallback(async (id) => {
+  // Open a plan in the panel. The chat stays where it is — the plan's own header
+  // carries an "Open chat" button, so resuming that thread is the user's call
+  // rather than something a browse click does to them.
+  const openPlan = useCallback((id) => {
     openPanel("plan", { campaignId: id });
-    const cached = drafts.find((d) => d.id === id)?.conversation_id;
-    let convId = cached || null;
-    if (!convId) {
-      try {
-        const res = await fetch(`/api/campaigns/${id}/plan`);
-        const data = await res.json();
-        convId = data?.plan?.conversation_id || null;
-      } catch (_) {
-        convId = null;
-      }
-    }
-    if (convId) openConversation(convId);
-  }, [drafts, openPanel, openConversation]);
+  }, [openPanel]);
   const showingDetail = Boolean(campaignId);
   const selectedCount = selectedIds.size;
 
