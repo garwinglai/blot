@@ -5,9 +5,11 @@ import { useCallback, useMemo, useRef, useEffect } from "react";
 import {
   deriveCounts,
   isRowLocked,
+  makeBlankCreative,
   ROW_KEYS,
 } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
+import { broadcastPlanAdsUpdate } from "./planAdsBroadcast";
 
 /**
  * useCohortDraft(planId)
@@ -29,6 +31,8 @@ import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhas
  *   counts: { total, complete, in_progress, empty, allComplete },
  *   refresh: () => Promise<void>,
  *   saveDraft: (creatives, lockedState?) => Promise<object>,
+ *   addAd: (adSetIndex?, opts?) => Promise<object>,
+ *   deleteAd: (adIndex) => Promise<object>,
  *   updateRow: (adIndex, rowKey, value, opts?) => Promise<object>,
  *   toggleLockRemote: (adIndex, rowKey) => Promise<object>,
  *   resetDraft: () => Promise<void>,
@@ -157,6 +161,106 @@ export function useCohortDraft(planId) {
     [validId, mutate],
   );
 
+  // ── Mutation: add / remove one ad (the Ads page's "Add ad" + per-ad delete)
+  //
+  // These go through /api/plans/:id/ads rather than the bulk PUT because adding
+  // an ad is a strategy change, not a blank append: the route also moves the
+  // plan's ad count and records the change in the chat's edit ledger so Blot
+  // re-checks the budget split. See lib/ads/cohortDraft/manualAdEdit.
+  //
+  // Both write the change into the cache BEFORE the request so the new row shows
+  // up in the nav on click instead of after the round trip. `_pending` is a
+  // client-only marker (the server builds its own row) that the nav renders as a
+  // spinner, so the placeholder never reads as a finished, empty ad.
+  //
+  // The optimistic row has to survive a POLL THAT WAS ALREADY IN FLIGHT when the
+  // user clicked. This hook polls every 2-3s while discussing/generating, so a
+  // GET issued a moment before the click resolves a moment after it and writes a
+  // draft that predates the new ad — the row appears, then vanishes. `mutate`
+  // with the optimistic value inside `optimisticData` (rather than a bare cache
+  // write) makes SWR treat the whole request as one mutation, so it discards any
+  // fetch that started before it. Every mutate here is awaited on the same key so
+  // the last word is always the server's row.
+  const addAd = useCallback(
+    async (adSetIndex = 0, { landingUrl = null, onOptimistic = null } = {}) => {
+      if (!validId) throw new Error("Invalid planId");
+      const creatives = draft?.creatives || [];
+      const adIndex = creatives.reduce((m, c) => Math.max(m, c?.ad_index ?? -1), -1) + 1;
+      const optimistic = {
+        ...makeBlankCreative({ ad_index: adIndex, ad_set_index: adSetIndex, landing_url: landingUrl }),
+        _pending: true,
+      };
+      const optimisticDraft = {
+        draft: { ...(draft || { plan_id: validId, locked_state: {} }), creatives: [...creatives, optimistic] },
+      };
+      const pending = mutate(
+        (async () => {
+          const res = await fetch(`/api/plans/${validId}/ads`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ad_set_index: adSetIndex }),
+          });
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(body?.error || `Add failed (${res.status})`);
+          if (!body?.draft?.creatives?.some((c) => c?.ad_index === body.ad_index)) {
+            // The write reported success but the row isn't in what came back —
+            // fail loudly rather than leave a box the user can see but the push
+            // will never find.
+            throw new Error("The ad was not saved. Try again.");
+          }
+          return body;
+        })(),
+        {
+          optimisticData: optimisticDraft,
+          populateCache: (body) => ({ draft: body.draft }),
+          rollbackOnError: true,
+          revalidate: false,
+        },
+      );
+      // Focus the new box only AFTER optimisticData has hit the cache (mutate
+      // applies it synchronously, before this line). Writing `?ad=N` first — the
+      // obvious order — points the URL at an index that doesn't exist yet, and
+      // the staged view's snap-down effect bounces the focus back to ad 1.
+      onOptimistic?.(adIndex);
+
+      const data = await pending;
+      broadcastPlanAdsUpdate(validId, data, { includeDraft: false });
+      return data;
+    },
+    [validId, draft, mutate],
+  );
+
+  const deleteAd = useCallback(
+    async (adIndex) => {
+      if (!validId) throw new Error("Invalid planId");
+      const creatives = draft?.creatives || [];
+      const optimisticDraft = {
+        draft: { ...(draft || {}), creatives: creatives.filter((c) => c?.ad_index !== adIndex) },
+      };
+      const data = await mutate(
+        (async () => {
+          const res = await fetch(`/api/plans/${validId}/ads`, {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ad_index: adIndex }),
+          });
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(body?.error || `Remove failed (${res.status})`);
+          return body;
+        })(),
+        {
+          optimisticData: optimisticDraft,
+          populateCache: (body) => ({ draft: body.draft }),
+          rollbackOnError: true,
+          revalidate: false,
+        },
+      );
+      broadcastPlanAdsUpdate(validId, data, { includeDraft: false });
+      return data;
+    },
+    [validId, draft, mutate],
+  );
+
   // ── Mutation: single-row patch
   const updateRow = useCallback(
     async (adIndex, rowKey, value, opts = {}) => {
@@ -229,6 +333,8 @@ export function useCohortDraft(planId) {
     counts,
     refresh,
     saveDraft,
+    addAd,
+    deleteAd,
     updateRow,
     toggleLockRemote,
     resetDraft,

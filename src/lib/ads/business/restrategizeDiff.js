@@ -37,6 +37,9 @@ const STRATEGIC_FIELDS = [
   "budget_level",
   "lead_conversion_location",
   "spend_cap_cents",
+  // The size of the creative test. The budget→ad-count math sets it, so a
+  // manual add/remove on the Ads page needs re-checking against the budget.
+  "test_structure.ad_count",
 ];
 
 /** Bid strategy lives at campaign level (CBO) or flat — read through either. */

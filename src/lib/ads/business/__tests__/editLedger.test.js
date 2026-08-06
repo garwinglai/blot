@@ -44,6 +44,22 @@ describe("mergeLedger", () => {
     expect(led.entries).toEqual([{ field: "budget_control", label: "Budget control", from: "CBO", to: "ABO" }]);
   });
 
+  // Adding an ad on the Ads page bumps test_structure.ad_count, which is what
+  // puts the change in front of Blot for a budget re-check.
+  it("records an ad-count change", () => {
+    const before = plan({ test_structure: { ad_count: 3, angles_planned: 2, ads_per_angle: 2 } });
+    const after = plan({ test_structure: { ad_count: 4, angles_planned: 2, ads_per_angle: 2 } });
+    const led = mergeLedger(null, before, after);
+    expect(led.entries).toEqual([{ field: "ad_count", label: "Ads", from: "3", to: "4" }]);
+  });
+
+  it("drops the ad-count entry once the added ad is removed again", () => {
+    const at = (n) => plan({ test_structure: { ad_count: n, angles_planned: 2, ads_per_angle: 2 } });
+    const led1 = mergeLedger(null, at(3), at(4));
+    const led2 = mergeLedger(led1, at(4), at(3));
+    expect(led2.entries).toEqual([]);
+  });
+
   it("resets to a fresh ledger after a terminal status", () => {
     const terminal = { status: "reanalyzed", entries: [{ field: "budget", label: "Budget", from: "$700/day", to: "$300/day" }] };
     const led = mergeLedger(terminal, plan({ daily_budget_cents: 30000 }), plan({ daily_budget_cents: 30000, objective: "OUTCOME_LEADS" }));

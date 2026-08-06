@@ -36,6 +36,7 @@ import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { createSimpleProposePlanTool } from "./proposeCampaignPlan";
 import { createBuildCampaignTool } from "./buildCampaign";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
+import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd";
 import { createSaveProductDetailsTool } from "./saveProductDetails";
 import { createRestoreRecommendationTool } from "./restoreRecommendation";
 import { createInspectWebsiteTool } from "./inspectWebsite";
@@ -93,6 +94,12 @@ export function buildSimpleTools(ctx = {}) {
   const reevaluate =
     ctx.plan && ctx.planId ? { reevaluate_plan: createReevaluatePlanTool(ctx) } : {};
 
+  // "Add one more ad" asked for in chat. Same server path as the Ads page's
+  // "Add ad" button, so the plan's ad count moves with the box and the change
+  // lands in the edit ledger. Consent-gated by the prompt, not by the tool —
+  // Blot gives its read on whether the extra ad is worth the budget split first.
+  const addAd = ctx.plan && ctx.planId ? { add_ad: createAddAdTool(ctx) } : {};
+
   // Resolve interest terms to real Meta ids while discussing a new ad set's
   // targeting, so an add_ad_set proposal can carry actual interests. Needs an
   // editable plan in scope + a Meta connection to search the taxonomy.
@@ -143,6 +150,7 @@ export function buildSimpleTools(ctx = {}) {
     ...analyst,
     ...planEdit,
     ...reevaluate,
+    ...addAd,
     ...interestSearch,
     ...leadForm,
     ...restore,

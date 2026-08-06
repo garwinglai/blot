@@ -35,8 +35,21 @@ describe("buildSimplePrompt — [ADDING AN AD SET] block", () => {
     expect(out).toContain("[ADDING AN AD SET");
     // The shared creative-gather guidance is embedded (not duplicated).
     expect(out).toContain("[GATHERING THE ADS' CREATIVE");
-    expect(out).toContain("ASK FOR THEIR IDEAS FIRST");
     expect(out).toContain("ALWAYS ASK ABOUT THEIR CREATIVES");
+  });
+
+  // The angle and the creative are separate turns. Collapsed into one, Blot
+  // opens with "let's lock the angle and build, do you have an image?" — which
+  // skips the angle conversation and asks for images before the user knows what
+  // the ad argues. The step split is what prevents that, so assert it survives.
+  it("keeps the angle step and the creative step sequenced", () => {
+    const out = buildSimplePrompt({ plan: { objective: "OUTCOME_SALES" } });
+    expect(out).toContain("STEP 1 — SETTLE THE ANGLE");
+    expect(out).toContain("STEP 2 — GATHER THE CREATIVE");
+    expect(out).toContain("NEVER share a message");
+    expect(out.indexOf("STEP 1 — SETTLE THE ANGLE")).toBeLessThan(
+      out.indexOf("STEP 2 — GATHER THE CREATIVE"),
+    );
   });
 
   it("omits the block on analyze turns (that route manages a live campaign, not plan edits)", () => {

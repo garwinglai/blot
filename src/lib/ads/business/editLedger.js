@@ -14,6 +14,7 @@
 import { toDailyCents } from "@/lib/utils/budget";
 import { pickCurrentCountry } from "@/lib/ads/plan/planEditTransforms";
 import { getAdSetsFromPlan } from "@/lib/ads/draft";
+import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 
 const dollars = (c) => `$${Math.round((Number(c) || 0) / 100)}`;
 
@@ -52,6 +53,17 @@ export const LEDGER_FIELDS = [
   { field: "spend_cap", label: "Spend cap", read: (pd) => (pd?.spend_cap_cents ? dollars(pd.spend_cap_cents) : "No cap") },
   { field: "bid_strategy", label: "Bid strategy", read: (pd) => pd?.campaigns?.[0]?.bid_strategy || pd?.bid_strategy || "Automatic" },
   { field: "audience_type", label: "Audience", read: (pd) => pd?.audience?.type || "unset" },
+  // How many ads the test runs. Sized off the budget (each ad needs enough daily
+  // spend to deliver), so adding or removing one changes the split — which is
+  // exactly what the re-review is for.
+  {
+    field: "ad_count",
+    label: "Ads",
+    read: (pd) => {
+      const n = getAdAndAngleCounts(pd).adCount;
+      return n > 0 ? String(n) : "unset";
+    },
+  },
 ];
 
 const adSetAudience = (a) => {

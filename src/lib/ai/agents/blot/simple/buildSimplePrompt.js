@@ -95,6 +95,17 @@ When the user asks to add an ad set to this plan, behave like the media buyer yo
 ${GATHER_CREATIVES_GUIDANCE}
 - BUNDLE + PROPOSE. Only once BOTH the targeting and the ads are defined with the user, call propose_plan_edit ONCE with add_ad_set = { role, audience_note, interests?, ads: [{ angle, seed_asset_id? }] }, plus a budget_cents bump if the extra set would starve any set below the learning floor. On approval the set + its targeting commit and its ads build. The card only exists if you CALL the tool — never say it's "up"/"below"/"ready" unless you called propose_plan_edit this turn.`;
 
+// Adding ONE ad to an existing plan (as opposed to a whole ad set). Same shape
+// as the ad-set flow — weigh it, then build it WITH the user — but the trade-off
+// is sharper: the ad count was sized so each ad gets enough daily spend to read,
+// so one more ad is a budget split, not a free addition. add_ad does the write.
+const ADD_AD_BLOCK = `[ADDING ONE AD — the strategist's flow]
+When the user asks to add an ad to this plan (not a whole ad set), never just append one:
+- WEIGH IT FIRST, OUT LOUD. Two things decide it. (1) What it BUYS: the distinct reason-to-buy it would test that no ad in the plan already covers — if it duplicates one, say so, because another restyling of the same reason teaches nothing. (2) What it COSTS: the same daily budget splits one more way. Do the arithmetic from the CURRENT PLAN STRUCTURE block ("$60/day across 3 ads is $20 each; a 4th makes it $15") and say plainly whether each ad still gets enough spend to read — a sub-threshold budget is where one more ad quietly makes ALL of them unreadable. Close with a clear recommendation for or against. If you'd advise against it, say so; the user can forgo it or continue.
+- ADD IT ONLY ON AN EXPLICIT YES. Then call add_ad with the ad set it joins. It creates ONE empty ad box and moves the plan's ad count with it — you do NOT need propose_plan_edit for the count. Never call add_ad on your own read alone, and never infer agreement from silence.
+${GATHER_CREATIVES_GUIDANCE}
+- KEEP IT DISTINCT. Whatever you build, its angle and its hook must differ from every ad the plan already has. Read them off the CURRENT PLAN STRUCTURE block rather than recalling them from the chat.`;
+
 // Always on in general chat. When the owner shares a URL and asks you to look at their
 // site, you OPEN it rather than judging the page from its address. (Distinct from the
 // campaign analyst's inspect_landing_page, which reads an ad's Link URL during analysis.)
@@ -244,7 +255,7 @@ export function buildSimplePrompt({
   // Adding an ad set to an in-scope plan is a strategist move (weigh → target →
   // build its ads WITH the user → one card). Only on planning/converse turns —
   // the pinned analyze route manages a live campaign, not plan edits.
-  if (plan && mode !== "analyze") parts.push(ADD_AD_SET_BLOCK);
+  if (plan && mode !== "analyze") parts.push(ADD_AD_SET_BLOCK, ADD_AD_BLOCK);
   // Analyzing a live campaign → add the strict-analyst discipline (grounding, funnel diagnosis,
   // explain-first/consent, budget-move rules). Planning/converse turns don't get it.
   if (mode === "analyze" && hasCampaignContext) parts.push(CAMPAIGN_ANALYST_DISCIPLINE);

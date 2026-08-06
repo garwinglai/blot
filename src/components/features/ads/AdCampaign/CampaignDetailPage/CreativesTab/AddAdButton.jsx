@@ -9,11 +9,12 @@ import { Button } from "@/components/ui";
  * than one it drops a small menu to pick which set the ad joins (an empty box
  * appears under that set, ready to build). Mirrors the "Add an ad set" affordance.
  */
-export default function AddAdButton({ adSetNames = [], onAdd, disabled = false }) {
+export default function AddAdButton({ adSetNames = [], onAdd, disabled = false, loading = false }) {
   const [open, setOpen] = useState(false);
   const single = adSetNames.length <= 1;
 
   const handleClick = () => {
+    if (loading) return;
     if (single) return onAdd(0);
     setOpen((v) => !v);
   };
@@ -25,9 +26,10 @@ export default function AddAdButton({ adSetNames = [], onAdd, disabled = false }
         size="sm"
         onClick={handleClick}
         disabled={disabled}
+        loading={loading}
         className="gap-1.5"
       >
-        <PlusIcon className="w-4 h-4" /> Add ad
+        {!loading && <PlusIcon className="w-4 h-4" />} {loading ? "Adding…" : "Add ad"}
       </Button>
       {open && !single && (
         <>

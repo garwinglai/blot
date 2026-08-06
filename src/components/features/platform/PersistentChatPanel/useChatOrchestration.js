@@ -13,6 +13,8 @@ import { resolveMentionsFromText } from "@/components/features/chat/ChatInput/ut
 import { getUserTimeZone } from "@/lib/utils/timezone";
 import { clearLedger } from "@/lib/ads/business/editLedger";
 import { buildLedgerRevert } from "@/lib/ads/business/ledgerRevert";
+import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
+import { broadcastPlanAdsUpdate } from "@/hooks/cohort/planAdsBroadcast";
 import { gateCreditsOrSignal } from "@/lib/billing/preflightClient";
 
 /**
@@ -531,6 +533,15 @@ export function useChatOrchestration() {
     abortChat?.();
   }, [abortChat]);
 
+  // Same Stop, reachable from outside the chat column. The plan panel's "Cancel"
+  // on an in-progress ad build needs to interrupt the turn it started, and it has
+  // no handle on the orchestration — mirrors the blot:auto-send seam in reverse.
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    window.addEventListener("blot:chat-stop", handleStop);
+    return () => window.removeEventListener("blot:chat-stop", handleStop);
+  }, [handleStop]);
+
   // Discard the queued message — used by the queue-chip dismiss button.
   const handleCancelQueued = useCallback(() => {
     pendingNextRef.current = null;
@@ -603,8 +614,8 @@ export function useChatOrchestration() {
   const hasPlan = Boolean(resolvedPlanId);
 
   // Auto-close plan panel when SWITCHING CONVERSATIONS to one without a plan.
-  // We explicitly do NOT close on first mount or on hasPlan/activePanel-only
-  // changes, because:
+  // We explicitly do NOT close on first mount, on a new chat, or on
+  // hasPlan/activePanel-only changes, because:
   //   - Initial mount: the URL has ?panel=plan&pid=X but the conversation's
   //     plan link hasn't resolved yet, so hasPlan is false transiently →
   //     the panel would close on refresh (bug #2).
@@ -619,7 +630,9 @@ export function useChatOrchestration() {
       return;
     }
     if (prevConvIdForPanelCloseRef.current !== currentId) {
-      if (!hasPlan && activePanel === "plan") closePanel();
+      //   - New chat (currentId → null): the user clicked "New" in the rail, not a
+      //     conversation. Whatever they were reading stays open.
+      if (currentId && !hasPlan && activePanel === "plan") closePanel();
       prevConvIdForPanelCloseRef.current = currentId;
     }
   }, [currentId, hasPlan, activePanel, closePanel]);
@@ -806,6 +819,40 @@ export function useChatOrchestration() {
     async (entry) => {
       if (!entry?.field || !editLedger) return;
       const baseline = editLedger.baseline;
+
+      // Ad count is the one row whose baseline lives in TWO places — the plan's
+      // count and the actual boxes on the Ads page. Reverting only the number
+      // would strand an empty ad box, so this row undoes through the ads route,
+      // which drops the un-built boxes AND re-syncs the count (its own ledger
+      // merge then drops or corrects this row). A box the user already built
+      // into is kept — the count lands where the real ads are, not lower.
+      if (entry.field === "ad_count") {
+        const planIdForUndo = editLedger.plan_id || resolvedPlanId;
+        const targetCount = getAdAndAngleCounts(baseline || {}).adCount;
+        if (!planIdForUndo || !targetCount) return;
+        const prevLedger = editLedger;
+        setEditLedger((cur) => {
+          const remaining = (cur?.entries || []).filter((e) => e.field !== "ad_count");
+          return remaining.length ? { ...cur, entries: remaining } : null;
+        });
+        try {
+          const res = await fetch(`/api/plans/${planIdForUndo}/ads`, {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ to_count: targetCount }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data?.error || `Undo failed (${res.status})`);
+          broadcastPlanAdsUpdate(planIdForUndo, data);
+          // No edit_ledger back means the count didn't actually move (every box
+          // was already built into) — restore the row so it isn't lost silently.
+          if (!data.edit_ledger) setEditLedger(prevLedger);
+        } catch {
+          setEditLedger(prevLedger); // write failed — put the row back
+        }
+        return;
+      }
+
       const currentPlanData = plan?.plan_data;
       const revert = baseline && currentPlanData ? buildLedgerRevert(entry, baseline, currentPlanData) : null;
       if (!revert) return;
@@ -819,7 +866,7 @@ export function useChatOrchestration() {
         setEditLedger(prev); // write failed — put the row back
       }
     },
-    [editLedger, plan, updatePlan],
+    [editLedger, plan, updatePlan, resolvedPlanId],
   );
 
   return {

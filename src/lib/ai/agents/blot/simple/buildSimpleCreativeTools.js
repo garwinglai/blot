@@ -29,6 +29,7 @@ import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createLockCreativeAnglesTool } from "./generateCreativeSet";
 import { createGenerateCreativeTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateCreative";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
+import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd";
 
 export function buildSimpleCreativeTools(ctx = {}) {
   // Real work — research competitor ads for direction, web search, image gen/edit.
@@ -62,5 +63,10 @@ export function buildSimpleCreativeTools(ctx = {}) {
     lock_creative_angles: createLockCreativeAnglesTool(ctx),
     generate_creative: createGenerateCreativeTool(ctx),
     generate_remaining_creatives: createGenerateRemainingCreativesTool(ctx),
+    // "Add one more ad" from chat — appends an empty box and moves the plan's
+    // ad count with it (same path as the Ads page's "Add ad" button). Consent
+    // first: the count was sized off the budget, so Blot gives its read before
+    // calling it. See the ADDING AN AD beat in the creative prompt.
+    add_ad: createAddAdTool(ctx),
   };
 }
