@@ -286,6 +286,10 @@ async function buildCohortCreativesImpl({
       // On-image words the cohort brief decided for this ad (may be null) — written
       // alongside the hook, so the picture and the opening line agree.
       const directedOverlayText = cohortBriefs?.[box.ad_index]?.overlay_text || null;
+      // Up to 2 short benefit labels from the same pass. Only the layouts with
+      // room for them draw them (see adLayouts.js), so an empty list changes
+      // nothing about which chrome this ad gets.
+      const directedCallouts = cohortBriefs?.[box.ad_index]?.callouts || [];
       // The alternative this product displaces, named by the same pass. Lets the
       // side-by-side layout stage a real object instead of leaving the image
       // model to invent the other half of the frame.
@@ -408,6 +412,7 @@ async function buildCohortCreativesImpl({
         const candidate = await generateOneCreative({
           ...baseArgs,
           directedOverlayText,
+          directedCallouts,
           directedReplaces,
         });
         if (candidate.instruction) lastInstruction = candidate.instruction;

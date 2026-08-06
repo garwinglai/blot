@@ -52,3 +52,22 @@ export function isCarouselGenEnabled() {
 export function isAiMotionEnabled() {
   return process.env.AI_MOTION_ENABLED !== "false";
 }
+
+/**
+ * Rotating AD LAYOUTS on the campaign image prompt (see lib/ads/creative/adLayouts.js).
+ *
+ * ON gives each ad's on-image headline a NAMED position — banner, sticker, lower
+ * third, corner badge — rotated on ad_index. OFF restores the previous single
+ * line ("add the text somewhere legible"), which measured as a catalog
+ * photograph with the words tucked in rather than a direct-response ad.
+ *
+ * Only fires when the ad actually HAS on-image text and only in the campaign
+ * path's "direct" mode, so an ad with no headline, and every chat-path
+ * generation, is byte-for-byte unchanged either way.
+ *
+ * DEFAULT ON (2026-08-06) — mirrors CAROUSEL_GEN_ENABLED. Set
+ * AD_LAYOUTS_ENABLED="false" to revert.
+ */
+export function isAdLayoutsEnabled() {
+  return process.env.AD_LAYOUTS_ENABLED !== "false";
+}

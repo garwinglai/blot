@@ -11,6 +11,7 @@
     "test:watch": "vitest",
     "eval": "vite-node evals/cli.js",
     "eval:no-llm": "vite-node evals/cli.js -- --no-llm",
+    "test-layouts": "vite-node -c scripts/vite.scripts.config.mjs scripts/test-ad-layouts.mjs --",
     "reset-creative": "node scripts/reset-creative-test.mjs",
     "reset-launch": "node scripts/reset-creative-test.mjs --relaunch"
   },

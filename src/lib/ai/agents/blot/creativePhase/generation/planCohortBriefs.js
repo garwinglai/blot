@@ -70,6 +70,13 @@ export const cohortBriefsSchema = z.object({
           .describe(
             'OPTIONAL short line of text to render ON this ad\'s image if it makes a stronger ad (e.g. "50% OFF", "Never scrub again") — a few words, no sentences. Leave empty/omit when the picture argues on its own.',
           ),
+        callouts: z
+          .array(z.string().min(2).max(24))
+          .max(2)
+          .optional()
+          .describe(
+            'OPTIONAL up to 2 very short benefit labels to sit beside the product as callouts (e.g. "MACHINE WASHABLE", "10% VITAMIN C") — 1-3 words each, no sentences, no punctuation. Each must be a CONCRETE, verifiable attribute you can point at from the product, its specs, or a real review. Never a claim you cannot source, never a repeat of overlay_text, never a benefit already carried by the hook. Omit entirely rather than padding with a generic label like "HIGH QUALITY". Only rendered by layouts that have room for them.',
+          ),
       }),
     )
     .min(1),
@@ -126,8 +133,20 @@ export async function planCohortBriefs({
       const hook = typeof b?.hook === "string" ? b.hook.trim() : "";
       const overlayText = typeof b?.overlay_text === "string" ? b.overlay_text.trim() : "";
       const replaces = typeof b?.replaces === "string" ? b.replaces.trim() : "";
+      // Callouts only ever RIDE ALONG with on-image text. Rendering them next to a
+      // product in an ad that has no headline would put unattributed claims on the
+      // image with nothing framing them, and the layouts that draw callouts are all
+      // headline layouts anyway.
+      const callouts = Array.isArray(b?.callouts)
+        ? b.callouts.map((c) => (typeof c === "string" ? c.trim() : "")).filter(Boolean).slice(0, 2)
+        : [];
       if (Number.isInteger(b?.ad_index) && hook) {
-        byIndex[b.ad_index] = { hook, overlay_text: overlayText || null, replaces: replaces || null };
+        byIndex[b.ad_index] = {
+          hook,
+          overlay_text: overlayText || null,
+          replaces: replaces || null,
+          callouts: overlayText && callouts.length ? callouts : [],
+        };
       }
     }
     return Object.keys(byIndex).length ? byIndex : null;

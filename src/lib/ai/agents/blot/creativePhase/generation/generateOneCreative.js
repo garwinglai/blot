@@ -24,6 +24,8 @@
 import { editImage as runEditImage, removeBackground as runRemoveBackground } from "@/services/fal";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { buildAngleBrief, techniqueForAdIndex } from "@/lib/ads/creative/angleDirection";
+import { layoutForAdIndex } from "@/lib/ads/creative/adLayouts";
+import { isAdLayoutsEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
 
 // Creative-phase image gen is nano-banana image-to-image with product
@@ -78,6 +80,9 @@ async function generateOneCreativeImpl({
   cardScene = null,   // carousel scaffolding: this card's role in the story. Added
                       // to the angle brief (not a user scene, so it doesn't lock
                       // the image model into literal mode).
+  directedCallouts = [], // up to 2 short benefit labels from the cohort brief pass.
+                         // Drawn only by the layouts with room for them; never
+                         // affects WHICH layout this ad gets.
   directedOverlayText = null, // cohort-decided on-image words for this ad, written
                               // alongside the hook. null → no text on the image.
   directedReplaces = null,    // what this product displaces ("disposable pee pads"),
@@ -357,6 +362,14 @@ async function generateOneCreativeImpl({
     // The user's scene is honored literally; an angle brief is a starting point
     // the image model is meant to design from.
     mode: userScene ? "faithful" : "direct",
+    // WHERE that headline sits, rotated on ad_index so consecutive ads in a
+    // cohort get structurally different chrome. buildAdInstruction ignores it
+    // unless there IS a headline and the mode is "direct", so a text-free ad and
+    // every user-scene generation are unaffected.
+    layout: isAdLayoutsEnabled() ? layoutForAdIndex(adIndex) : null,
+    // Suppressed alongside the overlay text — callouts are on-image words too, and
+    // a caller that asked for a clean image must not get labels stamped on it.
+    callouts: suppressOverlayText ? [] : directedCallouts,
   });
 
   const imagePromise = runEditImage({

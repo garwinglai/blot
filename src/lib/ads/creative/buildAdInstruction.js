@@ -40,6 +40,13 @@
  *        one entry per product image (grounding optional per entry); length sets
  *        singular vs plural phrasing
  * @param {string|null} [args.headline] — short in-image text to bake (optional)
+ * @param {{id: string, render: (headline: string) => string}|null} [args.layout]
+ *        where that text SITS — one entry from adLayouts.js, rotated on ad_index
+ *        by the caller. Applies in "direct" mode only, and only when a headline
+ *        exists; otherwise the instruction is unchanged from before.
+ * @param {string[]} [args.callouts] — up to 2 short benefit labels from the
+ *        cohort brief pass. Only the layouts with room for them render them; the
+ *        rest ignore them, so a layout is never chosen based on their presence.
  * @param {"faithful"|"direct"} [args.mode] — how to treat `prompt` (see above)
  * @param {{industry?: string|null, audience?: string|null}|null} [args.business]
  *        who the product is FOR — the signal that keeps a pet brand's ad from
@@ -69,7 +76,7 @@ export function audienceHead(audience) {
   return cut.slice(0, cut.lastIndexOf(" ")).trim() || cut.trim();
 }
 
-export function buildAdInstruction({ prompt, products = [], headline = null, mode = "faithful", business = null }) {
+export function buildAdInstruction({ prompt, products = [], headline = null, mode = "faithful", business = null, layout = null, callouts = [] }) {
   const scene = (prompt || "").trim();
   if (!scene) return "";
 
@@ -152,8 +159,27 @@ export function buildAdInstruction({ prompt, products = [], headline = null, mod
   }
 
   // Optional short in-image text — quoted verbatim so it renders accurately.
-  if (headline && headline.trim()) {
-    parts.push(`Add the text "${headline.trim()}" in a clear, legible spot that fits the composition.`);
+  //
+  // With a `layout` (see adLayouts.js) the text gets a NAMED position instead of
+  // "somewhere legible". That difference is what separates an ad from a catalog
+  // photo: told only to add a string, the model returns a lovely lifestyle shot
+  // with the words tucked in; told "a solid banner across the top holding the
+  // headline", it returns a designed ad. Layout is campaign-path only — in
+  // faithful mode the user described the shot themselves, and imposing chrome on
+  // top would override what they asked for.
+  const text = headline && headline.trim() ? headline.trim() : "";
+  if (text && layout && mode === "direct") {
+    const labels = (Array.isArray(callouts) ? callouts : [])
+      .map((c) => (typeof c === "string" ? c.trim() : ""))
+      .filter(Boolean)
+      .slice(0, 2);
+    parts.push(layout.render({ headline: text, callouts: labels }));
+    parts.push(
+      "Render every text string exactly as written, correctly spelled, fully legible, "
+      + "and inside the frame.",
+    );
+  } else if (text) {
+    parts.push(`Add the text "${text}" in a clear, legible spot that fits the composition.`);
   }
 
   return parts.join(" ");
