@@ -22,7 +22,7 @@ import {
   resolvePlanId, verifyPlan, readPhaseStateOnly, patchPhaseState, loadDraft, writeDraft, syncPlanCounts,
 } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
 import { closeHardGap, HARD_GAP_IDS, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
-import { seedCreativesFromAngles } from "@/lib/ai/agents/blot/creativePhase/generation/seedCohort";
+import { seedCreativesFromAngles, toBoxAngle } from "@/lib/ai/agents/blot/creativePhase/generation/seedCohort";
 import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 
@@ -83,21 +83,48 @@ export function createLockCreativeAnglesTool(ctx) {
         };
 
         // Seed the empty boxes BEFORE flipping state, so the curate gear has
-        // slots to bind into the moment building opens. Idempotent: only seed
-        // when the cohort is empty (a re-lock shouldn't wipe filled boxes).
+        // slots to bind into the moment building opens.
         const planLandingUrl = getPlanLandingUrl(auth.plan?.plan_data) || null;
         const { creatives: existing, locked_state } = await loadDraft(supabase, userId, planId);
-        if (!existing || existing.length === 0) {
+        const hasCohort = Array.isArray(existing) && existing.length > 0;
+
+        // TOP-UP, not a re-seed. A box added from the Ads page after the angles
+        // were locked arrives with angle: null — nothing had agreed a direction
+        // for it yet. This is the only route that records one, so a second call
+        // here assigns the newly-agreed angles to those angle-less boxes instead
+        // of no-op'ing. It never touches a box that already has an angle, so a
+        // stray re-lock still can't rewrite settled work.
+        const isTopUp = hasCohort && existing.some((c) => !c?.angle);
+        if (!hasCohort) {
           const seeded = seedCreativesFromAngles({ angles, planLandingUrl });
           await writeDraft(supabase, userId, planId, seeded, locked_state);
           console.log("[simple:lock_creative_angles] seeded boxes", { plan_id: planId, seeded: seeded.length });
+        } else if (isTopUp) {
+          // Fill in ad_index order so the angles land in the order Blot named
+          // them; the last angle repeats if there are more boxes than angles.
+          const openBoxes = existing
+            .filter((c) => !c?.angle)
+            .sort((a, b) => (a?.ad_index ?? 0) - (b?.ad_index ?? 0));
+          const byIndex = new Map(
+            openBoxes.map((c, i) => [c.ad_index, toBoxAngle(input.angles[Math.min(i, input.angles.length - 1)])]),
+          );
+          const next = existing.map((c) => (byIndex.has(c.ad_index) ? { ...c, angle: byIndex.get(c.ad_index) } : c));
+          await writeDraft(supabase, userId, planId, next, locked_state);
+          console.log("[simple:lock_creative_angles] filled open boxes", {
+            plan_id: planId, ad_indexes: [...byIndex.keys()],
+          });
         }
 
         const { phase } = await readPhaseStateOnly(supabase, userId, planId);
         const nextGaps = closeHardGap(phase.hard_gaps, HARD_GAP_IDS.ANGLES_CONFIRMED);
+        // A top-up agreed a direction for one box — it did NOT re-decide the
+        // campaign's angle set. Overwriting proposed_plan / confirmed_counts with
+        // this call's single angle would tell every downstream reader the test
+        // shrank to one angle, so leave the set-level record alone.
         await patchPhaseState(supabase, userId, planId, {
-          proposed_plan,
-          confirmed_counts: { ad_count: planAdCount, angle_count: angles.length },
+          ...(isTopUp
+            ? {}
+            : { proposed_plan, confirmed_counts: { ad_count: planAdCount, angle_count: angles.length } }),
           hard_gaps: nextGaps,
           status: PHASE_STATUSES.BUILDING,
         });
@@ -106,16 +133,19 @@ export function createLockCreativeAnglesTool(ctx) {
         // commits only the ad count, so until now the brief shows "angles TBD";
         // this writes the real number so the brief + budget math match exactly
         // what we're building. Best-effort — the cohort's confirmed_counts stays
-        // live even if this write fails.
-        await syncPlanCounts(supabase, userId, planId, auth.plan?.plan_data, {
-          adCount: planAdCount,
-          angleCount: angles.length,
-        }).catch((err) => {
-          console.warn("[simple:lock_creative_angles] plan-count sync failed", { plan_id: planId, error: err?.message });
-        });
+        // live even if this write fails. Skipped on a top-up for the same reason
+        // as above: one box's angle is not the campaign's angle count.
+        if (!isTopUp) {
+          await syncPlanCounts(supabase, userId, planId, auth.plan?.plan_data, {
+            adCount: planAdCount,
+            angleCount: angles.length,
+          }).catch((err) => {
+            console.warn("[simple:lock_creative_angles] plan-count sync failed", { plan_id: planId, error: err?.message });
+          });
+        }
 
         console.log("[simple:lock_creative_angles] → building", {
-          plan_id: planId, ad_count: planAdCount, angle_count: angles.length,
+          plan_id: planId, ad_count: planAdCount, angle_count: angles.length, top_up: isTopUp,
         });
 
         return JSON.stringify({

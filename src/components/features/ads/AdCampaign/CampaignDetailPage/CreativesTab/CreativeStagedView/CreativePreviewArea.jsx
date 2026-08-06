@@ -63,7 +63,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
   // rawAssets, not assets: the transformed list renames mime_type -> mimeType
   // and is subject to the hook's own tab/search filters. A by-id lookup wants
   // the raw rows.
-  const { rawAssets } = useAssets();
+  const { rawAssets, isLoading: assetsLoading } = useAssets();
 
   // Posts the regen prompt into chat via the same `blot:auto-send` pipe
   // CampaignDetailContent uses for plan-approval auto-prompts. Blot
@@ -124,6 +124,11 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
     ? { url: previewAsset.url, mime_type: previewAsset.mime_type || "" }
     : null;
 
+  // The ad carries an asset_id but the asset rows arrive on their own fetch, so
+  // there's a beat where we know an image exists and can't draw it yet. Tell the
+  // preview to hold a skeleton rather than claim the ad has no asset.
+  const mediaLoading = assetsLoading && Boolean(effectiveAssetId) && !assetForPreview;
+
   const previewCopy = {
     primary_text: "primary_text" in liveOverlay
       ? liveOverlay.primary_text
@@ -147,6 +152,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
     const a = card?.asset_id ? (rawAssets || []).find((x) => x.id === card.asset_id) : null;
     return { ...card, asset: a ? { url: a.url, mime_type: a.mime_type || "" } : null };
   });
+  const cardsLoading = assetsLoading && previewCards.some((c) => c.asset_id && !c.asset);
 
   // Regenerate only makes sense once there's a real ad on the page — an image
   // AND copy to redraft. On an unstarted box (or one with just an image and no
@@ -228,6 +234,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                   cards={previewCards}
                   width={PREVIEW_WIDTH}
                   surface={carouselSurface}
+                  loading={cardsLoading}
                 />
               </>
             ) : (
@@ -260,6 +267,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                     cta={previewCta}
                     aspectRatio="auto"
                     width={PREVIEW_WIDTH}
+                    loading={mediaLoading}
                   />
                 )}
                 {activeTab === "stories" && (
@@ -270,6 +278,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                     cta={previewCta}
                     fit="contain"
                     width={PREVIEW_WIDTH}
+                    loading={mediaLoading}
                   />
                 )}
                 {activeTab === "reels" && (
@@ -280,6 +289,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                     cta={previewCta}
                     fit="contain"
                     width={PREVIEW_WIDTH}
+                    loading={mediaLoading}
                   />
                 )}
               </>

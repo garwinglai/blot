@@ -39,6 +39,9 @@ export default function CreativeNavList({
   liveOverlay = null,
   applyOverlay = null,
   generationCompleted = null,
+  // An ad whose creative is being committed right now (picked in chat). Spins
+  // in the nav so the work is visible from the menu, not only from the open ad.
+  committingAdIndex = null,
   // When the plan collects leads with an in-ad Instant Form, an ad isn't done
   // until its form has a privacy policy (Meta's one hard requirement). The form
   // is per-ad (its own spec, else the campaign default), so we check each row.
@@ -109,9 +112,15 @@ export default function CreativeNavList({
 
   // During generation, ordinal status wins (content hasn't hydrated); otherwise
   // read the real per-ad content status, then apply the lead-form requirement.
-  const liveStatusFor = generationCompleted != null
-    ? ordinalStatusFor
-    : (c) => withLeadForm(c, contentStatusFor(c));
+  // `_pending` is the optimistic row "Add ad" writes before the server answers —
+  // it spins so the placeholder never reads as a finished, empty ad.
+  const liveStatusFor = (c) => {
+    if (c?._pending) return "pending";
+    if (committingAdIndex != null && c?.ad_index === committingAdIndex) return "pending";
+    return generationCompleted != null
+      ? ordinalStatusFor(c)
+      : withLeadForm(c, contentStatusFor(c));
+  };
 
   // Collapsed wide-layout: render just the expand chevron at the top.
   // The narrow-panel horizontal strip is unaffected by collapse — at
@@ -243,6 +252,11 @@ export default function CreativeNavList({
 }
 
 function StatusIndicator({ status }) {
+  if (status === "pending") {
+    return (
+      <span className="shrink-0 w-4 h-4 rounded-full border-2 border-plum/25 border-t-plum animate-spin" />
+    );
+  }
   if (status === "complete") {
     return (
       <span className="shrink-0 w-4 h-4 rounded-full bg-emerald-600 flex items-center justify-center">

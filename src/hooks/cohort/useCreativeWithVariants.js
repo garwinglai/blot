@@ -1,12 +1,14 @@
 "use client";
 
 /**
- * Client helper for "Use this creative" — the multi-aspect commit.
+ * Client helper for "Use this creative" — the commit.
  *
  * Posts the chat preview entry to POST /api/cohort-drafts/:planId/use-creative,
- * which saves the 1:1 + generates the 4:5 / 9:16 variants server-side, then
- * binds the whole set into a cohort box. Mirrors bindCreative.js for the
- * post-success focus + revalidation events so the filled box appears live.
+ * which saves the approved 1:1 and binds it plus the copy into a cohort box.
+ * (That route can also reshape into 4:5 / 9:16 first, but only behind
+ * CREATIVE_MULTI_RATIO_ENABLED — off by default, since the extra generations
+ * made every commit wait on two more image calls.) Mirrors bindCreative.js for
+ * the post-success focus + revalidation events so the filled box appears live.
  *
  * Kept a plain async function (not a hook): the caller is a chat message card
  * whose plan_id + message_id come from the entry at click time.
@@ -24,23 +26,43 @@ export async function useCreativeWithVariants({ messageId, entryId, creativeCont
   const planId = ctx.plan_id;
   if (!planId) throw new Error("Missing plan id on creative context");
 
-  const res = await fetch(
-    `/api/cohort-drafts/${encodeURIComponent(planId)}/use-creative`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message_id: messageId,
-        entry_id: entryId,
-        ad_index: Number.isInteger(ctx.ad_index) ? ctx.ad_index : undefined,
-      }),
-    },
-  );
-  if (!res.ok) {
-    const errBody = await res.json().catch(() => ({}));
-    throw new Error(errBody?.error || `Use creative failed (${res.status})`);
+  // Tell the Ads page a commit is in flight for this box. The click happens in
+  // chat, so without this the plan panel sits on an unchanged empty ad with no
+  // sign anything is happening — and this call is not instant (it downloads the
+  // preview into storage, and with CREATIVE_MULTI_RATIO_ENABLED it also
+  // regenerates two more aspect ratios). Fired here rather than in the card so
+  // the start and the end can't drift apart.
+  const announce = (type, detail) => {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(new CustomEvent(type, { detail: { planId, ...detail } }));
+  };
+  const adIndex = Number.isInteger(ctx.ad_index) ? ctx.ad_index : null;
+  announce("blot:ad-commit-start", { adIndex });
+
+  let json;
+  try {
+    const res = await fetch(
+      `/api/cohort-drafts/${encodeURIComponent(planId)}/use-creative`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message_id: messageId,
+          entry_id: entryId,
+          ad_index: adIndex ?? undefined,
+        }),
+      },
+    );
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody?.error || `Use creative failed (${res.status})`);
+    }
+    json = await res.json();
+  } finally {
+    // Always — a failed commit must clear the Ads page spinner too, or the box
+    // spins forever on a request that already gave up.
+    announce("blot:ad-commit-end", { adIndex });
   }
-  const json = await res.json();
 
   // Focus the freshly-filled box and nudge the cohort draft hook (CreativesTab)
   // to refetch so the committed ad loads in without a manual refresh.

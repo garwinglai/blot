@@ -85,6 +85,9 @@ async function generateOneCreativeImpl({
                               // layout uses it; null → the generic phrasing.
   directedHook = null,  // pre-planned hook from the cohort brief pass — the copy
                         // LEADS with this exact line instead of re-inventing one
+  priorAdsInAngle = [], // ads already written for this angle. The copy pass is
+                        // told to open DIFFERENTLY from these; without it a
+                        // second ad on an angle restates the first one's line.
   useImageAsIs = false, // user's image is ad-ready — skip Fal, only write copy
   referenceAdUrls = [], // shared ad(s) to COPY the look of, featuring THIS product
   replicateExactly = false, // reference path only: keep the reference's exact
@@ -156,6 +159,7 @@ async function generateOneCreativeImpl({
       angle,
       adIndex: Number.isInteger(adIndex) ? adIndex : 0,
       directedHook,
+      priorAdsInAngle,
     });
     return {
       imageResult: { ok: true, url: referenceUrls[0] },
@@ -182,6 +186,7 @@ async function generateOneCreativeImpl({
       angle,
       adIndex: Number.isInteger(adIndex) ? adIndex : 0,
       directedHook,
+      priorAdsInAngle,
     });
     // INSPIRED restages the product into a new scene, so a clean cutout helps —
     // the old setting can't bleed into the new composition. EXACT does not:
@@ -234,7 +239,14 @@ async function generateOneCreativeImpl({
       // On exact replication the reference's text blocks ARE the layout being
       // kept, so the model must be one that renders legible in-image text.
       needsText: replicateExactly || undefined,
-      aspectRatio,
+      // ...and the reference's CROP is the layout too, so exact passes no ratio.
+      // Forcing one (the cohort default is 1:1) contradicts "keep its composition
+      // and crop exactly" — a portrait reference has to be re-framed to come back
+      // square, and re-framing is re-rendering, which is the whole thing exact
+      // mode exists to avoid. editImage's contract is that omitting it makes the
+      // model follow the source image; the chat replicate_ad path omits it for
+      // this reason and is the one producing faithful replications.
+      ...(replicateExactly ? {} : { aspectRatio }),
       timeoutMs: CREATIVE_IMAGE_TIMEOUT_MS,
       maxRetries: CREATIVE_IMAGE_MAX_RETRIES,
       meter: meterFor(ctx, "image"),
@@ -272,6 +284,12 @@ async function generateOneCreativeImpl({
     ctx: resolvedCtx,
     angle,
     adIndex: Number.isInteger(adIndex) ? adIndex : 0,
+    // directedHook was missing here — the main generate path, the one that
+    // builds most ads. The cohort brief pass plans a distinct hook per ad and it
+    // was being dropped on the floor; only the `angle.hook` fallback inside
+    // buildAdPrompt kept cohort builds from re-inventing an opener each time.
+    directedHook,
+    priorAdsInAngle,
   });
 
   // DIRECTION. No LLM writes a scene here, on purpose (see angleDirection.js).

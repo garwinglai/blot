@@ -11,6 +11,7 @@ import FieldShell from "./FieldShell";
 import AssetPickerModal from "./AssetPickerModal";
 import AssetPreviewModal from "./AssetPreviewModal";
 import ThumbImage from "./ThumbImage";
+import MediaSkeleton from "../../MediaSkeleton";
 
 // Default display size of the primary (editable) creative image. Big enough to
 // judge the ad at a glance without opening the enlarge modal.
@@ -30,7 +31,7 @@ const PRIMARY_SIZE = 208;
 export default function AssetField({ planId, adIndex, creative, onSaved, onPreviewChange }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [enlarged, setEnlarged] = useState(null); // { url, label, asset } | null
-  const { rawAssets } = useAssets();
+  const { rawAssets, isLoading: assetsLoading } = useAssets();
   const { openCanvasModal } = useWorkspace();
 
   const { value, onChange, saving, error } = useFieldSaver({
@@ -85,6 +86,12 @@ export default function AssetField({ planId, adIndex, creative, onSaved, onPrevi
   const primary = thumbs[0] || null;
   const secondaries = thumbs.slice(1);
 
+  // The ad knows its asset_id from the plan, but the asset ROWS come from a
+  // separate fetch. Until that lands there's an id with nothing behind it, and
+  // falling through to the "+ Asset" button below would tell the user this ad
+  // has no image when one is seconds away. Show the box instead.
+  const resolving = assetsLoading && !primary && Boolean(value);
+
   return (
     <>
       <FieldShell
@@ -109,6 +116,13 @@ export default function AssetField({ planId, adIndex, creative, onSaved, onPrevi
                 ))}
               </div>
             )}
+          </div>
+        ) : resolving ? (
+          <div
+            className="rounded-lg border border-slate/25 overflow-hidden bg-paper"
+            style={{ width: PRIMARY_SIZE }}
+          >
+            <MediaSkeleton aspectRatio="1 / 1" />
           </div>
         ) : (
           <button

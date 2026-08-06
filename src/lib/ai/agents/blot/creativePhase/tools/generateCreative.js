@@ -18,6 +18,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { emitGeneratedImage } from "../../imageTools/emitGeneratedImage";
+import { startImageProgress, clearImageProgress, SAVE_IMAGE_STEP } from "../../imageTools/imageProgress";
 import { verifyPlan, resolvePlanId, loadDraft } from "./sharedHelpers";
 import { generateOneCreative } from "../generation/generateOneCreative";
 import { buildCreativeContext } from "../generation/buildCreativeContext";
@@ -127,14 +128,79 @@ export function createGenerateCreativeTool(ctx) {
         // competitor ad being treated as the product). Needs an actual shared ad.
         const isCopy = copy_reference_ad === true && seedUrls.length > 0 && use_image_as_is !== true;
 
+        // Resolve the concrete box BEFORE generating, not after. Two things key
+        // off the real index and both were getting the wrong answer when the
+        // model omitted ad_index: `techniqueForAdIndex` (which rotates the
+        // staging — contrast, problem_moment, before_after, payoff_in_use — so
+        // ads in a campaign don't all look alike) fell back to index 0 and gave
+        // EVERY chat-built ad the same `contrast` staging; and the copy pass had
+        // no way to see the ads already written for this angle.
+        const targetAdIndex = resolveTargetAdIndex(creatives, {
+          adIndex: Number.isInteger(ad_index) ? ad_index : null,
+          angle,
+        });
+        const targetBox = creatives.find((c) => c?.ad_index === targetAdIndex) || null;
+
+        // HARD GATE — a box with no angle has had no conversation behind it.
+        // Boxes seeded by lock_creative_angles carry the direction the user
+        // agreed to; a box added later from the Ads page carries angle: null,
+        // because nothing has agreed anything for it yet. Without this gate the
+        // model treats an empty box as a build order, invents its own angle, and
+        // generates on the first turn — skipping the whole gathering step (their
+        // idea, their images, drop-in vs replicate vs generate). Same reasoning
+        // as the angles_not_locked gate above: prose alone did not hold here.
+        if (targetBox && !targetBox.angle) {
+          return JSON.stringify({
+            error: "angle_not_agreed_for_this_ad",
+            ad_index: targetBox.ad_index,
+            suggestion:
+              "STOP — nothing was generated. This box was added after the angles were locked, so no direction has been agreed for it. "
+              + "Work it out with the user first, exactly as you did for the other ads: ask what angle or direction THEY have in mind before "
+              + "proposing your own, and ask — explicitly, every time — whether they have an image or creative for it: one to run as-is, "
+              + "a reference ad whose layout to copy exactly, one whose look to match in a new scene, or nothing (you generate from the "
+              + "product photo). Once they've agreed the direction, call lock_creative_angles with that ONE angle to record it, then build.",
+          });
+        }
+
+        // Prefer the angle stored ON THE BOX. The tool's zod schema strips
+        // `hook`, so the angle the model re-types here always arrives without the
+        // opening line the user approved — and buildAdPrompt then falls back to
+        // its generic hook-move menu, which is where the bland "sounds like the
+        // other ads" copy comes from. The box's angle carries the real hook, so
+        // merge it under the model's fields (the model's label/strategy still
+        // wins where it set one).
+        const effectiveAngle = targetBox?.angle
+          ? { ...targetBox.angle, ...angle, hook: angle?.hook || targetBox.angle.hook || null }
+          : angle;
+
+        // The ads already written for this angle, so the copy pass opens
+        // DIFFERENTLY instead of restating the same line. Same read
+        // applyFieldRevision uses. Without it the only thing keeping a new ad
+        // distinct is prose in the chat prompt, with the sibling ads sitting
+        // right there in context to imitate.
+        const priorAdsInAngle = targetBox
+          ? creatives.filter(
+              (c) =>
+                c?.ad_index !== targetAdIndex
+                && c?.angle?.label
+                && effectiveAngle?.label
+                && c.angle.label === effectiveAngle.label,
+            )
+          : [];
+
+        // One step, not two: the image and the copy run concurrently inside
+        // generateOneCreative, so splitting them would show a checklist that
+        // doesn't match the work.
+        const progress = startImageProgress(ctx, ["Building the ad image and copy", SAVE_IMAGE_STEP]);
         const { imageResult, generatedCopy, instruction, error } = await generateOneCreative({
           ctx,
           supabase,
           userId,
           plan,
           product,
-          angle,
-          adIndex: ad_index,
+          angle: effectiveAngle,
+          adIndex: Number.isInteger(targetAdIndex) ? targetAdIndex : ad_index,
+          priorAdsInAngle,
           productImageUrls: isCopy ? [] : seedUrls,
           productIds: isCopy ? null : seeds.map((s) => s.productId || null),
           referenceAdUrls: isCopy ? seedUrls : [],
@@ -146,28 +212,22 @@ export function createGenerateCreativeTool(ctx) {
         });
 
         if (error === "no_product_image") {
+          progress.clear();
           return JSON.stringify({
             error: "No product image available to build from.",
             suggestion: "This product has no image on file yet. Ask the user to share a product photo, or add an image to the product in the catalog, then build.",
           });
         }
         if (!imageResult?.ok) {
+          progress.clear();
           return JSON.stringify({ error: imageResult?.error, suggestion: imageResult?.suggestion });
         }
-
-        // Resolve the concrete box this creative targets (explicit ad_index, else
-        // the next open box for the angle) so the card's "Use creative for Ad N"
-        // label is definite instead of deferring the choice to click time.
-        // (creatives loaded above at the angles-locked gate — reuse it.)
-        const targetAdIndex = resolveTargetAdIndex(creatives, {
-          adIndex: Number.isInteger(ad_index) ? ad_index : null,
-          angle,
-        });
+        progress.advance(1);
 
         const creativeContext = buildCreativeContext({
           planId,
           adIndex: targetAdIndex,
-          angle,
+          angle: effectiveAngle,
           generated: generatedCopy,
         });
 
@@ -188,8 +248,10 @@ export function createGenerateCreativeTool(ctx) {
           has_headline: creativeContext.copy.headlines.length > 0,
         });
 
+        progress.finish();
         return JSON.stringify({ generated_images: [entry] });
       } catch (err) {
+        clearImageProgress(ctx);
         console.error("[creativePhase:tool] generate_creative failed", {
           plan_id: planId, err: err?.message,
         });

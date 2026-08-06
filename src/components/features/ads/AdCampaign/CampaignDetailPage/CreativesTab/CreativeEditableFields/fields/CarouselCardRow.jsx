@@ -3,6 +3,7 @@
 import { PhotoIcon, TrashIcon, ArrowUpIcon, ArrowDownIcon, ArrowsPointingOutIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
 import { META_LIMITS } from "@/lib/ai/agents/blot/creativePhase/generation/metaLimits";
 import ThumbImage from "./ThumbImage";
+import MediaSkeleton from "../../MediaSkeleton";
 
 const THUMB_PX = 76;
 
@@ -14,7 +15,7 @@ const THUMB_PX = 76;
  * "Change" sits under the thumb and swaps the image through the asset picker.
  */
 export default function CarouselCardRow({
-  index, card, asset, total,
+  index, card, asset, total, resolving = false,
   onPickImage, onEnlarge, onEdit,
   onHeadline, onDescription, onRemove, onMoveUp, onMoveDown,
 }) {
@@ -53,6 +54,8 @@ export default function CarouselCardRow({
                 )}
               </div>
             </>
+          ) : resolving ? (
+            <MediaSkeleton showIcon={false} />
           ) : (
             <button
               type="button"
@@ -69,7 +72,7 @@ export default function CarouselCardRow({
           onClick={onPickImage}
           className="text-[10px] font-medium text-plum hover:text-plum/80 transition-colors"
         >
-          {hasImage ? "Change" : "Add image"}
+          {hasImage || resolving ? "Change" : "Add image"}
         </button>
       </div>
 

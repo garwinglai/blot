@@ -94,16 +94,37 @@ describe("buildReplicationInstruction — fidelity: exact", () => {
     expect(out).not.toMatch(/do not restage|do not reinterpret|do not re-crop|do not .improve./);
   });
 
-  it("does not tell the model the product can be posed freely", () => {
-    // The template already dictates the pose. Leaving the inspired-mode "posed
-    // however the composition needs" in contradicts that, and contradictory
-    // instructions are what send the model off to restage the shot.
+  it("takes the product's pose from the REFERENCE — not free, not from the photo", () => {
+    // Two wrong answers here, both shipped at some point:
+    //   1. The inspired free-pose licence ("posed however the composition
+    //      needs") invites a restage, which is not what exact means.
+    //   2. "Keep its own shape and proportions true" locked the pose to the
+    //      SUPPLIED PHOTO's geometry, which fought "place it where the
+    //      reference's product sits, at the same scale and angle". Given a
+    //      stacked 3/4 reference and a flat top-down catalog shot, the model
+    //      resolved that contradiction by pasting the flat photo in.
+    // Right answer: design from the photo, pose from the reference.
     const out = exact().toLowerCase();
     expect(out).not.toMatch(/posed however the composition needs/);
-    expect(out).toMatch(/keep its own shape and proportions true/);
+    expect(out).not.toMatch(/keep its own shape and proportions true/);
+    expect(out).toMatch(/present it the way the reference presents its own product/);
+    expect(out).toMatch(/same arrangement and quantity/);
+    expect(out).toMatch(/a stack stays a stack/);
+    // Design is still locked — that half was never wrong.
+    expect(out).toMatch(/keep its design exactly as shown/);
     // Inspired keeps the free-pose licence, which is correct there.
     const loose = buildReplicationInstruction({ elements: [{ role: "product" }] }).toLowerCase();
     expect(loose).toMatch(/posed however the composition needs/);
+    expect(loose).not.toMatch(/present it the way the reference presents/);
+  });
+
+  it("keeps the reference's OTHER subjects through the product swap", () => {
+    // The swap is a swap, not a clearing of the hero region. A reference whose
+    // product was a stack of pads with a dog lying on it came back with no dog.
+    const out = exact().toLowerCase();
+    expect(out).toMatch(/keep every other subject in the reference exactly as it is/);
+    expect(out).toMatch(/person, pet, hand, or prop stays/);
+    expect(out).toMatch(/same physical relationship to the product/);
   });
 
   it("drops the inspired-mode wording that invites a new scene", () => {
@@ -141,14 +162,20 @@ describe("buildReplicationInstruction — fidelity: exact", () => {
     }
   });
 
-  it("blocks the competitor's brand marks AND their unverifiable claims", () => {
-    // Carrying over a review count or discount would put another company's
-    // numbers on the user's ad as a factual claim about their business.
+  it("blocks the competitor's brand marks AND every claim they make", () => {
+    // Carrying a claim over puts another company's proof on the user's ad as a
+    // factual statement about THEIR business. Naming only the numeric claims
+    // wasn't enough: a dogfood replication carried a competitor's badge bar
+    // over word for word ("No Training Needed | 100% Leak-Proof") — feature
+    // promises this product had never been verified against.
     for (const args of [{}, { headline: "50% OFF" }]) {
       const out = exact(args).toLowerCase();
       expect(out).toMatch(/leave out the reference's logo and watermark/);
-      expect(out).toMatch(/review counts, star ratings, or discount figures/);
+      expect(out).toMatch(/review counts, star ratings, discount figures/);
+      expect(out).toMatch(/guarantees, certifications, or feature promises/);
       expect(out).toMatch(/write the brand name as the user's own/);
+      // Replace with something true, don't just blank the area.
+      expect(out).toMatch(/wording that is true of this product/);
     }
   });
 

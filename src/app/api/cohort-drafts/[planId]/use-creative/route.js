@@ -1,25 +1,23 @@
 /**
- * "Use this creative" — commit a generated creative into a cohort box AS A
- * MULTI-ASPECT SET (1:1 + 4:5 + 9:16).
+ * "Use this creative" — commit a generated creative into a cohort box.
  *
  * POST /api/cohort-drafts/:planId/use-creative
  *   Body: { message_id, entry_id, ad_index? }
  *
- * Flow (one click → a launch-ready ad with every placement shape):
+ * Flow (one click → a filled ad):
  *   1. Load the chat_messages envelope, find the generated-image entry.
  *   2. Save the chat preview as the PRIMARY 1:1 asset (it already cost a credit;
  *      we reuse it rather than regenerate a square).
- *   3. RESHAPE that SAME approved image into 4:5 + 9:16 (in parallel): hand
- *      nano-banana the 1:1 and ask it to recompose THAT image into the new
- *      aspect by outpainting the background — same subject + composition, not a
- *      new scene — and save each as an asset, capturing pixel dimensions.
- *   4. Bind angle + copy + cta + the asset_variants map into the box.
+ *   3. Bind angle + copy + cta into the box.
  *
- * Gated by CREATIVE_MULTI_RATIO_ENABLED (default on). When off — or when a
- * reshape fails — it falls back to binding the single 1:1 asset, matching the
- * legacy /bind behavior.
+ * With CREATIVE_MULTI_RATIO_ENABLED=true it also RESHAPES that same approved
+ * image into 4:5 + 9:16 (in parallel) and binds an asset_variants map: hand
+ * nano-banana the 1:1 and ask it to recompose THAT image into the new aspect by
+ * outpainting the background — same subject + composition, not a new scene.
+ * Off by default; see the flag below. A reshape failure falls back to the single
+ * 1:1 bind either way, matching the legacy /bind behavior.
  *
- * Mirrors /bind for auth + draft load/save; the extra work is reshaping images.
+ * Mirrors /bind for auth + draft load/save.
  */
 
 import { NextResponse } from "next/server";
@@ -48,7 +46,16 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const VARIANT_TIMEOUT_MS = 120_000;
 const VARIANT_MAX_RETRIES = 1;
 
-const multiRatioEnabled = () => process.env.CREATIVE_MULTI_RATIO_ENABLED !== "false";
+// OFF by default — opt in with CREATIVE_MULTI_RATIO_ENABLED=true.
+//
+// Committing an ad used to block on two more nano-banana generations, so the
+// button sat on "Generating sizes…" for a minute or two and burned credits on
+// every click. That cost buys nothing the user can see yet: placements aren't
+// per-shape in the editor, and Meta already adapts a 1:1 across placements at
+// delivery. Bind the approved square + its copy and be done. The reshape isn't
+// deleted — /rows/:adIndex/reframe still makes the 4:5 / 9:16 on demand, which
+// is where it belongs: when someone actually wants those crops.
+const multiRatioEnabled = () => process.env.CREATIVE_MULTI_RATIO_ENABLED === "true";
 
 export async function POST(request, { params }) {
   try {

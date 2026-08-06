@@ -190,7 +190,10 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
     "",
     "## Ad position",
     `This is ad ${adIndex + 1} within this angle.`,
-    priorAdsInAngle.length > 0
+    // Key off the RENDERED block, not the array — an unbuilt box on the same
+    // angle has no opener to avoid, and claiming otherwise left the model
+    // staring at an empty list under a "must differ from these" heading.
+    priorAdsBlock
       ? `Prior ads in this angle have already used these opening lines. Your HOOK must open differently (different move, different specificity, different emotion):`
       : "This is the first ad in the angle. Set the voice for the rest.",
     priorAdsBlock,
@@ -418,9 +421,29 @@ export function renderVoiceAnchors(anchors) {
   return lines.join("\n");
 }
 
+/**
+ * The opening line of an ad we've already written for this angle.
+ *
+ * Callers hand this raw cohort-draft rows (that's the shape they have), which
+ * carry the opener at copy.primary_texts[0].text — not the `opening` field this
+ * once assumed. Reading only `opening` meant every prior ad rendered as
+ * "(empty)", so the de-duplication instruction below was pointing at nothing and
+ * ads on the same angle kept opening the same way. Accept both shapes.
+ */
+function priorAdOpening(a) {
+  if (typeof a?.opening === "string" && a.opening.trim()) return a.opening.trim();
+  const text = a?.copy?.primary_texts?.[0]?.text;
+  return typeof text === "string" && text.trim() ? text.trim() : null;
+}
+
 function renderPriorAds(priorAds) {
-  if (!priorAds.length) return "";
-  return priorAds.map((a, i) => `- Ad ${i + 1} opened with: "${a.opening || "(empty)"}"`).join("\n");
+  const lines = (priorAds || [])
+    .map(priorAdOpening)
+    .filter(Boolean)
+    // Only the opener matters here, and a full primary text would swamp the
+    // prompt with three ads' worth of body copy.
+    .map((opening, i) => `- Ad ${i + 1} opened with: "${opening.split("\n")[0].slice(0, 200)}"`);
+  return lines.join("\n");
 }
 
 export function renderGaps(gaps) {

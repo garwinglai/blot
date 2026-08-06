@@ -5,6 +5,7 @@ import { ctaLabel } from "./ctaLabels";
 import { truncateForDisplay } from "./truncateForDisplay";
 import PreviewEmptyState from "./PreviewEmptyState";
 import PreviewMedia, { hasPreviewableMedia } from "./PreviewMedia";
+import MediaSkeleton from "../MediaSkeleton";
 
 /**
  * Feed placement preview — Meta's mobile Facebook/Instagram feed UI.
@@ -25,6 +26,7 @@ export default function FeedAdPreview({
   aspectRatio = "1/1",    // "1/1" | "4/5" | "9/16" fixed frame, or "auto"
   fit = "cover",          // "cover" (fill+crop) | "contain" (letterbox on gray)
   width = 320,
+  loading = false,        // asset id known, url still resolving
 }) {
   // "auto": render the image at its NATURAL aspect (no fixed frame, no
   // letterbox) — matches the real feed, where a 1:1 shows square and a 4:5 shows
@@ -102,6 +104,10 @@ export default function FeedAdPreview({
             <PreviewMedia asset={asset} className={`w-full h-full ${objectFit}`} />
           </div>
         )
+      ) : loading ? (
+        // "auto" has no frame to reserve, so hold a square — the most common ad
+        // ratio — and let the real media resize it on arrival.
+        <MediaSkeleton aspectRatio={natural ? "1 / 1" : ar} />
       ) : (
         <PreviewEmptyState aspectRatio={ar} hint="Drop a 1:1 or 4:5 asset on this ad" />
       )}

@@ -966,8 +966,25 @@ export async function POST(request) {
           // campaigns keep the legacy analyst path with its strict data-
           // grounded persona. Loader returns null when not in creative phase,
           // making this query effectively free on analyst turns.
+          //
+          // The campaign pin is written onto the conversation the plan was BUILT
+          // in. A user who comes back in a different thread and opens the same
+          // plan has no pin on the thread they're typing in, so per-ad work there
+          // would fall back to the planning persona with no creative tools. The
+          // plan panel being open on a campaign WITH an ad focused says exactly
+          // the same thing the pin does — "they're working on ad N of this plan"
+          // — so accept it too. Deliberately NOT a pin: it lifts the moment they
+          // close the panel, where a pin would silently convert a general chat
+          // thread into a campaign thread for good.
+          const viewedPlanCampaignId =
+            pageContext?.panel === "plan"
+            && typeof pageContext?.campaignId === "string"
+            && /^[\w-]+$/.test(pageContext.campaignId)
+              ? pageContext.campaignId
+              : null;
+          const creativePhaseCampaignId = campaignId || viewedPlanCampaignId;
           let creativePhaseContext = null;
-          if (campaignId) {
+          if (creativePhaseCampaignId) {
             try {
               const activeAdIndex = typeof pageContext?.active_ad_index === "number"
                 ? pageContext.active_ad_index
@@ -984,7 +1001,7 @@ export async function POST(request) {
               creativePhaseContext = suppressCreativePhase ? null : await loadCreativePhaseContext({
                 supabase,
                 userId: user.id,
-                campaignId,
+                campaignId: creativePhaseCampaignId,
                 brandKit,
                 activeAdIndex,
                 // Live set of every image shared in this conversation (kept

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useHeaderActionSlot } from "../headerActionSlot";
 import { useCampaignPlan } from "@/hooks/campaign";
@@ -11,7 +12,6 @@ import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhas
 import { getPlanLandingUrl, getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { adSetNavLabel } from "@/lib/ads/plan/naming";
-import { makeBlankCreative } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import CreativeHeroState from "./CreativeHeroState";
 import CreativeStagedView from "./CreativeStagedView";
 import CreativeGeneratingState from "./CreativeGeneratingState";
@@ -39,10 +39,13 @@ export default function CreativesTab({ campaign }) {
   const { plan, mutate: mutatePlan } = useCampaignPlan(campaign?.id);
   const { brandKit } = useBrandKit();
   const { products } = useProducts();
-  const { draft: cohortDraft, isLoading: cohortLoading, saveDraft } = useCohortDraft(plan?.id);
+  const { draft: cohortDraft, isLoading: cohortLoading, addAd, deleteAd } = useCohortDraft(plan?.id);
   // "Add ad" renders in the campaign header (page-title row) via this slot, so
   // it doesn't eat a content row. Hook must run before the early returns below.
   const headerActionEl = useHeaderActionSlot();
+  // Hooks must all run before the early returns below.
+  const [addingAd, setAddingAd] = useState(false);
+  const [addError, setAddError] = useState(null);
 
   if (!plan?.id) {
     return <p className="text-[13px] text-slate/60 p-6">Loading creatives…</p>;
@@ -113,34 +116,52 @@ export default function CreativesTab({ campaign }) {
 
   const adSetNames = getAdSets(plan.plan_data).map((a, i) => adSetNavLabel(a, i, { planData: plan.plan_data }));
 
-  // Manually add an ad to a chosen ad set — appends an empty box (with its
-  // ad_set_index) so it lands under that set's section, ready to build. Focus
-  // it first so the mutate-triggered re-render opens the new box in the editor.
+  // Manually add an ad to a chosen ad set. Not a blank append: the hook's addAd
+  // also moves the plan's ad count and records the change in the chat's edit
+  // ledger, so Blot re-checks the budget split against the new count rather than
+  // the change landing silently. The box shows up in the nav on click (the hook
+  // writes it optimistically); we focus it first so the re-render opens it.
   async function handleAddAd(adSetIndex) {
-    const creatives = cohortDraft?.creatives || [];
-    const nextIndex = creatives.reduce((m, c) => Math.max(m, c.ad_index ?? -1), -1) + 1;
-    const blank = makeBlankCreative({
-      ad_index: nextIndex,
-      ad_set_index: adSetIndex,
-      landing_url: planLandingUrl,
-    });
-    if (typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      url.searchParams.set("ad", String(nextIndex));
-      window.history.replaceState(null, "", url.toString());
+    if (addingAd) return;
+    setAddingAd(true);
+    setAddError(null);
+    try {
+      const res = await addAd(adSetIndex, {
+        landingUrl: planLandingUrl,
+        // Focus the new ad the moment its box is in the cache, not before —
+        // pointing ?ad= at an index that doesn't exist yet makes the staged
+        // view's snap-down effect bounce the focus straight back to ad 1.
+        onOptimistic: (adIndex) => {
+          if (typeof window === "undefined") return;
+          const url = new URL(window.location.href);
+          url.searchParams.set("ad", String(adIndex));
+          window.history.replaceState(null, "", url.toString());
+        },
+      });
+      // The ad saved but the plan's ad count didn't move, so Blot won't be
+      // asked to re-check the budget for it. Say so — silently skipping that
+      // review is the one part of this the user can't see for themselves.
+      if (res && res.count_synced === false) {
+        setAddError("Ad added, but the plan's ad count didn't update, so Blot hasn't re-checked the budget. Try adding another or reload.");
+      }
+    } catch (err) {
+      setAddError(err?.message || "Couldn't add the ad. Try again.");
+    } finally {
+      setAddingAd(false);
     }
-    await saveDraft([...creatives, blank], cohortDraft?.locked_state || {});
   }
 
-  // Remove an ad from the draft — drops the row and re-saves via the same PUT
-  // path. locked_state is passed through untouched so the phase status (and any
-  // other ad's locks) survive; the removed ad's index is never reused (new ads
-  // take max+1). CreativeStagedView's URL-snap effect re-points ?ad= when the
-  // focused ad disappears, so no navigation handling is needed here.
+  // Remove an ad — same route as the add, so the plan's ad count comes back down
+  // with it and the ledger row nets out (add then delete leaves no entry).
+  // CreativeStagedView's URL-snap effect re-points ?ad= when the focused ad
+  // disappears, so no navigation handling is needed here.
   async function handleDeleteAd(adIndex) {
-    const creatives = cohortDraft?.creatives || [];
-    const next = creatives.filter((c) => c.ad_index !== adIndex);
-    await saveDraft(next, cohortDraft?.locked_state || {});
+    setAddError(null);
+    try {
+      await deleteAd(adIndex);
+    } catch (err) {
+      setAddError(err?.message || "Couldn't remove the ad. Try again.");
+    }
   }
 
   return (
@@ -149,8 +170,11 @@ export default function CreativesTab({ campaign }) {
           action slot — see headerActionSlot.js — so it stays out of the content
           and the same header button reads "Add an ad set" on the Ad sets step. */}
       {!readOnly && !isGenerating && headerActionEl && createPortal(
-        <AddAdButton adSetNames={adSetNames} onAdd={handleAddAd} />,
+        <AddAdButton adSetNames={adSetNames} onAdd={handleAddAd} loading={addingAd} />,
         headerActionEl,
+      )}
+      {addError && (
+        <p className="shrink-0 px-4 pt-2 text-[12px] text-red-600">{addError}</p>
       )}
       <div className="flex-1 min-h-0">
         <CreativeStagedView

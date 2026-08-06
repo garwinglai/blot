@@ -67,11 +67,31 @@ function lockFor(ordinal, role, note, exact = false) {
   const design =
     `${where} is ${kind}${hint} — keep its design exactly as shown: same colors, ` +
     "materials, pattern, and label.";
-  // On EXACT the pose is already dictated by the template ("place it where the
-  // reference's product sits, at the same scale and angle"), so the free-pose
-  // licence below would contradict it — and contradictory instructions are
-  // exactly what sends the model off to restage the shot.
-  if (exact) return `${design} Keep its own shape and proportions true.`;
+  // On EXACT the pose is dictated by the REFERENCE — never by the supplied
+  // product photo, and never free.
+  //
+  // ⚠️ This line used to read "Keep its own shape and proportions true", which
+  // the model read as "keep the catalog photo's geometry" and which fought the
+  // line right above it ("place it where the reference's product sits, at the
+  // same scale and angle"). Given a reference showing a stacked 3/4 view and a
+  // flat top-down catalog shot, that contradiction resolved toward the literal
+  // photo: the product got pasted in flat and the reference's staging (the
+  // stack, the dog on top of it) vanished. The free-pose licence below is
+  // equally wrong here for the original reason — it invites a restage.
+  //
+  // The resolution is the codebase's usual split, aimed at the template:
+  // DESIGN is locked to the photo, POSE is taken from the reference.
+  if (exact) {
+    return (
+      `${design} Present it the way the reference presents its own product: the ` +
+      "same viewing angle, the same arrangement and quantity (a stack stays a " +
+      "stack, a flat lay stays a flat lay, a held or worn item stays held or " +
+      "worn), and the same scale in frame. Re-render the product into that " +
+      "arrangement so it sits in the scene with the reference's own lighting and " +
+      "contact shadows on it, rather than pasting the supplied photo in. Only its " +
+      "design carries over — never its own framing, crop, or background."
+    );
+  }
   // Inspired: design is locked, POSE is not — matching a reference ad's
   // composition often needs the product at a different angle or state than the
   // catalog photo, and locking proportions blocks exactly that.
@@ -105,6 +125,16 @@ export function buildReplicationInstruction({
     parts.push(
       "Place the provided product into the spot the reference's product occupies, " +
       "at the same scale, angle, and lighting.",
+    );
+    // The product swap is a SWAP, not a clearing of the hero region. Without
+    // this, "place the product into that spot" read as "replace everything
+    // there": a reference whose product was a stack of pads with a dog lying on
+    // it came back with the dog gone. Whoever and whatever else is in the
+    // reference is part of the layout being replicated.
+    parts.push(
+      "Keep every other subject in the reference exactly as it is — any person, " +
+      "pet, hand, or prop stays, in the same position and pose, and in the same " +
+      "physical relationship to the product (resting on it, holding it, beside it).",
     );
   } else {
     parts.push(
@@ -154,14 +184,21 @@ export function buildReplicationInstruction({
       "Keep every other text block in place and rewrite its wording to suit this " +
       "product, in the same typeface, weight, and colour.",
     );
-    // Carrying over the reference's numbers would put another company's review
-    // count, rating, or discount on the user's ad as a factual claim. Layout is
-    // fair to reuse; someone else's proof is not, and neither is their brand.
+    // Carrying over the reference's claims would put another company's proof on
+    // the user's ad as a factual claim about THEIR business. Layout is fair to
+    // reuse; someone else's proof is not, and neither is their brand.
+    //
+    // ⚠️ This used to name only numbers (reviews, ratings, discounts), so a
+    // dogfood replication carried a competitor's badge bar over word for word
+    // ("No Training Needed | 100% Leak-Proof") — feature promises the user's
+    // product had never been verified against. Naming the SHAPE of the claim
+    // rather than just the numeric ones is what closes that.
     parts.push(
       "Write the brand name as the user's own. Leave out the reference's logo and " +
-      "watermark, and any review counts, star ratings, or discount figures carried " +
-      "over from it — keep those areas clean unless the wording above supplies a " +
-      "replacement.",
+      "watermark, and do not carry over any claim it makes: review counts, star " +
+      "ratings, discount figures, guarantees, certifications, or feature promises " +
+      "about materials or performance. Replace each with wording that is true of " +
+      "this product, or leave that area clean.",
     );
   }
 

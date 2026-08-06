@@ -98,6 +98,38 @@ export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) 
   return { boxes: next, placed, unplaceable, rejectedVideos };
 }
 
+/**
+ * The angle as it's stored ON a box.
+ *
+ * Per-ad generation and the curate gear read the angle off the ROW, not off the
+ * tool call, so dropping a field here silently strips a generation of its
+ * buyer_reason / strategy guidance. Shared by the initial seed and by the
+ * later top-up that fills an ad added after the angles were locked, so a
+ * box built through either route carries identical steering.
+ */
+export function toBoxAngle(angle) {
+  return {
+    label: angle.label,
+    framework: angle.framework,
+    awareness_level: angle.awareness_level,
+    angle_strategy: angle.angle_strategy,
+    headline_strategy: angle.headline_strategy,
+    body_framework: angle.body_framework,
+    buyer_reason: angle.buyer_reason,
+    // The approved hook line — the concrete opener the user signed off on.
+    // The brief pass anchors each ad's hook on it; copy leads with it instead
+    // of re-inventing a generic one.
+    hook: angle.hook || null,
+    // Blot's grounded format pick for this angle (image | video | carousel).
+    // Captured with the angle so it's surfaced in the plan/editor. The box's
+    // actual media_type stays the generator default (single image); a
+    // carousel / AI-video pick is a recommendation to act on, not an
+    // auto-build (the generator makes single images today). A user's drop-in
+    // clip still becomes a real video via its asset mime, unaffected by this.
+    recommended_format: angle.recommended_format || null,
+  };
+}
+
 export function seedCreativesFromAngles({ angles, planLandingUrl = null, visionByAssetId = {} }) {
   const seeded = [];
   let idx = 0;
@@ -112,29 +144,7 @@ export function seedCreativesFromAngles({ angles, planLandingUrl = null, visionB
         ad_set_role: "cold",
         landing_url: planLandingUrl,
       });
-      // Carry the full strategy steering onto the row. Per-ad generation +
-      // the curate gear read the angle off THIS row — dropping these fields
-      // silently strips a generation of its buyer_reason / strategy guidance.
-      blank.angle = {
-        label: angle.label,
-        framework: angle.framework,
-        awareness_level: angle.awareness_level,
-        angle_strategy: angle.angle_strategy,
-        headline_strategy: angle.headline_strategy,
-        body_framework: angle.body_framework,
-        buyer_reason: angle.buyer_reason,
-        // The approved hook line — the concrete opener the user signed off on.
-        // The brief pass anchors each ad's hook on it; copy leads with it instead
-        // of re-inventing a generic one.
-        hook: angle.hook || null,
-        // Blot's grounded format pick for this angle (image | video | carousel).
-        // Captured with the angle so it's surfaced in the plan/editor. The box's
-        // actual media_type stays the generator default (single image); a
-        // carousel / AI-video pick is a recommendation to act on, not an
-        // auto-build (the generator makes single images today). A user's drop-in
-        // clip still becomes a real video via its asset mime, unaffected by this.
-        recommended_format: angle.recommended_format || null,
-      };
+      blank.angle = toBoxAngle(angle);
       // Bind the user's shared image earmarked for this ad (i-th image assigned
       // to this angle), if any. ad_ready comes from the vision catalog so
       // BUILDING knows to use it as-is vs generate from it.

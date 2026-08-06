@@ -5,6 +5,7 @@ import { ctaLabel } from "./ctaLabels";
 import { truncateForDisplay } from "./truncateForDisplay";
 import PreviewEmptyState from "./PreviewEmptyState";
 import PreviewMedia, { hasPreviewableMedia } from "./PreviewMedia";
+import MediaSkeleton from "../MediaSkeleton";
 
 /**
  * Feed carousel preview — Meta's swipeable multi-card ad, in either the
@@ -24,6 +25,7 @@ export default function CarouselAdPreview({
   cards = [],
   width = 320,
   surface = "facebook",
+  loading = false,        // card asset ids known, urls still resolving
 }) {
   const usable = (cards || []).filter((c) => hasPreviewableMedia(c.asset));
   const isIG = surface === "instagram";
@@ -34,7 +36,11 @@ export default function CarouselAdPreview({
     return (
       <div className={shell} style={{ width }}>
         <Header brand={brand} isIG={isIG} />
-        <PreviewEmptyState aspectRatio="1/1" hint="Add card images to preview the carousel" />
+        {loading ? (
+          <MediaSkeleton aspectRatio="1/1" />
+        ) : (
+          <PreviewEmptyState aspectRatio="1/1" hint="Add card images to preview the carousel" />
+        )}
       </div>
     );
   }

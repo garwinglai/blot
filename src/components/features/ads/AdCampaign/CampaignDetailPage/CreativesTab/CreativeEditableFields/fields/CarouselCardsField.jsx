@@ -19,7 +19,7 @@ import CarouselCardRow from "./CarouselCardRow";
  * image-bearing cards the ad can't complete (surfaced as a hint).
  */
 export default function CarouselCardsField({ planId, adIndex, creative, onSaved, onPreviewChange }) {
-  const { rawAssets } = useAssets();
+  const { rawAssets, isLoading: assetsLoading } = useAssets();
   const { openCanvasModal } = useWorkspace();
   const [pickerFor, setPickerFor] = useState(null); // card index being (re)imaged, or null
   const [enlarged, setEnlarged] = useState(null); // { url, label, asset } | null
@@ -85,6 +85,8 @@ export default function CarouselCardsField({ planId, adIndex, creative, onSaved,
                 index={i}
                 card={card}
                 asset={asset}
+                // Card has an image, the asset row just hasn't landed yet.
+                resolving={assetsLoading && Boolean(card.asset_id) && !asset}
                 total={cards.length}
                 onPickImage={() => setPickerFor(i)}
                 onEnlarge={() => asset?.url && setEnlarged({ url: asset.url, label: null, asset })}

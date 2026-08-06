@@ -7,8 +7,11 @@ import { CheckIcon } from "@heroicons/react/24/solid";
 import CreativeNavList from "./CreativeNavList";
 import CreativePreviewArea from "./CreativePreviewArea";
 import CreativeEmptyPane from "./CreativeEmptyPane";
+import CreativeCommitPane from "./CreativeCommitPane";
 import BlobbyHeader from "@/components/features/home/WelcomeMessage/BlobbyHeader";
 import { isCreativeStarted } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { buildAdName, adSetNavLabel } from "@/lib/ads/plan/naming";
+import { getAdSets, getCreativeAdSetIndex } from "@/lib/ads/plan/adSetAccessors";
 import { CREATIVE_GEN_ESTIMATES, creativeMediaType, describeCreativeMix, summarizeCreativeGen } from "@/lib/ads/creative/creativeGenEstimate";
 
 // Resizable nav bounds (px) for the wide side-by-side layout. Default matches
@@ -131,6 +134,113 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
 
   const focused = creatives.find((c) => c.ad_index === focusedAdIndex) || creatives[0] || null;
 
+  // Ads the user chose to fill in by hand ("Build it myself"). An unstarted box
+  // shows the empty pane by default, so this is what flips it to the real form
+  // before there's any content in it. Per-ad and per-session: once they type
+  // anything the box is started and the override stops mattering.
+  const [manualAdIndexes, setManualAdIndexes] = useState(() => new Set());
+  const onBuildManually = useCallback((creative) => {
+    if (creative?.ad_index == null) return;
+    setManualAdIndexes((prev) => new Set(prev).add(creative.ad_index));
+  }, []);
+
+  // Ads handed to Blot in chat. Held HERE, not in the empty pane, so the
+  // spinner survives the user clicking through other ads and coming back — the
+  // build is a conversation that runs for several turns, not a single request.
+  const [askedAdIndexes, setAskedAdIndexes] = useState(() => new Set());
+  const setAsked = useCallback((adIndex, on) => {
+    setAskedAdIndexes((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(adIndex);
+      else next.delete(adIndex);
+      return next;
+    });
+  }, []);
+
+  // Forget both per-ad flags for any box that no longer exists.
+  //
+  // ad_index is max+1, so DELETING the last ad frees its index and the next
+  // "Add ad" gets the same number back. Without this prune, a box the user had
+  // opened with "Build it myself" (or handed to Blot) left its index behind, and
+  // the brand-new ad that inherited that index opened straight into the form —
+  // no empty state, no choice between building it themselves and asking Blot.
+  // Pruning against the live list also covers deletes made from chat, not just
+  // the trash icon.
+  useEffect(() => {
+    const live = new Set(creatives.map((c) => c?.ad_index));
+    const prune = (prev) => {
+      const next = new Set([...prev].filter((i) => live.has(i)));
+      return next.size === prev.size ? prev : next;
+    };
+    setManualAdIndexes(prune);
+    setAskedAdIndexes(prune);
+  }, [creatives]);
+
+  // Hand the empty box to Blot in chat. The message goes out IMMEDIATELY — the
+  // creative-phase start call is fired alongside it, not awaited. Awaiting it
+  // was a visible ~1s stall before the user's own message appeared, and it's
+  // redundant in this flow anyway: the phase is already started (these boxes
+  // exist because it ran), and the stream route now also recognises the plan
+  // panel + focused ad on its own.
+  const onAskBlot = useCallback(async (creative) => {
+    if (typeof window === "undefined" || !planId || creative?.ad_index == null) return;
+    // Pin ?ad= before sending. The chat reads it as active_ad_index, and that
+    // param is what tells the stream route this turn is per-ad creative work —
+    // without it the campaign-pinned conversation answers in analyst mode. The
+    // focused ad can be a fallback (first in the list) that never wrote the URL,
+    // so we can't assume it's already there.
+    writeAdParam(creative.ad_index);
+    fetch("/api/blot/creative-phase/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plan_id: planId }),
+    }).catch((e) => {
+      console.warn("[creativePhase:client] start fetch failed, turn continues", e?.message);
+    });
+    setAsked(creative.ad_index, true);
+    // BUILD, not "add". The box already exists — the user made it with "+ Add
+    // ad" before pressing this button. Asking Blot to "add another ad" sends it
+    // after a job that's already done, so it reaches for add_ad, gets refused,
+    // and opens its reply by reconciling the contradiction out loud ("that empty
+    // box is the ad, no need to add one") — plumbing the user should never see.
+    // Naming the real job removes the premise instead of correcting it after.
+    // Which box is context the system prompt already carries (the focused ad +
+    // the roll call), so the message doesn't restate it.
+    window.dispatchEvent(new CustomEvent("blot:auto-send", {
+      detail: { planId, text: "Let's build this ad." },
+    }));
+  }, [planId, setAsked]);
+
+  // A creative picked in chat ("Use creative for Ad N") is being written into a
+  // box right now. useCreativeWithVariants owns the lifecycle and announces both
+  // ends, so this page can show the work instead of sitting unchanged while a
+  // multi-second request runs in the other column.
+  const [committing, setCommitting] = useState(null);
+  useEffect(() => {
+    if (typeof window === "undefined" || !planId) return undefined;
+    const onStart = (e) => {
+      if (e?.detail?.planId !== planId) return;
+      setCommitting({ adIndex: e.detail.adIndex ?? null, startedAt: Date.now() });
+    };
+    const onEnd = (e) => {
+      if (e?.detail?.planId !== planId) return;
+      setCommitting(null);
+    };
+    window.addEventListener("blot:ad-commit-start", onStart);
+    window.addEventListener("blot:ad-commit-end", onEnd);
+    return () => {
+      window.removeEventListener("blot:ad-commit-start", onStart);
+      window.removeEventListener("blot:ad-commit-end", onEnd);
+    };
+  }, [planId]);
+
+  // Cancel — stop whatever Blot is mid-stream on and hand both buttons back.
+  const onCancelAskBlot = useCallback((creative) => {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(new CustomEvent("blot:chat-stop"));
+    if (creative?.ad_index != null) setAsked(creative.ad_index, false);
+  }, [setAsked]);
+
   // Reset the overlay whenever the focused ad changes. Without this,
   // the overlay from ad 3 would leak into ad 5's preview and status.
   const lastFocusRef = useRef(focused?.ad_index);
@@ -171,6 +281,7 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
           liveOverlay={liveOverlay}
           applyOverlay={applyOverlay}
           generationCompleted={isGenerating ? progressCompleted : null}
+          committingAdIndex={committing?.adIndex ?? null}
           requiresLeadForm={leadDestination === "INSTANT_FORM"}
           planFormSpec={leadFormSpec}
         />
@@ -196,7 +307,19 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
             total={progressTotal}
             currentAngle={currentAngle}
           />
-        ) : isCreativeStarted(focused) ? (
+        ) : committing
+          && (committing.adIndex === focused?.ad_index
+            // Unscoped commit (no ad_index on the creative): only take over an
+            // ad that has nothing in it, never one already built — otherwise a
+            // commit aimed elsewhere would blank a finished ad the user is
+            // looking at.
+            || (committing.adIndex == null && !isCreativeStarted(focused))) ? (
+          // A creative picked in chat is being written into this box. Beats both
+          // branches below: the box isn't started yet, so it would otherwise
+          // render the empty state's two buttons — inviting a second commit on
+          // an ad that's mid-commit.
+          <CreativeCommitPane adIndex={committing.adIndex ?? focused?.ad_index ?? null} startedAt={committing.startedAt} />
+        ) : isCreativeStarted(focused) || (focused && manualAdIndexes.has(focused.ad_index)) ? (
           <CreativePreviewArea
             creative={focused}
             brand={brand}
@@ -214,14 +337,18 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
           />
         ) : (
           // Box seeded with an angle but nothing built into it yet — keep the
-          // body a clean empty state (Blottie + chat invite) instead of an
-          // empty form. The left nav still lists the angles + ads. The title
+          // body a clean empty state (Blottie + the two ways forward) instead of
+          // an empty form. The left nav still lists the angles + ads. The title
           // bar still shows so an empty box can be renamed or deleted.
           <CreativeEmptyPane
             creative={focused}
             planId={planId}
             onDeleteAd={onDeleteAd}
             readOnly={readOnly}
+            onBuildManually={onBuildManually}
+            onAskBlot={onAskBlot}
+            onCancelAskBlot={onCancelAskBlot}
+            asked={focused ? askedAdIndexes.has(focused.ad_index) : false}
           />
         )}
       </div>
