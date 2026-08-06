@@ -125,8 +125,10 @@ export default function AnalyzeShowcase() {
     return () => clearTimeout(t);
   }, [active]);
 
+  // Same call as PlanBriefShowcase: an app panel with an action bar gets a
+  // surface to sit on, so the Deny/Pause row doesn't float on the page.
   return (
-    <div className="w-full max-w-md mx-auto bg-paper border border-slate/15 rounded-2xl shadow-sm shadow-ink/5 overflow-hidden">
+    <div className="w-full max-w-md mx-auto bg-card rounded-2xl shadow-sm shadow-ink/5 overflow-hidden">
       <FunnelMetrics />
 
       {/* Recommendation card — fixed height so the flip doesn't jump layout */}

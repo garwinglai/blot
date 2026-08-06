@@ -9,7 +9,7 @@ import { motion } from "framer-motion";
 const LABELS = {
   brand: "Learn",
   create: "Create",
-  plan: "Launch",
+  plan: "Plan",
   analyze: "Monitor",
 };
 

@@ -204,8 +204,14 @@ export default function PlanBriefShowcase() {
 
   const ActiveView = TABS[active].View;
 
+  // A surface, not a frame. This step and step 4 are the only visuals that are
+  // actual app panels — tabs across the top, an action bar at the bottom — and
+  // a Deny/Approve row floating on the page background reads as page content. A
+  // white fill contains it without putting a hairline back around everything.
+  // Steps 2 and 3 stay bare: a chat reply has no frame in the real product, and
+  // ad art has its own edges.
   return (
-    <div className="w-full max-w-md mx-auto bg-paper border border-slate/15 rounded-2xl shadow-sm shadow-ink/5 overflow-hidden">
+    <div className="w-full max-w-md mx-auto bg-card rounded-2xl shadow-sm shadow-ink/5 overflow-hidden">
       {/* Tabs */}
       <div className="flex items-center gap-5 px-4 pt-3 border-b border-slate/10">
         {TABS.map((t, i) => (

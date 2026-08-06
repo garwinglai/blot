@@ -31,7 +31,9 @@ export default function HeroV2({ onOpenSignup }) {
         </div>
 
         <h1 className="mb-5 text-[2rem] font-semibold leading-[1.05] tracking-[-0.03em] text-ink md:text-[2.75rem]">
-          {headline}
+          {headline.pre}
+          <span className="text-plum">{headline.accent}</span>
+          {headline.post}
         </h1>
 
         <p className="mb-8 max-w-xl text-[15px] leading-relaxed text-slate md:text-[17px]">

@@ -4,13 +4,23 @@
 export const HERO_V2 = {
   // Eyebrow above the headline: "Your AI [Meta] Meta Ads Copilot"
   metaEyebrow: { pre: "Your AI", post: "Meta Ads Copilot" },
-  headline: "Make more money running Meta ads, spend less time doing it.",
+  // Split so "Meta ads" can carry the brand accent without markup in content.
+  headline: {
+    pre: "Make money and save time on your ",
+    accent: "Meta Ads",
+    post: "",
+  },
   subhead:
-    "Improve your ROAS while spending a fraction of your time running ads. Blot is trained on marketing best practices, and keeps up to date with changes on Meta to help you run ads that drive more customers.",
+    "The only AI that will run your entire Meta campaign from start to finish, with the goal to drive more customers.",
   // Signup CTA (direct signup, free credits from SIGNUP_GRANT)
   ctaPrimary: "Analyze my campaign for FREE",
   // Checks under the CTA. {signup} is filled in-component from SIGNUP_GRANT.
-  proofPoints: ["{signup} free credits", "No credit card trial", "Ad agency level AI"],
+  proofPoints: [
+    "{signup} free credits",
+    "No credit card trial",
+    "Ad agency level AI",
+    "Made for business owners",
+  ],
   // The calls Blot makes, panning left to right under the ad strip. Every one
   // is signal then move: the number Blot saw, and what it decided to do about
   // it. That pairing is the product. A number on its own is a dashboard.
@@ -184,54 +194,45 @@ export const INTEGRATIONS_V2 = [
   { name: "Google Drive", icon: "/integrations/svg/googledrive_greyscale.svg" },
 ];
 
-// How it works = the proof walkthrough. Five steps, each shown with a real
-// product screenshot/asset (the `asset` path). `prompt` is the chat line that
-// triggers the step; `badge` flags not-yet-live capability (IG analysis).
-// Asset slots render labeled placeholders until the real export is dropped in.
+// How it works = the proof walkthrough. Four steps, each one the same shape:
+// `prompt` is the chat line the user types (left column), and the step id picks
+// the product surface Blot hands back (right column). One `titleAccent` phrase
+// per step on purpose — four headings with three accents each meant nine plum
+// phrases in one screen, and nothing read as emphasis.
 export const HOW_IT_WORKS_V2 = [
   {
     id: "plan",
     eyebrow: "Step 1",
-    title: "Strategize, plan, create campaign with a single prompt.",
+    title: "Strategize, plan, and launch with a single prompt",
     titleAccent: "single prompt",
     caption: "Blot creates, you approve. That's it.",
-    prompt: "Create a campaign for my product with my $100/day budget.",
-    asset: null,
-    assetLabel: "Campaign plan brief + ad setup summary",
+    prompt: "Create a campaign for my product with my $100/day budget",
   },
   {
     id: "brand",
     eyebrow: "Step 2",
-    title: "Blot learns about your business once, remembers forever.",
-    titleAccent: ["learns", "forever"],
+    title: "Blot learns your business once, remembers forever",
+    titleAccent: "remembers forever",
     caption:
       "No need to re-brief each time, and no AI slop. Blot learns your business and becomes your brand ambassador forever. Your business, your voice.",
-    prompt: "here's my store: nomohaus.com",
+    prompt: "Here's my store: nomohaus.com",
   },
   {
     id: "create",
     eyebrow: "Step 3",
-    title: "Generate winning, on-brand ads in seconds.",
-    titleAccent: ["Generate", "in seconds"],
+    title: "Generate winning, on-brand ads in seconds",
+    titleAccent: "in seconds",
     caption:
       "Share a product photo and/or competitor ad: Blot builds and/or replicates for you, instantly.",
-    prompt: "generate a similar ad for me with my product",
-    asset: null,
-    assetLabel: "Image-gen grid (see CreativeShowcase)",
-    // No ad count in the ask. The carousel below also carries ads for two other
+    // No ad count in the ask. The carousel also carries ads for two other
     // businesses, so a number here would only ever contradict what's on screen.
-    exchange: {
-      user: "Generate similar ads with my product, like this competitor's",
-      userImages: [
-        { label: "Your product", src: "/products/couch/couch_test.webp" },
-        { label: "Competitor ad", src: "/products/couch/Venicasa.jpg" },
-      ],
-      reply: "On it. Building on-brand variations from your product and that reference.",
-      action: "Ads ready",
-      cta: "Review",
-    },
+    prompt: "Generate similar ads with my product, like this competitor's",
+    promptImages: [
+      { label: "Your product", src: "/products/couch/couch_test.webp" },
+      { label: "Competitor ad", src: "/products/couch/Venicasa.jpg" },
+    ],
     // Finished ads, not product renders: headline, benefit callouts, CTA. Two
-    // sofa angles the exchange above asks for, then two more businesses so the
+    // sofa angles the ask above calls for, then two more businesses so the
     // section reads as "any product", not "furniture". Ordered so no two
     // neighbours share a palette as they slide past.
     generated: [
@@ -244,13 +245,11 @@ export const HOW_IT_WORKS_V2 = [
   {
     id: "analyze",
     eyebrow: "Step 4",
-    title: "Blot monitors your campaign, surface findings, and recommends action.",
-    titleAccent: ["monitors", "findings", "action"],
+    title: "Blot monitors your campaign, surfaces findings, and recommends action",
+    titleAccent: "recommends action",
     caption:
       "Set Blot to monitor your campaigns daily or hourly, it's your choice. Or, turn off monitoring and ask Blot when you want.",
-    prompt: "how are my ads doing?",
-    asset: null,
-    assetLabel: "Daily report + growth recommendation approval card",
+    prompt: "How are my ads doing?",
   },
 ];
 

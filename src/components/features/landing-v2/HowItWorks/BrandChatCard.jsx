@@ -114,34 +114,20 @@ export default function BrandChatCard() {
 
   return (
     <div
-      className="w-full rounded-2xl border border-slate/15 bg-paper p-5 shadow-sm shadow-ink/5"
+      className="w-full rounded-2xl bg-paper p-5"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
-      {/* User dropped their URL (static); the URL is clickable to the live site */}
-      <div className="flex justify-end">
-        <div className="rounded-2xl rounded-br-sm bg-coal px-4 py-2.5 text-sm text-cream">
-          Here&apos;s my store:{" "}
-          <a
-            href={NOMOHAUS_BRAND.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline decoration-cream/40 underline-offset-2 transition-colors hover:decoration-cream"
-          >
-            {NOMOHAUS_BRAND.url}
-          </a>
-        </div>
-      </div>
-
-      {/* Blot replied with the brand kit (static) */}
-      <div className="mt-3 flex items-center gap-1.5">
+      {/* The ask lives in the step's prompt pill on the left, like every other
+          step. This column is only what Blot handed back. */}
+      <div className="flex items-center gap-1.5">
         <Image src="/logo/primary.png" alt="Blot" width={16} height={16} className="h-4 w-4 object-contain" />
         <span className="text-xs font-semibold text-ink">Blot</span>
       </div>
       <p className="mt-1.5 text-sm text-ink/80">Done. Here&apos;s your brand kit.</p>
 
       {/* Brand kit — the only thing that rotates */}
-      <div className="mt-2.5 rounded-xl border border-slate/15 bg-slate/[0.02] p-4">
+      <div className="mt-2.5 rounded-xl bg-slate/[0.03] p-4">
         <div className="flex items-center gap-4">
           {VIEWS.map((v, i) => (
             <button

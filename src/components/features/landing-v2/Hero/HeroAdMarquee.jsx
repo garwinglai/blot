@@ -22,12 +22,12 @@ export default function HeroAdMarquee({ ads }) {
       <div className="animate-hero-marquee flex w-max group-hover:[animation-play-state:paused]">
         {track.map((ad, i) => (
           <div key={`${ad.src}-${i}`} className="shrink-0 pr-3">
-            <div className="relative h-40 w-40 overflow-hidden rounded-xl border border-ink/10 bg-white shadow-sm shadow-ink/5 md:h-48 md:w-48">
+            <div className="relative h-48 w-48 overflow-hidden rounded-xl border border-ink/10 bg-white shadow-sm shadow-ink/5 md:h-60 md:w-60">
               <Image
                 src={ad.src}
                 alt={i < ads.length ? ad.alt : ""}
                 fill
-                sizes="192px"
+                sizes="240px"
                 className="object-cover"
                 priority={i === 0}
               />

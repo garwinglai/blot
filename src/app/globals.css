@@ -133,11 +133,11 @@ input[type="range"], input[type="color"], input[type="file"] {
    the unfaded middle of the strip. The two durations stay unequal on purpose so
    the rows never sync up into one moving block. */
 .animate-hero-marquee {
-  animation: marquee 48s linear infinite;
+  animation: marquee 90s linear infinite;
 }
 
 .animate-hero-marquee-reverse {
-  animation: marquee-reverse 66s linear infinite;
+  animation: marquee-reverse 124s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

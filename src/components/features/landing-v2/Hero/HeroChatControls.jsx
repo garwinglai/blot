@@ -3,7 +3,7 @@ import { SparklesIcon, ChevronDownIcon } from "@heroicons/react/24/outline";
 
 // The composer's bottom row: @ and # triggers, model picker, send. Spans, not
 // buttons — the whole demo card is one control, so nothing nests inside it.
-export default function HeroChatControls({ sending }) {
+export default function HeroChatControls() {
   return (
     <div className="mt-4 flex items-center justify-between gap-2">
       <div className="flex items-center gap-2">
@@ -21,11 +21,7 @@ export default function HeroChatControls({ sending }) {
           <span className="text-cream/90">AI Models</span>
           <ChevronDownIcon className="h-3.5 w-3.5" />
         </span>
-        <span
-          className={`flex h-10 w-10 items-center justify-center rounded-full bg-paper text-ink transition-transform duration-200 ${
-            sending ? "scale-90 opacity-70" : ""
-          }`}
-        >
+        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-paper text-ink">
           <ArrowUpIcon className="h-5 w-5" />
         </span>
       </div>

@@ -42,12 +42,15 @@ export default function CreativeCarousel({ slides }) {
 
   if (!slides?.length) return null;
 
-  // No outer card. The chat in the other column is bare so its text can share a
-  // left edge with the step copy, and a framed card here would have been the
-  // only boxed thing in the row. One border on the image is enough.
+  // No outer card and no frame on the image. The ad art has its own hard edges,
+  // so a hairline around it only competes with them.
+  //
+  // Width-capped so a 4:5 ad lands around 400px tall, the same band as the
+  // other three steps' visuals. Uncapped it filled the column at 623px, and a
+  // full-saturation ad that tall took the whole section's attention.
   return (
-    <div>
-      <div className="overflow-hidden rounded-2xl border border-slate/15">
+    <div className="mx-auto w-full max-w-[320px]">
+      <div className="overflow-hidden rounded-2xl">
         <div
           className="flex transition-transform duration-700 ease-in-out"
           style={{ transform: `translateX(-${active * 100}%)` }}
