@@ -21,7 +21,7 @@
  * Pure — no IO, fully unit-testable.
  */
 
-import { AWARENESS_GUIDANCE } from "./frameworks";
+import { AWARENESS_GUIDANCE, AWARENESS_CHROME, OVERLAY_TREATMENTS } from "./frameworks";
 
 const MAX_DESCRIPTION_CHARS = 200;
 
@@ -150,6 +150,13 @@ export function buildArtDirectorPrompt({
       "Quote each string EXACTLY as written above. Decide where each sits and how it is set, and "
       + "say it precisely.",
       lengthNote,
+      "",
+      "[PICK A TEXT TREATMENT]",
+      OVERLAY_TREATMENTS.map((t) => `- ${t}`).join("\n"),
+      "Pick the one that suits this ad's reader and this shot. VARY IT ACROSS THE SET — a cohort "
+      + "where every ad is a solid colour banner looks like a template, and the layout stops being "
+      + "a variable you are testing. Check what the other ads already took before you choose.",
+      stage && AWARENESS_CHROME[stage] ? `For this ad's reader: ${AWARENESS_CHROME[stage]}` : null,
       cta
         ? "The button is a real call-to-action: draw it as a solid rounded pill with the label "
           + "inside, sized and placed the way a finished ad would."

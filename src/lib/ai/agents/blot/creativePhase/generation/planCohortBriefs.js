@@ -68,7 +68,7 @@ export const cohortBriefsSchema = z.object({
           .max(48)
           .optional()
           .describe(
-            'OPTIONAL short line of text to render ON this ad\'s image if it makes a stronger ad (e.g. "50% OFF", "Never scrub again") — a few words, no sentences. Leave empty/omit when the picture argues on its own.',
+            'Short line of text to render ON this ad\'s image (e.g. "50% OFF", "Never scrub again", "$200 a year") — a few words, no sentences. Write one for essentially EVERY ad: a feed gives under a second and the caption above the image is truncated, so a wordless image says nothing. Omit only when you have a real reason this specific ad is stronger silent. What varies between ads is the KIND of line, not whether it exists — a blunt stat or a scrawled note for a cold reader, a price for a ready one.',
           ),
         cta: z
           .string()

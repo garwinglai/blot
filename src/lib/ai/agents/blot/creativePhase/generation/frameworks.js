@@ -342,25 +342,58 @@ export const AWARENESS_GUIDANCE = {
 };
 
 /**
- * How much on-image furniture (banner, callout pills, CTA button, badges) suits
- * each stage. Not a style rule — a strategic one. Heavy chrome announces "this is
- * an ad", which a cold reader scrolls past and a ready buyer actively wants.
+ * The KIND of on-image text treatment each stage wants.
  *
- * Guidance for a decider, not a lookup table the generator obeys: a UGC-style
- * problem_aware ad may still carry a caption, and a most_aware offer ad without a
- * price is a wasted impression.
+ * This used to describe how MUCH chrome to use, and bottomed out at "none" for
+ * the cold stages — which produced ads with no words on them at all. That was a
+ * mistake built on conflating two different things: a cold reader scrolls past
+ * something that looks like a BRAND AD, not past something that has text. Native
+ * creative is full of text; it just looks like a person wrote it rather than a
+ * design team. A scrolling feed gives you well under a second, and the primary
+ * text above the image is usually truncated to "... See more", so an image
+ * carrying nothing is an image that says nothing.
+ *
+ * So essentially every ad carries words. What changes by stage is the TREATMENT,
+ * and how much branded furniture (buttons, badge rows) comes with it.
  */
 export const AWARENESS_CHROME = {
-  unaware: "none — it should not look like an ad at all. No headline, no badges, no button.",
+  unaware:
+    "must not look like a brand ad — but it still needs words. Reach for the human-looking treatments (handwritten annotation, text-message, caption bar). No button, no badge row, no logo lockup.",
   problem_aware:
-    "little to none. A native-looking post outperforms a designed ad here; at most one short line of text.",
+    "native over designed. A caption bar, a scrawled annotation, or a blunt stat lands harder than a banner here. Usually no button.",
   solution_aware:
-    "light. A headline earns its place, and callout labels are useful because you are differentiating. Usually no button.",
+    "this is where labels earn their place — you are differentiating, so split labels on a comparison, or callouts pointing at what makes yours different. A headline treatment works. Usually no button.",
   product_aware:
-    "moderate to heavy. Headline plus proof labels; a button is appropriate because they are close.",
+    "designed is fine now. Headline plus proof — a quote card, a stat, or callouts — and a button is appropriate because they are close to buying.",
   most_aware:
-    "heavy. Offer, price or deadline set large, and a real call-to-action button. This is the one stage where a loud, obviously-an-ad layout is correct.",
+    "loud and obviously an ad, which is correct at this stage. Offer, price or deadline set large, a price burst or solid banner, and a real call-to-action button.",
 };
+
+/**
+ * How the words are SET on the image. A menu, deliberately — the sibling of the
+ * register menu in the art-director brief.
+ *
+ * Exists because every ad was coming back with the same solid colour banner. One
+ * treatment repeated across a cohort is not a test, and it makes a brand's whole
+ * account look like a template. Real DR accounts mix these constantly.
+ *
+ * Ordered loosely native → designed, so the list does not read as a ranking with
+ * the branded banner on top.
+ */
+export const OVERLAY_TREATMENTS = [
+  "handwritten annotation - marker-style scrawl with a hand-drawn circle or arrow pointing at "
+  + "the thing that matters. Reads like a person marked up a photo",
+  "text-message / chat bubble - the line set as a phone message overlaid on the shot",
+  "caption bar - subtitle-style strip low in the frame, like a captioned video still",
+  "blunt stat - one number carrying the whole argument, set enormous ($200 A YEAR, 3.4x, 14 DAYS)",
+  "split labels - a short tag on each side of a comparison or before/after (THE OLD WAY / THE NEW WAY)",
+  "callout labels - small pills or tags with thin arrows pointing at specific features",
+  "sticker headline - chunky outlined display type sitting over the photo, no bar behind it",
+  "quote card - a customer line in quotation marks on a clean card, stars if the review is real",
+  "corner tag - a small editorial tab in one corner, the rest of the frame left alone",
+  "solid banner - full-width colour bar holding the headline, top or bottom of the frame",
+  "price burst - offer or discount set large in a burst or badge, unmistakably a promotion",
+];
 
 const ANGLE_STRATEGY_GUIDANCE = {
   pain: "Attacks a specific painful moment or recurring frustration. Puts language on something the audience feels but hasn't named.",
