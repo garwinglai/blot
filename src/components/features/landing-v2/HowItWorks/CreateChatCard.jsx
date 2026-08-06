@@ -22,17 +22,24 @@ function Thumb({ src, label }) {
 // Step 3 chat: static (no typing animation). The user attaches a product photo
 // and a competitor ad, asks for variations, Blot replies, the action chip lands
 // — all shown at once.
+//
+// No card chrome, unlike step 1's. This one sits UNDER the step copy in the same
+// column, so a border plus padding would indent every line of the reply past the
+// title and caption above it. Bare, the chat shares their left edge.
 export default function CreateChatCard({ exchange }) {
   const { user, userImages, reply, action, cta } = exchange;
 
   return (
-    <div className="w-full rounded-xl border border-slate/15 bg-paper p-3.5 shadow-sm shadow-ink/5">
+    <div className="w-full">
       {/* User command with attached references */}
       <div className="flex justify-end">
         <div className="max-w-[90%] rounded-2xl rounded-br-sm bg-coal px-3.5 py-3 text-[13px] text-cream">
           {user}
+          {/* Attachments sit under the command on ITS left edge, the way the
+              real composer's ChatImageRow does. Right-pushing them left a gap
+              of empty bubble beside a full-width line of text. */}
           {userImages?.length > 0 && (
-            <div className="mt-2 flex justify-end gap-2">
+            <div className="mt-2 flex gap-2">
               {userImages.map((img) => (
                 <Thumb key={img.label} src={img.src} label={img.label} />
               ))}

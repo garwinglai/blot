@@ -42,9 +42,12 @@ export default function CreativeCarousel({ slides }) {
 
   if (!slides?.length) return null;
 
+  // No outer card. The chat in the other column is bare so its text can share a
+  // left edge with the step copy, and a framed card here would have been the
+  // only boxed thing in the row. One border on the image is enough.
   return (
-    <div className="rounded-2xl border border-slate/15 bg-paper p-3 shadow-sm shadow-ink/5">
-      <div className="overflow-hidden rounded-xl border border-slate/15">
+    <div>
+      <div className="overflow-hidden rounded-2xl border border-slate/15">
         <div
           className="flex transition-transform duration-700 ease-in-out"
           style={{ transform: `translateX(-${active * 100}%)` }}

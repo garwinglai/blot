@@ -218,21 +218,27 @@ export const HOW_IT_WORKS_V2 = [
     prompt: "generate a similar ad for me with my product",
     asset: null,
     assetLabel: "Image-gen grid (see CreativeShowcase)",
+    // No ad count in the ask. The carousel below also carries ads for two other
+    // businesses, so a number here would only ever contradict what's on screen.
     exchange: {
-      user: "Generate 3 similar ads with my product, like this competitor's",
+      user: "Generate similar ads with my product, like this competitor's",
       userImages: [
         { label: "Your product", src: "/products/couch/couch_test.webp" },
         { label: "Competitor ad", src: "/products/couch/Venicasa.jpg" },
       ],
-      reply: "On it. Building 3 on-brand variations from your product and that reference.",
-      action: "3 ads ready",
+      reply: "On it. Building on-brand variations from your product and that reference.",
+      action: "Ads ready",
       cta: "Review",
     },
-    // The ads Blot generates from the product photo + competitor reference.
+    // Finished ads, not product renders: headline, benefit callouts, CTA. Two
+    // sofa angles the exchange above asks for, then two more businesses so the
+    // section reads as "any product", not "furniture". Ordered so no two
+    // neighbours share a palette as they slide past.
     generated: [
-      { label: "On-brand ad 1", src: "/products/couch/generated_1781049715164.png" },
-      { label: "On-brand ad 2", src: "/products/couch/generated_1781049945080.png" },
-      { label: "On-brand ad 3", src: "/products/couch/generated_1781049945953.png" },
+      { label: "Sofa ad Blot generated, real leather angle", src: "/landing/create/ad-sofa-1.webp" },
+      { label: "Sofa ad Blot generated, durability angle", src: "/landing/create/ad-sofa-2.webp" },
+      { label: "Ad Blot generated for a greens powder", src: "/landing/create/ad-greens.webp" },
+      { label: "Ad Blot generated for a coffee subscription", src: "/landing/create/ad-coffee.webp" },
     ],
   },
   {
