@@ -172,6 +172,42 @@ export default function GeneratedImageCard({
           ? "used"
           : "saved";
 
+  // The badge is the way back to wherever the image landed — so it has to
+  // follow the badge's own label. "Added to ads" was opening the asset library,
+  // which is the one place the image is NOT the point: it's an ad now, and the
+  // ad is what the user wants to look at. The plan panel keys on the campaign,
+  // not the plan, so resolve one from the plan id the creative carries.
+  async function handleOpenTarget() {
+    const planId = creativeContext?.plan_id;
+    if (savedVariant !== "used" || !planId) {
+      openPanel("assets");
+      return;
+    }
+    try {
+      const res = await fetch(`/api/plans/${encodeURIComponent(planId)}`);
+      const { plan } = await res.json();
+      const campaignId = plan?.campaign_entity_id || plan?.campaign_id;
+      if (!campaignId) {
+        openPanel("assets");
+        return;
+      }
+      // Focus the ad this creative filled before the panel reads the URL.
+      if (Number.isInteger(creativeContext.ad_index) && typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        url.searchParams.set("ad", String(creativeContext.ad_index));
+        window.history.replaceState(null, "", url.toString());
+      }
+      openPanel("plan", { campaignId });
+      // The panel may already be mounted on this campaign, in which case its
+      // step came from the URL at mount and won't re-read. Ask it to switch.
+      window.dispatchEvent(
+        new CustomEvent("blot:plan-step", { detail: { campaignId, step: "creative" } }),
+      );
+    } catch {
+      openPanel("assets");
+    }
+  }
+
   return (
     <div
       className={`border border-slate/15 rounded-xl overflow-hidden bg-card transition-[max-width] duration-200 ${
@@ -214,77 +250,79 @@ export default function GeneratedImageCard({
                 ? "You made a newer version of this ad. Use that one — you can still save this image to your library or keep editing this one."
                 : "Save the image to your library if you like it. Or click Use this creative and I'll generate the rest of the copy and build the full ad."}
             </p>
-            <div className="px-3 py-2.5 flex items-center justify-between gap-3">
+            {/* One WRAPPING row, not two nested fixed ones. The card is 260px
+                collapsed and the commit pill grows with the ad number ("Use
+                creative for Ad 6"), so three shrink-0 buttons on one line
+                overflowed and got sliced off by the card's overflow-hidden.
+                Wrapping lets the pill drop to its own line instead of vanishing;
+                `mr-auto` keeps Edit left while the rest stay right-aligned. */}
+            <div className="px-3 py-2.5 flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
               {/* Edit opens this image in the Canvas (resize, add text); the
                   canvas commits the result back onto this card. */}
               <button
                 type="button"
                 onClick={handleEdit}
                 disabled={busy || !messageId}
-                className="shrink-0 text-[11px] font-medium text-slate hover:text-ink disabled:text-slate/50 disabled:cursor-not-allowed"
+                className="mr-auto shrink-0 text-[11px] font-medium text-slate hover:text-ink disabled:text-slate/50 disabled:cursor-not-allowed"
               >
                 Edit
               </button>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleSave}
-                  disabled={busy}
-                  className="shrink-0 text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
-                >
-                  {busyAction === "save" ? "Saving…" : "Save to library"}
-                </button>
-                {/* Primary commit action — filled plum pill. cream-on-plum is a
-                    fixed-contrast brand pairing that holds up on light + dark. */}
-                <button
-                  type="button"
-                  onClick={handleUseCreative}
-                  disabled={busy || useSuperseded}
-                  title={useSuperseded ? "A newer version of this ad is available" : undefined}
-                  className={`shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-full bg-plum text-cream hover:bg-plum/90 disabled:opacity-60 ${
-                    useSuperseded ? "disabled:cursor-not-allowed" : "disabled:cursor-wait"
-                  }`}
-                >
-                  {busyAction === "use"
-                    ? "Generating sizes…"
-                    : adNumber
-                      ? `Use creative for Ad ${adNumber}`
-                      : "Use this creative"}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={busy}
+                className="shrink-0 text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
+              >
+                {busyAction === "save" ? "Saving…" : "Save to library"}
+              </button>
+              {/* Primary commit action — filled plum pill. cream-on-plum is a
+                  fixed-contrast brand pairing that holds up on light + dark. */}
+              <button
+                type="button"
+                onClick={handleUseCreative}
+                disabled={busy || useSuperseded}
+                title={useSuperseded ? "A newer version of this ad is available" : undefined}
+                className={`shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-full bg-plum text-cream hover:bg-plum/90 disabled:opacity-60 ${
+                  useSuperseded ? "disabled:cursor-not-allowed" : "disabled:cursor-wait"
+                }`}
+              >
+                {busyAction === "use"
+                  ? "Adding…"
+                  : adNumber
+                    ? `Use creative for Ad ${adNumber}`
+                    : "Use this creative"}
+              </button>
             </div>
           </>
         ) : (
-          <div className="px-3 py-2.5 flex items-center justify-between gap-3">
+          <div className="px-3 py-2.5 flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
             {/* Edit opens this image in the Canvas (resize, add text); the
                 canvas commits the result back onto this card. */}
             <button
               type="button"
               onClick={handleEdit}
               disabled={!messageId}
-              className="shrink-0 text-[11px] font-medium text-slate hover:text-ink disabled:text-slate/50 disabled:cursor-not-allowed"
+              className="mr-auto shrink-0 text-[11px] font-medium text-slate hover:text-ink disabled:text-slate/50 disabled:cursor-not-allowed"
             >
               Edit
             </button>
-            <div className="flex items-center gap-3 min-w-0">
-              <p className="min-w-0 text-[11px] text-slate uppercase tracking-wide truncate">
-                {derivationLabel(entry.derivation_type)}
-              </p>
-              {saved ? (
-                // The badge doubles as the way in: the image is in the library
-                // now, so clicking it opens the asset panel on that library.
-                <SavedIndicator variant={savedVariant} onClick={() => openPanel("assets")} />
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleSave}
-                  disabled={busy}
-                  className="shrink-0 text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
-                >
-                  {busyAction === "save" ? "Saving…" : "Save to library"}
-                </button>
-              )}
-            </div>
+            {/* No derivation label ("GENERATED" / "EDITED"). It restated what the
+                owner had just asked for, and it crowded a row that carries two real
+                actions — Edit and the library. The alt text still carries it. */}
+            {saved ? (
+              // The badge doubles as the way in — to the AD when the creative
+              // was committed into one, to the library otherwise.
+              <SavedIndicator variant={savedVariant} onClick={handleOpenTarget} />
+            ) : (
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={busy}
+                className="shrink-0 text-[11px] font-medium text-plum hover:text-plum/80 disabled:text-slate disabled:cursor-wait"
+              >
+                {busyAction === "save" ? "Saving…" : "Save to library"}
+              </button>
+            )}
           </div>
         )}
         {err && (

@@ -10,7 +10,7 @@
  * Pass onClick to make the badge a button — used by the library variants so the
  * user can jump straight to the asset panel and see where the image landed.
  */
-export default function SavedIndicator({ variant = "saved", className = "", onClick = null }) {
+export default function SavedIndicator({ variant = "saved", className = "", onClick = null, title = null }) {
   const isUploaded = variant === "uploaded";
   const isUsed = variant === "used";
   const label = isUploaded
@@ -37,20 +37,24 @@ export default function SavedIndicator({ variant = "saved", className = "", onCl
       </span>
     );
   }
-  // Clickable: the tint deepens and a chevron slides out, so the badge reads as
-  // a way in rather than a static status pill.
+  // Clickable: the tint deepens and a chevron fades in, so the badge reads as a way
+  // in rather than a static status pill. The chevron holds its width at rest and only
+  // changes opacity — animating the width grew the pill on hover, which wrapped the
+  // whole footer onto a second row under the cursor.
   const hoverTint = isUploaded ? "hover:bg-slate/20" : "hover:bg-emerald-500/30";
   return (
     <button
       type="button"
       onClick={onClick}
-      title="Open your library"
+      // The "used" badge goes to the AD it filled, not the library, so the
+      // tooltip can't be hardcoded to one destination.
+      title={title || (isUsed ? "Open this ad" : "Open your library")}
       className={`group ${base} ${hoverTint} cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/40`}
     >
       {check}
       {label}
       <svg
-        className="w-0 h-3 shrink-0 opacity-0 -ml-1 transition-all duration-150 group-hover:w-3 group-hover:opacity-100 group-hover:ml-0"
+        className="w-3 h-3 shrink-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"

@@ -22,6 +22,7 @@ import { editImage as runEditImage } from "@/services/fal";
 import { buildCompositionInstruction } from "@/lib/ads/creative/buildCompositionInstruction";
 import { meterFor } from "@/lib/billing/credits";
 import { emitGeneratedImage } from "./emitGeneratedImage";
+import { startImageProgress, clearImageProgress, SAVE_TO_LIBRARY_STEP } from "./imageProgress";
 
 export function createComposeImagesTool(context) {
   return tool({
@@ -50,6 +51,7 @@ export function createComposeImagesTool(context) {
       ),
     }),
     execute: async ({ subject_image_url, background_image_url, prompt, headline }) => {
+      const progress = startImageProgress(context, ["Combining your images", SAVE_TO_LIBRARY_STEP]);
       try {
         const instruction = buildCompositionInstruction({ prompt, headline });
         const result = await runEditImage({
@@ -59,8 +61,10 @@ export function createComposeImagesTool(context) {
           meter: meterFor(context, "image"),
         });
         if (!result.ok) {
+          progress.clear();
           return JSON.stringify({ error: result.error, suggestion: result.suggestion });
         }
+        progress.advance(1);
         const entry = await emitGeneratedImage({
           ctx: context,
           sourceUrl: result.url,
@@ -72,8 +76,10 @@ export function createComposeImagesTool(context) {
           // at build, which is what produced a second, different ad image.
           autoSaveToLibrary: true,
         });
+        progress.finish();
         return JSON.stringify({ generated_images: [entry] });
       } catch (err) {
+        clearImageProgress(context);
         return JSON.stringify({
           error: "Couldn't combine those images.",
           suggestion: err?.message || "Try again in a moment.",

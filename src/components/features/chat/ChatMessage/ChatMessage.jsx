@@ -142,7 +142,18 @@ function GoChip({ children, onSendMessage, stale }) {
   );
 }
 
-/** Markdown rendering for AI messages — clean, on-brand typography. */
+/** Markdown rendering for AI messages — clean, on-brand typography.
+ *
+ * Dark-mode hierarchy: light text on a dark ground blooms, so `font-semibold`
+ * alone stops reading as emphasis once everything sits at full brightness.
+ * Body prose therefore steps down to ~82% of the ink token in dark (still
+ * ~11:1 on bg-paper) and full-brightness ink is reserved for `strong`,
+ * headings and table headers — the same weight contrast light mode gets for
+ * free. 82% is the floor that keeps body text comfortable to read straight
+ * through; the emphasis step comes from bold sitting at 100%, not from
+ * pushing body darker. Light mode is unchanged: dark-on-light bold already
+ * reads heavier. */
+const PROSE_BODY = "text-ink dark:text-ink/82";
 function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
   p: ({ children, node }) => {
     // Visual grouping: when a paragraph contains only a bold inline (i.e.
@@ -153,12 +164,14 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
     const isTitleOnly = node?.children?.length === 1
       && node.children[0].type === "strong";
     return (
-      <p className={`${isTitleOnly ? "mb-0" : "mb-3"} last:mb-0 text-ink leading-relaxed`}>
+      <p className={`${isTitleOnly ? "mb-0" : "mb-3"} last:mb-0 ${PROSE_BODY} leading-relaxed`}>
         {children}
       </p>
     );
   },
   strong: ({ children }) => <strong className="font-semibold text-ink">{children}</strong>,
+  // No color of its own: inherits body dimming in prose, and keeps full
+  // brightness when nested inside a `strong` (bold-italic).
   em: ({ children }) => <em className="italic">{children}</em>,
   del: ({ children }) => <del className="line-through text-ink/50">{children}</del>,
   pre: ({ children }) => (
@@ -182,12 +195,12 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
     );
   },
   ul: ({ children }) => (
-    <ul className="list-disc list-outside pl-5 my-3 space-y-2 text-ink [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
+    <ul className={`list-disc list-outside pl-5 my-3 space-y-2 ${PROSE_BODY} marker:text-ink/40 [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0`}>
       {children}
     </ul>
   ),
   ol: ({ children }) => (
-    <ol className="list-decimal list-outside pl-5 my-3 space-y-2 text-ink [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0">
+    <ol className={`list-decimal list-outside pl-5 my-3 space-y-2 ${PROSE_BODY} marker:text-ink/40 [&_li]:leading-relaxed [&_li>p]:inline [&_li>p]:mb-0`}>
       {children}
     </ol>
   ),
@@ -195,7 +208,7 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
   h1: ({ children }) => <h1 className="text-[15px] font-semibold mt-6 mb-3 text-ink leading-tight">{children}</h1>,
   h2: ({ children }) => <h2 className="text-[14px] font-semibold mt-6 mb-2.5 text-ink leading-tight">{children}</h2>,
   h3: ({ children }) => <h3 className="text-[12px] font-semibold mt-5 mb-2 text-ink leading-tight">{children}</h3>,
-  h4: ({ children }) => <h4 className="text-[12px] font-semibold mt-4 mb-1.5 text-ink/90 leading-tight">{children}</h4>,
+  h4: ({ children }) => <h4 className="text-[12px] font-semibold mt-4 mb-1.5 text-ink/90 dark:text-ink leading-tight">{children}</h4>,
   hr: () => <hr className="my-4 border-slate/20" />,
   table: ({ children }) => (
     <div className="my-3 overflow-x-auto rounded-lg border border-silver/40">
@@ -205,8 +218,8 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
   thead: ({ children }) => <thead className="bg-silver/30 text-left">{children}</thead>,
   tbody: ({ children }) => <tbody>{children}</tbody>,
   tr: ({ children }) => <tr className="border-b border-silver/30 last:border-b-0 align-top">{children}</tr>,
-  th: ({ children }) => <th className="px-3 py-2 font-semibold text-ink/90">{children}</th>,
-  td: ({ children }) => <td className="px-3 py-2 text-ink/85 leading-relaxed">{children}</td>,
+  th: ({ children }) => <th className="px-3 py-2 font-semibold text-ink/90 dark:text-ink">{children}</th>,
+  td: ({ children }) => <td className="px-3 py-2 text-ink/85 dark:text-ink/82 leading-relaxed">{children}</td>,
   img: ({ src, alt }) => {
     if (alt === "logo") {
       return <img src={src} alt="logo" className="inline-block w-10 h-10 rounded-md object-contain border border-silver/30" loading="lazy" />;
@@ -219,7 +232,7 @@ function buildMarkdownComponents({ onSendMessage, goChipStale } = {}) { return {
     );
   },
   blockquote: ({ children }) => (
-    <blockquote className="border-l-2 border-ink/15 pl-4 my-3 text-[12px] text-ink/75 [&>p]:mb-1 [&>p:last-child]:mb-0 [&_strong:first-child]:text-ink [&_ul]:my-1 [&_ul]:pl-4 [&_ul]:space-y-0.5 [&_li]:pl-0">
+    <blockquote className="border-l-2 border-ink/15 pl-4 my-3 text-[12px] text-ink/75 dark:text-ink/70 [&>p]:mb-1 [&>p:last-child]:mb-0 [&_strong:first-child]:text-ink [&_ul]:my-1 [&_ul]:pl-4 [&_ul]:space-y-0.5 [&_li]:pl-0">
       {children}
     </blockquote>
   ),
@@ -275,7 +288,7 @@ function MessageContent({ content, isUser, variant, onSendMessage, goChipStale, 
 
   if (!isUser) {
     return (
-      <div className="text-ink leading-relaxed text-[14px]">
+      <div className={`${PROSE_BODY} leading-relaxed text-[14px]`}>
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{inlinePanelLinks(clean) || ""}</ReactMarkdown>
       </div>
     );

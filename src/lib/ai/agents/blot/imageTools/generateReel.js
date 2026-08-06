@@ -16,6 +16,7 @@ import { z } from "zod";
 import { generateReel as runGenerateReel } from "@/services/fal";
 import { emitGeneratedVideo } from "./emitGeneratedVideo";
 import { meterFor } from "@/lib/billing/credits";
+import { startImageProgress, clearImageProgress } from "./imageProgress";
 
 // Keep the product on-model: prepend a stability clause so the motion model
 // animates the scene/camera without warping the product itself.
@@ -56,6 +57,9 @@ export function createGenerateReelTool(context) {
       ),
     }),
     execute: async ({ image_url, motion_prompt, duration }) => {
+      // A clip is the slowest thing chat can ask for, so the live counter
+      // matters most here.
+      const progress = startImageProgress(context, ["Animating your clip", "Saving your clip"]);
       try {
         const result = await runGenerateReel({
           imageUrl: image_url,
@@ -66,6 +70,7 @@ export function createGenerateReelTool(context) {
           meter: meterFor(context, "video"),
         });
         if (!result.ok) {
+          progress.clear();
           // Test phase: surface the real Fal reason (status + validation/refusal
           // text) so a model-specific failure (e.g. Veo content safety) is
           // diagnosable instead of a generic "couldn't generate".
@@ -75,13 +80,16 @@ export function createGenerateReelTool(context) {
           });
         }
 
+        progress.advance(1);
         const entry = await emitGeneratedVideo({
           ctx: context,
           sourceUrl: result.url,
           prompt: motion_prompt,
         });
+        progress.finish();
         return JSON.stringify({ generated_videos: [entry] });
       } catch (err) {
+        clearImageProgress(context);
         return JSON.stringify({
           error: "Couldn't generate that reel.",
           suggestion: err?.message || "Try again in a moment.",

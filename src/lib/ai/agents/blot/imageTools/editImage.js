@@ -17,6 +17,7 @@ import { editImage as runEditImage } from "@/services/fal";
 import { buildEditInstruction } from "@/lib/ads/creative/buildEditInstruction";
 import { emitGeneratedImage } from "./emitGeneratedImage";
 import { meterFor } from "@/lib/billing/credits";
+import { startImageProgress, clearImageProgress, SAVE_TO_LIBRARY_STEP } from "./imageProgress";
 
 export function createEditImageTool(context) {
   return tool({
@@ -34,6 +35,7 @@ export function createEditImageTool(context) {
       ),
     }),
     execute: async ({ image_url, instruction }) => {
+      const progress = startImageProgress(context, ["Making your edit", SAVE_TO_LIBRARY_STEP]);
       try {
         const result = await runEditImage({
           imageUrls: [image_url],
@@ -42,8 +44,10 @@ export function createEditImageTool(context) {
           meter: meterFor(context, "image"),
         });
         if (!result.ok) {
+          progress.clear();
           return JSON.stringify({ error: result.error, suggestion: result.suggestion });
         }
+        progress.advance(1);
         const entry = await emitGeneratedImage({
           ctx: context,
           sourceUrl: result.url,
@@ -55,8 +59,10 @@ export function createEditImageTool(context) {
           // at build, which is what produced a second, different ad image.
           autoSaveToLibrary: true,
         });
+        progress.finish();
         return JSON.stringify({ generated_images: [entry] });
       } catch (err) {
+        clearImageProgress(context);
         return JSON.stringify({
           error: "Couldn't edit that image.",
           suggestion: err?.message || "Try again in a moment.",

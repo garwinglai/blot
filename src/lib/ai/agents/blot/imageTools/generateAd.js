@@ -16,6 +16,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { generateAdImage } from "./generateAdImage";
+import { clearImageProgress } from "./imageProgress";
 
 export function createGenerateAdTool(context) {
   return tool({
@@ -33,18 +34,22 @@ export function createGenerateAdTool(context) {
       "refresh creative too — generate here, then once the owner okays it, call " +
       "propose_creative with this image's id to add it to the live ad set.",
     inputSchema: z.object({
-      product_image_urls: z.array(z.string().url()).min(1).describe(
-        "URLs of the product images to build the ad around. Pass one for a " +
-        "single-product ad, or several to feature multiple products together " +
-        "in the same scene.",
+      product_image_urls: z.array(z.string().url()).optional().describe(
+        "URLs of the product images to build the ad around — ONLY for images the owner " +
+        "attached or shared this conversation. For a product in their catalog, pass " +
+        "product_ids instead and leave this off; the real catalog photo is resolved " +
+        "server-side. NEVER pass a brand logo, a competitor ad, or an existing ad's " +
+        "creative here: whatever is in this list is treated as the product itself and " +
+        "gets rendered as the product.",
       ),
       prompt: z.string().min(1).describe(
         "The scene / ad direction, in the user's terms. Do not invent extra subjects or props.",
       ),
       product_ids: z.array(z.string()).optional().describe(
-        "Catalog product UUIDs, aligned by position with product_image_urls, " +
-        "for any products that were @-mentioned. Used to ground the scene on " +
-        "the real products.",
+        "Catalog product UUIDs (from the [ACTIVE PRODUCT] / [MENTIONS] block or the " +
+        "campaign context's product line). Pass these ALONE for a catalog product — " +
+        "the product's real photo and details are pulled server-side. Align by position " +
+        "with product_image_urls only when you're also passing attached images.",
       ),
       headline: z.string().optional().describe(
         "Optional SHORT text to render in the image (e.g. '50% OFF'). Keep it brief.",
@@ -52,6 +57,14 @@ export function createGenerateAdTool(context) {
     }),
     execute: async ({ product_image_urls, prompt, product_ids, headline }) => {
       try {
+        // Both inputs are optional so a catalog product can be named by id alone —
+        // but one of them has to say WHAT the ad is of.
+        if (!product_image_urls?.length && !product_ids?.length) {
+          return JSON.stringify({
+            error: "I need to know what the ad is of.",
+            suggestion: "Pass the catalog product's id, or an image the owner attached.",
+          });
+        }
         const gen = await generateAdImage(context, {
           productImageUrls: product_image_urls,
           productIds: product_ids,
@@ -61,6 +74,7 @@ export function createGenerateAdTool(context) {
         if (!gen.ok) return JSON.stringify({ error: gen.error, suggestion: gen.suggestion });
         return JSON.stringify({ generated_images: [gen.entry] });
       } catch (err) {
+        clearImageProgress(context);
         return JSON.stringify({
           error: "Couldn't generate that ad.",
           suggestion: err?.message || "Try again in a moment.",

@@ -310,7 +310,11 @@ export function useChat(conversationId) {
           onPipelinePlan: (steps) => {
             if (isStale()) return;
             setThinkingContent(""); // Hide thinking text box when checklist appears
-            setPipelineSteps(steps.map((s) => ({ label: s.label, status: s.status || "pending" })));
+            // runId (image/video tools) identifies one generation, so the step
+            // timers restart when a turn runs a second one.
+            setPipelineSteps(
+              steps.map((s) => ({ label: s.label, status: s.status || "pending", runId: s.runId || null })),
+            );
           },
           onPipelineStep: ({ stepIndex, totalSteps, label, status }) => {
             if (isStale()) return;

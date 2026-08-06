@@ -28,6 +28,7 @@ import { buildSimpleCreativeTools } from "./simple/buildSimpleCreativeTools";
 import { chatStreamUnified } from "@/lib/ai/shared/chatRuntime/chatStreamUnified";
 import { resolveChatModel } from "@/lib/ai/core/resolveChatModel";
 import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sanitizeContent";
+import { createStreamedImageFilter } from "@/lib/utils/streamedImageFilter";
 import { toDailyBudgetCents } from "@/lib/ads/business/extractBusinessMetrics";
 import { getBudgetAdequacySuggestion } from "@/playbooks/budgetAdequacyPlaybook";
 import { pickThinkingPhrase } from "@/lib/ai/shared/thinkingPhrases";
@@ -651,6 +652,11 @@ async function runBlotImpl(args) {
   let streamedSoFar = "";
   let gotDone = false;
   let streamThrew = false;
+  // Holds back text that could be a markdown image until it can be judged, so
+  // an image the model echoed from a tool result never streams as a raw URL.
+  // Reads generatedImages live — the tool result always lands before the
+  // narration that references it.
+  const imageFilter = createStreamedImageFilter(() => generatedImages || []);
 
   dogfoodLog(`[perf] runBlot setup → stream ${Date.now() - runBlotStart}ms (context assembly)`);
 
@@ -744,11 +750,23 @@ async function runBlotImpl(args) {
         // Accumulate the streamed text so an aborted turn (no `done` chunk) can
         // still persist what the user saw. fullContent stays untouched here —
         // it's the `done`-chunk-only source the real-error fallback depends on.
+        // Raw on purpose: the persisted copy is cleaned by
+        // stripGeneratedImageMarkdown below, the same way the `done` path is.
         streamedSoFar += chunk.content;
-        safeEnqueue(
-          encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: chunk.content })}\n\n`),
-        );
+        // What goes ON THE WIRE is filtered, so a URL the model parroted back
+        // never types itself across the bubble before the card replaces it.
+        const visible = imageFilter.feed(chunk.content);
+        if (visible) {
+          safeEnqueue(
+            encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: visible })}\n\n`),
+          );
+        }
       }
+    }
+    // Release anything the filter was still holding (an "![" that never closed).
+    const tail = imageFilter.flush();
+    if (tail) {
+      safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "chunk", content: tail })}\n\n`));
     }
   } catch {
     streamThrew = true;

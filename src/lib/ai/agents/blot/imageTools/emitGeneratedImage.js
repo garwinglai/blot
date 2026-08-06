@@ -15,7 +15,15 @@
  * @param {Object} args.ctx — tool context ({ supabase, userId, conversationId })
  * @param {string} args.sourceUrl — the model's result URL
  * @param {string} args.derivationType — envelope derivation_type
- * @param {string|null} [args.prompt]
+ * @param {string|null} [args.prompt] — the USER-facing direction, shown on the
+ *   chat card. Not necessarily what the model was sent.
+ * @param {string|null} [args.generationPrompt] — the literal instruction handed
+ *   to the image model, recorded on the saved asset. Defaults to `prompt`.
+ *   Worth passing separately wherever the two differ: replicate_ad's `prompt` is
+ *   an optional user tweak that is usually EMPTY, so the assembled replication
+ *   instruction was recorded nowhere and diagnosing a bad replication meant
+ *   inferring which fidelity ran from the pixels. The build path has always
+ *   recorded its real instruction; this brings the chat path level.
  * @param {string|null} [args.sourceAssetId]
  * @param {boolean} [args.autoSaveToLibrary] — save the result into the assets
  *   library immediately and register it as a shared asset for this conversation.
@@ -39,7 +47,7 @@ import { saveImageUrlToAssets } from "@/services/assets/saveImageUrlToAssets";
 import { persistSharedAssetIds } from "@/lib/ai/agents/blot/stateHelpers/persistSharedAssetIds";
 import { resolveImageCreativeContext } from "./resolveCreativeContext";
 
-export async function emitGeneratedImage({ ctx, sourceUrl, derivationType, prompt = null, sourceAssetId = null, creativeContext = null, sourceImageUrl = null, width = null, height = null, autoSaveToLibrary = false }) {
+export async function emitGeneratedImage({ ctx, sourceUrl, derivationType, prompt = null, generationPrompt = null, sourceAssetId = null, creativeContext = null, sourceImageUrl = null, width = null, height = null, autoSaveToLibrary = false }) {
   const id = randomUUID();
   const { supabase, userId, conversationId } = ctx;
 
@@ -75,7 +83,7 @@ export async function emitGeneratedImage({ ctx, sourceUrl, derivationType, promp
         userId,
         url,
         derivationType,
-        generationPrompt: prompt || null,
+        generationPrompt: generationPrompt || prompt || null,
         generationSourceAssetId: sourceAssetId || null,
       });
       savedAssetId = asset?.id || null;

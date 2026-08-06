@@ -13,6 +13,7 @@ import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { meterFor } from "@/lib/billing/credits";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { emitGeneratedImage } from "./emitGeneratedImage";
+import { startImageProgress, SAVE_TO_LIBRARY_STEP } from "./imageProgress";
 
 /**
  * @param {Object} context — tool ctx ({ supabase, userId, conversationId, imageModel })
@@ -24,8 +25,16 @@ import { emitGeneratedImage } from "./emitGeneratedImage";
  * @returns {Promise<{ok: true, entry: Object} | {ok: false, error: string, suggestion?: string}>}
  */
 export async function generateAdImage(context, { productImageUrls, productIds, prompt, headline = null }) {
+  // Iterate the UNION of urls and ids, so a call that names only a catalog product
+  // still resolves its real photo. Callers that can't reach a product's image URL
+  // (the pinned campaign chat can't — consult_product_catalog reports has_image but
+  // never the URL) would otherwise have to scavenge some other URL, and the nearest
+  // one to hand is the brand logo. That shipped a logo printed on a blanket instead
+  // of the product.
+  const slots = Math.max((productImageUrls || []).length, (productIds || []).length);
   const products = await Promise.all(
-    (productImageUrls || []).map(async (url, i) => {
+    Array.from({ length: slots }, async (_, i) => {
+      const url = productImageUrls?.[i] || null;
       const product = await fetchProductGrounding(context.supabase, context.userId, productIds?.[i]);
       return {
         url: url || product?.image_url || null,
@@ -37,7 +46,11 @@ export async function generateAdImage(context, { productImageUrls, productIds, p
 
   const referenceUrls = products.map((p) => p.url).filter(Boolean);
   if (referenceUrls.length === 0) {
-    return { ok: false, error: "No product image to build an ad from.", suggestion: "Attach a product photo or @-mention a product with an image." };
+    return {
+      ok: false,
+      error: "No product image to build an ad from.",
+      suggestion: "Attach a product photo, @-mention a product with an image, or pass the product's id so I can pull its catalog photo.",
+    };
   }
 
   const instruction = buildAdInstruction({
@@ -51,9 +64,14 @@ export async function generateAdImage(context, { productImageUrls, productIds, p
       audience: context?.brandKit?.target_audience || null,
     },
   });
+  const progress = startImageProgress(context, ["Designing your ad image", SAVE_TO_LIBRARY_STEP]);
   const result = await runEditImage({ imageUrls: referenceUrls, instruction, model: context?.imageModel, meter: meterFor(context, "image") });
-  if (!result.ok) return { ok: false, error: result.error, suggestion: result.suggestion };
+  if (!result.ok) {
+    progress.clear();
+    return { ok: false, error: result.error, suggestion: result.suggestion };
+  }
 
+  progress.advance(1);
   const entry = await emitGeneratedImage({
     ctx: context,
     sourceUrl: result.url,
@@ -64,5 +82,6 @@ export async function generateAdImage(context, { productImageUrls, productIds, p
     // id — a chat-only entry has no id and gets silently dropped at build.
     autoSaveToLibrary: true,
   });
+  progress.finish();
   return { ok: true, entry };
 }
