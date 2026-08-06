@@ -19,7 +19,7 @@ export default function HowItWorksV2() {
   return (
     <section
       data-hiw-section
-      className="relative z-20 bg-paper px-6 py-20 md:py-28"
+      className="relative z-20 bg-paper px-6 py-16 md:py-28"
     >
       <StepProgress ids={HOW_IT_WORKS_V2.map((s) => s.id)} />
       <div className="mx-auto max-w-5xl">
@@ -32,7 +32,10 @@ export default function HowItWorksV2() {
           </h2>
         </div>
 
-        <div className="space-y-20 md:space-y-28">
+        {/* Mobile rhythm, on an 8px scale: 32px inside a step (the grid gap),
+            64px between steps, 128px between sections. Each level is double the
+            one below it, so the grouping is unambiguous without any borders. */}
+        <div className="space-y-16 md:space-y-28">
           {HOW_IT_WORKS_V2.map((step, i) => (
             <div key={step.id} data-hiw-step={i} className="scroll-mt-24">
               <HowItWorksStep step={step} visual={VISUALS[step.id]?.(step)} />

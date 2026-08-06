@@ -5,7 +5,7 @@ import { AuroraText } from "@/components/ui/AuroraText";
 
 export default function TaglineV2() {
   return (
-    <section className="relative py-24 overflow-hidden bg-coal">
+    <section className="relative py-16 md:py-24 overflow-hidden bg-coal">
       <div
         className="absolute inset-x-0 top-0 h-16 z-20 pointer-events-none"
         style={{

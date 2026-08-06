@@ -60,8 +60,11 @@ function HeroSection({ onOpenSignup }) {
           </div>
         </div>
 
-        {/* Top border with rounded corners only — no vertical side legs. */}
-        <div className="relative shrink-0 rounded-t-[2rem] border-t border-ink/15">
+        {/* Top border with rounded corners only — no vertical side legs.
+            mt-12 on mobile: the hero content is taller than the viewport there,
+            so flex-1 has no slack left to give and the chat card's bottom edge
+            lands exactly on this border. On desktop the slack does the work. */}
+        <div className="relative mt-12 shrink-0 rounded-t-[2rem] border-t border-ink/15 md:mt-0">
           <IntegrationsRibbon />
         </div>
       </div>

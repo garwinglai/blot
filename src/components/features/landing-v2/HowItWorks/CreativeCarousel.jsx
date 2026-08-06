@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Image from "next/image";
-import { SparklesIcon } from "@heroicons/react/24/solid";
+import AiGeneratedPill from "../AiGeneratedPill";
 
 const HOLD_MS = 2500;
 
@@ -11,13 +11,7 @@ function Slide({ src, label }) {
   return (
     <div className="relative aspect-[4/5] w-full shrink-0 basis-full overflow-hidden">
       {src ? (
-        <>
-          <Image src={src} alt={label} fill className="object-cover saturate-[0.9]" sizes="(min-width: 768px) 420px, 90vw" />
-          <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-coal/70 px-2 py-0.5 text-[10px] font-medium text-cream backdrop-blur-sm">
-            <SparklesIcon className="h-2.5 w-2.5" />
-            AI generated
-          </span>
-        </>
+        <Image src={src} alt={label} fill className="object-cover saturate-[0.9]" sizes="(min-width: 768px) 420px, 90vw" />
       ) : (
         <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-apricot/15 to-grape/15 p-4">
           <span className="text-center text-xs uppercase tracking-[0.16em] text-slate/60">
@@ -46,10 +40,17 @@ export default function CreativeCarousel({ slides }) {
   // so a hairline around it only competes with them.
   //
   // Width-capped so a 4:5 ad lands around 400px tall, the same band as the
-  // other three steps' visuals. Uncapped it filled the column at 623px, and a
-  // full-saturation ad that tall took the whole section's attention.
+  // other three steps' visuals. The cap is a desktop concern: there the ad
+  // shares a row with the copy and ran 623px tall, taking the whole section's
+  // attention. Stacked on mobile it should just fill the column.
   return (
-    <div className="mx-auto w-full max-w-[320px]">
+    <div className="mx-auto w-full md:max-w-[320px]">
+      {/* Same treatment as the hero's: held to the right edge of the art it
+          labels, and dimmed so it reads as a disclosure. */}
+      <div className="mb-2 flex justify-end">
+        <AiGeneratedPill className="opacity-60" />
+      </div>
+
       <div className="overflow-hidden rounded-2xl">
         <div
           className="flex transition-transform duration-700 ease-in-out"

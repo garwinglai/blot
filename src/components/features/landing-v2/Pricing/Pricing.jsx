@@ -9,7 +9,7 @@ export default function PricingV2({ onOpenSignup }) {
   return (
     <section
       id="pricing"
-      className="relative z-20 scroll-mt-24 bg-paper px-6 py-20 md:py-28"
+      className="relative z-20 scroll-mt-24 bg-paper px-6 py-16 md:py-28"
     >
       <div className="mx-auto max-w-2xl text-center">
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-slate">
@@ -26,7 +26,9 @@ export default function PricingV2({ onOpenSignup }) {
         </p>
       </div>
 
-      <div className="mx-auto mt-12 grid max-w-4xl items-start gap-6 md:grid-cols-2">
+      {/* gap-10 stacked: the Pro card's "+15,000 credits" ribbon hangs above
+          its own top edge, and at gap-6 it crowded the card above it. */}
+      <div className="mx-auto mt-12 grid max-w-4xl items-start gap-10 md:grid-cols-2 md:gap-6">
         {PRICING_V2.plans.map((plan) => (
           <PricingCard key={plan.planId} plan={plan} onOpenSignup={onOpenSignup} />
         ))}

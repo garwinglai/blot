@@ -3,6 +3,7 @@
 import { CheckIcon } from "@heroicons/react/24/solid";
 import { HERO_V2 } from "@/content/landing-v2";
 import { SIGNUP_GRANT } from "@/lib/billing/creditConfig";
+import AiGeneratedPill from "../AiGeneratedPill";
 import HeroAdMarquee from "./HeroAdMarquee";
 import HeroMoveMarquee from "./HeroMoveMarquee";
 import HeroChatDemo from "./HeroChatDemo";
@@ -47,7 +48,10 @@ export default function HeroV2({ onOpenSignup }) {
           {ctaPrimary}
         </button>
 
-        <ul className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 lg:justify-start">
+        {/* One per line on mobile, block-centered but left-aligned. Wrapped as
+            a centered row, four of these break 2/1/1 and the ragged edge reads
+            as a mistake. */}
+        <ul className="mt-5 mx-auto flex w-fit flex-col items-start gap-y-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-x-5 lg:justify-start">
           {proofPoints.map((point) => (
             <li key={point} className="flex items-center gap-1.5 text-sm text-slate">
               <CheckIcon className="h-4 w-4 shrink-0 text-plum" />
@@ -60,6 +64,10 @@ export default function HeroV2({ onOpenSignup }) {
       {/* Right: what Blot made, the calls it made running it, and the chat
           both came out of. */}
       <div className="flex w-full min-w-0 flex-col gap-4">
+        {/* Labels the strip below it. Held right and dimmed: above the fold it
+            is a disclosure, not a headline, and it should not compete with the
+            ads it labels. */}
+        <AiGeneratedPill className="-mb-1 self-end opacity-60" />
         <HeroAdMarquee ads={marquee} />
         <HeroMoveMarquee moves={moves} />
         <HeroChatDemo onOpenSignup={onOpenSignup} />
