@@ -3,35 +3,59 @@
  * moment fired it. Server-side and deterministic — the client never decides
  * eligibility, so the chat card and the campaign-page card can never disagree.
  *
- * Two trigger moments, both recorded on testimonials.trigger_reason:
+ * A LADDER, not a gate. The first rung that goes true fires the prompt:
  *
- *   beat_break_even  first campaign whose real CPA came in under the plan's
- *                    break-even. The best quote you can get ("cut our CPA
- *                    from $80 to $31") because they have just watched Blot
- *                    make them money.
- *   engaged          14 days live and analyzed, outcome ignored. Volume, so
- *                    the pipeline isn't starved while waiting for wins.
+ *   beat_break_even  real CPA came in under the plan's break-even. Best quote
+ *                    available ("cut our CPA from $80 to $31"), so it sits on
+ *                    top — but it can never block, because it depends on Meta
+ *                    metrics having synced, which is not something the user
+ *                    did and not something we control.
+ *   shipped          they pushed a plan to Meta and 24h have passed. They
+ *                    finished the core job. Deterministic and Blot-owned.
+ *   analyzed         they analyzed TWO campaigns successfully. Not one: the
+ *                    first analysis is an onboarding checklist item, so it
+ *                    measures compliance rather than value. The second is
+ *                    their own idea, and judgment is what Blot really sells.
+ *   repeat_use       they built a second plan. Catches people who use Blot
+ *                    for strategy but run the ads elsewhere, including
+ *                    accounts whose live campaigns were imported from Meta
+ *                    rather than pushed from here.
+ *   tenure           90 days since signup with at least one plan. G2's own
+ *                    recommended time-based trigger, and the floor that stops
+ *                    this from silently reaching nobody.
  *
- * The split matters later: Track B (the G2 prompt) may only ever fire on
- * `engaged`. G2's guidelines forbid collecting by a method that segments out
- * potentially negative reviews, and gating the ask on a good outcome does
- * exactly that. Track A is our own marketing surface and has no such limit.
+ * The v1 of this gated on campaigns.went_live_at AND getting_started
+ * .campaign_analyzed. Against real data that was 1 campaign in 215 and 1 user
+ * in 3 — it was measuring the two rarest events in the database. Neither is a
+ * gate any more. went_live_at in particular is only stamped when Blot itself
+ * pushes, so every imported Meta campaign scored zero on it.
+ *
+ * Track B (the G2 prompt) may fire on `shipped`, `repeat_use` or `tenure`, but
+ * NEVER on `beat_break_even`. G2 forbids collecting by a method that segments
+ * out potentially negative reviews, and an outcome-gated ask does exactly that.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const MIN_DAYS_FOR_OUTCOME = 7; // enough data for a CPA to mean anything
-const MIN_DAYS_FOR_ENGAGED = 14;
+const OUTCOME_WINDOW_DAYS = 7; // metrics window for the break-even read
 const MIN_CONVERSIONS = 3; // below this a CPA is noise, not a result
-const DISMISS_COOLDOWN_DAYS = 60;
+const HOURS_AFTER_PUSH = 24; // let the dust settle before asking
+const MIN_ANALYZED_FOR_RUNG = 2; // #1 is an onboarding checklist item, so it doesn't count
+const MIN_PLANS_FOR_REPEAT = 2;
+const TENURE_DAYS = 90; // G2's recommended time-based trigger
+const DISMISS_COOLDOWN_DAYS = 90; // matches the common survey-fatigue guidance
 const MAX_DISMISSALS = 2; // two asks is persistence, three is nagging
 
 const no = (reason) => ({ eligible: false, reason, triggerReason: null });
+const yes = (triggerReason) => ({ eligible: true, reason: "ok", triggerReason });
 
 /**
+ * @param {object} args
+ * @param {string} args.userId
+ * @param {string} [args.userCreatedAt] signup timestamp, for the tenure rung
  * @returns {{ eligible: boolean, reason: string, triggerReason: string|null }}
  */
-export async function evaluateReviewPrompt({ userId, supabase }) {
+export async function evaluateReviewPrompt({ userId, userCreatedAt, supabase }) {
   const now = Date.now();
 
   // ── Terminal + cooldown states, cheapest check first ──────────────
@@ -39,7 +63,6 @@ export async function evaluateReviewPrompt({ userId, supabase }) {
   // FAIL CLOSED. This row is the only record that the user already answered
   // or waved the card away, so if we can't read it we can't know, and the
   // failure mode of guessing wrong is nagging someone who already said no.
-  // A missing table (migration not run) lands here too.
   const { data: existing, error: lookupError } = await supabase
     .from("testimonials")
     .select("submitted_at, dismiss_count, last_dismissed_at")
@@ -57,55 +80,76 @@ export async function evaluateReviewPrompt({ userId, supabase }) {
     if (since < DISMISS_COOLDOWN_DAYS * DAY_MS) return no("cooling_down");
   }
 
-  // ── They have to have seen an analysis. That's the whole premise ──
-  const { data: profile } = await supabase
-    .from("user_profiles")
-    .select("getting_started")
+  // ── Plans are the spine of every rung below. No plan, no opinion ──
+  const { data: plans } = await supabase
+    .from("campaign_plans")
+    .select("id, status, campaign_entity_id, updated_at, last_analyzed_at, analysis_error")
     .eq("user_id", userId)
-    .maybeSingle();
-  if (!profile?.getting_started?.campaign_analyzed) return no("never_analyzed");
+    .order("updated_at", { ascending: false });
 
-  // ── Oldest campaign that actually went live. went_live_at rather than
-  // status, so a campaign they later paused still counts as experience. ──
-  const { data: campaigns } = await supabase
-    .from("campaigns")
-    .select("id, meta_campaign_id, went_live_at")
-    .eq("user_id", userId)
-    .not("went_live_at", "is", null)
-    .order("went_live_at", { ascending: true })
-    .limit(1);
+  if (!plans?.length) return no("no_plans");
 
-  const campaign = campaigns?.[0];
-  if (!campaign) return no("never_live");
+  // ── Rung 1: results beat break-even. Preferred, never required ────
+  if (await beatBreakEven({ userId, plans, supabase })) return yes("beat_break_even");
 
-  const daysLive = (now - new Date(campaign.went_live_at).getTime()) / DAY_MS;
-  if (daysLive < MIN_DAYS_FOR_OUTCOME) return no("too_early");
+  // ── Rung 2: they shipped one, and the dust has settled ────────────
+  const pushed = plans.filter((p) => p.status === "pushed");
+  const settled = pushed.some(
+    (p) => p.updated_at && now - new Date(p.updated_at).getTime() >= HOURS_AFTER_PUSH * 60 * 60 * 1000
+  );
+  if (settled) return yes("shipped");
 
-  // ── Best moment: real CPA beat the plan's break-even ──────────────
-  if (await beatBreakEven({ userId, campaign, supabase })) {
-    return { eligible: true, reason: "ok", triggerReason: "beat_break_even" };
+  // ── Rung 3: they analyzed TWO campaigns, not one ──────────────────
+  //
+  // Two, because the FIRST analysis is an onboarding checklist item —
+  // GettingStartedChecklist pushes "Analyze your campaign" with a prefilled
+  // prompt. Firing on it would measure checklist compliance, not value, and
+  // Apple's guidance is explicit that you never ask during onboarding. The
+  // second analysis is always the user's own idea.
+  //
+  // Counting PLANS rather than runs is deliberate. last_analyzed_at is
+  // overwritten on re-analysis so it can't count, and analysis_ledger only
+  // writes when a run surfaces an advisory, so it undercounts. Distinct
+  // analyzed plans is the one signal that's always written and unambiguous.
+  //
+  // Plans carrying analysis_error don't count: the card renders where the
+  // analysis output goes, and following a failure with "leave us a review" is
+  // the worst timing available.
+  const analyzed = plans.filter((p) => p.last_analyzed_at && !p.analysis_error);
+  if (analyzed.length >= MIN_ANALYZED_FOR_RUNG) return yes("analyzed");
+
+  // ── Rung 4: they came back and did it again ───────────────────────
+  if (plans.length >= MIN_PLANS_FOR_REPEAT) return yes("repeat_use");
+
+  // ── Rung 4: floor, so this can never reach nobody ─────────────────
+  if (userCreatedAt) {
+    const daysSinceSignup = (now - new Date(userCreatedAt).getTime()) / DAY_MS;
+    if (daysSinceSignup >= TENURE_DAYS) return yes("tenure");
   }
 
-  // ── Fallback: they've simply been at it long enough ───────────────
-  if (daysLive >= MIN_DAYS_FOR_ENGAGED) {
-    return { eligible: true, reason: "ok", triggerReason: "engaged" };
-  }
-
-  return no("awaiting_result");
+  return no("too_early");
 }
 
 /**
- * Real CPA over the last 7 days against the plan's break-even ceiling. Both
- * halves can be missing (no Meta sync yet, upper-funnel plan with no
- * break-even) — any missing piece means "can't say", which reads as false so
- * the caller falls through to the `engaged` moment.
+ * Real CPA over the last 7 days against the plan's break-even ceiling, for the
+ * user's most recently touched pushed campaign.
+ *
+ * Every input here can legitimately be missing — no Meta sync yet, an
+ * upper-funnel plan with no break-even, a campaign that hasn't spent. Any gap
+ * returns false, which drops through to the next rung rather than blocking.
  */
-async function beatBreakEven({ userId, campaign, supabase }) {
-  if (!campaign.meta_campaign_id) return false;
+async function beatBreakEven({ userId, plans, supabase }) {
+  const pushed = plans.find((p) => p.status === "pushed" && p.campaign_entity_id);
+  if (!pushed) return false;
 
-  const since = new Date(Date.now() - MIN_DAYS_FOR_OUTCOME * DAY_MS)
-    .toISOString()
-    .slice(0, 10);
+  const { data: campaign } = await supabase
+    .from("campaigns")
+    .select("meta_campaign_id")
+    .eq("id", pushed.campaign_entity_id)
+    .maybeSingle();
+  if (!campaign?.meta_campaign_id) return false;
+
+  const since = new Date(Date.now() - OUTCOME_WINDOW_DAYS * DAY_MS).toISOString().slice(0, 10);
 
   const { data: rows } = await supabase
     .from("campaign_metrics_daily")
@@ -119,15 +163,14 @@ async function beatBreakEven({ userId, campaign, supabase }) {
   const conversions = (rows || []).reduce((sum, r) => sum + (r.conversions || 0), 0);
   if (conversions < MIN_CONVERSIONS || spend <= 0) return false;
 
-  const { data: plan } = await supabase
+  const { data: planRow } = await supabase
     .from("campaign_plans")
     .select("plan_data")
-    .eq("user_id", userId)
-    .eq("campaign_entity_id", campaign.id)
+    .eq("id", pushed.id)
     .maybeSingle();
 
   // Written to either spot depending on which builder produced the plan.
-  const pd = plan?.plan_data || {};
+  const pd = planRow?.plan_data || {};
   const breakEven = pd.break_even_cpa_cents ?? pd.success_metrics?.break_even_cpa_cents;
   if (!breakEven) return false;
 

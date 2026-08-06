@@ -30,14 +30,18 @@
 -- Nothing in the ToS grants a feedback or publicity license, so without
 -- this the only path to an attributed quote is emailing the user.
 --
--- trigger_reason: which moment fired the prompt —
---   'beat_break_even'  first analysis with results above break-even
---   'engaged'          14 days live + analyzed, outcome ignored
--- Kept because Track B (G2) may only ever fire on 'engaged'.
--- Gating an ask on a good outcome violates G2's guidelines, so
--- the two tracks need to diverge on this column later.
+-- trigger_reason: which rung of the ladder fired the prompt —
+--   'beat_break_even'  real CPA came in under the plan's break-even
+--   'shipped'          pushed a plan to Meta, 24h+ ago
+--   'analyzed'         ran a successful campaign analysis
+--   'repeat_use'       built a second plan
+--   'tenure'           90 days since signup with at least one plan
+-- Kept because Track B (G2) may fire on any rung EXCEPT
+-- 'beat_break_even'. Gating an ask on a good outcome is the
+-- segmentation G2's guidelines forbid, so the two tracks need to
+-- diverge on this column later.
 --
--- dismiss_count: the prompt returns 60 days after a dismissal,
+-- dismiss_count: the prompt returns 90 days after a dismissal,
 -- but stops permanently after the second. Two asks is
 -- persistence, three is nagging.
 -- ============================================================
@@ -85,7 +89,7 @@ COMMENT ON COLUMN testimonials.incentivized IS
   'Credits were given for this review. Drives the FTC disclosure shown wherever it is published.';
 
 COMMENT ON COLUMN testimonials.trigger_reason IS
-  'Which moment fired the prompt: beat_break_even | engaged. Track B (G2) may only fire on engaged — outcome-gated asks violate G2 guidelines.';
+  'Which rung fired the prompt: beat_break_even | shipped | analyzed | repeat_use | tenure. Track B (G2) may fire on any rung EXCEPT beat_break_even — outcome-gated asks violate G2 guidelines.';
 
 COMMENT ON COLUMN testimonials.credits_granted IS
   'Credits actually granted, set in the same claim that sets submitted_at. Non-zero proves the grant ran.';

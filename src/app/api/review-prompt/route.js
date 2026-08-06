@@ -21,7 +21,7 @@ export async function GET() {
   const { user, error: authError, supabase } = await getAuthUser();
   if (authError || !user) return NextResponse.json({ eligible: false });
 
-  const result = await evaluateReviewPrompt({ userId: user.id, supabase });
+  const result = await evaluateReviewPrompt({ userId: user.id, userCreatedAt: user.created_at, supabase });
 
   // Stamp first_prompted_at the first time we tell a client to show it, so the
   // dismissal cooldown has an anchor even if the user never interacts.
@@ -67,7 +67,7 @@ export async function POST(request) {
 
   // Re-check eligibility server-side so a stale card can't pay out to someone
   // who already submitted, and so trigger_reason reflects the real moment.
-  const gate = await evaluateReviewPrompt({ userId: user.id, supabase });
+  const gate = await evaluateReviewPrompt({ userId: user.id, userCreatedAt: user.created_at, supabase });
   if (!gate.eligible && gate.reason !== "cooling_down") {
     return NextResponse.json({ error: "This prompt is no longer open" }, { status: 409 });
   }
