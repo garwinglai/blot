@@ -2,8 +2,10 @@
 
 import { motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import ChatContextChip from "@/app/(platform)/ChatContextChip";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import ContextPanel from "./ContextPanel";
+import PanelBackBar from "./PanelBackBar";
 import PersistentChatPanel from "./PersistentChatPanel";
 
 const MIN_PANEL_PCT = 20;
@@ -115,10 +117,22 @@ export default function WorkspaceShell() {
       <motion.div
         animate={{ width: activePanel ? `calc(${panelPct}% - 0.5rem)` : 0, opacity: activePanel ? 1 : 0 }}
         transition={{ duration: isDragging ? 0 : 0.25, ease: "easeInOut" }}
-        className="min-h-0 overflow-hidden shrink-0 rounded-xl border border-slate/20 bg-paper shadow-sm"
+        className="min-h-0 overflow-hidden shrink-0 flex flex-col"
         aria-hidden={!activePanel}
       >
-        <ContextPanel onClose={closePanel} />
+        {/* Gutter row ABOVE the panel border, holding "Prev panel"/"Next panel".
+            empty:hidden collapses the row entirely when the buttons self-hide, so
+            the border reaches the top instead of leaving a dead strip. Independent
+            of the chat's row — each column claims those pixels only when it has
+            something to put in them. Sized to just clear its content (h-6/mb-1,
+            matched to the chat's row) so the gutter costs the panel as little
+            height as it can. */}
+        <div className="shrink-0 h-6 mb-1 flex items-center pl-1 empty:hidden">
+          <PanelBackBar />
+        </div>
+        <div className="flex-1 min-h-0 overflow-hidden rounded-xl border border-slate/20 bg-paper shadow-sm">
+          <ContextPanel onClose={closePanel} />
+        </div>
       </motion.div>
       {activePanel ? (
         <div
@@ -155,8 +169,18 @@ export default function WorkspaceShell() {
           />
         </div>
       ) : null}
-      <div className="flex-1 min-h-0 min-w-0 overflow-hidden bg-paper rounded-xl border border-slate/20 shadow-sm">
-        <PersistentChatPanel />
+      <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
+        {/* Same gutter row for the chat: "Chatting with: X" above the border rather
+            than floating over the first message, centered on the column to match the
+            composer below it. Collapses on its own when there's no scope chip. The
+            mb-1 (both rows carry it, so the two borders stay level) is what keeps
+            the pill off the border — the space above it is just the shell's pt-3. */}
+        <div className="shrink-0 h-6 mb-1 flex items-center justify-center px-2 empty:hidden">
+          <ChatContextChip />
+        </div>
+        <div className="flex-1 min-h-0 overflow-hidden bg-paper rounded-xl border border-slate/20 shadow-sm">
+          <PersistentChatPanel />
+        </div>
       </div>
     </div>
   );

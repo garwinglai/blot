@@ -3,6 +3,9 @@
 import { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { deriveChatScope } from "@/lib/workspace/panelScope";
+import {
+  EMPTY_TRAIL, visit, land, stepBack, stepForward, clearTrail, peekBack, peekForward,
+} from "@/lib/workspace/panelTrail";
 
 const WorkspaceContext = createContext(null);
 
@@ -53,6 +56,10 @@ export function WorkspaceProvider({ children }) {
   // a specific conversation. useChatOrchestration consumes this {seq, id}
   // signal — seq bumps so re-requesting the same conversation still fires.
   const [openConvRequest, setOpenConvRequest] = useState(null);
+  // Back/forward trail — { back, forward, current }, browser semantics. All the
+  // transition rules live in lib/workspace/panelTrail so they're testable on
+  // their own; this holds the state and pairs each step with the panel it opens.
+  const [trail, setTrail] = useState(EMPTY_TRAIL);
   const searchParams = useSearchParams();
 
   // Ref mirror so callbacks can read latest panelDataByPanel without being
@@ -79,6 +86,10 @@ export function WorkspaceProvider({ children }) {
       if (section) next.section = section;
       setActivePanel(panel);
       setPanelDataByPanel((prev) => ({ ...prev, [panel]: next }));
+      // A URL restore is where the session STARTS, not a step within it — record it
+      // as the current place so the first real navigation has something to go back
+      // to, but never push it onto the back stack.
+      setTrail((t) => land(t, { panel, data: next }));
       // Reconcile the chat scope to the panel being restored (name backfills from the detail page).
       setChatScope(deriveChatScope(panel, next));
       if (PERSISTENT_PANELS.has(panel)) {
@@ -111,7 +122,10 @@ export function WorkspaceProvider({ children }) {
     window.history.replaceState(null, "", url.toString());
   }, []);
 
-  const openPanel = useCallback((panel, data) => {
+  // The one place a panel actually becomes active. `record: false` is the back
+  // button's escape hatch — replaying a popped entry must not push the view it
+  // just left, or Back would bounce between two places forever.
+  const applyPanel = useCallback((panel, data, { record = true } = {}) => {
     if (!VALID_PANELS.includes(panel)) return;
     // Preserve the panel's existing data when caller omits the data arg — this
     // is how the sidebar / chat-card "switch back" returns the user to their
@@ -122,6 +136,10 @@ export function WorkspaceProvider({ children }) {
     const nextData = data === undefined
       ? (panel === "plan" ? {} : (panelDataByPanelRef.current[panel] ?? {}))
       : (data ?? {});
+    // `record: false` is the back/forward escape hatch — a replay must not push
+    // the view it just left, or a step would bounce between two places forever.
+    const entry = { panel, data: nextData };
+    setTrail((t) => (record ? visit(t, entry) : land(t, entry)));
     setActivePanel(panel);
     setPanelDataByPanel((prev) => ({ ...prev, [panel]: nextData }));
     if (data !== undefined) setOpenTick((t) => t + 1);
@@ -135,14 +153,40 @@ export function WorkspaceProvider({ children }) {
     setChatScope(deriveChatScope(panel, nextData));
   }, [syncUrl]);
 
+  const openPanel = useCallback((panel, data) => {
+    applyPanel(panel, data);
+  }, [applyPanel]);
+
+  // Step one place along the trail. Replays that entry's data explicitly so the
+  // user lands on the exact sub-view they were on, not that panel's latest state.
+  // The trail transition and the panel open are separate: stepBack/stepForward
+  // own the stacks, applyPanel({record:false}) just opens what they hand back.
+  const step = useCallback((take) => {
+    const moved = take(trail);
+    if (!moved) return;
+    setTrail(moved.trail);
+    applyPanel(moved.entry.panel, moved.entry.data, { record: false });
+  }, [trail, applyPanel]);
+
+  const goBack = useCallback(() => step(stepBack), [step]);
+  const goForward = useCallback(() => step(stepForward), [step]);
+
+  // Closing ends the trail — stacks AND current place. Clearing `current` is what
+  // keeps the next open clean: leave it set and that first open would stack the
+  // pre-close place, so Prev would be back immediately.
+  const resetPanelTrail = useCallback(() => {
+    setTrail((t) => (t === EMPTY_TRAIL ? t : clearTrail()));
+  }, []);
+
   const closePanel = useCallback(() => {
     setActivePanel(null);
     // Keep panelDataByPanel + openedPanels — persistent panels stay warm. (The
     // Plans panel still reopens to its list; that reset lives in openPanel so it
     // covers every open path, not just close→reopen.)
     setChatScope(null);
+    resetPanelTrail();
     syncUrl(null, {});
-  }, [syncUrl]);
+  }, [syncUrl, resetPanelTrail]);
 
   // Open the Canvas image editor as a modal. Source shape:
   //   { imageUrl, assetId }                       — edit a library asset
@@ -161,13 +205,15 @@ export function WorkspaceProvider({ children }) {
       if (prev === "campaigns" || prev === "products") {
         // Dismissing the chat scope chip is an explicit "drop this context"
         // signal — clear the panel's sub-view too so reopening shows the root.
+        // This closes the panel, so the trail goes with it, same as closePanel.
         setPanelDataByPanel((data) => ({ ...data, [prev]: {} }));
+        resetPanelTrail();
         syncUrl(null, {});
         return null;
       }
       return prev;
     });
-  }, [syncUrl]);
+  }, [syncUrl, resetPanelTrail]);
 
   // Checklist prefill bridge — set from GettingStartedChecklist, consumed by PersistentChatPanel
   const [checklistPrefill, setChecklistPrefill] = useState(null);
@@ -218,6 +264,8 @@ export function WorkspaceProvider({ children }) {
       activeConversationId, setActiveConversationId,
       openConvRequest, openConversation,
       checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
+      previousPanel: peekBack(trail), goBack,
+      nextPanel: peekForward(trail), goForward,
       openPanel, closePanel, clearChatScope, toggleMenu, navigateToCampaign, setChatScopeCampaignName, triggerNewChat, triggerLibrary,
     }}>
       {children}
@@ -230,6 +278,10 @@ export function useWorkspace() {
     useContext(WorkspaceContext) || {
       openPanel: () => {},
       closePanel: () => {},
+      goBack: () => {},
+      goForward: () => {},
+      previousPanel: null,
+      nextPanel: null,
       openCanvasModal: () => {},
       closeCanvasModal: () => {},
       clearChatScope: () => {},

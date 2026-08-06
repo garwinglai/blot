@@ -53,7 +53,16 @@ export default function ActiveView({
   // either the messages or the input region change height.
   return (
     <div className="flex-1 flex flex-col overflow-hidden min-h-0">
-      <div ref={scrollContainerRef} className="flex flex-col flex-1 min-h-0 h-0 overflow-y-auto overflow-x-hidden">
+      {/* Top fade. The chat-scope chip ("Chatting with: …") floats over this
+          column as an opaque pill, so a message sitting at that scroll offset
+          had its first line sliced in half behind it — readable text, hidden.
+          Masking the top 2.25rem means anything passing under the chip fades
+          out instead of being chopped, at every scroll position, with no
+          knowledge of whether the chip is showing. */}
+      <div
+        ref={scrollContainerRef}
+        className="flex flex-col flex-1 min-h-0 h-0 overflow-y-auto overflow-x-hidden [mask-image:linear-gradient(to_bottom,transparent_0,#000_2.25rem)]"
+      >
         {/* flex-1 makes this wrapper fill the viewport when the conversation is
             short (so the input stays pinned to the bottom) and grow past it when
             there are enough messages to scroll. */}
@@ -64,7 +73,9 @@ export default function ActiveView({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
-            className="w-full px-4 flex-1 pb-4"
+            // pt-9 clears the floating chip so the newest message never comes to
+            // REST underneath it — the mask above only handles the scroll-past.
+            className="w-full px-4 flex-1 pt-9 pb-4"
           >
             <div className="max-w-2xl mx-auto">
             {isLoadingOlder && (

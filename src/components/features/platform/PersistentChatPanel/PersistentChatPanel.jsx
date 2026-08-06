@@ -14,7 +14,6 @@ import { useEffect, useRef } from "react";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useChatOrchestration } from "./useChatOrchestration";
 import { useGettingStarted } from "@/hooks/getting-started";
-import ChatContextChip from "@/app/(platform)/ChatContextChip";
 
 export default function PersistentChatPanel() {
   const o = useChatOrchestration();
@@ -58,13 +57,6 @@ export default function PersistentChatPanel() {
               "radial-gradient(ellipse 72% 100% at 50% 0%, rgba(15,23,42,0.14), transparent 72%)",
           }}
         />
-      </div>
-      {/* Chat-scope chip — which conversation this column is bound to. Floats
-          over the top as an overlay so messages scroll clean to the top edge
-          behind it. pointer-events-none lets clicks reach the messages under
-          it; self-hides when there's no scope. */}
-      <div className="absolute top-2 inset-x-0 z-10 flex justify-center pointer-events-none empty:hidden">
-        <ChatContextChip />
       </div>
       <AnimatePresence mode="wait" initial={false}>
         {!o.hasActiveConversation ? (

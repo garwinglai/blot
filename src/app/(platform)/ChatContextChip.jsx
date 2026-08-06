@@ -21,9 +21,15 @@ export default function ChatContextChip() {
   if (!label || !activePanel) return null;
 
   return (
-    <div className="inline-flex w-max items-center gap-1.5 px-2.5 py-1 rounded-full bg-sand border border-slate/15 shadow-[0_2px_8px_-2px_rgba(15,23,42,0.15)] text-[11px] text-ink/75">
+    // Sits in the gutter above the chat border, not floating over messages — so
+    // no drop shadow to lift it off the content, and sized to the gutter row.
+    // No border either: the fill alone carries the pill, and an outline in a row
+    // this small just reads as a second edge next to the panel's own.
+    <div className="inline-flex w-max max-w-full items-center gap-1.5 px-2 py-0.5 rounded-full bg-sand text-[11px] text-ink/75">
       <ChatBubbleLeftIcon className="w-3 h-3 shrink-0 text-ink/60" />
-      <span className="whitespace-nowrap">{label}</span>
+      {/* min-w-0 so a long campaign name truncates inside the chip instead of
+          stretching it past the column and knocking it off center. */}
+      <span className="min-w-0 truncate">{label}</span>
     </div>
   );
 }

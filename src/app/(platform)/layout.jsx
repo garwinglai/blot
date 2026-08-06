@@ -14,6 +14,7 @@ import ChatRailPanel from "@/components/features/platform/ChatRailPanel";
 import WorkspaceShell from "@/components/features/platform/WorkspaceShell";
 import CanvasModal from "@/components/features/platform/CanvasModal";
 import SidebarLogo from "./SidebarLogo";
+import BetaBadge from "./BetaBadge";
 
 // Runs from the SSR'd HTML before the platform paints, so dark mode never
 // flashes light first. Only platform routes render this layout, so the public
@@ -129,11 +130,18 @@ export default function PlatformLayout({ children }) {
                 nav groups stacked top-down (New/History/Alerts + panel nav +
                 Settings/Docs). shrink-0 so it reserves horizontal space and the
                 workspace columns render to its right, running clean to the top. */}
-            {/* pb-44 reserves room for the fixed bottom-left dock (alerts / note
-                / bug, ~144px tall at bottom-6) so the expanded sidebar caps just
-                above those buttons instead of running over them. */}
-            <div className="flex flex-col items-stretch justify-start gap-2 pl-4 pr-3 pt-3 pb-44 shrink-0 min-h-0 w-[calc(60px+1.75rem)]">
-              <SidebarLogo />
+            {/* The bottom padding reserves exactly the fixed bottom-left dock
+                (FeedbackWidget) so the expanded sidebar grows to the largest
+                height that still clears it, then scrolls internally. Measured:
+                bottom-6 (24) + feedback button (40) + gap-3 (12) + bell (40) +
+                the bell's unread badge overhang (4) = 120, plus the same gap-2
+                (8) the rail cards use between themselves = 128 (pb-32). Update
+                this if a button is added to the dock. */}
+            <div className="flex flex-col items-stretch justify-start gap-2 pl-4 pr-3 pt-3 pb-32 shrink-0 min-h-0 w-[calc(60px+1.75rem)]">
+              <div className="shrink-0 flex flex-col items-stretch gap-1">
+                <SidebarLogo />
+                <BetaBadge />
+              </div>
               <ChatRailPanel />
               <AppSidebar />
             </div>

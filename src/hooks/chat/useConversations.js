@@ -295,7 +295,10 @@ export function useConversations(initialId = null) {
       } catch (_) {}
     }
     setCurrentId(null);
-    window.history.replaceState(null, "", "/home");
+    // Keep the query string. The open panel lives there (?panel=…&cid=…), and a
+    // new chat must not close it — only the /c/<id> path segment is dropped.
+    const search = typeof window !== "undefined" ? window.location.search : "";
+    window.history.replaceState(null, "", `/home${search}`);
   }, []);
 
   return {

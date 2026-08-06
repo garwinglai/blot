@@ -22,12 +22,14 @@ export default function SidebarLogo() {
     startTransition(() => router.push("/home"));
   };
 
+  // shrink-0 so a tall expanded sidebar below absorbs all the squeeze itself
+  // instead of stealing a few pixels off the mark.
   return (
     <Link
       href="/home"
       onClick={handleLogoClick}
       aria-label="Blot home"
-      className={`flex items-center justify-center py-1.5 hover:opacity-80 transition-opacity ${
+      className={`shrink-0 flex items-center justify-center py-1.5 hover:opacity-80 transition-opacity ${
         isPending ? "opacity-60" : ""
       }`}
     >
