@@ -1,6 +1,6 @@
 /**
- * Partial-regen generator. Used by `apply_field_revision` when the user
- * explicitly asks to regenerate specific fields ("regenerate the hook").
+ * Partial-regen generator. Used by `propose_ad_regeneration` (and the per-row
+ * redraft button behind it) when the user asks to redraft specific fields.
  *
  * Produces ONE strong value per requested field (matching the single-field
  * shape used by the batch generator). Variants were removed across the
@@ -27,11 +27,10 @@ const PER_REGEN_TIMEOUT_MS = 30_000;
 // in the editor UI, not rejected by the schema.
 //
 // Slot-architecture note: regenerating primary_text via this path produces
-// a flat string with no slot breakdown. The caller (applyFieldRevision)
-// nulls out creative.primary_text_breakdown when this field is replaced,
-// so downstream code doesn't treat a stale breakdown as authoritative.
-// Full re-roll (regenerateAd) is the path that produces a fresh slot
-// structure.
+// a flat string with no slot breakdown, so a stored breakdown no longer maps
+// to the text. Callers that persist this value clear
+// creative.primary_text_breakdown alongside it; a full cohort build
+// (generateSingleAd) is what produces a fresh slot structure.
 const FIELD_SCHEMAS = {
   headline: z.string().min(3).max(META_LIMITS.headline.api_max),
   primary_text: z.string().min(20).max(META_LIMITS.primary_text.api_max),

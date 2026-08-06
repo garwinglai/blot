@@ -6,7 +6,16 @@
  * reloads, navigation, and logouts. Stale state is derived; click state is
  * persisted here.
  *
- * Allowed metadata updates: pending_action_status, applied_changes.
+ * Allowed metadata updates: pending_action_status, applied_changes,
+ * pending_action_payload.
+ *
+ * `pending_action_payload` replaces the payload of the message's existing
+ * pending_action, and only that — the action name and id are re-attached from
+ * what's stored, so a card can never rewrite itself into a different action.
+ * The ad-redraft card uses it when the user redrafts one row or edits the
+ * proposed image: without persistence those in-place changes would vanish on
+ * the next message refetch.
+ *
  * Validation: the user must own the message's conversation.
  */
 
@@ -24,10 +33,16 @@ export async function PATCH(request, { params }) {
 
     const { id } = await params;
     const body = await request.json();
-    const { pending_action_status, applied_changes } = body || {};
+    const { pending_action_status, applied_changes, pending_action_payload } = body || {};
 
-    if (!ALLOWED_STATUSES.has(pending_action_status)) {
+    // A payload-only update carries no status — the card is still pending, it
+    // just holds different content than it did a moment ago.
+    const isPayloadOnly = pending_action_payload != null && pending_action_status === undefined;
+    if (!isPayloadOnly && !ALLOWED_STATUSES.has(pending_action_status)) {
       return NextResponse.json({ error: "Invalid pending_action_status" }, { status: 400 });
+    }
+    if (pending_action_payload != null && typeof pending_action_payload !== "object") {
+      return NextResponse.json({ error: "pending_action_payload must be an object" }, { status: 400 });
     }
 
     // Fetch the message + parent conversation to verify ownership
@@ -51,13 +66,23 @@ export async function PATCH(request, { params }) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const nextMetadata = {
-      ...(existing.metadata || {}),
-      pending_action_status,
-      applied_action_at: new Date().toISOString(),
-    };
+    const nextMetadata = { ...(existing.metadata || {}) };
+    if (!isPayloadOnly) {
+      nextMetadata.pending_action_status = pending_action_status;
+      nextMetadata.applied_action_at = new Date().toISOString();
+    }
     if (applied_changes != null) {
       nextMetadata.applied_changes = applied_changes;
+    }
+    if (pending_action_payload != null) {
+      // Swap ONLY the payload. Everything else about the action — its name, its
+      // id — comes from what's already stored, so this can never turn one kind
+      // of card into another.
+      const stored = existing.metadata?.pending_action;
+      if (!stored?.action) {
+        return NextResponse.json({ error: "Message has no pending action to update" }, { status: 400 });
+      }
+      nextMetadata.pending_action = { ...stored, payload: pending_action_payload };
     }
 
     // Update is gated by RLS — see the "Users can update messages in their

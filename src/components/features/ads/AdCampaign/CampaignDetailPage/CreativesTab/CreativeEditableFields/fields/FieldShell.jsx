@@ -14,12 +14,18 @@ import Tooltip from "@/components/ui/Tooltip";
  *
  * `info` (optional): static "what is this" help. Renders a ⓘ beside the
  * label whose text shows on hover/focus — same pattern as PlanContextRow.
+ *
+ * `saving` vs `updating`: saving is the user's own keystrokes going out;
+ * updating is an approved Blot change coming in. Different directions, so they
+ * say different things — "the field went quiet for a second" should never be
+ * the only signal that a change the user approved is landing.
  */
 export default function FieldShell({
   label,
   hint,
   info,
   saving,
+  updating,
   error,
   as = "label",
   required = false,
@@ -47,8 +53,9 @@ export default function FieldShell({
           )}
         </span>
         <span className="shrink-0 flex items-baseline gap-2 text-[11px]">
-          {saving && <span className="text-[10px] text-slate/45">saving…</span>}
-          {error && !saving && <span className="text-[10px] text-red-600">{error}</span>}
+          {updating && <span className="text-[10px] text-plum">updating…</span>}
+          {saving && !updating && <span className="text-[10px] text-slate/45">saving…</span>}
+          {error && !saving && !updating && <span className="text-[10px] text-red-600">{error}</span>}
           {/*
             Hint accepts either a string (rendered in quiet slate) or a React
             element (rendered as-is so child can own its color — e.g. the

@@ -25,7 +25,7 @@ export default function HeadlineField({ planId, adIndex, creative, onSaved, onPr
   });
 
   const text = value?.headlines?.[0]?.text || "";
-  const isPulsing = useRegenPulse(adIndex, "headline", text);
+  const { isPulsing, isPending } = useRegenPulse(adIndex, "headline", text);
 
   return (
     <FieldShell
@@ -33,14 +33,16 @@ export default function HeadlineField({ planId, adIndex, creative, onSaved, onPr
       hint={<CharCounter field="headline" text={text} />}
       required
       saving={saving}
+      updating={isPending}
       error={error}
     >
       <input
         type="text"
         value={text}
         onChange={(e) => onChange(buildCopyWithHeadline(creative.copy, e.target.value))}
+        disabled={isPending}
         maxLength={META_LIMITS.headline.api_max}
-        className={`w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 bg-card text-ink focus:outline-none focus:ring-2 focus:ring-plum/30 ${isPulsing ? "animate-blot-field-pulse" : ""}`}
+        className={`w-full text-[12px] px-3 py-2 rounded-md border border-slate/25 bg-card text-ink focus:outline-none focus:ring-2 focus:ring-plum/30 ${isPulsing ? "animate-blot-field-pulse" : ""} ${isPending ? "opacity-50" : ""}`}
         placeholder="Bold one-liner shown below the image"
       />
     </FieldShell>

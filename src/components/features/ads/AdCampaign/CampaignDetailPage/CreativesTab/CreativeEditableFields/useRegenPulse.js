@@ -3,33 +3,38 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * Returns true for ~2.6s when the field's `currentValue` changes
- * following a `blot:field-regenerated` window event with detail =
- * { adIndex, fields[] } that includes this field's key.
+ * Tracks one field through a Blot-driven regeneration, and reports both halves:
  *
- * Two-step trigger — intent (event) then confirmation (value change) —
- * because Blot's apply_field_revision tool runs mid-chat-stream and
- * the new value doesn't land in the input until SWR refetches the
- * cohort draft. Firing the pulse purely on the event would expire
- * the animation before the visible swap. Firing it purely on value
- * change would flash for every external edit (a stream write to a
- * neighbor, the initial generation pass, etc.).
+ *   isPending — a `blot:field-regenerated` event named this field and its value
+ *               hasn't landed yet. The field shows an "updating…" state, so an
+ *               approved change reads as in-flight instead of as nothing
+ *               happening for the second or two the write takes.
+ *   isPulsing — true for ~2.6s right after the new value lands, so the swap is
+ *               visible. Silent text changes are easy to miss.
  *
- * Pending state auto-clears after 30s in case Blot errors and the
- * value never updates — prevents an unrelated future edit from
- * triggering a spurious pulse.
+ * Two-step trigger — intent (event) then confirmation (value change) — because
+ * the write runs server-side and the new value doesn't reach the input until SWR
+ * refetches the cohort draft. Firing the pulse purely on the event would expire
+ * the animation before the visible swap. Firing it purely on value change would
+ * flash for every external edit (a stream write to a neighbor, the initial
+ * generation pass, etc.).
  *
- * The actual visual is a CSS keyframe (.animate-blot-field-pulse)
- * defined in globals.css.
+ * Pending auto-clears after 30s in case Blot errors and the value never updates
+ * — otherwise the field would sit in "updating…" forever, and an unrelated later
+ * edit would trigger a spurious pulse.
+ *
+ * The pulse visual is a CSS keyframe (.animate-blot-field-pulse) in globals.css.
  */
 export function useRegenPulse(adIndex, fieldKey, currentValue) {
   const [isPulsing, setIsPulsing] = useState(false);
-  const pendingRef = useRef(false);
+  // State, not a ref: the field renders its "updating…" affordance off this, so
+  // a change has to re-render.
+  const [isPending, setIsPending] = useState(false);
   const pendingTimeoutRef = useRef(null);
   const prevValueRef = useRef(currentValue);
   const pulseTimeoutRef = useRef(null);
 
-  // Listen for the "user requested regen" intent.
+  // Listen for the "this field is being regenerated" intent.
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (!fieldKey) return;
@@ -38,11 +43,9 @@ export function useRegenPulse(adIndex, fieldKey, currentValue) {
       if (!detail) return;
       if (detail.adIndex !== adIndex) return;
       if (!Array.isArray(detail.fields) || !detail.fields.includes(fieldKey)) return;
-      pendingRef.current = true;
+      setIsPending(true);
       if (pendingTimeoutRef.current) clearTimeout(pendingTimeoutRef.current);
-      pendingTimeoutRef.current = setTimeout(() => {
-        pendingRef.current = false;
-      }, 30_000);
+      pendingTimeoutRef.current = setTimeout(() => setIsPending(false), 30_000);
     }
     window.addEventListener("blot:field-regenerated", onRegen);
     return () => {
@@ -56,8 +59,8 @@ export function useRegenPulse(adIndex, fieldKey, currentValue) {
     if (!fieldKey) return;
     if (currentValue === prevValueRef.current) return;
     prevValueRef.current = currentValue;
-    if (!pendingRef.current) return;
-    pendingRef.current = false;
+    if (!isPending) return;
+    setIsPending(false);
     if (pendingTimeoutRef.current) {
       clearTimeout(pendingTimeoutRef.current);
       pendingTimeoutRef.current = null;
@@ -73,7 +76,7 @@ export function useRegenPulse(adIndex, fieldKey, currentValue) {
       cancelAnimationFrame(raf);
       if (pulseTimeoutRef.current) clearTimeout(pulseTimeoutRef.current);
     };
-  }, [currentValue, fieldKey]);
+  }, [currentValue, fieldKey, isPending]);
 
-  return isPulsing;
+  return { isPulsing, isPending };
 }

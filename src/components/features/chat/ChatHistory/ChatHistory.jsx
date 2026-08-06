@@ -2,7 +2,9 @@
 
 import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { ChatMessage } from "../ChatMessage";
+import { ReviewPromptCard } from "@/components/features/feedback";
 import { computeSupersededUseCreativeIds } from "../GeneratedImageCard/computeSuperseded";
+import { computeSupersededRedraftIds } from "../AdRegenerationApprovalCard/computeSupersededRedrafts";
 import { SupersededCreativesProvider } from "../GeneratedImageCard/SupersededCreativesContext";
 import { parseAddressConfirm } from "../BusinessAddressChoice/addressPromptText";
 
@@ -71,6 +73,12 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
   // Save to library; only their Use-creative button is disabled.
   const supersededUseCreativeIds = useMemo(
     () => computeSupersededUseCreativeIds(messages),
+    [messages],
+  );
+  // Redraft cards an newer proposal for the same ad has replaced — they render
+  // as a record, without buttons.
+  const supersededRedraftIds = useMemo(
+    () => computeSupersededRedraftIds(messages),
     [messages],
   );
   // Durable resolved-state for the inline address card (entered vs skipped).
@@ -168,6 +176,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             conversationId={conversationId}
             isLatestPendingMessage={message.role === "assistant" && message.id === latestPendingId}
             isLatestActivePlanEdit={message.role === "assistant" && message.id === latestActivePlanEditId}
+            redraftSuperseded={supersededRedraftIds.has(message.id)}
             goChipStale={
               message.role === "assistant"
               && latestUserMessageIndex >= 0
@@ -266,6 +275,10 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
       {isLoading && (pipelineSteps?.length > 0 || !streamingContent) && (
         <ChatMessage key="thinking" isThinking thinkingStep={thinkingStep} thinkingContent={thinkingContent} pipelineSteps={pipelineSteps} />
       )}
+      {/* Testimonial ask, at the foot of the thread once the turn settles. The
+          card self-hides unless the server says this user is eligible, so the
+          only gate here is "don't interrupt a stream in progress". */}
+      {!isLoading && messages.length > 0 && <ReviewPromptCard />}
     </div>
     </SupersededCreativesProvider>
   );

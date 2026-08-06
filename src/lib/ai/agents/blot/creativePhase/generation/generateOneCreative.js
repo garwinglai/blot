@@ -100,6 +100,11 @@ async function generateOneCreativeImpl({
   suppressOverlayText = false, // force NO on-image text (the video path: model-
                                // rendered text warps/crops when animated, so the
                                // clip is clean and the message rides in the copy)
+  skipCopy = false, // produce the IMAGE only and return generatedCopy: null. Used
+                    // by the per-ad "regenerate the image" action, where the copy
+                    // on the box is the user's and must survive untouched —
+                    // writing it would be wrong, and generating it would be a
+                    // paid LLM call thrown away.
 }) {
   // Ground each reference image with its product's title/description when a
   // product_id was supplied (others stay ungrounded — the image is still the
@@ -153,14 +158,15 @@ async function generateOneCreativeImpl({
   // the copy so the ad has primary text + headline for Meta; the user can edit
   // it in the form. The first reference URL is the image the user pointed at.
   if (useImageAsIs) {
-    const resolvedCtx = await ctxPromise;
-    const generatedCopy = await generateSingleAd({
-      ctx: resolvedCtx,
-      angle,
-      adIndex: Number.isInteger(adIndex) ? adIndex : 0,
-      directedHook,
-      priorAdsInAngle,
-    });
+    const generatedCopy = skipCopy
+      ? null
+      : await generateSingleAd({
+          ctx: await ctxPromise,
+          angle,
+          adIndex: Number.isInteger(adIndex) ? adIndex : 0,
+          directedHook,
+          priorAdsInAngle,
+        });
     return {
       imageResult: { ok: true, url: referenceUrls[0] },
       generatedCopy,
@@ -181,13 +187,15 @@ async function generateOneCreativeImpl({
   if (Array.isArray(referenceAdUrls) && referenceAdUrls.filter(Boolean).length > 0) {
     const referenceAdUrl = referenceAdUrls.filter(Boolean)[0];
     const resolvedCtx = await ctxPromise;
-    const copyPromise = generateSingleAd({
-      ctx: resolvedCtx,
-      angle,
-      adIndex: Number.isInteger(adIndex) ? adIndex : 0,
-      directedHook,
-      priorAdsInAngle,
-    });
+    const copyPromise = skipCopy
+      ? Promise.resolve(null)
+      : generateSingleAd({
+          ctx: resolvedCtx,
+          angle,
+          adIndex: Number.isInteger(adIndex) ? adIndex : 0,
+          directedHook,
+          priorAdsInAngle,
+        });
     // INSPIRED restages the product into a new scene, so a clean cutout helps —
     // the old setting can't bleed into the new composition. EXACT does not:
     // the chat replicate_ad tool (the path that actually produces good exact
@@ -280,17 +288,19 @@ async function generateOneCreativeImpl({
   // ground on the same brand/product facts. Kick off copy immediately so it runs
   // in parallel with the visual concept + image.
   const resolvedCtx = await ctxPromise;
-  const copyPromise = generateSingleAd({
-    ctx: resolvedCtx,
-    angle,
-    adIndex: Number.isInteger(adIndex) ? adIndex : 0,
-    // directedHook was missing here — the main generate path, the one that
-    // builds most ads. The cohort brief pass plans a distinct hook per ad and it
-    // was being dropped on the floor; only the `angle.hook` fallback inside
-    // buildAdPrompt kept cohort builds from re-inventing an opener each time.
-    directedHook,
-    priorAdsInAngle,
-  });
+  const copyPromise = skipCopy
+    ? Promise.resolve(null)
+    : generateSingleAd({
+        ctx: resolvedCtx,
+        angle,
+        adIndex: Number.isInteger(adIndex) ? adIndex : 0,
+        // directedHook was missing here — the main generate path, the one that
+        // builds most ads. The cohort brief pass plans a distinct hook per ad and it
+        // was being dropped on the floor; only the `angle.hook` fallback inside
+        // buildAdPrompt kept cohort builds from re-inventing an opener each time.
+        directedHook,
+        priorAdsInAngle,
+      });
 
   // DIRECTION. No LLM writes a scene here, on purpose (see angleDirection.js).
   // Two kinds of direction, treated differently:

@@ -510,8 +510,8 @@ async function runBlotImpl(args) {
     // Creative-phase signals — the creative tool surface only registers when
     // there's actually a plan in the creative phase. activeAdIndex flows from
     // pageContext via loadCreativePhase and lets per-ad tools
-    // (propose_field_revision, regenerate_single_ad) default to the focused ad
-    // when the user omits an explicit index.
+    // (propose_ad_regeneration) default to the focused ad when the user omits an
+    // explicit index.
     creativePhase: !!creativePhase,
     creativePhasePlanId: creativePhase?.planId || null,
     activeAdIndex: typeof creativePhase?.activeAdIndex === "number" ? creativePhase.activeAdIndex : null,

@@ -70,7 +70,7 @@ function AddImageButton({ onClick }) {
  * X to remove it. Editing is a single instruction box — describe the change and
  * the model localizes it. In-memory session, no schema changes.
  */
-export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = null, adEdit = null, onClose }) {
+export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = null, adEdit = null, proposalEdit = null, onClose }) {
   const s = useCanvasStudio();
   const { rawAssets, isLoading: assetsLoading, updateGeneratedImageUrl, saveGeneratedImage, refetch: refetchAssets } = useAssets();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -216,7 +216,8 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
   // crop), persist, then close.
   const canUpdateCreative = !!(
     ((chatEdit?.messageId && chatEdit?.entryId) ||
-      (adEdit?.planId && Number.isInteger(adEdit?.adIndex))) &&
+      (adEdit?.planId && Number.isInteger(adEdit?.adIndex)) ||
+      (proposalEdit?.planId && proposalEdit?.messageId)) &&
     s.image
   );
   const handleUpdateCreative = async () => {
@@ -227,6 +228,40 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
       const dataUrl = await flattenComposite();
       if (!dataUrl) {
         s.setError("Couldn't read the edited image. Try a different image source.");
+        return;
+      }
+
+      // Proposal edit: the image is a suggestion on an approval card, not the
+      // ad's image. Save it to the library (bind: false leaves the ad alone) and
+      // hand it back to the card, which swaps it into the row the user is still
+      // deciding on. Approving the card is what puts it on the ad.
+      if (proposalEdit?.planId) {
+        const r = await fetch(`/api/cohort-drafts/${proposalEdit.planId}/edit-image`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ad_index: proposalEdit.adIndex,
+            image_data_url: dataUrl,
+            bind: false,
+            edit_prompt: s.image?.prompt || null,
+            source_asset_id: source.assetId || null,
+          }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d?.error || `Update failed (${r.status})`);
+        await refetchAssets?.();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("blot:proposal-image-edited", {
+            detail: {
+              messageId: proposalEdit.messageId,
+              changeIndex: proposalEdit.changeIndex,
+              cardIndex: proposalEdit.cardIndex ?? null,
+              assetId: d.asset?.id,
+              url: d.asset?.url,
+            },
+          }));
+        }
+        onClose?.();
         return;
       }
 

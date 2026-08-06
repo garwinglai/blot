@@ -12,7 +12,7 @@ import { ApprovalCard } from "../ApprovalCard";
 import PlanEditApprovalCard from "../PlanEditApprovalCard";
 import CampaignActionApprovalCard from "../CampaignActionApprovalCard";
 import MultiActionApprovalCard from "../MultiActionApprovalCard";
-import FieldRevisionApprovalCard from "../FieldRevisionApprovalCard";
+import AdRegenerationApprovalCard from "../AdRegenerationApprovalCard";
 import AssetUploadPromptCard from "../AssetUploadPromptCard";
 import { buildPlanEditPayload } from "@/lib/ads/business/applyPlanEdit";
 import { mutate as globalMutate } from "swr";
@@ -333,7 +333,7 @@ function renderProseWithCards({ message, variant, onSendMessage, goChipStale }) 
   return <MessageContent content={content} isUser={false} variant={variant} onSendMessage={onSendMessage} goChipStale={goChipStale} />;
 }
 
-export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, businessAddressResolution = null, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [] }) {
+export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, redraftSuperseded = false, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, businessAddressResolution = null, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [] }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
@@ -747,24 +747,31 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         chat, confirm_creative_plan tool fires and starts generation
         immediately. No card surface.
       */}
-      {pendingAction && pendingAction.action === "propose_field_revision" && (
-        <FieldRevisionApprovalCard
+      {pendingAction && pendingAction.action === "propose_ad_regeneration" && (
+        <AdRegenerationApprovalCard
           pendingAction={pendingAction}
+          messageId={message.id}
+          superseded={redraftSuperseded}
           appliedStatus={message.metadata?.pending_action_status || null}
+          appliedResult={message.metadata?.applied_changes || null}
           messageIdReady={Boolean(message.id) && !String(message.id).startsWith("temp-")}
           onRefetchMessages={onRefetchMessages}
           onPersistStatus={async ({ status, appliedChanges }) => {
             if (!message.id || String(message.id).startsWith("temp-")) return;
-            try {
-              await fetch(`/api/messages/${message.id}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ pending_action_status: status, applied_changes: appliedChanges }),
-              });
-              onRefetchMessages?.();
-            } catch (err) {
-              console.error("[propose-field-revision] persist status threw", err);
+            // Errors propagate to the card on purpose: it holds the button in
+            // its loading state until this settles, so swallowing a failure here
+            // would spin, stop, and leave the card looking untouched with no
+            // explanation.
+            const res = await fetch(`/api/messages/${message.id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ pending_action_status: status, applied_changes: appliedChanges }),
+            });
+            if (!res.ok) {
+              console.error("[propose-ad-regeneration] persist status failed", res.status);
+              throw new Error("Couldn't save that. Try again.");
             }
+            onRefetchMessages?.();
           }}
         />
       )}
@@ -791,7 +798,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         && pendingAction.action !== "update_plan"
         && pendingAction.action !== "campaign_action"
         && pendingAction.action !== "multi_action"
-        && pendingAction.action !== "propose_field_revision"
+        && pendingAction.action !== "propose_ad_regeneration"
         && pendingAction.action !== "request_asset_upload"
         && isLatestPendingMessage && (
         <ApprovalCard

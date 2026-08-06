@@ -175,7 +175,7 @@ export function createGenerateCreativeTool(ctx) {
 
         // The ads already written for this angle, so the copy pass opens
         // DIFFERENTLY instead of restating the same line. Same read
-        // applyFieldRevision uses. Without it the only thing keeping a new ad
+        // propose_ad_regeneration uses. Without it the only thing keeping a new ad
         // distinct is prose in the chat prompt, with the sibling ads sitting
         // right there in context to imitate.
         const priorAdsInAngle = targetBox

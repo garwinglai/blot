@@ -14,13 +14,18 @@
  * With `card_index` the same flow rebinds ONE carousel card instead of the ad's
  * single asset — the rest of the cards[] array is untouched.
  *
+ * With `bind: false` steps 1-2 run and step 3 does NOT: the edited image lands
+ * in the library and the ad is left exactly as it was. That's the path for
+ * editing an image that is still only a PROPOSAL (the ad-redraft approval card),
+ * where writing to the ad is the approve button's job and nothing else's.
+ *
  * Mirrors the row PATCH endpoint's auth + draft load; the only extra work is
  * turning the data URL into a durable asset first. Returns the updated draft (so
  * the editor re-renders) plus the new asset (so the assets cache can absorb it).
  *
  * Body:   { ad_index: number, image_data_url: string, card_index?: number,
- *            edit_prompt?: string, source_asset_id?: string }
- * Returns: { draft, asset }
+ *            edit_prompt?: string, source_asset_id?: string, bind?: boolean }
+ * Returns: { draft, asset } — `draft` is null when bind is false.
  */
 
 import { NextResponse } from "next/server";
@@ -81,6 +86,8 @@ export async function POST(request, { params }) {
       ? body.edit_prompt.trim().slice(0, 4000)
       : null;
     const sourceAssetId = typeof body?.source_asset_id === "string" ? body.source_asset_id : null;
+    // Default true — every existing caller edits an image that IS the ad's.
+    const bind = body?.bind !== false;
     const decoded = decodeDataUrl(body?.image_data_url);
     if (!decoded) {
       return NextResponse.json(
@@ -164,6 +171,13 @@ export async function POST(request, { params }) {
       await supabase.storage.from("assets").remove([storagePath]);
       console.error("[edit-image insert]", insertErr.message);
       return NextResponse.json({ error: "Failed to save asset" }, { status: 500 });
+    }
+
+    // ── Proposal edit: the image is a suggestion the user hasn't accepted yet.
+    // It belongs in the library (they made it, it cost them something) but NOT
+    // on the ad — approving the proposal is what puts it there.
+    if (!bind) {
+      return NextResponse.json({ draft: null, asset: { ...asset, url: signed.signedUrl } });
     }
 
     // ── Point the ad at the new asset. applyRowUpdate("asset", id) swaps asset_id

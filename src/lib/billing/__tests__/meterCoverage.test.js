@@ -43,7 +43,7 @@ const COVERED_BY_SCOPE = {
   "lib/ai/agents/strategist/funnelEstimatorGrounded.js": "runBlot (via computeBudgetRecommendation)",
   "lib/ai/agents/blot/creativePhase/vision/describeProvidedImages.js": "runBlot",
   "lib/ai/agents/blot/creativePhase/vision/describeProvidedVideo.js": "runBlot (via describeProvidedImages)",
-  "lib/ai/agents/blot/creativePhase/generation/regenerateFields.js": "runBlot (via applyFieldRevision tool)",
+  "lib/ai/agents/blot/creativePhase/generation/regenerateFields.js": "runBlot (via propose_ad_regeneration tool) + redraft-part route",
 
   // Campaign analysis — analyzeCampaign wraps the whole pipeline.
   "lib/ai/agents/strategist/funnelEstimator.js": "runBlot + analyzeCampaign",

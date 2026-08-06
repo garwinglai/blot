@@ -58,6 +58,8 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
   const [activeTab, setActiveTab] = useState("feed");
   const [carouselSurface, setCarouselSurface] = useState("facebook");
   const [regenOpen, setRegenOpen] = useState(false);
+  // The regeneration runs inside a chat turn, so this clears on
+  // blot:chat-turn-complete (see below), not on a fetch we own.
   const [isRegenerating, setIsRegenerating] = useState(false);
   const safetyTimerRef = useRef(null);
   // rawAssets, not assets: the transformed list renames mime_type -> mimeType
@@ -65,35 +67,31 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
   // the raw rows.
   const { rawAssets, isLoading: assetsLoading } = useAssets();
 
-  // Posts the regen prompt into chat via the same `blot:auto-send` pipe
-  // CampaignDetailContent uses for plan-approval auto-prompts. Blot
-  // picks up the message, calls apply_field_revision (direct write, no
-  // approval card), and the cohort-draft SWR poll + per-field cache
-  // push refresh the form. We also fire `blot:field-regenerated` so the
-  // matching field components pulse their borders when the new values
-  // land — silent text swaps would otherwise be easy to miss.
-  const handleRegenConfirm = useCallback((message, fieldKeys) => {
-    if (typeof window === "undefined") return;
+  // The request goes into chat via the same `blot:auto-send` pipe
+  // CampaignDetailContent uses for plan-approval auto-prompts. Blot picks it up,
+  // calls propose_ad_regeneration, and answers with an approval card carrying
+  // the new copy and picture. Nothing on this ad changes until the user approves
+  // there — so there is deliberately no write, and no success state, here.
+  //
+  // We don't fire `blot:field-regenerated` at this point either: that event now
+  // means "an approved change is landing", and the fields it names go into their
+  // updating state. Blot is only drafting a proposal yet.
+  const handleRegenConfirm = useCallback((message) => {
+    if (typeof window === "undefined" || !message) return;
     setIsRegenerating(true);
-    // Safety auto-clear: if the chat-turn-complete event somehow never
-    // fires (network error, abort, stuck stream), don't leave the
-    // button spinning forever. 60s is well past the per-regen timeout.
+    // Safety auto-clear: if the chat-turn-complete event somehow never fires
+    // (network error, abort, stuck stream), don't leave the button spinning
+    // forever. Image generation runs 60-120s inside the turn, so this sits past
+    // the route's own 300s ceiling rather than under it.
     if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
-    safetyTimerRef.current = setTimeout(() => setIsRegenerating(false), 60_000);
-    window.dispatchEvent(new CustomEvent("blot:auto-send", {
-      detail: { text: message },
-    }));
-    if (creative?.ad_index != null && Array.isArray(fieldKeys) && fieldKeys.length > 0) {
-      window.dispatchEvent(new CustomEvent("blot:field-regenerated", {
-        detail: { adIndex: creative.ad_index, fields: fieldKeys },
-      }));
-    }
-  }, [creative?.ad_index]);
+    safetyTimerRef.current = setTimeout(() => setIsRegenerating(false), 310_000);
+    window.dispatchEvent(new CustomEvent("blot:auto-send", { detail: { text: message } }));
+  }, []);
 
-  // Clear the loading state when the chat turn finishes — same event
-  // useCohortDraft listens for to refetch the draft. By the time the
-  // turn ends, apply_field_revision has either written the new values
-  // (success) or errored. Either way the button should stop spinning.
+  // Clear the loading state when the chat turn finishes — the same event
+  // useCohortDraft listens for to refetch the draft. By then Blot has either
+  // posted the approval card or said why it couldn't, so the button is done
+  // spinning either way. What happens next is the user's call, on the card.
   useEffect(() => {
     if (typeof window === "undefined") return;
     function onTurnComplete() {
@@ -154,11 +152,21 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
   });
   const cardsLoading = assetsLoading && previewCards.some((c) => c.asset_id && !c.asset);
 
-  // Regenerate only makes sense once there's a real ad on the page — an image
-  // AND copy to redraft. On an unstarted box (or one with just an image and no
-  // copy yet) the button has nothing to act on, so we hide it entirely.
+  // Regenerate only makes sense once there's a real ad on the page — media AND
+  // copy to redraft. On an unstarted box (or one with just an image and no copy
+  // yet) the button has nothing to act on, so we hide it entirely. A carousel's
+  // media lives in `cards`, not `asset_id`, so it counts too.
   const hasCopyToRegen = Boolean(previewCopy.primary_text || previewCopy.headline);
-  const showRegenerate = Boolean(effectiveAssetId) && hasCopyToRegen;
+  const hasMedia = Boolean(effectiveAssetId) || previewCards.length > 0;
+  const showRegenerate = hasMedia && hasCopyToRegen;
+
+  // What the regenerate modal calls the picture, and what the server will redraw
+  // it as. Video is asset-determined, not a stored media_type — a drop-in clip
+  // leaves the column at "image" — so the bound asset's mime decides, the same
+  // rule MediaTypeField and the push bridge use.
+  const regenMediaType = isCarousel
+    ? "carousel"
+    : (previewAsset?.mime_type || "").startsWith("video/") ? "video" : "image";
 
   const previewBrand = {
     name: brand?.business_name || products?.[0]?.name?.split(" ")[0] || "Your Brand",
@@ -301,6 +309,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
         isOpen={regenOpen}
         onClose={() => setRegenOpen(false)}
         adIndex={creative?.ad_index ?? 0}
+        mediaType={regenMediaType}
         onConfirm={handleRegenConfirm}
       />
     </div>

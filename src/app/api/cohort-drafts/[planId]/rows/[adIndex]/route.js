@@ -2,10 +2,15 @@
  * Granular per-row updates for the cohort draft.
  *
  * PATCH /api/cohort-drafts/:planId/rows/:adIndex
- *   Body: { row_key: 'angle'|'asset'|'landing_url'|'cta'|'copy', value: any, lock?: boolean }
+ *   Body: { row_key: 'angle'|'asset'|'landing_url'|'cta'|'copy', value: any,
+ *           lock?: boolean, if_matches?: any }
  *
  *   - Updates a single row on a single ad in the draft.
  *   - When `lock` is provided, also flips the lock on that row.
+ *   - When `if_matches` is provided, the write is refused with 409 if the row
+ *     has moved since the caller read it (see lib/ads/cohortDraft/rowBaseline).
+ *     This is the ONLY guard against one writer clobbering another, and it lives
+ *     here because this endpoint is where every writer meets.
  *   - Re-derives status server-side after the update.
  *   - Returns the updated draft so the caller can re-render.
  *
@@ -22,6 +27,7 @@ import {
   setLock,
   WRITABLE_ROW_KEYS,
 } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { findRowConflicts } from "@/lib/ads/cohortDraft/rowBaseline";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -46,7 +52,7 @@ export async function PATCH(request, { params }) {
     } catch {
       return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     }
-    const { row_key, value, lock } = body || {};
+    const { row_key, value, lock, if_matches } = body || {};
     if (!WRITABLE_ROW_KEYS.includes(row_key)) {
       return NextResponse.json(
         { error: `row_key must be one of: ${WRITABLE_ROW_KEYS.join(", ")}` },
@@ -79,6 +85,20 @@ export async function PATCH(request, { params }) {
         { error: `No creative with ad_index=${adIndex} in this draft` },
         { status: 404 },
       );
+    }
+
+    // Concurrency guard. The caller told us what it believed the row held; if
+    // the ad has moved on, refuse and hand back what moved so the caller can ask
+    // the user instead of silently overwriting their work.
+    if (if_matches !== undefined) {
+      const conflicts = findRowConflicts(draft.creatives[idx], row_key, if_matches);
+      if (conflicts.length > 0) {
+        console.log("[cohort-drafts PATCH conflict]", { planId, adIndex, row_key, fields: conflicts.map((c) => c.field) });
+        return NextResponse.json(
+          { error: "row_changed", conflicts, draft },
+          { status: 409 },
+        );
+      }
     }
 
     const updatedCreative = applyRowUpdate(draft.creatives[idx], row_key, value);

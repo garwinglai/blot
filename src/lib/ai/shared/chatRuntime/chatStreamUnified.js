@@ -275,7 +275,12 @@ export async function* chatStreamUnified({
           };
           yield { planDocument };
         } else if (
-          (part.toolName === "propose_plan_edit" || part.toolName === "reevaluate_plan") &&
+          (part.toolName === "propose_plan_edit"
+            || part.toolName === "reevaluate_plan"
+            // The ad-redraft card: a regenerated ad waiting on the user's yes.
+            // Its payload isn't campaign_action-shaped, so it needs naming here
+            // or the card never reaches the message metadata.
+            || part.toolName === "propose_ad_regeneration") &&
           parsed.pending_action
         ) {
           pendingAction = parsed.pending_action;

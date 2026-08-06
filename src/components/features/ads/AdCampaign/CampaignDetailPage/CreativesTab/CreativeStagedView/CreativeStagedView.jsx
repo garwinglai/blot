@@ -113,6 +113,20 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
   const onPreviewChange = useCallback((key, value) => {
     setLiveOverlay((prev) => ({ ...prev, [key]: value }));
   }, []);
+
+  // An approved change just landed on this plan from outside the form (the chat's
+  // regeneration card, the canvas editor). The overlay only holds local preview
+  // overrides, and every one of them is stale the moment the server writes — keep
+  // them and the preview would keep showing the old copy over the new draft.
+  useEffect(() => {
+    if (typeof window === "undefined" || !planId) return;
+    function onExternalWrite(e) {
+      if (e?.detail?.planId && e.detail.planId !== planId) return;
+      setLiveOverlay({});
+    }
+    window.addEventListener("blot:ad-image-updated", onExternalWrite);
+    return () => window.removeEventListener("blot:ad-image-updated", onExternalWrite);
+  }, [planId]);
   const searchParams = useSearchParams();
 
   const urlIdx = parseAdParam(searchParams?.get("ad"));

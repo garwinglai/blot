@@ -67,6 +67,7 @@ export default function CanvasModal() {
             seedAssetId={canvasModal.assetId}
             chatEdit={canvasModal.chatEdit || null}
             adEdit={canvasModal.adEdit || null}
+            proposalEdit={canvasModal.proposalEdit || null}
             onClose={closeCanvasModal}
           />
         </div>

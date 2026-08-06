@@ -4,23 +4,41 @@ import { useState } from "react";
 import { Modal } from "@/components/ui";
 
 /**
- * Modal triggered by the "Regenerate ad" button. User checks which copy
- * fields they want Blot to redraft for the focused ad, then clicking
- * Regenerate posts a chat message via the existing `blot:auto-send`
- * pipeline ("Regenerate the headline and hook for ad N."). Blot reads
- * that, regenerates only those fields, and the SWR poll + per-field
- * cache push handle pulling the new values into the form.
+ * Modal triggered by the "Regenerate ad" button. User checks which parts of the
+ * focused ad they want Blot to redraft.
  *
- * Asset is intentionally excluded — asset regen is a separate flow
- * (image generation) that doesn't fit alongside text regen.
+ * Picking the parts is the whole job here — the request goes into chat via the
+ * existing `blot:auto-send` pipe, Blot calls propose_ad_regeneration, and the
+ * result comes back as an approval card with everything pre-checked. NOTHING on
+ * the ad changes until the user approves there, so this modal never writes and
+ * never needs to know whether the work succeeded.
+ *
+ * Chat, not a direct call, because the card is where the user reacts: "shorter
+ * headline", "different scene". That conversation only works if the request
+ * started in the conversation.
  */
 
-const REGEN_FIELDS = [
-  { key: "hook", label: "Hook", phrase: "hook" },
+const COPY_FIELDS = [
   { key: "headline", label: "Headline", phrase: "headline" },
   { key: "primary_text", label: "Primary text", phrase: "primary text" },
   { key: "description", label: "Description", phrase: "description" },
 ];
+
+const IMAGE_KEY = "__image__";
+
+// The picture is called what it is on this ad, so the checkbox matches what the
+// Format field above it says.
+function imageLabel(mediaType) {
+  if (mediaType === "carousel") return "Carousel images";
+  if (mediaType === "video") return "Ad video";
+  return "Ad image";
+}
+
+function imagePhrase(mediaType) {
+  if (mediaType === "carousel") return "the carousel images";
+  if (mediaType === "video") return "the ad video";
+  return "the ad image";
+}
 
 function joinHuman(words) {
   if (words.length === 0) return "";
@@ -29,8 +47,13 @@ function joinHuman(words) {
   return `${words.slice(0, -1).join(", ")}, and ${words[words.length - 1]}`;
 }
 
-export default function RegenerateAdModal({ isOpen, onClose, adIndex, onConfirm }) {
+export default function RegenerateAdModal({ isOpen, onClose, adIndex, mediaType = "image", onConfirm }) {
   const [selected, setSelected] = useState(() => new Set());
+
+  const options = [
+    { key: IMAGE_KEY, label: imageLabel(mediaType) },
+    ...COPY_FIELDS,
+  ];
 
   const toggle = (key) => {
     setSelected((prev) => {
@@ -48,14 +71,15 @@ export default function RegenerateAdModal({ isOpen, onClose, adIndex, onConfirm 
 
   const handleRegen = () => {
     if (selected.size === 0) return;
-    const chosenKeys = REGEN_FIELDS
-      .filter((f) => selected.has(f.key))
-      .map((f) => f.key);
-    const phrases = REGEN_FIELDS
-      .filter((f) => selected.has(f.key))
-      .map((f) => f.phrase);
-    const message = `Regenerate the ${joinHuman(phrases)} for ad ${adIndex + 1}.`;
-    onConfirm?.(message, chosenKeys);
+    const phrases = [];
+    if (selected.has(IMAGE_KEY)) phrases.push(imagePhrase(mediaType));
+    for (const f of COPY_FIELDS) if (selected.has(f.key)) phrases.push(`the ${f.phrase}`);
+    // Named parts and an explicit "show me first" — the tool description already
+    // routes a regenerate ask to the approval card, and this leaves no room to
+    // read the request as permission to write.
+    onConfirm?.(
+      `Regenerate ${joinHuman(phrases)} for ad ${adIndex + 1}. Show me the new version for approval before changing anything.`,
+    );
     setSelected(new Set());
     onClose?.();
   };
@@ -63,10 +87,11 @@ export default function RegenerateAdModal({ isOpen, onClose, adIndex, onConfirm 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title="Regenerate parts of this ad" showCloseButton>
       <p className="text-[12px] text-slate/70 mb-4">
-        Pick which parts to redraft. Blot will regenerate only what you select.
+        Pick which parts to redraft. Blot regenerates only what you select and
+        shows you the new version in chat before anything changes here.
       </p>
       <div className="space-y-1 mb-5">
-        {REGEN_FIELDS.map((field) => {
+        {options.map((field) => {
           const checked = selected.has(field.key);
           return (
             <label

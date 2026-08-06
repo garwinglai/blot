@@ -6,6 +6,7 @@ import { useAssets } from "@/hooks/brand";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { MIN_CAROUSEL_CARDS, MAX_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { useFieldSaver } from "../useFieldSaver";
+import { useRegenPulse } from "../useRegenPulse";
 import FieldShell from "./FieldShell";
 import AssetPickerModal from "./AssetPickerModal";
 import AssetPreviewModal from "./AssetPreviewModal";
@@ -32,6 +33,14 @@ export default function CarouselCardsField({ planId, adIndex, creative, onSaved,
   });
 
   const cards = Array.isArray(value) ? value : [];
+  // An approved carousel regeneration is landing. Every card's picture is being
+  // swapped, so hold each row's skeleton until the new asset ids arrive.
+  const { isPending: swapping } = useRegenPulse(
+    adIndex,
+    "cards",
+    cards.map((c) => c?.asset_id || "").join(","),
+  );
+
   const assetById = useMemo(() => {
     const m = {};
     for (const a of rawAssets || []) m[a.id] = a;
@@ -73,6 +82,7 @@ export default function CarouselCardsField({ planId, adIndex, creative, onSaved,
         as="div"
         required
         saving={saving}
+        updating={swapping}
         error={error}
         hint={`${cards.length}/${MAX_CAROUSEL_CARDS}`}
       >
@@ -85,8 +95,9 @@ export default function CarouselCardsField({ planId, adIndex, creative, onSaved,
                 index={i}
                 card={card}
                 asset={asset}
-                // Card has an image, the asset row just hasn't landed yet.
-                resolving={assetsLoading && Boolean(card.asset_id) && !asset}
+                // Card has an image, the asset row just hasn't landed yet — or an
+                // approved redraw is on its way in.
+                resolving={swapping || (assetsLoading && Boolean(card.asset_id) && !asset)}
                 total={cards.length}
                 onPickImage={() => setPickerFor(i)}
                 onEnlarge={() => asset?.url && setEnlarged({ url: asset.url, label: null, asset })}

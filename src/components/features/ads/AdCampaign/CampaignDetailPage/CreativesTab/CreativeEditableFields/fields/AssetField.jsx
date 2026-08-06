@@ -7,6 +7,7 @@ import { useAssets } from "@/hooks/brand";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { CREATIVE_ASPECTS, aspectToCss } from "@/lib/ads/creative/aspectRatio";
 import { useFieldSaver } from "../useFieldSaver";
+import { useRegenPulse } from "../useRegenPulse";
 import FieldShell from "./FieldShell";
 import AssetPickerModal from "./AssetPickerModal";
 import AssetPreviewModal from "./AssetPreviewModal";
@@ -40,6 +41,11 @@ export default function AssetField({ planId, adIndex, creative, onSaved, onPrevi
     onSaved,
     onLocalChange: (v) => onPreviewChange?.("asset_id", v || null),
   });
+
+  // An approved image regeneration is landing. Hold the skeleton until the new
+  // asset_id arrives, so the old image doesn't sit there looking like nothing
+  // happened while the write and the assets refetch complete.
+  const { isPending: swapping } = useRegenPulse(adIndex, "asset", value);
 
   const assetById = useMemo(() => {
     const m = {};
@@ -90,7 +96,7 @@ export default function AssetField({ planId, adIndex, creative, onSaved, onPrevi
   // separate fetch. Until that lands there's an id with nothing behind it, and
   // falling through to the "+ Asset" button below would tell the user this ad
   // has no image when one is seconds away. Show the box instead.
-  const resolving = assetsLoading && !primary && Boolean(value);
+  const resolving = (assetsLoading && !primary && Boolean(value)) || swapping;
 
   return (
     <>
@@ -99,10 +105,11 @@ export default function AssetField({ planId, adIndex, creative, onSaved, onPrevi
         as="div"
         required
         saving={saving}
+        updating={swapping}
         error={error}
         hint={<ChangeButton onClick={() => setPickerOpen(true)} hasAsset={Boolean(value)} />}
       >
-        {primary ? (
+        {primary && !swapping ? (
           <div className="flex items-start gap-3">
             <PrimaryAsset
               thumb={primary}

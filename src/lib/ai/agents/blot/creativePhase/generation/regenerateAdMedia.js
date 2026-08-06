@@ -1,0 +1,190 @@
+/**
+ * regenerateAdMedia — redraw ONE ad's picture in its EXISTING format.
+ *
+ * The media half of the "Regenerate ad" flow. It produces new pixels and saves
+ * them to the asset library, and that is ALL it does: the ad itself is never
+ * touched here. Binding is the caller's job, and in the live flow the caller is
+ * an approval card the user has to click. Generating and committing are separate
+ * steps on purpose (CLAUDE.md human-in-the-loop).
+ *
+ * Format is preserved, not re-decided — a carousel comes back a carousel with
+ * the same number of cards, a video comes back a video, a single image comes
+ * back a single image. The user asked for a redraw, not a different kind of ad.
+ *
+ * Returns { assetId } | { cards } on success, { error, message } on failure,
+ * where `message` is the plain-English line to show the user.
+ */
+
+import { MIN_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
+import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
+import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
+import { meterFor } from "@/lib/billing/credits";
+import { generateOneCreative } from "./generateOneCreative";
+import { generateCarouselCards } from "./generateCarouselCards";
+import { generateProductMotionVideo } from "./generateProductMotionVideo";
+import { resolveBoxMode } from "./buildCohortCreatives";
+import { isAiMotionEnabled } from "../flag";
+
+/**
+ * Which format this ad actually is today. Carousel is a real column; VIDEO is
+ * not — a creative is a video when its bound asset is a video file (the same
+ * rule MediaTypeField and the push bridge use, since a drop-in clip leaves
+ * media_type at "image"). So the asset's mime, not the column, decides.
+ */
+export async function resolveAdMediaType(supabase, userId, box) {
+  if (box?.media_type === "carousel" && (box?.cards || []).length > 0) return "carousel";
+  if (!box?.asset_id) return "image";
+  const { data: asset } = await supabase
+    .from("assets")
+    .select("mime_type")
+    .eq("id", box.asset_id)
+    .eq("user_id", userId)
+    .maybeSingle();
+  return (asset?.mime_type || "").startsWith("video/") ? "video" : "image";
+}
+
+/**
+ * @param {Object} args
+ * @param {Object} args.supabase
+ * @param {string} args.userId
+ * @param {string} args.planId
+ * @param {Object} args.plan  - campaign_plans row
+ * @param {Object} args.box   - the creative box being redrawn
+ * @param {Object} [args.ctx] - runtime ctx (imageModel), when one exists
+ */
+export async function regenerateAdMedia({ supabase, userId, planId, plan, box, ctx = null }) {
+  const adIndex = box?.ad_index;
+
+  // The angle is the brief. Without one there's nothing to draw toward, and a
+  // generic product-on-a-background render spends real money — the same honest
+  // failure the cohort build takes (see generateOneCreative's no_direction).
+  if (!box?.angle) {
+    return {
+      error: "no_angle",
+      message: "This ad has no angle yet, so there's nothing to redraw it from. Agree the direction first.",
+    };
+  }
+
+  const mediaType = await resolveAdMediaType(supabase, userId, box);
+  if (mediaType === "video" && !isAiMotionEnabled()) {
+    return {
+      error: "video_regen_unavailable",
+      message: "Blot can't redraw a video ad yet. Swap the clip in the Asset field instead.",
+    };
+  }
+
+  // Same mode resolution the cohort build uses, with ONE deliberate change: an
+  // `as_is` box (the user's own finished creative, dropped in) would come back
+  // byte-identical, since as-is skips generation entirely. Regenerating it means
+  // generating FROM their image instead — treat it as a seed.
+  const providedAssetId = box?.provided_image?.asset_id || null;
+  const urlByAssetId = providedAssetId
+    ? await resolveAssetUrls(supabase, userId, [providedAssetId])
+    : {};
+  const resolved = resolveBoxMode(box, urlByAssetId);
+  const mode = resolved.mode === "as_is" ? "seed" : resolved.mode;
+
+  const product = getPlanProduct(plan?.plan_data) || plan?.plan_data?.product || null;
+  const baseArgs = {
+    ctx: { imageModel: ctx?.imageModel || null, userId, supabase },
+    supabase,
+    userId,
+    plan,
+    product,
+    angle: box.angle,
+    adIndex,
+    // Reference mode passes no product seed: the shared image is the STYLE, and
+    // the real product is resolved downstream from the catalog.
+    productImageUrls: mode === "reference" ? [] : (resolved.seedUrls || []),
+    referenceAdUrls: mode === "reference" && resolved.referenceUrl ? [resolved.referenceUrl] : [],
+    replicateExactly: mode === "reference" && resolved.replicateExactly,
+    // The picture changes; the words on the ad are decided separately (and only
+    // if the user asked for them), so don't pay for copy nobody will read.
+    skipCopy: true,
+  };
+
+  console.log("[regenerate-media] start", { planId, adIndex, mode, mediaType });
+
+  if (mediaType === "carousel") {
+    const existing = Array.isArray(box.cards) ? box.cards : [];
+    // The generator floors at MIN_CAROUSEL_CARDS, so asking for one card back
+    // would return two and break the positional swap below. A one-card carousel
+    // can't be pushed to Meta anyway — say so instead of silently reshaping it.
+    if (existing.length < MIN_CAROUSEL_CARDS) {
+      return {
+        error: "carousel_missing_cards",
+        message: `This carousel needs at least ${MIN_CAROUSEL_CARDS} cards before Blot can redraw it.`,
+      };
+    }
+    const { cards } = await generateCarouselCards({
+      baseArgs, planId, userId, supabase, cardCount: existing.length,
+    });
+    // generateCarouselCards drops failed cards, which shifts every later card's
+    // position. A partial set can't be mapped back onto the existing cards
+    // safely, so keep the carousel exactly as it was and say so, rather than
+    // silently rebuilding it with the wrong images in the wrong slots.
+    if (cards.length !== existing.length) {
+      return {
+        error: `carousel_partial:${cards.length}/${existing.length}`,
+        message: "Only some carousel images came back, so nothing changed. Try again.",
+      };
+    }
+    // Positional swap: each card keeps its own headline and description, and
+    // only the picture changes.
+    return { cards: existing.map((c, i) => ({ ...c, asset_id: cards[i].asset_id })), mediaType };
+  }
+
+  if (mediaType === "video") {
+    const res = await generateProductMotionVideo({
+      baseArgs, planId, userId, supabase,
+      // Required, not optional: runFalOp only reserves credits when given a
+      // meter, and a reel is the most expensive thing Blot generates.
+      meter: meterFor({ userId, supabase }, "video"),
+    });
+    if (res.videoAssetId) return { assetId: res.videoAssetId, mediaType };
+    // The clip failed but the seed frame may have landed. Don't silently
+    // downgrade the ad's format to an image — the user asked for a video back.
+    return {
+      error: res.error || "video_generation_failed",
+      message: "The video didn't come back this time, so nothing changed. Try again.",
+      instruction: res.instruction || null,
+    };
+  }
+
+  const gen = await generateOneCreative(baseArgs);
+  if (gen?.error === "no_product_image") {
+    return {
+      error: "no_product_image",
+      message: "There's no product photo to build from. Add one to the product, then try again.",
+    };
+  }
+  if (gen?.error || !gen?.imageResult?.ok) {
+    return {
+      error: gen?.error || gen?.imageResult?.error || "image_generation_failed",
+      message: gen?.imageResult?.outOfCredits
+        ? "You're out of image credits."
+        : "The image didn't come back this time, so nothing changed. Try again.",
+      instruction: gen?.instruction || null,
+    };
+  }
+
+  const saved = await saveImageToAssets({
+    imageUrl: gen.imageResult.url,
+    fileName: `regen-${String(planId).slice(0, 8)}-ad${adIndex}`,
+    userId,
+    supabase,
+    category: "lifestyle",
+    sourceUrl: gen.imageResult.url,
+    // The exact text the image model got, so the owner can always read back why
+    // this version looks the way it does.
+    generationPrompt: gen.instruction || null,
+  });
+  if (!saved?.success || !saved?.data?.id) {
+    return {
+      error: `asset_save_failed: ${saved?.error || "unknown"}`,
+      message: "The new image couldn't be saved. Try again.",
+    };
+  }
+  return { assetId: saved.data.id, previewUrl: saved.data.url || null, mediaType };
+}
