@@ -43,6 +43,7 @@ const run = (tables, userCreatedAt = daysAgo(10)) =>
 const plan = (over = {}) => ({
   id: "p1",
   status: "draft",
+  source: "blot_authored",
   campaign_entity_id: null,
   updated_at: daysAgo(5),
   last_analyzed_at: null,
@@ -103,6 +104,26 @@ describe("evaluateReviewPrompt — ladder", () => {
       testimonials: { data: null },
       campaign_plans: {
         data: [plan({ status: "pushed", updated_at: new Date(Date.now() - 600000).toISOString() })],
+      },
+    });
+    expect(r).toMatchObject({ eligible: false, reason: "too_early" });
+  });
+
+  // The analyze route flips inferred plans to status='pushed' so cron watches
+  // them. Counting that as a launch would fire the prompt off the onboarding
+  // checklist's "Analyze your campaign" step, 24h later, through this rung.
+  it("does not treat an analyzed inferred plan as shipped", async () => {
+    const r = await run({
+      testimonials: { data: null },
+      campaign_plans: {
+        data: [
+          plan({
+            status: "pushed",
+            source: "meta_inferred",
+            updated_at: daysAgo(3),
+            last_analyzed_at: daysAgo(3),
+          }),
+        ],
       },
     });
     expect(r).toMatchObject({ eligible: false, reason: "too_early" });

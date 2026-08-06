@@ -10,8 +10,11 @@
  *                    top — but it can never block, because it depends on Meta
  *                    metrics having synced, which is not something the user
  *                    did and not something we control.
- *   shipped          they pushed a plan to Meta and 24h have passed. They
+ *   shipped          Blot pushed a plan to Meta and 24h have passed. They
  *                    finished the core job. Deterministic and Blot-owned.
+ *                    Excludes meta_inferred plans — the analyze route flips
+ *                    those to status='pushed' too, so status alone would
+ *                    count a mere analysis as a launch.
  *   analyzed         they analyzed TWO campaigns successfully. Not one: the
  *                    first analysis is an onboarding checklist item, so it
  *                    measures compliance rather than value. The second is
@@ -83,7 +86,7 @@ export async function evaluateReviewPrompt({ userId, userCreatedAt, supabase }) 
   // ── Plans are the spine of every rung below. No plan, no opinion ──
   const { data: plans } = await supabase
     .from("campaign_plans")
-    .select("id, status, campaign_entity_id, updated_at, last_analyzed_at, analysis_error")
+    .select("id, status, source, campaign_entity_id, updated_at, last_analyzed_at, analysis_error")
     .eq("user_id", userId)
     .order("updated_at", { ascending: false });
 
@@ -93,7 +96,18 @@ export async function evaluateReviewPrompt({ userId, userCreatedAt, supabase }) 
   if (await beatBreakEven({ userId, plans, supabase })) return yes("beat_break_even");
 
   // ── Rung 2: they shipped one, and the dust has settled ────────────
-  const pushed = plans.filter((p) => p.status === "pushed");
+  //
+  // status='pushed' alone is NOT "they pushed to Meta". The analyze route
+  // flips inferred plans to 'pushed' so cron keeps watching them, so a plan
+  // that was only ever analyzed carries the same status as one Blot actually
+  // launched. Excluding meta_inferred is what separates them: an inferred
+  // plan is a retrofit of a campaign that already existed in Meta, so Blot
+  // never pushed it.
+  //
+  // Without this filter, analyzing one imported campaign — which is the
+  // onboarding checklist item — fires the prompt 24h later through this rung,
+  // which is exactly the contamination the `analyzed` rung guards against.
+  const pushed = plans.filter((p) => p.status === "pushed" && p.source !== "meta_inferred");
   const settled = pushed.some(
     (p) => p.updated_at && now - new Date(p.updated_at).getTime() >= HOURS_AFTER_PUSH * 60 * 60 * 1000
   );
