@@ -21,6 +21,8 @@
  * Pure — no IO, fully unit-testable.
  */
 
+import { AWARENESS_GUIDANCE } from "./frameworks";
+
 const MAX_DESCRIPTION_CHARS = 200;
 
 // A sticker treatment works on "25% OFF" and falls apart on "Designed to live in
@@ -99,6 +101,11 @@ export function buildArtDirectorPrompt({
   siblingDirections = [],
   userScene = null,
 } = {}) {
+  // Awareness decides what the picture has to accomplish before it can sell
+  // anything: a reader who doesn't know the problem exists cannot be closed by a
+  // price. It is the single most useful fact here, so it goes in as guidance
+  // rather than a bare label.
+  const stage = angle?.awareness || angle?.awareness_level || null;
   const facts = [
     line("Product", product?.title),
     line("What it is", (product?.description || "").slice(0, MAX_DESCRIPTION_CHARS)),
@@ -107,6 +114,7 @@ export function buildArtDirectorPrompt({
     line("This ad's angle", angle?.label),
     line("The hook the copy leads with", angle?.hook),
     line("Why this buyer acts", angle?.buyer_reason),
+    stage ? `Reader already knows: ${stage} — ${AWARENESS_GUIDANCE[stage] || ""}` : null,
     line("Live offer", offer),
   ].filter(Boolean);
 
@@ -210,7 +218,10 @@ export function buildArtDirectorPrompt({
     "",
     "[PICK HOW THE PICTURE ARGUES]",
     REGISTERS.map((r) => `- ${r}`).join("\n"),
-    "Choose the one that sells THIS angle hardest. A set should spread across several — the same "
+    "Choose the one that sells THIS angle hardest, and let the reader's awareness decide: someone "
+    + "who doesn't know the problem exists needs to SEE the problem, so a problem moment or a "
+    + "before/after does real work there. Someone comparing options needs proof — a demo. Someone "
+    + "ready to buy just needs the product shown well. A set should spread across several; the same "
     + "staging three times is a wasted test.",
   );
 

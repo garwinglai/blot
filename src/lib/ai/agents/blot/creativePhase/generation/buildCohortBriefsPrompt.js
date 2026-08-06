@@ -16,10 +16,13 @@
  * Pure + side-effect free so it's unit-testable without a model call.
  */
 
-import { angleStrategyGuidance } from "./frameworks.js";
+import { angleStrategyGuidance, AWARENESS_GUIDANCE, AWARENESS_CHROME } from "./frameworks.js";
 
 function renderAd(ad) {
   const a = ad.angle || {};
+  // `awareness_level` was referenced here long before anything wrote it. The
+  // field is `awareness` now; read both so older locked plans still render.
+  const stage = a.awareness || a.awareness_level || null;
   return [
     `- Ad ${ad.ad_index}:`,
     `    Angle: ${a.label || "(unspecified)"}`,
@@ -27,7 +30,10 @@ function renderAd(ad) {
     a.angle_strategy
       ? `    Motivation lever: ${a.angle_strategy} — ${angleStrategyGuidance(a.angle_strategy)}`
       : null,
-    a.awareness_level ? `    Audience awareness: ${a.awareness_level}` : null,
+    stage ? `    Reader already knows: ${stage} — ${AWARENESS_GUIDANCE[stage] || ""}` : null,
+    stage && AWARENESS_CHROME[stage]
+      ? `    On-image text for this ad: ${AWARENESS_CHROME[stage]}`
+      : null,
     a.hook ? `    Approved hook (lead this ad's copy with it, or a close variant): "${a.hook}"` : null,
   ]
     .filter(Boolean)
@@ -73,8 +79,10 @@ export function buildCohortBriefsPrompt({
     "## What this product replaces",
     'For each ad, name the specific thing this product replaces for that buyer — a plain noun phrase of 2-6 words ("disposable pee pads", "a monthly cleaning service"). One ad in the set is staged as a side-by-side against it, so it has to be a real object that can be photographed, never an abstraction like "wasted money" or "the old way". Look at the product to work out what it displaces. If an angle has no obvious alternative, omit the field — a guess is worse than leaving it out.',
     "",
-    "## Words on the image — decide per ad",
-    'For each ad, decide whether a few words ON the image make it a stronger ad. Many great static ads carry one short line or offer (e.g. "50% OFF", "Never scrub again"). If it helps an ad, put that short line in its overlay_text (a few words, no sentences); if the picture lands on its own, leave overlay_text empty.',
+    "## Words on the image — decide per ad, from its reader's awareness",
+    'For each ad, decide whether a few words ON the image make it a stronger ad. Many great static ads carry one short line or offer (e.g. "50% OFF", "Never scrub again"); many great ones carry nothing. Put that short line in overlay_text (a few words, no sentences), and leave it empty when the picture lands on its own.',
+    "HOW MUCH to put on the image is a STRATEGIC call, not a styling one, and each ad's line above tells you what its stage wants. A cold reader scrolls past anything that announces itself as an ad, so an early-stage ad carrying a banner, badges and a button is a wasted impression. A ready-to-buy reader wants the price and the button, so an offer ad WITHOUT them is equally wasted.",
+    "Follow each ad's own guidance rather than giving the whole set the same treatment — a cohort where every ad has a headline, two callouts and a button is not a test, it is one layout five times. Leave callouts and cta empty on the ads whose stage doesn't want them.",
     "",
     "First think in set_reasoning about how you're keeping the hooks distinct. Then write each ad's hook, what it replaces, and overlay_text.",
   ]

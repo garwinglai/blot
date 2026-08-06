@@ -305,6 +305,63 @@ export const ANGLE_STRATEGIES = [
   "offer",
 ];
 
+/**
+ * AWARENESS — how much the reader already knows when the ad interrupts them.
+ * Eugene Schwartz's five stages (Breakthrough Advertising, 1966), still the
+ * framework performance buyers actually work from.
+ *
+ * This is a DIFFERENT axis from angle_strategy. Strategy is the lever you pull
+ * (pain, identity, cost_value). Awareness is what the reader already knows, and
+ * it decides whether that lever can even land: "25% off" is a strong offer lever
+ * and completely wasted on someone who has never heard of the product.
+ *
+ * On Meta in 2026 this lives on the CREATIVE, not the audience. Broad targeting
+ * plus Advantage+ means prospecting is effectively all cold and the algorithm
+ * finds the buyer, so awareness is expressed by what the ad SAYS and how it
+ * LOOKS — not by picking a segment. (Retargeting is the one real exception.)
+ */
+export const AWARENESS_STAGES = [
+  "unaware",
+  "problem_aware",
+  "solution_aware",
+  "product_aware",
+  "most_aware",
+];
+
+export const AWARENESS_GUIDANCE = {
+  unaware:
+    "Doesn't know they have a problem. The ad's whole job is to name a feeling they haven't put words to. Sells nothing, teaches or entertains. Widest reach, cheapest clicks, slowest to convert.",
+  problem_aware:
+    "Feels the problem, doesn't know solutions exist. Lead with the problem in their own words; the product appears late as the relief.",
+  solution_aware:
+    "Knows solutions like this exist, doesn't know yours or why it's different. This is where comparison, demo and before/after do their work — the job is to prove YOUR version is the one.",
+  product_aware:
+    "Knows your product, hasn't bought. They have a specific objection: price, risk, whether it really works. Attack that objection directly with proof, guarantee, or specifics.",
+  most_aware:
+    "Ready, just needs a reason to act now. Offer, price, deadline, and a clear button. The shortest copy of any stage.",
+};
+
+/**
+ * How much on-image furniture (banner, callout pills, CTA button, badges) suits
+ * each stage. Not a style rule — a strategic one. Heavy chrome announces "this is
+ * an ad", which a cold reader scrolls past and a ready buyer actively wants.
+ *
+ * Guidance for a decider, not a lookup table the generator obeys: a UGC-style
+ * problem_aware ad may still carry a caption, and a most_aware offer ad without a
+ * price is a wasted impression.
+ */
+export const AWARENESS_CHROME = {
+  unaware: "none — it should not look like an ad at all. No headline, no badges, no button.",
+  problem_aware:
+    "little to none. A native-looking post outperforms a designed ad here; at most one short line of text.",
+  solution_aware:
+    "light. A headline earns its place, and callout labels are useful because you are differentiating. Usually no button.",
+  product_aware:
+    "moderate to heavy. Headline plus proof labels; a button is appropriate because they are close.",
+  most_aware:
+    "heavy. Offer, price or deadline set large, and a real call-to-action button. This is the one stage where a loud, obviously-an-ad layout is correct.",
+};
+
 const ANGLE_STRATEGY_GUIDANCE = {
   pain: "Attacks a specific painful moment or recurring frustration. Puts language on something the audience feels but hasn't named.",
   desire: "Ignites aspiration. Shows what life looks like once this is solved — the version of themselves or their world they want.",

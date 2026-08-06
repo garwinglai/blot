@@ -9,7 +9,7 @@
  */
 
 import { z } from "zod";
-import { FRAMEWORK_IDS, HEADLINE_STRATEGIES, ANGLE_STRATEGIES } from "../generation/frameworks";
+import { FRAMEWORK_IDS, HEADLINE_STRATEGIES, ANGLE_STRATEGIES, AWARENESS_STAGES } from "../generation/frameworks";
 
 // Anchor source enum — must match the types renderAnchorBlock surfaces in
 // the [ANCHORS] system-prompt section. Forces Blot to ground every angle
@@ -67,6 +67,16 @@ export const angleProposalSchema = z.object({
   // hypothesis. The whole point of an N-angle cohort is to test N different
   // buyer motivations. Without enforced diversity here, the cohort collapses
   // to "8 framings of the same lever" and the test teaches nothing.
+  // Awareness — WHAT THE READER ALREADY KNOWS when this ad interrupts them. A
+  // second axis to angle_strategy, and the one that decides whether the strategy
+  // can land at all: cost_value is a strong lever and completely wasted on
+  // someone who has never heard of the product.
+  //
+  // It also governs how much on-image furniture the ad should carry, which is
+  // why every ad currently looks identical — nothing was deciding this, so the
+  // brief pass wrote a headline, callouts and a button for all of them.
+  awareness: z.enum(AWARENESS_STAGES).optional()
+    .describe("What this ad's reader ALREADY KNOWS: unaware (doesn't know they have the problem) / problem_aware (feels it, doesn't know solutions exist) / solution_aware (knows solutions, not yours) / product_aware (knows yours, hasn't bought) / most_aware (ready, needs a reason now). Pick the stage this angle actually speaks to. SPREAD the cohort across stages rather than stacking one — a set of five most_aware offer ads only ever talks to people already at the finish line. Sub-threshold budgets should concentrate on solution_aware and product_aware, where conversion is cheapest; add problem_aware only when there is volume to buy reach. This drives how loud the ad's layout should be, so getting it wrong makes an ad that looks nothing like what its reader needs."),
   angle_strategy: z.enum(ANGLE_STRATEGIES)
     .describe("Which buyer motivation this angle attacks. PICK ONE. Across the cohort, MAXIMIZE diversity — propose at most ONE angle per strategy when the buffet has ≤8 angles. pain/desire/time_saving/effort_saving/identity/status/risk_reversal/social_proof/novelty/authority/cost_value/offer. Actively REACH PAST the one or two most obvious selling points — mine the reviews and brand for a strong, less-obvious motivation (a specific pain moment, a risk/objection to remove, an identity or status the buyer wants, a novelty) so the test explores real territory instead of the same two angles every time. A good media buyer tests bets, not just the obvious. CONDITIONAL: use social_proof ONLY when real reviews/sales data exist, and offer ONLY when a real promotion (discount, free shipping, bundle, guarantee) exists — never invent either. If you can't fit a unique strategy, drop the angle instead of duplicating one."),
   // Strategy decisions surfaced to the user at proposal time so they can
