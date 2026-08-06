@@ -92,6 +92,10 @@ const REGISTERS = [
  * @param {string|null} [args.userScene] — the user's OWN art direction, verbatim.
  *        Present on the chat path when they asked for something specific ("on a
  *        marble counter at sunset"). It is a lock, not a suggestion.
+ * @param {string|null} [args.cardScene] — this card's ROLE in a carousel story
+ *        (card 1 stops the scroll, card 2 shows the problem, ...). Every card in
+ *        a carousel shares one angle and one product, so without it the whole
+ *        set gets an identical brief and comes back as five takes of one shot.
  * @returns {string}
  */
 export function buildArtDirectorPrompt({
@@ -105,6 +109,7 @@ export function buildArtDirectorPrompt({
   brand = null,
   siblingDirections = [],
   userScene = null,
+  cardScene = null,
 } = {}) {
   // Awareness decides what the picture has to accomplish before it can sell
   // anything: a reader who doesn't know the problem exists cannot be closed by a
@@ -200,6 +205,22 @@ export function buildArtDirectorPrompt({
       `"${scene}"`,
       "Everything they named must be in the shot, exactly as they described it. Design only "
       + "what they left open. Never substitute, relocate, or 'improve' something they specified.",
+    );
+  }
+
+  // A carousel card's job is not the same as the ad's job. Card 1 has to stop the
+  // scroll, card 3 might have to show the thing working — same angle, same
+  // product, different frame in one story. This is the only thing that separates
+  // one card's brief from the next, so it goes in ABOVE the sibling hints: those
+  // say what to avoid, this says what to do.
+  const card = typeof cardScene === "string" ? cardScene.trim() : "";
+  if (card) {
+    parts.push(
+      "",
+      "[THIS CARD'S JOB IN THE CAROUSEL]",
+      card,
+      "The cards are read in order, so this one has to earn a swipe to the next. Shoot it as "
+      + "its own frame of the story, not as another view of the same setup.",
     );
   }
 

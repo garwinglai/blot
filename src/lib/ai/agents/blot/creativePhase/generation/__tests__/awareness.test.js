@@ -90,3 +90,20 @@ describe("art director sees awareness", () => {
     expect(out).not.toContain("Reader already knows");
   });
 });
+
+describe("carousel card role", () => {
+  it("gives each card a different brief", () => {
+    const args = { product: { title: "Pee pad" }, angle: { label: "Leak-proof" } };
+    const a = buildArtDirectorPrompt({ ...args, cardScene: "Card 1: stop the scroll." });
+    const b = buildArtDirectorPrompt({ ...args, cardScene: "Card 2: show the problem." });
+    expect(a).not.toBe(b);
+    expect(a).toContain("stop the scroll");
+    expect(b).toContain("show the problem");
+    expect(a).toContain("THIS CARD'S JOB IN THE CAROUSEL");
+  });
+
+  it("says nothing about carousels for a single-image ad", () => {
+    const p = buildArtDirectorPrompt({ product: { title: "Pee pad" }, angle: { label: "X" } });
+    expect(p).not.toContain("CAROUSEL");
+  });
+});

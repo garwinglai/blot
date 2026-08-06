@@ -64,6 +64,45 @@ export async function loadDraft(supabase, userId, planId) {
   };
 }
 
+/**
+ * Serialized read-modify-write on one plan's draft.
+ *
+ * `writeDraft` blind-upserts the WHOLE creatives array, so a load → mutate →
+ * write pair is only safe if nothing else writes in between. The fan-out build
+ * (buildCohortCreatives) runs several boxes concurrently and each one binds its
+ * result with exactly that pair — re-loading immediately before writing narrows
+ * the window but does not close it. Two ads that finished 107ms apart is enough:
+ * both loaded the same all-empty snapshot, both wrote, and the second write
+ * silently erased the first ad's bind. The image was generated, paid for, and
+ * saved to `assets`; only the pointer to it was lost, so the box came back empty
+ * with no error anywhere and the run still reported every ad built.
+ *
+ * The chain makes those pairs atomic with respect to each OTHER, which is the
+ * case that actually bit. It's per-process, so it does NOT protect against a
+ * concurrent write from a different request (a user editing a field mid-build) —
+ * that needs a version column on the row, which is a schema change.
+ *
+ * `mutate(creatives, lockedState)` returns `{ creatives, lockedState? }` to
+ * write, or null/undefined to skip the write entirely.
+ */
+const draftWriteChains = new Map();
+
+export async function updateDraft(supabase, userId, planId, mutate) {
+  const prev = draftWriteChains.get(planId) || Promise.resolve();
+  const run = prev.catch(() => {}).then(async () => {
+    const { creatives, locked_state } = await loadDraft(supabase, userId, planId);
+    const next = await mutate(creatives, locked_state);
+    if (!next?.creatives) return null;
+    return writeDraft(supabase, userId, planId, next.creatives, next.lockedState ?? locked_state);
+  });
+  draftWriteChains.set(planId, run);
+  const settle = () => {
+    if (draftWriteChains.get(planId) === run) draftWriteChains.delete(planId);
+  };
+  run.then(settle, settle);
+  return run;
+}
+
 export async function writeDraft(supabase, userId, planId, creatives, lockedState) {
   const normalized = reconcileStatuses(creatives);
   const { error } = await supabase

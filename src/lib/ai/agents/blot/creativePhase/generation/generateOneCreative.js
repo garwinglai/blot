@@ -374,6 +374,11 @@ async function generateOneCreativeImpl({
         // template mode had, except the rest of the ad now gets designed instead
         // of rendered literally.
         userScene: userScene || null,
+        // Carousel card role. It lives in `direction` too, but `direction` is
+        // only read by the TEMPLATE path — so with the art director on, every
+        // card in a carousel was getting a byte-identical brief and coming back
+        // as the same shot N times.
+        cardScene: cardScene || null,
         productImageUrls: seedUrls,
       })
     : null;

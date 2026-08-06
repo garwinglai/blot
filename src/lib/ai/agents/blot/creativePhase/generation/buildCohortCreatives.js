@@ -42,7 +42,7 @@ import { copyFromGeneratedAd } from "./buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
-import { loadDraft, writeDraft, patchPhaseState } from "../tools/sharedHelpers";
+import { loadDraft, updateDraft, patchPhaseState } from "../tools/sharedHelpers";
 import { logEvent } from "@/lib/utils/eventLog";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { meterFor } from "@/lib/billing/credits";
@@ -247,6 +247,39 @@ async function buildCohortCreativesImpl({
   // after the fact instead of vanishing into an ephemeral server log.
   const failedAds = [];
 
+  /**
+   * Bind one finished ad into the draft, atomically with respect to the OTHER
+   * boxes building alongside it.
+   *
+   * This used to be load → findIndex → applyBind → write inline, which is a
+   * read-modify-write on the whole creatives array. Two boxes that finished
+   * within ~100ms of each other both read the same all-empty snapshot and both
+   * wrote it back, so the second one erased the first one's bind. Nothing threw:
+   * the image was generated, charged, and saved to `assets`, `filled` counted it,
+   * and the owner was told every ad was built — while one box sat empty in the
+   * editor with an orphaned asset behind it.
+   *
+   * Returns the written creatives array, or null if the box is no longer there.
+   */
+  const bindBox = async (box, patch) =>
+    updateDraft(supabase, userId, planId, (cur) => {
+      const idx = (cur || []).findIndex((c) => c?.ad_index === box.ad_index);
+      if (idx === -1) return null;
+      cur[idx] = applyBind(cur[idx], patch);
+      return { creatives: cur };
+    });
+
+  /** Row-level progress after each landing so the editor fills in live. */
+  const reportProgress = (creatives, box) =>
+    patchPhaseState(supabase, userId, planId, {
+      generation_progress: {
+        total: (creatives || []).length,
+        completed: (creatives || []).filter((c) => deriveStatus(c) === "complete").length,
+        current_angle: box.angle?.label || null,
+        started_at: new Date().toISOString(),
+      },
+    });
+
   const worker = async (box) => {
     // Credits ran out on an earlier box — stop, don't add another failure.
     if (outOfCredits) return { ok: false };
@@ -315,25 +348,15 @@ async function buildCohortCreativesImpl({
         });
         const boundAssetId = res.videoAssetId || res.fallbackImageAssetId || null;
         if (boundAssetId) {
-          const { creatives: cur, locked_state } = await loadDraft(supabase, userId, planId);
-          const idx = (cur || []).findIndex((c) => c?.ad_index === box.ad_index);
-          if (idx === -1) return { ok: false };
-          cur[idx] = applyBind(cur[idx], {
+          const bound = await bindBox(box, {
             angle: box.angle,
             asset_id: boundAssetId,
             copy: copyFromGeneratedAd(res.generatedCopy),
             cta: res.generatedCopy?.cta || null,
           });
-          await writeDraft(supabase, userId, planId, cur, locked_state);
+          if (!bound) return { ok: false };
           filled++;
-          await patchPhaseState(supabase, userId, planId, {
-            generation_progress: {
-              total: (cur || []).length,
-              completed: (cur || []).filter((c) => deriveStatus(c) === "complete").length,
-              current_angle: box.angle?.label || null,
-              started_at: new Date().toISOString(),
-            },
-          });
+          await reportProgress(bound, box);
           return { ok: true };
         }
         failures++;
@@ -362,24 +385,17 @@ async function buildCohortCreativesImpl({
       // card → single image; zero cards → the same failure path as below.
       if (isCarouselGenEnabled() && mode === "generate" && box?.angle?.recommended_format === "carousel") {
         const { cards, shared, cta } = await generateCarouselCards({ baseArgs, planId, userId, supabase });
-        if (cards.length >= 2 || cards.length === 1) {
-          const { creatives: cur, locked_state } = await loadDraft(supabase, userId, planId);
-          const idx = (cur || []).findIndex((c) => c?.ad_index === box.ad_index);
-          if (idx === -1) return { ok: false };
-          cur[idx] = cards.length >= 2
-            ? applyBind(cur[idx], { angle: box.angle, media_type: "carousel", cards, copy: shared, cta: cta || null })
-            // Only one card came back — ship it as a single image, not a 1-card carousel.
-            : applyBind(cur[idx], { angle: box.angle, asset_id: cards[0].asset_id, copy: shared, cta: cta || null });
-          await writeDraft(supabase, userId, planId, cur, locked_state);
+        if (cards.length >= 1) {
+          const bound = await bindBox(
+            box,
+            cards.length >= 2
+              ? { angle: box.angle, media_type: "carousel", cards, copy: shared, cta: cta || null }
+              // Only one card came back — ship it as a single image, not a 1-card carousel.
+              : { angle: box.angle, asset_id: cards[0].asset_id, copy: shared, cta: cta || null },
+          );
+          if (!bound) return { ok: false };
           filled++;
-          await patchPhaseState(supabase, userId, planId, {
-            generation_progress: {
-              total: (cur || []).length,
-              completed: (cur || []).filter((c) => deriveStatus(c) === "complete").length,
-              current_angle: box.angle?.label || null,
-              started_at: new Date().toISOString(),
-            },
-          });
+          await reportProgress(bound, box);
           return { ok: true };
         }
         // Zero cards generated — treat as a generation failure (same as below).
@@ -490,44 +506,93 @@ async function buildCohortCreativesImpl({
         });
         if (!saved.success || !saved.data?.id) {
           failures++;
-          failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason: `asset_save_failed: ${saved.error || "unknown"}` });
+          const reason = `asset_save_failed: ${saved.error || "unknown"}`;
+          failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason });
+          // Logged like every other failure. This branch and the catch below were
+          // the only two that failed a box without leaving a durable trace, which
+          // is exactly the pair you end up staring at when a box comes back empty.
+          await logEvent({
+            level: "warn",
+            source: "creative-build",
+            eventType: "cohort.box_generation_failed",
+            message: `Ad ${box.ad_index} generated but its image couldn't be saved`,
+            context: { plan_id: planId, ad_index: box.ad_index, mode, reason, instruction: instruction || null },
+            userId,
+          });
           return { ok: false };
         }
         assetId = saved.data.id;
       }
 
-      // Re-load + bind by ad_index so a concurrent write to another box (or a
-      // user edit) isn't clobbered by a stale snapshot.
-      const { creatives: cur, locked_state } = await loadDraft(supabase, userId, planId);
-      const idx = (cur || []).findIndex((c) => c?.ad_index === box.ad_index);
-      if (idx === -1) return { ok: false };
-      cur[idx] = applyBind(cur[idx], {
+      const bound = await bindBox(box, {
         angle: box.angle,
         asset_id: assetId,
         copy: copyFromGeneratedAd(generatedCopy),
         cta: generatedCopy?.cta || null,
       });
-      await writeDraft(supabase, userId, planId, cur, locked_state);
+      if (!bound) {
+        // The box vanished from the draft between seeding and binding. The image
+        // exists in `assets` and is now orphaned — say so, rather than returning
+        // a bare failure the caller counts but can't explain.
+        failures++;
+        failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason: "box_missing_at_bind" });
+        await logEvent({
+          level: "warn",
+          source: "creative-build",
+          eventType: "cohort.box_generation_failed",
+          message: `Ad ${box.ad_index} generated but its box was gone at bind time`,
+          context: { plan_id: planId, ad_index: box.ad_index, mode, reason: "box_missing_at_bind", asset_id: assetId },
+          userId,
+        });
+        return { ok: false };
+      }
       filled++;
-
-      // Row-level progress after each landing so the editor fills in live.
-      await patchPhaseState(supabase, userId, planId, {
-        generation_progress: {
-          total: (cur || []).length,
-          completed: (cur || []).filter((c) => deriveStatus(c) === "complete").length,
-          current_angle: box.angle?.label || null,
-          started_at: new Date().toISOString(),
-        },
-      });
+      await reportProgress(bound, box);
       return { ok: true };
     } catch (boxErr) {
       failures++;
-      failedAds.push({ ad_index: box?.ad_index, angle: box?.angle?.label || null, reason: `threw: ${boxErr?.message || "unknown"}` });
+      const reason = `threw: ${boxErr?.message || "unknown"}`;
+      failedAds.push({ ad_index: box?.ad_index, angle: box?.angle?.label || null, reason });
+      await logEvent({
+        level: "error",
+        source: "creative-build",
+        eventType: "cohort.box_generation_failed",
+        message: `Ad ${box?.ad_index} threw during generation`,
+        context: { plan_id: planId, ad_index: box?.ad_index, reason, stack: boxErr?.stack?.slice(0, 1200) || null },
+        userId,
+      }).catch(() => {});
       return { ok: false };
     }
   };
 
   await runPool(openBoxes, worker, concurrency);
+
+  // TRUST THE DRAFT, NOT THE COUNTER. `filled` counts binds this run ISSUED; it
+  // is not evidence they survived. That gap is what made the lost-update bug
+  // invisible for so long — the run reported 4 of 4 built while one box sat empty
+  // with an orphaned asset behind it. Re-reading the draft once at the end costs
+  // nothing and makes the returned numbers describe what is actually persisted.
+  const { creatives: final } = await loadDraft(supabase, userId, planId);
+  for (const b of openBoxes) {
+    const box = (final || []).find((c) => c?.ad_index === b.ad_index);
+    // Deliberately narrower than deriveStatus: the media landing is the thing a
+    // lost write destroys. A box that has its image but no CTA is a copy gap the
+    // editor already surfaces, not a vanished bind.
+    if (box?.asset_id || (box?.cards || []).length > 0) continue;
+    if (failedAds.some((f) => f.ad_index === b.ad_index)) continue;
+    // Reported as built but isn't there. Something overwrote it.
+    filled = Math.max(0, filled - 1);
+    failures++;
+    failedAds.push({ ad_index: b.ad_index, angle: b.angle?.label || null, reason: "bind_lost" });
+    await logEvent({
+      level: "error",
+      source: "creative-build",
+      eventType: "cohort.box_generation_failed",
+      message: `Ad ${b.ad_index} was bound but is not in the saved draft`,
+      context: { plan_id: planId, ad_index: b.ad_index, reason: "bind_lost" },
+      userId,
+    }).catch(() => {});
+  }
 
   return { filled, requested: openBoxes.length, failures, failedAds, outOfCredits, creditState };
 }
