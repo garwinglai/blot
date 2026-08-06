@@ -71,3 +71,18 @@ export function isAiMotionEnabled() {
 export function isAdLayoutsEnabled() {
   return process.env.AD_LAYOUTS_ENABLED !== "false";
 }
+
+/**
+ * ART DIRECTOR — one LLM call writes each ad's image prompt (artDirectAd.js),
+ * instead of assembling it from a staging technique and a layout both chosen by
+ * `adIndex % n`. The identity lock and the verbatim text strings stay
+ * deterministic; composition, setting, light and type placement become the
+ * model's call.
+ *
+ * DEFAULT OFF while we compare it against the template on real products. A
+ * failed or slow call already falls back to the template, so turning this on is
+ * additive rather than a swap. Set AD_ART_DIRECTOR_ENABLED="true" to try it.
+ */
+export function isArtDirectorEnabled() {
+  return process.env.AD_ART_DIRECTOR_ENABLED === "true";
+}

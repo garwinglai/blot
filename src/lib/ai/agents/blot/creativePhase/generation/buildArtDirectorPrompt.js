@@ -1,0 +1,239 @@
+/**
+ * The brief we hand an LLM that is asked to ART DIRECT one ad — i.e. to write
+ * the image-generation prompt itself, instead of us assembling one from parts.
+ *
+ * Why this exists: the template path grew to ~194 words of stacked clauses
+ * (identity lock, posing, grounding, category, angle, a staging technique picked
+ * by `adIndex % 4`, a layout picked by `adIndex % 5`, then the text rules) and
+ * said nothing at all about craft. A modulo was choosing whether an ad was a
+ * before/after or a lifestyle shot. That is a creative decision, and it belongs
+ * to a model that can see the product.
+ *
+ * What is NOT delegated (see artDirectAd.js): the identity lock and the verbatim
+ * text strings stay deterministic. Those are the two things that must not drift.
+ *
+ * Note the prior art this deliberately does NOT repeat. angleDirection.js records
+ * that an earlier version had ONE call see every angle at once and write a scene
+ * for each — that anchored, and every ad came back the same flat shot. So this is
+ * ONE call PER AD, and the siblings appear only as a short "already taken" list
+ * to steer away from, never as scenes to balance against.
+ *
+ * Pure — no IO, fully unit-testable.
+ */
+
+const MAX_DESCRIPTION_CHARS = 200;
+
+// A sticker treatment works on "25% OFF" and falls apart on "Designed to live in
+// your home." — the layout has to follow the length of the string, not the other
+// way round. This is the one thing about type we state as a rule, because it is a
+// typographic fact, not a creative preference.
+const SHORT_TEXT_WORDS = 4;
+
+function line(label, value) {
+  const v = typeof value === "string" ? value.trim() : "";
+  return v ? `${label}: ${v}` : null;
+}
+
+// Brand colors come out of the scraper shaped { primary: [{hex}], secondary: [{hex}] }
+// but a plain array of hex strings shows up too. Flatten either into hex strings.
+function hexes(colors) {
+  if (!colors) return [];
+  const out = [];
+  const take = (v) => {
+    if (!v) return;
+    if (typeof v === "string" && /^#?[0-9a-f]{3,8}$/i.test(v.trim())) out.push(v.trim());
+    else if (typeof v === "object") {
+      if (typeof v.hex === "string") out.push(v.hex.trim());
+      else Object.values(v).forEach(take);
+    }
+  };
+  (Array.isArray(colors) ? colors : [colors]).forEach(take);
+  return [...new Set(out)].slice(0, 4);
+}
+
+// How the picture DRAMATIZES the claim. This is the menu version of what used to
+// be AD_TECHNIQUES — a rotation keyed on adIndex, which was crude but guaranteed
+// every set contained an ad that argued something. Handing the choice to the model
+// without this menu, it defaulted to the laziest shot that satisfies "graphic and
+// high contrast": the product alone on a coloured sweep, no scene, no argument.
+//
+// Scene-based options come FIRST on purpose. The list is read as a ranking whether
+// or not it is meant as one, and the packshot belongs at the bottom.
+const REGISTERS = [
+  "problem moment - the situation the buyer is stuck in, with the product solving it in frame",
+  "before / after - the old way on one side, this on the other, same room and same light "
+  + "so only the outcome differs",
+  "payoff in use - someone actually using it where they would really use it, mid-moment",
+  "demo / proof - the product doing the thing it claims (going into the wash, absorbing, "
+  + "folding down, being carried one-handed)",
+  "in-situ - the product living in a real room it belongs in, styled but honest",
+  "UGC - handheld phone-camera feel, imperfect light, looks shot by a customer",
+  "studio packshot - product alone on a seamless coloured sweep. ONLY when the product's own "
+  + "LOOK is the entire argument. It shows nothing and proves nothing, so it is the exception, "
+  + "never the default",
+];
+
+/**
+ * @param {Object} args
+ * @param {Object} [args.product]   — { title, description }
+ * @param {Object} [args.business]  — { industry, audience }
+ * @param {Object} [args.angle]     — { label, hook, buyer_reason }
+ * @param {string|null} [args.offer]
+ * @param {string|null} [args.headline]  — on-image text, if this ad carries any
+ * @param {string[]} [args.callouts]     — short benefit labels, if any
+ * @param {string[]} [args.siblingDirections] — one-line summaries of the other ads
+ * @param {string|null} [args.userScene] — the user's OWN art direction, verbatim.
+ *        Present on the chat path when they asked for something specific ("on a
+ *        marble counter at sunset"). It is a lock, not a suggestion.
+ * @returns {string}
+ */
+export function buildArtDirectorPrompt({
+  product = null,
+  business = null,
+  angle = null,
+  offer = null,
+  headline = null,
+  callouts = [],
+  cta = null,
+  brand = null,
+  siblingDirections = [],
+  userScene = null,
+} = {}) {
+  const facts = [
+    line("Product", product?.title),
+    line("What it is", (product?.description || "").slice(0, MAX_DESCRIPTION_CHARS)),
+    line("Category", business?.industry),
+    line("Who buys it", business?.audience),
+    line("This ad's angle", angle?.label),
+    line("The hook the copy leads with", angle?.hook),
+    line("Why this buyer acts", angle?.buyer_reason),
+    line("Live offer", offer),
+  ].filter(Boolean);
+
+  const text = [];
+  if (headline) text.push(`  headline: "${headline}"`);
+  callouts.filter(Boolean).slice(0, 2).forEach((c) => text.push(`  callout: "${c}"`));
+  if (cta) text.push(`  button: "${cta}"`);
+
+  const parts = [
+    "You are an art director for direct-response social ads. Write the image-generation "
+    + "prompt for ONE square Meta feed ad. You can see the real product photo attached — "
+    + "that photo IS the product and will be fed to the image model alongside your prompt.",
+    "",
+    "[THE AD]",
+    facts.join("\n"),
+  ];
+
+  if (text.length) {
+    // Length dictates treatment. A sticker carries "25% OFF"; it cannot carry a
+    // sentence, which is how "Designed to live in your home." ended up stacked and
+    // unreadable in an outlined sticker.
+    const headlineWords = headline ? headline.trim().split(/\s+/).length : 0;
+    const lengthNote = headlineWords > SHORT_TEXT_WORDS
+      ? "The headline is a full phrase, so it needs a treatment that gives it a line of its own "
+        + "with room to breathe — a banner, a solid block, or a clean lockup. Do NOT set it as a "
+        + "sticker, burst, or badge; those only work on 1-3 word punches."
+      : "The headline is short, so a bold graphic treatment is on the table — a sticker, a burst, "
+        + "or oversized type — as well as a banner or block.";
+    parts.push(
+      "",
+      "[TEXT THAT MUST APPEAR IN THE IMAGE]",
+      text.join("\n"),
+      "Quote each string EXACTLY as written above. Decide where each sits and how it is set, and "
+      + "say it precisely.",
+      lengthNote,
+      cta
+        ? "The button is a real call-to-action: draw it as a solid rounded pill with the label "
+          + "inside, sized and placed the way a finished ad would."
+        : null,
+    );
+  } else {
+    parts.push(
+      "",
+      "[TEXT]",
+      "This ad carries NO text in the image. Do not invent a headline, caption, label, or "
+      + "button. The picture has to argue on its own.",
+    );
+  }
+
+  // The user's own art direction outranks everything you decide. This is the
+  // chat path's whole contract: they asked for a marble counter, they get a
+  // marble counter. What they did NOT specify is still yours to design, which is
+  // the part the old faithful mode got wrong — it treated "make me an ad" as a
+  // scene and rendered it literally.
+  const scene = typeof userScene === "string" ? userScene.trim() : "";
+  if (scene) {
+    parts.push(
+      "",
+      "[THE USER ASKED FOR THIS — NON-NEGOTIABLE]",
+      `"${scene}"`,
+      "Everything they named must be in the shot, exactly as they described it. Design only "
+      + "what they left open. Never substitute, relocate, or 'improve' something they specified.",
+    );
+  }
+
+  if (siblingDirections.length) {
+    parts.push(
+      "",
+      "[ALREADY TAKEN BY OTHER ADS IN THIS SET]",
+      siblingDirections.map((s) => `- ${s}`).join("\n"),
+      "Go somewhere visibly different. Different composition, different setting, different "
+      + "energy — not a restyling of the same shot.",
+    );
+  }
+
+  // The brand's OWN look, straight from the brand kit. Without this the model
+  // invents a palette per ad, which is how a sand-and-clay brand ended up with
+  // beige-room ads that share no colour with each other or with the site.
+  const palette = hexes(brand?.colors);
+  const brandLines = [
+    palette.length ? `Colors: ${palette.join(", ")}` : null,
+    line("Typography", (brand?.typography || []).filter((t) => t && t !== "styles").join(", ")),
+    line("Photography style", brand?.photography_style),
+    line("Visual style", (brand?.visual_style_tags || []).join(", ")),
+  ].filter(Boolean);
+  if (brandLines.length) {
+    parts.push(
+      "",
+      "[THE BRAND'S OWN LOOK — USE IT, DON'T INVENT ONE]",
+      brandLines.join("\n"),
+      "Every graphic element you add — banner, block, sticker, badge, button — must be drawn from "
+      + "these colors, and the type must match this typography. Backdrops and scene colours can go "
+      + "beyond the palette when the shot needs it; the palette governs the ad's furniture, not the "
+      + "world it is shot in. Photography style describes how this brand shoots its PRODUCT, not "
+      + "what an ad is allowed to show — a brand that shoots on white can still run a scene, and "
+      + "usually should.",
+    );
+  }
+
+  parts.push(
+    "",
+    "[PICK HOW THE PICTURE ARGUES]",
+    REGISTERS.map((r) => `- ${r}`).join("\n"),
+    "Choose the one that sells THIS angle hardest. A set should spread across several — the same "
+    + "staging three times is a wasted test.",
+  );
+
+  parts.push(
+    "",
+    "[HOW TO WRITE IT]",
+    "- THE PICTURE HAS TO MAKE THE ARGUMENT. The angle is a claim; the shot is the evidence. A "
+    + "viewer who reads no words at all should still get the point. A product sitting on a "
+    + "coloured background proves nothing and is almost never the right answer.",
+    "- Decide the shot: what is in frame, how it is composed, the setting, the light, the palette.",
+    "- This is a paid ad competing in a feed, not an interiors editorial. Confident and graphic: "
+    + "deliberate colour, strong contrast, readable at thumbnail size. Restraint is not the goal; "
+    + "clarity is.",
+    "- Put in whatever the argument needs — a room, a person, a pet, the thing it replaces, a mess "
+    + "it prevents. Every element should be doing a job, but an empty frame is not the fix for a "
+    + "cluttered one.",
+    "- Say what the product IS doing in the scene. It can be posed any way the shot needs.",
+    "- Write it as a single paragraph of plain, concrete visual description. No headings, no "
+    + "bullets, no preamble, no explanation of your choices.",
+    "- Do NOT describe the product's own design (colors, pattern, materials, label) — the photo "
+    + "already carries that, and describing it makes the model redraw it wrong.",
+    "- Do not name a real brand, logo, or celebrity.",
+  );
+
+  return parts.filter((p) => p !== null).join("\n");
+}

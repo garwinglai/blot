@@ -53,6 +53,7 @@ const COVERED_BY_SCOPE = {
   "lib/ai/agents/blot/creativePhase/generation/generateSingleAd.js": "generateOneCreative + creative tools",
   "lib/ai/agents/blot/creativePhase/generation/generateReplicationConcept.js": "generateOneCreative",
   "lib/ai/agents/blot/creativePhase/generation/planCohortBriefs.js": "buildCohortCreatives",
+  "lib/ai/agents/blot/creativePhase/generation/artDirectAd.js": "generateOneCreative",
 
   // Campaign push.
   "lib/ai/agents/strategist/generateAngleTestFraming.js": "api/plans/[id]/push route",

@@ -290,6 +290,8 @@ async function buildCohortCreativesImpl({
       // room for them draw them (see adLayouts.js), so an empty list changes
       // nothing about which chrome this ad gets.
       const directedCallouts = cohortBriefs?.[box.ad_index]?.callouts || [];
+      // The button label, same pass, same ride-along rule as the callouts.
+      const directedCta = cohortBriefs?.[box.ad_index]?.cta || null;
       // The alternative this product displaces, named by the same pass. Lets the
       // side-by-side layout stage a real object instead of leaving the image
       // model to invent the other half of the frame.
@@ -413,6 +415,7 @@ async function buildCohortCreativesImpl({
           ...baseArgs,
           directedOverlayText,
           directedCallouts,
+          directedCta,
           directedReplaces,
         });
         if (candidate.instruction) lastInstruction = candidate.instruction;

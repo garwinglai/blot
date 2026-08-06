@@ -25,7 +25,8 @@ import { editImage as runEditImage, removeBackground as runRemoveBackground } fr
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { buildAngleBrief, techniqueForAdIndex } from "@/lib/ads/creative/angleDirection";
 import { layoutForAdIndex } from "@/lib/ads/creative/adLayouts";
-import { isAdLayoutsEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
+import { isAdLayoutsEnabled, isArtDirectorEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
+import { artDirectAd } from "./artDirectAd";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
 
 // Creative-phase image gen is nano-banana image-to-image with product
@@ -83,6 +84,8 @@ async function generateOneCreativeImpl({
   directedCallouts = [], // up to 2 short benefit labels from the cohort brief pass.
                          // Drawn only by the layouts with room for them; never
                          // affects WHICH layout this ad gets.
+  directedCta = null,    // button label for the image, from the same pass. Art
+                         // director only — the template layouts have no button.
   directedOverlayText = null, // cohort-decided on-image words for this ad, written
                               // alongside the hook. null → no text on the image.
   directedReplaces = null,    // what this product displaces ("disposable pee pads"),
@@ -347,7 +350,35 @@ async function generateOneCreativeImpl({
   // category "lifestyle", indistinguishable from a real brand photo), collapsing
   // every set to one aesthetic. The look now comes from the product + the
   // art-directed brief.
-  const instruction = buildAdInstruction({
+  // ART DIRECTOR FIRST. One call, seeing the real product photo, writes the whole
+  // shot. Returns null on failure or timeout, in which case we fall straight
+  // through to the template below — so this is additive, never a cliff.
+  const directed = isArtDirectorEnabled()
+    ? await artDirectAd({
+        product: products[0] || null,
+        business: {
+          industry: resolvedCtx?.business?.industry || null,
+          audience: resolvedCtx?.business?.target_audience || null,
+        },
+        angle,
+        offer: resolvedCtx?.offer?.description || null,
+        headline: headlineInImage || overlayText || null,
+        callouts: suppressOverlayText ? [] : directedCallouts,
+        cta: suppressOverlayText ? null : directedCta,
+        // The brand's own palette, type and photography style — already scraped
+        // into the brand kit and, until now, never seen by the image prompt. This
+        // is why ads inherited whatever beige room the model imagined instead of
+        // the colours the brand actually uses.
+        brand: resolvedCtx?.brand?.visual || null,
+        // Their words are a lock, not a suggestion — same contract the faithful
+        // template mode had, except the rest of the ad now gets designed instead
+        // of rendered literally.
+        userScene: userScene || null,
+        productImageUrls: seedUrls,
+      })
+    : null;
+
+  const instruction = directed?.prompt || buildAdInstruction({
     prompt: direction,
     products,
     // Who the ad is for — keeps a pet brand's scene from being staged with a

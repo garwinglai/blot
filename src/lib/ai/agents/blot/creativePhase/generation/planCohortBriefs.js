@@ -70,6 +70,17 @@ export const cohortBriefsSchema = z.object({
           .describe(
             'OPTIONAL short line of text to render ON this ad\'s image if it makes a stronger ad (e.g. "50% OFF", "Never scrub again") — a few words, no sentences. Leave empty/omit when the picture argues on its own.',
           ),
+        cta: z
+          .string()
+          .max(22)
+          .optional()
+          .describe(
+            'OPTIONAL button label to render on the image (e.g. "SHOP NOW", "GET 25% OFF", '
+            + '"TRY IT 30 DAYS") — 2-4 words, imperative, no punctuation. Only when this ad carries '
+            + "on-image text at all; a button floating on an image with no headline looks broken. "
+            + "Match the real action the landing page offers; never promise a trial, guarantee, or "
+            + "discount that is not actually running.",
+          ),
         callouts: z
           .array(z.string().min(2).max(24))
           .max(2)
@@ -140,12 +151,16 @@ export async function planCohortBriefs({
       const callouts = Array.isArray(b?.callouts)
         ? b.callouts.map((c) => (typeof c === "string" ? c.trim() : "")).filter(Boolean).slice(0, 2)
         : [];
+      const cta = typeof b?.cta === "string" ? b.cta.trim() : "";
       if (Number.isInteger(b?.ad_index) && hook) {
         byIndex[b.ad_index] = {
           hook,
           overlay_text: overlayText || null,
           replaces: replaces || null,
+          // Both ride along with on-image text. A button or a benefit label on an
+          // image that carries no headline reads as a broken ad, not a minimal one.
           callouts: overlayText && callouts.length ? callouts : [],
+          cta: overlayText && cta ? cta : null,
         };
       }
     }

@@ -16,6 +16,8 @@
  *   npm run test-layouts -- --ads 4               # 4 ads x 2 arms = 8 images
  *   npm run test-layouts -- --product "Ellie Pad" # pick the seed product by title
  *   npm run test-layouts -- --on-only             # skip the OFF arm (half the spend)
+ *   npm run test-layouts -- --art                 # add the art-director arm (LLM writes the prompt)
+ *   npm run test-layouts -- --art-only            # ONLY the art-director arm
  *
  * Output: /tmp/ad-layouts/<off|on>-<n>-<layout>.png, plus prompts.txt
  *
@@ -32,6 +34,7 @@ import fs from "node:fs";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { layoutForAdIndex } from "@/lib/ads/creative/adLayouts";
 import { buildAngleBrief, techniqueForAdIndex } from "@/lib/ads/creative/angleDirection";
+import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
 
 loadEnv({ path: ".env.local" });
 
@@ -44,6 +47,10 @@ const opt = (name, fallback) => {
 
 const DRY = flag("dry");
 const ON_ONLY = flag("on-only");
+const ART = flag("art");        // add the art-director arm
+const ART_ONLY = flag("art-only"); // ONLY the art-director arm
+const NO_TEXT = flag("no-text");   // the majority case: no on-image text at all
+const NO_BRAND = flag("no-brand"); // simulate a brand new user with an empty brand kit
 const AD_COUNT = Math.max(1, Math.min(8, parseInt(opt("ads", "2"), 10) || 2));
 const PRODUCT_TITLE = opt("product", "Ellie Pad");
 const OUT_DIR = "/tmp/ad-layouts";
@@ -54,6 +61,9 @@ const ANGLE_LABEL = opt("angle", "Pee pad that fits your home aesthetic");
 const HEADLINE = opt("headline", "MATCHES YOUR HOME");
 const CALLOUTS = (opt("callouts", "MACHINE WASHABLE,LEAK-PROOF") || "")
   .split(",").map((s) => s.trim()).filter(Boolean).slice(0, 2);
+const CTA = opt("cta", "SHOP ELLIE PAD");
+// Pulled live from the branding row further down; this is the fallback shape.
+let BRAND = null;
 
 function die(msg) {
   console.error(`\n  ${msg}\n`);
@@ -79,6 +89,22 @@ async function seedImage() {
   const row = data[0];
   const signed = await supabase.storage.from("assets").createSignedUrl(row.storage_path, 3600);
   if (signed.error) die(`Could not sign the product image: ${signed.error.message}`);
+  // The brand's real look, same shape resolvedCtx.brand.visual has in production,
+  // so the harness prompt matches what the app actually sends.
+  const { data: brandRows } = await supabase
+    .from("branding")
+    .select("brand_colors, typography_styles, visual_style_tags, photography_style, business_profiles!inner(user_id)")
+    .limit(1);
+  const b = brandRows?.[0];
+  if (b) {
+    BRAND = {
+      colors: b.brand_colors || [],
+      typography: b.typography_styles || [],
+      visual_style_tags: b.visual_style_tags || [],
+      photography_style: b.photography_style || null,
+    };
+  }
+
   return {
     url: signed.data.signedUrl,
     product: { title: row.products.title, description: row.products.description },
@@ -118,8 +144,36 @@ async function generate(label, prompt, imageUrl) {
   }
 }
 
+// The art-director arm: one LLM call per ad writes the whole prompt. Siblings are
+// passed forward so ad 2 knows what ad 1 already took, which is the only
+// cross-ad coordination it gets.
+async function artArm(product, imageUrl) {
+  const out = [];
+  const taken = [];
+  for (let i = 0; i < AD_COUNT; i++) {
+    const res = await artDirectAd({
+      product,
+      business: { industry: "Pets & Animals", audience: "Design-obsessed pet parents" },
+      angle: { label: ANGLE_LABEL, hook: HEADLINE },
+      headline: NO_TEXT ? null : HEADLINE,
+      callouts: NO_TEXT ? [] : CALLOUTS,
+      cta: NO_TEXT ? null : CTA,
+      brand: NO_BRAND ? null : BRAND,
+      siblingDirections: [...taken],
+      productImageUrls: [imageUrl],
+    });
+    if (!res) {
+      console.log(`  ! art-${i} — art director returned null (fell back to template)`);
+      continue;
+    }
+    if (res.summary) taken.push(res.summary);
+    out.push({ label: `art${NO_TEXT ? "-notext" : ""}${NO_BRAND ? "-nobrand" : ""}-${PRODUCT_TITLE.split(" ")[0].toLowerCase()}-${i}`, text: res.prompt });
+  }
+  return out;
+}
+
 (async () => {
-  const arms = ON_ONLY ? [true] : [false, true];
+  const arms = ART_ONLY ? [] : ON_ONLY ? [true] : [false, true];
   const { url: imageUrl, product } = await seedImage();
 
   fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -133,6 +187,14 @@ async function generate(label, prompt, imageUrl) {
       const label = `${arm}-${i}-${layoutId}`;
       lines.push(`### ${label}  (staging: ${techniqueId})\n${text}\n`);
       jobs.push({ label, text });
+    }
+  }
+
+  if (ART || ART_ONLY) {
+    console.log("\nArt-directing (one LLM call per ad)...");
+    for (const j of await artArm(product, imageUrl)) {
+      lines.push(`### ${j.label}\n${j.text}\n`);
+      jobs.push(j);
     }
   }
 
