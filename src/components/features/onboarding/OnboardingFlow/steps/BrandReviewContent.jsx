@@ -34,6 +34,12 @@ export default function BrandReviewContent({
   industryConfirmed = false,
   onIndustryConfirmedChange,
   missingFields,
+  // No website was analyzed (user skipped the URL at step 1), so there is no
+  // logo, palette, typography or voice to review — every section below would
+  // render empty and read as work the user has to do before finishing. Show
+  // name + industry and let them into the product. Everything here stays
+  // available in Settings → Brand Kit.
+  essentialsOnly = false,
 }) {
   return (
     <div className="space-y-8 text-left">
@@ -45,8 +51,11 @@ export default function BrandReviewContent({
         industryConfirmed={industryConfirmed}
         onIndustryConfirmedChange={onIndustryConfirmedChange}
         missingFields={missingFields}
+        essentialsOnly={essentialsOnly}
       />
 
+      {!essentialsOnly && (
+      <>
       <div className="border-t border-silver/30 pt-6">
         <h3 className="text-sm font-medium text-ink mb-3">Your Logo</h3>
         <LogoSection hideAssetLink />
@@ -70,6 +79,8 @@ export default function BrandReviewContent({
       <div className="border-t border-silver/30 pt-6">
         <MessagingSection wordsToAvoid={brandKit.wordsToAvoid} onUpdateWordsToAvoid={brandKit.updateWordsToAvoid} />
       </div>
+      </>
+      )}
 
       {brandKit.saveStatus && (
         <div className="text-center text-sm text-slate/60">

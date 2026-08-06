@@ -139,7 +139,7 @@ export default function ConnectMetaStep({ onConnect, onSkip, onContinue, onBack 
           needsAccountSelection={needsAccountSelection}
           onStartOAuth={() => startOAuth(INTEGRATIONS.meta)}
           onFetchAccounts={fetchAdAccounts}
-          onSkip={async () => { await onSkip(); await onContinue(); }}
+          onSkip={onSkip}
           metaInt={metaInt}
         />
       )}

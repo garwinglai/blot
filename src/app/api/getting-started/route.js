@@ -25,7 +25,7 @@ export async function GET() {
   const results = await Promise.allSettled([
     supabase.from("business_profiles").select("id").eq("user_id", user.id).single(),
     supabase.from("campaign_plans").select("id").eq("user_id", user.id).limit(1),
-    supabase.from("user_integrations").select("platform").eq("user_id", user.id).eq("is_active", true),
+    supabase.from("user_integrations").select("platform, ad_account_id, metadata").eq("user_id", user.id).eq("is_active", true),
     supabase.from("assets").select("id").eq("user_id", user.id).limit(1),
   ]);
 
@@ -34,7 +34,14 @@ export async function GET() {
   const integrations = results[2].status === "fulfilled" ? results[2].value.data : [];
   const userAssets = results[3].status === "fulfilled" ? results[3].value.data : [];
 
-  const metaConnected = integrations.some((i) => i.platform === "meta");
+  // A Meta row alone isn't a usable connection. When the user grants OAuth but
+  // has no ad accounts, the callback still inserts a row (ad_account_id null,
+  // setup_required true) so Settings can walk them through Events Manager.
+  // Counting that as "connected" checks the box on a connection Blot can't
+  // actually spend through. Mirrors isConnected in ConnectMetaStep.
+  const metaConnected = integrations.some(
+    (i) => i.platform === "meta" && i.ad_account_id && !i.metadata?.setup_required
+  );
 
   const hasOnboardingAssets = userAssets?.length > 0;
 

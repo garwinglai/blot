@@ -146,8 +146,17 @@ export default function OnboardingFlow() {
     await updateState({ meta: { connected: true, adAccountId, pixelStatus, skipped: false } });
   };
 
+  // Records the skip AND advances in a single write. Two sequential
+  // updateState calls would both build from the `state` captured at this
+  // render, so the second (currentStep) would overwrite the first (meta),
+  // silently dropping skipped:true. Matches handleShopifySkip, which also
+  // writes its flag and its step together.
   const handleMetaSkip = async () => {
-    await updateState({ meta: { connected: false, adAccountId: null, pixelStatus: null, skipped: true } });
+    directionRef.current = "forward";
+    await updateState({
+      meta: { connected: false, adAccountId: null, pixelStatus: null, skipped: true },
+      currentStep: currentStep + 1,
+    });
   };
 
   const handleProductsContinue = async (selectedProductIds) => {

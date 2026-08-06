@@ -40,6 +40,12 @@ export default function BusinessContextSection({
   // the address as its local-radius option). Onboarding keeps the plain address
   // field — region defaults are a settings concern, not an onboarding one.
   renderAdRegion = false,
+  // Name + industry only. Used by onboarding when the user skipped the website
+  // URL: nothing was scraped, so every other field would be an empty box the
+  // user has to fill by hand. Industry stays because Meta's special ad
+  // categories are resolved from it. The hidden fields aren't lost — they're
+  // editable later in Settings, and Blot asks for what it needs in chat.
+  essentialsOnly = false,
 }) {
   const handleChange = (field, value) => {
     onUpdate({ ...business, [field]: value });
@@ -78,18 +84,20 @@ export default function BusinessContextSection({
           )}
         </div>
 
-        <div>
-          <SectionHeader label="Description" subtitle="The elevator pitch" />
-          {showSkeleton("business_description") ? <FieldSkeleton tall /> : (
-            <TextArea
-              value={business?.business_description || ""}
-              onChange={(e) => handleChange("business_description", e.target.value)}
-              placeholder="We help businesses do amazing things..."
-              rows={3}
-              invalid={isMissing("business_description")}
-            />
-          )}
-        </div>
+        {!essentialsOnly && (
+          <div>
+            <SectionHeader label="Description" subtitle="The elevator pitch" />
+            {showSkeleton("business_description") ? <FieldSkeleton tall /> : (
+              <TextArea
+                value={business?.business_description || ""}
+                onChange={(e) => handleChange("business_description", e.target.value)}
+                placeholder="We help businesses do amazing things..."
+                rows={3}
+                invalid={isMissing("business_description")}
+              />
+            )}
+          </div>
+        )}
       </div>
 
       {/* Right Column: Industry + Audience */}
@@ -108,17 +116,19 @@ export default function BusinessContextSection({
           )}
         </div>
 
-        <div>
-          <SectionHeader label="Audience" subtitle="Who are you talking to?" />
-          {showSkeleton("target_audience") ? <FieldSkeleton tall /> : (
-            <TextArea
-              value={business?.target_audience || ""}
-              onChange={(e) => handleChange("target_audience", e.target.value)}
-              placeholder="Small business owners, busy professionals..."
-              rows={3}
-            />
-          )}
-        </div>
+        {!essentialsOnly && (
+          <div>
+            <SectionHeader label="Audience" subtitle="Who are you talking to?" />
+            {showSkeleton("target_audience") ? <FieldSkeleton tall /> : (
+              <TextArea
+                value={business?.target_audience || ""}
+                onChange={(e) => handleChange("target_audience", e.target.value)}
+                placeholder="Small business owners, busy professionals..."
+                rows={3}
+              />
+            )}
+          </div>
+        )}
       </div>
       </div>
 
@@ -127,7 +137,7 @@ export default function BusinessContextSection({
           field below). Onboarding keeps the plain address row — typing midway
           through an address would otherwise wipe lat/lng, so save only fires on
           a complete place pick from autocomplete (onSelect), not per keystroke. */}
-      {renderAdRegion ? (
+      {essentialsOnly ? null : renderAdRegion ? (
         <AdRegionField business={business} onUpdate={onUpdate} />
       ) : (
         <div className="mt-8 pt-6 border-t border-silver/30">

@@ -51,7 +51,13 @@ export default function ConfirmBusinessStep({ brandImport, shopifyHydrate, impor
   const nameFilled = !!brandKit.business?.business_name?.trim();
   const descriptionFilled = !!brandKit.business?.business_description?.trim();
   const industryPresent = !!brandKit.business?.industry?.trim();
-  const businessComplete = nameFilled && industryPresent && descriptionFilled;
+  // No URL analyzed means nothing was scraped, so the review collapses to the
+  // two fields Blot can't start without: the business name and the industry
+  // (which drives Meta's special ad categories). Asking someone to hand-write
+  // a description, audience, palette and voice before they've seen the product
+  // is the highest-friction moment in onboarding for zero payoff.
+  const essentialsOnly = !hasSource;
+  const businessComplete = nameFilled && industryPresent && (essentialsOnly || descriptionFilled);
   // Industry needs confirmation if it was AI-prefilled (user imported a URL)
   // AND the user hasn't clicked on the picker to re-pick (IndustryDropdown
   // auto-confirms on manual pick). We gate Continue on confirmation so a
@@ -63,7 +69,7 @@ export default function ConfirmBusinessStep({ brandImport, shopifyHydrate, impor
   const missingFields = (!isLoading && !backgroundWorkInProgress)
     ? new Set([
         ...(!nameFilled ? ["business_name"] : []),
-        ...(!descriptionFilled ? ["business_description"] : []),
+        ...(!descriptionFilled && !essentialsOnly ? ["business_description"] : []),
         ...(!industryPresent ? ["industry"] : []),
       ])
     : undefined;
@@ -79,6 +85,7 @@ export default function ConfirmBusinessStep({ brandImport, shopifyHydrate, impor
         <RequiredChecklist
           nameFilled={nameFilled}
           descriptionFilled={descriptionFilled}
+          showDescription={!essentialsOnly}
           industryFilled={industryPresent}
           showIndustryConfirm={hasSource && industryPresent}
           industryConfirmed={industryConfirmed}
@@ -127,6 +134,7 @@ export default function ConfirmBusinessStep({ brandImport, shopifyHydrate, impor
                   industryConfirmed={industryConfirmed}
                   onIndustryConfirmedChange={setIndustryConfirmed}
                   missingFields={missingFields}
+                  essentialsOnly={essentialsOnly}
                 />
               </div>
             </motion.div>

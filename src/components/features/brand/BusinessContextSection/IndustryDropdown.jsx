@@ -117,8 +117,12 @@ export default function IndustryDropdown({
               </span>
             </label>
           )}
+          {/* text-ink, not text-coal: coal is a fixed-contrast anchor that
+              never flips in dark mode, so it stayed near-black on the dark
+              paper and the disclaimer was unreadable. Matches the ink/75
+              confirmation label above it. */}
           {disclaimer && (
-            <div className="rounded-md border border-apricot/25 bg-apricot/[0.04] px-3 py-2 text-[12px] leading-snug text-coal/80">
+            <div className="rounded-md border border-apricot/30 bg-apricot/[0.06] px-3 py-2 text-[12px] leading-snug text-ink/80">
               {disclaimer}
             </div>
           )}

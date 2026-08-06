@@ -43,10 +43,13 @@ export default function RequiredChecklist({
   industryFilled,
   showIndustryConfirm,
   industryConfirmed,
+  // Hidden when the review is in essentials-only mode — listing a field the
+  // user can't see would leave an unticked box they have no way to satisfy.
+  showDescription = true,
 }) {
   const items = [
     { key: "name", label: "Business name", done: nameFilled },
-    { key: "description", label: "Description", done: descriptionFilled },
+    ...(showDescription ? [{ key: "description", label: "Description", done: descriptionFilled }] : []),
     { key: "industry", label: "Industry", done: industryFilled },
     ...(showIndustryConfirm ? [{ key: "confirm", label: "Confirm industry", done: industryConfirmed }] : []),
   ];
