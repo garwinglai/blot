@@ -2,9 +2,9 @@
 
 import { motion } from "motion/react";
 import BlobbyHeader from "./BlobbyHeader";
-import WelcomePrompts from "./WelcomePrompts";
+import { WelcomeChecklist } from "../GettingStartedChecklist";
 
-export default function WelcomeMessage({ userName, onSelectPrompt }) {
+export default function WelcomeMessage({ userName, checklist, onMarkComplete, onLeaveWelcome }) {
   const firstName = userName?.split(" ")[0] || "there";
 
   return (
@@ -14,7 +14,7 @@ export default function WelcomeMessage({ userName, onSelectPrompt }) {
       transition={{ duration: 0.5 }}
       className="text-center max-w-xl mx-auto"
     >
-      <BlobbyHeader />
+      <BlobbyHeader reserveTrailSpace trailSteps={2} />
       <h1 className="text-2xl font-light text-ink mb-2">
         Hey {firstName}, I'm Blot.
       </h1>
@@ -23,7 +23,11 @@ export default function WelcomeMessage({ userName, onSelectPrompt }) {
       </p>
 
       <div className="mt-6">
-        <WelcomePrompts onSelectPrompt={onSelectPrompt} />
+        <WelcomeChecklist
+          checklist={checklist}
+          onMarkComplete={onMarkComplete}
+          onLeaveWelcome={onLeaveWelcome}
+        />
       </div>
     </motion.div>
   );

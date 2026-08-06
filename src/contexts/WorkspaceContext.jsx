@@ -219,6 +219,12 @@ export function WorkspaceProvider({ children }) {
   const [checklistPrefill, setChecklistPrefill] = useState(null);
   const clearChecklistPrefill = useCallback(() => setChecklistPrefill(null), []);
 
+  // True while the welcome screen is showing the checklist inline. The corner
+  // pill lives in the platform layout and the inline list lives in the chat
+  // panel — two different trees — so they coordinate through here to avoid
+  // rendering the same checklist twice on the first visit.
+  const [welcomeChecklistActive, setWelcomeChecklistActive] = useState(false);
+
   const [newChatSignal, setNewChatSignal] = useState(0);
   const triggerNewChat = useCallback(() => setNewChatSignal((s) => s + 1), []);
 
@@ -264,6 +270,7 @@ export function WorkspaceProvider({ children }) {
       activeConversationId, setActiveConversationId,
       openConvRequest, openConversation,
       checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
+      welcomeChecklistActive, setWelcomeChecklistActive,
       previousPanel: peekBack(trail), goBack,
       nextPanel: peekForward(trail), goForward,
       openPanel, closePanel, clearChatScope, toggleMenu, navigateToCampaign, setChatScopeCampaignName, triggerNewChat, triggerLibrary,

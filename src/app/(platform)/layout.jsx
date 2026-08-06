@@ -41,7 +41,7 @@ function PaperTexture() {
 // opens, same as before.
 function GettingStartedFloat() {
   const { checklist, isChecklistVisible, dismissChecklist, markItemComplete } = useGettingStarted();
-  const { activePanel } = useWorkspace();
+  const { activePanel, welcomeChecklistActive } = useWorkspace();
   const [isCelebrating, setIsCelebrating] = useState(false);
 
   const brandKitMarkedRef = useRef(false);
@@ -52,6 +52,10 @@ function GettingStartedFloat() {
     }
   }, [activePanel, isChecklistVisible, checklist?.items?.brand_kit_reviewed, markItemComplete]);
 
+  // The welcome screen shows the checklist inline on the first visit after
+  // onboarding. Suppress the pill until the user leaves that screen, at which
+  // point the inline list morphs into this one (shared layoutId).
+  if (welcomeChecklistActive) return null;
   if (!isChecklistVisible && !isCelebrating) return null;
 
   return (

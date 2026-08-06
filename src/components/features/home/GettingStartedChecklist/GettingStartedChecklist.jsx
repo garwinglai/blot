@@ -1,28 +1,12 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
-import { useWorkspace } from "@/contexts/WorkspaceContext";
 import ChecklistCard from "./ChecklistCard";
 import ChecklistComplete from "./ChecklistComplete";
-
-function buildItems(checklist) {
-  const items = checklist?.items || {};
-  const integrations = checklist?.integrations || {};
-  const list = [
-    { id: "brand", label: "Review brand kit", completed: !!items.brand_kit_reviewed, action: "panel" },
-    { id: "meta", label: "Connect Meta", completed: !!integrations.meta, action: "settings" },
-    { id: "assets", label: items.has_onboarding_assets ? "Review assets" : "Upload assets", completed: !!items.assets_uploaded, action: "assets", reviewMode: !!items.has_onboarding_assets },
-    { id: "products", label: "Review products", completed: !!items.products_reviewed, action: "products" },
-    { id: "campaign", label: "Create your first campaign + ↵", completed: !!items.first_campaign_created, action: "prefill", prompt: "I'd like to create a campaign for my product @", key: "first_campaign_created" },
-  ];
-  if (integrations.meta) {
-    list.push({ id: "campaign_analyze", label: "Analyze your campaign + ↵", completed: !!items.campaign_analyzed, action: "prefill", prompt: "Analyze my campaign performance", key: "campaign_analyzed" });
-  }
-  return list;
-}
+import { buildItems, CHECKLIST_LAYOUT_ID } from "./checklistItems";
+import { useChecklistItemAction } from "./useChecklistItemAction";
 
 export default function GettingStartedChecklist({ checklist, onDismiss, onMarkComplete, onCelebrationStart, onCelebrationEnd }) {
   const [expanded, setExpanded] = useState(false);
@@ -30,10 +14,7 @@ export default function GettingStartedChecklist({ checklist, onDismiss, onMarkCo
   const [glowPlayed, setGlowPlayed] = useState(false);
   const prevCountRef = useRef(null);
   const containerRef = useRef(null);
-  const { openPanel, setChecklistPrefill } = useWorkspace();
-  const pathname = usePathname();
-  const router = useRouter();
-  const isOnHome = pathname === "/home" || pathname.startsWith("/home/");
+  const runItemAction = useChecklistItemAction(onMarkComplete);
 
   const items = buildItems(checklist);
   const showGlow = !glowPlayed && items.some((i) => !i.completed);
@@ -63,28 +44,7 @@ export default function GettingStartedChecklist({ checklist, onDismiss, onMarkCo
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [expanded]);
 
-  const handleItemClick = (item) => {
-    if (item.completed) return;
-    if (item.action === "panel") {
-      openPanel("brandkit");
-      onMarkComplete?.("brand_kit_reviewed");
-      if (!isOnHome) router.push("/home?panel=brandkit");
-    } else if (item.action === "settings") {
-      if (isOnHome) openPanel("settings");
-      else router.push("/home?panel=settings");
-    } else if (item.action === "assets") {
-      openPanel("assets", { fromChecklist: true });
-      if (item.reviewMode) onMarkComplete?.("assets_uploaded");
-      if (!isOnHome) router.push("/home?panel=assets");
-    } else if (item.action === "products") {
-      openPanel("products");
-      onMarkComplete?.("products_reviewed");
-      if (!isOnHome) router.push("/home?panel=products");
-    } else if (item.action === "prefill") {
-      setChecklistPrefill({ prompt: item.prompt, key: item.key });
-      if (!isOnHome) router.push("/home");
-    }
-  };
+  const handleItemClick = (item) => { runItemAction(item); };
 
   const cardContent = celebrationPhase ? (
     <ChecklistComplete />
@@ -104,6 +64,10 @@ export default function GettingStartedChecklist({ checklist, onDismiss, onMarkCo
           <motion.div
             key="pill"
             layout
+            // Shared with the inline WelcomeChecklist: when the user leaves the
+            // welcome screen, the big list morphs into this pill instead of
+            // popping out of nowhere in the corner.
+            layoutId={CHECKLIST_LAYOUT_ID}
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.9 }}

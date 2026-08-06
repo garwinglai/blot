@@ -10,15 +10,31 @@ import ActiveView from "@/components/features/home/ActiveView";
 import HomeChatLibrary from "@/components/features/home/HomeChatLibrary";
 import OutOfCreditsModal from "@/components/features/billing/OutOfCreditsModal";
 import FreeLimitModal from "@/components/features/billing/FreeLimitModal";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useChatOrchestration } from "./useChatOrchestration";
 import { useGettingStarted } from "@/hooks/getting-started";
 
 export default function PersistentChatPanel() {
   const o = useChatOrchestration();
-  const { markItemComplete, isLoading: isChecklistLoading } = useGettingStarted();
-  const { checklistPrefill, clearChecklistPrefill } = useWorkspace();
+  const { checklist, isChecklistVisible, markItemComplete, isLoading: isChecklistLoading } = useGettingStarted();
+  const { checklistPrefill, clearChecklistPrefill, setWelcomeChecklistActive } = useWorkspace();
+
+  // The welcome screen owns the checklist while it's up, so the corner pill
+  // (rendered by the platform layout) stands down.
+  const showInlineChecklist = o.welcomeFlow && isChecklistVisible;
+  useEffect(() => {
+    setWelcomeChecklistActive(showInlineChecklist);
+  }, [showInlineChecklist, setWelcomeChecklistActive]);
+
+  // Leaving the welcome screen. Both setStates land in one commit, so the
+  // inline list unmounts in the same frame the pill mounts — that's what lets
+  // motion morph one into the other via the shared layoutId. Splitting them
+  // across commits would make the pill just appear.
+  const leaveWelcome = useCallback(() => {
+    setWelcomeChecklistActive(false);
+    o.setWelcomeFlow(false);
+  }, [setWelcomeChecklistActive, o.setWelcomeFlow]);
 
   // Consume checklist prefill from context (set by GettingStartedChecklist from any page)
   const pendingChecklistRef = useRef(null);
@@ -28,12 +44,13 @@ export default function PersistentChatPanel() {
     if (checklistPrefill) {
       pendingChecklistRef.current = checklistPrefill.key;
       // Dismiss the welcome view so the ChatInput is mounted and can receive
-      // the prefill text. Otherwise the prefill silently no-ops.
-      o.setWelcomeFlow(false);
+      // the prefill text. Otherwise the prefill silently no-ops. Covers the
+      // corner-pill path too, where nothing else clears the welcome state.
+      leaveWelcome();
       o.setPrefillText(checklistPrefill.prompt);
       clearChecklistPrefill();
     }
-  }, [checklistPrefill, clearChecklistPrefill, o.setPrefillText, o.setWelcomeFlow]);
+  }, [checklistPrefill, clearChecklistPrefill, o.setPrefillText, leaveWelcome]);
 
   useEffect(() => {
     const userMsgs = o.msgs.filter((m) => m.role === "user").length;
@@ -72,11 +89,13 @@ export default function PersistentChatPanel() {
             onSubmit={o.handleSend}
             onUploadFile={o.uploadFile}
             onSelectPrompt={(text) => o.setPrefillText(text)}
-            onDismissWelcome={() => o.setWelcomeFlow(false)}
+            onDismissWelcome={leaveWelcome}
             showSuggestivePrompts={!o.plan}
             compact={!!o.plan}
-            welcomeFlow={o.welcomeFlow}
+            welcomeFlow={showInlineChecklist}
             checklistLoading={isChecklistLoading}
+            checklist={checklist}
+            onMarkChecklistComplete={markItemComplete}
           />
         ) : (
           <ChatView o={o} />

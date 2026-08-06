@@ -10,8 +10,10 @@ import WelcomeSkeleton from "./WelcomeMessage/WelcomeSkeleton";
 /**
  * Centered chat block shown on the initial home page (no conversation).
  * Greeting + SuggestivePrompts + ChatInput + Footer.
- * On first entry after onboarding, shows WelcomeMessage with capability cards.
- * Clicking a welcome prompt dismisses the welcome view and prefills ChatInput.
+ * On first entry after onboarding, shows WelcomeMessage with the Getting
+ * Started checklist in place of the composer. Acting on any checklist item —
+ * or "Go to chat" — dismisses the welcome view, which reveals the normal idle
+ * view and sends the checklist up to the corner pill.
  */
 export default function IdleView({
   userName,
@@ -29,16 +31,9 @@ export default function IdleView({
   compact = false,
   welcomeFlow = false,
   checklistLoading = false,
+  checklist,
+  onMarkChecklistComplete,
 }) {
-  // Welcome prompts launch a new conversation immediately instead of just
-  // prefilling the input — saves the user the extra click to hit enter.
-  const handleWelcomePrompt = (text) => {
-    onDismissWelcome?.();
-    if (text) {
-      onSubmit?.(text);
-    }
-  };
-
   // Wait for checklist data before showing welcome flow so everything appears together
   const showWelcomeSkeleton = welcomeFlow && checklistLoading;
 
@@ -49,15 +44,22 @@ export default function IdleView({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
-      className="flex-1 flex flex-col items-center justify-center pl-2 overflow-hidden"
+      className="flex-1 overflow-y-auto pl-2"
     >
+      {/* min-h-full + justify-center keeps the block vertically centered when
+          it fits and lets it scroll when it doesn't. Plain flex centering with
+          overflow-hidden clipped the top of the welcome screen once the
+          checklist made it taller than the viewport. */}
+      <div className="min-h-full flex flex-col items-center justify-center py-6">
       <div className="w-full max-w-2xl min-w-0">
         {showWelcomeSkeleton ? (
           <WelcomeSkeleton />
         ) : welcomeFlow ? (
           <WelcomeMessage
             userName={userName}
-            onSelectPrompt={handleWelcomePrompt}
+            checklist={checklist}
+            onMarkComplete={onMarkChecklistComplete}
+            onLeaveWelcome={onDismissWelcome}
           />
         ) : (
           <>
@@ -85,6 +87,7 @@ export default function IdleView({
             </div>
           </>
         )}
+      </div>
       </div>
     </motion.div>
   );
