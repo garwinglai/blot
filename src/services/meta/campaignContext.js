@@ -87,7 +87,9 @@ export async function fetchCampaignContext(campaignId, options = {}) {
       device: deviceRes?.data || [],
       accountSpend,
     });
-    return { summary };
+    // `ads` rides back alongside the rendered summary so callers can join the live ad
+    // ids to Blot's own records (the creative genome) without a second Meta fetch.
+    return { summary, ads: ads || [] };
   } catch (err) {
     const { error: errMsg, status: errStatus } = await handleMetaError(err, { supabase, integrationId: integration?.id, metadata: integration?.metadata });
     return { summary: "", error: errMsg, status: errStatus };

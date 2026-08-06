@@ -86,9 +86,18 @@ export function createProposeCreativeTool(context) {
       description: z.string().optional().describe("Single-image ad: optional supporting line under the headline"),
       cta_type: z.string().optional().describe("Meta CTA, e.g. LEARN_MORE, SHOP_NOW, SIGN_UP, GET_OFFER"),
       link: z.string().optional().describe("Destination URL — match the campaign's landing page from context"),
+      // The creative memory. These two ride into the decision ledger and onto the
+      // ad's record, so a future analysis can say "the problem-led angle you added
+      // Aug 5 cut cost per result 18%" instead of just "an ad was added".
+      angle: z
+        .string()
+        .describe("The strategic angle this creative tests, in 2-4 plain words you'd reuse to compare it against past ads (e.g. 'problem-led', 'social proof', 'price/value', 'founder story', 'before-after'). Recorded so future reads know what has been tried."),
+      hook: z
+        .string()
+        .describe("The hook this creative leads with — the actual line or visual idea that stops the scroll, in your words. Recorded alongside the angle."),
       reason: z.string().min(10).describe("Why this creative, grounded in what's fatiguing or winning"),
     }),
-    execute: async ({ ad_set_id, ad_set_name, image_id, video_asset_id, headline, cards, message, description, cta_type, link, reason }) => {
+    execute: async ({ ad_set_id, ad_set_name, image_id, video_asset_id, headline, cards, message, description, cta_type, link, angle, hook, reason }) => {
       if (!hasCampaignContext) {
         return JSON.stringify({ error: "Open one of your campaigns first and I can add a creative to it." });
       }
@@ -110,6 +119,8 @@ export function createProposeCreativeTool(context) {
         message,
         ...(cta_type && { cta_type }),
         ...(link && { link }),
+        ...(angle && { angle }),
+        ...(hook && { hook }),
         reason,
         warnings,
         is_proactive: false,

@@ -224,6 +224,22 @@ export async function POST(request) {
     executed_at: errorMessage ? null : startedAt,
   });
 
+  // Creative memory: a refresh ad born in chat never existed in generated_ads, so the
+  // analyzer's live-ad → angle/hook join (fetchCreativeAngles) drew a blank for exactly
+  // the creatives Blot itself chose to test. Record the pushed ad against its Meta id so
+  // the NEXT analysis can attribute the result to the angle that earned it. Best-effort:
+  // the ad is already live, so a bookkeeping failure must never surface as a failed push.
+  if (!errorMessage && action_type === "add_creative" && result?.adId) {
+    try {
+      await recordRefreshCreative({
+        supabase, userId: user.id, result,
+        actionParams: enrichedParams, parentMetaCampaignId,
+      });
+    } catch (recErr) {
+      console.warn("[campaign-actions] creative record failed:", recErr.message);
+    }
+  }
+
   // Append to plan_audit for plan-level visibility (uses the resolved id so
   // imported campaigns without a plan simply skip this step cleanly)
   if (!errorMessage && resolvedPlanId) {
@@ -556,6 +572,53 @@ async function executeAddCreative({ accessToken, adAccountId, entity_id, actionP
     status: status || "ACTIVE",
   });
   return { adId, creativeId, adSetId: entity_id };
+}
+
+// ── Creative memory ──────────────────────────────────────────────────────────
+// One generated_ads row per creative Blot adds to a live ad set, keyed by the Meta ad
+// id it became. That id is the join every downstream read already uses:
+//   - the analyzer's creative genome (live ad → angle / hook / image)
+//   - per-ad trajectory, which can now say WHICH idea is fatiguing, not just which ad
+// The angle/hook come from propose_creative (Blot names them when it commits), so the
+// record carries strategy, not just pixels. No schema change: meta_ad_id is an existing
+// column and everything else rides in metadata JSONB. NOTE the `angle` COLUMN in
+// 20260210_v2_pipeline_columns.sql was never applied to this database — verified live —
+// so angle lives in metadata only. Readers must not select a bare `angle` column:
+// PostgREST fails the WHOLE query on an unknown column, which would take the existing
+// experiment_id genome down with it.
+
+async function recordRefreshCreative({ supabase, userId, result, actionParams, parentMetaCampaignId }) {
+  const p = actionParams || {};
+  const isCarousel = p.media_type === "carousel" && Array.isArray(p.cards);
+  const imageUrl = isCarousel ? p.cards[0]?.image_url || null : p.image_url || p.thumbnail_url || null;
+
+  await supabase.from("generated_ads").insert({
+    user_id: userId,
+    meta_ad_id: result.adId,
+    image_url: imageUrl,
+    status: "exported",
+    // Not a prompt-generated record — the image was chosen in chat, so the "prompt"
+    // that matters is the strategic direction Blot committed to.
+    original_prompt: p.hook || p.angle || p.headline || "Creative refresh",
+    title: p.headline || p.entity_name || "Creative refresh",
+    metadata: {
+      source: "creative_refresh",
+      media_type: p.media_type || "image",
+      angle: p.angle || null,
+      hook: p.hook || null,
+      headline: p.headline || null,
+      message: p.message || null,
+      description: p.description || null,
+      cta_type: p.cta_type || null,
+      link: p.link || null,
+      meta_adset_id: result.adSetId || null,
+      meta_creative_id: result.creativeId || null,
+      meta_campaign_id: parentMetaCampaignId || null,
+      reason: p.reason || null,
+      ...(isCarousel && { card_count: p.cards.length }),
+      ...(p.media_type === "video" && p.video_url && { video_url: p.video_url }),
+    },
+  });
 }
 
 // ── Account spend cap ────────────────────────────────────────────────────────

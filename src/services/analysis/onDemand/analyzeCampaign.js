@@ -14,7 +14,7 @@
 
 import { fetchFreshCampaignData } from "@/services/analysis/fetchFreshData";
 import { fetchCampaignBreakdownRows } from "@/services/analysis/syncMetrics";
-import { getCreative, getImagesByHashes } from "@/services/meta/ads";
+import { resolveCreativeFrames } from "@/services/meta/ads/resolveCreativeFrames";
 import { resolveImageBytes } from "./imageBytes";
 import { resolveLandingPage } from "./landingPage";
 import { gatherFacts, isRecordableLearning } from "./gatherFacts";
@@ -545,7 +545,9 @@ async function fetchCreativeAngles(adminClient, userId, metaAdIds) {
   if (!ids.length) return {};
   const { data: gen } = await adminClient
     .from("generated_ads")
-    .select("meta_ad_id, image_url, experiment_id")
+    // NOT `angle` — that column exists in a migration but never landed in this database,
+    // and PostgREST fails the entire select on an unknown column. Angle rides in metadata.
+    .select("meta_ad_id, image_url, experiment_id, metadata")
     .eq("user_id", userId)
     .in("meta_ad_id", ids);
   if (!gen?.length) return {};
@@ -565,11 +567,18 @@ async function fetchCreativeAngles(adminClient, userId, metaAdIds) {
     if (!g.meta_ad_id) continue;
     const exp = g.experiment_id ? expById[g.experiment_id] : null;
     const hooks = Array.isArray(exp?.hooks) ? exp.hooks.map((h) => h?.text || h).filter(Boolean) : [];
+    // Creatives added mid-flight (a chat refresh) have no experiment row — campaign_drafts,
+    // which creative_experiments requires, is gone. Their strategy lives on the generated_ads
+    // row itself, written at push. Fall back to it so a refresh ad is never a blank in the
+    // genome, which is exactly the ad the next analysis most needs to judge.
+    const meta = g.metadata || {};
+    const ownHooks = meta.hook ? [meta.hook] : [];
     map[g.meta_ad_id] = {
-      angle_id: exp?.angle_id || null,
-      hypothesis: exp?.creative_direction_notes || hooks[0] || null,
-      hooks: hooks.slice(0, 3),
+      angle_id: exp?.angle_id || meta.angle || null,
+      hypothesis: exp?.creative_direction_notes || hooks[0] || meta.hook || meta.reason || null,
+      hooks: (hooks.length ? hooks : ownHooks).slice(0, 3),
       generated_image_url: g.image_url || null,
+      ...(meta.source === "creative_refresh" ? { added_as_refresh: true } : {}),
     };
   }
   return map;
@@ -581,57 +590,26 @@ const MAX_FRAMES_PER_AD = 4;
 const MAX_VISION_ADS = 6;
 const MAX_VISION_IMAGES = 8;
 
-// A campaign-level ad fetch returns only a thumbnail (often 64x64) and frequently
-// null copy for post-backed / Advantage+ creatives. For the handful of ads we
-// actually show the model, fetch the FULL creative (real headline/body/cta + every
-// carousel FRAME, not just the first) so Blot judges the whole ad, not a postage
-// stamp or a single card it has to guess around. Best-effort, mutates the ad.
+// For the handful of ads we actually show the model, fetch the FULL creative (real
+// headline/body/cta + every carousel FRAME, not just the first) so Blot judges the
+// whole ad, not a postage stamp or a single card it has to guess around. Frame
+// resolution is shared with the chat-side view_running_creative tool, so both see the
+// same pixels. Best-effort, mutates the ad.
 async function enrichCreative(accessToken, ad) {
-  if (!ad.creativeId) return;
-  const rich = await getCreative(accessToken, ad.creativeId).catch(() => null);
+  const rich = await resolveCreativeFrames(
+    accessToken,
+    { creativeId: ad.creativeId, accountId: ad.accountId },
+    { maxFrames: MAX_FRAMES_PER_AD },
+  );
   if (!rich) return;
 
   ad.headline = ad.headline || rich.headline || rich.title || null;
   if (!ad.body && rich.body) ad.body = rich.body.length > 160 ? rich.body.slice(0, 160) + "..." : rich.body;
-  ad.cta = ad.cta || rich.callToActionDisplay || null;
+  ad.cta = ad.cta || rich.cta || null;
 
-  // Dedupe by the image identity (CDN path before the query string — the same image
-  // is served under many signed URLs). Stops a flexible creative's duplicate assets
-  // from being sent as separate "frames".
-  const baseOf = (u) => String(u).split("?")[0];
-  const dedupe = (arr) => {
-    const seen = new Set();
-    return arr.filter((u) => u && !seen.has(baseOf(u)) && seen.add(baseOf(u)));
-  };
-
-  // A TRUE carousel is link_data.child_attachments with multiple distinct cards.
-  // Everything else (including Advantage+/flexible creatives that carry several
-  // rotated asset_feed_spec images) is a single-image ad — send one image, not
-  // duplicates dressed up as a carousel.
-  const children = rich.objectStorySpec?.link_data?.child_attachments;
-  const carouselPics = dedupe(Array.isArray(children) ? children.map((c) => c.picture).filter(Boolean) : []);
-  let frames = [];
-  if (carouselPics.length > 1) {
-    frames = carouselPics;
-  } else {
-    let single =
-      rich.imageUrl ||
-      rich.objectStorySpec?.link_data?.picture ||
-      rich.assetFeedSpec?.images?.find((i) => i.url)?.url ||
-      null;
-    if (!single) {
-      const hash = rich.imageHash || rich.assetFeedSpec?.images?.[0]?.hash || null;
-      if (hash && ad.accountId) {
-        const map = await getImagesByHashes(accessToken, ad.accountId, [hash]);
-        single = map[hash] || null;
-      }
-    }
-    if (single) frames = [single];
-  }
-  frames = dedupe(frames).slice(0, MAX_FRAMES_PER_AD);
-  if (frames.length) {
-    ad.frameUrls = frames;
-    ad.fullImageUrl = frames[0]; // first frame represents the ad in the persisted signal
+  if (rich.frames.length) {
+    ad.frameUrls = rich.frames;
+    ad.fullImageUrl = rich.frames[0]; // first frame represents the ad in the persisted signal
   }
 }
 

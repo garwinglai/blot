@@ -15,6 +15,7 @@ import { createRecommendRevertScaleTool } from "./tools/recommendRevertScale";
 import { createArchiveEntityTool } from "./tools/archiveEntity";
 import { createEditAdSetTool } from "./tools/editAdSet";
 import { createProposeCreativeTool } from "./tools/proposeCreative";
+import { createViewRunningCreativeTool } from "./tools/viewRunningCreative";
 import { createSetAccountSpendCapTool } from "./tools/setAccountSpendCap";
 import { createGetAccountSpendStatusTool } from "./tools/getAccountSpendStatus";
 import { createAskCampaignForActionTool } from "./tools/askCampaignForAction";
@@ -42,6 +43,9 @@ export function buildAnalystTools(mode, context = {}) {
       scale_budget: createScaleBudgetTool(context),
       edit_ad_set: createEditAdSetTool(context),
       propose_creative: createProposeCreativeTool(context),
+      // Read-only: LOOK at the ads already running, so a refresh is proposed against
+      // what the audience has actually seen rather than against ad names and CTR.
+      view_running_creative: createViewRunningCreativeTool(context),
       duplicate_campaign: createDuplicateCampaignTool(context),
       recommend_revert_scale: createRecommendRevertScaleTool(context),
       archive_entity: createArchiveEntityTool(context),

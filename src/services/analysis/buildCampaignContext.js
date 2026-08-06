@@ -21,6 +21,7 @@ import { detectLifecycleStage, getStageRules } from "@/playbooks/campaignLifecyc
 import { isEcomAnalyzerObjective, objectiveAgnosticLabel } from "./objectiveGuard";
 import { isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
 import { formatDate } from "@/lib/utils/dateFormat";
+import { buildCreativeHistoryContext } from "./creativeHistoryContext";
 
 // ── Health-only context (existing) ──────────────────────────────
 
@@ -78,13 +79,13 @@ export async function buildStrategyLedgerContext(supabase, userId, campaignId) {
     if (!campaign) return "";
     const metaId = campaign.meta_campaign_id;
 
-    const [planResult, decisionResult, learningsResult, checkpointResult, healthMap] = await Promise.all([
+    const [planResult, decisionResult, learningsResult, checkpointResult, healthMap, productResult] = await Promise.all([
       supabase.from("campaign_plans")
         .select("plan_data").eq("campaign_entity_id", campaign.id)
         .order("created_at", { ascending: false }).limit(1).maybeSingle(),
       metaId
         ? supabase.from("decision_log")
-            .select("recommendation, action_taken, outcome, created_at")
+            .select("action_type, entity_type, entity_id, params, error, outcome, post_metrics, executed_at, recommendation, action_taken, created_at")
             .eq("user_id", userId).eq("campaign_id", metaId)
             .order("created_at", { ascending: false }).limit(5)
         : Promise.resolve({ data: [] }),
@@ -101,6 +102,14 @@ export async function buildStrategyLedgerContext(supabase, userId, campaignId) {
             .order("checkpoint_day", { ascending: false }).limit(3)
         : Promise.resolve({ data: [] }),
       metaId ? fetchCampaignHealthData(supabase, userId, [metaId]) : Promise.resolve({}),
+      // The product this campaign sells. Its ID has to be IN the prompt: a mid-flight
+      // creative refresh needs to name the product to generate an ad of it, and
+      // consult_product_catalog reports has_image without ever returning a URL. With no
+      // id to pass, the model scavenges whatever image URL is in reach — which is how a
+      // brand logo ended up rendered as the product.
+      campaign.product_id
+        ? supabase.from("products").select("id, title, description").eq("user_id", userId).eq("id", campaign.product_id).maybeSingle()
+        : Promise.resolve({ data: null }),
     ]);
 
     const pd = planResult?.data?.plan_data || {};
@@ -110,6 +119,8 @@ export async function buildStrategyLedgerContext(supabase, userId, campaignId) {
     const health = metaId ? (healthMap?.[metaId]?.health || null) : null;
 
     let ctx = "";
+    const product = productResult?.data || null;
+    if (product) ctx += fmtCampaignProduct(product);
     // Plan: only when the analysis hasn't already persisted one (that renders in
     // the health block) — mirrors assembleCampaignContext so the plan never doubles.
     if (!health?.break_even_signal?.plan) {
@@ -180,7 +191,7 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
       metaId ? fetchCampaignHealthData(supabase, userId, [metaId]) : Promise.resolve({}),
       metaId
         ? supabase.from("decision_log")
-            .select("recommendation, action_taken, outcome, created_at")
+            .select("action_type, entity_type, entity_id, params, error, outcome, post_metrics, executed_at, recommendation, action_taken, created_at")
             .eq("user_id", userId).eq("campaign_id", metaId)
             .order("created_at", { ascending: false }).limit(5)
         : Promise.resolve({ data: [] }),
@@ -257,6 +268,23 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     if (decisions.length) ctx += fmtDecisions(decisions, timeZone);
     if (checkpoints.length) ctx += fmtCheckpoints(checkpoints);
     if (learnings) ctx += fmtLearnings(learnings);
+    // Which idea each live ad was testing, and what that idea cost. Same block the
+    // pinned analyst chat gets (routeHandler) — a campaign opened from the panel or the
+    // picker must not have a shallower creative memory than one opened from the report.
+    if (freshData?.adSummaries?.length) {
+      ctx += await buildCreativeHistoryContext(
+        supabase,
+        userId,
+        freshData.adSummaries.map((a) => ({
+          id: a.id,
+          name: a.name,
+          status: a.effectiveStatus,
+          spend_cents: a.spend || 0,
+          conversions: a.conversions || 0,
+          cost_per_result_cents: a.costPerResult || 0,
+        })),
+      );
+    }
 
     const hasAnyData = freshData || health || diagnoses?.length || plan || decisions.length || checkpoints.length || learnings;
     if (!hasAnyData) ctx += "\nNote: Data still collecting. Detailed metrics appear after 48+ hours of running.";
@@ -480,11 +508,91 @@ function fmtLedger(ledger) {
   return s;
 }
 
-function fmtDecisions(decisions, timeZone = null) {
-  let s = "\n\nRecent decisions:";
+// What each executed verb DID, in the owner's language, built from the params the
+// execute route actually wrote. The legacy `action_taken` / `recommendation` columns
+// are never populated by that route (it writes action_type + params), so reading them
+// alone rendered every past move as "— → pending" — Blot could log what it did and
+// then not see it. Those columns stay as a fallback for pre-existing rows.
+function describeDecision(d) {
+  const dollars = (c) => (c == null ? null : `$${(c / 100).toFixed(2)}`);
+  const p = d.params || {};
+  const where = p.entity_name || d.entity_id || d.entity_type || "the campaign";
+  switch (d.action_type) {
+    case "scale":
+    case "reduce": {
+      // The scale_budget tool runs BOTH directions, so `scale` rows carry real cuts
+      // (verified live: a row with increase_pct -20, $77.76 → $62.21). Read the
+      // direction off the numbers, never off the verb — calling a cut a raise would
+      // put a false move in the record Blot reasons from.
+      const fromCents = p.current_budget_cents ?? p.previous_budget_cents;
+      const toCents = p.new_budget_cents;
+      const down = Number.isFinite(fromCents) && Number.isFinite(toCents)
+        ? toCents < fromCents
+        : d.action_type === "reduce";
+      const move = down ? "cut" : "raised";
+      const from = dollars(fromCents);
+      const to = dollars(toCents);
+      return from && to ? `${move} ${where}'s budget ${from} → ${to}/day` : `${move} ${where}'s budget`;
+    }
+    case "revert":
+      return `reverted ${where}'s budget to ${dollars(p.new_budget_cents) || "the prior level"}/day`;
+    case "pause":
+      return `paused ${d.entity_type || "entity"} ${where}`;
+    case "archive":
+      return `archived ${d.entity_type || "entity"} ${where}`;
+    case "resume":
+      return `resumed ${d.entity_type || "entity"} ${where}`;
+    case "duplicate":
+      return `duplicated ${where} into a new draft`;
+    case "edit_adset":
+      return `edited ${where}${p.publisher_platforms?.length ? ` (placements → ${p.publisher_platforms.join(", ")})` : ""}`;
+    case "set_account_spend_cap":
+      return p.remove_cap ? "removed the account spend cap" : `set the account spend cap to ${dollars(p.new_cap_cents)}`;
+    case "dismissed":
+      return `passed on a recommended move${p.action_type ? ` (${p.action_type})` : ""}`;
+    case "add_creative": {
+      // The creative memory: WHICH angle and hook went live, so a later refresh
+      // doesn't re-test the same idea and can read this one's result.
+      const fmt = p.media_type && p.media_type !== "image" ? `${p.media_type} ` : "";
+      const bits = [
+        p.angle ? `angle: ${p.angle}` : null,
+        p.hook ? `hook: "${p.hook}"` : null,
+        p.headline ? `headline: "${p.headline}"` : null,
+      ].filter(Boolean);
+      return `added a new ${fmt}creative to ${where}${bits.length ? ` (${bits.join(", ")})` : ""}`;
+    }
+    default:
+      return d.action_taken || d.recommendation || d.action_type || "—";
+  }
+}
+
+// The measured result, when the outcome sweep has judged it. cpa_change_pct is the
+// number that makes a verdict earn its keep — "improved" alone teaches nothing.
+function fmtDecisionOutcome(d) {
+  if (d.error) return "FAILED (never landed on Meta)";
+  if (!d.outcome) return "too early to judge";
+  const delta = d.post_metrics?.cpa_change_pct;
+  return typeof delta === "number"
+    ? `${d.outcome} (cost per result ${delta > 0 ? "+" : ""}${Math.round(delta)}%)`
+    : d.outcome;
+}
+
+// The product this campaign sells, with its id. Generating an ad needs the id, not the
+// name: generate_ad resolves the real catalog photo from it. Without this line the model
+// has no id to pass and reaches for whatever image URL is nearby (the brand logo), which
+// then gets rendered AS the product.
+function fmtCampaignProduct(p) {
+  let s = `\n\n[THIS CAMPAIGN'S PRODUCT]\n${p.title} (product_id: ${p.id})`;
+  if (p.description) s += `\n${p.description}`;
+  s += "\nTo generate an ad for this product, pass this product_id to generate_ad and leave product_image_urls off — its real photo is pulled server-side. Never pass the brand logo or an existing ad's image as the product image; whatever you put there is rendered as the product itself.";
+  return s;
+}
+
+export function fmtDecisions(decisions, timeZone = null) {
+  let s = "\n\nMoves already made on this campaign (your own record — never re-recommend one of these as if it were new, and use its result to inform the next call):";
   for (const d of decisions) {
-    const date = formatDate(d.created_at, timeZone);
-    s += `\n- ${date}: ${d.action_taken || d.recommendation || "—"} → ${d.outcome || "pending"}`;
+    const date = formatDate(d.executed_at || d.created_at, timeZone);
+    s += `\n- ${date}: ${describeDecision(d)} → ${fmtDecisionOutcome(d)}`;
   }
   return s;
 }

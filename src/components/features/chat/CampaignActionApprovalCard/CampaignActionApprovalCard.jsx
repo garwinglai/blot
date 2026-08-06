@@ -12,6 +12,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import AdSpecPreview from "./AdSpecPreview";
 
 /**
  * CampaignActionApprovalCard — unified HITL approval surface for the five
@@ -44,6 +45,13 @@ const VERB_COPY = {
   edit_adset: "Change where this ad set runs",
   set_account_spend_cap: "Change account spend limit",
   add_creative: "Add a new creative",
+};
+
+// The button says what the click does. "Approve" is right for a change to something
+// that already exists; adding a creative CREATES an ad on Meta, and the owner should
+// read that on the button before it happens, not after.
+const APPROVE_LABEL = {
+  add_creative: "Push to Meta",
 };
 
 // Meta platform codes → plain label, with the all-four = Advantage+ shorthand.
@@ -251,46 +259,9 @@ export default function CampaignActionApprovalCard({
 
   return (
     <Shell action_type={action_type} entity_name={entity_name}>
-      {action_type === "add_creative" && payload.media_type === "carousel" && Array.isArray(payload.cards) && (
-        <div className="mb-2.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            {payload.cards.map((card, i) => (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img key={i} src={card.image_url} alt={card.headline || `Card ${i + 1}`} className="w-14 h-14 rounded-md object-cover border border-slate/10 shrink-0" />
-            ))}
-          </div>
-          {payload.message && <p className="text-[11px] text-slate/65 line-clamp-2 leading-snug mt-1.5">{payload.message}</p>}
-          <p className="text-[10px] text-slate/50 mt-0.5">{payload.cards.length} cards</p>
-        </div>
-      )}
-
-      {action_type === "add_creative" && payload.media_type === "video" && payload.video_url && (
-        <div className="mb-2.5 flex items-start gap-2.5">
-          <video
-            src={payload.video_url}
-            className="w-14 h-14 rounded-md object-cover border border-slate/10 shrink-0 bg-black"
-            muted
-            playsInline
-            preload="metadata"
-          />
-          <div className="min-w-0">
-            {payload.headline && <p className="text-[12px] font-medium text-ink truncate">{payload.headline}</p>}
-            {payload.message && <p className="text-[11px] text-slate/65 line-clamp-2 leading-snug">{payload.message}</p>}
-            <p className="text-[10px] text-slate/50 mt-0.5">Video</p>
-          </div>
-        </div>
-      )}
-
-      {action_type === "add_creative" && payload.media_type !== "carousel" && payload.media_type !== "video" && payload.image_url && (
-        <div className="mb-2.5 flex items-start gap-2.5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={payload.image_url} alt={payload.headline || "Creative"} className="w-14 h-14 rounded-md object-cover border border-slate/10 shrink-0" />
-          <div className="min-w-0">
-            {payload.headline && <p className="text-[12px] font-medium text-ink truncate">{payload.headline}</p>}
-            {payload.message && <p className="text-[11px] text-slate/65 line-clamp-2 leading-snug">{payload.message}</p>}
-          </div>
-        </div>
-      )}
+      {/* A refresh has no plan page behind it — this card is the only place the owner
+          sees the whole ad before it exists on Meta, so it shows the whole ad. */}
+      {action_type === "add_creative" && <AdSpecPreview payload={payload} />}
 
       {terse && <p className="text-[13px] text-ink/85 leading-snug">{terse}</p>}
 
@@ -393,7 +364,7 @@ export default function CampaignActionApprovalCard({
                 loading={phase === "applying"}
                 disabled={phase === "applying"}
               >
-                {confirmation_required ? "Approve..." : "Approve"}
+                {confirmation_required ? "Approve..." : APPROVE_LABEL[action_type] || "Approve"}
               </Button>
             </>
           )}

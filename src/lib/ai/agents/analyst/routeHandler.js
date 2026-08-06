@@ -12,6 +12,7 @@
 
 import { fetchCampaignContext } from "@/services/meta";
 import { buildCampaignContext, buildStrategyLedgerContext } from "@/services/analysis/buildCampaignContext";
+import { buildCreativeHistoryContext } from "@/services/analysis/creativeHistoryContext";
 
 /**
  * @param {Object} args
@@ -21,10 +22,30 @@ import { buildCampaignContext, buildStrategyLedgerContext } from "@/services/ana
  * @returns {Promise<{ campaignContext: string }>}
  */
 export async function buildCampaignAnalystContext({ supabase, userId, campaignId }) {
-  const [{ summary }, healthContext, strategyLedger] = await Promise.all([
+  const [{ summary, ads }, healthContext, strategyLedger] = await Promise.all([
     fetchCampaignContext(campaignId, {}),
     buildCampaignContext(supabase, userId, campaignId),
     buildStrategyLedgerContext(supabase, userId, campaignId),
   ]);
-  return { campaignContext: (summary || "") + (healthContext || "") + (strategyLedger || "") };
+  // What each of those live ads was TESTING (angle + hook) and what the idea cost.
+  // Depends on the ad ids above, so it runs after — a second round-trip on a pinned
+  // turn, worth it because without it a creative refresh re-proposes burned angles.
+  const creativeHistory = await buildCreativeHistoryContext(
+    supabase,
+    userId,
+    (ads || []).map((a) => ({
+      id: a.id,
+      name: a.name,
+      status: a.status,
+      // Live insights from the same fetch — the per-ad daily ledger holds campaign-grain
+      // rows only, so the money has to come from here.
+      spend_cents: a.insights?.spend || 0,
+      conversions: a.insights?.conversions || 0,
+      cost_per_result_cents: a.insights?.costPerResult || 0,
+    })),
+  );
+  return {
+    campaignContext:
+      (summary || "") + (healthContext || "") + (strategyLedger || "") + (creativeHistory || ""),
+  };
 }
