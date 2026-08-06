@@ -63,8 +63,7 @@ export async function scrapeWithBranding(url) {
 export async function scrapeWithScreenshot(url) {
   try {
     const result = await client.scrape(url, {
-      formats: ["branding", "markdown", "images", "html"],
-      actions: [{ type: "screenshot" }],
+      formats: ["branding", "markdown", "images", "html", "screenshot"],
     });
 
     if (!result) {
@@ -98,7 +97,9 @@ export async function scrapeWithScreenshot(url) {
       html: result.html || null,
       branding: result.branding,
       images,
-      screenshot: result.screenshot || null,
+      // The `screenshot` format lands on result.screenshot; a screenshot *action*
+      // lands on result.actions.screenshots. Read both so either shape works.
+      screenshot: result.screenshot || result.actions?.screenshots?.[0] || null,
       metadata: result.metadata || {},
     };
   } catch (error) {
