@@ -57,10 +57,10 @@ export const artDirectionSchema = z.object({
     .max(240)
     .optional()
     .describe(
-      "This shot in one short line, naming the composition, the setting AND the text treatment "
-      + "you used, so the NEXT ad can avoid repeating any of them. E.g. \"overhead flat-lay on "
-      + 'pale tile, no animal, blunt stat overlay" or "before/after split in a hallway, split '
-      + 'labels, no button".',
+      "This shot in one short line, naming the composition, the setting, the text treatment AND "
+      + "where that text sits, so the NEXT ad can avoid repeating any of them. E.g. \"overhead "
+      + 'flat-lay on pale tile, blunt stat floating low" or "before/after split in a hallway, '
+      + 'split labels on each side, no bar".',
     ),
 });
 

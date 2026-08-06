@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { AWARENESS_STAGES, AWARENESS_GUIDANCE, AWARENESS_CHROME, OVERLAY_TREATMENTS } from "../frameworks";
+import {
+  AWARENESS_STAGES, AWARENESS_GUIDANCE, AWARENESS_CHROME,
+  OVERLAY_TREATMENTS, OVERLAY_PLACEMENTS,
+} from "../frameworks";
 import { buildArtDirectorPrompt } from "../buildArtDirectorPrompt";
 
 describe("awareness stages", () => {
@@ -33,6 +36,14 @@ describe("awareness stages", () => {
     expect(AWARENESS_CHROME.unaware).toMatch(/still needs words/i);
   });
 
+  it("offers placements beyond a full-width bar", () => {
+    expect(OVERLAY_PLACEMENTS.length).toBeGreaterThanOrEqual(6);
+    const joined = OVERLAY_PLACEMENTS.join(" ").toLowerCase();
+    expect(joined).toContain("floating");
+    expect(joined).toContain("corner");
+    expect(joined.match(/full width/g).length).toBeLessThanOrEqual(2);
+  });
+
   it("offers a spread of text treatments, not just a banner", () => {
     expect(OVERLAY_TREATMENTS.length).toBeGreaterThanOrEqual(8);
     const joined = OVERLAY_TREATMENTS.join(" ").toLowerCase();
@@ -55,10 +66,23 @@ describe("art director sees awareness", () => {
     expect(out).toContain("most_aware");
   });
 
-  it("offers the treatment menu whenever the ad carries text", () => {
+  it("offers the treatment AND placement menus whenever the ad carries text", () => {
     const out = buildArtDirectorPrompt({ angle: { label: "x" }, headline: "STOPS LEAKS" });
-    expect(out).toContain("[PICK A TEXT TREATMENT]");
-    expect(out).toMatch(/VARY IT ACROSS THE SET/);
+    expect(out).toContain("[PICK A TEXT TREATMENT");
+    expect(out).toMatch(/VARY BOTH ACROSS THE SET/);
+    for (const p of OVERLAY_PLACEMENTS) expect(out).toContain(p);
+  });
+
+  // Regression: the old rule sent any headline over 4 words to "a banner, a
+  // solid block, or a clean lockup", and the brief pass writes phrases — so
+  // essentially every ad came back as a full-width bar.
+  it("does not force a phrase into a bar", () => {
+    const out = buildArtDirectorPrompt({
+      angle: { label: "x" },
+      headline: "A pee pad that actually belongs",
+    });
+    expect(out).toMatch(/staggered highlight blocks|floating plate|negative space/);
+    expect(out).not.toMatch(/needs a treatment that gives it a line of its own/);
   });
 
   it("says nothing about awareness when the angle has none", () => {

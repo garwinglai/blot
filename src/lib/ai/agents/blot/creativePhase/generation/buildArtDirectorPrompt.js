@@ -21,7 +21,12 @@
  * Pure — no IO, fully unit-testable.
  */
 
-import { AWARENESS_GUIDANCE, AWARENESS_CHROME, OVERLAY_TREATMENTS } from "./frameworks";
+import {
+  AWARENESS_GUIDANCE,
+  AWARENESS_CHROME,
+  OVERLAY_TREATMENTS,
+  OVERLAY_PLACEMENTS,
+} from "./frameworks";
 
 const MAX_DESCRIPTION_CHARS = 200;
 
@@ -137,12 +142,18 @@ export function buildArtDirectorPrompt({
     // sentence, which is how "Designed to live in your home." ended up stacked and
     // unreadable in an outlined sticker.
     const headlineWords = headline ? headline.trim().split(/\s+/).length : 0;
+    // This used to say a longer headline "needs a banner, a solid block, or a
+    // clean lockup", which is why every ad came back as a bar: the brief pass
+    // writes phrases, so the rule fired almost every time. Length constrains how
+    // the words are SET, not what shape holds them — a phrase reads fine on
+    // staggered highlight blocks, a floating plate, or bare on negative space.
     const lengthNote = headlineWords > SHORT_TEXT_WORDS
-      ? "The headline is a full phrase, so it needs a treatment that gives it a line of its own "
-        + "with room to breathe — a banner, a solid block, or a clean lockup. Do NOT set it as a "
-        + "sticker, burst, or badge; those only work on 1-3 word punches."
-      : "The headline is short, so a bold graphic treatment is on the table — a sticker, a burst, "
-        + "or oversized type — as well as a banner or block.";
+      ? "The headline is a full phrase, so give it room and let it break across two or three "
+        + "lines. Anything that can hold multiple lines works — staggered highlight blocks, a "
+        + "floating plate, a caption, bare type on negative space, a bar. Avoid only the "
+        + "treatments built for 1-3 word punches: a burst or a small badge."
+      : "The headline is short, so the punchy treatments are all on the table — a burst, a "
+        + "sticker, a stat set enormous, a corner tag — as well as anything above.";
     parts.push(
       "",
       "[TEXT THAT MUST APPEAR IN THE IMAGE]",
@@ -151,11 +162,16 @@ export function buildArtDirectorPrompt({
       + "say it precisely.",
       lengthNote,
       "",
-      "[PICK A TEXT TREATMENT]",
+      "[PICK A TEXT TREATMENT — AND WHERE IT SITS]",
       OVERLAY_TREATMENTS.map((t) => `- ${t}`).join("\n"),
-      "Pick the one that suits this ad's reader and this shot. VARY IT ACROSS THE SET — a cohort "
-      + "where every ad is a solid colour banner looks like a template, and the layout stops being "
-      + "a variable you are testing. Check what the other ads already took before you choose.",
+      "Then place it. Placement is a separate choice and it is most of what makes a set feel "
+      + "varied:",
+      OVERLAY_PLACEMENTS.map((p) => `- ${p}`).join("\n"),
+      "Pick the combination that suits this ad's reader and this shot. VARY BOTH ACROSS THE SET — "
+      + "a cohort where every ad is a full-width bar across the top looks like a template, and the "
+      + "layout stops being a variable you are testing. Check what the other ads already took "
+      + "before you choose, and go somewhere else. A full-width bar is ONE option among many, not "
+      + "the default.",
       stage && AWARENESS_CHROME[stage] ? `For this ad's reader: ${AWARENESS_CHROME[stage]}` : null,
       cta
         ? "The button is a real call-to-action: draw it as a solid rounded pill with the label "

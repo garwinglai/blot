@@ -381,6 +381,12 @@ export const AWARENESS_CHROME = {
  * the branded banner on top.
  */
 export const OVERLAY_TREATMENTS = [
+  "highlight blocks - each line of the headline sits on its own short colour block, blocks sized "
+  + "to their line so they stagger. Sits over the photo, never full width",
+  "floating plate - a rounded panel holding the text, inset from every edge and offset to one "
+  + "side, with the photo visible all around it",
+  "bare type on negative space - no plate or bar at all, the words set straight onto an empty "
+  + "area of the photo (a wall, a floor, the sky). Needs a shot with room built in for it",
   "handwritten annotation - marker-style scrawl with a hand-drawn circle or arrow pointing at "
   + "the thing that matters. Reads like a person marked up a photo",
   "text-message / chat bubble - the line set as a phone message overlaid on the shot",
@@ -393,6 +399,26 @@ export const OVERLAY_TREATMENTS = [
   "corner tag - a small editorial tab in one corner, the rest of the frame left alone",
   "solid banner - full-width colour bar holding the headline, top or bottom of the frame",
   "price burst - offer or discount set large in a burst or badge, unmistakably a promotion",
+];
+
+/**
+ * WHERE the treatment sits. A separate axis from what it looks like, and the one
+ * that was missing entirely: the menu above described styles, so the model kept
+ * reaching for the shapes whose placement was obvious — full-width bars — and
+ * every ad came out as a bar at the top.
+ *
+ * Geometry is most of what made a set feel varied: partial vs full width,
+ * staggered vs aligned, touching the edge vs floating free.
+ */
+export const OVERLAY_PLACEMENTS = [
+  "anchored to the top edge, full width",
+  "anchored to the bottom edge, full width",
+  "floating in the upper third, inset from the edges, partial width",
+  "floating low over the product, partial width",
+  "hugging one corner, small",
+  "running up one side, vertical",
+  "centred over the subject, large enough to overlap it",
+  "tucked into an empty area of the shot so nothing important is covered",
 ];
 
 const ANGLE_STRATEGY_GUIDANCE = {
