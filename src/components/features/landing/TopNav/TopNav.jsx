@@ -78,7 +78,7 @@ export default function TopNav({ onOpenSignup, onOpenContact, onOpenPricing }) {
             onClick={onOpenSignup}
             className="gap-2 font-semibold shadow-sm"
           >
-            Join waitlist
+            Try for FREE
             <ArrowRightIcon className="w-4 h-4" />
           </Button>
 

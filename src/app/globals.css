@@ -120,6 +120,28 @@ input[type="range"], input[type="color"], input[type="file"] {
   to { transform: translateX(-50%); }
 }
 
+/* Hero strips: the track is the list twice over, so -50% lands on the
+   duplicate and the seam is invisible. Ads pan right to left, the moves strip
+   under it pans back the other way at a different speed so the two rows read
+   as separate surfaces instead of one block sliding. */
+@keyframes marquee-reverse {
+  from { transform: translateX(-50%); }
+  to { transform: translateX(0); }
+}
+
+.animate-hero-marquee {
+  animation: marquee 28s linear infinite;
+}
+
+.animate-hero-marquee-reverse {
+  animation: marquee-reverse 38s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-hero-marquee,
+  .animate-hero-marquee-reverse { animation: none; }
+}
+
 @keyframes dot-pulse {
   0%, 25%, 100% { transform: scale(1); }
   6% { transform: scale(2); }

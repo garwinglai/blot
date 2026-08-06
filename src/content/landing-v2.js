@@ -2,37 +2,42 @@
 // Strategist + operator framing. No creative claims (v2).
 
 export const HERO_V2 = {
-  scopeLine: "Research, creatives, advertising. All in one chat.",
-  headline:
-    "Automate your entire Meta ads workflow in seconds.",
-  headlineParts: [
-    { text: "Automate your entire Meta ads" },
-    { text: "workflow in seconds." },
-    // { text: "in seconds, and start driving more sales today." },
-  ],
-  // One support line. Renders as
-  // pre + (strike) + mid + emphasis = "An entire ad agency at your fingertips."
-  subhead: {
-    pre: "An entire ",
-  },
   // Eyebrow above the headline: "Your AI [Meta] Meta Ads Copilot"
   metaEyebrow: { pre: "Your AI", post: "Meta Ads Copilot" },
-  valueLine: {
-    strike: "",
-    mid: "ad agency ",
-    emphasis: "at your fingertips.",
-  },
-  // Outcome pills above the chat input: the metrics Blot moves, with the
-  // direction of a good result. CPA down is good, so it shows a down arrow.
-  metrics: [
-    { label: "Sales", direction: "up" },
-    { label: "ROAS", direction: "up" },
-    { label: "CPA", direction: "down" },
-  ],
+  headline: "Make more money running Meta ads, spend less time doing it.",
+  subhead:
+    "Improve your ROAS while spending a fraction of your time running ads. Blot is trained on marketing best practices, and keeps up to date with changes on Meta to help you run ads that drive more customers.",
   // Signup CTA (direct signup, free credits from SIGNUP_GRANT)
-  ctaPrimary: "Get my agent now",
-  // {signup} is filled in-component from SIGNUP_GRANT; "N credits" is highlighted.
-  creditsNote: "Join for free and get {signup} credits to try.",
+  ctaPrimary: "Analyze my campaign for FREE",
+  // Checks under the CTA. {signup} is filled in-component from SIGNUP_GRANT.
+  proofPoints: ["{signup} free credits", "No credit card trial", "Ad agency level AI"],
+  // The calls Blot makes, panning left to right under the ad strip. Every one
+  // is signal then move: the number Blot saw, and what it decided to do about
+  // it. That pairing is the product. A number on its own is a dashboard.
+  // Kept short on purpose: a pill has to be readable in the time it crosses
+  // the unfaded middle of the strip.
+  moves: [
+    { signal: "CPA $18 under break-even", move: "Scale budget 20%" },
+    { signal: "Frequency hit 3.4", move: "Add 2 creatives" },
+    { signal: "$500 spent, no sales", move: "Kill it" },
+    { signal: "Still in learning", move: "Hold budget 3 days" },
+    { signal: "Competitor ad live 14 months", move: "Rebuild it" },
+    { signal: "Video at 2.8x ROAS", move: "Duplicate it" },
+    { signal: "Page loads in 4.2s", move: "That's the leak" },
+    { signal: "Meta changed attribution", move: "Numbers adjusted" },
+    { signal: "Clicks cost 40% more", move: "Pause ad 3" },
+    { signal: "Fatigue in 5 days", move: "Queue the refresh" },
+  ],
+  // The ads Blot generated, panning right to left above the chat demo. Ordered
+  // so no two neighbours share a background tone as they slide past.
+  marquee: [
+    { src: "/landing/hero/ad-shoes.webp", alt: "Ad Blot generated for a running shoe" },
+    { src: "/landing/hero/ad-soda.webp", alt: "Ad Blot generated for a prebiotic soda" },
+    { src: "/landing/hero/ad-gym.webp", alt: "Ad Blot generated for a fitness program" },
+    { src: "/landing/hero/ad-skincare.webp", alt: "Ad Blot generated for a face serum" },
+    { src: "/landing/hero/ad-pet.webp", alt: "Ad Blot generated for a washable pet pad" },
+    { src: "/landing/hero/ad-fashion.webp", alt: "Ad Blot generated for a linen blazer" },
+  ],
 };
 
 export const PILLARS = [
@@ -476,7 +481,7 @@ export const PRICING_V2 = {
     "Your approval before anything goes live",
     "Buy more credits anytime, they never expire",
   ],
-  cta: "Join waitlist",
+  cta: "Try for FREE",
   // Honest, usage-based billing: credits are spent at the real cost of the work.
   // Cheaper models and quick answers cost less; the flagship model and image
   // generation cost more. No fixed per-message fee, no markup games.
