@@ -2,16 +2,21 @@
  * Every creative ever BUILT for a campaign — not just the ones still running.
  *
  * The game is testing creatives, so the record of what has been tried is the
- * asset that compounds. It already exists: every row in generated_ads carries an
- * image, its copy, and the angle it was built to test. What was missing is the
- * read-back. creativeHistoryContext joins on meta_ad_id against the ads Meta
- * currently returns, so the moment an ad is paused, archived or deleted it drops
- * out of Blot's memory — and an ad that was generated but never pushed was never
- * in it at all. On this database that is 34 of 65 creatives invisible.
+ * asset that compounds. It already exists. What was missing is the read-back:
+ * creativeHistoryContext joins on meta_ad_id against the ads Meta currently
+ * returns, so the moment an ad is paused, archived or deleted it drops out of
+ * Blot's memory — and one that was generated but never pushed was never in it.
  *
- * The durable link is generated_ads → creative_experiments.plan_id →
- * campaign_plans.campaign_entity_id. Not campaign_plans.campaign_id, which is
- * populated on almost nothing and yields zero rows.
+ * TWO SOURCES, because the product has two eras and both are live:
+ *   - creative_cohort_drafts — every plan built since the v5 rebuild. This is
+ *     where a modern campaign's creatives actually are, and reading only the
+ *     older table returned an EMPTY ledger for every campaign built today.
+ *   - generated_ads via creative_experiments — legacy plans, plus chat refreshes
+ *     pushed through propose_creative, which still write there.
+ *
+ * The durable campaign link is campaign_plans.campaign_entity_id, which holds the
+ * INTERNAL campaigns.id (a uuid), not a Meta id. Not campaign_plans.campaign_id,
+ * which is populated on 2 of 95 plans and returns nothing.
  *
  * ONE DISTINCTION MATTERS MORE THAN THE REST: an angle that RAN and failed is
  * evidence against it. An angle that was built and never pushed is not evidence
@@ -24,7 +29,7 @@ const MAX_CREATIVES = 40;
 /**
  * @param {Object} supabase — user-scoped client
  * @param {string} userId
- * @param {string} campaignId — the META campaign id (campaign_entity_id on the plan)
+ * @param {string} campaignId — the INTERNAL campaigns.id (campaign_entity_id on the plan)
  * @returns {Promise<Array<{ad_id, angle, hook, headline, primary_text, image_url, pushed, built_at}>>}
  */
 export async function fetchCreativeLedger(supabase, userId, campaignId) {
@@ -44,11 +49,41 @@ export async function fetchCreativeLedger(supabase, userId, campaignId) {
       .map((p) => p.id);
     if (!planIds.length) return [];
 
+    // MODERN PLANS LIVE HERE. Everything built since the v5 rebuild is a box in
+    // creative_cohort_drafts, and creative_experiments is not written at all — so
+    // reading only the experiments chain returned an empty ledger for every
+    // campaign built today, and a full one only for legacy plans. Verified on the
+    // dogfood database: every recent plan has one cohort draft and zero
+    // experiments.
+    const { data: drafts } = await supabase
+      .from("creative_cohort_drafts")
+      .select("creatives, updated_at")
+      .eq("user_id", userId)
+      .in("plan_id", planIds);
+    const fromDrafts = (drafts || []).flatMap((d) =>
+      (Array.isArray(d.creatives) ? d.creatives : []).map((c) => ({
+        ad_id: null,
+        angle: c?.angle?.label || null,
+        hook: c?.angle?.hook || null,
+        headline: firstCopy(c?.copy?.headlines),
+        primary_text: firstCopy(c?.copy?.primary_texts),
+        image_url: null,
+        // A box only counts as BUILT once something is bound to it. A seeded box
+        // with an angle and no picture is a slot, not a creative, and listing it
+        // as tested would be the same lie the old block told in reverse.
+        pushed: false,
+        built_at: d.updated_at || null,
+        _built: !!(c?.asset_id || (c?.cards || []).length),
+      })),
+    ).filter((c) => c._built);
+
     const { data: exps } = await supabase
       .from("creative_experiments")
       .select("id, angle_id, hooks, creative_direction_notes")
       .in("plan_id", planIds);
-    if (!exps?.length) return [];
+    // Legacy plans (and chat refreshes pushed via propose_creative) still land in
+    // generated_ads. Both sources are live, so read both rather than picking one.
+    if (!exps?.length) return fromDrafts.slice(0, MAX_CREATIVES);
     const expById = Object.fromEntries(exps.map((e) => [e.id, e]));
 
     const { data: ads } = await supabase
@@ -61,7 +96,7 @@ export async function fetchCreativeLedger(supabase, userId, campaignId) {
       .order("created_at", { ascending: true })
       .limit(MAX_CREATIVES);
 
-    return (ads || []).map((a) => {
+    const fromAds = (ads || []).map((a) => {
       const exp = expById[a.experiment_id] || {};
       const meta = a.metadata || {};
       const copy = a.copy_data || {};
@@ -78,10 +113,22 @@ export async function fetchCreativeLedger(supabase, userId, campaignId) {
         built_at: a.created_at || null,
       };
     });
+
+    // Ads that reached Meta first — they carry the money, and an idea with real
+    // spend behind it is the more useful thing to read at the top of the list.
+    return [...fromAds, ...fromDrafts].slice(0, MAX_CREATIVES);
   } catch (err) {
     console.error("[fetchCreativeLedger] Failed:", err.message);
     return [];
   }
+}
+
+/** Cohort copy rows are [{ text }] arrays. */
+function firstCopy(arr) {
+  for (const v of Array.isArray(arr) ? arr : []) {
+    if (typeof v?.text === "string" && v.text.trim()) return v.text.trim();
+  }
+  return null;
 }
 
 /** copy_data stores singular strings on some rows and arrays on others. */

@@ -86,3 +86,14 @@ describe("formatCreativeLedger", () => {
     expect(out).toContain("no spend recorded yet");
   });
 });
+
+describe("a cohort box that was never bound", () => {
+  it("is not a creative", () => {
+    // A seeded box carries an angle and a landing url before anything is built
+    // into it. Listing it as tested is the same lie as dropping a killed ad,
+    // just in the other direction: it would retire an angle nobody ever shot.
+    const out = formatCreativeLedger([{ angle: "Untried angle", pushed: false, ad_id: null }]);
+    expect(out).toContain("Untried angle");
+    expect(out).toContain("NEVER RAN");
+  });
+});
