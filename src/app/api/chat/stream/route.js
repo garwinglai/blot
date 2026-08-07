@@ -761,6 +761,13 @@ export async function POST(request) {
           // the transcript (the client filters seed_hidden), so Blot reads as
           // speaking first. Persist the flag so it stays hidden after a reload.
           ...(extraMetadata?.seed_hidden && { seed_hidden: true }),
+          // What a button-fired message shows in the user's own bubble, when
+          // the text sent to Blot carries instructions nobody would type. The
+          // stored `content` is still what Blot read, so the transcript stays
+          // honest about the turn it actually ran.
+          ...(typeof extraMetadata?.display_text === "string"
+            && extraMetadata.display_text.trim()
+            && { display_text: extraMetadata.display_text.trim().slice(0, 200) }),
         },
       })
       .select()

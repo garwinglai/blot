@@ -233,6 +233,13 @@ export function useChatOrchestration() {
       // A hidden seed (e.g. the manual-edit re-evaluation) reads as Blot acting on
       // its own — the user bubble is suppressed, only Blot's streamed response shows.
       const hidden = e?.detail?.hidden || false;
+      // What the USER's bubble should read, when the text sent to Blot carries
+      // instructions a person wouldn't type. Display only: the message Blot
+      // gets is `text`, unchanged.
+      const displayText =
+        typeof e?.detail?.displayText === "string" && e.detail.displayText.trim()
+          ? e.detail.displayText.trim()
+          : null;
       const extraBody =
         campaignId || focusRecommendationId || ledgerItemId
           ? {
@@ -244,6 +251,7 @@ export function useChatOrchestration() {
       const scopeMetaObj = {
         ...(planId ? { scopePlanId: planId } : {}),
         ...(hidden ? { seed_hidden: true } : {}),
+        ...(displayText ? { display_text: displayText } : {}),
       };
       const scopeMeta = Object.keys(scopeMetaObj).length ? scopeMetaObj : null;
       handleSendRef.current?.(text, {}, null, null, null, [], null, null, scopeMeta, null, extraBody);

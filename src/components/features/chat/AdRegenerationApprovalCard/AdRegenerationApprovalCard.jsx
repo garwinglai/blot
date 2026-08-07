@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { applyRegeneration, affectedFieldKeys, RowChangedError } from "./applyRegeneration";
 import ProposalImagePreview from "./ProposalImagePreview";
-import { buildRedrawPrompt } from "./redrawPrompt";
+import { buildRedrawPrompt, buildRedrawLabel } from "./redrawPrompt";
 
 /**
  * AdRegenerationApprovalCard — review a redraft before it touches the ad.
@@ -176,7 +176,12 @@ export default function AdRegenerationApprovalCard({
       // planId scopes the turn to this plan WITHOUT pinning it to a campaign,
       // so Blot resolves the right ad even from an unscoped thread.
       window.dispatchEvent(new CustomEvent("blot:auto-send", {
-        detail: { planId, text: buildRedrawPrompt(change, adIndex) },
+        detail: {
+          planId,
+          text: buildRedrawPrompt(change, adIndex),
+          // The bubble shows the ask, not the approval clause meant for Blot.
+          displayText: buildRedrawLabel(change, adIndex),
+        },
       }));
       setNote("Asked Blot to redraw this. It'll check what you want different just below.");
       return;

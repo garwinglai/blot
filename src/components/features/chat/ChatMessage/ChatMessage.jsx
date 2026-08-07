@@ -355,7 +355,18 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           className="inline-block bg-coal text-cream px-4 py-3 max-w-[85%] text-sm"
           style={{ borderRadius: "12px 12px 12px 0" }}
         >
-          <MessageContent content={message.content} isUser={true} variant={variant} products={products} assets={assets} />
+          {/* A button-fired message says more to Blot than a person would type:
+              the redraw ask carries "show me the new version for approval
+              before changing anything", which is plumbing addressed to the
+              model. `display_text` is what the USER meant by the click, so the
+              bubble reads like something they'd say. Same message either way. */}
+          <MessageContent
+            content={message.metadata?.display_text || message.content}
+            isUser={true}
+            variant={variant}
+            products={products}
+            assets={assets}
+          />
         </div>
       </div>
     );

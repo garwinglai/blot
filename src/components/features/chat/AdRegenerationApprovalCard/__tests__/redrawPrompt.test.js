@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { buildRedrawPrompt } from "../redrawPrompt";
+import { buildRedrawPrompt, buildRedrawLabel } from "../redrawPrompt";
 
 const image = { kind: "media", label: "Ad image" };
 const video = { kind: "media", label: "Ad video" };
@@ -60,5 +60,32 @@ describe("what it must NOT say", () => {
     const out = buildRedrawPrompt(carousel, 2);
     expect(out).not.toContain("—");
     expect(out).not.toContain(";");
+  });
+});
+
+describe("what the user's own bubble reads", () => {
+  // The button fires the message, so the user never typed it. Seeing themselves
+  // say "show me the new version for approval before changing anything" reads
+  // like the app put words in their mouth.
+  it("drops the clause addressed to Blot", () => {
+    expect(buildRedrawLabel(image, 2)).toBe("Redraw the ad image for ad 3.");
+    expect(buildRedrawLabel(image, 2)).not.toContain("approval");
+  });
+
+  it("still says the same thing the sent message says", () => {
+    // If these drift, the bubble describes a different action than the one that
+    // ran, which is worse than showing the long sentence.
+    for (const change of [image, video, carousel]) {
+      expect(buildRedrawPrompt(change, 1).startsWith(buildRedrawLabel(change, 1))).toBe(true);
+    }
+  });
+
+  it("names the same ad the sent message names", () => {
+    expect(buildRedrawLabel(image, 7)).toContain("ad 8");
+    expect(buildRedrawPrompt(image, 7)).toContain("ad 8");
+  });
+
+  it("names no ad when the index is missing, like the sent message", () => {
+    expect(buildRedrawLabel(image, null)).toBe("Redraw the ad image.");
   });
 });

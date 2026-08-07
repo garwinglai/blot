@@ -20,10 +20,20 @@ function mediaLabel(change) {
 }
 
 export function buildRedrawPrompt(change, adIndex) {
+  return `${buildRedrawLabel(change, adIndex)} `
+    + "Show me the new version for approval before changing anything.";
+}
+
+/**
+ * What the user's own chat bubble reads. The approval clause above is addressed
+ * to Blot, not to them: they clicked a button, and seeing themselves say "show
+ * me the new version for approval before changing anything" reads like the app
+ * typed for them. Display only. Blot still gets the whole sentence.
+ */
+export function buildRedrawLabel(change, adIndex) {
   // Ad indexes are 0-based in the draft and 1-based everywhere a person sees
-  // them. Blot reads this sentence, so it gets the number the user would say.
+  // them. Blot reads this too, so it gets the number the user would say.
   const n = Number.isInteger(adIndex) ? adIndex + 1 : null;
   const which = n ? ` for ad ${n}` : "";
-  return `Redraw the ${mediaLabel(change)}${which}. `
-    + "Show me the new version for approval before changing anything.";
+  return `Redraw the ${mediaLabel(change)}${which}.`;
 }
