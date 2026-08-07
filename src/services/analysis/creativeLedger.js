@@ -148,7 +148,8 @@ export async function fetchCreativeLedger(supabase, userId, campaignId) {
     // Ads that reached Meta first — they carry the money, and an idea with real
     // spend behind it is the more useful thing to read at the top of the list.
     const out = [...fromAds, ...fromDrafts].slice(0, MAX_CREATIVES);
-    dogfoodLog(`[creativeLedger] campaign ${entityId}: ${out.length} creatives (${fromAds.length} pushed, ${fromDrafts.length} from drafts) across ${planIds.length} plan(s)`);
+    const pushed = out.filter((c) => c.pushed).length;
+    dogfoodLog(`[creativeLedger] campaign ${entityId}: ${out.length} creatives (${fromAds.length} legacy, ${fromDrafts.length} from drafts, ${pushed} reached Meta) across ${planIds.length} plan(s)`);
     return out;
   } catch (err) {
     console.error("[fetchCreativeLedger] Failed:", err.message);
@@ -185,13 +186,19 @@ export function formatCreativeLedger(ledger, liveById = {}) {
   if (!ledger?.length) return "";
   const dollars = (c) => (c == null ? null : `$${(c / 100).toFixed(2)}`);
 
-  const lines = ledger.map((c, i) => {
+  // Bulleted, NOT numbered. Numbering these read as ad ids: dogfooding this block
+  // Blot called view_running_creative with "1", "4" and "11" — the line numbers —
+  // and burned three Meta calls on objects that do not exist. A real Meta ad id is
+  // printed explicitly below, in the same [ad <id>] shape the other block uses, so
+  // there is exactly one thing here that looks like an id.
+  const lines = ledger.map((c) => {
     const bits = [];
     bits.push(c.angle ? `angle: ${c.angle}` : "angle not recorded");
     if (c.hook) bits.push(`hook: "${c.hook}"`);
     if (c.headline) bits.push(`headline: "${c.headline}"`);
 
-    let line = `\n${i + 1}. ${bits.join(", ")}`;
+    let line = `\n- ${bits.join(", ")}`;
+    if (c.ad_id) line += ` [ad ${c.ad_id}]`;
     const live = c.ad_id ? liveById[String(c.ad_id)] : null;
     if (!c.pushed) {
       // Built and never run. NOT evidence against the idea.
@@ -221,6 +228,8 @@ export function formatCreativeLedger(ledger, liveById = {}) {
     + "unless you are deliberately re-running a winner with a fresh execution, and say so when you "
     + "are. An angle marked NEVER RAN is the opposite: nobody has tested it, so it is still open.",
     "Your job is to find territory this list has not covered yet.",
+    "These are creatives, not ad ids. Only an explicit [ad <id>] is one — never pass anything else "
+    + "from this list to a tool that expects an ad id.",
     ...lines,
   ].join("");
 }

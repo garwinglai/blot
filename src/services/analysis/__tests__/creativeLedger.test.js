@@ -87,6 +87,30 @@ describe("formatCreativeLedger", () => {
   });
 });
 
+describe("nothing in the block may be mistaken for an ad id", () => {
+  it("does not number the entries", () => {
+    // Dogfooding, Blot read "1.", "4." and "11." as ad ids and called Meta with
+    // them. Three failed API calls and an error path, from a list format.
+    const out = formatCreativeLedger([ran, neverRan, ranEarlier], {});
+    expect(out).not.toMatch(/\n\d+\. /);
+  });
+
+  it("prints a real Meta ad id in the one shape that IS an id", () => {
+    expect(formatCreativeLedger([ran], {})).toContain("[ad 111]");
+  });
+
+  it("prints no id at all for a creative that never reached Meta", () => {
+    // Scoped to the entry lines: the header quotes "[ad <id>]" as the example of
+    // what an id looks like, so a whole-block match would hit that instead.
+    const entries = formatCreativeLedger([neverRan], {}).split("\n- ").slice(1);
+    expect(entries.join("")).not.toContain("[ad ");
+  });
+
+  it("says so in words too", () => {
+    expect(formatCreativeLedger([ran], {})).toContain("never pass anything else");
+  });
+});
+
 describe("a cohort box that was never bound", () => {
   it("is not a creative", () => {
     // A seeded box carries an angle and a landing url before anything is built
