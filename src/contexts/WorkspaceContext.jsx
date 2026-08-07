@@ -215,9 +215,12 @@ export function WorkspaceProvider({ children }) {
     });
   }, [syncUrl, resetPanelTrail]);
 
-  // Checklist prefill bridge — set from GettingStartedChecklist, consumed by PersistentChatPanel
-  const [checklistPrefill, setChecklistPrefill] = useState(null);
-  const clearChecklistPrefill = useCallback(() => setChecklistPrefill(null), []);
+  // Composer prefill bridge: any surface can drop a starting sentence into the
+  // chat input, which PersistentChatPanel consumes. Started life checklist-only
+  // and is now also how a card hands a redraft to chat, so the name is generic.
+  // `key` is optional and only the checklist uses it, to mark an item complete.
+  const [composerPrefill, setComposerPrefill] = useState(null);
+  const clearComposerPrefill = useCallback(() => setComposerPrefill(null), []);
 
   // True while the welcome screen is showing the checklist inline. The corner
   // pill lives in the platform layout and the inline list lives in the chat
@@ -269,7 +272,7 @@ export function WorkspaceProvider({ children }) {
       chatScope, isMenuExpanded, newChatSignal, librarySignal,
       activeConversationId, setActiveConversationId,
       openConvRequest, openConversation,
-      checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
+      composerPrefill, setComposerPrefill, clearComposerPrefill,
       welcomeChecklistActive, setWelcomeChecklistActive,
       previousPanel: peekBack(trail), goBack,
       nextPanel: peekForward(trail), goForward,

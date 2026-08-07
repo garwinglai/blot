@@ -13,7 +13,7 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
  * screen — clicking a done item shouldn't tear the screen down.
  */
 export function useChecklistItemAction(onMarkComplete) {
-  const { openPanel, setChecklistPrefill } = useWorkspace();
+  const { openPanel, setComposerPrefill } = useWorkspace();
   const pathname = usePathname();
   const router = useRouter();
   const isOnHome = pathname === "/home" || pathname.startsWith("/home/");
@@ -39,11 +39,11 @@ export function useChecklistItemAction(onMarkComplete) {
     } else if (item.action === "prefill") {
       // PersistentChatPanel consumes this: it drops the welcome view and
       // prefills the composer with the prompt.
-      setChecklistPrefill({ prompt: item.prompt, key: item.key });
+      setComposerPrefill({ prompt: item.prompt, key: item.key });
       if (!isOnHome) router.push("/home");
     } else {
       return false;
     }
     return true;
-  }, [openPanel, setChecklistPrefill, onMarkComplete, isOnHome, router]);
+  }, [openPanel, setComposerPrefill, onMarkComplete, isOnHome, router]);
 }

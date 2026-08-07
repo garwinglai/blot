@@ -18,7 +18,7 @@ import { useGettingStarted } from "@/hooks/getting-started";
 export default function PersistentChatPanel() {
   const o = useChatOrchestration();
   const { checklist, isChecklistVisible, markItemComplete, isLoading: isChecklistLoading } = useGettingStarted();
-  const { checklistPrefill, clearChecklistPrefill, setWelcomeChecklistActive } = useWorkspace();
+  const { composerPrefill, clearComposerPrefill, setWelcomeChecklistActive } = useWorkspace();
 
   // The welcome screen owns the checklist while it's up, so the corner pill
   // (rendered by the platform layout) stands down.
@@ -41,16 +41,16 @@ export default function PersistentChatPanel() {
   const prevMsgCountRef = useRef(0);
 
   useEffect(() => {
-    if (checklistPrefill) {
-      pendingChecklistRef.current = checklistPrefill.key;
+    if (composerPrefill) {
+      pendingChecklistRef.current = composerPrefill.key || null;
       // Dismiss the welcome view so the ChatInput is mounted and can receive
       // the prefill text. Otherwise the prefill silently no-ops. Covers the
       // corner-pill path too, where nothing else clears the welcome state.
       leaveWelcome();
-      o.setPrefillText(checklistPrefill.prompt);
-      clearChecklistPrefill();
+      o.setPrefillText(composerPrefill.prompt);
+      clearComposerPrefill();
     }
-  }, [checklistPrefill, clearChecklistPrefill, o.setPrefillText, leaveWelcome]);
+  }, [composerPrefill, clearComposerPrefill, o.setPrefillText, leaveWelcome]);
 
   useEffect(() => {
     const userMsgs = o.msgs.filter((m) => m.role === "user").length;

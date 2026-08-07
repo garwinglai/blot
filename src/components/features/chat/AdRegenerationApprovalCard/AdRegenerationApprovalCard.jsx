@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { applyRegeneration, affectedFieldKeys, RowChangedError } from "./applyRegeneration";
 import ProposalImagePreview from "./ProposalImagePreview";
+import { buildRedrawPrompt } from "./redrawPrompt";
 
 /**
  * AdRegenerationApprovalCard — review a redraft before it touches the ad.
@@ -54,7 +55,7 @@ export default function AdRegenerationApprovalCard({
 }) {
   const payload = pendingAction?.payload || {};
   const { plan_id: planId, ad_index: adIndex } = payload;
-  const { openCanvasModal } = useWorkspace();
+  const { openCanvasModal, setComposerPrefill } = useWorkspace();
 
   // The card owns its changes locally so a per-row redraft (or a canvas edit on
   // the proposed image) shows immediately, and persists them back to the message
@@ -154,6 +155,23 @@ export default function AdRegenerationApprovalCard({
   async function handleRedraft(index) {
     const change = changes[index];
     if (!change || locked || !planId || adIndex == null) return;
+
+    // A picture is the expensive re-roll and the one worth steering, so it goes
+    // through chat instead of firing blind. The composer is a better box than
+    // anything this card could hold: unlimited, droppable, and the ask ends up
+    // in the conversation where there's a record of it. Enter with the sentence
+    // untouched is exactly the old blind re-roll, one keystroke later.
+    //
+    // Copy rows keep the direct path. A headline re-roll is instant and cheap
+    // and you can judge it at a glance, so routing it through a chat turn would
+    // make a one-second action into a conversation.
+    if (change.kind === "media") {
+      setError(null);
+      setComposerPrefill({ prompt: buildRedrawPrompt(change, adIndex) });
+      setNote("Sent to the chat box below. Add what you want different, or press Enter for another take.");
+      return;
+    }
+
     setRedrafting(index);
     setError(null);
     setNote(null);
@@ -428,7 +446,12 @@ function ChangeRow({ change, checked, disabled, redrafting, onToggle, onRedraft,
           <p className={`text-[11px] font-semibold ${unchanged ? "text-slate/60" : "text-ink"}`}>
             {labelOf(change)}
           </p>
-          <RedraftButton onClick={onRedraft} disabled={disabled} spinning={redrafting} />
+          <RedraftButton
+            onClick={onRedraft}
+            disabled={disabled}
+            spinning={redrafting}
+            toChat={change.kind === "media"}
+          />
         </div>
         {redrafting ? (
           <p className="text-[12px] text-slate/60">Drafting another take…</p>
@@ -452,8 +475,15 @@ function ChangeRow({ change, checked, disabled, redrafting, onToggle, onRedraft,
   );
 }
 
-/** Rerun just this part. A button inside a label, so the click stops here. */
-function RedraftButton({ onClick, disabled, spinning }) {
+/**
+  * Rerun just this part. A button inside a label, so the click stops here.
+  *
+  * `toChat` rows don't rerun on click, they hand the ask to the composer — so
+  * the label has to say that, or the picture appearing to do nothing reads as a
+  * broken button.
+  */
+function RedraftButton({ onClick, disabled, spinning, toChat = false }) {
+  const label = toChat ? "Redraw this in chat" : "Redraft just this part";
   return (
     <button
       type="button"
@@ -463,8 +493,8 @@ function RedraftButton({ onClick, disabled, spinning }) {
         onClick?.();
       }}
       disabled={disabled}
-      title="Redraft just this part"
-      aria-label="Redraft just this part"
+      title={label}
+      aria-label={label}
       className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full border border-slate/25 text-slate hover:text-plum hover:border-plum/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
     >
       <ArrowPathIcon className={`w-3.5 h-3.5 ${spinning ? "animate-spin" : ""}`} />

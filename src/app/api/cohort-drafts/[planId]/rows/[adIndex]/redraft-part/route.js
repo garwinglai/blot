@@ -7,6 +7,12 @@
  * suggestions and wants another swing at the fourth, without throwing away the
  * three or burning a whole chat turn.
  *
+ * COPY ONLY, in practice. The card's picture rows no longer come here — a blind
+ * re-roll of an image usually lands in the same place for the same money, so
+ * that button hands the ask to the chat composer instead, where the user can
+ * say what they want different (see redrawPrompt.js). `part: "media"` still
+ * works and is still metered, but nothing in the UI sends it.
+ *
  * Writes NOTHING to the ad — same contract as the tool that built the card. It
  * returns one `change` in the card's own shape and the card swaps that row in
  * place. Approving is still the only thing that touches the ad.
