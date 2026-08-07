@@ -186,52 +186,74 @@ export function formatCreativeLedger(ledger, liveById = {}) {
   if (!ledger?.length) return "";
   const dollars = (c) => (c == null ? null : `$${(c / 100).toFixed(2)}`);
 
-  // Bulleted, NOT numbered. Numbering these read as ad ids: dogfooding this block
-  // Blot called view_running_creative with "1", "4" and "11" — the line numbers —
-  // and burned three Meta calls on objects that do not exist. A real Meta ad id is
-  // printed explicitly below, in the same [ad <id>] shape the other block uses, so
-  // there is exactly one thing here that looks like an id.
-  const lines = ledger.map((c) => {
-    const bits = [];
-    bits.push(c.angle ? `angle: ${c.angle}` : "angle not recorded");
-    if (c.hook) bits.push(`hook: "${c.hook}"`);
-    if (c.headline) bits.push(`headline: "${c.headline}"`);
+  // GROUPED BY ANGLE, because the count is the finding. A flat list says an angle
+  // was tried; it cannot say whether it was tried once or three times, and that is
+  // the difference between "this angle is dead" and "this angle needs a better
+  // shot". Getting that wrong retires a good idea over one bad execution.
+  const groups = new Map();
+  for (const c of ledger) {
+    const key = c.angle || "(angle not recorded)";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(c);
+  }
 
-    let line = `\n- ${bits.join(", ")}`;
-    if (c.ad_id) line += ` [ad ${c.ad_id}]`;
-    const live = c.ad_id ? liveById[String(c.ad_id)] : null;
-    if (!c.pushed) {
-      // Built and never run. NOT evidence against the idea.
-      line += "\n   NEVER RAN — built but not pushed. This idea is untested, not disproven.";
-    } else if (live && (live.spend_cents || 0) > 0) {
-      const conv = live.conversions || 0;
-      const cpa = live.cost_per_result_cents || (conv > 0 ? live.spend_cents / conv : null);
-      line += `\n   RAN — spent ${dollars(live.spend_cents)}, ${conv} result${conv === 1 ? "" : "s"}`;
-      if (cpa) line += ` at ${dollars(cpa)} each`;
-      if (live.status) line += ` | ${live.status}`;
-    } else if (live) {
-      line += "\n   RAN — no spend recorded yet";
+  const blocks = [...groups.entries()].map(([angle, items]) => {
+    const live = items.map((c) => (c.ad_id ? liveById[String(c.ad_id)] : null));
+    const ranCount = items.filter((c, i) => c.pushed && live[i]).length;
+    const spend = live.reduce((t, l) => t + (l?.spend_cents || 0), 0);
+    const conv = live.reduce((t, l) => t + (l?.conversions || 0), 0);
+
+    let head = `\n\nANGLE: ${angle} — ${items.length} execution${items.length === 1 ? "" : "s"}`;
+    if (ranCount === 0) {
+      head += ", none ever ran. This angle is UNTESTED, not disproven.";
     } else {
-      // Pushed once, gone from Meta now. The idea was tested; the numbers are
-      // out of reach, which is not the same as it never having been tried.
-      line += "\n   RAN EARLIER — no longer on the campaign, so its numbers aren't retrievable here.";
+      head += `, ${ranCount} ran`;
+      if (spend > 0) {
+        head += ` | ${dollars(spend)} spent, ${conv} result${conv === 1 ? "" : "s"}`;
+        if (conv > 0) head += ` at ${dollars(spend / conv)} each`;
+        // The distinction the grouping exists for. Counts the executions that
+        // actually RAN — the ones that never launched prove nothing either way,
+        // and including them would overstate how thoroughly this was tested.
+        head += ranCount > 1
+          ? ` across ${ranCount} different executions — if those all failed, the ANGLE is the problem, not the shot.`
+          : " on a SINGLE execution — a weak result here may be the shot, not the angle. Try another execution before retiring it.";
+      } else {
+        head += " | no spend recorded yet";
+      }
     }
-    if (c.primary_text) line += `\n   copy: "${truncate(c.primary_text, 160)}"`;
-    return line;
+
+    const rows = items.map((c, i) => {
+      const l = live[i];
+      const label = c.headline || c.hook || "(no copy recorded)";
+      let r = `\n  - "${truncate(label, 90)}"`;
+      if (c.ad_id) r += ` [ad ${c.ad_id}]`;
+      if (!c.pushed) r += " — never ran";
+      else if (l && (l.spend_cents || 0) > 0) {
+        const cpa = l.cost_per_result_cents || (l.conversions > 0 ? l.spend_cents / l.conversions : null);
+        r += ` — ${dollars(l.spend_cents)}, ${l.conversions || 0} result${l.conversions === 1 ? "" : "s"}`;
+        if (cpa) r += ` at ${dollars(cpa)} each`;
+      } else if (l) r += " — no spend yet";
+      else r += " — ran earlier, numbers no longer retrievable";
+      if (c.primary_text) r += `\n    copy: "${truncate(c.primary_text, 140)}"`;
+      return r;
+    });
+
+    return head + rows.join("");
   });
 
   return [
     "\n\n[EVERY CREATIVE BUILT FOR THIS CAMPAIGN]",
-    "The full test history, including ads that are paused, deleted, or were never pushed. Read it "
-    + "before proposing a new angle.",
-    "An angle that RAN with real spend and no results is evidence against it — do not re-pitch it "
-    + "unless you are deliberately re-running a winner with a fresh execution, and say so when you "
-    + "are. An angle marked NEVER RAN is the opposite: nobody has tested it, so it is still open.",
-    "Your job is to find territory this list has not covered yet.",
+    "The full test history, grouped by the angle each creative was built to test, including ads "
+    + "that are paused, deleted, or were never pushed. Read it before proposing anything new.",
+    "COUNT THE EXECUTIONS, not just the angles. An angle that failed across several different "
+    + "executions is dead — stop running it. An angle that failed on ONE execution may only have "
+    + "had a weak shot, and retiring it is how a good idea gets thrown away. An angle marked "
+    + "UNTESTED has never run at all, so it is still open.",
+    "Your job is to find territory this list has not covered yet, or to name the angle that "
+    + "deserves a better execution.",
     "These are creatives, not ad ids. Only an explicit [ad <id>] is one — never pass anything else "
     + "from this list to a tool that expects an ad id.",
-    ...lines,
-  ].join("");
+  ].join("\n") + blocks.join("");
 }
 
 function truncate(s, n) {

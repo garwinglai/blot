@@ -27,6 +27,55 @@ const neverRan = {
 };
 const ranEarlier = { ...ran, ad_id: "999", angle: "Made to last" };
 
+const leak = (headline, ad_id = null, pushed = false) => ({
+  ad_id, angle: "Won't leak on your floors", hook: "Every pad says leak-proof",
+  headline, primary_text: null, image_url: null, pushed,
+});
+
+describe("grouping by angle", () => {
+  it("counts the executions, because one bad shot is not a dead angle", () => {
+    const out = formatCreativeLedger([leak("a"), leak("b"), leak("c")]);
+    expect(out).toContain("ANGLE: Won't leak on your floors — 3 executions");
+  });
+
+  it("says UNTESTED when no execution of the angle ever ran", () => {
+    const out = formatCreativeLedger([leak("a"), leak("b")]);
+    expect(out).toContain("none ever ran");
+    expect(out).toContain("UNTESTED, not disproven");
+  });
+
+  it("blames the ANGLE when several executions ran and failed", () => {
+    const out = formatCreativeLedger(
+      [leak("a", "1", true), leak("b", "2", true), leak("c", "3", true)],
+      { 1: { spend_cents: 20000 }, 2: { spend_cents: 20000 }, 3: { spend_cents: 20000 } },
+    );
+    expect(out).toContain("$600.00 spent");
+    expect(out).toContain("the ANGLE is the problem, not the shot");
+  });
+
+  it("blames the SHOT when only one execution ran", () => {
+    // The distinction this grouping exists for. Retiring an angle over a single
+    // weak execution throws away an idea that was never really tested.
+    const out = formatCreativeLedger([leak("a", "1", true)], { 1: { spend_cents: 20000 } });
+    expect(out).toContain("SINGLE execution");
+    expect(out).toContain("may be the shot, not the angle");
+  });
+
+  it("keeps distinct angles in separate groups", () => {
+    const out = formatCreativeLedger([leak("a"), { ...leak("b"), angle: "Fits your home" }]);
+    expect(out).toContain("ANGLE: Won't leak on your floors — 1 execution");
+    expect(out).toContain("ANGLE: Fits your home — 1 execution");
+  });
+
+  it("groups untracked creatives together rather than dropping them", () => {
+    expect(formatCreativeLedger([{ ...leak("a"), angle: null }])).toContain("(angle not recorded)");
+  });
+
+  it("tells Blot to count executions, not just angles", () => {
+    expect(formatCreativeLedger([leak("a")])).toContain("COUNT THE EXECUTIONS");
+  });
+});
+
 describe("formatCreativeLedger", () => {
   it("says nothing when there is no history", () => {
     expect(formatCreativeLedger([])).toBe("");
@@ -35,16 +84,15 @@ describe("formatCreativeLedger", () => {
 
   it("reports the money for a creative that ran", () => {
     const out = formatCreativeLedger([ran], {
-      111: { spend_cents: 42000, conversions: 6, cost_per_result_cents: 7000, status: "ACTIVE" },
+      111: { spend_cents: 42000, conversions: 6, cost_per_result_cents: 7000 },
     });
-    expect(out).toContain("RAN — spent $420.00, 6 results at $70.00 each");
-    expect(out).toContain("ACTIVE");
+    expect(out).toContain("$420.00, 6 results at $70.00 each");
   });
 
   it("marks a never-pushed creative as UNTESTED, not as a failure", () => {
     const out = formatCreativeLedger([neverRan]);
-    expect(out).toContain("NEVER RAN");
-    expect(out).toContain("untested, not disproven");
+    expect(out).toContain("never ran");
+    expect(out).toContain("UNTESTED, not disproven");
   });
 
   it("keeps a creative that is no longer on the campaign", () => {
@@ -52,26 +100,24 @@ describe("formatCreativeLedger", () => {
     // not to be re-pitched.
     const out = formatCreativeLedger([ranEarlier], {});
     expect(out).toContain("Made to last");
-    expect(out).toContain("RAN EARLIER");
-    expect(out).toContain("aren't retrievable here");
+    expect(out).toContain("numbers no longer retrievable");
   });
 
-  it("carries the angle, hook, headline and copy so an idea can be compared", () => {
+  it("carries the angle, headline and copy so an idea can be compared", () => {
     const out = formatCreativeLedger([ran], {});
-    expect(out).toContain("angle: Leak-proof");
-    expect(out).toContain('hook: "Every pad says leak-proof"');
-    expect(out).toContain('headline: "Leak-proof or it doesn\'t count"');
+    expect(out).toContain("ANGLE: Leak-proof");
+    expect(out).toContain("Leak-proof or it doesn't count");
     expect(out).toContain("Absorbs a whole accident.");
   });
 
   it("says angle not recorded rather than dropping an untracked creative", () => {
     // Silently omitting it would read as "never tried", the one wrong answer.
-    expect(formatCreativeLedger([{ ...ran, angle: null, hook: null }], {})).toContain("angle not recorded");
+    expect(formatCreativeLedger([{ ...ran, angle: null, hook: null }], {})).toContain("(angle not recorded)");
   });
 
   it("tells Blot what the list is FOR", () => {
     const out = formatCreativeLedger([ran, neverRan], {});
-    expect(out).toContain("evidence against it");
+    expect(out).toContain("is dead");
     expect(out).toContain("still open");
     expect(out).toContain("territory this list has not covered");
   });
@@ -118,6 +164,6 @@ describe("a cohort box that was never bound", () => {
     // just in the other direction: it would retire an angle nobody ever shot.
     const out = formatCreativeLedger([{ angle: "Untried angle", pushed: false, ad_id: null }]);
     expect(out).toContain("Untried angle");
-    expect(out).toContain("NEVER RAN");
+    expect(out).toContain("UNTESTED");
   });
 });
