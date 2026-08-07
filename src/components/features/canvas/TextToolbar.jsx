@@ -28,7 +28,7 @@ const CONTROLS = [
  * clicking an icon opens that one control in a flyout, and the bottom toggle
  * expands every control at once.
  */
-export default function TextToolbar({ layer, onStyleChange, brandFonts = [], onDelete }) {
+export default function TextToolbar({ layer, onStyleChange, brandFonts = [], palette = [], onDelete }) {
   const [expanded, setExpanded] = useState(false);
   const [activeKey, setActiveKey] = useState(null);
   const ref = useRef(null);
@@ -42,7 +42,7 @@ export default function TextToolbar({ layer, onStyleChange, brandFonts = [], onD
     return () => document.removeEventListener("mousedown", onDown);
   }, [activeKey]);
 
-  const fieldProps = { style: layer?.style || {}, onStyleChange, brandFonts };
+  const fieldProps = { style: layer?.style || {}, onStyleChange, brandFonts, palette };
 
   return (
     <div ref={ref} className="flex flex-col gap-1 p-1.5 bg-paper/90 backdrop-blur-sm border border-slate/15 rounded-xl shadow-sm">

@@ -4,6 +4,8 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import { PhotoIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { useAssets } from "@/hooks";
 import { useCanvasSession } from "@/hooks/canvas/useCanvasSession";
+import { useBrandKit } from "@/hooks/brand/useBrandKit";
+import { brandColors, brandFonts, brandInk } from "@/lib/brand/brandStyle";
 import AssetPickerModal from "@/components/features/ads/AdCampaign/CampaignDetailPage/CreativesTab/CreativeEditableFields/fields/AssetPickerModal";
 import ShapeToolbar from "./ShapeToolbar";
 import TextToolbar from "./TextToolbar";
@@ -71,7 +73,19 @@ function AddImageButton({ onClick }) {
  * the model localizes it. In-memory session, no schema changes.
  */
 export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = null, adEdit = null, proposalEdit = null, onClose }) {
-  const s = useCanvasStudio();
+  // The brand's own type and palette, so text added here matches the ads this
+  // editor opens. The font picker was already plumbed all the way to FontField
+  // and fed a hardcoded empty array, and a new text layer landed as black Inter
+  // on an ad built in the brand's colours.
+  const { colors: rawColors, typography } = useBrandKit();
+  const fonts = useMemo(() => brandFonts(typography), [typography]);
+  const palette = useMemo(() => brandColors(rawColors), [rawColors]);
+  const brandStyle = useMemo(
+    () => ({ font: fonts[0] ? `${fonts[0]}, sans-serif` : null, ink: brandInk(rawColors) }),
+    [fonts, rawColors],
+  );
+
+  const s = useCanvasStudio({ brandStyle });
   const { rawAssets, isLoading: assetsLoading, updateGeneratedImageUrl, saveGeneratedImage, refetch: refetchAssets } = useAssets();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState(null);
@@ -458,7 +472,8 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
                 <TextToolbar
                   layer={selectedLayer}
                   onStyleChange={(patch) => s.updateLayerStyle(selectedLayer.id, patch)}
-                  brandFonts={[]}
+                  brandFonts={fonts}
+                  palette={palette}
                   onDelete={() => s.removeLayer(selectedLayer.id)}
                 />
               </div>

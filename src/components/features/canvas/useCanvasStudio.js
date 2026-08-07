@@ -45,8 +45,12 @@ async function postJson(url, body) {
  * Overlays flatten to pixels only when the component sends an AI edit or exports.
  * In-memory until autosave persists it; "Save to Assets" stays a separate action.
  */
-export default function useCanvasStudio() {
+export default function useCanvasStudio({ brandStyle = null } = {}) {
   const [state, setState] = useState({ images: [], activeId: null });
+  // Held in a ref, not a dep: the brand kit arrives asynchronously and addText
+  // must not get a new identity (and re-render every toolbar) when it lands.
+  const brandStyleRef = useRef(brandStyle);
+  brandStyleRef.current = brandStyle;
   const [past, setPast] = useState([]); // undo snapshots of state
   const [future, setFuture] = useState([]); // redo snapshots
   const [busy, setBusy] = useState(null); // null | "editing"
@@ -360,8 +364,17 @@ export default function useCanvasStudio() {
       content: "Your text",
       transform: { x: Math.round((act.width - width) / 2), y: Math.round(act.height * 0.45), width, rotation: 0, scaleX: 1, scaleY: 1 },
       style: {
-        fontSize, fontFamily: "Inter, sans-serif", fontWeight: "700", fontStyle: "normal",
-        fill: "#1a1a1a", align: "center", lineHeight: 1.2,
+        // The brand's own type and ink when we know them. A new text layer used
+        // to land as black Inter on an ad whose every other element came out of
+        // the art director in the brand's palette, so the first thing anyone had
+        // to do after adding text was restyle it.
+        fontSize,
+        fontFamily: brandStyleRef.current?.font || "Inter, sans-serif",
+        fontWeight: "700",
+        fontStyle: "normal",
+        fill: brandStyleRef.current?.ink || "#1a1a1a",
+        align: "center",
+        lineHeight: 1.2,
         backgroundColor: null, backgroundOpacity: 1, borderColor: "#000000", borderWidth: 0, borderRadius: 0,
       },
       opacity: 1,

@@ -6,15 +6,23 @@ import CanvasFontPicker from "@/components/features/home/CanvasEditor/CanvasFont
 const FONT_SIZES = [16, 20, 24, 32, 40, 48, 64];
 const BORDER_SIZES = [0, 2, 4, 8, 16];
 const ROUNDNESS = [0, 4, 8, 16, 24, 40];
-const QUICK_COLORS = ["#1a1a1a", "#ffffff", "#ef4444", "#3b82f6", "#22c55e"];
+// Black and white always, because text needs them whatever the brand is. The
+// red/blue/green that used to sit here were Tailwind defaults — three colours no
+// brand in the product actually uses, offered on top of an ad generated in the
+// brand's own palette. Real brand colours go in front of them via `palette`.
+const NEUTRALS = ["#1a1a1a", "#ffffff"];
+const FALLBACK_COLORS = [...NEUTRALS, "#ef4444", "#3b82f6", "#22c55e"];
 
 export const selectCls = "w-full px-2 py-1.5 text-xs bg-slate/10 rounded border-none outline-none hover:bg-slate/20 transition-colors cursor-pointer";
 
 /** Quick swatches + a custom picker. `compact` hides the swatches (just the
  *  picker, for the title row). `onClear` adds a transparent / "none" button. */
-export function InlineColor({ value, fallback, onChange, compact = false, onClear, cleared = false }) {
+export function InlineColor({ value, fallback, onChange, compact = false, onClear, cleared = false, palette = [] }) {
   const current = (value || fallback).toLowerCase();
-  const swatches = compact ? [] : QUICK_COLORS;
+  const brand = (palette || []).filter(Boolean);
+  const swatches = compact
+    ? []
+    : [...new Set(brand.length ? [...brand, ...NEUTRALS] : FALLBACK_COLORS)].slice(0, 6);
   return (
     <div className="flex items-center gap-1.5 flex-wrap">
       {swatches.map((c) => (
@@ -145,17 +153,18 @@ export function AlignField({ style, onStyleChange, compact = false }) {
   );
 }
 
-export function ColorField({ style, onStyleChange, compact = false }) {
-  return <InlineColor value={style.fill} fallback="#1a1a1a" onChange={(c) => onStyleChange({ fill: c })} compact={compact} />;
+export function ColorField({ style, onStyleChange, compact = false, palette = [] }) {
+  return <InlineColor value={style.fill} fallback="#1a1a1a" onChange={(c) => onStyleChange({ fill: c })} compact={compact} palette={palette} />;
 }
 
-export function FillField({ style, onStyleChange, compact = false }) {
+export function FillField({ style, onStyleChange, compact = false, palette = [] }) {
   return (
     <InlineColor
       value={style.backgroundColor}
       fallback="#ffffff"
       onChange={(c) => onStyleChange({ backgroundColor: c })}
       compact={compact}
+      palette={palette}
       onClear={() => onStyleChange({ backgroundColor: null })}
       cleared={!style.backgroundColor}
     />
