@@ -30,6 +30,12 @@ import { buildRedrawPrompt, buildRedrawLabel } from "./redrawPrompt";
  * latest is a live decision. And every write states the value it was drafted
  * against, so if the user edited the ad in the form meanwhile, the write is
  * refused and they're asked rather than overwritten.
+ *
+ * Superseding CARRIES, it doesn't discard: the newer card inherits the rows this
+ * one still had pending that it doesn't cover itself, so redrawing the picture
+ * off a card that also proposed new copy doesn't take the copy with it. Because
+ * that inheritance reads persisted rows, the two ways of redrafting are kept
+ * from overlapping — see redraftBlocked below.
  */
 
 // Keyed by both the copy field names a change carries and the row keys a
@@ -97,6 +103,8 @@ export default function AdRegenerationApprovalCard({
   // Approving mid-redraft would write a row that is about to be replaced, so
   // the card's own buttons still wait for every row to settle. The ROWS don't.
   const anyRedrafting = redrafting.size > 0;
+  // Once a picture is handed to chat, this card is waiting to be replaced.
+  const redrawPending = handedOff.size > 0;
 
   // Write the card's current content back to the message. Fire-and-report: a
   // failed persist doesn't undo what the user is looking at, it just means a
@@ -211,7 +219,7 @@ export default function AdRegenerationApprovalCard({
     // and you can judge it at a glance, so routing it through a chat turn would
     // make a one-second action into a conversation.
     if (change.kind === "media") {
-      if (handedOff.has(index) || typeof window === "undefined") return;
+      if (handedOff.has(index) || anyRedrafting || typeof window === "undefined") return;
       setError(null);
       setHandedOff((prev) => new Set(prev).add(index));
       // planId scopes the turn to this plan WITHOUT pinning it to a campaign,
@@ -228,6 +236,7 @@ export default function AdRegenerationApprovalCard({
       return;
     }
 
+    if (redrawPending) return;
     setRedrafting((prev) => new Set(prev).add(index));
     setError(null);
     setNote(null);
@@ -376,6 +385,16 @@ export default function AdRegenerationApprovalCard({
                 checked={accepted.has(i)}
                 disabled={locked || redrafting.has(i)}
                 redrafting={redrafting.has(i)}
+                // Two orderings, one hole. The new card inherits this card's
+                // rows as they are PERSISTED, so a redraft still in flight when
+                // that card lands is lost: this card collapses, the response
+                // arrives against no rows, and the new card carries the version
+                // from before. Rather than race it, the two are kept apart.
+                // Handing a picture to chat waits for rows to settle, and once
+                // it's handed over this card starts no new work. Nothing is
+                // lost either way: the copy rows carry over, and they can be
+                // redrafted on the card that replaces this one.
+                redraftBlocked={change.kind === "media" ? anyRedrafting : redrawPending}
                 spent={handedOff.has(i)}
                 onToggle={() => toggle(i)}
                 onRedraft={() => handleRedraft(i)}
@@ -485,7 +504,7 @@ const UNCHANGED_NOTES = {
  * it owes them an answer — but it carries no checkbox, because there is nothing
  * to apply. Its redraft button is the whole point of it being here.
  */
-function ChangeRow({ change, checked, disabled, redrafting, spent, onToggle, onRedraft, onEditImage }) {
+function ChangeRow({ change, checked, disabled, redrafting, spent, redraftBlocked, onToggle, onRedraft, onEditImage }) {
   const unchanged = Boolean(change.unchanged);
   const Wrapper = unchanged ? "div" : "label";
   return (
@@ -525,6 +544,7 @@ function ChangeRow({ change, checked, disabled, redrafting, spent, onToggle, onR
             spinning={redrafting}
             toChat={change.kind === "media"}
             spent={spent}
+            blocked={redraftBlocked}
           />
         </div>
         {redrafting ? (
@@ -567,12 +587,16 @@ function ChangeRow({ change, checked, disabled, redrafting, spent, onToggle, onR
   * the label has to say that, or the picture appearing to do nothing reads as a
   * broken button.
   */
-function RedraftButton({ onClick, disabled, spinning, toChat = false, spent = false }) {
+function RedraftButton({ onClick, disabled, spinning, toChat = false, spent = false, blocked = false }) {
   const label = spent
     ? "Already asked. Blot is on it in the chat below"
-    : toChat
-      ? "Redraw this in chat"
-      : "Redraft just this part";
+    : blocked
+      ? toChat
+        ? "Finishing the other redraft first"
+        : "Redraw in progress. You can redraft this on the new card"
+      : toChat
+        ? "Redraw this in chat"
+        : "Redraft just this part";
   return (
     <button
       type="button"
@@ -581,7 +605,7 @@ function RedraftButton({ onClick, disabled, spinning, toChat = false, spent = fa
         e.stopPropagation();
         onClick?.();
       }}
-      disabled={disabled || spent}
+      disabled={disabled || spent || blocked}
       title={label}
       aria-label={label}
       className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full border border-slate/25 text-slate hover:text-plum hover:border-plum/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
