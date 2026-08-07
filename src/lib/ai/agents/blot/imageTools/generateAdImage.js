@@ -40,11 +40,24 @@ function brandVisual(brandKit) {
  * @param {Object} args
  * @param {string[]} args.productImageUrls — image URLs to build the ad around
  * @param {string[]} [args.productIds] — catalog ids aligned with the urls, for grounding
- * @param {string} args.prompt — the scene / ad direction
- * @param {string|null} [args.headline] — short text to render in the image
+ * @param {Object} [args.angle] — what the ad ARGUES ({ label, hook, buyer_reason, awareness })
+ * @param {string|null} [args.scene] — the user's OWN art direction, verbatim. A lock.
+ * @param {string|null} [args.overlayText] — the words to render on the image
+ * @param {string[]} [args.callouts] — short benefit labels
+ * @param {string|null} [args.cta] — button label
+ * @param {string|null} [args.offer] — a real live offer
  * @returns {Promise<{ok: true, entry: Object} | {ok: false, error: string, suggestion?: string}>}
  */
-export async function generateAdImage(context, { productImageUrls, productIds, prompt, headline = null }) {
+export async function generateAdImage(context, {
+  productImageUrls,
+  productIds,
+  angle = null,
+  scene = null,
+  overlayText = null,
+  callouts = [],
+  cta = null,
+  offer = null,
+}) {
   // Iterate the UNION of urls and ids, so a call that names only a catalog product
   // still resolves its real photo. Callers that can't reach a product's image URL
   // (the pinned campaign chat can't — consult_product_catalog reports has_image but
@@ -87,24 +100,38 @@ export async function generateAdImage(context, { productImageUrls, productIds, p
   // product looked like they came from different companies depending on which
   // door the owner walked through.
   //
-  // The user's `prompt` is their OWN art direction, so it goes in as userScene —
-  // a lock, not a suggestion. Returns null on failure or timeout and we fall
-  // straight through to the template, same as the campaign path.
+  // Returns null on failure or timeout and we fall straight through to the
+  // template, same as the campaign path.
   const directed = isArtDirectorEnabled()
     ? await artDirectAd({
         product: products[0] || null,
         business,
-        headline: headline || null,
+        // The ARGUMENT, which is what separates an ad from a product photo. This
+        // path had none: no angle, no awareness stage, no words on the image, so
+        // "generate an ad for me" produced a nice lifestyle shot that said nothing.
+        angle,
+        offer: offer || null,
+        headline: overlayText || null,
+        callouts: callouts || [],
+        cta: cta || null,
         brand: brandVisual(context?.brandKit),
-        userScene: prompt || null,
+        // ONLY the user's own art direction. The tool used to pass whatever scene
+        // one-liner the model wrote for itself, which arrived here as a
+        // NON-NEGOTIABLE lock — so the model's own casual "clean lifestyle shot"
+        // became an unbreakable spec and the art director had nothing left to
+        // design. That is the same over-specification that made the campaign
+        // path's written-out scenes produce one flat shot every time.
+        userScene: scene || null,
         productImageUrls: referenceUrls,
       })
     : null;
 
   const instruction = directed?.prompt || buildAdInstruction({
-    prompt,
+    // The template has no concept of an angle, so give it the next best thing to
+    // draw toward rather than an empty string.
+    prompt: scene || angle?.hook || angle?.label || "",
     products,
-    headline: headline || null,
+    headline: overlayText || null,
     business,
   });
   const progress = startImageProgress(context, ["Designing your ad image", SAVE_TO_LIBRARY_STEP]);
@@ -119,7 +146,9 @@ export async function generateAdImage(context, { productImageUrls, productIds, p
     ctx: context,
     sourceUrl: result.url,
     derivationType: "generated",
-    prompt,
+    // What this ad is, for the library. The angle names it better than a scene
+    // fragment does, and there often is no scene.
+    prompt: scene || angle?.label || "",
     sourceImageUrl: referenceUrls[0],
     // Save on creation so build_campaign can bind this exact image by asset
     // id — a chat-only entry has no id and gets silently dropped at build.

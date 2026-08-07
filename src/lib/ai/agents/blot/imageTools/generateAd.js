@@ -15,6 +15,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { AWARENESS_STAGES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
 import { generateAdImage } from "./generateAdImage";
 import { clearImageProgress } from "./imageProgress";
 
@@ -28,7 +29,9 @@ export function createGenerateAdTool(context) {
       "image URLs (attached images, or @-mentioned products' images) and the " +
       "user's scene request. Pass product_ids (aligned with the image URLs) " +
       "when products were @-mentioned so the scene fits the real products. " +
-      "Optionally a short headline to bake in, quoted exactly. For placing a " +
+      "Give it the ANGLE the ad argues and the words that go ON the image — the same two things " +
+      "the campaign build decides for every ad. Without them this produces a nice photograph of " +
+      "the product rather than an ad. For placing a " +
       "product into a background image the user provided, use compose_images. " +
       "For editing an existing image, use edit_image. This is the right tool for a " +
       "refresh creative too — generate here, then once the owner okays it, call " +
@@ -42,8 +45,29 @@ export function createGenerateAdTool(context) {
         "creative here: whatever is in this list is treated as the product itself and " +
         "gets rendered as the product.",
       ),
-      prompt: z.string().min(1).describe(
-        "The scene / ad direction, in the user's terms. Do not invent extra subjects or props.",
+      angle: z
+        .object({
+          label: z.string().max(80).describe("What this ad argues, in a few words."),
+          hook: z.string().max(160).optional().describe("The one line the ad leads with."),
+          buyer_reason: z.string().max(200).optional().describe(
+            "The real reason THIS buyer acts. Grounded in the product, its reviews, or the brand — never invented.",
+          ),
+          awareness: z.enum(AWARENESS_STAGES).optional().describe(
+            "What the reader already knows. Decides what the picture has to do before it can sell: "
+            + "someone who doesn't know the problem exists cannot be closed by a price.",
+          ),
+        })
+        .describe(
+          "The argument this ad makes. Work it out from the product and what the user asked for. "
+          + "This is what the picture has to dramatize, and it is the difference between an ad and "
+          + "a product photo.",
+        ),
+      scene: z.string().optional().describe(
+        "ONLY the user's OWN art direction, in their words, when they actually specified something "
+        + "('on a marble counter at sunset', 'outdoors in the snow'). It is treated as a LOCK — "
+        + "everything named in it must appear exactly as described. Leave it EMPTY when they just "
+        + "asked for an ad: your own idea of a nice scene put here becomes an unbreakable spec and "
+        + "stops the art director designing anything.",
       ),
       product_ids: z.array(z.string()).optional().describe(
         "Catalog product UUIDs (from the [ACTIVE PRODUCT] / [MENTIONS] block or the " +
@@ -51,11 +75,27 @@ export function createGenerateAdTool(context) {
         "the product's real photo and details are pulled server-side. Align by position " +
         "with product_image_urls only when you're also passing attached images.",
       ),
-      headline: z.string().optional().describe(
-        "Optional SHORT text to render in the image (e.g. '50% OFF'). Keep it brief.",
+      overlay_text: z.string().max(48).optional().describe(
+        "The short line of text to render ON the image (e.g. '50% OFF', 'Never scrub again', "
+        + "'$200 a year'). Write one for essentially EVERY ad: a feed gives under a second and the "
+        + "caption gets truncated, so a wordless image says nothing. What varies between ads is the "
+        + "KIND of line, not whether it exists. Omit only when you have a real reason this ad is "
+        + "stronger silent.",
+      ),
+      callouts: z.array(z.string().min(2).max(24)).max(2).optional().describe(
+        "Up to 2 very short benefit labels to sit beside the product ('MACHINE WASHABLE'). Each "
+        + "must be a concrete, verifiable attribute you can point at from the product or a real "
+        + "review — never a claim you cannot source, never a repeat of overlay_text.",
+      ),
+      cta: z.string().max(22).optional().describe(
+        "Optional button label ('SHOP NOW', 'GET 25% OFF') — 2-4 words, imperative. Only when the "
+        + "ad carries on-image text at all, and only for a promise the landing page actually keeps.",
+      ),
+      offer: z.string().max(120).optional().describe(
+        "A real, live offer or discount, when there is one. Never invent one.",
       ),
     }),
-    execute: async ({ product_image_urls, prompt, product_ids, headline }) => {
+    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer }) => {
       try {
         // Both inputs are optional so a catalog product can be named by id alone —
         // but one of them has to say WHAT the ad is of.
@@ -68,8 +108,12 @@ export function createGenerateAdTool(context) {
         const gen = await generateAdImage(context, {
           productImageUrls: product_image_urls,
           productIds: product_ids,
-          prompt,
-          headline,
+          angle,
+          scene,
+          overlayText: overlay_text,
+          callouts,
+          cta,
+          offer,
         });
         if (!gen.ok) return JSON.stringify({ error: gen.error, suggestion: gen.suggestion });
         return JSON.stringify({ generated_images: [gen.entry] });
