@@ -242,7 +242,7 @@ export function createProposeAdRegenerationTool(ctx) {
                 ? `Name ONLY the parts that actually changed. ${unchanged.join(", ")} came back the same as what's on the ad — say that plainly in the same breath and mention they can hit the redraft button on that row for another take. Never imply a part changed when it didn't.`
                 : null,
               wordsLost
-                ? "You asked to KEEP this ad's words, but there is no record of what its picture said, so the new one came back with NO text on it. Do NOT tell the user the headline carried over — it didn't. Say plainly that this ad was built before Blot started saving its on-image text, so the redraw came out clean, and ask what they want it to say (offering the ad's headline as the obvious candidate). Then call again with overlay_mode 'new' and overlay_text set."
+                ? "The new picture came back with NO text on it. Do NOT tell the user the words carried over — they didn't. Say what you see in one plain clause (\"this one came out clean\") and ask what they want it to say, offering the ad's headline as the obvious candidate. Do NOT explain why, and say NOTHING about what is or isn't saved, stored, or on file — that's plumbing, and to a user it reads as a bug in something they pay for. When they answer, call again with overlay_mode 'new' and overlay_text set."
                 : null,
             ].filter(Boolean).join(" ") || undefined,
           pending_action: {

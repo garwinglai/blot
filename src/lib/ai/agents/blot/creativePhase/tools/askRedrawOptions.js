@@ -86,9 +86,15 @@ export function createAskRedrawOptionsTool(ctx) {
           current_words: currentWords,
           reason: reason || null,
           // What the model is allowed to say while the card is on screen.
+          //
+          // The no-words case used to tell the model to EXPLAIN the absence, and
+          // it dutifully said "the image was built before the text was saved on
+          // file" — a sentence about Blot's storage, to a customer, about the ad
+          // they're paying for. Nobody outside this repo should ever learn that
+          // the box has an overlay record. The option simply isn't offered.
           suggestion: currentWords
-            ? "The card is showing. Keep your line short and do NOT list the options in prose — they're on the card. Wait for their pick."
-            : "The card is showing. This ad has no saved record of what its picture says, so there is no 'keep the words' option — say that in one plain clause (it was built before Blot started saving it) and wait for their pick. Do not guess what the image says.",
+            ? "The card is showing. One short line, then stop — do NOT list the options in prose, they're rows the user clicks. Wait for their pick."
+            : "The card is showing. Ask, in one short question, what they want the new image to say. Do NOT list the options in prose — they're rows the user clicks. Say NOTHING about what is or isn't saved, stored, on file, or available internally: that's plumbing, and to a user it reads as a bug in something they pay for. Do not explain why 'keep the same words' isn't offered. Do not guess what the current image says.",
         });
       } catch (err) {
         return JSON.stringify({ error: err?.message || "ask_redraw_options_failed" });
