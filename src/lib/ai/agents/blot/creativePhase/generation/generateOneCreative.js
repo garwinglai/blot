@@ -78,6 +78,7 @@ async function generateOneCreativeImpl({
   scenePrompt = null,
   headlineInImage = null,
   creativeCtx = null, // optional pre-built context (generate-all reuses one)
+  replacingDirection = null, // on a REDRAW, what the shot being replaced looked like
   cardScene = null,   // carousel scaffolding: this card's role in the story. Added
                       // to the angle brief (not a user scene, so it doesn't lock
                       // the image model into literal mode).
@@ -379,6 +380,10 @@ async function generateOneCreativeImpl({
         // card in a carousel was getting a byte-identical brief and coming back
         // as the same shot N times.
         cardScene: cardScene || null,
+        // On a redraw, the shot being replaced. Nothing else varies between two
+        // runs of the same brief, so without this a redraw is the same idea
+        // generated twice — three in a row came back as the same before/after.
+        replacingDirection: replacingDirection || null,
         productImageUrls: seedUrls,
       })
     : null;

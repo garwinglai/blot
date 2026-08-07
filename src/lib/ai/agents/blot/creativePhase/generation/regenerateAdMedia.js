@@ -73,6 +73,40 @@ export function resolveOverlay({ box, overlayMode = "keep", overlayText = null }
 }
 
 /**
+ * The prompt that produced the ad's CURRENT picture, trimmed to the part that
+ * describes the shot.
+ *
+ * A redraw runs the same angle, the same product and the same menus as the run
+ * before it, so with nothing else to go on the model lands on whichever register
+ * reads most obvious and lands there every time. Feeding back what it already
+ * did is the cheapest possible fix: the text is already on the asset.
+ *
+ * Returns null when there's nothing saved, which just means no anti-repetition
+ * signal rather than a failed redraw.
+ */
+const PRIOR_SHOT_CHARS = 600;
+
+export async function describePriorShot(supabase, userId, box) {
+  if (!box?.asset_id) return null;
+  try {
+    const { data } = await supabase
+      .from("assets")
+      .select("generation_prompt")
+      .eq("id", box.asset_id)
+      .eq("user_id", userId)
+      .maybeSingle();
+    const prompt = typeof data?.generation_prompt === "string" ? data.generation_prompt.trim() : "";
+    if (!prompt) return null;
+    // Drop the identity lock. It's the same sentence on every ad, so it carries
+    // no information about THIS shot and would eat the budget.
+    const body = prompt.replace(/^Keep the product shown[^.]*\.[^.]*\.[^.]*\.\s*/, "").trim();
+    return (body || prompt).slice(0, PRIOR_SHOT_CHARS);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * @param {Object} args
  * @param {Object} args.supabase
  * @param {string} args.userId
@@ -128,6 +162,10 @@ export async function regenerateAdMedia({
 
   const product = getPlanProduct(plan?.plan_data) || plan?.plan_data?.product || null;
   const overlayArgs = resolveOverlay({ box, overlayMode, overlayText });
+  // What the shot being replaced actually was. The prompt that made it is saved
+  // on its asset, so this costs one read and is the only thing that differs
+  // between two runs of an otherwise identical brief.
+  const replacingDirection = await describePriorShot(supabase, userId, box);
   const baseArgs = {
     ctx: { imageModel: ctx?.imageModel || null, userId, supabase },
     supabase,
@@ -148,6 +186,7 @@ export async function regenerateAdMedia({
     // are the ad's hook. "keep" replays what this ad already says; "new" hands
     // the art director a blank and lets it write to the shot it designs.
     ...overlayArgs,
+    replacingDirection,
     // A redraw with no direction is a re-roll of the same brief. With one, it's
     // the user's ask and it outranks the rotation, exactly like the chat path's
     // scene prompt.

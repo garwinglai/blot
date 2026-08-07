@@ -7,14 +7,16 @@
  * didn't choose — a different scene, and (before the box stored its own words) a
  * silent one. The surprise was the problem, not the redraw.
  *
- * So the decision is made explicitly, as rows the user picks: keep the words,
- * write new ones, go clean, or hand it back to Blot on purpose. "Your call" is a
- * real option, deliberately — plenty of people just want another take, and the
- * point is that they CHOSE that, not that they got it by default.
+ * So the decision is made explicitly. This was briefly a clickable card, and a
+ * card was the wrong shape: four fixed rows is a poll, and someone who bothers to
+ * ask for a redraw usually has something specific in mind that no row can hold
+ * ("same room, lose the split, show it being carried"). In chat they can pick an
+ * option AND describe the shot in one sentence.
  *
- * This tool only SIGNALS the ask (prompt_for_choice envelope, same as
- * request_business_address). The rows come from the ad's own state: it can only
- * offer "keep the words" when it can say what those words are.
+ * So this tool renders nothing. It gathers what Blot needs to ask WELL — which ad,
+ * and what words are on it today — and hands that over as facts. "Leave it to you"
+ * stays on the list deliberately: plenty of people just want another take, and the
+ * point is that they chose it rather than got it by default.
  */
 
 import { tool } from "ai";
@@ -27,15 +29,17 @@ export function createAskRedrawOptionsTool(ctx) {
   const { supabase, userId, activeAdIndex } = ctx;
   return tool({
     description:
-      "Show the user their options BEFORE redrawing an ad's picture. Renders a card of choices: "
-      + "keep the words that are on it, write new ones, no text at all, or let you decide. "
+      "Work out what to ASK the user before redrawing an ad's picture. Returns the options to "
+      + "offer plus the words currently on the image, which you then put to them in chat. "
       + "CALL THIS FIRST whenever the ask to redraw a picture is bare — the Regenerate-ad button, "
-      + "'regenerate the image', 'try another' — so the user picks instead of being surprised by "
-      + "what comes back. Their answer tells you the overlay_mode for propose_ad_regeneration. "
+      + "'regenerate the image', 'try another' — so they steer it instead of being surprised by "
+      + "what comes back. This tool does NOT generate and does NOT render a card: you ask, they "
+      + "answer in their own words, and their answer gives you overlay_mode, overlay_text and "
+      + "image_direction for propose_ad_regeneration. "
       + "SKIP IT and go straight to propose_ad_regeneration when they already said what they want "
       + "('keep the headline, different room', 'no text this time') — re-asking someone who just "
       + "told you is worse than not asking. "
-      + "This is for the PICTURE only. Regenerating copy fields needs no picker.",
+      + "This is for the PICTURE only. Regenerating copy fields needs no ask.",
     inputSchema: z.object({
       ad_index: z.number().int().min(0).optional(),
       reason: z
@@ -43,8 +47,8 @@ export function createAskRedrawOptionsTool(ctx) {
         .max(200)
         .optional()
         .describe(
-          "One short line in your own voice introducing the choice (e.g. \"Before I redraw this "
-          + "one, what do you want to happen to the text on it?\"). Shown above the options.",
+          "One short line in your own voice introducing the question (e.g. \"Before I redraw this "
+          + "one, what do you want to happen to the text on it?\").",
         ),
     }),
     execute: async ({ ad_index, reason }) => {
@@ -80,8 +84,8 @@ export function createAskRedrawOptionsTool(ctx) {
         // Only offer to keep words we can actually name. What we can name comes
         // from the box's own record when it has one, and otherwise from LOOKING
         // AT THE AD — the words were never really lost, they're printed on the
-        // picture. The read is shown back on the card in quotes, so a misread is
-        // caught by the user before anything is generated.
+        // picture. Blot quotes the read back in chat, so a misread is caught by
+        // the user before anything is generated.
         let overlay = box?.overlay || null;
         if (!overlay?.text && box?.asset_id) {
           const urls = await resolveAssetUrls(supabase, userId, [box.asset_id]);
@@ -90,24 +94,43 @@ export function createAskRedrawOptionsTool(ctx) {
         // Headline only. readAdImageText also separates out callout labels and
         // the button, which is what keeps them OUT of the headline it returns —
         // but "keep the words" means the headline to a user, and quoting three
-        // more strings back at them turns the card into noise.
+        // more strings back at them turns the question into noise.
         const currentWords = overlay?.text || null;
 
         return JSON.stringify({
-          prompt_for_choice: "redraw_options",
           ad_index: adIndex,
           current_words: currentWords,
           reason: reason || null,
-          // What the model is allowed to say while the card is on screen.
-          //
-          // The no-words case used to tell the model to EXPLAIN the absence, and
+          // The options, as facts for the model to put in its own words. This was
+          // a clickable card, and a card was the wrong shape: four fixed rows is
+          // a poll, and someone who asks for a redraw usually has something
+          // specific in mind that no row can hold ("same room, no split, show it
+          // being carried"). In chat they can pick AND describe in one sentence.
+          options: [
+            currentWords
+              ? `keep the words that are on it now ("${currentWords}")`
+              : "tell you what the new image should say",
+            "have you write new words to fit the new shot",
+            "no text on it at all",
+            "leave the whole thing to you",
+          ],
+          // How to ask. The no-words case used to tell the model to EXPLAIN the absence, and
           // it dutifully said "the image was built before the text was saved on
           // file" — a sentence about Blot's storage, to a customer, about the ad
           // they're paying for. Nobody outside this repo should ever learn that
           // the box has an overlay record. The option simply isn't offered.
-          suggestion: currentWords
-            ? "The card is showing. One short line, then stop — do NOT list the options in prose, they're rows the user clicks. Wait for their pick."
-            : "The card is showing. Ask, in one short question, what they want the new image to say. Do NOT list the options in prose — they're rows the user clicks. Say NOTHING about what is or isn't saved, stored, on file, or available internally: that's plumbing, and to a user it reads as a bug in something they pay for. Do not explain why 'keep the same words' isn't offered. Do not guess what the current image says.",
+          suggestion:
+            "ASK NOW, IN CHAT, AND STOP. One short line, then the options above as short bullets in "
+            + "your own words. Close by inviting a specific ask: tell them they can also just "
+            + "describe what they want different about the shot (the setting, what's happening in "
+            + "it, what to drop) and you'll work to that. Someone who asks for a redraw usually "
+            + "has something in mind, and it is almost never one of four fixed choices. "
+            + "Then WAIT. Do not call propose_ad_regeneration in this turn. "
+            + (currentWords
+              ? "Quote the current words back exactly as given so they can see what keeping them means. "
+              : "Do not guess what the current image says. ")
+            + "Say NOTHING about what is or isn't saved, stored, on file, or available internally: "
+            + "that's plumbing, and to a user it reads as a bug in something they pay for.",
         });
       } catch (err) {
         return JSON.stringify({ error: err?.message || "ask_redraw_options_failed" });

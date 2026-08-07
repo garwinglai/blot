@@ -92,6 +92,10 @@ const REGISTERS = [
  * @param {string|null} [args.userScene] — the user's OWN art direction, verbatim.
  *        Present on the chat path when they asked for something specific ("on a
  *        marble counter at sunset"). It is a lock, not a suggestion.
+ * @param {string|null} [args.replacingDirection] — a description of the shot this
+ *        redraw is REPLACING. The single strongest anti-repetition signal there
+ *        is: without it a redraw re-runs an identical brief and lands on the
+ *        same idea every time.
  * @param {string|null} [args.cardScene] — this card's ROLE in a carousel story
  *        (card 1 stops the scroll, card 2 shows the problem, ...). Every card in
  *        a carousel shares one angle and one product, so without it the whole
@@ -110,6 +114,7 @@ export function buildArtDirectorPrompt({
   siblingDirections = [],
   userScene = null,
   cardScene = null,
+  replacingDirection = null,
 } = {}) {
   // Awareness decides what the picture has to accomplish before it can sell
   // anything: a reader who doesn't know the problem exists cannot be closed by a
@@ -231,6 +236,23 @@ export function buildArtDirectorPrompt({
       siblingDirections.map((s) => `- ${s}`).join("\n"),
       "Go somewhere visibly different. Different composition, different setting, different "
       + "energy — not a restyling of the same shot.",
+    );
+  }
+
+  // The version being REPLACED. Without it a redraw is not a second idea, it is
+  // the same idea generated twice: nothing in the brief changes between runs, so
+  // the model lands on whichever register reads most obvious for the angle and
+  // lands there again, and again. Three redraws in a row came back as the same
+  // before/after split.
+  const prior = typeof replacingDirection === "string" ? replacingDirection.trim() : "";
+  if (prior) {
+    parts.push(
+      "",
+      "[THE VERSION YOU ARE REPLACING]",
+      prior,
+      "They asked for a redraw, which means this shot did not land. Do NOT produce a variation of "
+      + "it. Change the register, not just the props: if that one was a before/after, this one is "
+      + "not. Anything they explicitly asked to keep still holds.",
     );
   }
 

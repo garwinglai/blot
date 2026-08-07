@@ -224,18 +224,7 @@ export async function* chatStreamUnified({
                 ...(parsed.intent && { intent: parsed.intent }),
               };
           yield { promptForChoice };
-        } else if (part.toolName === "ask_redraw_options" && parsed.prompt_for_choice) {
-          // current_words is null for any ad built before the box stored what its
-          // picture says — the card drops the "keep the words" row rather than
-          // offer to keep something it can't name.
-          promptForChoice = {
-            type: parsed.prompt_for_choice,
-            ad_index: parsed.ad_index,
-            current_words: parsed.current_words || null,
-            display_text: parsed.reason || "How do you want this one redrawn?",
-          };
-          yield { promptForChoice };
-        } else if (part.toolName === "ask_audience_type" && parsed.prompt_for_choice) {
+                } else if (part.toolName === "ask_audience_type" && parsed.prompt_for_choice) {
           promptForChoice = {
             type: parsed.prompt_for_choice,
             display_text: parsed.display_text || "Which describes you?",

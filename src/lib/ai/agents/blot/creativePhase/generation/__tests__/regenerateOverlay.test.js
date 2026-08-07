@@ -9,7 +9,8 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { resolveOverlay, nextOverlay } from "../regenerateAdMedia";
+import { resolveOverlay, nextOverlay, describePriorShot } from "../regenerateAdMedia";
+import { buildArtDirectorPrompt } from "../buildArtDirectorPrompt";
 import { applyBind, applyRowUpdate, normalizeOverlay } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
 const BOX = {
@@ -131,5 +132,55 @@ describe("an ad with no overlay record (built before the box stored one)", () =>
     // the words", it's quietly changing the ad.
     const box = { ad_index: 0, overlay: null, copy: { headlines: [{ text: "A pee pad worth showing off" }] } };
     expect(resolveOverlay({ box, overlayMode: "keep" }).directedOverlayText).toBeNull();
+  });
+});
+
+describe("what the redraw is replacing", () => {
+  const asset = (generation_prompt) => ({
+    from: () => ({ select: () => ({ eq: () => ({ eq: () => ({
+      maybeSingle: async () => ({ data: { generation_prompt } }),
+    }) }) }) }),
+  });
+
+  it("strips the identity lock, which is the same sentence on every ad", async () => {
+    const lock = "Keep the product shown in the provided image exactly as it is — same design, "
+      + "colors, materials, pattern, and label. Do not redesign it. It can be posed however the "
+      + "shot needs. ";
+    const out = await describePriorShot(asset(`${lock}A before/after split in a living room.`), "u", { asset_id: "a" });
+    expect(out).toBe("A before/after split in a living room.");
+  });
+
+  it("returns null when the ad has no image yet", async () => {
+    expect(await describePriorShot(asset("x"), "u", {})).toBeNull();
+  });
+
+  it("returns null when nothing was saved, rather than failing the redraw", async () => {
+    expect(await describePriorShot(asset(null), "u", { asset_id: "a" })).toBeNull();
+  });
+
+  it("survives a read error", async () => {
+    const boom = { from: () => { throw new Error("db down"); } };
+    expect(await describePriorShot(boom, "u", { asset_id: "a" })).toBeNull();
+  });
+
+  it("caps the excerpt so it can't eat the brief", async () => {
+    const out = await describePriorShot(asset("z".repeat(5000)), "u", { asset_id: "a" });
+    expect(out.length).toBeLessThanOrEqual(600);
+  });
+});
+
+describe("the art director is told not to repeat the shot it is replacing", () => {
+  it("names the prior shot and forbids a variation of it", () => {
+    const p = buildArtDirectorPrompt({
+      angle: { label: "x" },
+      replacingDirection: "A before/after split in a living room.",
+    });
+    expect(p).toContain("THE VERSION YOU ARE REPLACING");
+    expect(p).toContain("A before/after split in a living room.");
+    expect(p).toMatch(/if that one was a before\/after, this one is\s+not/);
+  });
+
+  it("says nothing about a prior shot on a first build", () => {
+    expect(buildArtDirectorPrompt({ angle: { label: "x" } })).not.toContain("REPLACING");
   });
 });
