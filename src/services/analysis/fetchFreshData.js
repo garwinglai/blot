@@ -23,7 +23,7 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
   const window = options.window || "maximum";
   const isAllTime = window === "maximum";
   try {
-    const [lifetimeResult, weekResult, todayResult, currentResult, campaignDetail, adSetsResult, adsResult, dailyResult, adDailyResult] = await Promise.all([
+    const [lifetimeResult, weekResult, todayResult, currentResult, campaignDetail, adSetsResult, adsResult, dailyResult, adDailyResult, adSetDailyResult] = await Promise.all([
       getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "maximum" }),
       getInsightsWithBreakdowns(accessToken, metaCampaignId, { datePreset: "last_7d" }),
       // Today so far (in-progress, partial day). Meta's last_7d/last_14d presets
@@ -45,6 +45,15 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
       // getInsightsWithBreakdowns does NOT paginate, and ads × days can be hundreds
       // of rows, so the limit must clear the largest realistic campaign in one page.
       getInsightsWithBreakdowns(accessToken, metaCampaignId, { level: "ad", timeIncrement: 1, datePreset: "last_30d", limit: 1000 }).catch(() => ({ data: [] })),
+      // Per-AD-SET daily rows. Nothing in the read itself needs these — they exist so the
+      // analysis can PERSIST an ad-set daily series (persistLedger). Almost every move Blot
+      // recommends lands on an ad set (pause it, edit its placements, add a creative to it),
+      // and measureActionOutcomes judges a move against its own entity's daily rows. With no
+      // ad-set grain in the ledger every one of those moves measured "inconclusive" forever.
+      // Rolling ad rows up would be wrong (reach is deduplicated, so it does not sum), so we
+      // ask Meta directly — it rides the same parallel batch, costing latency only if it is
+      // the slowest call. Same 30-day window as the ad series.
+      getInsightsWithBreakdowns(accessToken, metaCampaignId, { level: "adset", timeIncrement: 1, datePreset: "last_30d", limit: 1000 }).catch(() => ({ data: [] })),
     ]);
 
     const lifetime = summarizeInsights(lifetimeResult?.data?.[0]);
@@ -75,6 +84,12 @@ export async function fetchFreshCampaignData(accessToken, metaCampaignId, option
       // the ledger (campaign_metrics_daily) — the summary drops the detail the
       // ledger needs. Untouched by existing consumers.
       dailyRaw: dailyResult?.data || [],
+      // Raw per-day AD and AD-SET insight rows, for the ledger writer. Same reason
+      // dailyRaw exists: the summarized series below drops the columns the ledger stores.
+      // Both carry their own ids (the ad-level fetch requests adset_id + campaign_id), so
+      // each row transforms into a campaign_metrics_daily row at its own grain.
+      adDailyRaw: adDailyResult?.data || [],
+      adSetDailyRaw: adSetDailyResult?.data || [],
       // Per-ad daily series keyed by Meta ad id, for the per-creative trajectory.
       // Bounded to the last 30 days; empty for a campaign dark longer than that
       // (its read comes from the retrospective snapshot, not a live arc).

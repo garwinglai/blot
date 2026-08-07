@@ -24,6 +24,7 @@ import {
   intervalForStripePrice,
   nextCreditCycleEnd,
 } from "@/lib/billing/creditConfig";
+import { recordCronRun } from "@/services/cron/heartbeat";
 
 export const runtime = "nodejs";
 
@@ -51,10 +52,12 @@ export async function GET(request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const startedAt = Date.now();
   let stripe;
   try {
     stripe = getStripe();
   } catch {
+    await recordCronRun({ name: "grant-credit-cycles", startedAt, ok: false, errors: ["billing not configured"] });
     return NextResponse.json({ error: "Billing not configured" }, { status: 503 });
   }
 
@@ -77,6 +80,7 @@ export async function GET(request) {
 
   if (error) {
     console.error("[grant-credit-cycles] query failed:", error.message);
+    await recordCronRun({ name: "grant-credit-cycles", startedAt, ok: false, errors: [error.message] });
     return NextResponse.json({ error: "query failed" }, { status: 500 });
   }
 
@@ -168,6 +172,18 @@ export async function GET(request) {
       errors.push({ userId: row.user_id, reason: e?.message });
     }
   }
+
+  // This heartbeat also settles an ambiguity the credit ledger alone could not: grants
+  // land from BOTH this cron and Stripe's invoice.paid webhook, so a grant row was never
+  // proof this ran. Now the run itself is on the record, granted or not.
+  await recordCronRun({
+    name: "grant-credit-cycles",
+    startedAt,
+    processed: due?.length || 0,
+    idle: !(due?.length),
+    errors,
+    details: { granted, repaired, not_due: notDue, skipped_monthly: skippedMonthly, skipped_term_over: skippedTermOver },
+  });
 
   return NextResponse.json({
     ok: true,

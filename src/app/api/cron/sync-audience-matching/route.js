@@ -40,6 +40,7 @@ import { createAdminClient } from "@/services/database/admin";
 import { refreshMetaTokenIfNeeded } from "@/services/integrations/meta/refreshToken";
 import { getAudienceDetails } from "@/services/meta/customAudiences";
 import { maybeSendAlert } from "@/services/email/campaignAlerts";
+import { recordCronRun } from "@/services/cron/heartbeat";
 
 // Meta's operation_status.code values we care about.
 // 441 = "still finding people who fit your audience criteria" (matching in progress).
@@ -103,11 +104,13 @@ export async function GET(request) {
   if (uploadingRes.error || uploadedRes.error) {
     const err = uploadingRes.error || uploadedRes.error;
     console.error("[cron:sync-audience-matching] candidates query failed:", err.message);
+    await recordCronRun({ name: "sync-audience-matching", startedAt, ok: false, errors: [err.message] });
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 
   const candidates = [...(uploadingRes.data || []), ...(uploadedRes.data || [])];
   if (candidates.length === 0) {
+    await recordCronRun({ name: "sync-audience-matching", startedAt, processed: 0, idle: true });
     return NextResponse.json({ ok: true, polled: 0, flipped: 0, took_ms: Date.now() - startedAt, idle: true });
   }
 
@@ -132,6 +135,8 @@ export async function GET(request) {
     });
 
   if (due.length === 0) {
+    // Candidates exist but none are due under the cadence gate — still a healthy run.
+    await recordCronRun({ name: "sync-audience-matching", startedAt, processed: 0, idle: true, details: { candidates: candidates.length } });
     return NextResponse.json({ ok: true, polled: 0, flipped: 0, took_ms: Date.now() - startedAt, candidates: candidates.length });
   }
 
@@ -261,6 +266,14 @@ export async function GET(request) {
 
     if (rateLimitedThisUser) continue; // already broke inner; move on
   }
+
+  await recordCronRun({
+    name: "sync-audience-matching",
+    startedAt,
+    processed: polled,
+    errors,
+    details: { candidates: candidates.length, flipped, truncated },
+  });
 
   return NextResponse.json({
     ok: true,

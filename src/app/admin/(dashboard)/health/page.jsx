@@ -1,27 +1,21 @@
 import { createAdminClient } from "@/services/database/admin";
 import { checkSyncHealth } from "@/services/analysis/monitor/syncHealthCheck";
+import { fetchCronHealth } from "@/services/cron/cronHealth";
 import SystemHealth from "@/components/features/admin/SystemHealth/SystemHealth";
 
 export const metadata = { title: "System health | Admin | Blot" };
 export const dynamic = "force-dynamic";
 
-// The scheduled jobs Blot runs, mirrored from vercel.json. Reference so the team
-// knows what SHOULD be firing — the freshness + last-run signals below tell them
-// whether it actually is.
-const CRONS = [
-  { path: "sync-metrics", cadence: "Daily · 6am UTC", role: "Pulls Meta metrics, analyzes, notifies" },
-  { path: "monitor-campaign-plans", cadence: "Daily · 7:30am UTC", role: "Watch engine + stale-data backstop" },
-  { path: "sync-ad-review", cadence: "Hourly", role: "Meta ad-approval polling" },
-  { path: "sync-audience-matching", cadence: "Every 15 min", role: "Custom-audience match status" },
-  { path: "sync-pixel-health", cadence: "Weekly · Mon 5am UTC", role: "Pixel event freshness" },
-  { path: "aggregate-benchmarks", cadence: "Monthly · 1st 3am UTC", role: "Cross-account benchmark rollup" },
-];
+// The job list is no longer duplicated here — it lives in services/cron/schedule.js
+// alongside the heartbeat that grades it, so the page can never drift from what
+// actually runs (this copy had been missing grant-credit-cycles entirely).
 
 export default async function HealthPage() {
   const admin = createAdminClient();
 
-  const [sync, { data: lastRun }, { data: integrations }, { count: liveCampaigns }] = await Promise.all([
+  const [sync, cronHealth, { data: lastRun }, { data: integrations }, { count: liveCampaigns }] = await Promise.all([
     checkSyncHealth(admin),
+    fetchCronHealth(admin),
     admin
       .from("cron_metrics")
       .select("run_date, users_processed, at_capacity_pct")
@@ -54,7 +48,7 @@ export default async function HealthPage() {
       activeIntegrations={activeIntegrations}
       expiredTokens={expiredTokens}
       liveCampaigns={liveCampaigns || 0}
-      crons={CRONS}
+      cronHealth={cronHealth}
     />
   );
 }

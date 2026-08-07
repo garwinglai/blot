@@ -17,6 +17,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/services/database/admin";
 import { toAovBracket, toBudgetBracket, deriveProductType } from "@/lib/ads/business/resolveBenchmarks";
+import { recordCronRun } from "@/services/cron/heartbeat";
 
 export async function GET(request) {
   const authHeader = request.headers.get("authorization");
@@ -24,6 +25,7 @@ export async function GET(request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const startedAt = Date.now();
   const admin = createAdminClient();
   const period = new Date().toISOString().slice(0, 7); // "2026-04"
 
@@ -37,18 +39,22 @@ export async function GET(request) {
     if (queryError?.code === "42883" || !campaigns) {
       // RPC not created — use direct SQL query via raw aggregation
       const result = await aggregateDirectly(admin, period);
+      await recordCronRun({ name: "aggregate-benchmarks", startedAt, processed: result?.campaigns ?? null, idle: !result?.campaigns, details: { period, path: "direct" } });
       return NextResponse.json(result);
     }
 
     if (queryError) {
       console.error("[AggregateBenchmarks] RPC error:", queryError);
+      await recordCronRun({ name: "aggregate-benchmarks", startedAt, ok: false, errors: [queryError.message], details: { period } });
       return NextResponse.json({ error: queryError.message }, { status: 500 });
     }
 
     const result = await processCampaigns(admin, campaigns, period);
+    await recordCronRun({ name: "aggregate-benchmarks", startedAt, processed: campaigns.length, idle: !campaigns.length, details: { period, path: "rpc" } });
     return NextResponse.json(result);
   } catch (err) {
     console.error("[AggregateBenchmarks] error:", err);
+    await recordCronRun({ name: "aggregate-benchmarks", startedAt, ok: false, errors: [err.message], details: { period } });
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }

@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/services/database/admin";
 import { processUserPipeline } from "@/services/analysis/processUser";
 import { alertOps, isDegradedRun } from "@/services/analysis/monitor/monitorReliability";
+import { recordCronRun, pruneCronHeartbeats } from "@/services/cron/heartbeat";
 
 export async function GET(request) {
   // Verify cron secret
@@ -16,6 +17,7 @@ export async function GET(request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const startedAt = Date.now();
   const adminClient = createAdminClient();
   const errors = [];
   let processed = 0;
@@ -33,6 +35,7 @@ export async function GET(request) {
   if (fetchErr) {
     console.error("[cron] sync-metrics could not load integrations:", fetchErr.message);
     await alertOps(`sync-metrics FAILED to enumerate integrations: ${fetchErr.message}`);
+    await recordCronRun({ name: "sync-metrics", startedAt, ok: false, errors: [fetchErr.message] });
     return NextResponse.json({ ok: false, error: fetchErr.message }, { status: 500 });
   }
 
@@ -82,6 +85,19 @@ export async function GET(request) {
   if (isDegradedRun({ processed: totalUsers, errorCount: errors.length })) {
     await alertOps(`sync-metrics degraded: ${errors.length} of ${totalUsers} users errored`, { context: { errors: errors.slice(0, 10) } });
   }
+
+  // Heartbeat + the one daily prune. This cron owns pruning because it runs once a day
+  // and has the most headroom (7% of its limit today), so the high-frequency crons stay
+  // a single insert each.
+  await recordCronRun({
+    name: "sync-metrics",
+    startedAt,
+    processed,
+    idle: totalUsers === 0,
+    errors,
+    details: { integrations: totalUsers, at_capacity_pct: metrics?.atCapacityPct ?? null },
+  });
+  await pruneCronHeartbeats(adminClient);
 
   return NextResponse.json({ ok: true, processed, errors, metrics });
 }

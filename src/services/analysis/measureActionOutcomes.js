@@ -25,6 +25,14 @@ const CPA_MATERIAL_PCT = 15;
 const MIN_CONVERSIONS = 3;
 // A pre/post comparison window, in days, around the action (excludes the action day itself).
 const COMPARE_WINDOW_DAYS = 7;
+// A move whose subject has NO ledger rows at all isn't "flat" or "too thin" — it is
+// unmeasured, usually because the grain it targeted was missing from the ledger. Since
+// this sweep stamps measured_at and never revisits a row, stamping those would freeze
+// them at "inconclusive" permanently, which is exactly what happened: every measurable
+// move in the dogfood account read inconclusive because no ad or ad-set rows existed.
+// So we DEFER instead, and let a later run judge them once the ledger has backfilled.
+// Past this many days the data is never coming, so we stop deferring and close the row.
+const DEFER_LIMIT_DAYS = 45;
 // Executed actions whose delivery effect is measurable on a real entity. Excludes `dismissed`
 // (a declined recommendation, not a move — it carries executed_at but changed nothing),
 // `resume` (its pre window is the paused period, so a CPA delta is degenerate), and
@@ -106,8 +114,10 @@ function buildPostMetrics(subject, preAgg, postAgg, verdict, windowDays) {
 
 /**
  * Measure every matured, unmeasured move for one user. Idempotent — it only touches rows
- * where measured_at IS NULL, and stamps measured_at so a row is judged exactly once.
- * Returns { measured } for logging. Never throws into the cron (best-effort).
+ * where measured_at IS NULL, and stamps measured_at so a row is judged exactly once. A move
+ * whose subject has no ledger rows yet is DEFERRED (left unstamped) rather than closed as
+ * inconclusive, so it gets a real verdict once the ledger backfills that grain.
+ * Returns { measured, deferred } for logging. Never throws into the cron (best-effort).
  */
 export async function measureActionOutcomes(adminClient, userId, now = new Date()) {
   const nowMs = now.getTime();
@@ -147,7 +157,7 @@ export async function measureActionOutcomes(adminClient, userId, now = new Date(
       if (!minDate || winStart < minDate) minDate = winStart;
       if (!maxDate || winEnd > maxDate) maxDate = winEnd;
     }
-    due.push({ row, subject, executedDay });
+    due.push({ row, subject, executedDay, elapsedDays });
   }
   if (due.length === 0) return { measured: 0 };
 
@@ -171,18 +181,28 @@ export async function measureActionOutcomes(adminClient, userId, now = new Date(
   }
 
   let measured = 0;
-  for (const { row, subject, executedDay } of due) {
+  let deferred = 0;
+  for (const { row, subject, executedDay, elapsedDays } of due) {
     let outcome = "inconclusive";
     let postMetrics = { reason: "no_subject" };
 
     if (subject) {
       const metricRows = byEntity.get(`${subject.type}:${subject.id}`) || [];
+      // Nothing at all for this entity means the ledger has no rows at this grain yet,
+      // not that the move did nothing. Leave measured_at NULL so a later run judges it
+      // properly once the rows land, rather than freezing it at "inconclusive" forever.
+      if (!metricRows.length && elapsedDays < DEFER_LIMIT_DAYS) {
+        deferred += 1;
+        continue;
+      }
       const { pre, post } = splitPrePost(metricRows, executedDay);
       const preAgg = aggregate(pre);
       const postAgg = aggregate(post);
       const verdict = classifyOutcome(preAgg, postAgg);
       outcome = verdict.outcome;
-      postMetrics = buildPostMetrics(subject, preAgg, postAgg, verdict, COMPARE_WINDOW_DAYS);
+      postMetrics = metricRows.length
+        ? buildPostMetrics(subject, preAgg, postAgg, verdict, COMPARE_WINDOW_DAYS)
+        : { subject_type: subject.type, subject_id: subject.id, reason: "no_metrics" };
     }
 
     const { error: updErr } = await adminClient
@@ -193,5 +213,5 @@ export async function measureActionOutcomes(adminClient, userId, now = new Date(
     else measured += 1;
   }
 
-  return { measured };
+  return { measured, deferred };
 }

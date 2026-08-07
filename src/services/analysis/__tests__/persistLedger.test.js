@@ -63,6 +63,48 @@ describe("buildLedgerRows", () => {
     expect(buildLedgerRows({ dailyRaw: [], userId: "u1" })).toEqual([]);
     expect(buildLedgerRows({ dailyRaw: undefined, userId: "u1" })).toEqual([]);
   });
+
+  // The grains that make a move measurable: measureActionOutcomes judges an action
+  // against its OWN entity's daily rows, and most moves target an ad or an ad set.
+  it("writes ad-set and ad grain alongside the campaign, each keyed to its own entity", () => {
+    const rows = buildLedgerRows({
+      dailyRaw: [rowFull],
+      adSetDailyRaw: [{ dateStart: "2026-07-01", campaignId: "camp_1", adsetId: "set_1", spend: 3000, impressions: 600, clicks: 20, actions: [] }],
+      adDailyRaw: [{ dateStart: "2026-07-01", campaignId: "camp_1", adsetId: "set_1", adId: "ad_1", spend: 1500, impressions: 300, clicks: 12, actions: [] }],
+      userId: "u1",
+      metaCampaignId: "camp_1",
+    });
+    expect(rows).toHaveLength(3);
+    const byType = Object.fromEntries(rows.map((r) => [r.entity_type, r]));
+    expect(byType.campaign.entity_id).toBe("camp_1");
+    expect(byType.adset.entity_id).toBe("set_1");
+    expect(byType.ad.entity_id).toBe("ad_1");
+    // Every grain stays joinable back to its campaign.
+    expect(rows.every((r) => r.campaign_id === "camp_1")).toBe(true);
+    expect(byType.ad.adset_id).toBe("set_1");
+  });
+
+  it("never files an id-less ad or ad-set row under the campaign id", () => {
+    // Defaulting these to the queried campaign would corrupt every later read of that entity.
+    const rows = buildLedgerRows({
+      adSetDailyRaw: [{ dateStart: "2026-07-01", spend: 100, actions: [] }],
+      adDailyRaw: [{ dateStart: "2026-07-01", spend: 100, actions: [] }],
+      userId: "u1",
+      metaCampaignId: "camp_1",
+    });
+    expect(rows).toEqual([]);
+  });
+
+  it("dedupes on the table's unique key so one repeat can't reject the whole batch", () => {
+    const dup = { dateStart: "2026-07-01", campaignId: "camp_1", adsetId: "set_1", adId: "ad_1", spend: 100, actions: [] };
+    const rows = buildLedgerRows({
+      adDailyRaw: [dup, { ...dup, spend: 900 }],
+      userId: "u1",
+      metaCampaignId: "camp_1",
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].spend_cents).toBe(900); // last write wins
+  });
 });
 
 describe("persistCampaignLedger", () => {

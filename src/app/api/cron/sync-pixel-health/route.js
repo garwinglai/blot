@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/services/database/admin";
 import { refreshMetaTokenIfNeeded } from "@/services/integrations/meta/refreshToken";
 import { syncPixelHealth } from "@/services/analysis/syncPixelHealth";
+import { recordCronRun } from "@/services/cron/heartbeat";
 
 export async function GET(request) {
   const authHeader = request.headers.get("authorization");
@@ -17,6 +18,7 @@ export async function GET(request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const startedAt = Date.now();
   const adminClient = createAdminClient();
   const errors = [];
   let processed = 0;
@@ -48,5 +50,13 @@ export async function GET(request) {
     }
   }
 
+  await recordCronRun({
+    name: "sync-pixel-health",
+    startedAt,
+    processed,
+    idle: !(integrations || []).length,
+    errors,
+    details: { snapshots_written: totalWritten },
+  });
   return NextResponse.json({ ok: true, processed, totalWritten, errors });
 }

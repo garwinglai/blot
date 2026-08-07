@@ -26,6 +26,7 @@ import { maybeCrystallizeLearnings } from "@/services/analysis/crystallizeLearni
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
 import { upsertLifecycleResults, lifecycleDedupeKey } from "@/services/analysis/lifecycleUpsert";
 import { cohortFromFresh, summarizeAdWinners } from "@/services/analysis/evaluateAdWinners";
+import { fetchCreativeLedger, formatCreativeLedger } from "@/services/analysis/creativeLedger";
 import { upsertLedgerItems, ledgerDedupeKey } from "@/services/analysis/ledgerUpsert";
 import { loadConfirmedFacts, buildLedgerContinuity } from "./confirmedFacts";
 import { buildPlanSummary } from "./planSummary";
@@ -161,7 +162,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   // 4b. Creative context + prior results, in parallel. Creative enrichment (fetch
   //     the full creative + frames, download, downscale) is the slow one; the prior-
   //     results DB read rides alongside it.
-  const [creativeImages, priorResults, priorAnalyses, landingPage, openWorklist, priorKnowledge] = await Promise.all([
+  const [creativeImages, priorResults, priorAnalyses, landingPage, openWorklist, priorKnowledge, creativeLedgerRows] = await Promise.all([
     // Synthetic ads have no real Meta creative ids, so skip the image fetch (the read
     // works text-only); prior results need a real product. Prior analyses still apply
     // (they read persisted health rows by id), so the continuity loop is testable.
@@ -178,6 +179,15 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // judges against the product's OWN history, not just generic benchmarks. Null
     // for imported campaigns with no product link or no completed past campaigns.
     synthetic ? Promise.resolve(null) : fetchPriorKnowledgeForProduct({ adminClient, userId, productId: entity?.product_id, objective }),
+    // EVERY creative ever built for this campaign — including ads that were paused,
+    // deleted, or generated and never pushed. The live fact sheet only knows what Meta
+    // still returns, so without this the analyzer's "what should we test next" beat is
+    // blind to the angles that already lost: a killed loser simply vanishes and Blot can
+    // re-propose it. The pinned chat has read this for a while; the report never did, and
+    // a campaign must not have a shallower creative memory depending on which door the
+    // owner opened. Grouped by angle downstream so the EXECUTION COUNT is visible — one
+    // failed shot is not a dead angle, three are.
+    synthetic ? Promise.resolve([]) : fetchCreativeLedger(adminClient, userId, metaCampaignId),
   ]);
 
   // Fold the open worklist into CONTINUITY so the analyzer sees exactly what the owner still has
@@ -185,6 +195,14 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   const priorAnalysesForPrompt = openWorklist.items.length
     ? { ...(priorAnalyses || {}), open_worklist: openWorklist.items }
     : priorAnalyses;
+
+  // The money for the ledger comes from the ads the fact sheet already priced (facts.ads
+  // is enriched above), so a creative that still runs carries its real spend and result
+  // while a killed one keeps its line from the build record.
+  const creativeLedger = buildCreativeLedgerBlock(creativeLedgerRows, facts.ads);
+  dogfoodLog(
+    `[BLOT DOGFOOD] creative ledger fed to analyzer for ${entity?.name || metaCampaignId}: ${creativeLedgerRows?.length || 0} creative(s) built, ${creativeLedger ? `${creativeLedger.length} chars` : "no block (nothing built through Blot)"}`,
+  );
 
   dogfoodLog(
     `[BLOT DOGFOOD] continuity fed to analyzer for ${entity?.name || metaCampaignId}:`,
@@ -212,6 +230,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     priorKnowledge,
     productName: business.product?.name || "this product",
     creativeImages,
+    creativeLedger,
     landingPage,
     timeZone,
     // COGS metering for the analyzer's Opus call (the single highest-cost LLM path).
@@ -582,6 +601,32 @@ async function fetchCreativeAngles(adminClient, userId, metaAdIds) {
     };
   }
   return map;
+}
+
+/**
+ * Render the build history into the prompt block, pricing each creative that is STILL
+ * running from the fact sheet's own ads (one source for the money, so the ledger and the
+ * per-ad table can never quote different numbers for the same ad). Creatives Meta no
+ * longer returns keep their line without money, which is the point — an angle that was
+ * killed is evidence, and dropping it would read as "never tried".
+ *
+ * @param {Array} rows - fetchCreativeLedger output
+ * @param {Array} ads  - facts.ads (spend in cents, cpa_cents, effectiveStatus)
+ * @returns {string|null} the formatted block, or null when nothing was built through Blot
+ */
+function buildCreativeLedgerBlock(rows, ads = []) {
+  if (!rows?.length) return null;
+  const liveById = {};
+  for (const a of ads || []) {
+    if (!a?.id) continue;
+    liveById[String(a.id)] = {
+      spend_cents: Math.round(a.spend || 0),
+      conversions: a.conversions || 0,
+      cost_per_result_cents: a.cpa_cents ?? null,
+      status: a.effectiveStatus || null,
+    };
+  }
+  return formatCreativeLedger(rows, liveById) || null;
 }
 
 // How many image frames we'll resolve for a single carousel, and the global cap on

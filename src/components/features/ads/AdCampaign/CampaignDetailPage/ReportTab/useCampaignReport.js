@@ -16,6 +16,9 @@ export function useCampaignReport({ campaignId, health, onRefresh, enabled }) {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState(null);
   const [stream, setStream] = useState(null); // live analysis (verdict + body + visuals) while running
+  // Reanalyze cooldown — { secondsLeft, lastAnalyzedAt }. Not an error: the last read is
+  // still on screen and still current, so this surfaces as a modal, not a red banner.
+  const [cooldown, setCooldown] = useState(null);
 
   const [timeWindow, setTimeWindow] = useState("maximum");
   const [scoped, setScoped] = useState(null);
@@ -27,6 +30,7 @@ export function useCampaignReport({ campaignId, health, onRefresh, enabled }) {
     if (!campaignId) return;
     setRunning(true);
     setError(null);
+    setCooldown(null);
     setStream({ headline: null, body: "", composite_health: null, visuals: null });
     try {
       const res = await fetch(`/api/campaigns/${campaignId}/report`, {
@@ -47,6 +51,12 @@ export function useCampaignReport({ campaignId, health, onRefresh, enabled }) {
           window.dispatchEvent(new CustomEvent("blot:out-of-credits", {
             detail: { plan: data.plan, heldBack: data.heldBack, purchasedDollars: data.purchasedDollars },
           }));
+          return;
+        }
+        // Read too recently → the countdown modal. The persisted read on screen IS the
+        // current one, so we leave it alone and say when a fresh one is worth running.
+        if (res.status === 429 && data.error === "cooldown") {
+          setCooldown({ secondsLeft: data.seconds_left || 0, lastAnalyzedAt: data.last_analyzed_at || null });
           return;
         }
         throw new Error(data.error || "Analysis failed");
@@ -133,5 +143,8 @@ export function useCampaignReport({ campaignId, health, onRefresh, enabled }) {
     };
   }, [enabled, timeWindow, campaignId]);
 
-  return { running, error, stream, timeWindow, setTimeWindow, scoped, scoping, scopeEmpty, scopeError, runReport };
+  return {
+    running, error, stream, timeWindow, setTimeWindow, scoped, scoping, scopeEmpty, scopeError, runReport,
+    cooldown, dismissCooldown: () => setCooldown(null),
+  };
 }

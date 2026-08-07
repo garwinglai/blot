@@ -18,6 +18,7 @@ import { notifyWatchTrips } from "@/services/analysis/monitor/notifyWatchTrips";
 import { notifyStaleAnalysis } from "@/services/analysis/monitor/notifyStaleAnalysis";
 import { pingHeartbeat, alertOps, isDegradedRun } from "@/services/analysis/monitor/monitorReliability";
 import { checkSyncHealth } from "@/services/analysis/monitor/syncHealthCheck";
+import { recordCronRun } from "@/services/cron/heartbeat";
 
 // Data older than this is skipped — the sweep never alarms on a campaign whose
 // metrics stopped flowing (concluded / long-dead sync). Well past the 2-day
@@ -42,6 +43,7 @@ export async function GET(request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const startedAt = Date.now();
   const adminClient = createAdminClient();
   const now = new Date();
   const errors = [];
@@ -169,6 +171,7 @@ export async function GET(request) {
     console.error("[monitor] sweep failed:", err.message);
     await alertOps(`daily sweep FAILED: ${err.message}`);
     await pingHeartbeat({ ok: false, summary: { error: err.message } });
+    await recordCronRun({ name: "monitor-campaign-plans", startedAt, ok: false, errors: [err.message] });
     return NextResponse.json({ ok: false, error: err.message }, { status: 500 });
   }
 
@@ -180,6 +183,16 @@ export async function GET(request) {
   // Success ping — the dead-man's-switch. If this stops arriving, the external
   // monitor knows the sweep didn't run.
   await pingHeartbeat({ ok: true, summary });
+  // Same signal, kept in our own DB too, so one query answers "are all the crons alive"
+  // without depending on the external monitor being wired up.
+  await recordCronRun({
+    name: "monitor-campaign-plans",
+    startedAt,
+    processed,
+    idle: processed === 0,
+    errors,
+    details: { tripped, notified, stale_nudged: staleNudged, sync_stale: syncStale },
+  });
 
   console.log(`[monitor] swept ${processed} live plans, ${tripped} tripped, ${notified} sent, ${staleNudged} stale-nudged, ${staleSkipped} stale-skipped, ${errors.length} errors`);
   return NextResponse.json({ ok: true, ...summary, errors });

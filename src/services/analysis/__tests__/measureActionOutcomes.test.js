@@ -145,6 +145,30 @@ describe("measureActionOutcomes (orchestration)", () => {
     expect(client.updates[0].vals.post_metrics.subject_id).toBe("a1");
   });
 
+  it("DEFERS a move whose subject has no ledger rows yet instead of closing it as inconclusive", async () => {
+    // The bug this guards: measured_at is stamped once and never revisited, so stamping a
+    // move the ledger simply had no rows for froze it at "inconclusive" permanently.
+    const client = mockClient({
+      dueRows: [{ id: "d1", action_type: "pause", entity_type: "ad", entity_id: "ad_1", campaign_id: "c1", executed_at: "2026-07-05T00:00:00Z" }],
+      metricRows: [], // nothing at this grain yet
+    });
+    const res = await measureActionOutcomes(client, "u1", new Date("2026-07-20T00:00:00Z"));
+    expect(res.measured).toBe(0);
+    expect(res.deferred).toBe(1);
+    expect(client.updates).toHaveLength(0); // measured_at left NULL → a later run judges it
+  });
+
+  it("stops deferring once the data is never coming, and says why", async () => {
+    const client = mockClient({
+      dueRows: [{ id: "d1", action_type: "pause", entity_type: "ad", entity_id: "ad_1", campaign_id: "c1", executed_at: "2026-05-01T00:00:00Z" }],
+      metricRows: [],
+    });
+    const res = await measureActionOutcomes(client, "u1", new Date("2026-07-20T00:00:00Z")); // ~80 days
+    expect(res.measured).toBe(1);
+    expect(client.updates[0].vals.outcome).toBe("inconclusive");
+    expect(client.updates[0].vals.post_metrics.reason).toBe("no_metrics");
+  });
+
   it("only selects measurable executed actions — never dismissed / resume / spend-cap", async () => {
     const client = mockClient({ dueRows: [], metricRows: [] });
     await measureActionOutcomes(client, "u1", new Date("2026-07-20T00:00:00Z"));

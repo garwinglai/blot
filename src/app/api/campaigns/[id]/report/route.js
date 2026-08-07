@@ -15,11 +15,17 @@ import { createAdminClient } from "@/services/database/admin";
 import { analyzeCampaign } from "@/services/analysis/onDemand/analyzeCampaign";
 import { isSyntheticCampaignId, syntheticEnabled } from "@/services/analysis/onDemand/__fixtures__/syntheticCampaign";
 import { outOfCreditsResponse, freeAnalysisBlocked } from "@/lib/billing/creditGate";
+import { checkAnalysisCooldown } from "@/services/analysis/analysisCooldown";
 
 export async function POST(request, { params }) {
   const { user, error: authError, supabase } = await getAuthUser();
   if (authError || !user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { id: metaCampaignId } = await params;
+  if (!metaCampaignId) {
+    return NextResponse.json({ error: "Missing campaign id" }, { status: 400 });
   }
 
   // Free accounts get ONE analysis run (lifetime). Checked BEFORE the credit gate
@@ -33,13 +39,24 @@ export async function POST(request, { params }) {
   const gate = await outOfCreditsResponse(user.id, supabase);
   if (gate) return gate;
 
+  // Reanalyze cooldown — LAST of the gates, because the two above are permanent blocks
+  // (subscribe / top up) and this one is only "not yet". Lifts the moment the owner
+  // executes a move, so acting on a recommendation never leaves them waiting.
+  const cooldown = await checkAnalysisCooldown({ client: supabase, userId: user.id, metaCampaignId });
+  if (cooldown.blocked) {
+    return NextResponse.json(
+      {
+        error: "cooldown",
+        seconds_left: cooldown.secondsLeft,
+        minutes_left: Math.ceil(cooldown.secondsLeft / 60),
+        last_analyzed_at: cooldown.lastAnalyzedAt,
+      },
+      { status: 429 },
+    );
+  }
+
   // The browser's IANA timezone, so the analyzer renders dates in the owner's zone (not server UTC).
   const { timeZone = null } = await request.json().catch(() => ({}));
-
-  const { id: metaCampaignId } = await params;
-  if (!metaCampaignId) {
-    return NextResponse.json({ error: "Missing campaign id" }, { status: 400 });
-  }
 
   // Synthetic dev/test campaign analyzes off the fixture, so it needs no Meta connection.
   const synthetic = isSyntheticCampaignId(metaCampaignId) && syntheticEnabled();

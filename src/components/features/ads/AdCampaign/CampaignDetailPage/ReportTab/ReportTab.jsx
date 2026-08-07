@@ -8,6 +8,7 @@ import PriorKnowledge from "../PriorKnowledge";
 import ReportMoves from "./ReportMoves";
 import ReportAlerts from "./ReportAlerts";
 import { ReportEmpty, AnalysisThinker } from "./ReportStates";
+import ReanalyzeCooldownModal from "./ReanalyzeCooldownModal";
 import { useStreamAutoScroll } from "./useStreamAutoScroll";
 import { formatDateTime } from "@/lib/utils/dateFormat";
 
@@ -54,7 +55,7 @@ function deriveView({ health, stream }) {
  * read; platform CTAs (link product) live in the moves sidebar as an action.
  */
 export default function ReportTab({ campaignId, health, analyzedAt = null, readLoading = false, historicalAt = null, onBackToLatest, diagnoses = [], actions = [], dismissed = [], ledger = [], ledgerDismissed = [], completed = [], ledgerCompleted = [], refreshing = false, onRefresh, onLinkProduct, report }) {
-  const { running, error, stream } = report;
+  const { running, error, stream, cooldown = null, dismissCooldown = () => {} } = report;
 
   // Follow the analysis to the bottom as it streams — scrolls col 1's own container
   // (yields when the user scrolls up). Col 2 scrolls independently.
@@ -167,6 +168,12 @@ export default function ReportTab({ campaignId, health, analyzedAt = null, readL
       </div>
 
       {error && <p className="text-[12px] text-apricot mt-4">{error}</p>}
+
+      <ReanalyzeCooldownModal
+        open={!!cooldown}
+        secondsLeft={cooldown?.secondsLeft || 0}
+        onClose={dismissCooldown}
+      />
     </div>
   );
 }

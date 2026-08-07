@@ -1,0 +1,116 @@
+import { describe, it, expect } from "vitest";
+import { gradeCron, describeRun, fetchCronHealth } from "../cronHealth";
+import { CRON_SCHEDULE } from "../schedule";
+
+const NOW = Date.parse("2026-08-07T12:00:00Z");
+const minsAgo = (m) => new Date(NOW - m * 60000).toISOString();
+
+describe("gradeCron", () => {
+  it("is healthy when it ran inside its grace window", () => {
+    expect(gradeCron({ lastRun: { at: minsAgo(30), level: "info" }, graceMinutes: 60, now: NOW })).toBe("ok");
+  });
+
+  it("is LATE once it has been silent past its cadence — absence is the alarm", () => {
+    expect(gradeCron({ lastRun: { at: minsAgo(90), level: "info" }, graceMinutes: 60, now: NOW })).toBe("late");
+  });
+
+  it("is failing when its last run errored", () => {
+    expect(gradeCron({ lastRun: { at: minsAgo(10), level: "error" }, graceMinutes: 60, now: NOW })).toBe("failing");
+  });
+
+  it("reports LATE over failing — a job that stopped entirely is the bigger story", () => {
+    expect(gradeCron({ lastRun: { at: minsAgo(999), level: "error" }, graceMinutes: 60, now: NOW })).toBe("late");
+  });
+
+  it("is 'unknown', never 'late', when it has never reported", () => {
+    // A wall of false red on first deploy would train the team to ignore this page.
+    expect(gradeCron({ lastRun: null, graceMinutes: 60, now: NOW })).toBe("unknown");
+    expect(gradeCron({ lastRun: { at: "garbage" }, graceMinutes: 60, now: NOW })).toBe("unknown");
+  });
+});
+
+describe("describeRun", () => {
+  it("says an idle run is a real, healthy run", () => {
+    const d = describeRun({ status: "ok", lastRun: { idle: true }, runs: 4, errorRuns: 0 });
+    expect(d).toContain("nothing to do");
+    expect(d).toContain("4 runs");
+  });
+
+  it("reports what a working run processed", () => {
+    expect(describeRun({ status: "ok", lastRun: { processed: 5 }, runs: 1, errorRuns: 0 })).toBe("5 processed");
+  });
+
+  it("surfaces error runs alongside the count", () => {
+    expect(describeRun({ status: "ok", lastRun: { processed: 5 }, runs: 3, errorRuns: 1 })).toContain("1 with errors");
+  });
+
+  it("does not pretend to know anything about a job that never reported", () => {
+    expect(describeRun({ status: "unknown", lastRun: null, runs: 0, errorRuns: 0 })).toBe("No run recorded yet");
+  });
+});
+
+describe("fetchCronHealth", () => {
+  function mockClient(rows, { fail = false } = {}) {
+    return {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            gte: () => ({
+              order: () => ({
+                limit: () => (fail ? { data: null, error: { message: "boom" } } : { data: rows, error: null }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    };
+  }
+
+  const heartbeat = (cron, minutes, extra = {}) => ({
+    created_at: minsAgo(minutes),
+    level: "info",
+    message: `${cron} ok`,
+    context: { cron, ...extra },
+  });
+
+  it("returns one entry per scheduled job, even with no heartbeats at all", async () => {
+    const res = await fetchCronHealth(mockClient([]), NOW);
+    expect(res.jobs).toHaveLength(CRON_SCHEDULE.length);
+    expect(res.jobs.every((j) => j.status === "unknown")).toBe(true);
+    expect(res.problems).toBe(0); // silence on day one is not a fleet outage
+  });
+
+  it("grades each job from its newest heartbeat", async () => {
+    const res = await fetchCronHealth(
+      mockClient([
+        heartbeat("sync-metrics", 60, { processed: 5 }),
+        heartbeat("sync-metrics", 600, { processed: 4 }), // older, ignored for status, still counted in 24h
+        heartbeat("sync-audience-matching", 400, { idle: true }), // grace is 60m → late
+      ]),
+      NOW,
+    );
+    const byPath = Object.fromEntries(res.jobs.map((j) => [j.path, j]));
+    expect(byPath["sync-metrics"].status).toBe("ok");
+    expect(byPath["sync-metrics"].runs24h).toBe(2);
+    expect(byPath["sync-audience-matching"].status).toBe("late");
+    expect(res.problems).toBe(1);
+  });
+
+  it("still renders every job when the heartbeat read fails", async () => {
+    // The health page going down would itself look like an outage.
+    const res = await fetchCronHealth(mockClient(null, { fail: true }), NOW);
+    expect(res.jobs).toHaveLength(CRON_SCHEDULE.length);
+    expect(res.healthy).toBe(0);
+  });
+
+  it("covers every cron in vercel.json", () => {
+    // The old admin list silently omitted grant-credit-cycles. Keep that from recurring.
+    const paths = CRON_SCHEDULE.map((c) => c.path);
+    for (const expected of [
+      "sync-metrics", "aggregate-benchmarks", "monitor-campaign-plans", "sync-ad-review",
+      "sync-pixel-health", "sync-audience-matching", "grant-credit-cycles",
+    ]) {
+      expect(paths).toContain(expected);
+    }
+  });
+});
