@@ -24,7 +24,7 @@ import { editImage as runEditImage } from "@/services/fal";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
 import { meterFor } from "@/lib/billing/credits";
 import { emitGeneratedImage } from "./emitGeneratedImage";
-import { startImageProgress, clearImageProgress, SAVE_TO_LIBRARY_STEP } from "./imageProgress";
+import { startImageProgress, clearImageProgress, SAVE_IMAGE_STEP } from "./imageProgress";
 import { resolveReplicationImages } from "./resolveReplicationImages";
 
 export function createReplicateAdTool(context) {
@@ -149,7 +149,7 @@ export function createReplicateAdTool(context) {
         // text, and the replication comes back as a bare product render.
         // Started here, past the resolution + clarification gates: a turn that
         // stops to ask which image is the reference should not flash a checklist.
-        const progress = startImageProgress(context, ["Recreating that ad", SAVE_TO_LIBRARY_STEP]);
+        const progress = startImageProgress(context, ["Recreating that ad", SAVE_IMAGE_STEP]);
         const result = await runEditImage({
           imageUrls: [referenceUrl, ...elementUrls],
           instruction,
@@ -178,10 +178,6 @@ export function createReplicateAdTool(context) {
           // guessing from the output image.
           generationPrompt: instruction,
           sourceImageUrl: elementUrls[0], // inherit if built on a prior creative
-          // Save on creation so build_campaign can bind this exact image by
-          // asset id — a chat-only entry has no id and is silently dropped
-          // at build, which is what produced a second, different ad image.
-          autoSaveToLibrary: true,
         });
         progress.finish();
         return JSON.stringify({ generated_images: [entry] });

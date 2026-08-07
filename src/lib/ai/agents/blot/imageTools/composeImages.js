@@ -22,7 +22,7 @@ import { editImage as runEditImage } from "@/services/fal";
 import { buildCompositionInstruction } from "@/lib/ads/creative/buildCompositionInstruction";
 import { meterFor } from "@/lib/billing/credits";
 import { emitGeneratedImage } from "./emitGeneratedImage";
-import { startImageProgress, clearImageProgress, SAVE_TO_LIBRARY_STEP } from "./imageProgress";
+import { startImageProgress, clearImageProgress, SAVE_IMAGE_STEP } from "./imageProgress";
 
 export function createComposeImagesTool(context) {
   return tool({
@@ -51,7 +51,7 @@ export function createComposeImagesTool(context) {
       ),
     }),
     execute: async ({ subject_image_url, background_image_url, prompt, headline }) => {
-      const progress = startImageProgress(context, ["Combining your images", SAVE_TO_LIBRARY_STEP]);
+      const progress = startImageProgress(context, ["Combining your images", SAVE_IMAGE_STEP]);
       try {
         const instruction = buildCompositionInstruction({ prompt, headline });
         const result = await runEditImage({
@@ -71,10 +71,6 @@ export function createComposeImagesTool(context) {
           derivationType: "composed",
           prompt: prompt || null,
           sourceImageUrl: subject_image_url, // inherit the subject creative's ad box
-          // Save on creation so build_campaign can bind this exact image by
-          // asset id — a chat-only entry has no id and is silently dropped
-          // at build, which is what produced a second, different ad image.
-          autoSaveToLibrary: true,
         });
         progress.finish();
         return JSON.stringify({ generated_images: [entry] });

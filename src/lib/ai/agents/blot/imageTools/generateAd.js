@@ -94,8 +94,16 @@ export function createGenerateAdTool(context) {
       offer: z.string().max(120).optional().describe(
         "A real, live offer or discount, when there is one. Never invent one.",
       ),
+      avoid: z.array(z.string().max(160)).max(4).optional().describe(
+        "One short line per creative this ad must NOT resemble — the ones already running or "
+        + "already tested, described as SHOTS ('product on white, headline in a top bar', "
+        + "'before/after split in a kitchen'). Fill this on a refresh: you can see the live ads "
+        + "with view_running_creative and the full history in the creative ledger, and without it "
+        + "the art director designs blind and can hand back a variation of the ad you are "
+        + "replacing. Describe the picture, not the angle.",
+      ),
     }),
-    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer }) => {
+    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid }) => {
       try {
         // Both inputs are optional so a catalog product can be named by id alone —
         // but one of them has to say WHAT the ad is of.
@@ -114,6 +122,7 @@ export function createGenerateAdTool(context) {
           callouts,
           cta,
           offer,
+          avoid,
         });
         if (!gen.ok) return JSON.stringify({ error: gen.error, suggestion: gen.suggestion });
         return JSON.stringify({ generated_images: [gen.entry] });

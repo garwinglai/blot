@@ -15,7 +15,7 @@ import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
 import { isArtDirectorEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { emitGeneratedImage } from "./emitGeneratedImage";
-import { startImageProgress, SAVE_TO_LIBRARY_STEP } from "./imageProgress";
+import { startImageProgress, SAVE_IMAGE_STEP } from "./imageProgress";
 
 /**
  * The brand's visual identity in the shape the art director reads.
@@ -46,6 +46,7 @@ function brandVisual(brandKit) {
  * @param {string[]} [args.callouts] — short benefit labels
  * @param {string|null} [args.cta] — button label
  * @param {string|null} [args.offer] — a real live offer
+ * @param {string[]} [args.avoid] — shots this ad must not resemble
  * @returns {Promise<{ok: true, entry: Object} | {ok: false, error: string, suggestion?: string}>}
  */
 export async function generateAdImage(context, {
@@ -57,6 +58,7 @@ export async function generateAdImage(context, {
   callouts = [],
   cta = null,
   offer = null,
+  avoid = [],
 }) {
   // Iterate the UNION of urls and ids, so a call that names only a catalog product
   // still resolves its real photo. Callers that can't reach a product's image URL
@@ -115,6 +117,12 @@ export async function generateAdImage(context, {
         callouts: callouts || [],
         cta: cta || null,
         brand: brandVisual(context?.brandKit),
+        // What's already running or already been tested. This maps onto the art
+        // director's "[ALREADY TAKEN] go somewhere visibly different" block, which
+        // has existed since the beginning and which nothing has ever passed — so
+        // a refresh could hand back a variation of the very ad it replaces, and
+        // two ads in one set could come back as the same living room.
+        siblingDirections: (avoid || []).filter(Boolean).slice(0, 4),
         // ONLY the user's own art direction. The tool used to pass whatever scene
         // one-liner the model wrote for itself, which arrived here as a
         // NON-NEGOTIABLE lock — so the model's own casual "clean lifestyle shot"
@@ -134,7 +142,7 @@ export async function generateAdImage(context, {
     headline: overlayText || null,
     business,
   });
-  const progress = startImageProgress(context, ["Designing your ad image", SAVE_TO_LIBRARY_STEP]);
+  const progress = startImageProgress(context, ["Designing your ad image", SAVE_IMAGE_STEP]);
   const result = await runEditImage({ imageUrls: referenceUrls, instruction, model: context?.imageModel, meter: meterFor(context, "image") });
   if (!result.ok) {
     progress.clear();
@@ -150,9 +158,6 @@ export async function generateAdImage(context, {
     // fragment does, and there often is no scene.
     prompt: scene || angle?.label || "",
     sourceImageUrl: referenceUrls[0],
-    // Save on creation so build_campaign can bind this exact image by asset
-    // id — a chat-only entry has no id and gets silently dropped at build.
-    autoSaveToLibrary: true,
   });
   progress.finish();
   return { ok: true, entry };

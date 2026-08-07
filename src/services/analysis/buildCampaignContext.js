@@ -22,6 +22,7 @@ import { isEcomAnalyzerObjective, objectiveAgnosticLabel } from "./objectiveGuar
 import { isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
 import { formatDate } from "@/lib/utils/dateFormat";
 import { buildCreativeHistoryContext } from "./creativeHistoryContext";
+import { fetchCreativeLedger, formatCreativeLedger } from "./creativeLedger";
 
 // ── Health-only context (existing) ──────────────────────────────
 
@@ -271,6 +272,22 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     // Which idea each live ad was testing, and what that idea cost. Same block the
     // pinned analyst chat gets (routeHandler) — a campaign opened from the panel or the
     // picker must not have a shallower creative memory than one opened from the report.
+    // The FULL test history, including creatives that are paused, deleted, or were
+    // never pushed. The block below it covers only what Meta still returns, which
+    // silently forgets an idea the moment its ad is killed — and a killed ad is
+    // exactly the one whose angle must not be re-pitched.
+    const creativeLedger = await fetchCreativeLedger(supabase, userId, campaignId);
+    if (creativeLedger.length) {
+      const liveById = Object.fromEntries(
+        (freshData?.adSummaries || []).map((a) => [String(a.id), {
+          spend_cents: a.spend || 0,
+          conversions: a.conversions || 0,
+          cost_per_result_cents: a.costPerResult || 0,
+          status: a.effectiveStatus,
+        }]),
+      );
+      ctx += formatCreativeLedger(creativeLedger, liveById);
+    }
     if (freshData?.adSummaries?.length) {
       ctx += await buildCreativeHistoryContext(
         supabase,

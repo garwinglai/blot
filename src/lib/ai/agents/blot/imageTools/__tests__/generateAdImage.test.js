@@ -31,7 +31,7 @@ vi.mock("@/lib/ai/shared/productImages", () => ({
 vi.mock("../emitGeneratedImage", () => ({ emitGeneratedImage: async (a) => ({ id: "img_1", prompt: a.prompt }) }));
 vi.mock("../imageProgress", () => ({
   startImageProgress: () => ({ advance() {}, finish() {}, clear() {} }),
-  SAVE_TO_LIBRARY_STEP: "save",
+  SAVE_IMAGE_STEP: "save",
 }));
 
 const { generateAdImage } = await import("../generateAdImage");
@@ -108,5 +108,32 @@ describe("honest failure", () => {
     );
     expect(out.ok).toBe(false);
     expect(artDirectAd).not.toHaveBeenCalled();
+  });
+});
+
+describe("what the new ad must not look like", () => {
+  it("passes the shots to avoid, so a refresh can't return a variation of the ad it replaces", async () => {
+    // siblingDirections has been a parameter of the art director prompt since the
+    // beginning and nothing ever passed it, which is why two ads in one set came
+    // back as the same living room.
+    await generateAdImage(CTX, {
+      ...BASE,
+      angle: { label: "x" },
+      avoid: ["product on white, headline in a top bar", "before/after split in a kitchen"],
+    });
+    expect(directedWith().siblingDirections).toEqual([
+      "product on white, headline in a top bar",
+      "before/after split in a kitchen",
+    ]);
+  });
+
+  it("passes an empty list when there is nothing to avoid", async () => {
+    await generateAdImage(CTX, { ...BASE, angle: { label: "x" } });
+    expect(directedWith().siblingDirections).toEqual([]);
+  });
+
+  it("drops blanks and caps the list so it can't flood the brief", async () => {
+    await generateAdImage(CTX, { ...BASE, angle: { label: "x" }, avoid: ["a", "", null, "b", "c", "d", "e"] });
+    expect(directedWith().siblingDirections).toEqual(["a", "b", "c", "d"]);
   });
 });

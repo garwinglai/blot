@@ -13,7 +13,7 @@ vi.mock("@/lib/ads/creative/buildAdInstruction", () => ({ buildAdInstruction }))
 vi.mock("@/lib/billing/credits", () => ({ meterFor: () => null }));
 vi.mock("../imageProgress", () => ({
   startImageProgress: () => ({ advance: () => {}, finish: () => {}, clear: () => {} }),
-  SAVE_TO_LIBRARY_STEP: "save",
+  SAVE_IMAGE_STEP: "save",
 }));
 
 import { generateAdImage } from "../generateAdImage";

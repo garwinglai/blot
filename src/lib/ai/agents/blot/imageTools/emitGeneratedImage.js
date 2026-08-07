@@ -18,21 +18,14 @@
  * @param {string|null} [args.prompt] — the USER-facing direction, shown on the
  *   chat card. Not necessarily what the model was sent.
  * @param {string|null} [args.generationPrompt] — the literal instruction handed
- *   to the image model, recorded on the saved asset. Defaults to `prompt`.
+ *   to the image model. Rides on the envelope as `generation_prompt` and is what
+ *   save-generated records on the asset if the user saves. Defaults to `prompt`.
  *   Worth passing separately wherever the two differ: replicate_ad's `prompt` is
  *   an optional user tweak that is usually EMPTY, so the assembled replication
  *   instruction was recorded nowhere and diagnosing a bad replication meant
  *   inferring which fidelity ran from the pixels. The build path has always
  *   recorded its real instruction; this brings the chat path level.
  * @param {string|null} [args.sourceAssetId]
- * @param {boolean} [args.autoSaveToLibrary] — save the result into the assets
- *   library immediately and register it as a shared asset for this conversation.
- *   The chat AD-IMAGE tools pass true: an image that only exists as a chat entry
- *   has no asset id, and asset_mapping can only bind library UUIDs — so
- *   build_campaign silently dropped every reference Blot made in chat and
- *   generated a second, different image for that ad. Saving on creation means a
- *   reference the owner approved is always bindable. Off by default; the
- *   creative phase leaves its cards unsaved until "Use this creative".
  * @param {Object|null} [args.creativeContext] — creative-phase only; carries the
  *   angle + copy this image was generated with so the card can render
  *   "Use this creative" and bind a whole ad box in one click. See
@@ -43,11 +36,9 @@
 import { randomUUID } from "crypto";
 import { makeGeneratedImage } from "@/lib/ai/shared/generatedImagesEnvelope";
 import { persistGeneratedImage } from "@/services/assets/persistGeneratedImage";
-import { saveImageUrlToAssets } from "@/services/assets/saveImageUrlToAssets";
-import { persistSharedAssetIds } from "@/lib/ai/agents/blot/stateHelpers/persistSharedAssetIds";
 import { resolveImageCreativeContext } from "./resolveCreativeContext";
 
-export async function emitGeneratedImage({ ctx, sourceUrl, derivationType, prompt = null, generationPrompt = null, sourceAssetId = null, creativeContext = null, sourceImageUrl = null, width = null, height = null, autoSaveToLibrary = false }) {
+export async function emitGeneratedImage({ ctx, sourceUrl, derivationType, prompt = null, generationPrompt = null, sourceAssetId = null, creativeContext = null, sourceImageUrl = null, width = null, height = null }) {
   const id = randomUUID();
   const { supabase, userId, conversationId } = ctx;
 
@@ -71,40 +62,10 @@ export async function emitGeneratedImage({ ctx, sourceUrl, derivationType, promp
   // built for instead of resetting to Ad 1. Null outside the phase.
   const resolvedContext = creativeContext || (await resolveImageCreativeContext(ctx, sourceImageUrl));
 
-  // Land it in the library + this conversation's shared set, so a later
-  // build_campaign can bind it by asset id like any image the user shared.
-  // Best-effort on BOTH steps: an image the owner can see beats a failed turn,
-  // and a missed registration only costs the old (silent-drop) behavior.
-  let savedAssetId = null;
-  if (autoSaveToLibrary && supabase && userId && url) {
-    try {
-      const asset = await saveImageUrlToAssets({
-        supabase,
-        userId,
-        url,
-        derivationType,
-        generationPrompt: generationPrompt || prompt || null,
-        generationSourceAssetId: sourceAssetId || null,
-      });
-      savedAssetId = asset?.id || null;
-    } catch (err) {
-      console.warn("[emitGeneratedImage] auto-save failed:", err?.message);
-    }
-    if (savedAssetId && conversationId) {
-      try {
-        await persistSharedAssetIds({
-          supabase,
-          userId,
-          conversationId,
-          conversation: ctx.conversation || null,
-          assetIds: [savedAssetId],
-        });
-      } catch (err) {
-        console.warn("[emitGeneratedImage] shared-asset registration failed:", err?.message);
-      }
-    }
-  }
-
+  // NOTHING is written to the assets library here. A generated image is a
+  // proposal until the owner says otherwise: the card's "Save to library" (or
+  // "Use this creative") is what promotes it. Saving on creation filled the
+  // library with rejects the user never asked to keep.
   return makeGeneratedImage({
     id,
     url,
@@ -113,7 +74,7 @@ export async function emitGeneratedImage({ ctx, sourceUrl, derivationType, promp
     width,
     height,
     prompt,
+    generation_prompt: generationPrompt || null,
     creative_context: resolvedContext,
-    saved_to_asset_id: savedAssetId,
   });
 }
