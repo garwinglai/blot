@@ -21,8 +21,13 @@
  *
  * Two things are never delegated, same contract as the ad art director:
  *   1. THE PRESERVE LOCK on a surgical edit.
- *   2. THE USER'S EXACT WORDS. "by 3 get 1 free" must render as written, typo
- *      included. It is their copy, not a draft to improve.
+ *   2. THE TERMS OF AN OFFER. Blot writes the prompt, so it should fix "by 1 get
+ *      1 free" to "BUY 1 GET 1 FREE" — a typo printed on a live ad is worse than
+ *      a silent correction. But "buy 3 get 1 free" becoming "buy 1 get 1 free" is
+ *      a different offer, and nothing downstream would catch it, because the
+ *      model would only ever be checked against its own transcription. So the
+ *      numbers are verified deterministically against what the user actually
+ *      typed, and a direction that changed them is refused outright.
  *
  * Returns { instruction } or null. Null means the caller falls back to the
  * deterministic builder, so a slow or failed call degrades to today's behavior.
@@ -49,8 +54,13 @@ export const canvasEditSchema = z.object({
     .max(120)
     .optional()
     .describe(
-      "The exact words the user wants ON the image, copied character for character from their "
-      + "message including any typo. Omit when they are not adding or changing words.",
+      "The words that should appear ON the image. Take them from what the user typed and FIX "
+      + "OBVIOUS MISSPELLINGS — \"by 1 get 1 free\" is meant to be \"BUY 1 GET 1 FREE\", and a "
+      + "typo printed on a live ad is worse than a silent correction. Capitalization is yours to "
+      + "choose for the treatment. "
+      + "NEVER change the TERMS: every number stays exactly as they wrote it, in the same order "
+      + "(buy 3 get 1 free is a different offer from buy 1 get 1 free), and product or brand names "
+      + "are never 'corrected'. Omit when they are not adding or changing words.",
     ),
   instruction: z
     .string()
@@ -75,6 +85,34 @@ const CRAFT =
 function mentions(haystack, needle) {
   const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   return norm(haystack).includes(norm(needle));
+}
+
+/** The numbers in a string, in the order they appear. */
+function numbersIn(text) {
+  return (String(text || "").match(/\d+/g) || []);
+}
+
+/**
+ * Whether the text we're about to burn onto an ad keeps the user's numbers.
+ *
+ * Fixing "by" to "BUY" is a kindness. Turning "buy 3 get 1 free" into "buy 1 get
+ * 1 free" is a different offer, printed on a live ad, and nothing downstream
+ * would catch it — the model would be checked against its own transcription.
+ *
+ * Subsequence rather than equality on purpose: "add text 50% off and make it 20%
+ * brighter" legitimately renders only the 50, so the rendered numbers have to be
+ * drawn IN ORDER from what the user wrote, not match it one for one.
+ */
+export function numbersRespected(userPrompt, rendered) {
+  const want = numbersIn(rendered);
+  if (want.length === 0) return true;
+  const have = numbersIn(userPrompt);
+  let i = 0;
+  for (const n of have) {
+    if (n === want[i]) i += 1;
+    if (i === want.length) return true;
+  }
+  return i === want.length;
 }
 
 function buildPrompt({ prompt, brand }) {
@@ -110,7 +148,8 @@ function buildPrompt({ prompt, brand }) {
     colors.length ? `\n[BRAND COLOURS] ${colors.join(", ")}. Use these, not a palette you invent.` : null,
     fonts.length ? `[BRAND TYPE] ${fonts.join(", ")}, or a close match.` : null,
     "",
-    "Never change the product itself. Never restage the scene. Never rewrite their words.",
+    "Never change the product itself. Never restage the scene. Fix a clear typo in their copy, "
+    + "but never reword it and never touch the numbers in an offer.",
   ].filter(Boolean).join("\n");
 }
 
@@ -147,10 +186,20 @@ export async function directCanvasEdit({ prompt, imageUrl, brand = null }) {
 
     const parts = [written];
 
-    // Their copy, verbatim. A paraphrased promo is a broken ad, not a variation.
     const words = (object.text_to_render || "").trim();
+
+    // The terms are a commitment, not a draft. A changed number here would ship
+    // an offer the owner never agreed to, so refuse the whole direction rather
+    // than print it: null falls back to the template, which passes their words
+    // through untouched. A correct offer in plain type beats a beautiful wrong one.
+    if (words && !numbersRespected(ask, words)) {
+      console.warn("[directCanvasEdit] refused — numbers changed:", { ask, words });
+      return null;
+    }
+
+    // Make sure the text we settled on actually survived into the instruction.
     if (words && !mentions(written, words)) {
-      parts.push(`The text must read exactly "${words}", spelled exactly that way.`);
+      parts.push(`The text must read exactly "${words}".`);
     }
     if (words) parts.push(CRAFT);
 

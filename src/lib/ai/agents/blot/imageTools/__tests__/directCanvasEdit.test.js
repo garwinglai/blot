@@ -3,9 +3,12 @@
  *
  * Someone opens a finished ad with a small change in mind. So the deterministic
  * half of this is: a surgical edit gets the preserve lock, a styling edit
- * doesn't (locking it would fight the request), and the user's exact words
- * survive either way. "by 3 get 1 free" renders with the typo, because it is
- * their copy and not a draft to improve.
+ * doesn't (locking it would fight the request), and the TERMS of an offer
+ * survive either way. Blot writes the prompt, so it fixes "by" to "BUY" — a
+ * typo on a live ad is worse than a silent correction. It does not get to turn
+ * "buy 3 get 1 free" into "buy 1 get 1 free", which is a different deal, and
+ * which nothing downstream would catch because the model is only ever checked
+ * against its own transcription.
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -15,7 +18,7 @@ vi.mock("@/lib/ai", () => ({
   generateObjectWithFallback: (...args) => generateObjectWithFallback(...args),
 }));
 
-const { directCanvasEdit, canvasEditSchema } = await import("../directCanvasEdit");
+const { directCanvasEdit, canvasEditSchema, numbersRespected } = await import("../directCanvasEdit");
 
 const ok = (object) => generateObjectWithFallback.mockResolvedValue({ object });
 const run = (prompt = "add text, by 3 get 1 free") =>
@@ -45,12 +48,47 @@ describe("styling edits", () => {
   });
 });
 
-describe("the user's exact words", () => {
-  it("are re-appended when the model paraphrased them", async () => {
-    // Their typo is their copy. "buy 3 get 1 free" is a different ad.
-    ok({ scope: "styling", instruction: "Add a headline reading buy 3 get 1 free.", text_to_render: "by 3 get 1 free" });
-    const out = await run();
-    expect(out.instruction).toContain('must read exactly "by 3 get 1 free"');
+describe("typos", () => {
+  it("get fixed, because Blot writes the prompt and a typo on a live ad is worse", async () => {
+    ok({ scope: "styling", instruction: 'A burst reading "BUY 1 GET 1 FREE".', text_to_render: "BUY 1 GET 1 FREE" });
+    const out = await directCanvasEdit({ prompt: "add text by 1 get 1 free", imageUrl: "https://img" });
+    expect(out.instruction).toContain("BUY 1 GET 1 FREE");
+  });
+});
+
+describe("the terms of an offer", () => {
+  it("REFUSES a direction that changed a number", async () => {
+    // "buy 3 get 1 free" and "buy 1 get 1 free" are different offers. Null falls
+    // back to the template, which passes their words through untouched: a correct
+    // offer in plain type beats a beautiful wrong one.
+    ok({ scope: "styling", instruction: 'A burst reading "BUY 1 GET 1 FREE".', text_to_render: "BUY 1 GET 1 FREE" });
+    expect(await directCanvasEdit({ prompt: "add text by 3 get 1 free", imageUrl: "https://img" })).toBeNull();
+  });
+
+  it("allows text that renders only some of the numbers mentioned", async () => {
+    // "make it 20% brighter" is an instruction, not copy — the 20 was never meant
+    // for the image, so requiring every number to appear would be a false alarm.
+    ok({ scope: "styling", instruction: 'A badge reading "50% OFF".', text_to_render: "50% OFF" });
+    const out = await directCanvasEdit({ prompt: "add text 50% off and make it 20% brighter", imageUrl: "https://img" });
+    expect(out).not.toBeNull();
+  });
+
+  it("catches a number invented out of nothing", async () => {
+    ok({ scope: "styling", instruction: 'A badge reading "50% OFF".', text_to_render: "50% OFF" });
+    expect(await directCanvasEdit({ prompt: "add a discount badge", imageUrl: "https://img" })).toBeNull();
+  });
+
+  it("leaves wordless edits alone — there is nothing to check", async () => {
+    ok({ scope: "surgical", instruction: "Raise the exposure by a third of a stop." });
+    expect(await directCanvasEdit({ prompt: "make it 20% brighter", imageUrl: "https://img" })).not.toBeNull();
+  });
+});
+
+describe("the text that was decided on", () => {
+  it("is re-appended when it did not survive into the instruction", async () => {
+    ok({ scope: "styling", instruction: "Add a headline in the corner.", text_to_render: "BUY 1 GET 1 FREE" });
+    const out = await directCanvasEdit({ prompt: "add text by 1 get 1 free", imageUrl: "https://img" });
+    expect(out.instruction).toContain('must read exactly "BUY 1 GET 1 FREE"');
   });
 
   it("are left alone when the model already used them verbatim", async () => {
@@ -62,6 +100,32 @@ describe("the user's exact words", () => {
   it("tolerate punctuation and case drift, which are not dropped words", async () => {
     ok({ scope: "styling", instruction: "A plate reading BY 3 GET 1 FREE.", text_to_render: "by 3 get 1 free" });
     expect((await run()).instruction).not.toContain("must read exactly");
+  });
+});
+
+describe("numbersRespected", () => {
+  it("passes text drawn in order from what they typed", () => {
+    expect(numbersRespected("add text by 3 get 1 free", "BUY 3 GET 1 FREE")).toBe(true);
+  });
+
+  it("fails a changed number", () => {
+    expect(numbersRespected("add text by 3 get 1 free", "BUY 1 GET 1 FREE")).toBe(false);
+  });
+
+  it("fails a number invented out of nothing", () => {
+    expect(numbersRespected("add a discount badge", "50% OFF")).toBe(false);
+  });
+
+  it("only checks the numbers, not the words around them", () => {
+    // Honest about the limit: this guards the TERMS of an offer against a
+    // changed digit, which is the failure that ships a different deal. It does
+    // not police word order, and pretending otherwise would claim a guarantee
+    // the code does not give.
+    expect(numbersRespected("buy 3 get 1 free", "GET 3 BUY 1")).toBe(true);
+  });
+
+  it("passes when the text carries no numbers at all", () => {
+    expect(numbersRespected("add a headline", "NEVER SCRUB AGAIN")).toBe(true);
   });
 });
 
@@ -105,11 +169,11 @@ describe("what the model is asked", () => {
     expect(text).toContain("highlight blocks");
   });
 
-  it("forbids restaging the scene or rewriting their words", async () => {
+  it("forbids restaging the scene and touching an offer's numbers", async () => {
     ok({ scope: "surgical", instruction: "x" });
     await run();
     const text = generateObjectWithFallback.mock.calls[0][1].messages[0].content[0].text;
     expect(text).toMatch(/Never restage the scene/);
-    expect(text).toMatch(/Never rewrite their words/);
+    expect(text).toMatch(/never touch the numbers in an offer/);
   });
 });
