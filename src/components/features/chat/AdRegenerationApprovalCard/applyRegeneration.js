@@ -38,6 +38,13 @@ export function buildPatches(changes, { force = false } = {}) {
           ? { row_key: "cards", value: change.cards, ...guard(change.current ?? null) }
           : { row_key: "asset", value: change.asset_id, ...guard(change.current ?? null) },
       );
+      // The new picture's words, AFTER the image lands. Unguarded on purpose:
+      // it's derived metadata that belongs to the image we just wrote, not
+      // something the user could have edited out from under us. Ordered after
+      // so a refused image write (409) throws before the record follows it.
+      if ("overlay" in change) {
+        patches.push({ row_key: "overlay", value: change.overlay });
+      }
       continue;
     }
     const text = change.proposed;

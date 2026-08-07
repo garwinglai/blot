@@ -53,7 +53,9 @@ const COVERED_BY_SCOPE = {
   "lib/ai/agents/blot/creativePhase/generation/generateSingleAd.js": "generateOneCreative + creative tools",
   "lib/ai/agents/blot/creativePhase/generation/generateReplicationConcept.js": "generateOneCreative",
   "lib/ai/agents/blot/creativePhase/generation/planCohortBriefs.js": "buildCohortCreatives",
-  "lib/ai/agents/blot/creativePhase/generation/artDirectAd.js": "generateOneCreative",
+  // Two entry points now: the campaign build (generateOneCreative opens its own
+  // scope) and the chat generate_ad tool, which runs inside runBlot's turn scope.
+  "lib/ai/agents/blot/creativePhase/generation/artDirectAd.js": "generateOneCreative + runBlot (via generate_ad tool)",
 
   // Campaign push.
   "lib/ai/agents/strategist/generateAngleTestFraming.js": "api/plans/[id]/push route",

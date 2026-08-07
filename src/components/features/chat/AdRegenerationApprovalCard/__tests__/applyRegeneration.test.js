@@ -85,3 +85,33 @@ describe("affectedFieldKeys", () => {
     ).toEqual(["headline", "asset", "cards"]);
   });
 });
+
+describe("overlay rides with an approved image", () => {
+  it("writes the new picture's words AFTER the image, so a refused image write stops both", () => {
+    const patches = buildPatches([
+      { kind: "media", asset_id: "new-asset", current: "old-asset", overlay: { text: "25% OFF" } },
+    ]);
+    expect(patches.map((p) => p.row_key)).toEqual(["asset", "overlay"]);
+    expect(patches[1].value).toEqual({ text: "25% OFF" });
+  });
+
+  it("emits no overlay patch when the words didn't change", () => {
+    const patches = buildPatches([{ kind: "media", asset_id: "new-asset", current: "old-asset" }]);
+    expect(patches.map((p) => p.row_key)).toEqual(["asset"]);
+  });
+
+  it("writes a null overlay when the redraw wrote words we can't read back", () => {
+    const patches = buildPatches([
+      { kind: "media", asset_id: "new-asset", current: "old-asset", overlay: null },
+    ]);
+    expect(patches.map((p) => p.row_key)).toEqual(["asset", "overlay"]);
+    expect(patches[1].value).toBeNull();
+  });
+
+  it("leaves the overlay patch unguarded — it belongs to the image we just wrote", () => {
+    const [, overlay] = buildPatches([
+      { kind: "media", asset_id: "a", current: "b", overlay: { text: "x" } },
+    ]);
+    expect(overlay.if_matches).toBeUndefined();
+  });
+});

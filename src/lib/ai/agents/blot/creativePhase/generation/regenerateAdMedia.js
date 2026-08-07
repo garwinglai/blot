@@ -45,6 +45,34 @@ export async function resolveAdMediaType(supabase, userId, box) {
 }
 
 /**
+ * Turn "what should happen to the words on this ad" into generator args.
+ *
+ * `keep` is the default because a redraw is a request for a new PICTURE, not a
+ * new ad. Silently dropping the headline was the old behavior and it made a
+ * regenerate feel like a downgrade — the ad came back on-brand, well-composed,
+ * and saying nothing.
+ */
+export function resolveOverlay({ box, overlayMode = "keep", overlayText = null }) {
+  const explicit = typeof overlayText === "string" && overlayText.trim() ? overlayText.trim() : null;
+  if (overlayMode === "none") {
+    return { suppressOverlayText: true };
+  }
+  if (overlayMode === "new") {
+    // Explicit replacement words win. Otherwise hand the art director nothing
+    // and let it write to the shot it designs.
+    return explicit ? { directedOverlayText: explicit } : {};
+  }
+  // keep — replay exactly what this ad already says, including its callouts and
+  // button, so only the picture moves.
+  const prior = box?.overlay || null;
+  return {
+    directedOverlayText: explicit || prior?.text || null,
+    directedCallouts: prior?.callouts || [],
+    directedCta: prior?.cta || null,
+  };
+}
+
+/**
  * @param {Object} args
  * @param {Object} args.supabase
  * @param {string} args.userId
@@ -52,8 +80,21 @@ export async function resolveAdMediaType(supabase, userId, box) {
  * @param {Object} args.plan  - campaign_plans row
  * @param {Object} args.box   - the creative box being redrawn
  * @param {Object} [args.ctx] - runtime ctx (imageModel), when one exists
+ * @param {"keep"|"new"|"none"} [args.overlayMode] - what happens to the words ON
+ *        the picture. "keep" (the default) re-renders the ad's existing words on
+ *        the new shot; "new" lets the art director write fresh ones; "none" asks
+ *        for a clean image. Before this existed every redraw was silently "none",
+ *        so regenerating a working ad stripped its text.
+ * @param {string|null} [args.overlayText] - explicit replacement words.
+ * @param {string|null} [args.imageDirection] - what the user wants DIFFERENT
+ *        about the shot ("outdoors", "show it in use"). Rides as a scene ask.
  */
-export async function regenerateAdMedia({ supabase, userId, planId, plan, box, ctx = null }) {
+export async function regenerateAdMedia({
+  supabase, userId, planId, plan, box, ctx = null,
+  overlayMode = "keep",
+  overlayText = null,
+  imageDirection = null,
+}) {
   const adIndex = box?.ad_index;
 
   // The angle is the brief. Without one there's nothing to draw toward, and a
@@ -99,9 +140,19 @@ export async function regenerateAdMedia({ supabase, userId, planId, plan, box, c
     productImageUrls: mode === "reference" ? [] : (resolved.seedUrls || []),
     referenceAdUrls: mode === "reference" && resolved.referenceUrl ? [resolved.referenceUrl] : [],
     replicateExactly: mode === "reference" && resolved.replicateExactly,
-    // The picture changes; the words on the ad are decided separately (and only
-    // if the user asked for them), so don't pay for copy nobody will read.
+    // The picture changes; the Meta COPY is decided separately (and only if the
+    // user asked for it), so don't pay for copy nobody will read.
     skipCopy: true,
+    // The words ON the picture are a different thing from Meta copy, and they
+    // are the ad's hook. "keep" replays what this ad already says; "new" hands
+    // the art director a blank and lets it write to the shot it designs.
+    ...resolveOverlay({ box, overlayMode, overlayText }),
+    // A redraw with no direction is a re-roll of the same brief. With one, it's
+    // the user's ask and it outranks the rotation, exactly like the chat path's
+    // scene prompt.
+    scenePrompt: typeof imageDirection === "string" && imageDirection.trim()
+      ? imageDirection.trim()
+      : undefined,
   };
 
   console.log("[regenerate-media] start", { planId, adIndex, mode, mediaType });
@@ -186,5 +237,27 @@ export async function regenerateAdMedia({ supabase, userId, planId, plan, box, c
       message: "The new image couldn't be saved. Try again.",
     };
   }
-  return { assetId: saved.data.id, previewUrl: saved.data.url || null, mediaType };
+  return {
+    assetId: saved.data.id,
+    previewUrl: saved.data.url || null,
+    mediaType,
+    overlay: nextOverlay({ box, overlayMode, overlayText }),
+  };
+}
+
+/**
+ * What the NEW picture says, for the box's record — or `undefined` to leave the
+ * existing record alone.
+ *
+ * The honest case is "new" with no explicit words: the art director wrote them
+ * into the shot and we never see them, so the old record is now a lie. Clearing
+ * it is right. Replaying stale words onto an image that says something else is
+ * the failure mode this whole field exists to prevent.
+ */
+export function nextOverlay({ box, overlayMode, overlayText }) {
+  const explicit = typeof overlayText === "string" && overlayText.trim() ? overlayText.trim() : null;
+  if (overlayMode === "none") return null;
+  if (overlayMode === "new") return explicit ? { text: explicit, callouts: [], cta: null } : null;
+  // keep — same words, same record. Nothing to write.
+  return explicit ? { text: explicit, callouts: box?.overlay?.callouts || [], cta: box?.overlay?.cta || null } : undefined;
 }

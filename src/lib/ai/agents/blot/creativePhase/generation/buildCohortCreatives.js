@@ -529,6 +529,9 @@ async function buildCohortCreativesImpl({
         asset_id: assetId,
         copy: copyFromGeneratedAd(generatedCopy),
         cta: generatedCopy?.cta || null,
+        // What this picture SAYS, kept with the ad. A redraw can then offer to
+        // keep the ad's words instead of silently returning a wordless photo.
+        overlay: { text: directedOverlayText, callouts: directedCallouts, cta: directedCta },
       });
       if (!bound) {
         // The box vanished from the draft between seeding and binding. The image

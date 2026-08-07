@@ -1,0 +1,117 @@
+/**
+ * What happens to the WORDS on an ad when you redraw its picture.
+ *
+ * Before this existed, every redraw was silently wordless: regenerateAdMedia
+ * passed no directed text, so an ad that shipped saying "Pads that match your
+ * home" came back as an on-brand, well-composed, silent photograph. The words
+ * weren't recoverable either — overlay_text lived only inside one build's brief
+ * map and was never stored on the box.
+ */
+
+import { describe, it, expect } from "vitest";
+import { resolveOverlay, nextOverlay } from "../regenerateAdMedia";
+import { applyBind, applyRowUpdate, normalizeOverlay } from "@/lib/ads/cohortDraft/cohortDraftShape";
+
+const BOX = {
+  ad_index: 0,
+  overlay: { text: "Pads that match your home", callouts: ["MACHINE WASHABLE"], cta: "SHOP NOW" },
+};
+
+describe("resolveOverlay", () => {
+  it("keeps the ad's words by default — a redraw is a new picture, not a new ad", () => {
+    expect(resolveOverlay({ box: BOX })).toEqual({
+      directedOverlayText: "Pads that match your home",
+      directedCallouts: ["MACHINE WASHABLE"],
+      directedCta: "SHOP NOW",
+    });
+  });
+
+  it("carries the callouts and button too, not just the headline", () => {
+    const out = resolveOverlay({ box: BOX, overlayMode: "keep" });
+    expect(out.directedCallouts).toEqual(["MACHINE WASHABLE"]);
+    expect(out.directedCta).toBe("SHOP NOW");
+  });
+
+  it("suppresses text entirely on 'none'", () => {
+    expect(resolveOverlay({ box: BOX, overlayMode: "none" })).toEqual({ suppressOverlayText: true });
+  });
+
+  it("hands the art director a blank on 'new', so it writes to the shot it designs", () => {
+    expect(resolveOverlay({ box: BOX, overlayMode: "new" })).toEqual({});
+  });
+
+  it("uses the user's exact words when they gave them", () => {
+    const out = resolveOverlay({ box: BOX, overlayMode: "new", overlayText: "25% OFF" });
+    expect(out.directedOverlayText).toBe("25% OFF");
+  });
+
+  it("does not invent words for an ad that never had any", () => {
+    const out = resolveOverlay({ box: { ad_index: 1 } });
+    expect(out.directedOverlayText).toBeNull();
+    expect(out.directedCallouts).toEqual([]);
+  });
+});
+
+describe("nextOverlay", () => {
+  it("leaves the record alone when the words are kept", () => {
+    expect(nextOverlay({ box: BOX, overlayMode: "keep" })).toBeUndefined();
+  });
+
+  it("CLEARS the record when new words were written but not read back", () => {
+    // The art director put words in the shot that we never see. Keeping the old
+    // record would make a later "keep the words" replay text the image doesn't
+    // show — worse than having no record at all.
+    expect(nextOverlay({ box: BOX, overlayMode: "new" })).toBeNull();
+  });
+
+  it("records the user's replacement words", () => {
+    expect(nextOverlay({ box: BOX, overlayMode: "new", overlayText: "25% OFF" }))
+      .toEqual({ text: "25% OFF", callouts: [], cta: null });
+  });
+
+  it("clears the record when the redraw was asked to be wordless", () => {
+    expect(nextOverlay({ box: BOX, overlayMode: "none" })).toBeNull();
+  });
+});
+
+describe("overlay persistence on the box", () => {
+  it("is stored at bind time so a later redraw can read it", () => {
+    const bound = applyBind(
+      { ad_index: 0 },
+      { angle: { label: "x" }, asset_id: "a", overlay: { text: "50% OFF", callouts: [], cta: "SHOP NOW" } },
+    );
+    expect(bound.overlay).toEqual({ text: "50% OFF", callouts: [], cta: "SHOP NOW" });
+  });
+
+  it("stores nothing for a wordless ad rather than an empty husk", () => {
+    const bound = applyBind({ ad_index: 0 }, { asset_id: "a", overlay: { text: null, callouts: [], cta: null } });
+    expect(bound.overlay).toBeNull();
+  });
+
+  it("does NOT count toward completeness — it describes the picture, it isn't a row", () => {
+    const withWords = applyBind({ ad_index: 0 }, { overlay: { text: "50% OFF" } });
+    // angle/asset/cta/copy are all still missing, so this is not a complete ad.
+    expect(withWords.status).not.toBe("complete");
+  });
+
+  it("is writable as its own row, so an approved redraw can update it", () => {
+    const next = applyRowUpdate(BOX, "overlay", { text: "25% OFF", callouts: [], cta: null });
+    expect(next.overlay).toEqual({ text: "25% OFF", callouts: [], cta: null });
+  });
+
+  it("clears cleanly when a redraw wrote words we can't read back", () => {
+    expect(applyRowUpdate(BOX, "overlay", null).overlay).toBeNull();
+  });
+});
+
+describe("normalizeOverlay", () => {
+  it("trims, caps callouts at 2, and drops empties", () => {
+    expect(normalizeOverlay({ text: "  hi  ", callouts: ["a", "", "b", "c"], cta: "  " }))
+      .toEqual({ text: "hi", callouts: ["a", "b"], cta: null });
+  });
+
+  it("returns null when there is nothing to record", () => {
+    expect(normalizeOverlay({ text: "", callouts: [], cta: null })).toBeNull();
+    expect(normalizeOverlay(null)).toBeNull();
+  });
+});

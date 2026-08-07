@@ -77,6 +77,12 @@ export default function RegenerateAdModal({ isOpen, onClose, adIndex, mediaType 
     // Named parts and an explicit "show me first" — the tool description already
     // routes a regenerate ask to the approval card, and this leaves no room to
     // read the request as permission to write.
+    //
+    // Deliberately says nothing about WHAT should change. Clicking a button is
+    // not a brief: the picture they have came out of a considered prompt, and
+    // re-rolling it blind usually lands in the same place for the same money.
+    // Blot asks one question first (see propose_ad_regeneration), so this must
+    // not read as a direction it already has.
     onConfirm?.(
       `Regenerate ${joinHuman(phrases)} for ad ${adIndex + 1}. Show me the new version for approval before changing anything.`,
     );
@@ -87,8 +93,8 @@ export default function RegenerateAdModal({ isOpen, onClose, adIndex, mediaType 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title="Regenerate parts of this ad" showCloseButton>
       <p className="text-[12px] text-slate/70 mb-4">
-        Pick which parts to redraft. Blot regenerates only what you select and
-        shows you the new version in chat before anything changes here.
+        Pick which parts to redraft. Blot picks it up in chat, checks what you
+        want different, and shows you the new version before anything changes here.
       </p>
       <div className="space-y-1 mb-5">
         {options.map((field) => {

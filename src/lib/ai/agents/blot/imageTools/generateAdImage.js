@@ -12,8 +12,28 @@ import { editImage as runEditImage } from "@/services/fal";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { meterFor } from "@/lib/billing/credits";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
+import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
+import { isArtDirectorEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { emitGeneratedImage } from "./emitGeneratedImage";
 import { startImageProgress, SAVE_TO_LIBRARY_STEP } from "./imageProgress";
+
+/**
+ * The brand's visual identity in the shape the art director reads.
+ *
+ * buildCreativePhaseContext assembles this on the campaign path; chat only ever
+ * has the raw brand kit, so pick the same fields off it rather than paying for
+ * the whole (expensive) creative context just to reach the palette.
+ */
+function brandVisual(brandKit) {
+  if (!brandKit) return null;
+  return {
+    colors: brandKit.colors || [],
+    typography: brandKit.typography || [],
+    visual_style_tags: brandKit.visual_style_tags || [],
+    photography_style: brandKit.photography_style || null,
+    visual_profile: brandKit.visual_profile || null,
+  };
+}
 
 /**
  * @param {Object} context — tool ctx ({ supabase, userId, conversationId, imageModel })
@@ -53,16 +73,39 @@ export async function generateAdImage(context, { productImageUrls, productIds, p
     };
   }
 
-  const instruction = buildAdInstruction({
+  const business = {
+    // Same who-is-this-for grounding the campaign path gets, so a chat ad can't
+    // stage the wrong species either.
+    industry: context?.brandKit?.industry || null,
+    audience: context?.brandKit?.target_audience || null,
+  };
+
+  // ART DIRECTOR FIRST — the same one the campaign build uses, so an ad made in
+  // chat is held to the same bar as an ad made by build_campaign. Without it
+  // this path was still on the old assembled template: no brand palette, no
+  // awareness, no craft floor, no text-treatment menu. Two ads for the same
+  // product looked like they came from different companies depending on which
+  // door the owner walked through.
+  //
+  // The user's `prompt` is their OWN art direction, so it goes in as userScene —
+  // a lock, not a suggestion. Returns null on failure or timeout and we fall
+  // straight through to the template, same as the campaign path.
+  const directed = isArtDirectorEnabled()
+    ? await artDirectAd({
+        product: products[0] || null,
+        business,
+        headline: headline || null,
+        brand: brandVisual(context?.brandKit),
+        userScene: prompt || null,
+        productImageUrls: referenceUrls,
+      })
+    : null;
+
+  const instruction = directed?.prompt || buildAdInstruction({
     prompt,
     products,
     headline: headline || null,
-    // Same who-is-this-for grounding the campaign path gets, so a chat ad can't
-    // stage the wrong species either.
-    business: {
-      industry: context?.brandKit?.industry || null,
-      audience: context?.brandKit?.target_audience || null,
-    },
+    business,
   });
   const progress = startImageProgress(context, ["Designing your ad image", SAVE_TO_LIBRARY_STEP]);
   const result = await runEditImage({ imageUrls: referenceUrls, instruction, model: context?.imageModel, meter: meterFor(context, "image") });

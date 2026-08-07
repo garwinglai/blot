@@ -51,7 +51,7 @@ export const ROW_KEYS = ["angle", "asset", "landing_url", "cta", "copy"];
 // lives here instead of polluting the fill logic. media_type + cards drive the
 // carousel format: they aren't completeness rows on their own (the `asset` and
 // `copy` rows read them), but the PATCH endpoint must accept them.
-export const WRITABLE_ROW_KEYS = [...ROW_KEYS, "name_override", "media_type", "cards"];
+export const WRITABLE_ROW_KEYS = [...ROW_KEYS, "name_override", "media_type", "cards", "overlay"];
 
 // The creative's media format. `image` (default) = one image + optional 1:1/4:5/
 // 9:16 crop variants. `carousel` = an ordered `cards[]` of 2–10 images, each with
@@ -253,6 +253,12 @@ export function applyRowUpdate(creative, rowKey, value) {
     case "cards":
       next.cards = normalizeCards(value);
       break;
+    case "overlay":
+      // The words burned into the picture. Rides with an asset change; null when
+      // a redraw wrote words we can't read back, so a later "keep the words"
+      // never replays text the current image doesn't actually show.
+      next.overlay = normalizeOverlay(value);
+      break;
     default:
       return creative;
   }
@@ -379,8 +385,35 @@ export function applyBind(creative, bind) {
   if (bind.copy != null) {
     next = applyRowUpdate(next, "copy", normalizeCopyInput(bind.copy));
   }
+  // The words that were BURNED INTO the picture. Not a completeness row and not
+  // Meta copy — it's a record of what the image itself says, and it only existed
+  // inside one build's brief map until now. Without it a redraw cannot keep an
+  // ad's words, because there is nothing left to read them from: the only other
+  // copy is the `generation_prompt` buried on the asset.
+  if (bind.overlay != null) next.overlay = normalizeOverlay(bind.overlay);
   next.status = deriveStatus(next);
   return next;
+}
+
+/**
+ * Coerce the on-image text record to { text, callouts[], cta }. Everything is
+ * optional; returns null when nothing survives, so a wordless ad stores nothing
+ * rather than an empty husk.
+ */
+export function normalizeOverlay(input) {
+  if (!input || typeof input !== "object") return null;
+  const str = (v, max) => {
+    const s = typeof v === "string" ? v.trim() : "";
+    return s ? s.slice(0, max) : null;
+  };
+  const text = str(input.text, 80);
+  const cta = str(input.cta, 40);
+  const callouts = (Array.isArray(input.callouts) ? input.callouts : [])
+    .map((c) => str(c, 40))
+    .filter(Boolean)
+    .slice(0, 2);
+  if (!text && !cta && callouts.length === 0) return null;
+  return { text, callouts, cta };
 }
 
 // The three canonical creative aspects, inlined to keep this module dependency-

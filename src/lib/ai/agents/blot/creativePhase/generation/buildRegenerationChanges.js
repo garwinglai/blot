@@ -80,5 +80,9 @@ export async function buildMediaChange(supabase, userId, box, mediaResult) {
     current_urls: box.asset_id && urls[box.asset_id] ? [urls[box.asset_id]] : [],
     proposed_urls: [urls[mediaResult.assetId] || mediaResult.previewUrl].filter(Boolean),
     asset_id: mediaResult.assetId,
+    // What the new picture SAYS. Rides with the image so approving the redraw
+    // keeps the box's record of its own words honest. `undefined` means the
+    // words didn't change, so no patch is emitted for it.
+    ...(mediaResult.overlay !== undefined && { overlay: mediaResult.overlay }),
   };
 }

@@ -41,6 +41,18 @@ export function createProposeAdRegenerationTool(ctx) {
       "scene'); the newer card replaces the older one for that ad. " +
       "Set regenerate_media to redraw the ad's picture; its format is preserved (a carousel " +
       "stays a carousel, a video stays a video). " +
+      "ASK BEFORE YOU REDRAW A PICTURE. 'Regenerate the image' on its own does not say what's " +
+      "wrong with the one they have, and a re-roll of the same brief costs them credits and often " +
+      "lands in the same place. When the ask is bare, DON'T call this yet — ask ONE short question " +
+      "in your own words covering: keep the words on it or write new ones, and is there anything " +
+      "specific to change about the shot, or should you just take another pass. Offer 'your call' " +
+      "as a real option — plenty of people want you to just try again. Then call with overlay_mode, " +
+      "overlay_text and image_direction set from their answer. " +
+      "SKIP THE QUESTION when they already told you ('make it outdoors', 'same image but no text', " +
+      "'try a different scene, keep the headline') — asking someone to repeat themselves is worse " +
+      "than not asking. One question, once, and never a list of four. " +
+      "Changing the ANGLE is a different job: the angle is what the ad argues, so a new angle is a " +
+      "new ad, not a redraw. If they want that, say so and edit the angle first, then redraw. " +
       "Do NOT call it to answer a QUESTION. 'Why did you pick that headline?', 'is this too " +
       "long?', 'what does CTR mean' — answer in prose. Every call spends the user's credits, so " +
       "only regenerate when they asked for something different, not when they asked about " +
@@ -55,8 +67,35 @@ export function createProposeAdRegenerationTool(ctx) {
         .boolean()
         .default(false)
         .describe("Redraw the ad's image (or carousel images, or video) in its existing format."),
+      overlay_mode: z
+        .enum(["keep", "new", "none"])
+        .default("keep")
+        .describe(
+          "What happens to the WORDS ON the picture when you redraw it. 'keep' (default) puts the "
+          + "ad's existing words back on the new shot — a redraw is a new picture, not a new ad, so "
+          + "this is what someone means when they just say 'try another image'. 'new' lets the art "
+          + "director write words that fit the shot it designs. 'none' returns a clean image with no "
+          + "text. ASK before assuming anything other than 'keep'.",
+        ),
+      overlay_text: z
+        .string()
+        .max(80)
+        .optional()
+        .describe(
+          "Exact words to put on the picture, when the user told you what they want it to say. "
+          + "Leave empty otherwise — do not invent a line to fill this.",
+        ),
+      image_direction: z
+        .string()
+        .max(300)
+        .optional()
+        .describe(
+          "What the user wants DIFFERENT about the shot, in their words ('outdoors', 'show it in "
+          + "use', 'less clutter'). Leave empty when they didn't say — an empty direction is an "
+          + "honest re-roll of the same brief, which is often what they want.",
+        ),
     }),
-    execute: async ({ ad_index, fields, regenerate_media }) => {
+    execute: async ({ ad_index, fields, regenerate_media, overlay_mode, overlay_text, image_direction }) => {
       const resolved = resolvePlanId(ctx);
       if (resolved.error) return resolved.error;
       const planId = resolved.planId;
@@ -133,7 +172,12 @@ export function createProposeAdRegenerationTool(ctx) {
               }).catch((err) => ({ error: err?.message || "copy_regen_failed" }))
             : Promise.resolve(null),
           regenerate_media
-            ? regenerateAdMedia({ supabase, userId, planId, plan: auth.plan, box, ctx })
+            ? regenerateAdMedia({
+                supabase, userId, planId, plan: auth.plan, box, ctx,
+                overlayMode: overlay_mode || "keep",
+                overlayText: overlay_text || null,
+                imageDirection: image_direction || null,
+              })
                 .catch((err) => ({ error: "media_regen_threw", message: err?.message || "Couldn't redraw that ad." }))
             : Promise.resolve(null),
         ]);
