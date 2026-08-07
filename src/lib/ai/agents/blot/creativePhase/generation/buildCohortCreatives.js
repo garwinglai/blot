@@ -247,6 +247,13 @@ async function buildCohortCreativesImpl({
   // after the fact instead of vanishing into an ephemeral server log.
   const failedAds = [];
 
+  // What the ads in this set have already been shot as, filled in as each one
+  // lands. Passed to every later brief so it can steer away — and best-effort on
+  // purpose: the pool starts several boxes at once, so the first few see an empty
+  // list. The deterministic register rotation in generateOneCreative is what
+  // guarantees a spread regardless; this sharpens it when the timing allows.
+  const shotSoFar = [];
+
   /**
    * Bind one finished ad into the draft, atomically with respect to the OTHER
    * boxes building alongside it.
@@ -433,8 +440,12 @@ async function buildCohortCreativesImpl({
           directedCallouts,
           directedCta,
           directedReplaces,
+          // Snapshot, not the live array — a later push mid-call would change
+          // the brief under the model.
+          siblingDirections: [...shotSoFar],
         });
         if (candidate.instruction) lastInstruction = candidate.instruction;
+        if (candidate.directionSummary) shotSoFar.push(candidate.directionSummary);
 
         if (candidate.error || !candidate.imageResult?.ok) {
           const err = candidate.error || candidate.imageResult?.error;

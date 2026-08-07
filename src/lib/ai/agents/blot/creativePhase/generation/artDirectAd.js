@@ -111,12 +111,13 @@ export async function artDirectAd({
   userScene = null,
   cardScene = null,
   replacingDirection = null,
+  assignedRegister = null,
   productImageUrls = [],
 }) {
   try {
     const brief = buildArtDirectorPrompt({
       product, business, angle, offer, headline, callouts, cta, brand,
-      siblingDirections, userScene, cardScene, replacingDirection,
+      siblingDirections, userScene, cardScene, replacingDirection, assignedRegister,
     });
 
     const content = [{ type: "text", text: brief }];

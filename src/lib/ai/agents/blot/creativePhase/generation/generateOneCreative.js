@@ -27,6 +27,7 @@ import { buildAngleBrief, techniqueForAdIndex } from "@/lib/ads/creative/angleDi
 import { layoutForAdIndex } from "@/lib/ads/creative/adLayouts";
 import { isAdLayoutsEnabled, isArtDirectorEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { artDirectAd } from "./artDirectAd";
+import { registerForAdIndex } from "./buildArtDirectorPrompt";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
 
 // Creative-phase image gen is nano-banana image-to-image with product
@@ -79,6 +80,7 @@ async function generateOneCreativeImpl({
   headlineInImage = null,
   creativeCtx = null, // optional pre-built context (generate-all reuses one)
   replacingDirection = null, // on a REDRAW, what the shot being replaced looked like
+  siblingDirections = [],    // one-liners for the other ads in this set, so far
   cardScene = null,   // carousel scaffolding: this card's role in the story. Added
                       // to the angle brief (not a user scene, so it doesn't lock
                       // the image model into literal mode).
@@ -384,6 +386,15 @@ async function generateOneCreativeImpl({
         // runs of the same brief, so without this a redraw is the same idea
         // generated twice — three in a row came back as the same before/after.
         replacingDirection: replacingDirection || null,
+        // The other ads in this set, as far as they've got. Best-effort by
+        // nature: the boxes generate concurrently, so an early ad sees nothing.
+        // That is why the rotation below exists rather than relying on this.
+        siblingDirections: (siblingDirections || []).filter(Boolean).slice(0, 4),
+        // This ad's slot in the spread. Deterministic, so it works even when
+        // every box starts at once and there are no siblings to avoid yet.
+        // A carousel card is one frame of ONE ad, so it takes its variety from
+        // cardScene instead and must not be pushed onto a different register.
+        assignedRegister: cardScene ? null : registerForAdIndex(adIndex),
         productImageUrls: seedUrls,
       })
     : null;
@@ -430,5 +441,15 @@ async function generateOneCreativeImpl({
   // (see the use-creative route), so no seed needs to ride along here.
   // `instruction` is the EXACT text the image model got; callers persist it on
   // the asset so the owner can read why an ad looks the way it does.
-  return { imageResult, generatedCopy, instruction, technique: technique.id };
+  // directionSummary rides back so the SET can accumulate it. The art director
+  // has always returned it, described in its own schema as "so the NEXT ad can
+  // avoid repeating any of them", and until now every caller dropped it on the
+  // floor — the one signal built for spreading a set, computed and discarded.
+  return {
+    imageResult,
+    generatedCopy,
+    instruction,
+    technique: technique.id,
+    directionSummary: directed?.summary || null,
+  };
 }

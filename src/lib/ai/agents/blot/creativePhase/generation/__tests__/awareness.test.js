@@ -3,7 +3,7 @@ import {
   AWARENESS_STAGES, AWARENESS_GUIDANCE, AWARENESS_CHROME,
   OVERLAY_TREATMENTS, OVERLAY_PLACEMENTS,
 } from "../frameworks";
-import { buildArtDirectorPrompt, REGISTER_NAMES } from "../buildArtDirectorPrompt";
+import { buildArtDirectorPrompt, REGISTER_NAMES, registerForAdIndex } from "../buildArtDirectorPrompt";
 
 describe("awareness stages", () => {
   it("covers all five Schwartz stages, in order", () => {
@@ -132,5 +132,38 @@ describe("shot kinds offered to the user", () => {
   it("offers enough kinds to be a real choice", () => {
     expect(REGISTER_NAMES.length).toBeGreaterThanOrEqual(4);
     expect(REGISTER_NAMES).toContain("before / after");
+  });
+});
+
+describe("spreading a set across registers", () => {
+  it("gives consecutive ads different starting registers", () => {
+    const seen = [0, 1, 2, 3].map(registerForAdIndex);
+    expect(new Set(seen).size).toBe(4);
+  });
+
+  it("never assigns the studio packshot — it argues nothing", () => {
+    for (let i = 0; i < 20; i++) {
+      expect(registerForAdIndex(i)).not.toMatch(/^studio packshot/);
+    }
+  });
+
+  it("wraps around rather than running out", () => {
+    expect(registerForAdIndex(0)).toBe(registerForAdIndex(REGISTER_NAMES.length));
+  });
+
+  it("survives a missing or odd ad index", () => {
+    expect(registerForAdIndex(undefined)).toBe(REGISTER_NAMES[0]);
+    expect(registerForAdIndex(-3)).toBeTruthy();
+  });
+
+  it("is a starting point, not an order — forcing one is how every ad became a packshot", () => {
+    const p = buildArtDirectorPrompt({ angle: { label: "x" }, assignedRegister: "before / after" });
+    expect(p).toContain('slot in the set is "before / after"');
+    expect(p).toMatch(/starting point,\s+not an order/);
+    expect(p).toContain("must NOT do is land on the same staging");
+  });
+
+  it("says nothing about a slot when none was assigned", () => {
+    expect(buildArtDirectorPrompt({ angle: { label: "x" } })).not.toContain("slot in the set");
   });
 });

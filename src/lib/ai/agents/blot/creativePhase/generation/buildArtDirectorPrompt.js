@@ -89,6 +89,25 @@ export const REGISTERS = [
 // Derived from the same list the art director reads, so the menu a user is
 // offered can never drift from the menu the model picks from. The packshot is
 // dropped: it is the deliberate exception down there, not something to suggest.
+/**
+ * Which register this ad leads with, rotated by its position in the set.
+ *
+ * The set-level spread was guidance and nothing else ("a set should spread across
+ * several"), so four ads for one product converged on whichever register read
+ * most obvious and came back as four versions of the same shot. Sibling summaries
+ * can't fix that alone: the boxes generate concurrently, so ad 2's brief is
+ * written before ad 1 has produced anything to avoid.
+ *
+ * A rotation is deterministic and free. It is a STARTING POINT, not the lock the
+ * old adIndex % 4 template was — forcing a register is how every ad became a
+ * studio packshot. The packshot is excluded here for the same reason it sits last
+ * in the menu.
+ */
+export function registerForAdIndex(adIndex) {
+  const i = Number.isInteger(adIndex) ? Math.abs(adIndex) : 0;
+  return REGISTER_NAMES[i % REGISTER_NAMES.length];
+}
+
 export const REGISTER_NAMES = REGISTERS
   .map((r) => r.split(" - ")[0].trim())
   .filter((n) => !n.startsWith("studio packshot"));
@@ -128,6 +147,7 @@ export function buildArtDirectorPrompt({
   userScene = null,
   cardScene = null,
   replacingDirection = null,
+  assignedRegister = null,
 } = {}) {
   // Awareness decides what the picture has to accomplish before it can sell
   // anything: a reader who doesn't know the problem exists cannot be closed by a
@@ -297,6 +317,11 @@ export function buildArtDirectorPrompt({
     "",
     "[PICK HOW THE PICTURE ARGUES]",
     REGISTERS.map((r) => `- ${r}`).join("\n"),
+    assignedRegister
+      ? `This ad's slot in the set is "${assignedRegister}", so start there. It is a starting point, `
+        + "not an order: if this angle is genuinely better argued another way, take the other way and "
+        + "make it count. What you must NOT do is land on the same staging as the rest of the set."
+      : null,
     "Choose the one that sells THIS angle hardest, and let the reader's awareness decide: someone "
     + "who doesn't know the problem exists needs to SEE the problem, so a problem moment or a "
     + "before/after does real work there. Someone comparing options needs proof — a demo. Someone "
