@@ -86,3 +86,16 @@ export function isAdLayoutsEnabled() {
 export function isArtDirectorEnabled() {
   return process.env.AD_ART_DIRECTOR_ENABLED === "true";
 }
+
+/**
+ * CANVAS EDIT DIRECTOR — one LLM call that reads what someone typed in the
+ * canvas editor, looks at the image, and writes the instruction (see
+ * directCanvasEdit.js). OFF routes back to the keyword-matched template, which
+ * gets the brand palette onto text and nothing else.
+ *
+ * Default ON: the thing it replaces produced bare type dropped across a photo,
+ * which is worse than the ads the same editor is used to open.
+ */
+export function isCanvasEditDirectorEnabled() {
+  return process.env.CANVAS_EDIT_DIRECTOR_ENABLED !== "false";
+}

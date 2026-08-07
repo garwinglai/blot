@@ -3,6 +3,10 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { editImage, upscaleImage, removeBackground, uploadToFal } from "@/services/fal";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { buildCanvasEditInstruction } from "@/lib/ads/creative/buildCanvasEditInstruction";
+import { directCanvasEdit } from "@/lib/ai/agents/blot/imageTools/directCanvasEdit";
+import { isCanvasEditDirectorEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
+import { meterForLLM } from "@/lib/billing/credits";
 
 /**
  * POST /api/canvas/edit — apply an AI edit to the image.
@@ -44,21 +48,30 @@ export async function POST(request) {
         ? { ok: true, url, model: "BiRefNet" }
         : { ok: false, error: "Couldn't remove the background.", suggestion: "Try again in a moment." };
     } else {
-      // Whole-image instruction edit. nano-banana preserves the subject from the
-      // source image and localizes the change from the instruction, so most asks
-      // still go through verbatim — a "keep everything else identical" anchor
-      // fights scene swaps and muddies results.
+      // Whole-image instruction edit. A model that can SEE the open image decides
+      // both things that matter here: whether this is a surgical change (leave
+      // everything alone) or a styling one (design it properly), and if styling,
+      // which treatment fits this particular picture.
       //
-      // The exception is an ask about TEXT or COLOUR, where the brand IS the
-      // subject. "Add a headline that says 50% off" used to come back in whatever
-      // black sans-serif the model liked, on an ad whose every other element came
-      // out of the art director in the brand's own palette. The brand kit is only
-      // fetched when it will actually be used.
-      const needsBrand = /\b(text|headline|caption|title|copy|word|say|write|label|banner|sticker|badge|type|font|cta|button|tagline|colou?r|palette|brand)\b/i.test(prompt || "");
-      const brand = needsBrand ? await buildBrandKit(supabase, user.id).catch(() => null) : null;
+      // It replaces a keyword match plus a fixed brand paragraph, which got the
+      // palette right and everything else wrong — "add text, buy 3 get 1 free"
+      // came back as bare type across the middle of an ad whose own headline sat
+      // on staggered highlight blocks. A regex can't tell "add a headline" from
+      // "make the headline bigger", and a fixed paragraph can't see where the
+      // negative space is.
+      //
+      // The template stays as the fallback, so a slow or failed call degrades to
+      // the previous behavior rather than to no edit.
+      const brand = await buildBrandKit(supabase, user.id).catch(() => null);
+      const directed = isCanvasEditDirectorEnabled()
+        ? await runWithUsageMeter(
+            meterForLLM({ userId: user.id, supabase }, "creative"),
+            () => directCanvasEdit({ prompt, imageUrl, brand }),
+          )
+        : null;
       result = await editImage({
         imageUrls: [imageUrl],
-        instruction: buildCanvasEditInstruction({ prompt, brand }),
+        instruction: directed?.instruction || buildCanvasEditInstruction({ prompt, brand }),
         meter,
       });
     }

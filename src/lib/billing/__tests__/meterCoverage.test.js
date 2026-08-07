@@ -60,6 +60,10 @@ const COVERED_BY_SCOPE = {
   // ever called from the ask_redraw_options chat tool, inside runBlot's turn scope.
   "lib/ai/agents/blot/creativePhase/generation/readAdImageText.js": "runBlot (ask_redraw_options + propose_ad_regeneration) + redraft-part route",
 
+  // Canvas editor — the route opens a runWithUsageMeter scope around the call,
+  // since it sits outside any chat turn.
+  "lib/ai/agents/blot/imageTools/directCanvasEdit.js": "api/canvas/edit route",
+
   // Campaign push.
   "lib/ai/agents/strategist/generateAngleTestFraming.js": "api/plans/[id]/push route",
 
