@@ -18,6 +18,7 @@ import { buildPlanEditPayload } from "@/lib/ads/business/applyPlanEdit";
 import { mutate as globalMutate } from "swr";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import AudienceTypeChoice from "../AudienceTypeChoice";
+import RedrawOptionsChoice from "../RedrawOptionsChoice";
 import BudgetConfirmChoice from "../BudgetConfirmChoice";
 import BusinessAddressChoice from "../BusinessAddressChoice";
 import { ProductImagesChoice } from "../ProductImagesChoice";
@@ -365,6 +366,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
     message.metadata?.plan_id && message.metadata?.plan_data
   );
   const hasAudienceChoice = message.metadata?.prompt_for_choice?.type === "audience_type";
+  const hasRedrawOptionsChoice = message.metadata?.prompt_for_choice?.type === "redraw_options";
   const hasBudgetConfirmChoice = message.metadata?.prompt_for_choice?.type === "budget_confirm";
   const hasProductImagesChoice = message.metadata?.prompt_for_choice?.type === "product_images";
   const hasProductSelectionChoice = message.metadata?.prompt_for_choice?.type === "product_selection";
@@ -460,6 +462,16 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             entries={message.metadata.generated_videos}
             messageId={message.id}
             onSaved={onRefetchMessages || undefined}
+          />
+        )}
+        {hasRedrawOptionsChoice && !hiddenChoiceMessageIds?.has(message.id) && (
+          <RedrawOptionsChoice
+            currentWords={message.metadata?.prompt_for_choice?.current_words || null}
+            onSelect={(value) => {
+              onSendMessage?.(value);
+              onChoiceSelected?.(message.id);
+            }}
+            disabled={!onSendMessage}
           />
         )}
         {shouldShowAudienceChoice && (

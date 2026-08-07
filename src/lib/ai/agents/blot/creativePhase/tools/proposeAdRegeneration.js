@@ -41,16 +41,15 @@ export function createProposeAdRegenerationTool(ctx) {
       "scene'); the newer card replaces the older one for that ad. " +
       "Set regenerate_media to redraw the ad's picture; its format is preserved (a carousel " +
       "stays a carousel, a video stays a video). " +
-      "ASK BEFORE YOU REDRAW A PICTURE. 'Regenerate the image' on its own does not say what's " +
-      "wrong with the one they have, and a re-roll of the same brief costs them credits and often " +
-      "lands in the same place. When the ask is bare, DON'T call this yet — ask ONE short question " +
-      "in your own words covering: keep the words on it or write new ones, and is there anything " +
-      "specific to change about the shot, or should you just take another pass. Offer 'your call' " +
-      "as a real option — plenty of people want you to just try again. Then call with overlay_mode, " +
-      "overlay_text and image_direction set from their answer. " +
-      "SKIP THE QUESTION when they already told you ('make it outdoors', 'same image but no text', " +
+      "ASK BEFORE YOU REDRAW A PICTURE, and ask with the CARD. 'Regenerate the image' on its own " +
+      "does not say what's wrong with the one they have, and a re-roll costs credits to land " +
+      "somewhere they didn't choose. When the ask to redraw is bare (the Regenerate-ad button, " +
+      "'regenerate the image', 'try another'), call ask_redraw_options FIRST and stop — it renders " +
+      "the options as rows they click, including 'your call'. Do NOT list those options in prose " +
+      "yourself, and do NOT call this tool in the same turn. Their pick tells you overlay_mode. " +
+      "SKIP the card when they already told you ('make it outdoors', 'same image but no text', " +
       "'try a different scene, keep the headline') — asking someone to repeat themselves is worse " +
-      "than not asking. One question, once, and never a list of four. " +
+      "than not asking. Copy-only regenerations never need the card. " +
       "Changing the ANGLE is a different job: the angle is what the ad argues, so a new angle is a " +
       "new ad, not a redraw. If they want that, say so and edit the angle first, then redraw. " +
       "Do NOT call it to answer a QUESTION. 'Why did you pick that headline?', 'is this too " +

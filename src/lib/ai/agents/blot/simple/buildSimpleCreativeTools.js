@@ -15,6 +15,7 @@
  * creative phase).
  */
 
+import { createAskRedrawOptionsTool } from "@/lib/ai/agents/blot/creativePhase/tools/askRedrawOptions";
 import { createProposeAdRegenerationTool } from "@/lib/ai/agents/blot/creativePhase/tools/proposeAdRegeneration";
 import { createRequestAssetUploadTool } from "@/lib/ai/agents/blot/creativePhase/tools/requestAssetUpload";
 import { createConsultProductCatalogTool } from "@/lib/ai/agents/converse/tools/consultProductCatalog";
@@ -39,6 +40,10 @@ export function buildSimpleCreativeTools(ctx = {}) {
   // depend on that. Every copy/image change now produces a proposal the user
   // approves; the writing happens on the card.
   const perAd = {
+    // The picker that comes BEFORE the redraw. Clicking Regenerate isn't a
+    // brief, so the user chooses what happens to the ad's words instead of
+    // finding out afterwards.
+    ask_redraw_options: createAskRedrawOptionsTool(ctx),
     propose_ad_regeneration: createProposeAdRegenerationTool(ctx),
     request_asset_upload: createRequestAssetUploadTool(ctx),
   };
