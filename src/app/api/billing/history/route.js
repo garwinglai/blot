@@ -11,6 +11,9 @@ import { createAdminClient } from "@/services/database/admin";
 
 export const runtime = "nodejs";
 
+// `grant_pro_bonus` is RETIRED — nothing issues it any more. The label stays
+// because this is a read path over history: rows granted before the perk was
+// removed still exist, and dropping the label would render them blank.
 const GRANT_LABELS = {
   grant_signup: "Signup gift",
   grant_referral: "Referral reward",

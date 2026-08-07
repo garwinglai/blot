@@ -15,6 +15,9 @@
  *
  * Margin is unaffected either way — credits are DERIVED from actual COGS, so the
  * markup (4.5x Light / 3.3x Pro) is a property of the plan price, not the unit.
+ * That markup is the WORST case: it only lands if a user burns every credit they
+ * were granted, which nobody does. Semi-annual trades some of it for cash upfront
+ * (3.8x Light / 2.8x Pro at the discounted rate).
  *
  * Changing a price = editing this file. Nothing else hardcodes credit costs.
  */
@@ -33,18 +36,20 @@ export const PLANS = {
   light: {
     id: "light",
     label: "Light",
-    credits: 10000,
-    monthlyGrant: 10000, // re-granted each renewal
-    priceUsd: 45,
+    credits: 13000,
+    monthlyGrant: 13000, // re-granted each CREDIT CYCLE (always monthly, see below)
+    priceUsd: 59,
     stripePriceId: process.env.STRIPE_PRICE_LIGHT,
+    semiAnnual: { totalUsd: 299, stripePriceId: process.env.STRIPE_PRICE_LIGHT_6MO },
   },
   pro: {
     id: "pro",
     label: "Pro",
-    credits: 30000,
-    monthlyGrant: 30000, // re-granted each renewal
-    priceUsd: 99,
+    credits: 36000,
+    monthlyGrant: 36000,
+    priceUsd: 119,
     stripePriceId: process.env.STRIPE_PRICE_PRO,
+    semiAnnual: { totalUsd: 599, stripePriceId: process.env.STRIPE_PRICE_PRO_6MO },
   },
 };
 
@@ -52,35 +57,207 @@ export const PLANS = {
  *  and the pricing UI so adding a tier is a one-line change here. */
 export const PAID_PLAN_IDS = ["light", "pro"];
 
+// ── Billing intervals ────────────────────────────────────────────────
+/**
+ * A plan is sold on one of two BILLING intervals, but credits always land on a
+ * MONTHLY cycle. Those are deliberately separate clocks:
+ *
+ *   billing interval — how often Stripe charges (1 month, or 6 months upfront)
+ *   credit cycle     — how often the expiring plan pool resets (always 1 month)
+ *
+ * Collapsing them would mean a semi-annual subscriber gets six months of credits
+ * in one drop, and can burn six months of our COGS in week one and then sit dry
+ * for five. Instead the monthly renewal invoice grants for monthly subscribers,
+ * and the grant-credit-cycles cron does it for semi-annual ones.
+ *
+ * Consequence for anything reading `user_credits`: `period_start`/`period_end`
+ * are the CREDIT CYCLE (always ~1 month out), never the Stripe billing date. The
+ * Stripe renewal date is read live and surfaced separately as `renewsOn`.
+ */
+export const BILLING_INTERVALS = ["monthly", "semiannual"];
+export const SEMIANNUAL_MONTHS = 6;
+
+/**
+ * What one plan costs on one interval — the single place the pricing UI, the
+ * checkout, and the plan-change flow get their numbers, so a price only ever
+ * changes in PLANS above.
+ *
+ * `savingsPct` is FLOORED, never rounded: the semi-annual totals are round dollar
+ * amounts rather than exactly 15% off, so the real discount is 15.5% (Light) and
+ * 16.1% (Pro). Flooring means the badge always understates the deal — the one
+ * safe direction to be wrong on a public price claim.
+ *
+ * Returns null for a plan/interval we don't sell (e.g. free, or a paid plan whose
+ * semi-annual Stripe price env isn't set yet).
+ */
+export function priceOptionFor(planId, interval = "monthly") {
+  const plan = PLANS[planId];
+  if (!plan || !plan.priceUsd) return null;
+
+  if (interval === "semiannual") {
+    if (!plan.semiAnnual) return null;
+    const { totalUsd, stripePriceId } = plan.semiAnnual;
+    const listUsd = plan.priceUsd * SEMIANNUAL_MONTHS;
+    return {
+      interval: "semiannual",
+      months: SEMIANNUAL_MONTHS,
+      stripePriceId,
+      chargeUsd: totalUsd, // what Stripe actually bills, every 6 months
+      listUsd, // the same 6 months bought monthly — the crossed-out number
+      perMonthUsd: totalUsd / SEMIANNUAL_MONTHS,
+      savingsUsd: listUsd - totalUsd,
+      savingsPct: Math.floor(((listUsd - totalUsd) / listUsd) * 100),
+    };
+  }
+
+  return {
+    interval: "monthly",
+    months: 1,
+    stripePriceId: plan.stripePriceId,
+    chargeUsd: plan.priceUsd,
+    listUsd: plan.priceUsd,
+    perMonthUsd: plan.priceUsd,
+    savingsUsd: 0,
+    savingsPct: 0,
+  };
+}
+
+/**
+ * How many times the cheapest paid plan's monthly credits `planId` grants —
+ * 36,000 against 13,000 puts Pro at 2.7x Light.
+ *
+ * This is a VOLUME claim, not a value-per-dollar one: Pro is 2.7x the credits at
+ * 2x the price, so a dollar goes 1.3x as far, not 2.7x. Both figures are honest;
+ * this is the one the card states because both prices are printed in full right
+ * beneath it, so the reader is doing the per-dollar comparison themselves.
+ *
+ * FLOORED to one decimal, like every other price claim here — the badge has to
+ * understate the real figure, never round up into one we can't back.
+ * Returns null for the base plan itself and for anything unpriced.
+ */
+export function creditsMultipleVsBase(planId) {
+  const base = PLANS[PAID_PLAN_IDS[0]];
+  const plan = PLANS[planId];
+  if (!plan?.monthlyGrant || !base?.monthlyGrant || planId === base.id) return null;
+  return Math.floor((plan.monthlyGrant / base.monthlyGrant) * 10) / 10;
+}
+
+/** Label of the plan `creditsMultipleVsBase` compares against, for the copy. */
+export const BASE_PLAN_LABEL = PLANS[PAID_PLAN_IDS[0]].label;
+
+/**
+ * That multiple as a phrase, for the badge on the featured plan card —
+ * "More than double the value" reads where "2.7x" only computes.
+ *
+ * "Value" here means what the credits are worth at the à-la-carte top-up rate,
+ * which is how this site has always used the word (the retired Pro ribbon read
+ * "+15,000 credits · $75 value"). Pro's 36,000 credits are $180 at that rate
+ * against Light's $65 — so "more than double" is the literal ratio, not a
+ * flourish.
+ *
+ * Every threshold is STRICT (`>`, never `>=`): at exactly 2x the honest word is
+ * "double", and "more than double" would be a claim short by a hair. Anything
+ * that doesn't clear a named threshold falls back to the bare multiple rather
+ * than reaching for the next word up.
+ */
+export function creditsMultipleLabel(planId) {
+  const m = creditsMultipleVsBase(planId);
+  if (!m || m <= 1) return null;
+  if (m > 3) return "More than triple the value";
+  if (m === 3) return "Triple the value";
+  if (m > 2) return "More than double the value";
+  if (m === 2) return "Double the value";
+  return `${m}x the value`;
+}
+
+/** The headline "save at least N%" for the interval toggle — the SMALLEST saving
+ *  across plans, so the claim holds for whichever plan the user picks. */
+export const MIN_SEMIANNUAL_SAVINGS_PCT = Math.min(
+  ...PAID_PLAN_IDS.map((id) => priceOptionFor(id, "semiannual")?.savingsPct ?? 0),
+);
+
+/** Interval a Stripe price id belongs to, or null if it matches no plan. */
+export function intervalForStripePrice(priceId) {
+  if (!priceId) return null;
+  for (const id of PAID_PLAN_IDS) {
+    if (PLANS[id].stripePriceId === priceId) return "monthly";
+    if (PLANS[id].semiAnnual?.stripePriceId === priceId) return "semiannual";
+  }
+  return null;
+}
+
 /** Rank of a paid plan (higher = more credits). -1 for free/unknown. Used to tell
  *  an upgrade from a downgrade without hardcoding the pair. */
 export const planRank = (planId) => PAID_PLAN_IDS.indexOf(planId);
+
+/** Subscription states that still count as "a paying customer right now".
+ *  `canceling` has paid through the period end; `past_due` is mid-retry, not gone. */
+export const LIVE_SUB_STATUSES = ["active", "canceling", "past_due"];
+
+/**
+ * Whether this account may BUY à-la-carte credits.
+ *
+ * Subscribers only. Top-ups exist so a subscriber who burns through a month
+ * mid-campaign isn't stuck waiting for the reset — they're an expansion lever,
+ * not a way in. Sold to free users they cannibalise the thing that funds the
+ * product: a $5 top-up nets ~$3.50 after fees and COGS, where a Light
+ * subscription nets ~$44 a month, so every free user who trickles instead of
+ * subscribing caps their own value at a fraction of it.
+ *
+ * This gates the PURCHASE only, never the SPEND. Credits already in the rollover
+ * pool — referral rewards, testimonial rewards, whatever is left from a lapsed
+ * subscription — stay spendable for everyone. Blocking those would be
+ * confiscating credits the user earned or paid for.
+ */
+export function canPurchaseCredits({ plan, subscriptionStatus } = {}) {
+  return !!plan && plan !== "free" && LIVE_SUB_STATUSES.includes(subscriptionStatus);
+}
 
 /** Resolve a plan config by id (falls back to free for anything unknown). */
 export const planById = (planId) => PLANS[planId] || PLANS.free;
 
 /**
  * Map a Stripe price id back to our plan id — the webhook's single source of
- * truth for "which plan is this invoice/subscription for". Returns null when the
- * price matches no configured plan (env not set, or a stale price).
+ * truth for "which plan is this invoice/subscription for". Matches BOTH intervals,
+ * so a semi-annual invoice resolves to the same plan as a monthly one. Returns
+ * null when the price matches no configured plan (env not set, or a stale price).
  */
 export function planForStripePrice(priceId) {
   if (!priceId) return null;
   for (const id of PAID_PLAN_IDS) {
-    if (PLANS[id].stripePriceId && PLANS[id].stripePriceId === priceId) return id;
+    const p = PLANS[id];
+    if (p.stripePriceId && p.stripePriceId === priceId) return id;
+    if (p.semiAnnual?.stripePriceId && p.semiAnnual.stripePriceId === priceId) return id;
   }
   return null;
 }
 
+/**
+ * End of the credit cycle beginning at `start` — one calendar month later, with
+ * the day-of-month CLAMPED to the target month's length.
+ *
+ * The clamp is the whole point: `setMonth(m + 1)` on Jan 31 rolls over to Mar 3,
+ * which would silently hand a semi-annual subscriber an extra cycle every time a
+ * short month came around. Jan 31 must land on Feb 28 (or 29).
+ */
+export function nextCreditCycleEnd(start) {
+  const from = start instanceof Date ? start : new Date(start);
+  if (Number.isNaN(from.getTime())) return null;
+  const day = from.getUTCDate();
+  // Day 1 of the following month, then step back to the target day or the last
+  // day of that month, whichever comes first.
+  const target = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + 1, 1));
+  const daysInTarget = new Date(
+    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  target.setUTCDate(Math.min(day, daysInTarget));
+  // Preserve the time of day so a cycle never drifts earlier across months.
+  target.setUTCHours(from.getUTCHours(), from.getUTCMinutes(), from.getUTCSeconds(), 0);
+  return target;
+}
+
 /** Credits a brand-new account (and waitlist members) receive to try Blot. */
 export const SIGNUP_GRANT = 1000;
-
-/**
- * One-time bonus credits granted to anyone who upgrades to Pro. Lands in the
- * purchased (rollover) pool, so it never expires. A one-time perk on upgrade —
- * not a recurring boost.
- */
-export const PRO_SIGNUP_BONUS = 15000;
 
 /**
  * One-time reward for referring a friend, paid to the referrer when that friend

@@ -66,6 +66,11 @@ export async function POST(request) {
     creditsUsedThisPeriod,
     monthlyGrant: uc?.monthly_grant,
     periodStart: uc?.period_start,
+    // The charge is the thing being refunded, so it anchors the 7-day window. On a
+    // semi-annual plan the credit cycle restarts monthly while the charge does not,
+    // and anchoring to the cycle would qualify month-five requests for a full-term
+    // refund. Falls back to period_start when there's no payment on record.
+    chargedAt: lastPay?.created_at,
   });
 
   // A refund request also cancels the subscription (the user is leaving). Do this

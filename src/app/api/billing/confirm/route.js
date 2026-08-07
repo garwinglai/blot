@@ -70,10 +70,9 @@ export async function POST(request) {
         .eq("user_id", user.id);
 
       const line = inv.lines?.data?.[0];
-      // Resolve which plan was bought so a Light checkout grants 10,000 (not the
-      // Pro default). The session's stamped metadata is the primary source; the
-      // invoice line's price is the fallback. billing_reason is subscription_create
-      // for this first invoice, which is what unlocks the Pro signup bonus.
+      // Resolve which plan was bought so a Light checkout grants Light's credits
+      // (not the Pro default). The session's stamped metadata is the primary
+      // source; the invoice line's price is the fallback.
       const plan = session.metadata?.plan || planForStripePrice(line?.price?.id) || "pro";
       await recordSubscriptionInvoice({
         userId: user.id,

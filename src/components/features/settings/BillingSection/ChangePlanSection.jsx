@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import BillingIntervalToggle from "@/components/ui/BillingIntervalToggle";
+import { describePrice } from "@/lib/billing/priceDisplay";
 
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString() : "period end");
 const fmt = (n) => (n || 0).toLocaleString();
@@ -12,18 +14,29 @@ const fmt = (n) => (n || 0).toLocaleString();
  * (onStartCheckout); active subscribers upgrade (immediate, prorated + full credit
  * delta) or downgrade (scheduled at period end) through /api/billing/change-plan.
  * A scheduled downgrade shows a "switches on <date>" note with a Keep button.
+ *
+ * The interval toggle drives both paths: for a buyer it picks which price the
+ * checkout opens on, and for a subscriber it's how they move between monthly and
+ * bi-annual. It defaults to whatever the subscriber is already on, so the rows
+ * read as their current bill until they deliberately change it.
  */
 export default function ChangePlanSection({ status, busy, onRefresh, onStartCheckout }) {
   const [confirm, setConfirm] = useState(null); // { plan, mode } | null
   const [submitting, setSubmitting] = useState(false);
+  // Seeded from the live subscription so a bi-annual subscriber doesn't open the
+  // page being quoted monthly prices they aren't on.
+  const [billingInterval, setBillingInterval] = useState(status.interval || "monthly"); // named to avoid shadowing the global setInterval
 
   const currentPlan = status.plan;
   const isPaid =
     currentPlan !== "free" &&
     (status.subscriptionStatus === "active" || status.subscriptionStatus === "canceling");
   const pendingPlan = status.pendingPlan;
+  const pendingInterval = status.pendingInterval;
   const rank = (id) => status.plans.findIndex((p) => p.id === id);
   const byId = (id) => status.plans.find((p) => p.id === id);
+
+  const [quote, setQuote] = useState(null);
 
   const changePlan = async (body) => {
     setSubmitting(true);
@@ -49,12 +62,111 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
   const target = confirm ? byId(confirm.plan) : null;
   const delta = target && current ? target.credits - current.credits : 0;
 
+  // Only offer the toggle when a semi-annual price is actually configured server
+  // side, otherwise it would open a checkout that 503s.
+  const semiAnnualOffered = status.plans.some((p) => p.options?.semiannual);
+  const shownInterval = semiAnnualOffered ? billingInterval : "monthly";
+  // A subscriber who moved the toggle off their current interval is asking to
+  // switch billing, which is a different action from switching tier.
+  const intervalChanged = isPaid && shownInterval !== (status.interval || "monthly");
+
+  // What Stripe would actually charge for the change being confirmed. Fetched when
+  // the modal opens, because "the prorated difference" is an honest description of
+  // a $60 tier upgrade and a misleading one of a $596 switch to bi-annual — the
+  // user should approve the number, not a phrase. Declared after shownInterval
+  // because the dependency array reads it during render.
+  useEffect(() => {
+    if (!confirm) {
+      setQuote(null);
+      return undefined;
+    }
+    let live = true;
+    setQuote(null);
+    fetch("/api/billing/preview-change", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetPlan: confirm.plan, targetInterval: shownInterval }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => live && setQuote(d))
+      // A failed quote must never block the change — the copy falls back to
+      // describing the charge instead of naming it.
+      .catch(() => live && setQuote(null));
+    return () => {
+      live = false;
+    };
+  }, [confirm, shownInterval]);
+
+  // Quote the interval the change will actually land on — the toggle's, since a
+  // tier change carries it. Quoting monthly to someone moving to bi-annual would
+  // name a charge they'll never see.
+  const targetOption = target?.options?.[shownInterval] || target?.options?.monthly;
+  const targetPriceLabel = targetOption
+    ? targetOption.interval === "semiannual"
+      ? `$${Math.round(targetOption.chargeUsd).toLocaleString()} every ${targetOption.months} months`
+      : `$${Math.round(targetOption.chargeUsd).toLocaleString()}/month`
+    : `$${target?.priceUsd}/month`;
+
+  // Four kinds of change, and each has to say plainly WHEN it happens and what it
+  // costs. The two that take effect now are charged immediately; the two that
+  // wait leave the current plan and credits alone until the renewal date.
+  const switchDate = fmtDate(status.renewsOn || status.periodEnd);
+  // Stripe's own figure once it lands, and the vaguer phrasing until then (or if
+  // the quote failed). Never invented locally — the number the user approves has
+  // to be the number the charge uses.
+  const dueToday =
+    quote?.immediate && quote.amountDueUsd != null
+      ? `$${quote.amountDueUsd.toFixed(2)}`
+      : null;
+  const chargeSentence = dueToday
+    ? `You'll be charged ${dueToday} today`
+    : "You'll be charged the prorated difference for the rest of this billing period";
+
+  const COPY = {
+    upgrade: {
+      title: `Upgrade to ${target?.label}`,
+      body: `${chargeSentence}, and we'll add ${fmt(delta)} credits to your balance right away. Your plan then renews at ${targetPriceLabel}.`,
+      cta: "Upgrade now",
+    },
+    downgrade: {
+      title: `Switch to ${target?.label}`,
+      body: `You'll switch to ${target?.label} on ${switchDate}. You keep your current credits until then. From that date you get ${fmt(target?.credits)} credits a month at ${targetPriceLabel}.`,
+      cta: "Schedule switch",
+    },
+    interval_up: {
+      title: "Switch to bi-annual billing",
+      body: `${chargeSentence}, less credit for the time you've already paid for. Your next charge is ${
+        quote?.termEnd ? fmtDate(quote.termEnd) : "6 months later"
+      }, then ${targetPriceLabel}. Your credits don't change: you still get ${fmt(target?.credits)} every month.`,
+      cta: "Switch now",
+    },
+    interval_down: {
+      title: "Switch to monthly billing",
+      body: `You've already paid through ${switchDate}, so nothing changes until then. From that date you'll be billed ${targetPriceLabel}. Your credits don't change: you still get ${fmt(target?.credits)} every month.`,
+      cta: "Schedule switch",
+    },
+  };
+  const copy = COPY[confirm?.mode] || COPY.upgrade;
+
   return (
     <div className="rounded-2xl border border-silver/30 p-5">
       <div className="font-medium text-ink">Plans</div>
       <div className="text-sm text-slate mt-0.5 mb-4">
         Every plan gets the full team and every model. The difference is monthly credits.
       </div>
+
+      {semiAnnualOffered ? (
+        <div className="mb-4 flex flex-col items-start gap-2">
+          <BillingIntervalToggle
+            value={billingInterval}
+            onChange={setBillingInterval}
+            savingsPct={status.minSemiAnnualSavingsPct ?? 15}
+          />
+          {billingInterval === "semiannual" ? (
+            <span className="text-sm text-slate">Billed every 6 months.</span>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="space-y-2.5">
         {status.plans.map((plan) => {
@@ -64,6 +176,12 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
           // Credits multiple vs the cheapest plan (plans is sorted cheapest first).
           const baseCredits = status.plans[0]?.credits || 0;
           const multiple = baseCredits ? Math.round(plan.credits / baseCredits) : 1;
+          // Fall back to the monthly option, then to the bare price, so a plan
+          // whose semi-annual price isn't configured still renders a number.
+          const option = plan.options?.[shownInterval] || plan.options?.monthly;
+          const price = option
+            ? describePrice(option)
+            : { headline: `$${plan.priceUsd}`, struck: null, discount: null, subtitle: null, savings: null };
           return (
             <div
               key={plan.id}
@@ -82,17 +200,56 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
                   {isCurrent ? <span className="text-xs font-medium text-plum">Current</span> : null}
                   {isPendingTarget ? (
                     <span className="text-xs font-medium text-slate">
-                      Starts {fmtDate(status.periodEnd)}
+                      Starts {fmtDate(status.renewsOn || status.periodEnd)}
                     </span>
                   ) : null}
                 </div>
                 <div className="text-sm text-slate mt-0.5">
-                  ${plan.priceUsd}/month · {fmt(plan.credits)} credits a month
+                  <span className="text-ink">{price.headline}</span>/month
+                  {price.struck ? (
+                    <span className="ml-1.5 line-through text-slate/70">{price.struck}</span>
+                  ) : null}
+                  {price.discount ? (
+                    <span className="ml-1.5 rounded-full bg-plum px-2 py-0.5 text-xs font-semibold text-cream">
+                      {price.discount}
+                    </span>
+                  ) : null}
+                  {" · "}
+                  {fmt(plan.credits)} credits a month
                 </div>
+                {price.subtitle ? (
+                  <div className="text-xs text-slate mt-0.5">
+                    {price.subtitle}
+                    {price.savings ? (
+                      <span className="ml-1.5 font-semibold text-plum">{price.savings}</span>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
               <div className="shrink-0">
-                {isCurrent ? null : !isPaid ? (
-                  <Button variant="outline-plum" disabled={busy} onClick={() => onStartCheckout(plan.id)}>
+                {isCurrent ? (
+                  // Same tier — the only thing left to change is how often they're
+                  // billed, and only once they've moved the toggle off it.
+                  intervalChanged ? (
+                    <Button
+                      variant={shownInterval === "semiannual" ? "primary" : "outline-plum"}
+                      disabled={busy || submitting}
+                      onClick={() =>
+                        setConfirm({
+                          plan: plan.id,
+                          mode: shownInterval === "semiannual" ? "interval_up" : "interval_down",
+                        })
+                      }
+                    >
+                      {shownInterval === "semiannual" ? "Switch to bi-annual" : "Switch to monthly"}
+                    </Button>
+                  ) : null
+                ) : !isPaid ? (
+                  <Button
+                    variant="outline-plum"
+                    disabled={busy}
+                    onClick={() => onStartCheckout(plan.id, shownInterval)}
+                  >
                     Choose
                   </Button>
                 ) : isPendingTarget ? (
@@ -112,11 +269,19 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
         })}
       </div>
 
-      {pendingPlan ? (
+      {pendingPlan || pendingInterval ? (
         <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-plum/5 px-4 py-3 text-sm">
           <span className="text-ink">
-            You switch to {byId(pendingPlan)?.label} on {fmtDate(status.periodEnd)}. You keep your
-            current credits until then.
+            {/* Names whichever of the two actually changes, so an interval-only
+                switch doesn't announce a move to the plan they're already on. */}
+            You switch to{" "}
+            {[
+              pendingPlan ? byId(pendingPlan)?.label : null,
+              pendingInterval ? (pendingInterval === "semiannual" ? "bi-annual billing" : "monthly billing") : null,
+            ]
+              .filter(Boolean)
+              .join(" on ")}{" "}
+            on {fmtDate(status.renewsOn || status.periodEnd)}. Nothing changes until then.
           </span>
           <button
             type="button"
@@ -124,7 +289,7 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
             onClick={() => changePlan({ action: "cancel_downgrade" })}
             className="shrink-0 text-plum hover:underline disabled:opacity-50"
           >
-            Keep {current?.label}
+            Undo
           </button>
         </div>
       ) : null}
@@ -132,20 +297,10 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
       <Modal
         isOpen={!!confirm}
         onClose={() => (submitting ? null : setConfirm(null))}
-        title={confirm?.mode === "upgrade" ? `Upgrade to ${target?.label}` : `Switch to ${target?.label}`}
+        title={copy.title}
         maxWidth="max-w-sm"
       >
-        {confirm?.mode === "upgrade" ? (
-          <p className="text-sm text-slate">
-            You&apos;ll be charged the prorated difference for the rest of this billing period, and we&apos;ll
-            add {fmt(delta)} credits to your balance right away. Your plan then renews at ${target?.priceUsd}/month.
-          </p>
-        ) : (
-          <p className="text-sm text-slate">
-            You&apos;ll switch to {target?.label} on {fmtDate(status.periodEnd)}. You keep your current
-            credits until then. From that date you get {fmt(target?.credits)} credits a month at ${target?.priceUsd}/month.
-          </p>
-        )}
+        <p className="text-sm text-slate">{copy.body}</p>
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" disabled={submitting} onClick={() => setConfirm(null)}>
             Cancel
@@ -153,9 +308,12 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
           <Button
             variant="primary"
             loading={submitting}
-            onClick={() => changePlan({ targetPlan: confirm.plan })}
+            // Always send the interval too. When the toggle wasn't touched it
+            // equals what they're on and the server treats it as a no-op; when it
+            // was, a tier change carries the new billing period with it.
+            onClick={() => changePlan({ targetPlan: confirm.plan, targetInterval: shownInterval })}
           >
-            {confirm?.mode === "upgrade" ? "Upgrade now" : "Schedule switch"}
+            {copy.cta}
           </Button>
         </div>
       </Modal>

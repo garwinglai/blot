@@ -10,7 +10,6 @@ import {
   SIGNUP_GRANT,
   PLANS,
   planById,
-  PRO_SIGNUP_BONUS,
   REFERRAL_REWARD,
   creditsForGeneration,
   costUsdForGeneration,
@@ -331,21 +330,40 @@ export async function grantReferralReward(referredUserId) {
 }
 
 /**
- * Grant a subscription's monthly credits and set the billing period. The monthly
- * bucket is RESET (use-it-or-lose-it — leftover monthly credits expire on
- * renewal); purchased top-up credits are untouched and roll over. Returns the
- * granted amount. (Upgrading to Pro also grants a separate one-time bonus — see
- * grantProSignupBonus — not a recurring boost here.)
+ * Grant a subscription's monthly credits and set the CREDIT CYCLE. The monthly
+ * bucket is RESET (use-it-or-lose-it — leftover monthly credits expire at the end
+ * of the cycle); purchased top-up credits are untouched and roll over. Returns the
+ * granted amount.
+ *
+ * `periodStart`/`periodEnd` are the CREDIT cycle, always ~1 month apart — NOT the
+ * Stripe billing period, which is 6 months for a semi-annual subscriber. Callers
+ * pass the cycle; this function only stores what it's handed.
+ *
+ * `cycleMarker`, when given, makes the grant idempotent: a ledger row already
+ * carrying it means this cycle was granted and we return 0 without touching the
+ * balance. The renewal webhook doesn't need it (Stripe event ids are already
+ * deduped upstream); the grant-credit-cycles cron does, because it can run twice
+ * against the same due cycle.
  */
-export async function grantMonthlyCredits({ userId, plan = "pro", periodStart, periodEnd }) {
+export async function grantMonthlyCredits({ userId, plan = "pro", periodStart, periodEnd, cycleMarker }) {
   if (!userId) return 0;
   const admin = createAdminClient();
 
   const amount = planById(plan).monthlyGrant;
 
+  if (cycleMarker) {
+    const { data: prior } = await admin
+      .from("credit_ledger")
+      .select("id")
+      .eq("user_id", userId)
+      .contains("metadata", { cycle_marker: cycleMarker })
+      .limit(1);
+    if (prior && prior.length > 0) return 0;
+  }
+
   await admin.rpc("reset_monthly_credits", {
     p_user_id: userId, p_amount: amount,
-    p_metadata: { period_start: periodStart, period_end: periodEnd },
+    p_metadata: { period_start: periodStart, period_end: periodEnd, ...(cycleMarker && { cycle_marker: cycleMarker }) },
   });
   await admin.from("user_credits").update({
     plan,
@@ -364,7 +382,7 @@ export async function grantMonthlyCredits({ userId, plan = "pro", periodStart, p
 
 /**
  * Immediately top up a mid-cycle UPGRADE with the credit delta between the two
- * plans (e.g. Light→Pro = +2,000), landing in the EXPIRING subscription pool so it
+ * plans (e.g. Light→Pro = +23,000), landing in the EXPIRING subscription pool so it
  * spends this period and expires at renewal like the rest of the monthly grant.
  * Idempotent on the upgrade invoice id (a ledger marker) so a webhook retry or a
  * double API call can't grant it twice. No pro bonus rides along — upgrades get
@@ -389,28 +407,6 @@ export async function applyUpgradeCreditDelta({ userId, fromPlan, toPlan, invoic
     p_metadata: { upgrade_marker: marker, from_plan: fromPlan, to_plan: toPlan, invoice_id: invoiceId },
   });
   return delta;
-}
-
-/**
- * One-time bonus, granted on the FIRST Pro upgrade for any user. Lands in the
- * purchased (rollover) pool so it never expires. Idempotent — a ledger marker
- * (reason "grant_pro_bonus") guarantees it lands at most once, even if the
- * webhook and the client confirm both run. Renewals skip it.
- */
-export async function grantProSignupBonus(userId) {
-  if (!userId) return 0;
-  const admin = createAdminClient();
-
-  const { data: prior } = await admin
-    .from("credit_ledger")
-    .select("id").eq("user_id", userId).eq("reason", "grant_pro_bonus").limit(1);
-  if (prior && prior.length > 0) return 0; // already granted
-
-  await admin.rpc("grant_credits", {
-    p_user_id: userId, p_amount: PRO_SIGNUP_BONUS, p_reason: "grant_pro_bonus",
-    p_bucket: "rollover", p_metadata: { kind: "pro_signup_bonus" },
-  });
-  return PRO_SIGNUP_BONUS;
 }
 
 /**
@@ -520,9 +516,6 @@ export async function recordSubscriptionInvoice({
 
   const granted = await grantMonthlyCredits({ userId, plan, periodStart, periodEnd });
   await admin.from("payments").update({ credits_granted: granted || 0 }).eq("stripe_invoice_id", invoiceId);
-  // One-time bonus only on a brand-new Pro subscription (never on an upgrade to Pro
-  // or a renewal — product decision). Idempotent regardless.
-  if (billingReason === "subscription_create" && plan === "pro") await grantProSignupBonus(userId);
   // Reward whoever referred this user, now that they've converted to a paid plan.
   await grantReferralReward(userId);
 }

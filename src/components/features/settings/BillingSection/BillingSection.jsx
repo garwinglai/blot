@@ -198,9 +198,11 @@ export default function BillingSection() {
           <div className="flex-1">
             <div className="flex items-center justify-between text-xs text-slate mb-1.5">
               <span>{Math.round(usagePct)}% used</span>
+              {/* Two different dates on a semi-annual plan: credits reset monthly
+                  (periodEnd), the subscription ends at the term (renewsOn). */}
               <span>
-                {isCanceling && status.periodEnd
-                  ? `Cancels ${new Date(status.periodEnd).toLocaleDateString()}`
+                {isCanceling && (status.renewsOn || status.periodEnd)
+                  ? `Cancels ${new Date(status.renewsOn || status.periodEnd).toLocaleDateString()}`
                   : isPaid && status.periodEnd
                     ? `Resets ${new Date(status.periodEnd).toLocaleDateString()}`
                     : "Doesn't reset"}
@@ -264,7 +266,9 @@ export default function BillingSection() {
         status={status}
         busy={busy || finalizing}
         onRefresh={() => load()}
-        onStartCheckout={(plan) => startCheckout({ type: "subscription", plan }, "subscription")}
+        onStartCheckout={(plan, interval) =>
+          startCheckout({ type: "subscription", plan, interval }, "subscription")
+        }
       />
 
       {/* Manage subscription — cancel / refund for active subscribers. Refund stays
@@ -273,8 +277,8 @@ export default function BillingSection() {
         <div className="flex items-center gap-4 text-sm">
           {isCanceling ? (
             <span className="text-slate">
-              {status.periodEnd
-                ? `Cancels on ${new Date(status.periodEnd).toLocaleDateString()}`
+              {status.renewsOn || status.periodEnd
+                ? `Cancels on ${new Date(status.renewsOn || status.periodEnd).toLocaleDateString()}`
                 : "Cancels at period end"}
             </span>
           ) : (
@@ -296,59 +300,78 @@ export default function BillingSection() {
         </div>
       ) : null}
 
-      {/* Add credits — full row */}
+      {/* Add credits — subscribers only, but LOCKED rather than hidden. A
+          non-subscriber sees the real amounts and the real rate, dimmed and
+          inert, so they know what a plan unlocks instead of wondering whether the
+          feature exists. The checkout endpoint enforces the same rule, so this is
+          presentation; `locked` never has to be trusted. */}
+      {(() => {
+        const locked = !status.canBuyCredits;
+        return (
       <div className="rounded-2xl border border-silver/30 p-5">
         <div className="font-medium text-ink">Add credits</div>
         <div className="text-sm text-slate mt-0.5 mb-4">
-          Top up any amount. Purchased credits never expire.
+          {locked
+            ? "Subscribe to unlock adding credits. Any amount, anytime, and they never expire."
+            : "Top up any amount. Purchased credits never expire."}
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center rounded-xl border border-silver/40 px-3 py-2.5 flex-1 min-w-0 focus-within:border-plum/50 transition-colors">
-            <span className="text-sm text-slate mr-1">$</span>
-            <input
-              type="number"
-              min={status.topup.minUsd}
-              value={customAmount}
-              onChange={(e) => setCustomAmount(e.target.value)}
-              placeholder={`${status.topup.minUsd} or more`}
-              className="w-full bg-transparent text-sm text-ink outline-none"
-            />
-          </div>
-          <Button
-            variant="outline-plum"
-            loading={loadingAction === "topup"}
-            disabled={busy || !validAmount}
-            onClick={() => startCheckout({ type: "topup", amountUsd: Number(customAmount) }, "topup")}
-          >
-            Buy
-          </Button>
-        </div>
-
-        <div className="flex gap-2 mt-3">
-          {status.topup.presets.map((amt) => (
-            <button
-              key={amt}
-              type="button"
-              onClick={() => setCustomAmount(String(amt))}
-              className={`px-3 py-1.5 rounded-lg border text-sm transition-colors ${
-                Number(customAmount) === amt
-                  ? "border-plum/50 text-ink"
-                  : "border-silver/40 text-slate hover:text-ink hover:border-silver"
-              }`}
+        {/* Dimmed, with every control individually `disabled`. Deliberately NOT
+            `inert`/`aria-hidden`: the content stays in the accessibility tree, so
+            a screen reader user hears the amounts and the rate too and learns
+            what subscribing unlocks — which is the whole reason it's shown. */}
+        <div className={locked ? "opacity-50" : undefined}>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center rounded-xl border border-silver/40 px-3 py-2.5 flex-1 min-w-0 focus-within:border-plum/50 transition-colors">
+              <span className="text-sm text-slate mr-1">$</span>
+              <input
+                type="number"
+                min={status.topup.minUsd}
+                value={customAmount}
+                onChange={(e) => setCustomAmount(e.target.value)}
+                placeholder={`${status.topup.minUsd} or more`}
+                disabled={locked}
+                className="w-full bg-transparent text-sm text-ink outline-none"
+              />
+            </div>
+            <Button
+              variant="outline-plum"
+              loading={loadingAction === "topup"}
+              disabled={locked || busy || !validAmount}
+              onClick={() => startCheckout({ type: "topup", amountUsd: Number(customAmount) }, "topup")}
             >
-              ${amt}
-            </button>
-          ))}
-        </div>
+              Buy
+            </Button>
+          </div>
 
-        <div className="text-xs text-slate mt-3">
-          {/* Not toFixed(2): the rate is sub-cent ($0.005), which would print
-              "$0.01" and contradict the credits the user actually receives. */}
-          ${status.topup.perCreditUsd.toFixed(3).replace(/0$/, "")} per credit. ${status.topup.minUsd} minimum.
-          Purchased credits are non-refundable.
+          <div className="flex gap-2 mt-3">
+            {status.topup.presets.map((amt) => (
+              <button
+                key={amt}
+                type="button"
+                disabled={locked}
+                onClick={() => setCustomAmount(String(amt))}
+                className={`px-3 py-1.5 rounded-lg border text-sm transition-colors ${
+                  Number(customAmount) === amt
+                    ? "border-plum/50 text-ink"
+                    : "border-silver/40 text-slate hover:text-ink hover:border-silver"
+                }`}
+              >
+                ${amt}
+              </button>
+            ))}
+          </div>
+
+          <div className="text-xs text-slate mt-3">
+            {/* Not toFixed(2): the rate is sub-cent ($0.005), which would print
+                "$0.01" and contradict the credits the user actually receives. */}
+            ${status.topup.perCreditUsd.toFixed(3).replace(/0$/, "")} per credit. ${status.topup.minUsd} minimum.
+            Purchased credits are non-refundable.
+          </div>
         </div>
       </div>
+        );
+      })()}
 
       {/* Refer a friend — own row, half width */}
       <div className="w-1/2 rounded-2xl border border-silver/30 p-5 mb-10">
@@ -361,12 +384,14 @@ export default function BillingSection() {
         onComplete={onCheckoutComplete}
       />
 
+      {/* periodEnd here means "when access ends" — that's the RENEWAL date, not the
+          credit reset. On semi-annual those are up to 6 months apart. */}
       <CancelSubscriptionModal
         isOpen={showCancel}
         onClose={() => setShowCancel(false)}
         onConfirm={cancelSubscription}
         onChanged={() => load()}
-        periodEnd={status.periodEnd}
+        periodEnd={status.renewsOn || status.periodEnd}
         plan={status.plan}
         monthlyGrant={status.monthlyGrant}
         initialMode={cancelMode}

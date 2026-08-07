@@ -22,6 +22,12 @@ export async function scheduleCancellation(userId, email) {
     .maybeSingle();
   const wasAlreadyCanceling = uc?.subscription_status === "canceling" || uc?.subscription_status === "canceled";
 
+  // When access actually ends. `period_end` on our row is the CREDIT cycle (always
+  // ~1 month), which equals the billing period on monthly but not on semi-annual —
+  // that user keeps their plan until the 6-month term runs out. Stripe is the only
+  // place that knows, so we take the date from the cancel response.
+  let endsAt = uc?.period_end || null;
+
   if (uc?.stripe_subscription_id) {
     try {
       const stripe = getStripe();
@@ -31,7 +37,12 @@ export async function scheduleCancellation(userId, email) {
       // downgrade; the account drops to free when the period ends either way.)
       const sub = await stripe.subscriptions.retrieve(uc.stripe_subscription_id);
       if (sub.schedule) await stripe.subscriptionSchedules.release(sub.schedule);
-      await stripe.subscriptions.update(uc.stripe_subscription_id, { cancel_at_period_end: true });
+      const canceling = await stripe.subscriptions.update(uc.stripe_subscription_id, {
+        cancel_at_period_end: true,
+      });
+      // 2025+ API keeps current_period_end on the item; fall back for older versions.
+      const end = canceling.items?.data?.[0]?.current_period_end ?? canceling.current_period_end;
+      if (end) endsAt = new Date(end * 1000).toISOString();
     } catch (err) {
       console.error("[billing] scheduleCancellation stripe failed:", err.message);
       return { ok: false, error: "stripe" };
@@ -49,7 +60,7 @@ export async function scheduleCancellation(userId, email) {
   // an already-canceling account shouldn't fire a second "canceling" email.
   if (email && !wasAlreadyCanceling) {
     try {
-      await sendSubscriptionCanceledEmail({ email, periodEnd: uc?.period_end });
+      await sendSubscriptionCanceledEmail({ email, periodEnd: endsAt });
     } catch (e) {
       console.error("[billing] subscription-canceled email failed:", e?.message);
     }

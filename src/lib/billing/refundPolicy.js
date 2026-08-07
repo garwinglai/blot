@@ -5,8 +5,13 @@
  * never hard-blocked — the founder has final say). It never issues a refund.
  *
  * Balanced policy: eligible only if the user has used <= 10% of their monthly
- * plan allotment AND is within 7 days of the current billing period's start.
- * Past either line, they've effectively consumed the month they paid for.
+ * plan allotment AND is within 7 days of the CHARGE being refunded.
+ * Past either line, they've effectively consumed what they paid for.
+ *
+ * The window is anchored to the charge, not the credit cycle, because those come
+ * apart on a semi-annual plan: its credit cycle restarts every month, so a
+ * subscriber five months into a prepaid six-month term would otherwise read as
+ * "2 days in" and auto-qualify for a refund of the whole term.
  */
 
 import { PLANS } from "./creditConfig";
@@ -20,7 +25,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * @param {Object} args
  * @param {number} args.creditsUsedThisPeriod — credits debited since periodStart
  * @param {number} [args.monthlyGrant] — the plan's monthly allotment (falls back to Pro)
- * @param {string|Date|null} [args.periodStart] — current billing period start
+ * @param {string|Date|null} [args.periodStart] — current credit cycle start (fallback anchor)
+ * @param {string|Date|null} [args.chargedAt] — when the charge under review was paid (preferred anchor)
  * @param {Date} [args.now]
  * @returns {{
  *   eligible: boolean, creditsUsed: number, creditsCap: number,
@@ -28,14 +34,17 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  *   withinUsage: boolean, withinWindow: boolean, reason: string
  * }}
  */
-export function evaluateRefundEligibility({ creditsUsedThisPeriod, monthlyGrant, periodStart, now = new Date() }) {
+export function evaluateRefundEligibility({ creditsUsedThisPeriod, monthlyGrant, periodStart, chargedAt, now = new Date() }) {
   const grant = monthlyGrant && monthlyGrant > 0 ? monthlyGrant : PLANS.pro.monthlyGrant;
   const creditsUsed = Math.max(0, Math.round(creditsUsedThisPeriod || 0));
   const creditsCap = Math.round(grant * REFUND_MAX_USED_PCT);
 
-  // Days since the period started. Null when we have no period anchor (e.g. a
-  // comped account with no real charge) — treated as outside the window.
-  const start = periodStart ? new Date(periodStart) : null;
+  // Days since the money changed hands. The charge date is the correct anchor and
+  // wins whenever we have it; periodStart is the fallback for accounts with no
+  // payment row. Null when we have neither (e.g. a comped account with no real
+  // charge) — treated as outside the window.
+  const anchor = chargedAt || periodStart;
+  const start = anchor ? new Date(anchor) : null;
   const daysOnPlan = start && !Number.isNaN(start.getTime())
     ? Math.floor((now.getTime() - start.getTime()) / DAY_MS)
     : null;

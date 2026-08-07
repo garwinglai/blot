@@ -440,8 +440,8 @@ export const POWERED_BY = [
 ];
 
 // Pricing section. Dollar + credit numbers are NOT hardcoded here — the Pricing
-// component reads them from creditConfig (PLANS.light, PLANS.pro, PRO_SIGNUP_BONUS)
-// so the page can never drift from billing. This holds the copy + per-plan use
+// component reads them from creditConfig (PLANS.light, PLANS.pro) so the page can
+// never drift from billing. This holds the copy + per-plan use
 // cases only. Both plans get the full team and every model — the only difference
 // is monthly credit volume, so the use-case counts scale ~3x from Light to Pro.
 export const PRICING_V2 = {
@@ -458,13 +458,15 @@ export const PRICING_V2 = {
     ],
   },
   // planId maps to creditConfig PLANS[planId] for price + credits.
+  // Volume claims scale with monthlyGrant — if you change credits there, change
+  // these too, or the card promises a number the plan no longer buys.
   plans: [
     {
       planId: "light",
       badge: "Best for new businesses",
       useCases: [
-        "Launch 2 to 3 campaigns a month",
-        "About 60 AI ad images from your product photos",
+        "Launch 3 to 4 campaigns a month",
+        "About 80 AI ad images from your product photos",
         "Run a performance analysis whenever you want",
       ],
     },
@@ -473,9 +475,10 @@ export const PRICING_V2 = {
       badge: "Best for businesses already running ads",
       featured: true,
       useCases: [
-        "Everything in Light, 3x the volume",
-        "Run 8 to 10 campaigns a month",
-        "About 200 AI ad images",
+        // The volume multiple lives in the card's pill now — don't restate it here.
+        "Everything in Light, at full volume",
+        "Run 10 to 12 campaigns a month",
+        "About 240 AI ad images",
         "Analyze every campaign, as often as you want",
       ],
     },
@@ -487,9 +490,11 @@ export const PRICING_V2 = {
     "Buy more credits anytime, they never expire",
   ],
   cta: "Try for FREE",
-  // Honest, usage-based billing: credits are spent at the real cost of the work.
-  // Cheaper models and quick answers cost less; the flagship model and image
-  // generation cost more. No fixed per-message fee, no markup games.
-  usageNote:
-    "You only spend credits for what the AI actually uses. A quick answer costs a few. Building a full campaign with images costs more. Cheaper models cost fewer credits, so you never overpay for work that did not need them.",
+  // NOTE: there used to be a `usageNote` paragraph under the cards explaining
+  // that credits are spent at the real cost of the work. Removed — the section
+  // ends on the cards now.
+  // Spells out the interval, since "bi-annual" on its own can be read as every two
+  // years. The monthly credit grant is already stated on each card ("13,000
+  // credits every month"), so it isn't repeated here.
+  intervalNote: "Billed every 6 months.",
 };

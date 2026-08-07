@@ -1,15 +1,27 @@
 /**
  * POST /api/billing/checkout
- * Body: { type: "subscription" | "topup", amountUsd? }
+ * Body: { type: "subscription" | "topup", plan?, interval?, amountUsd? }
  * Creates a Stripe Checkout Session and returns its URL. The subscription grant
  * happens on invoice.paid; top-up credits on checkout.session.completed.
+ *
+ * `interval` picks monthly vs semi-annual billing. It only changes WHAT STRIPE
+ * CHARGES — credits still land monthly either way (see BILLING_INTERVALS in
+ * creditConfig.js).
  */
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { createAdminClient } from "@/services/database/admin";
 import { getStripe } from "@/services/stripe";
-import { PLANS, PAID_PLAN_IDS, TOPUP_MIN_USD, TOPUP_MAX_USD, creditsForTopupUsd } from "@/lib/billing/creditConfig";
+import {
+  PAID_PLAN_IDS,
+  BILLING_INTERVALS,
+  priceOptionFor,
+  canPurchaseCredits,
+  TOPUP_MIN_USD,
+  TOPUP_MAX_USD,
+  creditsForTopupUsd,
+} from "@/lib/billing/creditConfig";
 
 export const runtime = "nodejs";
 
@@ -39,8 +51,9 @@ export async function POST(request) {
   }
 
   // `plan` selects which subscription price to buy (defaults to pro for back-compat
-  // with the single-plan client). Only paid plans are checkout-able.
-  const { type, amountUsd, plan = "pro" } = await request.json();
+  // with the single-plan client). Only paid plans are checkout-able. `interval`
+  // defaults to monthly so an older client that doesn't send it is unaffected.
+  const { type, amountUsd, plan = "pro", interval = "monthly" } = await request.json();
   const admin = createAdminClient();
 
   const customerId = await getOrCreateCustomer(stripe, admin, user.id, user.email);
@@ -63,20 +76,42 @@ export async function POST(request) {
     if (!PAID_PLAN_IDS.includes(plan)) {
       return NextResponse.json({ error: "Invalid plan." }, { status: 400 });
     }
-    const priceId = PLANS[plan].stripePriceId;
-    if (!priceId) {
+    if (!BILLING_INTERVALS.includes(interval)) {
+      return NextResponse.json({ error: "Invalid billing interval." }, { status: 400 });
+    }
+    const option = priceOptionFor(plan, interval);
+    if (!option?.stripePriceId) {
       return NextResponse.json({ error: "Subscription price not configured." }, { status: 503 });
     }
     session = await stripe.checkout.sessions.create({
       ...common,
       mode: "subscription",
-      line_items: [{ price: priceId, quantity: 1 }],
-      // Stamp the plan on the subscription so the webhook can resolve it even before
-      // the price→plan map is consulted (belt-and-suspenders with planForStripePrice).
-      subscription_data: { metadata: { userId: user.id, plan } },
-      metadata: { userId: user.id, type: "subscription", plan },
+      line_items: [{ price: option.stripePriceId, quantity: 1 }],
+      // Stamp the plan + interval on the subscription so the webhook can resolve them
+      // even before the price→plan map is consulted (belt-and-suspenders with
+      // planForStripePrice / intervalForStripePrice).
+      subscription_data: { metadata: { userId: user.id, plan, interval } },
+      metadata: { userId: user.id, type: "subscription", plan, interval },
     });
   } else if (type === "topup") {
+    // Subscribers only — see canPurchaseCredits for why. Enforced HERE, not just
+    // by hiding the button: the client can call this endpoint directly, and this
+    // is the only place a charge is actually created.
+    const { data: uc } = await admin
+      .from("user_credits")
+      .select("plan, subscription_status")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (!canPurchaseCredits({ plan: uc?.plan, subscriptionStatus: uc?.subscription_status })) {
+      return NextResponse.json(
+        {
+          error: "subscription_required",
+          message: "Adding credits is for subscribers. Choose a plan to unlock it.",
+        },
+        { status: 403 },
+      );
+    }
+
     const amt = Number(amountUsd);
     if (!Number.isFinite(amt) || amt < TOPUP_MIN_USD || amt > TOPUP_MAX_USD) {
       return NextResponse.json(
