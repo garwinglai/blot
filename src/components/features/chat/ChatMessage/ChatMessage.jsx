@@ -333,7 +333,7 @@ function renderProseWithCards({ message, variant, onSendMessage, goChipStale }) 
   return <MessageContent content={content} isUser={false} variant={variant} onSendMessage={onSendMessage} goChipStale={goChipStale} />;
 }
 
-export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, redraftSuperseded = false, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, businessAddressResolution = null, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [] }) {
+export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, redraftSuperseded = false, redraftInherited = null, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, businessAddressResolution = null, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [] }) {
   const isUser = message?.role === "user";
 
   if (isThinking) {
@@ -763,6 +763,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           pendingAction={pendingAction}
           messageId={message.id}
           superseded={redraftSuperseded}
+          inheritedChanges={redraftInherited}
           appliedStatus={message.metadata?.pending_action_status || null}
           appliedResult={message.metadata?.applied_changes || null}
           messageIdReady={Boolean(message.id) && !String(message.id).startsWith("temp-")}

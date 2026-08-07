@@ -47,6 +47,9 @@ export default function AdRegenerationApprovalCard({
   pendingAction,
   messageId = null,
   superseded = false,
+  // Rows the card this one replaced still had pending, that this one doesn't
+  // cover. Derived in computeRedraftSupersession — see the note there.
+  inheritedChanges = null,
   appliedStatus = null,
   appliedResult = null,
   onPersistStatus,
@@ -130,6 +133,33 @@ export default function AdRegenerationApprovalCard({
     });
     persistChanges(next);
   }, [persistChanges]);
+
+  // Absorb what the superseded card was still holding. Redrawing just the image
+  // off a card that also proposed a new headline used to collapse the headline
+  // with it: generated, never rejected, no longer reachable. Merged into this
+  // card's own state and persisted once, so a reload doesn't lose them again and
+  // Approve writes the whole set the user was looking at.
+  const inheritedKey = (inheritedChanges || []).map(partKey).join("|");
+  useEffect(() => {
+    if (!inheritedKey || superseded || appliedStatus) return;
+    const current = changesRef.current;
+    const held = new Set(current.map(partKey));
+    const missing = (inheritedChanges || []).filter((c) => !held.has(partKey(c)));
+    if (!missing.length) return;
+    const next = [...current, ...missing];
+    setChanges(next);
+    setAccepted((prev) => {
+      const set = new Set(prev);
+      // Carried rows arrive checked for the same reason this card's own do: the
+      // user asked for them and hasn't said otherwise.
+      missing.forEach((_, i) => set.add(current.length + i));
+      return set;
+    });
+    persistChanges(next);
+    // Keyed on the parts carried, not the array identity, so a re-render with an
+    // equivalent list doesn't re-run the merge.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inheritedKey, superseded, appliedStatus, persistChanges]);
 
   // The canvas committed an edit to a proposed image (bind: false, so the ad is
   // untouched). Swap the new asset into that row.
@@ -413,6 +443,11 @@ function swapProposedImage(change, { assetId, url, cardIndex }) {
     };
   }
   return { ...change, asset_id: assetId, proposed_urls: [url] };
+}
+
+/** What a row is about, so the same part is never held twice. */
+function partKey(change) {
+  return change?.kind === "media" ? "media" : `copy:${change?.field}`;
 }
 
 function labelOf(change) {

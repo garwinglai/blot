@@ -4,7 +4,7 @@ import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { ChatMessage } from "../ChatMessage";
 import { ReviewPromptCard } from "@/components/features/feedback";
 import { computeSupersededUseCreativeIds } from "../GeneratedImageCard/computeSuperseded";
-import { computeSupersededRedraftIds } from "../AdRegenerationApprovalCard/computeSupersededRedrafts";
+import { computeRedraftSupersession } from "../AdRegenerationApprovalCard/computeSupersededRedrafts";
 import { SupersededCreativesProvider } from "../GeneratedImageCard/SupersededCreativesContext";
 import { parseAddressConfirm } from "../BusinessAddressChoice/addressPromptText";
 
@@ -77,8 +77,10 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
   );
   // Redraft cards an newer proposal for the same ad has replaced — they render
   // as a record, without buttons.
-  const supersededRedraftIds = useMemo(
-    () => computeSupersededRedraftIds(messages),
+  // Also yields what each surviving card has to carry forward: rows the card it
+  // replaced still had pending and it doesn't cover itself.
+  const { superseded: supersededRedraftIds, inherited: inheritedRedraftRows } = useMemo(
+    () => computeRedraftSupersession(messages),
     [messages],
   );
   // Durable resolved-state for the inline address card (entered vs skipped).
@@ -177,6 +179,7 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             isLatestPendingMessage={message.role === "assistant" && message.id === latestPendingId}
             isLatestActivePlanEdit={message.role === "assistant" && message.id === latestActivePlanEditId}
             redraftSuperseded={supersededRedraftIds.has(message.id)}
+            redraftInherited={inheritedRedraftRows.get(message.id) || null}
             goChipStale={
               message.role === "assistant"
               && latestUserMessageIndex >= 0
