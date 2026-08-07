@@ -19,6 +19,8 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
+import { readAdImageText } from "../generation/readAdImageText";
 import { verifyPlan, readPhaseStateOnly, resolvePlanId } from "./sharedHelpers";
 
 export function createAskRedrawOptionsTool(ctx) {
@@ -75,10 +77,21 @@ export function createAskRedrawOptionsTool(ctx) {
         const box = (draft?.creatives || []).find((c) => c?.ad_index === adIndex);
         if (!box) return JSON.stringify({ error: "ad_index_not_found", ad_index: adIndex });
 
-        // Only offer to keep words we can actually name. An ad built before the
-        // box stored its overlay has none, and "keep the words" that silently
-        // keeps nothing is the exact surprise this card exists to remove.
-        const currentWords = box?.overlay?.text || null;
+        // Only offer to keep words we can actually name. What we can name comes
+        // from the box's own record when it has one, and otherwise from LOOKING
+        // AT THE AD — the words were never really lost, they're printed on the
+        // picture. The read is shown back on the card in quotes, so a misread is
+        // caught by the user before anything is generated.
+        let overlay = box?.overlay || null;
+        if (!overlay?.text && box?.asset_id) {
+          const urls = await resolveAssetUrls(supabase, userId, [box.asset_id]);
+          overlay = (await readAdImageText(urls[box.asset_id])) || overlay;
+        }
+        // Headline only. readAdImageText also separates out callout labels and
+        // the button, which is what keeps them OUT of the headline it returns —
+        // but "keep the words" means the headline to a user, and quoting three
+        // more strings back at them turns the card into noise.
+        const currentWords = overlay?.text || null;
 
         return JSON.stringify({
           prompt_for_choice: "redraw_options",

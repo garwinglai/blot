@@ -18,7 +18,12 @@ export function buildRedrawOptions(currentWords = null) {
       id: "keep",
       title: "Keep the words, new picture",
       description: `The image keeps "${words}"`,
-      sendValue: "Keep the words exactly as they are and just redraw the picture.",
+      // The words travel IN the instruction, not just as a mode. They may have
+      // come from reading them off the current image rather than from a stored
+      // record, and in that case there is nothing on the ad to look them up from
+      // later — a bare "keep them" would come back silent again. Quoting them
+      // also means the user's own message says exactly what they agreed to.
+      sendValue: `Keep the words exactly as they are: "${words}". Just redraw the picture.`,
     },
     {
       id: "new",

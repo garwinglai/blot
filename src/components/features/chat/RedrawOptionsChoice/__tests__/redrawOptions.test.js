@@ -29,6 +29,14 @@ describe("buildRedrawOptions", () => {
     }
   });
 
+  it("carries the words INSIDE the keep instruction, not just as a mode", () => {
+    // They may have been read off the current image rather than stored on the
+    // ad, in which case there is nothing to look them up from later. A bare
+    // "keep them" would come back silent again.
+    const keep = buildRedrawOptions("Pads that match your home").find((o) => o.id === "keep");
+    expect(keep.sendValue).toContain('"Pads that match your home"');
+  });
+
   it("sends a full instruction, not a bare label, since it posts as the user's message", () => {
     for (const opt of buildRedrawOptions("50% OFF")) {
       expect(opt.sendValue.split(" ").length).toBeGreaterThan(4);
