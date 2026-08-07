@@ -3,7 +3,7 @@ import {
   AWARENESS_STAGES, AWARENESS_GUIDANCE, AWARENESS_CHROME,
   OVERLAY_TREATMENTS, OVERLAY_PLACEMENTS,
 } from "../frameworks";
-import { buildArtDirectorPrompt } from "../buildArtDirectorPrompt";
+import { buildArtDirectorPrompt, REGISTER_NAMES } from "../buildArtDirectorPrompt";
 
 describe("awareness stages", () => {
   it("covers all five Schwartz stages, in order", () => {
@@ -105,5 +105,32 @@ describe("carousel card role", () => {
   it("says nothing about carousels for a single-image ad", () => {
     const p = buildArtDirectorPrompt({ product: { title: "Pee pad" }, angle: { label: "X" } });
     expect(p).not.toContain("CAROUSEL");
+  });
+});
+
+describe("shot kinds offered to the user", () => {
+  it("comes from the same list the art director picks from, so the two can't drift", () => {
+    const prompt = buildArtDirectorPrompt({ angle: { label: "x" } });
+    for (const name of REGISTER_NAMES) {
+      expect(prompt).toContain(name);
+    }
+  });
+
+  it("drops the studio packshot — it's the deliberate exception, not a suggestion", () => {
+    expect(REGISTER_NAMES.some((n) => n.startsWith("studio packshot"))).toBe(false);
+    // Still on the art director's own menu, just not offered to the user.
+    expect(buildArtDirectorPrompt({ angle: { label: "x" } })).toContain("studio packshot");
+  });
+
+  it("is names only, not the explanatory half", () => {
+    for (const name of REGISTER_NAMES) {
+      expect(name).not.toContain(" - ");
+      expect(name.length).toBeLessThan(30);
+    }
+  });
+
+  it("offers enough kinds to be a real choice", () => {
+    expect(REGISTER_NAMES.length).toBeGreaterThanOrEqual(4);
+    expect(REGISTER_NAMES).toContain("before / after");
   });
 });

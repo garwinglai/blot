@@ -66,7 +66,7 @@ function hexes(colors) {
 //
 // Scene-based options come FIRST on purpose. The list is read as a ranking whether
 // or not it is meant as one, and the packshot belongs at the bottom.
-const REGISTERS = [
+export const REGISTERS = [
   "problem moment - the situation the buyer is stuck in, with the product solving it in frame",
   "before / after - the old way on one side, this on the other, same room and same light "
   + "so only the outcome differs",
@@ -79,6 +79,19 @@ const REGISTERS = [
   + "LOOK is the entire argument. It shows nothing and proves nothing, so it is the exception, "
   + "never the default",
 ];
+
+// The register names alone, for surfacing to the USER when Blot asks how they
+// want an ad redrawn. Kinds of shot are the vocabulary of the redraw, and until
+// this was exported the only way to learn it was to already know it: the ask
+// said "a different setting, a mood", which never hints that "make it a
+// before/after" is a thing you can say.
+//
+// Derived from the same list the art director reads, so the menu a user is
+// offered can never drift from the menu the model picks from. The packshot is
+// dropped: it is the deliberate exception down there, not something to suggest.
+export const REGISTER_NAMES = REGISTERS
+  .map((r) => r.split(" - ")[0].trim())
+  .filter((n) => !n.startsWith("studio packshot"));
 
 /**
  * @param {Object} args

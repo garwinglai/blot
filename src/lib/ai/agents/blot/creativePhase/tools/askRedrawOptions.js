@@ -23,6 +23,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { readAdImageText } from "../generation/readAdImageText";
+import { REGISTER_NAMES } from "../generation/buildArtDirectorPrompt";
 import { verifyPlan, readPhaseStateOnly, resolvePlanId } from "./sharedHelpers";
 
 export function createAskRedrawOptionsTool(ctx) {
@@ -121,10 +122,14 @@ export function createAskRedrawOptionsTool(ctx) {
           // the box has an overlay record. The option simply isn't offered.
           suggestion:
             "ASK NOW, IN CHAT, AND STOP. One short line, then the options above as short bullets in "
-            + "your own words. Close by inviting a specific ask: tell them they can also just "
-            + "describe what they want different about the shot (the setting, what's happening in "
-            + "it, what to drop) and you'll work to that. Someone who asks for a redraw usually "
-            + "has something in mind, and it is almost never one of four fixed choices. "
+            + "your own words. Then close by inviting a specific ask about the PICTURE, and name "
+            + "two or three of shot_kinds as examples so they can see what they're allowed to ask "
+            + "for — in plain English, not the labels as given (\"a before and after against "
+            + "whatever it replaces\", \"someone actually using it\", \"a close demo of it "
+            + "working\"). Examples, NOT a second list of bullets: one short sentence, ending "
+            + "with the fact that they can just describe the setting or mood instead. Someone who "
+            + "asks for a redraw usually has something in mind, and it is almost never one of four "
+            + "fixed choices. "
             + "Then WAIT. Do not call propose_ad_regeneration in this turn. "
             + (currentWords
               ? "Quote the current words back exactly as given so they can see what keeping them means. "
