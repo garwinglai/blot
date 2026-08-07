@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  formatLabel,
   buildCampaignName,
   buildAdSetName,
   adSetNavLabel,
@@ -96,5 +97,27 @@ describe("buildAdName", () => {
 
   it("honors a user override", () => {
     expect(buildAdName({ ad_index: 0, name_override: "Hero ad" })).toBe("Hero ad");
+  });
+});
+
+describe("formatLabel", () => {
+  it("does not call an empty cards array a carousel", () => {
+    // Every cohort box carries cards: [] whether or not it is one, and
+    // Array.isArray([]) is true — so every single-image ad was named "| Carousel".
+    expect(formatLabel({ cards: [], asset_id: "a" })).toBe("Static");
+  });
+
+  it("is a carousel once it actually has cards", () => {
+    expect(formatLabel({ cards: [{ asset_id: "a" }, { asset_id: "b" }] })).toBe("Carousel");
+  });
+
+  it("honors an explicit format", () => {
+    expect(formatLabel({ format: "carousel" })).toBe("Carousel");
+    expect(formatLabel({ format: "video" })).toBe("Video");
+    expect(formatLabel({ is_video: true })).toBe("Video");
+  });
+
+  it("falls back to Static", () => {
+    expect(formatLabel({})).toBe("Static");
   });
 });

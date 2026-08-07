@@ -125,7 +125,10 @@ export function adSetNavLabel(adSet, index, { planData } = {}) {
 export function formatLabel(creative) {
   const explicit = clean(creative?.format).toLowerCase();
   if (explicit === "video" || creative?.is_video) return "Video";
-  if (explicit === "carousel" || Array.isArray(creative?.cards)) return "Carousel";
+  // LENGTH, not existence. Every cohort box carries `cards: []` whether or not it
+  // is a carousel, and Array.isArray([]) is true — so every single-image ad in the
+  // editor was named "... | Carousel".
+  if (explicit === "carousel" || (creative?.cards || []).length > 0) return "Carousel";
   return "Static";
 }
 
