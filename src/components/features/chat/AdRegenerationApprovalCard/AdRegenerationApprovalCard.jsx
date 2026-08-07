@@ -73,7 +73,11 @@ export default function AdRegenerationApprovalCard({
   const [accepted, setAccepted] = useState(() =>
     new Set((payload.changes || []).map((c, i) => (c?.unchanged ? null : i)).filter((i) => i != null)),
   );
-  const [redrafting, setRedrafting] = useState(null); // index of the row rerunning
+  // A SET, not one index. Redrafting the headline used to disable every other
+  // row, so wanting another swing at two of four parts meant waiting out the
+  // first before starting the second. Each row is its own request, so each runs
+  // on its own.
+  const [redrafting, setRedrafting] = useState(() => new Set());
   // Picture rows that have already been handed to chat. Their button is spent:
   // the turn is running, and a second click would start a second one.
   const [handedOff, setHandedOff] = useState(() => new Set());
@@ -89,7 +93,10 @@ export default function AdRegenerationApprovalCard({
   // Dismissing is a round trip too (persist the status, refetch the thread). It
   // used to run with no feedback at all, which reads as a frozen button.
   const keeping = phase === "keeping";
-  const locked = busy || keeping || redrafting != null;
+  const locked = busy || keeping;
+  // Approving mid-redraft would write a row that is about to be replaced, so
+  // the card's own buttons still wait for every row to settle. The ROWS don't.
+  const anyRedrafting = redrafting.size > 0;
 
   // Write the card's current content back to the message. Fire-and-report: a
   // failed persist doesn't undo what the user is looking at, it just means a
@@ -122,6 +129,10 @@ export default function AdRegenerationApprovalCard({
     const current = changesRef.current;
     if (!current[index]) return;
     const next = current.map((c, i) => (i === index ? replacement : c));
+    // Advanced HERE, not on the next render. Now that two rows can be in flight
+    // at once, two responses can land before React re-renders, and the second
+    // one reading a pre-first-response ref would drop the first row's result.
+    changesRef.current = next;
     setChanges(next);
     // A redrafted row comes back checked: the user asked for it. Unless it came
     // back the same as the ad again, in which case there's still nothing to apply.
@@ -187,7 +198,7 @@ export default function AdRegenerationApprovalCard({
 
   async function handleRedraft(index) {
     const change = changes[index];
-    if (!change || locked || !planId || adIndex == null) return;
+    if (!change || locked || redrafting.has(index) || !planId || adIndex == null) return;
 
     // A picture is the expensive re-roll and the one worth steering, so it asks
     // in chat instead of firing blind. Sent, not typed into the box: the button
@@ -217,7 +228,7 @@ export default function AdRegenerationApprovalCard({
       return;
     }
 
-    setRedrafting(index);
+    setRedrafting((prev) => new Set(prev).add(index));
     setError(null);
     setNote(null);
     try {
@@ -235,7 +246,11 @@ export default function AdRegenerationApprovalCard({
     } catch (err) {
       setError(err?.message || "Couldn't redraft that. Try again.");
     } finally {
-      setRedrafting(null);
+      setRedrafting((prev) => {
+        const next = new Set(prev);
+        next.delete(index);
+        return next;
+      });
     }
   }
 
@@ -359,8 +374,8 @@ export default function AdRegenerationApprovalCard({
                 key={`${labelOf(change)}-${i}`}
                 change={change}
                 checked={accepted.has(i)}
-                disabled={locked}
-                redrafting={redrafting === i}
+                disabled={locked || redrafting.has(i)}
+                redrafting={redrafting.has(i)}
                 spent={handedOff.has(i)}
                 onToggle={() => toggle(i)}
                 onRedraft={() => handleRedraft(i)}
@@ -382,14 +397,14 @@ export default function AdRegenerationApprovalCard({
               <Button
                 size="sm"
                 onClick={() => handleApprove()}
-                disabled={locked || accepted.size === 0 || !messageIdReady}
+                disabled={locked || anyRedrafting || accepted.size === 0 || !messageIdReady}
               >
                 {/* Counted against the rows that CAN be applied — an unchanged row
                     isn't a choice the user declined, so it shouldn't drag the
                     denominator down and read like something went wrong. */}
                 {busy ? "Applying…" : `Approve ${accepted.size} of ${approvableCount}`}
               </Button>
-              <Button size="sm" variant="ghost" onClick={handleKeep} disabled={locked}>
+              <Button size="sm" variant="ghost" onClick={handleKeep} disabled={locked || anyRedrafting}>
                 {keeping ? "Dismissing…" : "Don't change"}
               </Button>
             </div>
@@ -476,9 +491,16 @@ function ChangeRow({ change, checked, disabled, redrafting, spent, onToggle, onR
   return (
     <Wrapper
       className={`flex gap-2.5 p-2 rounded-md border transition-colors ${
-        unchanged
-          ? "border-slate/15 border-dashed"
-          : `cursor-pointer ${checked ? "border-plum/30 bg-plum/[0.04]" : "border-slate/15 hover:bg-slate/5"}`
+        // A row that's working reads as the loudest thing on the card. It used
+        // to say "Drafting another take…" in the same grey as everything else,
+        // which on a four-row card is easy to miss entirely — and a redraft can
+        // run for a while, so "did that button do anything?" is the wrong
+        // question to leave someone holding.
+        redrafting
+          ? "border-plum/50 bg-plum/[0.07]"
+          : unchanged
+            ? "border-slate/15 border-dashed"
+            : `cursor-pointer ${checked ? "border-plum/30 bg-plum/[0.04]" : "border-slate/15 hover:bg-slate/5"}`
       }`}
     >
       {unchanged ? (
@@ -506,7 +528,18 @@ function ChangeRow({ change, checked, disabled, redrafting, spent, onToggle, onR
           />
         </div>
         {redrafting ? (
-          <p className="text-[12px] text-slate/60">Drafting another take…</p>
+          <div className="space-y-1 text-[12px]">
+            <p className="flex items-center gap-1.5 text-ink font-medium">
+              <ArrowPathIcon className="w-3.5 h-3.5 shrink-0 animate-spin text-plum" aria-hidden="true" />
+              Redrafting the {labelOf(change).toLowerCase()}…
+            </p>
+            {/* What's being replaced stays on screen, so the row keeps its
+                height and the card doesn't jump under the cursor. Copy only:
+                a media row's `current` is asset ids, not something to read. */}
+            {change.kind !== "media" && (
+              <p className="text-slate/50 break-words">{change.current || "(empty)"}</p>
+            )}
+          </div>
         ) : unchanged ? (
           <div className="space-y-1 text-[12px]">
             <p className="text-slate/60 break-words">{change.current || "(empty)"}</p>
