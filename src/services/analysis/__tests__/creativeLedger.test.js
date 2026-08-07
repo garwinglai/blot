@@ -71,6 +71,32 @@ describe("grouping by angle", () => {
     expect(formatCreativeLedger([{ ...leak("a"), angle: null }])).toContain("(angle not recorded)");
   });
 
+  it("treats the same angle stored two ways as ONE angle", () => {
+    // Legacy experiments store a snake_case angle_id; cohort boxes store a human
+    // label. Splitting them showed 8 angles where there were 4, each looking half
+    // as tested — the precise wrong conclusion this block exists to prevent.
+    const out = formatCreativeLedger([
+      { ...leak("a"), angle: "won_t_leak_on_your_floors" },
+      { ...leak("b"), angle: "Won't leak on your floors" },
+    ]);
+    expect((out.match(/^ANGLE: /gm) || []).length).toBe(1);
+    expect(out).toContain("2 executions");
+  });
+
+  it("shows the readable label, not the stored id", () => {
+    const out = formatCreativeLedger([
+      { ...leak("a"), angle: "won_t_leak_on_your_floors" },
+      { ...leak("b"), angle: "Won't leak on your floors" },
+    ]);
+    expect(out).toContain("ANGLE: Won't leak on your floors");
+    expect(out).not.toContain("ANGLE: won_t_leak");
+  });
+
+  it("still shows the id when that is all there is", () => {
+    expect(formatCreativeLedger([{ ...leak("a"), angle: "some_angle_id" }]))
+      .toContain("ANGLE: some_angle_id");
+  });
+
   it("tells Blot to count executions, not just angles", () => {
     expect(formatCreativeLedger([leak("a")])).toContain("COUNT THE EXECUTIONS");
   });

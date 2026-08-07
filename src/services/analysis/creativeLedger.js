@@ -190,14 +190,23 @@ export function formatCreativeLedger(ledger, liveById = {}) {
   // was tried; it cannot say whether it was tried once or three times, and that is
   // the difference between "this angle is dead" and "this angle needs a better
   // shot". Getting that wrong retires a good idea over one bad execution.
+  // Keyed on a NORMALIZED angle, because the same angle is stored two ways: a
+  // snake_case angle_id on legacy experiments ("won_t_leak_on_your_floors") and a
+  // human label on cohort boxes ("Won't leak on your floors"). Grouping on the raw
+  // string split every angle in two, which reads as twice as many angles each half
+  // as tested — the precise wrong conclusion this block exists to prevent.
   const groups = new Map();
   for (const c of ledger) {
-    const key = c.angle || "(angle not recorded)";
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(c);
+    const key = angleKey(c.angle);
+    if (!groups.has(key)) groups.set(key, { label: null, items: [] });
+    const g = groups.get(key);
+    g.items.push(c);
+    // Prefer the human label over the id when both forms are present.
+    if (c.angle && (!g.label || looksLikeId(g.label))) g.label = c.angle;
   }
 
-  const blocks = [...groups.entries()].map(([angle, items]) => {
+  const blocks = [...groups.values()].map(({ label, items }) => {
+    const angle = label || "(angle not recorded)";
     const live = items.map((c) => (c.ad_id ? liveById[String(c.ad_id)] : null));
     const ranCount = items.filter((c, i) => c.pushed && live[i]).length;
     const spend = live.reduce((t, l) => t + (l?.spend_cents || 0), 0);
@@ -254,6 +263,19 @@ export function formatCreativeLedger(ledger, liveById = {}) {
     "These are creatives, not ad ids. Only an explicit [ad <id>] is one — never pass anything else "
     + "from this list to a tool that expects an ad id.",
   ].join("\n") + blocks.join("");
+}
+
+/** Same angle, whichever way it was stored. */
+function angleKey(angle) {
+  return String(angle || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "")
+    .trim() || "_unrecorded";
+}
+
+/** A stored angle_id, not something to show a user. */
+function looksLikeId(s) {
+  return /^[a-z0-9_]+$/.test(String(s || ""));
 }
 
 function truncate(s, n) {
