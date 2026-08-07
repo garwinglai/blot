@@ -4,9 +4,10 @@
  *
  *  1. THE WRONG AD. Draft indexes are 0-based, every surface a person sees is
  *     1-based. Off by one and Blot confidently redraws a different ad.
- *  2. A DIRECTION THAT ISN'T ONE. If the sentence implies the user said what
- *     they wanted changed, Blot skips asking and re-rolls blind, which is the
- *     exact behaviour this button was changed to get away from.
+ *  2. A DIRECTION THAT ISN'T ONE. The button SENDS this, so the user never sees
+ *     it before Blot does. If it implies they already said what they wanted
+ *     changed, Blot skips the question and re-rolls blind, which is the exact
+ *     behaviour this button was changed to get away from.
  */
 
 import { describe, it, expect } from "vitest";

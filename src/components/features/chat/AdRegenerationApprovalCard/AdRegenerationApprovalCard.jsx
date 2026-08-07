@@ -55,7 +55,7 @@ export default function AdRegenerationApprovalCard({
 }) {
   const payload = pendingAction?.payload || {};
   const { plan_id: planId, ad_index: adIndex } = payload;
-  const { openCanvasModal, setComposerPrefill } = useWorkspace();
+  const { openCanvasModal } = useWorkspace();
 
   // The card owns its changes locally so a per-row redraft (or a canvas edit on
   // the proposed image) shows immediately, and persists them back to the message
@@ -71,6 +71,9 @@ export default function AdRegenerationApprovalCard({
     new Set((payload.changes || []).map((c, i) => (c?.unchanged ? null : i)).filter((i) => i != null)),
   );
   const [redrafting, setRedrafting] = useState(null); // index of the row rerunning
+  // Picture rows that have already been handed to chat. Their button is spent:
+  // the turn is running, and a second click would start a second one.
+  const [handedOff, setHandedOff] = useState(() => new Set());
   const [phase, setPhase] = useState("idle");
   const [error, setError] = useState(null);
   const [note, setNote] = useState(null);
@@ -156,19 +159,26 @@ export default function AdRegenerationApprovalCard({
     const change = changes[index];
     if (!change || locked || !planId || adIndex == null) return;
 
-    // A picture is the expensive re-roll and the one worth steering, so it goes
-    // through chat instead of firing blind. The composer is a better box than
-    // anything this card could hold: unlimited, droppable, and the ask ends up
-    // in the conversation where there's a record of it. Enter with the sentence
-    // untouched is exactly the old blind re-roll, one keystroke later.
+    // A picture is the expensive re-roll and the one worth steering, so it asks
+    // in chat instead of firing blind. Sent, not typed into the box: the button
+    // means "redraw this", and making the user press Enter on a sentence Blot
+    // wrote for them is a step that changes nothing. Blot answers by asking
+    // what to keep (ask_redraw_options), so the steering happens there, in their
+    // own words, with as much detail as they want.
     //
     // Copy rows keep the direct path. A headline re-roll is instant and cheap
     // and you can judge it at a glance, so routing it through a chat turn would
     // make a one-second action into a conversation.
     if (change.kind === "media") {
+      if (handedOff.has(index) || typeof window === "undefined") return;
       setError(null);
-      setComposerPrefill({ prompt: buildRedrawPrompt(change, adIndex) });
-      setNote("Sent to the chat box below. Add what you want different, or press Enter for another take.");
+      setHandedOff((prev) => new Set(prev).add(index));
+      // planId scopes the turn to this plan WITHOUT pinning it to a campaign,
+      // so Blot resolves the right ad even from an unscoped thread.
+      window.dispatchEvent(new CustomEvent("blot:auto-send", {
+        detail: { planId, text: buildRedrawPrompt(change, adIndex) },
+      }));
+      setNote("Asked Blot to redraw this. It'll check what you want different just below.");
       return;
     }
 
@@ -316,6 +326,7 @@ export default function AdRegenerationApprovalCard({
                 checked={accepted.has(i)}
                 disabled={locked}
                 redrafting={redrafting === i}
+                spent={handedOff.has(i)}
                 onToggle={() => toggle(i)}
                 onRedraft={() => handleRedraft(i)}
                 onEditImage={(urlIndex) => handleEditProposedImage(i, urlIndex)}
@@ -419,7 +430,7 @@ const UNCHANGED_NOTES = {
  * it owes them an answer — but it carries no checkbox, because there is nothing
  * to apply. Its redraft button is the whole point of it being here.
  */
-function ChangeRow({ change, checked, disabled, redrafting, onToggle, onRedraft, onEditImage }) {
+function ChangeRow({ change, checked, disabled, redrafting, spent, onToggle, onRedraft, onEditImage }) {
   const unchanged = Boolean(change.unchanged);
   const Wrapper = unchanged ? "div" : "label";
   return (
@@ -451,6 +462,7 @@ function ChangeRow({ change, checked, disabled, redrafting, onToggle, onRedraft,
             disabled={disabled}
             spinning={redrafting}
             toChat={change.kind === "media"}
+            spent={spent}
           />
         </div>
         {redrafting ? (
@@ -482,8 +494,12 @@ function ChangeRow({ change, checked, disabled, redrafting, onToggle, onRedraft,
   * the label has to say that, or the picture appearing to do nothing reads as a
   * broken button.
   */
-function RedraftButton({ onClick, disabled, spinning, toChat = false }) {
-  const label = toChat ? "Redraw this in chat" : "Redraft just this part";
+function RedraftButton({ onClick, disabled, spinning, toChat = false, spent = false }) {
+  const label = spent
+    ? "Already asked. Blot is on it in the chat below"
+    : toChat
+      ? "Redraw this in chat"
+      : "Redraft just this part";
   return (
     <button
       type="button"
@@ -492,7 +508,7 @@ function RedraftButton({ onClick, disabled, spinning, toChat = false }) {
         e.stopPropagation();
         onClick?.();
       }}
-      disabled={disabled}
+      disabled={disabled || spent}
       title={label}
       aria-label={label}
       className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full border border-slate/25 text-slate hover:text-plum hover:border-plum/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
