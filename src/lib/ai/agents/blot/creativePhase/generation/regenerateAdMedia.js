@@ -17,6 +17,7 @@
 
 import { MIN_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
+import { readAdImageText } from "./readAdImageText";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
 import { meterFor } from "@/lib/billing/credits";
@@ -42,6 +43,27 @@ export async function resolveAdMediaType(supabase, userId, box) {
     .eq("user_id", userId)
     .maybeSingle();
   return (asset?.mime_type || "").startsWith("video/") ? "video" : "image";
+}
+
+/**
+ * The words on this ad's CURRENT picture, when we're keeping them and the ad has
+ * no record of what they are.
+ *
+ * Only runs on the one case that needs it: mode `keep`, nothing stored, no
+ * explicit replacement, and an image to look at. Every ad made before the box
+ * started storing its overlay is that case exactly once — the recovered words are
+ * persisted on approval, so the second redraw of the same ad reads nothing.
+ *
+ * Null means no words to keep, which is a real answer for a picture that never
+ * had any.
+ */
+export async function recoverWords({ supabase, userId, box, overlayMode, overlayText }) {
+  if (overlayMode !== "keep") return null;
+  if (box?.overlay?.text) return null;
+  if (typeof overlayText === "string" && overlayText.trim()) return null;
+  if (!box?.asset_id) return null;
+  const urls = await resolveAssetUrls(supabase, userId, [box.asset_id]);
+  return (await readAdImageText(urls?.[box.asset_id])) || null;
 }
 
 /**
@@ -161,7 +183,24 @@ export async function regenerateAdMedia({
   const mode = resolved.mode === "as_is" ? "seed" : resolved.mode;
 
   const product = getPlanProduct(plan?.plan_data) || plan?.plan_data?.product || null;
-  const overlayArgs = resolveOverlay({ box, overlayMode, overlayText });
+  // RECOVER THE WORDS HERE, not further up the call chain. The read used to live
+  // only in ask_redraw_options, so "keep the words" worked when Blot had just
+  // asked and silently produced a clean image on every other route: the refresh
+  // icon on the approval card, and any turn where the user was SPECIFIC enough
+  // ("keep the same text") that Blot skipped the ask. The more precise the user
+  // was, the less it worked.
+  //
+  // Worse, it failed even when the words were known: Blot quoted "1,000s of pet
+  // parents switched" back to the user, they said keep it, and `keep` then looked
+  // the words up on the ad, where nothing was stored. Reading them at the point of
+  // generation means every route gets the same answer and nothing has to be
+  // carried through the conversation.
+  const recovered = await recoverWords({ supabase, userId, box, overlayMode, overlayText });
+  const overlayArgs = resolveOverlay({
+    box: recovered ? { ...box, overlay: recovered } : box,
+    overlayMode,
+    overlayText,
+  });
   // What the shot being replaced actually was. The prompt that made it is saved
   // on its asset, so this costs one read and is the only thing that differs
   // between two runs of an otherwise identical brief.
@@ -281,13 +320,14 @@ export async function regenerateAdMedia({
     assetId: saved.data.id,
     previewUrl: saved.data.url || null,
     mediaType,
-    overlay: nextOverlay({ box, overlayMode, overlayText }),
+    overlay: nextOverlay({ box, overlayMode, overlayText, recovered }),
     // What actually happened to the words, so the caller can't narrate a
     // carry-over that didn't happen. Asking for "keep" on an ad with no record
     // of its own words is silently a "none" — the picture comes back clean and
     // the only person who knows is the one looking at it.
     overlay_mode: overlayMode,
     words_carried: overlayArgs.directedOverlayText || null,
+    words_recovered: !!recovered,
   };
 }
 
@@ -300,10 +340,17 @@ export async function regenerateAdMedia({
  * it is right. Replaying stale words onto an image that says something else is
  * the failure mode this whole field exists to prevent.
  */
-export function nextOverlay({ box, overlayMode, overlayText }) {
+export function nextOverlay({ box, overlayMode, overlayText, recovered = null }) {
   const explicit = typeof overlayText === "string" && overlayText.trim() ? overlayText.trim() : null;
   if (overlayMode === "none") return null;
   if (overlayMode === "new") return explicit ? { text: explicit, callouts: [], cta: null } : null;
+  if (explicit) {
+    return { text: explicit, callouts: box?.overlay?.callouts || [], cta: box?.overlay?.cta || null };
+  }
+  // Words read back off the picture rather than remembered. Writing them down is
+  // what stops this ad ever needing the vision call again, and the user has just
+  // approved an image built from them.
+  if (recovered) return recovered;
   // keep — same words, same record. Nothing to write.
-  return explicit ? { text: explicit, callouts: box?.overlay?.callouts || [], cta: box?.overlay?.cta || null } : undefined;
+  return undefined;
 }

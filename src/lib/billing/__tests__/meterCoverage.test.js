@@ -58,7 +58,7 @@ const COVERED_BY_SCOPE = {
   "lib/ai/agents/blot/creativePhase/generation/artDirectAd.js": "generateOneCreative + runBlot (via generate_ad tool)",
   // Reads an existing ad's on-image words back so a redraw can keep them. Only
   // ever called from the ask_redraw_options chat tool, inside runBlot's turn scope.
-  "lib/ai/agents/blot/creativePhase/generation/readAdImageText.js": "runBlot (via ask_redraw_options tool)",
+  "lib/ai/agents/blot/creativePhase/generation/readAdImageText.js": "runBlot (ask_redraw_options + propose_ad_regeneration) + redraft-part route",
 
   // Campaign push.
   "lib/ai/agents/strategist/generateAngleTestFraming.js": "api/plans/[id]/push route",

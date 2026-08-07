@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { resolveOverlay, nextOverlay, describePriorShot } from "../regenerateAdMedia";
+import { resolveOverlay, nextOverlay, describePriorShot, recoverWords } from "../regenerateAdMedia";
 import { buildArtDirectorPrompt } from "../buildArtDirectorPrompt";
 import { applyBind, applyRowUpdate, normalizeOverlay } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
@@ -182,5 +182,51 @@ describe("the art director is told not to repeat the shot it is replacing", () =
 
   it("says nothing about a prior shot on a first build", () => {
     expect(buildArtDirectorPrompt({ angle: { label: "x" } })).not.toContain("REPLACING");
+  });
+});
+
+describe("recovering the words at generation time", () => {
+  const sb = (url) => ({
+    from: () => ({ select: () => ({ in: () => ({ eq: async () => ({ data: [{ id: "a", url }] }) }) }) }),
+  });
+  const args = { supabase: sb("https://img"), userId: "u", overlayMode: "keep", overlayText: null };
+
+  it("skips the read when the ad already remembers its words", async () => {
+    expect(await recoverWords({ ...args, box: BOX })).toBeNull();
+  });
+
+  it("skips the read when the user gave explicit words", async () => {
+    expect(await recoverWords({ ...args, box: { asset_id: "a" }, overlayText: "25% OFF" })).toBeNull();
+  });
+
+  it("skips the read when the words are not being kept", async () => {
+    for (const overlayMode of ["new", "none"]) {
+      expect(await recoverWords({ ...args, box: { asset_id: "a" }, overlayMode })).toBeNull();
+    }
+  });
+
+  it("skips the read when there is no picture to read", async () => {
+    expect(await recoverWords({ ...args, box: {} })).toBeNull();
+  });
+});
+
+describe("persisting what was recovered", () => {
+  const recovered = { text: "1,000s of pet parents switched", callouts: [], cta: null };
+
+  it("writes recovered words down, so the ad never needs reading twice", () => {
+    expect(nextOverlay({ box: { ad_index: 0 }, overlayMode: "keep", recovered })).toEqual(recovered);
+  });
+
+  it("still writes nothing when the ad already remembered its own words", () => {
+    expect(nextOverlay({ box: BOX, overlayMode: "keep", recovered: null })).toBeUndefined();
+  });
+
+  it("the user's explicit words outrank anything recovered", () => {
+    const out = nextOverlay({ box: BOX, overlayMode: "keep", overlayText: "25% OFF", recovered });
+    expect(out.text).toBe("25% OFF");
+  });
+
+  it("a wordless redraw still clears the record, recovery or not", () => {
+    expect(nextOverlay({ box: BOX, overlayMode: "none", recovered })).toBeNull();
   });
 });
