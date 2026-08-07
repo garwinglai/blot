@@ -29,12 +29,29 @@ const MAX_CREATIVES = 40;
 /**
  * @param {Object} supabase — user-scoped client
  * @param {string} userId
- * @param {string} campaignId — the INTERNAL campaigns.id (campaign_entity_id on the plan)
+ * @param {string} campaignId — the internal campaigns.id OR the Meta campaign id;
+ *        resolved to the internal one, which is what campaign_entity_id holds
  * @returns {Promise<Array<{ad_id, angle, hook, headline, primary_text, image_url, pushed, built_at}>>}
  */
 export async function fetchCreativeLedger(supabase, userId, campaignId) {
   if (!campaignId) return [];
   try {
+    // Callers hand this either the internal campaigns.id or the Meta campaign id,
+    // depending on which surface opened the campaign. campaign_entity_id only ever
+    // holds the internal one, so resolve first — matching the raw argument would
+    // silently return nothing for every campaign opened by its Meta id.
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(campaignId);
+    let entityId = isUuid ? campaignId : null;
+    if (!entityId) {
+      const { data: row } = await supabase
+        .from("campaigns")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("meta_campaign_id", String(campaignId))
+        .maybeSingle();
+      entityId = row?.id || null;
+    }
+    if (!entityId) return [];
     // Plans for this campaign. Two shapes are in the wild — a single
     // campaign_entity_id and a campaign_entity_ids array — so match either.
     const { data: plans } = await supabase
@@ -43,9 +60,9 @@ export async function fetchCreativeLedger(supabase, userId, campaignId) {
       .eq("user_id", userId);
     const planIds = (plans || [])
       .filter((p) =>
-        String(p.campaign_entity_id || "") === String(campaignId)
+        String(p.campaign_entity_id || "") === String(entityId)
         || (Array.isArray(p.campaign_entity_ids)
-          && p.campaign_entity_ids.map(String).includes(String(campaignId))))
+          && p.campaign_entity_ids.map(String).includes(String(entityId))))
       .map((p) => p.id);
     if (!planIds.length) return [];
 

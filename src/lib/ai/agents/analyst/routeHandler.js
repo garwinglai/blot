@@ -13,6 +13,7 @@
 import { fetchCampaignContext } from "@/services/meta";
 import { buildCampaignContext, buildStrategyLedgerContext } from "@/services/analysis/buildCampaignContext";
 import { buildCreativeHistoryContext } from "@/services/analysis/creativeHistoryContext";
+import { fetchCreativeLedger, formatCreativeLedger } from "@/services/analysis/creativeLedger";
 
 /**
  * @param {Object} args
@@ -44,8 +45,27 @@ export async function buildCampaignAnalystContext({ supabase, userId, campaignId
       cost_per_result_cents: a.insights?.costPerResult || 0,
     })),
   );
+  // The FULL build history, including creatives that were paused, deleted or never
+  // pushed. The block above it only covers what Meta still returns. This path is
+  // the pinned analyst chat; the panel gets the same block via
+  // assembleCampaignContext, and a campaign must not have a shallower creative
+  // memory depending on which door it was opened through.
+  const ledger = await fetchCreativeLedger(supabase, userId, campaignId);
+  const creativeLedger = ledger.length
+    ? formatCreativeLedger(
+        ledger,
+        Object.fromEntries((ads || []).map((a) => [String(a.id), {
+          spend_cents: a.insights?.spend || 0,
+          conversions: a.insights?.conversions || 0,
+          cost_per_result_cents: a.insights?.costPerResult || 0,
+          status: a.status,
+        }])),
+      )
+    : "";
+
   return {
     campaignContext:
-      (summary || "") + (healthContext || "") + (strategyLedger || "") + (creativeHistory || ""),
+      (summary || "") + (healthContext || "") + (strategyLedger || "")
+      + (creativeLedger || "") + (creativeHistory || ""),
   };
 }
