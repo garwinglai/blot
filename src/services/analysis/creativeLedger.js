@@ -24,6 +24,8 @@
  * nobody ever tested.
  */
 
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
+
 const MAX_CREATIVES = 40;
 
 /**
@@ -51,7 +53,10 @@ export async function fetchCreativeLedger(supabase, userId, campaignId) {
         .maybeSingle();
       entityId = row?.id || null;
     }
-    if (!entityId) return [];
+    if (!entityId) {
+      dogfoodLog(`[creativeLedger] no campaigns row for ${campaignId} — no history`);
+      return [];
+    }
     // Plans for this campaign. Two shapes are in the wild — a single
     // campaign_entity_id and a campaign_entity_ids array — so match either.
     const { data: plans } = await supabase
@@ -64,7 +69,13 @@ export async function fetchCreativeLedger(supabase, userId, campaignId) {
         || (Array.isArray(p.campaign_entity_ids)
           && p.campaign_entity_ids.map(String).includes(String(entityId))))
       .map((p) => p.id);
-    if (!planIds.length) return [];
+    if (!planIds.length) {
+      // An empty ledger and a campaign with genuinely no history are the same
+      // silence downstream, and Blot reads that silence as "nothing tested". Say
+      // which one this is, or diagnosing it is guesswork.
+      dogfoodLog(`[creativeLedger] campaign ${entityId}: 0 plans of ${(plans || []).length} for this user`);
+      return [];
+    }
 
     // MODERN PLANS LIVE HERE. Everything built since the v5 rebuild is a box in
     // creative_cohort_drafts, and creative_experiments is not written at all — so
@@ -100,7 +111,10 @@ export async function fetchCreativeLedger(supabase, userId, campaignId) {
       .in("plan_id", planIds);
     // Legacy plans (and chat refreshes pushed via propose_creative) still land in
     // generated_ads. Both sources are live, so read both rather than picking one.
-    if (!exps?.length) return fromDrafts.slice(0, MAX_CREATIVES);
+    if (!exps?.length) {
+      dogfoodLog(`[creativeLedger] campaign ${entityId}: ${fromDrafts.length} creatives from cohort drafts, no legacy experiments`);
+      return fromDrafts.slice(0, MAX_CREATIVES);
+    }
     const expById = Object.fromEntries(exps.map((e) => [e.id, e]));
 
     const { data: ads } = await supabase
@@ -133,7 +147,9 @@ export async function fetchCreativeLedger(supabase, userId, campaignId) {
 
     // Ads that reached Meta first — they carry the money, and an idea with real
     // spend behind it is the more useful thing to read at the top of the list.
-    return [...fromAds, ...fromDrafts].slice(0, MAX_CREATIVES);
+    const out = [...fromAds, ...fromDrafts].slice(0, MAX_CREATIVES);
+    dogfoodLog(`[creativeLedger] campaign ${entityId}: ${out.length} creatives (${fromAds.length} pushed, ${fromDrafts.length} from drafts) across ${planIds.length} plan(s)`);
+    return out;
   } catch (err) {
     console.error("[fetchCreativeLedger] Failed:", err.message);
     return [];
