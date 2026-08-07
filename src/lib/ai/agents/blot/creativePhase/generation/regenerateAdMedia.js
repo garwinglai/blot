@@ -127,6 +127,7 @@ export async function regenerateAdMedia({
   const mode = resolved.mode === "as_is" ? "seed" : resolved.mode;
 
   const product = getPlanProduct(plan?.plan_data) || plan?.plan_data?.product || null;
+  const overlayArgs = resolveOverlay({ box, overlayMode, overlayText });
   const baseArgs = {
     ctx: { imageModel: ctx?.imageModel || null, userId, supabase },
     supabase,
@@ -146,7 +147,7 @@ export async function regenerateAdMedia({
     // The words ON the picture are a different thing from Meta copy, and they
     // are the ad's hook. "keep" replays what this ad already says; "new" hands
     // the art director a blank and lets it write to the shot it designs.
-    ...resolveOverlay({ box, overlayMode, overlayText }),
+    ...overlayArgs,
     // A redraw with no direction is a re-roll of the same brief. With one, it's
     // the user's ask and it outranks the rotation, exactly like the chat path's
     // scene prompt.
@@ -242,6 +243,12 @@ export async function regenerateAdMedia({
     previewUrl: saved.data.url || null,
     mediaType,
     overlay: nextOverlay({ box, overlayMode, overlayText }),
+    // What actually happened to the words, so the caller can't narrate a
+    // carry-over that didn't happen. Asking for "keep" on an ad with no record
+    // of its own words is silently a "none" — the picture comes back clean and
+    // the only person who knows is the one looking at it.
+    overlay_mode: overlayMode,
+    words_carried: overlayArgs.directedOverlayText || null,
   };
 }
 

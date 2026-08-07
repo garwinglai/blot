@@ -211,6 +211,18 @@ export function createProposeAdRegenerationTool(ctx) {
         const unchanged = changes.filter((c) => c.unchanged).map((c) => c.field);
         const realChanges = changes.length - unchanged.length;
 
+        // "Keep the words" on an ad with NO record of its own words is silently a
+        // wordless redraw. Every ad built before the box started storing its
+        // overlay is in exactly this state, so this is not an edge case — and the
+        // model, having asked for "keep", will otherwise report that the headline
+        // carried over while looking at a clean picture.
+        const wordsLost =
+          regenerate_media
+          && !mediaFailed
+          && (overlay_mode || "keep") === "keep"
+          && !mediaResult?.words_carried
+          && mediaResult?.mediaType === "image";
+
         progress.finish();
         return JSON.stringify({
           ok: true,
@@ -221,10 +233,19 @@ export function createProposeAdRegenerationTool(ctx) {
           unchanged_parts: unchanged.length > 0 ? unchanged : undefined,
           copy_failed: copyFailed || undefined,
           media_failed: mediaFailed ? (mediaResult?.message || true) : undefined,
+          words_on_new_image: regenerate_media && !mediaFailed
+            ? (mediaResult?.words_carried || null)
+            : undefined,
+          words_lost: wordsLost || undefined,
           suggestion:
-            unchanged.length > 0
-              ? `Name ONLY the parts that actually changed. ${unchanged.join(", ")} came back the same as what's on the ad — say that plainly in the same breath and mention they can hit the redraft button on that row for another take. Never imply a part changed when it didn't.`
-              : undefined,
+            [
+              unchanged.length > 0
+                ? `Name ONLY the parts that actually changed. ${unchanged.join(", ")} came back the same as what's on the ad — say that plainly in the same breath and mention they can hit the redraft button on that row for another take. Never imply a part changed when it didn't.`
+                : null,
+              wordsLost
+                ? "You asked to KEEP this ad's words, but there is no record of what its picture said, so the new one came back with NO text on it. Do NOT tell the user the headline carried over — it didn't. Say plainly that this ad was built before Blot started saving its on-image text, so the redraw came out clean, and ask what they want it to say (offering the ad's headline as the obvious candidate). Then call again with overlay_mode 'new' and overlay_text set."
+                : null,
+            ].filter(Boolean).join(" ") || undefined,
           pending_action: {
             action: "propose_ad_regeneration",
             payload: {

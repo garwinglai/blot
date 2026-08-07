@@ -115,3 +115,21 @@ describe("normalizeOverlay", () => {
     expect(normalizeOverlay(null)).toBeNull();
   });
 });
+
+describe("an ad with no overlay record (built before the box stored one)", () => {
+  it("has nothing to keep, so 'keep' carries no words", () => {
+    // Every ad built before this field existed is in this state. The redraw comes
+    // back clean, and the only signal is the picture itself — which is why the
+    // tool has to report words_carried instead of letting the model assume.
+    const out = resolveOverlay({ box: { ad_index: 0, overlay: null }, overlayMode: "keep" });
+    expect(out.directedOverlayText).toBeNull();
+  });
+
+  it("does not silently substitute the ad's Meta headline for what the image said", () => {
+    // "A pee pad worth showing off" is the Meta headline; the image said "Pads
+    // that match your home". Stamping one in place of the other is not "keeping
+    // the words", it's quietly changing the ad.
+    const box = { ad_index: 0, overlay: null, copy: { headlines: [{ text: "A pee pad worth showing off" }] } };
+    expect(resolveOverlay({ box, overlayMode: "keep" }).directedOverlayText).toBeNull();
+  });
+});
