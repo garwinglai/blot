@@ -148,6 +148,7 @@ export function buildArtDirectorPrompt({
   cardScene = null,
   replacingDirection = null,
   assignedRegister = null,
+  peerRegisters = [],
 } = {}) {
   // Awareness decides what the picture has to accomplish before it can sell
   // anything: a reader who doesn't know the problem exists cannot be closed by a
@@ -320,7 +321,20 @@ export function buildArtDirectorPrompt({
     assignedRegister
       ? `This ad's slot in the set is "${assignedRegister}", so start there. It is a starting point, `
         + "not an order: if this angle is genuinely better argued another way, take the other way and "
-        + "make it count. What you must NOT do is land on the same staging as the rest of the set."
+        + "make it count."
+      : null,
+    // The rotation alone was not enough. It guarantees different LABELS, not
+    // different PICTURES: dogfooding a four-ad set, the ad assigned "problem
+    // moment" staged it as the old pad beside the new one, and the ad assigned
+    // "before / after" staged the same split. Two registers, one photograph.
+    // Every ad's slot is known before any of them generate, so each one can be
+    // told what the others are taking rather than guessing.
+    peerRegisters.length
+      ? `The OTHER ads in this set are taking: ${peerRegisters.map((r) => `"${r}"`).join(", ")}. `
+        + "Stay out of their territory. That means the finished PICTURE, not just the label — a "
+        + "problem moment staged as the old thing beside the new one IS a before/after, whatever "
+        + "you call it. If your slot's most obvious staging collides with one of theirs, take a "
+        + "different staging."
       : null,
     "Choose the one that sells THIS angle hardest, and let the reader's awareness decide: someone "
     + "who doesn't know the problem exists needs to SEE the problem, so a problem moment or a "

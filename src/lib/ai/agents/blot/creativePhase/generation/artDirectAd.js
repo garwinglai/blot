@@ -112,12 +112,14 @@ export async function artDirectAd({
   cardScene = null,
   replacingDirection = null,
   assignedRegister = null,
+  peerRegisters = [],
   productImageUrls = [],
 }) {
   try {
     const brief = buildArtDirectorPrompt({
       product, business, angle, offer, headline, callouts, cta, brand,
       siblingDirections, userScene, cardScene, replacingDirection, assignedRegister,
+      peerRegisters,
     });
 
     const content = [{ type: "text", text: brief }];
@@ -136,7 +138,13 @@ export async function artDirectAd({
     const { object } = await Promise.race([call, timeout]);
 
     const written = typeof object?.image_prompt === "string" ? object.image_prompt.trim() : "";
-    if (!written) return null;
+    // Distinct from the catch below: the call SUCCEEDED and came back empty.
+    // Both end in the template, so without saying which, the two are
+    // indistinguishable after the fact.
+    if (!written) {
+      console.warn("[artDirectAd] returned an empty prompt, falling back to template");
+      return null;
+    }
 
     const parts = [IDENTITY_LOCK, written];
 

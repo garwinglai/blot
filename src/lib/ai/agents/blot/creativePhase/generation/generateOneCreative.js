@@ -47,6 +47,7 @@ import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateSingleAd } from "./generateSingleAd";
 import { generateReplicationConcept } from "./generateReplicationConcept";
+import { logEvent } from "@/lib/utils/eventLog";
 
 // fetchProductGrounding lives in @/lib/ai/shared/productImages (imported above)
 // — shared with the generate_ad image tool instead of duplicated here.
@@ -81,6 +82,7 @@ async function generateOneCreativeImpl({
   creativeCtx = null, // optional pre-built context (generate-all reuses one)
   replacingDirection = null, // on a REDRAW, what the shot being replaced looked like
   siblingDirections = [],    // one-liners for the other ads in this set, so far
+  peerAdIndexes = [],        // the OTHER ads in this set, so their slots can be avoided
   cardScene = null,   // carousel scaffolding: this card's role in the story. Added
                       // to the angle brief (not a user scene, so it doesn't lock
                       // the image model into literal mode).
@@ -395,9 +397,31 @@ async function generateOneCreativeImpl({
         // A carousel card is one frame of ONE ad, so it takes its variety from
         // cardScene instead and must not be pushed onto a different register.
         assignedRegister: cardScene ? null : registerForAdIndex(adIndex),
+        // Known before ANY box generates, so this works under concurrency where
+        // the sibling summaries do not.
+        peerRegisters: cardScene
+          ? []
+          : [...new Set((peerAdIndexes || []).map(registerForAdIndex))]
+              .filter((r) => r !== registerForAdIndex(adIndex)),
         productImageUrls: seedUrls,
       })
     : null;
+
+  // The art director failing is a QUALITY degrade, not an error: the ad still
+  // builds, off the old template, and looks visibly plainer than its siblings.
+  // Dogfooding a four-ad set, one ad came back templated and the only trace was
+  // a console.warn nobody was watching — the shape of bug this build keeps
+  // producing. Record it where it can be found after the fact.
+  if (isArtDirectorEnabled() && !directed?.prompt) {
+    logEvent({
+      level: "warn",
+      source: "creative-generation",
+      eventType: "art_director.fell_back_to_template",
+      message: "Art director returned nothing, so this ad was built from the template",
+      context: { plan_id: plan?.id || null, ad_index: adIndex ?? null, has_user_scene: !!userScene },
+      userId,
+    }).catch(() => {});
+  }
 
   const instruction = directed?.prompt || buildAdInstruction({
     prompt: direction,

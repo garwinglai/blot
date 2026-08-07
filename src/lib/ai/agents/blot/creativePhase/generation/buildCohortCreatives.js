@@ -443,6 +443,11 @@ async function buildCohortCreativesImpl({
           // Snapshot, not the live array — a later push mid-call would change
           // the brief under the model.
           siblingDirections: [...shotSoFar],
+          // Every box's slot is known up front, so each ad can be told what the
+          // others are taking instead of waiting for them to finish.
+          // Every box in the set, not just the ones being built now: an ad that
+          // is already finished still occupies its staging on the page.
+          peerAdIndexes: (creatives || []).map((b) => b.ad_index).filter((i) => i !== box.ad_index),
         });
         if (candidate.instruction) lastInstruction = candidate.instruction;
         if (candidate.directionSummary) shotSoFar.push(candidate.directionSummary);

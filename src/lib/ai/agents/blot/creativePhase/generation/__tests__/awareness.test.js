@@ -160,10 +160,37 @@ describe("spreading a set across registers", () => {
     const p = buildArtDirectorPrompt({ angle: { label: "x" }, assignedRegister: "before / after" });
     expect(p).toContain('slot in the set is "before / after"');
     expect(p).toMatch(/starting point,\s+not an order/);
-    expect(p).toContain("must NOT do is land on the same staging");
   });
 
   it("says nothing about a slot when none was assigned", () => {
     expect(buildArtDirectorPrompt({ angle: { label: "x" } })).not.toContain("slot in the set");
+  });
+});
+
+describe("staying out of the other ads' territory", () => {
+  // The rotation alone was not enough. Dogfooding a four-ad set, the ad assigned
+  // "problem moment" staged the old pad beside the new one, and the ad assigned
+  // "before / after" staged the same split: two register labels, one photograph.
+  // Every slot is known before any ad generates, so each can be told the others.
+  it("names what the other ads are taking", () => {
+    const p = buildArtDirectorPrompt({
+      angle: { label: "x" },
+      assignedRegister: "problem moment",
+      peerRegisters: ["before / after", "payoff in use"],
+    });
+    expect(p).toContain('"before / after", "payoff in use"');
+    expect(p).toContain("Stay out of their territory");
+  });
+
+  it("judges the picture, not the label", () => {
+    // The whole failure mode: a "problem moment" staged as old-beside-new IS a
+    // before/after however it is labelled, so the instruction has to say so.
+    const p = buildArtDirectorPrompt({ angle: { label: "x" }, peerRegisters: ["before / after"] });
+    expect(p).toContain("the finished PICTURE, not just the label");
+  });
+
+  it("says nothing when this is the only ad", () => {
+    expect(buildArtDirectorPrompt({ angle: { label: "x" }, assignedRegister: "problem moment" }))
+      .not.toContain("Stay out of their territory");
   });
 });
