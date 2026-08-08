@@ -12,6 +12,9 @@ import { XMarkIcon } from "@heroicons/react/24/outline";
  * @param {string} title - Optional modal title (centered by default)
  * @param {string} maxWidth - Tailwind max-width class (default: "max-w-md")
  * @param {boolean} showCloseButton - Show X button in header (default: false)
+ * @param {ReactNode} titleAccessory - Optional node on the title row, pushed right
+ *   and sitting just left of the X. For a status pill or badge that belongs to
+ *   the title rather than the body.
  * @param {boolean} darkBackdrop - Use darker backdrop (default: false)
  * @param {boolean} glow - Add glow effect to modal (default: false)
  * @param {ReactNode} children - Modal content
@@ -22,6 +25,7 @@ export default function Modal({
   title,
   maxWidth = "max-w-md",
   showCloseButton = false,
+  titleAccessory = null,
   darkBackdrop = false,
   glow = false,
   // Backdrop click and Escape close by default. Set either false for modals
@@ -87,14 +91,17 @@ export default function Modal({
           className={`relative bg-paper rounded-2xl shadow-xl border border-silver/30 w-full ${maxWidth} ${heightClass || "max-h-[90vh]"} flex flex-col overflow-hidden`}
           style={glowStyle}
         >
-          {(title || showCloseButton) && (
-            <div className="shrink-0 flex items-center justify-between px-6 pt-6 pb-4">
+          {(title || showCloseButton || titleAccessory) && (
+            <div className="shrink-0 flex items-center justify-between gap-3 px-6 pt-6 pb-4">
               {title && <h3 className="text-lg font-medium text-ink">{title}</h3>}
-              {showCloseButton && (
-                <button onClick={onClose} className="p-1 hover:bg-coal/10 rounded transition-colors" aria-label="Close modal">
-                  <XMarkIcon className="w-5 h-5 text-slate" />
-                </button>
-              )}
+              <div className="flex items-center gap-3">
+                {titleAccessory}
+                {showCloseButton && (
+                  <button onClick={onClose} className="p-1 hover:bg-coal/10 rounded transition-colors" aria-label="Close modal">
+                    <XMarkIcon className="w-5 h-5 text-slate" />
+                  </button>
+                )}
+              </div>
             </div>
           )}
           <div className="flex-1 min-h-0 overflow-y-auto px-6 pb-6">{children}</div>
@@ -108,21 +115,34 @@ export default function Modal({
           style={glowStyle}
         >
           {/* Header with optional close button */}
-          {(title || showCloseButton) && (
-            <div className={`${showCloseButton ? "flex items-center justify-between" : ""} mb-4`}>
+          {(title || showCloseButton || titleAccessory) && (
+            <div
+              className={`${
+                showCloseButton || titleAccessory ? "flex items-center justify-between gap-3" : ""
+              } mb-4`}
+            >
               {title && (
-                <h3 className={`text-lg font-medium text-ink ${!showCloseButton ? "text-center" : ""}`}>
+                <h3
+                  className={`text-lg font-medium text-ink ${
+                    !showCloseButton && !titleAccessory ? "text-center" : ""
+                  }`}
+                >
                   {title}
                 </h3>
               )}
-              {showCloseButton && (
-                <button
-                  onClick={onClose}
-                  className="p-1 hover:bg-coal/10 rounded transition-colors"
-                  aria-label="Close modal"
-                >
-                  <XMarkIcon className="w-5 h-5 text-slate" />
-                </button>
+              {(titleAccessory || showCloseButton) && (
+                <div className="flex items-center gap-3">
+                  {titleAccessory}
+                  {showCloseButton && (
+                    <button
+                      onClick={onClose}
+                      className="p-1 hover:bg-coal/10 rounded transition-colors"
+                      aria-label="Close modal"
+                    >
+                      <XMarkIcon className="w-5 h-5 text-slate" />
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           )}

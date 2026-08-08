@@ -1,8 +1,9 @@
 import { PAID_PLAN_IDS, priceOptionFor } from "@/lib/billing/creditConfig";
+import { SPEND_FLOOR_MULTIPLE } from "@/lib/billing/challengeEligibility";
 
-// Ad spend the challenge asks for, as a multiple of the subscription cost.
-// Lives here rather than in content because the dollar figures are derived.
-export const SPEND_MULTIPLE = 3;
+// Ad spend the challenge asks for, as a multiple of the subscription cost. The
+// multiple itself lives with the rules, so the terms and the tracker agree.
+export const SPEND_MULTIPLE = SPEND_FLOOR_MULTIPLE;
 
 // "$59 or $119" — read from the plan table so the offer can never quote a price
 // we no longer charge.

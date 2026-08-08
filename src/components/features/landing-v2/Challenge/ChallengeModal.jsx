@@ -1,24 +1,19 @@
 "use client";
 
-import { useState } from "react";
 import { Modal } from "@/components/ui";
 import { CHALLENGE } from "@/content/landing-v2";
-import ChallengeTabs from "./ChallengeTabs";
 import ChallengeDetails from "./ChallengeDetails";
 
-const { modal } = CHALLENGE;
+const { modal, widget } = CHALLENGE;
 
-// The full terms. Two tabs, one per subscription term — the criteria are the
-// same either way, so only the run window and the refunded amount change.
+// The full terms. One term only — the bi-annual plan — so there is nothing to
+// switch between and no tab control.
 //
 // The footer follows whoever is reading: sign up on the landing page, go to the
 // plans in the app, and no footer at all when neither action is available.
 export default function ChallengeModal({ isOpen, onClose, onOpenSignup, onOpenPlans }) {
-  const [activeKey, setActiveKey] = useState(modal.tabs[0].key);
-  const tab = modal.tabs.find((t) => t.key === activeKey) || modal.tabs[0];
-
   const action = onOpenPlans || onOpenSignup;
-  const actionLabel = onOpenPlans ? CHALLENGE.widget.plansCta : modal.cta;
+  const actionLabel = onOpenPlans ? widget.plansCta : modal.cta;
 
   const startChallenge = () => {
     onClose();
@@ -33,6 +28,13 @@ export default function ChallengeModal({ isOpen, onClose, onOpenSignup, onOpenPl
       showCloseButton
       maxWidth="max-w-lg"
       heightClass="max-h-[85vh]"
+      // On the title row rather than in the body: it qualifies the whole offer,
+      // not the paragraph it used to sit above.
+      titleAccessory={
+        <span className="rounded-full bg-apricot/10 px-2.5 py-1 text-[11px] font-semibold text-apricot-deep">
+          {widget.limitedPill}
+        </span>
+      }
       // No footer where the reader has nowhere new to go — the button would only
       // ever say "you are already here".
       footer={
@@ -47,21 +49,7 @@ export default function ChallengeModal({ isOpen, onClose, onOpenSignup, onOpenPl
         ) : null
       }
     >
-      {/* Above the tabs because it's true on either plan: whether you're eligible
-          at all is settled before you pick a term. */}
-      <p className="text-center text-xs leading-relaxed text-slate">{modal.joinNote}</p>
-
-      {/* Term next: everything below it changes with the choice, so it can't sit
-          under a paragraph of preamble. */}
-      <div className="mt-4 flex justify-center">
-        <ChallengeTabs activeKey={activeKey} onChange={setActiveKey} />
-      </div>
-
-      {/* Keyed on the term so the panel fades in on every switch. Same swap
-          animation the pricing toggle uses, for the same reason. */}
-      <div key={activeKey} className="mt-5 animate-price-swap">
-        <ChallengeDetails tab={tab} />
-      </div>
+      <ChallengeDetails />
     </Modal>
   );
 }

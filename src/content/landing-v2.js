@@ -511,6 +511,10 @@ export const CHALLENGE = {
     bar: "Make your money back challenge",
     body: "Run your ads through Blot. If they don't make back your subscription cost, we refund your subscription.",
     cta: "See details",
+    // Shown where there's no signed-in account to count a deadline for: the
+    // landing page and the terms modal. Honest about the offer being temporary
+    // without inventing a clock we can't back.
+    limitedPill: "Limited time offer",
     // In-app only: the offer sits over someone's workspace there, so it has to be
     // closable, and "see the plans" is a real next step for a signed-in user.
     plansCta: "See plans",
@@ -524,61 +528,48 @@ export const CHALLENGE = {
   modal: {
     title: "Money-back challenge",
     refundLabel: "We refund",
-    tabs: [
+    // BI-ANNUAL ONLY. The monthly term was dropped: a one-month challenge is a
+    // month of ad spend to prove almost nothing, and it let someone claim a
+    // refund before a single optimization cycle had run. With one term there is
+    // nothing to switch between, so the tab control went with it.
+    interval: "semiannual",
+    // Opens with the scope limit ("your first six months") rather than stating
+    // it as a separate disclaimer underneath. The run requirement isn't repeated
+    // here either — rule 1 in the table carries it.
+    promise:
+      "The challenge runs for your first six months. If your ads don't make back your subscription cost, we refund your subscription.",
+    // {price} and {spend} are filled from creditConfig in the component.
+    refund: "{price}",
+    refundNote: "Light or Pro",
+    rules: [
+      // AT LEAST ONE, not all of them. The refund claims Blot didn't earn its fee
+      // back, which only holds if Blot built something — and this is the one rule
+      // that's a database fact rather than a judgment call at verification time.
+      // Scoped to one so an advertiser who arrives with live Meta campaigns keeps
+      // optimizing what's already running instead of rebuilding it.
+      { name: "Build in Blot", detail: "At least one campaign created and launched from Blot." },
+      // 120 of ~182 days. NOT required to be consecutive: over six months a
+      // stockout or a slow season shouldn't void the whole thing, and total days
+      // is the honest test of whether they ran ads through Blot.
+      { name: "Run ads", detail: "120 days actually running, spread out however you like." },
+      // Why a spend floor exists: without one, $1/day for the full window can
+      // never clear the fee, so it would be an automatic refund. 3x means they
+      // only need a 0.33 return to win, so it gates out nobody real.
+      { name: "Ad spend", detail: "At least {spend}, which is 3x your subscription cost." },
       {
-        key: "monthly",
-        // Named for the PLAN, matching the pricing toggle, so the tab a reader
-        // picks here is the same thing they go on to buy.
-        label: "Monthly Plan",
-        // Opens with the scope limit ("your first month") rather than stating it
-        // as a separate disclaimer underneath. The run requirement isn't repeated
-        // here either — rule 1 in the table carries it.
-        promise:
-          "The challenge runs for your first month. If your ads don't make back your subscription cost, we refund your subscription.",
-        // {price} and {spend} are filled from creditConfig in the component.
-        refund: "{price}",
-        refundNote: "Light or Pro",
-        rules: [
-          { name: "Run ads", detail: "3 weeks straight." },
-          // Why a spend floor exists: without one, $1/day for the full window can
-          // never clear the fee, so it would be an automatic refund. 3x means they
-          // only need a 0.33 return to win, so it gates out nobody real.
-          { name: "Ad spend", detail: "At least {spend}, which is 3x your subscription cost." },
-          {
-            name: "Use Blot",
-            detail:
-              "Run, manage, and optimize your campaigns in Blot, with Meta connected the whole time.",
-          },
-        ],
-      },
-      {
-        key: "semiannual",
-        label: "Bi-annual Plan",
-        promise:
-          "The challenge runs for your first six months. If your ads don't make back your subscription cost, we refund your subscription.",
-        refund: "{price}",
-        refundNote: "Light or Pro",
-        rules: [
-          // 120 of ~182 days, roughly the same share of the term as 3 weeks of 4
-          // on the monthly tab. NOT required to be consecutive: over six months a
-          // stockout or a slow season shouldn't void the whole thing, and total
-          // days is the honest test of whether they ran ads through Blot.
-          { name: "Run ads", detail: "120 days, spread out however you like." },
-          { name: "Ad spend", detail: "At least {spend}, which is 3x your subscription cost." },
-          {
-            name: "Use Blot",
-            detail:
-              "Run, manage, and optimize your campaigns in Blot, with Meta connected the whole time.",
-          },
-        ],
+        name: "Use Blot",
+        detail:
+          "Run, manage, and optimize your campaigns in Blot, with Meta connected the whole time.",
       },
     ],
-    qualifyLabel: "To qualify",
-    // Says why the rules are what they are. Campaigns you already had running on
-    // Meta count: the rules ask you to run and optimize through Blot, not to
-    // start over in it.
-    qualifyIntro:
-      "Our goal is to make you money. These rules ask for the things that make ads work.",
+    // Named for the rows it introduces, which are already `rules` below.
+    rulesLabel: "Rules",
+    // Three things the numbered list doesn't say on its own: it's all of them,
+    // they apply over the whole term, and the whole challenge is scoped to what
+    // Blot ran. Campaigns already live on Meta before Blot are outside it — for
+    // the run days, the spend floor, and the payback math alike.
+    rulesIntro:
+      "All four required, across your six-month term. Only campaigns built in Blot count.",
     judgeLabel: "How we check",
     // Sets up the split below rather than summarizing it. A line that restated
     // both rows would just be the section twice.
@@ -588,18 +579,18 @@ export const CHALLENGE = {
     judge: [
       {
         name: "Selling products",
-        detail: "We compare the sales your ads made against your subscription cost.",
+        detail: "We compare the sales your Blot campaigns made against your subscription cost.",
       },
       {
         name: "Leads or traffic",
         detail:
-          "We value your conversions using your industry's benchmark, then compare that against your subscription cost.",
+          "We value your Blot campaign conversions using your industry's benchmark, then compare that against your subscription cost.",
       },
     ],
-    // Entry condition. Sits ABOVE the plan tabs because it's true on either plan
-    // and decides whether the reader is eligible at all. Spelled out because the
-    // free signup credits could otherwise be read as a way in.
-    joinNote: "You need a paid subscription to join. Free credits don't count.",
+    // Entry condition, and it names the plan now that only one term qualifies.
+    // "Bi-annual only" already rules monthly out, so naming monthly too was the
+    // same fact twice — and it wrapped the line onto a second row.
+    joinNote: "Bi-annual plans only. Free credits don't count.",
     askLabel: "How to get your refund",
     // States the condition, not just the process: no request, no refund. People
     // assume a money-back guarantee settles itself, and it doesn't.
@@ -612,7 +603,7 @@ export const CHALLENGE = {
       {
         name: "Ask us",
         detail:
-          "At the end of your term, message us in the app. We'll go through your account with you and confirm whether you qualified.",
+          "At the end of your term, message us in the platform. We'll go through your account with you and confirm whether you qualified.",
       },
       {
         name: "If you stop",
@@ -627,7 +618,6 @@ export const CHALLENGE = {
     ],
     footnotes: [
       "We refund your subscription cost, not your ad spend. Ad spend goes to Meta.",
-      "You see your industry benchmark and your progress in your account once you subscribe.",
     ],
     cta: "Start the challenge",
   },

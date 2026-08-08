@@ -7,6 +7,7 @@ import EmbeddedCheckoutModal from "@/components/features/billing/EmbeddedCheckou
 import CancelSubscriptionModal from "@/components/features/billing/CancelSubscriptionModal";
 import ReferAFriendCard from "@/components/features/billing/ReferAFriendCard";
 import PaymentHistoryModal from "@/components/features/billing/PaymentHistoryModal";
+import ChallengeJoinedModal from "@/components/features/billing/ChallengeJoinedModal";
 import ChangePlanSection from "./ChangePlanSection";
 import { summarizeUsage, fmtUsd, fmtPct } from "@/lib/billing/usageSummary";
 
@@ -30,6 +31,11 @@ export default function BillingSection() {
   const [finalizing, setFinalizing] = useState(false); // confirming + refreshing right after checkout
   const [checkoutType, setCheckoutType] = useState(null); // "subscription" | "topup" — which checkout is open/finalizing
   const [cancelMode, setCancelMode] = useState("cancel"); // which view the cancel/refund modal opens to
+  // Whether the checkout now in flight is the one that enters the challenge.
+  // Captured when it STARTS, because by the time it completes the account is a
+  // subscriber and no longer reads as eligible.
+  const [joiningChallenge, setJoiningChallenge] = useState(false);
+  const [showChallengeJoined, setShowChallengeJoined] = useState(false);
 
   // initial=true shows the full-page loader (nothing to show yet). Refreshes after
   // an action keep the page mounted and only flag the credit rows as updating, so
@@ -74,6 +80,9 @@ export default function BillingSection() {
   };
 
   const startCheckout = async (body, action) => {
+    setJoiningChallenge(
+      body.type === "subscription" && body.interval === "semiannual" && !!status?.challengeEligible
+    );
     setLoadingAction(action);
     try {
       const res = await fetch("/api/billing/checkout", {
@@ -120,6 +129,12 @@ export default function BillingSection() {
       await load({ silent: true }); // the finalizing banner is the feedback, so don't also dim
     } finally {
       setFinalizing(false);
+    }
+    // Congratulate only a real entry: a bi-annual purchase made while the offer
+    // was still open. Monthly buyers and existing subscribers see nothing.
+    if (joiningChallenge) {
+      setJoiningChallenge(false);
+      setShowChallengeJoined(true);
     }
     // Safety net for a late webhook grant — refresh values without dimming again.
     setTimeout(() => load({ silent: true }), 2000);
@@ -377,6 +392,11 @@ export default function BillingSection() {
       <div className="w-1/2 rounded-2xl border border-silver/30 p-5 mb-10">
         <ReferAFriendCard bare link={status.referralLink} rewardCredits={status.referralReward} />
       </div>
+
+      <ChallengeJoinedModal
+        isOpen={showChallengeJoined}
+        onClose={() => setShowChallengeJoined(false)}
+      />
 
       <EmbeddedCheckoutModal
         clientSecret={clientSecret}

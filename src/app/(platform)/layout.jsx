@@ -142,12 +142,13 @@ export default function PlatformLayout({ children }) {
                 workspace columns render to its right, running clean to the top. */}
             {/* The bottom padding reserves exactly the fixed bottom-left dock
                 (FeedbackWidget) so the expanded sidebar grows to the largest
-                height that still clears it, then scrolls internally. Measured:
-                bottom-6 (24) + feedback button (40) + gap-3 (12) + bell (40) +
-                the bell's unread badge overhang (4) = 120, plus the same gap-2
-                (8) the rail cards use between themselves = 128 (pb-32). Update
-                this if a button is added to the dock. */}
-            <div className="flex flex-col items-stretch justify-start gap-2 pl-4 pr-3 pt-3 pb-32 shrink-0 min-h-0 w-[calc(60px+1.75rem)]">
+                height that still clears it, then scrolls internally. Measured
+                bottom-up: bottom-6 (24) + feedback (40) + gap-3 (12) + usage
+                (40) + gap-3 (12) + bell (40) + the bell's unread badge overhang
+                (4) = 172, plus the same gap-2 (8) the rail cards use between
+                themselves = 180. Update this if a button is added to the dock —
+                the usage meter is the button that made it 180. */}
+            <div className="flex flex-col items-stretch justify-start gap-2 pl-4 pr-3 pt-3 pb-[180px] shrink-0 min-h-0 w-[calc(60px+1.75rem)]">
               <div className="shrink-0 flex flex-col items-stretch gap-1">
                 <SidebarLogo />
                 <BetaBadge />

@@ -14,6 +14,7 @@ import {
   QueueListIcon,
   ScaleIcon,
   StarIcon,
+  TrophyIcon,
 } from "@heroicons/react/24/outline";
 import { getPlaybookSlugs } from "@/lib/admin/playbookRegistry";
 
@@ -59,6 +60,20 @@ export default function AdminSidebar() {
         )}
         <ScaleIcon className="w-5 h-5 shrink-0" />
         {expanded && <span className="flex-1 text-left truncate">AI cost</span>}
+      </Link>
+
+      {/* Money-back challenge standings */}
+      <Link
+        href="/admin/challenge"
+        className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
+          pathname.startsWith("/admin/challenge") ? "nav-glow-text" : "text-slate hover:text-ink"
+        }`}
+      >
+        {pathname.startsWith("/admin/challenge") && (
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r nav-glow-dot" />
+        )}
+        <TrophyIcon className="w-5 h-5 shrink-0" />
+        {expanded && <span className="flex-1 text-left truncate">Challenge</span>}
       </Link>
 
       {/* System health */}

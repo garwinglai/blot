@@ -82,20 +82,20 @@ export default function AppSidebar() {
                   />
                 ))}
 
-                {/* Settings + Guides — both panels on the home surface. Live under
+                {/* Guides + Settings — both panels on the home surface. Live under
                     "More" alongside the other expanded rows. */}
                 <hr className="border-slate/15 my-1.5 mx-2" />
-                <SidebarButton
-                  icon={Cog6ToothIcon}
-                  label="Settings"
-                  active={activePanel === "settings"}
-                  onClick={() => handlePanelClick("settings")}
-                />
                 <SidebarButton
                   icon={BookOpenIcon}
                   label="Guides"
                   active={activePanel === "docs"}
                   onClick={() => handlePanelClick("docs")}
+                />
+                <SidebarButton
+                  icon={Cog6ToothIcon}
+                  label="Settings"
+                  active={activePanel === "settings"}
+                  onClick={() => handlePanelClick("settings")}
                 />
               </motion.div>
             )}
@@ -103,11 +103,14 @@ export default function AppSidebar() {
         </div>
       </div>
 
-      {/* Sticky footer — More/Less stays reachable without scrolling the list. */}
+      {/* Sticky footer — the expand toggle stays reachable without scrolling the
+          list. Chevron only: it points the way on its own, and "More"/"Less" was
+          the arrow spelled out under the arrow. The name lives on the accessible
+          label instead, where a screen reader still needs it. */}
       <div className="shrink-0 border-t border-slate/15 px-1.5 py-1.5">
         <SidebarButton
           icon={isMenuExpanded ? ChevronUpIcon : ChevronDownIcon}
-          label={isMenuExpanded ? "Less" : "More"}
+          ariaLabel={isMenuExpanded ? "Show less" : "Show more"}
           onClick={toggleMenu}
         />
       </div>

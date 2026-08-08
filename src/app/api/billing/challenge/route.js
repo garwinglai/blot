@@ -11,14 +11,14 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
-import { isChallengeEligible } from "@/lib/billing/challengeEligibility";
+import { isChallengeEligible, challengeExpiresAt } from "@/lib/billing/challengeEligibility";
 
 export const runtime = "nodejs";
 
 export async function GET() {
   const { user, error: authError, supabase } = await getAuthUser();
   if (authError || !user) {
-    return NextResponse.json({ eligible: false });
+    return NextResponse.json({ eligible: false, expiresAt: null });
   }
 
   const { data: uc } = await supabase
@@ -27,10 +27,18 @@ export async function GET() {
     .eq("user_id", user.id)
     .maybeSingle();
 
+  const account = {
+    plan: uc?.plan,
+    subscriptionStatus: uc?.subscription_status,
+    // The window is counted from signup — no column behind it.
+    accountCreatedAt: user.created_at,
+  };
+
+  const eligible = isChallengeEligible(account);
   return NextResponse.json({
-    eligible: isChallengeEligible({
-      plan: uc?.plan,
-      subscriptionStatus: uc?.subscription_status,
-    }),
+    eligible,
+    // Only sent when the offer is actually open, so a countdown can never render
+    // against a deadline for an offer this account can't take.
+    expiresAt: eligible ? challengeExpiresAt(user.created_at) : null,
   });
 }

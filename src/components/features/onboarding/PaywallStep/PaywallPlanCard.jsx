@@ -10,7 +10,7 @@ const fmt = (n) => n.toLocaleString("en-US");
 // One plan on the paywall. Deliberately shorter than the landing pricing card:
 // the decision here is which plan, not whether Blot is worth it, so the feature
 // list and the model list are left off.
-export default function PaywallPlanCard({ planId, interval, busy, onSubscribe }) {
+export default function PaywallPlanCard({ planId, interval, busy, onSubscribe, challengeTerm }) {
   const config = PLANS[planId];
   const badge = PRICING_V2.plans.find((plan) => plan.planId === planId)?.badge;
 
@@ -36,7 +36,11 @@ export default function PaywallPlanCard({ planId, interval, busy, onSubscribe })
         disabled={!!busy}
         className="mt-5 w-full rounded-lg bg-plum px-4 py-3 text-sm font-medium text-cream transition-opacity duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {busy === planId ? "Opening checkout..." : PAYWALL.cta}
+        {busy === planId
+          ? "Opening checkout..."
+          : challengeTerm
+            ? PAYWALL.cta
+            : PAYWALL.ctaPlain}
       </button>
     </div>
   );

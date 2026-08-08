@@ -3,6 +3,7 @@
 import { useState } from "react";
 import BillingIntervalToggle from "@/components/ui/BillingIntervalToggle";
 import EmbeddedCheckoutModal from "@/components/features/billing/EmbeddedCheckoutModal";
+import ChallengeJoinedModal from "@/components/features/billing/ChallengeJoinedModal";
 import { PAID_PLAN_IDS } from "@/lib/billing/creditConfig";
 import { PAYWALL } from "@/content/paywall";
 import PaywallPlanCard from "./PaywallPlanCard";
@@ -16,8 +17,17 @@ import usePaywallCheckout from "./usePaywallCheckout";
  * beside this and holds them, which is why it stays mounted through onboarding.
  */
 export default function PaywallStep({ onSkip, onSubscribed }) {
-  const [billingInterval, setBillingInterval] = useState("monthly"); // named to avoid shadowing the global setInterval
-  const checkout = usePaywallCheckout({ interval: billingInterval, onPaid: onSubscribed });
+  // Opens on bi-annual: it's the only term that enters the challenge, and the
+  // challenge is what this screen is selling.
+  const [billingInterval, setBillingInterval] = useState("semiannual"); // named to avoid shadowing the global setInterval
+  const challengeTerm = billingInterval === "semiannual";
+  const [joined, setJoined] = useState(false);
+  // A bi-annual buyer gets told they're in before we move them along; a monthly
+  // buyer goes straight through, because they haven't entered anything.
+  const checkout = usePaywallCheckout({
+    interval: billingInterval,
+    onPaid: challengeTerm ? async () => setJoined(true) : onSubscribed,
+  });
 
   if (checkout.finalizing) {
     return (
@@ -47,8 +57,17 @@ export default function PaywallStep({ onSkip, onSubscribed }) {
       {/* No savings label beside the toggle here. Each card already carries its
           own rate and dollar saving on the bi-annual view, so it was the same
           claim twice, in a weaker form. */}
-      <div className="mt-7 flex justify-center">
+      <div className="mt-7 flex flex-col items-center gap-2">
         <BillingIntervalToggle value={billingInterval} onChange={setBillingInterval} />
+        {/* Says what moving off bi-annual costs them, at the moment they do it. */}
+        <p
+          aria-hidden={challengeTerm}
+          className={`min-h-5 text-sm text-slate transition-opacity duration-300 ${
+            challengeTerm ? "opacity-0" : "opacity-100"
+          }`}
+        >
+          {PAYWALL.monthlyNote}
+        </p>
       </div>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -59,6 +78,7 @@ export default function PaywallStep({ onSkip, onSubscribed }) {
             interval={billingInterval}
             busy={checkout.busyPlan}
             onSubscribe={checkout.subscribe}
+            challengeTerm={challengeTerm}
           />
         ))}
       </div>
@@ -82,6 +102,10 @@ export default function PaywallStep({ onSkip, onSubscribed }) {
         onClose={checkout.close}
         onComplete={checkout.complete}
       />
+
+      {/* Dismissing it finishes onboarding — the congratulation is the last
+          thing between paying and landing on home. */}
+      <ChallengeJoinedModal isOpen={joined} onClose={onSubscribed} />
     </div>
   );
 }

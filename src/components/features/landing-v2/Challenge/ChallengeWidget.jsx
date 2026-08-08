@@ -27,6 +27,7 @@ export default function ChallengeWidget({
   onOpenSignup,
   onOpenPlans,
   onDismiss,
+  expiresAt,
   waitForConsent = true,
 }) {
   const [isVisible, setIsVisible] = useState(false);
@@ -79,6 +80,7 @@ export default function ChallengeWidget({
           onDetails={() => setIsModalOpen(true)}
           onDismiss={onDismiss}
           onOpenPlans={onOpenPlans}
+          expiresAt={expiresAt}
         />
       </motion.div>
 

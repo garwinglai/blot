@@ -6,7 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import BillingIntervalToggle from "@/components/ui/BillingIntervalToggle";
 import { describePrice } from "@/lib/billing/priceDisplay";
 import { CHALLENGE } from "@/content/landing-v2";
-import { ChallengeModal } from "@/components/features/landing-v2/Challenge";
+import { ChallengeModal, ChallengeCountdown } from "@/components/features/landing-v2/Challenge";
 
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString() : "period end");
 const fmt = (n) => (n || 0).toLocaleString();
@@ -166,6 +166,10 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
           >
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-apricot" />
             {CHALLENGE.widget.bar}
+            <ChallengeCountdown
+              expiresAt={status.challengeExpiresAt}
+              className="rounded-full bg-cream/20 px-2 py-0.5 tabular-nums"
+            />
           </button>
         ) : null}
       </div>

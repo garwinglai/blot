@@ -14,13 +14,15 @@ import { isSnoozeElapsed, recordDismissal } from "./challengeSnooze";
  * already had.
  *
  * Closable, because unlike the landing page this sits over work the user came
- * here to do. Closing it buys a quiet period that lengthens each time and then
- * stops for good — see challengeSnooze. The billing page keeps its own entry
- * point, so closing this hides the offer without burying it.
+ * here to do. Closing it buys six quiet hours (challengeSnooze); the offer ends
+ * for good when the account's own 3-day window closes, which the server decides.
+ * The billing page keeps its own entry point either way, so closing this hides
+ * the offer without burying it.
  */
 export default function ChallengeDock() {
   const { openPanel } = useWorkspace();
   const [eligible, setEligible] = useState(false);
+  const [expiresAt, setExpiresAt] = useState(null);
   const [dismissed, setDismissed] = useState(true); // assume hidden until both answers are in
 
   useEffect(() => {
@@ -32,6 +34,7 @@ export default function ChallengeDock() {
       .then((data) => {
         if (!live) return;
         setEligible(!!data.eligible);
+        setExpiresAt(data.expiresAt || null);
         setDismissed(false);
       })
       .catch(() => {});
@@ -45,6 +48,7 @@ export default function ChallengeDock() {
   return (
     <ChallengeWidget
       waitForConsent={false}
+      expiresAt={expiresAt}
       onOpenPlans={() => openPanel("settings", { tab: "billing" })}
       onDismiss={() => {
         recordDismissal();

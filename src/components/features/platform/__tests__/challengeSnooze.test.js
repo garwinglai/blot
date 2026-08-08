@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { isSnoozeElapsed, recordDismissal, SNOOZE_DAYS } from "../challengeSnooze";
+import { isSnoozeElapsed, recordDismissal, SNOOZE_HOURS } from "../challengeSnooze";
 
-const DAY = 86400000;
+const HOUR = 3600000;
 const T0 = 1_700_000_000_000; // fixed clock — the schedule is the thing under test
 
 let store;
@@ -20,34 +20,26 @@ describe("challenge snooze", () => {
     expect(isSnoozeElapsed(T0)).toBe(true);
   });
 
-  it("goes quiet for 3 days after the first close, then returns", () => {
+  it("goes quiet for six hours after a close, then returns", () => {
     recordDismissal(T0);
-    expect(isSnoozeElapsed(T0 + 2 * DAY)).toBe(false);
-    expect(isSnoozeElapsed(T0 + 3 * DAY)).toBe(true);
+    expect(isSnoozeElapsed(T0 + 5 * HOUR)).toBe(false);
+    expect(isSnoozeElapsed(T0 + SNOOZE_HOURS * HOUR)).toBe(true);
   });
 
-  it("backs off further each time instead of looping", () => {
-    recordDismissal(T0);
-    const second = T0 + 3 * DAY;
-    recordDismissal(second);
-    // Still 3 days would be a loop; the second close buys 7.
-    expect(isSnoozeElapsed(second + 3 * DAY)).toBe(false);
-    expect(isSnoozeElapsed(second + 7 * DAY)).toBe(true);
-  });
-
-  it("stops for good once they've said no enough times", () => {
+  it("waits the same six hours every time, however often they close it", () => {
+    // No backoff on purpose: the eligibility window is what ends the offer, so a
+    // dismissal cap here would be a second, invisible way to end the same thing.
     let now = T0;
-    for (const days of SNOOZE_DAYS) {
+    for (let i = 0; i < 5; i++) {
       recordDismissal(now);
-      now += days * DAY;
+      expect(isSnoozeElapsed(now + 5 * HOUR)).toBe(false);
+      now += SNOOZE_HOURS * HOUR;
+      expect(isSnoozeElapsed(now)).toBe(true);
     }
-    expect(isSnoozeElapsed(now)).toBe(false);
-    // Not just "not yet" — never, however long you wait.
-    expect(isSnoozeElapsed(now + 365 * DAY)).toBe(false);
   });
 
   it("treats unreadable storage as never dismissed", () => {
-    store["blot-challenge-snooze"] = "not json";
+    store["blot-challenge-snooze"] = "not a number";
     expect(isSnoozeElapsed(T0)).toBe(true);
   });
 });
