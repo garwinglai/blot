@@ -102,6 +102,19 @@ function validSalesEvent(...candidates) {
   return "PURCHASE";
 }
 
+// The LEADS twin of the above. A signup-led campaign optimizes on
+// CompleteRegistration (account created / trial started) or Subscribe (paid
+// plan started) rather than a form-fill LEAD, and that choice has to survive
+// all the way to Meta — hardcoding LEAD here silently discarded the
+// strategist's decision at the last step, which is the decide-once-passthrough
+// invariant this file is built around. Anything off-list coerces to LEAD,
+// which is always valid for the objective.
+const LEADS_CONVERSION_EVENTS = new Set(["LEAD", "COMPLETE_REGISTRATION", "SUBSCRIBE"]);
+function validLeadsEvent(...candidates) {
+  for (const c of candidates) if (LEADS_CONVERSION_EVENTS.has(c)) return c;
+  return "LEAD";
+}
+
 /** Map Blot objective to Meta optimization_goal + promoted_object + destination_type. */
 export function resolveOptimization(planData, pixelId, pageId = null) {
   const obj = planData.objective;
@@ -125,7 +138,11 @@ export function resolveOptimization(planData, pixelId, pageId = null) {
     if (!pixelId) throw new Error("Website lead ads require a Meta pixel. Connect a pixel, or switch this campaign to an Instant Form.");
     return {
       optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
-      promotedObject: { pixel_id: pixelId, custom_event_type: "LEAD" }, destinationType: "WEBSITE",
+      promotedObject: {
+        pixel_id: pixelId,
+        custom_event_type: validLeadsEvent(planData.optimization_event),
+      },
+      destinationType: "WEBSITE",
     };
   }
   // Upper-funnel: honor the event the plan chose (decide-once-passthrough) —
@@ -185,7 +202,13 @@ export function resolveAdSetOptimization(planData, adSet, { pixelId = null, page
     if (!pixelId) throw new Error(`Ad set "${label}" runs website leads but no Meta pixel is connected. Connect a pixel, or switch this ad set to an Instant Form.`);
     return {
       optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
-      promotedObject: { pixel_id: pixelId, custom_event_type: "LEAD" }, destinationType: "WEBSITE",
+      // Ad set first, then plan — same precedence as the SALES branch above, so
+      // a mixed plan can run one ad set on signups and another on form fills.
+      promotedObject: {
+        pixel_id: pixelId,
+        custom_event_type: validLeadsEvent(adSet?.optimization_event, planData.optimization_event),
+      },
+      destinationType: "WEBSITE",
       leadFormId: null, landingUrl: adSet?.landing_url || null,
     };
   }

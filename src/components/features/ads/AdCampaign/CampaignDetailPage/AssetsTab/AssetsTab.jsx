@@ -2,7 +2,7 @@
 
 import { PhotoIcon } from "@heroicons/react/24/outline";
 import { useMetaAds } from "@/hooks";
-import { TableLoading, TableError, TableEmpty } from "../shared";
+import { TableLoading, TableError, TableEmpty, AdPreview } from "../shared";
 
 export default function AssetsTab({ campaignId, datePreset }) {
   const { ads, isLoading, error } = useMetaAds({ campaignId, datePreset });
@@ -24,21 +24,24 @@ export default function AssetsTab({ campaignId, datePreset }) {
   );
 }
 
+// One grid tile. Hover reveals the expand icon; clicking opens the full ad.
+// The placeholder is clickable too, since a creative with no image can still
+// carry the headline and body worth reading.
 function AssetImage({ creative }) {
   const url = creative?.imageUrl || creative?.thumbnailUrl;
 
-  if (url) {
-    return (
-      <div className="aspect-square rounded-lg border border-slate/10 overflow-hidden bg-slate/5">
-        <img src={url} alt="Creative" className="w-full h-full object-cover" />
-      </div>
-    );
-  }
-
   return (
-    <div className="aspect-square rounded-lg border border-slate/10 bg-slate/5 flex items-center justify-center">
-      <PhotoIcon className="w-8 h-8 text-slate/30" />
-    </div>
+    <AdPreview creative={creative} className="w-full rounded-lg">
+      {url ? (
+        <div className="aspect-square rounded-lg border border-slate/10 overflow-hidden bg-slate/5">
+          <img src={url} alt="Creative" className="w-full h-full object-cover" />
+        </div>
+      ) : (
+        <div className="aspect-square rounded-lg border border-slate/10 bg-slate/5 flex items-center justify-center">
+          <PhotoIcon className="w-8 h-8 text-slate/30" />
+        </div>
+      )}
+    </AdPreview>
   );
 }
 

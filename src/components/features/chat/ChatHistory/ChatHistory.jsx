@@ -249,6 +249,12 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
               },
             }}
             isStreaming={!!streamingContent}
+            // The build checklist below is already saying "working", with a spinner and a live
+            // timer per step. The typewriter caret on top of it is a SECOND thing blinking for
+            // the same reason, and two competing signals read as noise (same call the thinking
+            // header makes when it drops its cycling phrase for a calm one). Caret stays for
+            // ordinary streaming replies, where it's the only progress cue there is.
+            showCaret={!(pipelineSteps?.length > 0)}
             variant={variant}
             conversationId={conversationId}
             onRefetchMessages={onRefetchMessages}

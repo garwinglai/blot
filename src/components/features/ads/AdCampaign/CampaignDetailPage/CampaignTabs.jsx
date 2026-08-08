@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import DatePresetFilter from "../DatePresetFilter";
 
 const TABS = [
-  { id: "campaign", label: "Campaign" },
+  { id: "campaign", label: "Meta's Data" },
   { id: "report", label: "Blot's Analysis" },
 ];
 
@@ -21,7 +21,7 @@ export default function CampaignTabs({
   const showDatePicker = activeTab === "campaign";
 
   // Sliding pill: a single plum indicator that slides between tabs on click.
-  // Tabs have different widths ("Campaign" vs "Blot's Analysis"), so we measure
+  // Tabs have different widths ("Meta's Data" vs "Blot's Analysis"), so we measure
   // the active button's live offset/width and animate the indicator's transform
   // + width to match — fluid left-to-right motion instead of a hard swap.
   const btnRefs = useRef({});

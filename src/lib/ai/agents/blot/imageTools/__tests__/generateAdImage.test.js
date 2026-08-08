@@ -22,7 +22,7 @@ const editImage = vi.fn();
 vi.mock("../../creativePhase/generation/artDirectAd", () => ({
   artDirectAd: (...a) => artDirectAd(...a),
 }));
-vi.mock("../../creativePhase/flag", () => ({ isArtDirectorEnabled: () => true }));
+
 vi.mock("@/services/fal", () => ({ editImage: (...a) => editImage(...a) }));
 vi.mock("@/lib/billing/credits", () => ({ meterFor: () => ({}) }));
 vi.mock("@/lib/ai/shared/productImages", () => ({

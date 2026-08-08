@@ -9,10 +9,25 @@
  *   1. Measured/override AOV — ad-attributed revenue per order from a comparable
  *      past Meta campaign (Phase 2) or an explicit per-plan override. Truest, and
  *      the only lever that raises break-even above unit price today.
- *   2. product.price_cents — the ADVERTISED UNIT PRICE. THE DEFAULT.
- *   3. product.aov_cents (any source) when there's no price — last resort so a
+ *   2. Stated lifetime value — SUBSCRIPTION PRODUCTS ONLY. See below.
+ *   3. product.price_cents — the ADVERTISED UNIT PRICE. THE DEFAULT.
+ *   4. product.aov_cents (any source) when there's no price — last resort so a
  *      priceless product still has economics.
- *   4. null — caller surfaces the gap (product_pricing intake card).
+ *   5. null — caller surfaces the gap (product_pricing intake card).
+ *
+ * WHY SUBSCRIPTIONS GET AN LTV STEP:
+ * for a one-off product, unit price IS what one cold conversion is worth. For a
+ * subscription it is not — a subscriber acquired at $59/mo who stays eight
+ * months is worth $472, and pricing acquisition off one billing period sets a
+ * break-even roughly 8x too low. That doesn't overspend, it UNDERSPENDS: the
+ * plan reads as unprofitable at CPAs that are actually fine, and the campaign
+ * gets throttled or never launches.
+ *
+ * The same discipline as basket AOV applies, though. A lifetime value is only
+ * used when the OWNER STATED IT (business_economics.ltv_cents). We never infer
+ * one from an assumed retention curve — that would fabricate the single number
+ * the entire break-even rests on. With no stated LTV, a subscription falls
+ * through to unit price: a conservative floor, and honestly labelled as one.
  *
  * WHY UNIT PRICE IS THE DEFAULT, not the product AOV (even user_manual):
  * break-even is the max CPA to acquire ONE cold conversion — a first-time,
@@ -42,10 +57,11 @@
  * @typedef {Object} ProductLike
  * @property {number} [aov_cents] — basket AOV from order history (preferred)
  * @property {number} [price_cents] — product unit price (fallback)
+ * @property {string} [product_type] — enum; "subscription" unlocks the LTV step
  */
 
 /**
- * @typedef {"past_campaign_aov" | "product_basket_aov" | "product_price"} RevenueSource
+ * @typedef {"past_campaign_aov" | "stated_ltv" | "product_basket_aov" | "product_price"} RevenueSource
  *
  * @typedef {Object} ResolvedRevenue
  * @property {number} cents — per-order revenue in cents
@@ -60,9 +76,11 @@
  *   Pass null when none. Caller is responsible for fetching this from
  *   past Meta campaign action_values.
  * @param {ProductLike|null} [params.product] — the product row.
+ * @param {number|null} [params.statedLtvCents] — business_economics.ltv_cents.
+ *   Only consulted for subscription products, and only when the owner set it.
  * @returns {ResolvedRevenue | null}
  */
-export function resolveRevenuePerOrder({ override = null, product = null } = {}) {
+export function resolveRevenuePerOrder({ override = null, product = null, statedLtvCents = null } = {}) {
   // 1. Measured/override AOV (ad-attributed past campaign, or explicit per-plan).
   if (override && Number.isFinite(override.cents) && override.cents > 0) {
     return {
@@ -72,7 +90,21 @@ export function resolveRevenuePerOrder({ override = null, product = null } = {})
     };
   }
 
-  // 2. DEFAULT: advertised unit price — honest, ad-attributable cold-conversion
+  // 2. Stated lifetime value, subscriptions only. Gated on product_type rather
+  //    than on the value being present, so a stray ltv_cents on a one-off
+  //    product can never silently inflate its break-even.
+  if (
+    product?.product_type === "subscription"
+    && Number.isFinite(statedLtvCents)
+    && statedLtvCents > 0
+  ) {
+    return {
+      cents: statedLtvCents,
+      source: "stated_ltv",
+    };
+  }
+
+  // 3. DEFAULT: advertised unit price — honest, ad-attributable cold-conversion
   //    value. The product AOV (even user_manual) is a store/basket average, the
   //    wrong population for cold — not used for break-even (see header).
   if (product && Number.isFinite(product.price_cents) && product.price_cents > 0) {
@@ -82,7 +114,7 @@ export function resolveRevenuePerOrder({ override = null, product = null } = {})
     };
   }
 
-  // 3. No price at all — last-resort AOV so a priceless product still has
+  // 4. No price at all — last-resort AOV so a priceless product still has
   //    economics, flagged honestly.
   if (product && Number.isFinite(product.aov_cents) && product.aov_cents > 0) {
     return {
@@ -109,6 +141,8 @@ export function describeRevenueSource(source, provenance) {
       return provenance?.campaign_name
         ? `past Meta campaign "${provenance.campaign_name}"`
         : "past Meta campaign";
+    case "stated_ltv":
+      return "the lifetime value you set";
     case "product_basket_aov":
       return "basket AOV from your order history";
     case "product_price":

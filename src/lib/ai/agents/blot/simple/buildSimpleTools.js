@@ -7,7 +7,7 @@
  *   1. GROUND A NUMBER (math + benchmarks) — so budget/CPA/viability stay honest.
  *   2. PERSONALIZE (consult the user's products, economics, brand, live campaign).
  *   3. DO REAL WORK (competitor research, web search, image gen/edit, Meta reads +
- *      mutations behind approval cards) and the ONE propose_plan output.
+ *      mutations behind approval cards) and the ONE build_campaign output.
  *
  * Deliberately DROPPED vs. the full registry: request_intake_card (the slot-card
  * sequence), propose_campaign_start (the button handshake), ask_user / update_* /
@@ -33,7 +33,6 @@ import { createReevaluatePlanTool } from "./reevaluatePlan";
 import { createSearchInterestsTool } from "@/lib/ai/shared/searchInterestsTool";
 import { createCreateLeadFormTool } from "@/lib/ai/shared/createLeadForm";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
-import { createSimpleProposePlanTool } from "./proposeCampaignPlan";
 import { createBuildCampaignTool } from "./buildCampaign";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
 import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd";
@@ -41,7 +40,6 @@ import { createSaveProductDetailsTool } from "./saveProductDetails";
 import { createRestoreRecommendationTool } from "./restoreRecommendation";
 import { createInspectWebsiteTool } from "./inspectWebsite";
 import { createCritiqueCreativeTool } from "./critiqueCreative";
-import { isUnifiedCreativeBuildEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 
 export function buildSimpleTools(ctx = {}) {
   // 1. Ground a number — math is always available, every phase, no gate.
@@ -72,7 +70,7 @@ export function buildSimpleTools(ctx = {}) {
   // See the owner's own site: open + screenshot any URL they paste and analyze it (reuses the
   // analyzer's scrape/tile/vision primitive). Ungated — this is a general-chat capability, not a
   // campaign-pinned one, so the owner can ask "analyze my website" from any thread.
-  const website = { inspect_website: createInspectWebsiteTool() };
+  const website = { inspect_website: createInspectWebsiteTool(ctx) };
   // Actually LOOK at a creative the owner shared and critique it. Ungated: they
   // can ask "what do you think of this ad?" from any thread, campaign or not.
   // The shared-image vision read is a router (ad_ready / seed-or-not), not a
@@ -123,21 +121,6 @@ export function buildSimpleTools(ctx = {}) {
   const restore =
     ctx.focusRecommendationId ? { restore_recommendation: createRestoreRecommendationTool(ctx) } : {};
 
-  // Unified build: one tool that emits the brief AND builds every creative from a
-  // single yes. Gated — off keeps the two-step propose_plan_document → creative
-  // phase flow. When on, both are registered: build_campaign for the full build,
-  // propose_plan_document still available for a brief-only ask ("just the plan").
-  // build_campaign for the full build, PLUS generate_remaining_creatives so the
-  // "say try again" offer after a partial build actually has a tool to call —
-  // it reruns ONLY the open/incomplete boxes via the same pipeline (angle-aware,
-  // no duplicates), resolving the just-built plan from the conversation.
-  const unifiedBuild = isUnifiedCreativeBuildEnabled()
-    ? {
-        build_campaign: createBuildCampaignTool(ctx),
-        generate_remaining_creatives: createGenerateRemainingCreativesTool(ctx),
-      }
-    : {};
-
   return {
     ...math,
     ...drilldowns,
@@ -154,10 +137,13 @@ export function buildSimpleTools(ctx = {}) {
     ...interestSearch,
     ...leadForm,
     ...restore,
-    ...unifiedBuild,
-    // Registered under the strategist's tool name so chatStreamUnified lifts the
-    // result into a planDocument chunk with no shared-file edit. The strategist's
-    // v5 version is never registered in this path — no collision.
-    propose_plan_document: createSimpleProposePlanTool(ctx),
+    // THE BUILD. One tool that emits the plan brief AND generates every creative
+    // from a single yes — there is no separate "propose the plan" step and no
+    // "Build the ads" button. generate_remaining_creatives is its partner: when a
+    // build comes back with an empty box, it reruns ONLY the incomplete ones
+    // through the same pipeline (angle-aware, no duplicates), resolving the
+    // just-built plan from the conversation.
+    build_campaign: createBuildCampaignTool(ctx),
+    generate_remaining_creatives: createGenerateRemainingCreativesTool(ctx),
   };
 }

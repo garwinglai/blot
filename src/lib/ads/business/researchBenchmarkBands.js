@@ -20,7 +20,12 @@
 import { z } from "zod";
 import { anthropic } from "@ai-sdk/anthropic";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
-import { ALL_BAND_METRICS, bandMetricSchema } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
+import {
+  EVERY_BAND_METRIC,
+  bandMetricSchema,
+  FUNNEL_TAXONOMY_ID,
+  SAAS_FUNNEL_TAXONOMY_ID,
+} from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
 import { computeBandConfidence } from "./computeBandConfidence";
 import {
   computeBenchmarkCacheKey, getCachedBands, setCachedBands,
@@ -37,7 +42,11 @@ const SourceSchema = z.object({
   value: z.string().optional(), // human verbatim e.g. "$14.20 median CPM"
 });
 
-const ALL_METRIC_KEYS = ALL_BAND_METRICS.map((m) => m.metric);
+// Union across taxonomies, not one funnel's catalog — the enum's job is to
+// accept back whatever we asked for, and the caller decides which funnel's
+// metrics those are. Narrowing this to the ecom catalog silently rejected
+// every saas_signup_v1 band the LLM returned.
+const ALL_METRIC_KEYS = EVERY_BAND_METRIC.map((m) => m.metric);
 
 const LlmBandSchema = z.object({
   metric: z.enum(ALL_METRIC_KEYS),
@@ -142,8 +151,11 @@ function systemPrompt() {
 }
 
 function userPrompt({ dimensions, missingMetrics }) {
+  const taxonomyId = dimensions.funnelTaxonomyId || FUNNEL_TAXONOMY_ID;
+  const isSignupFunnel = taxonomyId === SAAS_FUNNEL_TAXONOMY_ID;
+
   const metricLines = missingMetrics.map((key) => {
-    const schema = bandMetricSchema(key);
+    const schema = bandMetricSchema(key, taxonomyId);
     if (!schema) return null;
     return `- ${schema.metric} (${schema.display_name}, ${describeUnit(schema.unit)})`;
   }).filter(Boolean).join("\n");
@@ -151,11 +163,13 @@ function userPrompt({ dimensions, missingMetrics }) {
   return [
     "Find Meta ads benchmark ranges for the following:",
     "",
-    `Industry: ${dimensions.industry || "general DTC ecommerce"}`,
-    `Product type: ${dimensions.productType || "physical good"}`,
-    `AOV bracket: ${describeAovBracket(dimensions.aovBracket)}`,
-    `Objective: ${dimensions.objective || "OUTCOME_SALES"}`,
+    `Industry: ${dimensions.industry || (isSignupFunnel ? "general B2B/B2C software" : "general DTC ecommerce")}`,
+    `Product type: ${dimensions.productType || (isSignupFunnel ? "subscription software" : "physical good")}`,
+    `${isSignupFunnel ? "Price" : "AOV"} bracket: ${describeAovBracket(dimensions.aovBracket, isSignupFunnel)}`,
+    `Objective: ${dimensions.objective || (isSignupFunnel ? "OUTCOME_LEADS" : "OUTCOME_SALES")}`,
     `Creative mix: ${dimensions.creativeMix || "mixed"}`,
+    "",
+    `Funnel shape: ${describeFunnelShape(taxonomyId)}`,
     "",
     "Metrics needed:",
     metricLines,
@@ -163,6 +177,24 @@ function userPrompt({ dimensions, missingMetrics }) {
     "Return a `bands` array, one entry per metric. Each band: { metric, low, high, point, sources[], rationale }.",
     "Use web_search to find current 2025-2026 published benchmarks. Cite every source.",
   ].join("\n");
+}
+
+// Told to the researcher explicitly because the metric names alone are
+// ambiguous across funnels: a "conversion rate" published for ecommerce means
+// purchase-per-click, and the same phrase in a SaaS report usually means
+// signup-per-click. Without this the researcher blends the two.
+function describeFunnelShape(taxonomyId) {
+  if (taxonomyId === SAAS_FUNNEL_TAXONOMY_ID) {
+    return [
+      "signup-led. The ad drives a free signup or trial start, NOT a checkout.",
+      "There is no cart and no checkout step — do not substitute add-to-cart or",
+      "checkout benchmarks. `signup` is signups per click. `paid` is the share of",
+      "signups that later become paying customers (usually measured outside the",
+      "ad attribution window). `ltv` is revenue per customer over their lifetime,",
+      "not a single order.",
+    ].join(" ");
+  }
+  return "ecommerce checkout. The ad drives a purchase on the landing path: click, landing page view, add to cart, checkout, purchase.";
 }
 
 function describeUnit(unit) {
@@ -176,11 +208,12 @@ function describeUnit(unit) {
   }
 }
 
-function describeAovBracket(bracket) {
+function describeAovBracket(bracket, isSignupFunnel = false) {
+  const noun = isSignupFunnel ? "plan price" : "average order value";
   switch (bracket) {
-    case "LOW":  return "LOW (<$30 average order value)";
-    case "MID":  return "MID ($30-$100 average order value)";
-    case "HIGH": return "HIGH (>$100 average order value)";
+    case "LOW":  return `LOW (<$30 ${noun})`;
+    case "MID":  return `MID ($30-$100 ${noun})`;
+    case "HIGH": return `HIGH (>$100 ${noun})`;
     default:     return bracket || "unspecified";
   }
 }

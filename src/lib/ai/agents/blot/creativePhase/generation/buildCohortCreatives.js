@@ -36,8 +36,7 @@ import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateOneCreative } from "./generateOneCreative";
 import { generateCarouselCards } from "./generateCarouselCards";
 import { generateProductMotionVideo } from "./generateProductMotionVideo";
-import { isCarouselGenEnabled, isAiMotionEnabled } from "../flag";
-import { planCohortBriefs, isCohortBriefEnabled } from "./planCohortBriefs";
+import { planCohortBriefs } from "./planCohortBriefs";
 import { copyFromGeneratedAd } from "./buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
@@ -216,7 +215,7 @@ async function buildCohortCreativesImpl({
     const m = resolveBoxMode(b, urlByAssetId).mode;
     return m !== "as_is" && m !== "reference";
   });
-  if (isCohortBriefEnabled() && renderableBoxes.length >= 2) {
+  if (renderableBoxes.length >= 2) {
     const groundingId =
       resolvedProduct?.product_id ||
       resolvedProduct?.id ||
@@ -337,14 +336,14 @@ async function buildCohortCreativesImpl({
       // model to invent the other half of the frame.
       const directedReplaces = cohortBriefs?.[box.ad_index]?.replaces || null;
 
-      // AI PRODUCT-MOTION VIDEO (Slice 4). When this box's angle recommends video
-      // and AI motion is enabled, generate the ad image and animate it into a clip,
-      // binding it as a video. Only for 'generate' boxes — a user's drop-in clip
-      // already binds as video by its asset mime. Honest degrade: video step fails
-      // but the image landed → bind the image; nothing → the failure path. The
-      // asset's mime drives media_type at the bridge, so binding the asset_id is
-      // enough (no media_type set here), same as a drop-in clip.
-      if (isAiMotionEnabled() && mode === "generate" && box?.angle?.recommended_format === "video") {
+      // AI PRODUCT-MOTION VIDEO. When this box's angle recommends video, generate
+      // the ad image and animate it into a clip, binding it as a video. Only for
+      // 'generate' boxes — a user's drop-in clip already binds as video by its
+      // asset mime. Honest degrade: video step fails but the image landed → bind
+      // the image; nothing → the failure path. The asset's mime drives media_type
+      // at the bridge, so binding the asset_id is enough (no media_type set here),
+      // same as a drop-in clip.
+      if (mode === "generate" && box?.angle?.recommended_format === "video") {
         // The meter is REQUIRED here, not optional: a reel is the single most
         // expensive thing Blot generates (~$1.50-$2.00 a clip), and runFalOp only
         // reserves credits when it is given one. Omitting it does not fail — it
@@ -385,12 +384,12 @@ async function buildCohortCreativesImpl({
         return { ok: false };
       }
 
-      // CAROUSEL GENERATION (Slice 6). When this box's angle recommends a
-      // carousel and carousel-gen is enabled, generate N distinct card images
-      // and bind them as a carousel — only for 'generate' boxes (a drop-in /
-      // reference / as-is box keeps its single-asset path). Honest degrade: one
-      // card → single image; zero cards → the same failure path as below.
-      if (isCarouselGenEnabled() && mode === "generate" && box?.angle?.recommended_format === "carousel") {
+      // CAROUSEL GENERATION. When this box's angle recommends a carousel,
+      // generate N distinct card images and bind them as a carousel — only for
+      // 'generate' boxes (a drop-in / reference / as-is box keeps its
+      // single-asset path). Honest degrade: one card → single image; zero cards
+      // → the same failure path as below.
+      if (mode === "generate" && box?.angle?.recommended_format === "carousel") {
         const { cards, shared, cta } = await generateCarouselCards({ baseArgs, planId, userId, supabase });
         if (cards.length >= 1) {
           const bound = await bindBox(

@@ -76,6 +76,12 @@ export function buildLeadsPlan(input) {
     structure_approach = null,
     // Blot's reason for the WEBSITE vs INSTANT_FORM call (recommendLeadConversionLocation).
     conversion_location_rationale = null,
+    // The strategist's chosen pixel event. LEAD for a classic form fill,
+    // COMPLETE_REGISTRATION for an account signup, SUBSCRIBE for a paid
+    // subscription start. All three are OFFSITE_CONVERSIONS optimization on
+    // the same promoted_object shape; only custom_event_type differs.
+    // Ignored for INSTANT_FORM, which has no pixel event at all.
+    conversion_event = null,
   } = input;
 
   if (!["INSTANT_FORM", "WEBSITE"].includes(conversion_location)) {
@@ -163,17 +169,17 @@ export function buildLeadsPlan(input) {
 
   // ─ Optimization goal + event ────────────────────────────────────────────
   const optimization_goal = computeLeadsOptimizationGoal(conversion_location, has_crm_quality_signal);
-  const optimization_event = "LEAD";
+  const optimization_event = resolveLeadsEvent(conversion_location, conversion_event);
   auditEntries.push({
     key: "optimization_goal",
-    inputs: { conversion_location, has_crm_quality_signal },
+    inputs: { conversion_location, has_crm_quality_signal, conversion_event: optimization_event },
     output: optimization_goal,
     reason_code: optimization_goal === "QUALITY_LEAD" ? "crm_quality_signal_available" : "standard_lead",
     explanation: optimization_goal === "QUALITY_LEAD"
       ? "Optimizing on CRM-qualified leads via offline conversions. Higher signal quality at slight volume trade-off."
       : (conversion_location === "INSTANT_FORM"
           ? "Optimizing on instant form submissions — native Meta flow, lowest friction for mobile users."
-          : "Optimizing on the LEAD event firing on your site. Higher-intent signal than form fills."),
+          : `${leadsEventLabel(optimization_event)} Higher-intent signal than form fills.`),
   });
 
   // ─ Budget split ─────────────────────────────────────────────────────────
@@ -233,7 +239,7 @@ export function buildLeadsPlan(input) {
       duration_days: schedule.duration_days,
     },
     expected_advantage_state: ADVANTAGE_STATE_BY_OBJECTIVE.OUTCOME_LEADS,
-    promoted_object: buildLeadsPromotedObject(conversion_location, pixel_id, page_id),
+    promoted_object: buildLeadsPromotedObject(conversion_location, pixel_id, page_id, optimization_event),
   };
 
   // Leads value a conversion at the expected LEAD VALUE (deal × close rate),
@@ -266,7 +272,30 @@ function computeLeadsOptimizationGoal(conversionLocation, hasCrmQualitySignal) {
   return "OFFSITE_CONVERSIONS";
 }
 
-function buildLeadsPromotedObject(conversionLocation, pixel_id, page_id) {
+/** Pixel events a Leads campaign may optimize on. See guardrails/legalOptions. */
+const LEADS_PIXEL_EVENTS = new Set(["LEAD", "COMPLETE_REGISTRATION", "SUBSCRIBE"]);
+
+/**
+ * Resolve the pixel event this Leads campaign optimizes on.
+ *
+ * Instant forms have no pixel event — Meta counts the native submission — so
+ * the field stays LEAD there for schema stability regardless of what was
+ * chosen. Anything unrecognised falls back to LEAD rather than throwing: an
+ * unknown event would be rejected by Meta at push, and silently degrading to
+ * the safe default beats failing a plan the user already approved.
+ */
+function resolveLeadsEvent(conversionLocation, conversionEvent) {
+  if (conversionLocation === "INSTANT_FORM") return "LEAD";
+  return LEADS_PIXEL_EVENTS.has(conversionEvent) ? conversionEvent : "LEAD";
+}
+
+function leadsEventLabel(event) {
+  if (event === "COMPLETE_REGISTRATION") return "Optimizing on the CompleteRegistration event firing when someone creates an account.";
+  if (event === "SUBSCRIBE") return "Optimizing on the Subscribe event firing when someone starts a paid plan.";
+  return "Optimizing on the LEAD event firing on your site.";
+}
+
+function buildLeadsPromotedObject(conversionLocation, pixel_id, page_id, optimization_event = "LEAD") {
   if (conversionLocation === "INSTANT_FORM") {
     return {
       pixel_id: null,
@@ -278,7 +307,7 @@ function buildLeadsPromotedObject(conversionLocation, pixel_id, page_id) {
   }
   return {
     pixel_id: pixel_id || null,
-    custom_event_type: "LEAD",
+    custom_event_type: optimization_event,
     page_id: null,
     application_id: null,
     object_store_url: null,

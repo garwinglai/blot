@@ -14,6 +14,7 @@
  */
 
 import { OPTIMIZATION_EVENT_POSTURE } from "@/lib/ads/business/optimizationEventPosture";
+import { LEARNING_PHASE_EVENTS } from "@/lib/ads/business/learningPhaseViability";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { renderStrategyGuidance } from "@/playbooks/metaGuidance";
 
@@ -94,6 +95,57 @@ function renderMenu(menu) {
   return lines.length ? lines.join("\n") : "  (no buildable objectives configured)";
 }
 
+/**
+ * How this business converts, and what that does to signal density.
+ *
+ * This block exists because the objective call for a signup-led business used
+ * to be a hardcoded map (business_model "saas" → Leads). That stated a bet as
+ * if it were a fact. A subscription IS a sale, and Meta will optimize on a paid
+ * subscription start directly — whether it SHOULD depends on whether the
+ * revenue event clears the learning bar at this budget, not on the category.
+ *
+ * So: give the strategist the funnel shape, the arithmetic, and the attribution
+ * constraint, and let it make the call. No rule, no override.
+ */
+function renderFunnelFacts(f) {
+  if (!f) return null;
+  const lines = [];
+
+  if (f.productType) {
+    const chargesOnLandingPath = f.productType === "physical_product" || f.productType === "digital_product";
+    lines.push(
+      chargesOnLandingPath
+        ? `Money changes hands on the ad's landing path (product type: ${f.productType}). The conversion the ad drives IS the sale.`
+        : `Money does NOT change hands on the ad's landing path (product type: ${f.productType}). The ad drives a signup, trial, or enquiry; revenue follows later.`,
+    );
+  }
+
+  if (f.dailyBudgetCents > 0 && f.weeklyEventsAtBreakEven != null) {
+    lines.push(
+      `Learning-phase arithmetic: Meta needs about ${LEARNING_PHASE_EVENTS} conversions per ad set per week to exit learning. `
+      + `At this budget, optimizing on the revenue event gives roughly ${f.weeklyEventsAtBreakEven} per week. `
+      + (f.weeklyEventsAtBreakEven >= LEARNING_PHASE_EVENTS
+        ? "That clears the bar, so the revenue event can carry delivery on its own."
+        : "That is short of the bar, so a cheaper upstream event (a signup) may be the only way to give Meta enough to learn from. That is a budget constraint, not a fact about this kind of business."),
+    );
+  }
+
+  if (f.productType === "subscription" || f.productType === "service") {
+    lines.push(
+      "Attribution constraint: Meta's default window is 7-day click / 1-day view. "
+      + "A trial or free signup that converts to paid weeks later usually falls outside it, "
+      + "so the paid conversion cannot reliably train delivery even when it is the real goal.",
+    );
+    if (f.hasStatedLtv) {
+      lines.push("Lifetime value is on file, so the economics above already price a customer over their full lifetime, not one billing period.");
+    } else {
+      lines.push("No lifetime value on file, so the economics above use ONE billing period. Treat the break-even as a floor, not the true ceiling.");
+    }
+  }
+
+  return lines.length ? lines.join("\n") : null;
+}
+
 function renderNumbers(n) {
   if (!n) return "—";
   const dollars = (c) => (c ? `$${(c / 100).toFixed(2)}` : "n/a");
@@ -122,6 +174,8 @@ const STRATEGY_PRINCIPLES_HEAD = `Objective fit (choose the objective that match
 
 ${OPTIMIZATION_EVENT_POSTURE}
 - Ground the call in this pixel's purchase history ("Pixel signal" above) and budget. Budget feasibility is handled downstream, so make the strategic call here — and if you choose a bootstrap event, name the graduate-back-to-Purchase plan in your bet.
+- Do not pick the objective from what KIND of business this is. A subscription business that charges on the landing path is running a sale and can use Sales with a Subscribe event; a physical-product business running a waitlist is collecting signups. Read "How this business converts" above and choose on the funnel and the learning-phase arithmetic, not the category.
+- For a signup-led funnel, CompleteRegistration is the honest event for an account creation or trial start — LEAD is for a form fill or demo request. Pick the one that names what the person actually does.
 
 Honor the user's explicit request (when "What the user asked for" is present below):
 - If the user explicitly asked for an objective, CHOOSE it — they have final say. Only override when that objective is not legal for their setup (not in the menu).
@@ -150,9 +204,10 @@ function renderStatedRequest(statedIntent) {
   return lines.join("\n");
 }
 
-export function buildChoicePrompt({ manifest, menu, numbers, contextSnapshot, statedIntent = null, priorKnowledge = null, productName = "this product" }) {
+export function buildChoicePrompt({ manifest, menu, numbers, contextSnapshot, statedIntent = null, priorKnowledge = null, productName = "this product", funnelFacts = null }) {
   const statedRequest = renderStatedRequest(statedIntent);
   const priorBlock = formatPriorKnowledge(priorKnowledge, { mode: "planning", productName });
+  const funnelBlock = renderFunnelFacts(funnelFacts);
   return `You are Blot, a senior performance-marketing strategist. Choose the campaign strategy for THIS specific business. Be specific to them — never generic.
 
 ## The business
@@ -161,6 +216,7 @@ ${statedRequest ? `\n## What the user asked for (honor this — see "Honor the u
 ## What you know vs don't (be honest — for anything Missing, pick a sensible default and say so in your bet/restraint; never invent the user's data)
 ${renderManifest(manifest)}
 
+${funnelBlock ? `## How this business converts (facts — reason from these, they are not a rule)\n${funnelBlock}\n` : ""}
 ## Legal options you may choose from (objective → conversion events). Choose ONLY from these.
 ${renderMenu(menu)}
 

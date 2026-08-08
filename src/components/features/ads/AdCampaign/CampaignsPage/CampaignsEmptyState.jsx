@@ -15,6 +15,10 @@ const VARIANTS = {
     title: "No drafts yet",
     body: "Start a chat with Blot to plan your first campaign. Approved plans live here until you push them to Meta.",
   },
+  pushedEmpty: {
+    title: "Nothing pushed to Meta yet",
+    body: "Plans show up here once you push them to Meta. Until then they stay in Drafts, where you can still edit them.",
+  },
 };
 
 export default function CampaignsEmptyState({ variant, action }) {

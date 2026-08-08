@@ -537,10 +537,19 @@ const EXAMPLE_PLAN_DATA = {
 /** Current plan schema version produced by Phase 4. */
 export const PLAN_VERSION = "4.0";
 
-/** v5 plan schema version (SALES + ecom_dtc only — see master doc Section 1). */
+/** v5 plan schema version. */
 export const PLAN_VERSION_V5 = "5.0";
 
-/** v5 funnel taxonomy id (master doc Section 5). */
+/**
+ * Default v5 funnel taxonomy (master doc Section 5).
+ *
+ * No longer the ONLY value — signup-led businesses carry `saas_signup_v1`.
+ * The plan's actual id is resolved per product by resolveFunnelTaxonomyId and
+ * stamped on plan_data.funnel_taxonomy_id; this constant is only the fallback
+ * for plans that predate the second taxonomy.
+ *
+ * @see src/lib/ads/plan/v5/funnelTaxonomy.constants.js
+ */
 export const FUNNEL_TAXONOMY_V5 = "ecom_dtc_v1";
 
 /**
@@ -550,9 +559,9 @@ export const FUNNEL_TAXONOMY_V5 = "ecom_dtc_v1";
  * @typedef {Object} V5PlanDataAdditive
  * @property {"5.0"} plan_version
  * @property {number} version — increments on regeneration / pre-push backfill
- * @property {"OUTCOME_SALES"} objective — v1 SALES only
- * @property {"ecom_dtc"} business_model — v1 ecom_dtc only
- * @property {"ecom_dtc_v1"} funnel_taxonomy_id
+ * @property {string} objective — a Meta ODAX objective (OUTCOME_SALES, OUTCOME_LEADS, ...)
+ * @property {string} business_model — inferBusinessModel result (product | saas | service | ...)
+ * @property {"ecom_dtc_v1"|"saas_signup_v1"} funnel_taxonomy_id — see resolveFunnelTaxonomyId
  * @property {ConstraintRegime} constraint_regime
  * @property {PlaybookVersions} playbook_versions
  * @property {SourceInputsSnapshot} source_inputs_snapshot

@@ -2,6 +2,30 @@
  * Filename utilities for sanitizing and generating unique filenames
  */
 
+const MAX_BASE_LENGTH = 60;
+
+/**
+ * Sanitize a bare file name (no extension) down to something safe to use as a
+ * storage object key. Supabase Storage rejects keys containing characters like
+ * "|", "#" or "%", so any name sourced from outside — a scraped page title, a
+ * Shopify product name, an ad headline — has to come through here first.
+ *
+ * @param {string} name - The raw base name
+ * @returns {string} Safe base name, never empty
+ */
+export function sanitizeFilenameBase(name) {
+  const sanitized = String(name ?? "")
+    .trim()
+    .replace(/[^a-zA-Z0-9\-]/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_|_$/g, "")
+    .slice(0, MAX_BASE_LENGTH)
+    // The slice can leave a trailing underscore behind.
+    .replace(/_$/, "");
+
+  return sanitized || "asset";
+}
+
 /**
  * Sanitize filename: preserve extension, replace special chars with underscores
  * @param {string} filename - The original filename
@@ -12,13 +36,7 @@ export function sanitizeFilename(filename) {
   const name = lastDot > 0 ? filename.slice(0, lastDot) : filename;
   const ext = lastDot > 0 ? filename.slice(lastDot) : "";
 
-  const sanitized = name
-    .trim()
-    .replace(/[^a-zA-Z0-9\-]/g, "_")
-    .replace(/_+/g, "_")
-    .replace(/^_|_$/g, "");
-
-  return (sanitized || "asset") + ext.toLowerCase();
+  return sanitizeFilenameBase(name) + ext.toLowerCase();
 }
 
 /**

@@ -33,6 +33,11 @@ export const OPTIMIZATION_EVENTS = z.enum([
   "ADD_TO_CART",
   "VIEW_CONTENT",
   "LEAD",
+  // Signup-led conversions (Leads builder). An account signup or free-trial
+  // start is CompleteRegistration, not a form fill; Subscribe is a paid
+  // subscription start. legalOptions gates which objective may use them.
+  "COMPLETE_REGISTRATION",
+  "SUBSCRIBE",
   // Upper-funnel optimization goals (Traffic / Engagement / Awareness builders).
   "LINK_CLICK",
   "LANDING_PAGE_VIEWS",

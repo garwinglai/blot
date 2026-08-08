@@ -15,6 +15,7 @@
  */
 
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
+import { preservedLeadsEvent } from "./optimizationEventLabels";
 
 /**
  * Apply a per-ad-set transform across every ad-set structure on plan_data.
@@ -332,12 +333,15 @@ export function buildDestinationUpdate(planData, conversionLocation) {
     lead_conversion_location: loc,
     ...fanOutAdSets(planData, (a) => {
       const prev = a.promoted_object || {};
+      // Preserve the ad set's chosen signup event across a location switch —
+      // see the matching note in adSetEditTransforms.
+      const event = preservedLeadsEvent(a);
       const promoted_object =
         loc === "WEBSITE"
-          ? { pixel_id: pixelId, custom_event_type: "LEAD", page_id: null, application_id: null, object_store_url: null }
+          ? { pixel_id: pixelId, custom_event_type: event, page_id: null, application_id: null, object_store_url: null }
           // page_id preserved when present; else null — push resolves it from the account.
           : { pixel_id: null, custom_event_type: null, page_id: prev.page_id || null, application_id: null, object_store_url: null };
-      return { ...a, optimization_goal, optimization_event: "LEAD", destination_type, promoted_object };
+      return { ...a, optimization_goal, optimization_event: event, destination_type, promoted_object };
     }),
   };
 }

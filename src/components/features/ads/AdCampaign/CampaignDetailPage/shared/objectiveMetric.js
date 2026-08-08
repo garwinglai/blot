@@ -1,4 +1,5 @@
 import { formatCurrency } from "./utils";
+import { objectiveFamily } from "./funnelStages";
 
 /**
  * The objective-aware headline efficiency metric, used on ad set / ad cards AND
@@ -9,20 +10,19 @@ import { formatCurrency } from "./utils";
  * Expects a transformed insights object (spend/costPerResult/cpc in cents,
  * purchaseRoas a number).
  */
-function classifyObjective(objective) {
-  const o = (objective || "").toLowerCase();
-  if (/sale|conversion|purchase|ecommerce|catalog/.test(o)) return "sales";
-  if (/lead/.test(o)) return "leads";
-  if (/traffic|link|visit/.test(o)) return "traffic";
-  return "default";
-}
-
 const HEADLINE_LABEL = {
   sales: "ROAS",
   leads: "Cost / lead",
   traffic: "Cost / click",
   default: "Cost / result",
 };
+
+// Only sales / leads / traffic get a bespoke headline metric here; awareness,
+// engagement and app promotion all read as generic cost per result.
+function classifyObjective(objective) {
+  const family = objectiveFamily(objective);
+  return family in HEADLINE_LABEL ? family : "default";
+}
 
 export function objectiveMetricLabel(objective) {
   return HEADLINE_LABEL[classifyObjective(objective)];

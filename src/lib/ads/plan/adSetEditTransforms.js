@@ -12,6 +12,7 @@
  */
 
 import { getAdSets } from "./adSetAccessors";
+import { preservedLeadsEvent } from "./optimizationEventLabels";
 import { normalizeToBlotObjective } from "@/lib/ads/business/objectiveMapping";
 import { intentToPlanGeo } from "./planEditTransforms";
 import { ATTRIBUTION_DEFAULT } from "./attributionPresets";
@@ -94,14 +95,19 @@ export function buildAdSetDestinationUpdate(planData, index, location, landingUr
   const next = getAdSets(planData).map((a, i) => {
     if (i !== index) return a;
     const prev = a.promoted_object || {};
+    // Switching conversion location must not silently retarget the campaign.
+    // A signup campaign optimizing on CompleteRegistration that gets flipped
+    // to Instant Form and back should come back on CompleteRegistration, not
+    // be quietly downgraded to a generic form-fill LEAD.
+    const event = preservedLeadsEvent(a);
     const promoted_object =
       loc === "WEBSITE"
-        ? { pixel_id: pixelId, custom_event_type: "LEAD", page_id: null, application_id: null, object_store_url: null }
+        ? { pixel_id: pixelId, custom_event_type: event, page_id: null, application_id: null, object_store_url: null }
         : { pixel_id: null, custom_event_type: null, page_id: prev.page_id || null, application_id: null, object_store_url: null };
     return {
       ...a,
       conversion_location: loc,
-      optimization_goal, optimization_event: "LEAD", destination_type, promoted_object,
+      optimization_goal, optimization_event: event, destination_type, promoted_object,
       ...(loc === "WEBSITE" ? { landing_url: landingUrl || a.landing_url || null } : {}),
     };
   });

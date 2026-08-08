@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildCohortBriefsPrompt } from "../buildCohortBriefsPrompt";
-import { isCohortBriefEnabled } from "../planCohortBriefs";
+
 
 const CTX = {
   business: { industry: "Pets & Animals", target_audience: "design-obsessed pet parents" },
@@ -60,37 +60,3 @@ describe("buildCohortBriefsPrompt — set-level COPY brief", () => {
   });
 });
 
-describe("isCohortBriefEnabled — kill switch (default on)", () => {
-  const origNew = process.env.CREATIVE_COHORT_BRIEF_ENABLED;
-  const origOld = process.env.CREATIVE_COHORT_DIVERSITY_ENABLED;
-  const restore = () => {
-    if (origNew === undefined) delete process.env.CREATIVE_COHORT_BRIEF_ENABLED;
-    else process.env.CREATIVE_COHORT_BRIEF_ENABLED = origNew;
-    if (origOld === undefined) delete process.env.CREATIVE_COHORT_DIVERSITY_ENABLED;
-    else process.env.CREATIVE_COHORT_DIVERSITY_ENABLED = origOld;
-  };
-
-  it("defaults on when unset", () => {
-    delete process.env.CREATIVE_COHORT_BRIEF_ENABLED;
-    delete process.env.CREATIVE_COHORT_DIVERSITY_ENABLED;
-    expect(isCohortBriefEnabled()).toBe(true);
-    restore();
-  });
-
-  it('only "false" disables it (kill switch)', () => {
-    process.env.CREATIVE_COHORT_BRIEF_ENABLED = "false";
-    expect(isCohortBriefEnabled()).toBe(false);
-    process.env.CREATIVE_COHORT_BRIEF_ENABLED = "true";
-    expect(isCohortBriefEnabled()).toBe(true);
-    restore();
-  });
-
-  // The old env var stays honored so a deploy that already killed this pass
-  // doesn't silently turn it back on under the new name.
-  it("still honors the older CREATIVE_COHORT_DIVERSITY_ENABLED kill switch", () => {
-    delete process.env.CREATIVE_COHORT_BRIEF_ENABLED;
-    process.env.CREATIVE_COHORT_DIVERSITY_ENABLED = "false";
-    expect(isCohortBriefEnabled()).toBe(false);
-    restore();
-  });
-});

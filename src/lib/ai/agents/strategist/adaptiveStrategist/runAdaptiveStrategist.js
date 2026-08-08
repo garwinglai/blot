@@ -39,6 +39,46 @@ import { routeObjective } from "@/lib/ads/plan/routeObjective";
 import { guidanceVersion } from "@/playbooks/metaGuidance";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 
+/**
+ * Assemble the funnel-shape facts the strategist reasons over when picking the
+ * objective. Deliberately facts, not a verdict: the shape of the funnel, the
+ * learning-phase arithmetic at this budget, and whether a lifetime value is on
+ * file. What to DO with them is the LLM's call.
+ *
+ * Weekly volume is computed against break-even CPA rather than a projected CPA
+ * because break-even is the number that's actually known at this point. It's
+ * an optimistic bound (you rarely acquire AT break-even), which keeps the block
+ * from talking the strategist out of a conversion objective it could sustain.
+ */
+function buildFunnelFacts({ builderInput, contextSnapshot, numbers }) {
+  const productType = builderInput?.product_focus?.product_type
+    || (contextSnapshot?.business?.products || []).find(
+      (p) => p.id === builderInput?.product_focus?.product_id,
+    )?.product_type
+    || null;
+
+  const budget = builderInput?.budget || {};
+  const durationDays = builderInput?.schedule?.duration_days || null;
+  const dailyBudgetCents = budget.daily_budget_cents
+    || (budget.lifetime_budget_cents && durationDays
+      ? Math.round(budget.lifetime_budget_cents / durationDays)
+      : 0);
+
+  const breakEven = numbers?.breakEvenCpaCents || 0;
+  const weeklyEventsAtBreakEven = breakEven > 0 && dailyBudgetCents > 0
+    ? Math.floor((dailyBudgetCents * 7) / breakEven)
+    : null;
+
+  if (!productType && weeklyEventsAtBreakEven == null) return null;
+
+  return {
+    productType,
+    dailyBudgetCents,
+    weeklyEventsAtBreakEven,
+    hasStatedLtv: (contextSnapshot?.business?.economics?.ltv_cents ?? null) != null,
+  };
+}
+
 export async function runAdaptiveStrategist({
   builderInput,
   contextSnapshot,
@@ -54,6 +94,7 @@ export async function runAdaptiveStrategist({
   const manifest = buildAvailabilityManifest(contextSnapshot);
   const menu = legalOptionsFor();
   const numbers = precomputeStrategyIndependent(economics || {});
+  const funnelFacts = buildFunnelFacts({ builderInput, contextSnapshot, numbers });
 
   // Step 2 — LLM strategy choice. Schema enforces A3 (no numeric slots).
   // statedIntent (the user's explicit objective/goal, when captured) lets the
@@ -62,7 +103,7 @@ export async function runAdaptiveStrategist({
   // Perf timing (dogfood-only): the two LLM calls below run sequentially and
   // together dominate plan-build latency — this splits the WHICH.
   const tChoice = Date.now();
-  const raw = await generateChoice({ manifest, menu, numbers, contextSnapshot, statedIntent, priorKnowledge, productName });
+  const raw = await generateChoice({ manifest, menu, numbers, contextSnapshot, statedIntent, priorKnowledge, productName, funnelFacts });
   dogfoodLog(`[perf] · generateChoice ${Date.now() - tChoice}ms`);
   let choice;
   try {

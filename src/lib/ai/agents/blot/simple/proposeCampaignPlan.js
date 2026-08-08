@@ -20,13 +20,12 @@
  *   - Product price/margin resolve from the product record inside the assembler,
  *     never from the LLM, so the cents-division class of bug can't reach the plan.
  *
- * Registered under the key `propose_plan_document` so the existing
- * chatStreamUnified branch lifts { plan_id, plan_data } into a planDocument
- * chunk with no shared-file edits. The strategist's tool of the same name is
- * never registered in this path, so there is no collision.
+ * This file is the PIPELINE, not a tool. `build_campaign` is the only caller —
+ * it runs runCampaignPlanEmit for the brief, then generates the creatives in the
+ * same turn. chatStreamUnified lifts { plan_id, plan_data } out of that tool
+ * result into a planDocument chunk.
  */
 
-import { tool } from "ai";
 import { z } from "zod";
 import { BLOT_TO_META } from "@/lib/ads/business/objectiveMapping";
 import { emptyWorkingDraft } from "@/lib/ai/agents/strategist/schema";
@@ -36,6 +35,7 @@ import { computeBudgetRecommendation } from "@/lib/ai/agents/strategist/computeB
 import { readEconomicsPin, buildEconomicsPin, persistEconomicsPin } from "@/lib/ads/business/economicsPin";
 import { articulateProposedPlan } from "@/lib/ai/agents/strategist/proposeAndEmit";
 import { fusedEmitPlanDocument } from "@/lib/ai/agents/strategist/sharedHelpers";
+import { buildDestinationCheckNote } from "@/lib/ads/plan/checkPlanDestination";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 
 /**
@@ -391,6 +391,14 @@ export async function runCampaignPlanEmit({ args, context }) {
       // each phase lands. The budget cascade + strategy articulation run
       // CONCURRENTLY (see below), so they're one "Building your strategy" phase;
       // assembly/persist is the second. Guarded: non-chat callers omit emitSSE.
+      //
+      // A third row, "Checking your landing page", is APPENDED at the moment that check really
+      // begins — never predicted here. Two reasons it can't be decided upfront: the strategist
+      // may resolve a different objective than the one that came in (resolvePlanObjective,
+      // honor-but-advise), and the check also bails when the plan turns out to have no URL at
+      // all. Predicting it would put up a row for work Blot then skipped. Worth showing when it
+      // does run: a page that comes back clean leaves no mark on the brief, so this row is the
+      // only way the owner ever learns Blot opened their page.
       const progressSteps = ["Building your strategy", "Assembling your plan"];
       const assembleIdx = 1;
       const emitProgress = (activeIdx) => {
@@ -804,6 +812,13 @@ export async function runCampaignPlanEmit({ args, context }) {
         businessProfile,
         workingDraft: articulated.workingDraft,
         contextSnapshot,
+        // Fires from deep inside the emit once the check commits to a URL — the one honest
+        // signal that the work began. The row is added here rather than up front, so if the
+        // check never runs the owner is never shown a step Blot didn't do.
+        onDestinationCheckStart: () => {
+          progressSteps.push("Checking your landing page");
+          emitProgress(progressSteps.length - 1);
+        },
       });
       if (!fused.planDocument) {
         return JSON.stringify({ error: fused.error || "Plan emit failed." });
@@ -822,24 +837,21 @@ export async function runCampaignPlanEmit({ args, context }) {
       // saved. The model then retried build_campaign, hit the draft-exists guard,
       // and the user got an ORPHAN plan with no creatives + no View Plan button.
       // Build the return value first so a saved plan is always returned.
+      // What Blot saw on the destination page, as a line for the reply. The plan data alone
+      // never made it speak: a clean page leaves no decision_note, so the model had nothing to
+      // notice and the owner never learned their page had been opened.
+      const landingPageNote = buildDestinationCheckNote(fused.planDocument.plan_data);
+
       const result = JSON.stringify({
         plan_id: fused.planDocument.plan_id,
         plan_data: fused.planDocument.plan_data,
         campaign_entity_id: fused.planDocument.campaign_entity_id,
         campaign_name: fused.planDocument.campaign_name,
+        ...(landingPageNote && { landing_page_note: landingPageNote }),
         // Surfaced an already-existing draft (duplicate build) — build_campaign
         // uses this to skip re-seeding/re-kicking a build over the live cohort.
         ...(fused.planDocument.already_existed && { already_existed: true }),
       });
 
       return result;
-}
-
-export function createSimpleProposePlanTool(context) {
-  return tool({
-    description:
-      "Generate the structured campaign plan once you and the user are aligned on the product, budget, and audience. Renders a campaign card the user reviews and approves — nothing launches automatically. Call this AFTER you've grounded the budget and target cost with the math/consult tools. Pass the campaign shape you decided on; the plan engine computes the ad-set structure, target CPA, feasibility-clamped optimization event, and projected outcomes from it. Product price and margin are read from the product record, so pass product_id whenever you have it.",
-    inputSchema: campaignPlanInputSchema,
-    execute: async (args) => runCampaignPlanEmit({ args, context }),
-  });
 }

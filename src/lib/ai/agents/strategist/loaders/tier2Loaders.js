@@ -17,6 +17,7 @@ import { getCampaigns } from "@/services/meta";
 import { getPixelsForAdAccount } from "@/services/meta/pixel";
 import { getProductCatalogsForAdAccount } from "@/services/meta/catalogs";
 import { derivePixelOptimizationOptions } from "@/lib/ads/business/derivePixelOptimizationOptions";
+import { SAAS_FUNNEL_TAXONOMY_ID } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
 import { getAdSetsByAccount } from "@/services/meta/adsets/read";
 import { fetchAdsetInsightsBatched } from "@/services/meta/adsets/insightsBatched";
 import { fetchAdLandingsByAccount } from "@/services/meta/ads/landingUrls";
@@ -202,7 +203,16 @@ export async function loadMetaAccount({ supabase, userId }) {
     // Derive optimization event recommendation deterministically from pixel
     // event volumes. The strategist references this in decision_context so
     // the LLM isn't guessing which event to optimize on.
+    // Both ladders, always. The pixel is account-level but the funnel is
+    // product-level, and the strategist picks the objective AFTER reading
+    // this — so handing it only the checkout ladder is what made a
+    // signup-led business look like it had no pixel events at all. Give it
+    // both and let it choose against real volume on either side.
     const pixel_optimization_options = derivePixelOptimizationOptions(md.pixel_event_volumes_28d);
+    const pixel_signup_optimization_options = derivePixelOptimizationOptions(
+      md.pixel_event_volumes_28d,
+      { funnelTaxonomyId: SAAS_FUNNEL_TAXONOMY_ID },
+    );
 
     return {
       ad_account_id: data.ad_account_id,
@@ -220,7 +230,8 @@ export async function loadMetaAccount({ supabase, userId }) {
       pixel_id: md.pixel_id || (pixels.length === 1 ? pixels[0].id : null),
       pixels,                         // [] when fetch failed; gap classifier checks length
       pixel_event_volumes_28d: md.pixel_event_volumes_28d || null,
-      pixel_optimization_options,     // derived; null when no volumes available
+      pixel_optimization_options,            // checkout ladder; null when no volumes available
+      pixel_signup_optimization_options,     // registration ladder; same source data
       capi_status: md.capi_status || null,
       catalog_id: md.catalog_id || null,  // legacy field (from OAuth-time metadata)
       product_catalog,                // fresh from API — preferred source going forward

@@ -65,6 +65,11 @@ export async function upsertLedgerItems(adminClient, userId, campaignId, advisor
       ...(a.fact_key ? { fact_key: a.fact_key } : {}),
       ...(a.answer_kind ? { answer_kind: a.answer_kind } : {}),
       ...(a.monitor ? { monitor: a.monitor } : {}),
+      // Landing-page anchor for a page fix: which page, and which top-to-bottom screenshot
+      // section it's about. Rides in signal_data (JSONB) so the card can later show the owner
+      // the exact slice of their page without a schema change.
+      ...(a.page_url ? { page_url: a.page_url } : {}),
+      ...(Number.isFinite(a.page_section) ? { page_section: a.page_section } : {}),
     },
   }));
 

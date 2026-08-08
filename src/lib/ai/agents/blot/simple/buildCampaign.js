@@ -5,7 +5,7 @@
  * budget, audience, the agreed angles, and which ads use the user's own creatives —
  * the user says "build it," and Blot calls this ONCE. It composes the three things
  * that already exist, in order:
- *   1. Emit the plan brief (runCampaignPlanEmit — the exact propose_plan_document pipeline).
+ *   1. Emit the plan brief (runCampaignPlanEmit — the production plan pipeline).
  *   2. Seed the creative boxes from the agreed angles (seedCreativesFromAngles).
  *   3. Kick the fan-out orchestrator to build every creative (buildCohortCreatives).
  *
@@ -14,13 +14,14 @@
  * the budget/CPA math is the plan engine's. This tool is the courier that runs the
  * pipeline the user just approved.
  *
- * Gated: only registered when UNIFIED_CREATIVE_BUILD_ENABLED is on. The two-step
- * propose_plan_document → creative-phase flow stays the fallback.
+ * This is the ONLY way a campaign gets built. There is no separate plan-only tool
+ * and no creative-phase conversation behind a "Build the ads" button.
  */
 
 import { tool } from "ai";
 import { z } from "zod";
 import { runCampaignPlanEmit, campaignPlanInputSchema } from "./proposeCampaignPlan";
+import { buildDestinationCheckNote } from "@/lib/ads/plan/checkPlanDestination";
 import { distributeAdsAcrossAngles } from "./generateCreativeSet";
 import { angleProposalSchema, assetMappingSchema } from "@/lib/ai/agents/blot/creativePhase/tools/proposeCreativePlan";
 import { seedCreativesFromAngles, applyAssetMapping } from "@/lib/ai/agents/blot/creativePhase/generation/seedCohort";
@@ -180,6 +181,11 @@ export function createBuildCampaignTool(context) {
       const needsLeadForm = isLeadsPlan
         && getPlanLeadDestination(planData) === "INSTANT_FORM"
         && !(leadFormSpec && leadFormSpec.privacyPolicyUrl);
+      // What Blot saw on the destination page, as a line for the reply. Read off the plan the
+      // emit just stamped, so both build paths below report it — including the one where the
+      // creative build fails and the plan is all the owner gets back.
+      const landingPageNote = buildDestinationCheckNote(planData);
+
       const leadFormNote = needsLeadForm
         ? "This runs as a Meta Instant Form — leads fill it out inside the ad (name + email), no landing page. One step is left before launch: open the Creatives tab, click Edit on the form under Destination, and add your privacy policy link (Meta requires one). Mention that to the user."
         : null;
@@ -302,6 +308,7 @@ export function createBuildCampaignTool(context) {
           ...(assetNote && { asset_note: assetNote }),
           ...(referenceNote && { reference_note: referenceNote }),
           ...(leadFormNote && { lead_form_note: leadFormNote }),
+          ...(landingPageNote && { landing_page_note: landingPageNote }),
         });
       } catch {
         // The plan emitted fine; only the creative seeding/kick failed. Return the
@@ -315,6 +322,7 @@ export function createBuildCampaignTool(context) {
           build_started: false,
           note: "Plan built; creative build didn't start — open the plan to build the ads.",
           ...(leadFormNote && { lead_form_note: leadFormNote }),
+          ...(landingPageNote && { landing_page_note: landingPageNote }),
         });
       }
     },

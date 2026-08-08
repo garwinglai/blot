@@ -10,7 +10,6 @@ import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhas
 import { getAdSets, getAdSetDestination } from "@/lib/ads/plan/adSetAccessors";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { Button } from "@/components/ui";
-import GeneratingBanner from "../GeneratingBanner";
 import {
   buildAdSetDestinationUpdate, buildAddAdSet, buildRemoveAdSet,
 } from "@/lib/ads/plan/adSetEditTransforms";
@@ -210,8 +209,6 @@ export default function PlanAdSetsTab({ campaign }) {
       <p className="text-[13px] text-slate leading-relaxed mb-4">
         Each ad set controls who sees the ads and where leads land. One can use an Instant Form while another sends people to your site.
       </p>
-
-      {generating && <GeneratingBanner />}
 
       {adSets.length === 0 ? (
         <p className="text-[13px] text-slate/70">

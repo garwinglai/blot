@@ -24,7 +24,6 @@ import {
 } from "@/lib/ai/agents/blot/contextBlocks/creativePhase";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
-import { isCarouselGenEnabled, isAiMotionEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 
 // The strategic rigor that makes a cohort actually TEST something: image-first,
 // the angle-count math, diversity, the consent-gated lock, one-at-a-time build
@@ -145,19 +144,14 @@ function buildPlanContextLines(cp) {
   }
 
   // [CREATIVE FORMAT] the grounded decider — pick the format that fits each
-  // angle's message. Honest about what's buildable here: the generator makes
-  // single images, so video is buildable only from a user's shared clip and
-  // carousel is a recommendation to build in the editor (not auto-generated).
-  const hasMotionSource = shared.some((i) => i?.is_video || i?.image_kind === "video");
+  // angle's message. All three formats are buildable here: single image from the
+  // product photo, video by animating that image, carousel by generating cards.
   lines.push("");
   lines.push(
     renderFormatMenu(
       formatEligibility({
         surface: "build",
-        hasMotionSource,
         assetCount: shared.length + (productImageCount > 0 ? 1 : 0),
-        aiMotionEnabled: isAiMotionEnabled(),
-        carouselGenEnabled: isCarouselGenEnabled(),
       }),
     ),
   );

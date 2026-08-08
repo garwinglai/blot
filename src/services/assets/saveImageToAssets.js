@@ -4,6 +4,7 @@
  */
 
 import { uploadThumbnail } from "./thumbnails";
+import { sanitizeFilenameBase } from "@/lib/utils/filename";
 
 const MIME_TO_EXT = {
   "image/png": ".png",
@@ -97,7 +98,11 @@ export async function saveImageToAssets({
     }
 
     const ext = getImageExtension(imageUrl || "", contentType);
-    const fullFileName = `${fileName}${ext}`;
+    // Every caller sources this name from outside — a Shopify product title, a
+    // scraped page, a Meta ad headline. Supabase Storage rejects keys with
+    // characters like "|" or "#", so the name is sanitized here rather than
+    // trusting each caller to remember.
+    const fullFileName = `${sanitizeFilenameBase(fileName)}${ext}`;
     const storagePath = `${userId}/${Date.now()}_${fullFileName}`;
 
     // Upload to Supabase storage (retry on transient socket errors)

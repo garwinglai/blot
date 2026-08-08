@@ -49,35 +49,24 @@ export const FORMAT_MENU = {
  * @param {"build"|"analysis"|"editor"} facts.surface - where the decision runs.
  *   "build" = plan-time cohort auto-generate (single image + user drop-in only).
  *   "analysis" / "editor" = user has real assets to assemble any format.
- * @param {boolean} facts.hasMotionSource - a usable video clip exists (user-shared).
  * @param {number} facts.assetCount - distinct assets available for cards.
- * @param {boolean} [facts.aiMotionEnabled=false] - AI product-motion is live (Slice 4).
- * @param {boolean} [facts.carouselGenEnabled=false] - build-time carousel generation is live.
  * @returns {{image: boolean, video: boolean, carousel: boolean, reasons: object}}
  */
-export function formatEligibility({
-  surface = "build",
-  hasMotionSource = false,
-  assetCount = 0,
-  aiMotionEnabled = false,
-  carouselGenEnabled = false,
-} = {}) {
+export function formatEligibility({ surface = "build", assetCount = 0 } = {}) {
   const reasons = {};
 
   // Image: always buildable — the product image is the base of every creative.
   const image = true;
 
-  // Video: needs an actual moving source. A user clip works on any surface; AI
-  // motion (Slice 4) lifts this when it lands.
-  const video = hasMotionSource || aiMotionEnabled;
-  if (!video) reasons.video = "no video clip yet — recommend it and ask the user to share one";
+  // Video: AI product-motion animates the generated ad image, so a clip from the
+  // user is an upgrade, not a prerequisite. Buildable on every surface.
+  const video = true;
 
   let carousel;
   if (surface === "build") {
     // Build-time carousel is GENERATED from the product seed — it makes its own
-    // cards, so it does NOT need pre-existing assets, only the generator enabled.
-    carousel = carouselGenEnabled;
-    if (!carousel) reasons.carousel = "can't auto-generate a carousel at build yet — recommend it and build it in the editor";
+    // cards, so it does NOT need pre-existing assets.
+    carousel = true;
   } else {
     // Analysis / editor: the cards come from assets that already exist, so a
     // carousel needs at least 2 of them.
@@ -127,13 +116,9 @@ export function renderFormatMenu(eligibility = null) {
   }
   // Single image — always buildable.
   lines.push("- Single image: ask if they have an image to use; otherwise you generate from the product photo.");
-  // Video — offer the animate fallback ONLY when video is actually buildable
-  // (a clip exists, or AI motion is enabled). Otherwise a clip is the ONLY path.
-  if (eligibility.video) {
-    lines.push("- Video: ask if they have a short clip to run as the ad. If they don't, the CAMPAIGN BUILD animates the product into a clip for you — so when they okay it (\"animate it\", \"generate\"), set this angle's recommended_format to \"video\" and call build_campaign; it generates the clip straight into the plan, exactly like an image ad. Do NOT use generate_reel to make a separate preview in chat — that tool is for a STANDALONE reel saved to the library, not a campaign ad's creative.");
-  } else {
-    lines.push("- Video: you CANNOT generate a video right now — a user-provided clip is the ONLY way to run this angle as a video. Ask if they have one; if they don't, do NOT promise to make a video (say so plainly and use a single image or carousel instead).");
-  }
+  // Video — AI product-motion means the animate fallback always exists, so this
+  // is unconditional. The ask-first rule still puts the user's own clip first.
+  lines.push("- Video: ask if they have a short clip to run as the ad. If they don't, the CAMPAIGN BUILD animates the product into a clip for you — so when they okay it (\"animate it\", \"generate\"), set this angle's recommended_format to \"video\" and call build_campaign; it generates the clip straight into the plan, exactly like an image ad. Do NOT use generate_reel to make a separate preview in chat — that tool is for a STANDALONE reel saved to the library, not a campaign ad's creative.");
   // Carousel — when buildable, you GENERATE the cards (you do NOT assemble the
   // user's uploaded images into a carousel at build; that's the editor). When not
   // buildable, it's an editor task, not a build-time promise.

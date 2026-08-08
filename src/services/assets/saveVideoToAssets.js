@@ -13,6 +13,8 @@
  * saveImageToAssets, so the cohort binder treats image and video uniformly.
  */
 
+import { sanitizeFilenameBase } from "@/lib/utils/filename";
+
 const MAX_BYTES = 100 * 1024 * 1024; // matches the videos bucket ceiling
 const FETCH_TIMEOUT_MS = 120_000; // clips are large; allow the download
 
@@ -52,7 +54,10 @@ export async function saveVideoToAssets({ videoUrl, fileName, userId, supabase, 
     if (buffer.length === 0) return { success: false, data: null, error: "empty clip" };
     if (buffer.length > MAX_BYTES) return { success: false, data: null, error: "clip too large (>100MB)" };
 
-    const storagePath = `${userId}/${Date.now()}_${fileName}.${extForMime(mimeType)}`;
+    // Same rule as saveImageToAssets: the name comes from outside, so it can't
+    // go into a storage key unsanitized.
+    const safeFileName = `${sanitizeFilenameBase(fileName)}.${extForMime(mimeType)}`;
+    const storagePath = `${userId}/${Date.now()}_${safeFileName}`;
 
     const { error: uploadErr } = await supabase.storage
       .from("videos")
@@ -71,7 +76,7 @@ export async function saveVideoToAssets({ videoUrl, fileName, userId, supabase, 
       .from("assets")
       .insert({
         user_id: userId,
-        file_name: `${fileName}.${extForMime(mimeType)}`,
+        file_name: safeFileName,
         file_type: "video",
         file_size: buffer.length,
         storage_path: storagePath,

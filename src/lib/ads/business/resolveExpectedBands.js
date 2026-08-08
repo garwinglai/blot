@@ -1,7 +1,9 @@
 /**
  * resolveExpectedBands — entry point for the 3-tier band cascade.
  *
- * Walks the cascade for each metric in ALL_BAND_METRICS:
+ * Walks the cascade for each metric in the plan's funnel catalog
+ * (`dimensions.funnelTaxonomyId` — ecom_dtc_v1 by default, saas_signup_v1 for
+ * signup-led businesses):
  *
  *   Tier 1a  resolveProductLearningsBands (per-campaign grain, this product)
  *   Tier 1b  resolveProductLearningsBands (per-campaign grain, brand-wide fallback)
@@ -25,9 +27,10 @@
  */
 
 import {
-  ALL_BAND_METRICS,
   bandMetricSchema,
   bandMetricsForCreativeMix,
+  FUNNEL_TAXONOMY_ID,
+  SAAS_FUNNEL_TAXONOMY_ID,
 } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
 import { resolveProductLearningsBands } from "./resolveProductLearningsBands";
 import { researchBenchmarkBands } from "./researchBenchmarkBands";
@@ -57,7 +60,12 @@ export async function resolveExpectedBands({
   supabase, userId, productId, dimensions,
   economics = {}, cohort = null,
 } = {}) {
-  const allTargetMetrics = bandMetricsForCreativeMix(dimensions?.creativeMix || "mixed");
+  // Which funnel's catalog we resolve is the whole ballgame: this loop asks
+  // Tier 2 to research every metric it's handed, so the ecom catalog on a
+  // signup-led business produces a confident, cited add-to-cart rate for a
+  // product that has no cart.
+  const taxonomyId = dimensions?.funnelTaxonomyId || FUNNEL_TAXONOMY_ID;
+  const allTargetMetrics = bandMetricsForCreativeMix(dimensions?.creativeMix || "mixed", taxonomyId);
   // Exclude per-plan synthetics — they get added at plan composition time.
   const targetMetrics = allTargetMetrics.filter((m) => !SYNTHETIC_PLAN_LEVEL_METRICS.includes(m.metric));
   const targetKeys = targetMetrics.map((m) => m.metric);
@@ -81,10 +89,15 @@ export async function resolveExpectedBands({
     console.info(`[Path C] resolveExpectedBands Tier1-brand: product_learnings=${tier1BrandLearnings.size} totalResolved=${resolved.size}/${targetKeys.length}`);
   }
 
-  // Special-case AOV before deciding Tier 2 missing-metrics list.
-  if (!resolved.has("aov")) {
-    const aovBand = computeAovBand({ economics, cohort });
-    if (aovBand) resolved.set("aov", aovBand);
+  // Special-case the per-customer value metric before deciding the Tier 2
+  // missing list. Ecom calls it `aov` and derives it from product price +
+  // cohort variance; the signup funnel calls it `ltv` and takes it from
+  // owner-stated economics, because no pixel can measure lifetime value
+  // inside an attribution window.
+  const valueMetric = taxonomyId === SAAS_FUNNEL_TAXONOMY_ID ? "ltv" : "aov";
+  if (!resolved.has(valueMetric)) {
+    const valueBand = computeValueBand({ metricKey: valueMetric, economics, cohort, taxonomyId });
+    if (valueBand) resolved.set(valueMetric, valueBand);
   }
 
   // Tier 2 — LLM research for everything still missing.
@@ -131,13 +144,17 @@ export async function resolveExpectedBands({
  * @param {number} [planInputs.durationDays]
  * @param {number} [planInputs.marginPercent]
  * @param {"video"|"static_only"|"mixed"} [planInputs.creativeMix="mixed"]
+ * @param {string} [planInputs.funnelTaxonomyId] - must match the taxonomy the base bands were resolved under
  * @returns {Array<Object>} bands with synthetic entries appended
  */
 export function addSyntheticPlanLevelBands(baseBands, {
   dailyBudgetCents = null, durationDays = null, marginPercent = null,
-  creativeMix = "mixed",
+  creativeMix = "mixed", funnelTaxonomyId = FUNNEL_TAXONOMY_ID,
 } = {}) {
-  const targetMetrics = bandMetricsForCreativeMix(creativeMix);
+  // Must be the same catalog the base bands came from — this function emits in
+  // catalog order and drops anything not in it, so an ecom catalog here would
+  // silently discard every saas-only band the resolver just produced.
+  const targetMetrics = bandMetricsForCreativeMix(creativeMix, funnelTaxonomyId);
   const baseByMetric = new Map(baseBands.map((b) => [b.metric, b]));
   const result = new Map(baseBands.map((b) => [b.metric, b]));
 
@@ -171,12 +188,26 @@ function mergeBands(target, sourceMap, restrictTo = null) {
   }
 }
 
-function computeAovBand({ economics, cohort }) {
-  const point = economics?.aovCents;
+/**
+ * Build the per-customer value band — `aov` for ecom, `ltv` for signup funnels.
+ *
+ * The signup funnel prefers an explicitly stated lifetime value and only falls
+ * back to single-period revenue when the owner hasn't given one. That fallback
+ * is deliberately conservative rather than clever: guessing a retention curve
+ * to inflate one month into an LTV would fabricate the single number the whole
+ * break-even rests on.
+ */
+function computeValueBand({ metricKey = "aov", economics, cohort, taxonomyId }) {
+  const point = metricKey === "ltv"
+    ? (economics?.ltvCents ?? economics?.aovCents)
+    : economics?.aovCents;
   if (!Number.isFinite(point) || point <= 0) return null;
 
-  const schema = bandMetricSchema("aov");
-  const hasCohort = cohort && Number.isFinite(cohort.purchaseCount) && cohort.purchaseCount >= AOV_COHORT_MIN
+  const schema = bandMetricSchema(metricKey, taxonomyId);
+  // Cohort purchase variance is an ecommerce signal. An LTV stated by the
+  // owner carries no cohort spread, so it takes the default band.
+  const hasCohort = metricKey === "aov"
+                    && cohort && Number.isFinite(cohort.purchaseCount) && cohort.purchaseCount >= AOV_COHORT_MIN
                     && Number.isFinite(cohort.productAovCents);
   // When cohort data is thin, fall back to ±15% spread around the product price.
   const spreadPct = hasCohort ? cohortAovSpreadPct(cohort) : DEFAULT_AOV_SPREAD_PCT;
@@ -196,13 +227,31 @@ function computeAovBand({ economics, cohort }) {
           attribution_text: `Based on ${cohort.purchaseCount} past purchases of this product`,
           evidence_link: "/home?panel=campaigns",
         }
-      : {
+      : metricKey === "ltv"
+        ? {
+            tier: "tier1_product_learnings",
+            tier_label: economics?.ltvCents != null
+              ? "Your stated lifetime value"
+              : "Single-period revenue (no lifetime value set)",
+            // Naming the fallback matters. Break-even keys off this number, and
+            // one billing period understates what a subscriber is worth — the
+            // owner should see that it's a floor, not an estimate.
+            attribution_text: economics?.ltvCents != null
+              ? "Lifetime value you set, ±15% spread"
+              : "No lifetime value set, so this uses one billing period. Real break-even is higher.",
+            evidence_link: null,
+          }
+        : {
           tier: "tier1_product_learnings",
           tier_label: "Product price ± default variance",
           attribution_text: "Default ±15% spread around product price (insufficient cohort data for variance estimate)",
           evidence_link: null,
         },
-    confidence: hasCohort ? "high" : "moderate",
+    // An LTV we had to substitute single-period revenue for is a floor we
+    // inferred, not a number anyone gave us. Don't dress it up as moderate.
+    confidence: hasCohort
+      ? "high"
+      : (metricKey === "ltv" && economics?.ltvCents == null ? "low" : "moderate"),
     data_volume: hasCohort ? { events: cohort.purchaseCount } : {},
     requires: schema.requires || [],
   };

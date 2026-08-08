@@ -44,6 +44,12 @@ export function useLaunchChecks(planId) {
 
   const gates = useMemo(() => data?.gates || [], [data?.gates]);
   const failingGates = useMemo(() => gates.filter((g) => !g.ok), [gates]);
+  // Non-blocking findings (pixel blind spot, Instagram identity, the landing page).
+  // Deliberately separate from gates so nothing that merely warns can end up gating the
+  // launch button. `verified` is the other half: what Blot checked and found fine, which
+  // is the only trace a passing check leaves anywhere.
+  const advisories = useMemo(() => data?.advisories || [], [data?.advisories]);
+  const verified = useMemo(() => data?.verified || [], [data?.verified]);
 
   const refresh = useCallback(async () => {
     // Call with no args: triggers a revalidation while keeping the cached
@@ -55,6 +61,8 @@ export function useLaunchChecks(planId) {
   return {
     gates,
     failingGates,
+    advisories,
+    verified,
     allHardGatesPassed: data?.allHardGatesPassed ?? false,
     isLoading: !!isLoading,
     isValidating: !!isValidating,

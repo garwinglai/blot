@@ -102,12 +102,15 @@ function makeMockSupabase() {
           };
         },
         update(patch) {
-          return {
-            eq() {
-              mockState.messageUpdates.push({ table, patch });
-              return Promise.resolve({ data: null, error: null });
-            },
+          mockState.messageUpdates.push({ table, patch });
+          // Chainable + awaitable: the message update filters on one column, the
+          // conversation update filters on two (id + user_id).
+          const result = { data: null, error: null };
+          const chain = {
+            eq: () => chain,
+            then: (resolve, reject) => Promise.resolve(result).then(resolve, reject),
           };
+          return chain;
         },
       };
       return builder;
@@ -270,6 +273,24 @@ describe("POST /api/assets/save-generated — happy path", () => {
     expect(updatedEnvelope[0].saved_to_asset_id).toBe("new-asset-id");
   });
 
+  // The image only becomes bindable at build time once it is a library asset,
+  // and saving is the moment that happens. Without this, build_campaign drops
+  // the reference and generates a second, different image for the ad.
+  it("registers the saved asset on the conversation's shared set", async () => {
+    await POST(makeReq(baseBody()));
+    const convoUpdate = mockState.messageUpdates.find((u) => u.table === "conversations");
+    expect(convoUpdate).toBeDefined();
+    expect(convoUpdate.patch.metadata.shared_asset_ids).toEqual(["new-asset-id"]);
+  });
+
+  it("records the literal model instruction when the entry carries one", async () => {
+    mockState.message.metadata.generated_images[0].prompt = "make it pop";
+    mockState.message.metadata.generated_images[0].generation_prompt = "replicate exactly, swap the product";
+    await POST(makeReq(baseBody()));
+    const assetInsert = mockState.inserts.find((i) => i.table === "assets");
+    expect(assetInsert.row.generation_prompt).toBe("replicate exactly, swap the product");
+  });
+
   it("idempotent: returns existing asset when entry already saved", async () => {
     mockState.message.metadata.generated_images[0].saved_to_asset_id = "already-saved-id";
     mockState.existingAsset = { id: "already-saved-id", user_id: VALID_USER_ID };
@@ -281,6 +302,60 @@ describe("POST /api/assets/save-generated — happy path", () => {
     expect(body.asset.id).toBe("already-saved-id");
     // No new storage upload should happen
     expect(mockState.inserts).toHaveLength(0);
+  });
+});
+
+// ── replace_saved (the Canvas "Update creative" re-save) ─────────────────
+//
+// The bug this guards: save the card, THEN edit it in the Canvas and commit.
+// The entry still carried the pre-edit asset id, so the idempotent branch handed
+// that asset straight back and the edited pixels never reached the library — with
+// no way to retry, because a saved card shows a badge instead of a Save button.
+
+describe("POST /api/assets/save-generated — replace_saved", () => {
+  beforeEach(() => {
+    mockState.message.metadata.generated_images[0].saved_to_asset_id = "pre-edit-id";
+    mockState.existingAsset = { id: "pre-edit-id", user_id: VALID_USER_ID };
+  });
+
+  it("saves the edited pixels as a new asset instead of returning the old one", async () => {
+    const res = await POST(makeReq({ ...baseBody(), replace_saved: true }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.alreadySaved).toBeUndefined();
+    expect(body.asset.id).toBe("new-asset-id");
+    expect(mockState.inserts.find((i) => i.table === "assets")).toBeDefined();
+  });
+
+  it("parents the new asset to the one it replaces", async () => {
+    await POST(makeReq({ ...baseBody(), replace_saved: true }));
+    const assetInsert = mockState.inserts.find((i) => i.table === "assets");
+    expect(assetInsert.row.generation_source_asset_id).toBe("pre-edit-id");
+  });
+
+  it("re-points the envelope entry at the new asset", async () => {
+    await POST(makeReq({ ...baseBody(), replace_saved: true }));
+    const msgUpdate = mockState.messageUpdates.find((u) => u.table === "chat_messages");
+    expect(msgUpdate.patch.metadata.generated_images[0].saved_to_asset_id).toBe("new-asset-id");
+  });
+
+  // Non-destructive on purpose: the old asset may already be bound into an ad,
+  // so its bytes must not change under a live creative.
+  it("leaves the replaced asset alone", async () => {
+    await POST(makeReq({ ...baseBody(), replace_saved: true }));
+    expect(mockState.storageRemoveCalls).toHaveLength(0);
+    const assetUpdate = mockState.messageUpdates.find((u) => u.table === "assets");
+    expect(assetUpdate).toBeUndefined();
+  });
+
+  // A plain first-time save is unaffected: nothing to replace, so the entry's own
+  // source_asset_id stays the parent.
+  it("keeps the entry's own source as parent when there is nothing to replace", async () => {
+    mockState.message.metadata.generated_images[0].saved_to_asset_id = null;
+    mockState.message.metadata.generated_images[0].source_asset_id = "original-src";
+    await POST(makeReq({ ...baseBody(), replace_saved: true, source_asset_id: null }));
+    const assetInsert = mockState.inserts.find((i) => i.table === "assets");
+    expect(assetInsert.row.generation_source_asset_id).toBe("original-src");
   });
 });
 

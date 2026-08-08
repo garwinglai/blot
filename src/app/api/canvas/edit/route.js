@@ -4,7 +4,6 @@ import { editImage, upscaleImage, removeBackground, uploadToFal } from "@/servic
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { buildCanvasEditInstruction } from "@/lib/ads/creative/buildCanvasEditInstruction";
 import { directCanvasEdit } from "@/lib/ai/agents/blot/imageTools/directCanvasEdit";
-import { isCanvasEditDirectorEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { meterForLLM } from "@/lib/billing/credits";
 
@@ -63,12 +62,10 @@ export async function POST(request) {
       // The template stays as the fallback, so a slow or failed call degrades to
       // the previous behavior rather than to no edit.
       const brand = await buildBrandKit(supabase, user.id).catch(() => null);
-      const directed = isCanvasEditDirectorEnabled()
-        ? await runWithUsageMeter(
-            meterForLLM({ userId: user.id, supabase }, "creative"),
-            () => directCanvasEdit({ prompt, imageUrl, brand }),
-          )
-        : null;
+      const directed = await runWithUsageMeter(
+        meterForLLM({ userId: user.id, supabase }, "creative"),
+        () => directCanvasEdit({ prompt, imageUrl, brand }),
+      );
       result = await editImage({
         imageUrls: [imageUrl],
         instruction: directed?.instruction || buildCanvasEditInstruction({ prompt, brand }),

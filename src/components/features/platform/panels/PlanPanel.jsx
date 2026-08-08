@@ -6,7 +6,9 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useCampaigns } from "@/hooks/campaign";
 import DraftsTable from "@/components/features/ads/AdCampaign/CampaignsPage/DraftsTable";
 import CampaignsEmptyState from "@/components/features/ads/AdCampaign/CampaignsPage/CampaignsEmptyState";
+import { isPushedToMeta } from "@/components/features/ads/AdCampaign/CampaignsPage/planStatus";
 import CampaignDetailContent from "@/components/features/ads/AdCampaign/CampaignDetailPage/CampaignDetailContent";
+import PlanTabs from "./PlanTabs";
 import DeletePlansModal from "./DeletePlansModal";
 
 // Plans are every campaign Blot built. They stay in this list through their
@@ -41,17 +43,28 @@ export default function PlanPanel({ campaignId }) {
     );
   }, []);
 
-  const drafts = useMemo(() => {
+  // Two tabs, one list: a plan lives in Drafts until it exists on Meta, then it
+  // moves to Pushed on its own. Nothing to toggle — the split is derived from
+  // the plan's own state, so a push relocates the row on the next refetch.
+  const [activeTab, setActiveTab] = useState("drafts");
+
+  const { draftPlans, pushedPlans } = useMemo(() => {
     const getVal = SORT_VALUES[sort.key] || SORT_VALUES.plan_updated_at;
     const factor = sort.dir === "asc" ? 1 : -1;
-    return dbCampaigns
+    const sorted = dbCampaigns
       .filter(isBlotPlan)
       .sort((a, b) => {
         const av = getVal(a);
         const bv = getVal(b);
         return av < bv ? -1 * factor : av > bv ? 1 * factor : 0;
       });
+    return {
+      draftPlans: sorted.filter((c) => !isPushedToMeta(c)),
+      pushedPlans: sorted.filter(isPushedToMeta),
+    };
   }, [dbCampaigns, sort]);
+
+  const drafts = activeTab === "pushed" ? pushedPlans : draftPlans;
 
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [showConfirm, setShowConfirm] = useState(false);
@@ -117,7 +130,7 @@ export default function PlanPanel({ campaignId }) {
       >
         {/* pr-10 keeps the Delete action clear of the panel's absolute X close
             button (top-3 right-3) so it sits to the LEFT of the X, not under it. */}
-        <div className="flex items-center justify-between gap-2 mb-3 pl-1 pr-10 min-h-[28px]">
+        <div className="flex items-center justify-between gap-2 mb-2 pl-1 pr-10 min-h-[28px]">
           <h2 className="text-lg font-semibold text-ink">Plans</h2>
           {selectedCount > 0 && (
             <div className="flex items-center gap-3">
@@ -133,6 +146,16 @@ export default function PlanPanel({ campaignId }) {
             </div>
           )}
         </div>
+        <div className="mb-3 pl-1">
+          <PlanTabs
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+            tabs={[
+              { id: "drafts", label: "Drafts", count: draftPlans.length },
+              { id: "pushed", label: "Pushed to Meta", count: pushedPlans.length },
+            ]}
+          />
+        </div>
         <div className="flex-1 min-h-0 overflow-y-auto">
           {isLoading ? (
             <div className="py-12 text-center">
@@ -141,8 +164,12 @@ export default function PlanPanel({ campaignId }) {
             </div>
           ) : drafts.length === 0 ? (
             <CampaignsEmptyState
-              variant="draftsEmpty"
-              action={{ label: "Start a chat", onClick: () => triggerNewChat?.() }}
+              variant={activeTab === "pushed" ? "pushedEmpty" : "draftsEmpty"}
+              action={
+                activeTab === "pushed"
+                  ? null
+                  : { label: "Start a chat", onClick: () => triggerNewChat?.() }
+              }
             />
           ) : (
             <DraftsTable

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createInspectWebsiteTool, buildModelContent } from "../inspectWebsite";
 
 // Mock only the network scrape; keep isWebUrl + normalizeWebUrl real so the normalization
@@ -70,5 +70,62 @@ describe("inspect_website tool — non-web URLs", () => {
     expect(model.type).toBe("content");
     expect(model.value.some((p) => p.type === "media")).toBe(false);
     expect(model.value[0].text).toMatch(/open|link|http/i);
+  });
+});
+
+describe("which product this page is selling", () => {
+  // The match check only earns its keep if the price comes from the RECORD. A price the model
+  // recalled would just agree with whatever the page says, which is not a check at all.
+  const maybeSingle = vi.fn();
+  const eq = vi.fn(() => ({ eq, maybeSingle }));
+  const ctx = (over = {}) => ({
+    supabase: { from: () => ({ select: () => ({ eq, maybeSingle }) }) },
+    userId: "u1",
+    ...over,
+  });
+  const PRODUCT_ID = "11111111-2222-3333-4444-555555555555";
+
+  const contextTextOf = (tool, out) =>
+    tool.toModelOutput({ output: out }).value.find((p) => p.type === "text").text;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    maybeSingle.mockResolvedValue({ data: { id: PRODUCT_ID, title: "Ellie Pad", price_cents: 3495 } });
+  });
+
+  it("reads the real price off the product record when given an id", async () => {
+    const tool = createInspectWebsiteTool(ctx());
+    const out = await tool.execute({ url: "https://nomohaus.com", product_id: PRODUCT_ID });
+    const text = contextTextOf(tool, out);
+    expect(text).toContain("Ellie Pad");
+    expect(text).toContain("$34.95"); // from the DB, not the page
+  });
+
+  it("falls back to the product @-mentioned earlier in the conversation", async () => {
+    const tool = createInspectWebsiteTool(ctx({ mentionScope: { activeProductId: PRODUCT_ID } }));
+    const out = await tool.execute({ url: "https://nomohaus.com" });
+    expect(contextTextOf(tool, out)).toContain("Ellie Pad");
+  });
+
+  it("ignores a product_id that isn't a real id rather than querying on junk", async () => {
+    const tool = createInspectWebsiteTool(ctx());
+    const out = await tool.execute({ url: "https://nomohaus.com", product_id: "the ellie pad" });
+    expect(maybeSingle).not.toHaveBeenCalled();
+    expect(contextTextOf(tool, out)).toMatch(/YOU CANNOT CHECK THIS/);
+  });
+
+  it("tells the model it cannot verify the match when no product is known", async () => {
+    const tool = createInspectWebsiteTool(ctx());
+    const out = await tool.execute({ url: "https://nomohaus.com" });
+    const text = contextTextOf(tool, out);
+    expect(text).toMatch(/YOU CANNOT CHECK THIS/);
+    expect(text).toMatch(/naming the product lets you check it/i);
+  });
+
+  it("does not claim a product when the id belongs to someone else", async () => {
+    maybeSingle.mockResolvedValue({ data: null });
+    const tool = createInspectWebsiteTool(ctx());
+    const out = await tool.execute({ url: "https://nomohaus.com", product_id: PRODUCT_ID });
+    expect(contextTextOf(tool, out)).toMatch(/YOU CANNOT CHECK THIS/);
   });
 });

@@ -25,7 +25,6 @@ import { generateOneCreative } from "./generateOneCreative";
 import { generateCarouselCards } from "./generateCarouselCards";
 import { generateProductMotionVideo } from "./generateProductMotionVideo";
 import { resolveBoxMode } from "./buildCohortCreatives";
-import { isAiMotionEnabled } from "../flag";
 
 /**
  * Which format this ad actually is today. Carousel is a real column; VIDEO is
@@ -164,12 +163,6 @@ export async function regenerateAdMedia({
   }
 
   const mediaType = await resolveAdMediaType(supabase, userId, box);
-  if (mediaType === "video" && !isAiMotionEnabled()) {
-    return {
-      error: "video_regen_unavailable",
-      message: "Blot can't redraw a video ad yet. Swap the clip in the Asset field instead.",
-    };
-  }
 
   // Same mode resolution the cohort build uses, with ONE deliberate change: an
   // `as_is` box (the user's own finished creative, dropped in) would come back

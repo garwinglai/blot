@@ -132,7 +132,7 @@ function MetricsTooltip() {
         <div className="bg-coal text-cream text-xs p-3 rounded-lg shadow-lg w-72">
           <p className="font-medium mb-2">How to read this</p>
           <p className="text-cream/80 leading-relaxed">
-            Left: funnel volume — bar length shows drop-off stage to stage. Right: each rate vs your industry median. Emerald = ahead, amber/apricot = behind.
+            Left: funnel volume. Bar length shows drop-off stage to stage. Right: your numbers vs the industry median. Emerald means ahead, amber and apricot mean behind.
           </p>
         </div>
       </div>

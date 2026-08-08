@@ -18,6 +18,7 @@ import { recordLLMUsage } from "@/lib/billing/credits";
 import { buildTodayLine } from "@/lib/utils/dateFormat";
 import { RECOMMENDABLE_ACTION_KEYS, getLever } from "@/lib/ads/actions/registry";
 import { META_BEST_PRACTICES } from "./metaBestPractices";
+import { buildPageAnalysisBrief, PAGE_SITUATIONS } from "./pageAnalysisBrief";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { isPromptCacheEnabled } from "@/lib/ai/shared/promptCacheFlag";
 
@@ -115,6 +116,15 @@ const AdvisorySchema = z.object({
   answer_kind: z.string().optional(), // ratio | dollars | number | text
   // For a manual_task: what to watch once it's done (rides into monitoring next run).
   monitor: z.string().nullable().optional(),
+  // ── Landing-page anchoring (page fixes only) ──
+  // Which page the fix belongs to, and which top-to-bottom screenshot section it's about
+  // (1 = above the fold). Blot already reads the page in labelled sections, so asking for the
+  // index it was already citing in prose is nearly free — and it lets the UI show the owner the
+  // exact slice of their page a finding refers to instead of making them hunt for it. Section
+  // granularity on purpose: vision models are unreliable at pixel coordinates but solid at
+  // "which of these N images". Null on every non-page advisory.
+  page_url: z.string().nullable().optional(),
+  page_section: z.number().nullable().optional(),
   priority_rank: z.number().optional(), // 1-based importance across ALL cards this run (see worklist)
 });
 
@@ -504,18 +514,22 @@ const SYSTEM_PROMPT = [
   "      ```",
   "",
   "── THE LANDING PAGE (only when a `## LANDING PAGE` block is present) ──",
-  "The worst landing-or-deeper leak has been localized to one ad and its destination scraped: you get",
-  "the page's TEXT (markdown) and a full-page SCREENSHOT in top-to-bottom sections (section 1 = above the",
-  "fold). AUDIT it as a buyer would: does the page deliver what the ad promised — the SAME offer, claim,",
-  "and price; is the value and a clear call-to-action visible above the fold (section 1); does the page's",
-  "message match the ad's angle; are trust signals (reviews, guarantees, returns) present where the drop",
-  "happens. A landing-to-cart leak with an ad-to-page mismatch or a buried/missing offer is now a",
-  "DIAGNOSIS you can SEE — name the specific thing on the page losing the visitor and cite the section",
-  "('the price and Add to Cart sit three screens down, under brand story'). BUT a page change is NOT a",
-  "Meta action and Blot cannot execute it — route EVERY page fix to an ADVISORY of kind 'manual_task'",
-  "(the owner makes the change) with a `monitor` note for the metric to watch after, never a",
-  "recommendation. If the block says the page could not be read but a leak exists, emit a manual_task",
-  "advisory to open and check the page.",
+  // The READING standard is shared with the pre-launch check and the in-chat page tools, so one
+  // page can't come back "fine" from one surface and carry five problems from another. Only the
+  // routing below is analyzer-specific.
+  buildPageAnalysisBrief({ situation: PAGE_SITUATIONS.DIAGNOSING }),
+  "",
+  "There may be MORE THAN ONE page — they are labelled PAGE 1, PAGE 2 … worst money-leak first, and the",
+  "screenshot sections are labelled to match. Audit EVERY page given, and never blend two pages into one",
+  "finding. Secondary pages ship only their above-the-fold section, so for those judge layout only from",
+  "what you were actually shown.",
+  "Each page's block names the funnel stage that leaks on it — tie what you see to THAT stage.",
+  "ROUTING: a page change is NOT a Meta action and Blot cannot execute it. Route EVERY page fix to an",
+  "ADVISORY of kind 'manual_task' (the owner makes the change) with a `monitor` note for the metric to",
+  "watch after, never a recommendation. On every page-fix advisory ALSO set `page_url` to that page's URL",
+  "and `page_section` to the section number the fix is about (the same one you cite in the text; 1 =",
+  "above the fold) so the owner can be shown the exact slice of their page. If the block says a page",
+  "could not be read but a leak exists, emit a manual_task advisory to open and check it (no page_section).",
   "",
   "recommendations: the executable moves, as an array — the ONLY rigid structure, because each renders",
   "  as a card with an Approve button that acts on Meta. NEW moves only (re-rank/clear existing ones via",
@@ -625,22 +639,44 @@ export function leanFactsForPrompt(factSheet) {
 // Meta-CDN URL would throw and kill the call. Bytes ride inline.
 // The text half of the landing-page audit (the screenshot tiles ride as image parts). When the
 // page couldn't be read, we still say so + which leak it was, so the model advises a manual check.
-function buildLandingPageBlock(lp) {
-  if (!lp) return "";
+function buildOneLandingPageBlock(lp, { index, total }) {
   const who = lp.ad_name || lp.ad_ref || "the worst-leaking ad";
   const stage = lp.weak_stage || "landing";
+  // Label each page when there are several, so a finding can name WHICH destination it's about
+  // and the owner knows which page to go fix.
+  const label = total > 1 ? `PAGE ${index + 1} of ${total} — ` : "";
   if (!lp.scrapeable) {
     return [
-      "## LANDING PAGE — could not be read",
+      `## LANDING PAGE — ${label}could not be read`,
       `${who} leaks at the ${stage} stage, but its destination (${lp.url || "no URL on the ad"}) could not be opened (${lp.skipped_reason}). You cannot see the page — emit an ADVISORY telling the owner to open it and check the leak themselves (does it deliver the ad's promise, is the offer + CTA clear, does it load fast).`,
     ].join("\n");
   }
+  // Secondary pages ship their text plus only the above-the-fold tile (token budget), so tell the
+  // model what it is and isn't looking at rather than letting it assume it saw the whole page.
+  const partial = lp.tiles_truncated && lp.tiles?.length === 1;
   return [
-    `## LANDING PAGE — destination for ${who} (${lp.url})`,
-    `This ad leaks at the ${stage} stage. Below is the page's TEXT; a full-page SCREENSHOT (top-to-bottom sections, section 1 = above the fold) is attached. Audit the page against the ad's promise and diagnose the leak.${lp.markdown_truncated ? " (text truncated to the top of the page; the screenshot covers the rest)" : ""}`,
+    `## LANDING PAGE — ${label}destination for ${who} (${lp.url})`,
+    `This ad leaks at the ${stage} stage. Below is the page's TEXT; ${
+      partial
+        ? "the ABOVE-THE-FOLD screenshot is attached (the rest of the page is text-only here — judge the layout only for what you can see, and lean on the text for the rest)"
+        : "a full-page SCREENSHOT (top-to-bottom sections, section 1 = above the fold) is attached"
+    }. Audit the page against the ad's promise and diagnose the leak.${lp.markdown_truncated ? " (text truncated to the top of the page; the screenshot covers the rest)" : ""}`,
     "",
     lp.markdown || "(no text extracted — rely on the screenshot sections)",
   ].join("\n");
+}
+
+// The text half of the landing-page audit for EVERY distinct leaking destination (the screenshot
+// tiles ride as image parts). Accepts the array; a single page renders exactly as it always did.
+// HOW to read a page lives in the shared brief inside SYSTEM_PROMPT; this only carries the pages.
+function buildLandingPageBlock(landingPages) {
+  const pages = (Array.isArray(landingPages) ? landingPages : [landingPages]).filter(Boolean);
+  if (!pages.length) return "";
+  const header =
+    pages.length > 1
+      ? `## LANDING PAGES — ${pages.length} distinct destinations are leaking, worst first. Diagnose EACH one, and say which page every page-fix belongs to.\n`
+      : "";
+  return header + pages.map((lp, i) => buildOneLandingPageBlock(lp, { index: i, total: pages.length })).join("\n\n");
 }
 
 export function buildReasonRequest(factSheet, context = {}) {
@@ -668,7 +704,7 @@ export function buildReasonRequest(factSheet, context = {}) {
     "## FACT SHEET",
     JSON.stringify(leanFactsForPrompt(factSheet), null, 2),
     "",
-    context.landingPage ? buildLandingPageBlock(context.landingPage) : "",
+    buildLandingPageBlock(context.landingPages),
     factSheet.status === "data_insufficient"
       ? "Data is below the significance floor. The honest verdict is 'give it more time': use the body to say what is missing and what to watch, and emit NO hard scale/kill recommendations. If the `operational` array is non-empty (for example tracking may not be firing), let that drive the verdict even though data is thin."
       : factSheet.campaign_state === "ended"
@@ -692,19 +728,25 @@ export function buildReasonRequest(factSheet, context = {}) {
     });
     content.push({ type: "image", image: c.image });
   }
-  // Landing-page screenshot, sliced top-to-bottom so the whole page stays legible to the
-  // vision model (section 1 = above the fold). The page's TEXT already rode in the text prompt.
-  const lp = context.landingPage;
-  if (lp?.scrapeable && lp.tiles?.length) {
+  // Landing-page screenshots, sliced top-to-bottom so the whole page stays legible to the vision
+  // model (section 1 = above the fold). Each distinct leaking destination gets its own labelled
+  // run of sections so findings can be attributed to the right page. The pages' TEXT already rode
+  // in the text prompt.
+  const pages = (context.landingPages || []).filter((lp) => lp?.scrapeable && lp.tiles?.length);
+  pages.forEach((lp, pageIndex) => {
+    const pageLabel = pages.length > 1 ? `PAGE ${pageIndex + 1} ` : "";
     content.push({
       type: "text",
-      text: `LANDING PAGE screenshot — destination for ${lp.ad_name || lp.ad_ref || "the leaking ad"} (${lp.url}), full page in ${lp.tiles.length} section${lp.tiles.length > 1 ? "s" : ""} top to bottom${lp.tiles_truncated ? " (page continues below the last section)" : ""}:`,
+      text: `LANDING ${pageLabel}screenshot — destination for ${lp.ad_name || lp.ad_ref || "the leaking ad"} (${lp.url}), ${lp.tiles.length} section${lp.tiles.length > 1 ? "s" : ""} top to bottom${lp.tiles_truncated ? " (page continues below the last section)" : ""}:`,
     });
     lp.tiles.forEach((tile, i) => {
-      content.push({ type: "text", text: `Landing page section ${i + 1} of ${lp.tiles.length} (top to bottom):` });
+      content.push({
+        type: "text",
+        text: `${pageLabel ? `Page ${pageIndex + 1} l` : "L"}anding page section ${i + 1} of ${lp.tiles.length} (top to bottom):`,
+      });
       content.push({ type: "image", image: tile });
     });
-  }
+  });
   return {
     system: SYSTEM_PROMPT,
     messages: [{ role: "user", content }],

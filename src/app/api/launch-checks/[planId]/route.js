@@ -1,10 +1,17 @@
 /**
  * GET /api/launch-checks/:planId
  *
- * Returns only the HARD, blocking gates the user must fulfill before a plan
- * can be pushed to Meta: Meta account connected, Facebook page selected,
- * funding source configured, and (when the plan needs one) a conversion
- * pixel. Soft advisories are intentionally not surfaced here.
+ * Returns the HARD, blocking gates the user must fulfill before a plan can be pushed to
+ * Meta: Meta account connected, Facebook page selected, funding source configured, and
+ * (when the plan needs one) a conversion pixel.
+ *
+ * Plus the non-blocking half, from buildPreLaunchAdvisories: `advisories` (true and costly, but
+ * the owner's call) and `verified` (what Blot checked and found fine). Kept in their own arrays,
+ * never mixed into `gates`, so a warning can never read as a blocker.
+ *
+ * This is the ONE place the "is this campaign ready?" question is answered, at the moment the
+ * owner is actually asking it. Push re-verifies at click time, but only to confirm what they
+ * already saw here.
  *
  * Response shape:
  * {
@@ -12,6 +19,8 @@
  *     { id, ok, severity, title, detail, cta: { label, href }, meta? },
  *     ...
  *   ],
+ *   advisories: [ { id, title, why, steps: [], url? }, ... ],
+ *   verified:   [ { id, title, detail, url? }, ... ],
  *   allHardGatesPassed: boolean,        // every gate has ok:true
  *   generated_at: ISO timestamp
  * }
@@ -31,6 +40,7 @@ import {
 } from "@/services/meta/checks";
 import { savePixelSelection, pinPixelToPlan } from "@/services/meta/pixelSelection";
 import { getPlanAdAccountId } from "@/lib/ads/plan/planAccessors";
+import { buildPreLaunchAdvisories } from "@/lib/ads/business/preLaunchAdvisories";
 
 // Live integration status — never serve a cached response. Without these,
 // the browser or Next.js's route-handler layer can serve a stale "page not
@@ -172,9 +182,39 @@ export async function GET(_request, { params }) {
       (g) => g.severity === "hard",
     );
 
+    // ── Everything that does NOT block the launch ────────────────────────
+    // One builder owns all of it (pixel blind spot, Instagram identity, the landing page and
+    // whether it's still the page these ads point at). Previously these lived in three places
+    // firing at three different times, so Review could read "All clear" while a check it
+    // couldn't see held something serious. Never blocks, and never breaks the gates: a failure
+    // leaves the lists empty rather than failing the whole response.
+    const { data: instagramIntegration } = await supabase
+      .from("user_integrations")
+      .select("metadata")
+      .eq("user_id", user.id)
+      .eq("platform", "instagram")
+      .eq("is_active", true)
+      .limit(1)
+      .maybeSingle();
+
+    let advisories = [];
+    let verified = [];
+    try {
+      ({ advisories, verified } = await buildPreLaunchAdvisories({
+        planData: plan.plan_data,
+        integration,
+        instagramIntegration,
+        pixelId: pixelGate.ok ? pixelGate.meta?.current?.id || null : null,
+      }));
+    } catch (err) {
+      console.error("[launch-checks] advisories failed:", err?.message);
+    }
+
     return NextResponse.json(
       {
         gates,
+        advisories,
+        verified,
         allHardGatesPassed: gates.every((g) => g.ok),
         generated_at: new Date().toISOString(),
       },

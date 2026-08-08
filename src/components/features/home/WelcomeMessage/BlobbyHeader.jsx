@@ -35,11 +35,16 @@ const trailHeight = (steps) =>
  * @param {number} [props.trailSteps] — how many blobs to trail. Takes the last
  *   N, i.e. the largest ones nearest Blottie, so a shortened trail still reads
  *   as coming off the character rather than floating detached above it.
+ * @param {string} [props.className] — replaces the default bottom margin, for
+ *   callers that sit Blottie beside content instead of above it. Passing an
+ *   `mb-*` alongside the default would be a coin flip on CSS order, so this
+ *   swaps it rather than appending to it.
  */
 export default function BlobbyHeader({
   blottieStatic = false,
   reserveTrailSpace = false,
   trailSteps = STEPS.length,
+  className = "mb-4",
 }) {
   const steps = STEPS.slice(-trailSteps);
   // Blottie lands just after the last blob pops in, so the delay tracks the
@@ -60,7 +65,7 @@ export default function BlobbyHeader({
 
   return (
     <div
-      className="relative flex flex-col items-center mb-4"
+      className={`relative flex flex-col items-center ${className}`}
       style={reserveTrailSpace ? { marginTop: trailHeight(steps) } : undefined}
     >
       {/* Blob footsteps — absolute so they don't push content down */}

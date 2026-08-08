@@ -17,6 +17,9 @@
  *   width:             number | null,      // optional — caller may include
  *   height:            number | null,
  *   prompt:            string | null,      // when generated from a prompt
+ *   generation_prompt: string | null,      // the literal instruction sent to the
+ *                                          // image model, when it differs from
+ *                                          // the user-facing prompt
  *   creative_context:  object | null,      // creative-phase only — see below
  * }
  *
@@ -123,6 +126,8 @@ export function validateGeneratedImages(arr) {
  * @param {number} [args.width]
  * @param {number} [args.height]
  * @param {string} [args.prompt]
+ * @param {string} [args.generation_prompt] - the literal model instruction, when
+ *   it differs from the user-facing prompt. Recorded on the asset if saved.
  */
 export function makeGeneratedImage({
   id,
@@ -132,6 +137,7 @@ export function makeGeneratedImage({
   width = null,
   height = null,
   prompt = null,
+  generation_prompt = null,
   creative_context = null,
   saved_to_asset_id = null,
 }) {
@@ -140,14 +146,14 @@ export function makeGeneratedImage({
     url,
     derivation_type,
     source_asset_id,
-    // Normally null — the user saves from the card. The chat ad-image tools
-    // auto-save instead, so the image is a bindable library asset the moment it
-    // exists (see emitGeneratedImage).
+    // Null on every generated entry — nothing reaches the library until the user
+    // clicks Save (or Use this creative). Only the upload path arrives pre-saved.
     saved_to_asset_id,
     generated_at: new Date().toISOString(),
     width,
     height,
     prompt,
+    generation_prompt: generation_prompt || null,
     creative_context: creative_context || null,
   };
 }

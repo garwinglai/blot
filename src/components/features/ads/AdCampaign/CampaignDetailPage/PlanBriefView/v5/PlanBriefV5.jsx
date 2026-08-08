@@ -7,7 +7,6 @@ import { useProducts } from "@/hooks/products/useProducts";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
 import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { campaignPlanKey, planCacheId } from "@/hooks/campaign/campaignPlanKey";
-import GeneratingBanner from "../../GeneratingBanner";
 import CampaignSetupBlock from "./CampaignSetupBlock";
 // import BenchmarksBlock from "./BenchmarksBlock"; // hidden — see the Benchmarks section below
 import PriorKnowledge from "../../PriorKnowledge";
@@ -61,7 +60,6 @@ export default function PlanBriefV5({ plan, vm, v5, brandKit, cacheCampaignId })
 
   return (
     <div className="space-y-10">
-      {generating && <GeneratingBanner />}
       <SummaryPreamble
         plan={plan}
         vm={vm}

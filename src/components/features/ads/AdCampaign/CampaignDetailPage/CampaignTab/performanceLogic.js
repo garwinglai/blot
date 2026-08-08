@@ -1,179 +1,94 @@
 // Pure helpers for the Key metrics card. No React, no I/O.
-// Takes campaign + industry benchmarks, returns funnel stages, benchmark
-// bars, and a one-line verdict. Per-objective configuration lives here.
+// Takes campaign insights + resolved industry benchmarks and returns the
+// "Vs industry" bars. Per-objective configuration lives here.
 
-import { formatCurrency, formatNumber } from "../shared";
-
-const RESULT_LABELS = {
-  Sales: "Purchases",
-  Leads: "Leads",
-  Traffic: "Link clicks",
-  Awareness: "Reach",
-  Engagement: "Engagements",
-  "App promotion": "Installs",
-  // Legacy spellings still stored on older rows.
-  "Lead Generation": "Leads",
-  Conversions: "Purchases",
-  "App Promotion": "Installs",
-};
+// Direct module paths, not the shared barrel — this file stays free of the
+// React components the barrel re-exports.
+import { formatCurrency } from "../shared/utils";
+import { objectiveFamily } from "../shared/funnelStages";
 
 function pct(value, decimals = 1) {
   if (value == null || isNaN(value)) return "—";
   return `${Number(value).toFixed(decimals)}%`;
 }
 
-// Build the 4-stage funnel for the campaign. Stages and rates are
-// objective-aware: Sales/Leads/Conversions get the full reach → click →
-// result → spend chain; Awareness collapses to reach + impressions.
-export function buildFunnel(campaign, insights) {
-  const reach = insights.reach || insights.impressions || 0;
-  const clicks = insights.clicks || 0;
-  const results = insights.conversions || 0;
-  const spend = insights.spend || 0;
-  const ctrPct = clicks && reach ? (clicks / reach) * 100 : 0;
-  const cvrPct = results && clicks ? (results / clicks) * 100 : 0;
-  const cpaCents = results && spend ? Math.round(spend / results) : 0;
-  const resultLabel = RESULT_LABELS[campaign.objective] || "Results";
-
-  if (campaign.objective === "Awareness") {
-    return [
-      {
-        label: "People reached",
-        count: reach,
-        display: formatNumber(reach),
-        tone: "bg-plum/40",
-        rateLabel: insights.frequency ? `${insights.frequency.toFixed(2)}× avg frequency` : null,
-      },
-      {
-        label: "Impressions",
-        count: insights.impressions || 0,
-        display: formatNumber(insights.impressions),
-        tone: "bg-plum/30",
-        rateLabel: insights.cpm ? `${formatCurrency(insights.cpm)} CPM` : null,
-      },
-    ];
-  }
-
-  return [
+// Which benchmark bars each objective family gets, beyond the CTR bar every
+// campaign shows. Each entry reads one field off the resolved benchmark and one
+// off the campaign's live insights; a bar only renders when both are present.
+// `alt` is a second choice for the same slot — Sales prefers ROAS and falls
+// back to cost per purchase when the benchmark set has no ROAS for this cell.
+const BARS_BY_FAMILY = {
+  sales: [
+    { label: "Purchase rate", benchKey: "cvr_pct", actualKey: "cvrPct", higherBetter: true, format: (v) => pct(v, 2) },
     {
-      label: "Reached",
-      count: reach,
-      display: formatNumber(reach),
-      tone: "bg-plum/30",
-      rateLabel: ctrPct ? `${pct(ctrPct, 2)} CTR` : null,
+      label: "ROAS", benchKey: "roas", actualKey: "roas", higherBetter: true, format: (v) => `${Number(v).toFixed(2)}×`,
+      alt: { label: "Cost per purchase", benchKey: "cpa_cents", actualKey: "cpaCents", higherBetter: false, format: formatCurrency },
     },
-    {
-      label: "Clicked",
-      count: clicks,
-      display: formatNumber(clicks),
-      tone: "bg-plum/40",
-      rateLabel: cvrPct ? `${pct(cvrPct, 2)} ${resultLabel.toLowerCase()} conv. rate` : null,
-    },
-    {
-      label: resultLabel,
-      count: results,
-      display: formatNumber(results),
-      tone: "bg-plum/50",
-      rateLabel: cpaCents ? `${formatCurrency(cpaCents)} per ${resultLabel.toLowerCase().replace(/s$/, "")}` : null,
-    },
-  ];
-}
+  ],
+  leads: [
+    { label: "Lead conv. rate", benchKey: "cvr_pct", actualKey: "cvrPct", higherBetter: true, format: (v) => pct(v, 2) },
+    { label: "Cost per lead", benchKey: "cpl_cents", actualKey: "cpaCents", higherBetter: false, format: formatCurrency },
+  ],
+  traffic: [
+    { label: "Cost per click", benchKey: "cpc_cents", actualKey: "cpcCents", higherBetter: false, format: formatCurrency },
+  ],
+  // Awareness, engagement and app promotion have no published per-industry
+  // conversion data in the curated set, but CPM resolves at every layer of the
+  // cascade — so cost to reach a thousand people is the one honest comparison.
+  awareness: [
+    { label: "CPM", benchKey: "cpm_cents", actualKey: "cpm", higherBetter: false, format: formatCurrency },
+  ],
+  engagement: [
+    { label: "CPM", benchKey: "cpm_cents", actualKey: "cpm", higherBetter: false, format: formatCurrency },
+  ],
+  app: [
+    { label: "Cost per install", benchKey: "cpa_cents", actualKey: "cpaCents", higherBetter: false, format: formatCurrency },
+  ],
+  default: [],
+};
 
-// Maps "you" against industry median for the metrics that the new objective-
-// aware benchmark file actually has data for. Returns [] when no published
-// benchmark exists for the (industry × objective) cell — caller hides the
-// pane entirely rather than guessing.
+// Maps "you" against the industry median for the metrics this (industry ×
+// objective) cell actually has published data for. Returns [] when nothing
+// resolves — the caller hides the pane rather than guessing.
 //
-// `bench` shape from lookupBenchmark(industry, objective):
+// `bench` shape from the benchmarks route:
 //   { ctr_pct, cvr_pct, cpc_cents, cpa_cents, cpl_cents, cpm_cents, roas }
 //   — any field may be null when source data wasn't published for this cell.
 export function buildBenchmarks(campaign, insights, bench) {
   if (!bench) return [];
-  const obj = campaign.objective;
 
   const reach = insights.reach || insights.impressions || 0;
   const clicks = insights.clicks || 0;
   const results = insights.conversions || 0;
   const spend = insights.spend || 0;
-  const ctrPct = clicks && reach ? (clicks / reach) * 100 : null;
-  const cvrPct = results && clicks ? (results / clicks) * 100 : null;
-  const cpcCents = clicks && spend ? Math.round(spend / clicks) : null;
-  const cpaCents = results && spend ? Math.round(spend / results) : null;
-  const roas = insights.purchaseRoas || null;
 
-  const candidates = [];
+  const actuals = {
+    ctrPct: clicks && reach ? (clicks / reach) * 100 : null,
+    cvrPct: results && clicks ? (results / clicks) * 100 : null,
+    cpcCents: clicks && spend ? Math.round(spend / clicks) : null,
+    cpaCents: results && spend ? Math.round(spend / results) : null,
+    cpm: insights.cpm || null,
+    roas: insights.purchaseRoas || null,
+  };
 
-  if (bench.ctr_pct != null && ctrPct != null) {
-    candidates.push(makeBar({
-      label: "CTR",
-      actual: ctrPct,
-      benchmark: bench.ctr_pct,
-      higherBetter: true,
-      format: (v) => pct(v, 2),
-    }));
-  }
+  const specs = [
+    { label: "CTR", benchKey: "ctr_pct", actualKey: "ctrPct", higherBetter: true, format: (v) => pct(v, 2) },
+    ...(BARS_BY_FAMILY[objectiveFamily(campaign.objective)] || BARS_BY_FAMILY.default),
+  ];
 
-  if (obj === "Lead Generation") {
-    if (bench.cvr_pct != null && cvrPct != null) {
-      candidates.push(makeBar({
-        label: "Lead conv. rate",
-        actual: cvrPct,
-        benchmark: bench.cvr_pct,
-        higherBetter: true,
-        format: (v) => pct(v, 2),
-      }));
-    }
-    if (bench.cpl_cents != null && cpaCents != null) {
-      candidates.push(makeBar({
-        label: "Cost per lead",
-        actual: cpaCents,
-        benchmark: bench.cpl_cents,
-        higherBetter: false,
-        format: (v) => formatCurrency(v),
-      }));
-    }
-  } else if (obj === "Conversions") {
-    if (bench.cvr_pct != null && cvrPct != null) {
-      candidates.push(makeBar({
-        label: "Purchase rate",
-        actual: cvrPct,
-        benchmark: bench.cvr_pct,
-        higherBetter: true,
-        format: (v) => pct(v, 2),
-      }));
-    }
-    if (bench.roas != null && roas) {
-      candidates.push(makeBar({
-        label: "ROAS",
-        actual: roas,
-        benchmark: bench.roas,
-        higherBetter: true,
-        format: (v) => `${Number(v).toFixed(2)}×`,
-      }));
-    } else if (bench.cpa_cents != null && cpaCents != null) {
-      candidates.push(makeBar({
-        label: "Cost per purchase",
-        actual: cpaCents,
-        benchmark: bench.cpa_cents,
-        higherBetter: false,
-        format: (v) => formatCurrency(v),
-      }));
-    }
-  } else if (obj === "Traffic") {
-    if (bench.cpc_cents != null && cpcCents != null) {
-      candidates.push(makeBar({
-        label: "Cost per click",
-        actual: cpcCents,
-        benchmark: bench.cpc_cents,
-        higherBetter: false,
-        format: (v) => formatCurrency(v),
-      }));
-    }
-  }
-  // Awareness, Engagement, App Promotion: no published per-industry data yet
-  // in the curated set — bars stay empty until we ingest a credible source.
+  const bars = specs.map((spec) => barFor(spec, bench, actuals) || (spec.alt && barFor(spec.alt, bench, actuals)));
 
-  return candidates.filter(Boolean).slice(0, 4);
+  return bars.filter(Boolean).slice(0, 4);
+}
+
+function barFor({ label, benchKey, actualKey, higherBetter, format }, bench, actuals) {
+  return makeBar({
+    label,
+    actual: actuals[actualKey],
+    benchmark: bench[benchKey],
+    higherBetter,
+    format,
+  });
 }
 
 function makeBar({ label, actual, benchmark, higherBetter, format }) {
@@ -186,16 +101,13 @@ function makeBar({ label, actual, benchmark, higherBetter, format }) {
     ? 50 + Math.min(Math.max((ratio - 1) * 50, -40), 40)
     : 50 - Math.min(Math.max((ratio - 1) * 50, -40), 40);
 
-  const tone = toneFromRatio(ratio, higherBetter);
-  const ratioLabel = describeRatio(ratio, higherBetter);
-
   return {
     label,
     actualDisplay: format(actual),
     benchmarkDisplay: format(benchmark),
     position: offset,
-    tone,
-    ratioLabel,
+    tone: toneFromRatio(ratio, higherBetter),
+    ratioLabel: describeRatio(ratio, higherBetter),
   };
 }
 
@@ -219,29 +131,4 @@ function describeRatio(ratio, higherBetter) {
   const goodSide = higherBetter ? "above" : "below";
   const adjective = direction === goodSide ? "ahead" : "behind";
   return `${Math.abs(pctOff)}% ${adjective}`;
-}
-
-// One-line verdict computed from benchmark deltas. Picks the strongest signal
-// (best metric) and the weakest (worst metric) and writes a sentence.
-// Deterministic — no LLM.
-export function buildVerdict(bars) {
-  if (!bars.length) return null;
-  const ranked = [...bars].sort((a, b) => severity(a.tone) - severity(b.tone));
-  const worst = ranked[0];
-  const best = ranked[ranked.length - 1];
-
-  if (worst.tone === "good") {
-    return `Performing strongly across the board — ${best.label.toLowerCase()} is your best signal.`;
-  }
-  if (worst.tone === "concern") {
-    return `${worst.label} is the weak link (${worst.ratioLabel}). Focus there before scaling.`;
-  }
-  if (worst.tone === "watch") {
-    return `${best.label} is strong (${best.ratioLabel}); ${worst.label.toLowerCase()} is below average and worth a look.`;
-  }
-  return `Within typical ranges. ${best.label} is your strongest metric.`;
-}
-
-function severity(tone) {
-  return { concern: 0, watch: 1, typical: 2, good: 3 }[tone] ?? 2;
 }

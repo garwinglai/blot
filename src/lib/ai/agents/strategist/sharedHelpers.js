@@ -341,6 +341,10 @@ export async function fusedEmitPlanDocument({
   supabase, userId, conversationId,
   brandKit, businessProfile,
   workingDraft, contextSnapshot,
+  // Progress hook for the chat plan build's checklist: fired when the pre-launch landing-page
+  // check commits to a URL. Threaded rather than given a module-level emitter so this stays a
+  // pure function of its arguments for the non-chat callers that have no stream to write to.
+  onDestinationCheckStart,
 }) {
   const proposedPlan = workingDraft?.blot_decisions?.proposed_plan || null;
   if (!proposedPlan) return { planDocument: null, error: "no_proposed_plan" };
@@ -424,6 +428,10 @@ export async function fusedEmitPlanDocument({
         ? { cents: ui.aov_override_cents }
         : null,
     product,
+    // Subscriptions only. Kept in lockstep with composePrefilled and
+    // buildAdaptiveStrategistInput — three call sites, one cascade, or the
+    // brief and the budget card disagree about break-even again.
+    statedLtvCents: cs?.business?.economics?.ltv_cents ?? null,
   });
   let revenuePerOrderCents = revenue?.cents ?? null;
   const revenueSource = revenue?.source ?? null;
@@ -503,6 +511,7 @@ export async function fusedEmitPlanDocument({
     supabase, userId, conversationId, brandKit, businessProfile,
     workingDraft, contextSnapshot,
     prefilled,
+    onDestinationCheckStart,
     // audienceConfig: minimal shape — the tool reads geo + excludeExistingCustomers
     // off it. Geo comes from user_inputs.geo_intent (set on the geo card submit).
     audienceConfig: {

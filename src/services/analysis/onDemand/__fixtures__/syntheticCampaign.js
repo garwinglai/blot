@@ -24,11 +24,17 @@ export function syntheticEnabled() {
 const DAYS = 28;
 const DAY_MS = 86400000;
 
-// Real landing page the leaky ad (Studio Hero) points at, so the analyzer's LP audit can scrape
-// and SEE a real page on Reanalyze. Default is on-theme (a real glow-serum product page); override
-// with SYNTHETIC_LANDING_URL to dogfood the audit against your own store/page.
+// Real landing pages the leaky ads point at, so the analyzer's LP audit can scrape and SEE real
+// pages on Reanalyze. Defaults are on-theme; override either to dogfood against your own store.
+//
+// Two URLs across three leaking ads, on purpose — that's the shape the multi-destination audit
+// exists for, and it exercises both halves in one Reanalyze:
+//   Studio Hero + UGC Unboxing → the SAME product page (the audit must dedupe them to one scrape)
+//   Bestsellers Carousel       → a COLLECTION page (a second distinct destination to audit)
 const SYNTHETIC_LANDING_URL =
   process.env.SYNTHETIC_LANDING_URL || "https://glowrecipe.com/products/watermelon-glow-niacinamide-dew-drops";
+const SYNTHETIC_LANDING_URL_2 =
+  process.env.SYNTHETIC_LANDING_URL_2 || "https://glowrecipe.com/collections/best-sellers";
 
 // Per-active-day shape for one ad. Rates are fractions of the prior funnel stage.
 const ADS = [
@@ -38,6 +44,7 @@ const ADS = [
     quality: "above_average", engagement: "above_average", conversion: "above_average",
     impr: 1500, ctr: 0.028, lpv: 0.82, atc: 0.14, checkout: 0.62, purchase: 0.72, aov: 62, cpm: 21,
     activeFrom: 0, ctrTrend: -0.08, // mild fatigue over the run
+    landingUrl: SYNTHETIC_LANDING_URL, // same page as Studio Hero — the audit must dedupe, not rescrape
   },
   {
     name: "Studio Hero Shot", adset: 0, format: "Image", headline: "Meet the bestseller",
@@ -67,6 +74,7 @@ const ADS = [
     quality: "average", engagement: "average", conversion: "average",
     impr: 900, ctr: 0.015, lpv: 0.80, atc: 0.11, checkout: 0.60, purchase: 0.68, aov: 56, cpm: 23,
     activeFrom: 0, ctrTrend: 0,
+    landingUrl: SYNTHETIC_LANDING_URL_2, // a SECOND distinct destination — the multi-page audit
   },
 ];
 

@@ -265,6 +265,7 @@ export async function loadStrategistContext({
       pixels: [],
       pixel_event_volumes_28d: null,
       pixel_optimization_options: null,
+      pixel_signup_optimization_options: null,
       product_catalog: { has_catalog: false, catalog_id: null, product_count: 0, source: null },
       audiences: audiences.data || [],
       calibrated_metrics: null,
@@ -310,6 +311,7 @@ export async function loadStrategistContext({
         // optimize on. Strategist references this when picking optimization_event
         // so the LLM doesn't propose PURCHASE on a pixel with 0 events.
         pixel_optimization_options: metaAccount.data.pixel_optimization_options || null,
+        pixel_signup_optimization_options: metaAccount.data.pixel_signup_optimization_options || null,
         // Catalog availability gates Advantage+ Shopping; strategist surfaces
         // catalog sync as an upgrade path when ASC would otherwise be optimal.
         product_catalog: metaAccount.data.product_catalog || { has_catalog: false, catalog_id: null, product_count: 0, source: null },

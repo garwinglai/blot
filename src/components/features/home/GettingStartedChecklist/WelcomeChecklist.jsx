@@ -26,15 +26,9 @@ export default function WelcomeChecklist({ checklist, onMarkComplete, onLeaveWel
 
   return (
     <motion.div layoutId={CHECKLIST_LAYOUT_ID} className="text-left">
-      {/* Why the list is ordered the way it is. Meta is the one hard
-          requirement, and the rest of the steps are what make the output
-          good, so the user can judge for themselves what to do first
-          instead of reading six equal-looking chores. */}
-      <p className="text-[13px] leading-relaxed text-slate mb-5">
-        Connect Meta to analyze and run campaigns. The more context you give Blot,
-        the more accurate your campaigns and analysis.
-      </p>
-
+      {/* Why Meta comes before the context steps is explained in WelcomeTip,
+          which sits beside this list rather than above it so the steps start
+          at the top of the block. */}
       <div className="flex items-baseline justify-between mb-2.5">
         <span className="text-[11px] font-medium uppercase tracking-wider text-slate/60">
           Getting Started

@@ -8,8 +8,8 @@
  * the card — that's the human-in-the-loop guarantee.
  *
  * Never call this for the very first plan creation in a conversation — use
- * propose_plan_document for that. propose_plan_document will error if it's
- * called on an existing draft.
+ * build_campaign for that. build_campaign will error if it's called on an
+ * existing draft.
  */
 
 import { tool } from "ai";
@@ -103,8 +103,8 @@ export function createProposePlanEditTool(context) {
       "NEVER tell the user a change is 'proposed below', 'ready for your approval', 'the card is up', or " +
       "that you 'put it up' / 'got the IDs and proposed it' UNLESS you actually called propose_plan_edit " +
       "in this SAME response. When the setup is agreed, CALL the tool — do not narrate calling it. " +
-      "DO NOT call propose_plan_document for changes — that tool is for first-time plan creation only " +
-      "and will error if you call it when a plan already exists.",
+      "Use this for changes to a plan that already exists; build_campaign creates the first one and " +
+      "will error if a plan is already in scope.",
     inputSchema: z.object({
       changes: z
         .array(
@@ -197,7 +197,7 @@ export function createProposePlanEditTool(context) {
       if (!plan || !planId) {
         console.warn("[chat:flow] propose_plan_edit — NO active plan/planId in context");
         return JSON.stringify({
-          error: "No active plan in this conversation. Use propose_plan_document to create one first.",
+          error: "No active plan in this conversation. Use build_campaign to create one first.",
         });
       }
 

@@ -122,3 +122,43 @@ describe("buildLeadsPlan", () => {
     });
   });
 });
+
+// Signup-led businesses need a terminal event that names what the person
+// actually did. Before this, every Leads plan was hardcoded to LEAD.
+describe("buildLeadsPlan — conversion event", () => {
+  const website = (conversion_event) => buildLeadsPlan({
+    ...BASE_INPUT,
+    conversion_location: "WEBSITE",
+    pixel_id: "px_1",
+    conversion_event,
+  });
+
+  it("honors CompleteRegistration on the ad set and the promoted object", () => {
+    const out = website("COMPLETE_REGISTRATION");
+    expect(out.ad_sets[0].optimization_event).toBe("COMPLETE_REGISTRATION");
+    expect(out.campaign.promoted_object.custom_event_type).toBe("COMPLETE_REGISTRATION");
+  });
+
+  it("honors Subscribe", () => {
+    expect(website("SUBSCRIBE").ad_sets[0].optimization_event).toBe("SUBSCRIBE");
+  });
+
+  it("defaults to LEAD when nothing is passed (unchanged behaviour)", () => {
+    expect(website(undefined).ad_sets[0].optimization_event).toBe("LEAD");
+  });
+
+  it("coerces an event that is illegal for Leads rather than building a plan Meta will reject", () => {
+    expect(website("PURCHASE").ad_sets[0].optimization_event).toBe("LEAD");
+  });
+
+  it("keeps instant forms on LEAD — they have no pixel event to choose", () => {
+    const out = buildLeadsPlan({
+      ...BASE_INPUT,
+      conversion_location: "INSTANT_FORM",
+      page_id: "1234567890",
+      conversion_event: "COMPLETE_REGISTRATION",
+    });
+    expect(out.ad_sets[0].optimization_event).toBe("LEAD");
+    expect(out.campaign.promoted_object.custom_event_type).toBeNull();
+  });
+});

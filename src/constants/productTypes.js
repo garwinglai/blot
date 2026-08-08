@@ -2,13 +2,16 @@
  * Single source of truth for product type enum values + display labels.
  *
  * The `products.product_type` column is intentionally an enum, not Shopify's
- * free-text product_type field — it gates which plan-generation paths the
- * product is eligible for (see lib/ads/business/prefillPlanFields.js v5
- * eligibility check).
+ * free-text product_type field.
  *
- * Today: physical_product + digital_product run through v5 sales plans.
- * service + subscription render the IntakeProductBlockedCard "coming soon"
- * card during intake — a v5 path for them isn't built yet.
+ * It now selects the FUNNEL a plan is built against, via resolveFunnelTaxonomyId:
+ * physical_product and digital_product run the ecom checkout funnel, service and
+ * subscription run the signup funnel. All four generate plans.
+ *
+ * (This comment previously described a v5 eligibility gate that blocked service
+ * and subscription behind a "coming soon" card. That gate is gone —
+ * prefillPlanFields.js and IntakeProductBlockedCard no longer exist, and
+ * V5_ELIGIBLE_PRODUCT_TYPES below has no callers.)
  */
 
 export const PRODUCT_TYPE_OPTIONS = [
@@ -20,6 +23,11 @@ export const PRODUCT_TYPE_OPTIONS = [
 
 export const VALID_PRODUCT_TYPES = new Set(PRODUCT_TYPE_OPTIONS.map((o) => o.value));
 
+/**
+ * @deprecated No callers. Kept only so nothing importing it breaks — every
+ * product type is plan-eligible now; the type selects a funnel, not access.
+ * Delete on the next cleanup pass.
+ */
 export const V5_ELIGIBLE_PRODUCT_TYPES = new Set(["physical_product", "digital_product"]);
 
 /**

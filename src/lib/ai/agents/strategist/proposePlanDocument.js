@@ -37,13 +37,14 @@ import { BLOT_TO_META, isUpperFunnelObjective } from "@/lib/ads/business/objecti
 import { computeCreativeCapacity } from "@/lib/ads/business/creativeCapacity";
 import { clampDecidedAdCount, physicalAdCeiling } from "@/lib/ads/business/computeAdsPerAdSet";
 import { deriveClampNotes } from "@/lib/ads/plan/deriveClampNotes";
+import { checkPlanDestination, planUsesWebsiteDestination } from "@/lib/ads/plan/checkPlanDestination";
 import { computeTestSize } from "@/lib/ads/business/computeTestSize";
 import { buildDecisionWhys } from "@/lib/ads/business/buildDecisionWhys";
 import { buildGamePlan, deriveAudienceStrategy } from "@/lib/ads/business/buildGamePlan";
 import { buildLearningPhase } from "@/lib/ads/business/buildLearningPhase";
 
 export function createProposePlanDocumentTool(context) {
-  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig, userSignals, resolvedBenchmarks, pastLearnings, learningSummary, prefilled, workingDraft, contextSnapshot } = context;
+  const { supabase, userId, conversationId, businessProfile, brandKit, calibratedMetrics, audienceConfig, userSignals, resolvedBenchmarks, pastLearnings, learningSummary, prefilled, workingDraft, contextSnapshot, onDestinationCheckStart } = context;
 
   // v5 plans (SALES + ecom_dtc) reduce LLM input to two cosmetic strings.
   // All numerical fields (CPA, bands, budgets) are computed by Blot — the LLM
@@ -934,13 +935,40 @@ export function createProposePlanDocumentTool(context) {
       // happen at push, invisible on the approved brief. Derive decision_notes
       // for them from the FINAL plan_data + intent so the owner sees them before
       // approving. Additive — appended to whatever buildDecisionNotes produced.
-      const clampNotes = deriveClampNotes({
-        planData,
-        businessUrl: businessProfile?.source_url || businessProfile?.url || brandKit?.url || null,
-        usesWebsiteDestination: args.objective === "SALES" || args.objective === "TRAFFIC",
-      });
+      const businessUrl = businessProfile?.source_url || businessProfile?.url || brandKit?.url || null;
+      const usesWebsiteDestination = planUsesWebsiteDestination(args.objective);
+      const clampNotes = deriveClampNotes({ planData, businessUrl, usesWebsiteDestination });
       if (clampNotes.length) {
         planData.decision_notes = [...(planData.decision_notes || []), ...clampNotes];
+      }
+
+      // ── OPEN the destination before the owner approves ───────────────────
+      // Until now the landing URL rode through the plan as a string nobody ever fetched, so Blot
+      // could push a campaign at a dead link or at a page selling something else entirely. This
+      // opens it and checks both (can it load, does it deliver what this campaign sells) and
+      // surfaces anything found on the brief. Never blocks and never throws — a launch must not
+      // depend on Firecrawl being up.
+      try {
+        const { notes: destinationNotes, check } = await checkPlanDestination({
+          planData,
+          businessUrl,
+          usesWebsiteDestination,
+          objective: args.objective,
+          // Lights the build checklist's "Checking your landing page" step at the moment the
+          // check actually commits to a URL. Supplied by the chat plan build; absent for every
+          // other caller, which is why the check treats it as optional.
+          onStart: onDestinationCheckStart,
+        });
+        if (destinationNotes.length) {
+          planData.decision_notes = [...(planData.decision_notes || []), ...destinationNotes];
+        }
+        // Stamp the OUTCOME, not just the complaints. decision_notes only carry problems, and
+        // they surface three clicks deep in the reasoning tab — so a page that checked out fine
+        // left no trace anywhere and the owner couldn't tell it had been looked at. The Review
+        // step reads this record and reports either way, right where they launch.
+        if (check) planData.destination_check = check;
+      } catch (err) {
+        console.warn("[proposePlanDocument] destination check failed:", err.message);
       }
 
       // ── special_ad_categories decided HERE (the plan), not at push ───────

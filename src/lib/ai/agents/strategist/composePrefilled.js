@@ -19,6 +19,7 @@
 import { resolveSac } from "./sacResolver";
 import { normalizeProjectionToBands } from "@/lib/ads/plan/v5/normalizeProjectionToBands";
 import { buildHypothesis } from "@/lib/ads/plan/v5/buildHypothesis";
+import { resolveFunnelTaxonomyId } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
 import { buildAudienceAdSets } from "@/lib/ads/plan/v5/buildAudienceAdSets";
 import { computeAdSetCount } from "@/lib/ads/business/computeAdSetCount";
 import { AUDIENCE_ROLE_MULTIPLIERS } from "@/playbooks/funnelBenchmarkPlaybook";
@@ -60,9 +61,24 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
         (p) => p.id === ui.product_id_choice || p.shopify_product_id === ui.product_id_choice,
       ) || null
     : null;
+  // Which funnel this plan's numbers describe. Resolved here, before the
+  // hypothesis is built, because it decides which band catalog the projection
+  // runs against — not just what gets stamped on the persisted plan.
+  const funnelTaxonomyId = resolveFunnelTaxonomyId({
+    productType: product?.product_type || null,
+    businessModel,
+    conversionEvent: bd.proposed_plan?.campaigns?.[0]?.ad_sets?.[0]?.optimization_event
+      || bd.decision_context?.conversion_event
+      || null,
+  });
+
   const resolvedAov = resolveRevenuePerOrder({
     override: ui.aov_override_cents ? { cents: ui.aov_override_cents } : null,
     product,
+    // Subscriptions only (the resolver gates on product_type). Catalog-wide
+    // LTV is the right grain here in a way catalog-wide AOV never was: it
+    // describes customer retention, not a blended basket across products.
+    statedLtvCents: cs.business?.economics?.ltv_cents ?? null,
   });
   const baseAovCents = resolvedAov?.cents ?? null;
   const aovSource = resolvedAov?.source ?? null;
@@ -111,6 +127,7 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
     productExpectedBands: cachedBands,
     aovCents, marginPercent: marginPct,
     dailyBudgetCents, durationDays,
+    funnelTaxonomyId,
   });
   const audience = buildV5Audience({
     unified, dailyBudgetCents, durationDays,
@@ -169,6 +186,10 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
     // in fusedEmitPlanDocument is now redundant.
     plan_version: "5.0",
     built_at: new Date().toISOString(),
+
+    // proposePlanDocument has read prefilled.funnel_taxonomy_id since v5
+    // landed but nothing ever set it, so every plan persisted a null.
+    funnel_taxonomy_id: funnelTaxonomyId,
 
     // SAC enforcement
     constraint_regime: sac.regime,
@@ -232,7 +253,7 @@ export function composePrefilledFromWorkingDraft({ workingDraft, contextSnapshot
  */
 function buildV5Hypothesis({
   unified, productExpectedBands, aovCents, marginPercent,
-  dailyBudgetCents, durationDays,
+  dailyBudgetCents, durationDays, funnelTaxonomyId,
 }) {
   const launchDate = new Date().toISOString();
 
@@ -246,6 +267,9 @@ function buildV5Hypothesis({
     aovCents, marginPercent,
     dailyBudgetCents, durationDays,
     launchDate,
+    // Decides whether the terminal CVR is read from the `purchase` or the
+    // `signup` band, and which catalog the synthetic bands emit against.
+    funnelTaxonomyId,
   });
 
   return {

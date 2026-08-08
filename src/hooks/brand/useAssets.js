@@ -200,6 +200,10 @@ export function useAssets() {
    * @param {string} [args.source_asset_id]
    * @param {string} [args.file_name]
    * @param {string} [args.asset_category]
+   * @param {boolean} [args.replace_saved] - these are NEW pixels for an entry
+   *   that may already be saved (the Canvas "Update creative" commit). Without
+   *   it the route returns the previously saved asset and the edit never
+   *   reaches the library.
    */
   const saveGeneratedImage = useCallback(async ({
     message_id,
@@ -211,6 +215,7 @@ export function useAssets() {
     asset_category = null,
     width = null,
     height = null,
+    replace_saved = false,
   }) => {
     const res = await fetch("/api/assets/save-generated", {
       method: "POST",
@@ -225,6 +230,7 @@ export function useAssets() {
         asset_category,
         width,
         height,
+        replace_saved,
       }),
     });
     const data = await res.json().catch(() => ({}));

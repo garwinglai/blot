@@ -21,7 +21,14 @@ import { supportedObjectives } from "./supportedObjectives";
 // the per-objective builders consume today.
 const EVENTS_BY_OBJECTIVE = Object.freeze({
   OUTCOME_SALES: ["PURCHASE", "INITIATE_CHECKOUT", "ADD_TO_CART", "VIEW_CONTENT"],
-  OUTCOME_LEADS: ["LEAD"],
+  // LEAD covers form fills and demo requests. COMPLETE_REGISTRATION is the
+  // standard event for an account signup or free-trial start — the terminal
+  // conversion for a signup-led business, which previously had no legal way to
+  // be expressed and got mislabelled as a form fill. SUBSCRIBE covers a paid
+  // subscription start where the charge happens on the landing path but the
+  // volume is too thin to run Sales. All three are OFFSITE_CONVERSIONS on the
+  // same promoted_object shape, so buildLeadsPlan handles them identically.
+  OUTCOME_LEADS: ["LEAD", "COMPLETE_REGISTRATION", "SUBSCRIBE"],
   // Upper-funnel objectives (buildUpperFunnelPlan). Traffic clamps LPV→LINK_CLICK
   // when no pixel; engagement/awareness need no pixel.
   OUTCOME_TRAFFIC: ["LINK_CLICK", "LANDING_PAGE_VIEWS"],

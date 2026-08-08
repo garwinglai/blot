@@ -25,6 +25,11 @@
  */
 
 import { resolveExpectedBands } from "@/lib/ads/business/resolveExpectedBands";
+import {
+  FUNNEL_TAXONOMY_ID,
+  SAAS_FUNNEL_TAXONOMY_ID,
+  resolveFunnelTaxonomyId,
+} from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
 import { meterForLLM } from "@/lib/billing/credits";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 
@@ -35,8 +40,17 @@ const TTL_DAYS = 90;
 const AOV_BRACKET_LOW_THRESHOLD_CENTS = 3000;   // <$30
 const AOV_BRACKET_HIGH_THRESHOLD_CENTS = 10000; // >$100
 
-const DEFAULT_OBJECTIVE = "OUTCOME_SALES";
 const DEFAULT_CREATIVE_MIX = "mixed";
+
+/**
+ * Bands are cached per product BEFORE any plan exists, so there's no chosen
+ * objective yet. We research against the objective the product's funnel will
+ * almost certainly use, then the plan re-resolves if the strategist picks
+ * differently (dimension drift invalidates the cache).
+ */
+function objectiveForFunnel(funnelTaxonomyId) {
+  return funnelTaxonomyId === SAAS_FUNNEL_TAXONOMY_ID ? "OUTCOME_LEADS" : "OUTCOME_SALES";
+}
 
 /**
  * @param {Object} args
@@ -69,14 +83,20 @@ export async function refreshProductBands({ supabase, productId, force = false }
     .maybeSingle();
 
   const industry = businessProfile?.industry || null;
+  const funnelTaxonomyId = resolveFunnelTaxonomyId({ productType: product.product_type || null });
 
   // 3. Derive canonical dimensions
   const dimensions = {
     industry,
     productType: product.product_type || null,
     aovBracket: aovBracketFromCents(product.aov_cents ?? product.price_cents),
-    objective: DEFAULT_OBJECTIVE,
+    // A subscription or service product runs a signup funnel, so its bands
+    // must be researched against Leads and the signup catalog. Defaulting
+    // every product to Sales asked the researcher for a purchase rate on a
+    // product that never has a checkout.
+    objective: objectiveForFunnel(funnelTaxonomyId),
     creativeMix: DEFAULT_CREATIVE_MIX,
+    funnelTaxonomyId,
   };
 
   // 4. Skip if recent + dimensions unchanged + not forced
@@ -99,6 +119,18 @@ export async function refreshProductBands({ supabase, productId, force = false }
     aovCents: product.aov_cents ?? product.price_cents ?? null,
     marginPercent: product.margin_percent ?? null,
   };
+
+  // Lifetime value lives on business_economics, not products — it's a
+  // business-level input the owner states, not a per-SKU number. Only the
+  // signup funnel reads it, so skip the query entirely for ecom products.
+  if (funnelTaxonomyId === SAAS_FUNNEL_TAXONOMY_ID) {
+    const { data: econRow } = await supabase
+      .from("business_economics")
+      .select("ltv_cents")
+      .eq("user_id", product.user_id)
+      .maybeSingle();
+    economics.ltvCents = econRow?.ltv_cents ?? null;
+  }
   console.info(`[Path C] refreshProductBands product=${productId} → running cascade (force=${force}, dims=${JSON.stringify(dimensions)})`);
   const startMs = Date.now();
   // The cascade's top tier is researchBenchmarkBands — a premium-model call with
@@ -214,9 +246,17 @@ function isFresh(computedAt, storedDimensions, currentDimensions) {
   if (!Number.isFinite(ageMs) || ageMs > TTL_DAYS * 24 * 60 * 60 * 1000) return false;
   if (!storedDimensions) return false;
   // All canonical dimension keys must match.
-  const keys = ["industry", "productType", "aovBracket", "objective", "creativeMix"];
+  const keys = ["industry", "productType", "aovBracket", "objective", "creativeMix", "funnelTaxonomyId"];
   for (const k of keys) {
-    if (storedDimensions[k] !== currentDimensions[k]) return false;
+    // Rows written before funnelTaxonomyId existed have no stored value. They
+    // were all resolved under the ecom catalog, so read the absent key as that
+    // rather than as a mismatch — otherwise adding this dimension marks every
+    // product in the database stale at once and re-runs the premium research
+    // call for all of them.
+    const stored = k === "funnelTaxonomyId"
+      ? (storedDimensions[k] ?? FUNNEL_TAXONOMY_ID)
+      : storedDimensions[k];
+    if (stored !== currentDimensions[k]) return false;
   }
   return true;
 }

@@ -49,7 +49,12 @@ const TEMPLATES = {
   default: ["impressions", "clicks", "results"],
 };
 
-function normalizeObjective(objective) {
+// Meta's objective label, folded into one of seven families. Matches on
+// substrings so both the current Ads Manager wording ("Sales", "Leads") and the
+// legacy pre-ODAX spellings ("Conversions", "Lead Generation") land in the same
+// bucket. Every surface that varies by objective classifies through this one
+// function — the labels drift, the families don't.
+export function objectiveFamily(objective) {
   const s = (objective || "").toLowerCase();
   if (/sale|conversion|purchase|ecommerce|catalog/.test(s)) return "sales";
   if (/lead/.test(s)) return "leads";
@@ -63,7 +68,7 @@ function normalizeObjective(objective) {
 export function funnelStages(insights, objective) {
   if (!insights) return [];
 
-  const template = TEMPLATES[normalizeObjective(objective)] || TEMPLATES.default;
+  const template = TEMPLATES[objectiveFamily(objective)] || TEMPLATES.default;
 
   const stages = [];
   for (const key of template) {

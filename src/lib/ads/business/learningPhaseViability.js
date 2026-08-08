@@ -10,7 +10,14 @@ import { lookupIndustryBenchmarks } from "@/playbooks/industryBenchmarks";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { projectCpaFromFunnel } from "./mathHelpers";
 
-const LEARNING_PHASE_EVENTS = 50;
+/**
+ * Meta's learning-phase bar: ~50 optimization events per ad set per 7 days.
+ * Exported because the strategist prompt now shows the user's projected weekly
+ * volume against it, and that number must be the same one this check uses.
+ *
+ * Source: Meta Help 112167992830700 (learning phase) | confidence: HIGH
+ */
+export const LEARNING_PHASE_EVENTS = 50;
 
 /** Map Meta objective to plain-English event name */
 function eventNameForObjective(metaObjective) {
@@ -71,13 +78,27 @@ function recommendObjectiveAlternative({ metaObjective, businessModel, industryC
     }
   }
 
-  // SaaS: Leads makes sense (free trial / demo signup)
+  // Signup-led businesses (SaaS today). The old rule here was "software buyers
+  // sign up for a trial first," stated as a fact about the category. It isn't
+  // one: a SaaS that charges on the landing path IS running a sale, and a
+  // paid subscription start is a purchase Meta can optimize on directly.
+  //
+  // What actually decides it is signal density. Meta needs ~50 conversions per
+  // ad set per week to exit learning. If the revenue event clears that bar at
+  // this budget, stay on Sales and optimize on the thing that makes money. If
+  // it doesn't, the cheaper upstream signup event is the only way to give Meta
+  // enough to learn from — and that's a BUDGET argument, not a SaaS one, which
+  // is why it's computed rather than assumed.
   if (businessModel === "saas") {
     if (metaObjective === "OUTCOME_SALES") {
+      const weeklyAtThisBudget = effectiveCpaCents > 0
+        ? (dailyBudgetCents * 7) / effectiveCpaCents
+        : 0;
+      if (weeklyAtThisBudget >= LEARNING_PHASE_EVENTS) return null; // Sales clears the bar — leave it alone.
       return {
         objective: "OUTCOME_LEADS",
         label: "Switch to Leads",
-        reason: `Software buyers sign up for a trial first. Optimizing for signups costs less and gives Meta data faster.`,
+        reason: `At this budget you'd get about ${Math.floor(weeklyAtThisBudget)} sales a week, and Meta needs ${LEARNING_PHASE_EVENTS} to learn. Optimizing for signups costs less per event, so it hits that bar.`,
       };
     }
   }

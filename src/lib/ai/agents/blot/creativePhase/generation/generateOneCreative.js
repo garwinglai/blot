@@ -25,7 +25,6 @@ import { editImage as runEditImage, removeBackground as runRemoveBackground } fr
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { buildAngleBrief, techniqueForAdIndex } from "@/lib/ads/creative/angleDirection";
 import { layoutForAdIndex } from "@/lib/ads/creative/adLayouts";
-import { isAdLayoutsEnabled, isArtDirectorEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { artDirectAd } from "./artDirectAd";
 import { registerForAdIndex } from "./buildArtDirectorPrompt";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
@@ -358,61 +357,58 @@ async function generateOneCreativeImpl({
   // ART DIRECTOR FIRST. One call, seeing the real product photo, writes the whole
   // shot. Returns null on failure or timeout, in which case we fall straight
   // through to the template below — so this is additive, never a cliff.
-  const directed = isArtDirectorEnabled()
-    ? await artDirectAd({
-        product: products[0] || null,
-        business: {
-          industry: resolvedCtx?.business?.industry || null,
-          audience: resolvedCtx?.business?.target_audience || null,
-        },
-        angle,
-        offer: resolvedCtx?.offer?.description || null,
-        headline: headlineInImage || overlayText || null,
-        callouts: suppressOverlayText ? [] : directedCallouts,
-        cta: suppressOverlayText ? null : directedCta,
-        // The brand's own palette, type and photography style — already scraped
-        // into the brand kit and, until now, never seen by the image prompt. This
-        // is why ads inherited whatever beige room the model imagined instead of
-        // the colours the brand actually uses.
-        brand: resolvedCtx?.brand?.visual || null,
-        // Their words are a lock, not a suggestion — same contract the faithful
-        // template mode had, except the rest of the ad now gets designed instead
-        // of rendered literally.
-        userScene: userScene || null,
-        // Carousel card role. It lives in `direction` too, but `direction` is
-        // only read by the TEMPLATE path — so with the art director on, every
-        // card in a carousel was getting a byte-identical brief and coming back
-        // as the same shot N times.
-        cardScene: cardScene || null,
-        // On a redraw, the shot being replaced. Nothing else varies between two
-        // runs of the same brief, so without this a redraw is the same idea
-        // generated twice — three in a row came back as the same before/after.
-        replacingDirection: replacingDirection || null,
-        // The other ads in this set, as far as they've got. Best-effort by
-        // nature: the boxes generate concurrently, so an early ad sees nothing.
-        // That is why the rotation below exists rather than relying on this.
-        siblingDirections: (siblingDirections || []).filter(Boolean).slice(0, 4),
-        // This ad's slot in the spread. Deterministic, so it works even when
-        // every box starts at once and there are no siblings to avoid yet.
-        // A carousel card is one frame of ONE ad, so it takes its variety from
-        // cardScene instead and must not be pushed onto a different register.
-        assignedRegister: cardScene ? null : registerForAdIndex(adIndex),
-        // Known before ANY box generates, so this works under concurrency where
-        // the sibling summaries do not.
-        peerRegisters: cardScene
-          ? []
-          : [...new Set((peerAdIndexes || []).map(registerForAdIndex))]
-              .filter((r) => r !== registerForAdIndex(adIndex)),
-        productImageUrls: seedUrls,
-      })
-    : null;
+  const directed = await artDirectAd({
+    product: products[0] || null,
+    business: {
+      industry: resolvedCtx?.business?.industry || null,
+      audience: resolvedCtx?.business?.target_audience || null,
+    },
+    angle,
+    offer: resolvedCtx?.offer?.description || null,
+    headline: headlineInImage || overlayText || null,
+    callouts: suppressOverlayText ? [] : directedCallouts,
+    cta: suppressOverlayText ? null : directedCta,
+    // The brand's own palette, type and photography style — already scraped
+    // into the brand kit and, until now, never seen by the image prompt. This
+    // is why ads inherited whatever beige room the model imagined instead of
+    // the colours the brand actually uses.
+    brand: resolvedCtx?.brand?.visual || null,
+    // Their words are a lock, not a suggestion — same contract the faithful
+    // template mode had, except the rest of the ad now gets designed instead
+    // of rendered literally.
+    userScene: userScene || null,
+    // Carousel card role. It lives in `direction` too, but `direction` is only
+    // read by the TEMPLATE fallback — so without this, every card in a carousel
+    // was getting a byte-identical brief and coming back as the same shot N times.
+    cardScene: cardScene || null,
+    // On a redraw, the shot being replaced. Nothing else varies between two
+    // runs of the same brief, so without this a redraw is the same idea
+    // generated twice — three in a row came back as the same before/after.
+    replacingDirection: replacingDirection || null,
+    // The other ads in this set, as far as they've got. Best-effort by
+    // nature: the boxes generate concurrently, so an early ad sees nothing.
+    // That is why the rotation below exists rather than relying on this.
+    siblingDirections: (siblingDirections || []).filter(Boolean).slice(0, 4),
+    // This ad's slot in the spread. Deterministic, so it works even when
+    // every box starts at once and there are no siblings to avoid yet.
+    // A carousel card is one frame of ONE ad, so it takes its variety from
+    // cardScene instead and must not be pushed onto a different register.
+    assignedRegister: cardScene ? null : registerForAdIndex(adIndex),
+    // Known before ANY box generates, so this works under concurrency where
+    // the sibling summaries do not.
+    peerRegisters: cardScene
+      ? []
+      : [...new Set((peerAdIndexes || []).map(registerForAdIndex))]
+          .filter((r) => r !== registerForAdIndex(adIndex)),
+    productImageUrls: seedUrls,
+  });
 
   // The art director failing is a QUALITY degrade, not an error: the ad still
   // builds, off the old template, and looks visibly plainer than its siblings.
   // Dogfooding a four-ad set, one ad came back templated and the only trace was
   // a console.warn nobody was watching — the shape of bug this build keeps
   // producing. Record it where it can be found after the fact.
-  if (isArtDirectorEnabled() && !directed?.prompt) {
+  if (!directed?.prompt) {
     logEvent({
       level: "warn",
       source: "creative-generation",
@@ -442,7 +438,7 @@ async function generateOneCreativeImpl({
     // cohort get structurally different chrome. buildAdInstruction ignores it
     // unless there IS a headline and the mode is "direct", so a text-free ad and
     // every user-scene generation are unaffected.
-    layout: isAdLayoutsEnabled() ? layoutForAdIndex(adIndex) : null,
+    layout: layoutForAdIndex(adIndex),
     // Suppressed alongside the overlay text — callouts are on-image words too, and
     // a caller that asked for a clean image must not get labels stamped on it.
     callouts: suppressOverlayText ? [] : directedCallouts,

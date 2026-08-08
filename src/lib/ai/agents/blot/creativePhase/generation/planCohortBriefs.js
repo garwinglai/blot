@@ -33,11 +33,6 @@ import { buildCohortBriefsPrompt } from "./buildCohortBriefsPrompt";
 const COHORT_BRIEFS_TIMEOUT_MS = 45000;
 const MAX_PRODUCT_IMAGES = 3;
 
-export function isCohortBriefEnabled() {
-  if (process.env.CREATIVE_COHORT_BRIEF_ENABLED === "false") return false;
-  return process.env.CREATIVE_COHORT_DIVERSITY_ENABLED !== "false";
-}
-
 export const cohortBriefsSchema = z.object({
   set_reasoning: z
     .string()

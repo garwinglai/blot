@@ -28,15 +28,21 @@ const TTL_DAYS = 90;
  * @param {"LOW"|"MID"|"HIGH"} dims.aovBracket
  * @param {string} dims.objective
  * @param {"video"|"static_only"|"mixed"} dims.creativeMix
+ * @param {string} [dims.funnelTaxonomyId] - ecom_dtc_v1 | saas_signup_v1
  * @param {string} dims.llmModel
  * @returns {string} sha256 hex
  */
 export function computeBenchmarkCacheKey({
-  industry, productType, aovBracket, objective, creativeMix, llmModel,
+  industry, productType, aovBracket, objective, creativeMix, funnelTaxonomyId, llmModel,
 }) {
+  // funnelTaxonomyId MUST be in the key. The researched bands mean different
+  // things per funnel (a "conversion rate" is purchase-per-click in one and
+  // signup-per-click in the other), and the remaining dimensions do not
+  // separate them — two plans with a null productType would otherwise share
+  // one cache entry and the second would read the first funnel's numbers.
   const canonical = [
     norm(industry), norm(productType), norm(aovBracket),
-    norm(objective), norm(creativeMix), norm(llmModel),
+    norm(objective), norm(creativeMix), norm(funnelTaxonomyId), norm(llmModel),
   ].join("|");
   return createHash("sha256").update(canonical).digest("hex");
 }

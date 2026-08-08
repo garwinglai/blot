@@ -13,31 +13,25 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { scrapeLandingPage, isWebUrl } from "@/services/analysis/onDemand/landingPage";
+import { buildPageModelText, buildPageModelContent, PAGE_SITUATIONS } from "@/services/analysis/onDemand/pageAnalysisBrief";
 
-const MODEL_TILE_CAP = 6;
-
-function buildModelText(r) {
-  return [
-    `Landing page for ${r.ad_name ? `the "${r.ad_name}" ad` : "this ad"} (${r.url}).`,
-    `A full-page screenshot is attached in ${r.tiles.length} top-to-bottom section${r.tiles.length === 1 ? "" : "s"} (section 1 = above the fold)${r.tiles_truncated ? "; the page continues beyond the last section" : ""}.`,
-    "Audit it as a buyer would: does the page deliver what the ad promised (same offer, claim, price); is the value and a clear call-to-action visible above the fold; does the message match the ad; are trust signals (reviews, guarantees) present where it matters. Name what specifically would lose a visitor and cite the section. A page change is the owner's to make — give them the fix; you can't change the page yourself.",
-    r.markdown_truncated ? "(Page text below is truncated to the top of the page; the screenshot covers the rest.)" : "",
-    "",
-    "PAGE TEXT:",
-    r.markdown || "(no text extracted — read the screenshot)",
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
-// The multimodal model payload: page text + the screenshot tiles as image (`media`) parts.
+// The multimodal model payload: page text + the screenshot tiles as image parts. Reads the page
+// to the SHARED professional standard (pageAnalysisBrief) — the same one the pre-launch check
+// and the analyzer use — so the same URL can't come back "fine" from one surface and carry five
+// problems from another. Only the framing differs: here a leak has already been paid for.
 // Exported so the content shape is unit-tested (the part the model actually reads).
 export function buildModelContent(r) {
-  const parts = [{ type: "text", text: buildModelText(r) }];
-  for (const tile of (r.tiles || []).slice(0, MODEL_TILE_CAP)) {
-    parts.push({ type: "media", data: Buffer.from(tile).toString("base64"), mediaType: "image/jpeg" });
-  }
-  return { type: "content", value: parts };
+  const text = buildPageModelText({
+    intro: `Landing page for ${r.ad_name ? `the "${r.ad_name}" ad` : "this ad"} (${r.url}).`,
+    situation: PAGE_SITUATIONS.DIAGNOSING,
+    campaign: r.campaign || null,
+    leakNote: r.leakNote || null,
+    tiles: r.tiles || [],
+    markdown: r.markdown,
+    markdown_truncated: r.markdown_truncated,
+    tiles_truncated: r.tiles_truncated,
+  });
+  return buildPageModelContent(text, r.tiles || []);
 }
 
 export function createInspectLandingPageTool(context = {}) {
@@ -51,8 +45,14 @@ export function createInspectLandingPageTool(context = {}) {
     inputSchema: z.object({
       url: z.string().describe("The ad's destination/landing page URL — the 'Link URL' from the campaign context."),
       ad_name: z.string().optional().describe("The ad's name, for labeling."),
+      // Lets the read be about THIS leak rather than a general page review. The model already
+      // has the funnel in its pinned context, so it can name the stage without another lookup.
+      leak: z
+        .string()
+        .optional()
+        .describe("The funnel stage that's leaking and what it's costing, if you know it (e.g. 'clicks arrive but add-to-carts are 60% below benchmark'). Optional."),
     }),
-    execute: async ({ url, ad_name }) => {
+    execute: async ({ url, ad_name, leak }) => {
       if (!isWebUrl(url)) {
         cache.set(url, { failed: true, url });
         return { ok: false, url, reason: "That destination isn't a normal web page I can open (a lead form, app, or in-app shop). Tell the owner to check it themselves." };
@@ -63,7 +63,16 @@ export function createInspectLandingPageTool(context = {}) {
           cache.set(url, { failed: true, url });
           return { ok: false, url, reason: "The page returned nothing readable." };
         }
-        cache.set(url, { ...scraped, url, ad_name: ad_name || null });
+        // The objective decides what counts as "a way to convert" on this page — a leads page
+        // needs a form, a sales page a price and a buy. Read off the plan in scope when there
+        // is one; the brief falls back to a generic next-step when there isn't.
+        cache.set(url, {
+          ...scraped,
+          url,
+          ad_name: ad_name || null,
+          leakNote: leak || null,
+          campaign: { objective: context.plan?.plan_data?.objective || context.plan?.objective || null },
+        });
         return { ok: true, inspected_url: url, ad_name: ad_name || null, sections: scraped.tiles.length };
       } catch (err) {
         console.warn("[inspect_landing_page] scrape failed:", String(url).slice(0, 80), err.message);

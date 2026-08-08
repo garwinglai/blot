@@ -27,7 +27,7 @@
  * variance from products + cohort data, not just product_learnings).
  */
 
-import { ALL_BAND_METRICS } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
+import { EVERY_BAND_METRIC } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
 import { FINAL_ASSESSMENTS } from "./learningAssessments";
 import { normalizeObjectiveKey } from "./objectiveKey";
 
@@ -47,9 +47,19 @@ const METRIC_EXTRACTORS = Object.freeze({
   purchase: (m) => m?.cvr_pct ?? null,
   roas:     (m) => m?.roas ?? null,
 
+  // Signup funnel: `cvr_pct` is conversion-per-click against whatever the
+  // campaign's optimization event was, so on a past LEADS campaign it IS the
+  // signup rate. Rows are already filtered to the matching objective by
+  // normalizeObjectiveKey above, which is what keeps a Sales campaign's
+  // purchase rate from leaking in here as a signup rate.
+  signup: (m) => m?.cvr_pct ?? null,
+
   // Not captured at campaign-rollup grain today.
   ic_per_atc:           () => null,
   purchase_per_ic:      () => null,
+  paid:                 () => null, // lands outside the attribution window
+  signup_to_paid:       () => null, // needs CAPI + billing join, not rollup data
+  ltv:                  () => null, // owner-stated business input, see resolver
   margin_adjusted_roas: () => null, // computed from roas × margin in resolver
   impression:           () => null, // projection from budget × duration / CPM, computed in resolver
 });
@@ -98,7 +108,7 @@ export async function resolveProductLearningsBands({ supabase, userId, productId
   const scopeLabel = productId ? "this product" : "your brand";
   const tierKey = productId ? "tier1_product_learnings" : "tier1_brand_aggregate";
 
-  for (const metricSchema of ALL_BAND_METRICS) {
+  for (const metricSchema of EVERY_BAND_METRIC) {
     if (metricSchema.grain !== "per_campaign") continue;
     const extractor = METRIC_EXTRACTORS[metricSchema.metric];
     if (!extractor) continue;

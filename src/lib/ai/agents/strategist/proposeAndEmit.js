@@ -14,7 +14,6 @@
 import { computeDecisionContext } from "./decisionContext";
 import { proposePlanWithLLM } from "./llmPlanGenerator";
 import { sanityCheck } from "./sanityCheck";
-import { isAdaptiveStrategistEnabled } from "./adaptiveStrategist/flag";
 import { runAdaptiveArticulation } from "./adaptiveStrategist/runAdaptiveArticulation";
 
 /**
@@ -38,20 +37,17 @@ import { runAdaptiveArticulation } from "./adaptiveStrategist/runAdaptiveArticul
  * @returns {Promise<{ workingDraft: Object, ok: boolean, source: string|null }>}
  */
 export async function articulateProposedPlan({ workingDraft, contextSnapshot, budgetRec }) {
-  // Adaptive Strategist (ON by default; kill switch ADAPTIVE_STRATEGIST_ENABLED=false).
-  // When enabled, the LLM CHOOSES the strategy and routeObjective builds the structure
-  // deterministically — no LLM-articulated numbers. On any failure it returns
-  // ok:false and we fall through to the deterministic articulation below, so
-  // the flag can never produce a dead end.
+  // Adaptive Strategist — the live path. The LLM CHOOSES the strategy and
+  // routeObjective builds the structure deterministically (no LLM-articulated
+  // numbers). On any failure it returns ok:false and we fall through to the
+  // deterministic articulation below, so this can never produce a dead end.
   //
   // This branch does NOT touch budgetRec, so when the caller passes an in-flight
   // cascade Promise the adaptive articulation runs fully concurrently with it —
   // the Promise is only awaited if we reach the deterministic fallback.
-  if (isAdaptiveStrategistEnabled()) {
-    const adaptive = await runAdaptiveArticulation({ workingDraft, contextSnapshot });
-    if (adaptive.ok) {
-      return adaptive;
-    }
+  const adaptive = await runAdaptiveArticulation({ workingDraft, contextSnapshot });
+  if (adaptive.ok) {
+    return adaptive;
   }
 
   // Only here does the deterministic path need the budget number. Resolve it now

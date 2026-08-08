@@ -8,7 +8,6 @@ export const TOOL_THINKING_STEPS = {
   edit_ad_set: "Preparing the ad set change...",
   propose_creative: "Putting the creative together...",
   analyze_ad_performance: "Pulling performance data...",
-  propose_plan_document: "Building your campaign plan...",
   propose_plan_edit: "Evaluating your changes...",
   consult_product_catalog: "Loading your products...",
   consult_budget_assessment: "Running budget analysis...",

@@ -13,7 +13,6 @@ import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { meterFor } from "@/lib/billing/credits";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
-import { isArtDirectorEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { emitGeneratedImage } from "./emitGeneratedImage";
 import { startImageProgress, SAVE_IMAGE_STEP } from "./imageProgress";
 
@@ -104,35 +103,33 @@ export async function generateAdImage(context, {
   //
   // Returns null on failure or timeout and we fall straight through to the
   // template, same as the campaign path.
-  const directed = isArtDirectorEnabled()
-    ? await artDirectAd({
-        product: products[0] || null,
-        business,
-        // The ARGUMENT, which is what separates an ad from a product photo. This
-        // path had none: no angle, no awareness stage, no words on the image, so
-        // "generate an ad for me" produced a nice lifestyle shot that said nothing.
-        angle,
-        offer: offer || null,
-        headline: overlayText || null,
-        callouts: callouts || [],
-        cta: cta || null,
-        brand: brandVisual(context?.brandKit),
-        // What's already running or already been tested. This maps onto the art
-        // director's "[ALREADY TAKEN] go somewhere visibly different" block, which
-        // has existed since the beginning and which nothing has ever passed — so
-        // a refresh could hand back a variation of the very ad it replaces, and
-        // two ads in one set could come back as the same living room.
-        siblingDirections: (avoid || []).filter(Boolean).slice(0, 4),
-        // ONLY the user's own art direction. The tool used to pass whatever scene
-        // one-liner the model wrote for itself, which arrived here as a
-        // NON-NEGOTIABLE lock — so the model's own casual "clean lifestyle shot"
-        // became an unbreakable spec and the art director had nothing left to
-        // design. That is the same over-specification that made the campaign
-        // path's written-out scenes produce one flat shot every time.
-        userScene: scene || null,
-        productImageUrls: referenceUrls,
-      })
-    : null;
+  const directed = await artDirectAd({
+    product: products[0] || null,
+    business,
+    // The ARGUMENT, which is what separates an ad from a product photo. This
+    // path had none: no angle, no awareness stage, no words on the image, so
+    // "generate an ad for me" produced a nice lifestyle shot that said nothing.
+    angle,
+    offer: offer || null,
+    headline: overlayText || null,
+    callouts: callouts || [],
+    cta: cta || null,
+    brand: brandVisual(context?.brandKit),
+    // What's already running or already been tested. This maps onto the art
+    // director's "[ALREADY TAKEN] go somewhere visibly different" block, which
+    // has existed since the beginning and which nothing has ever passed — so
+    // a refresh could hand back a variation of the very ad it replaces, and
+    // two ads in one set could come back as the same living room.
+    siblingDirections: (avoid || []).filter(Boolean).slice(0, 4),
+    // ONLY the user's own art direction. The tool used to pass whatever scene
+    // one-liner the model wrote for itself, which arrived here as a
+    // NON-NEGOTIABLE lock — so the model's own casual "clean lifestyle shot"
+    // became an unbreakable spec and the art director had nothing left to
+    // design. That is the same over-specification that made the campaign
+    // path's written-out scenes produce one flat shot every time.
+    userScene: scene || null,
+    productImageUrls: referenceUrls,
+  });
 
   const instruction = directed?.prompt || buildAdInstruction({
     // The template has no concept of an angle, so give it the next best thing to

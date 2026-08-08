@@ -18,6 +18,7 @@
 import { computeTargetCpa } from "@/lib/ads/business/computeTargetCpa";
 import { computeProfitabilityCheck } from "@/lib/ads/business/profitabilityCheck";
 import { addSyntheticPlanLevelBands } from "@/lib/ads/business/resolveExpectedBands";
+import { FUNNEL_TAXONOMY_ID, SAAS_FUNNEL_TAXONOMY_ID } from "@/lib/ads/plan/v5/funnelTaxonomy.constants";
 import { describeSeasonality } from "@/lib/ads/business/seasonality";
 
 // Source: Phase B wireframe spread | confidence: LOW
@@ -78,6 +79,7 @@ function buildTargetCpaBand({ targetCpaCents, cpaBand }) {
  * @param {number} args.durationDays
  * @param {"video"|"static_only"|"mixed"} [args.creativeMix="mixed"]
  * @param {string} [args.launchDate]
+ * @param {string} [args.funnelTaxonomyId] — ecom_dtc_v1 (default) | saas_signup_v1
  * @returns {Object} hypothesis
  */
 export function buildHypothesis({
@@ -86,6 +88,7 @@ export function buildHypothesis({
   dailyBudgetCents = null, durationDays = null,
   creativeMix = "mixed",
   launchDate = new Date().toISOString(),
+  funnelTaxonomyId = FUNNEL_TAXONOMY_ID,
 } = {}) {
   const targetCpaCents = computeTargetCpa(aovCents, marginPercent);
 
@@ -94,11 +97,19 @@ export function buildHypothesis({
   const cpmUsd = pointForMetric(expectedBands, "cpm");
   const cpmCents = cpmUsd != null ? Math.round(cpmUsd * 100) : null;
   const ctrPct = pointForMetric(expectedBands, "click");
-  const cvrPct = pointForMetric(expectedBands, "purchase");
+  // The terminal conversion rate. Named `purchase` in the ecom catalog and
+  // `signup` in the signup catalog — same position in the funnel math, so
+  // read whichever this plan's taxonomy actually carries. Reading `purchase`
+  // unconditionally left every SaaS plan with a null CVR, which silently
+  // collapses the whole profitability projection.
+  const cvrPct = pointForMetric(
+    expectedBands,
+    funnelTaxonomyId === SAAS_FUNNEL_TAXONOMY_ID ? "signup" : "purchase",
+  );
 
   // Add per-plan synthetic bands (impression count, margin_adjusted_roas).
   const finalBands = addSyntheticPlanLevelBands(expectedBands, {
-    dailyBudgetCents, durationDays, marginPercent, creativeMix,
+    dailyBudgetCents, durationDays, marginPercent, creativeMix, funnelTaxonomyId,
   });
   const tierCounts = finalBands.reduce((acc, b) => {
     const t = b?.source?.tier || "unknown";

@@ -257,15 +257,11 @@ export async function* chatStreamUnified({
           yield { promptForChoice };
         } else if (part.toolName === "set_budget_clarification" && parsed.budget_clarification) {
           budgetClarification = parsed.budget_clarification;
-        } else if (
-          (part.toolName === "propose_plan_document" || part.toolName === "build_campaign") &&
-          parsed.plan_id
-        ) {
-          // Both the plan-only tool and the unified build_campaign return the
-          // { plan_id, plan_data } shape — lift either into the plan card. Carry
-          // the campaign id/name so the client can deep-link + auto-open the plan
-          // panel without re-resolving. build_started marks a unified build so the
-          // client knows the creatives are already generating.
+        } else if (part.toolName === "build_campaign" && parsed.plan_id) {
+          // build_campaign returns { plan_id, plan_data } — lift it into the plan
+          // card. Carry the campaign id/name so the client can deep-link +
+          // auto-open the plan panel without re-resolving. build_started tells the
+          // client the creatives are already generating.
           planDocument = {
             plan_id: parsed.plan_id,
             plan_data: parsed.plan_data,
@@ -512,12 +508,12 @@ export async function* chatStreamUnified({
   }
 
   if (planDocument && !fullContent.trim()) {
-    // The model called propose_plan_document but produced no follow-up prose
-    // (the known extended-thinking + multi-step silent failure). This fallback
-    // IS the post-plan message the user sees, so it carries the same three
-    // beats the prompt asks for: review, ask/adjust, then "Build the ads".
+    // The model called build_campaign but produced no follow-up prose (the known
+    // extended-thinking + multi-step silent failure). This fallback IS the
+    // post-build message the user sees, so it says what the prompt asks for: the
+    // creatives are already generating, and changes go through chat.
     const fallbackText =
-      'Your plan is ready below. Review it, ask me anything or tell me what to change, and when it looks right click "Build the ads" to start the creatives.';
+      "Your plan is ready below and the creatives are generating now. Review it as they land, and tell me anything you want changed.";
     fullContent += fallbackText;
     yield { content: fallbackText, done: false };
   }

@@ -1,7 +1,5 @@
 // Email services - Resend
 export {
-  sendWaitlistConfirmationEmail,
-  sendWaitlistAdminNotification,
   sendVerificationEmail,
   sendReferralInviteEmail,
   sendContactQuestionEmail,

@@ -85,3 +85,35 @@ describe("resolveOptimization — LEADS by destination", () => {
     expect(res.destinationType).toBe("ON_AD");
   });
 });
+
+// Same invariant, LEADS side. A signup-led campaign optimizing on
+// CompleteRegistration used to be hardcoded back to LEAD at push, so the
+// strategist's choice never reached Meta.
+describe("resolveOptimization — LEADS signup events pass through to Meta", () => {
+  const websitePlan = (event) => ({
+    objective: "LEADS",
+    lead_conversion_location: "WEBSITE",
+    optimization_event: event,
+  });
+
+  it("honors CompleteRegistration and Subscribe", () => {
+    expect(resolveOptimization(websitePlan("COMPLETE_REGISTRATION"), "px_1").promotedObject)
+      .toEqual({ pixel_id: "px_1", custom_event_type: "COMPLETE_REGISTRATION" });
+    expect(resolveOptimization(websitePlan("SUBSCRIBE"), "px_1").promotedObject)
+      .toEqual({ pixel_id: "px_1", custom_event_type: "SUBSCRIBE" });
+  });
+
+  it("still defaults to LEAD when nothing was chosen", () => {
+    expect(resolveOptimization(websitePlan(undefined), "px_1").promotedObject.custom_event_type).toBe("LEAD");
+  });
+
+  it("coerces an event that is illegal for LEADS rather than letting Meta reject the push", () => {
+    expect(resolveOptimization(websitePlan("PURCHASE"), "px_1").promotedObject.custom_event_type).toBe("LEAD");
+  });
+
+  it("keeps the optimization goal and destination unchanged", () => {
+    const res = resolveOptimization(websitePlan("COMPLETE_REGISTRATION"), "px_1");
+    expect(res.optimizationGoal).toBe("OFFSITE_CONVERSIONS");
+    expect(res.destinationType).toBe("WEBSITE");
+  });
+});

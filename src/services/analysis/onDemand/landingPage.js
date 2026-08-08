@@ -11,6 +11,7 @@
 
 import { getFirecrawlClient } from "@/services/firecrawl";
 import { getCreative } from "@/services/meta/ads";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { tileFullPageScreenshot } from "./imageBytes";
 
 // Funnel stages that happen ON the destination the click lands on — i.e. ones a page audit can
@@ -23,10 +24,10 @@ const LANDING_STAGES = new Set([
   "leads",
 ]);
 const MAX_MARKDOWN_CHARS = 8000;
-
-export function landingAuditEnabled() {
-  return process.env.LANDING_PAGE_AUDIT !== "0";
-}
+// How many DISTINCT destinations one analysis audits, and how far down the ranked leakers we
+// walk to find them. Most campaigns run one or two pages, so the caps only bite on odd ones.
+const MAX_DESTINATIONS = 3;
+const MAX_ADS_SCANNED = 8;
 
 export function isWebUrl(u) {
   return typeof u === "string" && /^https?:\/\//i.test(u);
@@ -51,18 +52,37 @@ export function normalizeWebUrl(u) {
   return `https://${s}`;
 }
 
-// The ad whose leak the page can explain: the ad bleeding the most MONEY at a landing-or-deeper
-// step = spend × shortfall severity. Ranking on spend alone picks a high-spend WINNER whose worst
-// relative step merely grazes the benchmark over the ad that's genuinely leaking at the page; the
-// severity weight fixes that. Falls back to spend-only when shortfall is absent (older data/tests).
-export function pickCandidate(facts) {
+// The ads whose leak a page can explain, worst-bleeding first. "Worst" is MONEY lost at a
+// landing-or-deeper step = spend × shortfall severity. Ranking on spend alone picks a high-spend
+// WINNER whose worst relative step merely grazes the benchmark over the ad that's genuinely
+// leaking at the page; the severity weight fixes that. Falls back to spend-only when shortfall
+// is absent (older data/tests).
+export function pickCandidates(facts) {
   const candidates = (facts.ads || []).filter((a) => {
     const ws = a.funnel_graded?.weak_stage;
     return ws && LANDING_STAGES.has(ws);
   });
-  if (!candidates.length) return null;
   const score = (a) => (a.spend || 0) * (a.funnel_graded?.weak_shortfall || 1);
-  return candidates.sort((a, b) => score(b) - score(a))[0];
+  return candidates.sort((a, b) => score(b) - score(a));
+}
+
+// The single worst bleeder. Kept as the narrow read of pickCandidates for callers/tests that
+// only care about the top one.
+export function pickCandidate(facts) {
+  return pickCandidates(facts)[0] || null;
+}
+
+// Dedupe key for "same page". A campaign routinely points several ads at one URL that differs
+// only by a tracking hash or a trailing slash, and auditing it twice burns a scrape + six image
+// tiles to say the same thing. Query stays in the key: ?variant= genuinely changes the page.
+export function destinationKey(url) {
+  try {
+    const u = new URL(url);
+    const path = u.pathname.replace(/\/+$/, "");
+    return `${u.protocol}//${u.host.toLowerCase()}${path}${u.search}`;
+  } catch {
+    return String(url);
+  }
 }
 
 function marker(candidate, url, extra) {
@@ -76,27 +96,8 @@ function marker(candidate, url, extra) {
   };
 }
 
-/**
- * Resolve the landing-page context for this analysis, or null when there's no landing-stage
- * leak / the feature is off. Self-contained — picks the candidate from `facts` and resolves its
- * destination URL itself (one getCreative), so it runs in PARALLEL with creative enrichment
- * rather than waiting on it (and so it works even when the leaking ad isn't a top-spend pick).
- * Best-effort: any failure degrades to a non-scrapeable marker.
- */
-export async function resolveLandingPage(accessToken, facts) {
-  if (!landingAuditEnabled()) return null;
-  const candidate = pickCandidate(facts);
-  if (!candidate) return null;
-
-  let url = candidate.linkUrl || null;
-  if (!url && candidate.creativeId && accessToken) {
-    const rich = await getCreative(accessToken, candidate.creativeId).catch(() => null);
-    url = rich?.linkUrl || null;
-  }
-  if (!isWebUrl(url)) {
-    return marker(candidate, url, { skipped_reason: url ? "not_a_web_page" : "no_destination_url" });
-  }
-
+// Resolve one candidate ad's destination to a scraped page (or a marker saying why not).
+async function resolveOne(accessToken, candidate, url, { fullTiles }) {
   try {
     const scraped = await scrapeLandingPage(url);
     if (!scraped) return marker(candidate, url, { skipped_reason: "empty_scrape" });
@@ -107,6 +108,16 @@ export async function resolveLandingPage(accessToken, facts) {
       ad_ref: candidate.ref || null,
       ad_name: candidate.name || null,
       ...scraped,
+      // Token budget: only the worst bleeder is worth a full-page read. Secondary destinations
+      // keep their TEXT (which carries the offer and the copy) plus the above-the-fold tile,
+      // because 3 pages × 6 tiles of images would dominate the analysis call for a second
+      // opinion on a page that's leaking less money.
+      tiles: fullTiles ? scraped.tiles : scraped.tiles.slice(0, 1),
+      // Truncated if WE cut it here, or if the screenshot tiler already had to cap it — either
+      // way the model must know it isn't seeing the whole page before it calls something missing.
+      tiles_truncated: fullTiles
+        ? scraped.tiles_truncated
+        : scraped.tiles.length > 1 || !!scraped.tiles_truncated,
     };
   } catch (err) {
     console.warn("[analyzer] landing-page scrape failed:", String(url).slice(0, 80), err.message);
@@ -115,12 +126,123 @@ export async function resolveLandingPage(accessToken, facts) {
 }
 
 /**
+ * Resolve the landing-page context for this analysis: an array of DISTINCT leaking destinations,
+ * worst money-bleeder first, capped at MAX_DESTINATIONS. Empty when there's no landing-stage leak
+ * or the feature is off.
+ *
+ * A campaign can point its ads at several pages (a product page, a collection, a quiz funnel), and
+ * auditing only the single worst one leaves the others undiagnosed. We walk the ranked leakers,
+ * resolve each destination (one getCreative when the ad's linkUrl isn't already on the facts), and
+ * dedupe by destinationKey so N ads sharing one URL cost one scrape.
+ *
+ * Self-contained, so it runs in PARALLEL with creative enrichment rather than waiting on it.
+ * Best-effort throughout: any single failure degrades to a marker instead of losing the analysis.
+ */
+export async function resolveLandingPages(accessToken, facts) {
+  const candidates = pickCandidates(facts);
+  if (!candidates.length) {
+    // The common "nothing happened" case: no ad leaks where a page could explain it.
+    dogfoodLog("[BLOT DOGFOOD] LP audit: no ad leaks at a landing-or-deeper stage — nothing to audit");
+    return [];
+  }
+  dogfoodLog(
+    `[BLOT DOGFOOD] LP audit: ${candidates.length} leaking ad(s), worst money-loss first:\n`
+      + candidates
+        .map(
+          (a) =>
+            `  - ${a.name || a.ref}: leaks at ${a.funnel_graded?.weak_stage}`
+            + ` (spend $${Math.round(a.spend || 0)} × shortfall ${a.funnel_graded?.weak_shortfall ?? "n/a"})`
+            + ` → ${a.linkUrl || "(url needs a getCreative fetch)"}`,
+        )
+        .join("\n"),
+  );
+
+  const seen = new Set();
+  const picked = [];
+  // Bounded walk: without a cap, a campaign where every ad leaks and none carries a linkUrl
+  // would fire one getCreative per ad just to find 3 distinct pages.
+  for (const candidate of candidates.slice(0, MAX_ADS_SCANNED)) {
+    if (picked.length >= MAX_DESTINATIONS) break;
+
+    let url = candidate.linkUrl || null;
+    if (!url && candidate.creativeId && accessToken) {
+      const rich = await getCreative(accessToken, candidate.creativeId).catch(() => null);
+      url = rich?.linkUrl || null;
+    }
+    if (!isWebUrl(url)) {
+      // Only worth reporting for the worst bleeder — an unreadable destination on a minor
+      // leaker is noise, and the marker costs prompt space.
+      if (!picked.length) {
+        picked.push(marker(candidate, url, { skipped_reason: url ? "not_a_web_page" : "no_destination_url" }));
+      }
+      continue;
+    }
+
+    const key = destinationKey(url);
+    if (seen.has(key)) {
+      dogfoodLog(`[BLOT DOGFOOD] LP audit: ${candidate.name || candidate.ref} shares an already-audited page (${url}) — deduped`);
+      continue;
+    }
+    seen.add(key);
+    // The first page we can actually READ gets the full-page tiles — not merely the first entry,
+    // which may be an unreadable-destination marker carrying no tiles at all.
+    const fullTiles = !picked.some((p) => p.scrapeable);
+    const resolved = await resolveOne(accessToken, candidate, url, { fullTiles });
+    dogfoodLog(
+      resolved.scrapeable
+        ? `[BLOT DOGFOOD] LP audit: read ${url} — ${resolved.tiles.length} screenshot section(s)`
+          + `${fullTiles ? " (FULL page, worst bleeder)" : " (above-the-fold only, secondary page)"}`
+        : `[BLOT DOGFOOD] LP audit: could NOT read ${url} (${resolved.skipped_reason})`,
+    );
+    picked.push(resolved);
+  }
+  dogfoodLog(`[BLOT DOGFOOD] LP audit: fed ${picked.length} destination(s) to the analyzer`);
+  return picked;
+}
+
+// Short-TTL scrape cache. Three callers can now want the SAME page inside one turn — the
+// analyzer's audit, the plan-time destination check, and inspect_landing_page / inspect_website —
+// and a Firecrawl fetch with a full-page screenshot is the expensive part of all three. We cache
+// the in-flight PROMISE (not just the result) so concurrent callers share one fetch instead of
+// racing three. A rejected scrape is evicted immediately: caching a failure for 10 minutes would
+// turn one flaky fetch into a dead page for the rest of the turn.
+const SCRAPE_TTL_MS = 10 * 60 * 1000;
+const SCRAPE_CACHE_MAX = 20;
+const scrapeCache = new Map();
+
+// Test seam — the cache is module-level, so suites that assert on fetch counts need a reset.
+export function clearScrapeCache() {
+  scrapeCache.clear();
+}
+
+/**
  * Scrape a single URL to the page's text + a tiled full-page screenshot — the shared primitive
- * behind BOTH the analyzer's resolveLandingPage and the in-chat inspect_landing_page tool (DRY).
- * Returns { markdown, markdown_truncated, tiles, tiles_truncated } or null when nothing readable
- * came back. Throws on a Firecrawl error so callers can distinguish a failure from an empty page.
+ * behind the analyzer's resolveLandingPage, the plan-time destination check, and the in-chat
+ * inspect_landing_page / inspect_website tools (DRY). Returns
+ * { markdown, markdown_truncated, tiles, tiles_truncated } or null when nothing readable came
+ * back. Throws on a Firecrawl error so callers can distinguish a failure from an empty page.
+ * Memoized for SCRAPE_TTL_MS — see the cache note above.
  */
 export async function scrapeLandingPage(url) {
+  const key = String(url);
+  const hit = scrapeCache.get(key);
+  if (hit && Date.now() - hit.at < SCRAPE_TTL_MS) return hit.promise;
+
+  const promise = runScrape(url);
+  scrapeCache.set(key, { at: Date.now(), promise });
+  promise.catch(() => {
+    // Only evict OUR entry — a later caller may already have replaced it.
+    if (scrapeCache.get(key)?.promise === promise) scrapeCache.delete(key);
+  });
+  // FIFO trim. Map iterates in insertion order, so the first key is the oldest.
+  if (scrapeCache.size > SCRAPE_CACHE_MAX) {
+    const oldest = scrapeCache.keys().next().value;
+    if (oldest !== key) scrapeCache.delete(oldest);
+  }
+  return promise;
+}
+
+async function runScrape(url) {
   const client = getFirecrawlClient();
   const doc = await client.scrape(url, {
     formats: ["markdown", { type: "screenshot", fullPage: true }],

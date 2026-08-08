@@ -67,6 +67,7 @@ export async function POST(request) {
 
   // Save in batches of BATCH_SIZE
   const savedAssets = [];
+  const errors = [];
   let failed = 0;
 
   for (let i = 0; i < newImages.length; i += BATCH_SIZE) {
@@ -92,11 +93,25 @@ export async function POST(request) {
         savedAssets.push(result.value.data);
       } else {
         failed++;
+        // Carry the reason back to the caller. Returning a bare count left the
+        // UI free to invent a cause, which it did.
+        errors.push(
+          result.status === "rejected"
+            ? result.reason?.message || "Unknown error"
+            : result.value?.error || "Unknown error"
+        );
       }
     }
   }
 
   console.log(`[Save Selected] Saved ${savedAssets.length}/${newImages.length} images for user ${user.id}`);
+  if (errors.length) console.error("[Save Selected] Failures:", errors);
 
-  return Response.json({ saved: savedAssets.length, failed, removed, assets: savedAssets });
+  return Response.json({
+    saved: savedAssets.length,
+    failed,
+    removed,
+    assets: savedAssets,
+    ...(errors.length ? { errors } : {}),
+  });
 }

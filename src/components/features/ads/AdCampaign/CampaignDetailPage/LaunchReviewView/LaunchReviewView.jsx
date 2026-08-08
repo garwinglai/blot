@@ -2,6 +2,7 @@
 
 import PreLaunchAudienceRow from "../PlanBriefView/PreLaunchAudienceRow";
 import BudgetDurationHeadline from "./BudgetDurationHeadline";
+import LaunchAdvisories from "./LaunchAdvisories";
 import PreLaunchGates from "./PreLaunchGates";
 import { countLaunchStructure } from "./utils";
 
@@ -57,6 +58,11 @@ export default function LaunchReviewView({
         adSetCoverage={adSetCoverage}
         onGoToForm={onGoToForm}
       />
+
+      {/* The non-blocking half: what would cost money but doesn't stop the push, then what
+          Blot checked and found fine. One source (buildPreLaunchAdvisories) so the page can't
+          report "all clear" while a check it doesn't know about holds something. */}
+      <LaunchAdvisories planId={plan?.id} planData={planData} />
 
       {planAudience?.list && (
         <section>

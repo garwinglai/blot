@@ -6,6 +6,7 @@ import FeedbackModal from "./FeedbackModal";
 import FeedbackMenu from "./FeedbackMenu";
 import DockButton from "@/components/features/platform/Dock/DockButton";
 import { NotificationBell } from "@/components/features/platform/NotificationBell";
+import { UsageMeter } from "@/components/features/platform/UsageMeter";
 import { useClickOutside } from "@/hooks";
 import { initConsoleCapture } from "@/lib/utils/consoleCapture";
 
@@ -33,6 +34,9 @@ export default function FeedbackWidget() {
       <div className="fixed bottom-6 left-6 z-[90] flex flex-col items-center gap-3">
         {/* Notifications — dropdown opens up-and-right to stay onscreen. */}
         <NotificationBell variant="circle" />
+
+        {/* Usage, and challenge progress for anyone running the challenge. */}
+        <UsageMeter />
 
         {/* Feedback — one button, then pick note or bug. */}
         <div ref={menuRef} className={`relative ${menuOpen ? "z-50" : ""}`}>

@@ -53,12 +53,13 @@ function repoint(restored, oldUrl, newUrl) {
   return { doc: restored.doc, gallery: (restored.gallery || []).map(swap) };
 }
 
-function AddImageButton({ onClick }) {
+function AddImageButton({ onClick, disabled }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] font-medium rounded-md bg-plum text-cream hover:bg-plum/90 transition-colors"
+      disabled={disabled}
+      className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] font-medium rounded-md bg-plum text-cream hover:bg-plum/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-plum"
     >
       <PhotoIcon className="w-4 h-4" />
       Add image
@@ -320,10 +321,12 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
         // entry's prompt (the previous one is kept as edited_from_prompt).
         edit_prompt: s.image?.prompt || null,
       });
-      // Opened from a chat creative card (saveToAssets): the edit isn't just a
-      // swap on the card, it should land a real, referenceable asset in the
-      // library too. update-generated swapped entry.url to the edited bytes, so
-      // save-generated now promotes that same image and stamps saved_to_asset_id.
+      // Opened from a chat creative card (saveToAssets): "Update creative" IS
+      // the user's keep decision — they opened the canvas, did the work, and
+      // committed it — so unlike a plain generation it does land a real,
+      // referenceable asset in the library. update-generated swapped entry.url
+      // to the edited bytes, so save-generated promotes that same image and
+      // stamps saved_to_asset_id.
       if (chatEdit.saveToAssets && res?.url) {
         await saveGeneratedImage({
           message_id: chatEdit.messageId,
@@ -332,6 +335,12 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
           derivation_type: chatEdit.derivation_type,
           source_asset_id: chatEdit.source_asset_id || null,
           file_name: chatEdit.file_name || null,
+          // These are NEW pixels. If the user saved the card BEFORE editing it,
+          // the entry still carries that asset id and save-generated would hand
+          // back the pre-edit asset, leaving the edit out of the library with no
+          // way to save it. This tells the route to save a fresh asset (parented
+          // to the old one) and re-point the entry at it.
+          replace_saved: true,
         });
       }
       if (typeof window !== "undefined") {
@@ -542,7 +551,9 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
           onSelect={s.selectThumb}
           onRemove={s.removeFromHistory}
         />
-        <AddImageButton onClick={() => setPickerOpen(true)} />
+        {/* Same gate as the toolbar: nothing can be added while the canvas is
+            still restoring or an AI edit is in flight. */}
+        <AddImageButton onClick={() => setPickerOpen(true)} disabled={restoring || !!s.busy || updatingCreative} />
       </div>
 
       <AssetPickerModal

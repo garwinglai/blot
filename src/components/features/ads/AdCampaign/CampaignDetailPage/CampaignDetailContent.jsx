@@ -8,7 +8,7 @@ import { useCampaign, useCampaignPlan, useCampaignAnalysis } from "@/hooks/campa
 import { useBrandKit } from "@/hooks/brand";
 import { usePlanDashboardData } from "@/hooks/plan";
 import { useCohortDraft } from "@/hooks/cohort/useCohortDraft";
-import { PHASE_STATE_KEY } from "@/lib/ai/agents/blot/creativePhase/phaseState";
+import { PHASE_STATE_KEY, PHASE_STATUSES, getPhaseState } from "@/lib/ai/agents/blot/creativePhase/phaseState";
 import { useCustomerLists } from "@/hooks/integrations/useCustomerLists";
 import { resolveListFromPlan } from "@/lib/audiences/resolveListFromPlan";
 import { getIndustryByLabel, resolveMetaSpecialCategories } from "@/playbooks/industriesMeta";
@@ -23,6 +23,7 @@ import PlanTab from "./PlanTab";
 import CreativesTab, { useCreativesReadiness } from "./CreativesTab";
 import PlanAdSetsTab from "./PlanAdSetsTab";
 import WizardFooter from "./PlanBriefView/WizardFooter";
+import GeneratingBanner from "./GeneratingBanner";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
 import { getAdSetCoverage } from "@/lib/ads/plan/adSetReadiness";
 import { useLaunchChecks } from "@/hooks/launch/useLaunchChecks";
@@ -333,6 +334,11 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // which stays true until Blot fills the first box during chat. It's what
   // flips the footer off "Build the ads" and onto the disabled "Review" step.
   const creativePhaseStarted = !!readinessCohort?.locked_state?.[PHASE_STATE_KEY];
+  // The batch is actively building. Drives the floating "Generating creatives…"
+  // card above the footer — one card for the whole brief, so it reads the same
+  // on Campaign / Ad sets / Ads / Review instead of each page carrying its own.
+  const generatingCreatives =
+    getPhaseState(readinessCohort?.locked_state).status === PHASE_STATUSES.GENERATING;
   const {
     ready: creativesReady,
     missing: missingAdSets,
@@ -935,24 +941,34 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
         )}
       </div>
       {showWizardFooter && (
-        <WizardFooter
-          status={plan.status || "draft"}
-          onReview={handleReview}
-          onPush={handlePush}
-          onViewCampaign={handleViewCampaign}
-          busy={busy || startingCreatives || applyingPlanEdit}
-          success={pushSuccess}
-          creativesReady={creativesReady}
-          cohortEmpty={cohortEmpty}
-          creativePhaseStarted={creativePhaseStarted}
-          planComplete={planComplete}
-          viewedStep={resolvedStep}
-          onStepClick={setViewedStep}
-          hardGateBlocked={hardGateBlocked}
-          complianceBlocked={complianceBlocksPush}
-          adSetsReady={adSetsReady}
-          adSetsCovered={adSetsCovered}
-        />
+        // relative so the generating card can anchor to the top edge of the
+        // footer (bottom-full) whatever height the footer renders at.
+        <div className="relative">
+          {generatingCreatives && (
+            <GeneratingBanner
+              // Already on Ads: the button would go nowhere, so it drops out.
+              onViewAds={resolvedStep === "creative" ? null : () => setViewedStep("creative")}
+            />
+          )}
+          <WizardFooter
+            status={plan.status || "draft"}
+            onReview={handleReview}
+            onPush={handlePush}
+            onViewCampaign={handleViewCampaign}
+            busy={busy || startingCreatives || applyingPlanEdit}
+            success={pushSuccess}
+            creativesReady={creativesReady}
+            cohortEmpty={cohortEmpty}
+            creativePhaseStarted={creativePhaseStarted}
+            planComplete={planComplete}
+            viewedStep={resolvedStep}
+            onStepClick={setViewedStep}
+            hardGateBlocked={hardGateBlocked}
+            complianceBlocked={complianceBlocksPush}
+            adSetsReady={adSetsReady}
+            adSetsCovered={adSetsCovered}
+          />
+        </div>
       )}
       {launchModal}
       {linkProductOpen && (

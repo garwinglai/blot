@@ -60,6 +60,10 @@ export function buildAdaptiveStrategistInput({ workingDraft, contextSnapshot }) 
   const aovCents = resolveRevenuePerOrder({
     override: ui.aov_override_cents != null ? { cents: ui.aov_override_cents } : null,
     product,
+    // Subscriptions only — see resolveRevenuePerOrder. Must match the value
+    // composePrefilled resolves, or the strategist reasons about a different
+    // break-even than the plan it produces.
+    statedLtvCents: cs.business?.economics?.ltv_cents ?? null,
   })?.cents ?? null;
 
   let marginPct = null;
@@ -115,6 +119,10 @@ export function buildAdaptiveStrategistInput({ workingDraft, contextSnapshot }) 
       // aov_cents kept separate from price_cents so buildSalesPlan's revenue
       // cascade can prefer basket AOV when present (matches new-caller contract).
       aov_cents: product?.aov_cents ?? null,
+      // Drives the funnel-shape facts the strategist reasons over when picking
+      // the objective, and the LTV step of the revenue cascade. Null for a
+      // LEADS "offer" with no product row.
+      product_type: product?.product_type ?? null,
     },
     geo: ui.geo_intent || { country: "US", states: [] },
     budget,

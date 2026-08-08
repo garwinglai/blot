@@ -144,6 +144,8 @@ export default function GeneratedImageCard({
   // its "Update creative" button (see CanvasStudio). saveToAssets tells the
   // canvas that, on this path, committing should ALSO promote the edited image
   // into the library — the fields below are what save-generated needs to do it.
+  // That is deliberate and not the auto-save a plain generation lost: opening
+  // the canvas, doing the work, and hitting Update IS the user keeping it.
   function handleEdit() {
     if (!messageId) return;
     openCanvasModal({

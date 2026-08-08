@@ -36,9 +36,16 @@ const EVENT_LABELS = {
  * optimizes for the wrong action. We warn ONLY on a confirmed signal: the breakdown
  * came back, the pixel fired something, and the target event's count is zero. A null
  * (call failed) or all-zero breakdown stays silent to avoid false alarms.
+ *
+ * Exported because the launch-checks route runs it too, so the owner sees this on the
+ * REVIEW page instead of meeting it as a confirm dialog after clicking Launch. It is the
+ * most expensive silent failure in the product — a whole budget spent optimizing for an
+ * action the pixel never reports — and it was surfacing last. One implementation, two
+ * callers; the caller decides when to ask, this decides what's true.
+ *
  * @returns {Promise<Object|null>} a warning entry, or null.
  */
-async function checkOptimizationEventTracked(planData, objective, pixelId, accessToken) {
+export async function checkOptimizationEventTracked(planData, objective, pixelId, accessToken) {
   const expected = objective === "OUTCOME_LEADS"
     ? "LEAD"
     : canonicalEvent(planData.optimization_event || "PURCHASE");

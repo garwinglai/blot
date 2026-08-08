@@ -19,7 +19,17 @@
  *     source_asset_id?:  string|null,
  *     file_name?:        string,
  *     asset_category?:   string,     // optional taxonomy hint
+ *     replace_saved?:    boolean,    // see below
  *   }
+ *
+ * REPLACE_SAVED — an already-saved entry normally short-circuits to its existing
+ * asset, which is right for a double-click on Save but wrong after a Canvas edit:
+ * those are new pixels, and returning the pre-edit asset left the edit out of the
+ * library with no way to save it (the card shows a badge, not a button). The
+ * Canvas commit sets this flag, which saves a NEW asset parented to the old one
+ * and re-points the entry at it. Deliberately additive: the old asset may already
+ * be bound into an ad, so overwriting its bytes would change a live creative
+ * without approval.
  *
  * Returns:
  *   { success: true, asset: { id, url, ... } }
@@ -28,6 +38,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { saveImageUrlToAssets } from "@/services/assets/saveImageUrlToAssets";
+import { persistSharedAssetIds } from "@/lib/ai/agents/blot/stateHelpers/persistSharedAssetIds";
 import {
   markEntrySaved,
   validateGeneratedImages,
@@ -59,6 +70,7 @@ export async function POST(request) {
       asset_category = null,
       width = null,
       height = null,
+      replace_saved = false,
     } = body || {};
 
     if (!message_id || !UUID_PATTERN.test(message_id)) {
@@ -115,12 +127,17 @@ export async function POST(request) {
         { status: 404 },
       );
     }
-    if (entry.saved_to_asset_id) {
+    // The asset this entry was saved as BEFORE this call, if any. Under
+    // replace_saved it becomes the parent of the new one, so the library records
+    // that v2 came from v1 rather than showing two unrelated images.
+    const priorAssetId = entry.saved_to_asset_id || null;
+
+    if (priorAssetId && !replace_saved) {
       // Idempotent: return the existing asset.
       const { data: existing } = await supabase
         .from("assets")
         .select("*")
-        .eq("id", entry.saved_to_asset_id)
+        .eq("id", priorAssetId)
         .eq("user_id", user.id)
         .maybeSingle();
       if (existing) {
@@ -145,8 +162,15 @@ export async function POST(request) {
         assetCategory: asset_category,
         // The envelope recorded what this image was generated from; carry it onto
         // the asset so the prompt reads back everywhere, not just in chat.
-        generationPrompt: entry.prompt || null,
-        generationSourceAssetId: entry.source_asset_id || null,
+        // Prefer the literal model instruction when the tool recorded one — for
+        // replicate_ad the user-facing prompt is an optional tweak that is
+        // usually empty, and the assembled instruction is the only record of
+        // what actually ran.
+        generationPrompt: entry.generation_prompt || entry.prompt || null,
+        // Lineage. On a replace the true parent is the asset this entry was
+        // saved as a moment ago, not whatever the original generation derived
+        // from — that is what makes the pair readable as v1 → v2 in the library.
+        generationSourceAssetId: (replace_saved ? priorAssetId : null) || entry.source_asset_id || null,
       });
     } catch (saveErr) {
       console.error("[save-generated] save asset:", saveErr.message);
@@ -154,6 +178,25 @@ export async function POST(request) {
         { error: saveErr.message || "Failed to save asset" },
         { status: saveErr.status || 500 },
       );
+    }
+
+    // ── Register it as a shared asset on this conversation.
+    //    asset_mapping can only bind library UUIDs, so an image that lives only
+    //    as a chat entry gets silently dropped at build time and build_campaign
+    //    generates a second, different image for that ad. Saving is the moment
+    //    the image becomes bindable, so that is where it joins the shared set.
+    //    Best-effort: the asset row is already written, and a missed
+    //    registration only costs the old drop-at-build behavior.
+    try {
+      await persistSharedAssetIds({
+        supabase,
+        userId: user.id,
+        conversationId: message.conversation_id,
+        conversation: null,
+        assetIds: [asset.id],
+      });
+    } catch (shareErr) {
+      console.warn("[save-generated] shared-asset registration failed:", shareErr?.message);
     }
 
     // ── Update chat_messages.metadata.generated_images[entry_id].saved_to_asset_id

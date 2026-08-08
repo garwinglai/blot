@@ -1,8 +1,6 @@
 // Services barrel exports
 export { createBrowserClient, createServerClient } from "./database";
 export {
-  sendWaitlistConfirmationEmail,
-  sendWaitlistAdminNotification,
   sendVerificationEmail,
   sendContactQuestionEmail,
 } from "./email";

@@ -13,37 +13,59 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { scrapeLandingPage, isWebUrl, normalizeWebUrl } from "@/services/analysis/onDemand/landingPage";
+import { buildPageModelText, buildPageModelContent, PAGE_SITUATIONS } from "@/services/analysis/onDemand/pageAnalysisBrief";
 
-const MODEL_TILE_CAP = 6;
-
-function buildModelText(r) {
-  return [
-    `Website page the owner asked you to look at (${r.url})${r.goal ? `. They want your read on it for: ${r.goal}.` : "."}`,
-    `A full-page screenshot is attached in ${r.tiles.length} top-to-bottom section${r.tiles.length === 1 ? "" : "s"} (section 1 = above the fold)${r.tiles_truncated ? "; the page continues beyond the last section" : ""}.`,
-    "Look at it as an ads strategist judging whether this page will turn paid clicks into customers. Is the core offer and value clear above the fold; is there ONE obvious call-to-action; would the message match an ad you'd send here; are trust signals (reviews, guarantees, real photos) present where they matter; what specifically adds friction or would lose a visitor. Name the concrete fix and cite the section — the owner makes the page change; you can't edit their page yourself.",
-    r.markdown_truncated ? "(Page text below is truncated to the top of the page; the screenshot covers the rest.)" : "",
-    "",
-    "PAGE TEXT:",
-    r.markdown || "(no text extracted — read the screenshot)",
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
-// The multimodal model payload: page text + the screenshot tiles as image (`media`) parts.
+// The multimodal model payload: page text + the screenshot tiles as image parts. Reads to the
+// SHARED professional standard (pageAnalysisBrief), the same one the pre-launch check and the
+// analyzer use, so a page can't come back "fine" from one surface and carry five problems here.
 // Exported so the content shape is unit-tested (the part the model actually reads).
 export function buildModelContent(r) {
-  const parts = [{ type: "text", text: buildModelText(r) }];
-  for (const tile of (r.tiles || []).slice(0, MODEL_TILE_CAP)) {
-    parts.push({ type: "media", data: Buffer.from(tile).toString("base64"), mediaType: "image/jpeg" });
-  }
-  return { type: "content", value: parts };
+  const text = buildPageModelText({
+    intro: `Web page the owner asked you to look at (${r.url})${r.goal ? `. They want your read on it for: ${r.goal}.` : "."}`,
+    situation: PAGE_SITUATIONS.OWNER_ASKED,
+    campaign: r.campaign || null,
+    tiles: r.tiles || [],
+    markdown: r.markdown,
+    markdown_truncated: r.markdown_truncated,
+    tiles_truncated: r.tiles_truncated,
+  });
+  return buildPageModelContent(text, r.tiles || []);
 }
 
-export function createInspectWebsiteTool() {
+export function createInspectWebsiteTool(ctx = {}) {
   // Per-request cache keyed by URL: holds the heavy scrape result so toModelOutput can attach the
   // screenshot tiles without them ever passing through the execute return (which the UI sees).
   const cache = new Map();
+
+  // The product in focus this conversation, when there is one. Without it this tool was the
+  // most thorough page read Blot had AND the least grounded: no product, no price, no
+  // objective, so the one check nothing else can do (does the page sell what you're
+  // advertising) was the one it couldn't make. Resolved once per tool build, not per call.
+  // Read the product from the DATABASE, never from what the model recalls. The whole value of
+  // the match check is catching "your record says $34.95, the page says $37.00", and a price the
+  // model typed from memory can't catch that — it would just agree with whichever it saw last.
+  // Falls back to the product @-mentioned earlier in the conversation.
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const resolveProduct = async (productId) => {
+    const objective = ctx.plan?.plan_data?.objective || ctx.plan?.objective || null;
+    const id = productId && UUID_RE.test(productId) ? productId : ctx.mentionScope?.activeProductId || null;
+    if (!id || !ctx.supabase || !ctx.userId) return objective ? { objective } : null;
+
+    const { data } = await ctx.supabase
+      .from("products")
+      .select("id, title, price_cents, product_type")
+      .eq("id", id)
+      .eq("user_id", ctx.userId)
+      .maybeSingle();
+    if (!data) return objective ? { objective } : null;
+
+    return {
+      selling: data.title || null,
+      what_it_is: data.product_type || null,
+      price: data.price_cents != null ? `$${(data.price_cents / 100).toFixed(2)}` : null,
+      objective,
+    };
+  };
 
   return tool({
     description:
@@ -54,8 +76,12 @@ export function createInspectWebsiteTool() {
         .string()
         .optional()
         .describe("What the owner wants your read on, in a few words (e.g. 'ad landing page', 'homepage conversion'). Optional."),
+      product_id: z
+        .string()
+        .optional()
+        .describe("The UUID of the product this page is selling, when the page is a product page and you know which product it is (from an @-mention or consult_product_catalog). Blot reads the real price off the record so it can tell you if the page disagrees with it. Omit for a homepage, or when you don't know."),
     }),
-    execute: async ({ url, goal }) => {
+    execute: async ({ url, goal, product_id }) => {
       // Normalize first: a bare domain like "nomohaus.com" (no scheme) is the common way an
       // owner pastes a URL, and isWebUrl would reject it before we ever try to open the page.
       const target = normalizeWebUrl(url);
@@ -69,7 +95,7 @@ export function createInspectWebsiteTool() {
           cache.set(target, { failed: true, url: target });
           return { ok: false, url: target, reason: "The page returned nothing readable." };
         }
-        cache.set(target, { ...scraped, url: target, goal: goal || null });
+        cache.set(target, { ...scraped, url: target, goal: goal || null, campaign: await resolveProduct(product_id) });
         return { ok: true, inspected_url: target, goal: goal || null, sections: scraped.tiles.length };
       } catch (err) {
         console.warn("[inspect_website] scrape failed:", String(target).slice(0, 80), err.message);

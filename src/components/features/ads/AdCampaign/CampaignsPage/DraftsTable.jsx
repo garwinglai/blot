@@ -4,10 +4,7 @@ import { useEffect, useRef } from "react";
 import { ChevronUpIcon, ChevronDownIcon } from "@heroicons/react/20/solid";
 import { Button } from "@/components/ui/Button";
 import StatusDot from "./StatusDot";
-
-// Once a plan is pushed to Meta it's no longer a working draft — the row action
-// becomes "View" instead of "Edit".
-const LIVE_STATUSES = new Set(["in_meta_drafts", "pushed", "live", "idle", "paused", "archived"]);
+import { isPushedToMeta } from "./planStatus";
 
 // Clickable column header that drives sorting. Shows a direction chevron only
 // for the active column so the table reads quietly when sort is untouched.
@@ -55,13 +52,14 @@ function RowAction({ d, onSelect, onPush }) {
       </Button>
     );
   }
+  const pushed = isPushedToMeta(d);
   return (
     <Button
       size="sm"
-      variant={LIVE_STATUSES.has(d.status) ? "outline-apricot" : "outline-plum"}
+      variant={pushed ? "outline-apricot" : "outline-plum"}
       onClick={(e) => { e.stopPropagation(); onSelect?.(d.id, d.name); }}
     >
-      {LIVE_STATUSES.has(d.status) ? "View" : "Edit"}
+      {pushed ? "View" : "Edit"}
     </Button>
   );
 }

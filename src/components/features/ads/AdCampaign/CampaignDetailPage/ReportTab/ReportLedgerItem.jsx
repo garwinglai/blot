@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot } from "./reportMoveParts";
+import LandingPagePreview from "@/components/features/ads/LandingPagePreview";
 
 // A ledger item is a non-executable next-step Blot surfaced — a check to confirm, a question it
 // needs answered, or a manual task to do. Unlike the executable action cards, nothing fires on
@@ -20,7 +21,13 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
   const [loading, setLoading] = useState(false);
   const [dismissed, setDismissed] = useState(item.status === "dismissed");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [pageOpen, setPageOpen] = useState(false);
   const [error, setError] = useState(null);
+
+  // A landing-page fix is the one ledger kind the owner can't act on from the words alone — they
+  // have to find the spot on their own page. Blot recorded which page and which part when it read
+  // it, so offer to show them rather than making them hunt.
+  const hasPage = !!item.signal_data?.page_url;
 
   const resolved = item.status === "answered" || item.status === "completed";
   // Blot's latest read cleared this on its own (the metric recovered, or the owner changed
@@ -75,6 +82,18 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
         {resolved && item.answer_text && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">You said: {item.answer_text}</p>}
         {resolved && item.monitor_note && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">Monitoring: {item.monitor_note}</p>}
         {isCleared && item.resolution_reason && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">Cleared: {item.resolution_reason}</p>}
+        {/* Its own quiet line rather than a fourth button: it belongs to every state of a page
+            fix (including after it's done, to confirm the change landed) and the button row
+            below only exists while the card is open. */}
+        {hasPage && (
+          <button
+            type="button"
+            onClick={() => setPageOpen(true)}
+            className="mt-1.5 text-[12px] font-medium text-plum transition-colors hover:text-plum/80"
+          >
+            See the page
+          </button>
+        )}
         {error && <p className="text-[11px] text-apricot mt-1">{error}</p>}
         {isHistory ? (
           <ResolvedFooter state={state} at={resolvedAt} onAskBlot={handleChat} />
@@ -102,6 +121,20 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
           </>
         )}
       </div>
+
+      {hasPage && (
+        <LandingPagePreview
+          isOpen={pageOpen}
+          onClose={() => setPageOpen(false)}
+          source={{
+            request: { itemId: item.id },
+            title: item.title,
+            detail: item.detail,
+            url: item.signal_data.page_url,
+            findings: [{ label: item.title, section: item.signal_data.page_section }],
+          }}
+        />
+      )}
 
       <DismissMoveModal
         isOpen={confirmOpen}

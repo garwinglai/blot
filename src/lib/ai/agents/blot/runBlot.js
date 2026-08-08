@@ -723,7 +723,7 @@ async function runBlotImpl(args) {
             `data: ${JSON.stringify({ type: "plan_document", data: planDocument })}\n\n`,
           ),
         );
-        // The plan card has arrived — retire the build checklist (propose_plan_document
+        // The plan card has arrived — retire the build checklist (build_campaign
         // streams pipeline_plan steps while it works) so a completed checklist doesn't
         // linger beside the closing text until onDone.
         safeEnqueue(encoder.encode(`data: ${JSON.stringify({ type: "pipeline_plan", steps: [] })}\n\n`));

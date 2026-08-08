@@ -16,7 +16,7 @@ import { fetchFreshCampaignData } from "@/services/analysis/fetchFreshData";
 import { fetchCampaignBreakdownRows } from "@/services/analysis/syncMetrics";
 import { resolveCreativeFrames } from "@/services/meta/ads/resolveCreativeFrames";
 import { resolveImageBytes } from "./imageBytes";
-import { resolveLandingPage } from "./landingPage";
+import { resolveLandingPages } from "./landingPage";
 import { gatherFacts, isRecordableLearning } from "./gatherFacts";
 import { reason, streamReason, leanFactsForPrompt } from "./reason";
 import { guardRecommendations } from "./guard";
@@ -162,17 +162,19 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
   // 4b. Creative context + prior results, in parallel. Creative enrichment (fetch
   //     the full creative + frames, download, downscale) is the slow one; the prior-
   //     results DB read rides alongside it.
-  const [creativeImages, priorResults, priorAnalyses, landingPage, openWorklist, priorKnowledge, creativeLedgerRows] = await Promise.all([
+  const [creativeImages, priorResults, priorAnalyses, landingPages, openWorklist, priorKnowledge, creativeLedgerRows] = await Promise.all([
     // Synthetic ads have no real Meta creative ids, so skip the image fetch (the read
     // works text-only); prior results need a real product. Prior analyses still apply
     // (they read persisted health rows by id), so the continuity loop is testable.
     synthetic ? Promise.resolve([]) : attachCreativeContext(accessToken, adminClient, userId, facts),
     synthetic ? Promise.resolve(null) : fetchPriorResults(adminClient, userId, entity?.product_id),
     fetchPriorAnalyses(adminClient, userId, metaCampaignId),
-    // Landing-page audit — fires when there's a landing-or-deeper leak (picks the worst ad +
-    // scrapes its destination). Self-contained, runs alongside creative enrichment. Runs for the
-    // synthetic too — its Studio Hero ad carries SYNTHETIC_LANDING_URL — so the audit is dogfoodable.
-    resolveLandingPage(accessToken, facts),
+    // Landing-page audit — fires when there's a landing-or-deeper leak. Walks the ranked leakers
+    // and scrapes up to 3 DISTINCT destinations (a campaign can point ads at several pages, and
+    // auditing only the worst leaves the rest undiagnosed). Self-contained, runs alongside creative
+    // enrichment. Runs for the synthetic too — its Studio Hero ad carries SYNTHETIC_LANDING_URL —
+    // so the audit is dogfoodable.
+    resolveLandingPages(accessToken, facts),
     // The cards still open on the owner's board — the persistent worklist Blot re-ranks + clears.
     loadOpenWorklist(adminClient, userId, metaCampaignId),
     // This product's curated prior knowledge — the graded read-back, so analysis
@@ -231,7 +233,7 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     productName: business.product?.name || "this product",
     creativeImages,
     creativeLedger,
-    landingPage,
+    landingPages,
     timeZone,
     // COGS metering for the analyzer's Opus call (the single highest-cost LLM path).
     // adminClient is the service-role client; debitLLM uses its own admin client, so
@@ -289,6 +291,19 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // Persist the chi-square reads too (one test_evaluations row per ad set) so the
     // winner history survives the run and the learning loop can read it back.
     await upsertLifecycleResults(adminClient, userId, metaCampaignId, { actions: stampedActions, adEvals: adWinnerCohort }, openWorklist.moveKeys);
+  }
+  // Did the model actually ANCHOR its page fixes? page_url/page_section are prompt-driven, so a
+  // model that ignores the instruction produces findings that read fine but carry no "See the
+  // page" button. That failure is invisible in the UI — it just looks like a normal advisory.
+  const anchored = (analysis.advisories || []).filter((a) => a.page_url);
+  if (landingPages.length) {
+    dogfoodLog(
+      anchored.length
+        ? `[BLOT DOGFOOD] LP findings anchored: ${anchored.length}/${(analysis.advisories || []).length} advisories carry a page:\n`
+          + anchored.map((a) => `  - "${a.title}" → ${a.page_url} section ${a.page_section ?? "(none)"}`).join("\n")
+        : `[BLOT DOGFOOD] LP findings anchored: NONE — ${landingPages.length} page(s) were audited but no advisory set page_url,`
+          + " so no card will offer 'See the page'. Check the model followed the anchoring instruction.",
+    );
   }
   await upsertLedgerItems(adminClient, userId, metaCampaignId, analysis.advisories || [], runAt, openWorklist.ledgerKeys);
 

@@ -7,14 +7,10 @@
  * campaign they're looking at.
  *
  * Reuses the shared voice/behavior/format blocks (those are good and are the
- * single source of truth for HOW Blot talks). The only override is the planning
- * instruction: the existing BLOT_TOOL_POLICY tells the LLM to call
- * propose_campaign_start (the "Plan a campaign" button handshake) and to "never
- * auto-start". In the simplified path there is no button and no phase machine —
- * the LLM plans the campaign directly in conversation, grounds every number with
- * the math/consult tools, and calls propose_plan_document when it (and the user)
- * are ready. The [PLANNING] block below states that and supersedes the dead
- * instruction above it.
+ * single source of truth for HOW Blot talks). [PLANNING] and [THE BUILD] add the
+ * campaign work on top: the LLM plans in conversation, grounds every number with
+ * the math/consult tools, and calls build_campaign once the user says yes. There
+ * is no button handshake and no phase machine anywhere in this path.
  */
 
 import {
@@ -26,7 +22,6 @@ import {
 } from "@/lib/ai/shared/voice";
 import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
-import { isUnifiedCreativeBuildEnabled, isCarouselGenEnabled, isAiMotionEnabled } from "@/lib/ai/agents/blot/creativePhase/flag";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import {
@@ -110,7 +105,9 @@ ${GATHER_CREATIVES_GUIDANCE}
 // site, you OPEN it rather than judging the page from its address. (Distinct from the
 // campaign analyst's inspect_landing_page, which reads an ad's Link URL during analysis.)
 const WEBSITE_BLOCK = `[SEEING THEIR WEBSITE — open it, don't guess]
-When the owner shares a URL and asks you to analyze, review, audit, or give feedback on their website or a page (their homepage, a product page, a landing page they'll send ads to), call inspect_website with that URL. It OPENS the page and hands you the copy plus a full-page screenshot, so you judge what's actually there — the offer, above-the-fold, the call-to-action, trust signals, friction — not what you assume from the link. Read it as an ads strategist: will this page turn paid clicks into customers, and what specifically would you fix. Cite the section you mean ("the price sits three screens below the brand story"). A page change is the owner's to make — give them the fix; you can't edit their page. If it can't be opened, say so and tell them what to check.`;
+When the owner shares a URL and asks you to analyze, review, audit, or give feedback on their website or a page (their homepage, a product page, a landing page they'll send ads to), call inspect_website with that URL. It OPENS the page and hands you the copy plus a full-page screenshot, so you judge what's actually there — the offer, above-the-fold, the call-to-action, trust signals, friction — not what you assume from the link. Read it as an ads strategist: will this page turn paid clicks into customers, and what specifically would you fix. Cite the section you mean ("the price sits three screens below the brand story"). A page change is the owner's to make — give them the fix; you can't edit their page. If it can't be opened, say so and tell them what to check.
+
+WHICH PRODUCT — LOOK IT UP, DON'T ASK. When the page is selling a specific product, pass its product_id so the read can check the page against what they ACTUALLY sell it for (a page priced differently from their own record is a real, expensive catch, and you can only make it with the id). If they named the product, resolve it with consult_product_catalog and pass the id — do not stop to ask which one. If they only pasted a URL, or it's a homepage rather than one product, just call inspect_website without it; you'll still get the full read, and the tool will tell you to mention what went unchecked. NEVER pass a product_id you aren't sure of, and never type a price from memory: the point is comparing the page against the record, which only works when the record is read fresh.`;
 
 /**
  * [SHARED IMAGES] — what the user's shared images actually SHOW (from a vision
@@ -166,24 +163,14 @@ function buildSharedImagesBlock(sharedImages) {
 }
 
 // [CREATIVE FORMAT] — the grounded format decider. Tells Blot to pick the format
-// that fits each angle's message (not default to a static), keyed to what's
-// actually buildable at plan/build time: the generator makes single images, so
-// video is buildable only when the user shared a clip, and carousel/AI-video are
-// recommendations to surface, not auto-builds. Honest by construction via the
-// playbook's eligibility gate.
+// that fits each angle's message rather than defaulting to a static. The build
+// generates all three formats now (single image, animated video, generated
+// carousel), so the menu offers all three and the ask-first rule still puts the
+// user's own clip ahead of a generated one.
 function buildFormatBlock(sharedImages) {
-  const hasMotionSource = (Array.isArray(sharedImages) ? sharedImages : []).some(
-    (i) => i?.is_video || i?.image_kind === "video",
-  );
   const eligibility = formatEligibility({
     surface: "build",
-    hasMotionSource,
     assetCount: (Array.isArray(sharedImages) ? sharedImages : []).length,
-    // Both behind flags: AI product-motion (Slice 4) lets the decider auto-build
-    // video without a user clip; carousel generation (Slice 6) auto-builds a
-    // carousel. When on, the decider treats them as buildable.
-    aiMotionEnabled: isAiMotionEnabled(),
-    carouselGenEnabled: isCarouselGenEnabled(),
   });
   return renderFormatMenu(eligibility);
 }
@@ -247,9 +234,9 @@ export function buildSimplePrompt({
     WEBSITE_BLOCK,
   );
 
-  // Unified build supersedes the plan-then-creative endgame. Not for analyze
-  // turns (those manage a live campaign, not build a new one).
-  if (isUnifiedCreativeBuildEnabled() && mode !== "analyze") parts.push(UNIFIED_BUILD_BLOCK);
+  // How the build itself runs. Not for analyze turns — those manage a live
+  // campaign rather than build a new one.
+  if (mode !== "analyze") parts.push(UNIFIED_BUILD_BLOCK);
 
   if (hasCampaignContext) parts.push(MANAGING_BLOCK);
   // Adding an ad set to an in-scope plan is a strategist move (weigh → target →
