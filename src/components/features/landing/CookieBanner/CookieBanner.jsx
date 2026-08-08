@@ -4,7 +4,11 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
 
-const CONSENT_KEY = "blot-cookie-consent";
+export const CONSENT_KEY = "blot-cookie-consent";
+// Fired the moment consent is answered. Anything else that wants the bottom
+// right corner (the money-back challenge widget) waits for this rather than
+// stacking on top of the banner.
+export const CONSENT_EVENT = "blot-cookie-consent-set";
 
 export default function CookieBanner() {
   const [isVisible, setIsVisible] = useState(false);
@@ -18,15 +22,14 @@ export default function CookieBanner() {
     }
   }, []);
 
-  const handleAccept = () => {
-    localStorage.setItem(CONSENT_KEY, "accepted");
+  const answer = (choice) => {
+    localStorage.setItem(CONSENT_KEY, choice);
     setIsVisible(false);
+    window.dispatchEvent(new Event(CONSENT_EVENT));
   };
 
-  const handleDecline = () => {
-    localStorage.setItem(CONSENT_KEY, "declined");
-    setIsVisible(false);
-  };
+  const handleAccept = () => answer("accepted");
+  const handleDecline = () => answer("declined");
 
   return (
     <AnimatePresence>

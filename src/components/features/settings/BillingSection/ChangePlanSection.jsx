@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import BillingIntervalToggle from "@/components/ui/BillingIntervalToggle";
 import { describePrice } from "@/lib/billing/priceDisplay";
+import { CHALLENGE } from "@/content/landing-v2";
+import { ChallengeModal } from "@/components/features/landing-v2/Challenge";
 
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString() : "period end");
 const fmt = (n) => (n || 0).toLocaleString();
@@ -23,6 +25,7 @@ const fmt = (n) => (n || 0).toLocaleString();
 export default function ChangePlanSection({ status, busy, onRefresh, onStartCheckout }) {
   const [confirm, setConfirm] = useState(null); // { plan, mode } | null
   const [submitting, setSubmitting] = useState(false);
+  const [challengeOpen, setChallengeOpen] = useState(false);
   // Seeded from the live subscription so a bi-annual subscriber doesn't open the
   // page being quoted monthly prices they aren't on.
   const [billingInterval, setBillingInterval] = useState(status.interval || "monthly"); // named to avoid shadowing the global setInterval
@@ -150,7 +153,22 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
 
   return (
     <div className="rounded-2xl border border-silver/30 p-5">
-      <div className="font-medium text-ink">Plans</div>
+      <div className="flex items-start justify-between gap-4">
+        <div className="font-medium text-ink">Plans</div>
+        {/* Same plum bar as the floating offer, so it reads as the same thing in
+            a second place. Gated on the same server-side eligibility, so it never
+            offers a first-term refund to someone who already had one. */}
+        {status.challengeEligible ? (
+          <button
+            type="button"
+            onClick={() => setChallengeOpen(true)}
+            className="flex shrink-0 items-center gap-2 rounded-full bg-plum px-3.5 py-1.5 text-xs font-semibold text-cream transition-colors duration-200 hover:bg-plum/90"
+          >
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-apricot" />
+            {CHALLENGE.widget.bar}
+          </button>
+        ) : null}
+      </div>
       <div className="text-sm text-slate mt-0.5 mb-4">
         Every plan gets the full team and every model. The difference is monthly credits.
       </div>
@@ -317,6 +335,10 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
           </Button>
         </div>
       </Modal>
+
+      {/* No CTA passed on purpose: the plans it would send them to are already
+          on screen behind this. */}
+      <ChallengeModal isOpen={challengeOpen} onClose={() => setChallengeOpen(false)} />
     </div>
   );
 }

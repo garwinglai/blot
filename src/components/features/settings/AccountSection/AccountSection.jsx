@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Modal, Toggle } from "@/components/ui";
+import { Button, Toggle } from "@/components/ui";
 import { useTheme } from "@/contexts/ThemeContext";
 import AccountSectionOAuth from "./AccountSectionOAuth";
 import AccountSectionEmail from "./AccountSectionEmail";
+import DeleteAccountModal from "./DeleteAccountModal";
 
 export default function AccountSection({
   user,
@@ -14,8 +15,10 @@ export default function AccountSection({
   onResetPassword,
   resetStatus,
   onLogout,
+  logoutLoading,
   onDeleteAccount,
   deleteLoading,
+  onGoToBilling,
 }) {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const { isDark, mounted, setDark } = useTheme();
@@ -49,38 +52,28 @@ export default function AccountSection({
       )}
 
       <div className="pt-8 flex items-center gap-4">
-        <Button onClick={onLogout} variant="danger">
-          Sign out
+        <Button onClick={onLogout} variant="danger" loading={logoutLoading}>
+          {logoutLoading ? "Signing out" : "Sign out"}
         </Button>
         <button
           onClick={() => setShowDeleteModal(true)}
-          className="text-sm text-ink hover:text-apricot transition-colors"
+          disabled={logoutLoading}
+          className="text-sm text-ink hover:text-apricot transition-colors disabled:text-ink/40 disabled:hover:text-ink/40"
         >
           Delete account
         </button>
       </div>
 
-      <Modal
+      <DeleteAccountModal
         isOpen={showDeleteModal}
-        onClose={deleteLoading ? () => {} : () => setShowDeleteModal(false)}
-        title="Delete account"
-      >
-        <p className="text-sm text-slate mb-6">
-          This will permanently delete your account and all associated data. This action cannot be undone.
-        </p>
-        <div className="flex gap-3 justify-end">
-          <Button variant="ghost" onClick={() => setShowDeleteModal(false)} disabled={deleteLoading}>
-            Cancel
-          </Button>
-          <Button
-            variant="danger"
-            loading={deleteLoading}
-            onClick={onDeleteAccount}
-          >
-            Delete account
-          </Button>
-        </div>
-      </Modal>
+        onClose={() => setShowDeleteModal(false)}
+        onConfirm={onDeleteAccount}
+        loading={deleteLoading}
+        onGoToBilling={() => {
+          setShowDeleteModal(false);
+          onGoToBilling?.();
+        }}
+      />
     </div>
   );
 }

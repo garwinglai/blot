@@ -248,6 +248,23 @@ input[type="range"], input[type="color"], input[type="file"] {
   .animate-price-swap { animation: none; }
 }
 
+/* Plain fade in. `both` fill mode is the point: pair it with an inline
+   animation-delay and the element holds at opacity 0 for the delay, so a
+   loading label can wait to see whether the wait is worth mentioning. */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.animate-fade-in {
+  animation: fade-in 200ms ease-out both;
+}
+
+/* Reduced motion: no fade and no delay — the label just appears. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in { animation: none; }
+}
+
 /* ==========================================================================
    Animations: Nav Active Glow Effect
    Organic color morphing with hue rotation

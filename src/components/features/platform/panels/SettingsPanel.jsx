@@ -28,15 +28,24 @@ export default function SettingsPanel() {
   const { user, loading, isOAuthUser, userName } = useUser();
   const [resetStatus, setResetStatus] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [logoutLoading, setLogoutLoading] = useState(false);
 
   const activeTab = TABS.some((t) => t.id === panelData.tab) ? panelData.tab : "account";
   const setTab = (tab) => openPanel("settings", { tab });
 
   const handleLogout = async () => {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.push("/");
-    router.refresh();
+    if (logoutLoading) return;
+    setLogoutLoading(true);
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+      router.push("/");
+      router.refresh();
+      return; // stay in loading until the redirect completes
+    } catch (err) {
+      console.error("Sign out error:", err);
+    }
+    setLogoutLoading(false);
   };
 
   const handleDeleteAccount = async () => {
@@ -48,8 +57,14 @@ export default function SettingsPanel() {
         router.refresh();
         return; // keep modal open + loading until the redirect completes
       }
+      // Deletion can be refused on purpose — the server stops rather than delete
+      // an account whose subscription it couldn't end. Silently doing nothing
+      // would read as a broken button.
+      const data = await res.json().catch(() => ({}));
+      alert(data.message || "Couldn't delete your account. Please try again.");
     } catch (err) {
       console.error("Delete account error:", err);
+      alert("Couldn't delete your account. Please try again.");
     }
     setDeleteLoading(false);
   };
@@ -107,8 +122,10 @@ export default function SettingsPanel() {
             onResetPassword={handleResetPassword}
             resetStatus={resetStatus}
             onLogout={handleLogout}
+            logoutLoading={logoutLoading}
             onDeleteAccount={handleDeleteAccount}
             deleteLoading={deleteLoading}
+            onGoToBilling={() => setTab("billing")}
           />
         )}
         {activeTab === "billing" && <BillingSection />}

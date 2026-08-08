@@ -21,6 +21,7 @@ import {
   TOPUP_MIN_USD,
   TOPUP_PRESETS_USD,
 } from "@/lib/billing/creditConfig";
+import { isChallengeEligible } from "@/lib/billing/challengeEligibility";
 
 const appUrl = () =>
   process.env.NEXT_PUBLIC_APP_URL ||
@@ -126,6 +127,12 @@ export async function GET() {
     purchasedTotal,
     monthlyGrant: uc?.monthly_grant || 0,
     subscriptionStatus: uc?.subscription_status || "inactive",
+    // Same rule the floating widget uses, so the billing page and the widget
+    // never disagree about whether the offer is open to this account.
+    challengeEligible: isChallengeEligible({
+      plan: uc?.plan,
+      subscriptionStatus: uc?.subscription_status,
+    }),
     refundRequested: !!uc?.refund_requested_at,
     periodEnd, // credits reset
     renewsOn, // Stripe charges / cancellation takes effect

@@ -13,6 +13,7 @@ import { TaglineV2 } from "./Tagline";
 import { FAQV2 } from "./FAQ";
 import { PricingV2 } from "./Pricing";
 import { BackToTop } from "./BackToTop";
+import { ChallengeWidget } from "./Challenge";
 import { AskQuestionModal } from "./AskQuestion";
 import { LoginModal } from "@/components/features/auth";
 
@@ -120,6 +121,7 @@ export default function LandingPageV2() {
       />
 
       <BackToTop />
+      <ChallengeWidget onOpenSignup={openSignup} />
       <CookieBanner />
     </>
   );

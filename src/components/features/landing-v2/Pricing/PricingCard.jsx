@@ -3,7 +3,7 @@
 import { CheckIcon } from "@heroicons/react/24/solid";
 import { PRICING_V2 } from "@/content/landing-v2";
 import { PLANS, creditsMultipleLabel } from "@/lib/billing/creditConfig";
-import PriceBlock from "./PriceBlock";
+import { PriceBlock } from "@/components/ui/PriceBlock";
 
 const fmt = (n) => n.toLocaleString("en-US");
 

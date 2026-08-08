@@ -10,6 +10,7 @@ import SelectProductsStep from "./steps/SelectProductsStep";
 import ConnectMetaStep from "./steps/ConnectMetaStep";
 import ConfirmBusinessStep from "./steps/ConfirmBusinessStep";
 import SurveyStep from "./steps/SurveyStep";
+import PaywallStep from "@/components/features/onboarding/PaywallStep";
 import useBackgroundImport from "@/hooks/onboarding/useBackgroundImport";
 import useBackgroundShopifyHydration from "@/hooks/onboarding/useBackgroundShopifyHydration";
 import ImportStatusBanner from "./steps/ImportStatusBanner";
@@ -19,12 +20,16 @@ import { ACQUISITION_SOURCES, ADS_MANAGED_BY, MONTHLY_AD_BUDGETS } from "@/lib/o
  * Step sequence (dynamic):
  *   Shopify:     website-url → shopify-products → connect-meta → confirm
  *   Non-Shopify: website-url → connect-meta → confirm
- *   Both then:   survey-source → survey-manager → survey-budget
+ *   Both then:   survey-source → survey-manager → survey-budget → paywall
  *
  * The survey questions sit at the very end, after the user has already
  * invested in entering their business, so they're far more likely to answer.
  * They count separately from the setup steps ("Question 1 of 3") so the
  * finish line the user was promised doesn't quietly move.
+ *
+ * The paywall is the last screen, reached on every path — filled in or skipped
+ * — and is the only step that carries no progress header, since it isn't setup
+ * work and counting it would reopen the finish line.
  *
  * AOV + margin are NOT collected here — they're per-product fields, gathered
  * later via the StrategistProductPricingCard / product table. Business-level
@@ -37,6 +42,7 @@ import { ACQUISITION_SOURCES, ADS_MANAGED_BY, MONTHLY_AD_BUDGETS } from "@/lib/o
  * image classification step.
  */
 const SURVEY_STEPS = ["survey-source", "survey-manager", "survey-budget"];
+const PAYWALL_STEP = "paywall";
 
 function buildSetupSteps(state) {
   const steps = ["website-url"];
@@ -49,7 +55,12 @@ function buildSetupSteps(state) {
 
 // Top-aligned + scrollable. The survey cards are tall enough (6-7 options) to
 // clip against the progress header on a short window if vertically centered.
-const SCROLLABLE_STEPS = new Set(["shopify-products", "confirm", ...SURVEY_STEPS]);
+const SCROLLABLE_STEPS = new Set([
+  "shopify-products",
+  "confirm",
+  ...SURVEY_STEPS,
+  PAYWALL_STEP,
+]);
 
 export default function OnboardingFlow() {
   const router = useRouter();
@@ -70,13 +81,14 @@ export default function OnboardingFlow() {
   }
 
   const setupSteps = buildSetupSteps(state);
-  const steps = [...setupSteps, ...SURVEY_STEPS];
+  const steps = [...setupSteps, ...SURVEY_STEPS, PAYWALL_STEP];
   const currentStep = Math.min(state.currentStep || 1, steps.length);
   const currentStepId = steps[currentStep - 1];
   // Survey questions get their own "Question 1 of 2" counter, so the setup
   // progress bar still reads 1..N over the setup steps only.
   const surveyIndex = SURVEY_STEPS.indexOf(currentStepId);
   const isSurvey = surveyIndex >= 0;
+  const isPaywall = currentStepId === PAYWALL_STEP;
 
   const goToNext = async () => {
     directionRef.current = "forward";
@@ -196,12 +208,6 @@ export default function OnboardingFlow() {
     router.replace("/home");
   };
 
-  // Last question — saving the answer and finishing are the same click.
-  const handleBudgetAnswer = async (budget) => {
-    await updateState({ survey: { ...(state.survey || {}), monthlyAdBudget: budget } });
-    await handleComplete();
-  };
-
   const stepProps = { state, updateState };
   const importUrl = state.websiteUrl || (state.shopify?.shopDomain ? `https://${state.shopify.shopDomain}` : null);
   const showImportBanner = currentStepId === "connect-meta" && brandImport.status !== "idle";
@@ -209,7 +215,13 @@ export default function OnboardingFlow() {
 
   return (
     <div className="w-full h-full relative">
-      <div className="absolute top-8 left-0 right-0 z-10 flex justify-center pointer-events-none">
+      {/* No progress header on the paywall: it isn't setup work, and a counter
+          there would move a finish line the user has already crossed. */}
+      <div
+        className={`absolute top-8 left-0 right-0 z-10 flex justify-center pointer-events-none ${
+          isPaywall ? "hidden" : ""
+        }`}
+      >
         <div className="relative w-full max-w-lg px-6 flex items-center justify-center">
           {currentStep > 1 && (
             <button
@@ -235,7 +247,9 @@ export default function OnboardingFlow() {
         </div>
       )}
       <div className={`h-full flex justify-center ${isScrollable ? "items-start pt-24 pb-8" : "items-center"}`}>
-        <div className="w-full max-w-lg px-6">
+        {/* The paywall runs two plan columns, so it gets a wider column than the
+            single-question steps. */}
+        <div className={`w-full px-6 ${isPaywall ? "max-w-3xl" : "max-w-lg"}`}>
           <PageTransition key={currentStepId}>
             {currentStepId === "website-url" && (
               <WebsiteUrlStep
@@ -300,10 +314,14 @@ export default function OnboardingFlow() {
                 title="How much do you plan to spend on ads each month?"
                 subtitle="This shapes the budget Blot recommends. You can change it any time."
                 options={MONTHLY_AD_BUDGETS}
-                ctaLabel="Finish"
                 initialValue={state.survey?.monthlyAdBudget}
-                onSubmit={handleBudgetAnswer}
+                onSubmit={(budget) => answerAndAdvance({ monthlyAdBudget: budget })}
               />
+            )}
+            {currentStepId === PAYWALL_STEP && (
+              // Both paths end onboarding and land on home. Subscribing just
+              // pays first.
+              <PaywallStep onSkip={handleComplete} onSubscribed={handleComplete} />
             )}
           </PageTransition>
         </div>

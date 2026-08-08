@@ -23,6 +23,13 @@ export default function PersistentChatPanel() {
   // The welcome screen owns the checklist while it's up, so the corner pill
   // (rendered by the platform layout) stands down.
   const showInlineChecklist = o.welcomeFlow && isChecklistVisible;
+
+  // The welcome screen is INTENDED but its data hasn't landed yet. Gated on
+  // o.welcomeFlow, NOT showInlineChecklist: the latter needs isChecklistVisible,
+  // which needs the very request we're waiting on, so it stays false for the
+  // whole load. That's why the skeleton never appeared and the user watched the
+  // ordinary idle view until the checklist swapped in.
+  const welcomeLoading = o.welcomeFlow && isChecklistLoading;
   useEffect(() => {
     setWelcomeChecklistActive(showInlineChecklist);
   }, [showInlineChecklist, setWelcomeChecklistActive]);
@@ -93,7 +100,7 @@ export default function PersistentChatPanel() {
             showSuggestivePrompts={!o.plan}
             compact={!!o.plan}
             welcomeFlow={showInlineChecklist}
-            checklistLoading={isChecklistLoading}
+            welcomeLoading={welcomeLoading}
             checklist={checklist}
             onMarkChecklistComplete={markItemComplete}
           />

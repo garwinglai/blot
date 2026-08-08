@@ -498,3 +498,137 @@ export const PRICING_V2 = {
   // credits every month"), so it isn't repeated here.
   intervalNote: "Billed every 6 months.",
 };
+
+// Money-back challenge. The acquisition offer: sign up, run your ads through
+// Blot, and if the ads don't earn back the subscription fee we refund it.
+//
+// Dollar amounts are NOT written here. The components fill {price} from
+// creditConfig, so a price change can never leave a stale number in the offer.
+export const CHALLENGE = {
+  // The floating widget, bottom right of the landing page. Collapsed to the bar
+  // by default — one line of real estate — and opens to the rest on click.
+  widget: {
+    bar: "Make your money back challenge",
+    body: "Run your ads through Blot. If they don't make back your subscription cost, we refund your subscription.",
+    cta: "See details",
+    // In-app only: the offer sits over someone's workspace there, so it has to be
+    // closable, and "see the plans" is a real next step for a signed-in user.
+    plansCta: "See plans",
+    expandLabel: "Open the money-back challenge",
+    collapseLabel: "Collapse the money-back challenge",
+    dismissLabel: "Hide the money-back challenge",
+  },
+  // The terms. Say the thing, then stop. "Subscription cost" every time it comes
+  // up, never "what you paid us" — the reader should never have to work out
+  // which money we mean, and there are two kinds of money in this offer.
+  modal: {
+    title: "Money-back challenge",
+    refundLabel: "We refund",
+    tabs: [
+      {
+        key: "monthly",
+        // Named for the PLAN, matching the pricing toggle, so the tab a reader
+        // picks here is the same thing they go on to buy.
+        label: "Monthly Plan",
+        // Opens with the scope limit ("your first month") rather than stating it
+        // as a separate disclaimer underneath. The run requirement isn't repeated
+        // here either — rule 1 in the table carries it.
+        promise:
+          "The challenge runs for your first month. If your ads don't make back your subscription cost, we refund your subscription.",
+        // {price} and {spend} are filled from creditConfig in the component.
+        refund: "{price}",
+        refundNote: "Light or Pro",
+        rules: [
+          { name: "Run ads", detail: "3 weeks straight." },
+          // Why a spend floor exists: without one, $1/day for the full window can
+          // never clear the fee, so it would be an automatic refund. 3x means they
+          // only need a 0.33 return to win, so it gates out nobody real.
+          { name: "Ad spend", detail: "At least {spend}, which is 3x your subscription cost." },
+          {
+            name: "Use Blot",
+            detail:
+              "Run, manage, and optimize your campaigns in Blot, with Meta connected the whole time.",
+          },
+        ],
+      },
+      {
+        key: "semiannual",
+        label: "Bi-annual Plan",
+        promise:
+          "The challenge runs for your first six months. If your ads don't make back your subscription cost, we refund your subscription.",
+        refund: "{price}",
+        refundNote: "Light or Pro",
+        rules: [
+          // 120 of ~182 days, roughly the same share of the term as 3 weeks of 4
+          // on the monthly tab. NOT required to be consecutive: over six months a
+          // stockout or a slow season shouldn't void the whole thing, and total
+          // days is the honest test of whether they ran ads through Blot.
+          { name: "Run ads", detail: "120 days, spread out however you like." },
+          { name: "Ad spend", detail: "At least {spend}, which is 3x your subscription cost." },
+          {
+            name: "Use Blot",
+            detail:
+              "Run, manage, and optimize your campaigns in Blot, with Meta connected the whole time.",
+          },
+        ],
+      },
+    ],
+    qualifyLabel: "To qualify",
+    // Says why the rules are what they are. Campaigns you already had running on
+    // Meta count: the rules ask you to run and optimize through Blot, not to
+    // start over in it.
+    qualifyIntro:
+      "Our goal is to make you money. These rules ask for the things that make ads work.",
+    judgeLabel: "How we check",
+    // Sets up the split below rather than summarizing it. A line that restated
+    // both rows would just be the section twice.
+    judgeIntro: "Two ways, depending on what your ads are for.",
+    // Same two-column shape as the rules. Not numbered: these are the two cases
+    // a business falls into, not steps to work through.
+    judge: [
+      {
+        name: "Selling products",
+        detail: "We compare the sales your ads made against your subscription cost.",
+      },
+      {
+        name: "Leads or traffic",
+        detail:
+          "We value your conversions using your industry's benchmark, then compare that against your subscription cost.",
+      },
+    ],
+    // Entry condition. Sits ABOVE the plan tabs because it's true on either plan
+    // and decides whether the reader is eligible at all. Spelled out because the
+    // free signup credits could otherwise be read as a way in.
+    joinNote: "You need a paid subscription to join. Free credits don't count.",
+    askLabel: "How to get your refund",
+    // States the condition, not just the process: no request, no refund. People
+    // assume a money-back guarantee settles itself, and it doesn't.
+    askIntro:
+      "Challenge only applies to those who reach out at the end of their first term.",
+    // "Your term" rather than the month count: the tab and the promise above
+    // already establish which term this is, and repeating it here would be the
+    // only per-plan string in the section.
+    ask: [
+      {
+        name: "Ask us",
+        detail:
+          "At the end of your term, message us in the app. We'll go through your account with you and confirm whether you qualified.",
+      },
+      {
+        name: "If you stop",
+        detail:
+          "Cancel before your next period starts. The challenge only covers your first term.",
+      },
+      {
+        name: "If you stay",
+        detail:
+          "Plenty of customers do. We still refund your first term if you qualified.",
+      },
+    ],
+    footnotes: [
+      "We refund your subscription cost, not your ad spend. Ad spend goes to Meta.",
+      "You see your industry benchmark and your progress in your account once you subscribe.",
+    ],
+    cta: "Start the challenge",
+  },
+};

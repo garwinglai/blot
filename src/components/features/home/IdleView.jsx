@@ -30,12 +30,13 @@ export default function IdleView({
   showSuggestivePrompts = true,
   compact = false,
   welcomeFlow = false,
-  checklistLoading = false,
+  welcomeLoading = false,
   checklist,
   onMarkChecklistComplete,
 }) {
-  // Wait for checklist data before showing welcome flow so everything appears together
-  const showWelcomeSkeleton = welcomeFlow && checklistLoading;
+  // `welcomeLoading` is already "welcome intended AND still loading" — it can't
+  // be re-gated on welcomeFlow here, because welcomeFlow only turns true once
+  // the data it's waiting for arrives.
 
   return (
     <motion.div
@@ -44,7 +45,7 @@ export default function IdleView({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
-      className="flex-1 overflow-y-auto pl-2"
+      className="@container/idle flex-1 overflow-y-auto pl-2"
     >
       {/* min-h-full + justify-center keeps the block vertically centered when
           it fits and lets it scroll when it doesn't. Plain flex centering with
@@ -52,7 +53,7 @@ export default function IdleView({
           checklist made it taller than the viewport. */}
       <div className="min-h-full flex flex-col items-center justify-center py-6">
       <div className="w-full max-w-2xl min-w-0">
-        {showWelcomeSkeleton ? (
+        {welcomeLoading ? (
           <WelcomeSkeleton />
         ) : welcomeFlow ? (
           <WelcomeMessage

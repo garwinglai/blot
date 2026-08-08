@@ -17,9 +17,11 @@ const OPTIONS = [
  * half wider than the other and break the even shape.
  *
  * `savingsPct` is the SMALLEST saving across plans, so the claim holds whichever
- * plan the user goes on to pick.
+ * plan the user goes on to pick. Omit it where the surrounding cards already
+ * state their own rate and saving — repeating it there is the same claim twice,
+ * in a weaker form.
  */
-export default function BillingIntervalToggle({ value, onChange, savingsPct = 15 }) {
+export default function BillingIntervalToggle({ value, onChange, savingsPct = null }) {
   return (
     <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
       <div
@@ -55,7 +57,9 @@ export default function BillingIntervalToggle({ value, onChange, savingsPct = 15
         })}
       </div>
 
-      <span className="text-sm font-medium text-plum">more than {savingsPct}% off</span>
+      {savingsPct ? (
+        <span className="text-sm font-medium text-plum">more than {savingsPct}% off</span>
+      ) : null}
     </div>
   );
 }

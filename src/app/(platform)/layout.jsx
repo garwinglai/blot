@@ -9,6 +9,8 @@ import { ThemeProvider } from "@/contexts/ThemeContext";
 import { useOnboarding } from "@/hooks";
 import { useGettingStarted } from "@/hooks/getting-started";
 import { GettingStartedChecklist } from "@/components/features/home/GettingStartedChecklist";
+import { ChallengeWidget } from "@/components/features/landing-v2/Challenge";
+import ChallengeDock from "@/components/features/platform/ChallengeDock";
 import AppSidebar from "@/components/features/platform/AppSidebar";
 import ChatRailPanel from "@/components/features/platform/ChatRailPanel";
 import WorkspaceShell from "@/components/features/platform/WorkspaceShell";
@@ -116,6 +118,10 @@ export default function PlatformLayout({ children }) {
           <div className="relative z-10 flex-1 flex items-center justify-center">
             {children}
           </div>
+          {/* The money-back offer rides along through every onboarding step and
+              holds the rules the paywall at the end points at. No cookie banner
+              on this route, so it doesn't wait for consent. */}
+          <ChallengeWidget waitForConsent={false} />
         </div>
       </ThemeProvider>
     );
@@ -163,6 +169,8 @@ export default function PlatformLayout({ children }) {
           </div>
           <CanvasModal />
           <FeedbackWidget />
+          {/* Bottom right. FeedbackWidget docks bottom LEFT, so they don't meet. */}
+          <ChallengeDock />
           {process.env.NODE_ENV === "development" && (
             <button
               type="button"
