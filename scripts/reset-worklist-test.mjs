@@ -9,7 +9,7 @@
  * the old wipe-and-replace model are left untouched.
  *
  * Usage: node scripts/reset-worklist-test.mjs [campaign_id]
- * Needs SUPABASE_SERVICE_ROLE_KEY in .env.local.
+ * Needs SUPABASE_SECRET_KEY in .env.local.
  */
 
 import { createClient } from "@supabase/supabase-js";
@@ -28,7 +28,7 @@ const env = Object.fromEntries(
     }),
 );
 
-const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SECRET_KEY);
 const CAMPAIGN_ID = process.argv[2] || "120232836534350214";
 
 // Moves → pending, clear execution + resolution.

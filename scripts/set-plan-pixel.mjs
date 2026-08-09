@@ -6,7 +6,7 @@
  *
  * Usage: node scripts/set-plan-pixel.mjs <planId> <pixelId>
  *
- * Needs SUPABASE_SERVICE_ROLE_KEY in .env.local.
+ * Needs SUPABASE_SECRET_KEY in .env.local.
  */
 
 import { createClient } from "@supabase/supabase-js";
@@ -26,7 +26,7 @@ const env = Object.fromEntries(
     }),
 );
 
-const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SECRET_KEY);
 
 const [planId, pixelId] = process.argv.slice(2);
 if (!planId || !pixelId) {

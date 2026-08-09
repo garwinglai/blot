@@ -8,7 +8,7 @@
  * feeding the economics. Pure ledger reset; it does NOT touch the product record.
  *
  * Usage: node scripts/reset-ledger-test.mjs [campaign_id]
- * Needs SUPABASE_SERVICE_ROLE_KEY in .env.local.
+ * Needs SUPABASE_SECRET_KEY in .env.local.
  */
 
 import { createClient } from "@supabase/supabase-js";
@@ -27,7 +27,7 @@ const env = Object.fromEntries(
     }),
 );
 
-const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SECRET_KEY);
 const CAMPAIGN_ID = process.argv[2] || "120232836534350214";
 
 const { data, error } = await supabase

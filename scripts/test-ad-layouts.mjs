@@ -72,8 +72,8 @@ function die(msg) {
 
 async function seedImage() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) die("Missing NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY in .env.local");
+  const key = process.env.SUPABASE_SECRET_KEY;
+  if (!url || !key) die("Missing NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SECRET_KEY in .env.local");
   const supabase = createClient(url, key);
 
   const { data, error } = await supabase

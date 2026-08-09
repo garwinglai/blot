@@ -5,7 +5,7 @@
  * value by 100 for the named row so the answered card keeps its value, corrected.
  *
  * Usage: node scripts/fix-ledger-fact.mjs <campaign_id> <fact_key>
- * Needs SUPABASE_SERVICE_ROLE_KEY in .env.local.
+ * Needs SUPABASE_SECRET_KEY in .env.local.
  */
 
 import { createClient } from "@supabase/supabase-js";
@@ -24,7 +24,7 @@ const env = Object.fromEntries(
     }),
 );
 
-const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SECRET_KEY);
 const CAMPAIGN_ID = process.argv[2] || "120232836534350214";
 const FACT_KEY = process.argv[3] || "avg_sale_value_cents";
 

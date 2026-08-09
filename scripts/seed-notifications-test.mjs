@@ -17,7 +17,7 @@
  * Usage: node scripts/seed-notifications-test.mjs [meta_campaign_id]
  *        node scripts/seed-notifications-test.mjs --clean   (remove seeds only)
  *        DOGFOOD_EMAIL=someone@blot.dev node scripts/seed-notifications-test.mjs
- * Needs SUPABASE_SERVICE_ROLE_KEY in .env.local.
+ * Needs SUPABASE_SECRET_KEY in .env.local.
  */
 
 import { createClient } from "@supabase/supabase-js";
@@ -36,7 +36,7 @@ const env = Object.fromEntries(
     }),
 );
 
-const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SECRET_KEY);
 
 const CLEAN_ONLY = process.argv.includes("--clean");
 const ARG_CAMPAIGN_ID = process.argv.find((a) => /^\d+$/.test(a)) || null;
