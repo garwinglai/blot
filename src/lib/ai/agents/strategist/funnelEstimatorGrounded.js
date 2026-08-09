@@ -31,6 +31,7 @@
 
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
 import { getTavilyClient } from "@/services/tavily";
+import { recordWebSearchUsage } from "@/lib/billing/credits";
 import {
   FunnelEstimateResultSchema,
   applyValidationRules,
@@ -142,6 +143,13 @@ async function fetchBenchmarkSources({ query, recencyMonths }) {
       includeAnswer: false,
       days,
     });
+
+    // Debited here rather than at the caller because this runs TWICE on the
+    // two-pass fallback (thin current-year results retry with the prior year),
+    // and both passes are real Tavily charges. Metering the caller would bill one
+    // search for two. Runs inside runBlot's scope via computeBudgetRecommendation.
+    await recordWebSearchUsage({ searches: 1, depth: "advanced", via: "cpa_grounding" });
+
     const raw = response?.results ?? [];
     const annotated = raw
       .map((r) => ({
