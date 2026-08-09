@@ -188,7 +188,12 @@ export async function generateTextWithFallback(tier, options) {
     try {
       // console.log(`[Router] generateText → ${key} (${config.label})`);
       const result = await generateText({ ...sdkOptions, model: config.model });
-      await meterRouterUsage(meter, key, result.usage, result.providerMetadata);
+      // `totalUsage`, NOT `usage`: the AI SDK documents `usage` as the token usage
+      // of the LAST STEP ONLY. On a tool-calling call that is a fraction of what we
+      // were charged. No caller here is multi-step today, but the field that is
+      // right in both cases is the one to read. Falls back for a provider or a
+      // future SDK shape that omits it.
+      await meterRouterUsage(meter, key, result.totalUsage ?? result.usage, result.providerMetadata);
       return result;
     } catch (err) {
       lastError = err;
@@ -323,7 +328,10 @@ function mergeProviderOptions(config, options) {
  * Returns { result, config, modelKey } where:
  *   - result.fullStream — the wrapped async iterable
  *   - result.usage      — Promise that resolves to the WINNING candidate's
- *                          usage (set after commit; rejects if all fail)
+ *                          LAST-STEP usage (set after commit; rejects if all fail)
+ *   - result.totalUsage — Promise for the winner's usage summed across ALL steps.
+ *                          THIS is what a multi-step (tool-calling) turn costs;
+ *                          `usage` undercounts it by roughly the step count.
  *   - config / modelKey — the FIRST-attempted model. After commit, the
  *                          actual winner is in `result.activeModelKey`
  *                          (set lazily once iteration commits).
@@ -373,6 +381,16 @@ export function streamTextWithFallback(tier, options, preferredModel) {
   let resolveUsage, rejectUsage;
   const usagePromise = new Promise((res, rej) => { resolveUsage = res; rejectUsage = rej; });
 
+  // The same, summed across every step of a tool-calling turn. Kept as its own
+  // promise rather than derived, because the SDK exposes it as a separate
+  // accessor that only resolves once the stream is fully consumed.
+  let resolveTotalUsage, rejectTotalUsage;
+  const totalUsagePromise = new Promise((res, rej) => { resolveTotalUsage = res; rejectTotalUsage = rej; });
+  // Nothing is required to await totalUsage (the opt-in meter below prefers it,
+  // but a caller reading only `usage` is legitimate). Without a handler its
+  // rejection on a dead chain becomes a process-level unhandledRejection.
+  totalUsagePromise.catch(() => {});
+
   // Tracks which model actually served the stream (set on commit). Surfaced
   // for logging / analytics; today's callers don't read it.
   const winner = { key: null, config: null, providerMetadata: null };
@@ -395,7 +413,7 @@ export function streamTextWithFallback(tier, options, preferredModel) {
       // safe even after we attached a .catch() here (Promises can have
       // multiple handlers).
       const observedAccessors = [
-        "usage", "finishReason", "toolCalls", "toolResults",
+        "usage", "totalUsage", "finishReason", "toolCalls", "toolResults",
         "text", "reasoningText", "reasoningDetails",
         "response", "providerMetadata", "sources", "files",
         "request", "warnings", "steps",
@@ -443,6 +461,7 @@ export function streamTextWithFallback(tier, options, preferredModel) {
               winner.config = config;
               winner.providerMetadata = candidate.providerMetadata;
               resolveUsage(candidate.usage);
+              resolveTotalUsage(candidate.totalUsage ?? candidate.usage);
               yielded = true;
             }
             yield part;
@@ -454,6 +473,7 @@ export function streamTextWithFallback(tier, options, preferredModel) {
             winner.config = config;
             winner.providerMetadata = candidate.providerMetadata;
             resolveUsage(candidate.usage);
+            resolveTotalUsage(candidate.totalUsage ?? candidate.usage);
             yielded = true;
             if (key !== firstKey) {
               console.log(`[Router:stream] committed to fallback model ${key} after ${firstKey} failed`);
@@ -477,27 +497,32 @@ export function streamTextWithFallback(tier, options, preferredModel) {
           continue;
         }
         // Committed or non-retryable — propagate.
-        if (!yielded) rejectUsage(err);
+        if (!yielded) { rejectUsage(err); rejectTotalUsage(err); }
         throw err;
       }
     }
     // Exhausted the chain without committing.
     const finalErr = lastErr || new Error("[Router:stream] all models in chain failed before yielding any output");
     rejectUsage(finalErr);
+    rejectTotalUsage(finalErr);
     throw finalErr;
   }
 
   // Opt-in COGS metering. `winner.key` is set at commit (before usage resolves),
   // so it's populated by the time this fires. Detached from the caller's await.
   if (meter?.userId) {
-    usagePromise
-      .then((usage) => meterRouterUsage(meter, winner.key, usage))
+    // totalUsage, not usage — see the note on generateTextWithFallback. A streamed
+    // tool-calling turn billed off the last step alone undercharges by roughly the
+    // number of steps it took.
+    totalUsagePromise
+      .then((usage) => meterRouterUsage(meter, winner.key, usage, winner.providerMetadata))
       .catch(() => {});
   }
 
   const wrappedResult = {
     fullStream: wrappedFullStream(),
     get usage() { return usagePromise; },
+    get totalUsage() { return totalUsagePromise; },
     get activeModelKey() { return winner.key; },
     // The committed model's provider metadata. Carries OpenRouter's reported
     // dollar cost, which the caller prefers over our token math when present.

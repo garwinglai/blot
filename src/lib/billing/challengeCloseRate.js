@@ -21,7 +21,6 @@
  */
 
 import { z } from "zod";
-import { anthropic } from "@ai-sdk/anthropic";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
 import { meterForLLM } from "@/lib/billing/credits";
 import { toAovBracket } from "@/lib/ads/business/resolveBenchmarks";
@@ -32,7 +31,6 @@ import {
 } from "@/lib/ads/business/benchmarkCache";
 
 const LLM_MODEL = "claude-sonnet-4-6";
-const MAX_WEB_SEARCHES = 6;
 
 // Namespaces this in the shared research cache so a close-rate entry can never
 // be read as a funnel band, or vice versa.
@@ -107,7 +105,8 @@ function systemPrompt() {
     "",
     "Rules:",
     "1. ALWAYS cite sources. Each estimate needs at least one source with a name and url.",
-    "   Prefer recent (2025-2026) industry studies over blog roundups.",
+    "   Prefer recent (2025-2026) industry studies over blog roundups. You have NO",
+    "   web access — cite only figures you can actually recall being published.",
     "2. Return a RANGE, low to high, as percentages (e.g. 2.5 to 9).",
     "3. If you cannot find real sources for this industry, return an empty sources",
     "   array. Do not invent a plausible-sounding number.",
@@ -168,7 +167,9 @@ export async function resolveCloseRate({
       schema: ResponseSchema,
       system: systemPrompt(),
       prompt: userPrompt({ industry, productType, aovBracket, objective }),
-      tools: { web_search: anthropic.tools.webSearch_20250305({ maxUses: MAX_WEB_SEARCHES }) },
+      // NO `tools`. generateObject takes no `tools` parameter — the SDK drops the
+      // key silently, so the `anthropic.tools.webSearch_20250305` that used to sit
+      // here never reached the model. See the same note in researchBenchmarkBands.
       // Metered like every other provider call. It runs at most once per
       // industry/price band per 90 days, so the cost lands on the user who
       // triggered the research rather than silently on us.

@@ -21,7 +21,6 @@ import {
   requiresNicheConfirmation,
 } from "@/lib/ads/business/BusinessProfile";
 import { refreshBenchmarksIfStale } from "@/lib/ads/business/benchmarkRefresh";
-import { fetchWebSearchResults } from "@/lib/ai/shared/webSearch";
 import { runBlot } from "@/lib/ai/agents/blot/runBlot";
 import { runNewCampaignChoiceTrigger } from "@/lib/ai/agents/blot/syntheticTriggers/newCampaignChoice";
 import { persistAssetMentions } from "@/lib/ai/agents/blot/stateHelpers/persistAssetMentions";
@@ -434,7 +433,6 @@ export async function POST(request) {
     // grounds on structured context blocks (brandContext / knowledgeBlocks / campaignContext).
     let brandKit = null;
     let businessProfile = null;
-    let shouldWebSearch = false;
     let needsExtendedThinking = false;
     let needsHelpResponse = false;
     let classifiedMode = earlyClassifiedMode;
@@ -511,7 +509,6 @@ export async function POST(request) {
       const classification = earlyClassification || {
         mode: earlyClassifiedMode,
         knowledge_topics: [],
-        needs_web_search: false,
         needs_extended_thinking: false,
         needs_data_consult: false,
         needs_help_response: false,
@@ -520,7 +517,6 @@ export async function POST(request) {
 
       // Classification-derived flags (brandKit + metaIntegration are
       // already loaded above, unconditionally for both dispatch paths).
-      shouldWebSearch = classification.needs_web_search;
       needsExtendedThinking = classification.needs_extended_thinking || false;
       needsHelpResponse = classification.needs_help_response || false;
       refreshBenchmarksIfStale(supabase, user.id).catch(() => {});
@@ -713,16 +709,9 @@ export async function POST(request) {
       knowledgeBlocksForUnified += actionHandoffDirective;
     }
 
-    // Kick off web search early so it overlaps with DB writes below
-    const searchResultsPromise = shouldWebSearch
-      ? runWithUsageMeter(meterForLLM({ userId: user.id, supabase }, "web_search"), () =>
-          fetchWebSearchResults(content, {
-            businessName: brandKit?.business_name,
-            nicheCategory: brandKit?.industry,
-          }),
-        ).catch(() => null)
-      : null;
-
+    // NO speculative web search here. Blot's own `web_search` tool is the single
+    // path — see the note on webSearchTool. This used to pre-fetch on the
+    // classifier's `needs_web_search` guess and inject the results into the prompt.
     // Deterministic multi-action detection — see shared/multiActionDetector.js
     const multiActionDirective = buildMultiActionDirective(content);
     knowledgeBlocksForUnified += multiActionDirective;
@@ -814,7 +803,6 @@ export async function POST(request) {
           // Informational panel context (product/asset catalogs, campaigns/plans list overviews),
           // folded into the prompt knowledge. One string — assemblePanelContext picks the builder.
           let unifiedPanelKnowledge = "";
-          let unifiedWebSearchBlock = "";
           if (safeContext) {
             if (hasPlanContext) {
               activePlanId = safeContext.planId;
@@ -912,18 +900,6 @@ export async function POST(request) {
                 hasCampaignContext = true;
                 unifiedCampaignContext = campaignCtx;
               }
-            }
-          }
-
-          if (searchResultsPromise) {
-            controller.enqueue(
-              encoder.encode(
-                `data: ${JSON.stringify({ type: "thinking", step: "Searching the web..." })}\n\n`
-              )
-            );
-            const searchResults = await searchResultsPromise;
-            if (searchResults) {
-              unifiedWebSearchBlock = searchResults;
             }
           }
 
@@ -1038,7 +1014,6 @@ export async function POST(request) {
           {
             const unifiedKnowledge =
               knowledgeBlocksForUnified
-              + (unifiedWebSearchBlock || "")
               + (unifiedPanelKnowledge ? `\n\n${unifiedPanelKnowledge}` : "");
 
             let blotCampaignContext = unifiedCampaignContext;

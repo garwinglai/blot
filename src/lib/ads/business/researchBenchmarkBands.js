@@ -18,7 +18,6 @@
  */
 
 import { z } from "zod";
-import { anthropic } from "@ai-sdk/anthropic";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
 import {
   EVERY_BAND_METRIC,
@@ -32,7 +31,6 @@ import {
 } from "./benchmarkCache";
 
 const LLM_MODEL = "claude-sonnet-4-6";
-const MAX_WEB_SEARCHES = 8;
 
 // Source: master §16 — Zod-enforced LLM output schema | confidence: HIGH
 const SourceSchema = z.object({
@@ -118,15 +116,21 @@ async function callLlmResearch({ dimensions, missingMetrics }) {
   const system = systemPrompt();
   const prompt = userPrompt({ dimensions, missingMetrics });
 
+  // NO `tools` here, deliberately. This call used to pass
+  // `anthropic.tools.webSearch_20250305`, which generateObject drops on the floor
+  // — the SDK takes no `tools` parameter and hands unknown keys to
+  // prepareCallSettings, which keeps only temperature-and-friends. The model never
+  // had a search tool; it was answering from training data while a system prompt
+  // insisted on live 2025-2026 citations. Removing the dead key changes no
+  // behaviour and stops the code claiming a capability it does not have.
+  //
+  // Restoring real search means generateTextWithFallback (which does support
+  // tools) AND a price for it: Anthropic's server-side web search bills per
+  // search on top of tokens, so nothing in LLM_PRICES would catch it.
   const { object } = await generateObjectWithFallback("premium", {
     schema: LlmResponseSchema,
     system,
     prompt,
-    tools: {
-      web_search: anthropic.tools.webSearch_20250305({
-        maxUses: MAX_WEB_SEARCHES,
-      }),
-    },
   });
 
   return object;
@@ -139,7 +143,7 @@ function systemPrompt() {
     "",
     "Rules:",
     "1. ALWAYS cite sources. Each band must include ≥1 source with name + url. Prefer 2+ sources per band.",
-    "2. Use the web_search tool to find current benchmark publishers: Triple Whale, MHI Growth Engine, DTC Pages, Lebesgue, Klaviyo, Shopify, AdAmigo, Sovran, Vaizle, Billo, Northbeam, Foundry CRO.",
+    "2. Cite benchmark publishers you can actually name and locate: Triple Whale, MHI Growth Engine, DTC Pages, Lebesgue, Klaviyo, Shopify, AdAmigo, Sovran, Vaizle, Billo, Northbeam, Foundry CRO. You have NO web access — if you cannot recall a real published figure, say so with sources=[] rather than reconstructing one.",
     "3. Return numeric ranges (P25-P75 where published; reasonable low/high estimate where only median is published).",
     "4. If you cannot find a defensible source for a metric, return that metric with sources=[] and null values. Do NOT fabricate.",
     "5. Express rates as percentages (e.g. 2.5 for 2.5%), not decimals (not 0.025).",

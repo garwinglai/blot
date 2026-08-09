@@ -1,10 +1,29 @@
 /**
- * Web search via Tavily — pre-fetches results for injection into system prompt.
- * Works with all models. No tool/maxSteps dependency.
+ * Web search via Tavily. ONE path: `webSearchTool`, which Blot calls when it
+ * decides it needs to search.
  *
- * Strategist agent (Path B) calls webSearchTool directly with recency,
- * authority, and bias guardrails. fetchWebSearchResults pre-fetches results for
- * prompt injection (Path A).
+ * There used to be a second one. `fetchWebSearchResults` pre-fetched a search
+ * off the classifier's `needs_web_search` guess, before the turn ran, and
+ * injected the results into the system prompt. Two things could spend on search
+ * in the same turn with no knowledge of each other, so a turn could pay twice —
+ * and no dedup was possible, because the prefetch built its query from the raw
+ * message while the tool's query is model-authored. Same intent, different
+ * strings.
+ *
+ * Deleting the prefetch rather than guarding it was the fix, for three reasons
+ * beyond the double charge:
+ *   - it was the WORSE searcher. No authority scoring, no commercial-bias flag,
+ *     no recency window — just five raw snippets in the prompt. It could preempt
+ *     the good one.
+ *   - it BLOCKED the stream (the route awaited it before Blot said a word), so a
+ *     wrong guess cost the user latency as well as ~16 credits.
+ *   - the classifier is the weaker judge: one message, no brand kit, no plan
+ *     state, no conversation. Blot has all of it.
+ *
+ * Cost of the change: a genuine research turn now spends one tool round-trip
+ * getting what the prefetch handed over for free. That was the trade, made on
+ * purpose. Do not reintroduce a pre-turn search without solving the two-spenders
+ * problem first.
  */
 
 import { tool } from "ai";
@@ -54,70 +73,6 @@ function detectCommercialBias(url = "", title = "") {
     return "Possible commercial bias — surface to user before citing as fact.";
   }
   return null;
-}
-
-/**
- * Build a search query enriched with business context.
- * Turns "who are my biggest competitors?" into
- * "NomoHaus competitors modern pet furniture 2026".
- */
-function buildSearchQuery(userMessage, businessContext) {
-  const name = businessContext?.businessName;
-  const niche = businessContext?.nicheCategory;
-  if (!name && !niche) return userMessage;
-
-  const parts = [userMessage];
-  if (name) parts.push(name);
-  if (niche && niche !== "general") parts.push(niche);
-  return parts.join(" ");
-}
-
-/**
- * Search the web and return formatted results for prompt injection.
- * @param {string} userMessage - Raw user message
- * @param {{ businessName?: string, nicheCategory?: string }} [businessContext]
- * @returns {Promise<string>} Formatted search results block for system prompt
- */
-export async function fetchWebSearchResults(userMessage, businessContext) {
-  try {
-    const query = buildSearchQuery(userMessage, businessContext);
-    const client = getTavilyClient();
-    const response = await client.search(query, {
-      maxResults: 5,
-      searchDepth: "advanced",
-      includeAnswer: true,
-    });
-
-    // One search issued, one search billed. Debited BEFORE the empty-result
-    // return below: Tavily charges for the call, so a search that came back with
-    // nothing is the one case where skipping the debit would be free money out
-    // the door. Awaited so it can't be lost to a frozen serverless instance.
-    // Cannot throw. The chat route already opened the meter scope this reads.
-    await recordWebSearchUsage({ searches: 1, depth: "advanced", via: "chat_prefetch" });
-
-    const results = response?.results ?? [];
-    if (!results.length && !response?.answer) return "";
-
-    const formatted = results
-      .slice(0, 5)
-      .map((r, i) => {
-        const title = r.title || "Untitled";
-        const url = r.url || "";
-        const snippet = r.content?.slice(0, 400) || "";
-        return `[${i + 1}] ${title}\n    URL: ${url}\n    ${snippet}`;
-      })
-      .join("\n\n");
-
-    let block = `\n\nWEB SEARCH RESULTS for "${query}":\n${formatted}`;
-    if (response.answer) {
-      block += `\n\nSUMMARY: ${response.answer}`;
-    }
-    block += `\n\nINSTRUCTIONS: Synthesize these search results into a helpful response. Cite sources inline using [Source Name](url) format. If results are sparse, say what you found and note gaps.`;
-    return block;
-  } catch (err) {
-    console.error("[webSearch] Tavily error:", err.message);
-    return "";
-  }
 }
 
 // ── AI-callable tool with guardrails ───────────────────────────────────

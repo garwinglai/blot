@@ -603,6 +603,9 @@ async function runBlotImpl(args) {
 
   let fullContent = "";
   let tokens = { prompt: 0, completion: 0, total: 0 };
+  // Which model actually served the stream. Defaults to the one we asked for and
+  // is overwritten on `done` when the router fell back to another chain entry.
+  let servedByModel = null;
   let pendingAction = null;
   let promptForChoice = null;
   let budgetClarification = null;
@@ -706,6 +709,7 @@ async function runBlotImpl(args) {
         gotDone = true;
         fullContent = chunk.content;
         tokens = chunk.tokens || tokens;
+        if (chunk.servedByModel) servedByModel = chunk.servedByModel;
         if (chunk.pendingAction) pendingAction = chunk.pendingAction;
         if (chunk.promptForChoice) promptForChoice = chunk.promptForChoice;
         if (chunk.budgetClarification) budgetClarification = chunk.budgetClarification;
@@ -800,8 +804,20 @@ async function runBlotImpl(args) {
   }
 
   // Meter the turn — debit credits for the LLM usage (post-paid, floors at 0).
+  //
+  // Bill the model that SERVED the turn, not the one we asked for. The router
+  // walks its chain on a 529 or a rate limit without telling the caller, so an
+  // Opus turn quietly answered by Sonnet was being priced at Opus rates ($5/$25
+  // against $3/$15) — and the reverse undercharges us.
   if (userId) {
-    await debitLLM({ userId, model: resolvedModel, tokens, supabase, metadata: { conversationId } });
+    const billedModel = servedByModel || resolvedModel;
+    await debitLLM({
+      userId,
+      model: billedModel,
+      tokens,
+      supabase,
+      metadata: { conversationId, ...(servedByModel && servedByModel !== resolvedModel && { requested_model: resolvedModel }) },
+    });
   }
 
   // When AI calls set_budget_clarification but not ask_budget_confirm, inject
@@ -919,7 +935,9 @@ async function runBlotImpl(args) {
     // wrong is otherwise untraceable — the credit ledger records the model too,
     // but only findable by cross-referencing timestamps. Recording it on the
     // message makes a misroute a one-glance answer.
-    served_by: { model: resolvedModel, auto: model === "auto" },
+    // "served_by" means SERVED BY, so it names the model that answered — which is
+    // the fallback, not the request, whenever the router had to walk the chain.
+    served_by: { model: servedByModel || resolvedModel, auto: model === "auto" },
     blot_unified: true,
   };
   const hasMetadata = Object.keys(messageMetadata).length > 0;

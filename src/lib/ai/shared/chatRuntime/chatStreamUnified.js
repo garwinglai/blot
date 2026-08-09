@@ -458,7 +458,7 @@ export async function* chatStreamUnified({
         fullContent += retryContent;
         yield { content: retryContent, done: false };
       }
-      const retryUsage = await retryResult.usage;
+      const retryUsage = await retryResult.totalUsage;
       if (!fallbackTokens) fallbackTokens = retryUsage;
     } catch {}
   }
@@ -498,7 +498,7 @@ export async function* chatStreamUnified({
       }
       let retryUsage;
       try {
-        retryUsage = await retryResult.usage;
+        retryUsage = await retryResult.totalUsage;
       } catch (_) {
         retryUsage = null;
       }
@@ -525,11 +525,28 @@ export async function* chatStreamUnified({
 
   fullContent = stripXmlFromContent(fullContent);
 
+  // `totalUsage`, NOT `usage`.
+  //
+  // The AI SDK documents `usage` as "the token usage of the LAST STEP". This turn
+  // runs `stopWhen: stepCountIs(12)`, and a planning turn routinely uses six or
+  // more of them — every consult_* tool is a full model round-trip that re-sends
+  // the whole prompt. Billing the last step alone charged a fraction of what we
+  // actually paid, and it did so silently: the number looked entirely plausible.
+  // `totalUsage` is the sum across all steps, which is the bill.
   let usage;
   try {
-    usage = await result.usage;
+    usage = await result.totalUsage;
   } catch {
     usage = null;
+  }
+  if (!hasUsage(usage)) {
+    // A provider or SDK shape without totalUsage still gives us the last step.
+    // Undercounts a multi-step turn, but it beats billing nothing.
+    try {
+      usage = await result.usage;
+    } catch {
+      usage = null;
+    }
   }
 
   // The turn pays for the retry stream too, when one ran.
@@ -574,6 +591,10 @@ export async function* chatStreamUnified({
     content: fullContent,
     done: true,
     tokens: billable,
+    // The model that ACTUALLY served the turn, which is not always the one asked
+    // for: the router silently walks the chain on a 529 or a rate limit. Billing
+    // the requested model prices an Opus-to-Sonnet fallback at Opus rates.
+    servedByModel: result.activeModelKey || undefined,
     pendingAction: pendingAction || undefined,
     promptForChoice: promptForChoice || undefined,
     budgetClarification: budgetClarification || undefined,

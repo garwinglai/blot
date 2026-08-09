@@ -13,7 +13,6 @@ const classificationSchema = z.object({
   // Messages that would have been "execute" now route to "converse".
   mode: z.enum(["plan", "analyze", "converse"]),
   knowledge_topics: z.array(z.string()),
-  needs_web_search: z.boolean(),
   needs_extended_thinking: z.boolean(),
   needs_data_consult: z.boolean(),
   needs_help_response: z.boolean(),
@@ -40,7 +39,6 @@ IMPORTANT: The key distinction between plan and converse is ACTION INTENT vs QUE
 "I have $100, let's run some ads" = plan (wants to act). "What's the best strategy for a $100 ad budget?" = converse (asking a question).
 
 knowledge_topics: Pick relevant topics from [education, strategic_advice, creative_direction, budget_strategy, funnel_strategy, objective_budget_guidance, meta_platform_setup]. Empty array if none. Pick objective_budget_guidance when the user discusses which objective/goal to use, whether their budget is enough, Sales vs Traffic vs Leads, or campaign strategy tied to their business type. Pick meta_platform_setup when the user asks about Meta platform operations: Business Manager / Ads Manager setup, ad account, pixel install, Conversions API, page connection, domain verification, AEM, user roles or partner access, payment methods, billing, spend limits, or any "how do I set up / connect / configure / fix" question on the Meta side.
-needs_web_search: true if the message asks about current trends, benchmarks, competitors, "what's working now", platform changes, or industry-specific data.
 needs_extended_thinking: true if the message requires deep strategic analysis or complex reasoning.
 needs_data_consult: true if answering well requires the user's specific product data, margins, sales numbers, campaign metrics, or budget math. Examples: "is my budget enough?", "which product should I advertise?", "generate hooks for my products", "how are my ads doing?", "what's my break-even?". false for pure education ("what is ROAS?"), general strategy, or greetings. When unsure, set false.
 needs_help_response: true if the user is asking what Blot can do, how to use it, "help", "getting started", or similar onboarding questions.
@@ -57,7 +55,6 @@ new_campaign_intent: ONLY relevant when the context says a plan already exists i
 const FALLBACK = {
   mode: MODES.CONVERSE,
   knowledge_topics: [],
-  needs_web_search: false,
   needs_extended_thinking: false,
   needs_data_consult: false,
   needs_help_response: false,
@@ -71,7 +68,7 @@ const FALLBACK = {
  * @param {string} params.content - Current user message
  * @param {Array} [params.recentMessages] - Last 3-5 messages for context
  * @param {Object} [params.metadata] - Conversation metadata (active_plan_id, campaign_id)
- * @returns {Promise<{ mode: string, knowledge_topics: string[], needs_web_search: boolean, needs_extended_thinking: boolean }>}
+ * @returns {Promise<{ mode: string, knowledge_topics: string[], needs_extended_thinking: boolean }>}
  */
 export async function classifyMode({ content, recentMessages = [], metadata = {}, meter }) {
   // Deterministic override — campaign_id anchors the conversation to a live
