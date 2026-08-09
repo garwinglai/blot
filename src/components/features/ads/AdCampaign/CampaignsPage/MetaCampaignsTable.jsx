@@ -5,8 +5,6 @@ import { createPortal } from "react-dom";
 import { ArrowsUpDownIcon, ChevronDownIcon, ChevronUpIcon } from "@heroicons/react/24/outline";
 import StatusDot from "./StatusDot";
 
-const RETENTION_MS = 37 * 30 * 24 * 60 * 60 * 1000;
-
 function formatCurrency(cents) {
   if (cents == null) return "—";
   return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
@@ -21,20 +19,17 @@ function formatDateRange(startTime, endTime) {
   return `${fmt(start)} – ${fmt(end)}`;
 }
 
-function isAgedOut(c) {
-  const ref = c.endTime || c.createdTime;
-  if (!ref) return false;
-  return Date.now() - new Date(ref).getTime() > RETENTION_MS;
-}
-
-const STATUS_RANK = { live: 0, idle: 1, in_meta_drafts: 2, paused: 3, archived: 4, deleted: 5 };
+const STATUS_RANK = { live: 0, idle: 1, in_meta_drafts: 2, paused: 3 };
 function statusKey(c) {
   if (c.status === "Active") return c.isSpending ? "live" : "idle";
   // Meta reports PAUSED for both never-live drafts and paused campaigns; the
   // merged went_live_at (from the DB row) tells them apart.
   if (c.status === "Paused") return c.wentLiveAt ? "paused" : "in_meta_drafts";
-  if (c.status === "Deleted") return "deleted";
-  return "archived";
+  // Everything else the transform can produce is "Draft" — Meta's IN_PROCESS and
+  // pending-review family, which means pushed but not yet delivering. This used to
+  // fall through to "archived" and label a campaign still being created on Meta as
+  // "Archived on Meta"; archived campaigns are no longer fetched at all.
+  return "in_meta_drafts";
 }
 
 export default function MetaCampaignsTable({ campaigns, onSelect }) {
@@ -80,26 +75,25 @@ export default function MetaCampaignsTable({ campaigns, onSelect }) {
         </thead>
         <tbody>
           {sorted.map((c) => {
-            const aged = isAgedOut(c);
             const key = statusKey(c);
             return (
               <tr
                 key={c.id}
                 onClick={() => onSelect?.(c.id, c.name)}
-                className={`border-b border-slate/10 last:border-b-0 cursor-pointer hover:bg-slate/5 transition-colors ${aged ? "opacity-60" : ""}`}
+                className="border-b border-slate/10 last:border-b-0 cursor-pointer hover:bg-slate/5 transition-colors"
               >
                 <td className="px-4 py-3 whitespace-nowrap"><StatusDot status={key} /></td>
                 <td className="px-4 py-3" style={{ width: "100%", maxWidth: 0 }}>
-                  <NameCell name={c.name} aged={aged} />
+                  <NameCell name={c.name} />
                 </td>
                 <td className="px-4 py-3 text-slate whitespace-nowrap">
                   {c.objective || <span className="text-slate/60">—</span>}
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums text-ink whitespace-nowrap">
-                  {aged ? <span className="text-slate/60">—</span> : c.dailyBudget ? <>{formatCurrency(c.dailyBudget)}<span className="text-slate/60 text-xs">/day</span></> : <span className="text-slate/60">—</span>}
+                  {c.dailyBudget ? <>{formatCurrency(c.dailyBudget)}<span className="text-slate/60 text-xs">/day</span></> : <span className="text-slate/60">—</span>}
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums text-ink whitespace-nowrap">
-                  {aged ? <span className="text-slate/60">—</span> : formatCurrency(c.insights?.spend)}
+                  {formatCurrency(c.insights?.spend)}
                 </td>
                 <td className="px-4 py-3 text-slate text-xs whitespace-nowrap">
                   {formatDateRange(c.startTime, c.endTime)}
@@ -113,7 +107,7 @@ export default function MetaCampaignsTable({ campaigns, onSelect }) {
   );
 }
 
-function NameCell({ name, aged }) {
+function NameCell({ name }) {
   const ref = useRef(null);
   const [overflowing, setOverflowing] = useState(false);
   const [hover, setHover] = useState(false);
@@ -143,9 +137,6 @@ function NameCell({ name, aged }) {
     <>
       <div onMouseEnter={onEnter} onMouseLeave={() => setHover(false)}>
         <div ref={ref} className="text-ink truncate">{name}</div>
-        {aged && (
-          <div className="text-[11px] text-slate/60 italic truncate">3yr+ data cleared</div>
-        )}
       </div>
       {mounted && hover && overflowing &&
         createPortal(

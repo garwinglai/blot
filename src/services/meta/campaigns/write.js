@@ -4,6 +4,7 @@
  */
 
 import { createMetaClient } from "@/services/integrations/meta";
+import { AD_READ_STATUSES, ADSET_READ_STATUSES } from "../statusFilters";
 import { normalizeAdAccountId } from "@/services/meta/utils";
 
 export async function createCampaign(accessToken, adAccountId, params) {
@@ -158,9 +159,16 @@ export async function setEntityStatus(accessToken, entityId, status) {
 // thrown, so a single bad ad doesn't strand the rest paused.
 export async function activateCampaignTree(accessToken, campaignId) {
   const client = createMetaClient(accessToken);
+  // Archived children are excluded — going live must not resurrect an ad the user
+  // removed. Named explicitly rather than leaning on Meta's default, since this is a
+  // write and the cost of getting it wrong is a live ad nobody approved.
   const [adsetsRes, adsRes] = await Promise.all([
-    client.request(`/${campaignId}/adsets`, { params: { fields: "id", limit: 500 } }),
-    client.request(`/${campaignId}/ads`, { params: { fields: "id", limit: 500 } }),
+    client.request(`/${campaignId}/adsets`, {
+      params: { fields: "id", limit: 500, effective_status: JSON.stringify(ADSET_READ_STATUSES) },
+    }),
+    client.request(`/${campaignId}/ads`, {
+      params: { fields: "id", limit: 500, effective_status: JSON.stringify(AD_READ_STATUSES) },
+    }),
   ]);
   const adsetIds = (adsetsRes?.data || []).map((a) => a.id).filter(Boolean);
   const adIds = (adsRes?.data || []).map((a) => a.id).filter(Boolean);

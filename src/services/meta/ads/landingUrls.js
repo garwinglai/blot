@@ -17,6 +17,7 @@
  */
 
 import { createMetaClient } from "@/services/integrations/meta";
+import { AD_READ_STATUSES } from "../statusFilters";
 
 const AD_LANDING_FIELDS = [
   "id",
@@ -99,8 +100,9 @@ function bodySnippet(body) {
  * @param {string} accessToken
  * @param {string} adAccountId — `act_<id>` form
  * @param {Object} [options]
- * @param {string[]} [options.effectiveStatus] - filter to specific statuses
- *   (e.g. ["ACTIVE","PAUSED"]). When omitted, returns all.
+ * @param {string[]} [options.effectiveStatus] - narrow to specific statuses
+ *   (e.g. ["ACTIVE","PAUSED"]). Omitted = the shared read default, which covers the
+ *   live account and leaves archived ads out (services/meta/statusFilters.js).
  * @returns {Promise<Array<{ id, adset_id, campaign_id, status, effective_status,
  *   landing_url, headline, body_snippet, creative_id, image_hash, video_id,
  *   updated_time }>>}
@@ -111,9 +113,9 @@ export async function fetchAdLandingsByAccount(accessToken, adAccountId, options
 
   const client = createMetaClient(accessToken);
   const params = { fields: AD_LANDING_FIELDS, limit: 500 };
-  if (options.effectiveStatus && Array.isArray(options.effectiveStatus)) {
-    params.effective_status = JSON.stringify(options.effectiveStatus);
-  }
+  params.effective_status = JSON.stringify(
+    Array.isArray(options.effectiveStatus) ? options.effectiveStatus : AD_READ_STATUSES,
+  );
   const response = await client.request(`/${adAccountId}/ads`, { params });
   const ads = response.data || [];
 

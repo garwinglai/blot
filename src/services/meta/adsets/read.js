@@ -3,13 +3,17 @@
  */
 
 import { createMetaClient } from "@/services/integrations/meta";
+import { ADSET_READ_STATUSES } from "../statusFilters";
 import { ADSET_FIELDS, ADSET_INSIGHTS_FIELDS } from "./fields";
 import { transformAdSet } from "./transform";
 
 export async function getAdSets(accessToken, campaignId, options = {}) {
   const client = createMetaClient(accessToken);
-  const params = { fields: ADSET_FIELDS };
-  if (options.status) params.effective_status = JSON.stringify(options.status);
+  // Archived ad sets included unless the caller narrows it (see statusFilters.js).
+  const params = {
+    fields: ADSET_FIELDS,
+    effective_status: JSON.stringify(options.status || ADSET_READ_STATUSES),
+  };
 
   const response = await client.request(`/${campaignId}/adsets`, { params });
   const adsets = response.data || [];
@@ -36,8 +40,10 @@ export async function getAdSets(accessToken, campaignId, options = {}) {
 
 export async function getAdSetsByAccount(accessToken, adAccountId, options = {}) {
   const client = createMetaClient(accessToken);
-  const params = { fields: ADSET_FIELDS };
-  if (options.status) params.effective_status = JSON.stringify(options.status);
+  const params = {
+    fields: ADSET_FIELDS,
+    effective_status: JSON.stringify(options.status || ADSET_READ_STATUSES),
+  };
   if (options.campaignIds) {
     params.filtering = JSON.stringify([
       { field: "campaign.id", operator: "IN", value: options.campaignIds },

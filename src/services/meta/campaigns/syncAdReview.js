@@ -17,6 +17,7 @@
  */
 
 import { createMetaClient } from "@/services/integrations/meta";
+import { AD_READ_STATUSES } from "../statusFilters";
 
 const LOOKBACK_MS = 4 * 86400000;
 const NOTIF_TYPE = "meta_review_approved";
@@ -82,8 +83,14 @@ export async function syncAdReviewStatus(supabase, userId, accessToken, adAccoun
 
     let ads = [];
     try {
+      // Archived ads are left out: one an owner removed mid-review would otherwise
+      // hold the campaign in "pending" forever, or read as "every ad was rejected".
       const res = await client.request(`/${campaign.meta_campaign_id}/ads`, {
-        params: { fields: "id,effective_status", limit: 200 },
+        params: {
+          fields: "id,effective_status",
+          limit: 200,
+          effective_status: JSON.stringify(AD_READ_STATUSES),
+        },
       });
       ads = res.data || [];
     } catch (err) {

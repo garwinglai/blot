@@ -5,7 +5,7 @@
 
 import { NextResponse } from "next/server";
 import { getMetaIntegration, handleMetaError } from "@/lib/utils/getMetaIntegration";
-import { getCampaigns, getDeletedCampaigns, getAdAccountSpendingStatus } from "@/services/meta";
+import { getCampaigns, getAdAccountSpendingStatus } from "@/services/meta";
 import { syntheticEnabled, syntheticMetaCampaign } from "@/services/analysis/onDemand/__fixtures__/syntheticCampaign";
 
 export async function GET(request) {
@@ -25,15 +25,10 @@ export async function GET(request) {
   try {
     const options = {};
 
-    // Parse status filter if provided. DELETED is special: the management edge
-    // (getCampaigns) rejects it, so we strip it out here and fetch those rows
-    // from the Insights endpoint instead (getDeletedCampaigns).
-    let wantsDeleted = false;
+    // Optional narrowing. Omitted (the normal case) means the shared default in
+    // services/meta/statusFilters.js: the live account, archived and deleted left out.
     if (statusFilter) {
-      const statuses = statusFilter.split(",").map((s) => s.trim().toUpperCase());
-      wantsDeleted = statuses.includes("DELETED");
-      const live = statuses.filter((s) => s !== "DELETED");
-      if (live.length > 0) options.status = live;
+      options.status = statusFilter.split(",").map((s) => s.trim().toUpperCase());
     }
 
     // Date range options
@@ -43,21 +38,16 @@ export async function GET(request) {
       options.datePreset = datePreset;
     }
 
-    // Fetch campaigns, deleted campaigns, and account spending status in parallel.
-    // getDeletedCampaigns degrades to [] on any error, so it never blocks the list.
-    const [campaigns, deletedCampaigns, accountStatus] = await Promise.all([
+    const [campaigns, accountStatus] = await Promise.all([
       getCampaigns(integration.access_token, integration.ad_account_id, options),
-      wantsDeleted
-        ? getDeletedCampaigns(integration.access_token, integration.ad_account_id, options)
-        : Promise.resolve([]),
       getAdAccountSpendingStatus(integration.access_token, integration.ad_account_id),
     ]);
 
     // Surface the synthetic dev/test campaign at the top of the list (flag-gated) so it
     // is clickable in the Campaigns panel without a real Meta campaign.
     const allCampaigns = syntheticEnabled()
-      ? [syntheticMetaCampaign(), ...campaigns, ...deletedCampaigns]
-      : [...campaigns, ...deletedCampaigns];
+      ? [syntheticMetaCampaign(), ...campaigns]
+      : campaigns;
 
     return NextResponse.json({
       campaigns: allCampaigns,

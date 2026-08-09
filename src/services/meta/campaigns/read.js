@@ -4,6 +4,7 @@
  */
 
 import { createMetaClient } from "@/services/integrations/meta";
+import { CAMPAIGN_READ_STATUSES } from "../statusFilters";
 import { CAMPAIGN_FIELDS, INSIGHTS_FIELDS } from "./fields";
 import { transformCampaign } from "./transform";
 
@@ -30,8 +31,12 @@ async function fetchAllPages(client, endpoint, baseParams, { pageSize = 100, max
 
 export async function getCampaigns(accessToken, adAccountId, options = {}) {
   const client = createMetaClient(accessToken);
-  const params = { fields: CAMPAIGN_FIELDS };
-  if (options.status) params.effective_status = JSON.stringify(options.status);
+  // Archived campaigns are included unless the caller narrows it — Meta's default
+  // would drop them (see statusFilters.js).
+  const params = {
+    fields: CAMPAIGN_FIELDS,
+    effective_status: JSON.stringify(options.status || CAMPAIGN_READ_STATUSES),
+  };
 
   const [campaigns, recentSpendInfo] = await Promise.all([
     fetchAllPages(client, `/${adAccountId}/campaigns`, params),
@@ -58,55 +63,6 @@ export async function getCampaigns(accessToken, adAccountId, options = {}) {
     })
   );
   return campaignsWithInsights;
-}
-
-/**
- * Fetch DELETED campaigns via the Insights endpoint.
- *
- * The management edge (/act_ID/campaigns) rejects requests for truly-deleted
- * objects (error 100, subcode 1815001) — it only serves config, which Meta won't
- * return for deleted campaigns. The Insights endpoint, however, DOES return rows
- * for deleted campaigns when you filter on `campaign.effective_status IN [DELETED]`.
- *
- * Caveats baked into the shape this returns:
- *  - Only metrics are available (spend, clicks, conversions, name, id). Config
- *    fields (budget, objective, targeting, dates) don't exist for deleted objects,
- *    so they come back null and render as "—".
- *  - Insights retention is ~37 months; campaigns deleted before that window return
- *    nothing.
- * Degrades gracefully: any failure returns [] so the rest of the list still loads.
- */
-export async function getDeletedCampaigns(accessToken, adAccountId, options = {}) {
-  const client = createMetaClient(accessToken);
-  const nodeId = String(adAccountId).startsWith("act_") ? adAccountId : `act_${adAccountId}`;
-  const params = {
-    level: "campaign",
-    fields: `campaign_id,campaign_name,${INSIGHTS_FIELDS}`,
-    filtering: JSON.stringify([
-      { field: "campaign.effective_status", operator: "IN", value: ["DELETED"] },
-    ]),
-  };
-  if (options.timeRange) {
-    params.time_range = JSON.stringify({
-      since: options.timeRange.since,
-      until: options.timeRange.until,
-    });
-  } else {
-    params.date_preset = options.datePreset || "maximum";
-  }
-
-  try {
-    const rows = await fetchAllPages(client, `/${nodeId}/insights`, params, { pageSize: 200 });
-    return rows.map((row) =>
-      transformCampaign(
-        { id: row.campaign_id, name: row.campaign_name, effective_status: "DELETED" },
-        row,
-      ),
-    );
-  } catch (err) {
-    console.warn("[Meta] Failed to fetch deleted campaigns:", err.message);
-    return [];
-  }
 }
 
 /**

@@ -6,6 +6,7 @@
  */
 
 import { createMetaClient } from "@/services/integrations/meta";
+import { CAMPAIGN_STATUSES_WITH_ARCHIVED } from "../statusFilters";
 
 const BASIC_FIELDS = "id,name,effective_status,objective,daily_budget,lifetime_budget";
 
@@ -29,8 +30,16 @@ const STATUS_MAP = {
  */
 export async function syncMetaCampaignsToDb(supabase, userId, accessToken, adAccountId) {
   const client = createMetaClient(accessToken);
+  // The ONE pull that looks at archived campaigns, and it renders nothing. Archiving a
+  // campaign in Ads Manager would otherwise drop it off this list, leaving our own row
+  // reading "live" forever — the sync can only correct a status it can still see. It
+  // reads them to mark them "completed", which is what keeps them out of every list.
   const response = await client.request(`/${adAccountId}/campaigns`, {
-    params: { fields: BASIC_FIELDS, limit: 100 },
+    params: {
+      fields: BASIC_FIELDS,
+      limit: 100,
+      effective_status: JSON.stringify(CAMPAIGN_STATUSES_WITH_ARCHIVED),
+    },
   });
 
   const metaCampaigns = response.data || [];

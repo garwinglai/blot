@@ -3,13 +3,17 @@
  */
 
 import { createMetaClient } from "@/services/integrations/meta";
+import { AD_READ_STATUSES } from "../statusFilters";
 import { AD_FIELDS, CREATIVE_FIELDS, AD_INSIGHTS_FIELDS } from "./fields";
 import { transformAd, extractCreativeDetails } from "./transform";
 
 export async function getAds(accessToken, adsetId, options = {}) {
   const client = createMetaClient(accessToken);
-  const params = { fields: AD_FIELDS };
-  if (options.status) params.effective_status = JSON.stringify(options.status);
+  // Archived ads included unless the caller narrows it (see statusFilters.js).
+  const params = {
+    fields: AD_FIELDS,
+    effective_status: JSON.stringify(options.status || AD_READ_STATUSES),
+  };
 
   const response = await client.request(`/${adsetId}/ads`, { params });
   const ads = response.data || [];
@@ -36,8 +40,10 @@ export async function getAds(accessToken, adsetId, options = {}) {
 
 export async function getAdsByCampaign(accessToken, campaignId, options = {}) {
   const client = createMetaClient(accessToken);
-  const params = { fields: AD_FIELDS };
-  if (options.status) params.effective_status = JSON.stringify(options.status);
+  const params = {
+    fields: AD_FIELDS,
+    effective_status: JSON.stringify(options.status || AD_READ_STATUSES),
+  };
 
   const response = await client.request(`/${campaignId}/ads`, { params });
   const ads = response.data || [];
@@ -64,8 +70,10 @@ export async function getAdsByCampaign(accessToken, campaignId, options = {}) {
 
 export async function getAdsByAccount(accessToken, adAccountId, options = {}) {
   const client = createMetaClient(accessToken);
-  const params = { fields: AD_FIELDS };
-  if (options.status) params.effective_status = JSON.stringify(options.status);
+  const params = {
+    fields: AD_FIELDS,
+    effective_status: JSON.stringify(options.status || AD_READ_STATUSES),
+  };
   const response = await client.request(`/${adAccountId}/ads`, { params });
   return (response.data || []).map((ad) => transformAd(ad, null));
 }
