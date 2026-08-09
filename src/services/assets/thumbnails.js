@@ -9,7 +9,7 @@
  * so assets uploaded before this existed keep working.
  */
 
-import sharp from "sharp";
+import { loadSharp } from "./loadSharp";
 
 export const THUMB_WIDTH = 400;
 export const THUMB_BUCKET = "assets";
@@ -33,6 +33,8 @@ export function deriveThumbPath(storagePath) {
 
 /** Resize to a small webp. Preserves aspect (UI crops via object-cover). */
 export async function makeThumbnailBuffer(sourceBuffer) {
+  const sharp = await loadSharp();
+  if (!sharp) return null;
   return sharp(sourceBuffer, { failOn: "none", animated: false })
     .rotate()
     .resize(THUMB_WIDTH, THUMB_WIDTH, { fit: "inside", withoutEnlargement: true })
@@ -50,6 +52,7 @@ export async function uploadThumbnail({ supabase, storagePath, sourceBuffer, mim
     const thumbPath = deriveThumbPath(storagePath);
     if (!thumbPath) return null;
     const thumb = await makeThumbnailBuffer(sourceBuffer);
+    if (!thumb) return null; // sharp unavailable — UI falls back to the full image
     const { error } = await supabase.storage
       .from(bucket)
       .upload(thumbPath, thumb, { contentType: "image/webp", upsert: true });

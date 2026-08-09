@@ -8,9 +8,22 @@ const nextConfig = {
   devIndicators: {
     position: "top-right",
   },
-  // Force-include Next.js compiled source-map (missing in Vercel serverless bundle)
+  // Force-include files the tracer can't discover by following JS requires.
+  //
+  // sharp: the platform binding (@img/sharp-<platform>) is require()d, so the tracer
+  // finds it, but that .node then dlopen's libvips-cpp.so out of a SEPARATE package
+  // (@img/sharp-libvips-<platform>) through the dynamic linker. Nothing in JS ever
+  // references it, so tracing dropped the .so and every route that imports sharp —
+  // 20 of them, including /api/chat/stream — 500'd at module load on Vercel with
+  // "ERR_DLOPEN_FAILED: libvips-cpp.so.8.18.3". Globs that match nothing (the linux
+  // binaries on a mac build) are a no-op, so listing every platform is safe.
   outputFileTracingIncludes: {
-    "/**": ["./node_modules/next/dist/compiled/source-map/**"],
+    "/**": [
+      "./node_modules/next/dist/compiled/source-map/**",
+      "./node_modules/@img/sharp-libvips-*/**",
+      "./node_modules/@img/sharp-linux-*/**",
+      "./node_modules/@img/sharp-darwin-*/**",
+    ],
   },
   images: {
     remotePatterns: [

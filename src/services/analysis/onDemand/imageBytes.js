@@ -8,7 +8,7 @@
  * always download to bytes and send them inline.
  */
 
-import sharp from "sharp";
+import { loadSharp } from "@/services/assets/loadSharp";
 
 /**
  * Download an image to downscaled JPEG bytes for the vision model. Anthropic resizes
@@ -24,6 +24,8 @@ export async function resolveImageBytes(url, timeoutMs = 5000) {
     if (!res.ok) return null;
     const buf = Buffer.from(await res.arrayBuffer());
     if (!buf.length || buf.length > 15 * 1024 * 1024) return null; // skip empty / absurdly large
+    const sharp = await loadSharp();
+    if (!sharp) return new Uint8Array(buf); // no resizer here — the model can still read the original
     try {
       const resized = await sharp(buf)
         .resize(1024, 1024, { fit: "inside", withoutEnlargement: true })
@@ -105,6 +107,8 @@ export async function renderFullPage(url, viewport = DEFAULT_VIEWPORT, timeoutMs
     if (!res.ok) return null;
     const buf = Buffer.from(await res.arrayBuffer());
     if (!buf.length || buf.length > 30 * 1024 * 1024) return null;
+    const sharp = await loadSharp();
+    if (!sharp) return null;
 
     const normalized = await sharp(buf).resize({ width: vp.width }).png().toBuffer();
     const meta = await sharp(normalized).metadata();
@@ -142,6 +146,8 @@ export async function tileFullPageScreenshot(url, viewport = DEFAULT_VIEWPORT, t
     if (!res.ok) return null;
     const buf = Buffer.from(await res.arrayBuffer());
     if (!buf.length || buf.length > 30 * 1024 * 1024) return null;
+    const sharp = await loadSharp();
+    if (!sharp) return null;
 
     // Normalize to a fixed width first so tile heights are predictable, then slice.
     const normalized = await sharp(buf)
