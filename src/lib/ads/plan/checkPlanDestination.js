@@ -14,11 +14,35 @@
  * catch "this plan sells a skincare serum, the destination is a SaaS waitlist" — the exact
  * mismatch that showed up in dogfooding. Generic CRO advice is not the goal and the prompt says so.
  *
+ * NO CACHE. Every build reads the page. There used to be a 7-day reuse of a clean read from an
+ * earlier build, guarded by a content hash — worth having when a fresh read cost two paid
+ * screenshot scrapes and a vision call. After text-first it saved exactly one cheap model call,
+ * because the fetch that produced the hash ran either way, and it bought that with two DB queries,
+ * three guards, and a staleness hole (a restyled page whose words are unchanged). Deleted.
+ *
+ * TEXT FIRST, EYES ON DOUBT. Every build gets one text-only fetch and a cheap read, because all
+ * five fatal defects (CRITICAL_RUBRIC) are answerable from words plus the plan. The expensive
+ * half — two screenshot fetches and ~14k tokens of images through a vision model — fires only
+ * when the cheap read cannot answer: the page came back nearly textless, or it wants to claim
+ * something is MISSING, which text is not allowed to establish on its own.
+ *
+ * This used to run the other way round, vision by default with text as the fallback. That paid
+ * the expensive read on every build to produce, most of the time, layout advice arriving at the
+ * exact moment the owner is least able to act on it: thumb over the Launch button, told in the
+ * same breath that none of it blocks the launch. Advice like that doesn't just fail to land, it
+ * teaches the owner to skim the channel it arrives on, and the one finding that WAS fatal gets
+ * skimmed with it. So the pre-launch moment now carries the fatal findings, and the rest waits
+ * for a surface where the owner came to look (the Review step) or for a measured leak, where the
+ * same sentence is evidence instead of an opinion.
+ *
+ * WHERE IT SURFACES: Blot's own reply (buildDestinationCheckNote) at build time, and the Review
+ * step's advisories when the owner goes there. There is no longer a findings card under the
+ * plan, which means the note below is the only thing speaking at the moment of the build. Read
+ * its doc comment before changing what it withholds.
+ *
  * Fails open everywhere and never blocks: findings surface as decision_notes on the brief the
  * owner approves (same {key,severity,title,detail} shape as deriveClampNotes), so the owner
- * decides. Blot SEES the page (the screenshot was already being fetched for the scrape), with a
- * text-only read as the fallback when a provider rejects the image parts — the brief drops its
- * layout claims in that case rather than guessing at them.
+ * decides.
  *
  * The OUTCOME is stamped on the plan either way (`destination_check`), including a clean read,
  * because "your page is fine" and "nobody opened your page" have to look different to the owner.
@@ -26,16 +50,21 @@
 
 import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai/core/router";
-import { scrapeLandingPage, isWebUrl, normalizeWebUrl } from "@/services/analysis/onDemand/landingPage";
+import { scrapeLandingPage, isWebUrl, normalizeWebUrl, isDeadPage } from "@/services/analysis/onDemand/landingPage";
 import { buildPageAnalysisBrief, buildCampaignContextBlock, presentViewports, PAGE_SITUATIONS } from "@/services/analysis/onDemand/pageAnalysisBrief";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
-import { PAGE_SECTION_CAP, normalizeViewport } from "@/services/analysis/onDemand/imageBytes";
-import { canReuseDestinationCheck } from "./reuseDestinationCheck";
-import { findPriorDestinationCheck } from "./priorDestinationCheck";
+import { PAGE_SECTION_CAP } from "@/services/analysis/onDemand/imageBytes";
 import { getPlanLandingUrl, getPlanLeadDestination, getPlanProduct, getPlanProductName } from "./planAccessors";
 
 const MAX_FINDINGS = 3;
-const PAGE_TEXT_CHARS = 6000;
+// NOTE: there is deliberately no text cap here. scrapeLandingPage already caps the markdown
+// (MAX_MARKDOWN_CHARS), and a second, smaller cap downstream is exactly how this check came to
+// judge nomohaus.com on the first 6000 of the 8000 characters it had paid for — the page's
+// shipping and returns section starts at 6057, and the read called both absent.
+// Below this much text, the page builds itself in the browser and a text-only read is working
+// from nothing. Deliberately low: too high and every ordinary Shopify page escalates, which is
+// the current system with extra steps. Watch the dogfood log for what actually trips it.
+const THIN_MARKDOWN_CHARS = 600;
 // Generous, because this is a backstop against a runaway paragraph breaking the card layout, not
 // the style rule. The style rule lives in the schema's description, where overshooting it costs
 // nothing. Cuts at a sentence end when there is one nearby, so a trimmed finding still reads as
@@ -91,41 +120,78 @@ const FindingsSchema = z.object({
   findings: z
     .array(
       z.object({
-        issue: z.string().describe("What is wrong, in plain language, citing what you actually saw on the page. Aim for one sentence, under 200 characters."),
-        fix: z.string().describe("The specific change the owner should make before launching. Aim for one sentence, under 200 characters."),
-        severity: z.string().describe("'critical' only if the page cannot work for this campaign at all, else 'warn'."),
-        // Which screenshot section this is about, so the owner can be SHOWN the spot instead of
-        // hunting for it. Section granularity on purpose: vision models are unreliable at pixel
-        // coordinates and reliable at "which of these images".
-        // Plain `.optional()`, never `.nullable().optional()`: providers running strict
-        // structured-output modes reject that combination with a 400, and the router treats a
-        // 400 as a request error rather than something to retry on the next model.
-        // Which DEVICE, then which screen of it. A section number without a device points the
-        // owner at the wrong part of their page, because the numbering restarts per viewport.
-        viewport: z
-          .string()
-          .optional()
-          .describe("'mobile' or 'desktop' — which capture you saw this on. Omit only if it applies to both or to neither."),
-        section: z
-          .number()
-          .optional()
-          .describe("The screenshot section this finding is about, within THAT device's run of sections — section 1 is what a visitor sees before scrolling. Omit if it applies to the whole page, or if you were given no screenshot."),
+        issue: z.string().describe("What is wrong, in plain language, citing what you actually saw on the page. Aim for one sentence, under 200 characters. This renders verbatim in the product, so write it with plain punctuation: no em dashes and no semicolons."),
+        fix: z.string().describe("The specific change the owner should make before launching. Aim for one sentence, under 200 characters. This renders verbatim in the product, so write it with plain punctuation: no em dashes and no semicolons."),
+        severity: z.string().describe("'critical' only for one of the five listed defects, else 'warn'."),
+        // The safety valve on the cheap read. The model is told to report a suspected absence
+        // rather than suppress it, and to FLAG it, so Blot can go and look before repeating it.
+        //
+        // REQUIRED, and it has to stay that way. The `fast` tier this read runs on routes to a
+        // provider in strict structured-output mode, which requires `required` to list EVERY
+        // property — so a `.optional()` field 400s the whole call, not just that field. Shipping
+        // it optional made every build's text read return `unjudged`, and no unit test could see
+        // it because the router is mocked. Ask for the boolean every time instead.
+        claims_missing: z
+          .boolean()
+          .describe("True when this finding says something is NOT on the page, false otherwise. You are reading extracted main content, so something can be absent from your copy and present on the page."),
       }),
     ),
 });
 
+// The five defects that make a campaign unwinnable before it starts. Severity is a RULE here, not
+// a judgment call, because it decides what interrupts the owner at the moment they launch — and
+// every one of these is answerable from the page's words, which is what lets the cheap text read
+// carry the check on its own. Anything needing eyes on the layout is a matter of degree, and
+// matters of degree are 'warn'.
+const CRITICAL_RUBRIC = [
+  "- 'critical' means this campaign cannot work against this page at all. EXACTLY FIVE things qualify:",
+  "  1. The page doesn't load, errors, or is a holding page.",
+  "  2. It sells something other than what this campaign sells.",
+  "  3. There is no way to do the thing this campaign optimizes for.",
+  "  4. The price on the page contradicts the price you were given. The campaign's break-even was built on that number.",
+  "  5. Something blocks the way in before the offer: a login wall, a region block, a mandatory quiz.",
+  "- Everything else is 'warn', however strongly you feel about it.",
+];
 // The shared professional standard, plus the bit that is specific to this surface: it returns
 // STRUCTURED findings for the Review page rather than prose, and it grades severity.
-function buildSystemPrompt(campaign, viewports) {
+//
+// `partialView` is not optional politeness. A page taller than the tiler's ceiling arrives with
+// its foot missing, and a model that hasn't been told stops at the last section it was given and
+// reports the returns policy as absent. That is a fabricated finding on a page that is fine, and
+// it costs more trust than the finding it displaced.
+function buildSystemPrompt(campaign, viewports, partialView) {
   return [
-    buildPageAnalysisBrief({ situation: PAGE_SITUATIONS.PRE_LAUNCH, campaign, hasVision: viewports.length > 0, viewports }),
+    buildPageAnalysisBrief({ situation: PAGE_SITUATIONS.PRE_LAUNCH, campaign, hasVision: viewports.length > 0, viewports, partialView }),
     "",
     "OUTPUT:",
     `- At most ${MAX_FINDINGS} findings, most costly first. An empty array is the common answer.`,
-    "- 'critical' means this campaign cannot work against this page at all: it sells something else, there is no way to convert, or the page is broken. Everything else is 'warn'.",
-    "- Set `viewport` to the device you saw it on and `section` to that device's section number (1 is what a visitor sees before scrolling). The owner gets shown that exact slice of their page, so both have to match where you actually saw it.",
-  ].join("\n");
+    ...CRITICAL_RUBRIC,
+    // Say it, flag it, don't swallow it. A model told to withhold uncertain findings withholds
+    // the real ones too; a model told to flag them keeps the finding and buys Blot a look.
+    "- Set `claims_missing` to true whenever your finding says something ISN'T on the page. Report it either way. Blot goes and looks at the page before repeating a missing-thing finding to the owner, so flagging it costs you nothing and swallowing it loses a real defect.",
+  ].filter(Boolean).join("\n");
 }
+
+// Models return "Critical" and "High" as readily as "critical", and an exact === quietly
+// downgraded every one of them.
+export function isCritical(f) {
+  return /^critical$/i.test(String(f?.severity || "").trim());
+}
+
+// Words that make a claim about something NOT being there. The model's own `claims_missing` flag
+// is the real answer; this is the backstop for when it omits the field, and it errs toward
+// escalating because the cost of being wrong is one extra look at the page.
+const ABSENCE_LANGUAGE = /\b(no|not|none|never|missing|absent|nowhere|lacks?|lacking|without)\b/i;
+
+export function claimsSomethingMissing(f) {
+  if (typeof f?.claims_missing === "boolean") return f.claims_missing;
+  return ABSENCE_LANGUAGE.test(String(f?.issue || ""));
+}
+
+// A fatal finding that Blot has not earned the right to state. Only criticals are held to this:
+// a warn that guesses wrong costs the owner a moment, a critical that guesses wrong tells them
+// their working store has no checkout.
+const isUnconfirmedAbsence = (f) => isCritical(f) && claimsSomethingMissing(f);
 
 /**
  * Turn the stamped check into an instruction for the chat reply, or null when there's nothing
@@ -137,6 +203,12 @@ function buildSystemPrompt(campaign, viewports) {
  * left assuming their page had never been opened. The one outcome that most needs saying out
  * loud is the one that leaves no other trace.
  *
+ * THIS IS NOW THE ONLY VOICE. The findings card under the plan is gone, so anything not said
+ * here is said nowhere the owner is looking at build time. That changes what these notes have to
+ * do: they used to be able to lean on the card ("the owner can already see this"), and leaning
+ * on a surface that no longer exists is how a check runs perfectly and tells nobody. The Review
+ * step still carries the full list, but that is a page the owner has to go to.
+ *
  * @param {Object} planData  final plan_data, carrying destination_check
  * @returns {string|null}
  */
@@ -144,40 +216,50 @@ export function buildDestinationCheckNote(planData) {
   const check = planData?.destination_check;
   if (!check?.url) return null;
 
-  // These state the FACT and leave the wording alone. An earlier version handed over a sample
-  // sentence and the model shipped it near-verbatim, which is how a reply starts sounding
-  // recited instead of like Blot. Say what happened; let it speak.
+  // FACTS ONLY. Nothing below says how long the reply should be, which findings to lead with, or
+  // what to hold back. Earlier versions did all three — "tell them in one line", "don't list the
+  // smaller ones, say you have them" — and two things went wrong. The reply came out recited,
+  // because an instruction that specific is easier to follow than to absorb. And the rule about
+  // withholding overrode Blot's own read of whether THIS owner, in THIS conversation, wanted the
+  // smaller notes. Blot is holding the conversation; it is better placed to judge that than a
+  // function that has never seen it.
+  //
+  // What Blot genuinely cannot work out is the state of the product around it: there is no
+  // findings card in chat any more, so this reply is the only place the owner hears any of this,
+  // and the Review step carries the full list whenever they go there. That is a fact about the
+  // world rather than a sentence to write, so it belongs here.
+  const SURFACE = "Nothing in the chat shows the owner any of this on its own — your reply is the only place they hear it. The Review step before launch lists all of it whenever they go there.";
+
   if (check.status === "clean") {
-    // No instruction to mention it, and no line budget. The card on the plan already tells the
-    // owner the page checked out, so ordering a sentence about it here bought a second copy of
-    // the same receipt — and the instruction was doing the talking, not Blot. It knows the page
-    // is good; whether that is worth a sentence depends on what they actually asked, which is
-    // Blot's call to make in the moment and not something this function can decide in advance.
-    // Reused reads say so. Blot claiming it "just opened" a page it last looked at on Tuesday is
-    // a small lie that gets found out the moment the owner asks about something they changed
-    // since, and it costs more trust than the sentence is worth.
-    if (check.reused) {
-      const when = String(check.checked_at || "").slice(0, 10);
-      return `FACT: you last read ${check.url} on ${when} and it sold what these ads promise. You checked just now that the page's wording hasn't changed since, so you did not read it again. If they ask about the page, say when you last read it rather than implying you just did.`;
-    }
-    return `FACT: you opened ${check.url} before building and it sells what these ads promise. The owner can already see this on the plan, so only bring it up if it's relevant to what they asked.`;
+    return `FACT: you read ${check.url} before building this. It sells what these ads promise and you found nothing wrong with it. ${SURFACE}`;
   }
 
   if (check.status === "issues") {
-    const list = (check.findings || []).map((f) => `- ${f.issue} (the fix: ${f.fix})`).join("\n");
-    return `FACT: you opened ${check.url} before building and found this worth fixing before launch:\n${list}\nRaise it with them, worst-costing first, and note it doesn't block the launch. Stick to this list — don't add findings of your own.`;
+    // Severity is stated as what it MEANS, not as a routing rule. Blot decides what that's worth
+    // saying; the label alone would have it guessing at Blot's own taxonomy.
+    const all = check.findings || [];
+    const list = all
+      .map((f) => `- ${f.issue} (the fix: ${f.fix}) — ${f.severity === "critical" ? "this one would stop the campaign working at all" : "this one would not stop it working"}`)
+      .join("\n");
+    // The COUNT is a fact, and giving it costs nothing. Without it Blot twice opened with "one
+    // thing worth fixing" and then listed three, because "one thing" is idiomatic for "by the
+    // way" and it had no number in hand to notice the clash.
+    const count = all.length === 1 ? "1 thing" : `${all.length} things`;
+    return `FACT: you read ${check.url} before building this. You found ${count}, and nothing else:\n${list}\nNone of it blocks the launch — pushing is the owner's call either way. ${SURFACE}`;
   }
 
   const why = {
-    unreachable: "it could not be opened, which can mean the page is down or just that it blocks automated visits",
+    unreachable: "nothing loaded, which can mean the page is down or just that it blocks automated visits",
     empty: "it loaded but had no readable text on it",
     not_a_web_page: "it is not a normal web address",
+    // Not a maybe, unlike the three above: the server said this address does not exist.
+    dead: "the address does not exist, so every click would land on a page-not-found screen and nothing could convert",
   }[check.status];
-  // 'unjudged' lands here: Blot got the page but its own read failed. That's our miss, with
+  // 'unjudged' lands here: Blot got the page but its own read failed. That is Blot's miss, with
   // nothing for the owner to act on, so it stays off the chat and lives on the Review step only.
   if (!why) return null;
 
-  return `You tried to open the landing page (${check.url}) before building and ${why}. Tell the user in one short line, and ask them to open it themselves and confirm it works before they launch.`;
+  return `FACT: you tried to open ${check.url} before building this and ${why}. So nothing has confirmed this page works, and nobody has looked at it. ${SURFACE}`;
 }
 
 function buildCampaignSummary(planData, objective) {
@@ -209,16 +291,13 @@ const SKIPPED = { notes: [], check: null };
  * @param {function} [params.onStart]             fired once the check commits to a URL, so the
  *   build checklist can light its step at the moment work really begins (never before, or the
  *   owner watches a step that is silently going to be skipped)
- * @param {Object} [params.supabase]              server client, for the prior-check lookup
- * @param {string} [params.userId]                whose prior checks to look at. Without both of
- *   these the check simply always reads the page fresh, which is the old behavior.
  * @returns {Promise<{ notes: Array<{key,severity,title,detail}>, check: Object|null }>}
  *   `notes` are the warnings appended to plan_data.decision_notes (what the reasoning tab and
  *   the chat reply read). `check` is the RECORD of what happened — stamped on the plan so the
  *   Review step can show the outcome even when the page was fine. A clean page produces zero
  *   notes, so without this record "checked, all good" is indistinguishable from "never ran".
  */
-export async function checkPlanDestination({ planData, businessUrl, usesWebsiteDestination, objective, onStart, supabase, userId }) {
+export async function checkPlanDestination({ planData, businessUrl, usesWebsiteDestination, objective, onStart }) {
   // Say WHY it didn't run. Silence is the confusing outcome when dogfooding: a clean brief looks
   // identical whether the page passed or the objective never had a page to open.
   if (!usesWebsiteDestination) {
@@ -259,40 +338,18 @@ export async function checkPlanDestination({ planData, businessUrl, usesWebsiteD
     ]);
   }
 
-  // ── Has Blot already read this exact page and found nothing wrong? ──────────
-  // Owners point campaign after campaign at the same product page, and re-reading an unchanged
-  // one buys a second copy of an answer Blot already has. Two paid screenshot fetches and a
-  // vision call, per build, for "still fine".
+  // ── The cheap read that always runs ────────────────────────────────────────
+  // ONE fetch of the page's TEXT, no screenshots. It answers every fatal question on its own,
+  // which is not a coincidence: the five defects that make a campaign unwinnable (CRITICAL_RUBRIC)
+  // were chosen because each is answerable from the page's words plus the plan. Anything that
+  // needs eyes on the layout is a matter of degree, and matters of degree are 'warn'.
   //
-  // This does NOT trust the old answer blindly. It re-fetches the page's TEXT first (one cheap
-  // fetch, no screenshot) and only reuses when the words come back identical, so every copy,
-  // price, and offer edit still forces a fresh read. The remaining blind spot is a layout-only
-  // change, which the 7-day ceiling in canReuseDestinationCheck bounds.
-  //
-  // Only after a CLEAN prior result, and only when there is one: if Blot found something last
-  // time, it re-reads, because the owner may have fixed it and repeating a stale recommendation
-  // is worse than the fetch it saves. And with no prior result there is nothing to compare
-  // against, so the probe would be a fetch spent learning nothing.
-  const prior = await findPriorDestinationCheck(supabase, userId, url);
-  if (prior?.status === "clean") {
-    const probe = await scrapeLandingPage(url, { viewports: ["mobile"], screenshots: false }).catch((err) => {
-      console.warn("[planDestination] freshness probe failed, reading the page fresh:", err.message);
-      return null;
-    });
-    if (canReuseDestinationCheck(prior, { url, contentHash: probe?.content_hash })) {
-      dogfoodLog(
-        `[BLOT DOGFOOD] plan destination check: REUSED the clean read of ${url} from ${prior.checked_at}`
-          + " (page text is byte-identical) — no screenshot fetch, no model call",
-      );
-      // `reused` is what makes this honest downstream: the card and the chat line say Blot
-      // checked the page on that date rather than implying it just looked.
-      return { notes: [], check: { ...prior, url, reused: true } };
-    }
-  }
-
-  let scraped = null;
+  // This fetch is ALSO the freshness probe for the reuse rule. Those used to be two fetches, a
+  // text probe to hash the page and then a full screenshot scrape when the hash had moved, both
+  // reading the same page for the same bytes.
+  let text = null;
   try {
-    scraped = await scrapeLandingPage(url);
+    text = await scrapeLandingPage(url, { viewports: ["mobile"], screenshots: false });
   } catch (err) {
     console.warn("[planDestination] scrape failed:", String(url).slice(0, 80), err.message);
     return record("unreachable", [
@@ -304,8 +361,21 @@ export async function checkPlanDestination({ planData, businessUrl, usesWebsiteD
       ),
     ]);
   }
-
-  if (!scraped?.markdown) {
+  // A dead destination, caught BEFORE the ads run rather than after they've spent. A 404 comes
+  // back as a perfectly readable page — Shopify's is over a thousand characters of store header,
+  // search box and product links — so without the status this reads the 404 template and reports
+  // findings about it, and the plan launches pointing at a page that cannot sell anything.
+  if (isDeadPage(text)) {
+    return record("dead", [
+      note(
+        "plan_destination_dead",
+        "critical",
+        "Your landing page doesn't exist",
+        `${url} returns ${text.http_status}, which means the address isn't there. Every click you pay for would land on a "page not found" screen, so nothing can convert. Fix the link before you launch.`,
+      ),
+    ]);
+  }
+  if (!text?.markdown) {
     return record("empty", [
       note(
         "plan_destination_empty",
@@ -317,25 +387,15 @@ export async function checkPlanDestination({ planData, businessUrl, usesWebsiteD
   }
 
   const campaign = buildCampaignSummary(planData, objective);
-  // Both viewports. A page can be clean on a phone and broken wide (or the reverse), and this is
-  // the last check before the owner starts paying for clicks on both.
-  const captures = presentViewports(scraped.viewports).map((key) => ({
-    key,
-    label: key === "mobile" ? "PHONE" : "DESKTOP",
-    tiles: scraped.viewports[key].tiles.slice(0, PAGE_SECTION_CAP),
-  }));
-  dogfoodLog(
-    `[BLOT DOGFOOD] plan destination check: opened ${url} (${scraped.markdown.length} chars of text,`
-      + ` ${captures.map((c) => `${c.tiles.length} ${c.key}`).join(" + ") || "no"} section(s))`
-      + ` — checking against: ${JSON.stringify(campaign)}`,
-  );
 
-  // One read, with or without the screenshots. Vision is an ENHANCEMENT: if a provider rejects
-  // the image parts or the schema it must not take the whole check down with it, which is
-  // exactly what happened on first dogfood — the owner got "couldn't finish reading it" and no
-  // analysis at all, when the text read would have worked fine. So the caller degrades.
-  const readPage = async (withVision) => {
-    const use = withVision ? captures : [];
+  // One read, at whatever depth it is being run. `scraped` is the fetch the verdict is formed
+  // from, `use` the screenshot sections when there are any. Vision costs a second and third paid
+  // fetch plus roughly 14k tokens of images, so it is the ESCALATION below, never the default.
+  const readPage = async (scraped, use) => {
+    // The page ran past what we were given, either way it happened. This feeds `partialView`,
+    // which is what stops the read calling something missing that it was simply never shown —
+    // the exact failure that produced two false findings before the caps were aligned.
+    const textCut = !!scraped.markdown_truncated;
     const images = [];
     for (const c of use) {
       c.tiles.forEach((t, i) => {
@@ -345,9 +405,9 @@ export async function checkPlanDestination({ planData, businessUrl, usesWebsiteD
         images.push({ type: "image", image: t });
       });
     }
-    const { object } = await generateObjectWithFallback(withVision ? "premium" : "fast", {
+    const { object } = await generateObjectWithFallback(use.length ? "premium" : "fast", {
       schema: FindingsSchema,
-      system: buildSystemPrompt(campaign, use.map((c) => c.key)),
+      system: buildSystemPrompt(campaign, use.map((c) => c.key), textCut || use.some((c) => c.truncated)),
       messages: [{
         role: "user",
         content: [
@@ -359,11 +419,18 @@ export async function checkPlanDestination({ planData, businessUrl, usesWebsiteD
               `## THE DESTINATION PAGE (${url})`,
               use.length
                 ? use
-                  .map((c) => `The page ON A ${c.label}: ${c.tiles.length} section${c.tiles.length === 1 ? "" : "s"} of about one screen each, labelled "${c.label} section 1..${c.tiles.length}" (section 1 is what a visitor sees before scrolling).`)
+                  .map((c) => `The page ON A ${c.label}: ${c.tiles.length} section${c.tiles.length === 1 ? "" : "s"} of about one screen each, labelled "${c.label} section 1..${c.tiles.length}" (section 1 is what a visitor sees before scrolling)${c.truncated ? ", and the page continues past the last one" : ""}.`)
                   .join("\n") + "\nThe page text follows, in page order."
                 : "You have the page text only, in page order.",
+              // Same honesty for the words as for the pictures. The text is cut to the top of the
+              // page, and on a text-only read there are no screenshots covering the rest.
+              textCut
+                ? use.length
+                  ? "The page text below is cut off at the top of the page. The screenshots cover the rest."
+                  : "The page text below is cut off at the top of the page, and you have nothing covering the rest of it. Judge only what you were given."
+                : "",
               "",
-              scraped.markdown.slice(0, PAGE_TEXT_CHARS),
+              scraped.markdown,
             ].filter(Boolean).join("\n"),
           },
           ...images,
@@ -374,30 +441,78 @@ export async function checkPlanDestination({ planData, businessUrl, usesWebsiteD
     return object?.findings || [];
   };
 
-  let findings = [];
-  // Which read actually produced the verdict. "Clean" is indistinguishable from "the vision
-  // call died and the text pass found nothing" unless the log says which one ran.
-  let readMode = captures.length > 0 ? `VISION (${captures.map((c) => c.key).join(" + ")})` : "TEXT (no screenshot)";
+  dogfoodLog(
+    `[BLOT DOGFOOD] plan destination check: read ${url} (${text.markdown.length} chars of text, no screenshot)`
+      + ` — checking against: ${JSON.stringify(campaign)}`,
+  );
+
+  // Which read produced the verdict, and what the verdict was formed from. "Clean" is
+  // indistinguishable from "the read died and found nothing" unless the log says which ran.
+  let readMode = "TEXT";
+  // null, not [], so a read that DIED stays distinguishable from a read that found nothing.
+  let findings = null;
   try {
-    findings = await readPage(captures.length > 0);
+    findings = await readPage(text, []);
   } catch (err) {
-    console.warn("[planDestination] vision read failed, retrying on text:", err.message);
-    readMode = "TEXT (vision read failed)";
+    console.warn("[planDestination] text read failed:", err.message);
+  }
+
+  // ── Escalate to eyes, on doubt only ────────────────────────────────────────
+  // Two triggers, and both are about the text read being UNABLE TO ANSWER rather than about the
+  // page looking bad. A page with a weak hero and a buried price never gets here, because
+  // neither of those changes what the owner should do in the next minute.
+  //
+  //   THIN. Almost no text came back, so this page builds itself in the browser and the read was
+  //   working from nothing. This is the page vision exists for.
+  //
+  //   AN UNCONFIRMED ABSENCE. Presence in the text is strong evidence. Absence is weak: the
+  //   scrape asks for main content only, so a sticky buy bar, a price in a widget, or a form in
+  //   an iframe can be missing from the text and in plain sight on the page. Blot may SUSPECT
+  //   "there is no way to buy" from words alone. It may never SAY it without looking. Telling
+  //   an owner their working store has no checkout is worse than anything this check prevents.
+  const thin = text.markdown.length < THIN_MARKDOWN_CHARS;
+  const suspected = (findings || []).filter(isUnconfirmedAbsence);
+
+  if (thin || suspected.length) {
+    const why = thin
+      ? `the page returned only ${text.markdown.length} chars of text, so it renders in the browser`
+      : `it suspects something is missing and won't say so without looking: ${suspected.map((f) => f.issue).join(" / ")}`;
+    dogfoodLog(`[BLOT DOGFOOD] plan destination check: LOOKING at ${url} because ${why}`);
     try {
-      findings = await readPage(false);
-    } catch (err2) {
-      // Both reads died. The page opened, so there's no page problem to raise — record that we
-      // couldn't judge it rather than claiming a clean read we never did.
-      console.warn("[planDestination] text read failed too:", err2.message);
-      return record("unjudged");
+      const seen = await scrapeLandingPage(url);
+      // Both viewports. A page can be clean on a phone and broken wide, or the reverse.
+      const captures = presentViewports(seen.viewports).map((key) => ({
+        key,
+        label: key === "mobile" ? "PHONE" : "DESKTOP",
+        tiles: seen.viewports[key].tiles.slice(0, PAGE_SECTION_CAP),
+        // Cut EITHER by the tiler (a page taller than that viewport's ceiling) or by the slice
+        // above. Both mean the same to the model: the page runs past the last section it got.
+        truncated: !!seen.viewports[key].tiles_truncated || seen.viewports[key].tiles.length > PAGE_SECTION_CAP,
+      }));
+      // The visual read REPLACES the text one rather than adding to it. It saw everything the
+      // text read saw plus the page itself, so keeping both would double-report.
+      findings = await readPage(seen, captures);
+      readMode = `VISION (${captures.map((c) => c.key).join(" + ") || "no screenshot came back"})`;
+    } catch (err) {
+      console.warn("[planDestination] escalation to a visual read failed:", err.message);
+      // The page opened but Blot never managed to judge it at all.
+      if (findings === null) return record("unjudged");
+      // It could not go and look, so the absences it only suspected are dropped rather than
+      // reported. The safety rule holds whether the escalation was skipped or failed.
+      findings = findings.filter((f) => !isUnconfirmedAbsence(f));
+      readMode = "TEXT (couldn't look at the page)";
     }
+  } else if (findings === null) {
+    // Read died and there was no reason to go look. The page opened, so there's no page problem
+    // to raise — record that Blot couldn't judge it rather than claiming a clean read it never did.
+    return record("unjudged");
   }
 
   // The "clean page" result is the one you can't see from the UI, so name it explicitly.
   dogfoodLog(
     findings.length
       ? `[BLOT DOGFOOD] plan destination check [${readMode}]: ${findings.length} finding(s) on ${url}:\n`
-        + findings.map((f) => `  - [${f.severity}] ${f.viewport || "?"} §${f.section ?? "?"} ${f.issue} → ${f.fix}`).join("\n")
+        + findings.map((f) => `  - [${f.severity}] ${f.issue} → ${f.fix}`).join("\n")
       : `[BLOT DOGFOOD] plan destination check [${readMode}]: page read CLEAN, no findings (${url})`,
   );
 
@@ -405,11 +520,9 @@ export async function checkPlanDestination({ planData, businessUrl, usesWebsiteD
   // whole read. `severity` is matched case-insensitively because models return "Critical" and
   // "High" as readily as "critical", and an exact === quietly downgraded every one of them.
   const kept = findings.slice(0, MAX_FINDINGS).map((f) => ({
-    severity: /^critical$/i.test(String(f.severity || "").trim()) ? "critical" : "warn",
+    severity: isCritical(f) ? "critical" : "warn",
     issue: clampSentence(f.issue),
     fix: clampSentence(f.fix),
-    viewport: normalizeViewport(f.viewport),
-    section: Number.isFinite(f.section) && f.section >= 1 ? f.section : null,
   }));
 
   return {
@@ -427,11 +540,6 @@ export async function checkPlanDestination({ planData, businessUrl, usesWebsiteD
       url,
       status: kept.length ? "issues" : "clean",
       checked_at: new Date().toISOString(),
-      // What the page SAID when this verdict was formed. The next build compares against it to
-      // tell "same page" from "they changed something" for the price of one text fetch. Stamped
-      // on findings too, even though a result with findings is never reused, so the record says
-      // what was actually read rather than only what the cache needs.
-      content_hash: scraped.content_hash || null,
       findings: kept,
     },
   };

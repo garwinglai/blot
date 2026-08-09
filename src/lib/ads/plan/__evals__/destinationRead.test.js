@@ -1,15 +1,17 @@
 /**
- * WHY did the read fail?
+ * What did the read actually do, and why?
  *
- * "Blot opened your landing page but couldn't finish reading it" (status `unjudged`) means BOTH
- * model passes threw — the vision read and the text read behind it. In the app that arrives as a
- * single apologetic sentence with the actual error buried in a console.warn on whichever server
- * instance handled the turn, which is no way to diagnose anything.
+ * The check goes TEXT FIRST and only pays for eyes on doubt, so the two questions worth answering
+ * against a real page are (a) what verdict came back, and (b) did it escalate, and was it right
+ * to. Both are invisible in the app: the verdict arrives as one sentence and the escalation
+ * decision lives in a console line on whichever server instance handled the turn.
  *
- * This runs the real thing against a real URL and prints what actually came back at every stage:
- * the scrape, the tiles, each model attempt, and the full error with its cause chain.
+ * This runs the real thing against a real URL and prints every stage: how much text the page
+ * gave up (the thin-page trigger), whether it went and looked, what it found at each depth, and
+ * the full error with its cause chain when something throws.
  *
- * Opt-in (it costs two Firecrawl scrapes and up to two model calls):
+ * Opt-in. One Firecrawl scrape and one cheap model call on the common path, three scrapes and a
+ * vision call when it escalates:
  *   EVAL_LIVE=1 EVAL_PAGE_URL=https://nomohaus.com npx vitest run src/lib/ads/plan/__evals__/destinationRead.test.js
  */
 
@@ -45,6 +47,8 @@ describe.skipIf(!LIVE)("reading a real destination end to end", () => {
     console.log(`\n  TARGET: ${TARGET}\n`);
 
     // ── 1. the scrape ──────────────────────────────────────────────────
+    // Full, both viewports. Not what the check itself fetches first any more, but this eval is
+    // here to show what IS available to it, including the half it now only buys on doubt.
     let scraped;
     try {
       scraped = await scrapeLandingPage(TARGET);
@@ -53,7 +57,9 @@ describe.skipIf(!LIVE)("reading a real destination end to end", () => {
       unwrap(err);
       return;
     }
-    console.log(`  scrape:   ${scraped?.markdown?.length || 0} chars of text`);
+    const chars = scraped?.markdown?.length || 0;
+    console.log(`  scrape:   ${chars} chars of text`
+      + `  → ${chars < 600 ? "THIN, the check will go and look" : "enough to read, no escalation from this"}`);
     console.log(`            phone:   ${scraped?.viewports?.mobile?.tiles?.length || 0} section(s)`
       + `${scraped?.viewports?.mobile?.tiles_truncated ? " (truncated)" : ""}`);
     console.log(`            desktop: ${scraped?.viewports?.desktop?.tiles?.length || 0} section(s)`
@@ -77,14 +83,25 @@ describe.skipIf(!LIVE)("reading a real destination end to end", () => {
 
     console.log(`\n  VERDICT: ${check?.status}`);
     console.log(`  findings: ${check?.findings?.length ?? 0}, notes: ${notes.length}`);
-    for (const f of check?.findings || []) console.log(`    - [${f.severity}] ${f.viewport} §${f.section ?? "?"} ${f.issue} → ${f.fix}`);
+    const fatal = (check?.findings || []).filter((f) => f.severity === "critical");
+    for (const f of check?.findings || []) console.log(`    - [${f.severity}] ${f.issue} → ${f.fix}`);
+
+    // What the OWNER ends up seeing, which is not the same list. Only the fatal findings reach
+    // the launch moment; the rest wait in the viewer and the Review step.
+    console.log("\n  WHAT REACHES THE LAUNCH MOMENT:");
+    console.log(fatal.length
+      ? `    ${fatal.length} fatal finding(s) on the card and in chat`
+        + `${check.findings.length > fatal.length ? `, ${check.findings.length - fatal.length} suggestion(s) held back` : ""}`
+      : `    nothing fatal — the card reads as a pass`
+        + `${check?.findings?.length ? `, with ${check.findings.length} suggestion(s) offered` : ""}`);
+
     if (failures.length) {
       console.log("\n  WHAT FAILED:");
       failures.forEach((f) => console.log(`    ${f}`));
     }
     if (check?.status === "unjudged") {
-      console.log("\n  Both model passes threw. The messages above are the reason — read them from"
-        + "\n  the bottom up: the LAST one is the text read, which is the one that decided this.");
+      console.log("\n  The page opened but no read produced a verdict. The messages above are the"
+        + "\n  reason: the text read, and the visual one behind it if the check escalated.");
     }
   }, 180000);
 });

@@ -109,7 +109,7 @@ export async function buildStrategyLedgerContext(supabase, userId, campaignId) {
       // id to pass, the model scavenges whatever image URL is in reach — which is how a
       // brand logo ended up rendered as the product.
       campaign.product_id
-        ? supabase.from("products").select("id, title, description").eq("user_id", userId).eq("id", campaign.product_id).maybeSingle()
+        ? supabase.from("products").select("id, title, description, product_url").eq("user_id", userId).eq("id", campaign.product_id).maybeSingle()
         : Promise.resolve({ data: null }),
     ]);
 
@@ -183,7 +183,7 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     const metaId = campaign.meta_campaign_id;
 
     // Parallel fetch all related data (DB + optional fresh Meta metrics)
-    const [planResult, healthData, decisionResult, learningsResult, checkpointResult, freshData, dailyMetricsResult, accountStatus, breakdownSections] = await Promise.all([
+    const [planResult, healthData, decisionResult, learningsResult, checkpointResult, freshData, dailyMetricsResult, accountStatus, breakdownSections, productResult] = await Promise.all([
       supabase.from("campaign_plans")
         .select("id, status, plan_data")
         .eq("campaign_entity_id", campaign.id)
@@ -230,6 +230,15 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
       (options.includeBreakdowns && metaId && accessToken)
         ? buildBreakdownSections(accessToken, metaId, { datePreset: "maximum" }).catch(() => "")
         : Promise.resolve(""),
+      // The product this campaign sells. campaign.product_id was already being read here to look
+      // up product_learnings, but the product ROW itself was never fetched, so a campaign the
+      // owner linked a product to by hand still reached chat with no product, no product_id and
+      // no destination URL — and Blot answered "there's no product linked to this campaign",
+      // pointing at the panel where the owner could plainly see one.
+      campaign.product_id
+        ? supabase.from("products").select("id, title, description, product_url")
+            .eq("user_id", userId).eq("id", campaign.product_id).maybeSingle()
+        : Promise.resolve({ data: null }),
     ]);
 
     const plan = planResult?.data;
@@ -249,6 +258,11 @@ export async function assembleCampaignContext(supabase, userId, campaignId, acce
     let ctx = `\n\n[CAMPAIGN CONTEXT: ${campaign.name}]`;
     ctx += `\nStatus: ${campaign.status} | Source: ${campaign.source}`;
     if (metaId) ctx += ` | Meta ID: ${metaId}`;
+    // Up front, with the campaign's identity: what it sells and where that lives. A campaign
+    // imported from Meta has no Blot plan to carry a destination, so this is the ONLY place a
+    // landing page comes from for one — and it is exactly the campaign most likely to be asked
+    // about, since the owner linked the product by hand to get an analysis in the first place.
+    if (productResult?.data) ctx += fmtCampaignProduct(productResult.data);
 
     if (freshData) ctx += fmtFreshMetrics(freshData, timeZone);
     if (accountStatus) ctx += "\n\n" + buildAccountSpendBlock(accountStatus, "ACCOUNT SPENDING LIMIT (account-wide — caps EVERY campaign, not just this one):");
@@ -601,6 +615,17 @@ function fmtDecisionOutcome(d) {
 function fmtCampaignProduct(p) {
   let s = `\n\n[THIS CAMPAIGN'S PRODUCT]\n${p.title} (product_id: ${p.id})`;
   if (p.description) s += `\n${p.description}`;
+  // The owner's own record of where this product lives. Without it a campaign whose ads have
+  // stopped running has no destination anywhere in context — the ad "Link URL" only prints for
+  // creatives fetched live — so "how is my landing page?" could only be answered by asking the
+  // owner to paste the URL of their own product page.
+  if (p.product_url) {
+    s += `\nIts page, from the owner's product record: ${p.product_url}`
+      + "\nUse this when they ask about their landing page and no running ad gives you one."
+      + " If an ad above points somewhere else, that gap is worth raising on its own: paying to"
+      + " send buyers to a different page than the one selling this product is a real defect,"
+      + " not a detail.";
+  }
   s += "\nTo generate an ad for this product, pass this product_id to generate_ad and leave product_image_urls off — its real photo is pulled server-side. Never pass the brand logo or an existing ad's image as the product image; whatever you put there is rendered as the product itself.";
   return s;
 }

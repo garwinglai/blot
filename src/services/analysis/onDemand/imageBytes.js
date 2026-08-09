@@ -81,56 +81,6 @@ export function normalizeViewport(v) {
 // gets clipped somewhere else.
 export const PAGE_SECTION_CAP = Math.max(...Object.values(VIEWPORTS).map((v) => v.maxTiles));
 
-// The VIEWER's ceiling, which is not the model's. The model reads a handful of sections because
-// images cost tokens; a person scrolling their own page has no such budget and a page cut off
-// early reads as broken. This bound only exists so one absurdly long page can't produce a payload
-// that takes longer to send than to read.
-const VIEW_MAX_HEIGHT = 30000;
-
-/**
- * Fetch a full-page screenshot and return it as ONE continuous image at that viewport's width.
- *
- * This is for the owner's eyes, not the model's. Tiles exist because a vision model needs the page
- * broken into legible, individually-addressable chunks; a person just wants to scroll their page.
- * Handing the viewer the same tiles made it a stack of stitched screenshots with seams, which is
- * why it was hard to read as a page at all.
- *
- * @returns {Promise<{ data, width, height, sectionHeight, truncated } | null>}
- */
-export async function renderFullPage(url, viewport = DEFAULT_VIEWPORT, timeoutMs = 15000) {
-  const vp = VIEWPORTS[normalizeViewport(viewport)];
-  if (!url) return null;
-  const controller = new AbortController();
-  const t = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (!buf.length || buf.length > 30 * 1024 * 1024) return null;
-    const sharp = await loadSharp();
-    if (!sharp) return null;
-
-    const normalized = await sharp(buf).resize({ width: vp.width }).png().toBuffer();
-    const meta = await sharp(normalized).metadata();
-    const width = meta.width || vp.width;
-    const fullHeight = meta.height || 0;
-    if (!fullHeight) return null;
-
-    const height = Math.min(fullHeight, VIEW_MAX_HEIGHT);
-    const out = await sharp(normalized)
-      .extract({ left: 0, top: 0, width, height })
-      .jpeg({ quality: 78 })
-      .toBuffer();
-
-    return { data: new Uint8Array(out), width, height, sectionHeight: vp.sectionHeight, truncated: fullHeight > height };
-  } catch (err) {
-    console.warn("[preview] full-page render failed:", String(url).slice(0, 80), err.message);
-    return null;
-  } finally {
-    clearTimeout(t);
-  }
-}
-
 /**
  * Fetch a full-page screenshot URL and slice it into ordered top-to-bottom JPEG tiles, each one
  * screen of the given viewport.

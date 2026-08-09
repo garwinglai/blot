@@ -114,21 +114,21 @@ describe("which product this page is selling", () => {
     const tool = createInspectWebsiteTool(ctx());
     const out = await tool.execute({ url: "https://nomohaus.com", product_id: "the ellie pad" });
     expect(maybeSingle).not.toHaveBeenCalled();
-    expect(contextTextOf(tool, out)).toMatch(/YOU CANNOT CHECK THIS/);
+    expect(contextTextOf(tool, out)).toMatch(/have NOT been told what these ads sell/i);
   });
 
   it("tells the model it cannot verify the match when no product is known", async () => {
     const tool = createInspectWebsiteTool(ctx());
     const out = await tool.execute({ url: "https://nomohaus.com" });
     const text = contextTextOf(tool, out);
-    expect(text).toMatch(/YOU CANNOT CHECK THIS/);
-    expect(text).toMatch(/naming the product lets you check it/i);
+    expect(text).toMatch(/have NOT been told what these ads sell/i);
+    expect(text).toMatch(/naming the product would let you/i);
   });
 
   it("does not claim a product when the id belongs to someone else", async () => {
     maybeSingle.mockResolvedValue({ data: null });
     const tool = createInspectWebsiteTool(ctx());
     const out = await tool.execute({ url: "https://nomohaus.com", product_id: PRODUCT_ID });
-    expect(contextTextOf(tool, out)).toMatch(/YOU CANNOT CHECK THIS/);
+    expect(contextTextOf(tool, out)).toMatch(/have NOT been told what these ads sell/i);
   });
 });

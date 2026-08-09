@@ -39,7 +39,6 @@ import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd"
 import { createSaveProductDetailsTool } from "./saveProductDetails";
 import { createRestoreRecommendationTool } from "./restoreRecommendation";
 import { createInspectWebsiteTool } from "./inspectWebsite";
-import { createReportPageFindingsTool } from "@/lib/ai/agents/shared/tools/reportPageFindings";
 import { createCritiqueCreativeTool } from "./critiqueCreative";
 
 export function buildSimpleTools(ctx = {}) {
@@ -75,7 +74,6 @@ export function buildSimpleTools(ctx = {}) {
   // it. Same model, one turn, so the marks can't disagree with the prose.
   const website = {
     inspect_website: createInspectWebsiteTool(ctx),
-    report_page_findings: createReportPageFindingsTool(ctx),
   };
   // Actually LOOK at a creative the owner shared and critique it. Ungated: they
   // can ask "what do you think of this ad?" from any thread, campaign or not.

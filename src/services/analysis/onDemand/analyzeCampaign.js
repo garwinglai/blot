@@ -292,17 +292,17 @@ async function analyzeCampaignImpl({ adminClient, userId, accessToken, metaCampa
     // winner history survives the run and the learning loop can read it back.
     await upsertLifecycleResults(adminClient, userId, metaCampaignId, { actions: stampedActions, adEvals: adWinnerCohort }, openWorklist.moveKeys);
   }
-  // Did the model actually ANCHOR its page fixes? page_url/page_section are prompt-driven, so a
-  // model that ignores the instruction produces findings that read fine but carry no "See the
-  // page" button. That failure is invisible in the UI — it just looks like a normal advisory.
+  // Did the model actually name the PAGE on its page fixes? `page_url` is prompt-driven, and it
+  // still matters: findPriorDestinationCheck matches on it to void a stale pre-launch read once
+  // the owner marks that page fixed. An unanchored advisory reads fine and silently breaks that.
   const anchored = (analysis.advisories || []).filter((a) => a.page_url);
   if (landingPages.length) {
     dogfoodLog(
       anchored.length
-        ? `[BLOT DOGFOOD] LP findings anchored: ${anchored.length}/${(analysis.advisories || []).length} advisories carry a page:\n`
-          + anchored.map((a) => `  - "${a.title}" → ${a.page_url} section ${a.page_section ?? "(none)"}`).join("\n")
-        : `[BLOT DOGFOOD] LP findings anchored: NONE — ${landingPages.length} page(s) were audited but no advisory set page_url,`
-          + " so no card will offer 'See the page'. Check the model followed the anchoring instruction.",
+        ? `[BLOT DOGFOOD] LP findings anchored: ${anchored.length}/${(analysis.advisories || []).length} advisories name a page:\n`
+          + anchored.map((a) => `  - "${a.title}" → ${a.page_url}`).join("\n")
+        : `[BLOT DOGFOOD] LP findings anchored: NONE — ${landingPages.length} page(s) were audited but no advisory set page_url.`
+          + " Check the model followed the anchoring instruction.",
     );
   }
   await upsertLedgerItems(adminClient, userId, metaCampaignId, analysis.advisories || [], runAt, openWorklist.ledgerKeys);

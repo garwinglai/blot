@@ -65,14 +65,10 @@ export async function upsertLedgerItems(adminClient, userId, campaignId, advisor
       ...(a.fact_key ? { fact_key: a.fact_key } : {}),
       ...(a.answer_kind ? { answer_kind: a.answer_kind } : {}),
       ...(a.monitor ? { monitor: a.monitor } : {}),
-      // Landing-page anchor for a page fix: which page, and which top-to-bottom screenshot
-      // section it's about. Rides in signal_data (JSONB) so the card can later show the owner
-      // the exact slice of their page without a schema change.
+      // WHICH page a page fix is about. Still load-bearing: findPriorDestinationCheck matches on
+      // it to void a stale read once the owner says they fixed that page. The screenshot-section
+      // coordinate that used to sit beside it went with the viewer that rendered it.
       ...(a.page_url ? { page_url: a.page_url } : {}),
-      // The device the section number belongs to. Absent on rows written before both viewports
-      // were read, which normalizeViewport reads as mobile — correct, that's all there was.
-      ...(a.page_viewport ? { page_viewport: a.page_viewport } : {}),
-      ...(Number.isFinite(a.page_section) ? { page_section: a.page_section } : {}),
     },
   }));
 

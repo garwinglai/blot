@@ -33,8 +33,6 @@ import FreshChatSuggestion from "./FreshChatSuggestion";
 import NewCampaignChoice from "./NewCampaignChoice";
 import PanelLinkButton from "./PanelLinkButton";
 import { OpenResearchPanelCard } from "../OpenResearchPanelCard";
-import LandingPageFindingsCard from "../LandingPageFindingsCard";
-import PageFindingsCard from "../PageFindingsCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
 import { GeneratedVideoList } from "../GeneratedVideoCard";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
@@ -619,22 +617,12 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         {hasPlanDocument && (!latestPlanMessageId || message.id === latestPlanMessageId) && planRevising && (
           <p className="mt-3 text-xs text-slate/60 italic">Revising plan...</p>
         )}
-        {/* What Blot found on the page these ads point at, on the plan card that just landed.
-            Self-hides unless the check actually found something to act on. */}
-        {hasPlanDocument && (
-          <LandingPageFindingsCard
-            planId={message.metadata.plan_id}
-            check={message.metadata.plan_data?.destination_check}
-          />
-        )}
+        {/* The landing-page check speaks through Blot's reply now (buildDestinationCheckNote),
+            not a card under the plan. The full list stays on the Review step. */}
         {message.metadata?.research_results && (
           <OpenResearchPanelCard research={message.metadata.research_results} />
         )}
-        {/* Blot read a page this turn and pinned what it found to it. The reply above is the
-            analysis; this opens the page with each fix drawn on the section it's about. */}
-        {message.metadata?.page_findings && (
-          <PageFindingsCard pageFindings={message.metadata.page_findings} />
-        )}
+        {/* A page Blot read this turn is reported in the reply itself, in words. No card. */}
         {message.metadata?.tool_error && (() => {
           // When the error maps to a known integration-missing state (Meta not
           // connected, no products, brand kit not set, etc.), the LLM's prose

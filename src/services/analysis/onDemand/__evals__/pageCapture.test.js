@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 import sharp from "sharp";
 import { scrapeLandingPage, clearScrapeCache } from "../landingPage";
-import { PAGE_SECTION_CAP, VIEWPORTS, renderFullPage } from "../imageBytes";
+import { PAGE_SECTION_CAP, VIEWPORTS } from "../imageBytes";
 
 // vitest does not auto-load Next.js env files; the keys live in .env.local.
 // __evals__ → onDemand → analysis → services → src → root (5 up).
@@ -77,16 +77,8 @@ describe.skipIf(!LIVE)("what the model actually gets handed", () => {
         console.info(`\n  ${key.toUpperCase()} — ${cap.tiles.length} section(s)${cap.tiles_truncated ? " (page continues past the last one)" : " (whole page)"}`);
         console.table(dims);
 
-        // What the VIEWER gets: one continuous image, uncapped by the model's section budget.
-        const full = await renderFullPage(cap.screenshot_url, key);
-        expect(full, `no continuous ${key} page rendered — the viewer would fall back to an error`).toBeTruthy();
-        fs.writeFileSync(path.join(OUT_DIR, `${key}-whole-page.jpg`), Buffer.from(full.data));
-        console.info(
-          `  viewer image: ${full.width}x${full.height} (${Math.round(full.data.length / 1024)}kb)`
-          + `${full.truncated ? " TRUNCATED" : ""} — ${(full.height / full.sectionHeight).toFixed(1)} screens`,
-        );
-
-        expect(full.width).toBe(VIEWPORTS[key].width);
+        // Only the model reads these now. The continuous-page render the viewer used is gone with
+        // the viewer, so the sections ARE the whole artifact and their width is what has to hold.
         expect(dims[0].width).toBe(VIEWPORTS[key].width);
       }
 

@@ -124,10 +124,6 @@ const AdvisorySchema = z.object({
   // granularity on purpose: vision models are unreliable at pixel coordinates but solid at
   // "which of these N images". Null on every non-page advisory.
   page_url: z.string().nullable().optional(),
-  // Which DEVICE the section number belongs to. Numbering restarts per viewport, so a section
-  // without a viewport points the owner at the wrong part of their page.
-  page_viewport: z.string().nullable().optional(),
-  page_section: z.number().nullable().optional(),
   priority_rank: z.number().optional(), // 1-based importance across ALL cards this run (see worklist)
 });
 
@@ -544,11 +540,9 @@ const SYSTEM_PROMPT = [
   "Each page's block names the funnel stage that leaks on it — tie what you see to THAT stage.",
   "ROUTING: a page change is NOT a Meta action and Blot cannot execute it. Route EVERY page fix to an",
   "ADVISORY of kind 'manual_task' (the owner makes the change) with a `monitor` note for the metric to",
-  "watch after, never a recommendation. On every page-fix advisory ALSO set `page_url` to that page's URL",
-  "`page_viewport` to the device you saw it on ('mobile' or 'desktop'), and `page_section` to that",
-  "device's section number (the same one you cite in the text; 1 =",
-  "above the fold) so the owner can be shown the exact slice of their page. If the block says a page",
-  "could not be read but a leak exists, emit a manual_task advisory to open and check it (no page_section).",
+  "watch after, never a recommendation, and set `page_url` to that page's URL. The owner reads the advisory",
+  "and nothing else — there is no viewer, and they never see the numbered sections you were given. If a page",
+  "could not be read but a leak exists, emit a manual_task advisory to open and check it.",
   "",
   "recommendations: the executable moves, as an array — the ONLY rigid structure, because each renders",
   "  as a card with an Approve button that acts on Meta. NEW moves only (re-rank/clear existing ones via",

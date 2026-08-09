@@ -956,10 +956,6 @@ export function createProposePlanDocumentTool(context) {
           businessUrl,
           usesWebsiteDestination,
           objective: args.objective,
-          // Lets the check reuse its own clean read of an unchanged page from an earlier build
-          // instead of paying to look at the same page again. Without these it always reads fresh.
-          supabase,
-          userId,
           // Lights the build checklist's "Checking your landing page" step at the moment the
           // check actually commits to a URL. Supplied by the chat plan build; absent for every
           // other caller, which is why the check treats it as optional.

@@ -62,6 +62,28 @@ describe("destinationKey — what counts as the same page", () => {
   it("keeps the query — ?variant= is a genuinely different page", () => {
     expect(destinationKey("https://shop.com/p?variant=1")).not.toBe(destinationKey("https://shop.com/p?variant=2"));
   });
+
+  // Meta appends tracking to practically every ad link, so this is the COMMON case: several ads
+  // pointing at one product page. Caught live, where ?utm_source=fb made the analyzer scrape the
+  // same 20k-char page twice and hand it to the model as two separate destinations.
+  it("ignores tracking params, which say who sent the visitor and not what they see", () => {
+    const plain = destinationKey("https://shop.com/p");
+    expect(destinationKey("https://shop.com/p?utm_source=fb&utm_campaign=x")).toBe(plain);
+    expect(destinationKey("https://shop.com/p?fbclid=abc123")).toBe(plain);
+    expect(destinationKey("https://shop.com/p?gclid=x&ttclid=y&msclkid=z")).toBe(plain);
+  });
+
+  it("still separates a real variant carrying tracking alongside it", () => {
+    expect(destinationKey("https://shop.com/p?variant=1&utm_source=fb"))
+      .toBe(destinationKey("https://shop.com/p?variant=1&fbclid=zzz"));
+    expect(destinationKey("https://shop.com/p?variant=1&utm_source=fb"))
+      .not.toBe(destinationKey("https://shop.com/p?variant=2&utm_source=fb"));
+  });
+
+  it("does not care what order the params arrived in", () => {
+    expect(destinationKey("https://shop.com/p?color=red&size=l"))
+      .toBe(destinationKey("https://shop.com/p?size=l&color=red"));
+  });
 });
 
 describe("resolveLandingPages", () => {

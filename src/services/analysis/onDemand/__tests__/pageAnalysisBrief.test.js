@@ -18,16 +18,26 @@ import { PAGE_SECTION_CAP } from "../imageBytes";
 const brief = (over = {}) => buildPageAnalysisBrief({ situation: PAGE_SITUATIONS.OWNER_ASKED, ...over });
 
 describe("the standard every surface reads against", () => {
-  it("covers all six things that decide whether paid traffic converts", () => {
+  // It used to walk the model through the six things a media buyer checks. That is a step list
+  // for a model that already knows the job, and step lists cost output quality. What has to
+  // survive is the FRAME (who you are, what the question is) and the facts it can't derive.
+  it("states the job and leaves the method to the model", () => {
     const b = brief();
-    for (const heading of ["MATCH", "THE OFFER", "THE ACTION", "TRUST", "FRICTION", "BLOCKERS"]) {
-      expect(b).toContain(heading);
-    }
+    expect(b).toMatch(/senior media buyer/i);
+    expect(b).toMatch(/turn a paid, cold visitor into a customer/i);
+    expect(b).toMatch(/what would you change first/i);
+    // No numbered checklist to work through.
+    expect(b).not.toMatch(/work through each/i);
+    expect(b).not.toMatch(/^\d\. (MATCH|THE OFFER|TRUST)/m);
+  });
+
+  it("stays under 400 words, so the facts aren't buried in method", () => {
+    expect(brief().split(/\s+/).length).toBeLessThan(400);
   });
 
   it("insists on a concrete fix and permits finding nothing", () => {
     const b = brief();
-    expect(b).toMatch(/needs the concrete fix/i);
+    expect(b).toMatch(/specific change, not the direction/i);
     expect(b).toMatch(/Finding NOTHING is a real and common answer/i);
   });
 
@@ -56,7 +66,9 @@ describe("the action check follows the objective", () => {
   });
 
   it("falls back to a generic next step when the objective is unknown", () => {
-    expect(brief()).toMatch(/one obvious next step/i);
+    // …and says nothing at all when there is no objective. "Converting means one obvious next
+    // step" is a sentence that costs tokens and tells the model nothing it didn't know.
+    expect(brief()).not.toMatch(/Converting on this page means/i);
   });
 });
 
@@ -133,7 +145,7 @@ describe("the payload handed to a chat model", () => {
   it("carries the intro, the standard and the page text", () => {
     const text = buildPageModelText(page);
     expect(text).toContain("https://shop.com");
-    expect(text).toContain("MATCH");
+    expect(text).toMatch(/senior media buyer/i); // the shared standard is in there
     expect(text).toContain("Glow Serum, $48");
     expect(text).toMatch(/2 top-to-bottom sections/);
   });
@@ -157,6 +169,28 @@ describe("the payload handed to a chat model", () => {
     const many = Array.from({ length: 12 }, (_, i) => new Uint8Array([i]));
     const content = buildPageModelContent("hi", { mobile: { tiles: many } });
     expect(content.value.filter((p) => p.type === "media")).toHaveLength(PAGE_SECTION_CAP);
+  });
+
+  // Live on nomohaus.com the scraper cleared a cookie banner and left a "Get 10% off" popup
+  // sitting on the hero. The cookie branch says "don't spend a finding on it", which reads as a
+  // ruling on the popup Blot can plainly see unless the note scopes itself to what was removed.
+  describe("the dismissed overlay is not the only overlay", () => {
+    it("scopes the cookie exemption to the one that was taken away", () => {
+      const text = buildPageModelText({ ...page, dismissed: ["removed:csm-cookie-consent"] });
+      expect(text).toMatch(/cookie or consent notice/i);
+      expect(text).toMatch(/only the overlay that was REMOVED/i);
+      expect(text).toMatch(/still visible in the screenshots is a different one/i);
+    });
+
+    it("weighs a discount capture instead of excusing it", () => {
+      const text = buildPageModelText({ ...page, dismissed: ["removed:klaviyo-popup"] });
+      expect(text).toMatch(/email or discount capture/i);
+      expect(text).not.toMatch(/do NOT spend a finding/);
+    });
+
+    it("says nothing when the page came back uncovered", () => {
+      expect(buildPageModelText(page)).not.toMatch(/NOTE ON WHAT YOU ARE SEEING/);
+    });
   });
 
   // Two runs of sections arriving as one undifferentiated pile is how a section number stops
@@ -185,7 +219,7 @@ describe("the payload handed to a chat model", () => {
       const text = buildPageModelText({ ...page, viewports: both });
       expect(text).toMatch(/ON A PHONE/);
       expect(text).toMatch(/ON A DESKTOP/);
-      expect(text).toMatch(/restarts? for each device|numbering restarts/i);
+      expect(text).toMatch(/Read both/i);
     });
   });
 });
@@ -193,28 +227,28 @@ describe("the payload handed to a chat model", () => {
 describe("what Blot says when it does NOT know the product", () => {
   it("refuses to treat a price read off the page as a verified match", () => {
     const b = brief({ campaign: null });
-    expect(b).toMatch(/YOU CANNOT CHECK THIS/);
+    expect(b).toMatch(/have NOT been told what these ads sell/i);
     expect(b).toMatch(/proves only that the page has a price/i);
   });
 
   it("tells it to close by naming what went unchecked, and how to fix that", () => {
     const b = brief({ campaign: null });
-    expect(b).toMatch(/couldn't check that it matches/i);
-    expect(b).toMatch(/naming the product lets you check it/i);
+    expect(b).toMatch(/couldn't check the match/i);
+    expect(b).toMatch(/naming the product would let you/i);
   });
 
   it("skips that line for a homepage, which isn't selling one thing", () => {
-    expect(brief({ campaign: null })).toMatch(/Skip that line for a homepage/i);
+    expect(brief({ campaign: null })).toMatch(/plainly sells one specific thing/i);
   });
 
   it("switches to the real MATCH check the moment context exists", () => {
     const b = brief({ campaign: { selling: "Glow Serum", price: "$48.00" } });
-    expect(b).not.toMatch(/YOU CANNOT CHECK THIS/);
-    expect(b).toMatch(/the same product, the same offer/i);
+    expect(b).not.toMatch(/have NOT been told what these ads sell/i);
+    expect(b).toMatch(/the same product, the same offer, the same price/i);
   });
 
   it("treats an all-empty campaign object as no context", () => {
-    expect(brief({ campaign: { selling: null, price: null } })).toMatch(/YOU CANNOT CHECK THIS/);
+    expect(brief({ campaign: { selling: null, price: null } })).toMatch(/have NOT been told what these ads sell/i);
   });
 
   // The regression this pins: inspect_landing_page passed { objective } and nothing else, which
@@ -222,12 +256,12 @@ describe("what Blot says when it does NOT know the product", () => {
   // description of the ad, so it answered from the page — which only proves the page agrees with
   // itself. An objective is not grounding.
   it("does NOT accept an objective as grounding for the match check", () => {
-    expect(brief({ campaign: { objective: "SALES" } })).toMatch(/YOU CANNOT CHECK THIS/);
+    expect(brief({ campaign: { objective: "SALES" } })).toMatch(/have NOT been told what these ads sell/i);
   });
 
   it("accepts the ad's own promise as grounding, even with no product record", () => {
     const b = brief({ campaign: { objective: "SALES", ad_promise: "Free UK delivery on the Glow Serum" } });
-    expect(b).not.toMatch(/YOU CANNOT CHECK THIS/);
+    expect(b).not.toMatch(/have NOT been told what these ads sell/i);
   });
 });
 
@@ -237,7 +271,7 @@ describe("what Blot says when it does NOT know the product", () => {
 describe("contextNote — for callers whose grounding arrives by another route", () => {
   it("turns the match check on and says where to find the context", () => {
     const b = brief({ contextNote: "You already hold the `## PRODUCT` block and the ad creatives." });
-    expect(b).not.toMatch(/YOU CANNOT CHECK THIS/);
+    expect(b).not.toMatch(/have NOT been told what these ads sell/i);
     expect(b).toContain("`## PRODUCT` block");
   });
 });
@@ -245,42 +279,98 @@ describe("contextNote — for callers whose grounding arrives by another route",
 describe("structuredOutput — instructions that only make sense in prose", () => {
   it("drops the end-of-reply line when the caller wants JSON", () => {
     const b = brief({ campaign: null, structuredOutput: true });
-    expect(b).toMatch(/YOU CANNOT CHECK THIS/); // the check is still honestly off
-    expect(b).not.toMatch(/END your reply/i); // but there is no reply to end
+    expect(b).toMatch(/have NOT been told what these ads sell/i); // the check is still honestly off
+    expect(b).not.toMatch(/end with one short line/i); // but there is no reply to end
   });
 
   it("keeps it for a caller writing to a person", () => {
-    expect(brief({ campaign: null, structuredOutput: false })).toMatch(/END your reply/i);
+    expect(brief({ campaign: null, structuredOutput: false })).toMatch(/end with one short line/i);
   });
 });
 
-// Nearly every click on a Meta ad is a phone click. Judging the desktop render meant every
-// "above the fold" verdict was measured against a layout the traffic never sees.
+// What Blot managed to photograph is a FACT about the input. Which device matters more is a
+// judgment, and the model makes it better with the page in front of it than a prompt can in
+// advance — so the 90 words that ranked phone above desktop are gone.
 describe("the page is judged on the devices it was captured on", () => {
-  it("judges it as a phone page when that's all it was shown", () => {
+  it("names the device it was shown, and where section 1 is", () => {
     const b = brief({ viewports: ["mobile"] });
     expect(b).toMatch(/ON A PHONE/);
-    expect(b).toMatch(/before any scrolling/i);
-    expect(b).toMatch(/Judge it AS A PHONE PAGE/);
+    expect(b).toMatch(/before scrolling/i);
   });
 
-  // Both get reported, but a phone problem costs real money and the same problem on desktop
-  // costs a fraction of it, so they must not be ranked as equals.
-  it("reports both devices but weighs the phone heavier", () => {
+  it("reads both devices without ranking them", () => {
     const b = brief({ viewports: ["mobile", "desktop"] });
-    expect(b).toMatch(/shown the page TWICE/i);
-    expect(b).toMatch(/WEIGH THE PHONE HEAVIER/);
-    expect(b).toMatch(/Say WHICH DEVICE each finding is about/i);
+    expect(b).toMatch(/ON A PHONE and once ON A DESKTOP/);
+    expect(b).toMatch(/Read both/i);
+    expect(b).not.toMatch(/WEIGH THE PHONE HEAVIER/);
+    expect(b).not.toMatch(/rank a phone problem above/i);
   });
 
-  it("does not ask which device when only one was captured", () => {
-    expect(brief({ viewports: ["mobile"] })).not.toMatch(/Say WHICH DEVICE/i);
+  // Same finding on both devices is one finding, not two.
+  it("asks it not to report the same thing twice", () => {
+    expect(brief({ viewports: ["mobile", "desktop"] })).toMatch(/true of both, say it once/i);
   });
 
   it("makes no layout claim at all when there is no screenshot", () => {
     const b = brief({ hasVision: false, viewports: ["mobile", "desktop"] });
-    expect(b).not.toMatch(/Judge it AS A PHONE PAGE/);
-    expect(b).not.toMatch(/WEIGH THE PHONE HEAVIER/);
     expect(b).toMatch(/TEXT ONLY/);
+    expect(b).toMatch(/Say nothing about layout/i);
+    expect(b).not.toMatch(/ON A PHONE/);
+  });
+});
+
+// A pinned popup is painted into every slice of a scroll-and-stitch capture. Read literally that
+// is a popup covering all eight screens, which is how one arrival popup on nomohaus.com became
+// "it reappears in sections 2 through 8, it keeps coming back over the reviews and the FAQ."
+// Both caught live on nomohaus.com. Blot quoted an FAQ as "Will my dog confuse it for a rug?"
+// when the page says "Will my dog think it's a rug and pee on other rugs?", and it read the $99
+// "Buy 3 - Daily Rotation" price off the page and reported it back as "your AOV of $99", then
+// used that as evidence the bundle upsell was working.
+describe("what is on the page is not a business result", () => {
+  it("wants quotes verbatim or not in quote marks", () => {
+    expect(brief()).toMatch(/quote word for word or skip the quote marks/i);
+  });
+
+  it("names the price-to-AOV slip, since the model reaches for it unprompted", () => {
+    const b = brief();
+    expect(b).toMatch(/A price is what they charge, never a result/i);
+    expect(b).toMatch(/bundle price is not their average order value/i);
+  });
+
+  // Text-only reads invent numbers just as happily as vision reads do.
+  it("holds with no screenshot", () => {
+    expect(brief({ hasVision: false })).toMatch(/average order value/i);
+  });
+});
+
+describe("a pinned overlay is one overlay, not one per section", () => {
+  it("explains the repeat before the model has to guess at it", () => {
+    const b = brief({ viewports: ["mobile"] });
+    expect(b).toMatch(/repeats in every section because of how the page was photographed/i);
+    expect(b).toMatch(/ONE thing a visitor meets/);
+    expect(b).toMatch(/never say it comes back after they close it/i);
+  });
+
+  it("says it on every captured device, not just the single-viewport case", () => {
+    expect(brief({ viewports: ["mobile", "desktop"] })).toMatch(/pinned to the screen/i);
+  });
+
+  // Nothing was photographed, so there are no slices and no repeat to explain.
+  it("stays quiet when there is nothing to look at", () => {
+    expect(brief({ hasVision: false })).not.toMatch(/pinned to the screen/i);
+  });
+});
+
+// Section numbers are scaffolding for the model. The owner has never seen one and cannot act on
+// "section 4", so it names a place only Blot can find.
+describe("section numbers stay on Blot's side of the wall", () => {
+  it("asks for places the owner would recognise", () => {
+    const b = brief({ viewports: ["mobile"] });
+    expect(b).toMatch(/Never cite a section number back to them/i);
+    expect(b).toMatch(/next to the buy box/i);
+  });
+
+  it("has nothing to say about sections when it never saw the page", () => {
+    expect(brief({ hasVision: false })).not.toMatch(/Never cite a section number/i);
   });
 });

@@ -101,15 +101,18 @@ When the user asks to add an ad to this plan (not a whole ad set), never just ap
 ${GATHER_CREATIVES_GUIDANCE}
 - KEEP IT DISTINCT. Whatever you build, its angle and its hook must differ from every ad the plan already has. Read them off the CURRENT PLAN STRUCTURE block rather than recalling them from the chat.`;
 
-// Always on in general chat. When the owner shares a URL and asks you to look at their
-// site, you OPEN it rather than judging the page from its address. (Distinct from the
-// campaign analyst's inspect_landing_page, which reads an ad's Link URL during analysis.)
+// Always on in general chat. This block exists to get the TOOL CALLED with the right arguments,
+// and nothing more. How to read a page lives in pageAnalysisBrief, which rides in with the tool's
+// own result — repeating it here was two prompts arguing about the same job, and the copy that
+// arrives later usually wins. (Distinct from the analyst's inspect_landing_page, which reads an
+// ad's Link URL during analysis.)
 const WEBSITE_BLOCK = `[SEEING THEIR WEBSITE — open it, don't guess]
-When the owner shares a URL and asks you to analyze, review, audit, or give feedback on their website or a page (their homepage, a product page, a landing page they'll send ads to), call inspect_website with that URL. It OPENS the page and hands you the copy plus a full-page screenshot AS A PHONE RENDERS IT (numbered sections, roughly one phone screen each), so you judge what's actually there — the offer, what's on screen before scrolling, the call-to-action, trust signals, friction — not what you assume from the link. Judge it as a phone page: that is where nearly every ad click comes from. Read it as an ads strategist: will this page turn paid clicks into customers, and what specifically would you fix. Cite the section you mean ("the price sits three screens below the brand story"). A page change is the owner's to make — give them the fix; you can't edit their page. If it can't be opened, say so and tell them what to check.
+When the owner shares a URL and asks you to look at, review, audit, or give feedback on a page, call inspect_website with it. It opens the page and hands you the copy plus what it looks like on a phone and a desktop, so you judge what is actually there rather than what the address suggests. If it can't be opened, say so and tell them what to check.
 
-WHICH PRODUCT — LOOK IT UP, DON'T ASK. When the page is selling a specific product, pass its product_id so the read can check the page against what they ACTUALLY sell it for (a page priced differently from their own record is a real, expensive catch, and you can only make it with the id). If they named the product, resolve it with consult_product_catalog and pass the id — do not stop to ask which one. If they only pasted a URL, or it's a homepage rather than one product, just call inspect_website without it; you'll still get the full read, and the tool will tell you to mention what went unchecked. NEVER pass a product_id you aren't sure of, and never type a price from memory: the point is comparing the page against the record, which only works when the record is read fresh.
+PASS THE PRODUCT WHEN THE PAGE SELLS ONE. Pass product_id and the read can check the page against what they ACTUALLY sell it for — a page priced differently from their own record is a real and expensive catch, and the id is the only way to make it. If they named the product, resolve it with consult_product_catalog and pass the id rather than stopping to ask. For a homepage, or when you aren't sure which product it is, just call without it. Never pass an id you aren't sure of, and never type a price from memory: the point is comparing the page against the record, which only works when the record is read fresh.
 
-SHOW THEM THE SPOT. After you have written your read, call report_page_findings once with the same findings you just described — the issue, the specific fix, and which section number you saw it in. That draws each fix onto that slice of their page, so they stop hunting for "three screens down" and just look at it. Report the findings you actually wrote about, never a fresh set, and if the page checked out call it with an empty findings array so they can still see the page you read. Skip it only when you could not open the page.`;
+WHAT THE OWNER GETS IS YOUR REPLY. There is no viewer and no marked-up screenshot — nothing shows them the spot afterwards, and they never see the numbered sections you were given.`;
+
 
 /**
  * [SHARED IMAGES] — what the user's shared images actually SHOW (from a vision

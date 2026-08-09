@@ -57,6 +57,16 @@ function destinationMovedTo(planData, check) {
   return destinationKey(now) === destinationKey(check.url) ? null : now;
 }
 
+// Two model-written sentences into one line, without assuming either does or doesn't end in a
+// full stop.
+function joinSentences(a, b) {
+  const first = String(a || "").trim().replace(/[.!?]+$/, "");
+  const second = String(b || "").trim();
+  if (!first) return second;
+  if (!second) return first;
+  return `${first}. ${second}`;
+}
+
 function destinationEntries(planData) {
   const check = planData?.destination_check;
   if (!check?.url) return { advisories: [], verified: [] };
@@ -80,12 +90,9 @@ function destinationEntries(planData) {
       verified: [{
         id: "landing_page",
         title: "Your landing page",
-        // Reused reads date themselves. This row is the receipt for a check the owner can't
-        // otherwise see, so it has to be a receipt for what actually happened: Blot confirmed
-        // the page's wording is unchanged and stood by the read it already had.
-        detail: check.reused
-          ? `It sells what these ads promise. Blot read it ${relativeTime(check.checked_at)} and nothing on it has been reworded since.`
-          : "It sells what these ads promise. Nothing stood out.",
+        // The receipt for a check the owner can't otherwise see. Every build reads the page now,
+        // so there is only ever one thing this can say.
+        detail: "It sells what these ads promise. Nothing stood out.",
         url: check.url,
       }],
     };
@@ -110,8 +117,12 @@ function destinationEntries(planData) {
     advisories: [{
       id: "destination_findings",
       title: `${findings.length} thing${findings.length === 1 ? "" : "s"} to fix on your landing page`,
-      why: `Blot read ${check.url} before building this plan.`,
-      steps: findings.map((f) => `${f.issue}. ${f.fix}`),
+      // No URL in the prose: the row renders `url` as its own link right below this line, and
+      // printing a long product URL twice in three lines is most of what the card looks like.
+      why: "Blot read this page before building the plan.",
+      // The model writes each half as a sentence, so it already ends in punctuation — joining
+      // with ". " gave every finding a double full stop on the Review step.
+      steps: findings.map((f) => joinSentences(f.issue, f.fix)),
       url: check.url,
     }],
     verified: [],

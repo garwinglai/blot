@@ -26,7 +26,15 @@ const LANDING_STAGES = new Set([
   "purchases",
   "leads",
 ]);
-const MAX_MARKDOWN_CHARS = 8000;
+// The whole page, for any page a person would call a landing page. 8000 was cutting a normal
+// Shopify product page at 38% — nomohaus.com's is 20,905 characters — and the back half is where
+// shipping, returns, FAQs and reviews live. Every surface was therefore judging trust signals it
+// had never been given, and reporting them absent with a confident fix.
+//
+// Text is the cheap half of a page read: 25k characters is ~6k tokens, against ~14k tokens for
+// ONE visual read of the same page. A cap that saves 4k tokens and costs a false finding is the
+// wrong trade.
+const MAX_MARKDOWN_CHARS = 25000;
 // How many DISTINCT destinations one analysis audits, and how far down the ranked leakers we
 // walk to find them. Most campaigns run one or two pages, so the caps only bite on odd ones.
 const MAX_DESTINATIONS = 3;
@@ -75,14 +83,27 @@ export function pickCandidate(facts) {
   return pickCandidates(facts)[0] || null;
 }
 
+// Params that identify WHO SENT the visitor, never WHAT THEY SEE. Meta appends these to
+// practically every ad link, so leaving them in the dedupe key means the common case — several
+// ads pointing at one product page with different UTMs — reads as several different pages.
+const TRACKING_PARAMS = /^(utm_|fbclid$|gclid$|ttclid$|msclkid$|igshid$|_ga$|mc_[ce]id$|ref$|epik$|twclid$|li_fat_id$|dclid$|yclid$|wbraid$|gbraid$)/i;
+
 // Dedupe key for "same page". A campaign routinely points several ads at one URL that differs
-// only by a tracking hash or a trailing slash, and auditing it twice burns a scrape + six image
-// tiles to say the same thing. Query stays in the key: ?variant= genuinely changes the page.
+// only by tracking, a trailing slash or a hash, and auditing it twice burns a scrape plus a full
+// set of image tiles to tell the analyzer the same thing twice.
+//
+// The rest of the query stays: ?variant= and ?color= genuinely change what a visitor lands on,
+// and treating those as one page would hide a real mismatch between an ad and its destination.
 export function destinationKey(url) {
   try {
     const u = new URL(url);
     const path = u.pathname.replace(/\/+$/, "");
-    return `${u.protocol}//${u.host.toLowerCase()}${path}${u.search}`;
+    // Sorted, so ?a=1&b=2 and ?b=2&a=1 are one page rather than two.
+    const params = [...u.searchParams.entries()]
+      .filter(([k]) => !TRACKING_PARAMS.test(k))
+      .sort(([a], [b]) => a.localeCompare(b));
+    const search = params.length ? `?${params.map(([k, v]) => `${k}=${v}`).join("&")}` : "";
+    return `${u.protocol}//${u.host.toLowerCase()}${path}${search}`;
   } catch {
     return String(url);
   }
@@ -299,6 +320,11 @@ async function captureViewport(client, url, viewport, screenshots = true) {
     tiles: shot?.tiles || [],
     tiles_truncated: !!shot?.truncated,
     dismissed: parseDismissed(doc),
+    // Whether the server said this page EXISTS. A 404 still returns a perfectly readable page —
+    // Shopify's "Page not found" screen has a header, a search box and product links — so without
+    // the status every surface happily reviews a dead link as if it were the landing page, and
+    // reports back on the store's 404 template. Observed live.
+    http_status: doc?.metadata?.statusCode ?? null,
   };
 }
 
@@ -372,9 +398,28 @@ async function runScrape(url, wanted, screenshots = true) {
     // review a page state no visitor reaches: an email popup covering the hero is a real thing an
     // ad strategist should raise, and removing it silently would mean Blot never mentions it.
     dismissed: [...new Set([...(mobile?.dismissed || []), ...(desktop?.dismissed || [])])],
+    // What the server said about this address. Mobile is the source of record; desktop only
+    // answers when the phone capture never reported one.
+    http_status: mobile?.http_status ?? desktop?.http_status ?? null,
     viewports: {
       mobile: viewportEntry(mobile),
       desktop: viewportEntry(desktop),
     },
   };
+}
+
+/**
+ * Did this address actually resolve to a page?
+ *
+ * A dead link is not a bad landing page, it is a different problem with a different fix, and the
+ * two are indistinguishable from the text alone: a Shopify 404 renders a full page with the store
+ * header, a search box and product links, so a page read of one comes back with confident findings
+ * about a template no customer was ever meant to convert on.
+ *
+ * Unknown status counts as fine. Firecrawl does not always report one, and refusing to read a page
+ * because we could not confirm it exists would break the common case to guard the rare one.
+ */
+export function isDeadPage(scraped) {
+  const status = scraped?.http_status;
+  return typeof status === "number" && status >= 400;
 }

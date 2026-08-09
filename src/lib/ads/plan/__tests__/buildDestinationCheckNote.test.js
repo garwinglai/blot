@@ -27,30 +27,21 @@ describe("nothing to say", () => {
   });
 });
 
-describe("a clean page — Blot knows, and decides for itself whether to say so", () => {
+describe("a clean page — the outcome with no other trace", () => {
   const note = buildDestinationCheckNote(withCheck({ url: URL, status: "clean", findings: [] }));
 
-  it("still tells the model the page was opened and what came of it", () => {
-    expect(note).toBeTruthy();
-    expect(note).toContain(URL);
-  });
-
-  // The plan card reports a clean page on its own now, so an instruction to also mention it
-  // bought a second copy of the same receipt — and the instruction was doing the talking.
-  it("does not order a sentence about it, or budget one", () => {
-    expect(note).not.toMatch(/one line at most/i);
-    expect(note).not.toMatch(/mention it in passing/i);
-    expect(note).not.toMatch(/don't dwell/i);
-  });
-
-  it("leaves it to Blot to judge whether it's relevant to what was asked", () => {
-    expect(note).toMatch(/only bring it up if it's relevant/i);
-  });
-
-  it("states the fact without dictating the sentence, so the reply stays in Blot's voice", () => {
-    // An earlier version handed over a sample line and the model shipped it near-verbatim,
-    // which is how a reply starts sounding recited.
+  it("tells the model which page was read and what came of it", () => {
     expect(note).toMatch(/^FACT:/);
+    expect(note).toContain(URL);
+    expect(note).toMatch(/found nothing wrong with it/i);
+  });
+
+  // With the findings card gone, this reply is the only thing standing between "your page checks
+  // out" and "nobody ever opened your page" — which look identical from the outside. Blot cannot
+  // know that from anywhere else, so it's stated as a fact about the product, not as an order.
+  it("tells it that nothing else in the chat says any of this", () => {
+    expect(note).toMatch(/your reply is the only place they hear it/i);
+    expect(note).toMatch(/Review step before launch lists all of it/i);
   });
 });
 
@@ -66,6 +57,9 @@ describe("a page with problems", () => {
     }),
   );
 
+  // Everything, not a curated subset. An earlier version withheld the warns and told Blot to
+  // mention that it had some — which decided, in advance and without seeing the conversation,
+  // something Blot is better placed to judge while holding it.
   it("hands over every finding with its fix", () => {
     expect(note).toContain("Page sells a different product");
     expect(note).toContain("Point the ads at the serum page");
@@ -73,12 +67,52 @@ describe("a page with problems", () => {
     expect(note).toContain("Show the $48 price");
   });
 
-  it("says it doesn't block the launch", () => {
-    expect(note).toMatch(/doesn't block the launch/i);
+  // Severity as a plain consequence, not a label Blot has to decode into a house taxonomy.
+  it("says what each severity MEANS rather than naming a tier", () => {
+    expect(note).toMatch(/would stop the campaign working at all/i);
+    expect(note).toMatch(/would not stop it working/i);
+    expect(note).not.toMatch(/\bcritical\b/);
   });
 
-  it("forbids adding findings beyond the list", () => {
-    expect(note).toMatch(/don't add findings of your own/i);
+  it("states the facts Blot can't see: how many, nothing else, nothing blocks", () => {
+    expect(note).toMatch(/None of it blocks the launch/i);
+    expect(note).toMatch(/and nothing else/i);
+    // The count, because "one thing worth fixing" then a list of three is what happens without
+    // a number in hand. It's a fact about the findings, not an instruction about the sentence.
+    expect(note).toMatch(/You found 2 things/);
+  });
+
+  it("counts a single finding in the singular", () => {
+    const one = buildDestinationCheckNote(
+      withCheck({ url: URL, status: "issues", findings: [{ severity: "warn", issue: "i", fix: "f" }] }),
+    );
+    expect(one).toMatch(/You found 1 thing,/);
+  });
+});
+
+// The whole point of the rewrite. These notes carry what happened; how to say it is Blot's, and
+// an instruction that specific is easier to follow than to absorb — the replies came out recited.
+describe("it hands over facts, never a script", () => {
+  const every = [
+    { url: URL, status: "clean", findings: [] },
+    { url: URL, status: "clean", findings: [], reused: true, checked_at: "2026-08-01T00:00:00Z" },
+    { url: URL, status: "issues", findings: [{ severity: "critical", issue: "i", fix: "f" }] },
+    { url: URL, status: "issues", findings: [{ severity: "warn", issue: "i", fix: "f" }] },
+    { url: URL, status: "unreachable" },
+    { url: URL, status: "empty" },
+  ].map((c) => buildDestinationCheckNote(withCheck(c)));
+
+  it.each([
+    ["a length budget", /in one (short )?line|keep it to a line|one line at most/i],
+    ["an ordering rule", /worst[- ]costing first|lead with/i],
+    ["something to withhold", /don't list|don't bring|unless they ask|only bring it up/i],
+    ["a sentence to write", /tell (them|the user) that|say so in/i],
+  ])("never dictates %s", (_label, pattern) => {
+    for (const n of every) expect(n).not.toMatch(pattern);
+  });
+
+  it("still states every one as a fact", () => {
+    for (const n of every) expect(n).toMatch(/^FACT:/);
   });
 });
 
@@ -86,7 +120,7 @@ describe("the page couldn't be read", () => {
   it("is honest that an unreachable page may just be blocking bots", () => {
     const note = buildDestinationCheckNote(withCheck({ url: URL, status: "unreachable" }));
     expect(note).toMatch(/blocks automated visits/i);
-    expect(note).toMatch(/confirm it works/i);
+    expect(note).toMatch(/nothing has confirmed this page works/i);
   });
 
   it("covers an empty page and a non-web destination", () => {
@@ -94,8 +128,9 @@ describe("the page couldn't be read", () => {
     expect(buildDestinationCheckNote(withCheck({ url: "myapp://x", status: "not_a_web_page" }))).toMatch(/not a normal web address/i);
   });
 
-  it("asks the owner to check it themselves, since Blot couldn't", () => {
+  it("says plainly that nobody has looked, rather than telling Blot what to ask for", () => {
     const note = buildDestinationCheckNote(withCheck({ url: URL, status: "unreachable" }));
-    expect(note).toMatch(/open it themselves/i);
+    expect(note).toMatch(/nobody has looked at it/i);
+    expect(note).not.toMatch(/ask them to/i);
   });
 });

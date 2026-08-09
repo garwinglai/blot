@@ -62,7 +62,7 @@ export default function LaunchReviewView({
       {/* The non-blocking half: what would cost money but doesn't stop the push, then what
           Blot checked and found fine. One source (buildPreLaunchAdvisories) so the page can't
           report "all clear" while a check it doesn't know about holds something. */}
-      <LaunchAdvisories planId={plan?.id} planData={planData} />
+      <LaunchAdvisories planId={plan?.id} />
 
       {planAudience?.list && (
         <section>

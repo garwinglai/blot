@@ -57,21 +57,32 @@ function hasMatchGrounding(campaign) {
 }
 
 /**
- * The shared instruction block for reading a page. Callers append their own OUTPUT rules
- * (structured findings, advisory routing, chat prose) — this covers only how to READ.
+ * The shared instruction block for reading a page.
+ *
+ * DELIBERATELY SHORT. This used to be a 600-word brief that walked a frontier model through the
+ * six things a media buyer checks and told it to weigh the phone heavier than the desktop. Almost
+ * none of that was information the model lacked — it was a step list, and step lists written for
+ * older models measurably reduce output quality on current ones. What's left is only what Blot
+ * knows and the model cannot work out from the page:
+ *
+ *   FACTS   — what it is looking at (which devices, whether it got the whole page, what was
+ *             covering it), what these ads sell and promise, and what "converting" means here.
+ *   MOMENT  — nothing spent yet / money already leaking / the owner just asked. This is what
+ *             changes the read, and it is the only thing that differs between the four surfaces.
+ *   GUARDS  — the handful of failure modes worth naming: inventing a price, padding a clean page,
+ *             claiming a layout it couldn't see, calling something missing it wasn't shown.
+ *
+ * How to READ a page is left to the model. Every surface calls this, so one page still can't come
+ * back "fine" from one and carry five problems from another.
  *
  * @param {Object} params
  * @param {string} params.situation      one of PAGE_SITUATIONS
  * @param {Object} [params.campaign]     what the ads sell + promise, when known
- * @param {string} [params.campaign.objective]
  * @param {string} [params.leakNote]     the funnel stage that is leaking, when known
  * @param {boolean} [params.partialView] true when only part of the page was captured
  * @param {string} [params.contextNote]  for callers whose campaign context reaches the model by
- *   another route (the analyzer ships the product, the plan, and the ad creatives in its own fact
- *   sheet). Names where to find it, and turns the MATCH check back ON. Without this the brief
- *   would tell the single best-informed surface in the product that it knows nothing.
- * @param {boolean} [params.structuredOutput] true when the caller wants JSON, not prose — drops
- *   the instructions that only make sense when writing a reply to a person.
+ *   another route (the analyzer ships the product, the plan, and the creatives in its fact sheet).
+ * @param {boolean} [params.structuredOutput] true when the caller wants JSON, not prose.
  * @returns {string}
  */
 export function buildPageAnalysisBrief({
@@ -84,65 +95,81 @@ export function buildPageAnalysisBrief({
   structuredOutput = false,
   viewports = ["mobile"],
 }) {
-  const hasDesktop = viewports.includes("desktop");
-  const hasMobile = viewports.includes("mobile");
   // Whether MATCH is even answerable. Without knowing what the ads sell and what it costs there
-  // is nothing to compare the page against — and the failure mode to avoid is the model reading
-  // a price OFF the page and reporting it as verified, which looks like a check and is not one.
+  // is nothing to compare the page against — and the failure mode is the model reading a price
+  // OFF the page and reporting it as verified, which looks like a check and is not one.
   const hasContext = !!contextNote || hasMatchGrounding(campaign);
   return [
-    hasVision
-      ? "You are a senior media buyer reading the page a campaign's clicks land on. You can SEE the page and read its text. Judge it the way someone who spends money on traffic judges it: will this page turn a paid, cold visitor into a customer."
-      : "You are a senior media buyer reading the page a campaign's clicks land on. You have its TEXT ONLY, in page order — no screenshot. Judge it the way someone who spends money on traffic judges it: will this page turn a paid, cold visitor into a customer.",
-    // The two viewports fail in different ways, and a section number is meaningless until you know
-    // which device it belongs to. Both are shown as numbered sections of roughly one screen each,
-    // so "section 1" is literally the first thing a visitor sees on that device.
-    hasVision && hasDesktop && hasMobile
-      ? "You are shown the page TWICE: once ON A PHONE and once ON A DESKTOP, each sliced top to bottom into numbered sections of roughly one screen (section 1 is what a visitor sees when the page opens, before any scrolling). They are labelled, and the section numbers restart for each device."
-      : hasVision
-        ? `You are shown the page as it renders ON A ${hasDesktop ? "DESKTOP" : "PHONE"}, sliced top to bottom into numbered sections of roughly one screen (section 1 is what a visitor sees when the page opens, before any scrolling).`
-        : "",
-    // Meta traffic is overwhelmingly phone traffic, so the phone is the real page. Saying this out
-    // loud stops the model treating a stacked mobile column as "cluttered", and stops it spending
-    // the owner's attention on a desktop nit when the phone view is where the money is.
-    hasVision && hasMobile && hasDesktop
-      ? "WEIGH THE PHONE HEAVIER. Nearly everyone who clicks a Meta ad is on a phone, so a phone problem costs real money and the same problem on desktop costs a fraction of it. Report BOTH — desktop breaks in ways a phone never shows you (a collapsed nav, a hero that eats the whole screen, a buy button stranded off to one side) — but rank a phone problem above a desktop one, and never repeat the same finding twice just because it appears on both. When it appears on both, say so once and attach it to the phone."
-      : hasVision && hasMobile
-        ? "Judge it AS A PHONE PAGE. Nearly everyone who clicks a Meta ad is on a phone, so this capture is the page as it really gets seen — not a shrunken desktop site. Scrolling is cheap on a phone; making someone hunt is not."
-        : "",
+    "You are a senior media buyer reading the page a campaign's clicks land on. Judge it the way someone who spends their own money on traffic judges it: will this turn a paid, cold visitor into a customer, and what would you change first.",
     "",
-    "WHAT DECIDES THAT — work through each, and only report what you can actually see:",
-    hasContext
-      ? `1. MATCH. Does the page deliver what the ad promised: the same product, the same offer, the same claim, the same price. A visitor who clicks an ad and lands on something different leaves immediately, and this is the single most expensive defect there is.${contextNote ? ` ${contextNote}` : ""}`
-      : `1. MATCH — YOU CANNOT CHECK THIS. Nobody has told you what these ads sell or what the product costs, so you have nothing to compare the page against. Do NOT infer it from the page and then report it as verified: reading a price off the page proves only that the page has a price.${structuredOutput ? "" : " If the page is plainly selling one specific thing, END your reply with one short line saying you couldn't check that it matches what they're actually selling, and that naming the product lets you check it. Skip that line for a homepage or anything that isn't selling a single thing."}`,
-    `2. THE OFFER. Is it obvious what this is, what it costs, and why it is worth it, without scrolling or hunting.`,
-    `3. THE ACTION. Is there ${conversionAction(campaign?.objective)}, and is it obvious. One clear action beats several competing ones.`,
-    "4. TRUST. Reviews, guarantees, returns, real photos, anything that answers 'why should I believe you' — present at the point where a visitor decides, not buried at the bottom.",
-    "5. FRICTION. Anything that makes a visitor work, wait, or hesitate: a wall of text before the point, a form asking more than it needs, an interstitial, unclear shipping or pricing, a slow-looking page.",
-    "6. BLOCKERS. An error page, a holding page, a login wall, an empty page, or a page that plainly is not the one these ads should point at.",
+    hasVision ? capturesLine(viewports) : "You have the page's TEXT ONLY, in page order. Say nothing about layout, position, or what is above the fold — you cannot see the page, and where something sits in the text is weak evidence of where it sits on the screen.",
+    // The last line is the load-bearing one. A page cut short and a page missing something look
+    // identical from inside the model, and it will confidently write the fix for a section it was
+    // simply never given.
+    partialView
+      ? hasVision
+        ? "You were shown only PART of this page. Judge the layout from the sections you got, lean on the text for the rest, and never call something missing when you were not shown where it would be."
+        : "You were given only PART of this page's text — it runs on past where your copy stops. Judge what you were given and do NOT say anything is missing from the page: you cannot tell the difference between absent and past the cut."
+      : "",
     "",
     SITUATION_FRAMING[situation] || SITUATION_FRAMING[PAGE_SITUATIONS.OWNER_ASKED],
     leakNote ? `The measured leak: ${leakNote}` : "",
     "",
-    "HOW TO REPORT IT:",
-    "- Cite what you actually saw, and where ('the price and Add to Cart sit three screens down, under the brand story'). A finding a stranger could have written without opening the page is not worth reporting.",
-    "- Every finding needs the concrete fix. Not 'strengthen the offer' — say what to change it to.",
-    "- Finding NOTHING is a real and common answer. Say so plainly rather than manufacturing something. Padding a good page with filler teaches the owner to skim past the findings that matter.",
-    "- Rank by money: what costs the most goes first.",
-    "- Never invent a price, a claim, a review, or anything else that is not on the page.",
-    !hasVision
-      ? "- You CANNOT see the layout. Never claim anything is 'above the fold', 'buried', or 'below the fold', and make no visual or design judgment. Position in the text is weak evidence of position on the page, so do not lean on it."
-      : partialView
-        ? "- You were shown only PART of this page. Judge the layout only from the sections you actually got, lean on the text for the rest, and never call something missing when you were not shown where it would be."
-        : "",
-    hasVision && hasDesktop && hasMobile
-      ? "- Say WHICH DEVICE each finding is about, and give the section number from that device's run of sections. A section number attached to the wrong device points the owner at the wrong part of their page."
-      : "",
-    "- The owner makes the change themselves. Blot cannot edit their page, so give them the fix rather than offering to do it.",
+    // The one check the page cannot answer about itself, and the reason Blot reads pages at all.
+    hasContext
+      ? `Check the page against what these ads actually sell and promise${contextNote ? `. ${contextNote}` : " (below)"} — the same product, the same offer, the same price. A page that disagrees with that record is the most expensive defect there is, and the only one you need outside information to catch.`
+      : `You have NOT been told what these ads sell or what it costs, so you cannot check that the page matches them. Do not infer it from the page and report it as verified: reading a price off the page proves only that the page has a price.${structuredOutput ? "" : " If the page plainly sells one specific thing, end with one short line saying you couldn't check the match and that naming the product would let you."}`,
+    campaign?.objective ? `Converting on this page means ${conversionAction(campaign.objective)}.` : "",
+    "",
+    "REPORTING:",
+    "- Cite what you actually saw, and where. A finding a stranger could have written without opening the page is not worth reporting.",
+    // The section numbers are an artifact of how the page was handed over. The owner has never
+    // seen them and cannot act on one, so "section 4" names a place only Blot can find.
+    hasVision ? "- Section numbers are yours, not theirs. Point at places the owner can see: the first screen, next to the buy box. Never cite a section number back to them." : "",
+    "- Give the specific change, not the direction. Not 'strengthen the offer' — say what to change it to.",
+    "- Worst money first.",
+    "- Finding NOTHING is a real and common answer. Say so plainly rather than manufacturing something: padding a good page teaches the owner to skim past the findings that matter.",
+    // Two ways a page read invents facts, both caught live on nomohaus.com. It quoted an FAQ as
+    // "Will my dog confuse it for a rug?" when the page says "Will my dog think it's a rug and pee
+    // on other rugs?", and it read the $99 "Buy 3" bundle price off the page and reported it back
+    // as "your AOV of $99", as evidence the upsell was working.
+    "- Never invent a price, a claim, a review, or a quote: quote word for word or skip the quote marks. A price is what they charge, never a result. A bundle price is not their average order value.",
+    "- The owner makes the change themselves. Blot cannot edit their page, so hand them the fix rather than offering to do it.",
   ]
     .filter(Boolean)
     .join("\n");
 }
+
+// What Blot managed to photograph. A fact about the input, not a ranking: the two devices are
+// read the same way and reported the same way. There used to be 90 words here weighting the phone
+// above the desktop, which is a judgment the model makes better with the page in front of it.
+function capturesLine(viewports) {
+  const mobile = viewports.includes("mobile");
+  const desktop = viewports.includes("desktop");
+  const slices = "sliced top to bottom into numbered sections of about one screen each, in order — section 1 is what a visitor sees before scrolling";
+  const both = mobile && desktop;
+  return [
+    both
+      ? `You are shown the page twice, once as it renders ON A PHONE and once ON A DESKTOP, each ${slices}. Read both. Name the device when a finding belongs to one of them, and when it is true of both, say it once.`
+      : `You are shown the page as it renders ON A ${desktop ? "DESKTOP" : "PHONE"}, ${slices}.`,
+    STICKY_OVERLAY_LINE,
+  ].join(" ");
+}
+
+// Why a popup appears eight times in an eight-section capture.
+//
+// The page is photographed by scrolling and stitching, so anything pinned to the screen — a
+// discount popup, a sticky header, a chat bubble, a cookie bar — gets painted into EVERY slice at
+// the same offset. From inside the model that is indistinguishable from a popup that re-fires
+// after you close it, and the model reaches for the more alarming reading: observed live on
+// nomohaus.com, Blot turned one arrival popup into "it reappears in sections 2 through 8, it keeps
+// coming back over the reviews and the FAQ" and made it the top finding.
+//
+// The overlay itself is a fair thing to raise. Inventing a re-fire loop under it is not.
+const STICKY_OVERLAY_LINE =
+  "Anything pinned to the screen (a popup, a sticky bar) repeats in every section because of how"
+  + " the page was photographed, not because it fires again. Treat it as ONE thing a visitor meets,"
+  + " and never say it comes back after they close it.";
 
 /**
  * The context block: what these ads sell and promise, so the MATCH check is possible at all.
@@ -204,14 +231,19 @@ function dismissedLine(dismissed) {
   if (!dismissed?.length) return "";
   const marketing = dismissed.some((d) => /newsletter|subscribe|discount|% off|privy|klaviyo|popup/i.test(d));
   return (
-    "\nNOTE ON WHAT YOU ARE SEEING: an overlay was covering this page and was dismissed before the"
-    + " screenshots were taken, so a visitor's first view has it on top of section 1."
+    "\nNOTE ON WHAT YOU ARE SEEING: one overlay was cleared off this page before the screenshots"
+    + " were taken, so a visitor meets it on arrival and you cannot see it here."
     + (marketing
       ? " It looked like an email or discount capture, not just a cookie notice — that is a real"
         + " thing to weigh, because it lands on top of the offer these ads paid for. Raise it if it"
         + " is in the way of converting."
       : " It looked like a cookie or consent notice. Those are legally required and every store has"
         + " one, so do NOT spend a finding on it unless it is genuinely blocking the whole page.")
+    // The trap this closes: on nomohaus.com the scraper cleared a cookie banner and left a "Get
+    // 10% off" popup sitting on the hero. The cookie branch above says "don't spend a finding on
+    // it", and without this line that reads as a ruling on the popup Blot can plainly see.
+    + " That is only the overlay that was REMOVED. Any overlay still visible in the screenshots is"
+    + " a different one, and you judge it on its own merits."
   );
 }
 

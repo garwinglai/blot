@@ -1,8 +1,6 @@
 "use client";
 
-import { useState } from "react";
 import { useLaunchChecks } from "@/hooks/launch/useLaunchChecks";
-import LandingPagePreview from "@/components/features/ads/LandingPagePreview";
 
 // The non-blocking half of the pre-launch answer, in the order the owner needs it:
 //   "Worth fixing first" — true, costly, still their call to launch anyway.
@@ -14,16 +12,14 @@ import LandingPagePreview from "@/components/features/ads/LandingPagePreview";
 // that unchecked rows are optional. Separate headings, no checkboxes, no gate-shaped CTAs.
 //
 // Shares the SWR key with PreLaunchGates, so mounting both costs one request.
-export default function LaunchAdvisories({ planId, planData = null }) {
+//
+// Every finding here is words and nothing else. There used to be a viewer that opened the owner's
+// page with each fix drawn on the section it was about, and it is gone from every surface — so a
+// finding that says "section 3" now says nothing at all. checkPlanDestination writes them to be
+// locatable from their own text ("under the brand story, above the reviews").
+export default function LaunchAdvisories({ planId }) {
   const { advisories, verified } = useLaunchChecks(planId);
-  const [pageOpen, setPageOpen] = useState(false);
   if (!advisories.length && !verified.length) return null;
-
-  // The landing-page findings can be SHOWN, not just described. Same preview the plan card in
-  // chat and the analysis report open, so the owner sees the marked page wherever they're
-  // reading the finding.
-  const check = planData?.destination_check;
-  const pageFindings = check?.status === "issues" ? check.findings || [] : [];
 
   return (
     <>
@@ -58,32 +54,10 @@ export default function LaunchAdvisories({ planId, planData = null }) {
                     ))}
                   </ol>
                 )}
-                {a.id === "destination_findings" && pageFindings.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setPageOpen(true)}
-                    className="mt-2 text-[12px] font-medium text-plum transition-colors hover:text-plum/80"
-                  >
-                    See them on your page
-                  </button>
-                )}
               </div>
             ))}
           </div>
 
-          {pageFindings.length > 0 && (
-            <LandingPagePreview
-              isOpen={pageOpen}
-              onClose={() => setPageOpen(false)}
-              source={{
-                request: { planId },
-                title: `${pageFindings.length} recommendation${pageFindings.length === 1 ? "" : "s"} before you launch`,
-                detail: "Click one to jump to it on your page. You make the changes, Blot can't edit your page.",
-                url: check.url,
-                findings: pageFindings.map((f) => ({ issue: f.issue, label: f.fix, viewport: f.viewport, section: f.section })),
-              }}
-            />
-          )}
         </section>
       )}
 

@@ -329,11 +329,6 @@ export async function* chatStreamUnified({
           // OpenResearchPanelCard, which opens the Research panel pre-loaded
           // with these ads.
           yield { researchResults: parsed.research_results };
-        } else if (part.toolName === "report_page_findings" && parsed.page_findings) {
-          // Blot read a page this turn and named what it found. Lift to a synthetic chunk so
-          // runBlot can stamp it onto messageMetadata; ChatMessage renders the page card, which
-          // opens the owner's page with each finding drawn on the section it's about.
-          yield { pageFindings: parsed.page_findings };
         } else if (part.toolName === "request_intake_card" && parsed.intake_card_request) {
           // The LLM called request_intake_card to surface an intake card
           // (budget, customer_list, geo, etc.) mid-conversation. Lift the
