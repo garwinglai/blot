@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { ChevronUpIcon } from "@heroicons/react/24/outline";
 import { BlotMascot } from "@/components/ui/Icons";
-import { ALL_PHRASES, PLAN_PHRASES } from "@/lib/ai/shared/thinkingPhrases";
+import { ALL_PHRASES, PLAN_PHRASES, pickFromPool } from "@/lib/ai/shared/thinkingPhrases";
 import ThinkingContent from "./ThinkingContent";
 import PipelineProgress from "./PipelineProgress";
 import useStepTimings from "./useStepTimings";
@@ -40,7 +40,9 @@ export default function ThinkingIndicator({
   const isPlanStep = step && /plan|campaign plan|campaign strategy/i.test(step);
   const phrasePool = isPlanStep ? PLAN_PHRASES : ALL_PHRASES;
 
-  // Cycle through phrases every 3s when active
+  // Cycle through phrases every 3s when active. `pickFromPool` draws without
+  // replacement, so a long wait walks the whole pool before any phrase comes back
+  // around — the thing that makes the wait feel like progress instead of a loop.
   useEffect(() => {
     if (!cycling) {
       clearInterval(cycleTimerRef.current);
@@ -48,7 +50,7 @@ export default function ThinkingIndicator({
       return;
     }
     cycleTimerRef.current = setInterval(() => {
-      setCycledPhrase(phrasePool[Math.floor(Math.random() * phrasePool.length)]);
+      setCycledPhrase(pickFromPool(phrasePool));
     }, CYCLE_INTERVAL_MS);
     return () => clearInterval(cycleTimerRef.current);
   }, [cycling, phrasePool]);
@@ -59,7 +61,7 @@ export default function ThinkingIndicator({
       setCycledPhrase(null);
       clearInterval(cycleTimerRef.current);
       cycleTimerRef.current = setInterval(() => {
-        setCycledPhrase(phrasePool[Math.floor(Math.random() * phrasePool.length)]);
+        setCycledPhrase(pickFromPool(phrasePool));
       }, CYCLE_INTERVAL_MS);
     }
   }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
