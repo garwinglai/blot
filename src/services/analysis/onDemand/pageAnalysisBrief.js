@@ -190,6 +190,32 @@ function viewportLine(key, cap) {
 }
 
 /**
+ * What was cleared out of the way to photograph the page.
+ *
+ * Blot has to be told, for two reasons. It is looking at a page state a visitor does not land on,
+ * and pretending otherwise would have it confidently describe a clear hero that is in fact behind
+ * a popup. And an email capture covering the offer is a real, costly thing an ad strategist should
+ * raise — silently deleting it would mean Blot never mentions it.
+ *
+ * A cookie banner is different from a discount popup, so this says which, and says plainly that a
+ * legally-required consent notice is not worth a finding on its own.
+ */
+function dismissedLine(dismissed) {
+  if (!dismissed?.length) return "";
+  const marketing = dismissed.some((d) => /newsletter|subscribe|discount|% off|privy|klaviyo|popup/i.test(d));
+  return (
+    "\nNOTE ON WHAT YOU ARE SEEING: an overlay was covering this page and was dismissed before the"
+    + " screenshots were taken, so a visitor's first view has it on top of section 1."
+    + (marketing
+      ? " It looked like an email or discount capture, not just a cookie notice — that is a real"
+        + " thing to weigh, because it lands on top of the offer these ads paid for. Raise it if it"
+        + " is in the way of converting."
+      : " It looked like a cookie or consent notice. Those are legally required and every store has"
+        + " one, so do NOT spend a finding on it unless it is genuinely blocking the whole page.")
+  );
+}
+
+/**
  * The full text handed to a chat model alongside a page's screenshot sections. Shared by the
  * in-chat tools (inspect_website, inspect_landing_page) so they read a page to the same
  * standard and only their framing differs.
@@ -198,7 +224,7 @@ function viewportLine(key, cap) {
  *   may be missing. Section numbers restart per viewport, which is why every finding has to name
  *   the device it belongs to.
  */
-export function buildPageModelText({ intro, situation, campaign = null, leakNote = null, viewports = {}, markdown, markdown_truncated = false }) {
+export function buildPageModelText({ intro, situation, campaign = null, leakNote = null, viewports = {}, markdown, markdown_truncated = false, dismissed = [] }) {
   const present = presentViewports(viewports);
   const partialView = !present.length || present.some((k) => viewports[k].tiles_truncated);
   return [
@@ -206,6 +232,7 @@ export function buildPageModelText({ intro, situation, campaign = null, leakNote
     present.length
       ? present.map((k) => viewportLine(k, viewports[k])).join("\n")
       : "No screenshot came back, so work from the text alone and make no claims about layout.",
+    dismissedLine(dismissed),
     "",
     buildPageAnalysisBrief({ situation, campaign, leakNote, partialView, hasVision: present.length > 0, viewports: present }),
     "",

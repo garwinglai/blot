@@ -116,6 +116,31 @@ export function isModelUnavailable(err) {
   );
 }
 
+/**
+ * Did this model produce a shape the schema rejected?
+ *
+ * isRetryable's "a 4xx would fail on every model identically" rule is right about malformed
+ * requests and wrong about this. A schema miss is MODEL BEHAVIOR — this model wrote too much, or
+ * put prose in an enum field, or wrapped the object one level too deep. Another model, asked the
+ * same thing, routinely gets it right. Treating it as fatal aborted the chain on its first entry
+ * and never tried the rest, which is the exact failure isModelUnavailable was written for.
+ *
+ * Caught live on the pre-launch landing-page check: Sonnet returned three complete, correct
+ * findings whose sentences ran past a `.max(200)`, and the owner was told "Blot opened your
+ * landing page but couldn't finish reading it" while gpt-5.2 sat unused behind it.
+ */
+export function isSchemaMiss(err) {
+  if (!err) return false;
+  const msg = ((err.message || "") + " " + (err.lastError?.message || "")).toLowerCase();
+  return (
+    err.name === "AI_NoObjectGeneratedError"
+    || err.name === "AI_TypeValidationError"
+    || msg.includes("did not match schema")
+    || msg.includes("no object generated")
+    || msg.includes("response did not match")
+  );
+}
+
 // ── Model config resolution ─────────────────────────────────────────
 
 /**
@@ -228,6 +253,12 @@ export async function generateObjectWithFallback(tier, options) {
       // Retired/unknown model: advance the chain rather than aborting it.
       if (isModelUnavailable(err)) {
         console.warn(`[Router] ${key} unavailable: ${err.message}. Trying next...`);
+        continue;
+      }
+      // Same reasoning for a shape this model got wrong: the next one is a real second opinion,
+      // not a repeat of the same doomed request. See isSchemaMiss.
+      if (isSchemaMiss(err)) {
+        console.warn(`[Router] ${key} returned a shape the schema rejected: ${err.message}. Trying next...`);
         continue;
       }
       if (!isRetryable(err)) throw err;

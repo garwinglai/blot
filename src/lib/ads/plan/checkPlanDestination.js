@@ -36,6 +36,19 @@ import { getPlanLandingUrl, getPlanLeadDestination, getPlanProduct, getPlanProdu
 
 const MAX_FINDINGS = 3;
 const PAGE_TEXT_CHARS = 6000;
+// Generous, because this is a backstop against a runaway paragraph breaking the card layout, not
+// the style rule. The style rule lives in the schema's description, where overshooting it costs
+// nothing. Cuts at a sentence end when there is one nearby, so a trimmed finding still reads as
+// something Blot wrote rather than something that ran out of room.
+const FINDING_CHARS = 320;
+
+export function clampSentence(text, limit = FINDING_CHARS) {
+  const s = String(text || "").trim();
+  if (s.length <= limit) return s;
+  const cut = s.slice(0, limit);
+  const stop = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "));
+  return stop > limit * 0.6 ? cut.slice(0, stop + 1) : `${cut.trimEnd()}…`;
+}
 
 /**
  * Does this plan send clicks to a page the owner controls? Native lead forms don't, so there is
@@ -62,12 +75,24 @@ export function planUsesWebsiteDestination(objective, planData = null) {
   return false;
 }
 
+// NOTHING here is a hard length or count limit, and that is deliberate.
+//
+// This schema used to carry `.max(200)` on issue/fix and `.max(3)` on the array. Zod does not
+// trim an over-long string, it REJECTS the object — so a read that had gone perfectly was thrown
+// away whole for being wordy. Measured on nomohaus.com: three correct, specific findings (a hero
+// button pointing at a collection instead of the product, no shipping or returns copy anywhere,
+// an empty grey block at the foot of the page) were discarded because the sentences ran to 266
+// characters instead of 200, and the owner was told "Blot couldn't finish reading it".
+//
+// Length is a PRESENTATION preference. It belongs in the description, where it shapes what the
+// model writes, and in the mapping below, which clamps what actually reaches the card. It must
+// never be able to cost the whole analysis.
 const FindingsSchema = z.object({
   findings: z
     .array(
       z.object({
-        issue: z.string().max(200).describe("What is wrong, in plain language, citing what you actually saw on the page."),
-        fix: z.string().max(200).describe("The specific change the owner should make before launching."),
+        issue: z.string().describe("What is wrong, in plain language, citing what you actually saw on the page. Aim for one sentence, under 200 characters."),
+        fix: z.string().describe("The specific change the owner should make before launching. Aim for one sentence, under 200 characters."),
         severity: z.string().describe("'critical' only if the page cannot work for this campaign at all, else 'warn'."),
         // Which screenshot section this is about, so the owner can be SHOWN the spot instead of
         // hunting for it. Section granularity on purpose: vision models are unreliable at pixel
@@ -86,8 +111,7 @@ const FindingsSchema = z.object({
           .optional()
           .describe("The screenshot section this finding is about, within THAT device's run of sections — section 1 is what a visitor sees before scrolling. Omit if it applies to the whole page, or if you were given no screenshot."),
       }),
-    )
-    .max(MAX_FINDINGS),
+    ),
 });
 
 // The shared professional standard, plus the bit that is specific to this surface: it returns
@@ -377,10 +401,13 @@ export async function checkPlanDestination({ planData, businessUrl, usesWebsiteD
       : `[BLOT DOGFOOD] plan destination check [${readMode}]: page read CLEAN, no findings (${url})`,
   );
 
+  // The cap and the clamp live HERE, where going over costs a trimmed sentence rather than the
+  // whole read. `severity` is matched case-insensitively because models return "Critical" and
+  // "High" as readily as "critical", and an exact === quietly downgraded every one of them.
   const kept = findings.slice(0, MAX_FINDINGS).map((f) => ({
-    severity: f.severity === "critical" ? "critical" : "warn",
-    issue: f.issue,
-    fix: f.fix,
+    severity: /^critical$/i.test(String(f.severity || "").trim()) ? "critical" : "warn",
+    issue: clampSentence(f.issue),
+    fix: clampSentence(f.fix),
     viewport: normalizeViewport(f.viewport),
     section: Number.isFinite(f.section) && f.section >= 1 ? f.section : null,
   }));

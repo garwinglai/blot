@@ -28,6 +28,9 @@ export function buildModelContent(r) {
     viewports: r.viewports || {},
     markdown: r.markdown,
     markdown_truncated: r.markdown_truncated,
+    // What was covering the page when Blot arrived. Reviewing a page with its popup silently
+    // removed would have Blot describe a clear hero that no visitor ever gets.
+    dismissed: r.dismissed || [],
   });
   return buildPageModelContent(text, r.viewports || {});
 }

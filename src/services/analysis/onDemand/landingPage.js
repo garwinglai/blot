@@ -15,6 +15,7 @@ import { getCreative } from "@/services/meta/ads";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { recordScrapeUsage } from "@/lib/billing/credits";
 import { tileFullPageScreenshot, VIEWPORT_KEYS } from "./imageBytes";
+import { DISMISS_ACTIONS, parseDismissed } from "./dismissOverlays";
 
 // Funnel stages that happen ON the destination the click lands on — i.e. ones a page audit can
 // explain. (Excludes `installs`: that's the app store, not a page we control.)
@@ -281,7 +282,13 @@ async function captureViewport(client, url, viewport, screenshots = true) {
     formats: screenshots ? ["markdown", { type: "screenshot", fullPage: true }] : ["markdown"],
     onlyMainContent: true,
     mobile: viewport === "mobile",
-    timeout: 20000,
+    // Dismiss the cookie wall before photographing the page — only when there IS a photograph to
+    // take. A fixed banner is stitched into EVERY section of a full-page capture, so without this
+    // Blot judges whether a page converts while looking at a privacy notice. See dismissOverlays.
+    ...(screenshots ? { actions: DISMISS_ACTIONS } : {}),
+    // Longer with the actions, which add ~4s of deliberate waiting for third-party consent
+    // scripts to inject before there is anything to dismiss.
+    timeout: screenshots ? 45000 : 20000,
   });
   const rawMarkdown = typeof doc?.markdown === "string" ? doc.markdown : null;
   const shotUrl = doc?.screenshot || null;
@@ -291,6 +298,7 @@ async function captureViewport(client, url, viewport, screenshots = true) {
     screenshot_url: shotUrl,
     tiles: shot?.tiles || [],
     tiles_truncated: !!shot?.truncated,
+    dismissed: parseDismissed(doc),
   };
 }
 
@@ -360,6 +368,10 @@ async function runScrape(url, wanted, screenshots = true) {
     // byte-identical), which is why nothing downstream may treat a hash match as proof the page is
     // unchanged — only as proof the words are.
     content_hash: markdown ? createHash("sha256").update(markdown).digest("hex").slice(0, 32) : null,
+    // What stood between Blot and the page. The model is TOLD about this rather than left to
+    // review a page state no visitor reaches: an email popup covering the hero is a real thing an
+    // ad strategist should raise, and removing it silently would mean Blot never mentions it.
+    dismissed: [...new Set([...(mobile?.dismissed || []), ...(desktop?.dismissed || [])])],
     viewports: {
       mobile: viewportEntry(mobile),
       desktop: viewportEntry(desktop),

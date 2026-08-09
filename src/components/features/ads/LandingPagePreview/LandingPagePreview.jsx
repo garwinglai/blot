@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
 import { Modal } from "@/components/ui/Modal";
 import PreviewPage from "./PreviewPage";
+import PreviewLoading from "./PreviewLoading";
 
 /**
  * The page behind a landing-page recommendation, opened wherever the owner is reading it — the
@@ -80,12 +81,7 @@ export default function LandingPagePreview({ isOpen, onClose, source }) {
         </div>
 
         <div className="min-h-0 flex-1 pt-4">
-          {state.status === "loading" && (
-            <div className="flex h-full gap-4" aria-busy="true" aria-label="Loading your page">
-              <div className="flex-1 animate-pulse rounded-lg bg-slate/10" />
-              <div className="hidden w-[280px] shrink-0 animate-pulse rounded-lg bg-slate/10 md:block" />
-            </div>
-          )}
+          {state.status === "loading" && <PreviewLoading />}
 
           {state.status === "error" && (
             <div className="rounded-lg border border-slate/12 bg-slate/[0.03] px-4 py-6 text-center">
