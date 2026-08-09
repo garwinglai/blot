@@ -10,6 +10,7 @@ import {
   ChevronRightIcon,
   ChevronLeftIcon,
   ChevronDownIcon,
+  GiftIcon,
   SignalIcon,
   QueueListIcon,
   ScaleIcon,
@@ -60,6 +61,20 @@ export default function AdminSidebar() {
         )}
         <ScaleIcon className="w-5 h-5 shrink-0" />
         {expanded && <span className="flex-1 text-left truncate">AI cost</span>}
+      </Link>
+
+      {/* Manual credit grants */}
+      <Link
+        href="/admin/credits"
+        className={`relative flex items-center gap-3 w-full rounded-lg px-2.5 py-2 text-sm transition-colors ${
+          pathname.startsWith("/admin/credits") ? "nav-glow-text" : "text-slate hover:text-ink"
+        }`}
+      >
+        {pathname.startsWith("/admin/credits") && (
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-4 rounded-r nav-glow-dot" />
+        )}
+        <GiftIcon className="w-5 h-5 shrink-0" />
+        {expanded && <span className="flex-1 text-left truncate">Credits</span>}
       </Link>
 
       {/* Money-back challenge standings */}

@@ -17,11 +17,16 @@ export const runtime = "nodejs";
 // The two referral reasons are the two SIDES of one payout and read from
 // opposite ends: `grant_referral` is what you earned for sending the link,
 // `grant_referral_friend` is what you were given for arriving on one.
+// This map doubles as the WHITELIST of reasons this route reads, so a grant
+// reason that isn't listed here is invisible to the user who received it.
 const GRANT_LABELS = {
   grant_signup: "Signup gift",
   grant_referral: "Referral reward",
   grant_referral_friend: "Gift from a friend",
   grant_pro_bonus: "Pro bonus",
+  // Comped by hand from the admin dashboard. Deliberately vague about who did
+  // it and why — the internal note stays in the ledger, not on their invoice.
+  grant_admin: "Credits from Blot",
 };
 
 export async function GET() {
