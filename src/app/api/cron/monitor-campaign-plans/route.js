@@ -19,6 +19,7 @@ import { notifyStaleAnalysis } from "@/services/analysis/monitor/notifyStaleAnal
 import { pingHeartbeat, alertOps, isDegradedRun } from "@/services/analysis/monitor/monitorReliability";
 import { checkSyncHealth } from "@/services/analysis/monitor/syncHealthCheck";
 import { recordCronRun } from "@/services/cron/heartbeat";
+import { isAuthorizedCron } from "@/lib/utils/cronAuth";
 
 // Data older than this is skipped — the sweep never alarms on a campaign whose
 // metrics stopped flowing (concluded / long-dead sync). Well past the 2-day
@@ -38,8 +39,7 @@ function daysBetween(now, iso) {
 }
 
 export async function GET(request) {
-  const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isAuthorizedCron(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/services/database/server";
+import { isAdminEmail } from "@/lib/admin/requireAdmin";
 import AdminShell from "@/components/features/admin/AdminShell/AdminShell";
 
 export default async function AdminDashboardLayout({ children }) {
@@ -8,7 +9,7 @@ export default async function AdminDashboardLayout({ children }) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user || !user.email?.endsWith("@blot.dev")) {
+  if (!user || !isAdminEmail(user.email)) {
     redirect("/admin/login");
   }
 

@@ -41,6 +41,7 @@ import { refreshMetaTokenIfNeeded } from "@/services/integrations/meta/refreshTo
 import { getAudienceDetails } from "@/services/meta/customAudiences";
 import { maybeSendAlert } from "@/services/email/campaignAlerts";
 import { recordCronRun } from "@/services/cron/heartbeat";
+import { isAuthorizedCron } from "@/lib/utils/cronAuth";
 
 // Meta's operation_status.code values we care about.
 // 441 = "still finding people who fit your audience criteria" (matching in progress).
@@ -64,8 +65,7 @@ const DEADLINE_MS = 4 * 60 * 1000;
 const META_RATE_LIMIT_CODES = new Set([4, 17, 32, 613]);
 
 export async function GET(request) {
-  const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isAuthorizedCron(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

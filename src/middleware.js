@@ -1,21 +1,40 @@
 import { NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { isAdminEmail } from "@/lib/admin/isAdminEmail";
+// Guarded routes are resolved BEFORE the static-asset escape hatch below,
+// because that hatch lets through any path containing a dot and a dot is
+// perfectly legal inside a dynamic segment — without this ordering,
+// `/home/x.y` or `/admin/x.y` would skip the session check entirely.
+import { isGuarded } from "@/lib/utils/guardedRoutes";
+import { withSessionCookies } from "@/lib/utils/sessionCookies";
+import { safeRedirect } from "@/lib/utils/safeRedirect";
+import { signInPath } from "@/lib/utils/signInPath";
 
 export async function middleware(request) {
   const { pathname } = request.nextUrl;
 
-  // Always allow: static assets, API routes, auth routes
+  // Framework internals, API routes (which gate themselves — middleware never
+  // runs auth for them), and the OAuth callback.
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/api/") ||
-    pathname.startsWith("/auth/") ||
-    pathname.startsWith("/logo") ||
-    pathname.startsWith("/images") ||
-    // Social-share card images (Open Graph / Twitter). Scrapers fetch these
-    // directly, so they must never be bounced to the auth redirect.
-    pathname === "/opengraph-image" ||
-    pathname === "/twitter-image" ||
-    pathname.includes(".")
+    pathname.startsWith("/auth/")
+  ) {
+    return NextResponse.next();
+  }
+
+  // Static assets and public files. Guarded routes are deliberately excluded:
+  // nothing under /public collides with a guarded prefix, so a dotted path there
+  // is a page request, not an asset.
+  if (
+    !isGuarded(pathname) &&
+    (pathname.startsWith("/logo") ||
+      pathname.startsWith("/images") ||
+      // Social-share card images (Open Graph / Twitter). Scrapers fetch these
+      // directly, so they must never be bounced to the auth redirect.
+      pathname === "/opengraph-image" ||
+      pathname === "/twitter-image" ||
+      pathname.includes("."))
   ) {
     return NextResponse.next();
   }
@@ -53,10 +72,14 @@ export async function middleware(request) {
     }
   );
 
-  // Get current user
+  // Get current user. This is also what refreshes an expired access token, and
+  // the new tokens land on `response` — so every redirect below must carry them
+  // over or the browser keeps a refresh token the server already rotated away.
   const {
     data: { user },
   } = await supabase.auth.getUser();
+
+  const redirect = (url) => withSessionCookies(response, NextResponse.redirect(url));
 
   // Admin routes: require @blot.dev email
   if (pathname.startsWith("/admin")) {
@@ -64,22 +87,27 @@ export async function middleware(request) {
     if (!user) {
       const loginUrl = new URL("/admin/login", request.url);
       loginUrl.searchParams.set("next", pathname + request.nextUrl.search);
-      return NextResponse.redirect(loginUrl);
+      return redirect(loginUrl);
     }
-    if (!user.email?.endsWith("@blot.dev")) {
-      return NextResponse.redirect(new URL("/", request.url));
+    if (!isAdminEmail(user.email)) {
+      return redirect(new URL("/", request.url));
     }
     return response;
   }
 
   // Landing page: redirect verified users to /home always; show error only for unconfirmed/unauthenticated
   if (pathname === "/") {
-    if (user && user.email_confirmed_at) {
-      return NextResponse.redirect(new URL("/home", request.url));
-    }
     const hasAuthError = request.nextUrl.searchParams.has("error");
-    if (user && !hasAuthError) {
-      return NextResponse.redirect(new URL("/home", request.url));
+    if (user && (user.email_confirmed_at || !hasAuthError)) {
+      // A session that outlived the bounce still honours the deep link the user
+      // was originally after, so a stale tab reload lands on the right page.
+      // A next aimed back at this page (including one nesting another next)
+      // would only bounce here again, so those collapse to /home.
+      const next = new URL(
+        safeRedirect(request.nextUrl.searchParams.get("next"), "/home"),
+        request.url
+      );
+      return redirect(next.pathname === "/" ? new URL("/home", request.url) : next);
     }
     return response;
   }
@@ -90,24 +118,21 @@ export async function middleware(request) {
     return response;
   }
 
-  // Platform routes: require authentication
-  // /design-preview is the temporary Phase 5 plan-brief design preview surface;
-  // remove from this list when /design-preview is deleted.
-  const platformRoutes = ["/home", "/settings", "/documentation", "/brand", "/ads", "/onboarding", "/design-preview"];
-  const isPlatformRoute = platformRoutes.some((route) => pathname.startsWith(route));
-
-  if (isPlatformRoute) {
+  // Platform routes: require authentication. Same list the static-asset hatch
+  // above consults, so a route can never be guarded in one place and not the other.
+  if (isGuarded(pathname)) {
+    const target = pathname + request.nextUrl.search;
     if (!user) {
-      return NextResponse.redirect(new URL("/", request.url));
+      return redirect(new URL(signInPath(target), request.url));
     }
     if (!user.email_confirmed_at) {
-      return NextResponse.redirect(new URL("/?error=email_not_confirmed", request.url));
+      return redirect(new URL(signInPath(target, "email_not_confirmed"), request.url));
     }
     return response;
   }
 
   // Redirect unknown routes to landing
-  return NextResponse.redirect(new URL("/", request.url));
+  return redirect(new URL("/", request.url));
 }
 
 export const config = {

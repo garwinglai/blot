@@ -10,13 +10,13 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/services/database/admin";
 import { syncAdReviewStatus, listUsersAwaitingReview } from "@/services/meta/campaigns/syncAdReview";
 import { recordCronRun } from "@/services/cron/heartbeat";
+import { isAuthorizedCron } from "@/lib/utils/cronAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request) {
-  const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isAuthorizedCron(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

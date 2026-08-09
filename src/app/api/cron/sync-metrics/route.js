@@ -9,11 +9,10 @@ import { createAdminClient } from "@/services/database/admin";
 import { processUserPipeline } from "@/services/analysis/processUser";
 import { alertOps, isDegradedRun } from "@/services/analysis/monitor/monitorReliability";
 import { recordCronRun, pruneCronHeartbeats } from "@/services/cron/heartbeat";
+import { isAuthorizedCron } from "@/lib/utils/cronAuth";
 
 export async function GET(request) {
-  // Verify cron secret
-  const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isAuthorizedCron(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

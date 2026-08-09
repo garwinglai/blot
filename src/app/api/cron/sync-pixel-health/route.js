@@ -11,10 +11,10 @@ import { createAdminClient } from "@/services/database/admin";
 import { refreshMetaTokenIfNeeded } from "@/services/integrations/meta/refreshToken";
 import { syncPixelHealth } from "@/services/analysis/syncPixelHealth";
 import { recordCronRun } from "@/services/cron/heartbeat";
+import { isAuthorizedCron } from "@/lib/utils/cronAuth";
 
 export async function GET(request) {
-  const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isAuthorizedCron(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
