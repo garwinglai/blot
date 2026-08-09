@@ -1,45 +1,54 @@
+"use client";
+
 import { priceOptionFor } from "@/lib/billing/creditConfig";
 import { describePrice } from "@/lib/billing/priceDisplay";
+import RollingNumber from "@/components/ui/RollingNumber";
+import BillingIntervalSwitch from "@/components/ui/BillingIntervalSwitch";
 
 /**
- * The price on a pricing card. Per-month headline on both intervals so the two
- * plans stay comparable and the toggle doesn't change what the big number means.
+ * The price on a pricing card: a per-month headline that ROLLS between the two
+ * intervals, and the switch that moves it.
  *
- * Built to hold still when the interval flips. The struck price sits AFTER
- * "/month" rather than before the headline, so appearing it can't shove the big
- * number sideways, and the subtitle line keeps its height whether or not it has
- * text — otherwise everything below (credits, CTA, feature list) would jump. With
- * the layout stable, the swap only needs a short fade.
+ * The switch lives here rather than above the cards because the term belongs to
+ * the offer on this card — this card's Subscribe button charges on it.
+ *
+ * Nothing in this block changes height when the interval flips: the headline is
+ * a fixed-width ticker and the saving fades in place. Everything below it
+ * (credits, CTA, feature list) therefore holds still.
+ *
+ * `savingsLabel` is read off the SEMI-ANNUAL option on both intervals, so the
+ * label exists to fade in rather than appearing from nothing.
  */
-export default function PriceBlock({ planId, interval }) {
-  const option = priceOptionFor(planId, interval);
+export default function PriceBlock({ planId, interval, onIntervalChange }) {
+  const semi = priceOptionFor(planId, "semiannual");
+  // Falls back to monthly when a plan has no semi-annual price configured, so a
+  // half-configured plan still renders a number instead of vanishing.
+  const option = priceOptionFor(planId, interval) || priceOptionFor(planId, "monthly");
   if (!option) return null;
-  const { headline, struck, discount, subtitle, savings } = describePrice(option);
+
+  const { perMonth } = describePrice(option);
+  const savingsLabel = semi ? describePrice(semi).savingsLabel : null;
 
   return (
-    // Keyed on the interval so the fade replays on every flip.
-    <div key={interval} className="mt-4 animate-price-swap">
-      <div className="flex flex-wrap items-end gap-x-2">
-        <span className="text-5xl font-semibold text-ink">{headline}</span>
+    <div className="mt-4">
+      <div className="flex items-end gap-x-2">
+        <RollingNumber
+          value={perMonth}
+          prefix="$"
+          className="text-5xl font-semibold text-ink"
+        />
         <span className="mb-1.5 text-base text-slate">/month</span>
-        {struck ? (
-          <span className="mb-1.5 text-xl font-medium text-slate/60 line-through">{struck}</span>
-        ) : null}
-        {/* This plan's OWN rate — 15% on Light, 16% on Pro. The toggle can only
-            quote the smallest across both, so this is not that label repeated. */}
-        {discount ? (
-          <span className="mb-2 rounded-full bg-plum px-2.5 py-1 text-xs font-semibold text-cream">
-            {discount}
-          </span>
-        ) : null}
       </div>
-      {/* Height reserved on both intervals — see the note above. The pill carries
-          the rate, this line carries the amount, so the eye gets the deal twice
-          without either being the other restated. */}
-      <p className="mt-1.5 min-h-5 text-sm text-slate">
-        {subtitle}
-        {savings ? <span className="ml-2 font-semibold text-plum">{savings}</span> : null}
-      </p>
+
+      {semi && onIntervalChange ? (
+        <div className="mt-4">
+          <BillingIntervalSwitch
+            value={option.interval}
+            onChange={onIntervalChange}
+            savings={savingsLabel}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

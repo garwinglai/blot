@@ -8,16 +8,19 @@ import { useState } from "react";
  * the webhook (the webhook also grants, deduped — exactly once).
  *
  * `onPaid` runs after confirmation and owns what happens next, which for the
- * paywall is finishing onboarding and moving the user to home.
+ * paywall is finishing onboarding and moving the user to home. It receives the
+ * interval that was actually bought: each card carries its own switch now, so
+ * the term is a property of the click, not of the screen.
  */
-export default function usePaywallCheckout({ interval, onPaid }) {
+export default function usePaywallCheckout({ onPaid }) {
   const [busyPlan, setBusyPlan] = useState(null);
   const [clientSecret, setClientSecret] = useState(null);
   const [sessionId, setSessionId] = useState(null);
+  const [boughtInterval, setBoughtInterval] = useState(null);
   const [error, setError] = useState(null);
   const [finalizing, setFinalizing] = useState(false);
 
-  const subscribe = async (plan) => {
+  const subscribe = async (plan, interval) => {
     setBusyPlan(plan);
     setError(null);
     try {
@@ -33,6 +36,7 @@ export default function usePaywallCheckout({ interval, onPaid }) {
       }
       setClientSecret(data.clientSecret);
       setSessionId(data.sessionId);
+      setBoughtInterval(interval);
     } catch {
       setError("Couldn't start checkout.");
     } finally {
@@ -43,10 +47,14 @@ export default function usePaywallCheckout({ interval, onPaid }) {
   const close = () => {
     setClientSecret(null);
     setSessionId(null);
+    setBoughtInterval(null);
   };
 
   const complete = async () => {
+    // Read both before close() clears them — what happens next depends on the
+    // term that was bought, and close() is what tears that state down.
     const paidSessionId = sessionId;
+    const paidInterval = boughtInterval;
     close();
     setFinalizing(true);
     try {
@@ -61,7 +69,7 @@ export default function usePaywallCheckout({ interval, onPaid }) {
           // The webhook still grants — don't strand the user on a failed confirm.
         }
       }
-      await onPaid();
+      await onPaid(paidInterval);
     } finally {
       setFinalizing(false);
     }

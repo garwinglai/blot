@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
-import BillingIntervalToggle from "@/components/ui/BillingIntervalToggle";
+import BillingIntervalSwitch from "@/components/ui/BillingIntervalSwitch";
+import RollingNumber from "@/components/ui/RollingNumber";
 import { describePrice } from "@/lib/billing/priceDisplay";
 import { CHALLENGE } from "@/content/landing-v2";
 import { ChallengeModal, ChallengeCountdown } from "@/components/features/landing-v2/Challenge";
@@ -17,10 +18,12 @@ const fmt = (n) => (n || 0).toLocaleString();
  * delta) or downgrade (scheduled at period end) through /api/billing/change-plan.
  * A scheduled downgrade shows a "switches on <date>" note with a Keep button.
  *
- * The interval toggle drives both paths: for a buyer it picks which price the
- * checkout opens on, and for a subscriber it's how they move between monthly and
- * bi-annual. It defaults to whatever the subscriber is already on, so the rows
- * read as their current bill until they deliberately change it.
+ * The interval switch is DRAWN in every plan row but there is only ONE of it, so
+ * flipping any row flips them all and the list is always comparing plans on the
+ * same term. It drives both paths: for a buyer it picks which price the checkout
+ * opens on, and for a subscriber it's how they move between monthly and
+ * bi-annual. It starts on whatever they're already billed at, so the rows read
+ * as their current bill until they deliberately change it.
  */
 export default function ChangePlanSection({ status, busy, onRefresh, onStartCheckout }) {
   const [confirm, setConfirm] = useState(null); // { plan, mode } | null
@@ -65,13 +68,14 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
   const target = confirm ? byId(confirm.plan) : null;
   const delta = target && current ? target.credits - current.credits : 0;
 
-  // Only offer the toggle when a semi-annual price is actually configured server
+  const liveInterval = status.interval || "monthly";
+  // Only honour the switch when a semi-annual price is actually configured server
   // side, otherwise it would open a checkout that 503s.
   const semiAnnualOffered = status.plans.some((p) => p.options?.semiannual);
   const shownInterval = semiAnnualOffered ? billingInterval : "monthly";
-  // A subscriber who moved the toggle off their current interval is asking to
+  // A subscriber who moved the switch off their current interval is asking to
   // switch billing, which is a different action from switching tier.
-  const intervalChanged = isPaid && shownInterval !== (status.interval || "monthly");
+  const intervalChanged = isPaid && shownInterval !== liveInterval;
 
   // What Stripe would actually charge for the change being confirmed. Fetched when
   // the modal opens, because "the prorated difference" is an honest description of
@@ -100,15 +104,17 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
     };
   }, [confirm, shownInterval]);
 
-  // Quote the interval the change will actually land on — the toggle's, since a
-  // tier change carries it. Quoting monthly to someone moving to bi-annual would
-  // name a charge they'll never see.
+  // Quote the interval the change will actually land on — the clicked row's,
+  // since a tier change carries it. Quoting monthly to someone moving to
+  // bi-annual would name a charge they'll never see.
+  //
+  // This is also the ONLY place the full charge is still spelled out. The plan
+  // rows show a per-month rate and what it saves, nothing else; the amount that
+  // leaves the account belongs on the screen that approves it.
   const targetOption = target?.options?.[shownInterval] || target?.options?.monthly;
   const targetPriceLabel = targetOption
-    ? targetOption.interval === "semiannual"
-      ? `$${Math.round(targetOption.chargeUsd).toLocaleString()} every ${targetOption.months} months`
-      : `$${Math.round(targetOption.chargeUsd).toLocaleString()}/month`
-    : `$${target?.priceUsd}/month`;
+    ? describePrice(targetOption).charge
+    : `$${target?.priceUsd} a month`;
 
   // Four kinds of change, and each has to say plainly WHEN it happens and what it
   // costs. The two that take effect now are charged immediately; the two that
@@ -153,44 +159,38 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
 
   return (
     <div className="rounded-2xl border border-silver/30 p-5">
-      <div className="flex items-start justify-between gap-4">
-        <div className="font-medium text-ink">Plans</div>
+      {/* Heading and its sentence travel together in one column so the offer on
+          the right has a block to sit beside rather than a single line to crowd.
+          It used to sit level with "Plans" alone, which put a solid plum bar a
+          few pixels off the heading and a few more off the sentence under it. */}
+      <div className="flex items-start justify-between gap-8">
+        <div className="min-w-0">
+          <div className="font-medium text-ink">Plans</div>
+          <div className="mt-1 text-sm text-slate">
+            Every plan gets the full team and the same models. The difference is monthly credits.
+          </div>
+        </div>
         {/* Same plum bar as the floating offer, so it reads as the same thing in
-            a second place. Gated on the same server-side eligibility, so it never
-            offers a first-term refund to someone who already had one. */}
+            a second place — countdown lifted out to its own pill above it there
+            and here alike, which leaves the bar one clean line of type. Gated on
+            the same server-side eligibility, so it never offers a first-term
+            refund to someone who already had one. */}
         {status.challengeEligible ? (
-          <button
-            type="button"
-            onClick={() => setChallengeOpen(true)}
-            className="flex shrink-0 items-center gap-2 rounded-full bg-plum px-3.5 py-1.5 text-xs font-semibold text-cream transition-colors duration-200 hover:bg-plum/90"
-          >
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-apricot" />
-            {CHALLENGE.widget.bar}
-            <ChallengeCountdown
-              expiresAt={status.challengeExpiresAt}
-              className="rounded-full bg-cream/20 px-2 py-0.5 tabular-nums"
-            />
-          </button>
+          <div className="flex shrink-0 flex-col items-end gap-2">
+            <ChallengeCountdown expiresAt={status.challengeExpiresAt} />
+            <button
+              type="button"
+              onClick={() => setChallengeOpen(true)}
+              className="flex items-center gap-2 rounded-full bg-plum px-3.5 py-1.5 text-xs font-semibold text-cream transition-colors duration-200 hover:bg-plum/90"
+            >
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-apricot" />
+              {CHALLENGE.widget.bar}
+            </button>
+          </div>
         ) : null}
       </div>
-      <div className="text-sm text-slate mt-0.5 mb-4">
-        Every plan gets the full team and every model. The difference is monthly credits.
-      </div>
 
-      {semiAnnualOffered ? (
-        <div className="mb-4 flex flex-col items-start gap-2">
-          <BillingIntervalToggle
-            value={billingInterval}
-            onChange={setBillingInterval}
-            savingsPct={status.minSemiAnnualSavingsPct ?? 15}
-          />
-          {billingInterval === "semiannual" ? (
-            <span className="text-sm text-slate">Billed every 6 months.</span>
-          ) : null}
-        </div>
-      ) : null}
-
-      <div className="space-y-2.5">
+      <div className="mt-6 space-y-2.5">
         {status.plans.map((plan) => {
           const isCurrent = isPaid && plan.id === currentPlan;
           const isPendingTarget = pendingPlan === plan.id;
@@ -203,7 +203,12 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
           const option = plan.options?.[shownInterval] || plan.options?.monthly;
           const price = option
             ? describePrice(option)
-            : { headline: `$${plan.priceUsd}`, struck: null, discount: null, subtitle: null, savings: null };
+            : { perMonth: plan.priceUsd };
+          // Read off the semi-annual option on BOTH intervals, so the saving has
+          // something to fade in from instead of appearing out of nothing.
+          const savingsLabel = plan.options?.semiannual
+            ? describePrice(plan.options.semiannual).savingsLabel
+            : null;
           return (
             <div
               key={plan.id}
@@ -211,7 +216,7 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
                 isCurrent ? "border-plum/40 bg-plum/5" : "border-silver/40"
               }`}
             >
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="font-medium text-ink">{plan.label}</span>
                   {multiple > 1 ? (
@@ -226,32 +231,30 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
                     </span>
                   ) : null}
                 </div>
-                <div className="text-sm text-slate mt-0.5">
-                  <span className="text-ink">{price.headline}</span>/month
-                  {price.struck ? (
-                    <span className="ml-1.5 line-through text-slate/70">{price.struck}</span>
-                  ) : null}
-                  {price.discount ? (
-                    <span className="ml-1.5 rounded-full bg-plum px-2 py-0.5 text-xs font-semibold text-cream">
-                      {price.discount}
-                    </span>
-                  ) : null}
-                  {" · "}
-                  {fmt(plan.credits)} credits a month
+                {/* leading-[1.1] on the sibling: a digit column is bottom-aligned
+                    rather than baseline-aligned, so the text beside it has to
+                    share the ticker's line-height or it rides a pixel high. */}
+                <div className="mt-0.5 flex flex-wrap items-end gap-x-1 text-sm text-slate">
+                  <RollingNumber value={price.perMonth} prefix="$" className="text-ink" />
+                  <span className="leading-[1.1]">
+                    /month · {fmt(plan.credits)} credits a month
+                  </span>
                 </div>
-                {price.subtitle ? (
-                  <div className="text-xs text-slate mt-0.5">
-                    {price.subtitle}
-                    {price.savings ? (
-                      <span className="ml-1.5 font-semibold text-plum">{price.savings}</span>
-                    ) : null}
+                {savingsLabel ? (
+                  <div className="mt-2.5">
+                    <BillingIntervalSwitch
+                      value={shownInterval}
+                      onChange={setBillingInterval}
+                      savings={savingsLabel}
+                      disabled={busy || submitting}
+                    />
                   </div>
                 ) : null}
               </div>
               <div className="shrink-0">
                 {isCurrent ? (
                   // Same tier — the only thing left to change is how often they're
-                  // billed, and only once they've moved the toggle off it.
+                  // billed, and only once they've moved this row's switch off it.
                   intervalChanged ? (
                     <Button
                       variant={shownInterval === "semiannual" ? "primary" : "outline-plum"}

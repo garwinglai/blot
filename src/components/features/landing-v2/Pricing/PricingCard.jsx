@@ -3,11 +3,33 @@
 import { CheckIcon } from "@heroicons/react/24/solid";
 import { PRICING_V2 } from "@/content/landing-v2";
 import { PLANS, creditsMultipleLabel } from "@/lib/billing/creditConfig";
+import { planCapacity } from "@/lib/billing/planCapacity";
 import { PriceBlock } from "@/components/ui/PriceBlock";
 
 const fmt = (n) => n.toLocaleString("en-US");
 
-export default function PricingCard({ plan, interval = "monthly", onOpenSignup }) {
+/**
+ * The five bullets. Four volume claims with their counts derived from the
+ * plan's credits, then the support tier — the one line that differs by tier for
+ * a reason other than volume.
+ *
+ * Order must match PRICING_V2.volume exactly — the counts are positional, so a
+ * line added there without its number here silently prints "0".
+ */
+function featuresFor(plan) {
+  const capacity = planCapacity(plan.planId);
+  const counts = capacity
+    ? [capacity.campaigns, capacity.analyses, capacity.landingPages, capacity.adImages]
+    : [];
+  return [
+    ...PRICING_V2.volume.map((line, i) => line.replace("{n}", fmt(counts[i] ?? 0))),
+    plan.support,
+  ].filter(Boolean);
+}
+
+// The switch is drawn in this card but owned by the section, so every card moves
+// together — see the note on PricingV2.
+export default function PricingCard({ plan, interval, onIntervalChange, onOpenSignup }) {
   const config = PLANS[plan.planId];
   const featured = !!plan.featured;
   // Why this plan is the one to pick. DERIVED from the plan table and floored, so
@@ -31,11 +53,11 @@ export default function PricingCard({ plan, interval = "monthly", onOpenSignup }
       <p className="text-sm font-semibold uppercase tracking-[0.18em] text-slate">{config.label}</p>
       <p className="mt-1 text-sm text-slate">{plan.badge}</p>
 
-      <PriceBlock planId={plan.planId} interval={interval} />
+      <PriceBlock planId={plan.planId} interval={interval} onIntervalChange={onIntervalChange} />
 
       {/* Deliberately unchanged by the interval — the grant is monthly either way,
           and that is the point the semi-annual buyer most needs to be sure of. */}
-      <p className="mt-3 text-ink">
+      <p className="mt-5 text-ink">
         <span className="font-semibold">{fmt(config.monthlyGrant)} credits</span> every month
       </p>
 
@@ -47,7 +69,7 @@ export default function PricingCard({ plan, interval = "monthly", onOpenSignup }
       </button>
 
       <ul className="mt-7 space-y-3">
-        {[...plan.useCases, ...PRICING_V2.sharedFeatures].map((feature) => (
+        {featuresFor(plan).map((feature) => (
           <li key={feature} className="flex items-start gap-3 text-sm text-ink">
             <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-plum" />
             <span className="leading-snug">{feature}</span>
@@ -55,17 +77,21 @@ export default function PricingCard({ plan, interval = "monthly", onOpenSignup }
         ))}
       </ul>
 
-      <div className="mt-6 border-t border-ink/10 pt-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate">
+      {/* Footnote, not a feature. The model names used to be text-sm ink at the
+          same weight as the bullets above, so the bottom of the card pulled as
+          hard as the part that sells it. Everything here is one step down in
+          size and a step back in colour — it's there to be checked, not read. */}
+      <div className="mt-5 border-t border-ink/10 pt-4">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate/70">
           {PRICING_V2.models.label}
         </p>
-        <div className="mt-3 space-y-1.5">
+        <div className="mt-2 space-y-1">
           {PRICING_V2.models.groups.map((group) => (
-            <div key={group.kind} className="flex flex-wrap items-baseline gap-x-2 text-sm">
-              <span className="text-xs font-medium uppercase tracking-wide text-slate">
+            <div key={group.kind} className="flex flex-wrap items-baseline gap-x-1.5 text-xs">
+              <span className="text-[10px] uppercase tracking-wide text-slate/70">
                 {group.kind}
               </span>
-              <span className="font-medium text-ink">{group.names.join(" · ")}</span>
+              <span className="text-slate">{group.names.join(" · ")}</span>
             </div>
           ))}
         </div>

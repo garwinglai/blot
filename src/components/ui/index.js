@@ -10,6 +10,8 @@ export { GradientTile } from "./GradientTile";
 export { SectionHeader } from "./SectionHeader";
 export { Modal } from "./Modal";
 export { PriceBlock } from "./PriceBlock";
+export { RollingNumber } from "./RollingNumber";
+export { BillingIntervalSwitch, SEMIANNUAL_LABEL } from "./BillingIntervalSwitch";
 export { ModalPortal } from "./ModalPortal";
 export { AddButton } from "./AddButton";
 export { EmptyState } from "./EmptyState";

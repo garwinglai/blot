@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import BillingIntervalToggle from "@/components/ui/BillingIntervalToggle";
 import EmbeddedCheckoutModal from "@/components/features/billing/EmbeddedCheckoutModal";
 import ChallengeJoinedModal from "@/components/features/billing/ChallengeJoinedModal";
 import { PAID_PLAN_IDS } from "@/lib/billing/creditConfig";
@@ -17,17 +16,37 @@ import usePaywallCheckout from "./usePaywallCheckout";
  * beside this and holds them, which is why it stays mounted through onboarding.
  */
 export default function PaywallStep({ onSkip, onSubscribed }) {
-  // Opens on bi-annual: it's the only term that enters the challenge, and the
-  // challenge is what this screen is selling.
+  // Drawn in every card, owned here — flipping one flips them all, so the two
+  // plans are always being compared on the same term. Opens on bi-annual: it's
+  // the only term that enters the challenge, and the challenge is what this
+  // screen is selling.
   const [billingInterval, setBillingInterval] = useState("semiannual"); // named to avoid shadowing the global setInterval
-  const challengeTerm = billingInterval === "semiannual";
   const [joined, setJoined] = useState(false);
+  // Leaving without the offer isn't instant: it writes the profile, warms the
+  // getting-started data and then routes. Without this the button sat dead for
+  // a second or two and people clicked it twice.
+  const [skipping, setSkipping] = useState(false);
   // A bi-annual buyer gets told they're in before we move them along; a monthly
-  // buyer goes straight through, because they haven't entered anything.
+  // buyer goes straight through, because they haven't entered anything. The term
+  // comes from the card that was clicked, since each card owns its own switch.
   const checkout = usePaywallCheckout({
-    interval: billingInterval,
-    onPaid: challengeTerm ? async () => setJoined(true) : onSubscribed,
+    onPaid: async (interval) => {
+      if (interval === "semiannual") setJoined(true);
+      else await onSubscribed();
+    },
   });
+
+  const handleSkip = async () => {
+    if (skipping) return;
+    setSkipping(true);
+    try {
+      await onSkip();
+    } catch {
+      // Stayed on the paywall, so give the button back rather than leaving a
+      // spinner spinning on a click that went nowhere.
+      setSkipping(false);
+    }
+  };
 
   if (checkout.finalizing) {
     return (
@@ -54,31 +73,15 @@ export default function PaywallStep({ onSkip, onSubscribed }) {
         </p>
       </div>
 
-      {/* No savings label beside the toggle here. Each card already carries its
-          own rate and dollar saving on the bi-annual view, so it was the same
-          claim twice, in a weaker form. */}
-      <div className="mt-7 flex flex-col items-center gap-2">
-        <BillingIntervalToggle value={billingInterval} onChange={setBillingInterval} />
-        {/* Says what moving off bi-annual costs them, at the moment they do it. */}
-        <p
-          aria-hidden={challengeTerm}
-          className={`min-h-5 text-sm text-slate transition-opacity duration-300 ${
-            challengeTerm ? "opacity-0" : "opacity-100"
-          }`}
-        >
-          {PAYWALL.monthlyNote}
-        </p>
-      </div>
-
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+      <div className="mt-7 grid gap-4 sm:grid-cols-2">
         {PAID_PLAN_IDS.map((planId) => (
           <PaywallPlanCard
             key={planId}
             planId={planId}
             interval={billingInterval}
-            busy={checkout.busyPlan}
+            onIntervalChange={setBillingInterval}
+            busy={checkout.busyPlan || (skipping ? "skip" : null)}
             onSubscribe={checkout.subscribe}
-            challengeTerm={challengeTerm}
           />
         ))}
       </div>
@@ -90,10 +93,18 @@ export default function PaywallStep({ onSkip, onSubscribed }) {
       <div className="mt-7 text-center">
         <button
           type="button"
-          onClick={onSkip}
-          className="text-sm text-slate underline underline-offset-4 transition-colors hover:text-ink"
+          onClick={handleSkip}
+          disabled={skipping || !!checkout.busyPlan}
+          className="inline-flex items-center gap-2 text-sm text-slate underline underline-offset-4 transition-colors hover:text-ink disabled:cursor-not-allowed disabled:no-underline disabled:opacity-60 disabled:hover:text-slate"
         >
-          {PAYWALL.skip}
+          {skipping ? (
+            <>
+              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate border-t-transparent" />
+              Setting up your account...
+            </>
+          ) : (
+            PAYWALL.skip
+          )}
         </button>
       </div>
 

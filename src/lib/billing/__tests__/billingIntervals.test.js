@@ -14,6 +14,8 @@ import {
   CREDITS_PER_USD,
 } from "../creditConfig";
 import { describePrice } from "../priceDisplay";
+import { planCapacity, capacityCreditCost } from "../planCapacity";
+import { PRICING_V2 } from "@/content/landing-v2";
 
 describe("semi-annual pricing", () => {
   it("never advertises a bigger discount than it gives", () => {
@@ -72,6 +74,65 @@ describe("semi-annual pricing", () => {
   it("has no option for the free plan", () => {
     expect(priceOptionFor("free", "monthly")).toBeNull();
     expect(priceOptionFor("nonsense", "semiannual")).toBeNull();
+  });
+});
+
+// The pricing card prints these counts as what a month covers. They are public
+// claims about work the plan can actually pay for, so the thing that must never
+// break is that all of them fit inside ONE month's credits TOGETHER — the bug
+// the old hardcoded copy had, where 240 ad images alone outran the grant.
+describe("what a month of credits buys", () => {
+  // The card fills {n} POSITIONALLY from planCapacity, so a line added to the
+  // copy without a matching count prints a confident "About 0 …". Cheap to get
+  // wrong, invisible in review, and it ships to the pricing page.
+  it("has exactly one derived count for every volume line on the card", () => {
+    const units = Object.keys(planCapacity(PAID_PLAN_IDS[0]));
+    expect(PRICING_V2.volume).toHaveLength(units.length);
+    for (const line of PRICING_V2.volume) expect(line).toContain("{n}");
+  });
+
+  it("fits every claim on the card inside one month's credits, together", () => {
+    for (const id of PAID_PLAN_IDS) {
+      expect(capacityCreditCost(id), id).toBeLessThanOrEqual(PLANS[id].monthlyGrant);
+    }
+  });
+
+  // Headroom, not a coincidence: a card quoting 100% of the grant would leave a
+  // user dry mid-month. The bound here is deliberately loose because the real
+  // safety margin isn't in this total — it's in the unit costs, which are
+  // budgeted well above measured usage (an analysis is billed at 200 against 33
+  // measured, a campaign at the p75 rather than the p50).
+  it("leaves the month some slack", () => {
+    for (const id of PAID_PLAN_IDS) {
+      const used = capacityCreditCost(id) / PLANS[id].monthlyGrant;
+      expect(used, id).toBeLessThan(0.97);
+      // Not so conservative the card undersells what the plan really does.
+      expect(used, id).toBeGreaterThan(0.7);
+    }
+  });
+
+  it("scales with the plan, so the dearer plan never claims less", () => {
+    const light = planCapacity(PAID_PLAN_IDS[0]);
+    for (const id of PAID_PLAN_IDS.slice(1)) {
+      const cap = planCapacity(id);
+      for (const unit of Object.keys(light)) {
+        expect(cap[unit], `${id}/${unit}`).toBeGreaterThan(light[unit]);
+      }
+    }
+  });
+
+  it("never prints a zero on a paid plan", () => {
+    for (const id of PAID_PLAN_IDS) {
+      for (const [unit, n] of Object.entries(planCapacity(id))) {
+        expect(n, `${id}/${unit}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("has nothing to claim for a plan with no monthly credits", () => {
+    expect(planCapacity("free")).toBeNull();
+    expect(planCapacity("nonsense")).toBeNull();
+    expect(capacityCreditCost("free")).toBe(0);
   });
 });
 

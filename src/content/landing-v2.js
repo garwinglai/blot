@@ -442,61 +442,66 @@ export const POWERED_BY = [
 // Pricing section. Dollar + credit numbers are NOT hardcoded here — the Pricing
 // component reads them from creditConfig (PLANS.light, PLANS.pro) so the page can
 // never drift from billing. This holds the copy + per-plan use
-// cases only. Both plans get the full team and every model — the only difference
+// cases only. Both plans get the full team and the same models — the only difference
 // is monthly credit volume, so the use-case counts scale ~3x from Light to Pro.
 export const PRICING_V2 = {
   eyebrow: "Pricing",
   heading: "Every plan does everything.",
   // {signup} is filled in-component from SIGNUP_GRANT.
   subhead: "Join for free and get {signup} credits to try.",
-  // "Access to every model" showcase — every plan uses all of these.
+  // The models every plan can use. NOT "every model" — we route to three per
+  // kind, and naming them right underneath makes that claim checkable and wrong.
+  // What is true of every plan is that it gets ALL of these, and the heading
+  // above the cards already carries that.
   models: {
-    label: "Access to every model",
+    label: "Access to the following models",
     groups: [
       { kind: "Chat & strategy", names: ["Claude", "GPT-5.2", "Gemini"] },
       { kind: "Ad images", names: ["Nano Banana", "Flux", "Seedream"] },
     ],
   },
+  // The five bullets, in order. The first four are VOLUME claims and carry no
+  // numbers here — {n} is filled from planCapacity(planId), which derives the
+  // count from the plan's monthly credits. Hand-written counts are how this card
+  // came to promise 240 ad images on a grant that buys fewer.
+  //
+  // Volume claims only, on purpose. The list ran to seven, and the ones that
+  // decide the sale (how much work does this actually cover) sat among lines
+  // true of every plan, which is no reason to pick one. Landing-page reads earn
+  // the fourth slot because they are a real, separately-priced draw on the same
+  // pool — Firecrawl bills us two pages for every read, phone and desktop — so
+  // leaving them off would quote a month that spends more than it says.
+  //
+  // "landing page reviews", not "audits" or "analyses": the section already says
+  // "performance analyses" one line up, and two kinds of analysis on one card is
+  // the label doing the explaining a label should never need to do.
+  volume: [
+    "About {n} campaigns a month",
+    "About {n} performance analyses",
+    "About {n} landing page reviews",
+    "About {n} AI ad images",
+  ],
   // planId maps to creditConfig PLANS[planId] for price + credits.
-  // Volume claims scale with monthlyGrant — if you change credits there, change
-  // these too, or the card promises a number the plan no longer buys.
   plans: [
     {
       planId: "light",
       badge: "Best for new businesses",
-      useCases: [
-        "Launch 3 to 4 campaigns a month",
-        "About 80 AI ad images from your product photos",
-        "Run a performance analysis whenever you want",
-      ],
+      support: "Basic support",
     },
     {
       planId: "pro",
       badge: "Best for businesses already running ads",
       featured: true,
-      useCases: [
-        // The volume multiple lives in the card's pill now — don't restate it here.
-        "Everything in Light, at full volume",
-        "Run 10 to 12 campaigns a month",
-        "About 240 AI ad images",
-        "Analyze every campaign, as often as you want",
-      ],
+      support: "Priority support",
     },
-  ],
-  // Shared across both plans — the parts that never change by tier.
-  sharedFeatures: [
-    "Connect Meta, Shopify, Canva",
-    "Your approval before anything goes live",
-    "Buy more credits anytime, they never expire",
   ],
   cta: "Try for FREE",
   // NOTE: there used to be a `usageNote` paragraph under the cards explaining
   // that credits are spent at the real cost of the work. Removed — the section
   // ends on the cards now.
-  // Spells out the interval, since "bi-annual" on its own can be read as every two
-  // years. The monthly credit grant is already stated on each card ("13,000
-  // credits every month"), so it isn't repeated here.
-  intervalNote: "Billed every 6 months.",
+  // NOTE: `intervalNote` is gone. The interval switch lives inside each card now
+  // and its own label spells the term out ("Billed every 6 months"), so a
+  // section-level note under the toggle was the same sentence twice.
 };
 
 // Money-back challenge. The acquisition offer: sign up, run your ads through
