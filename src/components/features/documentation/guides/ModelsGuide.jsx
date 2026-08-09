@@ -1,4 +1,4 @@
-import { Guide, GuideSection, Steps, Callout, Shot } from "../components";
+import { Guide, GuideSection, Steps, Callout, Shot, GuideLink } from "../components";
 
 export default function ModelsGuide() {
   return (
@@ -14,6 +14,7 @@ export default function ModelsGuide() {
         </p>
         <Shot
           src="/docs/models.jpg"
+          size="sm"
           alt="The AI model selector showing chat, image and video categories"
           caption="Leave it on Auto unless you want a specific look."
         />
@@ -51,7 +52,8 @@ export default function ModelsGuide() {
 
       <Callout>
         The dollar signs beside each model are its relative cost. A cheaper model
-        spends fewer credits, and that saving is yours.
+        spends fewer credits, and that saving is yours. See{" "}
+        <GuideLink to="credits">how credits work</GuideLink>.
       </Callout>
     </Guide>
   );

@@ -16,6 +16,7 @@ import MetaGuide from "./MetaGuide";
 import ShopifyGuide from "./ShopifyGuide";
 import CanvaGuide from "./CanvaGuide";
 import NotificationsGuide from "./NotificationsGuide";
+import CreditsGuide from "./CreditsGuide";
 
 export const CATEGORIES = [
   {
@@ -51,6 +52,13 @@ export const CATEGORIES = [
     ],
   },
   {
+    id: "billing",
+    label: "Billing",
+    guides: [
+      { slug: "credits", nav: "How credits work", Component: CreditsGuide },
+    ],
+  },
+  {
     id: "notifications",
     label: "Notifications",
     guides: [
@@ -73,7 +81,6 @@ const ALIASES = {
   products: "campaign",
   assets: "image-key",
   launch: "campaign",
-  credits: "models",
 };
 
 /** Resolve a ?tab= value to a guide, following old-slug aliases. Null if unknown. */

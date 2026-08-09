@@ -5,3 +5,4 @@ export { Key, emphasizeKeys } from "./Key";
 export { GuideLink, PanelLink } from "./GuideLink";
 export { default as DocsNav } from "./DocsNav";
 export { default as GuideToc } from "./GuideToc";
+export { default as DocsSearchResults } from "./DocsSearchResults";
