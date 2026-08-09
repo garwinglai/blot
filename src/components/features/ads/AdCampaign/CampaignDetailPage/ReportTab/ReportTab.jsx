@@ -51,7 +51,7 @@ function deriveView({ health, stream }) {
  * Report tab — two columns that scroll independently on desktop: the analysis (col 1, the
  * read, verdict on top) and the recommended moves (col 2, a narrower sidebar of compact action
  * cards). Each column owns its own vertical scroll so the owner can move through one without
- * disturbing the other. Operational criticals stay with the analysis since they invalidate the
+ * disturbing the other, with a hairline rule between them (wide only — stacked has no gutter). Operational criticals stay with the analysis since they invalidate the
  * read; platform CTAs (link product) live in the moves sidebar as an action.
  */
 export default function ReportTab({ campaignId, health, analyzedAt = null, readLoading = false, historicalAt = null, onBackToLatest, diagnoses = [], actions = [], dismissed = [], ledger = [], ledgerDismissed = [], completed = [], ledgerCompleted = [], refreshing = false, onRefresh, onLinkProduct, report }) {
@@ -99,51 +99,56 @@ export default function ReportTab({ campaignId, health, analyzedAt = null, readL
           restored via @min-[760px]:order-none. */}
       <div className="flex flex-col @min-[760px]:grid @min-[760px]:min-h-0 @min-[760px]:flex-1 @min-[760px]:grid-cols-[minmax(0,1fr)_300px] @min-[760px]:gap-6">
         {/* Col 1 — verdict + analysis, scrolls independently. mt-8 gives it
-            breathing room below the moves block when stacked. */}
-        <div ref={analysisRef} className="min-w-0 mt-8 @min-[760px]:mt-0 @min-[760px]:h-full @min-[760px]:overflow-y-auto @min-[760px]:pb-16 @min-[760px]:pr-4">
-          {historicalAt && (
-            <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-slate/12 bg-slate/[0.03] px-3 py-2">
-              <span className="text-[12px] text-slate">Viewing your analysis from {formatDateTime(historicalAt)}</span>
-              <button type="button" onClick={onBackToLatest} className="shrink-0 text-[12px] font-medium text-plum transition-colors hover:text-plum/80">
-                Back to latest
-              </button>
-            </div>
-          )}
-          <h2 className="text-[18px] font-semibold text-ink tracking-tight">Blot&apos;s read</h2>
+            breathing room below the moves block when stacked. The gutter rule is
+            its own absolute element (not a border on the scroller) so it can inset
+            equally top and bottom instead of running the full column height. */}
+        <div className="relative flex min-w-0 flex-col @min-[760px]:h-full @min-[760px]:min-h-0">
+          <div ref={analysisRef} className="min-w-0 mt-8 @min-[760px]:mt-0 @min-[760px]:h-full @min-[760px]:overflow-y-auto @min-[760px]:pb-16 @min-[760px]:pr-6">
+            {historicalAt && (
+              <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-slate/12 bg-slate/[0.03] px-3 py-2">
+                <span className="text-[12px] text-slate">Viewing your analysis from {formatDateTime(historicalAt)}</span>
+                <button type="button" onClick={onBackToLatest} className="shrink-0 text-[12px] font-medium text-plum transition-colors hover:text-plum/80">
+                  Back to latest
+                </button>
+              </div>
+            )}
+            <h2 className="text-[18px] font-semibold text-ink tracking-tight">Blot&apos;s report</h2>
 
-          {readLoading ? (
-            <div className="mt-6 space-y-3" aria-busy="true" aria-label="Loading analysis">
-              <div className="h-4 w-3/4 animate-pulse rounded bg-slate/10" />
-              <div className="h-3 w-full animate-pulse rounded bg-slate/10" />
-              <div className="h-3 w-5/6 animate-pulse rounded bg-slate/10" />
-              <div className="h-3 w-2/3 animate-pulse rounded bg-slate/10" />
-            </div>
-          ) : (
-            <>
-              {view.headline && <p className="text-[14px] text-ink leading-relaxed mt-3">{withHighlights(view.headline)}</p>}
+            {readLoading ? (
+              <div className="mt-6 space-y-3" aria-busy="true" aria-label="Loading analysis">
+                <div className="h-4 w-3/4 animate-pulse rounded bg-slate/10" />
+                <div className="h-3 w-full animate-pulse rounded bg-slate/10" />
+                <div className="h-3 w-5/6 animate-pulse rounded bg-slate/10" />
+                <div className="h-3 w-2/3 animate-pulse rounded bg-slate/10" />
+              </div>
+            ) : (
+              <>
+                {view.headline && <p className="text-[14px] text-ink leading-relaxed mt-3">{withHighlights(view.headline)}</p>}
 
-              {streaming && !hasStreamRead ? (
-                <div className="mt-6">
-                  <AnalysisThinker />
-                </div>
-              ) : (
-                <div className="mt-7">
-                  {alerts.length > 0 && (
-                    <div className="mb-6">
-                      <ReportAlerts alerts={alerts} />
-                    </div>
-                  )}
-                  <ReportBody body={view.body} visuals={view.visuals} />
-                  {view.priorLearnings && (
-                    <div className="mt-6">
-                      <PriorKnowledge priors={view.priorLearnings} />
-                    </div>
-                  )}
-                  {nothingToShow && <p className="text-[13px] text-ink/70">Running as expected. Nothing to flag right now.</p>}
-                </div>
-              )}
-            </>
-          )}
+                {streaming && !hasStreamRead ? (
+                  <div className="mt-6">
+                    <AnalysisThinker />
+                  </div>
+                ) : (
+                  <div className="mt-7">
+                    {alerts.length > 0 && (
+                      <div className="mb-6">
+                        <ReportAlerts alerts={alerts} />
+                      </div>
+                    )}
+                    <ReportBody body={view.body} visuals={view.visuals} />
+                    {view.priorLearnings && (
+                      <div className="mt-6">
+                        <PriorKnowledge priors={view.priorLearnings} />
+                      </div>
+                    )}
+                    {nothingToShow && <p className="text-[13px] text-ink/70">Running as expected. Nothing to flag right now.</p>}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+          <span aria-hidden="true" className="hidden @min-[760px]:block absolute right-0 inset-y-12 w-px bg-slate/10" />
         </div>
 
         {/* Col 2 — the recommended moves, scrolls independently */}

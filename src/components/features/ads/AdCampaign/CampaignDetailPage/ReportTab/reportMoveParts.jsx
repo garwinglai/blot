@@ -80,6 +80,19 @@ export function ResolvedFooter({ state, at, onAskBlot }) {
   );
 }
 
+/**
+ * Tag a card's opener with the card's TITLE, so the owner's own message says which one they
+ * clicked.
+ *
+ * The message is otherwise the same four words on every card ("What's this about?"), and clicking
+ * three in a row produced three identical bubbles with nothing in the scrollback to tell them
+ * apart. The title is the topic and belongs in their message. The detail paragraph under it is the
+ * briefing, and does not — that reaches Blot through the card's id either way.
+ */
+export function withTopic(question, title) {
+  return title ? `${question} "${title}"` : question;
+}
+
 /** Open the campaign-pinned chat seeded for this card (shared blot:auto-send handoff). */
 export function sendToBlot(detail) {
   if (typeof window === "undefined") return;

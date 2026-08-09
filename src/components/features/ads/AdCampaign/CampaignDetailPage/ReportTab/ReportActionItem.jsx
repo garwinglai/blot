@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
-import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot } from "./reportMoveParts";
+import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic } from "./reportMoveParts";
 
 // The card is just the directive + the decision. Title = the model's short imperative
 // (signal_data.title), falling back to a generic per-action label. The reasoning
@@ -62,21 +62,30 @@ export default function ReportActionItem({ action, campaignId, onStatusChange })
 
   // Hand Blot the recommendation's id (focusRecommendationId) so the route looks up the exact
   // move — precise entity + the analysis's own reasoning — and the pinned chat opens working THAT
-  // recommendation, not re-deriving it from prose. The user-facing message stays a clean sentence.
+  // recommendation, not re-deriving it from prose.
+  //
+  // The owner's message says only what a person would say. The move's title, entity and reasoning
+  // all reach Blot through the id, so naming them again in the bubble just showed the owner a
+  // summary of the card they had just clicked.
   function handleChat() {
     setConfirmOpen(false);
-    const text = isExecuted
-      ? `Following up on this — we already approved and executed it: ${title}. How is it tracking?`
+    const question = isExecuted
+      ? "How's this tracking?"
       : isCleared
-        ? `You cleared this from my report: ${title}. What changed?`
-        : `Tell me about this recommendation: ${title}.`;
-    sendToBlot({ text, campaignId, focusRecommendationId: action.id });
+        ? "Why did this clear?"
+        : "What's this about?";
+    sendToBlot({ text: withTopic(question, title), campaignId, focusRecommendationId: action.id, intent: "explain" });
   }
 
-  // "Next steps" is NOT an approval — nothing fires on Meta. It opens the chat seeded to
-  // walk through HOW we'd do this move together; any real change still gets confirmed there.
+  // "Next steps" is NOT an approval — nothing fires on Meta. It opens the chat ready to do the
+  // move together; any real change still gets confirmed there.
   function handleNextSteps() {
-    sendToBlot({ text: `Let's work on this: ${title}.`, campaignId, focusRecommendationId: action.id });
+    sendToBlot({
+      text: withTopic("Okay, I'm ready. What's next?", title),
+      campaignId,
+      focusRecommendationId: action.id,
+      intent: "proceed",
+    });
   }
 
   return (

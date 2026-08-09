@@ -13,32 +13,53 @@ function money(cents) {
 /**
  * Pick the product a campaign is selling. Linking a product whose margin is known
  * is what lets the analysis judge real profit (not just return on ad spend). On
- * pick we PATCH the campaign's product_id; the parent re-runs the analysis.
+ * pick we PATCH the campaign's product_id; the parent then offers to re-analyze.
+ *
+ * `onLink` resolves false when the save failed, so the row stops spinning and the
+ * failure shows here instead of the modal closing as if it worked.
  */
 export default function LinkProductModal({ currentProductId, onLink, onClose }) {
   const { products, isLoading } = useProducts();
   const [query, setQuery] = useState("");
   const [saving, setSaving] = useState(null);
+  const [failed, setFailed] = useState(false);
 
   const q = query.trim().toLowerCase();
   const filtered = q ? products.filter((p) => p.title?.toLowerCase().includes(q)) : products;
 
   async function handlePick(p) {
+    if (saving) return;
     setSaving(p.dbId);
-    await onLink(p.dbId);
-    setSaving(null);
+    setFailed(false);
+    const ok = await onLink(p.dbId);
+    // On success the parent unmounts this modal, so only the failure path needs
+    // to put the list back in a usable state.
+    if (ok === false) {
+      setSaving(null);
+      setFailed(true);
+    }
   }
+
+  // Closing mid-save would leave the user unsure whether the link took.
+  const requestClose = () => {
+    if (!saving) onClose();
+  };
 
   return (
     <ModalPortal>
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/30 px-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/30 px-4" onClick={requestClose}>
       <div className="w-full max-w-md bg-paper rounded-xl shadow-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate/10">
           <div>
             <h2 className="text-[15px] font-medium text-ink">Link a product</h2>
             <p className="text-[12px] text-slate/60 mt-0.5">So I can judge profit, not just return on ad spend.</p>
           </div>
-          <button type="button" onClick={onClose} className="text-slate hover:text-ink shrink-0">
+          <button
+            type="button"
+            onClick={requestClose}
+            disabled={!!saving}
+            className="text-slate hover:text-ink shrink-0 disabled:opacity-40 disabled:hover:text-slate"
+          >
             <XMarkIcon className="w-5 h-5" />
           </button>
         </div>
@@ -50,15 +71,34 @@ export default function LinkProductModal({ currentProductId, onLink, onClose }) 
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              disabled={isLoading || !!saving}
               placeholder="Search products"
-              className="flex-1 bg-transparent text-[13px] text-ink placeholder:text-slate/50 outline-none"
+              className="flex-1 bg-transparent text-[13px] text-ink placeholder:text-slate/50 outline-none disabled:cursor-not-allowed"
             />
           </div>
         </div>
 
+        {failed && (
+          <p className="px-5 py-2.5 text-[12px] text-apricot border-b border-slate/10">
+            That didn&apos;t save. Check your connection and pick again.
+          </p>
+        )}
+
         <div className="max-h-80 overflow-y-auto">
           {isLoading ? (
-            <p className="text-[13px] text-slate/60 px-5 py-6 text-center">Loading products...</p>
+            // Skeleton rows in the shape of the real list, so the modal doesn't
+            // jump height the moment the products land.
+            <div aria-busy="true" aria-label="Loading products">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex items-center gap-3 px-5 py-3">
+                  <div className="w-10 h-10 rounded-md bg-slate/10 animate-pulse shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3 w-2/5 rounded bg-slate/10 animate-pulse" />
+                    <div className="h-2.5 w-1/4 rounded bg-slate/10 animate-pulse" />
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : filtered.length === 0 ? (
             <p className="text-[13px] text-slate/60 px-5 py-6 text-center">
               {products.length === 0 ? "No products imported yet." : "No products match that search."}
@@ -67,13 +107,19 @@ export default function LinkProductModal({ currentProductId, onLink, onClose }) 
             filtered.map((p) => {
               const img = p.images?.[0]?.thumb_url || p.images?.[0]?.url || null;
               const hasMargin = p.margin_percent != null;
+              // While one row saves, it stays at full strength and the rest fade
+              // back — the eye lands on the product actually being linked.
+              const isSaving = saving === p.dbId;
               return (
                 <button
                   key={p.dbId}
                   type="button"
                   onClick={() => handlePick(p)}
                   disabled={!!saving}
-                  className={`w-full flex items-center gap-3 px-5 py-3 text-left hover:bg-slate/5 transition-colors disabled:opacity-50 ${
+                  aria-busy={isSaving || undefined}
+                  className={`w-full flex items-center gap-3 px-5 py-3 text-left transition-colors ${
+                    saving && !isSaving ? "opacity-40" : "hover:bg-slate/5"
+                  } ${saving ? "cursor-not-allowed" : ""} ${
                     p.dbId === currentProductId ? "bg-plum/5" : ""
                   }`}
                 >
@@ -87,7 +133,12 @@ export default function LinkProductModal({ currentProductId, onLink, onClose }) 
                       {hasMargin ? ` · ${p.margin_percent}% margin` : " · margin missing"}
                     </p>
                   </div>
-                  {saving === p.dbId && <span className="text-[12px] text-slate/60 shrink-0">...</span>}
+                  {isSaving && (
+                    <span className="flex items-center gap-2 shrink-0 text-[12px] text-slate/60">
+                      <span className="w-3.5 h-3.5 rounded-full border-2 border-slate/25 border-t-plum animate-spin" />
+                      Linking
+                    </span>
+                  )}
                 </button>
               );
             })

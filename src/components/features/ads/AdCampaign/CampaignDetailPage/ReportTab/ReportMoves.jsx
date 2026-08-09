@@ -12,6 +12,9 @@ import ReportHistorySection from "./ReportHistorySection";
 
 const HEADER = "text-[11px] font-semibold uppercase tracking-[0.08em] text-slate";
 
+// Column title — mirrors "Blot's report" in col 1 so the two columns read as a pair.
+const Title = () => <h2 className="mb-5 text-[18px] font-semibold text-ink tracking-tight">Blot&apos;s advice</h2>;
+
 function Card({ children }) {
   return <div className="rounded-xl border border-slate/12 bg-paper px-3.5 py-3">{children}</div>;
 }
@@ -85,7 +88,7 @@ export default function ReportMoves({ streaming, refreshing = false, accountCap 
   if (streaming) {
     return (
       <div>
-        <p className={`${HEADER} mb-4`}>Recommended</p>
+        <Title />
         <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-slate/12 bg-slate/[0.02] px-4 py-12 text-center">
           <BlotMascot className="w-11 h-11" />
           <p className="text-[12px] text-slate">Blot is working out your moves…</p>
@@ -107,6 +110,7 @@ export default function ReportMoves({ streaming, refreshing = false, accountCap 
 
   return (
     <div>
+      <Title />
       {total > 0 && (
         <>
           <div className="mb-4 flex items-center justify-between gap-2">

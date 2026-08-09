@@ -240,12 +240,18 @@ export function useChatOrchestration() {
         typeof e?.detail?.displayText === "string" && e.detail.displayText.trim()
           ? e.detail.displayText.trim()
           : null;
+      // WHICH button was pressed on the card. The two mean different things — "Ask Blot" is the
+      // owner asking why this was raised, "Next" is them ready to get on with it — and without
+      // this the route sees the same id either way and answers both the same. That is how a
+      // "read my landing page" task came back offering to read the landing page.
+      const focusIntent = ["explain", "proceed"].includes(e?.detail?.intent) ? e.detail.intent : null;
       const extraBody =
         campaignId || focusRecommendationId || ledgerItemId
           ? {
               ...(campaignId ? { pin_campaign_id: campaignId } : {}),
               ...(focusRecommendationId ? { focus_recommendation_id: focusRecommendationId } : {}),
               ...(ledgerItemId ? { ledger_item_id: ledgerItemId } : {}),
+              ...(focusIntent ? { focus_intent: focusIntent } : {}),
             }
           : null;
       const scopeMetaObj = {

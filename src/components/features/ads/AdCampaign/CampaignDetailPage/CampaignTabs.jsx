@@ -44,7 +44,7 @@ export default function CampaignTabs({
   }, [activeTab]);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+    <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
       <div className="relative inline-flex items-center gap-1 rounded-xl bg-slate/10 p-1">
         <span
           aria-hidden="true"

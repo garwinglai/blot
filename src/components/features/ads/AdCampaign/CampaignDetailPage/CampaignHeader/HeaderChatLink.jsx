@@ -38,7 +38,7 @@ export default function HeaderChatLink({ campaignId }) {
         className="inline-flex items-center gap-1.5 text-[12px] font-medium text-slate hover:text-ink border border-slate/25 hover:border-slate/40 rounded-lg px-3 py-2 transition-colors"
       >
         <ChatBubbleOvalLeftIcon className="w-3.5 h-3.5" />
-        {single ? "Open chat" : `Open chat (${openable.length})`}
+        {single ? "Open linked chat" : `Open linked chat (${openable.length})`}
         {!single && (
           <ChevronDownIcon className={`w-3.5 h-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`} />
         )}

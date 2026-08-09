@@ -263,6 +263,8 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // context changes the profit verdict, but the user may not want to spend a
   // run right now). Holds the just-linked product so the confirm copy can name it.
   const [reanalyzeAfterLink, setReanalyzeAfterLink] = useState(null);
+  // True while the confirm's billing gates are in flight, before the run starts.
+  const [startingReanalyze, setStartingReanalyze] = useState(false);
   const linkedProduct = useMemo(() => {
     const pid = dbRecord?.product_id;
     if (!pid) return null;
@@ -613,9 +615,10 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // a full analysis pass, so when a product is actually linked we ask first (see
   // the reanalyze confirm modal below). Removing a product (productId === null)
   // never prompts — there's no new context to fold in. mutateCampaign refreshes
-  // the header chip without waiting on a focus.
+  // the header chip without waiting on a focus. Returns false on failure so the
+  // modal can keep itself open and say so rather than closing on a failed save.
   async function handleLinkProduct(productId) {
-    if (!dbRecord?.id) return;
+    if (!dbRecord?.id) return false;
     try {
       const res = await fetch(`/api/campaigns/${dbRecord.id}`, {
         method: "PATCH",
@@ -629,8 +632,10 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
         const linked = products.find((p) => p.dbId === productId) || null;
         setReanalyzeAfterLink({ id: productId, name: linked?.title || null });
       }
+      return true;
     } catch (err) {
       console.warn("[linkProduct]", err?.message);
+      return false;
     }
   }
 
@@ -661,14 +666,24 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
     }
   }
 
-  // User confirmed re-running the analysis after linking a product. Kicks off the
-  // same report pass the link used to trigger automatically, then dismisses the
-  // prompt regardless of which tab is open.
+  // User confirmed re-running the analysis after linking a product. The gates are
+  // network round-trips, so the button holds a spinner until they clear — otherwise
+  // the modal just sits there looking dead. Then we land them on Blot's Analysis
+  // (where the run streams in) before kicking the run off, so they watch it write
+  // instead of being left on the tab they linked from with nothing happening.
   async function confirmReanalyze() {
-    if (!(await freeLimitGateOrSignal("analysis"))) return;
-    if (!(await gateCreditsOrSignal())) return;
-    if (typeof report.runReport === "function") report.runReport();
-    setReanalyzeAfterLink(null);
+    if (startingReanalyze) return;
+    setStartingReanalyze(true);
+    try {
+      if (!(await freeLimitGateOrSignal("analysis"))) return;
+      if (!(await gateCreditsOrSignal())) return;
+      setSelectedAnalysisId(null); // a new run always shows the fresh read
+      setActiveTab("report");
+      if (typeof report.runReport === "function") report.runReport();
+      setReanalyzeAfterLink(null);
+    } finally {
+      setStartingReanalyze(false);
+    }
   }
 
   // Cohort emptiness drives which footer confirm shows: build-the-ads (empty)
@@ -980,7 +995,9 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
       )}
       <Modal
         isOpen={!!reanalyzeAfterLink}
-        onClose={() => setReanalyzeAfterLink(null)}
+        onClose={() => !startingReanalyze && setReanalyzeAfterLink(null)}
+        closeOnBackdrop={!startingReanalyze}
+        closeOnEscape={!startingReanalyze}
         title="Re-run the analysis?"
       >
         <p className="text-sm text-slate mb-6 text-center">
@@ -992,12 +1009,18 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
           <Button
             variant="secondary"
             className="flex-1"
+            disabled={startingReanalyze}
             onClick={() => setReanalyzeAfterLink(null)}
           >
             Not now
           </Button>
-          <Button variant="primary" className="flex-1" onClick={confirmReanalyze}>
-            Re-analyze
+          <Button
+            variant="primary"
+            className="flex-1"
+            loading={startingReanalyze}
+            onClick={confirmReanalyze}
+          >
+            {startingReanalyze ? "Starting" : "Re-analyze"}
           </Button>
         </div>
       </Modal>

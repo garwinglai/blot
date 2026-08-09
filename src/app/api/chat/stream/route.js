@@ -35,6 +35,7 @@ import { MODES } from "@/lib/ai/classification/modeConstants";
 import { inferBusinessModel } from "@/playbooks/businessModelMap";
 import { relativeTime } from "@/lib/utils/dateFormat";
 import { getLever } from "@/lib/ads/actions/registry";
+import { parseFocusIntent, focusIntentLine } from "./focusIntent";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -101,6 +102,9 @@ export async function POST(request) {
       // The exact ledger item the owner clicked (an analysis_ledger id) — threaded so the
       // record_analysis_outcome tool resolves THIS check/question/task when they answer.
       ledger_item_id,
+      // WHICH button on the card: "explain" (Ask Blot) or "proceed" (Next). Same id either way,
+      // and the two ask for opposite things — see focusIntentLine.
+      focus_intent,
       // The browser's IANA timezone, so every human-facing date (TODAY anchor, continuity
       // dates) renders in the user's zone instead of the server's UTC.
       timeZone = null,
@@ -217,6 +221,11 @@ export async function POST(request) {
         .then(() => {});
     }
     const effectiveLedgerItemId = validLedgerId || conversation.metadata?.focus_ledger_item_id || null;
+
+    // Which button the owner pressed on the report card. Deliberately NOT persisted on the
+    // conversation like the ids above: it describes one click, not a standing scope, and carrying
+    // it forward would have every later turn in the chat still behaving like a fresh "Next".
+    const focusIntent = parseFocusIntent(focus_intent);
 
     // Campaign-scoped business address from the inline address card. Blot asks
     // for this when it decides a campaign should run on a local radius; the plan
@@ -631,9 +640,20 @@ export async function POST(request) {
           const doStep = chat?.tool ? `call the ${chat.tool} tool to ${chat.how}` : chat?.how;
           const groundingSteer =
             " Ground it in THIS ad's real numbers — pull the specific figures from your analysis that drove the call (the metric that's off, which way it's trending, how it compares to healthy) and tie each to what it means for their results in dollars or customers. Show the evidence, don't gesture at it: 'frequency hit 3.1 and your cost per lead climbed from $5.10 to $7.57 this week' earns the move, 'the creative is fatiguing' just asserts it. This is steering, not a script — pick the numbers that actually matter for THIS move and say them in your own voice, however the explanation naturally flows.";
-          const execLine = chat
+          // "Next" means they are past deciding. Sending them the explain-and-ask directive spends
+          // a turn re-selling a move they just accepted, and ends on "want me to set it up?" when
+          // that is the exact thing they clicked to say. The approval card the tool surfaces IS
+          // the consent step, so going straight to it loses no human-in-the-loop gate: nothing
+          // reaches Meta until they approve that card.
+          const proceedLine = chat
+            ? `\nThe owner pressed "Next" on this move, so they are ready to do it. Do NOT re-explain it or ask whether they want it. ${doStep ? `${doStep.charAt(0).toUpperCase()}${doStep.slice(1)}` : "Set it up"}, for that exact entity (${entityRef}), and let the approval card carry the details. That card is where they confirm, so do not ask a separate yes/no question before it. Say in one or two sentences what you are setting up and the one number that matters, then surface it. Never ask which campaign or entity; it is this one. Do NOT re-run the report.`
+            : `\nThe owner pressed "Next" on this move, so they are ready to act. There is no one-click approval for this one, so give them the shortest real path: what to change, where, and what you will watch afterwards. Do what you can with the tools you have (for example, scaling the budget so Meta concentrates spend on the winner) and say plainly which step has to happen outside Blot. Never claim THIS move ran or was set up for their approval. Do NOT re-run the report.`;
+          const explainLine = chat
             ? `\nThe owner clicked to UNDERSTAND this move, not to run it. Talk it through the way a sharp analyst would in chat: lead with the answer, and let the shape of the reply fit the move, not a fixed template.${groundingSteer} Give them enough to decide — what it changes, why these numbers call for it, and the one tradeoff worth knowing. This turn is explain-and-discuss ONLY: do NOT call any action tool, do NOT generate or build anything (no images, no creative, no copy to ship), and do NOT surface a card. Generating a creative counts as building — it waits for their go-ahead, it is not part of explaining. End by asking if they want you to set it up. ONLY after they clearly say yes in a later message do you ${doStep}, for that exact entity (${entityRef}). Never ask which campaign or entity; it is this one. Do NOT re-run the report.`
             : `\nThe owner clicked to UNDERSTAND this move. Talk it through like a sharp analyst in chat — lead with the answer.${groundingSteer} Cover what it would change, why these numbers call for it, and the tradeoff. This is an insight, not a one-click action — there is no one-click approval step for it. If they want to act, help with the tools you do have (for example, scaling the budget so Meta concentrates spend on the winner), and say plainly when a step has to happen outside Blot. Never claim THIS move ran or was set up for their approval. Do NOT re-run the report.`;
+          // Unknown intent keeps the explain directive: it is the safe half, since it never
+          // reaches for a tool on its own.
+          const execLine = focusIntent === "proceed" ? proceedLine : explainLine;
           knowledgeBlocksForUnified +=
             `\n\n[FOCUSED RECOMMENDATION]\n`
             + `The owner opened this chat by clicking a specific recommendation on the campaign report. Work THIS move with them:\n`
@@ -682,7 +702,8 @@ export async function POST(request) {
             + `- Item: "${li.title}" (${li.kind})\n`
             + (li.detail ? `- Why it matters: ${li.detail}\n` : "")
             + `${kindLine}\n`
-            + `Lead with a short, direct answer (a sentence or two, no preamble or scenario math — see HOW YOU SOUND). They may have clicked to understand it OR to handle it; either way, help them do it here without sending them back to a button. Do NOT re-run the report — once it's recorded, point them to the **REANALYZE** button.`;
+            + focusIntentLine(focusIntent)
+            + `Lead with a short, direct answer (a sentence or two, no preamble or scenario math — see HOW YOU SOUND). Do NOT re-run the report — once it's recorded, point them to the **REANALYZE** button.`;
         }
       }
     }

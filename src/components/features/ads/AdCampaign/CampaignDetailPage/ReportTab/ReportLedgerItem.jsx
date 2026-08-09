@@ -2,32 +2,31 @@
 
 import { useState } from "react";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
-import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot } from "./reportMoveParts";
-import LandingPagePreview from "@/components/features/ads/LandingPagePreview";
+import { MoveIcon, AskBlotButton, ResolvedFooter, DismissMoveModal, CardAge, resolvedAtOf, sendToBlot, withTopic } from "./reportMoveParts";
 
 // A ledger item is a non-executable next-step Blot surfaced — a check to confirm, a question it
 // needs answered, or a manual task to do. Unlike the executable action cards, nothing fires on
 // Meta: the owner resolves it in chat (Blot records it with record_analysis_outcome and feeds it
 // into the next analysis). The card shows only the directive + its state; reasoning rides into chat.
 
-// The primary button reads "Next" on every card. Clicking it means "help me with this", NOT
-// "here's my answer". Keep the seed SHORT and neutral — a terse opener elicits a terse reply
-// (matching prompt style to output). Anything like "walk me through it" literally asks Blot for a
-// walkthrough, which is the over-explaining we don't want. The card's kind rides in the analyst's
-// campaign context, so Blot already knows whether to ask for a number, a change, or a confirmation.
-const SEED = (t) => `Help me with this: ${t}`;
+// What the OWNER's message bubble reads: a question a person would actually ask, plus the title of
+// the card they clicked (see withTopic) and nothing else.
+//
+// It used to paste the card's whole body in ("Tell me about this: {title}. {the entire detail
+// paragraph}"), which put a briefing document in the owner's own mouth. That was never needed:
+// the card sends ledgerItemId alongside, the route looks the row up, and the title, detail and
+// signal data reach Blot as a FOCUSED CHECK block either way. The long message was a duplicate of
+// context Blot already had, shown only to the one person who did not need it.
+//
+// Terse also matters for the reply. A short opener elicits a short answer; anything like "walk me
+// through it" literally asks for a walkthrough, which is the over-explaining we don't want.
+const SEED = "Okay, I'm ready. What's next?";
 
 export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
   const [loading, setLoading] = useState(false);
   const [dismissed, setDismissed] = useState(item.status === "dismissed");
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [pageOpen, setPageOpen] = useState(false);
   const [error, setError] = useState(null);
-
-  // A landing-page fix is the one ledger kind the owner can't act on from the words alone — they
-  // have to find the spot on their own page. Blot recorded which page and which part when it read
-  // it, so offer to show them rather than making them hunt.
-  const hasPage = !!item.signal_data?.page_url;
 
   const resolved = item.status === "answered" || item.status === "completed";
   // Blot's latest read cleared this on its own (the metric recovered, or the owner changed
@@ -41,15 +40,18 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
 
   // Open the pinned chat seeded for THIS item so Blot works the exact ledger row (it resolves
   // item.id and records the outcome there), with ledgerItemId so the tool knows which row to update.
-  const open = (text) => sendToBlot({ text, campaignId, ledgerItemId: item.id });
-  const handlePrimary = () => open(SEED(item.title));
+  const open = (text, intent) => sendToBlot({ text, campaignId, ledgerItemId: item.id, intent });
+  const handlePrimary = () => open(withTopic(SEED, item.title), "proceed");
   const handleChat = () => {
     setConfirmOpen(false);
-    open(resolved
-      ? `Following up on this — it's done: ${item.title}. How is it tracking?`
-      : isCleared
-        ? `This cleared from my report: ${item.title}. What changed?`
-        : `Tell me about this: ${item.title}.${item.detail ? ` ${item.detail}` : ""}`);
+    open(withTopic(
+      resolved
+        ? "How's this tracking?"
+        : isCleared
+          ? "Why did this clear?"
+          : "What's this about?",
+      item.title,
+    ), "explain");
   };
 
   async function handleDismiss() {
@@ -82,18 +84,6 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
         {resolved && item.answer_text && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">You said: {item.answer_text}</p>}
         {resolved && item.monitor_note && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">Monitoring: {item.monitor_note}</p>}
         {isCleared && item.resolution_reason && <p className="mt-1 text-[12px] text-ink/55 leading-relaxed">Cleared: {item.resolution_reason}</p>}
-        {/* Its own quiet line rather than a fourth button: it belongs to every state of a page
-            fix (including after it's done, to confirm the change landed) and the button row
-            below only exists while the card is open. */}
-        {hasPage && (
-          <button
-            type="button"
-            onClick={() => setPageOpen(true)}
-            className="mt-1.5 text-[12px] font-medium text-plum transition-colors hover:text-plum/80"
-          >
-            See the page
-          </button>
-        )}
         {error && <p className="text-[11px] text-apricot mt-1">{error}</p>}
         {isHistory ? (
           <ResolvedFooter state={state} at={resolvedAt} onAskBlot={handleChat} />
@@ -121,25 +111,6 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
           </>
         )}
       </div>
-
-      {hasPage && (
-        <LandingPagePreview
-          isOpen={pageOpen}
-          onClose={() => setPageOpen(false)}
-          source={{
-            request: { itemId: item.id },
-            title: item.title,
-            detail: item.detail,
-            url: item.signal_data.page_url,
-            findings: [{
-              label: item.detail || item.title,
-              issue: item.detail ? item.title : null,
-              viewport: item.signal_data.page_viewport,
-              section: item.signal_data.page_section,
-            }],
-          }}
-        />
-      )}
 
       <DismissMoveModal
         isOpen={confirmOpen}

@@ -29,7 +29,7 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, onRem
   const showNotSpending = !!deliveryReason && (campaign.configuredStatus === "ACTIVE" || campaign.hasIssues);
 
   return (
-    <header className="mb-6 min-w-0 flex flex-col items-start gap-2 @min-[420px]:flex-row @min-[420px]:items-center @min-[420px]:justify-between @min-[420px]:gap-4">
+    <header className="mb-3 min-w-0 flex flex-col items-start gap-2 @min-[420px]:flex-row @min-[420px]:items-center @min-[420px]:justify-between @min-[420px]:gap-4">
       <div className="min-w-0 max-w-full @min-[420px]:flex-1">
         <h1 className="text-lg font-medium text-ink min-w-0 flex w-full">
           {canEditName && onRename ? (
@@ -56,11 +56,11 @@ export default function CampaignHeader({ campaign, product, onLinkProduct, onRem
           )}
         </div>
       </div>
-      {/* Right cluster. "Open chat" sits on top so it reads the same in both
-          modes: right-aligned on its own in the plan brief, and directly above
-          the linked product on a live campaign. Both children hide themselves
-          when they have nothing to show, so the column collapses cleanly. */}
-      <div className="shrink-0 flex flex-col items-end gap-2">
+      {/* Right cluster, one row: "Open linked chat", then the product this
+          campaign sells on the far right. Both children hide themselves when
+          they have nothing to show, so the row collapses cleanly. It wraps
+          rather than squeezes when the panel is narrow. */}
+      <div className="shrink-0 flex flex-wrap items-center justify-end gap-2">
         <HeaderChatLink campaignId={chatCampaignId} />
         {onLinkProduct && <HeaderProduct product={product} onLinkProduct={onLinkProduct} onRemoveProduct={onRemoveProduct} />}
       </div>
