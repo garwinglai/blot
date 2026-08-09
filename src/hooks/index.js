@@ -4,7 +4,7 @@
  */
 
 // Auth
-export { useUser, useGoogleAuth, useEmailAuth } from "./auth";
+export { useUser, useGoogleAuth, useEmailAuth, useAuthGate } from "./auth";
 
 // Chat
 export { useChat, useConversations, useDesktopNotification } from "./chat";

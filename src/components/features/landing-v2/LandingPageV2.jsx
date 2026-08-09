@@ -16,6 +16,7 @@ import { BackToTop } from "./BackToTop";
 import { ChallengeWidget } from "./Challenge";
 import { AskQuestionModal } from "./AskQuestion";
 import { LoginModal } from "@/components/features/auth";
+import { useAuthGate } from "@/hooks";
 
 function PaperTexture() {
   return (
@@ -74,16 +75,22 @@ function HeroSection({ onOpenSignup }) {
 }
 
 export default function LandingPageV2() {
-  const [isSignupOpen, setIsSignupOpen] = useState(false);
+  // CTAs open sign-up. A bounce back from the platform opens sign-in instead,
+  // explains itself, and carries the page the user was after.
+  const {
+    isOpen: isSignupOpen,
+    openSignup,
+    close: closeSignup,
+    authError,
+    next,
+    defaultSignUp,
+  } = useAuthGate();
   const [isContactOpen, setIsContactOpen] = useState(false);
 
   // Pricing lives in-page now: nav + FAQ links smooth-scroll to the section.
   const openPricing = () =>
     document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" });
   const openContact = () => setIsContactOpen(true);
-
-  // Signup is open: every CTA on the page lands on the real sign-up form.
-  const openSignup = () => setIsSignupOpen(true);
 
   return (
     <>
@@ -111,8 +118,10 @@ export default function LandingPageV2() {
 
       <LoginModal
         isOpen={isSignupOpen}
-        onClose={() => setIsSignupOpen(false)}
-        defaultSignUp
+        onClose={closeSignup}
+        authError={authError}
+        next={next}
+        defaultSignUp={defaultSignUp}
       />
 
       <AskQuestionModal

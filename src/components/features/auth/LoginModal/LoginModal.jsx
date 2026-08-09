@@ -3,8 +3,9 @@
 import { useState, useEffect } from "react";
 import { GoogleIcon, AnimatedBorder, Modal, ErrorMessage, Input } from "@/components/ui";
 import { useGoogleAuth, useEmailAuth } from "@/hooks";
+import { getRedirectErrorMessage } from "@/lib/utils/authErrors";
 
-export default function LoginModal({ isOpen, onClose, authError, defaultSignUp = false }) {
+export default function LoginModal({ isOpen, onClose, authError, next, defaultSignUp = false }) {
   const {
     signInWithGoogle,
     loading: googleLoading,
@@ -35,6 +36,12 @@ export default function LoginModal({ isOpen, onClose, authError, defaultSignUp =
   const isUnconfirmed = authError === "email_not_confirmed" || emailError?.code === "email_not_confirmed";
   const showResendForm = isExpiredLink || isUnconfirmed;
 
+  // Why the user was sent back here (session expired, bad callback). The resend
+  // flow already explains itself in the title and description, and a live form
+  // error is fresher than the one the redirect carried, so neither shows this.
+  const redirectMessage =
+    !showResendForm && !emailError ? getRedirectErrorMessage(authError) : null;
+
   const handleResend = async () => {
     if (!email) return;
     const result = await resend(email);
@@ -50,10 +57,10 @@ export default function LoginModal({ isOpen, onClose, authError, defaultSignUp =
     }
     if (!password) return;
     if (isSignUp) {
-      const result = await signUp(email, password);
+      const result = await signUp(email, password, next);
       if (result?.needsConfirmation) setSignUpSuccess(true);
     } else {
-      signIn(email, password);
+      signIn(email, password, next);
     }
   };
 
@@ -95,6 +102,13 @@ export default function LoginModal({ isOpen, onClose, authError, defaultSignUp =
             ? "Create your account to get started with Blot."
             : "Sign in to your Blot account."}
       </p>
+
+      {/* Why the user landed back on the sign-in form */}
+      {redirectMessage && (
+        <div className="text-sm text-center text-ink bg-apricot/10 border border-apricot/30 rounded-md px-4 py-3 mb-4">
+          {redirectMessage}
+        </div>
+      )}
 
       {/* Sign-up / resend success message */}
       {signUpSuccess || resendSuccess ? (
@@ -170,7 +184,7 @@ export default function LoginModal({ isOpen, onClose, authError, defaultSignUp =
           <div className="relative">
             <AnimatedBorder />
             <button
-              onClick={() => signInWithGoogle()}
+              onClick={() => signInWithGoogle(next)}
               disabled={isLoading}
               className="relative w-full flex items-center justify-center gap-3 px-4 py-3 rounded-md hover:bg-coal/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >

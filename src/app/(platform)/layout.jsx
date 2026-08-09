@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { FeedbackWidget } from "@/components/features/feedback";
+import { SessionWatcher } from "@/components/features/auth";
 import { WorkspaceProvider, useWorkspace } from "@/contexts/WorkspaceContext";
 import { CanvasProvider } from "@/contexts/CanvasContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
@@ -113,6 +114,7 @@ export default function PlatformLayout({ children }) {
     return (
       <ThemeProvider>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <SessionWatcher />
         <div className="bg-paper h-screen overflow-y-auto relative flex flex-col">
           <PaperTexture />
           <div className="relative z-10 flex-1 flex items-center justify-center">
@@ -130,6 +132,7 @@ export default function PlatformLayout({ children }) {
   return (
     <ThemeProvider>
     <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+    <SessionWatcher />
     <Suspense>
     <WorkspaceProvider>
       <CanvasProvider>

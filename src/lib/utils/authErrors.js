@@ -10,7 +10,18 @@ const ERROR_MESSAGES = {
   weak_password: "Password is too weak",
   signup_disabled: "Sign up is currently disabled",
   otp_expired: "Your verification link has expired. Please request a new one below.",
+  session_expired: "You were signed out. Sign in to pick up where you left off.",
+  auth_failed: "That sign-in link didn't work. Sign in again below.",
 };
+
+/**
+ * The reason codes middleware and the auth callback put on "/?error=", mapped
+ * to what the sign-in modal should say. Anything not listed here is ignored
+ * rather than shown raw, so a stray query param can't put text on the page.
+ */
+export function getRedirectErrorMessage(code) {
+  return ERROR_MESSAGES[code] || null;
+}
 
 export function getAuthErrorMessage(error, mode = "signin") {
   let code = error.code;

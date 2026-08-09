@@ -7,6 +7,7 @@ import { BillingSection } from "@/components/features/settings/BillingSection";
 import { IntegrationsSection } from "@/components/features/settings/IntegrationsSection";
 import { NotificationsSection } from "@/components/features/settings/NotificationsSection";
 import { createClient } from "@/services/database/client";
+import { signOutUser } from "@/lib/auth/signOut";
 import { useUser } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 
@@ -36,16 +37,9 @@ export default function SettingsPanel() {
   const handleLogout = async () => {
     if (logoutLoading) return;
     setLogoutLoading(true);
-    try {
-      const supabase = createClient();
-      await supabase.auth.signOut();
-      router.push("/");
-      router.refresh();
-      return; // stay in loading until the redirect completes
-    } catch (err) {
-      console.error("Sign out error:", err);
-    }
-    setLogoutLoading(false);
+    // Handles the redirect itself, as a full page load so none of this user's
+    // cached data survives into the next session. Stay in loading until it lands.
+    await signOutUser();
   };
 
   const handleDeleteAccount = async () => {
@@ -53,8 +47,9 @@ export default function SettingsPanel() {
     try {
       const res = await fetch("/api/account/delete", { method: "DELETE" });
       if (res.ok) {
-        router.push("/");
-        router.refresh();
+        // The account is gone, so clear the dead session and leave on a full
+        // page load rather than a client navigation carrying its caches along.
+        await signOutUser();
         return; // keep modal open + loading until the redirect completes
       }
       // Deletion can be refused on purpose — the server stops rather than delete
