@@ -100,7 +100,7 @@
 **Environment:**
 - Configuration via `.env.local` (development) and Vercel environment variables (production)
 - Required vars documented in CLAUDE.md:
-  - Supabase: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
+  - Supabase: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`
   - AI Models: `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` (implicit), `GOOGLE_AI_KEY` (implicit)
   - Image Generation: `FAL_API_KEY`
   - Web Services: `FIRECRAWL_API_KEY`, `EXA_API_KEY`, `TAVILY_API_KEY`

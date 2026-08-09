@@ -56,7 +56,7 @@
 
 **Databases:**
 - **Supabase (PostgreSQL)** - Primary database
-  - Connection: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (browser client), `SUPABASE_SERVICE_ROLE_KEY` (server)
+  - Connection: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (browser client), `SUPABASE_SECRET_KEY` (server)
   - Client SDKs: `@supabase/supabase-js` (browser), `@supabase/ssr` (Next.js SSR)
   - Server client: `src/services/database/server.js` (uses SSR helper for cookie-based auth)
   - Browser client: `src/services/database/client.js`
@@ -215,8 +215,9 @@
 **Required Environment Variables:**
 Core (always required):
 - `NEXT_PUBLIC_SUPABASE_URL` - Supabase API endpoint
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` - Browser-safe Supabase key
-- `SUPABASE_SERVICE_ROLE_KEY` - Server-only admin key (SECRETS)
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` - Browser-safe Supabase key (respects RLS)
+- `SUPABASE_SECRET_KEY` - Server-only admin key, bypasses RLS (SECRETS)
+- `PAGE_PASS_SECRET` - HMAC signing key for landing-page passes (SECRETS)
 
 AI/LLM:
 - `OPENROUTER_API_KEY` - OpenRouter for OpenAI models
