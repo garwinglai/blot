@@ -10,7 +10,7 @@ export const SUGGESTIVE_PROMPTS = [
     description: "See how a past Meta campaign performed",
   },
   {
-    text: "Generate a campaign",
+    text: "Create a campaign",
     description: "Strategy, budget, audience, and creative",
   },
   {
