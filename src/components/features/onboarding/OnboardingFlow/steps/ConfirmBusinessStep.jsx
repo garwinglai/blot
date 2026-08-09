@@ -155,13 +155,23 @@ export default function ConfirmBusinessStep({ brandImport, shopifyHydrate, impor
               {isGapFilling ? "Filling in missing details..." : isHydrating ? "Syncing your products..." : "Finishing up..."}
             </div>
           ) : (
-            <button
-              onClick={handleComplete}
-              disabled={!canSubmit}
-              className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            >
-              {submitting ? "Setting up..." : "Looks good!"}
-            </button>
+            <>
+              <button
+                onClick={handleComplete}
+                disabled={!canSubmit}
+                className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                {submitting ? "Setting up..." : "Looks good!"}
+              </button>
+              {/* A greyed-out button with no reason reads as broken. Name the
+                  one gate people actually hit: the industry checkbox, which
+                  sits off to the side and is easy to scroll past. */}
+              {needsIndustryConfirm && businessComplete && (
+                <p className="mt-2 text-center text-[12px] text-ink/70">
+                  Confirm your industry to continue.
+                </p>
+              )}
+            </>
           )}
         </div>
       )}

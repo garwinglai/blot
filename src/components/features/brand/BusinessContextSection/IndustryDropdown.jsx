@@ -104,16 +104,33 @@ export default function IndustryDropdown({
               : "mt-2 space-y-2"
           }
         >
+          {/* Unconfirmed, this is a blocking step, so it carries the same
+              apricot weight as a missing required field. Once ticked it drops
+              back to a quiet one-line receipt — it only asks for attention
+              while it still needs an answer. */}
           {needsConfirmation && value && (
-            <label className="flex items-start gap-2 cursor-pointer">
+            <label
+              className={`flex items-start gap-2.5 cursor-pointer rounded-md border px-3 py-2.5 transition-colors ${
+                confirmed
+                  ? "border-silver/60 bg-transparent"
+                  : "border-apricot bg-apricot/[0.08] hover:bg-apricot/[0.14]"
+              }`}
+            >
               <input
                 type="checkbox"
                 checked={confirmed}
                 onChange={(e) => onConfirmedChange?.(e.target.checked)}
-                className="mt-0.5 w-4 h-4 shrink-0 rounded border-slate/40 accent-plum cursor-pointer"
+                className="mt-px w-[18px] h-[18px] shrink-0 rounded border-slate/40 accent-plum cursor-pointer"
               />
-              <span className="text-[12px] leading-snug text-ink/75">
-                This is my industry. I&apos;ve verified it&apos;s correct — Meta compliance depends on this being accurate.
+              <span className="text-[12px] leading-snug">
+                <span className={`block font-medium ${confirmed ? "text-slate" : "text-ink"}`}>
+                  {confirmed ? "Industry confirmed" : "Confirm your industry"}
+                </span>
+                {!confirmed && (
+                  <span className="mt-1 block text-ink/70">
+                    Check this box to continue. What Meta lets you advertise depends on getting it right.
+                  </span>
+                )}
               </span>
             </label>
           )}
