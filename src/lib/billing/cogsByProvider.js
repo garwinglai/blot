@@ -13,19 +13,32 @@
  */
 
 import { MODELS } from "@/lib/ai/core/modelRegistry";
+import { SCRAPE_MODEL_SLUG, WEB_SEARCH_MODEL_SLUG } from "./creditConfig";
+
+/** Prefix of every Firecrawl ledger slug. Checked BEFORE the Fal fallback — see below. */
+const FIRECRAWL_PREFIX = `${SCRAPE_MODEL_SLUG.split("/")[0]}/`;
+/** Prefix of every Tavily ledger slug. Same ordering requirement as Firecrawl. */
+const TAVILY_PREFIX = `${WEB_SEARCH_MODEL_SLUG.split("/")[0]}/`;
 
 /**
  * Which provider bills us for this ledger row's `model`.
  *
- * The column holds two different kinds of string: an LLM registry key
- * ("claude-opus") or a Fal slug ("fal-ai/veo3.1/image-to-video"). Anything we
+ * The column holds four kinds of string: an LLM registry key ("claude-opus"), a
+ * Fal slug ("fal-ai/veo3.1/image-to-video"), a Firecrawl scrape slug
+ * ("firecrawl/scrape"), or a Tavily search slug ("tavily/search"). Anything we
  * cannot place lands in "Unknown" rather than being silently dropped — an
  * unattributed cost is exactly the thing this page exists to surface.
+ *
+ * ORDER MATTERS. The Fal rule below is "has a slash", which the Firecrawl and
+ * Tavily slugs also satisfy — so both must be claimed first or their spend would
+ * be filed under Fal and the Fal diff against the real invoice would never close.
  */
 export function billingProviderFor(model) {
   if (!model) return "Unknown";
   const known = MODELS[model]?.billedBy;
   if (known) return known;
+  if (model.startsWith(FIRECRAWL_PREFIX)) return "Firecrawl";
+  if (model.startsWith(TAVILY_PREFIX)) return "Tavily";
   // Fal slugs are the only other thing written to this column. They are vendor
   // paths ("fal-ai/…", "bytedance/…") — never bare registry keys.
   if (model.includes("/")) return "Fal";

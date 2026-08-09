@@ -4,6 +4,9 @@ import {
   TOPUP_PER_CREDIT_USD, creditsForTopupUsd,
   GEN_COSTS_USD, creditsForGeneration, costUsdForGeneration,
   LLM_PRICES, creditsForLLM, costUsdForLLM,
+  SCRAPE_COST_USD, creditsForScrape,
+  TAVILY_USD_PER_CREDIT, TAVILY_CREDITS_PER_SEARCH,
+  tavilyCreditsFor, costUsdForWebSearch, creditsForWebSearch,
 } from "../creditConfig";
 
 const UNIT_USD = 1 / CREDITS_PER_USD; // what one credit is worth in COGS
@@ -60,6 +63,78 @@ describe("the credit peg", () => {
   it("bills at least one credit for any usage", () => {
     expect(usdToCredits(0.0000001)).toBe(1);
     expect(usdToCredits(0)).toBe(1);
+  });
+});
+
+// Firecrawl bills per PAGE, and a landing-page read fetches two of them (phone
+// and desktop). These went unbilled entirely until scrape metering landed, so
+// the thing worth pinning is that the count of pages reaches the charge — a
+// per-read flat fee would under-bill the two-viewport read by half.
+describe("scrape pricing tracks pages fetched", () => {
+  it("charges per page, not per read", () => {
+    expect(creditsForScrape(1)).toBe(1);
+    expect(creditsForScrape(2)).toBe(2); // the normal landing-page read
+    expect(creditsForScrape(7)).toBe(7); // a brand import's worth
+  });
+
+  it("still bills a page even when the peg would round it to nothing", () => {
+    expect(creditsForScrape(0.1)).toBe(1);
+  });
+
+  // Same one-credit bound the LLM and generation charges live under. A scrape is
+  // the cheapest thing we bill, so if the credit unit ever grew past its cost the
+  // rounding would become a multiple, not a rounding.
+  it("never overcharges a scrape by more than one credit", () => {
+    for (const pages of [1, 2, 3, 7]) {
+      const overUsd = creditsForScrape(pages) / CREDITS_PER_USD - SCRAPE_COST_USD * pages;
+      expect(overUsd, `${pages} pages`).toBeLessThan(UNIT_USD + 1e-12);
+      expect(overUsd, `${pages} pages`).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
+
+// Tavily bills per SEARCH, and an advanced search costs double a basic one. Like
+// scrapes, these went unbilled entirely until search metering landed. The thing
+// worth pinning is that DEPTH reaches the charge: every call site we have passes
+// "advanced", so a flat per-search fee priced at basic would under-bill all of
+// them by half.
+describe("web search pricing tracks searches and depth", () => {
+  it("charges double for an advanced search", () => {
+    expect(tavilyCreditsFor(1, "basic")).toBe(1);
+    expect(tavilyCreditsFor(1, "advanced")).toBe(2);
+    expect(creditsForWebSearch(1, "advanced")).toBe(2 * creditsForWebSearch(1, "basic"));
+  });
+
+  it("charges per search, not per turn", () => {
+    // The CPA cascade's two-pass fallback issues two searches in one call.
+    expect(tavilyCreditsFor(2, "advanced")).toBe(4);
+    expect(costUsdForWebSearch(2, "advanced")).toBeCloseTo(4 * TAVILY_USD_PER_CREDIT, 12);
+  });
+
+  // An unknown depth must guess the EXPENSIVE side. Guessing basic would silently
+  // halve the bill on any depth Tavily adds later, and an undercharge is the one
+  // that never shows up in a diff against the invoice.
+  it("bills an unknown depth as advanced", () => {
+    expect(tavilyCreditsFor(1, "turbo")).toBe(TAVILY_CREDITS_PER_SEARCH.advanced);
+    expect(tavilyCreditsFor(1, undefined)).toBe(TAVILY_CREDITS_PER_SEARCH.advanced);
+  });
+
+  // One advanced search is $0.016, which is 16 credits at the peg — well clear of
+  // the floor, so unlike a scrape this never rounds up to nothing.
+  it("prices one advanced search at its real cost", () => {
+    expect(costUsdForWebSearch(1, "advanced")).toBeCloseTo(0.016, 12);
+    expect(creditsForWebSearch(1, "advanced")).toBe(16);
+  });
+
+  it("never overcharges a search by more than one credit", () => {
+    for (const searches of [1, 2, 5]) {
+      for (const depth of ["basic", "advanced"]) {
+        const overUsd =
+          creditsForWebSearch(searches, depth) / CREDITS_PER_USD - costUsdForWebSearch(searches, depth);
+        expect(overUsd, `${searches} ${depth}`).toBeLessThan(UNIT_USD + 1e-12);
+        expect(overUsd, `${searches} ${depth}`).toBeGreaterThanOrEqual(0);
+      }
+    }
   });
 });
 

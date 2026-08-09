@@ -471,3 +471,75 @@ export const costUsdForGeneration = (slug, params = {}) => {
  * so the charge tracks what we were really billed for.
  */
 export const creditsForGeneration = (slug, params) => usdToCredits(costUsdForGeneration(slug, params));
+
+// ── Web scraping cost (USD per page fetched) ─────────────────────────
+/**
+ * Firecrawl is the THIRD provider that bills us, and until now it was the only
+ * one nothing here priced. Every landing-page read fetches TWO pages (phone and
+ * desktop, see landingPage.js), so an unmetered read was two free page fetches.
+ *
+ * Firecrawl bills 1 credit per page on scrape/crawl/map/monitor. Screenshots —
+ * including fullPage, which is what we ask for — are NOT on their surcharge list
+ * (JSON mode, enhanced proxy, and PII redaction each add 4; stealth is 5/page).
+ * We use none of those, so every fetch we make is the flat 1 credit.
+ *
+ * $0.001 prices that credit at the Standard plan's MONTHLY rate (100,000 credits
+ * for ~$99), not the cheaper annual one. Deliberate: the annual rate is $0.00083,
+ * and pricing our COGS off a discount we might not be on is how a table quietly
+ * understates a bill. Being 20% high here costs a user 1 credit per page.
+ *
+ * If we ever turn on stealth for a bot-protected page, that page costs 5x this
+ * and needs its own entry — it will NOT be caught automatically.
+ */
+export const SCRAPE_COST_USD = 0.001;
+
+/** What the ledger's `model` column holds for a scrape, so COGS can group by
+ *  provider. Namespaced because billingProviderFor reads this prefix. */
+export const SCRAPE_MODEL_SLUG = "firecrawl/scrape";
+
+/** Credits for fetching `pages` pages. One page is 1 credit at the peg. */
+export const creditsForScrape = (pages = 1) => usdToCredits(SCRAPE_COST_USD * pages);
+
+// ── Web search cost (USD per Tavily search) ──────────────────────────
+/**
+ * Tavily is the FOURTH provider that bills us, and the second one (after
+ * Firecrawl) that bills per CALL rather than per token — so, like scrapes, none
+ * of the LLM or Fal pricing above ever matched it and every search ran free.
+ *
+ * Tavily bills in its own API credits: 1 for a basic search, 2 for an advanced
+ * one. All three of our call sites pass searchDepth "advanced", so the realistic
+ * charge is 2 credits a search, but the depth is a parameter here rather than a
+ * constant — a call site that drops to basic should bill half, not the same.
+ *
+ * $0.008 is the PAY-AS-YOU-GO rate, the most expensive credit Tavily sells. The
+ * monthly plans run cheaper ($0.0075 on Project down to $0.0050 on Growth), and
+ * the first 1,000 credits a month are free. Pricing COGS at the discount tiers
+ * would be the same mistake the Firecrawl note above avoids: it understates the
+ * bill the moment we are not on that plan. Being high here costs a user a few
+ * credits per search and never costs us margin.
+ *
+ * NOTE the two meanings of "credit" in this block. Tavily credits are the
+ * provider's billing unit; Blot credits are ours, pegged at $0.001. The
+ * `tavilyCreditsFor` helper returns the former, `creditsForWebSearch` the latter.
+ */
+export const TAVILY_USD_PER_CREDIT = 0.008;
+
+/** Tavily's own price list, in Tavily credits per search, keyed by searchDepth. */
+export const TAVILY_CREDITS_PER_SEARCH = { basic: 1, advanced: 2 };
+
+/** What the ledger's `model` column holds for a web search. Namespaced because
+ *  billingProviderFor reads this prefix — see the ordering trap noted there. */
+export const WEB_SEARCH_MODEL_SLUG = "tavily/search";
+
+/** Tavily credits `searches` searches cost at `depth`. Unknown depth bills as
+ *  advanced: guessing the EXPENSIVE side is the safe direction on an unknown. */
+export const tavilyCreditsFor = (searches = 1, depth = "advanced") =>
+  (TAVILY_CREDITS_PER_SEARCH[depth] ?? TAVILY_CREDITS_PER_SEARCH.advanced) * searches;
+
+/** Real dollar cost of `searches` searches at `depth`. */
+export const costUsdForWebSearch = (searches = 1, depth = "advanced") =>
+  tavilyCreditsFor(searches, depth) * TAVILY_USD_PER_CREDIT;
+
+/** Blot credits for `searches` searches. One advanced search is $0.016 = 16 credits. */
+export const creditsForWebSearch = (searches = 1, depth = "advanced") =>
+  usdToCredits(costUsdForWebSearch(searches, depth));

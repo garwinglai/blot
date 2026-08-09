@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { billingProviderFor, rollUpCogs } from "../cogsByProvider";
+import { SCRAPE_MODEL_SLUG, WEB_SEARCH_MODEL_SLUG } from "../creditConfig";
 import { MODELS } from "@/lib/ai/core/modelRegistry";
 import { IMAGE_GEN_MODELS, REEL_MODELS } from "@/services/fal/models";
 
@@ -22,6 +23,52 @@ describe("attributing a ledger row to whoever invoices us", () => {
     for (const m of [...Object.values(IMAGE_GEN_MODELS), ...Object.values(REEL_MODELS)]) {
       expect(billingProviderFor(m.slug), m.label).toBe("Fal");
     }
+  });
+
+  // Firecrawl is the third biller and the one that arrived last. Its slug carries
+  // a slash, which is ALSO the rule that claims a row for Fal — so if the checks
+  // are ever reordered, every scrape silently files under Fal and that column
+  // stops matching the Fal invoice. This is that ordering, pinned.
+  it("bills scrapes to Firecrawl, not Fal, despite the slug looking like a Fal path", () => {
+    expect(billingProviderFor(SCRAPE_MODEL_SLUG)).toBe("Firecrawl");
+    expect(SCRAPE_MODEL_SLUG).toContain("/"); // the reason this test exists
+  });
+
+  it("keeps a Firecrawl month separable from the LLM and Fal spend beside it", () => {
+    const { months, providers } = rollUpCogs([
+      { created_at: "2026-08-02T10:00:00Z", model: "claude-opus", est_cost_usd: 0.5 },
+      { created_at: "2026-08-02T10:00:00Z", model: SCRAPE_MODEL_SLUG, est_cost_usd: 0.002 },
+      { created_at: "2026-08-03T10:00:00Z", model: "fal-ai/veo3.1/image-to-video", est_cost_usd: 2 },
+    ]);
+    expect(providers).toContain("Firecrawl");
+    const aug = months[0].byProvider;
+    expect(aug.Firecrawl.cost).toBeCloseTo(0.002, 6);
+    expect(aug.Firecrawl.calls).toBe(1);
+    expect(aug.Fal.cost).toBeCloseTo(2, 6); // the scrape did NOT leak into Fal
+  });
+
+  // Tavily is the fourth biller and inherits the exact same slash trap as
+  // Firecrawl above. Pinned for the same reason: reorder the checks and every
+  // search files under Fal.
+  it("bills searches to Tavily, not Fal, despite the slug looking like a Fal path", () => {
+    expect(billingProviderFor(WEB_SEARCH_MODEL_SLUG)).toBe("Tavily");
+    expect(WEB_SEARCH_MODEL_SLUG).toContain("/"); // the reason this test exists
+  });
+
+  // Firecrawl and Tavily are both per-call billers with slash slugs, so the one
+  // way this could still go wrong is the two claiming each other's rows.
+  it("keeps Tavily and Firecrawl in separate columns", () => {
+    const { months, providers } = rollUpCogs([
+      { created_at: "2026-08-02T10:00:00Z", model: SCRAPE_MODEL_SLUG, est_cost_usd: 0.002 },
+      { created_at: "2026-08-02T10:00:00Z", model: WEB_SEARCH_MODEL_SLUG, est_cost_usd: 0.016 },
+      { created_at: "2026-08-03T10:00:00Z", model: "fal-ai/veo3.1/image-to-video", est_cost_usd: 2 },
+    ]);
+    expect(providers).toEqual(expect.arrayContaining(["Firecrawl", "Tavily", "Fal"]));
+    const aug = months[0].byProvider;
+    expect(aug.Tavily.cost).toBeCloseTo(0.016, 6);
+    expect(aug.Tavily.calls).toBe(1);
+    expect(aug.Firecrawl.cost).toBeCloseTo(0.002, 6);
+    expect(aug.Fal.cost).toBeCloseTo(2, 6);
   });
 
   // Surfacing an unattributed cost beats silently dropping it — a row we cannot

@@ -15,8 +15,16 @@ import {
   costUsdForGeneration,
   creditsForLLM,
   costUsdForLLM,
+  creditsForScrape,
+  SCRAPE_COST_USD,
+  SCRAPE_MODEL_SLUG,
+  creditsForWebSearch,
+  costUsdForWebSearch,
+  tavilyCreditsFor,
+  WEB_SEARCH_MODEL_SLUG,
 } from "./creditConfig";
 import { normalizeUsage } from "./usage";
+import { getUsageMeter } from "./usageContext";
 
 /**
  * Build a `meter` object for a Fal generation from a tool's context. Returns
@@ -237,6 +245,147 @@ export async function debitLLM({ userId, model, tokens, action = "chat", metadat
   } catch (e) {
     console.error("[credits] debitLLM threw:", e?.message);
   }
+}
+
+/**
+ * Post-paid debit for `pages` Firecrawl page fetches. Same contract as debitLLM:
+ * the fetch already happened, so this never rejects and never throws — it records
+ * what we were billed and floors at the remaining balance.
+ *
+ * Debit only pages that actually CAME BACK. A scrape that errored is not a page
+ * we can charge for, and charging for it would bill the user for our outage.
+ */
+export async function debitScrape({ userId, pages = 1, action = "scrape", metadata = {} }) {
+  if (!userId || !(pages > 0)) return;
+  const credits = creditsForScrape(pages);
+  const cost = SCRAPE_COST_USD * pages;
+  try {
+    const admin = createAdminClient();
+    const args = {
+      p_user_id: userId, p_amount: credits, p_action: action, p_model: SCRAPE_MODEL_SLUG,
+      p_est_cost_usd: cost,
+      // `measured: true` — pages fetched is a count we observed, not a token
+      // estimate, so this never lands in the "estimated" column of the COGS roll-up.
+      p_metadata: { ...metadata, pages, measured: true },
+    };
+    const { data, error } = await admin.rpc("debit_credits", args);
+    if (error) {
+      console.error("[credits] debitScrape debit_credits RPC failed:", error.message);
+      return;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row?.ok && (row?.balance ?? 0) > 0) {
+      await admin.rpc("debit_credits", {
+        ...args, p_amount: row.balance, p_metadata: { ...args.p_metadata, floored: true },
+      });
+    }
+  } catch (e) {
+    console.error("[credits] debitScrape threw:", e?.message);
+  }
+}
+
+/**
+ * Debit a scrape against whatever usage-meter scope is currently open — the
+ * one line every Firecrawl call site calls.
+ *
+ * Reads the AsyncLocalStorage meter rather than taking a userId, because the
+ * scrape sites sit deep inside call trees (an analyzer pipeline, a chat tool, a
+ * brand import) that already open a scope at their entry point. Threading a
+ * userId down to each of them is exactly the plumbing runWithUsageMeter exists
+ * to avoid. No scope (background job, unauthenticated) = no charge, same rule as
+ * every other meter here.
+ *
+ * The row is logged under its OWN action ("scrape"), not the surrounding one, so
+ * Firecrawl spend is legible as a line item instead of disappearing into `chat`.
+ * The originating action is kept in metadata for per-feature attribution.
+ */
+export async function recordScrapeUsage({ pages = 1, via } = {}) {
+  const meter = getUsageMeter();
+  if (!meter?.userId || !(pages > 0)) return;
+  await debitScrape({
+    userId: meter.userId,
+    pages,
+    metadata: { via: via || meter.action || "chat" },
+  });
+}
+
+/**
+ * Post-paid debit for `searches` Tavily web searches. Same contract as
+ * debitScrape: the search already happened, so this never rejects and never
+ * throws — it records what we were billed and floors at the remaining balance.
+ *
+ * Bill per SEARCH ISSUED, not per result kept. Tavily charges for the call, and
+ * two of our three call sites throw most of the results away — funnelEstimator-
+ * Grounded filters six results down to four and drops anything below its
+ * authority bar. Billing on what survived the filter would undercount every
+ * search that returned mostly blog spam, which is exactly the expensive case.
+ *
+ * A search that THREW is not billed, same rule as a scrape that errored: Tavily
+ * does not charge for a call that failed, and neither should we.
+ */
+export async function debitWebSearch({
+  userId,
+  searches = 1,
+  depth = "advanced",
+  action = "web_search",
+  metadata = {},
+}) {
+  if (!userId || !(searches > 0)) return;
+  const credits = creditsForWebSearch(searches, depth);
+  const cost = costUsdForWebSearch(searches, depth);
+  try {
+    const admin = createAdminClient();
+    const args = {
+      p_user_id: userId, p_amount: credits, p_action: action, p_model: WEB_SEARCH_MODEL_SLUG,
+      p_est_cost_usd: cost,
+      // `measured: true` — searches issued is a count we observed, not a token
+      // estimate, so this never lands in the "estimated" column of the roll-up.
+      // `tavily_credits` is what to reconcile against Tavily's own dashboard;
+      // our dollar figure is derived from it and the rate can drift.
+      p_metadata: {
+        ...metadata, searches, depth, tavily_credits: tavilyCreditsFor(searches, depth), measured: true,
+      },
+    };
+    const { data, error } = await admin.rpc("debit_credits", args);
+    if (error) {
+      console.error("[credits] debitWebSearch debit_credits RPC failed:", error.message);
+      return;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row?.ok && (row?.balance ?? 0) > 0) {
+      await admin.rpc("debit_credits", {
+        ...args, p_amount: row.balance, p_metadata: { ...args.p_metadata, floored: true },
+      });
+    }
+  } catch (e) {
+    console.error("[credits] debitWebSearch threw:", e?.message);
+  }
+}
+
+/**
+ * Debit a web search against whatever usage-meter scope is currently open — the
+ * one line every Tavily call site calls.
+ *
+ * Reads the AsyncLocalStorage meter for the same reason recordScrapeUsage does:
+ * the search sites sit deep inside call trees that already open a scope at their
+ * entry point (runBlot for the tool and the CPA cascade, the chat route's own
+ * runWithUsageMeter for the prompt-injection prefetch). No scope = no charge.
+ *
+ * The row is logged under its OWN action ("web_search"), not the surrounding
+ * one, so Tavily spend is legible as a line item instead of disappearing into
+ * `chat`. The originating action is kept in metadata for per-feature attribution
+ * — which is the whole point here, since the three call sites have very
+ * different cost profiles and only one of them is cached.
+ */
+export async function recordWebSearchUsage({ searches = 1, depth = "advanced", via } = {}) {
+  const meter = getUsageMeter();
+  if (!meter?.userId || !(searches > 0)) return;
+  await debitWebSearch({
+    userId: meter.userId,
+    searches,
+    depth,
+    metadata: { via: via || meter.action || "chat" },
+  });
 }
 
 /**

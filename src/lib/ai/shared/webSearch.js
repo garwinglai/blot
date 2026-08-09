@@ -10,6 +10,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { getTavilyClient } from "@/services/tavily";
+import { recordWebSearchUsage } from "@/lib/billing/credits";
 
 // ── Authority scoring ──────────────────────────────────────────────────
 // Used to rank search results by source quality. Meta's own docs > neutral
@@ -87,6 +88,13 @@ export async function fetchWebSearchResults(userMessage, businessContext) {
       includeAnswer: true,
     });
 
+    // One search issued, one search billed. Debited BEFORE the empty-result
+    // return below: Tavily charges for the call, so a search that came back with
+    // nothing is the one case where skipping the debit would be free money out
+    // the door. Awaited so it can't be lost to a frozen serverless instance.
+    // Cannot throw. The chat route already opened the meter scope this reads.
+    await recordWebSearchUsage({ searches: 1, depth: "advanced", via: "chat_prefetch" });
+
     const results = response?.results ?? [];
     if (!results.length && !response?.answer) return "";
 
@@ -147,6 +155,12 @@ export const webSearchTool = tool({
         includeAnswer: true,
         days,
       });
+
+      // Billed per call, not per result — max_results changes what Tavily returns,
+      // not what it charges. Debited before the empty-result return for the same
+      // reason as the prefetch path above. Runs inside runBlot's meter scope.
+      await recordWebSearchUsage({ searches: 1, depth: "advanced", via: "chat_tool" });
+
       const raw = response?.results ?? [];
       if (!raw.length && !response?.answer) {
         return JSON.stringify({ ok: true, results: [], answer: null, query });
