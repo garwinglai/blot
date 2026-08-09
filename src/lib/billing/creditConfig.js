@@ -176,7 +176,34 @@ export const MIN_SEMIANNUAL_SAVINGS_PCT = Math.min(
   ...PAID_PLAN_IDS.map((id) => priceOptionFor(id, "semiannual")?.savingsPct ?? 0),
 );
 
-/** Interval a Stripe price id belongs to, or null if it matches no plan. */
+/**
+ * The billing interval a Stripe PRICE OBJECT actually bills on, read from
+ * Stripe's own `recurring` fields instead of matched against our env config.
+ *
+ * This is the AUTHORITATIVE source and every caller should try it first.
+ * `intervalForStripePrice` below can only recognise a price whose id is wired
+ * into an env var — so an unset or stale STRIPE_PRICE_*_6MO makes it answer
+ * `null`, callers fall through to `|| "monthly"`, and a semi-annual subscriber
+ * silently gets a SIX MONTH credit cycle: one grant to cover half a year, and a
+ * drip cron that skips them as "monthly" forever. That is a real bug we hit.
+ * Stripe's own recurring data cannot drift from the thing being charged.
+ *
+ * Anything longer than one month is treated as semi-annual, which is the only
+ * multi-month interval we sell. A one-time price, a missing price, or a
+ * day/week cadence returns null so the caller can fall back rather than guess.
+ */
+export function billingIntervalFromPrice(price) {
+  const r = price?.recurring;
+  if (!r?.interval) return null;
+  const count = r.interval_count || 1;
+  const months = r.interval === "year" ? 12 * count : r.interval === "month" ? count : 0;
+  if (months <= 0) return null; // day/week — not something we sell
+  return months > 1 ? "semiannual" : "monthly";
+}
+
+/** Interval a Stripe price id belongs to, or null if it matches no plan.
+ *  Config-dependent — prefer `billingIntervalFromPrice` when you have the
+ *  price OBJECT, and use this only as a fallback. */
 export function intervalForStripePrice(priceId) {
   if (!priceId) return null;
   for (const id of PAID_PLAN_IDS) {
@@ -260,11 +287,67 @@ export function nextCreditCycleEnd(start) {
 export const SIGNUP_GRANT = 1000;
 
 /**
- * One-time reward for referring a friend, paid to the referrer when that friend
- * subscribes to Pro (their first paid invoice — not during the trial). Lands in
- * the referrer's rollover (purchased) pool, so it never expires.
+ * Referral rewards — DOUBLE-SIDED, but the two halves are paid on DIFFERENT
+ * clocks. Both land in the rollover (purchased) pool, so neither expires.
+ *
+ *   THE FRIEND who was invited is paid IMMEDIATELY on their first paid invoice.
+ *   No hold. It is the thing the invite email promised them in exchange for
+ *   subscribing, and a gift you have to wait a month for is not a gift.
+ *
+ *   THE REFERRER who sent the link is paid REFERRAL_HOLD_DAYS after that same
+ *   invoice, and only if it was never refunded. Their half is the one with an
+ *   incentive to game, so it is the one that waits.
+ *
+ * The asymmetry is the whole design. It puts the hold on the side that can abuse
+ * it and not on the side being courted, and it means we never take credits back
+ * out of an account: an unearned reward is simply never granted. Reversing
+ * credits a user has already spent costs more in trust and support than the
+ * $5 of COGS it recovers, which is why consumer credit programs prevent rather
+ * than claw back. There is deliberately NO clawback path.
+ *
+ * ANY PAID PLAN, not just Pro. The payout has always been plan-agnostic (it
+ * hangs off `recordSubscriptionInvoice`, which fires for Light too) while the
+ * copy said "Pro" — so the copy was the thing that was wrong, and it now says
+ * "a plan" everywhere. Never reintroduce a Pro-only claim without also gating
+ * the payout on the plan.
+ *
+ * Total exposure per converted referral is 10,000 credits ($10 of COGS at the
+ * peg) against a $59 first month at the cheapest paid plan, and only 5,000 of
+ * that is reachable before the refund window closes.
  */
-export const REFERRAL_REWARD = 10000;
+export const REFERRAL_REWARD = 5000; // to the referrer, after the hold
+export const REFERRAL_FRIEND_REWARD = 5000; // to the friend, on payment
+
+/**
+ * How long the referrer's half is held after the friend's first paid invoice.
+ * 30 days comfortably covers the window in which a voluntary refund actually
+ * lands, so the hold does the work a clawback would have, without ever
+ * subtracting from a balance the user can already see.
+ */
+export const REFERRAL_HOLD_DAYS = 30;
+
+/**
+ * What to do with a referrer's held half, given the friend's qualifying payment.
+ *
+ *   "unknown"  no payment behind a qualifying referral — the writes are out of
+ *              step. Reported, never paid on.
+ *   "void"     the payment didn't stand. ANY non-`paid` status counts, partial
+ *              refunds included: we pay on an invoice that held, not one that
+ *              mostly held.
+ *   "hold"     still inside the window.
+ *   "release"  clean and matured.
+ *
+ * Pure, so the rule can be tested without a database. The boundary is
+ * INCLUSIVE — at exactly REFERRAL_HOLD_DAYS the hold is served, and a rule that
+ * reads "30 days" should pay on day 30 rather than day 31.
+ */
+export function referralHoldOutcome(payment, now = Date.now()) {
+  if (!payment?.created_at) return "unknown";
+  if (payment.status !== "paid") return "void";
+  const elapsed = now - new Date(payment.created_at).getTime();
+  if (!Number.isFinite(elapsed)) return "unknown";
+  return elapsed >= REFERRAL_HOLD_DAYS * 86400000 ? "release" : "hold";
+}
 
 /**
  * One-time reward for leaving an in-app testimonial about Blot. Lands in the

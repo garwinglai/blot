@@ -24,6 +24,7 @@ import {
 import {
   planForStripePrice,
   intervalForStripePrice,
+  billingIntervalFromPrice,
   planById,
   creditsForTopupUsd,
   nextCreditCycleEnd,
@@ -50,22 +51,46 @@ async function userIdForCustomer(admin, customerId) {
  * semi-annual invoice's line period is 6 months, and storing that as the credit
  * period would hand the user one grant to cover half a year.
  */
-async function resolveInvoicePlan(stripe, inv) {
+/**
+ * PLAN and INTERVAL are resolved INDEPENDENTLY, each down its own fallback
+ * chain. They used to be coupled — the first branch that recognised the plan
+ * also fixed the interval — which is how a semi-annual Light subscription got
+ * booked as monthly: the plan was recognised, the interval lookup beside it
+ * returned null, `|| "monthly"` swallowed it, and the branch returned before
+ * the metadata fallback that held the right answer could ever run.
+ *
+ * Interval order: Stripe's own recurring data (authoritative, config-free),
+ * then our price-id map, then the metadata checkout stamped on the
+ * subscription. Only if all three are silent do we assume monthly.
+ */
+function resolvePlanAndInterval(price, metadata) {
+  return {
+    plan: planForStripePrice(price?.id) || metadata?.plan || null,
+    interval:
+      billingIntervalFromPrice(price)
+      || intervalForStripePrice(price?.id)
+      || metadata?.interval
+      || "monthly",
+  };
+}
+
+export async function resolveInvoicePlan(stripe, inv) {
   const subId = typeof inv.subscription === "string" ? inv.subscription : inv.subscription?.id;
   if (subId) {
     try {
       const sub = await stripe.subscriptions.retrieve(subId);
-      const priceId = sub.items?.data?.[0]?.price?.id;
-      const fromPrice = planForStripePrice(priceId);
-      if (fromPrice) return { plan: fromPrice, interval: intervalForStripePrice(priceId) || "monthly" };
-      if (sub.metadata?.plan) {
-        return { plan: sub.metadata.plan, interval: sub.metadata.interval || "monthly" };
-      }
+      const { plan, interval } = resolvePlanAndInterval(sub.items?.data?.[0]?.price, sub.metadata);
+      if (plan) return { plan, interval };
     } catch { /* fall through to the line scan */ }
   }
   for (const line of inv.lines?.data || []) {
-    const p = planForStripePrice(line.price?.id);
-    if (p) return { plan: p, interval: intervalForStripePrice(line.price?.id) || "monthly" };
+    // Newer Stripe API versions moved the price off the line item and into
+    // `pricing.price_details`, so read both rather than silently seeing nothing.
+    const price = line.price || (line.pricing?.price_details?.price
+      ? { id: line.pricing.price_details.price }
+      : null);
+    const { plan, interval } = resolvePlanAndInterval(price, null);
+    if (plan) return { plan, interval };
   }
   return { plan: "pro", interval: "monthly" };
 }
@@ -178,9 +203,10 @@ export async function POST(request) {
         const sub = event.data.object;
         const userId = await userIdForCustomer(admin, sub.customer);
         if (!userId) break;
-        const priceId = sub.items?.data?.[0]?.price?.id;
-        const planId = planForStripePrice(priceId) || sub.metadata?.plan || null;
-        const interval = intervalForStripePrice(priceId) || sub.metadata?.interval || "monthly";
+        const { plan: planId, interval } = resolvePlanAndInterval(
+          sub.items?.data?.[0]?.price,
+          sub.metadata,
+        );
         const status = sub.cancel_at_period_end
           ? "canceling"
           : sub.status === "active" || sub.status === "trialing"

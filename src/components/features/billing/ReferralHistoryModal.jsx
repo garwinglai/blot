@@ -2,10 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
+import ReferralEarned from "@/components/features/billing/ReferralEarned";
+import { REFERRAL_HOLD_DAYS } from "@/lib/billing/creditConfig";
 
 /**
  * Referral history — friends who signed up via the user's link, their current
- * plan, and the credits earned (only friends who went Pro). Totals at the top.
+ * plan, and the credits earned (friends who subscribed to any paid plan).
+ * Totals at the top. This is the REFERRER's half of the reward only; the
+ * friend's half lands in their own account, not here.
  */
 export default function ReferralHistoryModal({ isOpen, onClose }) {
   const [loading, setLoading] = useState(true);
@@ -30,7 +34,9 @@ export default function ReferralHistoryModal({ isOpen, onClose }) {
         </span>
         <span className="text-sm text-slate">credits earned</span>
       </div>
-      <p className="text-sm text-slate mt-1 mb-5">From friends who upgraded to Pro.</p>
+      <p className="text-sm text-slate mt-1 mb-5">
+        From friends who subscribed to a plan. Credits arrive {REFERRAL_HOLD_DAYS} days after they pay.
+      </p>
 
       {loading ? (
         <div className="py-6 text-sm text-slate">Loading...</div>
@@ -49,11 +55,7 @@ export default function ReferralHistoryModal({ isOpen, onClose }) {
               <span className="truncate text-ink">{r.email}</span>
               <span className="text-slate">{r.plan}</span>
               <span className="text-right">
-                {r.earned ? (
-                  <span className="font-medium text-plum">+{r.credits.toLocaleString()}</span>
-                ) : (
-                  <span className="text-slate">—</span>
-                )}
+                <ReferralEarned referral={r} />
               </span>
             </div>
           ))}

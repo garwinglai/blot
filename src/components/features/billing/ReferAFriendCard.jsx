@@ -4,17 +4,27 @@ import { useState } from "react";
 import { ClipboardDocumentIcon, CheckIcon } from "@heroicons/react/24/outline";
 import { Button } from "@/components/ui/Button";
 import ReferralHistoryModal from "@/components/features/billing/ReferralHistoryModal";
-import { REFERRAL_REWARD } from "@/lib/billing/creditConfig";
+import { REFERRAL_REWARD, REFERRAL_FRIEND_REWARD, REFERRAL_HOLD_DAYS } from "@/lib/billing/creditConfig";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * Refer-a-friend card. Sends an invite email with the user's referral link, and
- * offers a copyable link. The reward lands when the friend subscribes to Pro.
+ * offers a copyable link.
+ *
+ * The copy states the HOLD and the refund condition outright. A reward that
+ * silently fails to arrive, or quietly disappears, is what turns a referral
+ * program into a support thread — the terms belong on the card, not in a FAQ.
  */
-// Default reads config rather than a literal — a hardcoded copy silently went
+// Defaults read config rather than literals — a hardcoded copy silently went
 // stale when the credit unit was rescaled.
-export default function ReferAFriendCard({ link, rewardCredits = REFERRAL_REWARD, bare = false }) {
+export default function ReferAFriendCard({
+  link,
+  rewardCredits = REFERRAL_REWARD,
+  friendCredits = REFERRAL_FRIEND_REWARD,
+  holdDays = REFERRAL_HOLD_DAYS,
+  bare = false,
+}) {
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -67,7 +77,9 @@ export default function ReferAFriendCard({ link, rewardCredits = REFERRAL_REWARD
         </button>
       </div>
       <p className="text-sm text-slate mt-1">
-        Earn {rewardCredits.toLocaleString()} credits when a friend you invite subscribes to Pro.
+        You both get credits when a friend you invite subscribes to a plan. They get
+        {" "}{friendCredits.toLocaleString()} right away. Your {rewardCredits.toLocaleString()} arrives
+        {" "}{holdDays} days later, if their payment isn't refunded.
       </p>
 
       <button

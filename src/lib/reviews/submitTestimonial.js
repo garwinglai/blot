@@ -1,7 +1,7 @@
 /**
  * Records a testimonial and pays the credit reward exactly once.
  *
- * The grant is guarded the same way grantReferralReward guards its payout: the
+ * The grant is guarded the same way the referral payouts guard theirs: the
  * UPDATE claims the row only `WHERE submitted_at IS NULL`, and credits are
  * granted only if that claim returned a row. A double-click, a retried request,
  * or two tabs racing can therefore never grant twice.

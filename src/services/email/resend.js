@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { REFERRAL_FRIEND_REWARD } from "@/lib/billing/creditConfig";
 
 let _resend = null;
 export function getResendClient() {
@@ -18,12 +19,48 @@ export const getAppUrl = () => {
   return "https://blot.dev";
 };
 
+/** Escape text that gets interpolated into an email's HTML body. Business names
+ *  are user-supplied, so an unescaped one is markup injection into the email. */
+const escapeHtml = (s) =>
+  String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
 /**
- * Send a referral invite — an email with the sender's referral link.
- * @param {{ to: string, link: string, fromName?: string }} args
+ * Build a From header that shows WHO the invite is from while still sending on
+ * our own verified domain: `Acme Coffee (via Blot) <invites@blot.dev>`.
+ *
+ * We cannot send AS the user. Resend only signs mail for domains verified in our
+ * account, and putting a gmail.com address in From would fail that domain's
+ * DMARC policy and land the invite in spam (or be rejected outright). The
+ * display name plus a replyTo pointing at their real address is the pattern that
+ * actually delivers — a reply goes straight to the referrer, not to us.
+ *
+ * The display name is STRIPPED of quotes, commas, angle brackets and newlines
+ * before being quoted: a raw newline in a header is header injection, and a
+ * stray quote or comma silently breaks the address into two malformed ones.
+ */
+export function referralFromHeader(fromName) {
+  const configured = process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>";
+  if (!fromName) return configured;
+  const address = configured.match(/<([^>]+)>/)?.[1] || configured;
+  const safeName = String(fromName).replace(/[<>",\r\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  if (!safeName) return configured;
+  return `"${safeName} (via Blot)" <${address}>`;
+}
+
+/**
+ * Send a referral invite — an email with the sender's referral link, framed as a
+ * gift from them. `fromName` is the sender's business name where we have one;
+ * `fromEmail` becomes the replyTo so the recipient can answer them directly.
+ * @param {{ to: string, link: string, fromName?: string, fromEmail?: string, friendReward?: number }} args
  * @returns {Promise<{success: boolean, error?: string}>}
  */
-export async function sendReferralInviteEmail({ to, link, fromName }) {
+export async function sendReferralInviteEmail({
+  to,
+  link,
+  fromName,
+  fromEmail,
+  friendReward = REFERRAL_FRIEND_REWARD,
+}) {
   try {
     const resend = getResendClient();
     if (!resend) {
@@ -31,11 +68,17 @@ export async function sendReferralInviteEmail({ to, link, fromName }) {
       return { success: false, error: "Email service not configured" };
     }
     const appUrl = getAppUrl();
-    const inviter = fromName ? `${fromName} uses Blot` : "A friend uses Blot";
+    // Two forms of the same name: one stripped of newlines for the subject
+    // header, one HTML-escaped for the body. Neither is the raw input.
+    const plainName = String(fromName || "A friend").replace(/[\r\n]+/g, " ").trim() || "A friend";
+    const sender = escapeHtml(plainName);
+    const inviter = `${sender} uses Blot`;
+    const credits = friendReward.toLocaleString();
     const { error } = await resend.emails.send({
-      from: process.env.RESEND_FROM_EMAIL || "Blot <onboarding@resend.dev>",
+      from: referralFromHeader(fromName),
       to: [to],
-      subject: "You've been invited to Blot",
+      ...(fromEmail ? { replyTo: fromEmail } : {}),
+      subject: `${plainName} uses Blot and thinks you'd like it too`,
       html: `
         <!DOCTYPE html>
         <html>
@@ -48,11 +91,16 @@ export async function sendReferralInviteEmail({ to, link, fromName }) {
                     <h1 style="font-size:24px;font-weight:600;color:#1a1a1a;margin:0 0 16px 0;line-height:1.3;">
                       ${inviter} and thinks you'd like it too
                     </h1>
+                    <p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0 0 20px 0;">
+                      Blot is an AI creative strategist and media buyer that runs your ads end to end. It builds the
+                      strategy, writes the copy, makes the creative, and reads the results.
+                    </p>
                     <p style="font-size:16px;line-height:1.6;color:#4a4a4a;margin:0 0 28px 0;">
-                      Blot is an AI creative strategist and media buyer that runs your ads end to end. Sign up to try it.
+                      ${sender} left you a gift: <strong style="color:#1a1a1a;">${credits} free credits</strong>,
+                      yours when you subscribe to a plan. Signing up is free, so you can try Blot first.
                     </p>
                     <a href="${link}" style="display:inline-block;background-color:#7c5cff;color:#ffffff;text-decoration:none;font-size:16px;font-weight:500;padding:12px 24px;border-radius:10px;">
-                      Try Blot
+                      Claim your ${credits} credits
                     </a>
                     <p style="font-size:13px;line-height:1.6;color:#8a8a8a;margin:28px 0 0 0;">
                       Or open this link: <a href="${link}" style="color:#7c5cff;">${link}</a>

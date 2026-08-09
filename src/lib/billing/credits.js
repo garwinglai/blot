@@ -11,6 +11,9 @@ import {
   PLANS,
   planById,
   REFERRAL_REWARD,
+  REFERRAL_FRIEND_REWARD,
+  REFERRAL_HOLD_DAYS,
+  referralHoldOutcome,
   creditsForGeneration,
   costUsdForGeneration,
   creditsForLLM,
@@ -426,8 +429,8 @@ export async function grantSignupCredits(userId, email) {
 /**
  * Attribute a referral at signup (idempotent). Records that referredUserId was
  * referred by referrerId. No-op if the referrer is missing, equals the referred
- * user, or this user was already attributed. The reward is granted later, when
- * the referred user's first Pro invoice is paid (see grantReferralReward).
+ * user, or this user was already attributed. Rewards are granted later: the
+ * friend's when their first paid invoice lands, the referrer's after the hold.
  */
 export async function attributeReferral({ referrerId, referredUserId }) {
   if (!referrerId || !referredUserId || referrerId === referredUserId) return;
@@ -447,12 +450,30 @@ export async function attributeReferral({ referrerId, referredUserId }) {
 }
 
 /**
- * Reward the referrer when a referred user converts to Pro (first paid invoice).
- * Grants REFERRAL_REWARD into the referrer's rollover (purchased) pool, once.
- * Idempotent: only the call that flips the row pending->rewarded grants, so the
- * webhook and the client confirm can both run safely.
+ * Referral lifecycle, in the `referrals.status` column:
+ *
+ *   pending     attributed at signup, friend has not paid
+ *   qualifying  friend paid and HAS their half; referrer's half is on the clock
+ *   rewarded    hold elapsed cleanly, referrer has been paid
+ *   void        the qualifying invoice was refunded, referrer is never paid
+ *
+ * `status` is a plain text column with no CHECK constraint, so the two new
+ * values need no migration. Both terminal states are FINAL: nothing in this file
+ * moves a row back out of them, which is what makes each payout land once.
  */
-export async function grantReferralReward(referredUserId) {
+
+/**
+ * The friend's half, paid the moment they convert on any paid plan. Also starts
+ * the referrer's hold by moving the row pending -> qualifying.
+ *
+ * Idempotent: only the call that wins the conditional claim grants, so a double
+ * webhook delivery and the client confirm can both run safely. The grant sits
+ * AFTER the claim for exactly that reason. Renewal invoices call this too and
+ * no-op, because the row is no longer `pending`.
+ *
+ * Returns the friend's reward, or 0 when there was nothing to pay.
+ */
+export async function grantReferralFriendReward(referredUserId) {
   if (!referredUserId) return 0;
   const admin = createAdminClient();
 
@@ -465,17 +486,105 @@ export async function grantReferralReward(referredUserId) {
 
   const { data: claimed } = await admin
     .from("referrals")
-    .update({ status: "rewarded", reward_credits: REFERRAL_REWARD, rewarded_at: new Date().toISOString() })
+    .update({ status: "qualifying" })
     .eq("id", ref.id)
     .eq("status", "pending")
     .select("id");
   if (!claimed || claimed.length === 0) return 0;
 
   await admin.rpc("grant_credits", {
-    p_user_id: ref.referrer_id, p_amount: REFERRAL_REWARD, p_reason: "grant_referral",
-    p_bucket: "rollover", p_metadata: { referred_user_id: referredUserId },
+    p_user_id: referredUserId, p_amount: REFERRAL_FRIEND_REWARD, p_reason: "grant_referral_friend",
+    p_bucket: "rollover", p_metadata: { referrer_id: ref.referrer_id, side: "friend" },
   });
-  return REFERRAL_REWARD;
+  return REFERRAL_FRIEND_REWARD;
+}
+
+/**
+ * The referrer's half, released once the friend's qualifying invoice has stood
+ * unrefunded for REFERRAL_HOLD_DAYS. Driven by the daily cron.
+ *
+ * The hold is measured from the PAYMENT, not from the referral row, and read
+ * from the `payments` table rather than a column of our own. That is what keeps
+ * this migration-free, and it also collapses the two questions into one lookup:
+ * the row that tells us WHEN they paid is the same row whose `status` tells us
+ * whether it was refunded (the charge.refunded webhook writes it).
+ *
+ * Anything other than a clean `paid` voids the referrer's half — a partial
+ * refund counts. We only pay on an invoice that stood.
+ *
+ * Never subtracts credits. A referral that doesn't survive the hold is simply
+ * never granted, and the friend keeps their half either way.
+ *
+ * @returns {{ released: number, voided: number, held: number, errors: object[] }}
+ */
+export async function releaseMaturedReferralRewards(now = new Date()) {
+  const admin = createAdminClient();
+  const result = { released: 0, voided: 0, held: 0, errors: [] };
+
+  const { data: rows, error } = await admin
+    .from("referrals")
+    .select("id, referrer_id, referred_user_id")
+    .eq("status", "qualifying");
+  if (error) throw new Error(`referral query failed: ${error.message}`);
+  if (!rows || rows.length === 0) return result;
+
+  // One lookup for every friend's subscription payments, then the EARLIEST per
+  // friend — that first invoice is the conversion the hold is measured from.
+  // A renewal 30 days later must not be mistaken for it.
+  const { data: pays } = await admin
+    .from("payments")
+    .select("user_id, status, created_at")
+    .in("user_id", rows.map((r) => r.referred_user_id))
+    .eq("type", "subscription")
+    .order("created_at", { ascending: true });
+
+  const firstPayment = {};
+  for (const p of pays || []) {
+    if (!firstPayment[p.user_id]) firstPayment[p.user_id] = p;
+  }
+
+  for (const ref of rows) {
+    try {
+      const outcome = referralHoldOutcome(firstPayment[ref.referred_user_id], now.getTime());
+
+      // No payment row behind a qualifying referral means the two writes are out
+      // of step. Leave it alone and say so rather than paying on an assumption.
+      if (outcome === "unknown") {
+        result.errors.push({ referralId: ref.id, reason: "no usable subscription payment" });
+        continue;
+      }
+
+      if (outcome === "void") {
+        await admin.from("referrals").update({ status: "void" }).eq("id", ref.id).eq("status", "qualifying");
+        result.voided++;
+        continue;
+      }
+
+      if (outcome === "hold") {
+        result.held++;
+        continue;
+      }
+
+      const { data: claimed } = await admin
+        .from("referrals")
+        .update({ status: "rewarded", reward_credits: REFERRAL_REWARD, rewarded_at: now.toISOString() })
+        .eq("id", ref.id)
+        .eq("status", "qualifying")
+        .select("id");
+      if (!claimed || claimed.length === 0) continue; // another run took it
+
+      await admin.rpc("grant_credits", {
+        p_user_id: ref.referrer_id, p_amount: REFERRAL_REWARD, p_reason: "grant_referral",
+        p_bucket: "rollover",
+        p_metadata: { referred_user_id: ref.referred_user_id, side: "referrer", held_days: REFERRAL_HOLD_DAYS },
+      });
+      result.released++;
+    } catch (e) {
+      result.errors.push({ referralId: ref.id, reason: e?.message });
+    }
+  }
+
+  return result;
 }
 
 /**
@@ -665,8 +774,9 @@ export async function recordSubscriptionInvoice({
 
   const granted = await grantMonthlyCredits({ userId, plan, periodStart, periodEnd });
   await admin.from("payments").update({ credits_granted: granted || 0 }).eq("stripe_invoice_id", invoiceId);
-  // Reward whoever referred this user, now that they've converted to a paid plan.
-  await grantReferralReward(userId);
+  // If this user arrived on a referral link, their half lands now that they've
+  // paid. The referrer's half waits out the hold and is released by the cron.
+  await grantReferralFriendReward(userId);
 }
 
 /**

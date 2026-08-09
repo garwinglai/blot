@@ -26,7 +26,7 @@ export async function GET(request) {
       }
 
       // Attribute a referral on first signup only (the ?ref= link sets this cookie).
-      // The reward is granted later, when this user subscribes to Pro.
+      // Both sides are rewarded later, when this user subscribes to a paid plan.
       if (isNewUser) {
         const ref = request.cookies.get("blot_ref")?.value;
         if (ref) {

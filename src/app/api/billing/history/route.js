@@ -14,9 +14,13 @@ export const runtime = "nodejs";
 // `grant_pro_bonus` is RETIRED — nothing issues it any more. The label stays
 // because this is a read path over history: rows granted before the perk was
 // removed still exist, and dropping the label would render them blank.
+// The two referral reasons are the two SIDES of one payout and read from
+// opposite ends: `grant_referral` is what you earned for sending the link,
+// `grant_referral_friend` is what you were given for arriving on one.
 const GRANT_LABELS = {
   grant_signup: "Signup gift",
   grant_referral: "Referral reward",
+  grant_referral_friend: "Gift from a friend",
   grant_pro_bonus: "Pro bonus",
 };
 
@@ -37,7 +41,7 @@ export async function GET() {
       .from("credit_ledger")
       .select("delta, reason, created_at")
       .eq("user_id", user.id)
-      .in("reason", ["grant_signup", "grant_referral", "grant_pro_bonus"])
+      .in("reason", Object.keys(GRANT_LABELS))
       .order("created_at", { ascending: false }),
   ]);
 

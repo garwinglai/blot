@@ -22,6 +22,7 @@ import { grantMonthlyCredits } from "@/lib/billing/credits";
 import {
   planForStripePrice,
   intervalForStripePrice,
+  billingIntervalFromPrice,
   nextCreditCycleEnd,
 } from "@/lib/billing/creditConfig";
 import { recordCronRun } from "@/services/cron/heartbeat";
@@ -96,7 +97,15 @@ export async function GET(request) {
       const sub = await stripe.subscriptions.retrieve(row.stripe_subscription_id);
       const item = sub.items?.data?.[0];
       const priceId = item?.price?.id;
-      const interval = intervalForStripePrice(priceId) || sub.metadata?.interval || "monthly";
+      // Stripe's own recurring data FIRST. This gate decides whether a
+      // subscriber gets dripped at all, so an interval that mis-resolves to
+      // "monthly" here means a semi-annual subscriber is skipped every single
+      // run and never receives months 2 through 6.
+      const interval =
+        billingIntervalFromPrice(item?.price)
+        || intervalForStripePrice(priceId)
+        || sub.metadata?.interval
+        || "monthly";
 
       // Monthly: invoice.paid owns the grant. A stale period_end here means a
       // renewal webhook was missed or is in flight — granting would race it and

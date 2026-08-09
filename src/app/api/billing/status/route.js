@@ -17,6 +17,7 @@ import {
   canPurchaseCredits,
   SIGNUP_GRANT,
   REFERRAL_REWARD,
+  REFERRAL_FRIEND_REWARD,
   TOPUP_PER_CREDIT_USD,
   TOPUP_MIN_USD,
   TOPUP_PRESETS_USD,
@@ -147,6 +148,7 @@ export async function GET() {
     // live spend behavior even before the column exists / for legacy rows.
     autoSpendPurchased: uc?.auto_spend_purchased ?? true,
     referralReward: REFERRAL_REWARD,
+    referralFriendReward: REFERRAL_FRIEND_REWARD,
     referralLink: `${appUrl()}/?ref=${user.id}`,
     freeGrant: SIGNUP_GRANT,
     // What the account switches to at period end, resolved from the Stripe

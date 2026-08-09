@@ -395,7 +395,12 @@ export default function BillingSection() {
 
       {/* Refer a friend — own row, half width */}
       <div className="w-1/2 rounded-2xl border border-silver/30 p-5 mb-10">
-        <ReferAFriendCard bare link={status.referralLink} rewardCredits={status.referralReward} />
+        <ReferAFriendCard
+          bare
+          link={status.referralLink}
+          rewardCredits={status.referralReward}
+          friendCredits={status.referralFriendReward}
+        />
       </div>
 
       <ChallengeJoinedModal
