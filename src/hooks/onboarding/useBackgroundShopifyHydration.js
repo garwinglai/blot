@@ -9,10 +9,13 @@ import useNDJSONStream from "@/hooks/useNDJSONStream";
  */
 export default function useBackgroundShopifyHydration() {
   const stream = useNDJSONStream("/api/onboarding/shopify-hydrate");
+  // Destructured so the dep below tracks `start` (stable per url) rather than
+  // the stream object, which is a new object every render.
+  const { start: startStream } = stream;
 
   const startHydration = useCallback(() => {
-    stream.start({}, ["assets"]);
-  }, [stream.start]);
+    startStream({}, ["assets"]);
+  }, [startStream]);
 
   return {
     status: stream.status === "streaming" ? "hydrating" : stream.status,

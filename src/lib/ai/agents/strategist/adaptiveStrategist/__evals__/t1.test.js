@@ -118,7 +118,6 @@ describe("T1 harness — structural integrity (no LLM)", () => {
         const verdict = await judgeChoice({ contextSnapshot: fx.contextSnapshot, choice, statedIntent });
         expect(verdict).toBeTruthy();
 
-        // eslint-disable-next-line no-console
         console.log(
           `\n──────── ${fx.name} ────────\n` +
             `objective: ${choice.objective} → ${choice.conversion_event}  (build ok: ${result.ok})\n` +

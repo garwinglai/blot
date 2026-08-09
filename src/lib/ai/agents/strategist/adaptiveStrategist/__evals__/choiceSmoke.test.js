@@ -57,7 +57,6 @@ const TIMEOUT_MS = 90_000;
         // routeObjective may throw for non-SALES (builderInput is product-shaped,
         // buildLeadsPlan wants page_id/conversion_location), so the CHOICE is
         // returned even when ok:false (build_failed). We inspect the choice either way.
-        // eslint-disable-next-line no-console
         console.log(
           `\n──────── ${fx.name} ────────\n` +
             `expected: ${fx.expectation}\n` +

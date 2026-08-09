@@ -30,6 +30,11 @@ export default function useIntegrationActions() {
   const pendingPixelCheck = useRef(false); // Flag: check for pixel selection after next refetch
   const shopifyHydration = useSettingsShopifyHydration();
   const canvaSync = useSettingsCanvaSync();
+  // Pull the two callbacks out so effect/callback deps track the functions
+  // themselves, not the whole hook object (which is a fresh object each render
+  // and would re-fire everything downstream on every stream tick).
+  const { startHydration: startShopifyHydration } = shopifyHydration;
+  const { setConnected: setCanvaConnected } = canvaSync;
 
   const grouped = groupIntegrations(integrations);
 
@@ -63,7 +68,7 @@ export default function useIntegrationActions() {
       showNotification("Meta Ads connected successfully", "info");
       window.dispatchEvent(new CustomEvent("meta-pixels-updated"));
     }
-  }, [integrations]);
+  }, [integrations, showNotification]);
 
   // Handle OAuth callback from popup
   const handleOAuthMessage = useCallback((event) => {
@@ -102,7 +107,7 @@ export default function useIntegrationActions() {
 
     // Trigger Shopify hydration after successful connection
     if (integration === "shopify" && !error && status !== "setup_required") {
-      shopifyHydration.startHydration();
+      startShopifyHydration();
       setShopifyHydrationOpen(true);
       // Notify in-app listeners (intake brand-economics step) so they can
       // refetch brand kit and surface the freshly-synced AOV without the
@@ -113,7 +118,7 @@ export default function useIntegrationActions() {
     // Show connected modal — brand kit sync skipped because
     // the Canva Connect API does not expose a /brand-kits endpoint.
     if (integration === "canva" && !error) {
-      canvaSync.setConnected();
+      setCanvaConnected();
       setCanvaSyncOpen(true);
     }
 
@@ -136,7 +141,7 @@ export default function useIntegrationActions() {
         showNotification(`Connection failed: ${message || error}`, "error");
       }
     }
-  }, [refetch, showNotification, shopifyHydration.startHydration, canvaSync.setConnected]);
+  }, [refetch, showNotification, startShopifyHydration, setCanvaConnected]);
 
   // Listen for popup messages
   useEffect(() => {

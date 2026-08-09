@@ -8,18 +8,24 @@ import { useEffect, useRef } from "react";
  */
 export default function useDescriptionGeneration(brandKit, shopifyHydrate, shopifyProducts) {
   const generated = useRef(false);
+  // brandKit is a fresh object every render, so it can't be a dep without
+  // re-firing constantly. Read it through a ref and key the effect off the two
+  // fields that actually gate the generation.
+  const brandKitRef = useRef(brandKit);
+  brandKitRef.current = brandKit;
 
   useEffect(() => {
     if (generated.current) return;
     if (!shopifyHydrate) return;
     if (!shopifyProducts?.length) return;
-    if (brandKit.loading) return;
+    const kit = brandKitRef.current;
+    if (kit.loading) return;
 
-    const desc = brandKit.business?.business_description || "";
+    const desc = kit.business?.business_description || "";
     if (desc.trim()) return;
 
     generated.current = true;
-    generateDescription(brandKit, shopifyProducts);
+    generateDescription(kit, shopifyProducts);
   }, [brandKit.loading, brandKit.business?.business_description, shopifyHydrate, shopifyProducts]);
 
   return null;

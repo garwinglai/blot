@@ -57,7 +57,7 @@ export function useMentions({ assets, products }) {
       setTrigger(null);
       setQuery('');
     }
-  }, [data]);
+  }, [data, setHighlightedIndexWithRef]);
 
   const selectOption = useCallback((option, inputText, triggerIndex) => {
     // Track the mention
@@ -138,7 +138,7 @@ export function useMentions({ assets, products }) {
       }
     }
     return false;
-  }, [options, hasMore, trigger, totalItems]);
+  }, [options, hasMore, trigger, totalItems, setHighlightedIndexWithRef]);
 
   const resetMentions = useCallback(() => {
     setSelectedMentions({ assets: [], products: [] });

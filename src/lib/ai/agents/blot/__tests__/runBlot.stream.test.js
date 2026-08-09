@@ -303,7 +303,6 @@ describe("runBlot SSE translation", () => {
       (async function* () {
         yield { content: "Starting...", done: false };
         throw new Error("upstream LLM blew up");
-        // eslint-disable-next-line no-unreachable
         yield { content: "Done", done: true, tokens: { prompt: 0, completion: 0, total: 0 } };
       })(),
     );

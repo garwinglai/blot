@@ -158,7 +158,7 @@ export default function useChatInputDrop({
         inputRef.current?.focus();
       } catch (_) {}
     },
-    [setDraftImages, onUploadFile, draftImages, onInsertAssetMention, onInsertProductMention]
+    [setDraftImages, onUploadFile, draftImages, onInsertAssetMention, onInsertProductMention, inputRef]
   );
 
   return { isDragOver, isUploadingDrop, uploadKind, handleDragOver, handleDragLeave, handleDrop };

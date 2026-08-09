@@ -37,7 +37,6 @@ export async function POST(_request, { params }) {
 
   // Load plan, latest health row, and pending actions in parallel.
   // `plan` is mutable — auto-heal below may regenerate plan_data.
-  // eslint-disable-next-line prefer-const
   let [{ data: plan }, { data: healthRow }, { data: pendingActions }] = await Promise.all([
     supabase
       .from("campaign_plans")

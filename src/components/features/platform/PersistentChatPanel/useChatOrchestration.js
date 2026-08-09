@@ -702,7 +702,7 @@ export function useChatOrchestration() {
     if (!campaignId) return;
     openPanel("plan", { campaignId, tab: "plan" });
     setPlanViewed(true);
-  }, [msgs, activePanel, openPanel, plan]);
+  }, [msgs, activePanel, openPanel, plan, setPlanViewed]);
 
   // Reset auto-open tracking when switching conversations so a new conversation
   // can re-trigger the auto-open if it has its own update_plan card.
@@ -747,7 +747,7 @@ export function useChatOrchestration() {
       openPanel("plan", { campaignId, tab: "plan" });
       setPlanViewed(true);
     }
-  }, [resolvedPlanId, plan, msgs, activePanel, panelData?.campaignId, openPanel, closePanel]);
+  }, [resolvedPlanId, plan, msgs, activePanel, panelData?.campaignId, openPanel, closePanel, setPlanViewed]);
 
   // ── Edit ledger (BLOT-EDIT-LEDGER) ──────────────────────────────────────────
   // Manual strategic edits accumulate in conversations.metadata.edit_ledger and

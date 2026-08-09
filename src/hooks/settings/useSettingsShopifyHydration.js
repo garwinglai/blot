@@ -12,10 +12,13 @@ import useNDJSONStream from "@/hooks/useNDJSONStream";
 export default function useSettingsShopifyHydration() {
   const stream = useNDJSONStream("/api/onboarding/shopify-hydrate");
   const lastStatusRef = useRef(null);
+  // Destructured so the dep below tracks `start` (stable per url) rather than
+  // the stream object, which is a new object every render.
+  const { start: startStream } = stream;
 
   const startHydration = useCallback(() => {
-    stream.start({ mode: "settings" }, ["assets"]);
-  }, [stream.start]);
+    startStream({ mode: "settings" }, ["assets"]);
+  }, [startStream]);
 
   // Refresh dependent SWR caches when hydration completes so the BrandKit
   // panel reflects the freshly-pulled AOV / revenue without a manual reload.

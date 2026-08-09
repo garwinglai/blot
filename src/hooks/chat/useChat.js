@@ -23,7 +23,14 @@ export function useChat(conversationId) {
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [streamingPromptForChoice, setStreamingPromptForChoice] = useState(null);
-  const reveal = useStreamReveal();
+  // Destructured: `revealedContent` changes every animation frame, so the hook's
+  // return object can never be a dep. `setRevealTarget` / `resetReveal` are
+  // stable, which is what the effects and sendMessage below actually need.
+  const {
+    displayed: revealedContent,
+    setTarget: setRevealTarget,
+    reset: resetReveal,
+  } = useStreamReveal();
   const [thinkingStep, setThinkingStep] = useState(null);
   const [thinkingContent, setThinkingContent] = useState("");
   // Pre-LLM acknowledgement chunk (separate from streamingContent so the
@@ -86,7 +93,7 @@ export function useChat(conversationId) {
       // Reset ALL per-conversation state — always clear messages on switch
       // so stale messages from the previous conversation don't block SWR sync
       setMessages([]);
-      reveal.reset();
+      resetReveal();
       setIsLoading(false);
       setStreamingPromptForChoice(null);
       setStreamingPlanData(null);
@@ -101,7 +108,7 @@ export function useChat(conversationId) {
       setLatestPlanMessageId(null);
     }
     prevConvIdResetRef.current = conversationId;
-  }, [conversationId]);
+  }, [conversationId, resetReveal]);
 
   // Fetch existing messages when conversation changes
   const { data: conversationData, isLoading: isFetchingConversation, mutate } = useSWR(
@@ -109,6 +116,13 @@ export function useChat(conversationId) {
     fetcher,
     { revalidateOnFocus: false }
   );
+
+  // sendMessage below is deliberately identity-stable (empty dep array), so it
+  // must not close over `mutate` directly — SWR rebinds `mutate` every time the
+  // conversation key changes, and the closure would hold the FIRST render's
+  // copy, which is bound to key=null and silently no-ops. Read it through a ref.
+  const mutateRef = useRef(mutate);
+  mutateRef.current = mutate;
 
   // Sync messages from fetched data — skip during/after active send to avoid
   // overwriting optimistic/streamed messages with stale server data
@@ -223,7 +237,7 @@ export function useChat(conversationId) {
       );
 
       setIsLoading(true);
-      reveal.reset();
+      resetReveal();
       setStreamingPromptForChoice(null);
       setStreamingPlanData(null);
       setStreamingPlanPending(false);
@@ -392,7 +406,7 @@ export function useChat(conversationId) {
               setThinkingContent("");
             }
             streamedContent += chunk;
-            reveal.setTarget(streamedContent);
+            setRevealTarget(streamedContent);
           },
           onDone: (message) => {
             if (isStale()) return;
@@ -402,7 +416,7 @@ export function useChat(conversationId) {
             // Clear streaming text BEFORE adding final message — React 18 batches
             // both state updates into one render, so the streaming ghost
             // disappears and the final message appears atomically (no blink)
-            reveal.reset();
+            resetReveal();
             setAckContent("");
             setStreamingPromptForChoice(null);
             setStreamingPlanData(null);
@@ -419,7 +433,7 @@ export function useChat(conversationId) {
               setPlanRevising(false);
             }
             // Optimistically update SWR cache so sync effect doesn't overwrite with stale data
-            mutate(
+            mutateRef.current(
               (prev) =>
                 prev
                   ? { ...prev, messages: [...(prev.messages || []), message] }
@@ -427,7 +441,7 @@ export function useChat(conversationId) {
               { revalidate: false }
             );
             // Revalidate to fetch updated conversation metadata (e.g. hasNoImages, hasProductImages)
-            mutate();
+            mutateRef.current();
             // The assistant row persists in the BACKGROUND (the server closes the
             // stream first for latency), so the single revalidation above can win
             // the race and return BEFORE the real row is committed — leaving this
@@ -450,8 +464,8 @@ export function useChat(conversationId) {
                     console.info(`[chat:msgid] reconcile DONE after ~${delay}ms — temp id swapped for real id`);
                     return;
                   }
-                  console.info(`[chat:msgid] reconcile retry (waited ${delay}ms) — still temp, calling mutate()`);
-                  await mutate();
+                  console.info(`[chat:msgid] reconcile retry (waited ${delay}ms) — still temp, calling mutateRef.current()`);
+                  await mutateRef.current();
                 }
                 console.warn(
                   "[chat:msgid] reconcile EXHAUSTED all retries — message STILL on temp id. "
@@ -497,7 +511,7 @@ export function useChat(conversationId) {
           setThinkingStep(null);
           setThinkingContent("");
           setPipelineSteps([]);
-          reveal.reset();
+          resetReveal();
           setAckContent("");
           setStreamingPromptForChoice(null);
           setStreamingPlanData(null);
@@ -524,7 +538,7 @@ export function useChat(conversationId) {
         setThinkingStep(null);
         setThinkingContent("");
         setPipelineSteps([]);
-        reveal.reset();
+        resetReveal();
         setStreamingPromptForChoice(null);
         setStreamingPlanData(null);
         setStreamingPlanPending(false);
@@ -553,7 +567,10 @@ export function useChat(conversationId) {
         }
       }
     },
-    []
+    // Intentionally minimal: everything else this reads comes from refs so
+    // sendMessage keeps a stable identity across renders. Both reveal helpers
+    // are stable useCallbacks, so listing them doesn't change that.
+    [resetReveal, setRevealTarget]
   );
 
   const updateMessagePlanData = useCallback((planId, newPlanData) => {
@@ -662,7 +679,7 @@ export function useChat(conversationId) {
     conversationData,
     isLoading,
     isFetchingConversation,
-    streamingContent: reveal.displayed,
+    streamingContent: revealedContent,
     ackContent,
     streamingPromptForChoice,
     streamingPlanData,

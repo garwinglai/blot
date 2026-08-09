@@ -12,6 +12,9 @@ import useNDJSONStream from "@/hooks/useNDJSONStream";
  */
 export default function useBackgroundImport() {
   const stream = useNDJSONStream("/api/brand-kit/import");
+  // Destructured so deps below track `start` (stable per url) and `status`
+  // rather than the stream object, which is a new object every render.
+  const { start: startStream, status: streamStatus } = stream;
   // Track the URL of the in-flight (or most recently completed) import. We
   // no-op same-URL re-entries (so navigating back-then-forward doesn't restart
   // a finished crawl) but a different URL — including a Shopify→website swap
@@ -23,29 +26,29 @@ export default function useBackgroundImport() {
   const startImport = useCallback((url, options = {}) => {
     const sameUrl = lastUrlRef.current === url;
     const sameOptions = JSON.stringify(lastOptionsRef.current || {}) === JSON.stringify(options);
-    const inFlightOrDone = stream.status === "streaming" || stream.status === "done";
+    const inFlightOrDone = streamStatus === "streaming" || streamStatus === "done";
     // No-op if the user is re-entering with identical inputs. Otherwise abort
     // any in-flight crawl and start fresh for the new URL/options.
     if (sameUrl && sameOptions && inFlightOrDone) return;
     lastUrlRef.current = url;
     lastOptionsRef.current = options;
-    stream.start(
+    startStream(
       { url, ...options },
       ["brand-kit", "assets"],
     );
-  }, [stream.start, stream.status]);
+  }, [startStream, streamStatus]);
 
   // Explicit user-triggered retry. Always restarts (unless mid-flight) — used
   // by the "Try again" button when the crawl finished with no images.
   const restartImport = useCallback((url, options = {}) => {
-    if (stream.status === "streaming") return;
+    if (streamStatus === "streaming") return;
     lastUrlRef.current = url;
     lastOptionsRef.current = options;
-    stream.start(
+    startStream(
       { url, ...options },
       ["brand-kit", "assets"],
     );
-  }, [stream.start, stream.status]);
+  }, [startStream, streamStatus]);
 
   // Extract classified images from the custom event
   const classifiedImages = stream.events?.classified_images?.images || [];

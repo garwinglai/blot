@@ -35,7 +35,6 @@ async function optionsFor(env) {
   if (env === undefined) delete process.env.PROMPT_CACHE_ENABLED;
   else process.env.PROMPT_CACHE_ENABLED = env;
   mockStreamText.mockReset().mockImplementation(() => makeResult());
-  // eslint-disable-next-line no-empty
   for await (const _ of chatStreamUnified({
     message: "hi",
     history: [{ role: "user", content: "earlier" }],
