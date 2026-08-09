@@ -26,8 +26,10 @@ export function useChecklistItemAction(onMarkComplete) {
       onMarkComplete?.("brand_kit_reviewed");
       if (!isOnHome) router.push("/home?panel=brandkit");
     } else if (item.action === "settings") {
-      if (isOnHome) openPanel("settings");
-      else router.push("/home?panel=settings");
+      // The only "settings" item is Connect Meta, so land on Integrations
+      // rather than the Account tab the panel falls back to.
+      if (isOnHome) openPanel("settings", { tab: "integrations" });
+      else router.push("/home?panel=settings&tab=integrations");
     } else if (item.action === "assets") {
       openPanel("assets", { fromChecklist: true });
       if (item.reviewMode) onMarkComplete?.("assets_uploaded");

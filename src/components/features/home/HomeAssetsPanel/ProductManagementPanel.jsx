@@ -147,7 +147,7 @@ export default function ProductManagementPanel() {
     if (shopifyConnected) {
       setShopifyImportOpen(true);
     } else {
-      openPanel("settings");
+      openPanel("settings", { tab: "integrations" });
     }
   }, [shopifyConnected, openPanel]);
 

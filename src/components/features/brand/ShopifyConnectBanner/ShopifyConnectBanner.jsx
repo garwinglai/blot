@@ -18,7 +18,7 @@ export default function ShopifyConnectBanner({ mismatch, connectedShop, detected
       </p>
       <button
         type="button"
-        onClick={() => openPanel("settings")}
+        onClick={() => openPanel("settings", { tab: "integrations" })}
         className="text-xs font-medium text-ink underline underline-offset-4 decoration-silver hover:decoration-ink transition-colors shrink-0"
       >
         Connect Shopify
