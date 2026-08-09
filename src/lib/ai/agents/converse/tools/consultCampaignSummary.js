@@ -7,6 +7,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { normalizeAdAccountId } from "@/services/meta/utils";
+import { buildCampaignPicker } from "@/lib/ads/business/buildCampaignPicker";
 
 const DATE_PRESET_MAP = {
   last_7d: "last_7d",
@@ -35,35 +36,27 @@ export function createConsultCampaignSummaryTool(context) {
       }
 
       try {
+        // No status filter — the shared default (services/meta/statusFilters.js) is the
+        // live account, archived left out. Wider than the old hard-coded ACTIVE/PAUSED
+        // pair, which hid campaigns that were pushed but not yet live.
         const { getCampaigns } = await import("@/services/meta/campaigns/read");
 
-        const campaigns = await getCampaigns(metaAccessToken, adAccountId, {
-          status: ["ACTIVE", "PAUSED"],
-        });
+        const campaigns = await getCampaigns(metaAccessToken, adAccountId);
 
         if (!campaigns?.length) {
           return JSON.stringify({
-            error: "No active or paused campaigns found.",
+            error: "No campaigns found.",
             suggestion: "Create a campaign first — just say 'plan a campaign'.",
           });
         }
 
-        const campaignList = campaigns.slice(0, 10).map((c) => ({
-          id: c.id,
-          name: c.name,
-          status: c.status || c.effective_status,
-          objective: c.objective,
-          daily_budget: c.daily_budget,
-          spend: c.insights?.spend || c.spend || null,
-        }));
+        // First page only — the picker pulls the rest on demand.
+        const picker = buildCampaignPicker(campaigns, { adAccountId });
+        const campaignList = picker.campaigns;
 
         // Multiple campaigns → ask user to pick one (UI renders CampaignSelectionChoice)
         if (campaignList.length > 1) {
-          return JSON.stringify({
-            prompt_for_choice: "campaign_selection",
-            campaigns: campaignList,
-            display_text: "Which campaign do you want to review?",
-          });
+          return JSON.stringify(picker);
         }
 
         // Single campaign → return its data directly

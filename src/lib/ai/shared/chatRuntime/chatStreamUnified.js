@@ -221,6 +221,11 @@ export async function* chatStreamUnified({
                 type: parsed.prompt_for_choice,
                 campaigns: parsed.campaigns || [],
                 display_text: parsed.display_text || "Which campaign do you want to review?",
+                // The picker only gets the first page of a long account. These
+                // tell it how many there really are and where to fetch the rest.
+                ...(parsed.total_count != null && { total_count: parsed.total_count }),
+                ...(parsed.has_more && { has_more: true }),
+                ...(parsed.ad_account_id && { ad_account_id: parsed.ad_account_id }),
                 ...(parsed.intent && { intent: parsed.intent }),
               };
           yield { promptForChoice };

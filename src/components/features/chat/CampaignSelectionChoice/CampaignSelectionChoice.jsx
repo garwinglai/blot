@@ -1,47 +1,136 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import { ChoiceList, ChoiceRow, StatusDot } from "@/components/features/chat/ChoiceList";
+import PanelLinkButton from "@/components/features/chat/ChatMessage/PanelLinkButton";
+import CampaignSearchField from "./CampaignSearchField";
+import CampaignListFooter from "./CampaignListFooter";
+import useCampaignRows from "./useCampaignRows";
 
-function formatBudget(cents) {
-  if (!cents) return null;
-  const dollars = (parseInt(cents, 10) / 100).toFixed(0);
-  return `$${dollars}/day`;
-}
+// Past this many campaigns the picker gets a search box and starts scrolling
+// instead of pushing the chat input off the screen.
+const LONG_LIST_AT = 6;
 
 function formatSpend(cents) {
-  if (!cents) return null;
-  const dollars = (parseInt(cents, 10) / 100).toFixed(2);
-  return `$${dollars} spent`;
+  if (cents === null || cents === undefined || cents === "") return null;
+  const amount = parseInt(cents, 10);
+  if (Number.isNaN(amount)) return null;
+  return `$${(amount / 100).toFixed(2)} spent`;
 }
 
-export default function CampaignSelectionChoice({ campaigns = [], onSelect, disabled }) {
+function matches(campaign, query) {
+  return [campaign.name, campaign.objective, campaign.status]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase()
+    .includes(query);
+}
+
+export default function CampaignSelectionChoice({
+  campaigns = [],
+  totalCount,
+  hasMore,
+  adAccountId,
+  onSelect,
+  disabled,
+}) {
+  const [query, setQuery] = useState("");
+  const { rows, limit, loading, error, hasUnloaded, loadRest, revealMore } = useCampaignRows({
+    campaigns,
+    hasMore,
+    adAccountId,
+  });
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((c) => matches(c, q));
+  }, [rows, query]);
+
+  const visible = filtered.slice(0, limit);
+  const hiddenLocally = filtered.length - visible.length;
+  const canLoadMore = hiddenLocally > 0 || hasUnloaded;
+  const total = Math.max(totalCount || 0, rows.length);
+  const isLongList = rows.length > LONG_LIST_AT || Boolean(hasMore);
+
+  // One handler for both the footer button and hitting the bottom of the scroll
+  // area: reveal what's already loaded, and only go back to Meta once that runs out.
+  const loadMore = () => {
+    if (loading) return;
+    if (hiddenLocally > 0) revealMore();
+    else if (hasUnloaded) loadRest();
+  };
+
+  const handleScroll = (e) => {
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight > 32) return;
+    if (canLoadMore) loadMore();
+  };
+
+  // Filtering only means something once every campaign is in hand, so the first
+  // keystroke pulls the rest.
+  const handleQuery = (next) => {
+    setQuery(next);
+    if (next.trim() && hasUnloaded) loadRest();
+  };
+
   if (!campaigns.length) return null;
 
   return (
-    <div className="flex flex-col gap-2">
-      <ChoiceList label="Choose a campaign">
-        {campaigns.map((campaign) => {
-          const spend = formatSpend(campaign.spend);
-          const budget = formatBudget(campaign.daily_budget);
-
-          return (
+    <div className="flex flex-col gap-2 items-start">
+      <ChoiceList label="Choose a campaign" className="w-full">
+        {isLongList && (
+          <CampaignSearchField
+            value={query}
+            onChange={handleQuery}
+            shown={visible.length}
+            total={total}
+          />
+        )}
+        <div
+          onScroll={isLongList ? handleScroll : undefined}
+          className={`flex flex-col divide-y divide-silver/25 ${
+            isLongList ? "max-h-[320px] overflow-y-auto" : ""
+          }`}
+        >
+          {visible.map((campaign) => (
             <ChoiceRow
               key={campaign.id}
               title={campaign.name}
               disabled={disabled}
               onSelect={() => onSelect?.({ id: campaign.id, name: campaign.name })}
+              trailing={
+                formatSpend(campaign.spend) && (
+                  <span className="text-[13px] leading-snug text-slate/70 tabular-nums">
+                    {formatSpend(campaign.spend)}
+                  </span>
+                )
+              }
             >
               <span className="flex items-center gap-2 text-[13px] leading-snug text-slate">
                 <StatusDot status={campaign.status} />
                 {campaign.objective && <span>{campaign.objective}</span>}
-                {(spend || budget) && (
-                  <span className="text-slate/60">{spend || budget}</span>
-                )}
               </span>
             </ChoiceRow>
-          );
-        })}
+          ))}
+          {!visible.length && !loading && (
+            <p className="px-4 py-6 text-center text-[13px] text-slate">
+              No campaign matches that name.
+            </p>
+          )}
+          {(canLoadMore || loading || error) && (
+            <CampaignListFooter
+              loading={loading}
+              error={error}
+              remaining={hiddenLocally > 0 ? hiddenLocally : Math.max(total - rows.length, 0)}
+              onLoadMore={loadMore}
+            />
+          )}
+        </div>
       </ChoiceList>
+      <PanelLinkButton panel="campaigns" panelData={{}}>
+        See all campaigns
+      </PanelLinkButton>
     </div>
   );
 }

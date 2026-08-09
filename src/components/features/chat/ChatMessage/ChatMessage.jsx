@@ -539,6 +539,9 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         {shouldShowCampaignSelection && (
           <CampaignSelectionChoice
             campaigns={message.metadata?.prompt_for_choice?.campaigns || []}
+            totalCount={message.metadata?.prompt_for_choice?.total_count}
+            hasMore={message.metadata?.prompt_for_choice?.has_more}
+            adAccountId={message.metadata?.prompt_for_choice?.ad_account_id}
             onSelect={({ id, name }) => {
               // Phase 4I.4: when the picker was opened for a specific action
               // (intent set on the prompt_for_choice), ship the selected

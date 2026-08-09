@@ -10,6 +10,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { buildCampaignPicker } from "@/lib/ads/business/buildCampaignPicker";
 
 function createListCampaignsTool(context = {}) {
   const { supabase, userId, selectedAdAccountId = null } = context;
@@ -45,10 +46,12 @@ function createListCampaignsTool(context = {}) {
 
         const { access_token, ad_account_id } = integration;
 
+        // No status filter — the shared default (services/meta/statusFilters.js) is the
+        // live account and leaves archived campaigns out. It also widens what the old
+        // hard-coded ACTIVE/PAUSED pair allowed: a pushed-but-not-live campaign used to
+        // be invisible to the analyst, and now it can be picked like any other.
         const { getCampaigns } = await import("@/services/meta/campaigns/read");
-        const campaigns = await getCampaigns(access_token, ad_account_id, {
-          status: ["ACTIVE", "PAUSED"],
-        });
+        const campaigns = await getCampaigns(access_token, ad_account_id);
 
         if (!campaigns?.length) {
           return JSON.stringify({
@@ -56,21 +59,10 @@ function createListCampaignsTool(context = {}) {
           });
         }
 
-        const campaignList = campaigns.map((c) => ({
-          id: c.id,
-          name: c.name,
-          status: c.status || c.effective_status,
-          objective: c.objective,
-          daily_budget: c.daily_budget,
-          spend: c.insights?.spend || c.spend || null,
-          impressions: c.insights?.impressions || c.impressions || null,
-        }));
-
-        return JSON.stringify({
-          prompt_for_choice: "campaign_selection",
-          campaigns: campaignList,
-          display_text: "Which campaign do you want to review?",
-        });
+        // First page only. The picker loads the rest from /api/ads/meta/campaigns
+        // when the user scrolls or searches past it, so a long-running account
+        // doesn't pay for its whole campaign history on every turn.
+        return JSON.stringify(buildCampaignPicker(campaigns, { adAccountId: ad_account_id }));
       } catch (err) {
         console.error("[list_campaigns] Error:", err.message);
         return JSON.stringify({ error: err.message || "Failed to load campaigns" });
