@@ -49,6 +49,9 @@ export async function POST(request) {
       const adAccountId = entry.id;
       for (const change of entry.changes || []) {
         switch (change.field) {
+          case "with_issues_ad_objects":
+            await handleAdObjectIssue(change.value, adAccountId, supabase);
+            break;
           case "ad_review_feedback":
             await handleAdRejection(change.value, adAccountId, supabase);
             break;
@@ -59,7 +62,10 @@ export async function POST(request) {
             await handleSpendCap(change.value, adAccountId, supabase);
             break;
           default:
-            console.log(`[webhook:meta] unhandled field: ${change.field}`);
+            console.log(
+              `[webhook:meta] unhandled field: ${change.field}`,
+              JSON.stringify(change.value ?? {}).slice(0, 500)
+            );
         }
       }
     }
@@ -87,7 +93,55 @@ function verifySignature(rawBody, signature, secret = process.env.META_APP_SECRE
 
 // ── Event handlers ──
 
-async function handleAdRejection(value, adAccountId, supabase) {
+/**
+ * `with_issues_ad_objects` is the field Meta actually exposes on the ad account object. It fires
+ * when a campaign, ad set, or ad flips to WITH_ISSUES, and carries one object per change:
+ * { id, level: AD | AD_SET | CAMPAIGN, error_code, error_summary, error_message }.
+ *
+ * Only level AD names a `generated_ads` row. AD_SET and CAMPAIGN issues have no row to mark, so
+ * they go straight to the owner as account-level news.
+ */
+async function handleAdObjectIssue(value, adAccountId, supabase) {
+  const objectId = value?.id;
+  if (!objectId) {
+    console.warn("[webhook:meta] with_issues_ad_objects missing id");
+    return;
+  }
+
+  // Meta's own words for what's wrong beat anything generic we could write.
+  const reason = value?.error_summary || value?.error_message || null;
+
+  if (value?.level === "AD") {
+    await handleAdRejection({ ad_id: objectId }, adAccountId, supabase, reason);
+    return;
+  }
+
+  const users = await lookupUsersByAdAccount(adAccountId, supabase);
+  if (users.length === 0) return;
+
+  const label = value?.level === "CAMPAIGN" ? "campaign" : "ad set";
+  const title = `Meta flagged your ${label}`;
+  const body = reason
+    ? `Meta flagged a problem with one of your ${label}s: ${reason}`
+    : `Meta flagged a problem with one of your ${label}s and it may stop delivering. Open the campaign to see what needs fixing.`;
+
+  for (const { user_id } of users) {
+    await supabase.from("notifications").insert({
+      user_id,
+      title,
+      body,
+      type: "meta_webhook",
+      is_critical: true,
+    });
+    maybeSendAlert(supabase, user_id, "account_issues", { title, body });
+  }
+
+  console.log(
+    `[webhook:meta] ${value?.level} ${objectId} with issues: notified ${users.length} user(s)`
+  );
+}
+
+async function handleAdRejection(value, adAccountId, supabase, reason = null) {
   const metaAdId = value?.ad_id;
   if (!metaAdId) {
     console.warn("[webhook:meta] ad_review_feedback missing ad_id");
@@ -118,7 +172,9 @@ async function handleAdRejection(value, adAccountId, supabase) {
     campaignId = exp?.campaign_id || null;
   }
 
-  const rejectionBody = "Your ad was rejected during Meta review. Common reasons include restricted content, misleading claims, or landing page issues. Chat with Blot to review and fix it.";
+  const rejectionBody = reason
+    ? `Meta rejected your ad: ${reason} Chat with Blot to fix it or swap in a replacement.`
+    : "Your ad was rejected during Meta review. Common reasons include restricted content, misleading claims, or landing page issues. Chat with Blot to review and fix it.";
 
   await supabase.from("notifications").insert({
     user_id: ad.user_id,
@@ -224,6 +280,7 @@ async function lookupUsersByAdAccount(adAccountId, supabase) {
 
 export const _testExports = {
   verifySignature,
+  handleAdObjectIssue,
   handleAdRejection,
   handleAccountRestriction,
   handleSpendCap,

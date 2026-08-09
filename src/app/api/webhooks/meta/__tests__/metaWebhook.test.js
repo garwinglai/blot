@@ -4,6 +4,7 @@ import { _testExports } from "../route";
 
 const {
   verifySignature,
+  handleAdObjectIssue,
   handleAdRejection,
   handleAccountRestriction,
   handleSpendCap,
@@ -97,6 +98,89 @@ function createMockSupabase(tableData = {}) {
     _updates: updates,
   };
 }
+
+// ── handleAdObjectIssue (with_issues_ad_objects) ──
+
+describe("handleAdObjectIssue", () => {
+  it("routes level AD to the rejection path and carries Meta's reason", async () => {
+    const supabase = createMockSupabase({
+      generated_ads: [
+        { id: "ad-1", user_id: "user-1", experiment_id: "exp-1", meta_ad_id: "12345" },
+      ],
+      creative_experiments: [{ id: "exp-1", campaign_id: "camp-1" }],
+    });
+
+    await handleAdObjectIssue(
+      {
+        id: "12345",
+        level: "AD",
+        error_code: "1815869",
+        error_summary: "Ad contains misleading claims.",
+      },
+      "act_999",
+      supabase,
+    );
+
+    expect(supabase._updates[0].data).toEqual({ status: "rejected" });
+    expect(supabase._inserts[0].data.title).toBe("Ad rejected by Meta");
+    expect(supabase._inserts[0].data.body).toContain("Ad contains misleading claims.");
+  });
+
+  it("falls back to error_message when error_summary is absent", async () => {
+    const supabase = createMockSupabase({
+      generated_ads: [
+        { id: "ad-1", user_id: "user-1", experiment_id: null, meta_ad_id: "12345" },
+      ],
+    });
+
+    await handleAdObjectIssue(
+      { id: "12345", level: "AD", error_message: "Landing page unreachable." },
+      "act_999",
+      supabase,
+    );
+
+    expect(supabase._inserts[0].data.body).toContain("Landing page unreachable.");
+  });
+
+  it("notifies account owners for CAMPAIGN level without touching generated_ads", async () => {
+    const supabase = createMockSupabase({
+      user_integrations: [
+        { user_id: "user-1", ad_account_id: "act_999", platform: "meta", is_active: true },
+        { user_id: "user-2", ad_account_id: "act_999", platform: "meta", is_active: true },
+      ],
+    });
+
+    await handleAdObjectIssue(
+      { id: "777", level: "CAMPAIGN", error_summary: "Budget below minimum." },
+      "act_999",
+      supabase,
+    );
+
+    expect(supabase._updates).toHaveLength(0);
+    expect(supabase._inserts).toHaveLength(2);
+    expect(supabase._inserts[0].data.title).toBe("Meta flagged your campaign");
+    expect(supabase._inserts[0].data.body).toContain("Budget below minimum.");
+  });
+
+  it("labels AD_SET level correctly", async () => {
+    const supabase = createMockSupabase({
+      user_integrations: [
+        { user_id: "user-1", ad_account_id: "act_999", platform: "meta", is_active: true },
+      ],
+    });
+
+    await handleAdObjectIssue({ id: "888", level: "AD_SET" }, "act_999", supabase);
+
+    expect(supabase._inserts[0].data.title).toBe("Meta flagged your ad set");
+  });
+
+  it("does nothing when id is missing", async () => {
+    const supabase = createMockSupabase({});
+    await handleAdObjectIssue({ level: "AD" }, "act_999", supabase);
+    expect(supabase._inserts).toHaveLength(0);
+    expect(supabase._updates).toHaveLength(0);
+  });
+});
 
 // ── handleAdRejection ──
 
