@@ -63,6 +63,26 @@ export default function UsagePopover({
           <p className="text-sm text-slate">Loading...</p>
         ) : !usage ? (
           <p className="text-sm text-slate">Couldn&apos;t load usage.</p>
+        ) : usage.isFreePlan ? (
+          /* One bar on the free plan. The two-pool split answers "which of my
+             credits expire?", which only has an answer once there is a plan:
+             the signup grant lands in the never-expiring pool, so the plan bar
+             read "Free plan, 0 credits left, 100% used" on an account that had
+             spent nothing. Settings already hides its plan row this way. */
+          <>
+            <UsageBar
+              title="Free credits"
+              left={`${usage.purchasedLeft.toLocaleString()} credits left`}
+              pct={usage.purchasedPct}
+              pctLabel={fmtPct(usage.purchasedPct)}
+              note="Never expires"
+            />
+            <p className="text-[11px] text-slate">
+              {usage.purchasedLeft > 0
+                ? "Subscribe for credits every month."
+                : "You've used your free credits. Subscribe to keep creating."}
+            </p>
+          </>
         ) : (
           <>
             <UsageBar

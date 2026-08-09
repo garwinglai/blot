@@ -157,6 +157,7 @@ export default function BillingSection() {
   // surfaces always report the same numbers.
   const {
     isPaid,
+    isFreePlan,
     isCanceling,
     planLabel,
     planLeft,
@@ -237,7 +238,11 @@ export default function BillingSection() {
         {purchasedTotal > 0 ? (
           <div className="flex items-center gap-8">
             <div className="w-40 shrink-0">
-              <div className="text-xs text-slate">Purchased credits</div>
+              {/* Nothing in this pool was purchased on the free plan: it is the
+                  signup grant. Same label the dock meter uses. */}
+              <div className="text-xs text-slate">
+                {isFreePlan ? "Free credits" : "Purchased credits"}
+              </div>
               <div className="text-sm font-semibold text-ink mt-0.5">
                 {fmtUsd(purchasedDollars)}
                 <span className="text-sm font-normal text-slate ml-1.5">

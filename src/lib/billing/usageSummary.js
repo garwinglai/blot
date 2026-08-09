@@ -38,6 +38,10 @@ export function summarizeUsage(status) {
 
   return {
     isPaid,
+    // Distinct from !isPaid: a past_due subscriber is not "paid" for access
+    // purposes but still HAS a plan and plan credits, so a surface that hides
+    // plan-shaped UI has to ask about the plan, not about access.
+    isFreePlan: status.plan === "free",
     isCanceling: status.subscriptionStatus === "canceling",
     planLabel: planEntry?.label || "Free",
     allotment,
