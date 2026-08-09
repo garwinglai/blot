@@ -21,8 +21,10 @@ import BetaBadge from "./BetaBadge";
 
 // Runs from the SSR'd HTML before the platform paints, so dark mode never
 // flashes light first. Only platform routes render this layout, so the public
-// marketing pages stay light regardless of the saved preference.
-const themeScript = `(function(){try{var t=localStorage.getItem('blot-theme');var d=t?t==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;if(d)document.documentElement.classList.add('dark');}catch(e){}})();`;
+// marketing pages stay light regardless of the saved preference. Light is the
+// default: only a stored "dark" (the user toggled it) goes dark, never the OS
+// preference. Must stay in sync with readPreferredDark in ThemeContext.
+const themeScript = `(function(){try{if(localStorage.getItem('blot-theme')==='dark')document.documentElement.classList.add('dark');}catch(e){}})();`;
 
 function PaperTexture() {
   return (
