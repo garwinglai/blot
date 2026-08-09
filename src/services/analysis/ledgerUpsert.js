@@ -69,6 +69,9 @@ export async function upsertLedgerItems(adminClient, userId, campaignId, advisor
       // section it's about. Rides in signal_data (JSONB) so the card can later show the owner
       // the exact slice of their page without a schema change.
       ...(a.page_url ? { page_url: a.page_url } : {}),
+      // The device the section number belongs to. Absent on rows written before both viewports
+      // were read, which normalizeViewport reads as mobile — correct, that's all there was.
+      ...(a.page_viewport ? { page_viewport: a.page_viewport } : {}),
       ...(Number.isFinite(a.page_section) ? { page_section: a.page_section } : {}),
     },
   }));

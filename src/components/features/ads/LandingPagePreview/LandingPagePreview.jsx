@@ -6,23 +6,23 @@ import { Modal } from "@/components/ui/Modal";
 import PreviewPage from "./PreviewPage";
 
 /**
- * The page behind a landing-page finding, opened wherever the owner is reading that finding —
- * the analysis report, the pre-launch Review, or the plan card in chat.
+ * The page behind a landing-page recommendation, opened wherever the owner is reading it — the
+ * analysis report, the pre-launch Review, the plan card in chat, or a page Blot just read in chat.
  *
- * Blot cannot change anyone's landing page, so this is a VIEWER, not an editor: it shows the page
- * as it is right now, marks the parts the findings are about, and hands the owner the fixes to
- * make themselves. There is deliberately no "after" mockup — Blot would have to invent it, and an
- * invented screenshot of a page the owner never approved is worse than no picture at all.
+ * Blot cannot change anyone's landing page, so this is a VIEWER, not an editor: the page as it is
+ * right now on the left, what Blot would change on the right, and clicking a recommendation takes
+ * the page to the spot it's about. There is deliberately no "after" mockup — Blot would have to
+ * invent it, and an invented screenshot of a page the owner never approved is worse than none.
  *
- * `source` names something the owner OWNS (a ledger item or a plan) and the server resolves the
- * URL from it. The client never names a URL, so this can't be used as a scraping proxy.
+ * `source.request` names something the owner OWNS (a ledger item, a plan) or carries a pass this
+ * server signed. The client never names a URL, so this can't be used as a scraping proxy.
  *
  * @param {Object} source
- * @param {Object} source.request   POST body: { itemId } or { planId }
- * @param {string} source.title     what the findings are about
+ * @param {Object} source.request   POST body: { itemId } | { planId } | { pass }
+ * @param {string} source.title     what the recommendations are about
  * @param {string} [source.detail]  one line of context under the title
  * @param {string} [source.url]     the page, for the open-it-yourself link
- * @param {Array}  [source.findings] [{ label, section }] — marked on the page
+ * @param {Array}  [source.findings] [{ label, issue, viewport, section }] — listed beside the page
  */
 export default function LandingPagePreview({ isOpen, onClose, source }) {
   const [state, setState] = useState({ status: "idle" });
@@ -60,11 +60,10 @@ export default function LandingPagePreview({ isOpen, onClose, source }) {
   }, [isOpen]);
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Your landing page" maxWidth="max-w-3xl" heightClass="h-[90vh]" showCloseButton>
-      {/* Modal's tall layout already scrolls this body, so the findings are pinned with `sticky`
-          rather than a nested scroller — two scrollbars inside one dialog is a trap. */}
-      <div>
-        <div className="sticky top-0 z-20 border-b border-slate/12 bg-paper pb-3">
+    <Modal isOpen={isOpen} onClose={onClose} title="Your landing page" maxWidth="max-w-6xl" heightClass="h-[92vh]" showCloseButton>
+      {/* h-full + min-h-0: the two columns scroll themselves, so the modal body must not. */}
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="shrink-0 border-b border-slate/12 pb-3">
           <p className="text-[13px] font-semibold leading-snug text-ink">{source?.title}</p>
           {source?.detail && <p className="mt-1 text-[12px] leading-relaxed text-ink/55">{source.detail}</p>}
           {source?.url && (
@@ -80,11 +79,11 @@ export default function LandingPagePreview({ isOpen, onClose, source }) {
           )}
         </div>
 
-        <div className="pt-4">
+        <div className="min-h-0 flex-1 pt-4">
           {state.status === "loading" && (
-            <div className="space-y-2" aria-busy="true" aria-label="Loading your page">
-              <div className="h-64 w-full animate-pulse rounded-lg bg-slate/10" />
-              <div className="h-64 w-full animate-pulse rounded-lg bg-slate/10" />
+            <div className="flex h-full gap-4" aria-busy="true" aria-label="Loading your page">
+              <div className="flex-1 animate-pulse rounded-lg bg-slate/10" />
+              <div className="hidden w-[280px] shrink-0 animate-pulse rounded-lg bg-slate/10 md:block" />
             </div>
           )}
 
@@ -105,7 +104,7 @@ export default function LandingPagePreview({ isOpen, onClose, source }) {
           )}
 
           {state.status === "ready" && (
-            <PreviewPage sections={state.sections} findings={source?.findings || []} truncated={state.truncated} />
+            <PreviewPage views={state.views} findings={source?.findings || []} />
           )}
         </div>
       </div>

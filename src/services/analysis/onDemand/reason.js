@@ -18,7 +18,7 @@ import { recordLLMUsage } from "@/lib/billing/credits";
 import { buildTodayLine } from "@/lib/utils/dateFormat";
 import { RECOMMENDABLE_ACTION_KEYS, getLever } from "@/lib/ads/actions/registry";
 import { META_BEST_PRACTICES } from "./metaBestPractices";
-import { buildPageAnalysisBrief, PAGE_SITUATIONS } from "./pageAnalysisBrief";
+import { buildPageAnalysisBrief, presentViewports, PAGE_SITUATIONS } from "./pageAnalysisBrief";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { isPromptCacheEnabled } from "@/lib/ai/shared/promptCacheFlag";
 
@@ -124,6 +124,9 @@ const AdvisorySchema = z.object({
   // granularity on purpose: vision models are unreliable at pixel coordinates but solid at
   // "which of these N images". Null on every non-page advisory.
   page_url: z.string().nullable().optional(),
+  // Which DEVICE the section number belongs to. Numbering restarts per viewport, so a section
+  // without a viewport points the owner at the wrong part of their page.
+  page_viewport: z.string().nullable().optional(),
   page_section: z.number().nullable().optional(),
   priority_rank: z.number().optional(), // 1-based importance across ALL cards this run (see worklist)
 });
@@ -517,7 +520,22 @@ const SYSTEM_PROMPT = [
   // The READING standard is shared with the pre-launch check and the in-chat page tools, so one
   // page can't come back "fine" from one surface and carry five problems from another. Only the
   // routing below is analyzer-specific.
-  buildPageAnalysisBrief({ situation: PAGE_SITUATIONS.DIAGNOSING }),
+  //
+  // contextNote is not optional here. This is the ONLY surface holding the product record, the
+  // plan, AND the ad creatives themselves — but that context arrives in the fact sheet rather
+  // than in a `campaign` argument, so without this the brief told the best-informed reader in the
+  // product that it had nothing to compare the page against, and switched off the message-match
+  // check that is the entire reason Blot reads pages at all.
+  buildPageAnalysisBrief({
+    situation: PAGE_SITUATIONS.DIAGNOSING,
+    structuredOutput: true,
+    viewports: ["mobile", "desktop"],
+    contextNote:
+      "You already hold everything you need for this: the `## PRODUCT` block (what it is and what it costs),"
+      + " the `## CAMPAIGN PLAN` block, and the ad creatives themselves, which you were shown as images and"
+      + " whose copy is on the fact sheet. Read the promise off the actual winning ad, then check the page"
+      + " keeps it. Naming the specific ad and the specific line is what makes this finding worth acting on.",
+  }),
   "",
   "There may be MORE THAN ONE page — they are labelled PAGE 1, PAGE 2 … worst money-leak first, and the",
   "screenshot sections are labelled to match. Audit EVERY page given, and never blend two pages into one",
@@ -527,7 +545,8 @@ const SYSTEM_PROMPT = [
   "ROUTING: a page change is NOT a Meta action and Blot cannot execute it. Route EVERY page fix to an",
   "ADVISORY of kind 'manual_task' (the owner makes the change) with a `monitor` note for the metric to",
   "watch after, never a recommendation. On every page-fix advisory ALSO set `page_url` to that page's URL",
-  "and `page_section` to the section number the fix is about (the same one you cite in the text; 1 =",
+  "`page_viewport` to the device you saw it on ('mobile' or 'desktop'), and `page_section` to that",
+  "device's section number (the same one you cite in the text; 1 =",
   "above the fold) so the owner can be shown the exact slice of their page. If the block says a page",
   "could not be read but a leak exists, emit a manual_task advisory to open and check it (no page_section).",
   "",
@@ -651,16 +670,18 @@ function buildOneLandingPageBlock(lp, { index, total }) {
       `${who} leaks at the ${stage} stage, but its destination (${lp.url || "no URL on the ad"}) could not be opened (${lp.skipped_reason}). You cannot see the page — emit an ADVISORY telling the owner to open it and check the leak themselves (does it deliver the ad's promise, is the offer + CTA clear, does it load fast).`,
     ].join("\n");
   }
-  // Secondary pages ship their text plus only the above-the-fold tile (token budget), so tell the
+  // Secondary pages ship their text plus only the phone's first screen (token budget), so tell the
   // model what it is and isn't looking at rather than letting it assume it saw the whole page.
-  const partial = lp.tiles_truncated && lp.tiles?.length === 1;
+  const present = presentViewports(lp.viewports);
+  const mobileOnlyFirstScreen = present.length === 1 && present[0] === "mobile" && lp.viewports.mobile.tiles.length === 1;
+  const shots = mobileOnlyFirstScreen
+    ? "only the PHONE's FIRST SCREEN is attached (the rest of the page is text-only here — judge the layout only for what you can see, and lean on the text for the rest)"
+    : present.length
+      ? `the page is attached as it renders on ${present.map((k) => (k === "mobile" ? "a PHONE" : "a DESKTOP")).join(" and ")}, in top-to-bottom sections of about one screen each, labelled by device (section 1 is what a visitor sees before scrolling, and the numbering restarts for each device)`
+      : "no screenshot came back, so judge nothing about the layout";
   return [
     `## LANDING PAGE — ${label}destination for ${who} (${lp.url})`,
-    `This ad leaks at the ${stage} stage. Below is the page's TEXT; ${
-      partial
-        ? "the ABOVE-THE-FOLD screenshot is attached (the rest of the page is text-only here — judge the layout only for what you can see, and lean on the text for the rest)"
-        : "a full-page SCREENSHOT (top-to-bottom sections, section 1 = above the fold) is attached"
-    }. Audit the page against the ad's promise and diagnose the leak.${lp.markdown_truncated ? " (text truncated to the top of the page; the screenshot covers the rest)" : ""}`,
+    `This ad leaks at the ${stage} stage. Below is the page's TEXT; ${shots}. Audit the page against the ad's promise and diagnose the leak.${lp.markdown_truncated ? " (text truncated to the top of the page; the screenshots cover the rest)" : ""}`,
     "",
     lp.markdown || "(no text extracted — rely on the screenshot sections)",
   ].join("\n");
@@ -732,20 +753,24 @@ export function buildReasonRequest(factSheet, context = {}) {
   // model (section 1 = above the fold). Each distinct leaking destination gets its own labelled
   // run of sections so findings can be attributed to the right page. The pages' TEXT already rode
   // in the text prompt.
-  const pages = (context.landingPages || []).filter((lp) => lp?.scrapeable && lp.tiles?.length);
+  const pages = (context.landingPages || []).filter((lp) => lp?.scrapeable && presentViewports(lp.viewports).length);
   pages.forEach((lp, pageIndex) => {
     const pageLabel = pages.length > 1 ? `PAGE ${pageIndex + 1} ` : "";
-    content.push({
-      type: "text",
-      text: `LANDING ${pageLabel}screenshot — destination for ${lp.ad_name || lp.ad_ref || "the leaking ad"} (${lp.url}), ${lp.tiles.length} section${lp.tiles.length > 1 ? "s" : ""} top to bottom${lp.tiles_truncated ? " (page continues below the last section)" : ""}:`,
-    });
-    lp.tiles.forEach((tile, i) => {
+    for (const key of presentViewports(lp.viewports)) {
+      const { tiles, tiles_truncated } = lp.viewports[key];
+      const device = key === "mobile" ? "PHONE" : "DESKTOP";
       content.push({
         type: "text",
-        text: `${pageLabel ? `Page ${pageIndex + 1} l` : "L"}anding page section ${i + 1} of ${lp.tiles.length} (top to bottom):`,
+        text: `LANDING ${pageLabel}screenshot ON A ${device} — destination for ${lp.ad_name || lp.ad_ref || "the leaking ad"} (${lp.url}), ${tiles.length} section${tiles.length > 1 ? "s" : ""} top to bottom${tiles_truncated ? " (page continues below the last section)" : ""}:`,
       });
-      content.push({ type: "image", image: tile });
-    });
+      tiles.forEach((tile, i) => {
+        content.push({
+          type: "text",
+          text: `${pageLabel ? `Page ${pageIndex + 1} ` : ""}${device} section ${i + 1} of ${tiles.length} (top to bottom):`,
+        });
+        content.push({ type: "image", image: tile });
+      });
+    }
   });
   return {
     system: SYSTEM_PROMPT,

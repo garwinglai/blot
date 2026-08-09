@@ -48,7 +48,7 @@ describe.runIf(RUN)("DOGFOOD — strategist loop (live account, read-only)", () 
 
   beforeAll(async () => {
     const env = loadEnv();
-    supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+    supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SECRET_KEY);
     const { data } = await supabase
       .from("campaign_plans")
       .select("id, status, campaign_id, campaign_entity_id, plan_data, version, created_at")

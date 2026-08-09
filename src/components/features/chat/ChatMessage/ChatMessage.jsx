@@ -34,6 +34,7 @@ import NewCampaignChoice from "./NewCampaignChoice";
 import PanelLinkButton from "./PanelLinkButton";
 import { OpenResearchPanelCard } from "../OpenResearchPanelCard";
 import LandingPageFindingsCard from "../LandingPageFindingsCard";
+import PageFindingsCard from "../PageFindingsCard";
 import { GeneratedImageList } from "../GeneratedImageCard";
 import { GeneratedVideoList } from "../GeneratedVideoCard";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
@@ -628,6 +629,11 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
         )}
         {message.metadata?.research_results && (
           <OpenResearchPanelCard research={message.metadata.research_results} />
+        )}
+        {/* Blot read a page this turn and pinned what it found to it. The reply above is the
+            analysis; this opens the page with each fix drawn on the section it's about. */}
+        {message.metadata?.page_findings && (
+          <PageFindingsCard pageFindings={message.metadata.page_findings} />
         )}
         {message.metadata?.tool_error && (() => {
           // When the error maps to a known integration-missing state (Meta not

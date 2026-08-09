@@ -10,9 +10,14 @@ const getCreativeMock = vi.fn();
 
 vi.mock("@/services/firecrawl", () => ({ getFirecrawlClient: () => ({ scrape: scrapeMock }) }));
 vi.mock("@/services/meta/ads", () => ({ getCreative: (...a) => getCreativeMock(...a) }));
+// Whole-module mock — must re-export everything landingPage.js reads from it, or the missing
+// export surfaces as "scrape called 0 times" rather than as an import error.
 vi.mock("../imageBytes", () => ({
-  tileFullPageScreenshot: async () => ({
-    tiles: [new Uint8Array([1]), new Uint8Array([2]), new Uint8Array([3])],
+  VIEWPORT_KEYS: ["mobile", "desktop"],
+  tileFullPageScreenshot: async (_url, viewport) => ({
+    tiles: viewport === "desktop"
+      ? [new Uint8Array([9]), new Uint8Array([8])]
+      : [new Uint8Array([1]), new Uint8Array([2]), new Uint8Array([3])],
     truncated: false,
   }),
 }));
@@ -69,7 +74,12 @@ describe("resolveLandingPages", () => {
       ],
     });
     expect(pages.map((p) => p.url)).toEqual(["https://shop.com/serum", "https://shop.com/quiz"]);
-    expect(scrapeMock).toHaveBeenCalledTimes(2);
+    // The worst bleeder is read on both devices (2 scrapes); the second page is read on the
+    // phone's first screen alone, so it costs 1. Scraping its desktop render would buy an image
+    // that gets thrown away.
+    expect(scrapeMock).toHaveBeenCalledTimes(3);
+    expect(scrapeMock.mock.calls.filter(([, opts]) => opts.mobile === true)).toHaveLength(2);
+    expect(scrapeMock.mock.calls.filter(([, opts]) => opts.mobile === false)).toHaveLength(1);
   });
 
   it("caps at 3 distinct destinations", async () => {
@@ -79,17 +89,22 @@ describe("resolveLandingPages", () => {
     expect(pages).toHaveLength(3);
   });
 
-  it("gives full tiles to the worst bleeder and only above-the-fold to the rest", async () => {
+  it("gives the worst bleeder both devices in full and the rest only the phone's first screen", async () => {
     const [worst, second] = await resolveLandingPages("tok", {
       ads: [
         leaker({ ref: "ad:0", spend: 900, linkUrl: "https://shop.com/a" }),
         leaker({ ref: "ad:1", spend: 100, linkUrl: "https://shop.com/b" }),
       ],
     });
-    expect(worst.tiles).toHaveLength(3);
-    expect(second.tiles).toHaveLength(1);
+    expect(worst.viewports.mobile.tiles).toHaveLength(3);
+    expect(worst.viewports.desktop.tiles).toHaveLength(2);
+
+    // Token budget: 3 pages x both devices in full would dominate the analysis call for a second
+    // opinion on a page leaking less money. Phone survives the cut; desktop does not.
+    expect(second.viewports.mobile.tiles).toHaveLength(1);
+    expect(second.viewports.desktop).toBeNull();
     // The secondary page must ADMIT it was cut off, so the model doesn't judge a page it half-saw.
-    expect(second.tiles_truncated).toBe(true);
+    expect(second.viewports.mobile.tiles_truncated).toBe(true);
   });
 
   it("resolves a missing linkUrl via getCreative", async () => {
@@ -110,7 +125,8 @@ describe("resolveLandingPages", () => {
     expect(pages[0].scrapeable).toBe(false);
     expect(pages[0].skipped_reason).toBe("no_destination_url");
     // The first READABLE page still gets the full-page read — the marker carries no tiles.
-    expect(pages[1].tiles).toHaveLength(3);
+    expect(pages[1].viewports.mobile.tiles).toHaveLength(3);
+    expect(pages[1].viewports.desktop.tiles).toHaveLength(2);
   });
 
   it("degrades a scrape failure to a marker instead of losing the analysis", async () => {
@@ -134,7 +150,11 @@ describe("scrape cache — one fetch per URL per turn", () => {
     const facts = { ads: [leaker({ linkUrl: "https://shop.com/serum" })] };
     await resolveLandingPages("tok", facts);
     await resolveLandingPages("tok", facts); // e.g. the plan check hitting the same page
-    expect(scrapeMock).toHaveBeenCalledTimes(1);
+    // One page, both devices, once — the second read is served from the cache entirely.
+    expect(scrapeMock).toHaveBeenCalledTimes(2);
+    // The cache key carries the viewport set, so a mobile-only read can't be served a
+    // mobile-only entry to a caller that needs desktop too.
+    expect(scrapeMock.mock.calls.filter(([, o]) => o.mobile === false)).toHaveLength(1);
   });
 
   it("does NOT cache a failure — one flaky fetch must not kill the page for the rest of the turn", async () => {
@@ -150,24 +170,24 @@ describe("scrape cache — one fetch per URL per turn", () => {
 describe("buildLandingPageBlock — multi-page prompt text", () => {
   it("labels each page and tells the model to diagnose every one", () => {
     const block = buildLandingPageBlock([
-      { scrapeable: true, url: "https://shop.com/a", ad_name: "A", markdown: "Serum copy", tiles: [1, 2, 3] },
-      { scrapeable: true, url: "https://shop.com/b", ad_name: "B", markdown: "Quiz copy", tiles: [1], tiles_truncated: true },
+      { scrapeable: true, url: "https://shop.com/a", ad_name: "A", markdown: "Serum copy", viewports: { mobile: { tiles: [1, 2, 3] }, desktop: { tiles: [9, 8] } } },
+      { scrapeable: true, url: "https://shop.com/b", ad_name: "B", markdown: "Quiz copy", viewports: { mobile: { tiles: [1], tiles_truncated: true }, desktop: null } },
     ]);
     expect(block).toContain("2 distinct destinations");
     expect(block).toContain("PAGE 1 of 2");
     expect(block).toContain("PAGE 2 of 2");
     expect(block).toContain("Serum copy");
     expect(block).toContain("Quiz copy");
-    // The half-seen page must be flagged as above-the-fold only.
-    expect(block).toContain("ABOVE-THE-FOLD");
+    // The half-seen page must ADMIT it, so the model doesn't judge a page it barely saw.
+    expect(block).toContain("FIRST SCREEN");
   });
 
   it("renders a single page with no PAGE labels (unchanged from before)", () => {
     const block = buildLandingPageBlock([
-      { scrapeable: true, url: "https://shop.com/a", ad_name: "A", markdown: "Serum copy", tiles: [1, 2] },
+      { scrapeable: true, url: "https://shop.com/a", ad_name: "A", markdown: "Serum copy", viewports: { mobile: { tiles: [1, 2] }, desktop: { tiles: [9] } } },
     ]);
     expect(block).not.toContain("PAGE 1");
-    expect(block).toContain("above the fold");
+    expect(block).toContain("before scrolling");
   });
 
   it("is empty with no pages", () => {

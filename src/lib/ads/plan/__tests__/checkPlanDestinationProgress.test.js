@@ -43,9 +43,36 @@ describe("planUsesWebsiteDestination — the one predicate both call sites read"
   });
 
   it("is false for everything else, so no checklist row is promised", () => {
-    for (const o of ["LEADS", "AWARENESS", "ENGAGEMENT", "APP_INSTALLS", undefined, null]) {
+    for (const o of ["AWARENESS", "ENGAGEMENT", "APP_INSTALLS", undefined, null]) {
       expect(planUsesWebsiteDestination(o)).toBe(false);
     }
+  });
+
+  // The gap this closes: a leads campaign optimizing an on-site form spends on clicks to a real
+  // page exactly like a sales campaign does, and gating on the objective alone never opened it.
+  describe("LEADS splits on the destination, not the objective", () => {
+    it("checks the page when the ad set converts on the website", () => {
+      expect(planUsesWebsiteDestination("LEADS", { ad_sets: [{ conversion_location: "WEBSITE" }] })).toBe(true);
+      expect(planUsesWebsiteDestination("LEADS", { ad_sets: [{ optimization_goal: "OFFSITE_CONVERSIONS" }] })).toBe(true);
+      expect(planUsesWebsiteDestination("LEADS", { lead_conversion_location: "WEBSITE" })).toBe(true);
+    });
+
+    it("skips a native in-ad form, which has no page to open", () => {
+      expect(planUsesWebsiteDestination("LEADS", { ad_sets: [{ conversion_location: "INSTANT_FORM" }] })).toBe(false);
+      expect(planUsesWebsiteDestination("LEADS", { ad_sets: [{ optimization_goal: "LEAD_GENERATION" }] })).toBe(false);
+    });
+
+    // No plan to read is the early-intake case. Defaulting to "no page" keeps the checklist row
+    // off rather than promising a check that would then find nothing to open.
+    it("defaults to no page when the plan says nothing yet", () => {
+      expect(planUsesWebsiteDestination("LEADS")).toBe(false);
+      expect(planUsesWebsiteDestination("LEADS", {})).toBe(false);
+    });
+  });
+
+  it("reads objectives that still carry Meta's OUTCOME_ prefix", () => {
+    expect(planUsesWebsiteDestination("OUTCOME_SALES")).toBe(true);
+    expect(planUsesWebsiteDestination("OUTCOME_LEADS", { lead_conversion_location: "WEBSITE" })).toBe(true);
   });
 });
 

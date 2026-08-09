@@ -20,6 +20,7 @@ import { createSetAccountSpendCapTool } from "./tools/setAccountSpendCap";
 import { createGetAccountSpendStatusTool } from "./tools/getAccountSpendStatus";
 import { createAskCampaignForActionTool } from "./tools/askCampaignForAction";
 import { createInspectLandingPageTool } from "./tools/inspectLandingPage";
+import { createReportPageFindingsTool } from "@/lib/ai/agents/shared/tools/reportPageFindings";
 import { createRecordAnalysisOutcomeTool } from "./tools/recordAnalysisOutcome";
 import { createMarkNotificationDoneTool } from "./tools/markNotificationDone";
 
@@ -53,6 +54,9 @@ export function buildAnalystTools(mode, context = {}) {
       // Read-only: open + see an ad's landing page (page text + full-page screenshot) so Blot can
       // diagnose a landing/cart leak from the actual page, not just the URL. No approval card.
       inspect_landing_page: createInspectLandingPageTool(context),
+      // Pin what that read found onto the page itself, so the owner sees the spot instead of
+      // hunting for it. Optional — skipping it just means the card carries no marks.
+      report_page_findings: createReportPageFindingsTool(context),
       // Record what the owner did / answered for a ledger item (a check, a question, a manual
       // task) so it greens out on the report and feeds the next analysis. Captures durable facts.
       record_analysis_outcome: createRecordAnalysisOutcomeTool(context),

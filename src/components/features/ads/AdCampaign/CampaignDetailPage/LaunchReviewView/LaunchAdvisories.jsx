@@ -64,7 +64,7 @@ export default function LaunchAdvisories({ planId, planData = null }) {
                     onClick={() => setPageOpen(true)}
                     className="mt-2 text-[12px] font-medium text-plum transition-colors hover:text-plum/80"
                   >
-                    See them on the page
+                    See them on your page
                   </button>
                 )}
               </div>
@@ -77,10 +77,10 @@ export default function LaunchAdvisories({ planId, planData = null }) {
               onClose={() => setPageOpen(false)}
               source={{
                 request: { planId },
-                title: `${pageFindings.length} thing${pageFindings.length === 1 ? "" : "s"} to fix before you launch`,
-                detail: "Marked on the page below. You make the changes — Blot can't edit your page.",
+                title: `${pageFindings.length} recommendation${pageFindings.length === 1 ? "" : "s"} before you launch`,
+                detail: "Click one to jump to it on your page. You make the changes, Blot can't edit your page.",
                 url: check.url,
-                findings: pageFindings.map((f) => ({ label: f.fix, section: f.section })),
+                findings: pageFindings.map((f) => ({ issue: f.issue, label: f.fix, viewport: f.viewport, section: f.section })),
               }}
             />
           )}

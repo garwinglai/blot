@@ -60,3 +60,5 @@ plan.md
 TODOS.md
 
 certificates
+# Screenshot sections written by the page-capture eval (see __evals__/pageCapture.test.js)
+.page-capture/

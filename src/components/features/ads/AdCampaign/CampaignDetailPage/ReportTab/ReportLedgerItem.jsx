@@ -131,7 +131,12 @@ export default function ReportLedgerItem({ item, campaignId, onStatusChange }) {
             title: item.title,
             detail: item.detail,
             url: item.signal_data.page_url,
-            findings: [{ label: item.title, section: item.signal_data.page_section }],
+            findings: [{
+              label: item.detail || item.title,
+              issue: item.detail ? item.title : null,
+              viewport: item.signal_data.page_viewport,
+              section: item.signal_data.page_section,
+            }],
           }}
         />
       )}

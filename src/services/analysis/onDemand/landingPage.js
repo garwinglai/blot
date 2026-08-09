@@ -9,10 +9,12 @@
  * a marker so the analyzer can advise a manual check rather than silently dropping the leak.
  */
 
+import { createHash } from "crypto";
 import { getFirecrawlClient } from "@/services/firecrawl";
 import { getCreative } from "@/services/meta/ads";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
-import { tileFullPageScreenshot } from "./imageBytes";
+import { recordScrapeUsage } from "@/lib/billing/credits";
+import { tileFullPageScreenshot, VIEWPORT_KEYS } from "./imageBytes";
 
 // Funnel stages that happen ON the destination the click lands on — i.e. ones a page audit can
 // explain. (Excludes `installs`: that's the app store, not a page we control.)
@@ -99,25 +101,38 @@ function marker(candidate, url, extra) {
 // Resolve one candidate ad's destination to a scraped page (or a marker saying why not).
 async function resolveOne(accessToken, candidate, url, { fullTiles }) {
   try {
-    const scraped = await scrapeLandingPage(url);
+    // Only fetch what this page will actually be read at. The worst bleeder gets both devices;
+    // a secondary destination is read on the phone's first screen alone, so scraping its desktop
+    // render was a paid fetch that got discarded. Three destinations cost 4 scrapes now, not 6.
+    const scraped = await scrapeLandingPage(url, { viewports: fullTiles ? ["mobile", "desktop"] : ["mobile"] });
     if (!scraped) return marker(candidate, url, { skipped_reason: "empty_scrape" });
+
+    // Token budget: only the worst bleeder is worth a full read of BOTH viewports. Secondary
+    // destinations keep their TEXT (which carries the offer and the copy) plus the phone's
+    // first screen, because 3 pages x 14 tiles would dominate the analysis call for a second
+    // opinion on a page that's leaking less money. Phone before desktop when something has to go.
+    const cut = (cap, limit) =>
+      cap?.tiles?.length
+        ? {
+          tiles: cap.tiles.slice(0, limit),
+          // Truncated if WE cut it here, or if the tiler already had to cap it — either way the
+          // model must know it isn't seeing the whole page before it calls something missing.
+          tiles_truncated: cap.tiles.length > limit || !!cap.tiles_truncated,
+        }
+        : null;
+
     return {
       scrapeable: true,
       url,
       weak_stage: candidate.funnel_graded?.weak_stage || null,
       ad_ref: candidate.ref || null,
       ad_name: candidate.name || null,
-      ...scraped,
-      // Token budget: only the worst bleeder is worth a full-page read. Secondary destinations
-      // keep their TEXT (which carries the offer and the copy) plus the above-the-fold tile,
-      // because 3 pages × 6 tiles of images would dominate the analysis call for a second
-      // opinion on a page that's leaking less money.
-      tiles: fullTiles ? scraped.tiles : scraped.tiles.slice(0, 1),
-      // Truncated if WE cut it here, or if the screenshot tiler already had to cap it — either
-      // way the model must know it isn't seeing the whole page before it calls something missing.
-      tiles_truncated: fullTiles
-        ? scraped.tiles_truncated
-        : scraped.tiles.length > 1 || !!scraped.tiles_truncated,
+      markdown: scraped.markdown,
+      markdown_truncated: scraped.markdown_truncated,
+      screenshot_url: scraped.screenshot_url,
+      viewports: fullTiles
+        ? { mobile: cut(scraped.viewports?.mobile, Infinity), desktop: cut(scraped.viewports?.desktop, Infinity) }
+        : { mobile: cut(scraped.viewports?.mobile, 1), desktop: null },
     };
   } catch (err) {
     console.warn("[analyzer] landing-page scrape failed:", String(url).slice(0, 80), err.message);
@@ -190,8 +205,9 @@ export async function resolveLandingPages(accessToken, facts) {
     const resolved = await resolveOne(accessToken, candidate, url, { fullTiles });
     dogfoodLog(
       resolved.scrapeable
-        ? `[BLOT DOGFOOD] LP audit: read ${url} — ${resolved.tiles.length} screenshot section(s)`
-          + `${fullTiles ? " (FULL page, worst bleeder)" : " (above-the-fold only, secondary page)"}`
+        ? `[BLOT DOGFOOD] LP audit: read ${url} — `
+          + `${Object.entries(resolved.viewports || {}).filter(([, v]) => v).map(([k, v]) => `${v.tiles.length} ${k}`).join(" + ") || "no"} section(s)`
+          + `${fullTiles ? " (FULL page both viewports, worst bleeder)" : " (first screen only, secondary page)"}`
         : `[BLOT DOGFOOD] LP audit: could NOT read ${url} (${resolved.skipped_reason})`,
     );
     picked.push(resolved);
@@ -216,19 +232,32 @@ export function clearScrapeCache() {
 }
 
 /**
- * Scrape a single URL to the page's text + a tiled full-page screenshot — the shared primitive
- * behind the analyzer's resolveLandingPage, the plan-time destination check, and the in-chat
- * inspect_landing_page / inspect_website tools (DRY). Returns
- * { markdown, markdown_truncated, tiles, tiles_truncated } or null when nothing readable came
- * back. Throws on a Firecrawl error so callers can distinguish a failure from an empty page.
+ * Scrape a URL to the page's text + tiled full-page screenshots of BOTH viewports — the shared
+ * primitive behind the analyzer's resolveLandingPages, the plan-time destination check, and the
+ * in-chat inspect_landing_page / inspect_website tools (DRY).
+ *
+ * Both viewports, because a page fails differently on each and Blot is asked about both. Phone is
+ * where nearly every ad click lands, so it leads and gets the deeper read; desktop catches the
+ * things a phone never shows you (a nav that collapses, a hero that eats the whole screen, a
+ * two-column layout that puts the buy button off to the side).
+ *
+ * Returns { markdown, markdown_truncated, tiles, tiles_truncated, screenshot_url, viewports }
+ * or null when nothing readable came back. `tiles`/`screenshot_url` are the MOBILE ones, kept flat
+ * so every existing caller reads the money viewport without knowing this changed; `viewports`
+ * carries both. Throws on a Firecrawl error so callers can distinguish a failure from an empty page.
  * Memoized for SCRAPE_TTL_MS — see the cache note above.
  */
-export async function scrapeLandingPage(url) {
-  const key = String(url);
+export async function scrapeLandingPage(url, { viewports = VIEWPORT_KEYS, screenshots = true } = {}) {
+  // The cache key carries the viewport set AND whether pictures were asked for: a caller that
+  // asked for mobile text only must not be served to a later caller that needs desktop, or one
+  // that needs to SEE the page. Built from VIEWPORT_KEYS order so it's stable regardless of the
+  // order the caller listed them in.
+  const wanted = VIEWPORT_KEYS.filter((v) => viewports.includes(v));
+  const key = `${wanted.join("+")}|${screenshots ? "shot" : "text"}|${url}`;
   const hit = scrapeCache.get(key);
   if (hit && Date.now() - hit.at < SCRAPE_TTL_MS) return hit.promise;
 
-  const promise = runScrape(url);
+  const promise = runScrape(url, wanted, screenshots);
   scrapeCache.set(key, { at: Date.now(), promise });
   promise.catch(() => {
     // Only evict OUR entry — a later caller may already have replaced it.
@@ -242,22 +271,98 @@ export async function scrapeLandingPage(url) {
   return promise;
 }
 
-async function runScrape(url) {
-  const client = getFirecrawlClient();
+// One viewport's capture. Returns null rather than throwing when only this half failed — a page
+// Blot could read on a phone but not on a desktop is still worth reading.
+async function captureViewport(client, url, viewport, screenshots = true) {
   const doc = await client.scrape(url, {
-    formats: ["markdown", { type: "screenshot", fullPage: true }],
+    // Text only when the caller isn't going to look at the page. The freshness probe in front of
+    // the pre-launch check only needs to know whether the words changed, and rendering a full-page
+    // screenshot for an answer nobody views is the slowest part of the fetch.
+    formats: screenshots ? ["markdown", { type: "screenshot", fullPage: true }] : ["markdown"],
     onlyMainContent: true,
+    mobile: viewport === "mobile",
     timeout: 20000,
   });
   const rawMarkdown = typeof doc?.markdown === "string" ? doc.markdown : null;
-  const markdown = rawMarkdown ? rawMarkdown.slice(0, MAX_MARKDOWN_CHARS) : null;
   const shotUrl = doc?.screenshot || null;
-  const shot = shotUrl ? await tileFullPageScreenshot(shotUrl) : null;
-  if (!markdown && !shot?.tiles?.length) return null;
+  const shot = shotUrl ? await tileFullPageScreenshot(shotUrl, viewport) : null;
+  return {
+    rawMarkdown,
+    screenshot_url: shotUrl,
+    tiles: shot?.tiles || [],
+    tiles_truncated: !!shot?.truncated,
+  };
+}
+
+async function runScrape(url, wanted, screenshots = true) {
+  const client = getFirecrawlClient();
+  // In PARALLEL: two captures of the same page cost two fetches either way, and running them back
+  // to back would double the wait on a path that already blocks a chat turn.
+  //
+  // Only the viewports the caller will actually READ. Every capture is a paid scrape, and the
+  // analyzer's secondary destinations use the phone's first screen and nothing else — fetching a
+  // desktop render for them was buying an image that got thrown away.
+  //
+  // Mobile is required and desktop is best-effort. If the desktop half fails we still have the
+  // viewport that carries the traffic, and losing the whole read over the secondary one would be
+  // a straight downgrade on the thing that matters.
+  const [mobile, desktop] = await Promise.all([
+    wanted.includes("mobile") ? captureViewport(client, url, "mobile", screenshots) : Promise.resolve(null),
+    wanted.includes("desktop")
+      ? captureViewport(client, url, "desktop", screenshots).catch((err) => {
+        console.warn("[landingPage] desktop capture failed, continuing on mobile:", err.message);
+        return null;
+      })
+      : Promise.resolve(null),
+  ]);
+
+  // COGS. Firecrawl bills per PAGE and this function fetches two, so a landing-page
+  // read is two page charges — the thing that was previously free. Charged against
+  // the meter scope the caller opened, and only for the halves that came back (a
+  // failed desktop capture is our problem, not the user's).
+  //
+  // AWAITED, not fire-and-forget. A detached promise here would be a coin flip on
+  // serverless: the preview route returns its response immediately after this and
+  // the instance can be frozen before an unawaited debit ever reaches Postgres —
+  // which would leave exactly the unmetered scrape this code exists to stop. One
+  // RPC against a fetch that just took seconds is not a latency question.
+  // recordScrapeUsage cannot throw (debitScrape swallows its own errors).
+  //
+  // Charged once per FETCH, not per caller: scrapeLandingPage memoizes the promise,
+  // so the three surfaces that can want the same page inside one turn share one
+  // charge, exactly as they share one fetch.
+  await recordScrapeUsage({ pages: 1 + (desktop ? 1 : 0), via: "landing_page" });
+
+  // Same page, so the text is the same either way; mobile is the source of record and desktop
+  // only fills in if the phone render came back with no text at all.
+  const rawMarkdown = mobile?.rawMarkdown || desktop?.rawMarkdown || null;
+  const markdown = rawMarkdown ? rawMarkdown.slice(0, MAX_MARKDOWN_CHARS) : null;
+  if (!markdown && !mobile?.tiles.length && !desktop?.tiles.length) return null;
+
+  const viewportEntry = (cap) =>
+    cap && (cap.tiles.length || cap.screenshot_url)
+      ? { tiles: cap.tiles, tiles_truncated: cap.tiles_truncated, screenshot_url: cap.screenshot_url }
+      : null;
+
   return {
     markdown,
     markdown_truncated: !!(rawMarkdown && rawMarkdown.length > MAX_MARKDOWN_CHARS),
-    tiles: shot?.tiles || [],
-    tiles_truncated: !!shot?.truncated,
+    // The MOBILE capture, flat. Every caller that just wants "the page" gets the viewport the
+    // money lands on without having to know there are two.
+    tiles: mobile?.tiles || [],
+    tiles_truncated: !!mobile?.tiles_truncated,
+    // The raw capture, kept so the VIEWER can render the page as one continuous image instead of
+    // the model's tiles. Just a string on an already-memoized result.
+    screenshot_url: mobile?.screenshot_url || null,
+    // A fingerprint of the page's TEXT, so a caller can tell "same page as last time" from "they
+    // changed something" without paying for a second look. Catches every copy, price, and offer
+    // edit. It CANNOT catch a layout-only change (moving the price above the fold leaves the text
+    // byte-identical), which is why nothing downstream may treat a hash match as proof the page is
+    // unchanged — only as proof the words are.
+    content_hash: markdown ? createHash("sha256").update(markdown).digest("hex").slice(0, 32) : null,
+    viewports: {
+      mobile: viewportEntry(mobile),
+      desktop: viewportEntry(desktop),
+    },
   };
 }

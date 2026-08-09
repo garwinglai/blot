@@ -23,6 +23,7 @@ import { checkOptimizationEventTracked } from "./preLaunchChecks";
 import { planNeedsPixel } from "./planNeedsPixel";
 import { resolveInstagramIdentity } from "./instagramIdentity";
 import { getPlanLandingUrl } from "@/lib/ads/plan/planAccessors";
+import { relativeTime } from "@/lib/utils/dateFormat";
 import { destinationKey, normalizeWebUrl } from "@/services/analysis/onDemand/landingPage";
 
 const INSTAGRAM_CONNECT_STEPS = [
@@ -79,7 +80,12 @@ function destinationEntries(planData) {
       verified: [{
         id: "landing_page",
         title: "Your landing page",
-        detail: "It sells what these ads promise. Nothing stood out.",
+        // Reused reads date themselves. This row is the receipt for a check the owner can't
+        // otherwise see, so it has to be a receipt for what actually happened: Blot confirmed
+        // the page's wording is unchanged and stood by the read it already had.
+        detail: check.reused
+          ? `It sells what these ads promise. Blot read it ${relativeTime(check.checked_at)} and nothing on it has been reworded since.`
+          : "It sells what these ads promise. Nothing stood out.",
         url: check.url,
       }],
     };

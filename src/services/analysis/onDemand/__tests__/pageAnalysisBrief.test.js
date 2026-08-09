@@ -13,6 +13,7 @@ import {
   buildPageModelContent,
   PAGE_SITUATIONS,
 } from "../pageAnalysisBrief";
+import { PAGE_SECTION_CAP } from "../imageBytes";
 
 const brief = (over = {}) => buildPageAnalysisBrief({ situation: PAGE_SITUATIONS.OWNER_ASKED, ...over });
 
@@ -102,13 +103,30 @@ describe("campaign context, which makes the MATCH check possible at all", () => 
     expect(buildCampaignContextBlock({})).toBe("");
     expect(buildCampaignContextBlock({ selling: null, price: null })).toBe("");
   });
+
+  // An objective is not a briefing. Printing "WHAT THESE ADS SELL AND PROMISE" over
+  // {"objective":"SALES"} told the model it had been told what the ads sell, when it hadn't.
+  it("is empty for an objective on its own, which says nothing about what the ads sell", () => {
+    expect(buildCampaignContextBlock({ objective: "SALES" })).toBe("");
+  });
+
+  it("says the ad promise is the exact sentence the page has to deliver on", () => {
+    const block = buildCampaignContextBlock({ selling: "Glow Serum", ad_promise: "20% off your first order" });
+    expect(block).toContain("20% off your first order");
+    expect(block).toMatch(/THAT specific sentence/i);
+  });
+
+  it("names the owner's records as the source, so the page can't be its own evidence", () => {
+    expect(buildCampaignContextBlock({ selling: "Glow Serum" })).toMatch(/not from the page/i);
+  });
 });
 
 describe("the payload handed to a chat model", () => {
+  const mobileTiles = [new Uint8Array([1]), new Uint8Array([2])];
   const page = {
     intro: "Web page the owner asked you to look at (https://shop.com).",
     situation: PAGE_SITUATIONS.OWNER_ASKED,
-    tiles: [new Uint8Array([1]), new Uint8Array([2])],
+    viewports: { mobile: { tiles: mobileTiles, tiles_truncated: false } },
     markdown: "Glow Serum, $48",
   };
 
@@ -121,12 +139,12 @@ describe("the payload handed to a chat model", () => {
   });
 
   it("tells the model not to judge layout when no screenshot came back", () => {
-    const text = buildPageModelText({ ...page, tiles: [] });
+    const text = buildPageModelText({ ...page, viewports: {} });
     expect(text).toMatch(/no claims about layout/i);
   });
 
   it("attaches each section as an image part after the text", () => {
-    const content = buildPageModelContent("hello", page.tiles);
+    const content = buildPageModelContent("hello", page.viewports);
     expect(content.type).toBe("content");
     expect(content.value[0].type).toBe("text");
     const media = content.value.filter((p) => p.type === "media");
@@ -137,7 +155,38 @@ describe("the payload handed to a chat model", () => {
 
   it("caps the sections it sends", () => {
     const many = Array.from({ length: 12 }, (_, i) => new Uint8Array([i]));
-    expect(buildPageModelContent("hi", many).value.filter((p) => p.type === "media")).toHaveLength(6);
+    const content = buildPageModelContent("hi", { mobile: { tiles: many } });
+    expect(content.value.filter((p) => p.type === "media")).toHaveLength(PAGE_SECTION_CAP);
+  });
+
+  // Two runs of sections arriving as one undifferentiated pile is how a section number stops
+  // meaning anything: "section 2" is a different part of the page on each device.
+  describe("both devices in one payload", () => {
+    const both = {
+      mobile: { tiles: [new Uint8Array([1]), new Uint8Array([2])], tiles_truncated: false },
+      desktop: { tiles: [new Uint8Array([3])], tiles_truncated: false },
+    };
+
+    it("labels every image with its device and number", () => {
+      const labels = buildPageModelContent("hi", both).value.filter((p) => p.type === "text").map((p) => p.text);
+      expect(labels).toContain("PHONE section 1 of 2:");
+      expect(labels).toContain("PHONE section 2 of 2:");
+      expect(labels).toContain("DESKTOP section 1 of 1:");
+    });
+
+    it("puts the phone first, because that is where the clicks land", () => {
+      const parts = buildPageModelContent("hi", both).value;
+      const first = parts.findIndex((p) => p.text === "PHONE section 1 of 2:");
+      const desk = parts.findIndex((p) => p.text === "DESKTOP section 1 of 1:");
+      expect(first).toBeLessThan(desk);
+    });
+
+    it("tells the model both are attached and that numbering restarts", () => {
+      const text = buildPageModelText({ ...page, viewports: both });
+      expect(text).toMatch(/ON A PHONE/);
+      expect(text).toMatch(/ON A DESKTOP/);
+      expect(text).toMatch(/restarts? for each device|numbering restarts/i);
+    });
   });
 });
 
@@ -166,5 +215,72 @@ describe("what Blot says when it does NOT know the product", () => {
 
   it("treats an all-empty campaign object as no context", () => {
     expect(brief({ campaign: { selling: null, price: null } })).toMatch(/YOU CANNOT CHECK THIS/);
+  });
+
+  // The regression this pins: inspect_landing_page passed { objective } and nothing else, which
+  // flipped MATCH on. The model was then asked whether the page matched the ad while holding no
+  // description of the ad, so it answered from the page — which only proves the page agrees with
+  // itself. An objective is not grounding.
+  it("does NOT accept an objective as grounding for the match check", () => {
+    expect(brief({ campaign: { objective: "SALES" } })).toMatch(/YOU CANNOT CHECK THIS/);
+  });
+
+  it("accepts the ad's own promise as grounding, even with no product record", () => {
+    const b = brief({ campaign: { objective: "SALES", ad_promise: "Free UK delivery on the Glow Serum" } });
+    expect(b).not.toMatch(/YOU CANNOT CHECK THIS/);
+  });
+});
+
+// The analyzer holds the product, the plan AND the ad creatives, but they reach the model through
+// its own fact sheet rather than a `campaign` argument. Without an escape hatch the shared brief
+// told the best-informed reader in the product that it knew nothing.
+describe("contextNote — for callers whose grounding arrives by another route", () => {
+  it("turns the match check on and says where to find the context", () => {
+    const b = brief({ contextNote: "You already hold the `## PRODUCT` block and the ad creatives." });
+    expect(b).not.toMatch(/YOU CANNOT CHECK THIS/);
+    expect(b).toContain("`## PRODUCT` block");
+  });
+});
+
+describe("structuredOutput — instructions that only make sense in prose", () => {
+  it("drops the end-of-reply line when the caller wants JSON", () => {
+    const b = brief({ campaign: null, structuredOutput: true });
+    expect(b).toMatch(/YOU CANNOT CHECK THIS/); // the check is still honestly off
+    expect(b).not.toMatch(/END your reply/i); // but there is no reply to end
+  });
+
+  it("keeps it for a caller writing to a person", () => {
+    expect(brief({ campaign: null, structuredOutput: false })).toMatch(/END your reply/i);
+  });
+});
+
+// Nearly every click on a Meta ad is a phone click. Judging the desktop render meant every
+// "above the fold" verdict was measured against a layout the traffic never sees.
+describe("the page is judged on the devices it was captured on", () => {
+  it("judges it as a phone page when that's all it was shown", () => {
+    const b = brief({ viewports: ["mobile"] });
+    expect(b).toMatch(/ON A PHONE/);
+    expect(b).toMatch(/before any scrolling/i);
+    expect(b).toMatch(/Judge it AS A PHONE PAGE/);
+  });
+
+  // Both get reported, but a phone problem costs real money and the same problem on desktop
+  // costs a fraction of it, so they must not be ranked as equals.
+  it("reports both devices but weighs the phone heavier", () => {
+    const b = brief({ viewports: ["mobile", "desktop"] });
+    expect(b).toMatch(/shown the page TWICE/i);
+    expect(b).toMatch(/WEIGH THE PHONE HEAVIER/);
+    expect(b).toMatch(/Say WHICH DEVICE each finding is about/i);
+  });
+
+  it("does not ask which device when only one was captured", () => {
+    expect(brief({ viewports: ["mobile"] })).not.toMatch(/Say WHICH DEVICE/i);
+  });
+
+  it("makes no layout claim at all when there is no screenshot", () => {
+    const b = brief({ hasVision: false, viewports: ["mobile", "desktop"] });
+    expect(b).not.toMatch(/Judge it AS A PHONE PAGE/);
+    expect(b).not.toMatch(/WEIGH THE PHONE HEAVIER/);
+    expect(b).toMatch(/TEXT ONLY/);
   });
 });

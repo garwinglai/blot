@@ -92,7 +92,7 @@ describe("buildLandingPageBlock — the prompt text", () => {
     expect(block).toContain("add_to_carts");
   });
 
-  it("embeds the page text and flags section 1 as above the fold when scrapeable", () => {
+  it("embeds the page text and says section 1 is what a visitor sees first when scrapeable", () => {
     const block = buildLandingPageBlock({
       scrapeable: true,
       url: "https://shop.com/serum",
@@ -100,10 +100,16 @@ describe("buildLandingPageBlock — the prompt text", () => {
       ad_name: "Studio Hero",
       markdown: "Glow Serum — brighter skin in 14 days",
       markdown_truncated: false,
-      tiles: [new Uint8Array([1]), new Uint8Array([2])],
+      viewports: {
+        mobile: { tiles: [new Uint8Array([1]), new Uint8Array([2])], tiles_truncated: false },
+        desktop: { tiles: [new Uint8Array([3])], tiles_truncated: false },
+      },
     });
     expect(block).toContain("https://shop.com/serum");
     expect(block).toContain("Glow Serum");
-    expect(block).toContain("above the fold");
+    expect(block).toContain("before scrolling");
+    // Both devices named, and the numbering caveat that makes a section number mean something.
+    expect(block).toContain("a PHONE and a DESKTOP");
+    expect(block).toMatch(/numbering restarts for each device/i);
   });
 });

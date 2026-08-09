@@ -12,6 +12,10 @@ vi.mock("@/services/analysis/onDemand/landingPage", async (importOriginal) => {
       markdown_truncated: false,
       tiles: [new Uint8Array([1])],
       tiles_truncated: false,
+      viewports: {
+        mobile: { tiles: [new Uint8Array([1])], tiles_truncated: false },
+        desktop: { tiles: [new Uint8Array([2])], tiles_truncated: false },
+      },
     })),
   };
 });
@@ -24,14 +28,13 @@ describe("buildModelContent — the multimodal payload the model reads", () => {
       goal: "homepage conversion",
       markdown: "Handmade candles — poured in small batches",
       markdown_truncated: false,
-      tiles: [new Uint8Array([1, 2, 3]), new Uint8Array([4, 5, 6])],
-      tiles_truncated: false,
+      viewports: { mobile: { tiles: [new Uint8Array([1, 2, 3]), new Uint8Array([4, 5, 6])], tiles_truncated: false } },
     });
     expect(content.type).toBe("content");
     const text = content.value[0];
     expect(text.type).toBe("text");
     expect(text.text).toContain("Handmade candles");
-    expect(text.text).toContain("above the fold");
+    expect(text.text).toContain("before scrolling");
     expect(text.text).toContain("homepage conversion"); // the owner's stated goal rides in
     const media = content.value.filter((p) => p.type === "media");
     expect(media).toHaveLength(2);
@@ -40,7 +43,7 @@ describe("buildModelContent — the multimodal payload the model reads", () => {
   });
 
   it("handles a text-only page (no tiles) without a media part", () => {
-    const content = buildModelContent({ url: "https://x.com", markdown: "hello", tiles: [] });
+    const content = buildModelContent({ url: "https://x.com", markdown: "hello", viewports: {} });
     expect(content.value.some((p) => p.type === "media")).toBe(false);
   });
 });

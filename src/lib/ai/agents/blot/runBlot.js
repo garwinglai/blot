@@ -614,6 +614,9 @@ async function runBlotImpl(args) {
   let recommendations = null;
   let planIntentDetected = null;
   let researchResults = null;
+  // What Blot found on a page it opened this turn (report_page_findings). Stamped onto the
+  // message so the card can open the owner's page with each finding drawn on its section.
+  let pageFindings = null;
   let generatedImages = null;
   let generatedVideos = null;
   let hadThinking = false;
@@ -738,6 +741,8 @@ async function runBlotImpl(args) {
         planIntentDetected = chunk.planIntentDetected;
       } else if (chunk.researchResults) {
         researchResults = chunk.researchResults;
+      } else if (chunk.pageFindings) {
+        pageFindings = chunk.pageFindings;
       } else if (chunk.generatedImages) {
         // Image-tool results — concat across tools so multiple image calls in
         // one turn all render. Stamped onto messageMetadata.generated_images below.
@@ -902,6 +907,7 @@ async function runBlotImpl(args) {
     ...(recommendations && { recommendations }),
     ...(planIntentDetected && { plan_intent_detected: planIntentDetected }),
     ...(researchResults && { research_results: researchResults }),
+    ...(pageFindings && { page_findings: pageFindings }),
     ...(generatedImages && generatedImages.length && { generated_images: generatedImages }),
     ...(generatedVideos && generatedVideos.length && { generated_videos: generatedVideos }),
     // Client left mid-stream and the model was cut short. Renders the subtle

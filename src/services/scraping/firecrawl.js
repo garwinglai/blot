@@ -1,58 +1,16 @@
 /**
- * Firecrawl Service - Website crawling and scraping
+ * Firecrawl Service — the brand-kit import's page fetching.
+ *
+ * Both functions here are called by smartCrawl.js and nothing else. Firecrawl
+ * bills 1 credit per PAGE, so each one debits the pages it actually fetched —
+ * see recordScrapeUsage. A new fetch added here without one spends real money
+ * silently (meterCoverage.test.js is the guard).
  */
 
 import Firecrawl from "@mendable/firecrawl-js";
+import { recordScrapeUsage } from "@/lib/billing/credits";
 
 const client = new Firecrawl({ apiKey: process.env.FIRECRAWL_API_KEY });
-
-/**
- * Crawl a website and return content from multiple pages
- * @param {string} url - Starting URL to crawl
- * @param {object} options - Crawl options
- * @param {number} options.limit - Max pages to crawl (default: 5)
- * @returns {Promise<object>} Crawl result with markdown and HTML content
- */
-export async function crawlWebsite(url, options = {}) {
-  try {
-    const result = await client.crawl(url, {
-      limit: options.limit || 5,
-      scrapeOptions: { formats: ["markdown", "html"] },
-    });
-
-    if (!result) {
-      throw new Error("Firecrawl returned empty result");
-    }
-
-    return result;
-  } catch (error) {
-    console.error(`[Firecrawl] crawlWebsite failed for ${url}:`, error.message);
-    throw new Error(`Failed to crawl website: ${error.message}`);
-  }
-}
-
-/**
- * Scrape a single page with branding extraction
- * Uses Firecrawl's branding format for CSS-aware color/logo/font detection
- * @param {string} url - URL to scrape
- * @returns {Promise<object>} Scrape result with branding and markdown
- */
-export async function scrapeWithBranding(url) {
-  try {
-    const result = await client.scrape(url, {
-      formats: ["branding", "markdown"],
-    });
-
-    if (!result) {
-      throw new Error("Firecrawl returned empty result");
-    }
-
-    return result;
-  } catch (error) {
-    console.error(`[Firecrawl] scrapeWithBranding failed for ${url}:`, error.message);
-    throw new Error(`Failed to scrape with branding: ${error.message}`);
-  }
-}
 
 /**
  * Scrape a single page with screenshot capture
@@ -69,6 +27,10 @@ export async function scrapeWithScreenshot(url) {
     if (!result) {
       throw new Error("Firecrawl returned empty result");
     }
+
+    // One page fetched, one page billed. Awaited so the debit can't be lost to a
+    // frozen serverless instance — see the note in landingPage.js. Cannot throw.
+    await recordScrapeUsage({ pages: 1, via: "brand_import" });
 
     // Extract images from result.images (dedicated format for image detection)
     // Firecrawl's 'images' format uses advanced detection (rendered content, CSS, data attributes)
@@ -157,6 +119,12 @@ export async function scrapeMultiplePages(urls, options = {}) {
         }
       })
     );
+
+    // Bill only the pages that actually came back. Each url in this batch is a
+    // separate Firecrawl page charge, and a batch of 3 that half-fails is not 3
+    // pages of ours to pass on.
+    const fetched = results.filter((r) => r.success).length;
+    if (fetched > 0) await recordScrapeUsage({ pages: fetched, via: "brand_import" });
 
     return results;
   } catch (error) {

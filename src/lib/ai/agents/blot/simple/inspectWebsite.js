@@ -14,6 +14,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { scrapeLandingPage, isWebUrl, normalizeWebUrl } from "@/services/analysis/onDemand/landingPage";
 import { buildPageModelText, buildPageModelContent, PAGE_SITUATIONS } from "@/services/analysis/onDemand/pageAnalysisBrief";
+import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 
 // The multimodal model payload: page text + the screenshot tiles as image parts. Reads to the
 // SHARED professional standard (pageAnalysisBrief), the same one the pre-launch check and the
@@ -24,12 +25,11 @@ export function buildModelContent(r) {
     intro: `Web page the owner asked you to look at (${r.url})${r.goal ? `. They want your read on it for: ${r.goal}.` : "."}`,
     situation: PAGE_SITUATIONS.OWNER_ASKED,
     campaign: r.campaign || null,
-    tiles: r.tiles || [],
+    viewports: r.viewports || {},
     markdown: r.markdown,
     markdown_truncated: r.markdown_truncated,
-    tiles_truncated: r.tiles_truncated,
   });
-  return buildPageModelContent(text, r.tiles || []);
+  return buildPageModelContent(text, r.viewports || {});
 }
 
 export function createInspectWebsiteTool(ctx = {}) {
@@ -96,7 +96,21 @@ export function createInspectWebsiteTool(ctx = {}) {
           return { ok: false, url: target, reason: "The page returned nothing readable." };
         }
         cache.set(target, { ...scraped, url: target, goal: goal || null, campaign: await resolveProduct(product_id) });
-        return { ok: true, inspected_url: target, goal: goal || null, sections: scraped.tiles.length };
+        // The one page-reading surface that left no trace. What Blot SAW is the whole question
+        // when a read comes back thin, and "did it get the desktop render" is invisible from the
+        // reply — a page read on the phone alone answers differently and looks identical.
+        dogfoodLog(
+          `[BLOT DOGFOOD] inspect_website: read ${target} — ${scraped.markdown?.length || 0} chars,`
+            + ` ${scraped.tiles?.length || 0} phone + ${scraped.viewports?.desktop?.tiles?.length || 0} desktop section(s)`
+            + `${product_id ? ` — checked against product ${product_id}` : " — no product to price-check against"}`,
+        );
+        return {
+          ok: true,
+          inspected_url: target,
+          goal: goal || null,
+          sections: scraped.tiles.length,
+          desktop_sections: scraped.viewports?.desktop?.tiles?.length || 0,
+        };
       } catch (err) {
         console.warn("[inspect_website] scrape failed:", String(target).slice(0, 80), err.message);
         cache.set(target, { failed: true, url: target });

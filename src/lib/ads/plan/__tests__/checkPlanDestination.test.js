@@ -14,6 +14,8 @@ vi.mock("@/services/analysis/onDemand/landingPage", async (importOriginal) => {
   return { ...actual, scrapeLandingPage: (...a) => scrapeMock(...a) };
 });
 vi.mock("@/lib/ai/core/router", () => ({ generateObjectWithFallback: (...a) => generateMock(...a) }));
+const priorMock = vi.fn();
+vi.mock("../priorDestinationCheck", () => ({ findPriorDestinationCheck: (...a) => priorMock(...a) }));
 
 const { checkPlanDestination } = await import("../checkPlanDestination");
 
@@ -33,8 +35,10 @@ const run = (over = {}) =>
 beforeEach(() => {
   scrapeMock.mockReset();
   generateMock.mockReset();
-  scrapeMock.mockResolvedValue({ markdown: "Glow Serum $48. Add to cart." });
+  priorMock.mockReset();
+  scrapeMock.mockResolvedValue({ markdown: "Glow Serum $48. Add to cart.", content_hash: "hash-v1" });
   generateMock.mockResolvedValue({ object: { findings: [] } });
+  priorMock.mockResolvedValue(null); // no earlier read of this page unless a test says so
 });
 
 describe("when the check should not run at all", () => {
@@ -148,21 +152,62 @@ describe("the mismatch read", () => {
     expect(text).toContain("Add to cart"); // the page text
   });
 
-  it("SHOWS the model the page, not just its text", async () => {
+  it("SHOWS the model the page on BOTH devices, not just its text", async () => {
     // The screenshot was already being fetched and discarded. Half of what decides whether a
-    // page converts (what's above the fold, what's buried) is invisible in markdown.
+    // page converts (what's on screen before scrolling, what's buried) is invisible in markdown,
+    // and a page can be clean on a phone and broken wide.
     scrapeMock.mockResolvedValue({
       markdown: "Glow Serum $48.",
-      tiles: [new Uint8Array([1]), new Uint8Array([2])],
+      viewports: {
+        mobile: { tiles: [new Uint8Array([1]), new Uint8Array([2])], tiles_truncated: false },
+        desktop: { tiles: [new Uint8Array([3])], tiles_truncated: false },
+      },
     });
     await run();
     const [tier, opts] = generateMock.mock.calls[0];
     expect(tier).toBe("premium"); // a vision-capable chain, Anthropic first
-    expect(opts.messages[0].content.filter((p) => p.type === "image")).toHaveLength(2);
+    expect(opts.messages[0].content.filter((p) => p.type === "image")).toHaveLength(3);
+
+    // Every image is labelled with its device, or a returned section number means nothing.
+    const labels = opts.messages[0].content.filter((p) => p.type === "text").map((p) => p.text);
+    expect(labels).toContain("PHONE section 1 of 2:");
+    expect(labels).toContain("DESKTOP section 1 of 1:");
+  });
+
+  it("asks which device each finding is on, and records it", async () => {
+    scrapeMock.mockResolvedValue({
+      markdown: "Glow Serum $48.",
+      viewports: {
+        mobile: { tiles: [new Uint8Array([1]), new Uint8Array([2])], tiles_truncated: false },
+        desktop: { tiles: [new Uint8Array([3])], tiles_truncated: false },
+      },
+    });
+    generateMock.mockResolvedValue({
+      object: { findings: [{ issue: "Buy button stranded", fix: "Move it up", severity: "warn", viewport: "desktop", section: 2 }] },
+    });
+    const { check } = await run();
+    expect(generateMock.mock.calls[0][1].system).toMatch(/Set `viewport` to the device/i);
+    expect(check.findings[0].viewport).toBe("desktop");
+    expect(check.findings[0].section).toBe(2);
+  });
+
+  // Older rows and any read where the model skipped the field: mobile is the only thing that
+  // was ever captured back then, so that is the honest default.
+  it("defaults a finding with no device to mobile", async () => {
+    scrapeMock.mockResolvedValue({
+      markdown: "Glow Serum $48.",
+      viewports: {
+        mobile: { tiles: [new Uint8Array([1]), new Uint8Array([2])], tiles_truncated: false },
+        desktop: { tiles: [new Uint8Array([3])], tiles_truncated: false },
+      },
+    });
+    generateMock.mockResolvedValue({ object: { findings: [{ issue: "x", fix: "y", severity: "warn", section: 1 }] } });
+    const { check } = await run();
+    expect(check.findings[0].viewport).toBe("mobile");
   });
 
   it("forbids layout claims when no screenshot came back", async () => {
-    scrapeMock.mockResolvedValue({ markdown: "Glow Serum $48.", tiles: [] });
+    scrapeMock.mockResolvedValue({ markdown: "Glow Serum $48.", viewports: {} });
     await run();
     expect(generateMock.mock.calls[0][1].system).toMatch(/CANNOT see the layout/i);
   });
@@ -182,7 +227,10 @@ describe("vision is an enhancement, not a dependency", () => {
   beforeEach(() => {
     scrapeMock.mockResolvedValue({
       markdown: "Glow Serum $48. Add to cart.",
-      tiles: [new Uint8Array([1]), new Uint8Array([2])],
+      viewports: {
+        mobile: { tiles: [new Uint8Array([1]), new Uint8Array([2])], tiles_truncated: false },
+        desktop: { tiles: [new Uint8Array([3])], tiles_truncated: false },
+      },
     });
   });
 
@@ -215,10 +263,84 @@ describe("vision is an enhancement, not a dependency", () => {
   });
 
   it("goes straight to the text read when no screenshot came back", async () => {
-    scrapeMock.mockResolvedValue({ markdown: "Glow Serum $48.", tiles: [] });
+    scrapeMock.mockResolvedValue({ markdown: "Glow Serum $48.", viewports: {} });
     generateMock.mockResolvedValue({ object: { findings: [] } });
     await run();
     expect(generateMock).toHaveBeenCalledTimes(1);
     expect(generateMock.mock.calls[0][0]).toBe("fast");
+  });
+});
+
+/**
+ * Owners point campaign after campaign at the same page. Re-reading an unchanged one buys a
+ * second copy of an answer Blot already has, at two paid screenshot fetches and a vision call
+ * per build. The reuse is only safe because it re-fetches the page's TEXT first, so what these
+ * tests really pin down is that Blot never SAYS it looked when it didn't.
+ */
+describe("reusing an earlier clean read", () => {
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const priorClean = {
+    url: "https://shop.com/serum",
+    status: "clean",
+    checked_at: yesterday,
+    content_hash: "hash-v1",
+    findings: [],
+  };
+  const withOwner = (over = {}) => run({ supabase: {}, userId: "u1", ...over });
+
+  it("skips the screenshot fetch and the model entirely when the page reads the same", async () => {
+    priorMock.mockResolvedValue(priorClean);
+    const { notes, check } = await withOwner();
+
+    expect(check.status).toBe("clean");
+    expect(check.reused).toBe(true);
+    // The date stays the date Blot actually read the page. Stamping today's would erase the one
+    // fact the owner needs to judge the answer.
+    expect(check.checked_at).toBe(yesterday);
+    expect(notes).toEqual([]);
+    expect(generateMock).not.toHaveBeenCalled();
+    // One fetch, and a text-only one: no screenshot rendered for a page nobody is going to view.
+    expect(scrapeMock).toHaveBeenCalledTimes(1);
+    expect(scrapeMock).toHaveBeenCalledWith("https://shop.com/serum", { viewports: ["mobile"], screenshots: false });
+  });
+
+  it("reads the page properly again the moment its wording changes", async () => {
+    priorMock.mockResolvedValue(priorClean);
+    scrapeMock.mockResolvedValue({ markdown: "Glow Serum $39 now.", content_hash: "hash-v2" });
+
+    const { check } = await withOwner();
+    expect(check.reused).toBeUndefined();
+    expect(generateMock).toHaveBeenCalledTimes(1);
+    expect(scrapeMock).toHaveBeenCalledTimes(2); // the probe, then the real read
+  });
+
+  it("never reuses a read that found something, even on an unchanged page", async () => {
+    priorMock.mockResolvedValue({ ...priorClean, status: "issues", findings: [{ issue: "i", fix: "f" }] });
+    const { check } = await withOwner();
+    expect(check.reused).toBeUndefined();
+    expect(generateMock).toHaveBeenCalledTimes(1);
+  });
+
+  // A probe that can't reach the page proves nothing about it. The full read then reports the
+  // failure honestly instead of the old verdict standing in for it.
+  it("reads fresh when the freshness probe fails", async () => {
+    priorMock.mockResolvedValue(priorClean);
+    scrapeMock.mockRejectedValueOnce(new Error("timeout"));
+    const { check } = await withOwner();
+    expect(check.status).toBe("clean");
+    expect(check.reused).toBeUndefined();
+  });
+
+  it("stamps the hash on a fresh read so the NEXT build has something to compare", async () => {
+    const { check } = await withOwner();
+    expect(check.content_hash).toBe("hash-v1");
+  });
+
+  // Every caller that doesn't hand over a client keeps the old behavior exactly.
+  it("always reads fresh when there is no way to look up a prior check", async () => {
+    const { check } = await run();
+    expect(check.reused).toBeUndefined();
+    expect(scrapeMock).toHaveBeenCalledTimes(1);
+    expect(scrapeMock).toHaveBeenCalledWith("https://shop.com/serum");
   });
 });

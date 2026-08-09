@@ -27,25 +27,30 @@ describe("nothing to say", () => {
   });
 });
 
-describe("a clean page — the case that used to go unmentioned", () => {
+describe("a clean page — Blot knows, and decides for itself whether to say so", () => {
   const note = buildDestinationCheckNote(withCheck({ url: URL, status: "clean", findings: [] }));
 
-  it("tells the model to say the page was checked", () => {
+  it("still tells the model the page was opened and what came of it", () => {
     expect(note).toBeTruthy();
     expect(note).toContain(URL);
-    expect(note).toMatch(/checked/i);
   });
 
-  it("holds it to one line, because this fires on every website campaign", () => {
-    expect(note).toMatch(/one line at most/i);
-    expect(note).toMatch(/don't dwell/i);
+  // The plan card reports a clean page on its own now, so an instruction to also mention it
+  // bought a second copy of the same receipt — and the instruction was doing the talking.
+  it("does not order a sentence about it, or budget one", () => {
+    expect(note).not.toMatch(/one line at most/i);
+    expect(note).not.toMatch(/mention it in passing/i);
+    expect(note).not.toMatch(/don't dwell/i);
+  });
+
+  it("leaves it to Blot to judge whether it's relevant to what was asked", () => {
+    expect(note).toMatch(/only bring it up if it's relevant/i);
   });
 
   it("states the fact without dictating the sentence, so the reply stays in Blot's voice", () => {
     // An earlier version handed over a sample line and the model shipped it near-verbatim,
     // which is how a reply starts sounding recited.
     expect(note).toMatch(/^FACT:/);
-    expect(note).toMatch(/in your own words/i);
   });
 });
 

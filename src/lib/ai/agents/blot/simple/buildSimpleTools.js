@@ -39,6 +39,7 @@ import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd"
 import { createSaveProductDetailsTool } from "./saveProductDetails";
 import { createRestoreRecommendationTool } from "./restoreRecommendation";
 import { createInspectWebsiteTool } from "./inspectWebsite";
+import { createReportPageFindingsTool } from "@/lib/ai/agents/shared/tools/reportPageFindings";
 import { createCritiqueCreativeTool } from "./critiqueCreative";
 
 export function buildSimpleTools(ctx = {}) {
@@ -70,7 +71,12 @@ export function buildSimpleTools(ctx = {}) {
   // See the owner's own site: open + screenshot any URL they paste and analyze it (reuses the
   // analyzer's scrape/tile/vision primitive). Ungated — this is a general-chat capability, not a
   // campaign-pinned one, so the owner can ask "analyze my website" from any thread.
-  const website = { inspect_website: createInspectWebsiteTool(ctx) };
+  // ...and pin what it found onto the page, so the owner is shown the spot rather than told about
+  // it. Same model, one turn, so the marks can't disagree with the prose.
+  const website = {
+    inspect_website: createInspectWebsiteTool(ctx),
+    report_page_findings: createReportPageFindingsTool(ctx),
+  };
   // Actually LOOK at a creative the owner shared and critique it. Ungated: they
   // can ask "what do you think of this ad?" from any thread, campaign or not.
   // The shared-image vision read is a router (ad_ready / seed-or-not), not a

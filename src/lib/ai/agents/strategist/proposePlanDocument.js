@@ -936,7 +936,9 @@ export function createProposePlanDocumentTool(context) {
       // for them from the FINAL plan_data + intent so the owner sees them before
       // approving. Additive — appended to whatever buildDecisionNotes produced.
       const businessUrl = businessProfile?.source_url || businessProfile?.url || brandKit?.url || null;
-      const usesWebsiteDestination = planUsesWebsiteDestination(args.objective);
+      // planData, not just the objective: a LEADS campaign pointing at an on-site form has a real
+      // page behind it, and reading the objective alone skipped it.
+      const usesWebsiteDestination = planUsesWebsiteDestination(args.objective, planData);
       const clampNotes = deriveClampNotes({ planData, businessUrl, usesWebsiteDestination });
       if (clampNotes.length) {
         planData.decision_notes = [...(planData.decision_notes || []), ...clampNotes];
@@ -954,6 +956,10 @@ export function createProposePlanDocumentTool(context) {
           businessUrl,
           usesWebsiteDestination,
           objective: args.objective,
+          // Lets the check reuse its own clean read of an unchanged page from an earlier build
+          // instead of paying to look at the same page again. Without these it always reads fresh.
+          supabase,
+          userId,
           // Lights the build checklist's "Checking your landing page" step at the moment the
           // check actually commits to a URL. Supplied by the chat plan build; absent for every
           // other caller, which is why the check treats it as optional.
