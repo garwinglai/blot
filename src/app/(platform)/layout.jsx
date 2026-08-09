@@ -143,12 +143,12 @@ export default function PlatformLayout({ children }) {
             {/* The bottom padding reserves exactly the fixed bottom-left dock
                 (FeedbackWidget) so the expanded sidebar grows to the largest
                 height that still clears it, then scrolls internally. Measured
-                bottom-up: bottom-6 (24) + feedback (40) + gap-3 (12) + usage
-                (40) + gap-3 (12) + bell (40) + the bell's unread badge overhang
-                (4) = 172, plus the same gap-2 (8) the rail cards use between
-                themselves = 180. Update this if a button is added to the dock —
-                the usage meter is the button that made it 180. */}
-            <div className="flex flex-col items-stretch justify-start gap-2 pl-4 pr-3 pt-3 pb-[180px] shrink-0 min-h-0 w-[calc(60px+1.75rem)]">
+                bottom-up: bottom-6 (24) + feedback (40) + gap-1.5 (6) + usage
+                (40) + gap-1.5 (6) + bell (40) + the bell's unread badge overhang
+                (4) = 160, plus the same gap-2 (8) the rail cards use between
+                themselves = 168. Update this if a button is added to the dock or
+                the dock's own gap changes. */}
+            <div className="flex flex-col items-stretch justify-start gap-2 pl-4 pr-3 pt-3 pb-[168px] shrink-0 min-h-0 w-[calc(60px+1.75rem)]">
               <div className="shrink-0 flex flex-col items-stretch gap-1">
                 <SidebarLogo />
                 <BetaBadge />
@@ -172,21 +172,6 @@ export default function PlatformLayout({ children }) {
           <FeedbackWidget />
           {/* Bottom right. FeedbackWidget docks bottom LEFT, so they don't meet. */}
           <ChallengeDock />
-          {process.env.NODE_ENV === "development" && (
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await fetch("/api/getting-started/reset", { method: "POST" });
-                } catch {}
-                sessionStorage.setItem("blot:welcomeFlow", "true");
-                window.location.href = "/home";
-              }}
-              className="fixed bottom-3 right-3 z-50 px-2 py-1 text-[10px] font-mono text-slate/50 hover:text-slate bg-paper/80 border border-slate/20 rounded-md transition-colors"
-            >
-              Reset Welcome
-            </button>
-          )}
         </OnboardingGuard>
       </CanvasProvider>
     </WorkspaceProvider>

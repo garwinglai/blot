@@ -21,6 +21,15 @@ export function formatRemaining(ms) {
 }
 
 /**
+ * The pill lives here rather than at each call site, so the clock looks the same
+ * everywhere it appears and can only be restyled in one place. A tint of plum
+ * with plum type: it sits directly above the solid plum offer bar, and matching
+ * that fill made the two objects read as one.
+ */
+const PILL =
+  "whitespace-nowrap rounded-full bg-plum/10 px-2.5 py-1 text-xs font-semibold tabular-nums text-plum";
+
+/**
  * Live countdown to this account's own offer deadline. Renders nothing once the
  * time is up rather than showing "0m", so a stale tab can't display an offer
  * that has closed — the server stops sending an expiry at that point anyway.
@@ -44,5 +53,5 @@ export default function ChallengeCountdown({ expiresAt, className = "" }) {
   const label = formatRemaining(remaining);
   if (!label) return null;
 
-  return <span className={className}>{label} left</span>;
+  return <span className={`${PILL} ${className}`.trim()}>{label} left</span>;
 }

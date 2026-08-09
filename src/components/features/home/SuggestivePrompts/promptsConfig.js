@@ -23,4 +23,9 @@ export const SUGGESTIVE_PROMPTS = [
     description: "See the ads they're running on Meta",
     suffix: " selling: ",
   },
+  {
+    text: "Analyze my landing page",
+    description: "Paste your URL and see what's costing you sales",
+    suffix: ": ",
+  },
 ];

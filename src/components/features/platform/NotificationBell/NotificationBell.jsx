@@ -7,6 +7,7 @@ import { useNotifications, useClickOutside } from "@/hooks";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import NotificationItem from "./NotificationItem";
 import CriticalModal from "./CriticalModal";
+import DockButton from "../Dock/DockButton";
 
 export default function NotificationBell({ variant = "topbar" }) {
   const isRail = variant === "rail";
@@ -71,20 +72,20 @@ export default function NotificationBell({ variant = "topbar" }) {
   return (
     <div ref={ref} className={`relative ${open ? "z-50" : ""}`}>
       {isCircle ? (
-        // Circular dock button — matches the feedback widget (note / bug) so the
-        // three sit as one bottom-left cluster. Badge rides the top-right edge.
-        <button
-          onClick={() => setOpen((prev) => !prev)}
-          aria-label="Notifications"
-          className="group relative w-10 h-10 rounded-full bg-paper border border-silver/40 shadow-md flex items-center justify-center text-slate hover:text-plum hover:border-plum/40 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200"
-        >
+        // Circular dock button — the same DockButton the usage meter and the
+        // feedback button use, so the three sit as one bottom-left cluster and
+        // this one names itself on hover like its neighbours. It used to be a
+        // hand-copied version of the same markup, which is how it ended up the
+        // only button in the dock with no tooltip. Badge rides the top-right
+        // edge, inside the button so it travels with the hover lift.
+        <DockButton label="Notifications" onClick={() => setOpen((prev) => !prev)} aria-expanded={open}>
           <BellIcon className="w-5 h-5" />
           {badge && (
             <span className="absolute -top-1 -right-1 bg-plum text-white text-[10px] font-medium min-w-[16px] h-4 rounded-full flex items-center justify-center px-1">
               {badge}
             </span>
           )}
-        </button>
+        </DockButton>
       ) : isRail ? (
         // Rail row — icon over a thin label, matching the New/History rows. The
         // badge rides the bell glyph itself so it stays visible above the label.

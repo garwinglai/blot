@@ -5,7 +5,7 @@ import { SUGGESTIVE_PROMPTS } from "./promptsConfig";
 export default function SuggestivePrompts({ onSelectPrompt, className = "" }) {
   return (
     <div
-      className={`grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-2 ${className}`}
+      className={`grid grid-cols-1 gap-2 sm:grid-cols-2 ${className}`}
     >
       {SUGGESTIVE_PROMPTS.map(({ text, description, suffix }) => (
         <button

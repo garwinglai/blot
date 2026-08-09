@@ -84,7 +84,6 @@ export default function AppSidebar() {
 
                 {/* Guides + Settings — both panels on the home surface. Live under
                     "More" alongside the other expanded rows. */}
-                <hr className="border-slate/15 my-1.5 mx-2" />
                 <SidebarButton
                   icon={BookOpenIcon}
                   label="Guides"
@@ -107,8 +106,9 @@ export default function AppSidebar() {
           list. Chevron only: it points the way on its own, and "More"/"Less" was
           the arrow spelled out under the arrow. The name lives on the accessible
           label instead, where a screen reader still needs it. */}
-      <div className="shrink-0 border-t border-slate/15 px-1.5 py-1.5">
+      <div className="shrink-0 border-t border-slate/15 px-1.5 py-1">
         <SidebarButton
+          compact
           icon={isMenuExpanded ? ChevronUpIcon : ChevronDownIcon}
           ariaLabel={isMenuExpanded ? "Show less" : "Show more"}
           onClick={toggleMenu}

@@ -31,7 +31,7 @@ export default function FeedbackWidget() {
       {/* z-[90] keeps the whole dock — and the dropdowns that open from it —
           above the sidebar (z-[70]) and panels, so an open list is never
           clipped behind them. */}
-      <div className="fixed bottom-6 left-6 z-[90] flex flex-col items-center gap-3">
+      <div className="fixed bottom-6 left-6 z-[90] flex flex-col items-center gap-1.5">
         {/* Notifications — dropdown opens up-and-right to stay onscreen. */}
         <NotificationBell variant="circle" />
 
