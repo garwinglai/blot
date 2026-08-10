@@ -73,6 +73,26 @@ export function filterAccessibleAdAccounts(accounts) {
 }
 
 /**
+ * Ad account fields every caller needs. `business{id,name}` is deliberately
+ * NOT here: reading it requires the business_management permission, which a
+ * live (non-app-role) user's token only carries once the app has Advanced
+ * Access for it. Requesting it unconditionally turns a missing permission
+ * into a hard #100 that fails the whole connect.
+ */
+const AD_ACCOUNT_FIELDS = "id,name,account_status,currency,timezone_name,tasks";
+
+/**
+ * True when Meta rejected the request purely because the token lacks
+ * business_management. That's a degraded-but-usable state (we lose the
+ * business-level grant filter), not a connection failure.
+ */
+function isMissingBusinessPermission(err) {
+  if (err?.code !== 100) return false;
+  const text = `${err?.metaError?.message || ""} ${err?.message || ""}`;
+  return /business_management/i.test(text);
+}
+
+/**
  * Create an authenticated Meta API client
  */
 export function createMetaClient(accessToken) {
@@ -131,10 +151,39 @@ export function createMetaClient(accessToken) {
     //                       referencing this against granular_scopes'
     //                       business_management.target_ids is how we filter
     //                       to accounts the user actually granted in OAuth.
-    //                       Personal ad accounts return null business.
-    getAdAccounts: () => request("/me/adaccounts", { params: { fields: "id,name,account_status,currency,timezone_name,tasks,business{id,name}" } }),
+    //                       Personal ad accounts return null business, and
+    //                       tokens without business_management can't read the
+    //                       field at all — both fall through to the tasks
+    //                       filter downstream.
+    getAdAccounts: async () => {
+      try {
+        return await request("/me/adaccounts", {
+          params: { fields: `${AD_ACCOUNT_FIELDS},business{id,name}` },
+        });
+      } catch (err) {
+        if (!isMissingBusinessPermission(err)) throw err;
+        // No business_management on this token. Drop the business field and
+        // retry — the tasks-based filter downstream still works, and the user
+        // gets connected instead of a 500.
+        console.warn("[Meta] business_management not granted — retrying /me/adaccounts without the business field");
+        return request("/me/adaccounts", { params: { fields: AD_ACCOUNT_FIELDS } });
+      }
+    },
     getMe: () => request("/me", { params: { fields: "id,name,email" } }),
-    debugToken: () => request("/debug_token", { params: { input_token: accessToken } }),
+    // /debug_token authenticates with the APP token, not the token being
+    // inspected. Passing the user/system-user token here fails with
+    // "(#100) You must provide an app access token..." for every caller who
+    // isn't an app owner or developer, which is every real customer.
+    // Async so a missing-config throw surfaces as a rejected promise; callers
+    // guard this with `.catch(() => null)` and a sync throw would slip past it.
+    debugToken: async () => {
+      const appId = process.env.META_APP_ID;
+      const appSecret = process.env.META_APP_SECRET;
+      if (!appId || !appSecret) throw new Error("META_APP_ID and META_APP_SECRET must be configured");
+      return request("/debug_token", {
+        params: { input_token: accessToken, access_token: `${appId}|${appSecret}` },
+      });
+    },
     getPages: () => request("/me/accounts", {
       params: {
         fields: "id,name,access_token,category,instagram_business_account{id,username,name}",
