@@ -111,7 +111,7 @@ export default function CreditsGuide() {
         </p>
       </GuideSection>
 
-      <GuideSection id="topup" title="Topping up">
+      <GuideSection id="topup" title="Adding credits">
         <p>
           Top-ups are any amount from ${TOPUP_MIN_USD} to ${n(TOPUP_MAX_USD)}, at
           ${TOPUP_PER_CREDIT_USD.toFixed(3)} a credit. They never expire, they are
@@ -132,7 +132,7 @@ export default function CreditsGuide() {
           ]}
         />
         <p>
-          Topping up is for subscribers. On the free plan the card is there but
+          Adding credits is for subscribers. On the free plan the card is there but
           locked, because a plan is the cheaper way to buy credits. Both plans
           work out below the top-up rate per credit, {pro.label} by the most.
         </p>
