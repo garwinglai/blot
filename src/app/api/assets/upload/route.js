@@ -114,6 +114,17 @@ export async function POST(request) {
       );
     }
 
+    // A brand has one logo. Demote any previous logo before flagging the new one
+    // so `is_logo` never matches two rows (same rule as the brand-kit import
+    // route). The old file stays in the assets library, just unflagged.
+    if (category === "logo") {
+      await supabase
+        .from("assets")
+        .update({ is_logo: false })
+        .eq("user_id", user.id)
+        .eq("is_logo", true);
+    }
+
     // Save metadata to database (include signed URL so future reads skip signing)
     const { data: asset, error: dbError } = await supabase
       .from("assets")

@@ -1,8 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import useSWR from "swr";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useLogoUpload } from "./useLogoUpload";
+import LogoPreview from "./LogoPreview";
+import DeleteLogoModal from "./DeleteLogoModal";
 
 // Fetcher for SWR - same key as useAssets for cache sharing
 const fetchAssets = async () => {
@@ -17,10 +20,18 @@ export function LogoSection({ hideAssetLink } = {}) {
     revalidateOnFocus: false,
   });
   const { openPanel } = useWorkspace();
-  const { fileInputRef, isUploading, uploadLogo } = useLogoUpload();
+  const { fileInputRef, isUploading, isDeleting, uploadLogo, deleteLogo } = useLogoUpload();
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Find the logo asset
   const logo = assets.find((a) => a.is_logo);
+
+  const pickFile = () => fileInputRef.current?.click();
+
+  const handleDelete = async () => {
+    await deleteLogo(logo?.id);
+    setConfirmDelete(false);
+  };
 
   if (isLoading) {
     return (
@@ -31,53 +42,51 @@ export function LogoSection({ hideAssetLink } = {}) {
     );
   }
 
-  if (!logo) {
-    return (
-      <div>
-        <div className="w-32 aspect-square bg-silver/30 rounded-lg border-2 border-dashed border-silver flex items-center justify-center">
-          <span className="text-slate text-xs">No logo</span>
-        </div>
-        <p className="text-sm text-slate mt-2">
-          Import from your website above or{" "}
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isUploading}
-            className="text-plum hover:underline disabled:opacity-50"
-          >
-            {isUploading ? "uploading..." : "upload"}
-          </button>
-        </p>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".jpg,.jpeg,.png,.gif,.webp,.svg"
-          onChange={uploadLogo}
-          className="sr-only"
-        />
-      </div>
-    );
-  }
-
   return (
     <div>
-      <div className="w-32 aspect-square bg-silver/30 rounded-lg overflow-hidden flex items-center justify-center p-4">
-        <img
-          src={logo.url}
-          alt={logo.file_name}
-          className="w-full h-full object-contain"
+      {logo ? (
+        <LogoPreview
+          logo={logo}
+          isUploading={isUploading}
+          hideAssetLink={hideAssetLink}
+          onReplace={pickFile}
+          onDelete={() => setConfirmDelete(true)}
+          onOpenAssets={() => openPanel("assets")}
         />
-      </div>
-      <p className="text-sm font-medium text-ink mt-2">{logo.file_name}</p>
-      {!hideAssetLink && (
-        <button
-          type="button"
-          onClick={() => openPanel("assets")}
-          className="text-xs text-slate hover:text-plum"
-        >
-          View in Assets →
-        </button>
+      ) : (
+        <div>
+          <div className="w-32 aspect-square bg-silver/30 rounded-lg border-2 border-dashed border-silver flex items-center justify-center">
+            <span className="text-slate text-xs">No logo</span>
+          </div>
+          <p className="text-sm text-slate mt-2">
+            Import from your website above or{" "}
+            <button
+              type="button"
+              onClick={pickFile}
+              disabled={isUploading}
+              className="text-plum hover:underline disabled:opacity-50"
+            >
+              {isUploading ? "uploading..." : "upload"}
+            </button>
+          </p>
+        </div>
       )}
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".jpg,.jpeg,.png,.gif,.webp,.svg"
+        onChange={uploadLogo}
+        className="sr-only"
+      />
+
+      <DeleteLogoModal
+        isOpen={confirmDelete}
+        fileName={logo?.file_name}
+        isDeleting={isDeleting}
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </div>
   );
 }
