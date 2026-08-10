@@ -184,7 +184,7 @@ export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFA
   // Reserve credits up front — atomic, no overspend. If they can't afford it we
   // don't spend Fal money at all.
   let reserved = false;
-  let reservedSplit = { fromSub: null, fromRollover: null };
+  let reservedSplit = { fromSub: null, fromRollover: null, reservationId: null };
   if (!meter?.userId || !meter?.supabase) {
     // No meter means NO reservation and NO debit — the generation still runs and
     // we pay Fal for it. On a reel that is ~$1.50-$2.00 given away per call, and
@@ -254,7 +254,12 @@ export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFA
       };
     }
     reserved = true;
-    reservedSplit = { fromSub: res.fromSub, fromRollover: res.fromRollover };
+    reservedSplit = {
+      fromSub: res.fromSub,
+      fromRollover: res.fromRollover,
+      // Identifies the debit row, so a refund can also reverse its recorded cost.
+      reservationId: res.reservationId,
+    };
   }
 
   let lastErr;
@@ -282,6 +287,7 @@ export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFA
       await refundGeneration({
         userId: meter.userId, slug, metadata: meter.metadata || {},
         fromSub: reservedSplit.fromSub, fromRollover: reservedSplit.fromRollover,
+        reservationId: reservedSplit.reservationId,
       });
     } catch (refundErr) {
       console.error("[fal/run] credit refund after failure failed:", refundErr?.message);

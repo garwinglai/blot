@@ -132,6 +132,10 @@ export async function reserveGeneration({ userId, slug, action, params = {}, met
   // `params` describes the ACTUAL request (clip length, resolution, op) so a 10s
   // reel is not billed as a 5s one. Derived from the Fal payload by runFalOp.
   const credits = creditsForGeneration(slug, params);
+  // Stamped on the debit row so a later refund can find THIS row and reverse its
+  // recorded cost. Matching on (user, slug, newest) instead would pick the wrong
+  // row whenever a user has two generations in flight.
+  const reservationId = crypto.randomUUID();
   // An RPC error (or a thrown client) is NOT "insufficient funds" — surface it as
   // `failed` so the caller never tells the user they're out of credits when the
   // debit itself broke. (A swallowed RPC error here once masked a SQL bug as
@@ -146,7 +150,11 @@ export async function reserveGeneration({ userId, slug, action, params = {}, met
       p_action: action,
       p_model: slug,
       p_est_cost_usd: costUsdForGeneration(slug, params),
-      p_metadata: { ...metadata, ...(params.durationSec && { duration_sec: params.durationSec }) },
+      p_metadata: {
+        ...metadata,
+        reservation_id: reservationId,
+        ...(params.durationSec && { duration_sec: params.durationSec }),
+      },
     });
     if (error) {
       console.error("[credits] debit_credits RPC failed:", error.message);
@@ -159,6 +167,7 @@ export async function reserveGeneration({ userId, slug, action, params = {}, met
       ok: !!row?.ok,
       balance: row?.balance ?? 0,
       credits,
+      reservationId,
       fromSub: row?.from_subscription ?? null,
       fromRollover: row?.from_rollover ?? null,
     };
@@ -173,8 +182,15 @@ export async function reserveGeneration({ userId, slug, action, params = {}, met
  * it drew from. `fromSub`/`fromRollover` come from the reservation's split; when
  * they're absent (older reservation) we fall back to the subscription pool, the
  * prior behavior.
+ *
+ * Also reverses the COGS the reservation recorded. The credits came back but the
+ * debit row kept its `est_cost_usd`, so every failed generation went on inflating
+ * AI cost and deflating margin on /admin/revenue and /admin/cogs — we were
+ * reporting money spent on generations that never happened.
  */
-export async function refundGeneration({ userId, slug, fromSub = null, fromRollover = null, metadata = {} }) {
+export async function refundGeneration({
+  userId, slug, reservationId = null, fromSub = null, fromRollover = null, metadata = {},
+}) {
   const credits = creditsForGeneration(slug);
   const admin = createAdminClient();
   const meta = { ...metadata, slug, kind: "generation_failed" };
@@ -196,6 +212,43 @@ export async function refundGeneration({ userId, slug, fromSub = null, fromRollo
       p_bucket: bucket,
       p_metadata: meta,
     });
+  }
+
+  await reverseRecordedCost(admin, userId, reservationId);
+}
+
+/**
+ * Zero the `est_cost_usd` on the debit this refund undoes, keeping the original
+ * figure in metadata. Zeroing rather than filtering on read means every consumer
+ * that sums the column is correct by default, including ones written later.
+ */
+async function reverseRecordedCost(admin, userId, reservationId) {
+  if (!reservationId) return; // Pre-reservation-id caller; nothing to match on.
+  try {
+    const { data, error } = await admin
+      .from("credit_ledger")
+      .select("id, est_cost_usd, metadata")
+      .eq("user_id", userId)
+      .eq("reason", "debit")
+      .eq("metadata->>reservation_id", reservationId)
+      .limit(1);
+    if (error) throw new Error(error.message);
+
+    const row = data?.[0];
+    if (!row || Number(row.est_cost_usd || 0) === 0) return;
+
+    const { error: updateErr } = await admin
+      .from("credit_ledger")
+      .update({
+        est_cost_usd: 0,
+        metadata: { ...(row.metadata || {}), cogs_reversed_usd: Number(row.est_cost_usd) },
+      })
+      .eq("id", row.id);
+    if (updateErr) throw new Error(updateErr.message);
+  } catch (e) {
+    // The credits are already back, which is what the user feels. A stale cost
+    // row only skews an internal dashboard, so never fail the refund over it.
+    console.error("[credits] COGS reversal failed:", e?.message);
   }
 }
 
