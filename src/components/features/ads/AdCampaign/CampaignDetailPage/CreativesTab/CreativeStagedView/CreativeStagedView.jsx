@@ -158,6 +158,21 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
     setManualAdIndexes((prev) => new Set(prev).add(creative.ad_index));
   }, []);
 
+  // Back out of the blank form. "Build it myself" is a one-click decision, and
+  // landing on an empty form is where a lot of people change their mind and
+  // would rather hand it to Blot — so dropping the override puts the two ways
+  // forward back on screen. Only offered while the box is still empty (see the
+  // guard on the render branch), so this never throws away real work.
+  const onExitManual = useCallback((creative) => {
+    if (creative?.ad_index == null) return;
+    setManualAdIndexes((prev) => {
+      if (!prev.has(creative.ad_index)) return prev;
+      const next = new Set(prev);
+      next.delete(creative.ad_index);
+      return next;
+    });
+  }, []);
+
   // Ads handed to Blot in chat. Held HERE, not in the empty pane, so the
   // spinner survives the user clicking through other ads and coming back — the
   // build is a conversation that runs for several turns, not a single request.
@@ -348,6 +363,17 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
             liveOverlay={liveOverlay}
             onPreviewChange={onPreviewChange}
             readOnly={readOnly}
+            // Only on a box the user opened by hand that still has nothing in
+            // it. The overlay is applied first so the link disappears on the
+            // first keystroke, not 600ms later when the PATCH lands.
+            onExitManual={
+              !readOnly
+                && focused
+                && manualAdIndexes.has(focused.ad_index)
+                && !isCreativeStarted(applyOverlay(focused, liveOverlay))
+                ? onExitManual
+                : null
+            }
           />
         ) : (
           // Box seeded with an angle but nothing built into it yet — keep the

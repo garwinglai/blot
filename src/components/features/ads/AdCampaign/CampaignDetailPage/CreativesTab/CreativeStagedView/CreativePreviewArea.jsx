@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowPathIcon } from "@heroicons/react/24/outline";
+import { ArrowPathIcon, ChevronLeftIcon } from "@heroicons/react/24/outline";
 import { useAssets } from "@/hooks/brand";
 import {
   FeedAdPreview,
@@ -54,7 +54,7 @@ const CAROUSEL_TABS = [
   { id: "instagram", label: "Instagram feed" },
 ];
 
-export default function CreativePreviewArea({ creative, brand, products, planId, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onDeleteAd = null, liveOverlay = {}, onPreviewChange, readOnly = false }) {
+export default function CreativePreviewArea({ creative, brand, products, planId, planLandingUrl, leadDestination = null, leadFormName = null, leadFormSpec = null, onLeadFormSaved = null, onDeleteAd = null, liveOverlay = {}, onPreviewChange, readOnly = false, onExitManual = null }) {
   const [activeTab, setActiveTab] = useState("feed");
   const [carouselSurface, setCarouselSurface] = useState("facebook");
   const [regenOpen, setRegenOpen] = useState(false);
@@ -176,6 +176,21 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
+      {/* Way back out of a blank form the user opened with "Build it myself".
+          Only rendered while the ad is still empty, so nothing is lost by
+          taking it. Sits above the title as the first thing read on the pane. */}
+      {onExitManual && (
+        <div className="shrink-0 px-4 pt-3 -mb-1">
+          <button
+            type="button"
+            onClick={() => onExitManual(creative)}
+            className="inline-flex items-center gap-1 -ml-1 pl-1 pr-2 py-0.5 rounded-md text-[12px] text-slate hover:text-ink hover:bg-slate/5 transition-colors"
+          >
+            <ChevronLeftIcon className="w-3.5 h-3.5" />
+            Ask Blot to generate
+          </button>
+        </div>
+      )}
       {/* Ad title row — editable name on the left, "Regenerate ad" + delete on
           the right. Shared with the empty pane via AdTitleBar so both surfaces
           carry the same affordances. */}
