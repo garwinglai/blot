@@ -233,10 +233,23 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
     // and opens its reply by reconciling the contradiction out loud ("that empty
     // box is the ad, no need to add one") — plumbing the user should never see.
     // Naming the real job removes the premise instead of correcting it after.
-    // Which box is context the system prompt already carries (the focused ad +
-    // the roll call), so the message doesn't restate it.
+    //
+    // NAME THE AD. "Let's build this ad" left WHICH box entirely to context, and
+    // context lost: the roll call lists every empty box with Ad 1 first, so Blot
+    // read the deictic "this" as the first one and built Ad 1's angle while the
+    // user was sitting on Ad 3 — then the card bound to Ad 3 anyway (the image
+    // path resolves the box from the focused ad), so the reply and the button
+    // disagreed. The ad number and its angle are the whole point of the click,
+    // so they go in the message the user can see, not only in the plumbing.
+    const adNumber = creative.ad_index + 1;
+    const angleLabel = typeof creative?.angle?.label === "string" ? creative.angle.label.trim() : "";
+    const text = angleLabel
+      ? `Let's build Ad ${adNumber}, the ${angleLabel} angle.`
+      : `Let's build Ad ${adNumber}.`;
     window.dispatchEvent(new CustomEvent("blot:auto-send", {
-      detail: { planId, text: "Let's build this ad." },
+      // adIndex rides along so the turn carries active_ad_index directly rather
+      // than depending on the ?ad= write above having landed first.
+      detail: { planId, adIndex: creative.ad_index, text },
     }));
   }, [planId, setAsked]);
 

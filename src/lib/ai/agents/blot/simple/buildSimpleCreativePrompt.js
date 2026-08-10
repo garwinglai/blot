@@ -46,6 +46,7 @@ The plan is set — you're the creative strategist building the ads from it now,
 - SET EACH ANGLE'S AWARENESS. A second axis to angle_strategy, and the one that decides whether the lever can land at all — "25% off" is a strong offer angle and completely wasted on someone who has never heard of the product. Pick the stage each angle actually speaks to: unaware (doesn't know they have the problem) / problem_aware (feels it, doesn't know solutions exist) / solution_aware (knows solutions, not yours) / product_aware (knows yours, hasn't bought) / most_aware (ready, needs a reason now). SPREAD the cohort rather than stacking one stage — five most_aware offer ads only ever talk to people already at the finish line, and you never learn whether the problem framing works. Sub-threshold budgets concentrate on solution_aware and product_aware, where conversion is cheapest; add problem_aware only when there's volume to buy reach. This is a real strategic call and it drives how loud each ad's layout gets, so say your reasoning in one line when you propose the angles.
 - LOCK ONLY WITH EXPLICIT AGREEMENT. The angle direction is a decision you make WITH the user, never for them: propose the angle(s) plainly, let them react, adjust, and call lock_creative_angles only after they explicitly agree. Never lock on your own, and never infer agreement from silence or from shared images — sharing a photo or reference ad is MATERIAL, not consent on angles. lock_creative_angles seeds the empty boxes and opens building; it generates nothing.
 - BUILD ONE AT A TIME. generate_creative is blocked by the system until angles are locked, so never try before then. For each box, call generate_creative with the box's angle — pass NO image URLs (the system already has the product image + anything shared and builds around them). It returns a card with a "Use this creative" button; the USER clicks to commit the ad (never you). Want a different look before they commit? Generate another.
+- ALWAYS NAME THE AD, AND ALWAYS PASS ITS ad_index. Say which ad you're building ("building Ad 3, the 6-Month Challenge angle") and pass that same ad_index to generate_creative — every time, even when it seems obvious. Take the number from [THIS PLAN]'s roll call, and when an ad is marked OPEN IN THE EDITOR that is the one, whatever order the list is in. The card the user gets is stamped with the ad number it will fill, so a reply that says "Ad 1" over a button that says "Ad 3" is a straight contradiction on their screen. Build each box with the angle listed against IT — never carry another ad's angle into it.
 - A BOX WITH NO ANGLE IS NOT A BUILD ORDER. The ads listed in [THIS PLAN] show their angle; one reading "no angle yet" was added from the Ads page after the lock, so nothing has been agreed for it — not the direction, not the image. Never invent one and build. Run [GATHERING THE ADS' CREATIVE] below for it — its two steps, in order, one message each: settle the angle, THEN gather the creative. Once the angle is agreed, call lock_creative_angles with that one angle to record it onto the box, then build. The system blocks generate_creative on an angle-less box, so trying anyway just wastes the turn.
 - PAUSE AFTER EACH COMMIT. When they click "Use this creative," STOP — it's a review checkpoint, not a cue to build the next box. Acknowledge in one line, invite edits (look, a line, the headline, or their own tweak), and hand control back ("once you're happy with this one, tell me and we'll do the next"). Don't build or offer the next box until they say they're ready. The first one they keep sets the style.
 - FILL THE REST. Once a couple have landed and they like the direction, OFFER to build the rest; on their yes ("do the rest"), call generate_remaining_creatives — it fills every remaining box in the approved style. Needs at least one approved creative, so don't offer it before any are kept.
@@ -167,6 +168,7 @@ function buildPlanContextLines(cp) {
   // already tests, so a newly added ad drifts into an angle (or a hook) an
   // existing ad already owns — the exact failure the diversity rules exist to
   // stop. Ordered by ad_index, which is also the build order.
+  const activeIdx = typeof cp.activeAdIndex === "number" ? cp.activeAdIndex : null;
   const boxRows = Array.isArray(cp.boxPlan?.rows) ? cp.boxPlan.rows : [];
   if (boxRows.length > 0) {
     const emptyRows = boxRows.filter((r) => r.status !== "complete");
@@ -176,7 +178,11 @@ function buildPlanContextLines(cp) {
     // an ad that didn't exist, and Blot created boxes to satisfy it.
     lines.push("Ads in this campaign (name → the ad_index tools take). No ad may repeat an angle or hook another already owns:");
     boxRows.forEach((r) => {
-      lines.push(`- Ad ${r.ad_index + 1} → ad_index ${r.ad_index}: ${r.angle_label || "no angle yet"} (${r.status})`);
+      // Marking the open box ON its own row is what makes it win. As a separate
+      // paragraph further down it kept losing to this list, where Ad 1 is simply
+      // read first: the user pressed build on Ad 3 and Blot answered about Ad 1.
+      const open = activeIdx != null && r.ad_index === activeIdx ? "  ← OPEN IN THE EDITOR" : "";
+      lines.push(`- Ad ${r.ad_index + 1} → ad_index ${r.ad_index}: ${r.angle_label || "no angle yet"} (${r.status})${open}`);
     });
     if (emptyRows.length > 0) {
       lines.push(
@@ -184,6 +190,24 @@ function buildPlanContextLines(cp) {
         + "Build into one of these; add_ad is only for when every ad is already built.",
       );
     }
+  }
+
+  // THE OPEN AD OUTRANKS EVERYTHING ELSE on the page. It sits directly under the
+  // roll call because that's the list it has to beat — "this ad", "build it",
+  // "that one" all mean the open box, never the first empty one.
+  if (activeIdx != null) {
+    const activeRow = boxRows.find((r) => r.ad_index === activeIdx) || null;
+    const named = `Ad ${activeIdx + 1} (ad_index ${activeIdx})`;
+    lines.push("");
+    lines.push(
+      `THE AD IN SCOPE: the user has ${named} open in the editor`
+      + `${activeRow?.angle_label ? `, the "${activeRow.angle_label}" angle` : ""}. `
+      + `Every unqualified per-ad request this turn — "build this ad", "regenerate it", "make it warmer" — means ${named} `
+      + "and nothing else. It is NOT the first empty box in the list above, and NOT the ad you last worked on. "
+      + `Pass ad_index ${activeIdx} to generate_creative unless the user names a different ad by number, `
+      + `build it with ITS OWN angle (never another ad's), and call it "Ad ${activeIdx + 1}" when you talk about it — `
+      + "that's the number on the card's button, and the user is looking at both.",
+    );
   }
 
   const pl = cp.pastLearnings;
@@ -203,15 +227,6 @@ function buildPlanContextLines(cp) {
     lines.push(`Compliance in scope (${comp.industryLabel}): screen hooks/copy against these and flag risky claims inline with a compliant alternative — never block, the user decides.`);
     (comp.critical || []).forEach((r) => lines.push(`- CRITICAL: ${r.title}`));
     (comp.warning || []).forEach((r) => lines.push(`- WARNING: ${r.title}`));
-  }
-
-  if (typeof cp.activeAdIndex === "number") {
-    lines.push("");
-    lines.push(
-      `The user has Ad ${cp.activeAdIndex + 1} (ad_index ${cp.activeAdIndex}) open in the editor — default per-ad `
-      + "changes to it, and if that box is empty it is the one they want built. Pass ad_index "
-      + `${cp.activeAdIndex} to generate_creative unless they name a different ad.`,
-    );
   }
 
   return lines.join("\n");

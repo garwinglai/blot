@@ -19,6 +19,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { emitGeneratedImage } from "../../imageTools/emitGeneratedImage";
 import { startImageProgress, clearImageProgress, SAVE_IMAGE_STEP } from "../../imageTools/imageProgress";
+import { isCreativeStarted } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { verifyPlan, resolvePlanId, loadDraft } from "./sharedHelpers";
 import { generateOneCreative } from "../generation/generateOneCreative";
 import { buildCreativeContext } from "../generation/buildCreativeContext";
@@ -135,8 +136,23 @@ export function createGenerateCreativeTool(ctx) {
         // ads in a campaign don't all look alike) fell back to index 0 and gave
         // EVERY chat-built ad the same `contrast` staging; and the copy pass had
         // no way to see the ads already written for this angle.
+        //
+        // Precedence: an explicit ad_index from the model, else the box the user
+        // has OPEN in the editor when it's still empty, else the first open box
+        // for the angle. The middle rung is what the "Ask Blot to build it"
+        // button means — the user pressed it on one specific empty box — and
+        // without it the angle fallback quietly picked the first empty ad while
+        // every OTHER image path bound to the focused one, so the reply named a
+        // different ad than the card's button did. Only when the focused box is
+        // still empty: a focused box that's already built is the user reading an
+        // ad, not ordering one, and pinning to it would overwrite finished work.
+        const focusedEmptyAdIndex = (() => {
+          if (!Number.isInteger(ctx.activeAdIndex)) return null;
+          const box = creatives.find((c) => c?.ad_index === ctx.activeAdIndex);
+          return box && !isCreativeStarted(box) ? box.ad_index : null;
+        })();
         const targetAdIndex = resolveTargetAdIndex(creatives, {
-          adIndex: Number.isInteger(ad_index) ? ad_index : null,
+          adIndex: Number.isInteger(ad_index) ? ad_index : focusedEmptyAdIndex,
           angle,
         });
         const targetBox = creatives.find((c) => c?.ad_index === targetAdIndex) || null;
@@ -169,8 +185,25 @@ export function createGenerateCreativeTool(ctx) {
         // other ads" copy comes from. The box's angle carries the real hook, so
         // merge it under the model's fields (the model's label/strategy still
         // wins where it set one).
+        //
+        // UNLESS they're different angles. The box's angle is the one the user
+        // agreed to when it was locked; if the model hands us a different label
+        // it's building the WRONG ad for this box (it picked another ad's angle,
+        // usually the first in the roll call) and merging would splice one
+        // angle's label onto another's strategy fields. The box wins outright,
+        // and the tool result says so, so the reply names what was actually
+        // built. Changing an ad's angle is lock_creative_angles' job, not a side
+        // effect of a build.
+        const sameAngle = (a, b) =>
+          typeof a === "string" && typeof b === "string"
+          && a.trim().toLowerCase() === b.trim().toLowerCase();
+        const angleOverridden = !!targetBox?.angle?.label
+          && !!angle?.label
+          && !sameAngle(targetBox.angle.label, angle.label);
         const effectiveAngle = targetBox?.angle
-          ? { ...targetBox.angle, ...angle, hook: angle?.hook || targetBox.angle.hook || null }
+          ? (angleOverridden
+              ? targetBox.angle
+              : { ...targetBox.angle, ...angle, hook: angle?.hook || targetBox.angle.hook || null })
           : angle;
 
         // The ads already written for this angle, so the copy pass opens
@@ -244,12 +277,36 @@ export function createGenerateCreativeTool(ctx) {
         console.log("[creativePhase:tool] generate_creative produced a creative", {
           plan_id: planId,
           ad_index: creativeContext.ad_index,
-          angle: angle.label,
+          angle: effectiveAngle?.label,
+          angle_overridden: angleOverridden,
           has_headline: creativeContext.copy.headlines.length > 0,
         });
 
         progress.finish();
-        return JSON.stringify({ generated_images: [entry] });
+        // built_for tells the model which ad this landed on, in the SAME numbers
+        // the user sees. Without it the reply after the tool call was free to
+        // name whichever ad the model had in its head, and the card's "Use
+        // creative for Ad N" button would contradict it on screen.
+        return JSON.stringify({
+          generated_images: [entry],
+          built_for: Number.isInteger(targetAdIndex)
+            ? {
+                ad_index: targetAdIndex,
+                ad_number: targetAdIndex + 1,
+                angle_label: effectiveAngle?.label || null,
+                ...(angleOverridden
+                  ? {
+                      note:
+                        `You passed the "${angle.label}" angle, but Ad ${targetAdIndex + 1} is locked to `
+                        + `"${targetBox.angle.label}" — it was built with its OWN locked angle. Tell the user `
+                        + `this is Ad ${targetAdIndex + 1}. If they want Ad ${targetAdIndex + 1} to argue something `
+                        + "else, that's a re-lock (lock_creative_angles), not a rebuild.",
+                    }
+                  : {}),
+                reminder: `Refer to this as Ad ${targetAdIndex + 1} — that's what the card's button says.`,
+              }
+            : null,
+        });
       } catch (err) {
         clearImageProgress(ctx);
         console.error("[creativePhase:tool] generate_creative failed", {

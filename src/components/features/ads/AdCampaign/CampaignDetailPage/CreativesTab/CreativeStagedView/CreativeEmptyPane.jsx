@@ -84,7 +84,7 @@ export default function CreativeEmptyPane({
             <>
               <p className="text-[13px] text-slate/75 leading-relaxed">
                 {busy === "blot"
-                  ? "Blot is working on this ad with you in chat. It'll fill in here once it's built."
+                  ? "Blot is working on this ad with you in chat. It fills in here once you pick a creative it shows you."
                   : "Nothing in this ad yet. Build it yourself, or hand it to Blot."}
               </p>
               {!readOnly && (onBuildManually || onAskBlot) && (

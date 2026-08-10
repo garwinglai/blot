@@ -230,6 +230,13 @@ export function useChatOrchestration() {
       // to the plan the user is editing WITHOUT pinning (pinning forces analyze
       // mode). Flows to handleSend as extraMetadata.scopePlanId → pageContext.planId.
       const planId = e?.detail?.planId || null;
+      // WHICH ad the click was on ("Ask Blot to build it" on an empty box). Sent
+      // explicitly instead of relying on the caller's ?ad= write having landed
+      // before this listener reads the URL — the ad in scope decides which box
+      // Blot builds, so it can't ride on ordering.
+      const adIndex = Number.isInteger(e?.detail?.adIndex) && e.detail.adIndex >= 0
+        ? e.detail.adIndex
+        : null;
       // A hidden seed (e.g. the manual-edit re-evaluation) reads as Blot acting on
       // its own — the user bubble is suppressed, only Blot's streamed response shows.
       const hidden = e?.detail?.hidden || false;
@@ -256,6 +263,7 @@ export function useChatOrchestration() {
           : null;
       const scopeMetaObj = {
         ...(planId ? { scopePlanId: planId } : {}),
+        ...(adIndex != null ? { scopeAdIndex: adIndex } : {}),
         ...(hidden ? { seed_hidden: true } : {}),
         ...(displayText ? { display_text: displayText } : {}),
       };
@@ -425,11 +433,18 @@ export function useChatOrchestration() {
         // the chat stays focused on a campaign/product even if the user dismissed
         // the panel. Falls back to physical panel state for panels that don't
         // own a chat context (assets/brandkit/settings — passing hint to the AI).
-        // active_ad_index — read from `?ad=N` so chat advice scopes to the
-        // ad the user has selected in the form. The chat-stream route forwards
-        // it to loadCreativePhaseContext; the creative-phase prompt then tells
-        // Blot "active ad in the form: #N" so per-ad questions land correctly.
+        // active_ad_index — the ad this turn is about. An explicit scopeAdIndex
+        // (a UI action fired from one specific ad box, e.g. "Ask Blot to build
+        // it") wins over the URL: the click already said which ad, and reading
+        // it back out of `?ad=` makes correctness depend on that write landing
+        // first. Otherwise fall back to `?ad=N`, so ordinary typed turns still
+        // scope to the ad the user has selected in the form. The chat-stream
+        // route forwards it to loadCreativePhaseContext; the creative-phase
+        // prompt then tells Blot which ad is open so per-ad work lands on it.
         const activeAdIndex = (() => {
+          if (Number.isInteger(extraMetadata?.scopeAdIndex) && extraMetadata.scopeAdIndex >= 0) {
+            return extraMetadata.scopeAdIndex;
+          }
           if (typeof window === "undefined") return null;
           const raw = new URL(window.location.href).searchParams.get("ad");
           if (raw == null) return null;
