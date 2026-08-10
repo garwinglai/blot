@@ -1,6 +1,7 @@
 import { createClient } from "@/services/database/server";
 import { NextResponse } from "next/server";
 import { surveyColumns } from "@/lib/onboarding/surveyColumns";
+import { recordSurveyResponse } from "@/lib/onboarding/surveyResponse";
 
 export async function POST(request) {
   const supabase = await createClient();
@@ -29,6 +30,11 @@ export async function POST(request) {
   if (error) {
     return NextResponse.json({ error: "Failed to update state" }, { status: 500 });
   }
+
+  // Third copy of the survey answers, on a table with no FK to the user, so
+  // they survive the account being deleted. Awaited, not fired and forgotten —
+  // the function can be frozen the moment we respond.
+  await recordSurveyResponse(user, onboarding_state.survey);
 
   // Save websiteUrl directly to business_profiles.source_url
   // so the URL is in the DB independent of the Firecrawl import
