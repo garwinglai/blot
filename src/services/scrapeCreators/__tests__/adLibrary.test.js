@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { normalizeAd, searchAdLibrary } from "../adLibrary";
+import { MEDIA_TYPES, normalizeAd, searchAdLibrary } from "../adLibrary";
 
 vi.mock("../client", () => ({
   scGet: vi.fn(async () => ({
@@ -84,5 +84,20 @@ describe("searchAdLibrary", () => {
 
   it("throws on a missing query", async () => {
     await expect(searchAdLibrary({})).rejects.toThrow(/query/);
+  });
+
+  it("never sends media_type=IMAGE — it is a dead bucket that returns nothing", async () => {
+    // Measured 2026-08-10 on "ai advertising agent": ALL and IMAGE_AND_MEME both
+    // returned 30 ads, IMAGE returned 0. A chat that answered "statics" was
+    // pinned to IMAGE and every later search in it came back empty. Statics must
+    // route to IMAGE_AND_MEME, which is what Meta's own UI filter uses.
+    expect(MEDIA_TYPES).not.toContain("IMAGE");
+    expect(MEDIA_TYPES).toContain("IMAGE_AND_MEME");
+
+    const { scGet } = await import("../client");
+    scGet.mockClear();
+    await searchAdLibrary({ query: "ai advertising agent", mediaType: "IMAGE" });
+    // Not in MEDIA_TYPES, so it falls back to ALL and the param is omitted.
+    expect(scGet.mock.calls[0][1]).not.toHaveProperty("media_type");
   });
 });

@@ -72,8 +72,23 @@ export function normalizeAd(raw) {
   };
 }
 
-/** Media buckets Meta will filter on. NONE (text-only) is useless for creative research. */
-export const MEDIA_TYPES = ["ALL", "IMAGE", "VIDEO", "MEME", "IMAGE_AND_MEME"];
+/**
+ * Media buckets Meta will filter on. NONE (text-only) is useless for creative
+ * research.
+ *
+ * ⚠️ IMAGE IS DELIBERATELY ABSENT. It looks like the obvious "statics only"
+ * bucket and it is a black hole — measured 2026-08-10 on "ai advertising agent":
+ *
+ *   ALL             → 30 ads (296 total)
+ *   IMAGE           →  0 ads  ← same query, same day
+ *   IMAGE_AND_MEME  → 30 ads (101 total)
+ *   VIDEO           → 30 ads (170 total)
+ *
+ * Meta's own Ad Library UI has no plain "Images" option either — its static
+ * filter reads "Images and memes". IMAGE_AND_MEME is THE statics bucket. Sending
+ * IMAGE returns an empty page that reads to the user as "no competitors exist".
+ */
+export const MEDIA_TYPES = ["ALL", "VIDEO", "MEME", "IMAGE_AND_MEME"];
 
 /**
  * Search the Ad Library by keyword. Returns { ads, cursor } — the cursor feeds

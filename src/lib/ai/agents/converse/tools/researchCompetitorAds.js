@@ -6,16 +6,23 @@
  * renders an "Open Research panel" card; clicking it opens the Research panel
  * pre-loaded with these ads.
  *
- * Returns the whole page (capped at 50), in the provider's own order with
- * duplicates collapsed and brand runs broken up (see rankCompetitorAds). The Ad
- * Library exposes no spend, impressions, or CTR for commercial ads, so nothing
- * here ranks by performance. Be honest in user-facing prose: these are keyword
- * matches, never "top performing" or "best".
+ * Returns the whole page (capped at 50), in the provider's own order with only
+ * duplicate creatives collapsed (see rankCompetitorAds). The Ad Library exposes
+ * no spend, impressions, or CTR for commercial ads, so nothing here ranks by
+ * performance. Be honest in user-facing prose: these are keyword matches, never
+ * "top performing" or "best".
  *
  * Roughly a quarter of any page is off-topic — Meta matches the keyword against
  * page NAMES as well as ad copy, so a trash-bag brand can surface on "puppy
  * pads". The fix is a sharper keyword, not a cleverer sort; see adLibrary.js for
  * why the provider's relevance sort is a trap.
+ *
+ * SHARPER MEANS THE USER'S FULL TERM, NOT A SHORTER ONE. This tool used to tell
+ * the model to boil any request down to 1-3 words, so "try ai advertising agent"
+ * was searched as "AI advertising" — which returns personal-injury lawyers and
+ * meditation apps, while the user's own three words return the actual AI ad
+ * tools. Matching is unordered, so extra words narrow the set rather than
+ * zeroing it out. Never trim the user's term to be "safe".
  *
  * Source: ScrapeCreators (services/scrapeCreators/adLibrary). The official Meta
  * ads_archive API only returns EU/political ads, so it cannot serve US
@@ -60,18 +67,29 @@ export function createResearchCompetitorAdsTool(ctx = {}) {
   return tool({
     description:
       "Search the Meta Ad Library for competitor ADS matching a keyword and " +
-      "surface the longest-running matches in the Research panel. Use when the " +
+      "surface the closest matches in the Research panel. Use when the " +
       "user wants to study competitor ads — they say 'ads', 'Facebook ads', " +
       "'Meta ads', 'what they're running', 'competitors', or ask to study " +
       "competitor copy/angles.\n\n" +
-      "CRITICAL — pick a FOCUSED 1-3 word keyword competitors would actually " +
-      "use in headlines. Translate the user's intent into the keyword:\n" +
-      "  • 'show me what meal kit companies are running' → 'meal kit'\n" +
-      "  • 'research productivity SaaS ads' → 'productivity app'\n" +
+      "CALL IT RIGHT AWAY. Don't confirm the keyword first and don't ask which " +
+      "creative formats they want — just search and show them ads. The panel " +
+      "filters to video or statics for free once the page is loaded.\n\n" +
+      "CRITICAL — SEARCH THE USER'S OWN WORDS. When the user names the thing " +
+      "they want to see ads for, pass that term through EXACTLY as they typed " +
+      "it. Do not shorten it, do not drop a word, do not swap in a synonym you " +
+      "think advertisers prefer. Their words are the search:\n" +
+      "  • 'try ai advertising agent' → 'ai advertising agent'\n" +
+      "  • 'show me hearing aid ads' → 'hearing aid'\n" +
       "  • 'what are skincare brands doing' → 'skincare'\n" +
-      "AVOID long phrases ('subscription food delivery for busy professionals') " +
-      "— the Ad Library returns 0 hits on narrow matches. When in doubt, broader " +
-      "is better.\n\n" +
+      "Strip only the conversational wrapper ('show me', 'try', 'ads', 'what " +
+      "are ... running'). Everything the user said about the PRODUCT stays.\n\n" +
+      "Extra words SHARPEN the search, they do not break it: matching is " +
+      "unordered, so 'ai advertising agent' returns ads containing all three " +
+      "words anywhere in the copy. Dropping a word makes results BROADER and " +
+      "usually WORSE — 'ai advertising agent' returns AI ad tools, while 'ai " +
+      "advertising' returns personal-injury lawyers and meditation apps. Only " +
+      "shorten when the user gave you a full sentence with no clear product " +
+      "term in it.\n\n" +
       "Brand-name searches ('show me Athletic Greens ads') currently work only " +
       "by trying the brand name as keyword — there is no reliable brand→page-id " +
       "lookup yet. Pass the brand name as search_terms and tell the user some " +
@@ -92,15 +110,19 @@ export function createResearchCompetitorAdsTool(ctx = {}) {
       "or differently-worded version of their query). Keep it to 2 sentences.",
     inputSchema: z.object({
       search_terms: z.string().min(2).max(60).describe(
-        "1-3 focused keywords competitors would use in their ad copy. Examples: " +
-        "'meal kit', 'protein powder', 'skincare', 'crm software'. NOT long sentences.",
+        "The user's own product term, verbatim, with only the conversational " +
+        "wrapper removed. 'try ai advertising agent' → 'ai advertising agent'. " +
+        "Never shorten or re-word what they said. Pass a full sentence only if " +
+        "there is no product term in it to lift out.",
       ),
-      media_type: z.enum(["ALL", "IMAGE", "VIDEO", "MEME", "IMAGE_AND_MEME"]).default("ALL").describe(
-        "Which creative formats to pull. ALL = statics and video together (use " +
-        "this when the user says 'both' or doesn't care). VIDEO = video only. " +
-        "IMAGE = statics only. MEME = Meta's meme-style statics. IMAGE_AND_MEME " +
-        "= every static. ASK THE USER before searching when they haven't said — " +
-        "see the COMPETITOR RESEARCH rules.",
+      media_type: z.enum(["ALL", "VIDEO", "MEME", "IMAGE_AND_MEME"]).default("ALL").describe(
+        "Which creative formats to pull. LEAVE THIS AS ALL unless the user " +
+        "volunteered a format in their own words — never ask them which they " +
+        "want, just search. ALL = statics and video together. VIDEO = video " +
+        "only ('find video ads for X'). IMAGE_AND_MEME = statics only ('show me " +
+        "their statics', 'images'). MEME = only Meta's meme-style statics, a " +
+        "narrow slice — use it only if the user says 'memes'. 'Both' or 'no " +
+        "preference' is ALL.",
       ),
       country: z.string().length(2).default("US").describe(
         "ISO 2-letter country code for ads reach. Default US. Use the user's market " +
@@ -168,7 +190,7 @@ export function createResearchCompetitorAdsTool(ctx = {}) {
           });
         }
 
-        // Relevance order, duplicates collapsed, brand runs broken up. Show the
+        // The provider's own order, duplicate creatives collapsed. Show the
         // whole page — the call is already paid for, so slicing it down just
         // discards value the user already bought.
         const ranked = rankCompetitorAds(ads, PAGE_CAP);

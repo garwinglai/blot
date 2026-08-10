@@ -97,12 +97,19 @@ export function summarizePriorResearch(entry, { adLimit = 8 } = {}) {
   };
 }
 
-/** "statics + video" reads better to a model than "ALL". */
+/**
+ * "statics + video" reads better to a model than "ALL".
+ *
+ * IMAGE is still here even though we no longer SEND it (see MEDIA_TYPES in
+ * scrapeCreators/adLibrary — it's a dead bucket that returns nothing).
+ * Conversations from before that fix have it stamped on their stored
+ * research_results, and this function reads that history.
+ */
 function mediaLabel(mediaType) {
   switch (mediaType) {
-    case "IMAGE": return "statics";
     case "VIDEO": return "video";
     case "MEME": return "meme statics";
+    case "IMAGE":
     case "IMAGE_AND_MEME": return "statics";
     default: return "statics + video";
   }
@@ -111,16 +118,28 @@ function mediaLabel(mediaType) {
 /**
  * The system-prompt block. One line per search already run, so Blot answers
  * from what it has instead of paying to re-learn it.
+ *
+ * ONLY PULLS THAT RETURNED ADS GO IN HERE. An empty pull used to be listed too,
+ * as "returned nothing, a different keyword is the only thing that changes
+ * that" — and because the block's closing line says never to re-run a listed
+ * search, that turned one bad result into a permanent refusal. A real thread:
+ * the user asked for "ai advertising agent" three times and got "running it a
+ * third time won't change the index" every time, while the same search from a
+ * fresh chat returned 30 ads. The empty was caused by a dead media_type bucket
+ * (see MEDIA_TYPES in scrapeCreators/adLibrary), not by the keyword.
+ *
+ * The block exists to stop us re-buying a page the user can still see on screen.
+ * An empty pull has no page and nothing to serve, so it has no business here —
+ * and an empty is exactly the case where a retry is legitimate, because it can
+ * come from a transient upstream failure or a param we've since fixed. If the
+ * user asks again, search again.
  */
 export function renderPriorResearchBlock(priorResearch) {
-  const entries = (priorResearch || []).filter((p) => p?.search_term);
+  const entries = (priorResearch || []).filter((p) => p?.search_term && p.ads?.length > 0);
   if (entries.length === 0) return "";
 
   const lines = entries.map((p) => {
     const params = `${mediaLabel(p.media_type)}, ${p.country}`;
-    if (p.ads.length === 0) {
-      return `- "${p.search_term}" (${params}) returned nothing. A different keyword is the only thing that changes that.`;
-    }
     const brands = [...new Set(p.ads.map((a) => a.page_name).filter(Boolean))]
       .slice(0, 6)
       .join(", ");
@@ -131,5 +150,6 @@ export function renderPriorResearchBlock(priorResearch) {
     "[COMPETITOR RESEARCH ALREADY RUN THIS CHAT]",
     ...lines,
     "These are already pulled and still on screen: the user opens them any time from the Research panel in the sidebar. Do NOT call research_competitor_ads again for a search listed above — it spends another paid pull and drops a second identical card into the chat, which reads as a bug. Call it only for a genuinely new keyword, market, or format the user asks for. If you need a closer look at one of these ads, ask the user to drag it from the Research panel into the chat.",
+    "A search NOT listed above has not been run, or ran and came back empty. Either way, if the user asks for it, RUN IT — never tell them a search is pointless to retry.",
   ].join("\n");
 }

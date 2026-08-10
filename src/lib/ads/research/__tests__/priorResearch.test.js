@@ -173,10 +173,24 @@ describe("renderPriorResearchBlock", () => {
     expect(block).toContain("Do NOT call research_competitor_ads again");
   });
 
-  it("says plainly when a search came back empty", () => {
+  it("never lists an empty search, so one bad pull can't become a permanent refusal", () => {
+    // The block's closing line says never to re-run a listed search. Listing an
+    // empty one turned a transient miss into "running it a third time won't
+    // change the index" — a real thread where the user asked three times and the
+    // same search from a fresh chat returned 30 ads.
     const block = renderPriorResearchBlock(collectPriorResearch([
-      researchMessage({ search_term: "ai advertising", media_type: "ALL", country: "US", ads: [] }),
+      researchMessage({ search_term: "ai advertising agent", media_type: "ALL", country: "US", ads: [] }),
     ]));
-    expect(block).toContain("returned nothing");
+    expect(block).toBe("");
+  });
+
+  it("keeps the pulls that DID return ads when an empty one sits beside them", () => {
+    const block = renderPriorResearchBlock(collectPriorResearch([
+      researchMessage({ search_term: "ai ads", media_type: "ALL", country: "US", ads: [ad("Madgicx")] }),
+      researchMessage({ search_term: "ai advertising agent", media_type: "ALL", country: "US", ads: [] }),
+    ]));
+    expect(block).toContain("ai ads");
+    expect(block).not.toContain("ai advertising agent");
+    expect(block).toContain("never tell them a search is pointless to retry");
   });
 });

@@ -46,14 +46,16 @@ describe("rankCompetitorAds", () => {
     expect(out).toHaveLength(2);
   });
 
-  it("breaks up brand runs without reordering everything else", () => {
+  it("leaves a brand run where the provider put it", () => {
+    // We used to pull B forward past A's second ad to spread brands out. That
+    // made our page disagree with the Ad Library for cosmetic reasons, and one
+    // advertiser holding the top slots is itself the finding.
     const out = rankCompetitorAds([
       ad("a1", "A", { title: "one" }),
       ad("a2", "A", { title: "two" }),
       ad("b1", "B", { title: "three" }),
     ]);
-    // B is pulled forward past A's second ad; nothing is dropped.
-    expect(out.map((a) => a.id)).toEqual(["a1", "b1", "a2"]);
+    expect(out.map((a) => a.id)).toEqual(["a1", "a2", "b1"]);
   });
 
   it("emits in order when every ad is from the same brand", () => {

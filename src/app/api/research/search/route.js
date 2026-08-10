@@ -9,8 +9,8 @@
  * with the unfiltered one. The panel keeps a cursor per media type and sends the
  * matching pair; a first page under a new filter simply arrives with no cursor.
  *
- * Returns { ads, cursor } — relevance order, duplicates collapsed, brand runs
- * broken up. Auth-gated (uses the server-side ScrapeCreators key).
+ * Returns { ads, cursor } — the provider's own order with duplicate creatives
+ * collapsed. Auth-gated (uses the server-side ScrapeCreators key).
  */
 
 import { NextResponse } from "next/server";
