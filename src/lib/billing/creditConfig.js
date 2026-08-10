@@ -32,7 +32,12 @@ export const usdToCredits = (usd) => Math.max(1, Math.ceil((usd || 0) * CREDITS_
 // ── Plans ────────────────────────────────────────────────────────────
 
 export const PLANS = {
-  free: { id: "free", label: "Free", credits: 1000, monthlyGrant: 0, priceUsd: 0 },
+  // `credits` here MIRRORS SIGNUP_GRANT (defined further down, so it can't be
+  // referenced from this literal without a TDZ error). It is display-only — the
+  // actual grant is read from SIGNUP_GRANT — but it feeds the plan-comparison UI,
+  // so the two must move together. monthlyGrant stays 0: the signup gift is
+  // one-time and lands in the rollover pool, it is not a recurring allotment.
+  free: { id: "free", label: "Free", credits: 3000, monthlyGrant: 0, priceUsd: 0 },
   light: {
     id: "light",
     label: "Light",
@@ -283,8 +288,27 @@ export function nextCreditCycleEnd(start) {
   return target;
 }
 
-/** Credits a brand-new account (and waitlist members) receive to try Blot. */
-export const SIGNUP_GRANT = 1000;
+/**
+ * Credits a brand-new account (and waitlist members) receive to try Blot.
+ *
+ * SIZED AGAINST planCapacity.js's measured unit costs, not picked round. A trial
+ * that ends before the user sees an ad is worth nothing to us, and the first
+ * campaign is the only thing this grant has to buy:
+ *
+ *   landing page read     100
+ *   campaign build convo  450   (the measured p75 — a heavy build still fits)
+ *   3 ad images           450   (buildCampaignStructure's default ads_per_ad_set)
+ *   one analysis          200
+ *   ------------------------
+ *                       1,200
+ *
+ * At 1,000 that did not fit: the build plus its images alone was 900, so the
+ * grant ran dry on the first creative the user asked to redo. Images are 150 each
+ * and redoing creative is exactly what a new user does, so the headroom above the
+ * 1,200 floor is the point — 3,000 leaves ~12 image regenerations, or a second
+ * campaign, before anyone has to decide whether to pay.
+ */
+export const SIGNUP_GRANT = 3000;
 
 /**
  * Referral rewards — DOUBLE-SIDED, but the two halves are paid on DIFFERENT
