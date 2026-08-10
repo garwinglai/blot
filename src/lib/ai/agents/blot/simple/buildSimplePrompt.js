@@ -22,6 +22,7 @@ import {
 } from "@/lib/ai/shared/voice";
 import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
+import { renderPriorResearchBlock } from "@/lib/ads/research/priorResearch";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import {
@@ -204,6 +205,8 @@ export function buildSimplePrompt({
   mentions = null,
   activeProduct = null,
   priorKnowledge = null,
+  // Competitor searches already run in this conversation (collectPriorResearch).
+  priorResearch = [],
   hasCampaignContext = false,
   mode = null,
   timeZone = null,
@@ -278,6 +281,12 @@ export function buildSimplePrompt({
 
   const sharedImagesBlock = buildSharedImagesBlock(sharedImages);
   if (sharedImagesBlock) parts.push(sharedImagesBlock);
+
+  // Research Blot already ran this chat. Same family as shared images: state of
+  // the conversation, not a rule. Without it a tool result vanishes at the end of
+  // its turn and Blot re-buys the same Ad Library page a few turns later.
+  const priorResearchBlock = renderPriorResearchBlock(priorResearch);
+  if (priorResearchBlock) parts.push(priorResearchBlock);
 
   // Format decider — only when planning/building a campaign, never on analyze
   // turns (a live campaign's formats are already set; analysis proposes new ones

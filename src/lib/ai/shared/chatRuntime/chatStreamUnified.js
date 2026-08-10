@@ -333,6 +333,12 @@ export async function* chatStreamUnified({
           // can stamp it onto messageMetadata; ChatMessage renders the
           // OpenResearchPanelCard, which opens the Research panel pre-loaded
           // with these ads.
+          //
+          // `research_results` means A SEARCH JUST RAN — one key, one card. A
+          // repeat of a search this conversation already ran comes back under
+          // `prior_research` instead (see researchCompetitorAds), which lands
+          // in no branch here on purpose: the model gets the ads, the chat gets
+          // no second identical card.
           yield { researchResults: parsed.research_results };
         } else if (part.toolName === "request_intake_card" && parsed.intake_card_request) {
           // The LLM called request_intake_card to surface an intake card

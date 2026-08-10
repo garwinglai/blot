@@ -23,6 +23,7 @@ import {
   renderAnchorBlock,
 } from "@/lib/ai/agents/blot/contextBlocks/creativePhase";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
+import { renderPriorResearchBlock } from "@/lib/ads/research/priorResearch";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 
 // The strategic rigor that makes a cohort actually TEST something: image-first,
@@ -221,7 +222,15 @@ function buildPlanContextLines(cp) {
  * @param {Object} args.creativePhase  the loadCreativePhaseContext result
  * @param {string} [args.businessContext]
  */
-export function buildSimpleCreativePrompt({ creativePhase = null, businessContext = "", timeZone = null } = {}) {
+export function buildSimpleCreativePrompt({
+  creativePhase = null,
+  businessContext = "",
+  timeZone = null,
+  // Competitor searches already run in this conversation (collectPriorResearch).
+  // The creative phase is exactly where Blot reaches for references, so without
+  // this it re-buys the same Ad Library page it pulled during planning.
+  priorResearch = [],
+} = {}) {
   const cp = creativePhase || {};
   const parts = [
     BLOT_VOICE,
@@ -244,6 +253,9 @@ export function buildSimpleCreativePrompt({ creativePhase = null, businessContex
   if (anchorBlock) parts.push(anchorBlock);
 
   parts.push(ANGLE_NARRATION_FORMAT);
+
+  const priorResearchBlock = renderPriorResearchBlock(priorResearch);
+  if (priorResearchBlock) parts.push(priorResearchBlock);
 
   if (businessContext) parts.push(`\n[BUSINESS CONTEXT]\n${businessContext}`);
 

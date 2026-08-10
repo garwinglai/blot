@@ -57,7 +57,7 @@ export function buildSimpleCreativeTools(ctx = {}) {
     ...images,
     ...perAd,
     ...planEdit,
-    research_competitor_ads: createResearchCompetitorAdsTool(),
+    research_competitor_ads: createResearchCompetitorAdsTool(ctx),
     web_search: webSearchTool,
     consult_product_catalog: createConsultProductCatalogTool(ctx),
     consult_brand_context: createConsultBrandContextTool(ctx),

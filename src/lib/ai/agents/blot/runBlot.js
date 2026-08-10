@@ -20,6 +20,7 @@ import { debitLLM } from "@/lib/billing/credits";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { buildSimplePrompt } from "./simple/buildSimplePrompt";
 import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
+import { collectPriorResearch } from "@/lib/ads/research/priorResearch";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
 import { resolveGatherImageVision } from "./simple/resolveGatherImageVision";
 import { buildSimpleTools } from "./simple/buildSimpleTools";
@@ -440,14 +441,25 @@ async function runBlotImpl(args) {
   // history; the system prompt only carries the RULE to trust it (see buildSimplePrompt).
   const planStateBlock = renderPlanStructure(activePlan, { isLive: activePlanIsLive });
 
+  // Competitor searches this conversation has already paid for, read back off the
+  // messages that carry them. A tool result never survives into the next turn's
+  // history, so without this Blot re-runs the same Ad Library search mid-build —
+  // buying the same page twice and dropping a second "View N competitor ads" card
+  // onto a turn where the user never asked for research. Feeds the prompt (so it
+  // doesn't need to re-search) and ctx (so a re-search is served from the thread).
+  const priorResearch = collectPriorResearch(history);
+
   const systemPrompt = simpleCreative
-    ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone })
+    ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone, priorResearch })
     : buildSimplePrompt({
         businessContext,
         campaignContext,
         timeZone,
         sharedImages,
         priorKnowledge,
+        // What competitor research already ran in this chat, so Blot answers from
+        // it instead of paying to pull the same page again.
+        priorResearch,
         // Per-turn directives + web-search + product context the route assembled (notification /
         // action / focused-recommendation handoffs, picker selections, multi-action). Previously
         // dropped here — buildSimplePrompt never received it — so those handoffs were silent.
@@ -509,6 +521,9 @@ async function runBlotImpl(args) {
     // competitor ad" — the only reliable way to tell it apart from the user's
     // own product once both are just urls sitting in history.
     history,
+    // Read by research_competitor_ads to short-circuit a repeat of a search this
+    // conversation already ran (no second paid pull, no duplicate research card).
+    priorResearch,
     imageUrls,
     referenceImageUrls: (productImages || []).filter((p) => p?.isReference && p?.url).map((p) => p.url),
     // Creative-phase signals — the creative tool surface only registers when

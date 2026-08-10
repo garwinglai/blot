@@ -65,7 +65,9 @@ export function buildSimpleTools(ctx = {}) {
   };
 
   // 3. Real work — research, web, image gen/edit, Meta reads + mutations.
-  const research = { research_competitor_ads: createResearchCompetitorAdsTool() };
+  // ctx carries this conversation's earlier pulls (ctx.priorResearch), so a
+  // repeat of the same search is served from the thread instead of bought again.
+  const research = { research_competitor_ads: createResearchCompetitorAdsTool(ctx) };
   const search = { web_search: webSearchTool };
   // See the owner's own site: open + screenshot any URL they paste and analyze it (reuses the
   // analyzer's scrape/tile/vision primitive). Ungated — this is a general-chat capability, not a

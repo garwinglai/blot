@@ -27,6 +27,11 @@ import { tool } from "ai";
 import { z } from "zod";
 import { searchAdLibrary } from "@/services/scrapeCreators/adLibrary";
 import { rankCompetitorAds } from "@/lib/ads/research/rankCompetitorAds";
+import {
+  collectPriorResearch,
+  findPriorResearch,
+  summarizePriorResearch,
+} from "@/lib/ads/research/priorResearch";
 
 // One ScrapeCreators call returns one page; show the whole page instead of
 // slicing it down. The provider bills per request, not per ad, so a page we
@@ -51,7 +56,7 @@ function userFacingResearchError(status) {
   return "Couldn't pull competitor ads right now. Please try again, or try a different keyword.";
 }
 
-export function createResearchCompetitorAdsTool() {
+export function createResearchCompetitorAdsTool(ctx = {}) {
   return tool({
     description:
       "Search the Meta Ad Library for competitor ADS matching a keyword and " +
@@ -109,6 +114,39 @@ export function createResearchCompetitorAdsTool() {
           media_type,
           country,
         });
+
+        // Already pulled this exact search in this conversation? Serve it from
+        // the thread. A tool result never survives into the next turn's history,
+        // so Blot re-calls this mid-build with no idea it already has the
+        // answer. Paying for the same page twice is the smaller half of the
+        // cost: the second pull also stamps research_results onto a turn the
+        // user never asked for research on, and the "View N competitor ads"
+        // card renders again out of nowhere. Returning under `prior_research`
+        // (not `research_results`) is what keeps the duplicate card off the
+        // chat — chatStreamUnified only lifts a card for `research_results`.
+        const prior = findPriorResearch(
+          ctx.priorResearch || collectPriorResearch(ctx.history),
+          { search_term: search_terms, media_type, country },
+        );
+        if (prior && prior.ads.length > 0) {
+          console.info("[blot:diag] research_competitor_ads: served from this chat's earlier pull, no API call", {
+            search_terms,
+            media_type,
+            country,
+            ad_count: prior.ads.length,
+          });
+          return JSON.stringify({
+            prior_research: {
+              ...summarizePriorResearch(prior),
+              note:
+                "You already ran this exact search earlier in this conversation, so nothing was searched again "
+                + "and no new research card was added. These ads are still loaded in the Research panel — the "
+                + "user opens it from the sidebar whenever they want. Answer from the list above. Do not tell "
+                + "the user you just searched, and do not point at a new card below your reply: there isn't "
+                + "one. Only search again for a genuinely different keyword, market, or format.",
+            },
+          });
+        }
 
         const { ads, cursor } = await searchAdLibrary({
           query: search_terms,
