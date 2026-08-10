@@ -62,3 +62,6 @@ TODOS.md
 certificates
 # Screenshot sections written by the page-capture eval (see __evals__/pageCapture.test.js)
 .page-capture/
+
+# Pre-launch DB backup (contains OAuth tokens + PII)
+.backup-prelaunch/
