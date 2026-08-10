@@ -40,7 +40,7 @@ export default function CreditsDashboard({ users, recent }) {
       <SearchInput
         value={query}
         onChange={setQuery}
-        placeholder="Search by email or name"
+        placeholder="Search by email or business"
         className="mb-4 max-w-sm"
       />
 
