@@ -72,6 +72,39 @@ describe("normalizeAd", () => {
     expect(ad.creative_video_url).toBeNull();
     expect(ad.ad_delivery_start_time).toBeNull();
   });
+
+  it("keeps the resized copy alongside the original, for the panel's grid", () => {
+    const ad = normalizeAd({
+      ad_archive_id: "1",
+      snapshot: {
+        images: [{
+          original_image_url: "https://x/full.jpg",
+          resized_image_url: "https://x/small.jpg",
+        }],
+      },
+    });
+    expect(ad.creative_image_url).toBe("https://x/full.jpg");
+    expect(ad.creative_thumb_url).toBe("https://x/small.jpg");
+  });
+
+  it("points both image urls at whichever one Meta gave us", () => {
+    const originalOnly = normalizeAd({
+      ad_archive_id: "1",
+      snapshot: { images: [{ original_image_url: "https://x/full.jpg" }] },
+    });
+    expect(originalOnly.creative_thumb_url).toBe("https://x/full.jpg");
+
+    const resizedOnly = normalizeAd({
+      ad_archive_id: "2",
+      snapshot: { images: [{ resized_image_url: "https://x/small.jpg" }] },
+    });
+    expect(resizedOnly.creative_image_url).toBe("https://x/small.jpg");
+  });
+
+  it("uses the poster frame for both on a video ad — there is no smaller one", () => {
+    const ad = normalizeAd(VIDEO_AD);
+    expect(ad.creative_thumb_url).toBe("https://scontent.fbcdn.net/poster.jpg");
+  });
 });
 
 describe("searchAdLibrary", () => {

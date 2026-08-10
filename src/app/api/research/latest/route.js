@@ -17,7 +17,9 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 
-// Confirm the user owns the conversation before reading/writing its messages.
+// Confirm the user owns the conversation before writing to its messages. Reads
+// lean on RLS instead (see GET) — this costs a round trip, and only the write
+// path is worth spending it on.
 async function ownsConversation(supabase, conversationId, userId) {
   const { data, error } = await supabase
     .from("conversations")
@@ -37,15 +39,19 @@ export async function GET(request) {
     const conversationId = request.nextUrl.searchParams.get("conversationId");
     if (!conversationId) return NextResponse.json({ research: null });
 
-    if (!(await ownsConversation(supabase, conversationId, user.id))) {
-      return NextResponse.json({ research: null });
-    }
-
-    // Pull the few most recent messages that carry research, then take the
-    // latest one that actually has ads (an empty search still stamps metadata).
+    // No ownership pre-flight here. This route is what the panel blocks on when
+    // it opens, and an extra sequential round trip to Supabase is latency the
+    // user watches. The read below already can't cross accounts: chat_messages'
+    // SELECT policy scopes rows to conversations owned by auth.uid(), and this
+    // client carries the user's session — a foreign id returns nothing. (The PUT
+    // still checks explicitly, so a write gets a real 403 rather than silence.)
+    //
+    // Select only the research key. Message metadata also carries plan, creative
+    // and tool payloads, so `select(metadata)` shipped tens of KB per row to read
+    // one field out of ten rows.
     const { data, error } = await supabase
       .from("chat_messages")
-      .select("metadata, created_at")
+      .select("research:metadata->research_results")
       .eq("conversation_id", conversationId)
       .not("metadata->research_results", "is", null)
       .order("created_at", { ascending: false })
@@ -55,8 +61,10 @@ export async function GET(request) {
       return NextResponse.json({ research: null });
     }
 
+    // Take the latest one that actually has ads (an empty search still stamps
+    // metadata, and clearing the panel writes an empty set).
     const research = (data || [])
-      .map((row) => row.metadata?.research_results)
+      .map((row) => row.research)
       .find((r) => Array.isArray(r?.ads) && r.ads.length > 0) || null;
 
     return NextResponse.json({ research });

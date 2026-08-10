@@ -82,6 +82,7 @@ export default function ImportHero({
 }) {
   const [url, setUrl] = useState(sourceUrl || "");
   const [validationError, setValidationError] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
   const hasSyncedRef = useRef(false);
 
   // Sync sourceUrl from SWR on first load (initial state may be empty)
@@ -92,22 +93,34 @@ export default function ImportHero({
     }
   }, [sourceUrl]);
 
+  // The parent's isLoading only flips once the import stream opens, and a credit
+  // check runs before that. Without this the button looks dead for that round
+  // trip, so hold a click state of our own until the checklist takes over.
+  useEffect(() => {
+    if (isLoading) setSubmitting(false);
+  }, [isLoading]);
+
   const displayError = error || validationError;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setValidationError(null);
     onClearError?.();
 
     const trimmed = url.trim();
-    if (!trimmed || isLoading) return;
+    if (!trimmed || isLoading || submitting) return;
 
     if (!isValidUrl(trimmed)) {
       setValidationError("Please enter a valid URL (e.g. yoursite.com)");
       return;
     }
 
-    onImport(trimmed);
+    setSubmitting(true);
+    try {
+      await onImport(trimmed);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleChange = (e) => {
@@ -147,16 +160,27 @@ export default function ImportHero({
           value={url}
           onChange={handleChange}
           placeholder="yoursite.com"
-          className={`flex-1 min-w-0 bg-transparent text-slate text-xs px-2.5 py-1.5 rounded-md border outline-none placeholder:text-slate/60 focus:border-slate ${
+          disabled={submitting}
+          className={`flex-1 min-w-0 bg-transparent text-slate text-xs px-2.5 py-1.5 rounded-md border outline-none placeholder:text-slate/60 focus:border-slate disabled:opacity-60 ${
             displayError ? "border-apricot/60" : "border-silver"
           }`}
         />
         <button
           type="submit"
-          disabled={!url.trim()}
-          className="nav-glow-border-ink text-xs font-medium text-paper px-8 py-1.5 rounded-md disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+          disabled={!url.trim() || submitting}
+          aria-busy={submitting}
+          className={`nav-glow-border-ink text-xs font-medium text-paper w-32 py-1.5 rounded-md shrink-0 ${
+            submitting ? "cursor-wait" : "disabled:opacity-50 disabled:cursor-not-allowed"
+          }`}
         >
-          Analyze
+          {submitting ? (
+            <span className="flex items-center justify-center gap-1.5">
+              <span className="w-3 h-3 rounded-full border-2 border-paper/30 border-t-paper animate-spin" />
+              Analyzing
+            </span>
+          ) : (
+            "Analyze"
+          )}
         </button>
       </form>
 

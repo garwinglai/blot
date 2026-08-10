@@ -4,13 +4,15 @@ import { ArrowTopRightOnSquareIcon, BookmarkIcon, Square2StackIcon, TrashIcon } 
 import { BookmarkIcon as BookmarkSolidIcon, PlayCircleIcon } from "@heroicons/react/24/solid";
 import Tooltip from "@/components/ui/Tooltip";
 import { BrandLogo, PlatformLinks, StatusLine } from "./adShared";
-import { useMediaSrc, researchDragData } from "./media";
+import { useMediaSrc, cardImageUrl, researchDragData } from "./media";
 
 function CreativeMedia({ ad }) {
-  // The real ad creative (image, or a video's poster frame). Direct CDN url
-  // first, our proxy on error (defeats ad blockers), then the brand logo if
-  // both fail — fbcdn urls are signed and expire, so a saved ad may 404 later.
-  const { src, onError, failed } = useMediaSrc(ad.creative_image_url);
+  // The real ad creative (image, or a video's poster frame), at card size —
+  // cardImageUrl picks the resized copy so the grid isn't downloading full-res
+  // originals to fill 250px squares. Direct CDN url first, our proxy on error
+  // (defeats ad blockers), then the brand logo if both fail — fbcdn urls are
+  // signed and expire, so a saved ad may 404 later.
+  const { src, onError, failed } = useMediaSrc(cardImageUrl(ad));
   if (!src || failed) {
     return <BrandLogo pageId={ad.page_id} pageName={ad.page_name} />;
   }
@@ -21,6 +23,7 @@ function CreativeMedia({ ad }) {
         src={src}
         alt={`${ad.page_name || "Brand"} ad creative`}
         loading="lazy"
+        decoding="async"
         onError={onError}
         className="absolute inset-0 w-full h-full object-cover bg-slate/8"
       />

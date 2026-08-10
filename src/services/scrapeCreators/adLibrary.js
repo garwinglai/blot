@@ -9,7 +9,8 @@
  * normalizeAd() maps the ScrapeCreators shape onto the Meta-style contract the
  * Research panel already consumes (ad_creative_bodies, page_id, ad_snapshot_url,
  * etc.) so the UI did not have to change. New: creative_image_url /
- * creative_video_url — the real ad creative, which the official API never gave us.
+ * creative_thumb_url / creative_video_url — the real ad creative, which the
+ * official API never gave us.
  *
  * Note: fbcdn creative URLs are signed and expire (~days). Fine for live display;
  * a saved ad's creative will eventually 404 (its text + library link survive).
@@ -17,19 +18,36 @@
 
 import { scGet } from "./client";
 
-/** Best-effort creative URLs across image / video / carousel display formats. */
+/**
+ * Best-effort creative URLs across image / video / carousel display formats.
+ *
+ * Two image urls, not one. `creative_image_url` is the full-resolution original —
+ * what the detail modal shows and what a card dragged into chat hands the image
+ * model. `creative_thumb_url` is Meta's own resized copy, for the panel's grid.
+ * The originals routinely weigh 1-2 MB each, so a 26-ad page spent tens of
+ * megabytes drawing 250px squares. Meta signs these urls, so we cannot ask the
+ * CDN to resize one ourselves (any added param 403s) — taking the smaller url it
+ * already gave us is the only lever.
+ */
 function extractCreative(snapshot = {}) {
   const video = snapshot.videos?.[0];
   if (video) {
+    // A video's poster frame is already display-sized; there is no smaller one.
+    const poster = video.video_preview_image_url || null;
     return {
-      creative_image_url: video.video_preview_image_url || null,
+      creative_image_url: poster,
+      creative_thumb_url: poster,
       creative_video_url: video.video_sd_url || video.video_hd_url || null,
     };
   }
   const image = snapshot.images?.[0] || snapshot.cards?.[0];
-  const creative_image_url =
-    image?.original_image_url || image?.resized_image_url || image?.image_url || null;
-  return { creative_image_url, creative_video_url: null };
+  const original = image?.original_image_url || null;
+  const resized = image?.resized_image_url || image?.image_url || null;
+  return {
+    creative_image_url: original || resized,
+    creative_thumb_url: resized || original,
+    creative_video_url: null,
+  };
 }
 
 /**

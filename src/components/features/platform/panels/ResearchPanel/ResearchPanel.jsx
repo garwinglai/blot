@@ -13,6 +13,7 @@ import {
 import { filterByMedia, mediaCounts, mediaFilterToApi } from "@/lib/ads/research/mediaKind";
 import { sortResearchAds } from "@/lib/ads/research/sortResearchAds";
 import ResearchTip from "./ResearchTip";
+import ResearchSkeleton from "./ResearchSkeleton";
 import ResearchFilters from "./ResearchFilters";
 import SavedLibrary from "./SavedLibrary";
 import CompetitorAdCard from "./CompetitorAdCard";
@@ -20,7 +21,7 @@ import CompetitorAdModal from "./CompetitorAdModal";
 
 export default function ResearchPanel() {
   const { panelData, openTick, activeConversationId } = useWorkspace();
-  const { ads: savedAds, savedIds, mutate } = useSavedCompetitorAds();
+  const { ads: savedAds, savedIds, isLoading: savedLoading, mutate } = useSavedCompetitorAds();
 
   // Identity comes from the workspace (mirrors useConversations.currentId), NOT
   // useParams — new chat and replaceState-based switches don't update route
@@ -46,7 +47,15 @@ export default function ResearchPanel() {
   // "All" in the panel means "whatever that search covered", not "everything".
   const [searchMediaType, setSearchMediaType] = useState("ALL");
   const [selectedAd, setSelectedAd] = useState(null);
-  const [loading, setLoading] = useState(false);
+  // Start loading when a saved set is about to be restored, so opening the panel
+  // lands on a skeleton rather than flashing "Find competitor ads" at someone
+  // whose research is one fetch away. Effects run after the first paint, so
+  // useState(false) here guarantees a frame of the wrong screen — and that frame
+  // is the whole panel reading as empty. Nothing to restore (a fresh chat, or a
+  // chat card that already handed us its ads) starts false and stays false.
+  const [loading, setLoading] = useState(
+    () => !!activeConversationId && !panelData?.ads?.length,
+  );
   const [loadingMore, setLoadingMore] = useState(false);
   // Last failed save/unsave, shown under the header until the next attempt.
   const [actionError, setActionError] = useState(null);
@@ -406,16 +415,20 @@ export default function ResearchPanel() {
 
       <div className="@container flex-1 min-h-0 overflow-y-auto mt-3">
         {activeTab === "saved" ? (
-          <SavedLibrary
-            rows={savedAds}
-            onUnsave={handleUnsaveByRowId}
-            onOpenAd={setSelectedAd}
-          />
+          // Same rule as the search grid: while the fetch is out, a skeleton.
+          // "No saved ads yet" is a claim, and it must not be made before we know.
+          savedLoading && savedAds.length === 0 ? (
+            <ResearchSkeleton count={4} />
+          ) : (
+            <SavedLibrary
+              rows={savedAds}
+              onUnsave={handleUnsaveByRowId}
+              onOpenAd={setSelectedAd}
+            />
+          )
         ) : (
           <>
-            {loading && searchAds.length === 0 && (
-              <p className="text-sm text-slate/65 text-center mt-8">Loading research…</p>
-            )}
+            {loading && searchAds.length === 0 && <ResearchSkeleton />}
             {!loading && searchAds.length === 0 && (
               <EmptyState
                 icon={<MagnifyingGlassIcon className="w-10 h-10" />}

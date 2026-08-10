@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mediaProxy, srcForStage } from "../media";
+import { mediaProxy, srcForStage, cardImageUrl } from "../media";
 
 describe("mediaProxy", () => {
   it("routes Meta CDN hosts (and subdomains) through our proxy", () => {
@@ -27,6 +27,35 @@ describe("mediaProxy", () => {
     expect(mediaProxy(null)).toBe(null);
     expect(mediaProxy("")).toBe("");
     expect(mediaProxy("not a url")).toBe("not a url");
+  });
+});
+
+describe("cardImageUrl", () => {
+  const thumb = "https://scontent.cdninstagram.com/v/thumb.jpg";
+  const full = "https://scontent.cdninstagram.com/v/original.jpg";
+
+  it("prefers the resized copy — a grid card must not pull a 1-2 MB original", () => {
+    expect(cardImageUrl({ creative_thumb_url: thumb, creative_image_url: full })).toBe(thumb);
+  });
+
+  it("falls back to the original for ads researched before the thumb existed", () => {
+    expect(cardImageUrl({ creative_image_url: full })).toBe(full);
+  });
+
+  it("uses the rehosted copy on a saved ad — its thumb url has expired", () => {
+    // Saving swaps creative_image_url for our durable bucket url and parks the
+    // original fbcdn one. The thumb is never rehosted, so it must lose here.
+    const saved = {
+      creative_thumb_url: thumb,
+      creative_image_url: "https://abc.supabase.co/storage/v1/object/public/x.jpg",
+      creative_image_url_original: full,
+    };
+    expect(cardImageUrl(saved)).toBe(saved.creative_image_url);
+  });
+
+  it("returns null rather than throwing when there is no ad or no creative", () => {
+    expect(cardImageUrl(null)).toBe(null);
+    expect(cardImageUrl({})).toBe(null);
   });
 });
 
