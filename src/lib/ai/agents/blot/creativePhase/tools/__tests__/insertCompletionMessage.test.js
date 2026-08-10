@@ -21,13 +21,36 @@ function makeSupabase() {
   return { supabase, inserted };
 }
 
-async function messageFor({ filled, requested, outOfCredits = false }) {
+async function messageFor({ filled, requested, outOfCredits = false, canceled = false }) {
   const { supabase, inserted } = makeSupabase();
-  await insertCompletionMessage({ supabase, planId: "p1", filled, requested, outOfCredits });
+  await insertCompletionMessage({ supabase, planId: "p1", filled, requested, outOfCredits, canceled });
   return inserted[0]?.content || "";
 }
 
 describe("insertCompletionMessage — honest about partial failures, never hides them", () => {
+  // The owner pressed Stop. The unbuilt ads are their decision, not a defect —
+  // "hit a snag" or "try again" here sends them hunting for a problem.
+  it("canceled with ads built → says stopped, keeps what landed, no failure framing", async () => {
+    const msg = await messageFor({ filled: 2, requested: 3, canceled: true });
+    expect(msg).toMatch(/^Stopped\./);
+    expect(msg).toMatch(/built 2 ads/i);
+    expect(msg).not.toMatch(/snag|couldn't|hiccup/i);
+  });
+
+  it("canceled with nothing built → says nothing was built and that it wasn't charged", async () => {
+    const msg = await messageFor({ filled: 0, requested: 3, canceled: true });
+    expect(msg).toMatch(/Stopped, nothing was built/i);
+    expect(msg).toMatch(/weren't charged/i);
+    // Must not fall through to the "I couldn't build the ads" failure copy.
+    expect(msg).not.toMatch(/couldn't build/i);
+  });
+
+  it("cancel wins over the out-of-credits copy when both are set", async () => {
+    const msg = await messageFor({ filled: 1, requested: 3, outOfCredits: true, canceled: true });
+    expect(msg).toMatch(/^Stopped\./);
+    expect(msg).not.toMatch(/ran out of credits/i);
+  });
+
   it("all built → plain done", async () => {
     const msg = await messageFor({ filled: 3, requested: 3 });
     expect(msg).toMatch(/^Done — I built the 3 ads/);

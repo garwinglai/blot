@@ -72,6 +72,27 @@ export function getPhaseState(lockedState) {
     confirmed_counts: normalizeConfirmedCounts(ps.confirmed_counts),
     proposed_plan: ps.proposed_plan || null,
     generation_progress: ps.generation_progress || null,
+    // Set by the cancel route when the owner hits Stop on the generating card.
+    // The fan-out build reads it between boxes and bails, which is the only way
+    // to stop it — the build runs detached from any request, so there is no
+    // signal to abort. MUST be listed here: setPhaseState rebuilds the slot from
+    // getPhaseState, so a key this function doesn't return is erased by the very
+    // next patch (the build's own progress write would clear the stop).
+    canceled_at: typeof ps.canceled_at === "string" ? ps.canceled_at : null,
+    // Who currently owns building this cohort, and how many runs in a row have
+    // finished having built nothing. See generationLease.js — these are what
+    // make a build recoverable instead of silently abandoned. Same erasure rule
+    // as canceled_at: absent here means wiped by the next patch.
+    generation_lease: ps.generation_lease && typeof ps.generation_lease === "object"
+      ? ps.generation_lease
+      : null,
+    barren_attempts: Number.isInteger(ps.barren_attempts) ? ps.barren_attempts : 0,
+    // The user's own words for a look to carry across the cohort, parked here by
+    // the tool that starts the build so the run that picks it up (possibly a
+    // later one, possibly the cron) briefs the same way the first one would.
+    generation_style_note: typeof ps.generation_style_note === "string"
+      ? ps.generation_style_note
+      : null,
     approved_plan_hash: ps.approved_plan_hash || null,
     last_active_ad_index: typeof ps.last_active_ad_index === "number" ? ps.last_active_ad_index : 0,
     // Vision catalog of the user's shared images, keyed by asset_id. Cached
@@ -122,6 +143,10 @@ export function defaultPhaseState() {
     confirmed_counts: null,
     proposed_plan: null,
     generation_progress: null,
+    canceled_at: null,
+    generation_lease: null,
+    barren_attempts: 0,
+    generation_style_note: null,
     approved_plan_hash: null,
     last_active_ad_index: 0,
   };

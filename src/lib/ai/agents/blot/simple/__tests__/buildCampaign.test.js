@@ -5,11 +5,8 @@ vi.mock("../proposeCampaignPlan", async (orig) => {
   const actual = await orig();
   return { ...actual, runCampaignPlanEmit: vi.fn() };
 });
-// The seed/build collaborators are spied so we can assert they're NOT called on
-// an emit bail (and would be on success).
-vi.mock("@/lib/ai/agents/blot/creativePhase/generation/buildCohortCreatives", () => ({
-  buildCohortCreatives: vi.fn(async () => ({ filled: 0 })),
-}));
+// The seed collaborator is spied so we can assert it's NOT called on an emit
+// bail (and would be on success).
 vi.mock("@/lib/ai/agents/blot/creativePhase/generation/seedCohort", () => ({
   seedCreativesFromAngles: vi.fn(() => []),
   applyAssetMapping: vi.fn((boxes) => ({ boxes, placed: [], unplaceable: [] })),
@@ -35,8 +32,18 @@ vi.mock("@/services/assets/resolveAssetUrls", () => ({
 import { createBuildCampaignTool } from "../buildCampaign";
 import { runCampaignPlanEmit } from "../proposeCampaignPlan";
 import { seedCreativesFromAngles, applyAssetMapping } from "@/lib/ai/agents/blot/creativePhase/generation/seedCohort";
-import { buildCohortCreatives } from "@/lib/ai/agents/blot/creativePhase/generation/buildCohortCreatives";
-import { loadDraft } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
+import { loadDraft, patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
+import { PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
+
+/**
+ * The tool hands the build off DURABLY — it seeds the boxes and marks the
+ * cohort `generating`, and runGeneration (kicked by the client, swept by cron)
+ * executes it inside a request that stays open. It deliberately does NOT run
+ * the build itself: it used to, in a detached promise that died with the chat
+ * response and left drafts wedged on `generating` forever.
+ */
+const flippedToGenerating = () =>
+  patchPhaseState.mock.calls.some(([, , , patch]) => patch?.status === PHASE_STATUSES.GENERATING);
 
 const baseArgs = {
   daily_budget_cents: 10000,
@@ -60,7 +67,7 @@ describe("build_campaign", () => {
 
     expect(out).toBe(bounce);
     expect(seedCreativesFromAngles).not.toHaveBeenCalled();
-    expect(buildCohortCreatives).not.toHaveBeenCalled();
+    expect(flippedToGenerating()).toBe(false);
   });
 
   it("on a successful emit, seeds boxes and reports build_started with counts", async () => {
@@ -82,9 +89,8 @@ describe("build_campaign", () => {
     expect(out.angle_count).toBe(1);
     expect(seedCreativesFromAngles).toHaveBeenCalledTimes(1);
 
-    // The build is kicked in a background microtask after execute returns.
-    await new Promise((r) => setTimeout(r, 0));
-    expect(buildCohortCreatives).toHaveBeenCalledTimes(1);
+    // Handed off durably, not executed here.
+    expect(flippedToGenerating()).toBe(true);
   });
 
   const okEmit = (id) => JSON.stringify({
@@ -133,7 +139,7 @@ describe("build_campaign", () => {
     // Critically: no re-seed, no re-kick over the live cohort.
     await new Promise((r) => setTimeout(r, 0));
     expect(seedCreativesFromAngles).not.toHaveBeenCalled();
-    expect(buildCohortCreatives).not.toHaveBeenCalled();
+    expect(flippedToGenerating()).toBe(false);
   });
 
   it("RESUMES a half-built orphan (plan row exists, no cohort) by seeding + building it", async () => {
@@ -151,8 +157,7 @@ describe("build_campaign", () => {
     expect(out.build_started).toBe(true);
     expect(seedCreativesFromAngles).toHaveBeenCalledTimes(1);
 
-    await new Promise((r) => setTimeout(r, 0));
-    expect(buildCohortCreatives).toHaveBeenCalledTimes(1);
+    expect(flippedToGenerating()).toBe(true);
   });
 
   // ── Reference ads dragged in from the Research panel ──────────────────────

@@ -98,6 +98,44 @@ describe("phaseState helpers", () => {
     expect(open[0].id).toBe(HARD_GAP_IDS.ANGLES_CONFIRMED);
   });
 
+  // The Stop flag is read by the detached build between ads. setPhaseState
+  // rebuilds the slot from getPhaseState, so a key getPhaseState doesn't return
+  // is erased by the next patch — and the build's own progress write happens
+  // constantly. If this breaks, Stop silently stops stopping.
+  it("keeps canceled_at through an unrelated phase_state patch", () => {
+    const canceledAt = "2026-08-10T04:00:00.000Z";
+    const locks = setPhaseState({}, { status: PHASE_STATUSES.GENERATING, canceled_at: canceledAt });
+    expect(getPhaseState(locks).canceled_at).toBe(canceledAt);
+
+    const afterProgress = setPhaseState(locks, {
+      generation_progress: { total: 3, completed: 1, current_angle: "Pain", started_at: canceledAt },
+    });
+    expect(getPhaseState(afterProgress).canceled_at).toBe(canceledAt);
+  });
+
+  // The lease is written and re-read constantly during a build. If a patch
+  // erased it, every run would look unowned and several would build the same
+  // ads at once — the exact double-spend the lease exists to prevent.
+  it("keeps the lease and the attempt count through an unrelated patch", () => {
+    const lease = { owner_id: "run_1", heartbeat_at: "2026-08-10T04:00:00.000Z" };
+    const locks = setPhaseState({}, { generation_lease: lease, barren_attempts: 2 });
+    const after = setPhaseState(locks, { status: PHASE_STATUSES.GENERATING });
+    expect(getPhaseState(after).generation_lease).toEqual(lease);
+    expect(getPhaseState(after).barren_attempts).toBe(2);
+  });
+
+  it("defaults the lease to null and the attempt count to 0", () => {
+    expect(getPhaseState({}).generation_lease).toBeNull();
+    expect(getPhaseState({}).barren_attempts).toBe(0);
+    // A non-integer count must not poison the >= comparison that stops retries.
+    expect(getPhaseState({ phase_state: { barren_attempts: "3" } }).barren_attempts).toBe(0);
+  });
+
+  it("defaults canceled_at to null and ignores a non-string value", () => {
+    expect(getPhaseState({}).canceled_at).toBeNull();
+    expect(getPhaseState({ phase_state: { canceled_at: true } }).canceled_at).toBeNull();
+  });
+
   it("persists reconciliation on phase_state and round-trips through getPhaseState", () => {
     const rec = { intended_ad_count: 6, intended_angle_count: 3, plan_asset_count: 2, total_asset_count: 5, has_assets: true };
     const locks = setPhaseState({}, { reconciliation: rec });

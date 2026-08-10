@@ -9,6 +9,7 @@ import {
   ROW_KEYS,
 } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { getPhaseState, PHASE_STATUSES } from "@/lib/ai/agents/blot/creativePhase/phaseState";
+import { isLeaseStale } from "@/lib/ai/agents/blot/creativePhase/generation/leaseFreshness";
 import { broadcastPlanAdsUpdate } from "./planAdsBroadcast";
 
 /**
@@ -42,6 +43,15 @@ import { broadcastPlanAdsUpdate } from "./planAdsBroadcast";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v) => typeof v === "string" && UUID_PATTERN.test(v);
+
+/**
+ * How many times one mount will chain run-generation before letting go. Each
+ * pass is a full function invocation, so this is a very large cohort's worth of
+ * work — it exists only so a server bug that always answers `incomplete` can't
+ * spin a browser tab forever. Hitting it leaves the draft in `generating`, which
+ * the cron then settles.
+ */
+const MAX_GENERATION_PASSES = 12;
 
 async function fetchDraft(planId) {
   const res = await fetch(`/api/cohort-drafts/${encodeURIComponent(planId)}`);
@@ -88,6 +98,65 @@ export function useCohortDraft(planId) {
     () => deriveCounts(draft?.creatives || []),
     [draft?.creatives],
   );
+
+  // ── Drive the build ────────────────────────────────────────────────────
+  //
+  // A draft in `generating` is a durable statement that ads are owed, not proof
+  // that anything is building them. Nothing runs creative generation in the
+  // background any more (it can't survive on serverless — see generationLease.js),
+  // so whoever is looking at the draft is responsible for making sure a run is
+  // in flight. That is what makes a build orphaned by a closed laptop or a
+  // dropped connection resume the moment the owner opens the page.
+  //
+  // Calling this more than necessary is harmless and expected: the server's lease
+  // means only one run ever builds, and everyone else is told `held`. The guard
+  // below is purely to avoid pointless requests from THIS tab.
+  //
+  // `incomplete` means the run filled what it could and more boxes remain — a
+  // cohort too big for one function invocation. We immediately go again, which
+  // is how the build finishes without ever needing a single long-running job.
+  // Re-derived from every poll, which is what makes this self-healing rather
+  // than one-shot: when the run that holds the lease dies, its heartbeat stops,
+  // the next poll shows a stale lease, and that dep change re-fires this effect.
+  // Without watching the lease, a tab that was told "someone else is building"
+  // would never look again, and a build orphaned right after would sit until the
+  // cron swept it.
+  const runningRef = useRef(false);
+  const phase = getPhaseState(draft?.locked_state);
+  const phaseStatus = phase.status;
+  // A plain boolean, recomputed each poll, so the effect's dependency flips at
+  // exactly the moment the owner is declared dead — no timers, no object deps.
+  const leaseIsStale = isLeaseStale(phase.generation_lease);
+  useEffect(() => {
+    if (!validId || phaseStatus !== PHASE_STATUSES.GENERATING) return;
+    if (runningRef.current) return;
+    // Someone is provably alive and building. Leave them to it.
+    if (!leaseIsStale) return;
+
+    let canceled = false;
+    runningRef.current = true;
+    (async () => {
+      try {
+        // Chain until the server says there's nothing left for us to drive.
+        for (let pass = 0; pass < MAX_GENERATION_PASSES && !canceled; pass++) {
+          const res = await fetch(`/api/cohort-drafts/${encodeURIComponent(validId)}/run-generation`, {
+            method: "POST",
+          });
+          if (!res.ok) break;
+          const body = await res.json().catch(() => ({}));
+          await mutate();
+          if (!body?.incomplete) break;
+        }
+      } catch {
+        // Network blip. The poll keeps running and this effect re-fires on the
+        // next status read, so a failed kick retries on its own.
+      } finally {
+        runningRef.current = false;
+      }
+    })();
+
+    return () => { canceled = true; };
+  }, [validId, phaseStatus, leaseIsStale, mutate]);
 
   // Detect the generating → ready_for_edit transition. When polling catches
   // the flip, runBatch has just inserted the post-generation chat message

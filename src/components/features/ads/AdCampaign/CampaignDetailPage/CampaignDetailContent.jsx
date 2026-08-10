@@ -341,6 +341,25 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
   // on Campaign / Ad sets / Ads / Review instead of each page carrying its own.
   const generatingCreatives =
     getPhaseState(readinessCohort?.locked_state).status === PHASE_STATUSES.GENERATING;
+  // Stop button on that card. The build runs detached from any request, so this
+  // writes a flag the orchestrator reads between ads rather than killing it: the
+  // ad mid-render still lands, everything unstarted is skipped. Also the way out
+  // of a build whose instance died — the draft would otherwise sit on
+  // `generating` with editing locked and nothing left to finish it.
+  const handleCancelGeneration = useCallback(async () => {
+    if (!plan?.id) return;
+    try {
+      await fetch(`/api/cohort-drafts/${plan.id}/cancel-generation`, { method: "POST" });
+    } finally {
+      // Refresh either way. On a failed request the draft is unchanged and the
+      // card stays up, which is the honest outcome — nothing was stopped.
+      await refreshReadinessCohort?.();
+      // The build posts a "Stopped" line when it notices. useCohortDraft only
+      // announces generating → ready_for_edit, so a cancel with nothing built
+      // (which lands on `discussing`) needs this to reach the chat panel.
+      window.dispatchEvent(new CustomEvent("blot:generation-complete"));
+    }
+  }, [plan?.id, refreshReadinessCohort]);
   const {
     ready: creativesReady,
     missing: missingAdSets,
@@ -963,6 +982,7 @@ export default function CampaignDetailContent({ campaignId, initialTab, navTick,
             <GeneratingBanner
               // Already on Ads: the button would go nowhere, so it drops out.
               onViewAds={resolvedStep === "creative" ? null : () => setViewedStep("creative")}
+              onCancel={handleCancelGeneration}
             />
           )}
           <WizardFooter

@@ -25,7 +25,6 @@ import {
 } from "./sharedHelpers";
 import { PHASE_STATUSES } from "../phaseState";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
-import { buildCohortCreatives } from "../generation/buildCohortCreatives";
 
 export function createGenerateRemainingCreativesTool(ctx) {
   const { supabase, userId } = ctx;
@@ -86,6 +85,13 @@ export function createGenerateRemainingCreativesTool(ctx) {
         // generating, run in the background, settle to ready_for_edit + announce.
         await patchPhaseState(supabase, userId, planId, {
           status: PHASE_STATUSES.GENERATING,
+          // Clear a Stop from a previous run, else this build cancels itself.
+          canceled_at: null,
+          // Fresh build: forget an earlier build's failed attempts, and hand the
+          // user's look note to whichever run ends up doing the work.
+          barren_attempts: 0,
+          generation_lease: null,
+          generation_style_note: style_note || null,
           generation_progress: {
             total: (creatives || []).length,
             completed: (creatives || []).length - openBoxes.length,
@@ -94,29 +100,11 @@ export function createGenerateRemainingCreativesTool(ctx) {
           },
         });
 
-        Promise.resolve().then(async () => {
-          let filled = 0;
-          let requested = null;
-          let outOfCredits = false;
-          try {
-            const res = await buildCohortCreatives({
-              ctx, supabase, userId, planId, plan, product, styleNote: style_note || null,
-            });
-            filled = res?.filled || 0;
-            outOfCredits = !!res?.outOfCredits;
-            if (Number.isInteger(res?.requested)) requested = res.requested;
-          } catch (err) {
-            console.error("[generate_remaining_creatives] build failed", {
-              plan_id: planId, error: err?.message,
-            });
-          }
-          await patchPhaseState(supabase, userId, planId, { status: PHASE_STATUSES.READY_FOR_EDIT });
-          await insertCompletionMessage({ supabase, planId, filled, requested, outOfCredits });
-          console.log("[generate_remaining_creatives] done", { plan_id: planId, filled });
-        }).catch((err) => console.error("[generate_remaining_creatives] background unhandled", {
-          plan_id: planId, err: err?.message,
-        }));
-
+        // No background promise here any more. Flipping the status IS the
+        // handoff — the work is a durable fact and runGeneration owns executing
+        // it, inside a request that stays open. The detached promise this
+        // replaces died with its chat response and left the draft wedged on
+        // `generating`; see generationLease.js.
         return JSON.stringify({ ok: true, started: true, remaining: openBoxes.length });
 
       } catch (err) {
@@ -129,7 +117,7 @@ export function createGenerateRemainingCreativesTool(ctx) {
   });
 }
 
-export async function insertCompletionMessage({ supabase, planId, filled, requested = null, outOfCredits = false }) {
+export async function insertCompletionMessage({ supabase, planId, filled, requested = null, outOfCredits = false, canceled = false }) {
   try {
     const { data: plan } = await supabase
       .from("campaign_plans")
@@ -148,7 +136,14 @@ export async function insertCompletionMessage({ supabase, planId, filled, reques
     // owner needs to know: the ads that finished are theirs, and the ones that
     // didn't cost them nothing (a refused generation is refunded at the source).
     // "Some ads hit a snag" would send them hunting for a problem that isn't one.
-    if (outOfCredits) {
+    // The owner pressed Stop. The unbuilt ads aren't a failure and weren't
+    // charged, so don't offer a retry as if something broke — just say where
+    // things stand and leave the next move to them.
+    if (canceled) {
+      content = filled > 0
+        ? `Stopped. I'd already built ${filled} ${adWord} and ${filled === 1 ? "it's" : "they're"} saved in the editor on the left. Say "finish the rest" whenever you want the others, or tell me what to change first.`
+        : `Stopped, nothing was built. You weren't charged for the ads that didn't generate. Tell me what you'd like to change and we'll go again.`;
+    } else if (outOfCredits) {
       const built = filled > 0
         ? `I built ${filled} of ${requested} ${adWord} before that, and ${filled === 1 ? "it's" : "they're"} saved in the editor on the left. `
         : "";

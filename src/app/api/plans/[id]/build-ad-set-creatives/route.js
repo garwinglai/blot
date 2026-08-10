@@ -95,7 +95,12 @@ export async function POST(request, { params }) {
   // Flip to GENERATING so every plan surface shows the loading state, fill the
   // open boxes (resumable — only builds what's not complete), then settle. Meter
   // against this user so image credits are debited.
-  await patchPhaseState(supabase, user.id, planId, { status: PHASE_STATUSES.GENERATING });
+  // canceled_at cleared alongside the flip — a Stop left over from an earlier
+  // build would make this one bail on its first box.
+  await patchPhaseState(supabase, user.id, planId, {
+    status: PHASE_STATUSES.GENERATING,
+    canceled_at: null,
+  });
   try {
     const result = await buildCohortCreatives({
       ctx: { imageModel: null, userId: user.id, supabase },

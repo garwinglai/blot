@@ -7,7 +7,7 @@
  * that already exist, in order:
  *   1. Emit the plan brief (runCampaignPlanEmit — the production plan pipeline).
  *   2. Seed the creative boxes from the agreed angles (seedCreativesFromAngles).
- *   3. Kick the fan-out orchestrator to build every creative (buildCohortCreatives).
+ *   3. Mark the cohort as pending generation, for runGeneration to own and build.
  *
  * The plan card renders immediately (brief done); the creatives fill in the tab as
  * each lands. Nothing here authors strategy — the angles and copy are the LLM's,
@@ -25,8 +25,6 @@ import { buildDestinationCheckNote } from "@/lib/ads/plan/checkPlanDestination";
 import { distributeAdsAcrossAngles } from "./generateCreativeSet";
 import { angleProposalSchema, assetMappingSchema } from "@/lib/ai/agents/blot/creativePhase/tools/proposeCreativePlan";
 import { seedCreativesFromAngles, applyAssetMapping } from "@/lib/ai/agents/blot/creativePhase/generation/seedCohort";
-import { buildCohortCreatives } from "@/lib/ai/agents/blot/creativePhase/generation/buildCohortCreatives";
-import { insertCompletionMessage } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
 import { loadDraft, writeDraft, patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
 import {
   PHASE_STATUSES, HARD_GAP_IDS, closeHardGap, defaultHardGaps,
@@ -274,6 +272,13 @@ export function createBuildCampaignTool(context) {
           confirmed_counts: { ad_count: planAdCount, angle_count: angles.length },
           hard_gaps: hardGaps,
           status: PHASE_STATUSES.GENERATING,
+          // Clear any Stop from a previous run. Without this a build that was
+          // canceled once leaves the flag set and every future build for this
+          // plan cancels itself on its first box. Same for a stale lease or a
+          // previous build's failed-attempt count.
+          canceled_at: null,
+          generation_lease: null,
+          barren_attempts: 0,
           generation_progress: {
             total: seeded.length,
             completed: 0,
@@ -282,20 +287,18 @@ export function createBuildCampaignTool(context) {
           },
         });
 
-        // ── 3. Kick the fan-out build in the background; announce on completion ──
-        Promise.resolve().then(async () => {
-          let filled = 0;
-          let requested = seeded.length;
-          let outOfCredits = false;
-          try {
-            const res = await buildCohortCreatives({ ctx: context, supabase, userId, planId, plan, product });
-            filled = res?.filled || 0;
-            outOfCredits = !!res?.outOfCredits;
-            if (Number.isInteger(res?.requested)) requested = res.requested;
-          } catch {}
-          await patchPhaseState(supabase, userId, planId, { status: PHASE_STATUSES.READY_FOR_EDIT });
-          await insertCompletionMessage({ supabase, planId, filled, requested, outOfCredits });
-        }).catch(() => {});
+        // ── 3. The build is now OWNED, not fired and forgotten ──
+        //
+        // This used to run the whole fan-out here, in a detached
+        // `Promise.resolve().then(...)` that nothing awaited and nothing kept
+        // alive. It died with the chat response every time the browser
+        // disconnected or the turn was cut short, stranding the draft on
+        // `generating` with editing locked and no way back. Seeding the boxes and
+        // flipping the status IS the durable handoff: the work to do is now a
+        // fact in the database, and runGeneration picks it up inside a request
+        // that stays open (kicked by the client, swept by cron if nobody looks).
+        // See generationLease.js for why an owner is the fix and not a longer
+        // timeout.
 
         return JSON.stringify({
           plan_id: planId,

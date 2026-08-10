@@ -41,7 +41,7 @@ import { copyFromGeneratedAd } from "./buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
-import { loadDraft, updateDraft, patchPhaseState } from "../tools/sharedHelpers";
+import { loadDraft, updateDraft, patchPhaseState, readPhaseStateOnly } from "../tools/sharedHelpers";
 import { logEvent } from "@/lib/utils/eventLog";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { meterFor } from "@/lib/billing/credits";
@@ -74,6 +74,26 @@ export async function runPool(items, worker, concurrency = DEFAULT_CONCURRENCY) 
   });
   await Promise.all(runners);
   return results;
+}
+
+/**
+ * Has the owner hit Stop since this build started?
+ *
+ * The build is detached from any request, so nothing can interrupt it from the
+ * outside — the cancel route writes a flag and we poll it here, between boxes,
+ * where the next thing to happen is an expensive image generation. One extra
+ * SELECT per box against 60-120s of Fal time is not worth optimizing.
+ *
+ * Fails OPEN on a read error: a flaky select should not silently abandon a build
+ * the user is waiting on. Worst case they press Stop again.
+ */
+async function stopRequested(supabase, userId, planId) {
+  try {
+    const { phase } = await readPhaseStateOnly(supabase, userId, planId);
+    return phase.canceled_at ? { ok: false, reason: "canceled" } : { ok: true };
+  } catch {
+    return { ok: true };
+  }
 }
 
 /**
@@ -159,6 +179,16 @@ async function buildCohortCreativesImpl({
   product = null,
   styleNote = null,
   concurrency = DEFAULT_CONCURRENCY,
+  // Called between ads, before the expensive part. Returns { ok: false, reason }
+  // to abandon everything not yet started. runGeneration passes the lease
+  // heartbeat here, so one round trip both proves this run is still alive and
+  // observes the Stop flag. Defaults to a Stop-only check for the callers that
+  // run inside their own request and hold no lease.
+  shouldContinue = null,
+  // Called after an ad is generated, before it is written. False means this run
+  // no longer owns the build and must discard the result rather than overwrite
+  // whatever the current owner has written. Defaults to always-yes.
+  canBind = null,
 }) {
   const resolvedProduct = product || plan?.plan_data?.product || null;
 
@@ -210,6 +240,18 @@ async function buildCohortCreativesImpl({
   // Only worth it with 2+ ads; as-is boxes don't render, and reference boxes
   // recreate a user image's look, so both are excluded. On failure the map stays
   // null and every ad still builds from its own angle.
+  const gate = shouldContinue || (() => stopRequested(supabase, userId, planId));
+
+  // Checked before the brief pass so a Stop (or a lost lease) in the first
+  // seconds skips that LLM call too, not just the images.
+  const preflight = await gate();
+  if (!preflight.ok) {
+    return {
+      filled: 0, requested: openBoxes.length, failures: 0, failedAds: [],
+      canceled: preflight.reason === "canceled", abortReason: preflight.reason,
+    };
+  }
+
   let cohortBriefs = null;
   const renderableBoxes = openBoxes.filter((b) => {
     const m = resolveBoxMode(b, urlByAssetId).mode;
@@ -239,6 +281,13 @@ async function buildCohortCreativesImpl({
   // more times — and the caller can say "I stopped because credits ran out"
   // rather than the useless "some ads hit a snag".
   let outOfCredits = false;
+  // Set once any box sees the owner's Stop. Latched so the remaining boxes bail
+  // on a field read instead of each paying for its own confirming SELECT.
+  let canceled = false;
+  // Why the run stopped early, if it did: "canceled" (owner pressed Stop) or
+  // "lost_lease" (this run was preempted as dead). The caller needs them apart —
+  // one is a finished decision, the other means someone else is finishing.
+  let abortReason = null;
   // Credit state captured at refusal, handed to the billing modal as-is.
   let creditState = null;
   // Which boxes failed + why — returned to the caller so the completion message
@@ -267,13 +316,23 @@ async function buildCohortCreativesImpl({
    *
    * Returns the written creatives array, or null if the box is no longer there.
    */
-  const bindBox = async (box, patch) =>
-    updateDraft(supabase, userId, planId, (cur) => {
+  const bindBox = async (box, patch) => {
+    // Last check before the write. An instance that was frozen mid-render and
+    // thawed after another run took over would otherwise overwrite the live
+    // owner's work with a stale result. Losing the image costs one generation;
+    // writing it costs correctness.
+    if (canBind && !(await canBind())) {
+      canceled = true;
+      abortReason = "lost_lease";
+      return null;
+    }
+    return updateDraft(supabase, userId, planId, (cur) => {
       const idx = (cur || []).findIndex((c) => c?.ad_index === box.ad_index);
       if (idx === -1) return null;
       cur[idx] = applyBind(cur[idx], patch);
       return { creatives: cur };
     });
+  };
 
   /** Row-level progress after each landing so the editor fills in live. */
   const reportProgress = (creatives, box) =>
@@ -289,6 +348,16 @@ async function buildCohortCreativesImpl({
   const worker = async (box) => {
     // Credits ran out on an earlier box — stop, don't add another failure.
     if (outOfCredits) return { ok: false };
+    // Stopped by the owner, or preempted. Neither is a failure — this box is
+    // deliberately not built, so it must not land in failedAds or the completion
+    // message reads like a bug.
+    if (canceled) return { ok: false, canceled: true };
+    const cont = await gate();
+    if (!cont.ok) {
+      canceled = true;
+      abortReason = cont.reason;
+      return { ok: false, canceled: true };
+    }
     try {
       const { mode, seedUrls, referenceUrl, replicateExactly } = resolveBoxMode(box, urlByAssetId);
       // A box with its own image seeds from THAT; otherwise pass nothing and let
@@ -549,6 +618,10 @@ async function buildCohortCreativesImpl({
         overlay: { text: directedOverlayText, callouts: directedCallouts, cta: directedCta },
       });
       if (!bound) {
+        // Preempted rather than broken: another run owns this build now and will
+        // rebuild this box. Counting it as a failure would report a takeover as
+        // a generation error to the user.
+        if (abortReason === "lost_lease") return { ok: false, canceled: true };
         // The box vanished from the draft between seeding and binding. The image
         // exists in `assets` and is now orphaned — say so, rather than returning
         // a bare failure the caller counts but can't explain.
@@ -591,7 +664,9 @@ async function buildCohortCreativesImpl({
   // with an orphaned asset behind it. Re-reading the draft once at the end costs
   // nothing and makes the returned numbers describe what is actually persisted.
   const { creatives: final } = await loadDraft(supabase, userId, planId);
-  for (const b of openBoxes) {
+  // Skipped-by-Stop boxes are empty ON PURPOSE. Running the lost-bind audit over
+  // them would log a storage error per box and report the cancel as N failures.
+  for (const b of canceled ? [] : openBoxes) {
     const box = (final || []).find((c) => c?.ad_index === b.ad_index);
     // Deliberately narrower than deriveStatus: the media landing is the thing a
     // lost write destroys. A box that has its image but no CTA is a copy gap the
@@ -612,5 +687,8 @@ async function buildCohortCreativesImpl({
     }).catch(() => {});
   }
 
-  return { filled, requested: openBoxes.length, failures, failedAds, outOfCredits, creditState };
+  return {
+    filled, requested: openBoxes.length, failures, failedAds, outOfCredits, creditState,
+    canceled, abortReason,
+  };
 }

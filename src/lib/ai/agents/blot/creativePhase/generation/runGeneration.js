@@ -1,0 +1,157 @@
+/**
+ * runGeneration — the one owner of a creative build.
+ *
+ * Every path that builds a cohort goes through here: the browser kicking a build
+ * it can see is pending, and the cron sweeping builds nobody is watching. Both
+ * call this; it decides whether there is work, whether it may take it, does it,
+ * and settles the draft. Having exactly one implementation is the point — the
+ * bug this replaces existed because "kick off a build" was open-coded as a
+ * detached promise in two places, with no owner and no way to notice it died.
+ *
+ * Contract, in order:
+ *   1. Only acts on a draft in `generating`. Anything else is already settled.
+ *   2. Takes the lease, or defers to whoever holds a live one.
+ *   3. Builds, heartbeating between ads so its liveness is provable.
+ *   4. Settles — or deliberately does not, when more runs are needed.
+ *
+ * ON PARTIAL RUNS. A cohort larger than one function invocation can hold is
+ * normal, not broken. When boxes remain and the run made progress, this leaves
+ * the draft in `generating` and returns `incomplete: true`. The caller kicks
+ * again and the next run picks up the open boxes. That is what removes Vercel's
+ * 300s ceiling as a correctness problem rather than merely making it less likely
+ * to bite. Progress is what distinguishes chaining from thrashing: runs that
+ * build nothing are counted, and after MAX_BARREN_ATTEMPTS the build settles
+ * with an honest message instead of looping forever.
+ */
+
+import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { getPhaseState, PHASE_STATUSES } from "../phaseState";
+import { loadDraft, patchPhaseState } from "../tools/sharedHelpers";
+import { buildCohortCreatives } from "./buildCohortCreatives";
+import { insertCompletionMessage } from "../tools/generateRemainingCreatives";
+import {
+  acquireLease, releaseLease, heartbeat, holdsLease, recordRunOutcome, MAX_BARREN_ATTEMPTS,
+} from "./generationLease";
+import { logEvent } from "@/lib/utils/eventLog";
+
+/**
+ * @returns {Promise<{status: string, filled?: number, incomplete?: boolean, reason?: string}>}
+ *   status is one of: idle | held | exhausted | canceled | preempted | done | incomplete
+ */
+export async function runGeneration({ supabase, userId, planId, ownerId = null }) {
+  const owner = ownerId || `run_${crypto.randomUUID()}`;
+
+  const { locked_state } = await loadDraft(supabase, userId, planId);
+  const phase = getPhaseState(locked_state);
+  if (phase.status !== PHASE_STATUSES.GENERATING) return { status: "idle" };
+
+  const lease = await acquireLease({ supabase, userId, planId, ownerId: owner });
+  if (!lease.ok) {
+    // "exhausted" means this build already failed to produce anything several
+    // times over. Settle it so the draft stops advertising work in progress that
+    // is never going to arrive — the exact stuck state this system exists to
+    // prevent, just reached by repeated failure instead of by a dead instance.
+    if (lease.reason === "exhausted") {
+      await settleFailed({ supabase, userId, planId });
+      return { status: "exhausted" };
+    }
+    return { status: "held" };
+  }
+
+  if (lease.took_over_from) {
+    await logEvent({
+      level: "warn",
+      source: "creative-build",
+      eventType: "cohort.lease_taken_over",
+      message: `Build for plan ${planId} was taken over from a dead run`,
+      context: { plan_id: planId, previous_owner: lease.took_over_from, new_owner: owner },
+      userId,
+    }).catch(() => {});
+  }
+
+  try {
+    const { data: plan } = await supabase
+      .from("campaign_plans")
+      .select("*")
+      .eq("id", planId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!plan) return { status: "idle", reason: "plan_not_found" };
+
+    const res = await buildCohortCreatives({
+      ctx: { imageModel: null, userId, supabase },
+      supabase,
+      userId,
+      planId,
+      plan,
+      product: plan?.plan_data?.product || null,
+      styleNote: phase.generation_style_note || null,
+      shouldContinue: () => heartbeat({ supabase, userId, planId, ownerId: owner }),
+      canBind: () => holdsLease({ supabase, userId, planId, ownerId: owner }),
+    });
+
+    // Someone else owns this build now. Say nothing and touch nothing — the
+    // current owner is mid-flight and will settle it.
+    if (res?.abortReason === "lost_lease") return { status: "preempted" };
+
+    // The owner pressed Stop. The cancel route already chose and wrote the
+    // settled status; announcing is all that's left.
+    if (res?.canceled) {
+      await insertCompletionMessage({
+        supabase, planId, filled: res.filled || 0, requested: res.requested, canceled: true,
+      });
+      return { status: "canceled", filled: res.filled || 0 };
+    }
+
+    const barren = await recordRunOutcome({ supabase, userId, planId, filled: res?.filled || 0 });
+
+    const { creatives } = await loadDraft(supabase, userId, planId);
+    const stillOpen = (creatives || []).filter((c) => deriveStatus(c) !== "complete").length;
+
+    // More to build, credits permitting, and this run is still making headway.
+    // Leave the draft generating and let the caller come back for another pass.
+    if (stillOpen > 0 && !res?.outOfCredits && barren < MAX_BARREN_ATTEMPTS) {
+      return { status: "incomplete", incomplete: true, filled: res?.filled || 0, remaining: stillOpen };
+    }
+
+    await patchPhaseState(supabase, userId, planId, {
+      status: PHASE_STATUSES.READY_FOR_EDIT,
+      barren_attempts: 0,
+    });
+    await insertCompletionMessage({
+      supabase,
+      planId,
+      filled: res?.filled || 0,
+      requested: res?.requested ?? null,
+      outOfCredits: !!res?.outOfCredits,
+    });
+    return { status: "done", filled: res?.filled || 0 };
+  } finally {
+    await releaseLease({ supabase, userId, planId, ownerId: owner }).catch(() => {});
+  }
+}
+
+/**
+ * A build that cannot make progress. Unlock the draft and say so plainly, rather
+ * than leaving the owner watching a spinner for work that will never land.
+ */
+async function settleFailed({ supabase, userId, planId }) {
+  const { creatives } = await loadDraft(supabase, userId, planId);
+  const built = (creatives || []).filter((c) => deriveStatus(c) === "complete").length;
+  await patchPhaseState(supabase, userId, planId, {
+    status: built > 0 ? PHASE_STATUSES.READY_FOR_EDIT : PHASE_STATUSES.DISCUSSING,
+    generation_lease: null,
+    barren_attempts: 0,
+  });
+  await insertCompletionMessage({
+    supabase, planId, filled: built, requested: (creatives || []).length,
+  });
+  await logEvent({
+    level: "error",
+    source: "creative-build",
+    eventType: "cohort.build_abandoned",
+    message: `Build for plan ${planId} gave up after ${MAX_BARREN_ATTEMPTS} runs with no progress`,
+    context: { plan_id: planId, built, total: (creatives || []).length },
+    userId,
+  }).catch(() => {});
+}
