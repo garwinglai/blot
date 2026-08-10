@@ -11,6 +11,7 @@ import ImageGenerationGuide from "./ImageGenerationGuide";
 import ProductKeyGuide from "./ProductKeyGuide";
 import ImageKeyGuide from "./ImageKeyGuide";
 import ModelsGuide from "./ModelsGuide";
+import ChatLengthGuide from "./ChatLengthGuide";
 import LearningGuide from "./LearningGuide";
 import BrandKitGuide from "./BrandKitGuide";
 import MetaGuide from "./MetaGuide";
@@ -40,6 +41,7 @@ export const CATEGORIES = [
       { slug: "product-key", nav: "The @ key", Component: ProductKeyGuide },
       { slug: "image-key", nav: "The # key", Component: ImageKeyGuide },
       { slug: "models", nav: "AI models", Component: ModelsGuide },
+      { slug: "chat-length", nav: "Chat length", Component: ChatLengthGuide },
       { slug: "learning", nav: "How Blot learns", Component: LearningGuide },
     ],
   },
