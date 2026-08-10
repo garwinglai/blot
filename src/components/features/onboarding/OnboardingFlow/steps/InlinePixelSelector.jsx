@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import PixelStatusBadge from "@/components/features/settings/IntegrationsSection/PixelStatusBadge";
+import MissingPixelHint from "@/components/features/settings/IntegrationsSection/MissingPixelHint";
 
 function getPixelStatus(lastFiredTime) {
   if (!lastFiredTime) return "cold_start";
@@ -13,7 +14,15 @@ function getPixelStatus(lastFiredTime) {
 
 const EXPLANATION = "Your Meta Pixel tracks purchases on your website. Connecting it lets Blot optimize your ads for actual sales, not just clicks.";
 
-export default function InlinePixelSelector({ pixels, error: externalError, onSelect, onSkip }) {
+export default function InlinePixelSelector({
+  pixels,
+  error: externalError,
+  onSelect,
+  onSkip,
+  onRefresh,
+  refreshing,
+  adAccountName,
+}) {
   const [selectedId, setSelectedId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(externalError);
@@ -30,10 +39,11 @@ export default function InlinePixelSelector({ pixels, error: externalError, onSe
         <h2 className="text-sm font-medium text-ink mb-1">Connect your Pixel</h2>
         <p className="text-xs text-slate mb-3">{EXPLANATION}</p>
         <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3 text-sm text-amber-700 mb-4">
-          No Meta Pixel found on this ad account. Blot will optimize for link clicks until you set one up.
+          No Meta Pixel is assigned to this ad account. Blot will optimize for link clicks until one is.
         </div>
-        <a href="https://www.facebook.com/business/help/952192354843755" target="_blank" rel="noopener noreferrer"
-          className="block text-xs text-plum hover:underline mb-4">Learn how to create a Meta Pixel</a>
+        <div className="mb-4">
+          <MissingPixelHint adAccountName={adAccountName} onRefresh={onRefresh} refreshing={refreshing} />
+        </div>
         <button onClick={onSkip} className="w-full px-4 py-3 bg-plum text-white rounded-lg hover:bg-plum/90 font-medium transition-colors">
           Continue without Pixel
         </button>
@@ -85,6 +95,9 @@ export default function InlinePixelSelector({ pixels, error: externalError, onSe
             </button>
           );
         })}
+      </div>
+      <div className="mb-4">
+        <MissingPixelHint adAccountName={adAccountName} onRefresh={onRefresh} refreshing={refreshing} />
       </div>
       {error && <p className="text-xs text-apricot mb-3">{error}</p>}
       <button onClick={handleSave} disabled={!selectedId || saving}

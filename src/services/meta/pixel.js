@@ -10,18 +10,36 @@ const STALE_THRESHOLD_HOURS = 168; // 7 days
 
 /**
  * Fetch all pixels for an ad account.
+ *
+ * IMPORTANT: this edge returns only pixels ASSIGNED to this ad account, not
+ * every pixel the user's business owns. A pixel created in Events Manager is
+ * owned by the business and stays invisible here until it's assigned to the
+ * account. There is no wider lookup available to us: the business-level edges
+ * (/{business}/owned_pixels, /{business}/client_pixels) and reading a pixel
+ * directly by id both require business_management, which is Standard-access
+ * only — live-mode users never carry it. So the UI has to explain the gap
+ * instead of us papering over it. See MissingPixelHint.
+ *
  * @returns {Promise<Array<{id, name, last_fired_time}>>}
  */
 export async function getPixelsForAdAccount(accessToken, adAccountId) {
   const client = createMetaClient(accessToken);
-  const response = await client.request(`/${adAccountId}/adspixels`, {
-    params: { fields: "name,id,last_fired_time,creation_time" },
-  });
-  return (response.data || []).map((p) => ({
-    id: p.id,
-    name: p.name,
-    last_fired_time: p.last_fired_time || null,
-  }));
+  const pixels = [];
+  let after = null;
+
+  // Page through. The default page size is 25 — a business with more pixels
+  // than that would silently lose the tail.
+  do {
+    const params = { fields: "name,id,last_fired_time,creation_time", limit: 100 };
+    if (after) params.after = after;
+    const response = await client.request(`/${adAccountId}/adspixels`, { params });
+    for (const p of response.data || []) {
+      pixels.push({ id: p.id, name: p.name, last_fired_time: p.last_fired_time || null });
+    }
+    after = response.paging?.next ? response.paging?.cursors?.after : null;
+  } while (after && pixels.length < 500);
+
+  return pixels;
 }
 
 /**

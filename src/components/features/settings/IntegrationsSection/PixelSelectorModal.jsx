@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { CheckIcon } from "@heroicons/react/24/solid";
 import { ModalPortal } from "@/components/ui";
 import PixelStatusBadge from "./PixelStatusBadge";
+import MissingPixelHint from "./MissingPixelHint";
 
 export default function PixelSelectorModal({ integration, onSelect, onGoToCampaigns, onClose }) {
   const [pixels, setPixels] = useState([]);
@@ -91,7 +92,12 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
           <p className="px-6 py-8 text-[12px] text-slate/60 text-center">Loading pixels…</p>
         ) : pixels.length === 0 ? (
           <div className="p-6 pt-4">
-            <NoPixelsState onClose={onClose} />
+            <NoPixelsState
+              onClose={onClose}
+              adAccountName={metadata?.ad_account_name}
+              onRefresh={refreshPixels}
+              refreshing={loading}
+            />
           </div>
         ) : (
           <PixelPicker
@@ -102,6 +108,9 @@ export default function PixelSelectorModal({ integration, onSelect, onGoToCampai
             onSkip={() => { setSelectedId(null); setSaved(true); }}
             saving={saving}
             error={error}
+            adAccountName={metadata?.ad_account_name}
+            onRefresh={refreshPixels}
+            refreshing={loading}
           />
         )}
       </div>
@@ -182,23 +191,17 @@ function SavedScreen({ onDone, onGoToCampaigns, adAccountName, pixelName }) {
   );
 }
 
-function NoPixelsState({ onClose }) {
+function NoPixelsState({ onClose, adAccountName, onRefresh, refreshing }) {
   return (
     <div className="space-y-5">
       <div className="space-y-1.5">
         <p className="text-[11px] uppercase tracking-wide text-slate/60">No pixels found</p>
         <p className="text-[13px] text-slate leading-snug">
-          Create one in Events Manager, then come back. Blot runs on link-click optimization until you do.
+          No pixel is assigned to {adAccountName || "this ad account"}. Create one in Events Manager
+          or assign an existing one, then refresh. Blot runs on link-click optimization until you do.
         </p>
       </div>
-      <a
-        href="https://business.facebook.com/events_manager"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center text-[12px] font-medium text-plum hover:text-plum/80 transition-colors"
-      >
-        Open Events Manager →
-      </a>
+      <MissingPixelHint adAccountName={adAccountName} onRefresh={onRefresh} refreshing={refreshing} />
       <button onClick={onClose} className="w-full text-center text-[12px] text-slate/60 hover:text-ink transition-colors">
         Done
       </button>
@@ -206,7 +209,7 @@ function NoPixelsState({ onClose }) {
   );
 }
 
-function PixelPicker({ pixels, selectedId, onSelect, onSave, onSkip, saving, error }) {
+function PixelPicker({ pixels, selectedId, onSelect, onSave, onSkip, saving, error, adAccountName, onRefresh, refreshing }) {
   return (
     <>
       <div className="px-6 flex-1 overflow-y-auto min-h-0">
@@ -219,6 +222,9 @@ function PixelPicker({ pixels, selectedId, onSelect, onSave, onSkip, saving, err
               onSelect={() => onSelect(pixel.id)}
             />
           ))}
+        </div>
+        <div className="pt-3">
+          <MissingPixelHint adAccountName={adAccountName} onRefresh={onRefresh} refreshing={refreshing} />
         </div>
       </div>
 

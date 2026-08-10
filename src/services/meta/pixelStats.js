@@ -1,6 +1,8 @@
 /**
  * Meta Pixel Event Stats via Account Insights
- * Uses account-level insights (not /{pixel_id}/stats which caps at 7 days).
+ * Uses account-level insights for ad-attributed counts + CPA. The pixel's own
+ * /stats edge (see getPixelEventBreakdown) serves at least 28 days of hourly
+ * buckets, contrary to the 7-day cap this comment used to claim.
  * Fetches ad-attributed event counts + CPA for 30d and 90d windows.
  */
 
@@ -39,22 +41,51 @@ export async function getPixelEventBreakdown(accessToken, pixelId, { days = 28 }
   const client = createMetaClient(accessToken);
   try {
     const startTime = Math.floor((Date.now() - days * 86400000) / 1000);
-    const res = await client.request(`/${pixelId}/stats`, {
-      params: { aggregation: "event", start_time: startTime },
-    });
-    const rows = res?.data || [];
     const counts = {};
-    for (const row of rows) {
-      const value = row?.value || {};
-      for (const [event, n] of Object.entries(value)) {
-        const k = canonicalEvent(event);
-        counts[k] = (counts[k] || 0) + (parseInt(n, 10) || 0);
-      }
-    }
+    let after = null;
+    let pages = 0;
+
+    // One row per hourly bucket, so a 28-day window is up to ~670 rows. The
+    // edge defaults to 25 per page — without paging we'd only ever see the
+    // first day and under-report every event.
+    do {
+      const params = { aggregation: "event", start_time: startTime, limit: 500 };
+      if (after) params.after = after;
+      const res = await client.request(`/${pixelId}/stats`, { params });
+      for (const row of res?.data || []) addRowCounts(counts, row);
+      after = res?.paging?.next ? res?.paging?.cursors?.after : null;
+    } while (after && ++pages < 10);
+
     return counts;
   } catch (err) {
     console.warn("[getPixelEventBreakdown]", err.message);
     return null;
+  }
+}
+
+/**
+ * Fold one /stats bucket into the running counts.
+ *
+ * The live edge returns buckets shaped
+ *   { start_time, aggregation: "event", data: [{ value: "PageView", count: 1 }] }
+ * The old parser read `row.value` as an object of event→count, which this edge
+ * never returns, so the map came back empty no matter what the pixel recorded.
+ * Every consumer read that as "fired nothing" and skipped its check. The object
+ * form is still handled below in case Meta serves it for another aggregation.
+ */
+function addRowCounts(counts, row) {
+  const bump = (event, n) => {
+    const k = canonicalEvent(event);
+    if (!k) return;
+    counts[k] = (counts[k] || 0) + (parseInt(n, 10) || 0);
+  };
+
+  if (Array.isArray(row?.data)) {
+    for (const entry of row.data) bump(entry?.value, entry?.count);
+    return;
+  }
+  if (row?.value && typeof row.value === "object") {
+    for (const [event, n] of Object.entries(row.value)) bump(event, n);
   }
 }
 

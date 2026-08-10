@@ -15,6 +15,7 @@ export default function ConnectMetaStep({ onConnect, onSkip, onContinue, onBack 
   const [adAccounts, setAdAccounts] = useState(null);
   const [pixelsToSelect, setPixelsToSelect] = useState(null);
   const [selectError, setSelectError] = useState(null);
+  const [refreshingPixels, setRefreshingPixels] = useState(false);
 
   const metaInt = integrations?.find((i) => i.platform === "meta");
   const needsAccountSelection = metaInt?.metadata?.needs_account_selection;
@@ -63,6 +64,13 @@ export default function ConnectMetaStep({ onConnect, onSkip, onContinue, onBack 
     }
   };
 
+  // Re-pull after the user assigns a pixel to the ad account in Events Manager.
+  const refreshPixels = async () => {
+    setRefreshingPixels(true);
+    await fetchPixels();
+    setRefreshingPixels(false);
+  };
+
   const fetchAdAccounts = async () => {
     try {
       const res = await fetch("/api/integrations/meta/refresh-accounts", { method: "POST" });
@@ -95,6 +103,9 @@ export default function ConnectMetaStep({ onConnect, onSkip, onContinue, onBack 
       {pixelsToSelect ? (
         <InlinePixelSelector
           pixels={pixelsToSelect}
+          adAccountName={metaInt?.metadata?.ad_account_name}
+          onRefresh={refreshPixels}
+          refreshing={refreshingPixels}
           onSelect={async () => {
             await refetch();
             setPixelsToSelect(null);
