@@ -39,7 +39,7 @@ export default function EditImagesGuide() {
         />
       </GuideSection>
 
-      <GuideSection id="manual" title="Or do it by hand">
+      <GuideSection id="manual" title="Overlay text and shapes">
         <p>
           Crop, add text, and drop in shapes from the toolbar, with undo and redo
           for anything you change your mind about. Faster than describing it when
