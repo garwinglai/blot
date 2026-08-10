@@ -3,6 +3,15 @@
 import { scanMentions } from "../utils/resolveMentions";
 
 /**
+ * A block ending in a newline collapses its empty last line to zero height
+ * under `white-space: pre-wrap`, but the textarea underneath still counts that
+ * line. Without a sentinel the overlay is one row shorter than the textarea the
+ * moment you shift-enter onto a fresh line, so it can't scroll as far and the
+ * words slide out from under the caret. A zero-width space gives the line body.
+ */
+const TRAILING_LINE_SENTINEL = "\u200b";
+
+/**
  * Render the textarea contents as styled spans (resolved mentions glow,
  * unresolved mention-like tokens get a muted-apricot dotted underline so the
  * user sees that their `@foo` didn't match anything in the catalog).
@@ -48,6 +57,10 @@ export default function ChatInputTextOverlay({ value, trigger, products, assets 
         </span>
       );
     }
+  }
+
+  if (value.endsWith("\n")) {
+    parts.push(<span key="trailing-line">{TRAILING_LINE_SENTINEL}</span>);
   }
 
   return <>{parts}</>;

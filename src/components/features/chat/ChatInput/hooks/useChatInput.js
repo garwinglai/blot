@@ -421,13 +421,32 @@ export default function useChatInput({
     }
   }, [assets]);
 
-  const MAX_TEXTAREA_HEIGHT = 112; // 4 rows at ~28px line height
+  // Fallback only. The real cap is the textarea's own `max-h-*` class (it
+  // differs between compact and full), read off computed style below so the
+  // JS number can never drift from the CSS one and leave the box ending
+  // mid-line with the last row of text sliced in half.
+  const MAX_TEXTAREA_HEIGHT = 112;
 
   const resizeTextarea = useCallback(() => {
     const ta = inputRef.current;
     if (!ta) return;
+    // Collapsing to "auto" to measure momentarily shrinks the box, which makes
+    // the browser clamp scrollTop to the smaller scroll range. Restoring the
+    // height afterwards does NOT restore that scroll position, so a full
+    // composer would snap back to the top on every keystroke and the caret
+    // would vanish below the fold. Snapshot it and put it back.
+    const prevScrollTop = ta.scrollTop;
+    const cssMax = parseFloat(getComputedStyle(ta).maxHeight);
+    const max = Number.isFinite(cssMax) ? cssMax : MAX_TEXTAREA_HEIGHT;
     ta.style.height = "auto";
-    ta.style.height = Math.min(ta.scrollHeight, MAX_TEXTAREA_HEIGHT) + "px";
+    ta.style.height = Math.min(ta.scrollHeight, max) + "px";
+    // Typing at the end of a capped composer (shift-enter onto a new line, or
+    // wrapping past the last row) must follow the caret down. Anywhere else,
+    // the browser already scrolled the caret into view before this ran.
+    ta.scrollTop =
+      ta.selectionStart === ta.value.length && ta.selectionEnd === ta.value.length
+        ? ta.scrollHeight
+        : prevScrollTop;
   }, []);
 
   // useLayoutEffect runs synchronously after DOM mutations, before paint, so
