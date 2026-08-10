@@ -182,7 +182,7 @@ export async function POST(request) {
   const { user, error, supabase } = await getAuthUser();
   if (error) return Response.json({ error }, { status: 401 });
 
-  const { title, price_cents, margin_percent, aov_cents, product_url, product_type, description } = await request.json();
+  const { title, price_cents, margin_percent, aov_cents, product_url, product_type, description, link_asset_ids } = await request.json();
 
   const row = {
     user_id: user.id,
@@ -206,6 +206,19 @@ export async function POST(request) {
   if (insertError) {
     console.error("[Products] Insert error:", insertError);
     return Response.json({ error: "Failed to create product" }, { status: 500 });
+  }
+
+  // Images chosen in the add-product modal. They can only be linked once the
+  // row exists, so it happens here rather than as a follow-up PATCH from the
+  // client (which would leave an image-less product behind on a failure).
+  if (Array.isArray(link_asset_ids) && link_asset_ids.length > 0) {
+    const { error: linkError } = await supabase
+      .from("assets")
+      .update({ product_id: data.id })
+      .eq("user_id", user.id)
+      .in("id", link_asset_ids);
+
+    if (linkError) console.error("[Products] Link assets on create error:", linkError);
   }
 
   return Response.json({

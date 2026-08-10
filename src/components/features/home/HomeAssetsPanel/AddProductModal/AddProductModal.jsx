@@ -1,16 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useState, lazy, Suspense } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { PRODUCT_TYPE_OPTIONS } from "@/constants/productTypes";
+import ProductImagesField from "./ProductImagesField";
+
+const ProductImagePicker = lazy(() => import("../ProductImagePicker"));
 
 /**
  * Add-product modal. Replaces the old "create blank row, edit inline" flow
  * because new rows got lost mid-list when the user already had a lot of
- * products. Modal collects the full product metadata up front; images are
- * still added later from the row (separate picker).
+ * products. Modal collects the full product metadata up front, images included
+ * — the same ProductImagePicker the row uses, so there is one way to pick
+ * images. Picks are held locally and linked by the create call, since the
+ * product has no id to link against until it is saved.
  *
- * Required: title + price. Everything else (URL, AOV, margin, type) optional.
+ * Required: title + price. Everything else (URL, AOV, margin, type, images)
+ * optional.
  *
  * onCreated(product, title) — caller revalidates SWR and can scope the
  * search filter to surface the new row immediately.
@@ -23,6 +29,8 @@ export default function AddProductModal({ isOpen, onClose, onCreated }) {
   const [margin, setMargin] = useState("");
   const [productType, setProductType] = useState("");
   const [description, setDescription] = useState("");
+  const [images, setImages] = useState([]);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -34,8 +42,21 @@ export default function AddProductModal({ isOpen, onClose, onCreated }) {
     setMargin("");
     setProductType("");
     setDescription("");
+    setImages([]);
+    setPickerOpen(false);
     setError(null);
     setSaving(false);
+  };
+
+  // The picker returns everything currently selected, so merge on id rather
+  // than append — reopening it must not duplicate what is already staged.
+  const handleImagesSelected = (assets) => {
+    setImages((prev) => {
+      const byId = new Map(prev.map((a) => [a.id, a]));
+      for (const a of assets) byId.set(a.id, a);
+      return [...byId.values()];
+    });
+    setPickerOpen(false);
   };
 
   const handleClose = () => {
@@ -67,6 +88,7 @@ export default function AddProductModal({ isOpen, onClose, onCreated }) {
     if (url.trim() !== "") body.product_url = url.trim();
     if (productType) body.product_type = productType;
     if (description.trim() !== "") body.description = description.trim();
+    if (images.length > 0) body.link_asset_ids = images.map((a) => a.id);
 
     try {
       const res = await fetch("/api/shopify/products", {
@@ -97,6 +119,9 @@ export default function AddProductModal({ isOpen, onClose, onCreated }) {
       title="Add product"
       maxWidth="max-w-md"
       showCloseButton
+      // The picker sits on top with its own backdrop and Escape is unhandled
+      // there, so without this Escape would close the form behind it.
+      closeOnEscape={!pickerOpen}
     >
       <div className="space-y-3">
         <Field label="Product name" required>
@@ -157,6 +182,19 @@ export default function AddProductModal({ isOpen, onClose, onCreated }) {
           />
         </Field>
 
+        {/* Not a <label> Field — clicking one would open the picker. */}
+        <div>
+          <span className="block text-[11px] font-medium text-ink/80 mb-1">Images</span>
+          <ProductImagesField
+            images={images}
+            onPick={() => setPickerOpen(true)}
+            onRemove={(id) => setImages((prev) => prev.filter((a) => a.id !== id))}
+          />
+          <span className="block text-[10px] text-slate/55 mt-1">
+            Photos of the product. Blot builds ads from these.
+          </span>
+        </div>
+
         {error && <p className="text-[12px] text-apricot">{error}</p>}
 
         <div className="flex items-center justify-end gap-2 pt-2">
@@ -178,6 +216,15 @@ export default function AddProductModal({ isOpen, onClose, onCreated }) {
           </button>
         </div>
       </div>
+
+      {pickerOpen && (
+        <Suspense fallback={null}>
+          <ProductImagePicker
+            onSelect={handleImagesSelected}
+            onClose={() => setPickerOpen(false)}
+          />
+        </Suspense>
+      )}
     </Modal>
   );
 }
