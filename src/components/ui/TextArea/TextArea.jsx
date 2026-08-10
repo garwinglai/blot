@@ -8,6 +8,9 @@ import { useRef, useLayoutEffect } from "react";
  * @param {string} className
  * @param {number} rows - Default height in rows (default: 3)
  * @param {boolean} autoGrow - Resize height to fit content as user types
+ * @param {boolean} resizable - Let the user drag the bottom-right corner to make
+ *   the box taller. Vertical only: these sit in fixed-width columns, so a wider
+ *   box would spill over its neighbour. Ignored when autoGrow owns the height.
  */
 export default function TextArea({
   label,
@@ -16,6 +19,7 @@ export default function TextArea({
   className = "",
   rows = 3,
   autoGrow = false,
+  resizable = false,
   value,
   ...props
 }) {
@@ -30,7 +34,11 @@ export default function TextArea({
     el.style.height = `${el.scrollHeight}px`;
   }, [value, autoGrow]);
 
-  const sizing = autoGrow ? "resize-none overflow-hidden" : "resize-none";
+  const sizing = autoGrow
+    ? "resize-none overflow-hidden"
+    : resizable
+      ? "resize-y"
+      : "resize-none";
 
   return (
     <div className="w-full">

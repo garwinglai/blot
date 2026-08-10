@@ -93,6 +93,7 @@ export default function BusinessContextSection({
                 onChange={(e) => handleChange("business_description", e.target.value)}
                 placeholder="We help businesses do amazing things..."
                 rows={3}
+                resizable
                 invalid={isMissing("business_description")}
               />
             )}
@@ -125,6 +126,7 @@ export default function BusinessContextSection({
                 onChange={(e) => handleChange("target_audience", e.target.value)}
                 placeholder="Small business owners, busy professionals..."
                 rows={3}
+                resizable
               />
             )}
           </div>
