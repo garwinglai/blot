@@ -1,4 +1,4 @@
-import { Guide, GuideSection, Callout, Shot, GuideLink, PanelLink } from "../components";
+import { Guide, GuideSection, Bullets, Callout, Shot, GuideLink, PanelLink } from "../components";
 
 export default function ImageKeyGuide() {
   return (
@@ -6,7 +6,7 @@ export default function ImageKeyGuide() {
       title="The # key"
       intro="Type # to reference an image you already have, without hunting for the file again."
     >
-      <GuideSection id="what" title="What it reaches">
+      <GuideSection id="what" title="Reference an asset">
         <p>
           Everything in your{" "}
           <PanelLink panel="assets">assets</PanelLink>: photos you uploaded,
@@ -25,11 +25,21 @@ export default function ImageKeyGuide() {
         />
       </GuideSection>
 
-      <GuideSection id="use" title="What to do with it">
+      <GuideSection id="use" title="Use cases">
+        <Bullets
+          items={[
+            "Reference image. An ad or a look you want the new one built in the shape of. Blot copies the layout and the feel, never the text or the logos.",
+            "Product image. A photo of the thing you sell that is not in your catalog yet. Blot builds the scene around it and leaves the product alone.",
+            <>
+              Image to image. Start from an image you already have and change it:
+              a new background, a fix, a crop for another placement, or motion.
+              See <GuideLink to="image-generation" section="image-to-image">Image generation</GuideLink>.
+            </>,
+          ]}
+        />
         <p>
-          Reference an image and then say what you want: use it as the ad, build
-          something like it, edit it, or animate it. Dragging a file into the
-          chat does the same thing for something not saved yet.
+          Dragging a file into the chat does the same thing for something you
+          have not saved yet.
         </p>
       </GuideSection>
 
