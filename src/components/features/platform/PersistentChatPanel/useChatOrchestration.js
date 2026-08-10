@@ -738,14 +738,6 @@ export function useChatOrchestration() {
         if (cid) { campaignId = cid; break; }
       }
     }
-    console.log("[blot:client:view-plan] click", {
-      resolvedPlanId,
-      planLoaded: !!plan,
-      planCampaignEntityId: plan?.campaign_entity_id || null,
-      resolvedCampaignId: campaignId,
-      activePanel,
-      currentPanelCampaignId: panelData?.campaignId || null,
-    });
     if (!campaignId) return;
     if (activePanel === "plan" && panelData?.campaignId === campaignId) {
       closePanel();

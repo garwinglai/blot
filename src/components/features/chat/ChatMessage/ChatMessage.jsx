@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState, useEffect } from "react";
+import { memo, useState } from "react";
 import { motion } from "motion/react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -45,20 +45,11 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 function maybeBuildAdSetCreatives(planId, appliedChanges, updatedPlan) {
   const addChange = (appliedChanges || []).find((c) => c?.field === "add_ad_set");
   const ads = addChange?.new_value?.ads;
-  console.info(
-    `[chat:flow] maybeBuildAdSetCreatives planId=${planId || "none"} `
-    + `hasAddChange=${!!addChange} adsCount=${Array.isArray(ads) ? ads.length : 0} `
-    + `hasPlanData=${!!updatedPlan?.plan_data}`,
-  );
   if (!planId || !updatedPlan?.plan_data) return;
   if (!Array.isArray(ads) || ads.length === 0) return;
   // The new set is the one buildAddAdSet appended — the last in the list.
   const adSetIndex = getAdSets(updatedPlan.plan_data).length - 1;
   if (adSetIndex < 0) return;
-  console.info(
-    `[chat:flow] → POST build-ad-set-creatives adSetIndex=${adSetIndex} ads=`
-    + JSON.stringify(ads.map((a) => ({ angle: a?.angle?.slice?.(0, 40), seed: a?.seed_asset_id ? "yes" : "no", use: a?.seed_use || "default" }))),
-  );
   fetch(`/api/plans/${planId}/build-ad-set-creatives`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -66,7 +57,6 @@ function maybeBuildAdSetCreatives(planId, appliedChanges, updatedPlan) {
   })
     .then(async (res) => {
       const body = await res.json().catch(() => ({}));
-      console.info(`[chat:flow] build-ad-set-creatives responded status=${res.status} body=${JSON.stringify(body)}`);
       // Credits ran out partway through building this set. Raise the shared
       // signal so the billing modal opens with its Add credits path — otherwise
       // the ads simply stop appearing and nothing says why. creditState is the
@@ -410,19 +400,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   const setCascaded = onCascadedPendingActionChange || setLocalCascaded;
   const pendingAction = cascaded || message.metadata?.pending_action;
 
-  // Diagnostic: track when a plan-edit approval card is blocked because the
-  // message is still on a temp id (Apply shows "saving" and is disabled). Logs
-  // on every id/readiness change so the not-ready → ready transition is visible.
-  const isPlanEditCard = !rejected && pendingAction?.action === "update_plan";
-  const planEditIdReady = Boolean(message.id) && !String(message.id).startsWith("temp-");
-  useEffect(() => {
-    if (!isPlanEditCard) return;
-    console.info(
-      `[chat:msgid] PlanEditApprovalCard msgId=${message.id} messageIdReady=${planEditIdReady} `
-      + `${planEditIdReady ? "→ Apply ENABLED" : "→ Apply DISABLED (showing 'saving')"}`,
-    );
-  }, [isPlanEditCard, message.id, planEditIdReady]);
-
   const handleApprovalSuccess = (result) => {
     if (result?.creative_batch_pending) {
       setCascaded?.(result.creative_batch_pending);
@@ -671,14 +648,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
           // UUID, fail with a 500, and leave the card in a falsely-applied state.
           messageIdReady={Boolean(message.id) && !String(message.id).startsWith("temp-")}
           onApply={async (changesToApply, { useBlotVersion }) => {
-            console.info(
-              `[chat:flow] card APPLY clicked useBlot=${useBlotVersion} changes=`
-              + JSON.stringify((changesToApply || []).map((c) => c.field)),
-            );
-            if (!onPlanEditApply) {
-              console.warn("[chat:flow] APPLY aborted — no onPlanEditApply handler wired");
-              return;
-            }
+            if (!onPlanEditApply) return;
             const { updates, regenerate } = buildPlanEditPayload({
               changes: changesToApply,
               evaluation: pendingAction.payload?.evaluation,
@@ -687,20 +657,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               // test scale) fan out against the live plan_data.
               planData: currentPlan?.plan_data || pendingAction.payload?.plan_snapshot || null,
             });
-            console.info(
-              `[chat:flow] PATCH plan payload updateKeys=${JSON.stringify(Object.keys(updates || {}))} `
-              + `regenerate=${JSON.stringify(regenerate || [])}`,
-            );
-            let updatedPlan;
-            try {
-              updatedPlan = await onPlanEditApply(updates, { regenerate, editSource: "chat" });
-            } catch (err) {
-              console.error("[chat:flow] PATCH plan FAILED", err);
-              throw err;
-            }
-            console.info(
-              `[chat:flow] PATCH plan OK adSets=${getAdSets(updatedPlan?.plan_data || {}).length} planId=${updatedPlan?.id || "?"}`,
-            );
+            const updatedPlan = await onPlanEditApply(updates, { regenerate, editSource: "chat" });
             // If the applied bundle added a set with ads, build its creatives now.
             maybeBuildAdSetCreatives(
               pendingAction.payload?.plan_id || currentPlan?.id,

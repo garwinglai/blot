@@ -115,20 +115,10 @@ export function useImportBrand() {
       mutate("assets");
       mutate("brand-kit");
 
-      console.log(`[Brand Import Success]
-        - Pages analyzed: ${resultData?.pagesAnalyzed || 1}
-        - Logo: ${resultData?.logo ? "yes" : "no"}
-        - Product images: ${resultData?.productImages?.length || 0}
-        - Photography style: ${resultData?.photography_style || "none"}
-      `);
-
       return resultData;
     } catch (error) {
       // User-initiated cancel — not an error, don't surface a banner.
-      if (error.name === "AbortError" || signal.aborted) {
-        console.log("Import cancelled by user");
-        return null;
-      }
+      if (error.name === "AbortError" || signal.aborted) return null;
       console.error("Import failed:", error);
       setImportError(error.message || "Failed to analyze website. Please check the URL and try again.");
     } finally {

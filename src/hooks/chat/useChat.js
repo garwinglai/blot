@@ -177,19 +177,7 @@ export function useChat(conversationId) {
     // Same conv: don't overwrite if we have fresher data (just got from stream)
     const localLen = messagesRef.current.length;
     const serverLen = conversationData.messages.length;
-    const localHasTemp = messagesRef.current.some((m) => String(m?.id || "").startsWith("temp-"));
-    const serverHasTemp = conversationData.messages.some((m) => String(m?.id || "").startsWith("temp-"));
-    if (localLen > serverLen) {
-      if (localHasTemp) {
-        console.info(
-          `[chat:msgid] sync SKIP (localLen=${localLen} > serverLen=${serverLen}); local still has temp id — server row not committed yet`,
-        );
-      }
-      return;
-    }
-    console.info(
-      `[chat:msgid] sync SWAP local=${localLen} server=${serverLen} localHadTemp=${localHasTemp} serverHasTemp=${serverHasTemp}`,
-    );
+    if (localLen > serverLen) return;
     setMessages(conversationData.messages);
     // Re-scan for latest plan message so the ID matches server-assigned UUIDs
     // (streaming uses temp- IDs that get replaced on revalidation)
@@ -209,10 +197,7 @@ export function useChat(conversationId) {
       // Use override if provided (for new conversations), otherwise use current
       const activeConversationId = overrideConversationId || conversationIdRef.current;
 
-      if (!activeConversationId || !content.trim()) {
-        console.error("sendMessage: No conversation ID or empty content", { activeConversationId, content });
-        return null;
-      }
+      if (!activeConversationId || !content.trim()) return null;
 
       // Guard SWR sync from overwriting our optimistic messages
       activeSendRef.current = true;
@@ -230,11 +215,6 @@ export function useChat(conversationId) {
         created_at: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, optimisticUserMessage]);
-      console.info(
-        `[chat:flow] SEND "${String(content).slice(0, 80)}" `
-        + `mentions={assets:${mentions?.assets?.length || 0},products:${mentions?.products?.length || 0}} `
-        + `images=${imageUrlsForMeta.length} model=${model || "default"}`,
-      );
 
       setIsLoading(true);
       resetReveal();
@@ -421,11 +401,6 @@ export function useChat(conversationId) {
             setStreamingPromptForChoice(null);
             setStreamingPlanData(null);
             setStreamingPlanPending(false);
-            console.info(
-              `[chat:msgid] onDone received id=${message.id} isTemp=${String(message.id || "").startsWith("temp-")} `
-              + `hasPendingAction=${!!message.metadata?.pending_action} `
-              + `pendingActionType=${message.metadata?.pending_action?.action || "none"} localLen=${messagesRef.current.length}`,
-            );
             setMessages((prev) => [...prev, message]);
             // Track latest plan message for PlanCard display
             if (message.metadata?.plan_id && message.metadata?.plan_data) {
@@ -450,27 +425,15 @@ export function useChat(conversationId) {
             // focus or manual refresh happens to refetch. Reconcile by retrying the
             // fetch with backoff until the temp id is swapped for the real one.
             if (String(message.id || "").startsWith("temp-")) {
-              console.info("[chat:msgid] onDone message is TEMP — starting reconcile loop");
               (async () => {
                 for (const delay of [400, 800, 1500, 2500, 4000]) {
                   await new Promise((r) => setTimeout(r, delay));
                   // Bail if a conversation switch superseded this send.
-                  if (conversationIdRef.current !== activeConversationId) {
-                    console.info("[chat:msgid] reconcile ABORT — conversation switched");
-                    return;
-                  }
+                  if (conversationIdRef.current !== activeConversationId) return;
                   // Reconciled once no temp- assistant message remains.
-                  if (!messagesRef.current.some((m) => String(m?.id || "").startsWith("temp-"))) {
-                    console.info(`[chat:msgid] reconcile DONE after ~${delay}ms — temp id swapped for real id`);
-                    return;
-                  }
-                  console.info(`[chat:msgid] reconcile retry (waited ${delay}ms) — still temp, calling mutateRef.current()`);
+                  if (!messagesRef.current.some((m) => String(m?.id || "").startsWith("temp-"))) return;
                   await mutateRef.current();
                 }
-                console.warn(
-                  "[chat:msgid] reconcile EXHAUSTED all retries — message STILL on temp id. "
-                  + "Server insert may have failed or is very slow. Apply will stay disabled.",
-                );
               })();
             }
             // If this turn saved a business address to the Brand Kit (address card,
