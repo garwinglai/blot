@@ -4,7 +4,7 @@ export default function EditImagesGuide() {
   return (
     <Guide
       title="Edit images"
-      intro="Canvas fine-tunes one image. Describe the change you want, use a quick edit, or move things yourself."
+      intro="Canvas fine-tunes one image. Describe the change you want, use a quick edit, or move things yourself. When a generated ad comes back close but not right, this is how you close the gap: change one piece at a time until it is what you pictured, instead of regenerating and hoping for a better roll."
     >
       <GuideSection id="open" title="Three ways in">
         <Steps
