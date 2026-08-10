@@ -7,6 +7,7 @@ import AnalyzeGuide from "./AnalyzeGuide";
 import AdsGuide from "./AdsGuide";
 import EditImagesGuide from "./EditImagesGuide";
 import PromptingGuide from "./PromptingGuide";
+import ImageGenerationGuide from "./ImageGenerationGuide";
 import ProductKeyGuide from "./ProductKeyGuide";
 import ImageKeyGuide from "./ImageKeyGuide";
 import ModelsGuide from "./ModelsGuide";
@@ -35,6 +36,7 @@ export const CATEGORIES = [
     label: "Tips",
     guides: [
       { slug: "prompting", nav: "Prompting", Component: PromptingGuide },
+      { slug: "image-generation", nav: "Image generation", Component: ImageGenerationGuide },
       { slug: "product-key", nav: "The @ key", Component: ProductKeyGuide },
       { slug: "image-key", nav: "The # key", Component: ImageKeyGuide },
       { slug: "models", nav: "AI models", Component: ModelsGuide },
