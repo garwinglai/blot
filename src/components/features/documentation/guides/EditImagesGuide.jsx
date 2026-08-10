@@ -21,7 +21,7 @@ export default function EditImagesGuide() {
         />
       </GuideSection>
 
-      <GuideSection id="ai" title="Describe the change">
+      <GuideSection id="ai" title="Using AI to edit images">
         <p>
           Type what you want in the box and hit Apply edit. One change at a time
           lands best, and quote any text exactly as it should appear.
