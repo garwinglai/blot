@@ -14,7 +14,7 @@
 
 import { getStripe } from "@/services/stripe";
 import { intervalForStripePrice, priceOptionFor } from "@/lib/billing/creditConfig";
-import { describeEnrollment } from "@/lib/billing/challengeEnrollment";
+import { describeEnrollment, isForceEnrolled } from "@/lib/billing/challengeEnrollment";
 import { summarizeChallengeProgress } from "@/lib/billing/challengeProgress";
 import { resolveCloseRate } from "@/lib/billing/challengeCloseRate";
 
@@ -59,17 +59,26 @@ export async function computeChallengeProgress({
   stripeSubscriptionId,
   allowResearch = false,
 }) {
-  if (!stripeSubscriptionId) return NOT_ENROLLED;
+  // A forced account is still allowed to have no subscription at all — that's the
+  // case the early return exists for, and skipping it is the point of the switch.
+  const forced = isForceEnrolled(userId);
+  if (!stripeSubscriptionId && !forced) return NOT_ENROLLED;
 
-  const { interval, startedAt } = await readSubscription(stripeSubscriptionId);
+  const { interval, startedAt } = stripeSubscriptionId
+    ? await readSubscription(stripeSubscriptionId)
+    : { interval: null, startedAt: null };
   const enrollment = describeEnrollment({
     interval,
     subscriptionStartedAt: startedAt,
     accountCreatedAt,
+    force: forced,
   });
   if (!enrollment.enrolled) return NOT_ENROLLED;
 
   const since = enrollment.startedAt;
+  // Everything below is REAL for a forced account: its own campaigns, its own
+  // spend, its own returns. Only the target is notional, priced off the plan the
+  // account is actually on as if that plan had been bought for a term.
   const option = priceOptionFor(plan, "semiannual");
   const subscriptionUsd = option?.chargeUsd || 0;
 

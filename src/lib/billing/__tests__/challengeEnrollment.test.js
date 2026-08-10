@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { describeEnrollment, challengeTermEnd } from "../challengeEnrollment";
+import { describe, it, expect, afterEach } from "vitest";
+import { describeEnrollment, challengeTermEnd, isForceEnrolled } from "../challengeEnrollment";
 import { summarizeChallengeProgress, barPct } from "../challengeProgress";
 import { RUN_DAYS_TARGET } from "../challengeEligibility";
 
@@ -58,6 +58,65 @@ describe("describeEnrollment", () => {
     const after = describeEnrollment(joined(), end + DAY);
     expect(after.enrolled).toBe(false);
     expect(after.daysLeft).toBe(0);
+  });
+});
+
+describe("forced enrollment", () => {
+  const ORIGINAL = process.env.CHALLENGE_FORCE_ENROLL;
+  afterEach(() => {
+    if (ORIGINAL === undefined) delete process.env.CHALLENGE_FORCE_ENROLL;
+    else process.env.CHALLENGE_FORCE_ENROLL = ORIGINAL;
+  });
+
+  it("matches only the listed ids, trimming the spaces around them", () => {
+    process.env.CHALLENGE_FORCE_ENROLL = "user-a, user-b";
+    expect(isForceEnrolled("user-a")).toBe(true);
+    expect(isForceEnrolled("user-b")).toBe(true);
+    expect(isForceEnrolled("user-c")).toBe(false);
+  });
+
+  it("is off when the env var is unset, empty, or the id is missing", () => {
+    delete process.env.CHALLENGE_FORCE_ENROLL;
+    expect(isForceEnrolled("user-a")).toBe(false);
+    // An empty var must not become an empty-string entry that matches a null id.
+    process.env.CHALLENGE_FORCE_ENROLL = "";
+    expect(isForceEnrolled("")).toBe(false);
+    expect(isForceEnrolled(null)).toBe(false);
+    process.env.CHALLENGE_FORCE_ENROLL = "user-a";
+    expect(isForceEnrolled(undefined)).toBe(false);
+  });
+
+  it("enrolls a monthly subscriber who would otherwise fail the interval gate", () => {
+    const e = describeEnrollment(joined({ interval: "monthly", force: true }), signupMs + 2 * DAY);
+    expect(e.enrolled).toBe(true);
+    // The term is still the REAL six months from the subscription start.
+    expect(e.endsAt).toBe(challengeTermEnd(iso(signupMs + DAY)));
+  });
+
+  it("enrolls someone whose window closed long ago", () => {
+    const late = joined({ subscriptionStartedAt: iso(signupMs + 200 * DAY), force: true });
+    expect(describeEnrollment(late, signupMs + 201 * DAY).enrolled).toBe(true);
+  });
+
+  it("falls back to signup when the account has no subscription at all", () => {
+    const e = describeEnrollment(
+      { subscriptionStartedAt: null, accountCreatedAt: SIGNED_UP, force: true },
+      signupMs + DAY,
+    );
+    expect(e.enrolled).toBe(true);
+    expect(e.startedAt).toBe(SIGNED_UP);
+    expect(e.endsAt).toBe(challengeTermEnd(SIGNED_UP));
+  });
+
+  it("still expires — forcing enrollment does not stop the clock", () => {
+    const end = new Date(challengeTermEnd(iso(signupMs + DAY))).getTime();
+    expect(describeEnrollment(joined({ force: true }), end + DAY).enrolled).toBe(false);
+  });
+
+  it("changes nothing for an account that is not forced", () => {
+    // The whole switch has to be inert by default, or it stops being a switch.
+    expect(describeEnrollment(joined({ interval: "monthly" }), signupMs).enrolled).toBe(false);
+    expect(describeEnrollment({ force: false }, signupMs).enrolled).toBe(false);
   });
 });
 

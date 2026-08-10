@@ -50,27 +50,63 @@ export function challengeTermEnd(startedAt) {
 }
 
 /**
+ * Accounts forced into the challenge regardless of what they pay, as a
+ * comma-separated list of user ids in CHALLENGE_FORCE_ENROLL.
+ *
+ * This exists so the tracker can be exercised against REAL campaign data on a
+ * real account, which is the only way to see what it does at 0 rules met, at 2,
+ * with an estimated valuation, and so on. The alternative was buying a $599
+ * semi-annual term to look at a progress bar.
+ *
+ * Deliberately an env var and not a column: a switch with no schema behind it
+ * cannot be flipped by anything except a deploy, can't leak into a user-facing
+ * surface, and is removed by deleting one line of config. It grants no credits,
+ * changes no plan, and touches no money — the ONLY thing it changes is whether
+ * the tracker draws.
+ *
+ * Server-only. Never expose this to the client or read it in a component.
+ */
+export function isForceEnrolled(userId) {
+  if (!userId) return false;
+  return (process.env.CHALLENGE_FORCE_ENROLL || "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean)
+    .includes(userId);
+}
+
+/**
  * @param {object} account
  *   interval          — "monthly" | "semiannual", the plan they're on NOW
  *   subscriptionStartedAt — Stripe subscription start_date (ISO)
  *   accountCreatedAt  — auth.users.created_at (ISO)
+ *   force             — skip the two qualification gates (see isForceEnrolled)
  * @returns {{ enrolled: boolean, startedAt: string|null, endsAt: string|null, daysLeft: number }}
  */
 export function describeEnrollment(
-  { interval, subscriptionStartedAt, accountCreatedAt } = {},
+  { interval, subscriptionStartedAt, accountCreatedAt, force = false } = {},
   now = Date.now()
 ) {
   const none = { enrolled: false, startedAt: null, endsAt: null, daysLeft: 0 };
 
-  if (interval !== "semiannual" || !subscriptionStartedAt) return none;
+  // A forced account still gets REAL term math — only the two qualification gates
+  // below are skipped. Its term runs from whatever subscription it does have, or
+  // from signup if it has none, so the countdown and the term end are true dates
+  // rather than invented ones.
+  const startedFrom = subscriptionStartedAt || (force ? accountCreatedAt : null);
+  if (!startedFrom) return none;
+  const startedMs = new Date(startedFrom).getTime();
+  if (!Number.isFinite(startedMs)) return none;
 
-  // Did the subscription begin while the offer was still open to them?
-  const offerClosedAt = challengeExpiresAt(accountCreatedAt);
-  if (!offerClosedAt) return none;
-  const startedMs = new Date(subscriptionStartedAt).getTime();
-  if (!Number.isFinite(startedMs) || startedMs > new Date(offerClosedAt).getTime()) return none;
+  if (!force) {
+    if (interval !== "semiannual") return none;
+    // Did the subscription begin while the offer was still open to them?
+    const offerClosedAt = challengeExpiresAt(accountCreatedAt);
+    if (!offerClosedAt) return none;
+    if (startedMs > new Date(offerClosedAt).getTime()) return none;
+  }
 
-  const endsAt = challengeTermEnd(subscriptionStartedAt);
+  const endsAt = challengeTermEnd(startedFrom);
   if (!endsAt) return none;
 
   const endMs = new Date(endsAt).getTime();
