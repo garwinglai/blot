@@ -38,6 +38,9 @@ export default function IdleView({
   // be re-gated on welcomeFlow here, because welcomeFlow only turns true once
   // the data it's waiting for arrives.
 
+  // px-2, not pl-2: the block only sits centered while it's narrower than the
+  // column, so once a panel squeezes the chat below max-w-2xl the composer ran
+  // flush against the right border while keeping its left inset.
   return (
     <motion.div
       key="idle"
@@ -45,7 +48,7 @@ export default function IdleView({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -8 }}
       transition={{ duration: 0.25, ease: [0.25, 0.1, 0.25, 1] }}
-      className="@container/idle flex-1 overflow-y-auto pl-2"
+      className="@container/idle flex-1 overflow-y-auto px-2"
     >
       {/* min-h-full + justify-center keeps the block vertically centered when
           it fits and lets it scroll when it doesn't. Plain flex centering with
