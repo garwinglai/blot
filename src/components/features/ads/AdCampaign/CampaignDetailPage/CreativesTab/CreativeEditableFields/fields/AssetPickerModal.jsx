@@ -21,12 +21,17 @@ function isVideoFile(file) {
  * to narrow to one kind.
  *
  * Selecting an asset closes the modal and calls onSelect with the asset id.
+ *
+ * `only` locks the modal to one kind ("image" | "video") and hides the filter —
+ * for callers where the other kind can't work at all (an image model can't take
+ * a video reference), so offering it would only produce a failure downstream.
  */
-export default function AssetPickerModal({ isOpen, onClose, onSelect, selectedId }) {
+export default function AssetPickerModal({ isOpen, onClose, onSelect, selectedId, only = null }) {
   const { rawAssets, isLoading, uploadFile, uploadVideo, isUploading } = useAssets();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const fileRef = useRef(null);
+  const kindFilter = only || filter;
 
   // Upload a file straight into the user's asset library (saved to the DB),
   // then select it so it's used immediately. Videos take the signed-URL path so
@@ -46,14 +51,14 @@ export default function AssetPickerModal({ isOpen, onClose, onSelect, selectedId
     const list = (rawAssets || []).filter((a) => {
       if (!a.url) return false;
       const isVideo = (a.mime_type || "").startsWith("video/");
-      if (filter === "video") return isVideo;
-      if (filter === "image") return !isVideo;
+      if (kindFilter === "video") return isVideo;
+      if (kindFilter === "image") return !isVideo;
       return true;
     });
     if (!query.trim()) return list;
     const q = query.trim().toLowerCase();
     return list.filter((a) => (a.file_name || "").toLowerCase().includes(q));
-  }, [rawAssets, query, filter]);
+  }, [rawAssets, query, kindFilter]);
 
   return (
     <Modal
@@ -75,7 +80,7 @@ export default function AssetPickerModal({ isOpen, onClose, onSelect, selectedId
             className="w-full text-[13px] pl-9 pr-3 py-2 rounded-md border border-slate/25 bg-card text-ink focus:outline-none focus:ring-2 focus:ring-plum/30"
           />
         </div>
-        <AssetFilterMenu value={filter} onChange={setFilter} />
+        {!only && <AssetFilterMenu value={filter} onChange={setFilter} />}
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
@@ -88,7 +93,7 @@ export default function AssetPickerModal({ isOpen, onClose, onSelect, selectedId
         <input
           ref={fileRef}
           type="file"
-          accept="image/*,video/mp4,video/quicktime,video/webm"
+          accept={only === "image" ? "image/*" : "image/*,video/mp4,video/quicktime,video/webm"}
           className="hidden"
           onChange={handleUpload}
         />
@@ -99,7 +104,7 @@ export default function AssetPickerModal({ isOpen, onClose, onSelect, selectedId
         {isLoading ? (
           <p className="text-[12px] text-slate/60 py-8 text-center">Loading assets…</p>
         ) : assets.length === 0 ? (
-          <EmptyGrid query={query} filter={filter} />
+          <EmptyGrid query={query} filter={kindFilter} />
         ) : (
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
             {assets.map((asset) => (

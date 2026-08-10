@@ -52,7 +52,11 @@ function Value({ children, title }) {
  * Read-only details for the Canvas studio's active image — name (editable),
  * resolution, aspect, and, for AI images, the source/model/prompt and a
  * clickable base image that navigates back to what it was generated from.
- * Pinned to the bottom of the right panel via mt-auto from the parent column.
+ *
+ * Takes the right panel's leftover height and scrolls INSIDE that. It is the
+ * only scrollable thing in the column on purpose: the AI edit box, Apply, and
+ * the reference image have to stay reachable no matter how long the prompt on
+ * the active image is.
  *
  * `assetPrompt` covers the case the in-session prompt can't: an image opened
  * from the library was generated in some earlier session, so its prompt lives on
@@ -67,9 +71,9 @@ export default function ImageDetails({ image, onSelectBase, onRename, assetPromp
   const promptText = image.prompt || assetPrompt || null;
 
   return (
-    // Caps its own height and scrolls: a long prompt must never push the name
-    // and resolution rows out of the panel.
-    <div className="mt-auto shrink-0 max-h-[45%] overflow-y-auto space-y-1.5 border-t border-slate/15 pt-3">
+    // min-h keeps a couple of rows visible even in a cramped panel rather than
+    // collapsing to nothing; past that the column's own scroll takes over.
+    <div className="flex-1 min-h-[7rem] overflow-y-auto space-y-1.5 border-t border-slate/15 pt-3">
       <p className="text-[11px] font-medium uppercase tracking-wide text-slate/60">Image details</p>
 
       <Row label="Name">

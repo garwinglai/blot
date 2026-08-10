@@ -88,12 +88,20 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
 
   const s = useCanvasStudio({ brandStyle });
   const { rawAssets, isLoading: assetsLoading, updateGeneratedImageUrl, saveGeneratedImage, refetch: refetchAssets } = useAssets();
-  const [pickerOpen, setPickerOpen] = useState(false);
+  // One asset picker, two jobs: null | "add" (append to this session) |
+  // "reference" (the image AI edits get to look at). The mode decides what a
+  // pick does, so there's a single modal instance rather than two.
+  const [pickerMode, setPickerMode] = useState(null);
   const [selectedAssetId, setSelectedAssetId] = useState(null);
   // Set while committing an edited image back onto the chat card it came from.
   const [updatingCreative, setUpdatingCreative] = useState(false);
   // The "editing this creative only" note can be dismissed once the user gets it.
   const [noteDismissed, setNoteDismissed] = useState(false);
+  // Optional reference image for AI edits, held as an ASSET ID rather than a
+  // url: asset urls are signed and rotate, and resolving through the assets
+  // cache means the edit always sends a url that's still valid. Session-scoped —
+  // it rides along with every edit until the user removes it or closes canvas.
+  const [referenceAssetId, setReferenceAssetId] = useState(null);
   const stageRef = useRef(null);
   const exportRef = useRef(null); // set by the stage → returns native-res composite
 
@@ -166,8 +174,17 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
   const zoomIn = () => setZoom((z) => Math.min(MAX_ZOOM, +(z * 1.25).toFixed(3)));
   const zoomOut = () => setZoom((z) => Math.max(MIN_ZOOM, +(z / 1.25).toFixed(3)));
 
+  const referenceUrl = referenceAssetId
+    ? (rawAssets || []).find((a) => a.id === referenceAssetId)?.url || null
+    : null;
+
   const handleSelectAsset = (id) => {
     const asset = (rawAssets || []).find((a) => a.id === id);
+    if (pickerMode === "reference") {
+      if (asset?.url) setReferenceAssetId(id);
+      setPickerMode(null);
+      return;
+    }
     if (asset?.url) {
       setSelectedAssetId(id);
       if (!source.assetId && !source.url) {
@@ -178,7 +195,7 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
         s.addImage(asset.url, asset.file_name || "Image"); // additional image in this session
       }
     }
-    setPickerOpen(false);
+    setPickerMode(null);
   };
 
   const selectedLayer = s.layers.find((l) => l.id === s.selectedLayerId) || null;
@@ -221,7 +238,7 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
     if (!src.url) return s.setError("Couldn't include your edits. Try a different image source.");
     await op(src);
   };
-  const aiEdit = (prompt) => runAi((src) => s.applyEdit(src.url, prompt));
+  const aiEdit = (prompt) => runAi((src) => s.applyEdit(src.url, prompt, referenceUrl));
   const aiAction = (action) => runAi((src) => s.applyAction(src.url, action));
   const aiReshape = (ar, label) => runAi((src) => s.applyReshape(src.url, ar, label));
 
@@ -529,9 +546,23 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
           </div>
         </div>
 
-        {/* Right side panel — AI edit, with image details pinned to the bottom. */}
-        <div className="shrink-0 w-[244px] flex flex-col overflow-y-auto border-l border-slate/15 pl-3">
-          <AIEditPanel hasImage={!!s.image} busy={s.busy} error={s.error} onApply={aiEdit} onAction={aiAction} onReshape={aiReshape} />
+        {/* Right side panel — AI edit stays put, image details take the leftover
+            height and scroll on their own. The whole column used to scroll, so a
+            long prompt on the active image pushed the instruction box and Apply
+            button off the top. The outer overflow is only a safety net for a
+            viewport too short for the AI panel itself. */}
+        <div className="shrink-0 w-[244px] flex flex-col min-h-0 overflow-y-auto border-l border-slate/15 pl-3">
+          <AIEditPanel
+            hasImage={!!s.image}
+            busy={s.busy}
+            error={s.error}
+            onApply={aiEdit}
+            onAction={aiAction}
+            onReshape={aiReshape}
+            referenceUrl={referenceUrl}
+            onPickReference={() => setPickerMode("reference")}
+            onClearReference={() => setReferenceAssetId(null)}
+          />
           {s.image && (
             <ImageDetails
               image={s.image}
@@ -553,14 +584,15 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
         />
         {/* Same gate as the toolbar: nothing can be added while the canvas is
             still restoring or an AI edit is in flight. */}
-        <AddImageButton onClick={() => setPickerOpen(true)} disabled={restoring || !!s.busy || updatingCreative} />
+        <AddImageButton onClick={() => setPickerMode("add")} disabled={restoring || !!s.busy || updatingCreative} />
       </div>
 
       <AssetPickerModal
-        isOpen={pickerOpen}
-        onClose={() => setPickerOpen(false)}
+        isOpen={!!pickerMode}
+        onClose={() => setPickerMode(null)}
         onSelect={handleSelectAsset}
-        selectedId={selectedAssetId}
+        selectedId={pickerMode === "reference" ? referenceAssetId : selectedAssetId}
+        only={pickerMode === "reference" ? "image" : null}
       />
     </div>
   );

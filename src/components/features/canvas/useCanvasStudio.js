@@ -272,12 +272,23 @@ export default function useCanvasStudio({ brandStyle = null } = {}) {
 
   // Prompt edit — nano-banana localizes from the instruction. A typed reshape
   // ("change to 4:5", "make it square") routes to outpaint instead.
-  const applyEdit = useCallback((sourceUrl, prompt) => {
+  //
+  // `referenceUrl` is the optional second image the user attached in the panel.
+  // It goes to the model alongside the source so "match this style" / "put this
+  // product on the table" has something to point at. Reshape ignores it — an
+  // outpaint fills empty canvas from the photo itself, and a second image there
+  // just gives the model something else to paint in.
+  const applyEdit = useCallback((sourceUrl, prompt, referenceUrl = null) => {
     const text = (prompt || "").trim();
     if (!text || !stateRef.current.activeId) return;
     const reshape = parseReshapeIntent(text);
     if (reshape) return applyReshape(sourceUrl, reshape.value, reshape.label);
-    return runEdit(sourceUrl, { prompt: text }, "AI edit", { extra: { prompt: text } });
+    return runEdit(
+      sourceUrl,
+      { prompt: text, ...(referenceUrl ? { referenceImageUrl: referenceUrl } : {}) },
+      "AI edit",
+      { extra: { prompt: text } },
+    );
   }, [runEdit, applyReshape]);
 
   // One-tap direct ops (upscale, remove background) — the route runs a dedicated

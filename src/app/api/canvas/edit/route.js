@@ -3,13 +3,17 @@ import { getAuthUser } from "@/lib/utils/withAuth";
 import { editImage, upscaleImage, removeBackground, uploadToFal } from "@/services/fal";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { buildCanvasEditInstruction } from "@/lib/ads/creative/buildCanvasEditInstruction";
-import { directCanvasEdit } from "@/lib/ai/agents/blot/imageTools/directCanvasEdit";
+import { directCanvasEdit, REFERENCE_NOTE } from "@/lib/ai/agents/blot/imageTools/directCanvasEdit";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { meterForLLM } from "@/lib/billing/credits";
 
 /**
  * POST /api/canvas/edit — apply an AI edit to the image.
- * Body: { imageUrl, prompt?, action? }.
+ * Body: { imageUrl, prompt?, action?, referenceImageUrl? }.
+ *   - referenceImageUrl → a second image the user attached in the canvas panel
+ *     (a style to match, a product to place). It goes to the model AFTER the
+ *     source, so image_urls[0] stays the picture being edited, and it is only
+ *     ever a reference — the note below keeps it from being pasted in wholesale.
  *   - action ("upscale" | "remove_bg") → a one-tap direct op that ignores the
  *     prompt and runs a dedicated model (clarity-upscaler / birefnet). These are
  *     NOT achievable via the nano-banana prompt path, so they route here.
@@ -23,7 +27,7 @@ export async function POST(request) {
   if (error) return NextResponse.json({ error }, { status: 401 });
 
   try {
-    let { imageUrl, prompt, action } = await request.json();
+    let { imageUrl, prompt, action, referenceImageUrl } = await request.json();
     if (!imageUrl) {
       return NextResponse.json({ error: "An image is required." }, { status: 400 });
     }
@@ -33,6 +37,11 @@ export async function POST(request) {
 
     // Fal can't fetch data URLs — upload any inline image to Fal storage.
     if (imageUrl.startsWith("data:")) imageUrl = await uploadToFal(imageUrl);
+    // The reference only means anything on the prompt path: upscale and
+    // remove_bg run single-image models that would ignore it.
+    const reference = !action && typeof referenceImageUrl === "string" && referenceImageUrl.trim()
+      ? (referenceImageUrl.startsWith("data:") ? await uploadToFal(referenceImageUrl) : referenceImageUrl)
+      : null;
 
     const meter = { userId: user.id, supabase, action: "image" };
 
@@ -64,11 +73,17 @@ export async function POST(request) {
       const brand = await buildBrandKit(supabase, user.id).catch(() => null);
       const directed = await runWithUsageMeter(
         meterForLLM({ userId: user.id, supabase }, "creative"),
-        () => directCanvasEdit({ prompt, imageUrl, brand }),
+        () => directCanvasEdit({ prompt, imageUrl, referenceImageUrl: reference, brand }),
       );
+      // The reference rule is appended deterministically, same reason the
+      // preserve lock is: without it the model treats the second image as
+      // something to collage in, and the edit comes back with the reference's
+      // background, framing, or text dragged along with the one thing the user
+      // actually wanted from it.
+      const written = directed?.instruction || buildCanvasEditInstruction({ prompt, brand });
       result = await editImage({
-        imageUrls: [imageUrl],
-        instruction: directed?.instruction || buildCanvasEditInstruction({ prompt, brand }),
+        imageUrls: reference ? [imageUrl, reference] : [imageUrl],
+        instruction: reference ? `${written} ${REFERENCE_NOTE}` : written,
         meter,
       });
     }

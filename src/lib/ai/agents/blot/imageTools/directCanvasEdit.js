@@ -82,6 +82,19 @@ const CRAFT =
   "Any text must be large enough to read as a small square in a phone feed, fully inside the "
   + "frame, and set with enough contrast against whatever sits behind it.";
 
+/**
+ * Appended by the route whenever a reference image is attached. Deterministic for
+ * the same reason PRESERVE is: told only "here are two images", the model
+ * collages, and the edit comes back carrying the reference's background, framing,
+ * and any text printed on it.
+ */
+export const REFERENCE_NOTE =
+  "The second image is a REFERENCE the user attached. It is not part of the picture being edited "
+  + "and none of it appears in the result on its own. Take from it only what the instruction asks "
+  + "for — its style, its product, its colours, or its layout — and nothing else: never its "
+  + "background, its framing, its watermark, or any text printed on it. The first image stays the "
+  + "picture you are editing.";
+
 function mentions(haystack, needle) {
   const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   return norm(haystack).includes(norm(needle));
@@ -115,7 +128,7 @@ export function numbersRespected(userPrompt, rendered) {
   return i === want.length;
 }
 
-function buildPrompt({ prompt, brand }) {
+function buildPrompt({ prompt, brand, hasReference }) {
   const colors = brandColors(brand?.colors);
   const fonts = brandFonts(brand?.typography);
   return [
@@ -126,6 +139,15 @@ function buildPrompt({ prompt, brand }) {
     "[WHAT THEY TYPED]",
     `"${prompt}"`,
     "",
+    hasReference
+      ? "[THEY ALSO ATTACHED A REFERENCE]\nThe SECOND image is a reference they picked, not part "
+        + "of the ad. Look at it and name, in the instruction, the one thing they want carried "
+        + "over — that exact product, that colour treatment, that layout, that photographic "
+        + "style. Be specific about what it is, because the model needs to know which parts of "
+        + "the reference matter and which are incidental. Their words decide what to take; if "
+        + "they did not say, take the most obvious thing the reference is FOR. Nothing else about "
+        + "the reference — its background, its framing, its text — belongs in the result.\n"
+      : null,
     "[FIRST, DECIDE THE SCOPE]",
     "Most edits are SURGICAL: fix the lighting, remove that object, make it warmer, make the "
     + "existing headline bigger. For those, do not art direct. Restate their ask precisely enough "
@@ -157,10 +179,12 @@ function buildPrompt({ prompt, brand }) {
  * @param {Object} args
  * @param {string} args.prompt — what the user typed
  * @param {string} args.imageUrl — the image being edited, for vision
+ * @param {string|null} [args.referenceImageUrl] — a reference the user attached,
+ *   shown to the model second so it can name what to carry over
  * @param {Object|null} [args.brand] — brand kit ({ colors, typography })
  * @returns {Promise<{instruction: string, scope: string}|null>}
  */
-export async function directCanvasEdit({ prompt, imageUrl, brand = null }) {
+export async function directCanvasEdit({ prompt, imageUrl, referenceImageUrl = null, brand = null }) {
   const ask = (prompt || "").trim();
   if (!ask || !imageUrl) return null;
   try {
@@ -169,8 +193,9 @@ export async function directCanvasEdit({ prompt, imageUrl, brand = null }) {
       messages: [{
         role: "user",
         content: [
-          { type: "text", text: buildPrompt({ prompt: ask, brand }) },
+          { type: "text", text: buildPrompt({ prompt: ask, brand, hasReference: !!referenceImageUrl }) },
           { type: "image", image: imageUrl },
+          ...(referenceImageUrl ? [{ type: "image", image: referenceImageUrl }] : []),
         ],
       }],
       temperature: 0.6,

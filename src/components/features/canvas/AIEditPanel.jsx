@@ -2,15 +2,28 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import SuggestedEdits from "./SuggestedEdits";
+import ReferenceImage from "./ReferenceImage";
 import ReshapeMenu from "./ReshapeMenu";
 
 /**
  * The AI edit input. Describe a change in plain language and the model applies it
  * to the whole image, localizing the edit itself — e.g. "put my product on a
  * beach" or "change the pee pad to a brown and white checkerboard".
+ *
+ * A reference image, when the user adds one, rides along with every edit, so
+ * "match this style" or "put this product on the table" has something to point at.
  */
-export default function AIEditPanel({ hasImage, busy, error, onApply, onAction, onReshape }) {
+export default function AIEditPanel({
+  hasImage,
+  busy,
+  error,
+  onApply,
+  onAction,
+  onReshape,
+  referenceUrl,
+  onPickReference,
+  onClearReference,
+}) {
   const [prompt, setPrompt] = useState("");
 
   const apply = async () => {
@@ -61,7 +74,24 @@ export default function AIEditPanel({ hasImage, busy, error, onApply, onAction, 
         )}
       </button>
 
-      <SuggestedEdits disabled={inputsDisabled} onPrompt={setPrompt} onAction={onAction} />
+      {/* Kept from the old quick-edit pills: background removal runs a dedicated
+          cutout model (birefnet), so it is the one thing here the instruction box
+          genuinely cannot do. The prompt presets went with the section. */}
+      <button
+        type="button"
+        onClick={() => onAction("remove_bg")}
+        disabled={inputsDisabled || !!busy}
+        className="w-full py-1.5 text-[12px] font-medium rounded-lg text-slate hover:text-ink hover:bg-slate/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+      >
+        Remove background
+      </button>
+
+      <ReferenceImage
+        url={referenceUrl}
+        disabled={inputsDisabled}
+        onPick={onPickReference}
+        onClear={onClearReference}
+      />
     </div>
   );
 }
