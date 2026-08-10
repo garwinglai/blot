@@ -17,6 +17,7 @@ import { aggregateActualMetrics } from "@/services/analysis/aggregateActualMetri
 import { profileForObjective } from "@/services/analysis/onDemand/objectiveProfiles";
 import { meetsLearningFloor } from "@/services/analysis/onDemand/gatherFacts";
 import { getAdSetsFromPlan, getAdSetAudienceRole } from "@/lib/ads/draft/getCampaignsFromPlan";
+import { writeCampaignKnowledge } from "@/services/analysis/writeCampaignKnowledge";
 
 // test_evaluations.variations is stored JSON-stringified; parse defensively so a malformed
 // row degrades to [] instead of throwing the whole crystallization.
@@ -325,6 +326,11 @@ export async function writeProductLearnings(adminClient, { userId, plan, trigger
       .from("product_learnings")
       .insert(learningsRow);
   }
+
+  // 10. Copy the settled learning into campaign_knowledge — de-identified, no
+  // user_id, so it outlives the account and can be read by other accounts that
+  // have no history of their own. A no-op for provisional (in_progress) writes.
+  await writeCampaignKnowledge(adminClient, { userId, plan, learning: learningsRow });
 }
 
 /**
