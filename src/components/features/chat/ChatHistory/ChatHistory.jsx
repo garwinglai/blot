@@ -65,7 +65,7 @@ function deriveBusinessAddressResolutions(messages) {
   return map;
 }
 
-export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", ackContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, onProductImagesChoiceSelected, onViewPlan, streamingPlanData, streamingPlanPending = false, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onPlanEditApply, currentPlan, products = [], assets = [] }) {
+export default function ChatHistory({ messages = [], isLoading = false, streamingContent = "", ackContent = "", streamingPromptForChoice = null, thinkingStep, thinkingContent, pipelineSteps, variant, conversationId, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onProductSelectionConfirm, onViewPlan, streamingPlanData, streamingPlanPending = false, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, onPlanEditApply, currentPlan, products = [], assets = [] }) {
   const latestPendingId = getLatestPendingMessageId(messages);
   const latestActivePlanEditId = getLatestActivePlanEditId(messages);
   // Entry ids whose "Use creative" is superseded by a newer card for the same ad
@@ -110,7 +110,6 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
   useEffect(() => {
     setHiddenChoiceMessageIds(new Set());
   }, [conversationId]);
-  const [hiddenProductImagesMessageIds, setHiddenProductImagesMessageIds] = useState(() => new Set());
   const [hiddenProductSelectionMessageIds, setHiddenProductSelectionMessageIds] = useState(() => new Set());
   const [productSelectionCompletedCount, setProductSelectionCompletedCount] = useState(() => new Map());
 
@@ -154,14 +153,6 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
     }
   }, [messages.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleProductImagesChoiceSelected = useCallback(
-    (messageId) => {
-      setHiddenProductImagesMessageIds((prev) => new Set(prev).add(messageId));
-      onProductImagesChoiceSelected?.(messageId);
-    },
-    [onProductImagesChoiceSelected]
-  );
-
   const handleProductSelectionSelected = useCallback((messageId, count) => {
     setHiddenProductSelectionMessageIds((prev) => new Set(prev).add(messageId));
     setProductSelectionCompletedCount((prev) => new Map(prev).set(messageId, count));
@@ -191,16 +182,9 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             onRejectWithFollowUp={onRejectWithFollowUp}
             onSendMessage={onSendMessage}
             onChoiceSelected={handleChoiceSelected}
-            onProductImagesChoiceSelected={handleProductImagesChoiceSelected}
             onProductSelectionConfirm={onProductSelectionConfirm}
             onProductSelectionSelected={handleProductSelectionSelected}
-            hasAudienceTypeSelected={hasAudienceTypeSelected}
-            hasProductImagesSelected={hasProductImagesSelected}
-            productImagesSelectionStatus={productImagesSelectionStatus}
-            optimisticProductImagesResolved={optimisticProductImagesResolved}
-            hasBudgetAndObjective={hasBudgetAndObjective}
             hiddenChoiceMessageIds={hiddenChoiceMessageIds}
-            hiddenProductImagesMessageIds={hiddenProductImagesMessageIds}
             hiddenProductSelectionMessageIds={hiddenProductSelectionMessageIds}
             businessAddressResolution={businessAddressResolutions.get(message.id) || null}
             productSelectionCompletedCount={productSelectionCompletedCount}
@@ -261,16 +245,9 @@ export default function ChatHistory({ messages = [], isLoading = false, streamin
             onRejectWithFollowUp={onRejectWithFollowUp}
             onSendMessage={onSendMessage}
             onChoiceSelected={handleChoiceSelected}
-            onProductImagesChoiceSelected={handleProductImagesChoiceSelected}
             onProductSelectionConfirm={onProductSelectionConfirm}
             onProductSelectionSelected={handleProductSelectionSelected}
-            hasAudienceTypeSelected={hasAudienceTypeSelected}
-            hasProductImagesSelected={hasProductImagesSelected}
-            productImagesSelectionStatus={productImagesSelectionStatus}
-            optimisticProductImagesResolved={optimisticProductImagesResolved}
-            hasBudgetAndObjective={hasBudgetAndObjective}
             hiddenChoiceMessageIds={hiddenChoiceMessageIds}
-            hiddenProductImagesMessageIds={hiddenProductImagesMessageIds}
             hiddenProductSelectionMessageIds={hiddenProductSelectionMessageIds}
             productSelectionCompletedCount={productSelectionCompletedCount}
             cascadedPendingAction={cascadedPendingAction}

@@ -22,8 +22,9 @@ import { clearImageProgress } from "./imageProgress";
 export function createGenerateAdTool(context) {
   return tool({
     description:
-      "Create an advertising image that places one or more products into a " +
-      "generated scene. Use when the user wants an ad or marketing image built " +
+      "Create an advertising image for a product. ASK THE OWNER FIRST — this tool " +
+      "refuses to run until you pass owner_said, a quote of their reply about how " +
+      "they want the ad made. Use when the user wants an ad or marketing image built " +
       "around a product (or several products together), e.g. 'make a Christmas " +
       "ad for this' or 'put both of these in a cozy cabin'. Pass the product " +
       "image URLs (attached images, or @-mentioned products' images) and the " +
@@ -102,8 +103,15 @@ export function createGenerateAdTool(context) {
         + "the art director designs blind and can hand back a variation of the ad you are "
         + "replacing. Describe the picture, not the angle.",
       ),
+      owner_said: z.string().max(300).optional().describe(
+        "What the OWNER actually said, quoted, about how this ad should be made — their reply "
+        + "to the creative question ('no I don't have anything', 'use this reference', 'just "
+        + "make it', 'test the time-saving angle'). REQUIRED before any generation. Quote them; "
+        + "do not summarise and do not write it yourself. If you have not asked yet, leave this "
+        + "off and ask first — generating before asking produces an ad they never had a say in.",
+      ),
     }),
-    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid }) => {
+    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid, owner_said }) => {
       try {
         // Both inputs are optional so a catalog product can be named by id alone —
         // but one of them has to say WHAT the ad is of.
@@ -111,6 +119,31 @@ export function createGenerateAdTool(context) {
           return JSON.stringify({
             error: "I need to know what the ad is of.",
             suggestion: "Pass the catalog product's id, or an image the owner attached.",
+          });
+        }
+
+        // THE GATE. The creative question lived in the prompt and was skipped
+        // every time in dogfooding: this tool is directly callable, so generating
+        // is the shorter path and the model took it. "Generate an ad for X" went
+        // straight to an image with no angle conversation and no chance for the
+        // owner to hand over a reference they already had.
+        //
+        // Asking for a VERBATIM QUOTE rather than a boolean or an enum is the
+        // point. A checkbox gets ticked; a quote has to come from a real reply,
+        // and a fabricated one is visible to the owner reading it back.
+        if (!owner_said || !owner_said.trim()) {
+          return JSON.stringify({
+            error: "needs_owner_input",
+            do_this_next:
+              "Don't generate yet — ask first, in ONE short message, then call this again with "
+              + "their reply quoted in owner_said. Ask: do they have a reference image or an ad "
+              + "they want this built from — and SHOW them how, on its own line with the key in "
+              + "backticks so it renders as a tappable chip: **Type `#` to pick a reference from "
+              + "your assets, or drop an image into the chat.** Then: is there a specific angle they want to test, are "
+              + "there specific words (a promo, a price, a guarantee) that must appear, or do "
+              + "they want you to make the call? Recommend your angle in the same breath so "
+              + "they have something to react to — never send a bare question and wait. "
+              + "'Just make it' is a perfectly good answer; take it and go.",
           });
         }
         const gen = await generateAdImage(context, {

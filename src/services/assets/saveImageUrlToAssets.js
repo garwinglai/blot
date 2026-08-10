@@ -69,6 +69,13 @@ export async function saveImageUrlToAssets({
   assetCategory = null,
   generationPrompt = null,
   generationSourceAssetId = null,
+  // Binds the saved image to a catalog product. `products` has no image column,
+  // so this join is the ONLY thing that makes an image resolvable as "the photo
+  // for product X" (see resolveProductImages). Without it a manufactured product
+  // seed lands in the library as a loose image and every generation path still
+  // reports the product as having none.
+  productId = null,
+  description = null,
 }) {
   if (!supabase || !userId) throw fail("Missing auth context", 401);
   if (!url || typeof url !== "string" || !/^https?:\/\//.test(url)) {
@@ -126,10 +133,11 @@ export async function saveImageUrlToAssets({
       storage_path: storagePath,
       mime_type: mimeType,
       source_url: signedUrlData.signedUrl,
-      description: derivationType ? `AI-generated (${derivationType})` : "AI-generated",
+      description: description || (derivationType ? `AI-generated (${derivationType})` : "AI-generated"),
       ...(assetCategory && { asset_category: assetCategory }),
       ...(generationPrompt ? { generation_prompt: generationPrompt } : {}),
       ...(generationSourceAssetId ? { generation_source_asset_id: generationSourceAssetId } : {}),
+      ...(productId ? { product_id: productId, sort_order: 0 } : {}),
     })
     .select()
     .single();

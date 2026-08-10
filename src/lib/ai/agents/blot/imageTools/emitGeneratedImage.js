@@ -38,20 +38,28 @@ import { makeGeneratedImage } from "@/lib/ai/shared/generatedImagesEnvelope";
 import { persistGeneratedImage } from "@/services/assets/persistGeneratedImage";
 import { resolveImageCreativeContext } from "./resolveCreativeContext";
 
-export async function emitGeneratedImage({ ctx, sourceUrl, derivationType, prompt = null, generationPrompt = null, sourceAssetId = null, creativeContext = null, sourceImageUrl = null, width = null, height = null }) {
+export async function emitGeneratedImage({ ctx, sourceUrl, sourceBuffer = null, derivationType, prompt = null, generationPrompt = null, sourceAssetId = null, creativeContext = null, sourceImageUrl = null, width = null, height = null }) {
   const id = randomUUID();
   const { supabase, userId, conversationId } = ctx;
 
   let url = sourceUrl;
   if (supabase && userId && conversationId) {
     const persisted = await persistGeneratedImage({
-      supabase, userId, conversationId, id, sourceUrl, derivationType,
+      supabase, userId, conversationId, id, sourceUrl, sourceBuffer, derivationType,
     });
     if (persisted?.url) {
       url = persisted.url;
     } else {
       console.warn(`[emitGeneratedImage] persist failed for ${derivationType}; using ephemeral URL`);
     }
+  }
+
+  // Buffer callers have NO ephemeral URL to fall back on: the bytes only ever
+  // existed in this process, so a failed persist means there is no image at all.
+  // Returning an entry with an undefined url would fail envelope validation in
+  // the UI and render as a broken card instead of an error the caller can show.
+  if (!url) {
+    throw new Error("Couldn't store the rendered image.");
   }
 
   // During the creative phase, every Blot-generated image is a usable creative.

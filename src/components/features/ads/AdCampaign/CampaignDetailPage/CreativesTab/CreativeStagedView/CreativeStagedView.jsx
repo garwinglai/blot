@@ -254,7 +254,7 @@ export default function CreativeStagedView({ draft, brand, products, planId, pla
   }, [planId, setAsked]);
 
   // A creative picked in chat ("Use creative for Ad N") is being written into a
-  // box right now. useCreativeWithVariants owns the lifecycle and announces both
+  // box right now. commitCreativeWithVariants owns the lifecycle and announces both
   // ends, so this page can show the work instead of sitting unchanged while a
   // multi-second request runs in the other column.
   const [committing, setCommitting] = useState(null);

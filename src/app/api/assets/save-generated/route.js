@@ -71,6 +71,10 @@ export async function POST(request) {
       width = null,
       height = null,
       replace_saved = false,
+      // Set when this save IS the product's photo (a manufactured seed the owner
+      // just picked). Binding here is what makes every downstream generation path
+      // see the product as having an image.
+      product_id = null,
     } = body || {};
 
     if (!message_id || !UUID_PATTERN.test(message_id)) {
@@ -84,6 +88,23 @@ export async function POST(request) {
     }
     if (source_asset_id != null && !UUID_PATTERN.test(source_asset_id)) {
       return NextResponse.json({ error: "Invalid source_asset_id" }, { status: 400 });
+    }
+    if (product_id != null && !UUID_PATTERN.test(product_id)) {
+      return NextResponse.json({ error: "Invalid product_id" }, { status: 400 });
+    }
+    // Confirm the product is THIS user's before writing a row that claims it.
+    // The assets insert would otherwise accept any well-formed uuid and quietly
+    // attach an image to someone else's catalog row.
+    if (product_id) {
+      const { data: product } = await supabase
+        .from("products")
+        .select("id")
+        .eq("id", product_id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (!product) {
+        return NextResponse.json({ error: "Product not found" }, { status: 404 });
+      }
     }
 
     // ── Load the source chat message + verify ownership via the conversation
@@ -171,6 +192,11 @@ export async function POST(request) {
         // saved as a moment ago, not whatever the original generation derived
         // from — that is what makes the pair readable as v1 → v2 in the library.
         generationSourceAssetId: (replace_saved ? priorAssetId : null) || entry.source_asset_id || null,
+        productId: product_id,
+        // An AI-made stand-in must be labelled as one wherever it is previewed.
+        // The owner approved it knowing it is not a photograph of their product,
+        // and nothing downstream should be able to forget that.
+        description: product_id ? "AI-generated product image (stand-in for a real photo)" : null,
       });
     } catch (saveErr) {
       console.error("[save-generated] save asset:", saveErr.message);

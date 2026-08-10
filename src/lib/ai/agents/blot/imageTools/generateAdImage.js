@@ -8,11 +8,12 @@
  * envelope entry ({ id, url, ... }).
  */
 
-import { editImage as runEditImage } from "@/services/fal";
+import { editImage as runEditImage, generateImage as runGenerateImage } from "@/services/fal";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { meterFor } from "@/lib/billing/credits";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
+import { registerForAdIndex } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
 import { emitGeneratedImage } from "./emitGeneratedImage";
 import { startImageProgress, SAVE_IMAGE_STEP } from "./imageProgress";
 
@@ -58,6 +59,9 @@ export async function generateAdImage(context, {
   cta = null,
   offer = null,
   avoid = [],
+  // Which ad in a run this is. Only used to rotate the visual register so two
+  // ads asked for back to back don't come back as the same shot.
+  adIndex = 0,
 }) {
   // Iterate the UNION of urls and ids, so a call that names only a catalog product
   // still resolves its real photo. Callers that can't reach a product's image URL
@@ -78,14 +82,17 @@ export async function generateAdImage(context, {
     }),
   );
 
+  // No product photo is NOT a dead end. It used to return "No product image to
+  // build an ad from", which meant a business that had not photographed its
+  // product — and every SaaS or service business, which has nothing to
+  // photograph — could not produce a single ad.
+  //
+  // The ad is the same job either way: an angle, a reason this buyer acts, an
+  // awareness stage, an offer, words on the image. The only thing that changes
+  // is whether the image model gets a reference photo alongside the prompt, or
+  // the prompt alone. Same art director writes both.
   const referenceUrls = products.map((p) => p.url).filter(Boolean);
-  if (referenceUrls.length === 0) {
-    return {
-      ok: false,
-      error: "No product image to build an ad from.",
-      suggestion: "Attach a product photo, @-mention a product with an image, or pass the product's id so I can pull its catalog photo.",
-    };
-  }
+  const hasProductPhoto = referenceUrls.length > 0;
 
   const business = {
     // Same who-is-this-for grounding the campaign path gets, so a chat ad can't
@@ -128,6 +135,13 @@ export async function generateAdImage(context, {
     // design. That is the same over-specification that made the campaign
     // path's written-out scenes produce one flat shot every time.
     userScene: scene || null,
+    // The deterministic spread the campaign path has always used and this one
+    // never did. siblingDirections only helps when a previous ad already came
+    // back, so a chat user asking for two ads in a row — and every productless
+    // ad, where the model has no photo anchoring it to something specific — got
+    // the same register twice. It is a STARTING POINT, not a lock; the art
+    // director can leave it.
+    assignedRegister: registerForAdIndex(adIndex),
     productImageUrls: referenceUrls,
   });
 
@@ -140,7 +154,19 @@ export async function generateAdImage(context, {
     business,
   });
   const progress = startImageProgress(context, ["Designing your ad image", SAVE_IMAGE_STEP]);
-  const result = await runEditImage({ imageUrls: referenceUrls, instruction, model: context?.imageModel, meter: meterFor(context, "image") });
+  // The ONE branch. With a photo the model edits around a locked product; with
+  // none it renders the whole frame from the brief. Both are metered the same
+  // way and both come back as { ok, url }.
+  const result = hasProductPhoto
+    ? await runEditImage({ imageUrls: referenceUrls, instruction, model: context?.imageModel, meter: meterFor(context, "image") })
+    : await runGenerateImage({
+        instruction,
+        model: context?.imageModel,
+        // needsText is a HARD capability when the concept renders words, and a
+        // productless ad leans on its overlay far more than a product shot does.
+        needsText: Boolean(overlayText || cta || (callouts || []).length),
+        meter: meterFor(context, "image"),
+      });
   if (!result.ok) {
     progress.clear();
     return { ok: false, error: result.error, suggestion: result.suggestion };
@@ -154,7 +180,7 @@ export async function generateAdImage(context, {
     // What this ad is, for the library. The angle names it better than a scene
     // fragment does, and there often is no scene.
     prompt: scene || angle?.label || "",
-    sourceImageUrl: referenceUrls[0],
+    sourceImageUrl: referenceUrls[0] || null,
   });
   progress.finish();
   return { ok: true, entry };

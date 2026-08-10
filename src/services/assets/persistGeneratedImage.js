@@ -76,31 +76,49 @@ export async function deleteChatGeneratedImages({ supabase, userId, conversation
   }
 }
 
+/**
+ * @param {Object} args
+ * @param {string} [args.sourceUrl] — remote image to pull down (Fal results).
+ * @param {Buffer} [args.sourceBuffer] — bytes we already hold. The deterministic
+ *   ad renderer produces a PNG in-process, and round-tripping it through a
+ *   public URL just to fetch it back would be a pointless upload + download.
+ *   One of sourceUrl / sourceBuffer is required; the buffer wins when both are
+ *   given.
+ */
 export async function persistGeneratedImage({
-  supabase, userId, conversationId, id, sourceUrl, derivationType = "generated",
+  supabase, userId, conversationId, id, sourceUrl, sourceBuffer = null, derivationType = "generated",
 }) {
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-    let response;
-    try {
-      response = await fetch(sourceUrl, { signal: controller.signal });
-    } finally {
-      clearTimeout(timeoutId);
-    }
-    if (!response.ok) {
-      console.warn(`[persistGeneratedImage] fetch ${response.status} for ${sourceUrl}`);
-      return null;
+    let buffer;
+    let contentType;
+
+    if (sourceBuffer) {
+      buffer = sourceBuffer;
+      contentType = "image/png";
+    } else {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+      let response;
+      try {
+        response = await fetch(sourceUrl, { signal: controller.signal });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+      if (!response.ok) {
+        console.warn(`[persistGeneratedImage] fetch ${response.status} for ${sourceUrl}`);
+        return null;
+      }
+
+      contentType = response.headers.get("content-type")?.split(";")[0] || "image/png";
+      buffer = Buffer.from(await response.arrayBuffer());
     }
 
-    const contentType = response.headers.get("content-type")?.split(";")[0] || "image/png";
-    const buffer = Buffer.from(await response.arrayBuffer());
     if (buffer.length === 0 || buffer.length > MAX_BYTES) {
       console.warn(`[persistGeneratedImage] bad size: ${buffer.length} bytes`);
       return null;
     }
 
-    const ext = getImageExtension(sourceUrl, contentType);
+    const ext = getImageExtension(sourceUrl || ".png", contentType);
     const storagePath = `${chatGeneratedPrefix(userId, conversationId)}/${id}${ext}`;
 
     const { error: uploadErr } = await supabase.storage

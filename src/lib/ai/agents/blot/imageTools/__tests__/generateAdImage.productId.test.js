@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { fetchProductGrounding, runEditImage, emitGeneratedImage, buildAdInstruction } = vi.hoisted(() => ({
+const { fetchProductGrounding, runEditImage, runGenerateImage, emitGeneratedImage, buildAdInstruction } = vi.hoisted(() => ({
   fetchProductGrounding: vi.fn(),
   runEditImage: vi.fn(),
+  runGenerateImage: vi.fn(),
   emitGeneratedImage: vi.fn(),
   buildAdInstruction: vi.fn(() => "INSTRUCTION"),
 }));
 vi.mock("@/lib/ai/shared/productImages", () => ({ fetchProductGrounding }));
-vi.mock("@/services/fal", () => ({ editImage: runEditImage }));
+vi.mock("@/services/fal", () => ({ editImage: runEditImage, generateImage: runGenerateImage }));
 vi.mock("../emitGeneratedImage", () => ({ emitGeneratedImage }));
 vi.mock("@/lib/ads/creative/buildAdInstruction", () => ({ buildAdInstruction }));
 vi.mock("@/lib/billing/credits", () => ({ meterFor: () => null }));
@@ -30,6 +31,7 @@ describe("generateAdImage — product id alone", () => {
   beforeEach(() => {
     fetchProductGrounding.mockReset();
     runEditImage.mockReset().mockResolvedValue({ ok: true, url: "https://fal/out.png" });
+    runGenerateImage.mockReset().mockResolvedValue({ ok: true, url: "https://fal/t2i.png" });
     emitGeneratedImage.mockReset().mockResolvedValue({ id: "img1", url: "https://store/img1.png" });
   });
 
@@ -52,10 +54,12 @@ describe("generateAdImage — product id alone", () => {
     expect(runEditImage).toHaveBeenCalledWith(expect.objectContaining({ imageUrls: ["https://upload/theirs.jpg"] }));
   });
 
-  it("says what's missing when the id resolves no photo", async () => {
+  // A catalog product with no photo on file used to end the turn with "attach a
+  // product photo". It now builds the ad from the brief instead — the product's
+  // title and description still ground it, only the pixels are missing.
+  it("builds anyway when the id resolves no photo", async () => {
     fetchProductGrounding.mockResolvedValue({ title: "Ellie Pad", image_url: null });
     const out = await generateAdImage(ctx, { productIds: ["066806ab"], prompt: "x" });
-    expect(out.ok).toBe(false);
-    expect(out.suggestion).toMatch(/product's id|attach/i);
+    expect(out.ok).toBe(true);
   });
 });

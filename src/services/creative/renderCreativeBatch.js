@@ -6,13 +6,11 @@
 import { buildBrandKit } from "@/lib/brand";
 import { getBudgetTier } from "@/lib/ads/business/tiers";
 import { ANGLE_TYPES } from "@/lib/ads/angleTypes";
-import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { resolveImages } from "./resolveImages";
 import { prepareImages } from "./prepareImages";
 import { buildVariationMatrix } from "./variationMatrix";
 import { deriveBrandColors, deriveTypography } from "./templateRegistry";
-import { renderAd } from "./renderAd";
-import { runQualityGates } from "./qualityGates";
+import { renderAdFromSpec } from "./renderAdFromSpec";
 import { meterFor } from "@/lib/billing/credits";
 
 export async function renderCreativeBatch({ supabase, userId, experimentId, brandKit }) {
@@ -59,41 +57,25 @@ export async function renderCreativeBatch({ supabase, userId, experimentId, bran
   for (const spec of variations) {
     try {
       const fullSpec = { ...spec, angleConfig };
-      let buffer = await renderAd(fullSpec);
-
-      // Quality gates (with adaptive contrast re-render)
-      let gates = await runQualityGates(buffer, fullSpec);
-      if (gates.corrections.length > 0) {
-        const corrected = { ...fullSpec };
-        for (const c of gates.corrections) {
-          if (c.type === "textColor") corrected.brandColors = { ...corrected.brandColors, text: c.value };
-        }
-        buffer = await renderAd(corrected);
-        gates = await runQualityGates(buffer, corrected);
-      }
-
-      if (!gates.pass) { warnings.push(...gates.warnings); continue; }
-
-      // Persist to storage + DB
-      const { success, data } = await saveImageToAssets({
-        buffer, contentType: "image/png",
-        fileName: `ad_${spec.templateKey}_${spec.aspectRatio.replace(":", "x")}`,
-        userId, supabase, category: "general",
+      const rendered = await renderAdFromSpec({
+        spec: fullSpec,
+        supabase,
+        userId,
         description: `${spec.hookText?.slice(0, 60)} — ${spec.headline?.slice(0, 40)}`,
       });
 
-      if (!success) { warnings.push(`Upload failed for ${spec.templateKey}`); continue; }
+      warnings.push(...rendered.warnings);
+      if (!rendered.ok) continue;
 
       const copyData = { hookText: spec.hookText, headline: spec.headline, ctaText: spec.ctaText };
       const { data: adRow } = await supabase.from("generated_ads").insert({
-        user_id: userId, image_url: data.url, storage_path: data.storage_path,
+        user_id: userId, image_url: rendered.url, storage_path: rendered.storagePath,
         status: "generated", experiment_id: experimentId, angle: experiment.angle_id,
-        template_id: spec.templateKey, copy_data: copyData, quality_scores: gates.scores,
+        template_id: spec.templateKey, copy_data: copyData, quality_scores: rendered.scores,
         image_width: spec.dimensions.width, image_height: spec.dimensions.height,
       }).select("id").single();
 
-      ads.push({ id: adRow?.id, imageUrl: data.url, templateKey: spec.templateKey, angle: experiment.angle_id, hookText: spec.hookText });
-      warnings.push(...gates.warnings);
+      ads.push({ id: adRow?.id, imageUrl: rendered.url, templateKey: spec.templateKey, angle: experiment.angle_id, hookText: spec.hookText });
     } catch (err) {
       console.error(`[renderCreativeBatch] Failed ${spec.templateKey}:`, err.message);
       warnings.push(`Render failed: ${spec.templateKey} — ${err.message}`);

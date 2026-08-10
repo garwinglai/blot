@@ -21,7 +21,7 @@
  * every box.
  */
 
-import { editImage as runEditImage, removeBackground as runRemoveBackground } from "@/services/fal";
+import { editImage as runEditImage, generateImage as runGenerateImage, removeBackground as runRemoveBackground } from "@/services/fal";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { buildAngleBrief, techniqueForAdIndex } from "@/lib/ads/creative/angleDirection";
 import { layoutForAdIndex } from "@/lib/ads/creative/adLayouts";
@@ -152,9 +152,15 @@ async function generateOneCreativeImpl({
       referenceUrls = [grounded.image_url];
     }
   }
-  if (referenceUrls.length === 0) {
-    return { error: "no_product_image" };
-  }
+  // Still nothing? Build the ad anyway, from the brief alone.
+  //
+  // This used to return `no_product_image`, which buildCohortCreatives treats as
+  // non-retryable — so a campaign for a product with no photo produced zero ads
+  // and stopped, and there was no path at all for a business with nothing to
+  // photograph. The angle, the buyer reason, the awareness stage and the offer
+  // are all still here; only the reference pixels are missing. The art director
+  // writes the whole frame instead of directing around a locked product.
+  const hasProductPhoto = referenceUrls.length > 0;
 
   // Build the copy context only if the caller didn't hand us one. Needed on
   // both paths — even an ad-ready image still ships with Meta-level copy
@@ -444,15 +450,28 @@ async function generateOneCreativeImpl({
     callouts: suppressOverlayText ? [] : directedCallouts,
   });
 
-  const imagePromise = runEditImage({
-    imageUrls: seedUrls,
-    instruction,
-    model: ctx?.imageModel,
-    aspectRatio,
-    timeoutMs: CREATIVE_IMAGE_TIMEOUT_MS,
-    maxRetries: CREATIVE_IMAGE_MAX_RETRIES,
-    meter: meterFor(ctx, "image"),
-  });
+  // With seed pixels this is image-to-image around a locked product; with none
+  // the same instruction is rendered from scratch. Identical timeouts, retries
+  // and metering — the only difference is whether a reference goes along.
+  const imagePromise = hasProductPhoto
+    ? runEditImage({
+        imageUrls: seedUrls,
+        instruction,
+        model: ctx?.imageModel,
+        aspectRatio,
+        timeoutMs: CREATIVE_IMAGE_TIMEOUT_MS,
+        maxRetries: CREATIVE_IMAGE_MAX_RETRIES,
+        meter: meterFor(ctx, "image"),
+      })
+    : runGenerateImage({
+        instruction,
+        model: ctx?.imageModel,
+        aspectRatio,
+        needsText: Boolean(directedOverlayText && !suppressOverlayText),
+        timeoutMs: CREATIVE_IMAGE_TIMEOUT_MS,
+        maxRetries: CREATIVE_IMAGE_MAX_RETRIES,
+        meter: meterFor(ctx, "image"),
+      });
 
   const [imageResult, generatedCopy] = await Promise.all([imagePromise, copyPromise]);
   // imageResult carries { ok, url, width, height } — the dims flow onto the

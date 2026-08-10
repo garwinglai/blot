@@ -1,50 +1,57 @@
-const MARGIN = 60;
-const GAP = 24;
+import { MARGIN, GAP, palette, fonts, fitSize, hasImage, contrastOn, MUTED } from "./shared";
 
-function hookSize(text) {
-  if (!text) return 48;
-  if (text.length > 80) return 40;
-  if (text.length < 20) return 72;
-  return 64;
-}
-
+/**
+ * Side-by-side comparison: the old way against yours.
+ *
+ * Two fixes beyond the palette. The left half used to be greyed out with a CSS
+ * grayscale filter and 70% opacity, which made real copy hard to read to signal
+ * something the words already say. And when no supporting line was supplied it
+ * printed the invented sentence "The old way doesn't work." into the ad — copy
+ * nobody wrote, making a claim nobody approved. Absent copy now renders nothing.
+ */
 export default function SplitBeforeAfter(props) {
   const { hookText, headline, ctaText, supportingText, productImageUrl, logoUrl, brandColors, typography, dimensions } = props;
-  const bc = brandColors || {};
-  const tp = typography || {};
+  const pal = palette(brandColors);
+  const font = fonts(typography);
   const w = dimensions?.width || 1080;
   const h = dimensions?.height || 1080;
+  const withImage = hasImage(productImageUrl);
+  const onPrimary = contrastOn(pal.primary);
 
-  const halfW = w / 2;
-  const shared = { height: "100%", display: "flex", flexDirection: "column", justifyContent: "center", padding: MARGIN, gap: GAP };
+  const half = {
+    width: w / 2, height: "100%", display: "flex", flexDirection: "column",
+    justifyContent: "center", padding: MARGIN, gap: GAP, boxSizing: "border-box",
+  };
+  const kicker = { fontSize: 20, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.14em", margin: 0, fontFamily: font.body };
 
   return (
-    <div style={{ width: w, height: h, display: "flex", fontFamily: tp.headingFamily || "sans-serif", overflow: "hidden" }}>
-      {/* Left: Before (muted) */}
-      <div style={{ ...shared, width: halfW, background: bc.background || "#e5e5e5", filter: "grayscale(0.5)", opacity: 0.7 }}>
-        <p style={{ fontSize: 18, fontWeight: 700, color: "#888", textTransform: "uppercase", letterSpacing: 2, margin: 0 }}>Before</p>
-        <p style={{ fontSize: hookSize(hookText), fontWeight: 800, color: "#666", lineHeight: 1.15, margin: 0 }}>
+    <div style={{ width: w, height: h, display: "flex", fontFamily: font.heading, overflow: "hidden" }}>
+      <div style={{ ...half, background: pal.background }}>
+        <p style={{ ...kicker, color: MUTED }}>Before</p>
+        <p style={{ fontSize: fitSize(hookText, { max: 58, min: 36 }), fontWeight: 700, color: pal.text, lineHeight: 1.15, margin: 0, letterSpacing: "-0.02em", maxHeight: "4.6em", overflow: "hidden" }}>
           {hookText}
         </p>
-        <p style={{ fontSize: 20, fontWeight: 400, color: "#999", margin: 0, fontFamily: tp.bodyFamily || "sans-serif" }}>
-          {supportingText || "The old way doesn't work."}
-        </p>
+        {/* Only real copy renders. No invented "the old way doesn't work". */}
+        {supportingText && (
+          <p style={{ fontSize: 24, fontWeight: 400, color: MUTED, margin: 0, fontFamily: font.body, lineHeight: 1.35, maxHeight: "4em", overflow: "hidden" }}>
+            {supportingText}
+          </p>
+        )}
       </div>
 
-      {/* Right: After (vibrant) */}
-      <div style={{ ...shared, width: halfW, background: bc.primary || "#6366f1" }}>
-        <p style={{ fontSize: 18, fontWeight: 700, color: "rgba(255,255,255,0.7)", textTransform: "uppercase", letterSpacing: 2, margin: 0 }}>After</p>
-        {productImageUrl ? (
-          <img src={productImageUrl} style={{ maxWidth: "80%", maxHeight: "40%", objectFit: "contain", alignSelf: "center" }} />
-        ) : (
-          <div style={{ width: "80%", height: "30%", borderRadius: 12, background: `linear-gradient(135deg, ${bc.secondary || "#818cf8"}, ${bc.accent || "#a855f7"})`, alignSelf: "center" }} />
+      <div style={{ ...half, background: pal.primary }}>
+        <p style={{ ...kicker, color: onPrimary, opacity: 0.7 }}>After</p>
+        {withImage && (
+          <img src={productImageUrl} style={{ maxWidth: "100%", maxHeight: "38%", objectFit: "contain", alignSelf: "center" }} />
         )}
-        <p style={{ fontSize: 32, fontWeight: 700, color: "#fff", lineHeight: 1.2, margin: 0 }}>{headline}</p>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div style={{ background: "#fff", color: bc.primary || "#111", fontSize: 24, fontWeight: 700, padding: "16px 32px", borderRadius: 12, fontFamily: tp.bodyFamily || "sans-serif" }}>
+        <p style={{ fontSize: fitSize(headline, { max: 52, min: 34 }), fontWeight: 700, color: onPrimary, lineHeight: 1.15, margin: 0, letterSpacing: "-0.02em", maxHeight: "4.6em", overflow: "hidden" }}>
+          {headline}
+        </p>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <div style={{ background: onPrimary, color: pal.primary, fontSize: 24, fontWeight: 700, padding: "16px 30px", borderRadius: 10, fontFamily: font.body, whiteSpace: "nowrap" }}>
             {ctaText}
           </div>
-          {logoUrl && <img src={logoUrl} style={{ width: 40, height: 40, objectFit: "contain" }} />}
+          {logoUrl && <img src={logoUrl} style={{ height: 36, maxWidth: 120, objectFit: "contain" }} />}
         </div>
       </div>
     </div>

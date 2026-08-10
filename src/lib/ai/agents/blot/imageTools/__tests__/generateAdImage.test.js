@@ -18,12 +18,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const artDirectAd = vi.fn();
 const editImage = vi.fn();
+const generateImage = vi.fn();
 
 vi.mock("../../creativePhase/generation/artDirectAd", () => ({
   artDirectAd: (...a) => artDirectAd(...a),
 }));
 
-vi.mock("@/services/fal", () => ({ editImage: (...a) => editImage(...a) }));
+vi.mock("@/services/fal", () => ({
+  editImage: (...a) => editImage(...a),
+  generateImage: (...a) => generateImage(...a),
+}));
 vi.mock("@/lib/billing/credits", () => ({ meterFor: () => ({}) }));
 vi.mock("@/lib/ai/shared/productImages", () => ({
   fetchProductGrounding: async () => ({ title: "Ellie Pad", description: "A washable pee pad", image_url: null }),
@@ -42,6 +46,7 @@ const BASE = { productImageUrls: ["https://product.png"], productIds: ["p1"] };
 beforeEach(() => {
   artDirectAd.mockReset().mockResolvedValue({ prompt: "a directed prompt" });
   editImage.mockReset().mockResolvedValue({ ok: true, url: "https://out.png" });
+  generateImage.mockReset().mockResolvedValue({ ok: true, url: "https://t2i.png" });
 });
 
 const directedWith = () => artDirectAd.mock.calls[0][0];
@@ -101,13 +106,33 @@ describe("falling back to the template", () => {
 });
 
 describe("honest failure", () => {
-  it("refuses rather than inventing a product when there is no image", async () => {
+  // Used to assert a refusal. No product photo is no longer a dead end: a
+  // business that has not photographed its product, and every SaaS or service
+  // business that has nothing to photograph, could not previously make a single
+  // ad. The ad is the same job either way — the angle, the buyer's reason, the
+  // awareness stage and the offer all still apply — so it builds, and the art
+  // director is told there is no photo rather than being skipped.
+  it("builds from the brief alone when there is no product photo", async () => {
     const out = await generateAdImage(
       { brandKit: {} },
-      { productImageUrls: [], productIds: [] },
+      { productImageUrls: [], productIds: [], angle: { label: "Time saved" } },
     );
-    expect(out.ok).toBe(false);
-    expect(artDirectAd).not.toHaveBeenCalled();
+    expect(out.ok).toBe(true);
+    expect(artDirectAd).toHaveBeenCalled();
+    // No reference pixels go to the model.
+    expect(artDirectAd.mock.calls[0][0].productImageUrls).toEqual([]);
+  });
+
+  it("routes to text-to-image, not the edit endpoint, when there is no photo", async () => {
+    await generateAdImage({ brandKit: {} }, { productImageUrls: [], productIds: [] });
+    expect(generateImage).toHaveBeenCalledTimes(1);
+    expect(editImage).not.toHaveBeenCalled();
+  });
+
+  it("still uses image-to-image whenever a photo exists", async () => {
+    await generateAdImage(CTX, BASE);
+    expect(editImage).toHaveBeenCalledTimes(1);
+    expect(generateImage).not.toHaveBeenCalled();
   });
 });
 

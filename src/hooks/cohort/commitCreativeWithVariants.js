@@ -19,7 +19,7 @@
  * @param {Object} args.creativeContext - entry.creative_context: { plan_id, ad_index? }
  * @returns {Promise<{ draft, ad_index, status, counts, asset, warning? }>}
  */
-export async function useCreativeWithVariants({ messageId, entryId, creativeContext }) {
+export async function commitCreativeWithVariants({ messageId, entryId, creativeContext }) {
   if (!messageId) throw new Error("Missing message id");
   if (!entryId) throw new Error("Missing entry id");
   const ctx = creativeContext || {};

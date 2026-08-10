@@ -10,7 +10,7 @@ import {
   isUploadedEntry,
   getCreativeContext,
 } from "@/lib/ai/shared/generatedImagesEnvelope";
-import { useCreativeWithVariants } from "@/hooks/cohort/useCreativeWithVariants";
+import { commitCreativeWithVariants } from "@/hooks/cohort/commitCreativeWithVariants";
 import { useIsUseCreativeSuperseded } from "./SupersededCreativesContext";
 import SavedIndicator from "./SavedIndicator";
 
@@ -50,6 +50,12 @@ export default function GeneratedImageCard({
   const [outcome, setOutcome] = useState(null);
   const busy = busyAction !== null;
 
+  // Above the early return, with the other hooks. A malformed entry used to bail
+  // out before this ran, so that render called one fewer hook than a normal one
+  // and React's hook slots shifted for the rest of the card's life. Reads a
+  // context by id, so calling it for an entry we then discard is harmless.
+  const useSuperseded = useIsUseCreativeSuperseded(entry?.id);
+
   if (!entry?.id || !entry?.url) return null;
 
   const uploaded = isUploadedEntry(entry);
@@ -64,10 +70,6 @@ export default function GeneratedImageCard({
   const adNumber = Number.isInteger(creativeContext?.ad_index)
     ? creativeContext.ad_index + 1
     : null;
-  // A newer card exists for this same ad box (e.g. the user edited this image),
-  // so this card's Use-creative is locked out — but Edit + Save stay open.
-  const useSuperseded = useIsUseCreativeSuperseded(entry.id);
-
   // Save the ephemeral generated image into the assets library. Returns the
   // saved asset row (with a stable id) — the bind needs that uuid.
   async function persistToAssets() {
@@ -111,7 +113,7 @@ export default function GeneratedImageCard({
     try {
       // Server saves the preview (1:1), generates the 4:5 + 9:16 variants, and
       // binds the whole set into the box in one call.
-      const result = await useCreativeWithVariants({
+      const result = await commitCreativeWithVariants({
         messageId,
         entryId: entry.id,
         creativeContext,

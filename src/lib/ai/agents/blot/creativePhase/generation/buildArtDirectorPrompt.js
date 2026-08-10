@@ -21,6 +21,7 @@
  * Pure — no IO, fully unit-testable.
  */
 
+import { resolveBusinessType, registersForBusinessType, CRAFT_BY_TYPE } from "./businessTypeRegisters";
 import {
   AWARENESS_GUIDANCE,
   AWARENESS_CHROME,
@@ -149,6 +150,9 @@ export function buildArtDirectorPrompt({
   replacingDirection = null,
   assignedRegister = null,
   peerRegisters = [],
+  // Whether a real product photo goes to the image model with this prompt.
+  // Defaults true so every existing caller keeps the behavior it has today.
+  hasProductPhoto = true,
 } = {}) {
   // Awareness decides what the picture has to accomplish before it can sell
   // anything: a reader who doesn't know the problem exists cannot be closed by a
@@ -172,10 +176,27 @@ export function buildArtDirectorPrompt({
   callouts.filter(Boolean).slice(0, 2).forEach((c) => text.push(`  callout: "${c}"`));
   if (cta) text.push(`  button: "${cta}"`);
 
+  // With a photo, the model sees the product and the prompt only has to direct
+  // the shot. Without one, the same prompt is ALL the image model will ever get,
+  // so the brief has to say what the subject is as well as how it is shot — and
+  // it has to be told not to fake a product it has never seen. Everything below
+  // this line (angle, awareness, offer, text, brand, what siblings took) is
+  // identical either way: those are what make an ad an ad, and they do not
+  // depend on a photograph existing.
+  const opening = hasProductPhoto
+    ? "You are an art director for direct-response social ads. Write the image-generation "
+      + "prompt for ONE square Meta feed ad. You can see the real product photo attached — "
+      + "that photo IS the product and will be fed to the image model alongside your prompt."
+    : "You are an art director for direct-response social ads. Write the image-generation "
+      + "prompt for ONE square Meta feed ad. There is NO product photo — your prompt is the "
+      + "only thing the image model will receive, so it must describe the whole frame: the "
+      + "subject, the setting, the light, the composition. Do NOT invent and centre a "
+      + "product you have never seen (a box, a bottle, a device, a fake app screen). Build "
+      + "the shot from the SITUATION the angle is about — the person, the moment, the place, "
+      + "the before-and-after — and let that carry the argument.";
+
   const parts = [
-    "You are an art director for direct-response social ads. Write the image-generation "
-    + "prompt for ONE square Meta feed ad. You can see the real product photo attached — "
-    + "that photo IS the product and will be fed to the image model alongside your prompt.",
+    opening,
     "",
     "[THE AD]",
     facts.join("\n"),
@@ -314,10 +335,20 @@ export function buildArtDirectorPrompt({
     );
   }
 
+  // The menu is chosen by WHAT THIS COMPANY SELLS. One list — the ecommerce one —
+  // used to steer every ad, and every entry in it assumes a physical object you
+  // can photograph. A SaaS ad handed that menu has nowhere to go, so it resolved
+  // the only way it could: a person looking stressed at a laptop, every time,
+  // regardless of the angle. That made the angle work pointless.
+  const businessType = resolveBusinessType({
+    industry: business?.industry,
+    hasProductPhoto,
+  });
+
   parts.push(
     "",
     "[PICK HOW THE PICTURE ARGUES]",
-    REGISTERS.map((r) => `- ${r}`).join("\n"),
+    registersForBusinessType(businessType).map((r) => `- ${r}`).join("\n"),
     assignedRegister
       ? `This ad's slot in the set is "${assignedRegister}", so start there. It is a starting point, `
         + "not an order: if this angle is genuinely better argued another way, take the other way and "

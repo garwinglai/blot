@@ -17,10 +17,10 @@ import AssetUploadPromptCard from "../AssetUploadPromptCard";
 import { buildPlanEditPayload } from "@/lib/ads/business/applyPlanEdit";
 import { mutate as globalMutate } from "swr";
 import { getAdSets } from "@/lib/ads/plan/adSetAccessors";
-import AudienceTypeChoice from "../AudienceTypeChoice";
+
 import BudgetConfirmChoice from "../BudgetConfirmChoice";
 import BusinessAddressChoice from "../BusinessAddressChoice";
-import { ProductImagesChoice } from "../ProductImagesChoice";
+
 import { ProductSelectionChoice } from "../ProductSelectionChoice";
 import ToolErrorCard, { getPanelLink } from "../ApprovalCard/ToolErrorCard";
 import AgentLabel from "./AgentLabel";
@@ -323,8 +323,19 @@ function renderProseWithCards({ message, variant, onSendMessage, goChipStale }) 
   return <MessageContent content={content} isUser={false} variant={variant} onSendMessage={onSendMessage} goChipStale={goChipStale} />;
 }
 
-export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, showCaret = true, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, redraftSuperseded = false, redraftInherited = null, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductImagesChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus = "pending", optimisticProductImagesResolved = false, hasBudgetAndObjective, hiddenChoiceMessageIds, hiddenProductImagesMessageIds, hiddenProductSelectionMessageIds, businessAddressResolution = null, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [] }) {
+export default memo(function ChatMessage({ message, isThinking = false, isStreaming = false, showCaret = true, variant, thinkingStep, thinkingContent, pipelineSteps, conversationId, isLatestPendingMessage = false, isLatestActivePlanEdit = false, redraftSuperseded = false, redraftInherited = null, goChipStale = false, onPlanEditApply, currentPlan = null, onRefetchMessages, onRejectWithFollowUp, onSendMessage, onChoiceSelected, onProductSelectionConfirm, onProductSelectionSelected, hiddenChoiceMessageIds, hiddenProductSelectionMessageIds, businessAddressResolution = null, productSelectionCompletedCount, cascadedPendingAction, onCascadedPendingActionChange, onViewPlan, onUploadFile, onNewChat, latestPlanMessageId, planRevising, planViewed, chatImages, products = [], assets = [] }) {
   const isUser = message?.role === "user";
+
+  // Hooks run BEFORE any early return, always. This component returns early for
+  // a thinking indicator, a missing message, and a hidden user message, and
+  // these three used to sit below all of that — so a render that took an early
+  // exit called three fewer hooks than one that didn't. React identifies hook
+  // state by call ORDER, so the moment a single mounted message crosses one of
+  // those branches (a streaming message finishing its thinking phase is exactly
+  // that) the slots shift underneath it and state is read from the wrong hook.
+  const [localCascaded, setLocalCascaded] = useState(null);
+  const [rejected, setRejected] = useState(false);
+  const { openPanel } = useWorkspace();
 
   if (isThinking) {
     return (
@@ -365,9 +376,7 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   const hasPlanDocument = Boolean(
     message.metadata?.plan_id && message.metadata?.plan_data
   );
-  const hasAudienceChoice = message.metadata?.prompt_for_choice?.type === "audience_type";
   const hasBudgetConfirmChoice = message.metadata?.prompt_for_choice?.type === "budget_confirm";
-  const hasProductImagesChoice = message.metadata?.prompt_for_choice?.type === "product_images";
   const hasProductSelectionChoice = message.metadata?.prompt_for_choice?.type === "product_selection";
   const shouldShowBudgetConfirmChoice =
     hasBudgetConfirmChoice && !hiddenChoiceMessageIds?.has(message.id);
@@ -376,15 +385,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   // derived state replaces the live card with an italic recap — see below.
   const shouldShowBusinessAddressChoice =
     hasBusinessAddressChoice && !businessAddressResolution && !hiddenChoiceMessageIds?.has(message.id);
-  const shouldShowAudienceChoice =
-    hasAudienceChoice &&
-    !hasAudienceTypeSelected &&
-    !hiddenChoiceMessageIds?.has(message.id);
-  const shouldShowProductImagesChoice =
-    hasProductImagesChoice &&
-    productImagesSelectionStatus === "pending" &&
-    !hiddenProductImagesMessageIds?.has(message.id) &&
-    !optimisticProductImagesResolved;
   const shouldShowProductSelectionChoice =
     hasProductSelectionChoice &&
     !hiddenProductSelectionMessageIds?.has(message.id);
@@ -393,9 +393,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
   const hasAdAccountSelection = message.metadata?.prompt_for_choice?.type === "ad_account_selection";
   const shouldShowAdAccountSelection = hasAdAccountSelection && !hiddenChoiceMessageIds?.has(message.id);
   // AI message - left justified, no bubble, just text; show ApprovalCard when pending_action
-  const [localCascaded, setLocalCascaded] = useState(null);
-  const [rejected, setRejected] = useState(false);
-  const { openPanel } = useWorkspace();
   const cascaded = cascadedPendingAction !== undefined ? cascadedPendingAction : localCascaded;
   const setCascaded = onCascadedPendingActionChange || setLocalCascaded;
   const pendingAction = cascaded || message.metadata?.pending_action;
@@ -450,15 +447,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
             onSaved={onRefetchMessages || undefined}
           />
         )}
-        {shouldShowAudienceChoice && (
-          <AudienceTypeChoice
-            onSelect={(value) => {
-              onSendMessage?.(value);
-              onChoiceSelected?.(message.id);
-            }}
-            disabled={!onSendMessage}
-          />
-        )}
         {shouldShowBudgetConfirmChoice && (
           <BudgetConfirmChoice
             onSelect={(value) => {
@@ -486,15 +474,6 @@ export default memo(function ChatMessage({ message, isThinking = false, isStream
               ? `Address entered: ${businessAddressResolution.display}`
               : "Address entered: skipped"}
           </p>
-        )}
-        {shouldShowProductImagesChoice && (
-          <ProductImagesChoice
-            onSelect={(value) => {
-              onSendMessage?.(value);
-              onProductImagesChoiceSelected?.(message.id);
-            }}
-            disabled={!onSendMessage}
-          />
         )}
         {shouldShowProductSelectionChoice && (
           <ProductSelectionChoice

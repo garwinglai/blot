@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import useSWR, { mutate as globalMutate } from "swr";
 import { parseSSEStream } from "@/lib/utils";
 import { useStreamReveal } from "./useStreamReveal";
+import { pipelineStepsAfterFirstChunk } from "./pipelineVisibility";
 
 const fetcher = (url) => fetch(url).then((r) => r.json());
 
@@ -384,6 +385,9 @@ export function useChat(conversationId) {
             if (!streamedContent) {
               setThinkingStep(null);
               setThinkingContent("");
+              // A FINISHED checklist goes away the moment Blot starts talking.
+              // See pipelineVisibility for why the client owns this call.
+              setPipelineSteps(pipelineStepsAfterFirstChunk);
             }
             streamedContent += chunk;
             setRevealTarget(streamedContent);

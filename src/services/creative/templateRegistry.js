@@ -1,3 +1,5 @@
+import { FONT_STACK_TAIL } from "./renderFonts";
+
 /**
  * Static mapping of template keys to layout metadata and eligible ad angles.
  */
@@ -83,15 +85,24 @@ export function deriveBrandColors(brandKit) {
   return { primary, secondary, accent, background: secondary, text };
 }
 
-/** Derive heading/body font families from a brand kit. */
+/**
+ * Derive heading/body font families from a brand kit.
+ *
+ * Returns full CSS font STACKS, not bare family names. Templates apply whatever
+ * comes back as a single `fontFamily` value, so a bare "Inter" that fails to
+ * download lands on the browser default (Times) rather than on anything we
+ * chose. Ending every stack with the inlined local face means a font that never
+ * loads degrades to a typeface we picked instead of one we didn't.
+ */
 export function deriveTypography(brandKit) {
   const typo = brandKit?.typography || [];
   const heading = typo.find((t) => t.role === "heading");
   const body = typo.find((t) => t.role === "body");
+  const stack = (family) => `"${family || "Inter"}", ${FONT_STACK_TAIL}`;
 
   return {
-    headingFamily: heading?.family || "Inter",
-    bodyFamily: body?.family || "Inter",
+    headingFamily: stack(heading?.family),
+    bodyFamily: stack(body?.family),
     headingWeight: "700",
   };
 }

@@ -226,11 +226,6 @@ function ChatView({ o }) {
           onRejectWithFollowUp={o.handleRejectWithFollowUp}
           onSendMessage={o.handleSendQuickReply}
           onProductSelectionConfirm={o.handleConfirmProductSelection}
-          hasAudienceTypeSelected={o.hasAudienceTypeSelected}
-          hasProductImagesSelected={o.hasProductImagesSelected}
-          productImagesSelectionStatus={o.productImagesSelectionStatus}
-          optimisticProductImagesResolved={o.optimisticProductImagesResolved}
-          hasBudgetAndObjective={o.hasBudgetAndObjective}
           onViewPlan={o.handleViewPlan}
           streamingPlanData={o.streamingPlanData}
           streamingPlanPending={o.streamingPlanPending}

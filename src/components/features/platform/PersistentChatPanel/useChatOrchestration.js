@@ -129,7 +129,6 @@ export function useChatOrchestration() {
       try { localStorage.setItem(`blot:planViewed:${currentId}`, "1"); } catch {}
     }
   }, [currentId]);
-  const [optimisticProductImagesResolved, setOptimisticProductImagesResolved] = useState(false);
   const [welcomeFlow, setWelcomeFlow] = useState(false);
 
   // Detect first entry after onboarding (one-time)
@@ -170,11 +169,6 @@ export function useChatOrchestration() {
   }, [updatePlan, resolvedPlanId, updateMessagePlanData]);
 
   const bp = conversationData?.conversation?.metadata?.business_profile;
-  const hasProductImages = Array.isArray(bp?.productImages) && bp.productImages.length > 0;
-  const hasAudienceTypeSelected = Boolean(bp?.audienceType);
-  const hasProductImagesSelected = Boolean(bp?.hasNoImages || hasProductImages);
-  const productImagesSelectionStatus = bp?.hasNoImages ? "no_images" : hasProductImages ? "has_images" : "pending";
-  const hasBudgetAndObjective = (bp?.budgetCents ?? bp?.budgetAmount) > 0;
 
   // Optimistically update SWR plan cache when revision updates the same plan in-place
   useEffect(() => {
@@ -184,15 +178,11 @@ export function useChatOrchestration() {
   }, [streamingPlanData, resolvedPlanId, mutatePlan]);
 
   useEffect(() => {
-    setOptimisticProductImagesResolved(false);
     // Restore planViewed from localStorage for this conversation
     try {
       _setPlanViewed(currentId ? localStorage.getItem(`blot:planViewed:${currentId}`) === "1" : false);
     } catch { _setPlanViewed(false); }
   }, [currentId]);
-  useEffect(() => {
-    if (productImagesSelectionStatus === "has_images") setOptimisticProductImagesResolved(false);
-  }, [productImagesSelectionStatus]);
 
   // Cross-component prefill: panels (campaign actions, history, etc.) dispatch
   // `blot:chat-prefill` to drop context into the chat input. Single global
@@ -372,7 +362,6 @@ export function useChatOrchestration() {
 
       const wasNew = !currentId;
       if (!currentId) setPendingMessage(content);
-      if (imageUrls?.length > 0) setOptimisticProductImagesResolved(true);
       try {
         let convId = currentId;
         if (!convId) {
@@ -906,8 +895,6 @@ export function useChatOrchestration() {
     // Plan
     plan, isPlanLoading, planError, updatePlan: handlePlanUpdate, pushToMeta, mutatePlan, latestPlanMessageId, planRevising,
     // Business profile derivations
-    hasAudienceTypeSelected, hasProductImagesSelected, productImagesSelectionStatus,
-    optimisticProductImagesResolved, hasBudgetAndObjective,
     // Handlers
     handleSend, handleStop, handleCancelQueued, queuedMessage, handleNewChat, handleSelectConversation, handleRejectWithFollowUp,
     handleSendQuickReply, handleConfirmProductSelection, handleViewPlan, refetchMessages,

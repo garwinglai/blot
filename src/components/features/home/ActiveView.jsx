@@ -27,11 +27,6 @@ export default function ActiveView({
   onRejectWithFollowUp,
   onSendMessage,
   onProductSelectionConfirm,
-  hasAudienceTypeSelected,
-  hasProductImagesSelected,
-  productImagesSelectionStatus,
-  optimisticProductImagesResolved,
-  hasBudgetAndObjective,
   onViewPlan,
   streamingPlanData,
   onUploadFile,
@@ -100,11 +95,6 @@ export default function ActiveView({
             onRejectWithFollowUp={onRejectWithFollowUp}
             onSendMessage={onSendMessage}
             onProductSelectionConfirm={onProductSelectionConfirm}
-            hasAudienceTypeSelected={hasAudienceTypeSelected}
-            hasProductImagesSelected={hasProductImagesSelected}
-            productImagesSelectionStatus={productImagesSelectionStatus}
-            optimisticProductImagesResolved={optimisticProductImagesResolved}
-            hasBudgetAndObjective={hasBudgetAndObjective}
             onViewPlan={onViewPlan}
             streamingPlanData={streamingPlanData}
             onUploadFile={onUploadFile}

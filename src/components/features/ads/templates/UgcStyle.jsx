@@ -1,51 +1,62 @@
-const MARGIN = 60;
-const GAP = 24;
+import { MARGIN, GAP, palette, fonts, fitSize, hasImage, contrastOn, MUTED, HAIRLINE } from "./shared";
 
+/**
+ * Candid, first-person framing: an image with a spoken-sounding caption.
+ *
+ * THIS TEMPLATE NO LONGER FAKES A SOCIAL POST. It used to draw post chrome — an
+ * avatar dot, the invented handle "@customer_review", and a like heart — around
+ * whatever image it was given. That is a fabricated endorsement: it presents an
+ * ad as an organic customer post from an account that does not exist. It breaks
+ * Meta's advertising policies and is exactly the deceptive-testimonial pattern
+ * the FTC endorsement guides cover, and it shipped on every render regardless of
+ * whether the business had a single customer.
+ *
+ * What is left is the part that was actually doing the work: a full-bleed candid
+ * image and a caption that sounds like a person. Attribution appears only when a
+ * real handle is passed in.
+ */
 export default function UgcStyle(props) {
-  const { hookText, headline, productImageUrl, logoUrl, brandColors, typography, dimensions } = props;
-  const bc = brandColors || {};
-  const tp = typography || {};
+  const { hookText, headline, productImageUrl, logoUrl, reviewAuthor, brandColors, typography, dimensions } = props;
+  const pal = palette(brandColors);
+  const font = fonts(typography);
   const w = dimensions?.width || 1080;
   const h = dimensions?.height || 1080;
-
-  const frameInset = MARGIN;
-  const frameW = w - frameInset * 2;
-  const frameH = h - frameInset * 2 - 60; // room for headline below
+  const withImage = hasImage(productImageUrl);
+  const caption = hookText || headline;
 
   return (
-    <div style={{ width: w, height: h, background: bc.background || "#f5f5f5", display: "flex", flexDirection: "column", padding: frameInset, gap: GAP, fontFamily: tp.headingFamily || "sans-serif", overflow: "hidden" }}>
-      {/* Phone frame */}
-      <div style={{ width: frameW, flex: 1, border: "2px solid rgba(0,0,0,0.1)", borderRadius: 24, overflow: "hidden", display: "flex", flexDirection: "column", background: "#fff" }}>
-        {/* Social header */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px", borderBottom: "1px solid rgba(0,0,0,0.06)" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <div style={{ width: 28, height: 28, borderRadius: 14, background: bc.primary || "#6366f1" }} />
-            <span style={{ fontSize: 14, fontWeight: 600, color: bc.text || "#333", fontFamily: tp.bodyFamily || "sans-serif" }}>@customer_review</span>
-          </div>
-          <span style={{ fontSize: 18, color: "#e74c6f" }}>&#9829;</span>
+    <div style={{ width: w, height: h, background: pal.background, display: "flex", flexDirection: "column", fontFamily: font.heading, overflow: "hidden" }}>
+      {withImage ? (
+        <div style={{ width: "100%", height: "62%", overflow: "hidden" }}>
+          <img src={productImageUrl} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
         </div>
-
-        {/* Product image area */}
-        <div style={{ flex: 1, display: "flex", justifyContent: "center", alignItems: "center", overflow: "hidden" }}>
-          {productImageUrl ? (
-            <img src={productImageUrl} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-          ) : (
-            <div style={{ width: "100%", height: "100%", background: `linear-gradient(135deg, ${bc.primary || "#6366f1"}, ${bc.accent || "#a855f7"})` }} />
-          )}
-        </div>
-
-        {/* Hook text inside frame */}
-        <div style={{ padding: "12px 16px" }}>
-          <p style={{ fontSize: 20, fontWeight: 400, color: bc.text || "#333", lineHeight: 1.3, margin: 0, fontFamily: tp.bodyFamily || "sans-serif" }}>
-            {hookText}
+      ) : (
+        // No photo: the quote becomes the frame. Large, spoken, left-aligned, on
+        // a solid brand field so it still stops a scroll.
+        <div style={{ width: "100%", height: "62%", background: pal.primary, display: "flex", alignItems: "center", padding: MARGIN, boxSizing: "border-box" }}>
+          <p style={{ fontSize: fitSize(caption, { max: 80, min: 44 }), fontWeight: 600, color: contrastOn(pal.primary), lineHeight: 1.18, margin: 0, letterSpacing: "-0.02em", maxHeight: "5em", overflow: "hidden" }}>
+            {caption}
           </p>
         </div>
-      </div>
+      )}
 
-      {/* Headline + logo below frame */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <p style={{ fontSize: 28, fontWeight: 700, color: bc.text || "#111", margin: 0 }}>{headline}</p>
-        {logoUrl && <img src={logoUrl} style={{ width: 40, height: 40, objectFit: "contain" }} />}
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between", padding: MARGIN, gap: GAP }}>
+        {/* The lower half always carries a message. With a photo above, that is
+            the spoken caption; without one the caption has already been used as
+            the hero, so the headline goes here instead. Showing neither would
+            drop the ad's actual claim, which is how the productless render lost
+            its headline entirely. */}
+        <p style={{ fontSize: fitSize(withImage ? caption : headline, { max: 42, min: 28 }), fontWeight: 500, color: pal.text, lineHeight: 1.3, margin: 0, fontFamily: font.body, maxHeight: "3.9em", overflow: "hidden" }}>
+          {withImage ? caption : headline}
+        </p>
+
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, borderTop: `1px solid ${HAIRLINE}`, paddingTop: GAP }}>
+          {/* Attribution is data, never invented. No author, no byline. */}
+          <span style={{ fontSize: 24, fontWeight: 500, color: MUTED, fontFamily: font.body }}>
+            {reviewAuthor || ""}
+          </span>
+          {logoUrl && <img src={logoUrl} style={{ height: 36, maxWidth: 140, objectFit: "contain" }} />}
+        </div>
       </div>
     </div>
   );

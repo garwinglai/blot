@@ -22,12 +22,34 @@ const NANOBANANA_TIER = process.env.IMAGE_NANOBANANA_TIER === "2" ? "2" : "pro";
 
 const NANOBANANA_EDIT_SLUG = `fal-ai/nano-banana-${NANOBANANA_TIER}/edit`;
 
+// ── Text-to-image slugs ─────────────────────────────────────────────────────
+// Deliberately NOT derived from IMAGE_NANOBANANA_TIER the way the edit slug is.
+// An env flip to tier "2" would produce "fal-ai/nano-banana-2", which carries no
+// entry in GEN_COSTS_USD, and an unpriced slug silently bills DEFAULT_GEN_COST
+// instead of failing — an undercharge nobody sees. These two are the priced
+// ones, so they are written out literally.
+//
+//   QUALITY ($0.15 = 150 credits) — the image a user keeps.
+//   DRAFT   ($0.04 =  40 credits) — throwaway options in a picker.
+//
+// The split exists because of how seed manufacturing works: we generate several
+// candidates and the user discards all but one. Paying the quality rate 3x to
+// throw 2 away costs a Light plan 450 credits of its 13,000 for one product.
+export const T2I_QUALITY_SLUG = process.env.IMAGE_MODEL_T2I || "fal-ai/nano-banana-pro";
+export const T2I_DRAFT_SLUG = process.env.IMAGE_MODEL_T2I_DRAFT || "fal-ai/nano-banana";
+
 export const IMAGE_MODELS = {
   edit: {
     slug: NANOBANANA_EDIT_SLUG,
     // nano-banana /edit takes one or more reference images + a text prompt and
     // returns edited image(s). num_images stays 1 — chat is the iteration loop
     // (see BLOT-IMAGE-STUDIO-BUILD.md "Results per request").
+    defaultParams: { num_images: 1 },
+  },
+  // Text-to-image: a prompt and NO reference image. The one op that can produce
+  // a picture for a business that has no product photo at all.
+  generate: {
+    slug: T2I_QUALITY_SLUG,
     defaultParams: { num_images: 1 },
   },
   remove_bg: {
@@ -214,6 +236,12 @@ export const IMAGE_GEN_MODELS = {
     quality: 3,
     inImageText: true,
     slug: process.env.IMAGE_MODEL_NANOBANANA || NANOBANANA_EDIT_SLUG,
+    // Only this entry can serve a text-to-image call. Seedream and Flux both
+    // HAVE t2i endpoints, but neither is in GEN_COSTS_USD, and shipping an
+    // unpriced slug means billing the fallback rate silently. Add the price
+    // first, then the slug here.
+    t2iSlug: T2I_QUALITY_SLUG,
+    t2iDraftSlug: T2I_DRAFT_SLUG,
     defaultParams: { num_images: 1 },
   },
   seedream4: {
@@ -265,6 +293,11 @@ export function imageModelForId(id) {
  * Requirements here are HARD: exceeding maxRefs or needing in-image text does not
  * make the output worse, it makes it unusable.
  *
+ * TEXT-TO-IMAGE (refCount 0) is a HARD requirement of its own: most entries here
+ * only expose an /edit endpoint, which cannot run without a reference image. A
+ * manual pick that has no t2i slug is substituted rather than failing, same as
+ * the maxRefs and in-image-text guards.
+ *
  * @param {Object} args
  * @param {number} [args.refCount] number of input reference images for this call
  * @param {boolean} [args.needsText] the concept renders text inside the image
@@ -272,7 +305,11 @@ export function imageModelForId(id) {
  * @returns {{ entry: object, note?: string }}
  */
 export function resolveImageModel({ refCount = 1, needsText = false, model } = {}) {
-  const canServe = (e) => (e.maxRefs || 1) >= refCount && (!needsText || e.inImageText);
+  const isT2I = refCount === 0;
+  const canServe = (e) =>
+    (e.maxRefs || 1) >= refCount
+    && (!needsText || e.inImageText)
+    && (!isT2I || Boolean(e.t2iSlug));
   const bestCapable = () =>
     Object.values(IMAGE_GEN_MODELS)
       .filter(canServe)
@@ -288,15 +325,30 @@ export function resolveImageModel({ refCount = 1, needsText = false, model } = {
   const reason = (entry.maxRefs || 1) < refCount
     ? `${entry.label} handles about ${entry.maxRefs} reference image`
       + `${entry.maxRefs === 1 ? "" : "s"}; this needs ${refCount}.`
-    : `${entry.label} does not render reliable in-image text.`;
+    : isT2I && !entry.t2iSlug
+      ? `${entry.label} can only edit an existing image, and there's no image to start from.`
+      : `${entry.label} does not render reliable in-image text.`;
   return { entry: fallback, note: `${reason} Used ${fallback.label} instead.` };
+}
+
+/**
+ * The slug to call for one text-to-image generation.
+ *
+ * `draft` picks the economy tier for images the user is about to choose BETWEEN
+ * rather than keep — see the T2I slug comments for why that split is worth
+ * having. Falls back to the registry's own generate op when an entry somehow
+ * carries no t2i slug, so this can never return undefined and hit Fal with it.
+ */
+export function t2iSlugFor(entry, { draft = false } = {}) {
+  if (draft && entry?.t2iDraftSlug) return entry.t2iDraftSlug;
+  return entry?.t2iSlug || IMAGE_MODELS.generate.slug;
 }
 
 /**
  * Resolve an op to its { slug, defaultParams }. Throws on an unknown op so a
  * typo fails loudly at the call site rather than silently hitting the wrong
  * model. Reels do NOT go through here — they resolve via reelModelForId().
- * @param {"edit"|"remove_bg"|"upscale"|"inpaint"|"segment"} op
+ * @param {"edit"|"generate"|"remove_bg"|"upscale"} op
  */
 export function modelForOp(op) {
   const entry = IMAGE_MODELS[op];

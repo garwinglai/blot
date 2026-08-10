@@ -5,6 +5,7 @@ import {
   deriveBrandColors,
   deriveTypography,
 } from "../templateRegistry";
+import { FONT_STACK_TAIL } from "../renderFonts";
 
 describe("getTemplatesForAngle", () => {
   it("returns templates that include benefit in their angles", () => {
@@ -93,7 +94,7 @@ describe("deriveBrandColors", () => {
 });
 
 describe("deriveTypography", () => {
-  it("returns correct families from typography array", () => {
+  it("leads the stack with the brand's own families", () => {
     const brandKit = {
       typography: [
         { role: "heading", family: "Montserrat" },
@@ -101,14 +102,25 @@ describe("deriveTypography", () => {
       ],
     };
     const result = deriveTypography(brandKit);
-    expect(result.headingFamily).toBe("Montserrat");
-    expect(result.bodyFamily).toBe("Open Sans");
+    expect(result.headingFamily).toMatch(/^"Montserrat",/);
+    expect(result.bodyFamily).toMatch(/^"Open Sans",/);
     expect(result.headingWeight).toBe("700");
   });
 
   it("returns Inter fallback for empty array", () => {
     const result = deriveTypography({ typography: [] });
-    expect(result.headingFamily).toBe("Inter");
-    expect(result.bodyFamily).toBe("Inter");
+    expect(result.headingFamily).toMatch(/^"Inter",/);
+    expect(result.bodyFamily).toMatch(/^"Inter",/);
+  });
+
+  // The whole point of returning a stack: a brand font that fails to download
+  // must land on a face we chose, not on the browser default.
+  it("always ends the stack with the inlined local face", () => {
+    const withBrand = deriveTypography({ typography: [{ role: "heading", family: "Montserrat" }] });
+    const withoutBrand = deriveTypography({ typography: [] });
+    for (const stack of [withBrand.headingFamily, withBrand.bodyFamily, withoutBrand.headingFamily]) {
+      expect(stack).toContain(FONT_STACK_TAIL);
+      expect(stack.trim().endsWith("sans-serif")).toBe(true);
+    }
   });
 });

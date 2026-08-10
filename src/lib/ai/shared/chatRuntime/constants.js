@@ -2,7 +2,6 @@ export const TOOL_THINKING_STEPS = {
   ask_audience_type: "Asking audience type...",
   ask_budget_confirm: "Confirming budget...",
   set_budget_clarification: "Confirming budget...",
-  ask_product_images: "Asking for product images...",
   list_campaigns: "Loading your campaigns...",
   get_account_spend_status: "Checking your account spending limit...",
   edit_ad_set: "Preparing the ad set change...",

@@ -58,6 +58,7 @@ export const DERIVATION_TYPES = [
   "upscaled",
   "generated",
   "provided",   // user's own image used as the ad as-is (no Fal generation)
+  "rendered",   // deterministic template render (Puppeteer, no diffusion model)
   "edited",
   "composed",
   "upload",     // user dropped a file into chat — auto-saved
