@@ -179,7 +179,17 @@ export function buildAdInstruction({ prompt, products = [], headline = null, mod
       + "and inside the frame.",
     );
   } else if (text) {
-    parts.push(`Add the text "${text}" in a clear, legible spot that fits the composition.`);
+    // ⚠️ SAY HOW THE TYPE IS SET, or the model picks for you and picks badly. Told only
+    // to "add the text in a clear spot", nano-banana reached for chunky outlined
+    // display type — a meme and short-form-video convention that made an otherwise
+    // credible ad read as amateur (dogfooded 2026-08-11). Naming the treatment
+    // POSITIVELY is the fix; a "no stickers" prohibition would only summon one.
+    // These two are what carries a headline in performing paid social.
+    parts.push(
+      `Add the text "${text}" set in a clean bold sans, either over a soft dark-to-transparent `
+      + "gradient at the top or bottom of the frame, or on a flat panel of brand colour with a "
+      + "hard edge against the image. Large, high contrast, inside the frame.",
+    );
   }
 
   return parts.join(" ");

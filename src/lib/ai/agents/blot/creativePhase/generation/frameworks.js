@@ -394,7 +394,19 @@ export const OVERLAY_TREATMENTS = [
   "blunt stat - one number carrying the whole argument, set enormous ($200 A YEAR, 3.4x, 14 DAYS)",
   "split labels - a short tag on each side of a comparison or before/after (THE OLD WAY / THE NEW WAY)",
   "callout labels - small pills or tags with thin arrows pointing at specific features",
-  "sticker headline - chunky outlined display type sitting over the photo, no bar behind it",
+  // ⚠️ NOT a sticker. This slot used to be "sticker headline — chunky outlined display
+  // type sitting over the photo", which is a meme and short-form-video convention, not
+  // an advertising one. Dogfooded 2026-08-11: it produced a white outlined cartoon
+  // headline floating over an otherwise credible ad and made the whole thing read as
+  // amateur. The two treatments below are what actually carries a headline in
+  // performing paid social, and both solve the same problem the sticker was reaching
+  // for (type legible over a photo with no hard bar).
+  "gradient scrim - the words set clean over a soft dark-to-transparent wash at the top or "
+  + "bottom of the photo, so the type reads at full contrast with no visible bar. The default "
+  + "for a headline over photography",
+  "colour field split - a flat panel of brand colour taking one side or the top third and "
+  + "holding the type, the photo or interface filling the rest. Hard edge between them, no "
+  + "overlap. Reads as designed rather than stamped on",
   "quote card - a customer line in quotation marks on a clean card, stars if the review is real",
   "corner tag - a small editorial tab in one corner, the rest of the frame left alone",
   "solid banner - full-width colour bar holding the headline, top or bottom of the frame",

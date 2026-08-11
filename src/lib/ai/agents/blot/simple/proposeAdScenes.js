@@ -55,10 +55,12 @@ const adSceneInputSchema = z.object({
   // only argument that gets read.
   on_image_text: z.string().max(60).optional()
     .describe(
-      "The claim to SET IN THE PICTURE for this ad, in a few words. A reason to act, not "
-      + "a feature or a UI label: \"Cancel your agency\", \"Campaigns in 60 seconds\", "
-      + "\"$3k agency work, $59\" — never \"Campaign Ready\" or \"Launch\". Write one for "
-      + "every ad; an ad with no words on it says nothing in a feed.",
+      "The claim to SET IN THE PICTURE for this ad, in a few words. It must hit the PAIN and "
+      + "name the THING, so a stranger who reads only these words knows what is being sold: "
+      + "\"Fire your Meta ads agency\", \"Meta campaigns in 60 seconds\", \"$3k/mo agency work "
+      + "for $59\". A claim that could belong to any company in any category is a wasted ad — "
+      + "\"Cancel your agency\" is too vague (agency for WHAT?), and \"Campaign Ready\", "
+      + "\"Launch\" or \"Automated\" say nothing at all. Write one for every ad.",
     ),
   // ⚠️ WITHOUT THIS THE REFERENCE IS INVISIBLE HERE. Dogfooded 2026-08-11: the owner
   // shared an ad and said "reference this, update it for Blot", and the drafted shot

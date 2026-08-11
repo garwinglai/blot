@@ -62,6 +62,21 @@ describe("semi-annual pricing", () => {
     }
   });
 
+  // The headline is per-month on BOTH intervals, so the term line is the only
+  // place a semi-annual buyer sees the amount that leaves their account. If it
+  // stops naming the real charge, the card is quoting $50 for a $299 debit.
+  it("states the full term charge on the semi-annual term line", () => {
+    for (const id of PAID_PLAN_IDS) {
+      const semi = priceOptionFor(id, "semiannual");
+      const { termLabel } = describePrice(semi);
+      expect(termLabel, id).toContain(`$${semi.chargeUsd}`);
+      expect(termLabel, id).toContain(`every ${SEMIANNUAL_MONTHS} months`);
+      expect(termLabel, id).toContain(`$${semi.savingsUsd}`);
+    }
+    // Monthly has no term to state — the headline already IS the charge.
+    expect(describePrice(priceOptionFor(PAID_PLAN_IDS[0], "monthly")).termLabel).toBeNull();
+  });
+
   // Even at the discounted rate, a user who burns EVERY credit must still cost
   // less than they pay. This is the floor the plan can never drop through.
   it("stays above cost at the discounted rate", () => {

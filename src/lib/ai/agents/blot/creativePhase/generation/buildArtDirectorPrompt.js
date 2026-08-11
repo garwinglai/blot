@@ -247,7 +247,7 @@ export function buildArtDirectorPrompt({
         + "floating plate, a caption, bare type on negative space, a bar. Avoid only the "
         + "treatments built for 1-3 word punches: a burst or a small badge."
       : "The headline is short, so the punchy treatments are all on the table — a burst, a "
-        + "sticker, a stat set enormous, a corner tag — as well as anything above.";
+        + "stat set enormous, a corner tag — as well as anything above.";
     parts.push(
       "",
       "[TEXT THAT MUST APPEAR IN THE IMAGE — AND NOTHING ELSE]",
@@ -442,6 +442,23 @@ export function buildArtDirectorPrompt({
     "",
     "[THE MEDIUM — WRITE THE SHOT TO THIS]",
     CRAFT_BY_TYPE[businessType] || CRAFT_BY_TYPE.ecommerce,
+    // ⚠️⚠️ TWO FAILURES, ONE CAUSE: INVENTED INTERFACE CONTENT.
+    //
+    // Dogfooded 2026-08-11. An ad came back with "ROAS 4.1x, Spend $1,240, Revenue
+    // $5,084" on the screen — numbers nobody supplied, presented as this product's real
+    // results. That is an unsubstantiated performance claim in a paid ad, which is a
+    // Meta policy problem and a lie about the advertiser's own customers, not a
+    // styling nit. The same ad also rendered "Comi-on campaign" twice: image models
+    // garble invented strings, and every extra string is another chance to produce
+    // gibberish that makes the whole ad unrunnable. Both get smaller the same way.
+    //
+    // Stated as what to do, because a prohibition would only name the numbers again.
+    "Every word visible inside the depicted interface must be one you could defend: a label, "
+    + "a status, a step name. Where a real figure was given to you above, use that figure. Where "
+    + "none was given, build the panel out of labels and states instead and show no figures at "
+    + "all — an empty-handed panel that reads cleanly beats a confident number nobody can stand "
+    + "behind. Keep the whole interface to at most FOUR short strings: fewer strings render "
+    + "sharper, and a misspelled word in the picture makes the ad unusable.",
   );
 
   parts.push(

@@ -232,3 +232,36 @@ describe("productless brief — what the subject is", () => {
     expect(brief()).toMatch(/person at the centre and the thing being sold in the background/);
   });
 });
+
+/**
+ * ⚠️ INVENTED INTERFACE CONTENT — the two defects that make an ad unrunnable.
+ *
+ * Dogfooded 2026-08-11: a campaign ad rendered "ROAS 4.1x, Spend $1,240, Revenue
+ * $5,084" (performance numbers nobody supplied, shown as the advertiser's real
+ * results — a Meta policy problem, not a styling nit) and "Comi-on campaign" twice
+ * (image models garble invented strings, and gibberish in the picture kills the ad).
+ * Both shrink by asking for fewer, defensible strings and no unsupplied figures.
+ */
+describe("depicted interface content", () => {
+  const brief = () => buildArtDirectorPrompt({ hasProductPhoto: false });
+
+  it("routes a real supplied figure into the panel", () => {
+    expect(brief()).toMatch(/Where a real figure was given to you above, use that figure/);
+  });
+
+  it("asks for labels and states rather than invented figures", () => {
+    expect(brief()).toMatch(/show no figures at all/);
+  });
+
+  it("caps the interface strings, naming the misspelling risk", () => {
+    expect(brief()).toMatch(/at most FOUR short strings/);
+    expect(brief()).toMatch(/misspelled word in the picture makes the ad unusable/);
+  });
+
+  // Positive phrasing only: naming the metrics again would summon them.
+  it("never names a metric it does not want drawn", () => {
+    for (const summoned of [/\bROAS\b/, /\bCPA\b/, /revenue/i]) {
+      expect(brief()).not.toMatch(summoned);
+    }
+  });
+});

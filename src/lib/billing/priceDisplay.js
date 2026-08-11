@@ -8,12 +8,16 @@
  * stay directly comparable and flipping the switch doesn't change what the big
  * number means.
  *
- * TWO facts on the discounted view and no more: what you pay a month, and what
- * you keep by paying for six of them at once. The struck-through monthly price
- * is gone because the headline now ROLLS from one to the other — the reader
- * watches $59 become $50, so leaving $59 on screen crossed out is the same fact
- * twice. The "$299 billed every 6 months" line is gone too: it is a checkout
- * fact, and Stripe states it on the screen that takes the money.
+ * But a per-month headline on a term that bills every six months hides the only
+ * number that actually leaves the account, so the semi-annual view states it:
+ * "$299 every 6 months, save $55 (15%)". Three facts and no more — what you pay
+ * a month, what you're charged, and what you keep by paying for six at once.
+ * Leaving the total to Stripe's checkout page made the amount a surprise at the
+ * exact moment the user is deciding to trust us.
+ *
+ * The struck-through monthly price stays gone: the headline ROLLS from one to
+ * the other, so the reader watches $59 become $50 and leaving $59 on screen
+ * crossed out is the same fact twice.
  */
 
 const dollars = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
@@ -29,15 +33,16 @@ const perMonthOf = (opt) => Math.ceil(opt.perMonthUsd);
 /**
  * @param {object} option — from priceOptionFor()
  * @returns {{ headline: string, perMonth: number, savings: string|null,
- *             savingsPct: string|null, savingsLabel: string|null,
+ *             savingsPct: string|null, termLabel: string|null,
  *             charge: string|null }}
- *   headline     — big per-month number, formatted
- *   perMonth     — the same figure as a number, for the rolling ticker
- *   savings      — dollars kept over the term (semi-annual only)
- *   savingsPct   — this plan's own rate, floored (semi-annual only)
- *   savingsLabel — the two together, for the line beside the switch
- *   charge       — what Stripe bills and how often. NOT for pricing cards; only
- *                  for confirmations, where the user is approving that number.
+ *   headline   — big per-month number, formatted
+ *   perMonth   — the same figure as a number, for the rolling ticker
+ *   savings    — dollars kept over the term (semi-annual only)
+ *   savingsPct — this plan's own rate, floored (semi-annual only)
+ *   termLabel  — the total charge and the saving together, for the line under
+ *                the switch. The total leads: it's what the card is asking for.
+ *   charge     — what Stripe bills and how often, on its own. For confirmations,
+ *                where the user is approving that one number and nothing else.
  */
 export function describePrice(option) {
   const none = {
@@ -45,7 +50,7 @@ export function describePrice(option) {
     perMonth: 0,
     savings: null,
     savingsPct: null,
-    savingsLabel: null,
+    termLabel: null,
     charge: null,
   };
   if (!option) return none;
@@ -54,12 +59,13 @@ export function describePrice(option) {
   const base = { ...none, headline: dollars(perMonth), perMonth };
 
   if (option.interval === "semiannual") {
+    const charge = `${dollars(option.chargeUsd)} every ${option.months} months`;
     return {
       ...base,
       savings: `Save ${dollars(option.savingsUsd)}`,
       savingsPct: `${option.savingsPct}%`,
-      savingsLabel: `Save ${dollars(option.savingsUsd)} (${option.savingsPct}%)`,
-      charge: `${dollars(option.chargeUsd)} every ${option.months} months`,
+      termLabel: `${charge}, save ${dollars(option.savingsUsd)} (${option.savingsPct}%)`,
+      charge,
     };
   }
 
