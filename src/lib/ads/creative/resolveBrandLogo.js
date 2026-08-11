@@ -37,7 +37,18 @@ import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
  * @returns {Promise<string|null>} a fetchable logo URL, or null when the
  *          advertiser has no logo on file. Never a screenshot, never a guess.
  */
-export async function resolveBrandLogoUrl(supabase, userId) {
+/**
+ * The advertiser's logo ASSET ID, for telling "this is the mark" apart from
+ * "this is the product".
+ *
+ * ⚠️ Why this is separate from the URL: dogfooding 2026-08-11, Blot offered the Blot
+ * logo as the anchor image for a SaaS ad and then passed it as the product. The image
+ * model did what it is told to do with a product reference — built packaging around it,
+ * and the finished ad was a cardboard box full of cables for a software subscription.
+ * `generate_ad`'s own description already says never pass a logo here; the description
+ * was not enough, so the caller can now check.
+ */
+export async function resolveBrandLogoAssetId(supabase, userId) {
   if (!supabase || !userId) return null;
   try {
     const { data: rows } = await supabase
@@ -45,11 +56,19 @@ export async function resolveBrandLogoUrl(supabase, userId) {
       .select("id, is_logo, asset_category, created_at")
       .eq("user_id", userId)
       .or("is_logo.eq.true,asset_category.eq.logo")
-      // Newest wins: a re-uploaded logo is a rebrand, and the old mark is stale.
       .order("created_at", { ascending: false })
       .limit(1);
+    return rows?.[0]?.id || null;
+  } catch (err) {
+    console.warn("[resolveBrandLogoAssetId] failed:", err?.message);
+    return null;
+  }
+}
 
-    const id = rows?.[0]?.id;
+export async function resolveBrandLogoUrl(supabase, userId) {
+  if (!supabase || !userId) return null;
+  try {
+    const id = await resolveBrandLogoAssetId(supabase, userId);
     if (!id) return null;
 
     const byId = await resolveAssetUrls(supabase, userId, [id]);

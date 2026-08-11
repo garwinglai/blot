@@ -15,7 +15,7 @@ import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDi
 import { registerForAdIndex } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
 import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 import { SAVE_IMAGE_STEP } from "./imageProgress";
-import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
+import { resolveBrandLogoUrl, resolveBrandLogoAssetId } from "@/lib/ads/creative/resolveBrandLogo";
 import {
   draftId,
   readChatDrafts,
@@ -164,7 +164,7 @@ export async function generateAdImage(context, {
     };
   }
   const slots = Math.max((productImageUrls || []).length, effectiveProductIds.length);
-  const products = await Promise.all(
+  const rawProducts = await Promise.all(
     Array.from({ length: slots }, async (_, i) => {
       const url = productImageUrls?.[i] || null;
       const product = await fetchProductGrounding(context.supabase, context.userId, effectiveProductIds?.[i]);
@@ -185,6 +185,21 @@ export async function generateAdImage(context, {
   // awareness stage, an offer, words on the image. The only thing that changes
   // is whether the image model gets a reference photo alongside the prompt, or
   // the prompt alone. Same art director writes both.
+  // ⚠️ THE LOGO IS NOT THE PRODUCT. Blot offered "the Blot logo" as the anchor image for
+  // a SaaS ad and passed it here; the image model did exactly what a product reference
+  // means and built packaging around it, so a software subscription shipped as a
+  // cardboard box full of cables. This tool's description already forbids it and that
+  // was not enough, so the mark is filtered out here and the ad falls back to the
+  // productless path — which is a first-class path, not a degradation.
+  const logoAssetId = await resolveBrandLogoAssetId(context.supabase, context.userId);
+  const isTheLogo = (url) =>
+    Boolean(logoAssetId && typeof url === "string" && url.includes(logoAssetId));
+  // Stripped from `products` itself, not just from the url list — the art director reads
+  // products[0] as "the thing being advertised", so filtering only the references would
+  // still hand it the mark and ask it to build a shot around it.
+  const products = rawProducts
+    .map((p) => (isTheLogo(p.url) ? { ...p, url: null } : p))
+    .filter((p) => p.url || p.title || p.description);
   const referenceUrls = products.map((p) => p.url).filter(Boolean);
   const hasProductPhoto = referenceUrls.length > 0;
 

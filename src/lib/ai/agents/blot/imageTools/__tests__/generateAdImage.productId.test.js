@@ -231,3 +231,59 @@ describe("an approved render with no product args", () => {
     expect(stored[0].product_ids).toEqual(["066806ab"]);
   });
 });
+
+/**
+ * ⚠️⚠️ THE LOGO IS NOT THE PRODUCT. Dogfooded 2026-08-11: Blot offered "the Blot logo" as
+ * the anchor image for a SaaS ad and passed it as the product. The image model did what a
+ * product reference means — it built packaging around it — and a software subscription
+ * shipped as a cardboard box full of cables and chargers. generate_ad's own description
+ * already forbids passing a logo; the description was not enough.
+ */
+describe("a logo passed as the product", () => {
+  const LOGO_ID = "logo-asset-9999";
+  const logoCtx = () => ({
+    ...writableCtx(),
+    supabase: {
+      ...writableCtx().supabase,
+      from: (table) => table === "assets"
+        ? {
+            select: () => ({
+              eq: () => ({
+                or: () => ({ order: () => ({ limit: async () => ({ data: [{ id: LOGO_ID }] }) }) }),
+              }),
+            }),
+          }
+        : writableCtx().supabase.from(table),
+    },
+  });
+
+  beforeEach(() => {
+    buildAdInstruction.mockClear();
+    fetchProductGrounding.mockResolvedValue(null);
+  });
+
+  it("drops it and builds the productless ad instead", async () => {
+    const out = await generateAdImage(logoCtx(), {
+      productImageUrls: [`https://cdn/assets/${LOGO_ID}/mark.png`],
+    });
+    expect(out.awaiting).toBe("user_confirmation");
+    // Never sent as a reference, so nothing can build packaging around it.
+    expect(buildAdInstruction).toHaveBeenCalledWith(
+      expect.objectContaining({ products: expect.not.arrayContaining([
+        expect.objectContaining({ url: expect.stringContaining(LOGO_ID) }),
+      ]) }),
+    );
+  });
+
+  it("still keeps a REAL product photo alongside", async () => {
+    const out = await generateAdImage(logoCtx(), {
+      productImageUrls: ["https://cdn/assets/real-product/photo.png"],
+    });
+    expect(out.awaiting).toBe("user_confirmation");
+    expect(buildAdInstruction).toHaveBeenCalledWith(
+      expect.objectContaining({ products: expect.arrayContaining([
+        expect.objectContaining({ url: "https://cdn/assets/real-product/photo.png" }),
+      ]) }),
+    );
+  });
+});
