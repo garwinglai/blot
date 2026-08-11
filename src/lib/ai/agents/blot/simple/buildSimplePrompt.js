@@ -24,6 +24,7 @@ import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/plan
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { renderPriorResearchBlock } from "@/lib/ads/research/priorResearch";
 import { renderAdScenesBlock } from "@/lib/ads/creative/approvedScenes";
+import { renderChatDraftsBlock } from "@/lib/ads/creative/chatPromptDrafts";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import {
@@ -211,6 +212,8 @@ export function buildSimplePrompt({
   // Ad pictures already drafted this conversation (readApprovedScenes). Without
   // these the picture beat cannot finish — see renderAdScenesBlock.
   adScenes = [],
+  // Chat image prompts awaiting the user's go (readChatDrafts). Same reason.
+  chatDrafts = [],
   hasCampaignContext = false,
   mode = null,
   timeZone = null,
@@ -297,6 +300,12 @@ export function buildSimplePrompt({
   // the very turn the user says "looks good".
   const adScenesBlock = renderAdScenesBlock(adScenes);
   if (adScenesBlock) parts.push(adScenesBlock);
+
+  // Chat image prompts the user has been shown and not yet approved. Same family
+  // again, same reason: the tool result carrying the draft_id dies at the end of its
+  // turn, so without this Blot cannot answer "go" with the id it was handed.
+  const chatDraftsBlock = renderChatDraftsBlock(chatDrafts);
+  if (chatDraftsBlock) parts.push(chatDraftsBlock);
 
   // Format decider — only when planning/building a campaign, never on analyze
   // turns (a live campaign's formats are already set; analysis proposes new ones

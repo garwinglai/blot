@@ -452,13 +452,22 @@ export function buildArtDirectorPrompt({
     // garble invented strings, and every extra string is another chance to produce
     // gibberish that makes the whole ad unrunnable. Both get smaller the same way.
     //
-    // Stated as what to do, because a prohibition would only name the numbers again.
-    "Every word visible inside the depicted interface must be one you could defend: a label, "
-    + "a status, a step name. Where a real figure was given to you above, use that figure. Where "
-    + "none was given, build the panel out of labels and states instead and show no figures at "
-    + "all — an empty-handed panel that reads cleanly beats a confident number nobody can stand "
-    + "behind. Keep the whole interface to at most FOUR short strings: fewer strings render "
-    + "sharper, and a misspelled word in the picture makes the ad unusable.",
+    // ⚠️ ILLUSTRATIVE FIGURES ARE ALLOWED — owner's call, 2026-08-11. I argued for
+    // banning any unsupplied number (Meta treats unsubstantiated performance claims as
+    // a policy issue) and the owner decided the tradeoff differently: a dashboard with
+    // plausible numbers is a normal software-ad convention, and every figure is editable
+    // in the creative editor before anything launches. So this steers toward the real
+    // figure when there is one and keeps invented ones modest, rather than forbidding.
+    //
+    // The STRING CAP stays, and it is the half that fixed the actual defect: the ad that
+    // rendered "Comi-on campaign" twice had six invented strings competing for the
+    // model's spelling budget.
+    "Every word visible inside the depicted interface should be one that belongs there: a label, "
+    + "a status, a step name, a figure. Where a real figure was given to you above, use THAT "
+    + "figure rather than inventing one — it is the advertiser's own number and it is true. Where "
+    + "none was given you may show an illustrative one, kept modest and believable for a business "
+    + "this size. Keep the whole interface to at most FOUR short strings: fewer strings render "
+    + "sharper, and a single misspelled word in the picture makes the ad unusable.",
   );
 
   parts.push(

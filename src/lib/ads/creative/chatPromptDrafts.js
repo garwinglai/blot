@@ -1,0 +1,189 @@
+/**
+ * Owner-approved image prompts for the CHAT path (issue #8, second half).
+ *
+ * The campaign path has had this since `approved_ad_scenes`: Blot writes the shot,
+ * the owner reads it and says go, and only then does anything render. Chat did not.
+ * It generated on the model's own prompt, so the first time the owner saw the
+ * decision was after the credits were spent — and dogfooding showed the two paths
+ * disagreeing in public, one asking permission and one not.
+ *
+ * ## Why a separate store from approved_ad_scenes
+ *
+ * That one is keyed by `ad_index` because a campaign has N ads in a fixed set. A chat
+ * request has no ad index and no set: it is one image at a time, sometimes several in
+ * a turn, and the same conversation may hold a dozen over its life. So this is keyed
+ * by an opaque draft id, and the two never have to agree on a shape.
+ *
+ * ## The contract
+ *
+ *     generate_ad (no draft_id)  -> writes a draft, renders NOTHING, returns the prompt
+ *     owner reads it, says go
+ *     generate_ad (draft_id)     -> renders THAT text, verbatim
+ *
+ * An edit is not a pipe to the image model either: it writes a NEW draft and comes
+ * back for confirmation, same as `revise` on the campaign beat.
+ *
+ * ⚠️ Tool results do not survive into the next turn (toMessages drops them), so a
+ * pending draft has to be read back into the prompt every turn or Blot forgets it
+ * ever drafted and starts over. That is `renderChatDraftsBlock`, and it is the same
+ * remedy as renderAdScenesBlock and renderPriorResearchBlock.
+ */
+
+import { createHash } from "crypto";
+
+export const CHAT_DRAFTS_KEY = "image_prompt_drafts";
+
+/** Prompts are long; a sanity ceiling, not a product limit. */
+const MAX_PROMPT_CHARS = 4000;
+/** Keep the tail of the conversation's drafts, not its whole history. */
+const MAX_DRAFTS = 12;
+
+/**
+ * A short, stable id derived from the prompt itself.
+ *
+ * Content-addressed on purpose: re-drafting the identical prompt returns the same id
+ * instead of piling up rows, and the id cannot point at a prompt other than the one
+ * it was minted from — so "render draft X" can never render text the owner did not
+ * read. `Date.now()` would give neither property.
+ */
+export function draftId(prompt) {
+  return createHash("sha256").update(String(prompt || "")).digest("hex").slice(0, 12);
+}
+
+function normalizeDraft(raw) {
+  const id = typeof raw?.id === "string" ? raw.id : "";
+  const prompt = typeof raw?.prompt === "string" ? raw.prompt.trim() : "";
+  if (!id || !prompt) return null;
+  return {
+    id,
+    prompt: prompt.slice(0, MAX_PROMPT_CHARS),
+    // What the owner is told this picture IS, in plain words. Kept so the turn-memory
+    // block can name the pending draft without dumping the whole prompt back.
+    summary: typeof raw.summary === "string" ? raw.summary : null,
+    intent: typeof raw.intent === "string" ? raw.intent : "ad",
+    created_at: typeof raw.created_at === "string" ? raw.created_at : null,
+    rendered_at: typeof raw.rendered_at === "string" ? raw.rendered_at : null,
+  };
+}
+
+/** Read the drafts off a conversation row. Always an array. */
+export function readChatDrafts(conversation) {
+  const raw = conversation?.metadata?.[CHAT_DRAFTS_KEY];
+  const list = Array.isArray(raw?.drafts) ? raw.drafts : [];
+  return list.map(normalizeDraft).filter(Boolean);
+}
+
+/** The draft with this id, or null. Never falls back to "the most recent one". */
+export function pickChatDraft(drafts, id) {
+  if (!id) return null;
+  return (drafts || []).find((d) => d.id === id) || null;
+}
+
+/** Drafts the owner has not yet said go to. */
+export function pendingChatDrafts(drafts) {
+  return (drafts || []).filter((d) => !d.rendered_at);
+}
+
+/**
+ * Pure merge → { merged, changed }. A draft is immutable once written: same id means
+ * same prompt (the id IS the prompt's hash), so the only field that ever changes is
+ * `rendered_at`.
+ */
+export function mergeChatDrafts(existing, incoming) {
+  const current = (Array.isArray(existing) ? existing : []).map(normalizeDraft).filter(Boolean);
+  const next = (Array.isArray(incoming) ? incoming : []).map(normalizeDraft).filter(Boolean);
+  if (next.length === 0) return { merged: current, changed: false };
+
+  const byId = new Map(current.map((d) => [d.id, d]));
+  let changed = false;
+  for (const draft of next) {
+    const prev = byId.get(draft.id);
+    if (prev && prev.rendered_at === draft.rendered_at) continue;
+    // Preserve the original created_at when re-writing an existing draft.
+    byId.set(draft.id, prev ? { ...draft, created_at: prev.created_at || draft.created_at } : draft);
+    changed = true;
+  }
+  if (!changed) return { merged: current, changed: false };
+
+  // Oldest first, capped from the end so the newest drafts always survive.
+  const merged = [...byId.values()].slice(-MAX_DRAFTS);
+  return { merged, changed: true };
+}
+
+/**
+ * The pending drafts as a prompt block — Blot's memory of having drafted.
+ *
+ * ⚠️ Without this the beat cannot complete: on the turn the owner says "go", Blot has
+ * no record of the draft and no id to pass, so it drafts again and asks again. The
+ * campaign path shipped exactly that loop before renderAdScenesBlock existed.
+ */
+export function renderChatDraftsBlock(drafts) {
+  const pending = pendingChatDrafts(drafts);
+  if (pending.length === 0) return "";
+  const lines = pending.map(
+    (d) => `- draft_id "${d.id}"${d.summary ? `: ${d.summary}` : ""}`,
+  );
+  return [
+    "[IMAGE PROMPTS AWAITING THE USER'S GO]",
+    ...lines,
+    "You already wrote and showed the user " + (pending.length === 1 ? "this picture" : "these pictures")
+    + ", and nothing has been generated. You cannot see it in the history above, but it is saved.",
+    "If the user has just approved it (\"go\", \"do it\", \"looks good\"), call generate_ad again "
+    + "with that draft_id and NOTHING else — that renders the exact text they read.",
+    "If they asked for a change, call generate_ad with the change described and no draft_id: "
+    + "that writes a new draft to show them. Never render a change they have not seen.",
+    "Do NOT describe the picture to them again, and do NOT start over.",
+  ].join("\n");
+}
+
+/**
+ * Persist drafts onto the conversation.
+ *
+ * Fresh-read-before-write, touching ONLY this key, so a parallel turn's metadata
+ * survives (same contract as persistSharedAssetIds and persistApprovedScenes).
+ * Returns { persisted } — a caller must NOT treat a failed write as an approval.
+ */
+export async function persistChatDrafts({
+  supabase, userId, conversationId, conversation, drafts,
+}) {
+  if (!supabase || !userId || !conversationId) return { persisted: false, skipped: "missing_args" };
+  const incoming = (Array.isArray(drafts) ? drafts : []).map(normalizeDraft).filter(Boolean);
+  if (incoming.length === 0) return { persisted: false, skipped: "no_drafts" };
+
+  // ⚠️ NEVER THROWS. This is called once to park a draft (where the caller checks the
+  // result and reports a failure) and once more AFTER a picture has already rendered,
+  // just to mark the draft spent. In that second position a throw would turn a
+  // successful, already-paid-for image into a tool error, which is the worst possible
+  // trade. So every failure comes back as a flag and the caller decides.
+  try {
+    const { data: fresh, error: readErr } = await supabase
+      .from("conversations")
+      .select("metadata")
+      .eq("id", conversationId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (readErr || !fresh) return { persisted: false, skipped: "fresh_read_failed" };
+
+    const freshMeta = fresh.metadata || {};
+    const existing = Array.isArray(freshMeta[CHAT_DRAFTS_KEY]?.drafts)
+      ? freshMeta[CHAT_DRAFTS_KEY].drafts
+      : [];
+    const { merged, changed } = mergeChatDrafts(existing, incoming);
+    if (!changed) return { persisted: false, skipped: "no_change" };
+
+    const nextMeta = { ...freshMeta, [CHAT_DRAFTS_KEY]: { drafts: merged } };
+    const { error: writeErr } = await supabase
+      .from("conversations")
+      .update({ metadata: nextMeta })
+      .eq("id", conversationId)
+      .eq("user_id", userId);
+    if (writeErr) return { persisted: false, skipped: "write_failed" };
+
+    // Mirror in-memory so the rest of this turn sees what it just wrote.
+    if (conversation) conversation.metadata = nextMeta;
+    return { persisted: true, count: merged.length };
+  } catch (err) {
+    console.warn("[persistChatDrafts] failed:", err?.message);
+    return { persisted: false, skipped: "threw" };
+  }
+}

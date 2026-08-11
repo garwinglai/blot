@@ -15,6 +15,12 @@ import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDi
 import { registerForAdIndex } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
 import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 import { SAVE_IMAGE_STEP } from "./imageProgress";
+import {
+  draftId,
+  readChatDrafts,
+  pickChatDraft,
+  persistChatDrafts,
+} from "@/lib/ads/creative/chatPromptDrafts";
 
 /**
  * The brand's visual identity in the shape the art director reads.
@@ -61,7 +67,34 @@ export async function generateAdImage(context, {
   // Which ad in a run this is. Only used to rotate the visual register so two
   // ads asked for back to back don't come back as the same shot.
   adIndex = 0,
+  // ⚠️ THE GATE (issue #8). Absent → this DRAFTS and renders nothing. Present and
+  // matching a stored draft → renders that exact text. See chatPromptDrafts.js.
+  draftId: draftIdArg = null,
 }) {
+  // The gate needs somewhere durable to park the draft. Every chat caller has a
+  // conversation; a caller without one is not a chat turn and has no owner reading
+  // along, so there is nothing to gate.
+  const gateOn = Boolean(context?.conversationId);
+
+  // ⚠️ THE APPROVED DRAFT IS LOADED HERE BUT RENDERED AT THE BOTTOM, with the product
+  // images resolved exactly as an ungated call resolves them. Returning early with the
+  // stored prompt and no images looked tidier and was wrong: the approved text says
+  // "keep the product shown in the provided image exactly as it is", so sending it with
+  // no image is an instruction about nothing, and a model told to preserve a product it
+  // cannot see invents one. Same trap as the productless identity lock.
+  const storedDraft = gateOn && draftIdArg
+    ? pickChatDraft(readChatDrafts(context.conversation), draftIdArg)
+    : null;
+  if (gateOn && draftIdArg && !storedDraft) {
+    return {
+      ok: false,
+      error: `No saved image prompt with id "${draftIdArg}".`,
+      suggestion:
+        "Do not invent a draft_id. Call generate_ad again with no draft_id to write a "
+        + "fresh prompt, show it to the user, and use the id it hands back.",
+    };
+  }
+
   // Iterate the UNION of urls and ids, so a call that names only a catalog product
   // still resolves its real photo. Callers that can't reach a product's image URL
   // (the pinned campaign chat can't — consult_product_catalog reports has_image but
@@ -113,7 +146,9 @@ export async function generateAdImage(context, {
   //
   // Returns null on failure or timeout and we fall straight through to the
   // template, same as the campaign path.
-  const directed = await artDirectAd({
+  // Skipped entirely when rendering an approved draft: re-art-directing would write a
+  // different shot than the one the owner read, and charge an LLM call to do it.
+  const directed = storedDraft ? null : await artDirectAd({
     product: products[0] || null,
     business,
     // The ARGUMENT, which is what separates an ad from a product photo. This
@@ -155,7 +190,7 @@ export async function generateAdImage(context, {
     productImageUrls: referenceUrls,
   });
 
-  const instruction = directed?.prompt || buildAdInstruction({
+  const instruction = storedDraft?.prompt || directed?.prompt || buildAdInstruction({
     // The template has no concept of an angle, so give it the next best thing to
     // draw toward rather than an empty string.
     prompt: scene || angle?.hook || angle?.label || "",
@@ -163,6 +198,51 @@ export async function generateAdImage(context, {
     headline: overlayText || null,
     business,
   });
+
+  // ⚠️ THE GATE. Nothing is rendered and no credit is spent on a first call: the
+  // prompt goes back as a DRAFT for the owner to read. Chat used to generate straight
+  // off the model's own words, so the first time the owner saw the decision was after
+  // it had been paid for — while the campaign path, one door over, had been asking
+  // permission for every ad. The two behaving differently in public is the bug.
+  //
+  // A whole-hearted "go" comes back as a second call carrying the draft_id, which
+  // renders this text verbatim (top of this function).
+  if (gateOn && !storedDraft) {
+    const id = draftId(instruction);
+    const summary = directed?.summary || scene || angle?.label || null;
+    const saved = await persistChatDrafts({
+      supabase: context.supabase,
+      userId: context.userId,
+      conversationId: context.conversationId,
+      conversation: context.conversation,
+      drafts: [{ id, prompt: instruction, summary, intent: "ad", created_at: new Date().toISOString() }],
+    });
+    // A draft that did not save cannot be rendered later — the id would resolve to
+    // nothing and the owner would be told to approve something that no longer exists.
+    // Better to say so now than to hand out a dead id.
+    if (!saved.persisted && saved.skipped !== "no_change") {
+      return {
+        ok: false,
+        error: "Couldn't save that image prompt.",
+        suggestion: "Tell the user it didn't save and offer to try again.",
+      };
+    }
+    return {
+      ok: true,
+      awaiting: "user_confirmation",
+      draft_id: id,
+      prompt: instruction,
+      one_line: summary,
+      say_to_user:
+        "NOTHING has been generated yet and no credits are spent. Describe this picture to the "
+        + "user in one or two plain sentences — what is IN the frame and what words are on it — "
+        + "with no hex codes and no crop or watermark talk, and never paste the raw prompt. Then "
+        + "ask if they want anything changed, and STOP. When they say go, call generate_ad again "
+        + `with draft_id "${id}" and nothing else. If they want a change, call generate_ad again `
+        + "describing the change, with NO draft_id, and show them the new version.",
+    };
+  }
+
   // The t2i / i2i branch is no longer here: renderCreative picks it from whether
   // any reference images were supplied, which is the same rule resolveImageModel
   // already applies at the model layer. needsText stays a HARD capability — a
@@ -189,6 +269,18 @@ export async function generateAdImage(context, {
   });
   if (!result.ok) {
     return { ok: false, error: result.error, suggestion: result.suggestion };
+  }
+  // Mark the draft spent, so the turn-memory block stops offering a picture that has
+  // already been made. Best-effort: a failed stamp only means the owner might be asked
+  // to approve it once more, which is harmless — it must never fail a rendered image.
+  if (storedDraft) {
+    await persistChatDrafts({
+      supabase: context.supabase,
+      userId: context.userId,
+      conversationId: context.conversationId,
+      conversation: context.conversation,
+      drafts: [{ ...storedDraft, rendered_at: new Date().toISOString() }],
+    });
   }
   return { ok: true, entry: result.entry };
 }

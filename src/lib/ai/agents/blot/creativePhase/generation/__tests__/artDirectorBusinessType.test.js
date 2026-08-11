@@ -246,11 +246,13 @@ describe("depicted interface content", () => {
   const brief = () => buildArtDirectorPrompt({ hasProductPhoto: false });
 
   it("routes a real supplied figure into the panel", () => {
-    expect(brief()).toMatch(/Where a real figure was given to you above, use that figure/);
+    expect(brief()).toMatch(/use THAT figure rather than inventing one/);
   });
 
-  it("asks for labels and states rather than invented figures", () => {
-    expect(brief()).toMatch(/show no figures at all/);
+  it("allows an illustrative figure but keeps it believable", () => {
+    // Owner's call 2026-08-11: invented figures are acceptable because every one is
+    // editable before launch. The steer is toward the real number, not a ban.
+    expect(brief()).toMatch(/may show an illustrative one, kept modest and believable/);
   });
 
   it("caps the interface strings, naming the misspelling risk", () => {

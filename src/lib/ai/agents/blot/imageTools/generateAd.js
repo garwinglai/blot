@@ -110,8 +110,15 @@ export function createGenerateAdTool(context) {
         + "do not summarise and do not write it yourself. If you have not asked yet, leave this "
         + "off and ask first — generating before asking produces an ad they never had a say in.",
       ),
+      draft_id: z.string().max(32).optional().describe(
+        "The id of a prompt this conversation ALREADY showed the user, from a previous "
+        + "generate_ad call. Pass it ONLY when they have just approved that picture (\"go\", "
+        + "\"do it\", \"looks good\") — it renders the exact text they read. Pass nothing else "
+        + "alongside it. Never invent an id, and never pass one for a picture they have not "
+        + "seen. To change something, call with no draft_id and describe the change instead.",
+      ),
     }),
-    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid, owner_said }) => {
+    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid, owner_said, draft_id }) => {
       try {
         // Both inputs are optional so a catalog product can be named by id alone —
         // but one of them has to say WHAT the ad is of.
@@ -131,7 +138,10 @@ export function createGenerateAdTool(context) {
         // Asking for a VERBATIM QUOTE rather than a boolean or an enum is the
         // point. A checkbox gets ticked; a quote has to come from a real reply,
         // and a fabricated one is visible to the owner reading it back.
-        if (!owner_said || !owner_said.trim()) {
+        // A draft_id IS the answer to the creative question: the owner has already been
+        // asked, already read the shot, and just said go. Re-asking here would make
+        // approval the one reply that sends them back to the start.
+        if (!draft_id && (!owner_said || !owner_said.trim())) {
           return JSON.stringify({
             error: "needs_owner_input",
             do_this_next:
@@ -156,8 +166,20 @@ export function createGenerateAdTool(context) {
           cta,
           offer,
           avoid,
+          draftId: draft_id || null,
         });
         if (!gen.ok) return JSON.stringify({ error: gen.error, suggestion: gen.suggestion });
+        // FIRST CALL: a prompt to read, not a picture. There is no entry to return and
+        // no card to emit — returning `generated_images: [undefined]` here would render
+        // an empty image tile, which reads as a failed generation.
+        if (gen.awaiting) {
+          return JSON.stringify({
+            awaiting: gen.awaiting,
+            draft_id: gen.draft_id,
+            one_line: gen.one_line,
+            say_to_user: gen.say_to_user,
+          });
+        }
         return JSON.stringify({ generated_images: [gen.entry] });
       } catch (err) {
         clearImageProgress(context);

@@ -22,6 +22,7 @@ import { buildSimplePrompt } from "./simple/buildSimplePrompt";
 import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
 import { collectPriorResearch } from "@/lib/ads/research/priorResearch";
 import { readApprovedScenes } from "@/lib/ads/creative/approvedScenes";
+import { readChatDrafts } from "@/lib/ads/creative/chatPromptDrafts";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
 import { resolveGatherImageVision } from "./simple/resolveGatherImageVision";
 import { buildSimpleTools } from "./simple/buildSimpleTools";
@@ -457,6 +458,10 @@ async function runBlotImpl(args) {
   // and re-drafts instead of confirming.
   const adScenes = readApprovedScenes(conversation);
 
+  // Chat image prompts shown to the user and not yet approved. Same reason as above:
+  // the draft_id lived in a tool result, which the next turn never sees.
+  const chatDrafts = readChatDrafts(conversation);
+
   const systemPrompt = simpleCreative
     ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone, priorResearch })
     : buildSimplePrompt({
@@ -471,6 +476,8 @@ async function runBlotImpl(args) {
         // Which ad pictures are drafted vs approved, so a "looks good" routes to
         // confirm_ad_scenes instead of re-drafting what the user just read.
         adScenes,
+        // Pending chat image prompts, so a "go" renders the picture they read.
+        chatDrafts,
         // Per-turn directives + web-search + product context the route assembled (notification /
         // action / focused-recommendation handoffs, picker selections, multi-action). Previously
         // dropped here — buildSimplePrompt never received it — so those handoffs were silent.
