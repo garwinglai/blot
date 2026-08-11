@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ctaLabel } from "./ctaLabels";
+import { displayDomain } from "./displayDomain";
 import { truncateForDisplay } from "./truncateForDisplay";
 import PreviewEmptyState from "./PreviewEmptyState";
 import PreviewMedia, { hasPreviewableMedia } from "./PreviewMedia";
@@ -22,6 +23,7 @@ export default function FeedAdPreview({
   asset = null,           // { url, mime_type }
   brand = {},             // { name, avatar_url }
   copy = {},              // { primary_text, headline, description }
+  destinationUrl = null,  // the ad's landing url — the link row's ONLY source
   cta = "LEARN_MORE",
   aspectRatio = "1/1",    // "1/1" | "4/5" | "9/16" fixed frame, or "auto"
   fit = "cover",          // "cover" (fill+crop) | "contain" (letterbox on gray)
@@ -35,6 +37,7 @@ export default function FeedAdPreview({
   const ar = aspectRatio === "4/5" ? "4/5" : aspectRatio === "9/16" ? "9/16" : "1/1";
   const objectFit = fit === "contain" ? "object-contain" : "object-cover";
   const hasMedia = hasPreviewableMedia(asset);
+  const domain = displayDomain(destinationUrl);
 
   // Truncate at Meta's documented display thresholds (125 / 40 / 27 chars),
   // not the preview card's own line wrapping. See truncateForDisplay.js.
@@ -117,9 +120,19 @@ export default function FeedAdPreview({
         <div className="flex items-center gap-2 px-2.5 py-2 bg-slate/5 border-t border-slate/10">
           <div className="flex-1 min-w-0">
             {copy?.headline && (
-              <p className="text-[9px] text-slate leading-tight uppercase tracking-wide truncate">
-                {brand?.domain || "yourbrand.com"}
-              </p>
+              // The ad's OWN destination, never the brand's domain and never a
+              // placeholder — an unset destination has to read as unset so the
+              // preview can actually catch a wrong or missing link. See
+              // displayDomain.js.
+              domain ? (
+                <p className="text-[9px] text-slate leading-tight uppercase tracking-wide truncate">
+                  {domain}
+                </p>
+              ) : (
+                <p className="text-[9px] text-red-500 leading-tight uppercase tracking-wide truncate">
+                  Add a destination
+                </p>
+              )
             )}
             {copy?.headline && (
               <p className="text-[11px] font-semibold leading-tight break-words mt-0.5">

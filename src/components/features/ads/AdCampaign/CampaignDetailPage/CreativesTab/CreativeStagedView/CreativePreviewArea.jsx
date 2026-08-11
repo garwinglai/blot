@@ -171,8 +171,21 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
   const previewBrand = {
     name: brand?.business_name || products?.[0]?.name?.split(" ")[0] || "Your Brand",
     avatar_url: brand?.avatar_url || null,
-    domain: brand?.domain || null,
   };
+
+  // Where this ad actually sends people, resolved exactly the way LandingUrlField
+  // and the Meta push do: the ad's own override first, then the plan's product
+  // url. Nullish coalescing, NOT `||`, so a deliberately cleared override stays
+  // cleared instead of snapping back to the plan url.
+  //
+  // ⚠️ The previews used to draw the BRAND's domain here, falling back to the
+  // literal "yourbrand.com". A NomoHaus ad whose Destination read nomohaus.com
+  // previewed as YOURBRAND.COM, so the one surface that exists to show you where
+  // an ad goes could not catch a wrong or missing link. It reads the destination
+  // now, and an empty one renders as something to fix.
+  const effectiveDestination = "landing_url" in liveOverlay
+    ? liveOverlay.landing_url
+    : (creative?.landing_url ?? planLandingUrl ?? "");
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
@@ -252,6 +265,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                 </div>
                 <CarouselAdPreview
                   brand={previewBrand}
+                    destinationUrl={effectiveDestination}
                   primaryText={previewCopy.primary_text || ""}
                   cta={previewCta}
                   cards={previewCards}
@@ -286,6 +300,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                   <FeedAdPreview
                     asset={assetForPreview}
                     brand={previewBrand}
+                    destinationUrl={effectiveDestination}
                     copy={previewCopy}
                     cta={previewCta}
                     aspectRatio="auto"
@@ -297,6 +312,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                   <StoriesAdPreview
                     asset={assetForPreview}
                     brand={previewBrand}
+                    destinationUrl={effectiveDestination}
                     copy={previewCopy}
                     cta={previewCta}
                     fit="contain"
@@ -308,6 +324,7 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
                   <ReelsAdPreview
                     asset={assetForPreview}
                     brand={previewBrand}
+                    destinationUrl={effectiveDestination}
                     copy={previewCopy}
                     cta={previewCta}
                     fit="contain"

@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { ctaLabel } from "./ctaLabels";
+import { displayDomain } from "./displayDomain";
 import { truncateForDisplay } from "./truncateForDisplay";
 import PreviewEmptyState from "./PreviewEmptyState";
 import PreviewMedia, { hasPreviewableMedia } from "./PreviewMedia";
@@ -21,6 +22,7 @@ import MediaSkeleton from "../MediaSkeleton";
 export default function CarouselAdPreview({
   brand = {},
   primaryText = "",
+  destinationUrl = null,  // the ad's landing url — the link row's ONLY source
   cta = "LEARN_MORE",
   cards = [],
   width = 320,
@@ -48,14 +50,18 @@ export default function CarouselAdPreview({
   return isIG ? (
     <InstagramCarousel shell={shell} width={width} brand={brand} primaryText={primaryText} cta={cta} cards={usable} />
   ) : (
-    <FacebookCarousel shell={shell} width={width} brand={brand} primaryText={primaryText} cta={cta} cards={usable} />
+    <FacebookCarousel
+      shell={shell} width={width} brand={brand} primaryText={primaryText}
+      destinationUrl={destinationUrl} cta={cta} cards={usable}
+    />
   );
 }
 
 // ── Facebook feed ─────────────────────────────────────────────────────────
 
-function FacebookCarousel({ shell, width, brand, primaryText, cta, cards }) {
+function FacebookCarousel({ shell, width, brand, primaryText, destinationUrl, cta, cards }) {
   const { text: truncatedPrimary } = truncateForDisplay("primary_text", primaryText || "");
+  const domain = displayDomain(destinationUrl);
   return (
     <div className={shell} style={{ width }}>
       <Header brand={brand} isIG={false} />
@@ -76,8 +82,12 @@ function FacebookCarousel({ shell, width, brand, primaryText, cta, cards }) {
                   <div className="flex-1 min-w-0">
                     {card.headline ? (
                       <p className="text-[10px] font-semibold leading-tight break-words">{headlineText}</p>
+                    ) : domain ? (
+                      // The ad's destination, not the brand's domain and not a
+                      // placeholder. See displayDomain.js.
+                      <p className="text-[9px] text-slate leading-tight truncate">{domain}</p>
                     ) : (
-                      <p className="text-[9px] text-slate leading-tight truncate">{brand?.domain || "yourbrand.com"}</p>
+                      <p className="text-[9px] text-red-500 leading-tight truncate">Add a destination</p>
                     )}
                   </div>
                   {cta && (
@@ -101,7 +111,7 @@ function FacebookCarousel({ shell, width, brand, primaryText, cta, cards }) {
 function InstagramCarousel({ shell, width, brand, primaryText, cta, cards }) {
   const { text: truncatedPrimary } = truncateForDisplay("primary_text", primaryText || "");
   const firstHeadline = truncateForDisplay("headline", cards[0]?.headline || "").text;
-  const username = (brand?.domain || brand?.name || "yourbrand.com").toString().toLowerCase().replace(/\s+/g, "");
+  const username = (brand?.name || "Your Brand").toString().toLowerCase().replace(/\s+/g, "");
   return (
     <div className={shell} style={{ width }}>
       <Header brand={brand} isIG />
@@ -195,7 +205,7 @@ function ArrowButton({ dir, onClick }) {
 
 function Header({ brand, isIG }) {
   const name = isIG
-    ? (brand?.domain || brand?.name || "yourbrand.com").toString().toLowerCase().replace(/\s+/g, "")
+    ? (brand?.name || "Your Brand").toString().toLowerCase().replace(/\s+/g, "")
     : (brand?.name || "Your Brand");
   return (
     <div className="flex items-center gap-1.5 px-2.5 py-1.5">
