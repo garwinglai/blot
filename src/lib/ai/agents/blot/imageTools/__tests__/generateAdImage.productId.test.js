@@ -119,3 +119,65 @@ describe("generateAdImage — product id alone", () => {
     expect(out.ok).toBe(true);
   });
 });
+
+/**
+ * ⚠️⚠️ THE RE-DRAFT GUARD. The prompt block tells Blot to answer a "go" with the
+ * draft_id; dogfooding 2026-08-11 showed it calling in clean instead, leaving two
+ * unrendered drafts on one conversation while the owner read the same concept twice and
+ * never got a picture. The campaign path learned the same lesson: a prompt is not a
+ * guard. Only an explicit `changes` may re-draft while one is pending.
+ */
+describe("a repeat call while a draft is pending", () => {
+  const PENDING = "PENDING PROMPT";
+  const pendingCtx = () => ({
+    ...writableCtx(),
+    conversation: {
+      metadata: {
+        image_prompt_drafts: {
+          drafts: [{ id: draftId(PENDING), prompt: PENDING, summary: "the split card", created_at: "2026-08-11T00:00:00.000Z" }],
+        },
+      },
+    },
+  });
+
+  beforeEach(() => {
+    // The outer beforeEach doesn't touch buildAdInstruction, so without this a previous
+    // test's call leaks in and "wrote nothing new" passes or fails by test order.
+    buildAdInstruction.mockClear();
+    fetchProductGrounding.mockResolvedValue({ title: "Ellie Pad", image_url: "https://store/ellie.jpg" });
+  });
+
+  it("hands the SAME draft back and writes nothing new", async () => {
+    const out = await generateAdImage(pendingCtx(), { productIds: ["066806ab"] });
+    expect(out.already_drafted).toBe(true);
+    expect(out.draft_id).toBe(draftId(PENDING));
+    expect(buildAdInstruction).not.toHaveBeenCalled();
+    expect(runEditImage).not.toHaveBeenCalled();
+  });
+
+  it("routes Blot to the draft_id rather than to another description", async () => {
+    const out = await generateAdImage(pendingCtx(), { productIds: ["066806ab"] });
+    expect(out.say_to_user).toMatch(/ALREADY drafted/);
+    expect(out.say_to_user).toContain(draftId(PENDING));
+    expect(out.say_to_user).toMatch(/Do NOT describe it to them again/);
+  });
+
+  it("DOES re-draft when the user asked for a change", async () => {
+    const out = await generateAdImage(pendingCtx(), {
+      productIds: ["066806ab"], changes: "make the headline bigger",
+    });
+    expect(out.already_drafted).toBeUndefined();
+    expect(out.awaiting).toBe("user_confirmation");
+    expect(out.draft_id).not.toBe(draftId(PENDING));
+  });
+
+  it("renders on an approved draft_id even with one pending", async () => {
+    const ctxWithBoth = pendingCtx();
+    ctxWithBoth.conversation.metadata.image_prompt_drafts.drafts.push({
+      id: draftId(APPROVED), prompt: APPROVED, created_at: "2026-08-11T00:00:00.000Z",
+    });
+    const out = await generateAdImage(ctxWithBoth, { productIds: ["066806ab"], ...approved });
+    expect(out.ok).toBe(true);
+    expect(runEditImage).toHaveBeenCalled();
+  });
+});

@@ -19,6 +19,7 @@ import {
   draftId,
   readChatDrafts,
   pickChatDraft,
+  pendingChatDrafts,
   persistChatDrafts,
 } from "@/lib/ads/creative/chatPromptDrafts";
 
@@ -70,6 +71,9 @@ export async function generateAdImage(context, {
   // ⚠️ THE GATE (issue #8). Absent → this DRAFTS and renders nothing. Present and
   // matching a stored draft → renders that exact text. See chatPromptDrafts.js.
   draftId: draftIdArg = null,
+  // What the user asked to change about a draft they have already seen, in their words.
+  // The only thing that re-drafts while one is pending — see the guard below.
+  changes = null,
 }) {
   // The gate needs somewhere durable to park the draft. Every chat caller has a
   // conversation; a caller without one is not a chat turn and has no owner reading
@@ -93,6 +97,37 @@ export async function generateAdImage(context, {
         "Do not invent a draft_id. Call generate_ad again with no draft_id to write a "
         + "fresh prompt, show it to the user, and use the id it hands back.",
     };
+  }
+
+  // ⚠️⚠️ THE RE-DRAFT GUARD, IN THE TOOL. The [IMAGE PROMPTS AWAITING] block tells Blot
+  // to answer a "go" with the draft_id, and dogfooding showed it ignoring that and
+  // calling in clean instead: two unrendered drafts on one conversation, the owner
+  // reading the same concept described twice and never getting a picture. The campaign
+  // path learned this exact lesson — a prompt is not a guard, the guard has to be here.
+  //
+  // So a plain call while a draft is pending hands that draft straight back: no
+  // art-director call, no new row, nothing for the owner to re-read. Only an explicit
+  // `changes` re-drafts, which is the same shape as `revise` on the campaign beat.
+  const pendingLatest = gateOn && !draftIdArg
+    ? pendingChatDrafts(readChatDrafts(context.conversation)).at(-1) || null
+    : null;
+  if (gateOn && !draftIdArg && !changes) {
+    if (pendingLatest) {
+      const latest = pendingLatest;
+      return {
+        ok: true,
+        awaiting: "user_confirmation",
+        draft_id: latest.id,
+        already_drafted: true,
+        one_line: latest.summary,
+        say_to_user:
+          "This picture was ALREADY drafted and shown to the user, and nothing new was "
+          + "written. Do NOT describe it to them again. If they have just approved it "
+          + `("go", "do it", "looks good"), call generate_ad again with draft_id "${latest.id}" `
+          + "and nothing else. If they asked for a change, call generate_ad again with "
+          + "`changes` describing it in their words. If they said something else, answer it.",
+      };
+    }
   }
 
   // Iterate the UNION of urls and ids, so a call that names only a catalog product
@@ -172,7 +207,13 @@ export async function generateAdImage(context, {
     // became an unbreakable spec and the art director had nothing left to
     // design. That is the same over-specification that made the campaign
     // path's written-out scenes produce one flat shot every time.
-    userScene: scene || null,
+    // Their own art direction, plus whatever they asked to change about the draft they
+    // just read. Both are the user's words, so both are locks.
+    userScene: [scene, changes].filter(Boolean).join(". ") || null,
+    // The shot being replaced — the strongest anti-repetition signal there is. Without
+    // it a revision re-runs an identical brief and hands back the same picture, and the
+    // user reads their own request being ignored.
+    replacingDirection: changes ? pendingLatest?.prompt || null : null,
     // The deterministic spread the campaign path has always used and this one
     // never did. siblingDirections only helps when a previous ad already came
     // back, so a chat user asking for two ads in a row — and every productless

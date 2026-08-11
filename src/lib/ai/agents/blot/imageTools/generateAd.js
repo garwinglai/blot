@@ -110,6 +110,13 @@ export function createGenerateAdTool(context) {
         + "do not summarise and do not write it yourself. If you have not asked yet, leave this "
         + "off and ask first — generating before asking produces an ad they never had a say in.",
       ),
+      changes: z.string().max(400).optional().describe(
+        "What the user asked to CHANGE about a picture you already showed them, in their "
+        + "words (\"make the headline bigger\", \"lose the laptop\"). Pass this instead of a "
+        + "draft_id when they want it different — it writes a new draft to show them. While a "
+        + "draft is pending, a call with neither draft_id nor changes just hands that same "
+        + "draft back, so this is how you actually revise one.",
+      ),
       draft_id: z.string().max(32).optional().describe(
         "The id of a prompt this conversation ALREADY showed the user, from a previous "
         + "generate_ad call. Pass it ONLY when they have just approved that picture (\"go\", "
@@ -118,7 +125,7 @@ export function createGenerateAdTool(context) {
         + "seen. To change something, call with no draft_id and describe the change instead.",
       ),
     }),
-    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid, owner_said, draft_id }) => {
+    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid, owner_said, draft_id, changes }) => {
       try {
         // Both inputs are optional so a catalog product can be named by id alone —
         // but one of them has to say WHAT the ad is of.
@@ -167,6 +174,7 @@ export function createGenerateAdTool(context) {
           offer,
           avoid,
           draftId: draft_id || null,
+          changes: changes || null,
         });
         if (!gen.ok) return JSON.stringify({ error: gen.error, suggestion: gen.suggestion });
         // FIRST CALL: a prompt to read, not a picture. There is no entry to return and
@@ -177,6 +185,7 @@ export function createGenerateAdTool(context) {
             awaiting: gen.awaiting,
             draft_id: gen.draft_id,
             one_line: gen.one_line,
+            ...(gen.already_drafted ? { already_drafted: true } : {}),
             say_to_user: gen.say_to_user,
           });
         }
