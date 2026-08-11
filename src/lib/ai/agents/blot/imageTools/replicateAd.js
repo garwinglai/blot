@@ -22,6 +22,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
+import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { SAVE_IMAGE_STEP } from "./imageProgress";
 import { resolveReplicationImages } from "./resolveReplicationImages";
 
@@ -133,11 +134,18 @@ export function createReplicateAdTool(context) {
         const elements = elementUrls.map((_, i) => ({
           role: element_roles?.[i] || null,
         }));
+        // The advertiser's own mark, appended LAST so the instruction's ordinals
+        // line up with the image array. Same fix as the campaign replication path:
+        // "leave out the reference's logo and write the brand name as the user's
+        // own" is impossible without the artwork, and the model resolves it by
+        // keeping the reference brand's logo.
+        const logoUrl = await resolveBrandLogoUrl(context?.supabase, context?.userId);
         const instruction = buildReplicationInstruction({
-          elements,
+          elements: [...elements, ...(logoUrl ? [{ role: "logo" }] : [])],
           prompt: prompt || null,
           headline: headline || null,
           fidelity,
+          brandName: context?.brandKit?.business_name || null,
         });
 
         // Order matters: reference first (style), then the locked elements.
@@ -151,7 +159,7 @@ export function createReplicateAdTool(context) {
         const result = await renderCreative({
           intent: "replicate",
           approvedPrompt: instruction,
-          imageUrls: [referenceUrl, ...elementUrls],
+          imageUrls: [referenceUrl, ...elementUrls, ...(logoUrl ? [logoUrl] : [])],
           needsText: true,
           model: context?.imageModel,
           ctx: context,

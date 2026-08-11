@@ -66,10 +66,108 @@ describe("buildReplicationInstruction", () => {
     expect(out).not.toMatch(/Add the text/);
   });
 
-  it("handles no elements without throwing (reference-only count of 1)", () => {
+  // NO ELEMENTS IS A REAL CASE, not just a not-throwing case: a SaaS or service
+  // business has no product photo and can still say "copy this ad's layout". This
+  // used to fall through to the with-a-product wording, so the instruction told the
+  // model it had been given a product image to preserve when only the reference was
+  // sent — and a model told to keep a product it cannot see invents one.
+  it("describes only the reference when there is no element to swap in", () => {
     const out = buildReplicationInstruction({ elements: [] });
-    expect(out).toContain("You are given 1 image(s)");
-    expect(out).toMatch(/recreates the reference's style/);
+    expect(out).toContain("You are given 1 image");
+    expect(out).toMatch(/reference ad/i);
+    expect(out).toMatch(/imitate its overall look/i);
+    // Nothing may point at an image that was never attached.
+    expect(out).not.toMatch(/the second image/i);
+    expect(out).not.toMatch(/the provided product/i);
+    expect(out).not.toMatch(/provided element/i);
+  });
+
+  // ── The advertiser's own mark (issue #8) ─────────────────────────────────────
+  //
+  // A replicated ad shipped still wearing the reference brand's logo. Rule 1 told
+  // the model to "leave out the reference's logo and write the brand name as the
+  // user's own", which it cannot do without the artwork, so it kept the only mark
+  // in the frame.
+  describe("the logo element", () => {
+    it("tells the model to put the advertiser's mark where the reference's sits", () => {
+      const out = buildReplicationInstruction({
+        elements: [{ role: "product" }, { role: "logo" }],
+        fidelity: "exact",
+      });
+      expect(out).toMatch(/The third image is this advertiser's own logo/);
+      expect(out).toMatch(/where the reference puts its brand mark/i);
+      expect(out).toMatch(/replaces the reference's mark entirely/i);
+      expect(out).toMatch(/do not show both/i);
+    });
+
+    it("reproduces the mark exactly rather than restyling it", () => {
+      const out = buildReplicationInstruction({ elements: [{ role: "logo" }] });
+      expect(out).toMatch(/same shape, lettering, and proportions/i);
+      expect(out).toMatch(/do not redraw or restyle it/i);
+    });
+
+    // ⚠️ THE TRAP. A logo IS an element, so once it started riding along, a
+    // productless replication had exactly one element and fell off the
+    // nothing-to-swap-in branch straight into "place the provided product into the
+    // spot the reference's product occupies" — pointing at a logo. Keying on a
+    // SUBJECT rather than on element count is what closes it.
+    it("a logo alone is still nothing to swap in", () => {
+      const out = buildReplicationInstruction({ elements: [{ role: "logo" }], fidelity: "exact" });
+      expect(out).toContain("You are given 2 image(s)");
+      expect(out).toMatch(/exact layout template/i);
+      expect(out).not.toMatch(/place the provided product/i);
+      expect(out).not.toMatch(/keep its design exactly as shown/i);
+      // ...and the logo is still described, because that image really was sent.
+      expect(out).toMatch(/advertiser's own logo/);
+    });
+
+    it("a logo alongside a product keeps the product swap", () => {
+      const out = buildReplicationInstruction({
+        elements: [{ role: "product" }, { role: "logo" }],
+        fidelity: "exact",
+      });
+      expect(out).toContain("You are given 3 image(s)");
+      expect(out).toMatch(/Place the provided product into the spot/i);
+    });
+
+    it("counts the logo in the image total so the ordinals line up", () => {
+      const out = buildReplicationInstruction({ elements: [{ role: "product" }, { role: "logo" }] });
+      expect(out).toContain("You are given 3 image(s)");
+      expect(out).toMatch(/The second image is a product/);
+      expect(out).toMatch(/The third image is this advertiser's own logo/);
+    });
+  });
+
+  describe("naming the brand", () => {
+    it("writes the actual name when we know it", () => {
+      const out = buildReplicationInstruction({
+        elements: [{ role: "product" }], fidelity: "exact", brandName: "Blot",
+      });
+      expect(out).toMatch(/Write the brand name as "Blot"/);
+    });
+
+    it("falls back to the generic phrasing when we do not", () => {
+      const out = buildReplicationInstruction({ elements: [{ role: "product" }], fidelity: "exact" });
+      expect(out).toMatch(/Write the brand name as the user's own/);
+    });
+
+    it("ignores a blank name rather than writing an empty quote", () => {
+      const out = buildReplicationInstruction({
+        elements: [{ role: "product" }], fidelity: "exact", brandName: "   ",
+      });
+      expect(out).toMatch(/Write the brand name as the user's own/);
+      expect(out).not.toMatch(/as ""/);
+    });
+  });
+
+  it("keeps the layout template framing on exact with no element either", () => {
+    const out = buildReplicationInstruction({ elements: [], fidelity: "exact" });
+    expect(out).toContain("You are given 1 image");
+    expect(out).toMatch(/exact layout template/i);
+    expect(out).not.toMatch(/the second image/i);
+    expect(out).not.toMatch(/place the provided product/i);
+    // The text blocks ARE the layout being kept, so they still get rewritten.
+    expect(out).toMatch(/rewrite its wording/i);
   });
 
   it("includes an element note in parentheses when provided", () => {

@@ -32,9 +32,11 @@
  *     invent no extra subjects, props, or story.
  *
  * @param {Object} args
- * @param {Array<{role?: ('product'|'person'|'object'|null), note?: string|null}>} [args.elements]
+ * @param {Array<{role?: ('product'|'person'|'object'|'logo'|null), note?: string|null}>} [args.elements]
  *        one entry per ELEMENT image (i.e. excluding the reference), in order.
  *        role drives the identity-lock language; note carries an optional hint.
+ *        `logo` is the advertiser's own mark and must be LAST, so the ordinals in
+ *        the instruction line up with the image array the caller sends.
  * @param {string|null} [args.prompt] — optional direction in the user's terms
  *        ("make it sunnier", "keep the product front and center")
  * @param {string|null} [args.headline] — short in-image text to bake (optional)
@@ -56,6 +58,19 @@ function ordinalFor(elementIndex) {
 function lockFor(ordinal, role, note, exact = false) {
   const where = ordinal.startsWith("image") ? `The ${ordinal}` : `The ${ordinal} image`;
   const hint = note ? ` (${note.trim().slice(0, MAX_NOTE_CHARS)})` : "";
+  // THE LOGO. A replicated ad used to come back still wearing the reference
+  // brand's mark, because rule 1 below says "leave out the reference's logo and
+  // write the brand name as the user's own" — an instruction no model can follow
+  // when nobody ever sent it the user's mark. It kept the only logo in the frame.
+  // This element is the artwork, so the swap becomes possible instead of implied.
+  if (role === "logo") {
+    return (
+      `${where} is this advertiser's own logo${hint}. Place it where the reference `
+      + "puts its brand mark, at a similar size, and reproduce it exactly as given: "
+      + "same shape, lettering, and proportions. It replaces the reference's mark "
+      + "entirely — do not show both, and do not redraw or restyle it."
+    );
+  }
   if (role === "person") {
     return (
       `${where} is a person${hint} — feature this exact person. Keep their face, ` +
@@ -103,13 +118,41 @@ export function buildReplicationInstruction({
   prompt = null,
   headline = null,
   fidelity = "inspired",
+  brandName = null,
 } = {}) {
   const list = Array.isArray(elements) ? elements : [];
   const exact = fidelity === "exact";
   const parts = [];
 
   const total = list.length + 1; // +1 for the reference image
-  if (exact) {
+  // NOTHING TO SWAP IN. A business with no product photo (SaaS, a service) can
+  // still legitimately say "copy this ad's layout" — the reference is then the only
+  // image, and what changes is the words and the subject, not a product.
+  //
+  // Both branches below are written around a product image that exists ("place the
+  // provided product into the spot the reference's product occupies"), so with no
+  // element they described an image that was never sent, and the model resolved that
+  // by inventing a product to preserve. This says the honest thing instead: keep the
+  // layout, re-shoot the subject for this business.
+  //
+  // ⚠️ Keyed on a SUBJECT, not on list.length. A logo is an element too, so once the
+  // advertiser's mark started riding along, a productless replication had exactly one
+  // element and fell out of this branch into "place the provided product" — pointing
+  // at a logo. A logo is a mark to stamp, never the hero to swap in.
+  const hasSubject = list.some((el) => (el?.role || null) !== "logo");
+  if (!hasSubject) {
+    parts.push(
+      exact
+        ? `You are given ${total} image(s). Use the first as an exact layout template: keep its `
+          + "composition, crop, camera angle, lighting, colour palette, and the position, size, "
+          + "and styling of every text block. Re-render the subject that occupies its hero area "
+          + "as the equivalent for this advertiser, at the same scale, angle, and lighting."
+        : `You are given ${total} image(s). The first is a reference ad. Imitate its overall look `
+          + "— composition, framing, camera angle, lighting, colour mood, and energy — in a new "
+          + "advertising image for this advertiser. Take its style, not its text, logos, or the "
+          + "specific product or person it shows.",
+    );
+  } else if (exact) {
     // Positive framing, per Google's nano-banana guidance: "describe what you
     // want, not what you don't want". An earlier version of this stacked up
     // prohibitions ("do not restage / reinterpret / redesign / re-crop") and the
@@ -150,8 +193,10 @@ export function buildReplicationInstruction({
     parts.push(lockFor(ordinalFor(i), el?.role || null, el?.note || null, exact));
   });
 
-  if (!exact) {
-    // The synthesis line — recreate the style, feature the user's elements.
+  // The synthesis line — recreate the style, feature the user's elements. Skipped
+  // with no elements: the opening clause above already stated the whole job, and
+  // "features the provided element(s)" would point at images that don't exist.
+  if (!exact && list.length > 0) {
     parts.push(
       "Build a new advertising image that recreates the reference's style but " +
       "features the provided element(s) instead of whatever the reference showed.",
@@ -193,12 +238,19 @@ export function buildReplicationInstruction({
     // ("No Training Needed | 100% Leak-Proof") — feature promises the user's
     // product had never been verified against. Naming the SHAPE of the claim
     // rather than just the numeric ones is what closes that.
+    // ⚠️ NAME THE BRAND WHEN WE KNOW IT. "Write the brand name as the user's own"
+    // was another instruction the model could not follow — it was never told what
+    // the name IS, so it left the reference's wordmark sitting there. Same failure
+    // as the logo, one line lower.
+    const named = typeof brandName === "string" && brandName.trim();
     parts.push(
-      "Write the brand name as the user's own. Leave out the reference's logo and " +
-      "watermark, and do not carry over any claim it makes: review counts, star " +
-      "ratings, discount figures, guarantees, certifications, or feature promises " +
-      "about materials or performance. Replace each with wording that is true of " +
-      "this product, or leave that area clean.",
+      (named
+        ? `Write the brand name as "${brandName.trim()}". `
+        : "Write the brand name as the user's own. ")
+      + "Leave out the reference's logo and watermark, and do not carry over any "
+      + "claim it makes: review counts, star ratings, discount figures, guarantees, "
+      + "certifications, or feature promises about materials or performance. Replace "
+      + "each with wording that is true of this product, or leave that area clean.",
     );
   }
 

@@ -25,6 +25,7 @@
 // a creative decision, so it is deliberately outside the approval gate (issue #8).
 import { removeBackground as runRemoveBackground } from "@/services/fal";
 import { renderCreative } from "@/lib/ads/creative/renderCreative";
+import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { buildAngleBrief, techniqueForAdIndex } from "@/lib/ads/creative/angleDirection";
 import { layoutForAdIndex } from "@/lib/ads/creative/adLayouts";
@@ -269,20 +270,29 @@ async function generateOneCreativeImpl({
       direction = concept?.scene || scenePrompt || null;
     }
 
+    // THE ADVERTISER'S OWN MARK. Without it the model was told to "leave out the
+    // reference's logo and write the brand name as the user's own" and given nothing
+    // to write it with, so a replicated ad shipped still wearing the reference
+    // brand's logo. The logo rides LAST so the instruction's ordinals line up with
+    // the image array below. Null when they have no logo on file, in which case the
+    // element is dropped rather than described.
+    const logoUrl = await resolveBrandLogoUrl(supabase, userId);
     const instruction = buildReplicationInstruction({
       // No product photo → no element to identity-lock. Claiming one leaves the
       // model guarding an image it was never given.
-      elements: hasProductPhoto
-        ? [{ role: "product", note: products[0]?.title || null }]
-        : [],
+      elements: [
+        ...(hasProductPhoto ? [{ role: "product", note: products[0]?.title || null }] : []),
+        ...(logoUrl ? [{ role: "logo" }] : []),
+      ],
       prompt: direction,
       headline: headlineInImage || null,
       fidelity: replicateExactly ? "exact" : "inspired",
+      brandName: resolvedCtx?.business?.name || null,
     });
     const imagePromise = renderCreative({
       intent: "replicate",
       approvedPrompt: instruction,
-      imageUrls: [referenceAdUrl, productCutout].filter(Boolean),
+      imageUrls: [referenceAdUrl, productCutout, logoUrl].filter(Boolean),
       ctx,
       model: ctx?.imageModel,
       // On exact replication the reference's text blocks ARE the layout being
