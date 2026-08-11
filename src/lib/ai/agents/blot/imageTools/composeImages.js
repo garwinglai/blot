@@ -18,11 +18,9 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { editImage as runEditImage } from "@/services/fal";
+import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { buildCompositionInstruction } from "@/lib/ads/creative/buildCompositionInstruction";
-import { meterFor } from "@/lib/billing/credits";
-import { emitGeneratedImage } from "./emitGeneratedImage";
-import { startImageProgress, clearImageProgress, SAVE_IMAGE_STEP } from "./imageProgress";
+import { SAVE_IMAGE_STEP } from "./imageProgress";
 
 export function createComposeImagesTool(context) {
   return tool({
@@ -51,36 +49,26 @@ export function createComposeImagesTool(context) {
       ),
     }),
     execute: async ({ subject_image_url, background_image_url, prompt, headline }) => {
-      const progress = startImageProgress(context, ["Combining your images", SAVE_IMAGE_STEP]);
-      try {
-        const instruction = buildCompositionInstruction({ prompt, headline });
-        const result = await runEditImage({
-          imageUrls: [subject_image_url, background_image_url],
-          instruction,
-          model: context?.imageModel,
-          meter: meterFor(context, "image"),
-        });
-        if (!result.ok) {
-          progress.clear();
-          return JSON.stringify({ error: result.error, suggestion: result.suggestion });
-        }
-        progress.advance(1);
-        const entry = await emitGeneratedImage({
-          ctx: context,
-          sourceUrl: result.url,
+      const result = await renderCreative({
+        intent: "compose",
+        approvedPrompt: buildCompositionInstruction({ prompt, headline }),
+        // Order matters: the instruction refers to the images by position.
+        imageUrls: [subject_image_url, background_image_url],
+        model: context?.imageModel,
+        ctx: context,
+        progressLabels: ["Combining your images", SAVE_IMAGE_STEP],
+        errorCopy: { error: "Couldn't combine those images." },
+        destination: {
+          kind: "chat",
           derivationType: "composed",
           prompt: prompt || null,
           sourceImageUrl: subject_image_url, // inherit the subject creative's ad box
-        });
-        progress.finish();
-        return JSON.stringify({ generated_images: [entry] });
-      } catch (err) {
-        clearImageProgress(context);
-        return JSON.stringify({
-          error: "Couldn't combine those images.",
-          suggestion: err?.message || "Try again in a moment.",
-        });
+        },
+      });
+      if (!result.ok) {
+        return JSON.stringify({ error: result.error, suggestion: result.suggestion });
       }
+      return JSON.stringify({ generated_images: [result.entry] });
     },
   });
 }

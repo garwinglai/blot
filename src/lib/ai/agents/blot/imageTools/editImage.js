@@ -13,11 +13,9 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { editImage as runEditImage } from "@/services/fal";
+import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { buildEditInstruction } from "@/lib/ads/creative/buildEditInstruction";
-import { emitGeneratedImage } from "./emitGeneratedImage";
-import { meterFor } from "@/lib/billing/credits";
-import { startImageProgress, clearImageProgress, SAVE_IMAGE_STEP } from "./imageProgress";
+import { SAVE_IMAGE_STEP } from "./imageProgress";
 
 export function createEditImageTool(context) {
   return tool({
@@ -35,35 +33,25 @@ export function createEditImageTool(context) {
       ),
     }),
     execute: async ({ image_url, instruction }) => {
-      const progress = startImageProgress(context, ["Making your edit", SAVE_IMAGE_STEP]);
-      try {
-        const result = await runEditImage({
-          imageUrls: [image_url],
-          instruction: buildEditInstruction(instruction),
-          model: context?.imageModel,
-          meter: meterFor(context, "image"),
-        });
-        if (!result.ok) {
-          progress.clear();
-          return JSON.stringify({ error: result.error, suggestion: result.suggestion });
-        }
-        progress.advance(1);
-        const entry = await emitGeneratedImage({
-          ctx: context,
-          sourceUrl: result.url,
+      const result = await renderCreative({
+        intent: "edit",
+        approvedPrompt: buildEditInstruction(instruction),
+        imageUrls: [image_url],
+        model: context?.imageModel,
+        ctx: context,
+        progressLabels: ["Making your edit", SAVE_IMAGE_STEP],
+        errorCopy: { error: "Couldn't edit that image." },
+        destination: {
+          kind: "chat",
           derivationType: "edited",
           prompt: instruction,
           sourceImageUrl: image_url, // inherit the edited creative's ad box
-        });
-        progress.finish();
-        return JSON.stringify({ generated_images: [entry] });
-      } catch (err) {
-        clearImageProgress(context);
-        return JSON.stringify({
-          error: "Couldn't edit that image.",
-          suggestion: err?.message || "Try again in a moment.",
-        });
+        },
+      });
+      if (!result.ok) {
+        return JSON.stringify({ error: result.error, suggestion: result.suggestion });
       }
+      return JSON.stringify({ generated_images: [result.entry] });
     },
   });
 }

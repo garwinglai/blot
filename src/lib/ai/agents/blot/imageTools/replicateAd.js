@@ -20,11 +20,9 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { editImage as runEditImage } from "@/services/fal";
+import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
-import { meterFor } from "@/lib/billing/credits";
-import { emitGeneratedImage } from "./emitGeneratedImage";
-import { startImageProgress, clearImageProgress, SAVE_IMAGE_STEP } from "./imageProgress";
+import { SAVE_IMAGE_STEP } from "./imageProgress";
 import { resolveReplicationImages } from "./resolveReplicationImages";
 
 export function createReplicateAdTool(context) {
@@ -147,42 +145,39 @@ export function createReplicateAdTool(context) {
         // headline, badge, and offer bar ARE the layout. Without this the model
         // picker is free to choose something that can't render legible in-image
         // text, and the replication comes back as a bare product render.
-        // Started here, past the resolution + clarification gates: a turn that
-        // stops to ask which image is the reference should not flash a checklist.
-        const progress = startImageProgress(context, ["Recreating that ad", SAVE_IMAGE_STEP]);
-        const result = await runEditImage({
+        // Progress starts inside renderCreative, past the resolution +
+        // clarification gates above: a turn that stops to ask which image is the
+        // reference should not flash a checklist.
+        const result = await renderCreative({
+          intent: "replicate",
+          approvedPrompt: instruction,
           imageUrls: [referenceUrl, ...elementUrls],
-          instruction,
-          model: context?.imageModel,
           needsText: true,
-          meter: meterFor(context, "image"),
+          model: context?.imageModel,
+          ctx: context,
+          progressLabels: ["Recreating that ad", SAVE_IMAGE_STEP],
+          errorCopy: { error: "Couldn't replicate that ad." },
+          destination: {
+            kind: "chat",
+            // Both fidelities are "replicated" — the exact/inspired distinction is
+            // already carried by the recorded instruction, and no consumer branches
+            // on it. (Note "replicated" predates DERIVATION_TYPES and isn't listed
+            // there; validation only checks it's a string. Not widening that gap.)
+            derivationType: "replicated",
+            prompt: prompt || null,
+            // The assembled instruction, not just the user's optional tweak — the
+            // only record of which fidelity ran and what the model was told.
+            // renderCreative defaults generationPrompt to the approved text, so
+            // this is belt-and-braces rather than load-bearing.
+            generationPrompt: instruction,
+            sourceImageUrl: elementUrls[0], // inherit if built on a prior creative
+          },
         });
         if (!result.ok) {
-          progress.clear();
           return JSON.stringify({ error: result.error, suggestion: result.suggestion });
         }
-
-        progress.advance(1);
-        const entry = await emitGeneratedImage({
-          ctx: context,
-          sourceUrl: result.url,
-          // Both fidelities are "replicated" — the exact/inspired distinction is
-          // already carried by the recorded instruction, and no consumer branches
-          // on it. (Note "replicated" predates DERIVATION_TYPES and isn't listed
-          // there; validation only checks it's a string. Not widening that gap.)
-          derivationType: "replicated",
-          prompt: prompt || null,
-          // The assembled instruction, not just the user's optional tweak — this
-          // is the only record of which fidelity actually ran and what the model
-          // was told. Without it a bad replication can only be diagnosed by
-          // guessing from the output image.
-          generationPrompt: instruction,
-          sourceImageUrl: elementUrls[0], // inherit if built on a prior creative
-        });
-        progress.finish();
-        return JSON.stringify({ generated_images: [entry] });
+        return JSON.stringify({ generated_images: [result.entry] });
       } catch (err) {
-        clearImageProgress(context);
         return JSON.stringify({
           error: "Couldn't replicate that ad.",
           suggestion: err?.message || "Try again in a moment.",

@@ -21,12 +21,16 @@
  * every box.
  */
 
-import { editImage as runEditImage, generateImage as runGenerateImage, removeBackground as runRemoveBackground } from "@/services/fal";
+// removeBackground stays a direct Fal call on purpose: a cutout is mechanical, not
+// a creative decision, so it is deliberately outside the approval gate (issue #8).
+import { removeBackground as runRemoveBackground } from "@/services/fal";
+import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { buildAngleBrief, techniqueForAdIndex } from "@/lib/ads/creative/angleDirection";
 import { layoutForAdIndex } from "@/lib/ads/creative/adLayouts";
 import { artDirectAd } from "./artDirectAd";
 import { registerForAdIndex } from "./buildArtDirectorPrompt";
+import { resolveBusinessType } from "./businessTypeRegisters";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
 
 // Creative-phase image gen is nano-banana image-to-image with product
@@ -221,9 +225,22 @@ async function generateOneCreativeImpl({
     // is what pushes the model toward the bare-product-on-a-backdrop render this
     // mode already had to be fixed for once. Keep the two inputs identical to
     // the chat path on exact — same instruction builder, same image shapes.
-    const productCutout = replicateExactly
-      ? referenceUrls[0]
-      : (await runRemoveBackground(referenceUrls[0], { meter: meterFor(ctx, "image") })) || referenceUrls[0];
+    //
+    // ⚠️ NO PRODUCT PHOTO IS A REAL CASE, and this branch used to assume one always
+    // existed. For a SaaS or service business `referenceUrls` is empty, so this read
+    // `referenceUrls[0]` → undefined, paid birefnet to cut out nothing, and handed
+    // the image model [reference, undefined] — silently filtered down to one image
+    // by editImage. The instruction still said "you are given 2 images... the second
+    // is a product, keep its design exactly as shown" and "place the provided
+    // product where the reference's product sits", all pointing at an image that was
+    // never sent. A model told to preserve a product it cannot see invents one. So
+    // when there is nothing to swap in, the reference goes alone and every
+    // product-lock instruction is dropped rather than left dangling.
+    const productCutout = !hasProductPhoto
+      ? null
+      : replicateExactly
+        ? referenceUrls[0]
+        : (await runRemoveBackground(referenceUrls[0], { meter: meterFor(ctx, "image") })) || referenceUrls[0];
 
     // EXACT mode deliberately skips the art-direction pass below. That step reads
     // the reference and WRITES A NEW SCENE for this product — creative by design,
@@ -246,21 +263,27 @@ async function generateOneCreativeImpl({
         creativeCtx: resolvedCtx,
         angle,
         product,
-        productImageUrls: [productCutout],
+        productImageUrls: [productCutout].filter(Boolean),
         referenceAdUrl,
       });
       direction = concept?.scene || scenePrompt || null;
     }
 
     const instruction = buildReplicationInstruction({
-      elements: [{ role: "product", note: products[0]?.title || null }],
+      // No product photo → no element to identity-lock. Claiming one leaves the
+      // model guarding an image it was never given.
+      elements: hasProductPhoto
+        ? [{ role: "product", note: products[0]?.title || null }]
+        : [],
       prompt: direction,
       headline: headlineInImage || null,
       fidelity: replicateExactly ? "exact" : "inspired",
     });
-    const imagePromise = runEditImage({
-      imageUrls: [referenceAdUrl, productCutout],
-      instruction,
+    const imagePromise = renderCreative({
+      intent: "replicate",
+      approvedPrompt: instruction,
+      imageUrls: [referenceAdUrl, productCutout].filter(Boolean),
+      ctx,
       model: ctx?.imageModel,
       // On exact replication the reference's text blocks ARE the layout being
       // kept, so the model must be one that renders legible in-image text.
@@ -275,7 +298,6 @@ async function generateOneCreativeImpl({
       ...(replicateExactly ? {} : { aspectRatio }),
       timeoutMs: CREATIVE_IMAGE_TIMEOUT_MS,
       maxRetries: CREATIVE_IMAGE_MAX_RETRIES,
-      meter: meterFor(ctx, "image"),
     });
     const [imageResult, generatedCopy] = await Promise.all([imagePromise, copyPromise]);
     return { imageResult, generatedCopy, instruction };
@@ -363,9 +385,27 @@ async function generateOneCreativeImpl({
   // ART DIRECTOR FIRST. One call, seeing the real product photo, writes the whole
   // shot. Returns null on failure or timeout, in which case we fall straight
   // through to the template below — so this is additive, never a cliff.
+  //
+  // What this company sells decides which menu of shots the ad is drawn from, and
+  // it must be resolved from the SAME two facts artDirectAd uses (industry + does a
+  // product photo exist) so the register this ad is assigned is guaranteed to be on
+  // the menu the model is shown.
+  const businessType = resolveBusinessType({
+    industry: resolvedCtx?.business?.industry || null,
+    hasProductPhoto,
+  });
   const directed = await artDirectAd({
-    product: products[0] || null,
+    // ⚠️ `products` is derived from the seed PHOTO, so on the productless path it is
+    // EMPTY and this used to pass product:null — the art director was never told
+    // what was being advertised, only the industry and an angle label. That is why a
+    // productless ad could state its promise four different ways and never name the
+    // company or say what it does. ctx.product carries the title + live description
+    // whether or not anyone uploaded a picture, so fall back to it.
+    product: products[0] || resolvedCtx?.product || null,
     business: {
+      // The advertiser's own name, which nothing here has ever passed. An ad that
+      // cannot say whose ad it is has to earn recognition from the picture alone.
+      name: resolvedCtx?.business?.name || null,
       industry: resolvedCtx?.business?.industry || null,
       audience: resolvedCtx?.business?.target_audience || null,
     },
@@ -399,13 +439,22 @@ async function generateOneCreativeImpl({
     // every box starts at once and there are no siblings to avoid yet.
     // A carousel card is one frame of ONE ad, so it takes its variety from
     // cardScene instead and must not be pushed onto a different register.
-    assignedRegister: cardScene ? null : registerForAdIndex(adIndex),
+    //
+    // businessType is load-bearing: the rotation has to come from the SAME menu
+    // the brief hands the model. Without it every software ad was assigned an
+    // ecommerce register ("problem moment", then "before / after") while being
+    // shown the software menu — so the SaaS registers were live and unreachable,
+    // and every set came back as the same two shots.
+    assignedRegister: cardScene ? null : registerForAdIndex(adIndex, businessType),
     // Known before ANY box generates, so this works under concurrency where
     // the sibling summaries do not.
+    // NB: an explicit arrow, not a bare `.map(registerForAdIndex)` — map passes
+    // the array index as the second argument, which would land there as the
+    // business type.
     peerRegisters: cardScene
       ? []
-      : [...new Set((peerAdIndexes || []).map(registerForAdIndex))]
-          .filter((r) => r !== registerForAdIndex(adIndex)),
+      : [...new Set((peerAdIndexes || []).map((i) => registerForAdIndex(i, businessType)))]
+          .filter((r) => r !== registerForAdIndex(adIndex, businessType)),
     productImageUrls: seedUrls,
   });
 
@@ -451,27 +500,22 @@ async function generateOneCreativeImpl({
   });
 
   // With seed pixels this is image-to-image around a locked product; with none
-  // the same instruction is rendered from scratch. Identical timeouts, retries
-  // and metering — the only difference is whether a reference goes along.
-  const imagePromise = hasProductPhoto
-    ? runEditImage({
-        imageUrls: seedUrls,
-        instruction,
-        model: ctx?.imageModel,
-        aspectRatio,
-        timeoutMs: CREATIVE_IMAGE_TIMEOUT_MS,
-        maxRetries: CREATIVE_IMAGE_MAX_RETRIES,
-        meter: meterFor(ctx, "image"),
-      })
-    : runGenerateImage({
-        instruction,
-        model: ctx?.imageModel,
-        aspectRatio,
-        needsText: Boolean(directedOverlayText && !suppressOverlayText),
-        timeoutMs: CREATIVE_IMAGE_TIMEOUT_MS,
-        maxRetries: CREATIVE_IMAGE_MAX_RETRIES,
-        meter: meterFor(ctx, "image"),
-      });
+  // the same instruction is rendered from scratch. renderCreative picks the op
+  // from whether any references were supplied, so the two branches that used to
+  // live here are now one call with identical timeouts, retries and metering.
+  const imagePromise = renderCreative({
+    intent: "scene",
+    approvedPrompt: instruction,
+    imageUrls: hasProductPhoto ? seedUrls : [],
+    ctx,
+    model: ctx?.imageModel,
+    aspectRatio,
+    needsText: hasProductPhoto
+      ? undefined
+      : Boolean(directedOverlayText && !suppressOverlayText),
+    timeoutMs: CREATIVE_IMAGE_TIMEOUT_MS,
+    maxRetries: CREATIVE_IMAGE_MAX_RETRIES,
+  });
 
   const [imageResult, generatedCopy] = await Promise.all([imagePromise, copyPromise]);
   // imageResult carries { ok, url, width, height } — the dims flow onto the

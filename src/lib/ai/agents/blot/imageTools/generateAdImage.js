@@ -8,14 +8,13 @@
  * envelope entry ({ id, url, ... }).
  */
 
-import { editImage as runEditImage, generateImage as runGenerateImage } from "@/services/fal";
+import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
-import { meterFor } from "@/lib/billing/credits";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
 import { registerForAdIndex } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
-import { emitGeneratedImage } from "./emitGeneratedImage";
-import { startImageProgress, SAVE_IMAGE_STEP } from "./imageProgress";
+import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
+import { SAVE_IMAGE_STEP } from "./imageProgress";
 
 /**
  * The brand's visual identity in the shape the art director reads.
@@ -95,6 +94,10 @@ export async function generateAdImage(context, {
   const hasProductPhoto = referenceUrls.length > 0;
 
   const business = {
+    // Whose ad this is. Without it the art director can only describe a frame that
+    // would suit any company in the category — which is exactly how ads came back
+    // stating a promise without ever showing what was being sold.
+    name: context?.brandKit?.business_name || null,
     // Same who-is-this-for grounding the campaign path gets, so a chat ad can't
     // stage the wrong species either.
     industry: context?.brandKit?.industry || null,
@@ -141,7 +144,14 @@ export async function generateAdImage(context, {
     // ad, where the model has no photo anchoring it to something specific — got
     // the same register twice. It is a STARTING POINT, not a lock; the art
     // director can leave it.
-    assignedRegister: registerForAdIndex(adIndex),
+    //
+    // Typed by what this company sells, so a software ad rotates through the
+    // software shots rather than being told to start from "problem moment" — an
+    // ecommerce register that never appears on the menu it is shown.
+    assignedRegister: registerForAdIndex(
+      adIndex,
+      resolveBusinessType({ industry: business.industry, hasProductPhoto }),
+    ),
     productImageUrls: referenceUrls,
   });
 
@@ -153,35 +163,32 @@ export async function generateAdImage(context, {
     headline: overlayText || null,
     business,
   });
-  const progress = startImageProgress(context, ["Designing your ad image", SAVE_IMAGE_STEP]);
-  // The ONE branch. With a photo the model edits around a locked product; with
-  // none it renders the whole frame from the brief. Both are metered the same
-  // way and both come back as { ok, url }.
-  const result = hasProductPhoto
-    ? await runEditImage({ imageUrls: referenceUrls, instruction, model: context?.imageModel, meter: meterFor(context, "image") })
-    : await runGenerateImage({
-        instruction,
-        model: context?.imageModel,
-        // needsText is a HARD capability when the concept renders words, and a
-        // productless ad leans on its overlay far more than a product shot does.
-        needsText: Boolean(overlayText || cta || (callouts || []).length),
-        meter: meterFor(context, "image"),
-      });
+  // The t2i / i2i branch is no longer here: renderCreative picks it from whether
+  // any reference images were supplied, which is the same rule resolveImageModel
+  // already applies at the model layer. needsText stays a HARD capability — a
+  // productless ad leans on its overlay far more than a product shot does.
+  const result = await renderCreative({
+    intent: "ad",
+    approvedPrompt: instruction,
+    imageUrls: hasProductPhoto ? referenceUrls : [],
+    needsText: hasProductPhoto
+      ? undefined
+      : Boolean(overlayText || cta || (callouts || []).length),
+    model: context?.imageModel,
+    ctx: context,
+    progressLabels: ["Designing your ad image", SAVE_IMAGE_STEP],
+    errorCopy: { error: "Couldn't design that ad image." },
+    destination: {
+      kind: "chat",
+      derivationType: "generated",
+      // What this ad is, for the library. The angle names it better than a scene
+      // fragment does, and there often is no scene.
+      prompt: scene || angle?.label || "",
+      sourceImageUrl: referenceUrls[0] || null,
+    },
+  });
   if (!result.ok) {
-    progress.clear();
     return { ok: false, error: result.error, suggestion: result.suggestion };
   }
-
-  progress.advance(1);
-  const entry = await emitGeneratedImage({
-    ctx: context,
-    sourceUrl: result.url,
-    derivationType: "generated",
-    // What this ad is, for the library. The angle names it better than a scene
-    // fragment does, and there often is no scene.
-    prompt: scene || angle?.label || "",
-    sourceImageUrl: referenceUrls[0] || null,
-  });
-  progress.finish();
-  return { ok: true, entry };
+  return { ok: true, entry: result.entry };
 }
