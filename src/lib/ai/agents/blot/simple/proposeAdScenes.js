@@ -60,7 +60,10 @@ const adSceneInputSchema = z.object({
       + "\"Fire your Meta ads agency\", \"Meta campaigns in 60 seconds\", \"$3k/mo agency work "
       + "for $59\". A claim that could belong to any company in any category is a wasted ad — "
       + "\"Cancel your agency\" is too vague (agency for WHAT?), and \"Campaign Ready\", "
-      + "\"Launch\" or \"Automated\" say nothing at all. Write one for every ad.",
+      + "\"Launch\" or \"Automated\" say nothing at all. Write one for every ad. NEVER let "
+      + "shortening it enlarge a promise: a guarantee that refunds the subscription when they "
+      + "don't earn back what they paid is not \"no profit, full refund\", and the person who "
+      + "clicks that is owed something nobody agreed to.",
     ),
   // ⚠️ WITHOUT THIS THE REFERENCE IS INVISIBLE HERE. Dogfooded 2026-08-11: the owner
   // shared an ad and said "reference this, update it for Blot", and the drafted shot

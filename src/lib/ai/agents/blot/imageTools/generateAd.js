@@ -93,7 +93,13 @@ export function createGenerateAdTool(context) {
         + "ad carries on-image text at all, and only for a promise the landing page actually keeps.",
       ),
       offer: z.string().max(120).optional().describe(
-        "A real, live offer or discount, when there is one. Never invent one.",
+        "A real, live offer or discount, when there is one. Never invent one, and never "
+        + "enlarge one. The words on the image must promise exactly what the offer promises "
+        + "and no more: a guarantee that refunds the SUBSCRIPTION when they don't earn back "
+        + "what they paid you is not \"no profit, full refund\" — that is a bigger promise "
+        + "than the business made, and the person who clicks it is owed something nobody "
+        + "agreed to. If the honest version needs more words than fit, put the qualifier in "
+        + "the headline or primary text rather than shortening it into a claim that isn't true.",
       ),
       avoid: z.array(z.string().max(160)).max(4).optional().describe(
         "One short line per creative this ad must NOT resemble — the ones already running or "
