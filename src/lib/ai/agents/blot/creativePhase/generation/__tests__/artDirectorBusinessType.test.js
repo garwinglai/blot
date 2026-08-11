@@ -202,3 +202,33 @@ describe("the assigned starting shot comes from the same menu", () => {
     expect(registerForAdIndex(0)).toBe("problem moment");
   });
 });
+
+/**
+ * ⚠️ THE SUBJECT IS [THE MEDIUM]'S CALL, NOT THE SITUATION'S.
+ *
+ * Dogfooded 2026-08-11: every productless (SaaS) ad came back as a person at a
+ * cluttered desk with a laptop screen too small to read — the ad argued nothing and
+ * showed nothing. Two causes, both ordering problems:
+ *   1. This opening listed "the person, the moment, the place, the before-and-after"
+ *      FIRST and only then deferred to [THE MEDIUM]. Listing a situation first reads
+ *      as permission to make it the subject.
+ *   2. artDirectAd then PREPENDED a second subject rule to the finished scene, in the
+ *      highest-weight position, saying that situation is the subject. Deleted.
+ */
+describe("productless brief — what the subject is", () => {
+  const brief = () => buildArtDirectorPrompt({ hasProductPhoto: false });
+
+  it("makes the medium's subject non-negotiable", () => {
+    expect(brief()).toMatch(/\[THE MEDIUM\] below names what the SUBJECT has to be/);
+    expect(brief()).toMatch(/not negotiable/);
+  });
+
+  it("demotes the situation to the setting, not an alternative subject", () => {
+    expect(brief()).toMatch(/is the setting you place that subject in/);
+    expect(brief()).toMatch(/never a replacement for it/);
+  });
+
+  it("names the exact inversion to avoid", () => {
+    expect(brief()).toMatch(/person at the centre and the thing being sold in the background/);
+  });
+});

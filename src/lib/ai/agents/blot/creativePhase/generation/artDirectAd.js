@@ -81,10 +81,21 @@ const IDENTITY_LOCK =
 // and do not show a fake app screen") — which both summons those objects and
 // contradicts the software craft floor, where showing the interface IS the ad.
 // Saying what the subject IS does the same work without either problem.
-const NO_PRODUCT_DIRECTION =
-  "There is no product photograph for this ad, so build the whole frame from the SITUATION the "
-  + "claim is about: the person, the moment, the place, or the before-and-after. That situation "
-  + "is the subject.";
+//
+// ⚠️⚠️ AND THEN IT WAS DELETED, because naming the subject HERE is naming it twice.
+// This was prepended to the finished scene, so the image model's first and
+// highest-weight sentence said the subject is "the person, the moment, the place" —
+// while [THE MEDIUM] had already told the art director that for software the subject
+// is ONE panel of real interface, cropped close enough to read. The model split the
+// difference the only way it could: a person at a cluttered desk with a laptop whose
+// screen is too small to read. Dogfooded 2026-08-11 and it is exactly the "every SaaS
+// ad is someone stressed at a laptop" complaint, cause found.
+//
+// The fact that no photo exists is already an INPUT: it picks the business type, which
+// picks the registers and the craft line, all of which name a concrete subject. A
+// second, vaguer subject rule in the strongest position could only overrule them.
+// Per this file's own doctrine below, only RENDER mechanics may be appended.
+// See [[feedback_image_prompts_positive_and_short]].
 
 // ⚠️ ONLY WHAT A SCENE CANNOT ABSORB.
 //
@@ -219,9 +230,12 @@ export async function artDirectAd({
       return null;
     }
 
-    // Which opening clause depends on whether there is anything to protect. The
-    // lock is only meaningful when a real reference image is going to the model.
-    const parts = [hasReference ? IDENTITY_LOCK : NO_PRODUCT_DIRECTION, written];
+    // The identity lock is prepended ONLY when a real reference image is going to the
+    // model, because that is the one case with something to protect. With no photo
+    // there is nothing to lock and nothing to say: the scene already names its own
+    // subject, chosen under [THE MEDIUM]. Adding a second subject rule here is what
+    // buried the interface behind a person at a desk.
+    const parts = hasReference ? [IDENTITY_LOCK, written] : [written];
 
     // Guard, not a rewrite: only speak up about text the model actually dropped.
     const missing = [];

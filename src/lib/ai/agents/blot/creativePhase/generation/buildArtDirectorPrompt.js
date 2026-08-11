@@ -208,13 +208,21 @@ export function buildArtDirectorPrompt({
     ? "You are an art director for direct-response social ads. Write the image-generation "
       + "prompt for ONE square Meta feed ad. You can see the real product photo attached — "
       + "that photo IS the product and will be fed to the image model alongside your prompt."
+    // ⚠️ THE SUBJECT IS [THE MEDIUM]'S CALL. This used to offer "the person, the moment,
+    // the place, the before-and-after" FIRST and only then defer to [THE MEDIUM], so for
+    // software the art director wrote a person at a cluttered desk and demoted the
+    // interface to a laptop screen too small to read — the ad argued nothing and showed
+    // nothing. Listing a situation first reads as permission to make it the subject.
+    // The situation is the SETTING the subject sits in; it is not an alternative to it.
     : "You are an art director for direct-response social ads. Write the image-generation "
       + "prompt for ONE square Meta feed ad. There is NO product photo — your prompt is the "
       + "only thing the image model will receive, so it must describe the whole frame: the "
-      + "subject, the setting, the light, the composition. The subject comes from the "
-      + "SITUATION the angle is about — the person, the moment, the place, the "
-      + "before-and-after — and from what this business actually sells, described exactly as "
-      + "[THE MEDIUM] below calls for.";
+      + "subject, the setting, the light, the composition. [THE MEDIUM] below names what "
+      + "the SUBJECT has to be for this business, and that is not negotiable: build the "
+      + "frame around it. The angle's situation — the person, the moment, the place, the "
+      + "before-and-after — is the setting you place that subject in and the mood you light "
+      + "it with, never a replacement for it. If you find yourself putting a person at the "
+      + "centre and the thing being sold in the background, you have it backwards.";
 
   const parts = [
     opening,

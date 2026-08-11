@@ -43,25 +43,35 @@ describe("with no product image", () => {
     expect(out.prompt).not.toContain("exactly as it is");
   });
 
-  it("names the subject instead of listing objects not to draw", async () => {
-    // This used to read "Do NOT invent a physical product, box, device, or
-    // package, and do not show a fake app screen or made-up interface" — which
-    // both names five things for a diffusion model to draw and contradicts the
-    // software craft floor, where showing the interface IS the ad. Saying what the
-    // subject IS does the same job. Both Google's and Fal's prompting guides call
-    // for positive phrasing for exactly this reason.
+  // ⚠️⚠️ THE SCENE IS SENT ALONE. This used to prepend "there is no product photograph,
+  // so build the whole frame from the SITUATION... that situation is the subject" — a
+  // SECOND subject rule, in the highest-weight position, contradicting [THE MEDIUM],
+  // which for software had already said the subject is one panel of readable interface.
+  // The model blended them into a person at a desk beside an illegible laptop: the
+  // literal "every SaaS ad is someone stressed at a laptop" complaint. The absence of a
+  // photo is an INPUT (it picks the registers and craft line); it is not a directive.
+  it("sends the scene ALONE, with no second subject rule bolted on front", async () => {
     const out = await artDirectAd({ productImageUrls: [] });
-    expect(out.prompt).toMatch(/no product photograph/i);
-    expect(out.prompt).toMatch(/that situation is the subject/i);
+    expect(out.prompt).not.toMatch(/no product photograph/i);
+    expect(out.prompt).not.toMatch(/that situation is the subject/i);
+    // The scene itself, unprefixed, is the first thing the image model reads.
+    expect(out.prompt.startsWith("A founder closing a laptop")).toBe(true);
+  });
+
+  it("still names no objects for a diffusion model to summon", async () => {
+    // Positive phrasing only — a named prohibition draws the thing. Both Google's and
+    // Fal's prompting guides say so, and this pipeline has the scars.
+    const out = await artDirectAd({ productImageUrls: [] });
     for (const summoned of [/\bbox\b/i, /\bpackage\b/i, /fake app screen/i, /made-up interface/i]) {
       expect(out.prompt).not.toMatch(summoned);
     }
   });
 
-  it("still points the shot at a subject rather than leaving it empty", async () => {
-    const out = await artDirectAd({ productImageUrls: [] });
-    expect(out.prompt).toMatch(/situation|person, the moment/i);
-  });
+  // The subject still has to be named — but to the ART DIRECTOR, before it writes,
+  // where [THE MEDIUM] can rank it, NOT appended to the scene afterwards where it
+  // competes with the shot already written. That ordering is the fix, and it is
+  // asserted against the real builder in artDirectorBusinessType.test.js (this file
+  // mocks buildArtDirectorPrompt, so it cannot see the real text).
 
   it("treats an array of nulls as no image", async () => {
     const out = await artDirectAd({ productImageUrls: [null, undefined] });

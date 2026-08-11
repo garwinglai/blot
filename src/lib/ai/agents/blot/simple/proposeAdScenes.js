@@ -44,6 +44,22 @@ const adSceneInputSchema = z.object({
   hook: z.string().optional().describe("The approved opening line this ad's copy leads with."),
   buyer_reason: z.string().optional().describe("The distinct reason THIS buyer acts."),
   awareness_level: z.string().optional(),
+  // ⚠️ THE WORDS ON THE PICTURE. Without this the ad argues NOTHING visually.
+  //
+  // The scene is drafted here, at planning time, before any ad copy exists — and the
+  // approved scene then bypasses artDirectAd at render, which is where an ad's
+  // overlay claim used to be injected. Net effect, dogfooded 2026-08-11: campaign ads
+  // came back showing invented interface chrome ("Campaign Ready", "Launch") and no
+  // reason to care. A scroller learns nothing about what this business does. Meta
+  // truncates the text above the image to "... See more", so the picture is often the
+  // only argument that gets read.
+  on_image_text: z.string().max(60).optional()
+    .describe(
+      "The claim to SET IN THE PICTURE for this ad, in a few words. A reason to act, not "
+      + "a feature or a UI label: \"Cancel your agency\", \"Campaigns in 60 seconds\", "
+      + "\"$3k agency work, $59\" — never \"Campaign Ready\" or \"Launch\". Write one for "
+      + "every ad; an ad with no words on it says nothing in a feed.",
+    ),
   // ⚠️ WITHOUT THIS THE REFERENCE IS INVISIBLE HERE. Dogfooded 2026-08-11: the owner
   // shared an ad and said "reference this, update it for Blot", and the drafted shot
   // for that ad had nothing to do with it — this tool only ever read brandKit, so the
@@ -281,6 +297,13 @@ export function createProposeAdScenesTool(context) {
           product,
           business,
           angle,
+          // The claim, set as designed type in the frame. artDirectAd branches on this:
+          // given a headline it opens [TEXT THAT MUST APPEAR IN THE IMAGE] and designs a
+          // treatment for it; given nothing it is told the ad carries NO text and the
+          // picture must argue alone — which, for software, still leaves the interface
+          // words the craft line asks for, so the ad ends up with words that claim
+          // nothing. Passing it here is what puts the claim in the scene the owner reads.
+          headline: ad.on_image_text || null,
           brand: brandKit?.visual || null,
           assignedRegister: registerForAdIndex(ad.ad_index, businessType),
           peerRegisters: peers,
@@ -302,6 +325,7 @@ export function createProposeAdScenesTool(context) {
           scene: directed.prompt,
           summary: directed.summary || null,
           source: revise ? "user_edited" : "blot",
+          on_image_text: ad.on_image_text || null,
         };
       }));
 
@@ -332,6 +356,9 @@ export function createProposeAdScenesTool(context) {
           // after approval and reads as a bug if shown.
           scene: s.scene,
           one_line: s.summary,
+          // Quote these words to the user. They are going ON the picture, they are the
+          // only argument a scroller reads, and they are the easiest thing to get wrong.
+          ...(s.on_image_text ? { words_on_the_picture: s.on_image_text } : {}),
           ...(s.reference_asset_id
             ? {
                 copies_the_users_shared_image: true,
