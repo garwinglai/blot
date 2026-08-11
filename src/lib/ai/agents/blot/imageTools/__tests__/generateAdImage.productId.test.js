@@ -18,7 +18,7 @@ vi.mock("../imageProgress", () => ({
 }));
 
 import { generateAdImage } from "../generateAdImage";
-import { draftId } from "@/lib/ads/creative/chatPromptDrafts";
+import { draftId, readChatDrafts } from "@/lib/ads/creative/chatPromptDrafts";
 
 /**
  * ⚠️ THE CHAT GATE IS ON (issue #8). A first call DRAFTS and renders nothing, so these
@@ -179,5 +179,52 @@ describe("a repeat call while a draft is pending", () => {
     const out = await generateAdImage(ctxWithBoth, { productIds: ["066806ab"], ...approved });
     expect(out.ok).toBe(true);
     expect(runEditImage).toHaveBeenCalled();
+  });
+});
+
+/**
+ * ⚠️ THE DRAFT REMEMBERS ITS PRODUCT. The approval turn is told to pass "draft_id and
+ * nothing else", so the render has no product args to work from. Dogfooded on the
+ * analysis refresh path: "go" came back as "which product is this?" and the picture
+ * could never be made. Ids, not urls — signed urls rotate.
+ */
+describe("an approved render with no product args", () => {
+  const P = "PROMPT WITH PRODUCT";
+  const ctxWithDraft = () => ({
+    ...writableCtx(),
+    conversation: {
+      metadata: {
+        image_prompt_drafts: {
+          drafts: [{
+            id: draftId(P), prompt: P, product_ids: ["066806ab"],
+            created_at: "2026-08-11T00:00:00.000Z",
+          }],
+        },
+      },
+    },
+  });
+
+  it("resolves the photo from the ids stored on the draft", async () => {
+    fetchProductGrounding.mockResolvedValue({ title: "Ellie Pad", image_url: "https://store/ellie.jpg" });
+    const out = await generateAdImage(ctxWithDraft(), { draftId: draftId(P) });
+    expect(out.ok).toBe(true);
+    expect(fetchProductGrounding).toHaveBeenCalledWith({}, "u1", "066806ab");
+    expect(runEditImage).toHaveBeenCalledWith(expect.objectContaining({
+      imageUrls: ["https://store/ellie.jpg"],
+      instruction: P,
+    }));
+  });
+
+  it("stores the product ids when it writes the draft", async () => {
+    fetchProductGrounding.mockResolvedValue({ title: "Ellie Pad", image_url: "https://store/ellie.jpg" });
+    const c = writableCtx();
+    const out = await generateAdImage(c, { productIds: ["066806ab"] });
+    expect(out.awaiting).toBe("user_confirmation");
+    // persistChatDrafts mirrors onto the in-memory conversation, so the id it hands the
+    // model is already backed by a draft that knows which product it is for.
+    const stored = readChatDrafts(c.conversation);
+    expect(stored).toHaveLength(1);
+    expect(stored[0].id).toBe(out.draft_id);
+    expect(stored[0].product_ids).toEqual(["066806ab"]);
   });
 });

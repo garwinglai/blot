@@ -129,7 +129,12 @@ export function createGenerateAdTool(context) {
       try {
         // Both inputs are optional so a catalog product can be named by id alone —
         // but one of them has to say WHAT the ad is of.
-        if (!product_image_urls?.length && !product_ids?.length) {
+        // ⚠️ A draft_id call carries no product args ON PURPOSE — the approval turn is
+        // told to pass the id and nothing else, and the draft remembers its own product.
+        // This check ran first and rejected exactly that call, so "go" came back as
+        // "which product is this?" and the picture could never be made. Dogfooded on the
+        // analysis refresh path, 2026-08-11.
+        if (!draft_id && !product_image_urls?.length && !product_ids?.length) {
           return JSON.stringify({
             error: "I need to know what the ad is of.",
             suggestion: "Pass the catalog product's id, or an image the owner attached.",

@@ -61,6 +61,15 @@ function normalizeDraft(raw) {
     // block can name the pending draft without dumping the whole prompt back.
     summary: typeof raw.summary === "string" ? raw.summary : null,
     intent: typeof raw.intent === "string" ? raw.intent : "ad",
+    // ⚠️ THE DRAFT CARRIES ITS OWN PRODUCT. The approval turn is told to pass "draft_id
+    // and nothing else", so without this the render had no product to resolve and either
+    // bounced on the tool's product-required check or fell through to text-to-image —
+    // rendering an approved prompt that says "keep the product exactly as shown" with no
+    // product attached. Ids, never urls: signed urls rotate and a stale one is a broken
+    // image, so the photo is re-resolved fresh at render time.
+    product_ids: Array.isArray(raw.product_ids)
+      ? raw.product_ids.filter((p) => typeof p === "string" && p).slice(0, 4)
+      : [],
     created_at: typeof raw.created_at === "string" ? raw.created_at : null,
     rendered_at: typeof raw.rendered_at === "string" ? raw.rendered_at : null,
   };

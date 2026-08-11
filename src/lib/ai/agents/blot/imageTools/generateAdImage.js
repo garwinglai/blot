@@ -136,11 +136,16 @@ export async function generateAdImage(context, {
   // never the URL) would otherwise have to scavenge some other URL, and the nearest
   // one to hand is the brand logo. That shipped a logo printed on a blanket instead
   // of the product.
-  const slots = Math.max((productImageUrls || []).length, (productIds || []).length);
+  // An approved render is told to arrive with draft_id and nothing else, so the ids come
+  // off the draft itself when the call does not repeat them.
+  const effectiveProductIds = (productIds || []).length
+    ? productIds
+    : (storedDraft?.product_ids || []);
+  const slots = Math.max((productImageUrls || []).length, effectiveProductIds.length);
   const products = await Promise.all(
     Array.from({ length: slots }, async (_, i) => {
       const url = productImageUrls?.[i] || null;
-      const product = await fetchProductGrounding(context.supabase, context.userId, productIds?.[i]);
+      const product = await fetchProductGrounding(context.supabase, context.userId, effectiveProductIds?.[i]);
       return {
         url: url || product?.image_url || null,
         title: product?.title || null,
@@ -256,7 +261,15 @@ export async function generateAdImage(context, {
       userId: context.userId,
       conversationId: context.conversationId,
       conversation: context.conversation,
-      drafts: [{ id, prompt: instruction, summary, intent: "ad", created_at: new Date().toISOString() }],
+      drafts: [{
+        id,
+        prompt: instruction,
+        summary,
+        intent: "ad",
+        // So the approval turn can pass draft_id ALONE and still get the product photo.
+        product_ids: (productIds || []).filter(Boolean),
+        created_at: new Date().toISOString(),
+      }],
     });
     // A draft that did not save cannot be rendered later — the id would resolve to
     // nothing and the owner would be told to approve something that no longer exists.
