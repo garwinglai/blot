@@ -95,6 +95,37 @@ describe("generateOneCreative — replication branch", () => {
     });
   });
 
+  // ⚠️⚠️ THE GATE APPLIES HERE TOO (issue #8). This branch art-directed itself
+  // unconditionally, so a replicated ad rendered a scene the owner had never seen —
+  // the gate stood open on the one path they cared most about, since a reference ad is
+  // something they picked out by hand and approved a description of.
+  describe("an owner-approved shot", () => {
+    const APPROVED = { scene: "bold claim left, Blot's chat panel right, cropped close" };
+
+    it("renders the approved text and does NOT art-direct a new scene", async () => {
+      await run({ approvedScene: APPROVED });
+      expect(generateReplicationConcept).not.toHaveBeenCalled();
+      expect(editImage.mock.calls[0][0].instruction).toMatch(/bold claim left/);
+    });
+
+    it("applies on EXACT too, where it overrides the scene hint", async () => {
+      await run({ approvedScene: APPROVED, replicateExactly: true, scenePrompt: "something else" });
+      expect(editImage.mock.calls[0][0].instruction).toMatch(/bold claim left/);
+      expect(editImage.mock.calls[0][0].instruction).not.toMatch(/something else/);
+    });
+
+    // A blank row must not read as an approval and quietly suppress the art director.
+    it("falls back to art direction when the approved scene is empty", async () => {
+      await run({ approvedScene: { scene: "   " } });
+      expect(generateReplicationConcept).toHaveBeenCalledTimes(1);
+    });
+
+    it("art-directs as before when there is no approval", async () => {
+      await run({});
+      expect(generateReplicationConcept).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("INSPIRED still honors the requested aspect ratio", async () => {
     await run({ replicateExactly: false });
     expect(editImage.mock.calls[0][0].aspectRatio).toBe("1:1");

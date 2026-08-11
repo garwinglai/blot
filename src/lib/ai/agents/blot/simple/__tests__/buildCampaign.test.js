@@ -138,38 +138,46 @@ describe("build_campaign", () => {
       expect(runCampaignPlanEmit).not.toHaveBeenCalled();
     });
 
-    it("invalidates an approval whose ANGLE changed, and says why", async () => {
-      // Approve a shot for "the guarantee removes your risk", rewrite the angle to be
-      // about saving time, and the approved picture now argues something nobody
-      // agreed to. Rendering it anyway is the same trust bug in a new costume.
-      const tool = createBuildCampaignTool(ctxFor([{ label: "Won't leak", buyer_reason: "fear of ruined floors" }]));
+    // ⚠️⚠️ THE APPROVAL SURVIVES A RETYPED ANGLE. This gate used to hash the angle
+    // into the approval and drop it on any mismatch, which sounds right and was
+    // unshippable: the model retypes the angles on every call from its own prose and
+    // paraphrases as it goes ("Product Novelty / AI Automation" → "AI Automation"), so
+    // approvals the owner had just given evaporated, the build bounced, and Blot went
+    // back to re-draft shots that were already agreed. Identity is ad_index now.
+    it("builds even when the angle text was reworded between approval and build", async () => {
+      vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit("bbbbbbb5-5555-5555-5555-555555555555"));
+      const tool = createBuildCampaignTool(ctxFor([
+        { label: "Product Novelty / AI Automation", buyer_reason: "dreads the setup" },
+      ]));
       const out = JSON.parse(await tool.execute({
         ...baseArgs,
         budget_origin: "user_stated",
-        angles: [{ label: "Saves you time", buyer_reason: "sick of doing it by hand" }],
+        // Same idea, the model's words this turn.
+        angles: [{ label: "AI Automation", buyer_reason: "dreads setting it all up" }],
       }));
 
-      expect(out.error).toBe("scenes_not_approved");
-      expect(out.unapproved_ad_indexes).toEqual([0]);
-      expect(out.say_to_user).toMatch(/their angle changed since/);
-      expect(runCampaignPlanEmit).not.toHaveBeenCalled();
+      expect(out.error).toBeUndefined();
+      expect(out.build_started).toBe(true);
     });
 
-    it("only invalidates the ad whose angle moved, not the whole set", async () => {
-      const original = [
-        { label: "Aesthetic", buyer_reason: "hates the clinical look" },
-        { label: "Pain", buyer_reason: "sick of constant washing" },
-      ];
-      const tool = createBuildCampaignTool(ctxFor(original));
-      const out = JSON.parse(await tool.execute({
-        ...baseArgs,
-        budget_origin: "user_stated",
-        ad_count: 2,
-        angles: [original[0], { label: "Cost", buyer_reason: "sick of buying disposables" }],
+    it("tells Blot NOT to re-draft a shot that is drafted but unapproved", async () => {
+      // The other half of the same loop: this branch used to say "call
+      // propose_ad_scenes", so a build that bounced for a missing approval sent Blot
+      // off to redraw the very picture the owner was in the middle of reading.
+      const drafted = approvedScenesFor(baseArgs.angles);
+      drafted.approved_ad_scenes.scenes = drafted.approved_ad_scenes.scenes.map((s) => ({
+        ...s, approved_at: null,
       }));
+      const tool = createBuildCampaignTool({
+        supabase: {}, userId: "user-1", conversation: { metadata: drafted },
+      });
+      const out = JSON.parse(await tool.execute({ ...baseArgs, budget_origin: "user_stated" }));
 
-      // Ad 0's angle is untouched, so its approval stands. Only ad 1 comes back.
-      expect(out.unapproved_ad_indexes).toEqual([1]);
+      expect(out.error).toBe("scenes_not_approved");
+      expect(out.say_to_user).toMatch(/already drafted/);
+      expect(out.say_to_user).toMatch(/Do NOT re-draft/);
+      expect(out.say_to_user).toMatch(/confirm_ad_scenes/);
+      expect(runCampaignPlanEmit).not.toHaveBeenCalled();
     });
 
     it("builds once every picture is approved", async () => {

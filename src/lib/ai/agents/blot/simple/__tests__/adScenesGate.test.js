@@ -17,6 +17,11 @@ vi.mock("@/lib/ai/agents/blot/creativePhase/generation/artDirectAd", () => ({
   artDirectAd: (...a) => artDirectAd(...a),
 }));
 
+const generateReplicationConcept = vi.fn();
+vi.mock("@/lib/ai/agents/blot/creativePhase/generation/generateReplicationConcept", () => ({
+  generateReplicationConcept: (...a) => generateReplicationConcept(...a),
+}));
+
 const fetchProductGrounding = vi.fn(async () => null);
 vi.mock("@/lib/ai/shared/productImages", () => ({
   fetchProductGrounding: (...a) => fetchProductGrounding(...a),
@@ -72,6 +77,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   fetchProductGrounding.mockResolvedValue(null);
   persistApprovedScenes.mockImplementation(mirroringPersist);
+  generateReplicationConcept.mockResolvedValue({
+    scene: "the reference's split layout, bold claim left, Blot's chat panel right",
+    visual_reasoning: "read the reference",
+  });
   artDirectAd.mockImplementation(async ({ angle }) => ({
     prompt: `a shot for ${angle.label}`,
     direction_summary: null,
@@ -285,15 +294,27 @@ describe("propose_ad_scenes", () => {
       expect(out.awaiting).toBe("user_confirmation");
     });
 
-    // The guard must not freeze a STALE shot in place. An angle rewrite changes what
-    // the picture has to argue, so that ad genuinely needs re-drafting.
-    it("still re-drafts when the angle itself was rewritten", async () => {
-      const moved = [
-        { ...ANGLES[0], hook: "a completely different promise" },
+    // ⚠️ AND IT HOLDS WHEN THE ANGLE TEXT MOVES. The first version of this guard keyed
+    // on an angle hash and therefore never fired at all: the model retypes the angles
+    // every call and paraphrases, so the hash never matched and the loop ran anyway.
+    // Re-drawing is `revise`, never an inference from retyped text.
+    it("still refuses to redraw when the angle text was reworded", async () => {
+      const reworded = [
+        { ...ANGLES[0], angle_label: "Automation", hook: "Ads that run themselves, hands off" },
         ANGLES[1], ANGLES[2],
       ];
-      await createProposeAdScenesTool(liveDrafts()).execute({ ads: moved });
-      expect(artDirectAd).toHaveBeenCalledTimes(3);
+      await createProposeAdScenesTool(liveDrafts()).execute({ ads: reworded });
+      expect(artDirectAd).not.toHaveBeenCalled();
+    });
+
+    // ...but the rewrite has to be VISIBLE, or a genuinely stale shot renders silently.
+    it("reports which angle each shot was drafted for, so a rewrite can be spotted", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(liveDrafts()).execute({
+        ads: [{ ...ANGLES[0], angle_label: "Something else entirely" }, ANGLES[1], ANGLES[2]],
+      }));
+      expect(out.scenes[0].drafted_for_angle).toBe("Automation");
+      expect(out.say_to_user).toMatch(/drafted_for_angle/);
+      expect(out.say_to_user).toMatch(/revise/);
     });
 
     it("still re-drafts an ad added to the set after the first pass", async () => {
@@ -311,6 +332,76 @@ describe("propose_ad_scenes", () => {
       expect(out.say_to_user).toMatch(/build_campaign/);
       expect(out.awaiting).toBe("nothing");
       expect(artDirectAd).not.toHaveBeenCalled();
+    });
+  });
+
+  // ⚠️⚠️ THE REFERENCE THE OWNER PICKED OUT BY HAND. Dogfooded 2026-08-11: they shared
+  // an ad, said "reference this but update it for Blot", Blot agreed in chat — and the
+  // drafted shot for that ad had nothing to do with the image. This tool read only
+  // brandKit, so the one thing they explicitly asked to copy was the one thing it
+  // could not see. An invented scene presented as the copy is the whole bug.
+  describe("an ad that copies an image the user shared", () => {
+    const withShared = (over = {}) => ctx({
+      sharedImages: [{ asset_id: "asset-ref-1", url: "https://cdn/automation.png", kind: "ad" }],
+      ...over,
+    });
+
+    it("drafts that shot by READING the image, not by inventing one", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+        ads: [ANGLES[0], { ...ANGLES[1], reference: { asset_id: "asset-ref-1", fidelity: "inspired" } }],
+      }));
+      expect(generateReplicationConcept).toHaveBeenCalledTimes(1);
+      expect(generateReplicationConcept.mock.calls[0][0].referenceAdUrl).toBe("https://cdn/automation.png");
+      expect(out.scenes[1].scene).toMatch(/split layout/);
+      // The ad that wasn't marked is still art-directed normally.
+      expect(artDirectAd).toHaveBeenCalledTimes(1);
+    });
+
+    it("tells the user which ad copies their image, and how faithfully", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+        ads: [{ ...ANGLES[0], reference: { asset_id: "asset-ref-1", fidelity: "exact" } }],
+      }));
+      expect(out.scenes[0].copies_the_users_shared_image).toBe(true);
+      expect(out.scenes[0].fidelity).toBe("exact");
+      expect(out.say_to_user).toMatch(/READING the image/);
+    });
+
+    // The model cannot see asset ids it never received. Making it name one is how the
+    // reference got dropped; with a single shared image the intent is already clear.
+    it("resolves the lone shared image when no asset_id is given", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+        ads: [{ ...ANGLES[0], reference: {} }],
+      }));
+      expect(generateReplicationConcept).toHaveBeenCalledTimes(1);
+      expect(out.scenes[0].copies_the_users_shared_image).toBe(true);
+    });
+
+    it("keeps the reference on the saved draft so the build can honour it", async () => {
+      await createProposeAdScenesTool(withShared()).execute({
+        ads: [{ ...ANGLES[0], reference: { asset_id: "asset-ref-1" } }],
+      });
+      const saved = persistApprovedScenes.mock.calls[0][0].scenes[0];
+      expect(saved.reference_asset_id).toBe("asset-ref-1");
+      expect(saved.fidelity).toBe("inspired");
+    });
+
+    // ⚠️ NO SILENT FALLBACK. Inventing a shot and presenting it as the copy is worse
+    // than saying the read failed, because it looks like it worked.
+    it("fails the ad rather than inventing a scene when the read comes back empty", async () => {
+      generateReplicationConcept.mockResolvedValue(null);
+      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+        ads: [{ ...ANGLES[0], reference: { asset_id: "asset-ref-1" } }],
+      }));
+      expect(artDirectAd).not.toHaveBeenCalled();
+      expect(out.error).toMatch(/Couldn't draft/);
+    });
+
+    it("art-directs normally when nothing was shared to copy", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(ctx()).execute({
+        ads: [{ ...ANGLES[0], reference: { asset_id: "asset-ref-1" } }],
+      }));
+      expect(generateReplicationConcept).not.toHaveBeenCalled();
+      expect(out.scenes[0].copies_the_users_shared_image).toBeUndefined();
     });
   });
 

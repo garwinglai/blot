@@ -61,34 +61,38 @@ export function createBuildCampaignTool(context) {
       // after the emit would leave a `campaign_plans` row with no cohort behind it,
       // which is the orphan-draft bug this repo already had to fix once.
       //
-      // Angles are hashed into each approval, so an angle rewritten after its shot
-      // was approved invalidates that ONE ad and lands it back here.
+      // ⚠️ Approval is keyed to ad_index ALONE — no angle is passed. It used to be
+      // hash-checked against the angle, which bounced builds whenever the model
+      // paraphrased its own angle text between turns (it retypes them every call, so
+      // it paraphrases constantly). That sent Blot back to re-draft shots the owner
+      // had already approved, forever. See the header of approvedScenes.js.
       const { angles: inputAngles, rationale, buyer_reason_map, asset_mapping, ...planArgs } = args;
 
       const plannedAdCount = Math.max(Number(planArgs.ad_count) || 0, inputAngles.length);
       const approvedScenes = readApprovedScenes(context.conversation);
-      const adsNeedingScenes = Array.from({ length: plannedAdCount }, (_, i) => ({
-        ad_index: i,
-        // Angles expand across ads, so ad i is served by angle i % angles.length for
-        // the purposes of "has this ad's argument changed since approval".
-        angle: inputAngles[i % inputAngles.length] || {},
-      }));
+      const adsNeedingScenes = Array.from({ length: plannedAdCount }, (_, i) => ({ ad_index: i }));
       const liveApprovals = approvedScenes.filter((s) => s.approved_at);
       const unapproved = unapprovedAdIndexes(liveApprovals, adsNeedingScenes);
       if (unapproved.length > 0) {
-        const drafted = new Set(approvedScenes.map((s) => s.ad_index));
-        const staleOnly = unapproved.filter((i) => drafted.has(i));
+        const draftedNotApproved = unapproved.filter(
+          (i) => approvedScenes.some((s) => s.ad_index === i && !s.approved_at),
+        );
         return JSON.stringify({
           error: "scenes_not_approved",
           unapproved_ad_indexes: unapproved,
           say_to_user:
             "Do NOT build yet. Every ad's picture has to be agreed with the user before "
             + `anything renders, and ad(s) ${unapproved.join(", ")} ${unapproved.length === 1 ? "is" : "are"} not approved. `
-            + (staleOnly.length
-              ? `Ad(s) ${staleOnly.join(", ")} were approved earlier but their angle changed since, so the picture no longer matches the argument — re-draft ${staleOnly.length === 1 ? "it" : "them"}. `
-              : "")
-            + "Call propose_ad_scenes, put the shots to the user in chat, and call "
-            + "confirm_ad_scenes once they say go. Then call build_campaign again.",
+            + (draftedNotApproved.length
+              // Already drafted and shown — the missing step is the owner's go, NOT a
+              // re-draft. Saying "call propose_ad_scenes" here is what sent Blot round
+              // the loop redrawing shots the owner was in the middle of reading.
+              ? `Ad(s) ${draftedNotApproved.join(", ")} are already drafted and were shown to the user. `
+                + "Do NOT re-draft them. If the user has said go, call confirm_ad_scenes; "
+                + "if they have not been asked yet, ask them now. "
+              : "Call propose_ad_scenes, put the shots to the user in chat, and call "
+                + "confirm_ad_scenes once they say go. ")
+            + "Then call build_campaign again.",
         });
       }
 

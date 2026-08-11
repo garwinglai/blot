@@ -256,8 +256,18 @@ async function generateOneCreativeImpl({
     // the original. So on exact we hand the reference straight to the image model
     // with swap-only rails, and pass no direction (scenePrompt still applies if
     // the user explicitly asked for a change). It also saves an LLM call.
+    // ⚠️ THE APPROVED SHOT WINS HERE TOO (issue #8). This branch used to art-direct
+    // itself unconditionally, so a replicated ad rendered a scene the owner had never
+    // seen — the gate was open on exactly the path they cared most about, since a
+    // reference ad is something they picked out by hand. propose_ad_scenes drafts this
+    // text with the same vision call, so honouring it costs nothing and skips a call.
+    const approvedReplication = typeof approvedScene?.scene === "string"
+      ? approvedScene.scene.trim()
+      : "";
     let direction = null;
-    if (replicateExactly) {
+    if (approvedReplication) {
+      direction = approvedReplication;
+    } else if (replicateExactly) {
       direction = scenePrompt || null;
     } else {
       // LLM ART DIRECTION with vision into BOTH the reference ad and the product —

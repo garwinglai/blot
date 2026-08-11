@@ -29,6 +29,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
+import { generateReplicationConcept } from "@/lib/ai/agents/blot/creativePhase/generation/generateReplicationConcept";
 import { registerForAdIndex } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
 import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 import { angleHash, readApprovedScenes, persistApprovedScenes } from "@/lib/ads/creative/approvedScenes";
@@ -43,6 +44,20 @@ const adSceneInputSchema = z.object({
   hook: z.string().optional().describe("The approved opening line this ad's copy leads with."),
   buyer_reason: z.string().optional().describe("The distinct reason THIS buyer acts."),
   awareness_level: z.string().optional(),
+  // ⚠️ WITHOUT THIS THE REFERENCE IS INVISIBLE HERE. Dogfooded 2026-08-11: the owner
+  // shared an ad and said "reference this, update it for Blot", and the drafted shot
+  // for that ad had nothing to do with it — this tool only ever read brandKit, so the
+  // one thing the owner explicitly asked to copy was the one thing it couldn't see.
+  reference: z.object({
+    asset_id: z.string().optional()
+      .describe("The shared image to copy, by asset id. Omit when only one has been shared."),
+    fidelity: z.enum(["exact", "inspired"]).optional()
+      .describe("exact keeps the reference's layout and swaps the brand and words; inspired restages the idea. Default inspired."),
+  }).optional()
+    .describe(
+      "Set when the user asked THIS ad to copy an image they shared. The shot is then "
+      + "drafted by reading that image, not invented from scratch.",
+    ),
 });
 
 export function createProposeAdScenesTool(context) {
@@ -115,22 +130,26 @@ export function createProposeAdScenesTool(context) {
       // generate_ad question flow. So the tool refuses to redraw: a plain call with
       // live drafts already on file returns THOSE, unchanged and unpaid for, and
       // points at confirm_ad_scenes. Only an explicit `revise` redraws.
+      // ⚠️ KEYED ON ad_index, NOT on the angle text. The first version of this guard
+      // compared an angle hash and so did nothing at all: the model retypes the angles
+      // on every call (it has no memory of the last one) and paraphrases as it goes —
+      // "Product Novelty / AI Automation" became "Automation / Novelty" became "AI
+      // Automation" — so the hash never matched, the guard stepped aside, and the loop
+      // it was written to stop ran anyway. Position is the only stable key here.
+      // Re-drawing is an explicit act (`revise`), never inferred from retyped text.
       if (!revise) {
-        const live = targets.every((ad) => {
-          const stored = existing.find((s) => s.ad_index === ad.ad_index);
-          if (!stored?.scene) return false;
-          const currentHash = angleHash({
-            label: ad.angle_label,
-            hook: ad.hook || null,
-            buyer_reason: ad.buyer_reason || null,
-          });
-          // A drafted scene is only reusable while it still argues the same thing.
-          return !stored.angle_hash || stored.angle_hash === currentHash;
-        });
+        const live = targets.every((ad) => existing.find((s) => s.ad_index === ad.ad_index)?.scene);
         if (live) {
           const already = targets.map((ad) => {
             const stored = existing.find((s) => s.ad_index === ad.ad_index);
-            return { ad_index: ad.ad_index, angle_label: ad.angle_label, scene: stored.scene };
+            return {
+              ad_index: ad.ad_index,
+              // The angle it was DRAFTED for, not the one just retyped — that is the
+              // whole point of showing it. If the user really did rewrite this ad's
+              // angle, this is where it becomes visible.
+              drafted_for_angle: stored.angle_label || null,
+              scene: stored.scene,
+            };
           });
           const pending = already.filter(
             (a) => !existing.find((s) => s.ad_index === a.ad_index)?.approved_at,
@@ -140,11 +159,13 @@ export function createProposeAdScenesTool(context) {
             already_drafted: true,
             awaiting: pending.length ? "user_confirmation" : "nothing",
             say_to_user: pending.length
-              ? "These shots were ALREADY drafted and shown to the user — they are unchanged, "
-                + "and no new ones were written. Do NOT describe them again. If the user has just "
-                + "approved them (\"looks good\", \"go\", \"good to go\"), call confirm_ad_scenes "
-                + "NOW. If they asked for a change, call propose_ad_scenes again with `revise` for "
-                + "that one ad. If they said something else, answer it without re-drafting."
+              ? "These shots were ALREADY drafted and shown to the user. They are unchanged and "
+                + "nothing new was written or generated. Do NOT describe them to the user again. "
+                + "If the user has just approved them (\"looks good\", \"go\", \"build it\"), call "
+                + "confirm_ad_scenes NOW. If they asked to change one, call propose_ad_scenes "
+                + "again with `revise` for that ad. If `drafted_for_angle` above no longer "
+                + "matches the angle that ad is arguing, that ad's angle was rewritten since — "
+                + "`revise` that one. Otherwise just answer them, without re-drafting."
               : "These shots are already approved. Call build_campaign.",
           });
         }
@@ -164,6 +185,22 @@ export function createProposeAdScenesTool(context) {
       // others took — the thing that actually spreads a set under concurrency.
       const allIndexes = (Array.isArray(ads) && ads.length ? ads : targets).map((a) => a.ad_index);
 
+      // The images the user actually shared this conversation, already resolved and
+      // described upstream (resolveGatherImageVision). An ad marked `reference`
+      // resolves against these: by asset_id when given, and otherwise to the only
+      // shared image there is — because a user who shared one ad and said "copy this"
+      // has already been unambiguous, and making the model repeat an id it cannot see
+      // is how the reference got dropped in the first place.
+      const shared = (context.sharedImages || []).filter((s) => s?.url);
+      const resolveReference = (ref) => {
+        if (!ref) return null;
+        if (ref.asset_id) {
+          const byId = shared.find((s) => s.asset_id === ref.asset_id);
+          if (byId) return byId;
+        }
+        return shared.length === 1 ? shared[0] : null;
+      };
+
       // ⚠️ ONE CALL PER AD. See the file header: a single call shown every angle
       // anchors and returns the same shot N times.
       const drafted = await Promise.all(targets.map(async (ad) => {
@@ -177,8 +214,42 @@ export function createProposeAdScenesTool(context) {
           .map((i) => registerForAdIndex(i, businessType)))]
           .filter((r) => r !== registerForAdIndex(ad.ad_index, businessType));
 
+        const product = grounded
+          ? { title: grounded.title, description: grounded.description }
+          : null;
+        const productImageUrls = grounded?.image_url ? [grounded.image_url] : [];
+
+        // COPY-A-SHARED-AD. A different art director entirely: this one has EYES on
+        // the reference and writes how to restage it for this advertiser, which is the
+        // only way the drafted shot can honestly describe what the owner asked for.
+        // Same engine the build uses, so what they approve here is what renders.
+        const referenceImage = resolveReference(ad.reference);
+        if (referenceImage) {
+          const fidelity = ad.reference?.fidelity === "exact" ? "exact" : "inspired";
+          const concept = await generateReplicationConcept({
+            creativeCtx: { business: { industry: business.industry, target_audience: business.audience } },
+            angle,
+            product,
+            productImageUrls,
+            referenceAdUrl: referenceImage.url,
+          });
+          // No silent fall-through to inventing a scene: the owner asked for THIS
+          // image copied, and a made-up shot presented as the copy is the bug.
+          if (!concept?.scene) return { ad_index: ad.ad_index, error: "draft_failed" };
+          return {
+            ad_index: ad.ad_index,
+            angle_label: ad.angle_label,
+            angle_hash: angleHash(angle),
+            scene: concept.scene,
+            summary: null,
+            source: revise ? "user_edited" : "blot",
+            reference_asset_id: referenceImage.asset_id || null,
+            fidelity,
+          };
+        }
+
         const directed = await artDirectAd({
-          product: grounded ? { title: grounded.title, description: grounded.description } : null,
+          product,
           business,
           angle,
           brand: brandKit?.visual || null,
@@ -191,7 +262,7 @@ export function createProposeAdScenesTool(context) {
           replacingDirection: revise
             ? existing.find((s) => s.ad_index === ad.ad_index)?.scene || null
             : null,
-          productImageUrls: grounded?.image_url ? [grounded.image_url] : [],
+          productImageUrls,
         });
 
         if (!directed?.prompt) return { ad_index: ad.ad_index, error: "draft_failed" };
@@ -223,6 +294,7 @@ export function createProposeAdScenesTool(context) {
         scenes: ok.map((s) => ({ ...s, approved_at: null })),
       });
 
+      const copied = ok.filter((s) => s.reference_asset_id);
       return JSON.stringify({
         scenes: ok.map((s) => ({
           ad_index: s.ad_index,
@@ -231,15 +303,28 @@ export function createProposeAdScenesTool(context) {
           // after approval and reads as a bug if shown.
           scene: s.scene,
           one_line: s.summary,
+          ...(s.reference_asset_id
+            ? { copies_the_users_shared_image: true, fidelity: s.fidelity }
+            : {}),
         })),
         ...(failed.length ? { failed_ad_indexes: failed } : {}),
         awaiting: "user_confirmation",
         say_to_user:
-          "Put these to the user NOW as a short block — one ad per line, what the picture "
-          + "IS in plain language, no hex codes and no crop/watermark talk. Then ask if they "
-          + "want anything changed, and STOP. Do not call build_campaign in this turn. "
-          + "If they name a change, call propose_ad_scenes again with `revise`. If they say "
-          + "go, call confirm_ad_scenes."
+          // ⚠️ NOTHING HAS BEEN GENERATED. Blot described these as "here are the three
+          // shots", which reads as "the images exist" — the owner thought pictures had
+          // been built when all that existed was text. Say what these are.
+          "NOTHING has been generated yet and no credits have been spent — these are "
+          + "DESCRIPTIONS of the pictures you are about to have made, and this is the "
+          + "user's chance to change them before anything is drawn. Make that clear. "
+          + "Put them to the user NOW as a short block — one ad per line, what the "
+          + "picture IS in plain language, no hex codes and no crop/watermark talk. Then "
+          + "ask if they want anything changed, and STOP. Do not call build_campaign in "
+          + "this turn. If they name a change, call propose_ad_scenes again with "
+          + "`revise`. If they say go, call confirm_ad_scenes."
+          + (copied.length
+            ? ` Ad(s) ${copied.map((s) => s.ad_index).join(", ")} were drafted by READING the image `
+              + "the user shared, so say which one copies it and how faithfully."
+            : "")
           + (failed.length ? ` Ad(s) ${failed.join(", ")} failed to draft — say so and offer a retry.` : ""),
       });
     },
