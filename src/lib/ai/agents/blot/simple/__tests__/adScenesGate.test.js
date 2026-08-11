@@ -212,6 +212,94 @@ describe("propose_ad_scenes", () => {
       expect(out.error).toMatch(/No ad 7 to revise/);
       expect(artDirectAd).not.toHaveBeenCalled();
     });
+
+    /**
+     * ⚠️ A REVISION IS SPENT ONCE IT IS DRAWN. Observed live: owner asked for a fresh take,
+     * the tool redrew, owner said "Approved. Generate it." — and the model called revise a
+     * SECOND time (another full art-direction run) instead of confirm_ad_scenes, then had
+     * nothing to say and ended the turn with no reply at all. The owner saw silence and the
+     * shot stayed unapproved. Tool results don't survive a turn, so the model cannot see
+     * that its own revision already ran; `user_change` doesn't help because the model just
+     * forwards whatever the owner last said, approval included.
+     */
+    describe("a revision that has already been drawn and is awaiting a yes", () => {
+      const redrawnAwaitingYes = () => ctx({
+        conversation: {
+          metadata: {
+            approved_ad_scenes: {
+              scenes: [{
+                ad_index: 1,
+                scene: "the re-drafted shot",
+                angle_label: "Guarantee",
+                angle_hash: "h",
+                approved_at: null,
+                source: "user_edited",
+              }],
+            },
+          },
+        },
+      });
+
+      it("does NOT redraw, and does not pay the art director twice", async () => {
+        const out = JSON.parse(await createProposeAdScenesTool(redrawnAwaitingYes()).execute({
+          revise: { ad_index: 1, user_change: "Approved. Generate it." },
+        }));
+        expect(artDirectAd).not.toHaveBeenCalled();
+        expect(out.already_drafted).toBe(true);
+        expect(out.scenes[0].scene).toBe("the re-drafted shot");
+      });
+
+      it("returns something to say, so the turn can never end silently", async () => {
+        const out = JSON.parse(await createProposeAdScenesTool(redrawnAwaitingYes()).execute({
+          revise: { ad_index: 1, user_change: "go" },
+        }));
+        expect(out.awaiting).toBe("user_confirmation");
+        expect(out.say_to_user).toMatch(/confirm_ad_scenes NOW/);
+      });
+
+      it("still allows a genuine second round of feedback via `again`", async () => {
+        const out = JSON.parse(await createProposeAdScenesTool(redrawnAwaitingYes()).execute({
+          revise: { ad_index: 1, user_change: "warmer light this time", again: true },
+        }));
+        expect(artDirectAd).toHaveBeenCalledTimes(1);
+        expect(artDirectAd.mock.calls[0][0].userScene).toBe("warmer light this time");
+        expect(out.already_drafted).toBeUndefined();
+      });
+
+      // The first revision must still go through — the guard is about the SECOND one.
+      it("leaves a first revision of a Blot-written shot alone", async () => {
+        const out = JSON.parse(await createProposeAdScenesTool(withDrafts()).execute({
+          revise: { ad_index: 1, user_change: "make it a split screen" },
+        }));
+        expect(artDirectAd).toHaveBeenCalledTimes(1);
+        expect(out.already_drafted).toBeUndefined();
+      });
+
+      // An APPROVED revision is a finished decision; a later change is a fresh round.
+      it("leaves an approved revision revisable without `again`", async () => {
+        const approved = () => ctx({
+          conversation: {
+            metadata: {
+              approved_ad_scenes: {
+                scenes: [{
+                  ad_index: 1,
+                  scene: "the approved shot",
+                  angle_label: "Guarantee",
+                  angle_hash: "h",
+                  approved_at: "2026-08-11T10:00:00.000Z",
+                  source: "user_edited",
+                }],
+              },
+            },
+          },
+        });
+        const out = JSON.parse(await createProposeAdScenesTool(approved()).execute({
+          revise: { ad_index: 1, user_change: "actually make it warmer" },
+        }));
+        expect(artDirectAd).toHaveBeenCalledTimes(1);
+        expect(out.already_drafted).toBeUndefined();
+      });
+    });
   });
 
   it("reports the ads whose draft failed instead of quietly returning fewer", async () => {

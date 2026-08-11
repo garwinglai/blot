@@ -104,6 +104,11 @@ export function createProposeAdScenesTool(context) {
         ad_index: z.number().int().min(0),
         user_change: z.string().min(1)
           .describe("What the user asked for, in their words. Passed to the art director as a lock."),
+        again: z.boolean().optional()
+          .describe(
+            "Set ONLY when the user has read the re-drafted shot and asked for yet another "
+            + "change. Never set it to push a revision through after they approved one.",
+          ),
       }).optional()
         .describe("Re-draft ONE ad after feedback. The others are untouched."),
       product_id: z.string().optional()
@@ -126,6 +131,36 @@ export function createProposeAdScenesTool(context) {
           return JSON.stringify({
             error: `No ad ${revise.ad_index} to revise.`,
             suggestion: "Draft the full set first by passing `ads`.",
+          });
+        }
+        // ⚠️ A REVISION IS SPENT ONCE IT IS DRAWN. Observed live: the owner asked for a
+        // fresh take, this tool redrew (17s), the owner said "Approved. Generate it." — and
+        // the model called revise AGAIN (another 21s of art direction) instead of
+        // confirm_ad_scenes, then had nothing to say and ended the turn silently. The owner
+        // saw no reply at all and the shot sat unapproved: a dead end, and paid for twice.
+        //
+        // The cause is the usual one — tool results do not survive a turn, so the model
+        // cannot see that its own revision already ran, and it re-issues it. `user_change`
+        // being required does not help: the model just forwards whatever the owner last
+        // said, approval included.
+        //
+        // So the file's own rule ("re-drawing is an explicit act, never inferred") extends
+        // one level further: a revision that has been drawn and is still waiting on a yes
+        // is not redrawn on a bare revise. Answering the wait needs either
+        // confirm_ad_scenes or an explicit `again`, which only a real second round of
+        // feedback justifies.
+        const drawnAwaitingYes = stored?.scene && stored.source === "user_edited" && !stored.approved_at;
+        if (drawnAwaitingYes && !revise.again) {
+          return JSON.stringify({
+            scenes: [{ ad_index: revise.ad_index, drafted_for_angle: stored.angle_label || null, scene: stored.scene }],
+            already_drafted: true,
+            awaiting: "user_confirmation",
+            say_to_user:
+              "This shot was ALREADY re-drafted from the user's feedback and is unchanged — "
+              + "nothing new was written or generated. Do NOT describe it again. If the user "
+              + "just approved it (\"looks good\", \"go\", \"approved\", \"generate it\"), call "
+              + "confirm_ad_scenes NOW. Only if they have read this new version and asked for "
+              + "a FURTHER change should you call propose_ad_scenes again with `revise.again`.",
           });
         }
         targets = [fromArgs || { ad_index: revise.ad_index, angle_label: stored.angle_label || "" }];

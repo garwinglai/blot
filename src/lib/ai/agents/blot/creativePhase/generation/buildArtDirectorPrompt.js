@@ -474,14 +474,18 @@ export function buildArtDirectorPrompt({
     "",
     "[THE MEDIUM — WRITE THE SHOT TO THIS]",
     CRAFT_BY_TYPE[businessType] || CRAFT_BY_TYPE.ecommerce,
-    // ⚠️ INCIDENTAL DISPLAYS STAY DARK. A NomoHaus ad came back with a washing-machine
-    // panel reading "WRSH CORPLETE" — the model will letter any screen it draws, and
-    // small background lettering is where it misspells. A dark panel is what an appliance
-    // actually looks like most of the time, so this costs the shot nothing and removes
-    // the whole failure. Stated as what to draw, since naming misspelling invites it.
-    "Any screen or display on a background object — an appliance panel, a phone on a "
-    + "counter, a monitor across the room — is dark, off, or turned away. Words belong to "
-    + "the product and the headline, not to the furniture.",
+    // ⚠️ INCIDENTAL SURFACES CARRY NO WORDS. Small background lettering is where the model
+    // misspells: an appliance panel came back "WRSH CORPLETE", and a styled living room came
+    // back with garbled book spines on the credenza. Scoping this to SCREENS was the first
+    // fix and it was too narrow — the failure is any surface the model chooses to letter, so
+    // this names the three things allowed to carry words and blanks the rest. Blank is also
+    // what these read as at a glance, so it costs the shot nothing. Stated as what to draw:
+    // naming the misspelling is what invites it.
+    "Words in the frame belong to three things only: the headline, the advertised product's "
+    + "own label, and the advertiser's mark. Every other surface that could carry lettering "
+    + "is drawn blank, textured, or turned away — a book spine is a band of colour, an "
+    + "appliance panel is dark, packaging on a shelf is plain, wall art is abstract. That is "
+    + "what they look like at a glance anyway.",
     // ⚠️ CROP IN. The registers already say "cropped close" and it still came back as a
     // laptop sitting small on a desk with the interface unreadable at feed size — the ad
     // showed a computer rather than the thing being sold. "Close" is a preference; a

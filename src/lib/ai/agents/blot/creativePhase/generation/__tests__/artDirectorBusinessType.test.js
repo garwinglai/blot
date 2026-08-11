@@ -332,21 +332,35 @@ describe("the interface crop", () => {
 });
 
 /**
- * ⚠️ INCIDENTAL DISPLAYS STAY DARK. A NomoHaus ad came back with a washing-machine panel
- * reading "WRSH CORPLETE". The model letters any screen it draws, and small background
- * lettering is exactly where it misspells — which makes a paid ad unusable over a detail
- * nobody asked for. A dark panel is what an appliance looks like most of the time.
+ * ⚠️ INCIDENTAL SURFACES CARRY NO WORDS. Small background lettering is exactly where the
+ * model misspells, which makes a paid ad unusable over a detail nobody asked for. Two
+ * observed failures: an appliance panel reading "WRSH CORPLETE", and a styled living room
+ * with garbled book spines on the credenza. The first fix covered SCREENS only and the book
+ * spines walked straight through it, so the rule now names the three things allowed to carry
+ * words and blanks every other surface.
  */
-describe("background screens", () => {
-  it("tells every business type to leave them off", () => {
+describe("incidental background lettering", () => {
+  it("tells every business type to leave it off", () => {
     for (const industry of ["Pet supplies ecommerce", "B2B SaaS platform", "Barber shop"]) {
       const b = buildArtDirectorPrompt({ business: { industry } });
-      expect(b).toMatch(/is dark, off, or turned away/);
+      expect(b).toMatch(/drawn blank, textured, or turned away/);
     }
   });
 
   it("says where words DO belong, rather than only what to leave out", () => {
     const b = buildArtDirectorPrompt({ business: { industry: "Pet supplies ecommerce" } });
-    expect(b).toMatch(/Words belong to the product and the headline, not to the furniture/);
+    expect(b).toMatch(/Words in the frame belong to three things only/);
+  });
+
+  // The screen case that prompted the original rule must survive the widening.
+  it("still covers screens and panels, not just the new surfaces", () => {
+    const b = buildArtDirectorPrompt({ business: { industry: "Pet supplies ecommerce" } });
+    expect(b).toMatch(/appliance panel is dark/);
+  });
+
+  // The regression that motivated the rewrite: a book spine is a lettered surface too.
+  it("covers book spines, the surface the screens-only rule missed", () => {
+    const b = buildArtDirectorPrompt({ business: { industry: "Pet supplies ecommerce" } });
+    expect(b).toMatch(/book spine is a band of colour/);
   });
 });
