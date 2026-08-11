@@ -474,6 +474,14 @@ export function buildArtDirectorPrompt({
     "",
     "[THE MEDIUM — WRITE THE SHOT TO THIS]",
     CRAFT_BY_TYPE[businessType] || CRAFT_BY_TYPE.ecommerce,
+    // ⚠️ INCIDENTAL DISPLAYS STAY DARK. A NomoHaus ad came back with a washing-machine
+    // panel reading "WRSH CORPLETE" — the model will letter any screen it draws, and
+    // small background lettering is where it misspells. A dark panel is what an appliance
+    // actually looks like most of the time, so this costs the shot nothing and removes
+    // the whole failure. Stated as what to draw, since naming misspelling invites it.
+    "Any screen or display on a background object — an appliance panel, a phone on a "
+    + "counter, a monitor across the room — is dark, off, or turned away. Words belong to "
+    + "the product and the headline, not to the furniture.",
     // ⚠️ CROP IN. The registers already say "cropped close" and it still came back as a
     // laptop sitting small on a desk with the interface unreadable at feed size — the ad
     // showed a computer rather than the thing being sold. "Close" is a preference; a

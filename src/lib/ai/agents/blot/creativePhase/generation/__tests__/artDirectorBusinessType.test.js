@@ -330,3 +330,23 @@ describe("the interface crop", () => {
     expect(b).not.toMatch(/fills at least half the frame/);
   });
 });
+
+/**
+ * ⚠️ INCIDENTAL DISPLAYS STAY DARK. A NomoHaus ad came back with a washing-machine panel
+ * reading "WRSH CORPLETE". The model letters any screen it draws, and small background
+ * lettering is exactly where it misspells — which makes a paid ad unusable over a detail
+ * nobody asked for. A dark panel is what an appliance looks like most of the time.
+ */
+describe("background screens", () => {
+  it("tells every business type to leave them off", () => {
+    for (const industry of ["Pet supplies ecommerce", "B2B SaaS platform", "Barber shop"]) {
+      const b = buildArtDirectorPrompt({ business: { industry } });
+      expect(b).toMatch(/is dark, off, or turned away/);
+    }
+  });
+
+  it("says where words DO belong, rather than only what to leave out", () => {
+    const b = buildArtDirectorPrompt({ business: { industry: "Pet supplies ecommerce" } });
+    expect(b).toMatch(/Words belong to the product and the headline, not to the furniture/);
+  });
+});
