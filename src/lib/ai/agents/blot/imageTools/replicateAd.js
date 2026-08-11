@@ -25,6 +25,7 @@ import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplication
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { SAVE_IMAGE_STEP } from "./imageProgress";
 import { resolveReplicationImages } from "./resolveReplicationImages";
+import { measureImageRatio } from "@/lib/ads/creative/measureImageRatio";
 
 export function createReplicateAdTool(context) {
   return tool({
@@ -156,10 +157,16 @@ export function createReplicateAdTool(context) {
         // Progress starts inside renderCreative, past the resolution +
         // clarification gates above: a turn that stops to ask which image is the
         // reference should not flash a checklist.
+        // Keep the reference's own shape rather than trusting the model to
+        // follow it. Left unpinned, a square reference comes back slightly off
+        // square (1104x960 in testing) and Meta crops the layout we just
+        // reproduced. Unmeasurable → omit, which is the old behaviour.
+        const referenceRatio = await measureImageRatio(referenceUrl);
         const result = await renderCreative({
           intent: "replicate",
           approvedPrompt: instruction,
           imageUrls: [referenceUrl, ...elementUrls, ...(logoUrl ? [logoUrl] : [])],
+          ...(referenceRatio ? { aspectRatio: referenceRatio } : {}),
           needsText: true,
           model: context?.imageModel,
           ctx: context,

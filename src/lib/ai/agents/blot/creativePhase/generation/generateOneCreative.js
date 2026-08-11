@@ -52,6 +52,7 @@ import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateSingleAd } from "./generateSingleAd";
 import { generateReplicationConcept } from "./generateReplicationConcept";
 import { logEvent } from "@/lib/utils/eventLog";
+import { measureImageRatio } from "@/lib/ads/creative/measureImageRatio";
 
 // fetchProductGrounding lives in @/lib/ai/shared/productImages (imported above)
 // — shared with the generate_ad image tool instead of duplicated here.
@@ -305,6 +306,14 @@ async function generateOneCreativeImpl({
       fidelity: replicateExactly ? "exact" : "inspired",
       brandName: resolvedCtx?.business?.name || null,
     });
+    // ...and the reference's CROP is the layout too, so exact must not be forced
+    // to the cohort's ratio — re-framing a portrait reference to come back square
+    // is re-rendering, which is the whole thing exact mode exists to avoid. But
+    // passing NOTHING doesn't hold either: the model follows the source only
+    // approximately, and a square reference came back 1104x960, which Meta then
+    // crops — taking a bite out of the layout we were preserving. So measure the
+    // reference and ask for its own shape. Unmeasurable → omit, as before.
+    const referenceRatio = replicateExactly ? await measureImageRatio(referenceAdUrl) : null;
     const imagePromise = renderCreative({
       intent: "replicate",
       approvedPrompt: instruction,
@@ -314,14 +323,7 @@ async function generateOneCreativeImpl({
       // On exact replication the reference's text blocks ARE the layout being
       // kept, so the model must be one that renders legible in-image text.
       needsText: replicateExactly || undefined,
-      // ...and the reference's CROP is the layout too, so exact passes no ratio.
-      // Forcing one (the cohort default is 1:1) contradicts "keep its composition
-      // and crop exactly" — a portrait reference has to be re-framed to come back
-      // square, and re-framing is re-rendering, which is the whole thing exact
-      // mode exists to avoid. editImage's contract is that omitting it makes the
-      // model follow the source image; the chat replicate_ad path omits it for
-      // this reason and is the one producing faithful replications.
-      ...(replicateExactly ? {} : { aspectRatio }),
+      ...(replicateExactly ? (referenceRatio ? { aspectRatio: referenceRatio } : {}) : { aspectRatio }),
       timeoutMs: CREATIVE_IMAGE_TIMEOUT_MS,
       maxRetries: CREATIVE_IMAGE_MAX_RETRIES,
     });
