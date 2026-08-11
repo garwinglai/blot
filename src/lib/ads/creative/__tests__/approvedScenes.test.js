@@ -11,6 +11,7 @@ import {
   mergeApprovedScenes,
   invalidateStaleScenes,
   persistApprovedScenes,
+  renderAdScenesBlock,
   APPROVED_SCENES_KEY,
 } from "../approvedScenes";
 
@@ -177,6 +178,62 @@ describe("mergeApprovedScenes", () => {
     const { merged, changed } = mergeApprovedScenes([scene()], []);
     expect(changed).toBe(false);
     expect(merged).toHaveLength(1);
+  });
+
+  // ⚠️ THE APPROVAL THAT NEVER LANDED. Approving does not change the scene text or
+  // the hash — it adds a timestamp. When those were the only two fields compared,
+  // "the owner said go" reported no change, the write was skipped, and approved_at
+  // stayed null. The build then bounced as unapproved and Blot re-drafted the shots.
+  it("treats stamping approval on unchanged text as a CHANGE", () => {
+    const draft = scene({ approved_at: null });
+    const { merged, changed } = mergeApprovedScenes([draft], [{ ...draft, approved_at: "2026-08-11T00:00:00.000Z" }]);
+    expect(changed).toBe(true);
+    expect(merged[0].approved_at).toBe("2026-08-11T00:00:00.000Z");
+  });
+
+  it("reports no change when the same approval is re-sent", () => {
+    const { changed } = mergeApprovedScenes([scene()], [scene()]);
+    expect(changed).toBe(false);
+  });
+});
+
+describe("renderAdScenesBlock", () => {
+  // ⚠️ Blot's ONLY memory of the picture beat. A tool result dies at the end of its
+  // turn, so without this block Blot re-drafts on the very turn the user approves.
+  it("is empty when nothing has been drafted", () => {
+    expect(renderAdScenesBlock([])).toBe("");
+    expect(renderAdScenesBlock(null)).toBe("");
+  });
+
+  it("says a drafted shot is awaiting the user and routes to confirm_ad_scenes", () => {
+    const block = renderAdScenesBlock([scene({ approved_at: null, angle_label: "Won't leak" })]);
+    expect(block).toMatch(/Ad 0 — Won't leak: drafted, awaiting/);
+    expect(block).toMatch(/confirm_ad_scenes NOW/);
+    expect(block).toMatch(/Do NOT draft them again/);
+  });
+
+  it("names the revise path so a change request doesn't redraw the whole set", () => {
+    const block = renderAdScenesBlock([scene({ approved_at: null })]);
+    expect(block).toMatch(/`revise`/);
+    expect(block).toMatch(/that ad only/);
+  });
+
+  it("points at build_campaign once every shot is approved", () => {
+    const block = renderAdScenesBlock([scene()]);
+    expect(block).toMatch(/APPROVED/);
+    expect(block).toMatch(/build_campaign/);
+    expect(block).not.toMatch(/confirm_ad_scenes NOW/);
+  });
+
+  it("still asks for the outstanding ad when only some are approved", () => {
+    const block = renderAdScenesBlock([scene(), scene({ ad_index: 1, approved_at: null })]);
+    expect(block).toMatch(/confirm_ad_scenes NOW/);
+    expect(block).not.toMatch(/Every shot is approved/);
+  });
+
+  it("does not dump the scene text — that is a re-describe waiting to happen", () => {
+    const block = renderAdScenesBlock([scene({ approved_at: null })]);
+    expect(block).not.toMatch(/close crop of the pad/);
   });
 });
 

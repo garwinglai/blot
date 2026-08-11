@@ -100,6 +100,56 @@ export function createProposeAdScenesTool(context) {
         });
       }
 
+      // ⚠️⚠️ THE RE-DRAFT LOOP GUARD. This is the whole reason this block exists.
+      //
+      // `toMessages()` rebuilds history as {role, content} only, so TOOL RESULTS NEVER
+      // REACH THE NEXT TURN — Blot has no memory of having called this tool
+      // (project_tool_results_dont_survive_turns). Observed live: the owner said
+      // "looks good", Blot re-called propose_ad_scenes instead of confirm_ad_scenes,
+      // re-drafted both ads, and asked again. Forever. Every lap spent N paid
+      // artDirectAd calls, and because they run at temperature 0.9 the pictures
+      // changed every time, so the owner could never approve the thing they'd read.
+      //
+      // The [AD PICTURES] prompt block gives the model that memory back, but a prompt
+      // is not a guard — this repo already learned that the hard way with the
+      // generate_ad question flow. So the tool refuses to redraw: a plain call with
+      // live drafts already on file returns THOSE, unchanged and unpaid for, and
+      // points at confirm_ad_scenes. Only an explicit `revise` redraws.
+      if (!revise) {
+        const live = targets.every((ad) => {
+          const stored = existing.find((s) => s.ad_index === ad.ad_index);
+          if (!stored?.scene) return false;
+          const currentHash = angleHash({
+            label: ad.angle_label,
+            hook: ad.hook || null,
+            buyer_reason: ad.buyer_reason || null,
+          });
+          // A drafted scene is only reusable while it still argues the same thing.
+          return !stored.angle_hash || stored.angle_hash === currentHash;
+        });
+        if (live) {
+          const already = targets.map((ad) => {
+            const stored = existing.find((s) => s.ad_index === ad.ad_index);
+            return { ad_index: ad.ad_index, angle_label: ad.angle_label, scene: stored.scene };
+          });
+          const pending = already.filter(
+            (a) => !existing.find((s) => s.ad_index === a.ad_index)?.approved_at,
+          );
+          return JSON.stringify({
+            scenes: already,
+            already_drafted: true,
+            awaiting: pending.length ? "user_confirmation" : "nothing",
+            say_to_user: pending.length
+              ? "These shots were ALREADY drafted and shown to the user — they are unchanged, "
+                + "and no new ones were written. Do NOT describe them again. If the user has just "
+                + "approved them (\"looks good\", \"go\", \"good to go\"), call confirm_ad_scenes "
+                + "NOW. If they asked for a change, call propose_ad_scenes again with `revise` for "
+                + "that one ad. If they said something else, answer it without re-drafting."
+              : "These shots are already approved. Call build_campaign.",
+          });
+        }
+      }
+
       const brandKit = context.brandKit || null;
       const business = {
         name: brandKit?.business_name || null,

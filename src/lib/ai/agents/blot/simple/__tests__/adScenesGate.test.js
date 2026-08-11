@@ -30,7 +30,28 @@ vi.mock("@/lib/ads/creative/approvedScenes", async (orig) => {
 
 const { createProposeAdScenesTool } = await import("../proposeAdScenes");
 const { createConfirmAdScenesTool } = await import("../confirmAdScenes");
-const { angleHash } = await import("@/lib/ads/creative/approvedScenes");
+const { angleHash, mergeApprovedScenes } = await import("@/lib/ads/creative/approvedScenes");
+
+/**
+ * The mock has to MIRROR onto the conversation, because the real one does.
+ *
+ * confirm_ad_scenes verifies approval by re-reading the state rather than trusting a
+ * return flag — deliberately, since the bug it exists to catch was a persist that
+ * reported success-ish while approved_at stayed null. A mock that skips the mirror
+ * doesn't just miss that; it makes the honest code look broken.
+ */
+const mirroringPersist = async ({ conversation, scenes }) => {
+  const existing = conversation?.metadata?.approved_ad_scenes?.scenes || [];
+  const { merged, changed } = mergeApprovedScenes(existing, scenes);
+  if (!changed) return { persisted: false, skipped: "no_change" };
+  if (conversation) {
+    conversation.metadata = {
+      ...(conversation.metadata || {}),
+      approved_ad_scenes: { scenes: merged },
+    };
+  }
+  return { persisted: true, count: merged.length };
+};
 
 const ANGLES = [
   { ad_index: 0, angle_label: "Automation", hook: "Ads that run themselves", buyer_reason: "drowning in manual work" },
@@ -50,7 +71,7 @@ const ctx = (over = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   fetchProductGrounding.mockResolvedValue(null);
-  persistApprovedScenes.mockResolvedValue({ persisted: true, count: 1 });
+  persistApprovedScenes.mockImplementation(mirroringPersist);
   artDirectAd.mockImplementation(async ({ angle }) => ({
     prompt: `a shot for ${angle.label}`,
     direction_summary: null,
@@ -213,6 +234,86 @@ describe("propose_ad_scenes", () => {
     expect(artDirectAd.mock.calls[0][0].product).toEqual({ title: "Ellie Pad", description: "a pad" });
   });
 
+  // ⚠️⚠️ THE RE-DRAFT LOOP. Observed live and it burned real credits.
+  //
+  // A tool result never survives into the next turn (toMessages drops it), so on the
+  // turn the owner says "looks good" Blot has no memory of having drafted anything
+  // and calls propose_ad_scenes again. artDirectAd runs at temperature 0.9, so the
+  // pictures came back DIFFERENT every lap — the owner could never approve the shot
+  // they had just read, and each lap cost N paid art-director calls.
+  //
+  // The prompt block gives Blot the memory back, but the guard has to be in the TOOL:
+  // this repo already learned that a prompt-only fix doesn't hold.
+  describe("a repeat call with drafts already on file", () => {
+    const liveDrafts = () => ctx({
+      conversation: {
+        metadata: {
+          approved_ad_scenes: {
+            scenes: ANGLES.map((a) => ({
+              ad_index: a.ad_index,
+              scene: `a shot for ${a.angle_label}`,
+              angle_label: a.angle_label,
+              angle_hash: angleHash({
+                label: a.angle_label, hook: a.hook, buyer_reason: a.buyer_reason,
+              }),
+              approved_at: null,
+              source: "blot",
+            })),
+          },
+        },
+      },
+    });
+
+    it("spends NOTHING and re-draws nothing", async () => {
+      await createProposeAdScenesTool(liveDrafts()).execute({ ads: ANGLES });
+      expect(artDirectAd).not.toHaveBeenCalled();
+      expect(persistApprovedScenes).not.toHaveBeenCalled();
+    });
+
+    it("returns the SAME shots the owner already read, unchanged", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(liveDrafts()).execute({ ads: ANGLES }));
+      expect(out.already_drafted).toBe(true);
+      expect(out.scenes.map((s) => s.scene)).toEqual([
+        "a shot for Automation", "a shot for Guarantee", "a shot for Agency cost",
+      ]);
+    });
+
+    it("routes Blot to confirm_ad_scenes instead of asking again", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(liveDrafts()).execute({ ads: ANGLES }));
+      expect(out.say_to_user).toMatch(/confirm_ad_scenes/);
+      expect(out.say_to_user).toMatch(/ALREADY drafted/);
+      expect(out.awaiting).toBe("user_confirmation");
+    });
+
+    // The guard must not freeze a STALE shot in place. An angle rewrite changes what
+    // the picture has to argue, so that ad genuinely needs re-drafting.
+    it("still re-drafts when the angle itself was rewritten", async () => {
+      const moved = [
+        { ...ANGLES[0], hook: "a completely different promise" },
+        ANGLES[1], ANGLES[2],
+      ];
+      await createProposeAdScenesTool(liveDrafts()).execute({ ads: moved });
+      expect(artDirectAd).toHaveBeenCalledTimes(3);
+    });
+
+    it("still re-drafts an ad added to the set after the first pass", async () => {
+      const plusOne = [...ANGLES, { ad_index: 3, angle_label: "Speed", hook: "live today", buyer_reason: "no time" }];
+      await createProposeAdScenesTool(liveDrafts()).execute({ ads: plusOne });
+      expect(artDirectAd).toHaveBeenCalledTimes(4);
+    });
+
+    it("points at build_campaign once the shots are already approved", async () => {
+      const c = liveDrafts();
+      for (const s of c.conversation.metadata.approved_ad_scenes.scenes) {
+        s.approved_at = "2026-08-11T00:00:00Z";
+      }
+      const out = JSON.parse(await createProposeAdScenesTool(c).execute({ ads: ANGLES }));
+      expect(out.say_to_user).toMatch(/build_campaign/);
+      expect(out.awaiting).toBe("nothing");
+      expect(artDirectAd).not.toHaveBeenCalled();
+    });
+  });
+
   it("names the advertiser even with no product photo", async () => {
     await createProposeAdScenesTool(ctx()).execute({ ads: [ANGLES[0]] });
     expect(artDirectAd.mock.calls[0][0].business.name).toBe("Blot");
@@ -265,6 +366,30 @@ describe("confirm_ad_scenes", () => {
     const out = JSON.parse(await createConfirmAdScenesTool(withDrafts([drafted()])).execute({}));
     expect(out.error).toMatch(/Couldn't record the approval/);
     expect(out.approved_ad_indexes).toBeUndefined();
+  });
+
+  // ⚠️ THE APPROVAL THAT NEVER LANDED. mergeApprovedScenes compared only the scene
+  // text and the angle hash, so stamping approval on unchanged text reported
+  // "no_change", skipped the write, and left approved_at null — while this tool read
+  // the stale state back and told Blot the ads were STILL unapproved. Blot then
+  // re-drafted them. That was the loop, and it needed no model mistake at all.
+  it("actually persists the stamp when the scene text is unchanged", async () => {
+    const conv = withDrafts([drafted(), drafted({ ad_index: 1 })]);
+    const out = JSON.parse(await createConfirmAdScenesTool(conv).execute({}));
+    expect(out.error).toBeUndefined();
+    expect(out.awaiting_approval).toBeUndefined();
+    const after = conv.conversation.metadata.approved_ad_scenes.scenes;
+    for (const s of after) expect(s.approved_at).toBeTruthy();
+  });
+
+  it("never reports approval the state does not show", async () => {
+    // A persist that lands nothing, however it dresses up its return value.
+    persistApprovedScenes.mockResolvedValue({ persisted: false, skipped: "no_change" });
+    const out = JSON.parse(await createConfirmAdScenesTool(withDrafts([drafted()])).execute({}));
+    expect(out.error).toMatch(/Couldn't record the approval/);
+    expect(out.approved_ad_indexes).toBeUndefined();
+    // And it must not send Blot back to re-draft what the user already read.
+    expect(out.suggestion).toMatch(/Do NOT re-draft/);
   });
 
   it("clears Blot to build once nothing is outstanding", async () => {

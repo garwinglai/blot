@@ -66,17 +66,29 @@ export function createConfirmAdScenesTool(context) {
         scenes: targets.map((s) => ({ ...s, approved_at: approvedAt })),
       });
 
-      // A write that didn't land is NOT an approval. Say so and keep the gate shut.
-      if (!result.persisted && result.skipped !== "no_change") {
+      // A write that didn't land is NOT an approval. Verify against the state itself
+      // rather than trusting the persist flags: the one time this broke, persist
+      // reported a benign "no_change" while approved_at stayed null, and this tool
+      // cheerfully reported the ads as still-unapproved — which sent Blot back to
+      // re-draft them, forever. Whether the stamp is actually ON the scene is the
+      // only question that matters, so ask exactly that.
+      const after = readApprovedScenes(conversation);
+      const targetIndexes = targets.map((s) => s.ad_index);
+      const unstamped = targetIndexes.filter(
+        (i) => !after.find((s) => s.ad_index === i)?.approved_at,
+      );
+      if (unstamped.length > 0) {
         return JSON.stringify({
-          error: "Couldn't record the approval.",
-          suggestion: "Tell the user it didn't save and ask them to confirm again.",
+          error: `Couldn't record the approval for ad(s) ${unstamped.sort((a, b) => a - b).join(", ")}.`
+            + (result.skipped ? ` (${result.skipped})` : ""),
+          suggestion:
+            "The approval did NOT save. Tell the user it didn't save and ask them to "
+            + "confirm once more. Do NOT re-draft the shots — they are unchanged and "
+            + "still on file, and re-drafting would replace what the user just read.",
         });
       }
 
-      const stillDraft = readApprovedScenes(conversation)
-        .filter((s) => !s.approved_at)
-        .map((s) => s.ad_index);
+      const stillDraft = after.filter((s) => !s.approved_at).map((s) => s.ad_index);
 
       return JSON.stringify({
         approved_ad_indexes: targets.map((s) => s.ad_index).sort((a, b) => a - b),

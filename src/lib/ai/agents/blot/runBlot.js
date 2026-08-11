@@ -21,6 +21,7 @@ import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { buildSimplePrompt } from "./simple/buildSimplePrompt";
 import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
 import { collectPriorResearch } from "@/lib/ads/research/priorResearch";
+import { readApprovedScenes } from "@/lib/ads/creative/approvedScenes";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
 import { resolveGatherImageVision } from "./simple/resolveGatherImageVision";
 import { buildSimpleTools } from "./simple/buildSimpleTools";
@@ -449,6 +450,13 @@ async function runBlotImpl(args) {
   // doesn't need to re-search) and ctx (so a re-search is served from the thread).
   const priorResearch = collectPriorResearch(history);
 
+  // Ad pictures already drafted this conversation. Read off the conversation's own
+  // metadata rather than the history for the same reason as above — the tool result
+  // that carried them is gone. Without this the picture beat never closes: on the
+  // turn the user says "looks good", Blot has no record of having drafted anything
+  // and re-drafts instead of confirming.
+  const adScenes = readApprovedScenes(conversation);
+
   const systemPrompt = simpleCreative
     ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone, priorResearch })
     : buildSimplePrompt({
@@ -460,6 +468,9 @@ async function runBlotImpl(args) {
         // What competitor research already ran in this chat, so Blot answers from
         // it instead of paying to pull the same page again.
         priorResearch,
+        // Which ad pictures are drafted vs approved, so a "looks good" routes to
+        // confirm_ad_scenes instead of re-drafting what the user just read.
+        adScenes,
         // Per-turn directives + web-search + product context the route assembled (notification /
         // action / focused-recommendation handoffs, picker selections, multi-action). Previously
         // dropped here — buildSimplePrompt never received it — so those handoffs were silent.

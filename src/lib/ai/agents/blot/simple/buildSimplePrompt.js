@@ -23,6 +23,7 @@ import {
 import { getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { renderPriorResearchBlock } from "@/lib/ads/research/priorResearch";
+import { renderAdScenesBlock } from "@/lib/ads/creative/approvedScenes";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import {
@@ -207,6 +208,9 @@ export function buildSimplePrompt({
   priorKnowledge = null,
   // Competitor searches already run in this conversation (collectPriorResearch).
   priorResearch = [],
+  // Ad pictures already drafted this conversation (readApprovedScenes). Without
+  // these the picture beat cannot finish — see renderAdScenesBlock.
+  adScenes = [],
   hasCampaignContext = false,
   mode = null,
   timeZone = null,
@@ -287,6 +291,12 @@ export function buildSimplePrompt({
   // its turn and Blot re-buys the same Ad Library page a few turns later.
   const priorResearchBlock = renderPriorResearchBlock(priorResearch);
   if (priorResearchBlock) parts.push(priorResearchBlock);
+
+  // Pictures already drafted this chat. Same family again: a tool result dies at the
+  // end of its turn, so without this Blot forgets it drafted them and re-drafts on
+  // the very turn the user says "looks good".
+  const adScenesBlock = renderAdScenesBlock(adScenes);
+  if (adScenesBlock) parts.push(adScenesBlock);
 
   // Format decider — only when planning/building a campaign, never on analyze
   // turns (a live campaign's formats are already set; analysis proposes new ones
