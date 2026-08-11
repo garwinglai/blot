@@ -20,6 +20,7 @@
 
 import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai";
+import { logEvent } from "@/lib/utils/eventLog";
 import { angleStrategyGuidance } from "./frameworks.js";
 
 const REPLICATION_CONCEPT_TIMEOUT_MS = 30000;
@@ -32,10 +33,19 @@ export const replicationConceptSchema = z.object({
     .describe(
       "FIRST: read the reference ad — its composition, framing, camera angle, lighting, color palette, mood, and energy — then say how you'll stage the user's product in that same style to serve the angle. Then write the scene.",
     ),
+  // ⚠️ THE CAP HAS TO AGREE WITH WHAT THE PROMPT ASKS FOR. It was 600 characters —
+  // about 90 words — while the prompt orders the model to NAME the composition,
+  // framing, camera angle, lighting, palette, mood AND the staging. Those two
+  // instructions contradict each other, so the model wrote the paragraph it was asked
+  // for, the schema rejected it, all three models in the chain failed the same way,
+  // and the call returned null. In the build that degraded silently to the bare rails;
+  // in the picture beat it surfaced as "the scene draft hit a snag" on the one ad the
+  // owner had hand-picked a reference for. Same family as the contradictory image
+  // rules: when a limit and an instruction disagree, the output is the casualty.
   scene: z
     .string()
     .min(20)
-    .max(600)
+    .max(1400)
     .describe(
       "A concrete art direction for an image model that RECREATES the reference ad's look with the user's product as the hero. Name the composition, framing, lighting, palette, mood, and exactly how the product is placed or used — translated to THIS product, not the reference's. Describe only how to stage the world; the product's appearance is locked from its own photo, and the reference's text, logos, and its own product are NOT reproduced. One vivid, shootable paragraph. No text, headlines, or logos in the image.",
     ),
@@ -157,7 +167,25 @@ export async function generateReplicationConcept({
     if (!scene) return null;
     return { scene, reasoning: object.visual_reasoning || null };
   } catch (err) {
+    // ⚠️ A console.warn is invisible in production, and this call failing is not a
+    // small thing: it is the difference between copying the ad the owner chose and
+    // inventing something else. It failed for MONTHS behind a silent fallback because
+    // nothing outside the dev terminal ever recorded a reason. Same rule as the Fal
+    // failures — the user gets a plain message, the full reason goes to event_logs.
     console.warn("[generateReplicationConcept] failed:", err?.message, { angle: angle?.label });
+    try {
+      await logEvent({
+        level: "warn",
+        source: "creative-replication",
+        eventType: "replication_concept.failed",
+        message: `Couldn't read the reference ad: ${err?.message || "unknown error"}`,
+        context: {
+          angle_label: angle?.label || null,
+          has_product_photo: (productImageUrls || []).filter(Boolean).length > 0,
+          error_name: err?.name || null,
+        },
+      });
+    } catch {}
     return null;
   }
 }

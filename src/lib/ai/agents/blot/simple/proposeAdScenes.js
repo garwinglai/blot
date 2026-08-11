@@ -226,6 +226,28 @@ export function createProposeAdScenesTool(context) {
         const referenceImage = resolveReference(ad.reference);
         if (referenceImage) {
           const fidelity = ad.reference?.fidelity === "exact" ? "exact" : "inspired";
+          // ⚠️ EXACT DOES NOT GET WRITTEN UP. The build path skips the art director on
+          // exact replication on purpose — describing a layout in words and
+          // re-rendering it cannot return the original, and that re-description is the
+          // single biggest source of drift. Writing a scene here would reintroduce it
+          // AND put the owner in the position of approving prose that is not what
+          // governs the render. What they approve on exact is the INTENT, which is
+          // short, honest, and exactly what happens.
+          const swapOnly = `Your shared ad's exact layout, composition, and crop, with `
+            + `${business.name || "your"} branding and words swapped in for the original's.`;
+          if (fidelity === "exact") {
+            return {
+              ad_index: ad.ad_index,
+              angle_label: ad.angle_label,
+              angle_hash: angleHash(angle),
+              scene: swapOnly,
+              summary: null,
+              source: revise ? "user_edited" : "blot",
+              reference_asset_id: referenceImage.asset_id || null,
+              fidelity,
+            };
+          }
+
           const concept = await generateReplicationConcept({
             creativeCtx: { business: { industry: business.industry, target_audience: business.audience } },
             angle,
@@ -233,18 +255,25 @@ export function createProposeAdScenesTool(context) {
             productImageUrls,
             referenceAdUrl: referenceImage.url,
           });
-          // No silent fall-through to inventing a scene: the owner asked for THIS
-          // image copied, and a made-up shot presented as the copy is the bug.
-          if (!concept?.scene) return { ad_index: ad.ad_index, error: "draft_failed" };
+          // ⚠️ A FAILED READ MUST NOT BECOME AN INVENTED SCENE, and it must not kill the
+          // ad either. Failing it outright is what surfaced as "the scene draft hit a
+          // snag" on the one ad the owner hand-picked a reference for — the worst ad to
+          // lose. So fall back to the restaging intent: less specific than a written
+          // scene, but true, and the rails in buildReplicationInstruction still carry
+          // the look. Never a made-up shot presented as the copy.
+          const scene = concept?.scene?.trim()
+            || `Your shared ad's look and composition restaged for ${business.name || "this business"}: `
+              + "same framing, lighting, and palette, with this business's own subject in the hero spot.";
           return {
             ad_index: ad.ad_index,
             angle_label: ad.angle_label,
             angle_hash: angleHash(angle),
-            scene: concept.scene,
+            scene,
             summary: null,
             source: revise ? "user_edited" : "blot",
             reference_asset_id: referenceImage.asset_id || null,
             fidelity,
+            ...(concept?.scene ? {} : { read_failed: true }),
           };
         }
 
@@ -304,7 +333,11 @@ export function createProposeAdScenesTool(context) {
           scene: s.scene,
           one_line: s.summary,
           ...(s.reference_asset_id
-            ? { copies_the_users_shared_image: true, fidelity: s.fidelity }
+            ? {
+                copies_the_users_shared_image: true,
+                fidelity: s.fidelity,
+                ...(s.read_failed ? { reference_read_failed: true } : {}),
+              }
             : {}),
         })),
         ...(failed.length ? { failed_ad_indexes: failed } : {}),
@@ -322,8 +355,17 @@ export function createProposeAdScenesTool(context) {
           + "this turn. If they name a change, call propose_ad_scenes again with "
           + "`revise`. If they say go, call confirm_ad_scenes."
           + (copied.length
-            ? ` Ad(s) ${copied.map((s) => s.ad_index).join(", ")} were drafted by READING the image `
-              + "the user shared, so say which one copies it and how faithfully."
+            ? ` Ad(s) ${copied.map((s) => s.ad_index).join(", ")} copy the image the user shared, `
+              + "so say which one copies it and how faithfully."
+            : "")
+          + (copied.some((s) => s.read_failed)
+            // Honest, not alarming: the ad still builds from their image, the written
+            // description is just vaguer than usual. Hiding that would have them
+            // approve a specific-sounding plan that was never specific.
+            ? ` For ad(s) ${copied.filter((s) => s.read_failed).map((s) => s.ad_index).join(", ")} `
+              + "the detailed read of their image didn't come through, so that description "
+              + "is general. The ad still builds FROM their image. Say so plainly in one "
+              + "clause and offer to describe it themselves if they want it tighter."
             : "")
           + (failed.length ? ` Ad(s) ${failed.join(", ")} failed to draft — say so and offer a retry.` : ""),
       });

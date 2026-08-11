@@ -363,7 +363,21 @@ describe("propose_ad_scenes", () => {
       }));
       expect(out.scenes[0].copies_the_users_shared_image).toBe(true);
       expect(out.scenes[0].fidelity).toBe("exact");
-      expect(out.say_to_user).toMatch(/READING the image/);
+      expect(out.say_to_user).toMatch(/copy the image the user shared/);
+    });
+
+    // ⚠️ EXACT IS NOT WRITTEN UP. The build skips the art director on exact
+    // replication deliberately: re-describing a layout and re-rendering it cannot
+    // return the original, and that re-description IS the drift. Writing a scene here
+    // would reintroduce it and hand the owner prose that doesn't govern the render.
+    it("does not art-direct an EXACT copy at all — it states the intent", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+        ads: [{ ...ANGLES[0], reference: { asset_id: "asset-ref-1", fidelity: "exact" } }],
+      }));
+      expect(generateReplicationConcept).not.toHaveBeenCalled();
+      expect(artDirectAd).not.toHaveBeenCalled();
+      expect(out.scenes[0].scene).toMatch(/exact layout/i);
+      expect(out.scenes[0].scene).toMatch(/Blot/);
     });
 
     // The model cannot see asset ids it never received. Making it name one is how the
@@ -385,15 +399,37 @@ describe("propose_ad_scenes", () => {
       expect(saved.fidelity).toBe("inspired");
     });
 
-    // ⚠️ NO SILENT FALLBACK. Inventing a shot and presenting it as the copy is worse
-    // than saying the read failed, because it looks like it worked.
-    it("fails the ad rather than inventing a scene when the read comes back empty", async () => {
-      generateReplicationConcept.mockResolvedValue(null);
-      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
-        ads: [{ ...ANGLES[0], reference: { asset_id: "asset-ref-1" } }],
-      }));
-      expect(artDirectAd).not.toHaveBeenCalled();
-      expect(out.error).toMatch(/Couldn't draft/);
+    // ⚠️ A FAILED READ MUST NOT INVENT, AND MUST NOT KILL THE AD. Dogfooded: the read
+    // failed and this returned draft_failed, which reached the owner as "the scene
+    // draft hit a snag" on the one ad they had hand-picked a reference for — the worst
+    // ad in the set to lose. It still must never invent a shot and call it the copy.
+    describe("when the read of their image fails", () => {
+      beforeEach(() => generateReplicationConcept.mockResolvedValue(null));
+
+      it("keeps the ad, on a truthful general description", async () => {
+        const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+          ads: [{ ...ANGLES[0], reference: { asset_id: "asset-ref-1" } }],
+        }));
+        expect(out.error).toBeUndefined();
+        expect(out.scenes).toHaveLength(1);
+        expect(out.scenes[0].scene).toMatch(/restaged for Blot/);
+      });
+
+      it("never invents a scene and passes it off as the copy", async () => {
+        await createProposeAdScenesTool(withShared()).execute({
+          ads: [{ ...ANGLES[0], reference: { asset_id: "asset-ref-1" } }],
+        });
+        expect(artDirectAd).not.toHaveBeenCalled();
+      });
+
+      it("says the read was thin instead of hiding it", async () => {
+        const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+          ads: [{ ...ANGLES[0], reference: { asset_id: "asset-ref-1" } }],
+        }));
+        expect(out.scenes[0].reference_read_failed).toBe(true);
+        expect(out.say_to_user).toMatch(/didn't come through/);
+        expect(out.say_to_user).toMatch(/still builds FROM their image/);
+      });
     });
 
     it("art-directs normally when nothing was shared to copy", async () => {

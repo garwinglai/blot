@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildReplicationConceptPrompt } from "../generateReplicationConcept";
+import { buildReplicationConceptPrompt, replicationConceptSchema } from "../generateReplicationConcept";
 
 const angle = {
   label: "Won't leak on your floors",
@@ -82,5 +82,40 @@ describe("buildReplicationConceptPrompt with no product photo", () => {
     const p = buildReplicationConceptPrompt({ creativeCtx: ctx, angle, product });
     expect(p).toMatch(/Two images are attached/i);
     expect(p).toMatch(/The attached product is the hero/i);
+  });
+});
+
+/**
+ * ⚠️ THE SCHEMA HAS TO ALLOW WHAT THE PROMPT ASKS FOR.
+ *
+ * The scene cap was 600 characters — roughly 90 words — while the prompt orders the
+ * model to NAME the composition, framing, camera angle, lighting, palette, mood AND
+ * the staging. The model wrote the paragraph it was asked for, the schema rejected it,
+ * every model in the chain failed identically, and the call returned null. In the build
+ * that degraded silently to the bare rails; in the picture beat it surfaced to the
+ * owner as "the scene draft hit a snag" on the one ad they'd chosen a reference for.
+ *
+ * A limit that contradicts an instruction makes the output the casualty.
+ */
+describe("replicationConceptSchema", () => {
+  const attributes = ["composition", "framing", "lighting", "palette", "mood"];
+
+  it("accepts a scene that actually names everything the prompt demands", () => {
+    // One concrete sentence per attribute — the honest minimum for that instruction.
+    const scene = attributes
+      .map((a) => `The ${a} mirrors the reference closely, described concretely enough for an image model to hit it without guessing at the intent.`)
+      .join(" ");
+    expect(scene.length).toBeGreaterThan(600);
+    expect(() => replicationConceptSchema.parse({
+      visual_reasoning: "read the reference, then planned the staging around it",
+      scene,
+    })).not.toThrow();
+  });
+
+  it("still rejects a one-liner that names nothing", () => {
+    expect(() => replicationConceptSchema.parse({
+      visual_reasoning: "read the reference, then planned the staging around it",
+      scene: "same vibe",
+    })).toThrow();
   });
 });
