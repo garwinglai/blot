@@ -34,6 +34,7 @@ import { registerForAdIndex } from "@/lib/ai/agents/blot/creativePhase/generatio
 import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 import { angleHash, readApprovedScenes, persistApprovedScenes } from "@/lib/ads/creative/approvedScenes";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
+import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 
 const MAX_ADS = 12;
 
@@ -200,6 +201,19 @@ export function createProposeAdScenesTool(context) {
       };
       const grounded = await fetchProductGrounding(supabase, userId, product_id || null);
       const hasProductPhoto = Boolean(grounded?.image_url);
+
+      // ⚠️ THE MARK HAS TO BE IN THE SCENE THE OWNER APPROVES. generateOneCreative resolves
+      // the logo and wires it into the render, but an approved scene SKIPS the art director
+      // entirely — so unless the mark is written into the scene here, that wiring is dead
+      // code for every campaign ad and the ad ships unsigned. Dogfooded 2026-08-11: a
+      // NomoHaus ad came back beautiful and anonymous.
+      //
+      // Same product-photo condition as the render: with a photo the real artwork rides
+      // along as the last image, without one the name is set as type.
+      const adLogoUrl = hasProductPhoto ? await resolveBrandLogoUrl(supabase, userId) : null;
+      const brandMark = business.name || adLogoUrl
+        ? { name: business.name || null, hasArtwork: Boolean(adLogoUrl) }
+        : null;
       const businessType = resolveBusinessType({ industry: business.industry, hasProductPhoto });
 
       // Slots are known before any call runs, so every ad can be told what the
@@ -320,6 +334,7 @@ export function createProposeAdScenesTool(context) {
             ? existing.find((s) => s.ad_index === ad.ad_index)?.scene || null
             : null,
           productImageUrls,
+          brandMark,
         });
 
         if (!directed?.prompt) return { ad_index: ad.ad_index, error: "draft_failed" };

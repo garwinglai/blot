@@ -533,3 +533,29 @@ describe("confirm_ad_scenes", () => {
     expect(out.say_to_user).toMatch(/may call build_campaign/);
   });
 });
+
+/**
+ * ⚠️ THE MARK MUST BE IN THE SCENE THE OWNER APPROVES.
+ *
+ * generateOneCreative resolves the logo and wires it into the render, but an approved
+ * scene SKIPS the art director entirely — so unless the mark is written into the scene
+ * HERE, that wiring is dead code for every campaign ad. Dogfooded 2026-08-11: a NomoHaus
+ * ad came back beautiful and completely anonymous.
+ */
+describe("signing the ad", () => {
+  it("passes the mark to the art director so it lands in the approved scene", async () => {
+    fetchProductGrounding.mockResolvedValue({ title: "Ellie Pad", image_url: "https://cdn/ellie.png" });
+    await createProposeAdScenesTool(ctx()).execute({ ads: [ANGLES[0]] });
+    expect(artDirectAd.mock.calls[0][0].brandMark).toEqual(
+      expect.objectContaining({ name: "Blot" }),
+    );
+  });
+
+  it("signs with the NAME, not artwork, when there is no product photo", async () => {
+    fetchProductGrounding.mockResolvedValue(null);
+    await createProposeAdScenesTool(ctx()).execute({ ads: [ANGLES[0]] });
+    // No photo means the logo would be the only image, and this repo has the scar for
+    // that: the nearest url to hand got rendered AS the product.
+    expect(artDirectAd.mock.calls[0][0].brandMark).toEqual({ name: "Blot", hasArtwork: false });
+  });
+});
