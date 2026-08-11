@@ -434,6 +434,14 @@ async function generateOneCreativeImpl({
   // Trimmed, not just truthy: a whitespace-only scene would short-circuit here and
   // then be rejected by renderCreative's gate, turning a malformed row into a failed
   // build instead of a normal art-directed one.
+  // ⚠️ SIGN THE AD. Only alongside a product photo: with no photo the logo would be the
+  // only image and this repo has the scar for that — the nearest url to hand got rendered
+  // AS the product. Productless ads sign with the name as type instead.
+  const adLogoUrl = hasProductPhoto ? await resolveBrandLogoUrl(supabase, userId) : null;
+  const adBrandMark = resolvedCtx?.business?.name || adLogoUrl
+    ? { name: resolvedCtx?.business?.name || null, hasArtwork: Boolean(adLogoUrl) }
+    : null;
+
   const approvedText = typeof approvedScene?.scene === "string" ? approvedScene.scene.trim() : "";
   const directed = approvedText
     ? { prompt: approvedText, summary: null }
@@ -466,6 +474,7 @@ async function generateOneCreativeImpl({
     // template mode had, except the rest of the ad now gets designed instead
     // of rendered literally.
     userScene: userScene || null,
+    brandMark: adBrandMark,
     // Carousel card role. It lives in `direction` too, but `direction` is only
     // read by the TEMPLATE fallback — so without this, every card in a carousel
     // was getting a byte-identical brief and coming back as the same shot N times.
@@ -549,7 +558,8 @@ async function generateOneCreativeImpl({
   const imagePromise = renderCreative({
     intent: "scene",
     approvedPrompt: instruction,
-    imageUrls: hasProductPhoto ? seedUrls : [],
+    // The logo rides LAST so the brief's ordinal ("the LAST image is the logo") holds.
+    imageUrls: hasProductPhoto ? [...seedUrls, adLogoUrl].filter(Boolean) : [],
     ctx,
     model: ctx?.imageModel,
     aspectRatio,

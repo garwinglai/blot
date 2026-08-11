@@ -267,3 +267,66 @@ describe("depicted interface content", () => {
     }
   });
 });
+
+/**
+ * ⚠️ SIGN THE AD, SMALL. Every generated ad went out unbranded — only the replication
+ * carried a mark, inherited from the reference. For a business nobody has heard of, an
+ * unsigned ad spends its impression teaching them nothing to come back to. The failure
+ * mode in the other direction is a logo big enough to look like the subject, so the
+ * words "small", "corner" and "not the subject" are the load-bearing part.
+ */
+describe("the advertiser's mark", () => {
+  it("is absent when there is nothing to sign with", () => {
+    expect(buildArtDirectorPrompt({})).not.toMatch(/ADVERTISER'S MARK/);
+  });
+
+  it("names the LAST image as the logo when artwork is attached", () => {
+    const b = buildArtDirectorPrompt({ brandMark: { name: "Blot", hasArtwork: true } });
+    expect(b).toMatch(/LAST image attached is this advertiser's own logo for Blot/);
+    expect(b).toMatch(/reproduced exactly as given and never/);
+  });
+
+  it("falls back to the name as plain type when there is no artwork", () => {
+    const b = buildArtDirectorPrompt({ brandMark: { name: "Blot", hasArtwork: false } });
+    expect(b).toMatch(/small in one corner as plain clean type/);
+    expect(b).not.toMatch(/LAST image attached/);
+  });
+
+  it("keeps it small and out of the way in both modes", () => {
+    for (const hasArtwork of [true, false]) {
+      const b = buildArtDirectorPrompt({ brandMark: { name: "Blot", hasArtwork } });
+      expect(b).toMatch(/small in one corner/);
+      expect(b).toMatch(/not the subject|never becomes the subject/);
+    }
+  });
+
+  // The text budget declares itself "the COMPLETE set of designed ad text", so without
+  // an explicit exemption that budget reads as forbidding the mark.
+  it("exempts itself from the text budget out loud", () => {
+    const b = buildArtDirectorPrompt({ brandMark: { name: "Blot", hasArtwork: true }, headline: "Fire your agency" });
+    expect(b).toMatch(/in ADDITION to the text budget/);
+  });
+});
+
+/**
+ * ⚠️ CROP IN. The registers already said "cropped close" and an ad still came back as a
+ * laptop sitting small on a desk with its interface unreadable at feed size — a picture
+ * of a computer rather than an ad. "Close" is a preference; half the frame is a spec.
+ */
+describe("the interface crop", () => {
+  it("gives software a concrete fraction of the frame", () => {
+    const b = buildArtDirectorPrompt({ hasProductPhoto: false, business: { industry: "SaaS" } });
+    expect(b).toMatch(/fills at least half the frame/);
+    expect(b).toMatch(/readable on a phone/);
+  });
+
+  it("names the failure it is preventing", () => {
+    const b = buildArtDirectorPrompt({ hasProductPhoto: false, business: { industry: "SaaS" } });
+    expect(b).toMatch(/picture of a computer rather than an ad/);
+  });
+
+  it("does NOT impose it on a physical product, where the whole object is the shot", () => {
+    const b = buildArtDirectorPrompt({ hasProductPhoto: true, business: { industry: "Pet supplies" } });
+    expect(b).not.toMatch(/fills at least half the frame/);
+  });
+});

@@ -196,6 +196,9 @@ export async function artDirectAd({
   assignedRegister = null,
   peerRegisters = [],
   productImageUrls = [],
+  // The advertiser's own mark: { name, hasArtwork }. Passed straight to the brief so the
+  // art director composes a place for it, rather than having it stapled on afterwards.
+  brandMark = null,
 }) {
   try {
     const hasReference = (productImageUrls || []).filter(Boolean).length > 0;
@@ -204,6 +207,7 @@ export async function artDirectAd({
       siblingDirections, userScene, cardScene, replacingDirection, assignedRegister,
       peerRegisters,
       hasProductPhoto: hasReference,
+      brandMark,
     });
 
     const content = [{ type: "text", text: brief }];

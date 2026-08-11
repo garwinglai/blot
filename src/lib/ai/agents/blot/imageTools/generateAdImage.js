@@ -10,11 +10,12 @@
 
 import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
-import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
+import { fetchProductGrounding, resolveProductIdByName } from "@/lib/ai/shared/productImages";
 import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
 import { registerForAdIndex } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
 import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 import { SAVE_IMAGE_STEP } from "./imageProgress";
+import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import {
   draftId,
   readChatDrafts,
@@ -74,6 +75,8 @@ export async function generateAdImage(context, {
   // What the user asked to change about a draft they have already seen, in their words.
   // The only thing that re-drafts while one is pending — see the guard below.
   changes = null,
+  // A product NAME in the user's words, when no id was resolvable. See below.
+  productName = null,
 }) {
   // The gate needs somewhere durable to park the draft. Every chat caller has a
   // conversation; a caller without one is not a chat turn and has no owner reading
@@ -138,9 +141,28 @@ export async function generateAdImage(context, {
   // of the product.
   // An approved render is told to arrive with draft_id and nothing else, so the ids come
   // off the draft itself when the call does not repeat them.
+  // A name the user typed in prose resolves here rather than coming back as "type @ to
+  // pick the product" — the answer is in their own catalog and they already said it.
+  const namedId = (productIds || []).length || productImageUrls?.length
+    ? null
+    : await resolveProductIdByName(context.supabase, context.userId, productName);
   const effectiveProductIds = (productIds || []).length
     ? productIds
-    : (storedDraft?.product_ids || []);
+    : (storedDraft?.product_ids || (namedId ? [namedId] : []));
+
+  // A name that matched nothing, or matched two products, must NOT fall through to a
+  // productless ad — that would quietly build the wrong thing and look like it worked.
+  // This is the one case where asking is right, because the ambiguity is real.
+  if (productName && !namedId && effectiveProductIds.length === 0 && !productImageUrls?.length) {
+    return {
+      ok: false,
+      error: `Couldn't pin down "${productName}" in the catalog.`,
+      suggestion:
+        "Either no product matches that name or more than one does. Ask the user which one "
+        + "they mean, listing the close matches from consult_product_catalog so they can "
+        + "just say the name rather than hunting for a chip.",
+    };
+  }
   const slots = Math.max((productImageUrls || []).length, effectiveProductIds.length);
   const products = await Promise.all(
     Array.from({ length: slots }, async (_, i) => {
@@ -186,6 +208,21 @@ export async function generateAdImage(context, {
   //
   // Returns null on failure or timeout and we fall straight through to the
   // template, same as the campaign path.
+  // ⚠️ ONLY ALONGSIDE A PRODUCT PHOTO. With a photo the model already has a
+  // "keep this exactly" reference and handles a second one fine. With NO photo the logo
+  // would be the ONLY image, and this repo has the scar for that: the nearest url to
+  // hand got rendered AS the product. Productless ads sign with the NAME as type instead,
+  // which nano-banana renders well and cannot mistake for a subject.
+  // Resolved once, for both the brief and the render. An approved draft skips the brief
+  // (its words are already agreed) but STILL needs the artwork, or the approved text would
+  // name a last image that never arrives.
+  const logoUrl = hasProductPhoto
+    ? await resolveBrandLogoUrl(context.supabase, context.userId)
+    : null;
+  const brandMark = !storedDraft && (business.name || logoUrl)
+    ? { name: business.name || null, hasArtwork: Boolean(logoUrl) }
+    : null;
+
   // Skipped entirely when rendering an approved draft: re-art-directing would write a
   // different shot than the one the owner read, and charge an LLM call to do it.
   const directed = storedDraft ? null : await artDirectAd({
@@ -234,6 +271,7 @@ export async function generateAdImage(context, {
       resolveBusinessType({ industry: business.industry, hasProductPhoto }),
     ),
     productImageUrls: referenceUrls,
+    brandMark,
   });
 
   const instruction = storedDraft?.prompt || directed?.prompt || buildAdInstruction({
@@ -304,7 +342,8 @@ export async function generateAdImage(context, {
   const result = await renderCreative({
     intent: "ad",
     approvedPrompt: instruction,
-    imageUrls: hasProductPhoto ? referenceUrls : [],
+    // The logo rides LAST so the brief's ordinal ("the LAST image is the logo") holds.
+    imageUrls: hasProductPhoto ? [...referenceUrls, logoUrl].filter(Boolean) : [],
     needsText: hasProductPhoto
       ? undefined
       : Boolean(overlayText || cta || (callouts || []).length),

@@ -7,7 +7,10 @@ const { fetchProductGrounding, runEditImage, runGenerateImage, emitGeneratedImag
   emitGeneratedImage: vi.fn(),
   buildAdInstruction: vi.fn(() => "INSTRUCTION"),
 }));
-vi.mock("@/lib/ai/shared/productImages", () => ({ fetchProductGrounding }));
+vi.mock("@/lib/ai/shared/productImages", () => ({
+  fetchProductGrounding,
+  resolveProductIdByName: async () => null,
+}));
 vi.mock("@/services/fal", () => ({ editImage: runEditImage, generateImage: runGenerateImage }));
 vi.mock("../emitGeneratedImage", () => ({ emitGeneratedImage }));
 vi.mock("@/lib/ads/creative/buildAdInstruction", () => ({ buildAdInstruction }));

@@ -110,6 +110,13 @@ export function createGenerateAdTool(context) {
         + "do not summarise and do not write it yourself. If you have not asked yet, leave this "
         + "off and ask first — generating before asking produces an ad they never had a say in.",
       ),
+      product_name: z.string().max(120).optional().describe(
+        "The product's NAME, when the user named it in prose and you have no id for it "
+        + "(\"make a refresh ad for the Ellie Pad\"). It is resolved against their catalog "
+        + "server-side. Use this instead of asking them to type @ — they already told you "
+        + "which product it is, and asking again for a chip is asking them to do a lookup "
+        + "you can do. Pass product_ids instead whenever you actually have the id.",
+      ),
       changes: z.string().max(400).optional().describe(
         "What the user asked to CHANGE about a picture you already showed them, in their "
         + "words (\"make the headline bigger\", \"lose the laptop\"). Pass this instead of a "
@@ -125,7 +132,7 @@ export function createGenerateAdTool(context) {
         + "seen. To change something, call with no draft_id and describe the change instead.",
       ),
     }),
-    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid, owner_said, draft_id, changes }) => {
+    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid, owner_said, draft_id, changes, product_name }) => {
       try {
         // Both inputs are optional so a catalog product can be named by id alone —
         // but one of them has to say WHAT the ad is of.
@@ -134,7 +141,7 @@ export function createGenerateAdTool(context) {
         // This check ran first and rejected exactly that call, so "go" came back as
         // "which product is this?" and the picture could never be made. Dogfooded on the
         // analysis refresh path, 2026-08-11.
-        if (!draft_id && !product_image_urls?.length && !product_ids?.length) {
+        if (!draft_id && !product_image_urls?.length && !product_ids?.length && !product_name?.trim()) {
           return JSON.stringify({
             error: "I need to know what the ad is of.",
             suggestion: "Pass the catalog product's id, or an image the owner attached.",
@@ -180,6 +187,7 @@ export function createGenerateAdTool(context) {
           avoid,
           draftId: draft_id || null,
           changes: changes || null,
+          productName: product_name || null,
         });
         if (!gen.ok) return JSON.stringify({ error: gen.error, suggestion: gen.suggestion });
         // FIRST CALL: a prompt to read, not a picture. There is no entry to return and

@@ -158,6 +158,11 @@ export function buildArtDirectorPrompt({
   // Whether a real product photo goes to the image model with this prompt.
   // Defaults true so every existing caller keeps the behavior it has today.
   hasProductPhoto = true,
+  // ⚠️ THE ADVERTISER'S OWN MARK. `hasArtwork` true means the real logo file is going to
+  // the image model as the LAST reference; false means the name gets set as plain type.
+  // An INPUT, not an append: the text budget below declares itself the complete set of
+  // words in the frame, so a mark bolted on afterwards is a rule arguing with a rule.
+  brandMark = null,
 } = {}) {
   // Awareness decides what the picture has to accomplish before it can sell
   // anything: a reader who doesn't know the problem exists cannot be closed by a
@@ -298,6 +303,33 @@ export function buildArtDirectorPrompt({
       "[TEXT]",
       "This ad carries NO text in the image. Do not invent a headline, caption, label, or "
       + "button. The picture has to argue on its own.",
+    );
+  }
+
+  // ⚠️ WHOSE AD IS THIS. Every generated ad went out unbranded — a scroller could not tell
+  // who was advertising, and the only ad that carried the mark was a replication that
+  // inherited it from the reference. For a business nobody has heard of, an unsigned ad
+  // spends its impression teaching them nothing to come back to.
+  //
+  // Deliberately SMALL. It is a signature, not an element competing with the argument, and
+  // the fastest way to ruin one of these ads is a logo big enough to look like the subject.
+  // It also has to be exempted from the text budget above out loud, or that budget ("these
+  // strings are the COMPLETE set of designed ad text") reads as forbidding it.
+  if (brandMark?.name || brandMark?.hasArtwork) {
+    const named = brandMark.name ? ` for ${brandMark.name}` : "";
+    parts.push(
+      "",
+      "[THE ADVERTISER'S MARK — SMALL]",
+      brandMark.hasArtwork
+        ? `The LAST image attached is this advertiser's own logo${named}. Place it small in one `
+          + "corner, at the size a brand signs off an ad, reproduced exactly as given and never "
+          + "redrawn. It sits quietly: it is not the subject, it does not go in the middle, and "
+          + "nothing in the composition should have to move to make room for it."
+        : `Set this advertiser's name${named ? named.replace(" for ", " — ") : ""} small in one `
+          + "corner as plain clean type, at the size a brand signs off an ad. A signature, not "
+          + "a headline: it never competes with the claim and it never becomes the subject.",
+      "This mark is in ADDITION to the text budget above — it does not use up any of those "
+      + "strings and it does not count as a caption or a label.",
     );
   }
 
@@ -442,6 +474,17 @@ export function buildArtDirectorPrompt({
     "",
     "[THE MEDIUM — WRITE THE SHOT TO THIS]",
     CRAFT_BY_TYPE[businessType] || CRAFT_BY_TYPE.ecommerce,
+    // ⚠️ CROP IN. The registers already say "cropped close" and it still came back as a
+    // laptop sitting small on a desk with the interface unreadable at feed size — the ad
+    // showed a computer rather than the thing being sold. "Close" is a preference; a
+    // fraction of the frame is a spec, so this states the fraction.
+    ...(businessType === "saas" || businessType === "app"
+      ? ["Frame it TIGHT: the screen, panel or card is the subject and fills at least half "
+        + "the frame, cropped so its words are readable on a phone. A whole device sitting "
+        + "in a room, or a screen small enough that its text turns to texture, is a picture "
+        + "of a computer rather than an ad for this product. Cropping THROUGH the edge of "
+        + "the device is good — it buys size for the part that carries the argument."]
+      : []),
     // ⚠️⚠️ TWO FAILURES, ONE CAUSE: INVENTED INTERFACE CONTENT.
     //
     // Dogfooded 2026-08-11. An ad came back with "ROAS 4.1x, Spend $1,240, Revenue

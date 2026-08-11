@@ -31,6 +31,8 @@ vi.mock("@/services/fal", () => ({
 vi.mock("@/lib/billing/credits", () => ({ meterFor: () => ({}) }));
 vi.mock("@/lib/ai/shared/productImages", () => ({
   fetchProductGrounding: async () => ({ title: "Ellie Pad", description: "A washable pee pad", image_url: null }),
+  // Name resolution is a fallback for prose ("the Ellie Pad"); these cases pass ids.
+  resolveProductIdByName: async () => null,
 }));
 vi.mock("../emitGeneratedImage", () => ({ emitGeneratedImage: async (a) => ({ id: "img_1", prompt: a.prompt }) }));
 vi.mock("../imageProgress", () => ({
