@@ -96,16 +96,25 @@ describe("buildAdInstruction + layout", () => {
   it("never imposes a layout on the user's own scene", () => {
     const args = { prompt: "on a marble counter", headline: "50% OFF", mode: "faithful" };
     expect(buildAdInstruction({ ...args, layout })).toBe(buildAdInstruction(args));
-    expect(buildAdInstruction({ ...args, layout })).toContain("in a clear, legible spot");
+    // No layout chrome, but the type still gets a treatment — see below.
+    expect(buildAdInstruction({ ...args, layout })).not.toContain("Lay the ad out like this");
   });
 
-  it("falls back to the old single line when no layout is passed", () => {
+  // ⚠️ THE TYPE TREATMENT IS NAMED. This used to be "in a clear, legible spot", which
+  // leaves the choice to the image model — and nano-banana reaches for chunky outlined
+  // sticker type, a meme convention that made a credible ad read as amateur (dogfooded
+  // 2026-08-11). Naming the two treatments that carry a headline in real paid social,
+  // positively, is the fix; a "no stickers" rule would only summon one.
+  it("names how the type is set instead of leaving it to the model", () => {
     const out = buildAdInstruction({
       prompt: "Make an ad for this: fits your home.",
       headline: "MATCHES YOUR HOME",
       mode: "direct",
     });
-    expect(out).toContain('Add the text "MATCHES YOUR HOME" in a clear, legible spot');
+    expect(out).toContain('Add the text "MATCHES YOUR HOME"');
+    expect(out).toMatch(/gradient/);
+    expect(out).toMatch(/flat panel of brand colour/);
+    expect(out).not.toMatch(/sticker|outlined/i);
   });
 });
 
