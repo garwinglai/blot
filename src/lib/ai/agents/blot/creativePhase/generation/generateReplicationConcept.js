@@ -46,22 +46,43 @@ export const replicationConceptSchema = z.object({
  * in the angle + product; the actual look comes from the attached reference ad,
  * which the model sees as an image.
  */
-export function buildReplicationConceptPrompt({ creativeCtx = {}, angle = {}, product = null }) {
+export function buildReplicationConceptPrompt({
+  creativeCtx = {},
+  angle = {},
+  product = null,
+  // Whether a real product photo is attached alongside the reference. FALSE is a
+  // legitimate case, not an edge case: a SaaS or service business has nothing to
+  // photograph and can still ask for a reference ad's look. This prompt used to
+  // assert "the attached product is the hero" unconditionally, so on that path it
+  // pointed the model at an image that was never sent — and a model told to keep a
+  // product it cannot see invents one.
+  hasProductPhoto = true,
+} = {}) {
   const business = creativeCtx.business || {};
   const angleStrategy = angle.angle_strategy || null;
 
   return [
     "You are the art director for ONE Meta ad image. Produce a single JSON object matching the schema.",
     "",
-    "The user shared a reference ad whose LOOK they want, and you must recreate that look featuring the user's OWN product. Two images are attached below: first the REFERENCE AD (the style to imitate), then the PRODUCT (the hero that must appear in the new ad). STUDY BOTH before you write.",
+    hasProductPhoto
+      ? "The user shared a reference ad whose LOOK they want, and you must recreate that look featuring the user's OWN product. Two images are attached below: first the REFERENCE AD (the style to imitate), then the PRODUCT (the hero that must appear in the new ad). STUDY BOTH before you write."
+      : "The user shared a reference ad whose LOOK they want, and you must recreate that look for THEIR business. ONE image is attached: the REFERENCE AD (the style to imitate). There is no product photograph and no physical product to depict. STUDY IT before you write.",
     "",
     "## What to take from the reference ad (and what not to)",
     "TAKE its style: composition, subject placement, camera angle and distance, lighting direction and quality, color palette, mood, and energy. NAME these specifics in your scene so the image model can hit them — don't just say 'imitate the look'.",
     "DO NOT take its content: never reproduce the reference's text, headlines, logos, brand marks, or the specific product/person IT shows. You're imitating the look, not cloning the ad.",
     "",
-    "## What to do with the product",
-    "The attached product is the hero of the new ad — keep it the unmistakable subject. Its real appearance is locked from its photo (the image model preserves it), so don't describe how it looks; describe how it's STAGED in the reference's style: where it sits, how it's lit, what surrounds it, how it's framed.",
-    "Translate the reference's staging to THIS product honestly — if the reference hero is held in-hand and yours sits on a surface, adapt the idea so it fits the real object, don't force a mismatch.",
+    ...(hasProductPhoto
+      ? [
+          "## What to do with the product",
+          "The attached product is the hero of the new ad — keep it the unmistakable subject. Its real appearance is locked from its photo (the image model preserves it), so don't describe how it looks; describe how it's STAGED in the reference's style: where it sits, how it's lit, what surrounds it, how it's framed.",
+          "Translate the reference's staging to THIS product honestly — if the reference hero is held in-hand and yours sits on a surface, adapt the idea so it fits the real object, don't force a mismatch.",
+        ]
+      : [
+          "## What fills the hero area instead",
+          "Whatever occupies the reference's hero position, replace it with the equivalent for THIS business, described concretely. If the reference shows a screen or interface, describe the panel, card, or conversation this business would show there, cropped close enough that its few words read on a phone. If it shows a person or a moment, describe the person or moment this business's buyer is actually in.",
+          "Keep the reference's staging and let the subject change: same composition and same light, a hero that belongs to this advertiser.",
+        ]),
     "",
     "## Serve the angle",
     `Angle: ${angle.label || "(unspecified)"}`,
@@ -77,7 +98,9 @@ export function buildReplicationConceptPrompt({ creativeCtx = {}, angle = {}, pr
     business.target_audience ? `Audience: ${business.target_audience}` : null,
     "",
     "## Hard rules",
-    "- Describe the staging/scene only — never the product's own design (its photo is the source of truth for how it looks).",
+    hasProductPhoto
+      ? "- Describe the staging/scene only — never the product's own design (its photo is the source of truth for how it looks)."
+      : "- Describe what is actually in frame. With no product photo your words are the only thing the image model gets, so the hero has to be something real and specific to this business, not a stand-in object.",
     "- No text, headlines, captions, logos, or watermarks in the image — the words live in the ad copy, generated separately.",
     "- One vivid, shootable paragraph. Name what's actually in frame; don't stack empty adjectives ('premium, beautiful').",
     "",
@@ -96,10 +119,18 @@ export async function generateReplicationConcept({
 }) {
   if (!referenceAdUrl) return null;
   try {
-    const prompt = buildReplicationConceptPrompt({ creativeCtx, angle, product });
     const productImages = (Array.isArray(productImageUrls) ? productImageUrls : [])
       .filter(Boolean)
       .slice(0, MAX_PRODUCT_IMAGES);
+    // The prompt must agree with what is actually attached below. Asserting a
+    // product hero with no product image sent is how a made-up product ends up in
+    // the frame.
+    const prompt = buildReplicationConceptPrompt({
+      creativeCtx,
+      angle,
+      product,
+      hasProductPhoto: productImages.length > 0,
+    });
 
     // Vision input: the reference ad first (the look to imitate), then the
     // product (the hero). Every model in the "chat" chain is vision-capable.

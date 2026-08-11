@@ -34,6 +34,8 @@ import { createSearchInterestsTool } from "@/lib/ai/shared/searchInterestsTool";
 import { createCreateLeadFormTool } from "@/lib/ai/shared/createLeadForm";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { createBuildCampaignTool } from "./buildCampaign";
+import { createProposeAdScenesTool } from "./proposeAdScenes";
+import { createConfirmAdScenesTool } from "./confirmAdScenes";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
 import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd";
 import { createSaveProductDetailsTool } from "./saveProductDetails";
@@ -149,6 +151,13 @@ export function buildSimpleTools(ctx = {}) {
     // build comes back with an empty box, it reruns ONLY the incomplete ones
     // through the same pipeline (angle-aware, no duplicates), resolving the
     // just-built plan from the conversation.
+    // THE SECOND CREATIVE GATE (issue #8). Agreeing the angles used to be the last
+    // word before build_campaign wrote a ~200-word image prompt per ad by itself and
+    // spent credits on it. These two sit between: draft each picture, put it in chat,
+    // and only record approval once the owner has actually said go. build_campaign
+    // then renders from approved text and invents nothing.
+    propose_ad_scenes: createProposeAdScenesTool(ctx),
+    confirm_ad_scenes: createConfirmAdScenesTool(ctx),
     build_campaign: createBuildCampaignTool(ctx),
     generate_remaining_creatives: createGenerateRemainingCreativesTool(ctx),
   };

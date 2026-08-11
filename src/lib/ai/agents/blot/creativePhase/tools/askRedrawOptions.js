@@ -23,11 +23,26 @@ import { tool } from "ai";
 import { z } from "zod";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { readAdImageText } from "../generation/readAdImageText";
-import { REGISTER_NAMES } from "../generation/buildArtDirectorPrompt";
+import {
+  resolveBusinessType,
+  registerNamesForBusinessType,
+} from "../generation/businessTypeRegisters";
 import { verifyPlan, readPhaseStateOnly, resolvePlanId } from "./sharedHelpers";
 
 export function createAskRedrawOptionsTool(ctx) {
   const { supabase, userId, activeAdIndex } = ctx;
+  // The vocabulary of the redraw, typed by what this business sells.
+  //
+  // Two bugs here at once. `shot_kinds` was named in the suggestion below ("name
+  // two or three of shot_kinds as examples") but was never actually put in the
+  // payload, so the model was told to read a field that did not exist and
+  // improvised — and the REGISTER_NAMES import that was supposed to supply it sat
+  // unused. Worse, REGISTER_NAMES is ecommerce-only, so a software company would
+  // have been offered "a before and after against whatever it replaces" and
+  // "someone actually using it" for a product that is a screen.
+  const shotKinds = registerNamesForBusinessType(
+    resolveBusinessType({ industry: ctx?.brandKit?.industry || ctx?.businessProfile?.industry || null }),
+  );
   return tool({
     description:
       "Work out what to ASK the user before redrawing an ad's picture. Returns the options to "
@@ -115,6 +130,9 @@ export function createAskRedrawOptionsTool(ctx) {
             "no text on it at all",
             "leave the whole thing to you",
           ],
+          // The kinds of shot they're allowed to ask for, in this business's own
+          // vocabulary. Named by the suggestion below, so it has to actually be here.
+          shot_kinds: shotKinds,
           // How to ask. The no-words case used to tell the model to EXPLAIN the absence, and
           // it dutifully said "the image was built before the text was saved on
           // file" — a sentence about Blot's storage, to a customer, about the ad
@@ -124,9 +142,10 @@ export function createAskRedrawOptionsTool(ctx) {
             "ASK NOW, IN CHAT, AND STOP. One short line, then the options above as short bullets in "
             + "your own words. Then close by inviting a specific ask about the PICTURE, and name "
             + "two or three of shot_kinds as examples so they can see what they're allowed to ask "
-            + "for — in plain English, not the labels as given (\"a before and after against "
-            + "whatever it replaces\", \"someone actually using it\", \"a close demo of it "
-            + "working\"). Examples, NOT a second list of bullets: one short sentence, ending "
+            + "for — in plain English, not the labels as given (a physical product might get \"a "
+            + "before and after against whatever it replaces\" or \"a close demo of it working\"; "
+            + "software might get \"one card from the app, big enough to read\"). Examples drawn "
+            + "from shot_kinds, NOT a second list of bullets: one short sentence, ending "
             + "with the fact that they can just describe the setting or mood instead. Someone who "
             + "asks for a redraw usually has something in mind, and it is almost never one of four "
             + "fixed choices. "

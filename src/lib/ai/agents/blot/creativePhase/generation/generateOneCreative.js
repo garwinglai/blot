@@ -117,6 +117,12 @@ async function generateOneCreativeImpl({
   suppressOverlayText = false, // force NO on-image text (the video path: model-
                                // rendered text warps/crops when animated, so the
                                // clip is clean and the message rides in the copy)
+  approvedScene = null, // { scene, angle_hash, approved_at } — the picture the OWNER
+                        // agreed for this ad (issue #8). When present its `scene` IS
+                        // the image prompt: the art director is skipped entirely,
+                        // because re-running it would discard what they approved and
+                        // render something else that still looks like an ad.
+                        // Transferred onto the box at seed time by applyApprovedScenes.
   skipCopy = false, // produce the IMAGE only and return generatedCopy: null. Used
                     // by the per-ad "regenerate the image" action, where the copy
                     // on the box is the user's and must survive untouched —
@@ -404,7 +410,24 @@ async function generateOneCreativeImpl({
     industry: resolvedCtx?.business?.industry || null,
     hasProductPhoto,
   });
-  const directed = await artDirectAd({
+
+  // ⚠️ AN APPROVED SCENE SHORT-CIRCUITS THE ART DIRECTOR (issue #8).
+  //
+  // When the owner has already agreed this ad's picture, that text IS the prompt.
+  // Re-running artDirectAd here would quietly discard what they approved and render
+  // something else — the precise failure the gate exists to prevent, and it would be
+  // invisible because the output is still a plausible ad.
+  //
+  // No fallback on purpose: if a box carries an approved scene we use it, and if it
+  // doesn't the caller (build_campaign step 0) has already refused to get here.
+  // A `null` here only happens on the paths that bypass the plan flow entirely.
+  // Trimmed, not just truthy: a whitespace-only scene would short-circuit here and
+  // then be rejected by renderCreative's gate, turning a malformed row into a failed
+  // build instead of a normal art-directed one.
+  const approvedText = typeof approvedScene?.scene === "string" ? approvedScene.scene.trim() : "";
+  const directed = approvedText
+    ? { prompt: approvedText, summary: null }
+    : await artDirectAd({
     // ⚠️ `products` is derived from the seed PHOTO, so on the productless path it is
     // EMPTY and this used to pass product:null — the art director was never told
     // what was being advertised, only the industry and an angle label. That is why a

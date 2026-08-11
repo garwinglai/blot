@@ -27,7 +27,6 @@
 import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai";
 import { buildArtDirectorPrompt } from "./buildArtDirectorPrompt";
-import { resolveBusinessType, CRAFT_BY_TYPE } from "./businessTypeRegisters";
 
 const TIMEOUT_MS = 30000;
 const MAX_PRODUCT_IMAGES = 2;
@@ -77,83 +76,90 @@ const IDENTITY_LOCK =
 // then guarding it. The failure is subtle: a concept ad for a SaaS comes back
 // centred on a made-up physical box.
 //
-// So this says the opposite thing explicitly. A concept ad still has to sell,
-// which means it still needs a subject; it just isn't an object we own.
+// So this names the subject instead. It used to spend its second sentence listing
+// what not to draw ("do NOT invent a physical product, box, device, or package,
+// and do not show a fake app screen") — which both summons those objects and
+// contradicts the software craft floor, where showing the interface IS the ad.
+// Saying what the subject IS does the same work without either problem.
 const NO_PRODUCT_DIRECTION =
-  "There is no product photograph for this ad and no product to depict. Do NOT invent a "
-  + "physical product, box, device, or package, and do not show a fake app screen or made-up "
-  + "interface. Build the shot from the SITUATION instead: the person, the moment, the place, "
-  + "or the before-and-after that the claim is about.";
+  "There is no product photograph for this ad, so build the whole frame from the SITUATION the "
+  + "claim is about: the person, the moment, the place, or the before-and-after. That situation "
+  + "is the subject.";
 
-// Appended, never delegated. A quality floor is not a creative decision; it is the
-// difference between a photograph and a snapshot, and the template path said nothing
-// about it at all.
-// A quality FLOOR, not a style. It used to say "clean and deliberate composition",
-// which the model read as "be tasteful" and answered with muted interiors-magazine
-// shots. What an ad actually needs is contrast and hierarchy so it survives being
-// a small square in a crowded feed.
-// The first sentence is BUSINESS-TYPE specific and everything after it is
-// universal. "Photorealistic and professionally lit" was hardcoded, which is
-// right for physical goods and for a local service — there is something real to
-// shoot — and actively wrong for software, where it is the instruction that
-// produced a photorealistic stock person at a laptop on every single SaaS ad.
+// ⚠️ ONLY WHAT A SCENE CANNOT ABSORB.
+//
+// This file's job is now narrow: append the handful of instructions that are about
+// the RENDER rather than about the picture, and therefore cannot be written into a
+// scene description.
+//
+// Everything about WHAT THE PICTURE CONTAINS moved into buildArtDirectorPrompt, and
+// that move is the fix, not a tidy-up. An appended rule cannot govern a scene that
+// is already written: told afterwards to show "only a few real words", a scene that
+// had already specified a legible dashboard with a chart and three stat tiles came
+// back exactly as the scene said; told afterwards to name no other company, a scene
+// that had already said "a Meta ads automation dashboard" came back with the Meta
+// wordmark in the ad. The specific, earlier text wins. So the medium, the interface
+// crop, and the no-other-brands rule are now INPUTS to the art director, which
+// writes a shot that already satisfies them.
+//
+// What stays here is mechanical: framing and output format the art director has no
+// say over, plus a one-line trademark backstop kept purely because its downside is
+// legal rather than aesthetic.
 const CRAFT_TAIL =
-  "Strong tonal contrast and a clear focal hierarchy so it reads instantly as a small square in "
-  + "a busy feed. Any text large enough to be legible on a phone. Square 1:1 crop. No watermark.";
+  "Strong contrast and one clear focal point so it reads as a small square in a busy feed. "
+  + "Text large enough to read on a phone. Square 1:1 crop, no watermark.";
 
-function craftFloorFor(businessType) {
-  return `${CRAFT_BY_TYPE[businessType] || CRAFT_BY_TYPE.ecommerce} ${CRAFT_TAIL}`;
-}
-
-// "EXACTLY ONCE" is the load-bearing part, and it is here because of a real
-// failure: ads came back with the headline printed twice, overlapping and
-// offset ("Launch in 60 seconds" stacked on itself, "live in in minutes").
+// How the words are rendered. One sentence per rule, stated as what to do.
 //
-// The cause is the guard below. It checks whether the model already worked the
-// headline into its prompt using a normalised substring match — so when the
-// model writes the words in a slightly different shape, the match misses and the
-// guard appends the headline a SECOND time. The prompt now contains the string
-// twice, and an image model given a string twice will happily draw it twice.
-// Saying "once" makes the duplicate instruction harmless instead of literal.
+// This was 87 words that spent most of them re-explaining "exactly once" — a patch
+// for the guard below rather than for the image model. The guard now recognises a
+// paraphrase (see `mentions`), so the duplicate append that caused headlines to
+// print twice does not happen in the first place; "once" stays because it costs two
+// words and makes a duplicate harmless if one ever slips through.
 //
-// The one-lockup rule is the other observed failure: a single sentence arrived
-// broken across three separate pill blocks stacked down the frame, which reads
-// as three unrelated fragments rather than one line.
+// The other two clauses survive because each is a real, observed failure: a single
+// sentence arrived broken across three stacked pill blocks reading as three
+// unrelated fragments, and notebooks/screens came back filled with squiggles.
 const VERBATIM =
-  "Render every quoted text string exactly as written, correctly spelled, fully legible, "
-  + "and inside the frame. Each string appears EXACTLY ONCE — never repeat, echo, duplicate or "
-  + "shadow a line anywhere else in the image. A headline is ONE lockup: if it wraps, the lines "
-  + "sit together as a single block, never split into separate scattered labels. "
-  + "Any other writing in the frame (a notebook, a screen, a label) must be real, legible words "
-  + "or left out entirely — never squiggles or gibberish standing in for text.";
+  "Render each quoted string exactly as written, spelled correctly, fully inside the frame, and "
+  + "once only. A headline that wraps stays one block of type. Any other writing in the frame is "
+  + "real words or nothing.";
 
-// Two rules that are about what CANNOT be in the frame, learned from real output.
-//
-// THIRD-PARTY MARKS: a generated ad came back with a competitor's logo sitting in
-// its chat panel. That is someone else's trademark in paid advertising, a Meta
-// policy problem, and an ad that promotes a rival with the owner's budget. The
-// replication path already forbade copying a reference's logo; nothing forbade
-// inventing one from scratch.
-//
-// DENSE INTERFACES: telling the model to make a busy dashboard "legible" does not
-// work and cannot work — a diffusion model has no way to render a screenful of
-// small type, so it produces text-SHAPED nonsense ("Pecouribua non-ombes") that
-// looks worse than blur because it invites reading. Real ads solve this by
-// throwing the complexity out of focus and keeping ONE element sharp. So the
-// instruction is to defocus rather than to try harder.
+// A BACKSTOP, not the mechanism. The real rule lives in the brief, where it can stop
+// the art director writing "a Meta ads dashboard" in the first place — which is what
+// actually put another company's wordmark in a finished ad. This line survives only
+// because the downside is a trademark in paid advertising rather than a worse
+// picture, so it is worth one sentence of insurance even knowing an appended
+// prohibition is the weaker half of the fix.
 const FRAME_EXCLUSIONS =
-  "Show NO logo, wordmark, icon or brand name belonging to any company other than this "
-  + "advertiser — no competitor marks, no third-party app icons, no recognisable platform "
-  + "logos anywhere in the frame, including on any screen shown. "
-  + "Where a screen is meant to look busy or complicated, render it SOFTLY OUT OF FOCUS, "
-  + "angled away, or cropped so individual words are not readable — complexity should read as "
-  + "texture. Keep exactly ONE element sharp and readable, with only a few words in it. Never "
-  + "fill a screen with small text: it always comes out as nonsense that looks like writing.";
+  "No brand name or logo belonging to any company other than this advertiser.";
 
-/** Loose containment check — punctuation and case drift are fine, dropped words are not. */
+/**
+ * Has the model already worked this string into its own prompt?
+ *
+ * ⚠️ A pure normalised-substring test is NOT enough, and getting this wrong is what
+ * printed headlines twice. The model paraphrases — it writes "Launch in sixty
+ * seconds" for "Launch in 60 seconds", or re-orders a clause — the substring match
+ * misses, the caller appends the headline a second time, and an image model handed a
+ * string twice draws it twice.
+ *
+ * So: exact containment first (cheap, catches the common case), then a token-coverage
+ * fallback. If nearly every word of the needle is somewhere in the prompt, the model
+ * has plainly addressed it and re-stating it would be the bug.
+ */
+const COVERAGE_THRESHOLD = 0.7;
+
 function mentions(haystack, needle) {
   const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  return norm(haystack).includes(norm(needle));
+  const hay = norm(haystack);
+  const need = norm(needle);
+  if (!need) return true;
+  if (hay.includes(need)) return true;
+  const hayWords = new Set(hay.split(" "));
+  const needWords = need.split(" ").filter(Boolean);
+  if (!needWords.length) return true;
+  const hits = needWords.filter((w) => hayWords.has(w)).length;
+  return hits / needWords.length >= COVERAGE_THRESHOLD;
 }
 
 /**
@@ -233,10 +239,10 @@ export async function artDirectAd({
     // wordless frame just as easily.
     parts.push(FRAME_EXCLUSIONS);
 
-    parts.push(craftFloorFor(resolveBusinessType({
-      industry: business?.industry,
-      hasProductPhoto: hasReference,
-    })));
+    // Framing and output format only. The MEDIUM (photographic vs designed, how much
+    // interface, how close) is stated in the brief above instead, so the scene is
+    // written to it rather than being argued with afterwards.
+    parts.push(CRAFT_TAIL);
     return {
       prompt: parts.join(" "),
       summary: (object?.direction_summary || "").trim() || null,

@@ -38,7 +38,7 @@ import { makeBlankCreative } from "@/lib/ads/cohortDraft/cohortDraftShape";
  */
 export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) {
   if (!Array.isArray(boxes) || !Array.isArray(assetMapping) || assetMapping.length === 0) {
-    return { boxes, placed: [], unplaceable: [], rejectedVideos: [] };
+    return { boxes, placed: [], unplaceable: [], rejectedVideos: [], unbindable: 0 };
   }
   // Videos now bind as drop-in: the Meta push has a video path (buildVideoAdSpec
   // + async /advideos upload), so a clip flows through to a video_data ad instead
@@ -51,6 +51,14 @@ export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) 
   // here. Filtering on asset_id alone is what used to drop those entries on the
   // floor — the box then built in 'generate' mode and the user's reference was
   // silently ignored.
+  //
+  // ⚠️ An entry that names NEITHER is counted, not just skipped. It used to be
+  // filtered away here and that was the last place a user's "copy this ad" could
+  // disappear without a trace: build_campaign reported nothing, the box fell to
+  // 'generate' mode, and the only evidence was the ad looking wrong. Callers now
+  // get `unbindable` so they can say so. build_campaign should recover these
+  // upstream — if any reach here, that recovery has a hole.
+  const unbindable = assetMapping.filter((m) => m && !m.asset_id && !m.url).length;
   const entries = assetMapping
     .filter((m) => m && (m.asset_id || m.url))
     .map((m) => ({
@@ -62,7 +70,7 @@ export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) 
   // rejectedVideos kept in the shape for callers that destructure it, but the
   // push now accepts video so nothing is rejected here.
   const rejectedVideos = [];
-  if (entries.length === 0) return { boxes, placed: [], unplaceable: [], rejectedVideos };
+  if (entries.length === 0) return { boxes, placed: [], unplaceable: [], rejectedVideos, unbindable };
 
   const next = boxes.map((b) => ({ ...b }));
   const isEmpty = (b) => b && !b.provided_image;
@@ -95,7 +103,7 @@ export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) 
     }
   }
 
-  return { boxes: next, placed, unplaceable, rejectedVideos };
+  return { boxes: next, placed, unplaceable, rejectedVideos, unbindable };
 }
 
 /**
@@ -128,6 +136,53 @@ export function toBoxAngle(angle) {
     // clip still becomes a real video via its asset mime, unaffected by this.
     recommended_format: angle.recommended_format || null,
   };
+}
+
+/**
+ * Carry the owner-approved image prompts from the conversation onto the seeded
+ * boxes (issue #8).
+ *
+ * The approval beat runs during PLANNING, before this plan row or cohort exists, so
+ * the approved scenes park on `conversations.metadata`. This is the transfer — the
+ * same shape as applyAssetMapping turning an asset_mapping entry into
+ * `provided_image`. From here `generateOneCreative` reads `box.approved_scene` and
+ * renders that text verbatim instead of art-directing a fresh one.
+ *
+ * Matched by ad_index. A box with no approved scene keeps `approved_scene: null`,
+ * and the builder treats that as an error rather than quietly inventing a picture —
+ * an unapproved render is the exact thing this whole path exists to prevent.
+ *
+ * Pure — clones boxes, mutates nothing.
+ */
+export function applyApprovedScenes(boxes, approvedScenes = []) {
+  if (!Array.isArray(boxes) || !Array.isArray(approvedScenes) || approvedScenes.length === 0) {
+    return { boxes, applied: 0, missing: (boxes || []).map((b) => b?.ad_index).filter((i) => Number.isInteger(i)) };
+  }
+  // Only APPROVED scenes transfer. A draft the owner never said go to is not
+  // consent, and propose_ad_scenes parks drafts in the same place.
+  const byIndex = new Map(
+    approvedScenes.filter((s) => s?.approved_at && s?.scene).map((s) => [s.ad_index, s]),
+  );
+  let applied = 0;
+  const missing = [];
+  const next = boxes.map((b) => {
+    const match = byIndex.get(b?.ad_index);
+    if (!match) {
+      if (Number.isInteger(b?.ad_index)) missing.push(b.ad_index);
+      return { ...b, approved_scene: null };
+    }
+    applied += 1;
+    return {
+      ...b,
+      approved_scene: {
+        scene: match.scene,
+        angle_hash: match.angle_hash || null,
+        approved_at: match.approved_at,
+        source: match.source || "blot",
+      },
+    };
+  });
+  return { boxes: next, applied, missing };
 }
 
 export function seedCreativesFromAngles({ angles, planLandingUrl = null, visionByAssetId = {} }) {

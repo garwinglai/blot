@@ -21,7 +21,13 @@
  * Pure — no IO, fully unit-testable.
  */
 
-import { resolveBusinessType, registersForBusinessType, CRAFT_BY_TYPE } from "./businessTypeRegisters";
+import {
+  resolveBusinessType,
+  registersForBusinessType,
+  registerNamesForBusinessType,
+  CRAFT_BY_TYPE,
+  ECOMMERCE_REGISTERS,
+} from "./businessTypeRegisters";
 import {
   AWARENESS_GUIDANCE,
   AWARENESS_CHROME,
@@ -67,19 +73,12 @@ function hexes(colors) {
 //
 // Scene-based options come FIRST on purpose. The list is read as a ranking whether
 // or not it is meant as one, and the packshot belongs at the bottom.
-export const REGISTERS = [
-  "problem moment - the situation the buyer is stuck in, with the product solving it in frame",
-  "before / after - the old way on one side, this on the other, same room and same light "
-  + "so only the outcome differs",
-  "payoff in use - someone actually using it where they would really use it, mid-moment",
-  "demo / proof - the product doing the thing it claims (going into the wash, absorbing, "
-  + "folding down, being carried one-handed)",
-  "in-situ - the product living in a real room it belongs in, styled but honest",
-  "UGC - handheld phone-camera feel, imperfect light, looks shot by a customer",
-  "studio packshot - product alone on a seamless coloured sweep. ONLY when the product's own "
-  + "LOOK is the entire argument. It shows nothing and proves nothing, so it is the exception, "
-  + "never the default",
-];
+// The ecommerce menu, re-exported under its historical name. It used to be a
+// SECOND, byte-identical copy of ECOMMERCE_REGISTERS living here — which is exactly
+// the drift businessTypeRegisters was created to prevent, and it is how the
+// business-typed menu ended up being overridden by a hardcoded ecommerce rotation.
+// One list, one home.
+export const REGISTERS = ECOMMERCE_REGISTERS;
 
 // The register names alone, for surfacing to the USER when Blot asks how they
 // want an ad redrawn. Kinds of shot are the vocabulary of the redraw, and until
@@ -101,17 +100,23 @@ export const REGISTERS = [
  *
  * A rotation is deterministic and free. It is a STARTING POINT, not the lock the
  * old adIndex % 4 template was — forcing a register is how every ad became a
- * studio packshot. The packshot is excluded here for the same reason it sits last
- * in the menu.
+ * studio packshot. The packshot is excluded for the same reason it sits last in
+ * the menu.
+ *
+ * ⚠️ businessType is NOT optional in practice. The rotation must draw from the same
+ * menu the brief shows the model, or the ad is told to start from a shot that isn't
+ * on its list — which is what made every SaaS set come back as "person overwhelmed
+ * at a desk" then "before/after split", the first two ECOMMERCE registers, no
+ * matter what the angle was. It defaults to ecommerce only so an old caller
+ * degrades to previous behavior instead of crashing.
  */
-export function registerForAdIndex(adIndex) {
+export function registerForAdIndex(adIndex, businessType = "ecommerce") {
+  const names = registerNamesForBusinessType(businessType);
   const i = Number.isInteger(adIndex) ? Math.abs(adIndex) : 0;
-  return REGISTER_NAMES[i % REGISTER_NAMES.length];
+  return names[i % names.length];
 }
 
-export const REGISTER_NAMES = REGISTERS
-  .map((r) => r.split(" - ")[0].trim())
-  .filter((n) => !n.startsWith("studio packshot"));
+export const REGISTER_NAMES = registerNamesForBusinessType("ecommerce");
 
 /**
  * @param {Object} args
@@ -160,6 +165,15 @@ export function buildArtDirectorPrompt({
   // rather than a bare label.
   const stage = angle?.awareness || angle?.awareness_level || null;
   const facts = [
+    // WHAT IS BEING ADVERTISED, always — the single most important fact and, until
+    // now, the one most likely to be missing. `product` is derived from the seed
+    // PHOTO upstream, so a business with nothing to photograph passed product:null
+    // and these two lines vanished: the art director knew only "Technology & SaaS"
+    // and an angle label. That is why productless ads could not say what they were
+    // selling — a guarantee ad said "6-month money-back guarantee" four different
+    // ways and never once said the company's name or what it does. A reader who has
+    // never heard of this business has to learn what it IS from the picture.
+    line("Advertiser", business?.name),
     line("Product", product?.title),
     line("What it is", (product?.description || "").slice(0, MAX_DESCRIPTION_CHARS)),
     line("Category", business?.industry),
@@ -178,11 +192,18 @@ export function buildArtDirectorPrompt({
 
   // With a photo, the model sees the product and the prompt only has to direct
   // the shot. Without one, the same prompt is ALL the image model will ever get,
-  // so the brief has to say what the subject is as well as how it is shot — and
-  // it has to be told not to fake a product it has never seen. Everything below
-  // this line (angle, awareness, offer, text, brand, what siblings took) is
-  // identical either way: those are what make an ad an ad, and they do not
+  // so the brief has to say what the subject is as well as how it is shot.
+  // Everything below this line (angle, awareness, offer, text, brand, what siblings
+  // took) is identical either way: those are what make an ad an ad, and they do not
   // depend on a photograph existing.
+  //
+  // ⚠️ The productless opening used to end with "Do NOT invent and centre a product
+  // you have never seen (a box, a bottle, a device, a fake app screen)" — and for
+  // software that last item is a flat contradiction of [THE MEDIUM] below, which asks
+  // for exactly one panel of interface. Same failure as every other appended
+  // prohibition in this pipeline, just earlier in the file. What the frame should
+  // contain is [THE MEDIUM]'s job for every business type; this paragraph only has to
+  // explain that no pixels are coming and where the subject comes from.
   const opening = hasProductPhoto
     ? "You are an art director for direct-response social ads. Write the image-generation "
       + "prompt for ONE square Meta feed ad. You can see the real product photo attached — "
@@ -190,10 +211,10 @@ export function buildArtDirectorPrompt({
     : "You are an art director for direct-response social ads. Write the image-generation "
       + "prompt for ONE square Meta feed ad. There is NO product photo — your prompt is the "
       + "only thing the image model will receive, so it must describe the whole frame: the "
-      + "subject, the setting, the light, the composition. Do NOT invent and centre a "
-      + "product you have never seen (a box, a bottle, a device, a fake app screen). Build "
-      + "the shot from the SITUATION the angle is about — the person, the moment, the place, "
-      + "the before-and-after — and let that carry the argument.";
+      + "subject, the setting, the light, the composition. The subject comes from the "
+      + "SITUATION the angle is about — the person, the moment, the place, the "
+      + "before-and-after — and from what this business actually sells, described exactly as "
+      + "[THE MEDIUM] below calls for.";
 
   const parts = [
     opening,
@@ -221,10 +242,30 @@ export function buildArtDirectorPrompt({
         + "sticker, a stat set enormous, a corner tag — as well as anything above.";
     parts.push(
       "",
-      "[TEXT THAT MUST APPEAR IN THE IMAGE]",
+      "[TEXT THAT MUST APPEAR IN THE IMAGE — AND NOTHING ELSE]",
       text.join("\n"),
       "Quote each string EXACTLY as written above. Decide where each sits and how it is set, and "
       + "say it precisely.",
+      // ⚠️ THE TEXT BUDGET. This list used to be a floor with no ceiling: "text
+      // that must appear" with nothing said about text that must not. So the art
+      // director added its own. A real guarantee ad came back saying the same thing
+      // FOUR times — a "6-MONTH REFUND / NO QUESTIONS ASKED" burst, a card reading
+      // "Guarantee Active: 6 Months", the headline "6-month money-back guarantee",
+      // and a "START RISK-FREE" button — and in all that type it never once said
+      // the company's name or what the product does. Every invented label spends
+      // the same scarce attention the headline needs, and a second phrasing of the
+      // claim buys nothing.
+      "These strings are the COMPLETE set of designed ad text. Do NOT add a badge, burst, sticker, "
+      + "banner, caption or label of your own, and above all do not restate the headline's idea in "
+      + "a second piece of type — one claim, said once, is what makes it land.",
+      // The other half of the same problem: words that are part of the DEPICTED
+      // WORLD (a screen, a notebook, a sign) are not free either. They are where the
+      // ad can show what the product actually is, which is the job the invented
+      // badges were failing to do.
+      "Words that belong to the SCENE — on a screen, a sign, a page — are the one place the reader "
+      + "learns what this business actually does, so make them do that job: show the product doing "
+      + "the thing the headline claims, in its own words. Keep them to a few short real phrases, "
+      + "and never let them echo the headline.",
       lengthNote,
       "",
       "[PICK A TEXT TREATMENT — AND WHERE IT SITS]",
@@ -374,12 +415,36 @@ export function buildArtDirectorPrompt({
     + "staging three times is a wasted test.",
   );
 
+  // ⚠️ THE CRAFT FLOOR BELONGS HERE, NOT ON THE FINISHED PROMPT.
+  //
+  // It used to be appended to whatever this call returned, and an appended rule
+  // cannot govern a scene that is already written. Two real ads prove it. Told
+  // afterwards to "show ONE area of the interface, holding only a few real words",
+  // a scene that had already asked for a legible dashboard with a chart, three stat
+  // tiles and a notification came back exactly as the scene described. Told
+  // afterwards "no brand name belonging to any company other than this advertiser",
+  // a scene that had already said "a clean Meta ads automation dashboard" came back
+  // with the Meta wordmark in the ad. The scene is specific and comes first, so the
+  // scene wins — every time.
+  //
+  // Stating the medium BEFORE the scene is written is what makes it real: the art
+  // director writes a shot that already satisfies it, and the final prompt has
+  // nothing left to contradict.
+  parts.push(
+    "",
+    "[THE MEDIUM — WRITE THE SHOT TO THIS]",
+    CRAFT_BY_TYPE[businessType] || CRAFT_BY_TYPE.ecommerce,
+  );
+
   parts.push(
     "",
     "[HOW TO WRITE IT]",
     "- THE PICTURE HAS TO MAKE THE ARGUMENT. The angle is a claim; the shot is the evidence. A "
     + "viewer who reads no words at all should still get the point. A product sitting on a "
     + "coloured background proves nothing and is almost never the right answer.",
+    "- THE READER HAS NEVER HEARD OF THIS ADVERTISER. The shot has to leave them knowing what it "
+    + "is and what it does, not only that it makes a promise. A frame that would work just as well "
+    + "for any company in this category has not done its job.",
     "- Decide the shot: what is in frame, how it is composed, the setting, the light, the palette.",
     "- This is a paid ad competing in a feed, not an interiors editorial. Confident and graphic: "
     + "deliberate colour, strong contrast, readable at thumbnail size. Restraint is not the goal; "
@@ -392,7 +457,18 @@ export function buildArtDirectorPrompt({
     + "bullets, no preamble, no explanation of your choices.",
     "- Do NOT describe the product's own design (colors, pattern, materials, label) — the photo "
     + "already carries that, and describing it makes the model redraw it wrong.",
-    "- Do not name a real brand, logo, or celebrity.",
+    // ⚠️ THE SHARPEST VERSION OF THE APPENDED-RULE FAILURE. A prohibition added to
+    // the finished prompt did nothing: the scene said "a clean Meta ads automation
+    // dashboard" and the ad came back carrying the Meta wordmark — another company's
+    // trademark in paid advertising, a Meta policy problem, and a rival promoted on
+    // the owner's budget. The rule has to bind the WRITING, and it has to name the
+    // trap, because describing the platform a tool plugs into is the single most
+    // natural thing to write for software.
+    "- NAME NO OTHER COMPANY, not even the platform this product works with. Writing \"a Meta ads "
+    + "dashboard\", \"a Shopify admin\", \"a Slack thread\" puts that company's real wordmark in a "
+    + "paid ad. Describe the surface generically instead — \"the product's own campaign panel\", "
+    + "\"an order list\" — and let the chrome be this advertiser's colours. No real brand, logo, or "
+    + "celebrity, anywhere, including on any screen in the shot.",
   );
 
   return parts.filter((p) => p !== null).join("\n");

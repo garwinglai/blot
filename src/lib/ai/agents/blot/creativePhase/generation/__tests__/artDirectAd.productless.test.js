@@ -43,15 +43,19 @@ describe("with no product image", () => {
     expect(out.prompt).not.toContain("exactly as it is");
   });
 
-  it("explicitly forbids inventing a product", async () => {
+  it("names the subject instead of listing objects not to draw", async () => {
+    // This used to read "Do NOT invent a physical product, box, device, or
+    // package, and do not show a fake app screen or made-up interface" — which
+    // both names five things for a diffusion model to draw and contradicts the
+    // software craft floor, where showing the interface IS the ad. Saying what the
+    // subject IS does the same job. Both Google's and Fal's prompting guides call
+    // for positive phrasing for exactly this reason.
     const out = await artDirectAd({ productImageUrls: [] });
-    expect(out.prompt).toMatch(/do not invent a/i);
     expect(out.prompt).toMatch(/no product photograph/i);
-  });
-
-  it("forbids faking an app screen, the SaaS version of the same mistake", async () => {
-    const out = await artDirectAd({ productImageUrls: [] });
-    expect(out.prompt).toMatch(/fake app screen|made-up interface/i);
+    expect(out.prompt).toMatch(/that situation is the subject/i);
+    for (const summoned of [/\bbox\b/i, /\bpackage\b/i, /fake app screen/i, /made-up interface/i]) {
+      expect(out.prompt).not.toMatch(summoned);
+    }
   });
 
   it("still points the shot at a subject rather than leaving it empty", async () => {
@@ -73,15 +77,34 @@ describe("with no product image", () => {
     const withProduct = await artDirectAd({ productImageUrls: ["https://p.png"] });
     const without = await artDirectAd({ productImageUrls: [] });
     for (const out of [withProduct, without]) {
-      expect(out.prompt).toMatch(/reads instantly as a small square in a busy feed/i);
+      expect(out.prompt).toMatch(/reads as a small square in a busy feed/i);
+      expect(out.prompt).toMatch(/square 1:1 crop/i);
     }
   });
 
-  it("rules out illustration as well as stock photography", async () => {
-    // Correcting the stock-photo failure by banning photorealism swung the
-    // output all the way to a cartoon desk scene, which is not an ad either.
+  // ⚠️ THE MEDIUM IS NO LONGER APPENDED. It is an INPUT to the brief (asserted in
+  // artDirectorBusinessType.test.js) because an appended rule cannot govern a scene
+  // that is already written — a scene that said "a Meta ads automation dashboard"
+  // came back with the Meta wordmark despite a trailing prohibition, and a scene
+  // that asked for a legible six-string dashboard ignored a trailing "only a few
+  // real words". These assert the SPLIT holds: nothing about what the picture
+  // contains gets stapled on after the fact.
+  it("appends only what a scene cannot absorb", async () => {
     const out = await artDirectAd({ productImageUrls: [] });
-    expect(out.prompt).toMatch(/no cartoon/i);
-    expect(out.prompt).toMatch(/no generic person at a laptop/i);
+    // Mechanical, so it stays: framing and output format.
+    expect(out.prompt).toMatch(/square 1:1 crop, no watermark/i);
+    expect(out.prompt).toMatch(/reads as a small square in a busy feed/i);
+    // Medium and interface-crop no longer trail the finished scene.
+    expect(out.prompt).not.toMatch(/real photographic hardware/i);
+    expect(out.prompt).not.toMatch(/show one area of the interface/i);
+  });
+
+  it("keeps the trademark line as a one-sentence backstop", async () => {
+    // Deliberately kept even though the brief is where it actually works: the
+    // downside is another company's mark in a paid ad, not a worse picture.
+    const out = await artDirectAd({ productImageUrls: [] });
+    expect(out.prompt).toMatch(/no brand name or logo belonging to any company other than this advertiser/i);
+    // Still no defocus instruction anywhere — that was the contradiction.
+    expect(out.prompt).not.toMatch(/out of focus/i);
   });
 });

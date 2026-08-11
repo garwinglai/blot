@@ -513,6 +513,13 @@ export function makeBlankCreative({ ad_index, ad_set_role = "cold", ad_set_index
     // as_is (no Fal) / reference (recreate look) / seed (generate from it).
     // null = no user image earmarked for this box.
     provided_image: null,
+    // The image prompt the OWNER approved for this ad, transferred off the
+    // conversation at seed time by applyApprovedScenes (issue #8):
+    //   { scene, angle_hash, approved_at, source }
+    // generateOneCreative renders `scene` VERBATIM instead of art-directing a fresh
+    // one. null = no approval on file, which the builder treats as an error rather
+    // than an invitation to invent a picture.
+    approved_scene: null,
     // Meta placement list (feed, stories, reels, marketplace, etc.) for this
     // ad. null = Advantage+ auto-placement (Meta picks based on objective +
     // asset coverage — the recommended default). An explicit array narrows

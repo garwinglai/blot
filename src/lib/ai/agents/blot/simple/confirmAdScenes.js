@@ -1,0 +1,90 @@
+/**
+ * confirm_ad_scenes — the owner said go.
+ *
+ * The moment a drafted scene becomes an APPROVED one (issue #8). Everything the
+ * build renders from here on is text a human read first.
+ *
+ * Deliberately thin. It does not draft, does not render, and does not build: it
+ * stamps approval on scenes that already exist as drafts and reports what is still
+ * outstanding. Keeping it dumb is what makes the gate auditable — there is exactly
+ * one place where "the owner approved this picture" becomes true.
+ *
+ * ⚠️ A failed write must NOT read as approval. If the persist fails this returns an
+ * error and the gate stays shut, because the alternative is a build that renders
+ * from text the database never recorded anyone agreeing to.
+ */
+
+import { tool } from "ai";
+import { z } from "zod";
+import {
+  readApprovedScenes,
+  persistApprovedScenes,
+} from "@/lib/ads/creative/approvedScenes";
+
+export function createConfirmAdScenesTool(context) {
+  const { supabase, userId, conversationId, conversation } = context;
+
+  return tool({
+    description:
+      "Record the user's approval of the ad pictures you showed them. Call this ONLY "
+      + "after propose_ad_scenes and only when the user has actually said go (\"looks "
+      + "good\", \"build it\", \"yes\"). Omit ad_indexes to approve every drafted shot, "
+      + "or pass specific ones when they approved some and are still thinking about "
+      + "others. After this returns with nothing outstanding you may call "
+      + "build_campaign. Never call this to approve a shot the user has not seen.",
+    inputSchema: z.object({
+      ad_indexes: z.array(z.number().int().min(0)).optional()
+        .describe("Which ads the user approved. Omit to approve all drafted shots."),
+    }),
+    execute: async ({ ad_indexes }) => {
+      if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
+      if (!conversationId) return JSON.stringify({ error: "No conversation in scope." });
+
+      const drafted = readApprovedScenes(conversation);
+      if (drafted.length === 0) {
+        return JSON.stringify({
+          error: "There are no drafted shots to approve.",
+          suggestion: "Call propose_ad_scenes first and put the shots to the user.",
+        });
+      }
+
+      const wanted = Array.isArray(ad_indexes) && ad_indexes.length
+        ? new Set(ad_indexes)
+        : null;
+      const targets = wanted ? drafted.filter((s) => wanted.has(s.ad_index)) : drafted;
+
+      if (targets.length === 0) {
+        return JSON.stringify({
+          error: `No drafted shot for ad(s) ${[...wanted].join(", ")}.`,
+          suggestion: "Draft them with propose_ad_scenes before approving.",
+        });
+      }
+
+      const approvedAt = new Date().toISOString();
+      const result = await persistApprovedScenes({
+        supabase, userId, conversationId, conversation,
+        scenes: targets.map((s) => ({ ...s, approved_at: approvedAt })),
+      });
+
+      // A write that didn't land is NOT an approval. Say so and keep the gate shut.
+      if (!result.persisted && result.skipped !== "no_change") {
+        return JSON.stringify({
+          error: "Couldn't record the approval.",
+          suggestion: "Tell the user it didn't save and ask them to confirm again.",
+        });
+      }
+
+      const stillDraft = readApprovedScenes(conversation)
+        .filter((s) => !s.approved_at)
+        .map((s) => s.ad_index);
+
+      return JSON.stringify({
+        approved_ad_indexes: targets.map((s) => s.ad_index).sort((a, b) => a - b),
+        ...(stillDraft.length ? { awaiting_approval: stillDraft.sort((a, b) => a - b) } : {}),
+        say_to_user: stillDraft.length
+          ? `Ad(s) ${stillDraft.join(", ")} are still unapproved. Put those to the user before building.`
+          : "Every shot is approved. You may call build_campaign now. Keep your reply short — the build is about to run.",
+      });
+    },
+  });
+}

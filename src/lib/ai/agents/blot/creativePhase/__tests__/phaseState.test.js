@@ -59,12 +59,15 @@ describe("phaseState helpers", () => {
     expect(hashPlanData({ ad_count: 5 })).not.toBe(hashPlanData({ ad_count: 6 }));
   });
 
-  it("seeds hard_gaps with both confirmation gates open by default", () => {
+  it("seeds hard_gaps with all three confirmation gates open by default", () => {
+    // SCENES_CONFIRMED joined counts + angles in issue #8: agreeing the angle used
+    // to be the last gate before Blot wrote a ~200-word image prompt by itself.
     const phase = getPhaseState(null);
-    expect(phase.hard_gaps).toHaveLength(2);
+    expect(phase.hard_gaps).toHaveLength(3);
     const byId = Object.fromEntries(phase.hard_gaps.map((g) => [g.id, g]));
     expect(byId[HARD_GAP_IDS.COUNTS_CONFIRMED].status).toBe("open");
     expect(byId[HARD_GAP_IDS.ANGLES_CONFIRMED].status).toBe("open");
+    expect(byId[HARD_GAP_IDS.SCENES_CONFIRMED].status).toBe("open");
   });
 
   it("closeHardGap flips a single gap to closed and stamps closed_at", () => {
@@ -94,8 +97,10 @@ describe("phaseState helpers", () => {
   it("openHardGaps returns only gaps still open", () => {
     const partial = closeHardGap(defaultHardGaps(), HARD_GAP_IDS.COUNTS_CONFIRMED);
     const open = openHardGaps(partial);
-    expect(open).toHaveLength(1);
-    expect(open[0].id).toBe(HARD_GAP_IDS.ANGLES_CONFIRMED);
+    expect(open.map((g) => g.id)).toEqual([
+      HARD_GAP_IDS.ANGLES_CONFIRMED,
+      HARD_GAP_IDS.SCENES_CONFIRMED,
+    ]);
   });
 
   // The Stop flag is read by the detached build between ads. setPhaseState
@@ -153,9 +158,10 @@ describe("phaseState helpers", () => {
       },
     };
     const phase = getPhaseState(locks);
-    expect(phase.hard_gaps).toHaveLength(2);
+    expect(phase.hard_gaps).toHaveLength(3);
     const byId = Object.fromEntries(phase.hard_gaps.map((g) => [g.id, g]));
     expect(byId[HARD_GAP_IDS.COUNTS_CONFIRMED].status).toBe("closed");
     expect(byId[HARD_GAP_IDS.ANGLES_CONFIRMED].status).toBe("open");
+    expect(byId[HARD_GAP_IDS.SCENES_CONFIRMED].status).toBe("open");
   });
 });

@@ -56,6 +56,10 @@ export const PHASE_STATUSES = {
 export const HARD_GAP_IDS = {
   COUNTS_CONFIRMED: "counts_confirmed",
   ANGLES_CONFIRMED: "angles_confirmed",
+  // The owner has approved the PICTURE for every ad, not just the argument
+  // (issue #8). Agreeing the angle used to be the last gate before Blot wrote a
+  // ~200-word image prompt alone and spent credits on it.
+  SCENES_CONFIRMED: "scenes_confirmed",
 };
 
 const ALL_STATUSES = new Set(Object.values(PHASE_STATUSES));
@@ -156,6 +160,7 @@ export function defaultHardGaps() {
   return [
     { id: HARD_GAP_IDS.COUNTS_CONFIRMED, status: "open", closed_at: null },
     { id: HARD_GAP_IDS.ANGLES_CONFIRMED, status: "open", closed_at: null },
+    { id: HARD_GAP_IDS.SCENES_CONFIRMED, status: "open", closed_at: null },
   ];
 }
 

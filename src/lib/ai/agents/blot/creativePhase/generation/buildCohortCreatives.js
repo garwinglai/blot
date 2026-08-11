@@ -389,6 +389,10 @@ async function buildCohortCreativesImpl({
         // without this the build could only ever produce "in that style", so a
         // user who asked for a copy got a different ad.
         replicateExactly: mode === "reference" && replicateExactly,
+        // The picture the OWNER approved for this ad (issue #8). Transferred onto the
+        // box by applyApprovedScenes when build_campaign seeded the cohort. Present
+        // ⇒ generateOneCreative renders this text and never art-directs its own.
+        approvedScene: box?.approved_scene || null,
         creativeCtx,
       };
       // On-image words the cohort brief decided for this ad (may be null) — written

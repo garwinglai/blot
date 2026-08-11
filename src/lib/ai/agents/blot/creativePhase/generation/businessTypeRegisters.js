@@ -151,29 +151,57 @@ export function registersForBusinessType(type) {
 }
 
 /**
+ * Just the register NAMES for a business type — the vocabulary used to assign each
+ * ad in a set its starting shot, and to offer a user shot kinds on a redraw.
+ *
+ * ⚠️ This exists because the rotation used to be hardcoded to the ECOMMERCE names
+ * while the MENU was business-typed. A SaaS ad was handed the software menu
+ * ("interface hero", "one card close up", "the output") and then told 'your slot in
+ * the set is "problem moment", so start there' — a register that appears nowhere on
+ * the menu it was given. So every SaaS set resolved to the ecommerce rotation
+ * anyway: ad 0 "problem moment" came back as a person overwhelmed at a desk, ad 1
+ * "before / after" as a split-screen comparison, regardless of the angle. The
+ * software menu was live and unreachable at the same time.
+ *
+ * The packshot is dropped for the same reason it sits last in the ecommerce menu:
+ * it is the deliberate exception, never something to assign or suggest.
+ */
+export function registerNamesForBusinessType(type) {
+  return registersForBusinessType(type)
+    .map((r) => r.split(" - ")[0].trim())
+    .filter((n) => !n.startsWith("studio packshot"));
+}
+
+/**
  * One line of craft guidance that goes with the menu. Photography is the right
  * default for physical goods and for local services; it is the WRONG default for
  * software, where the convention is a designed composition and a photorealistic
  * "person at a laptop" is the thing to avoid.
  */
+// ⚠️ POSITIVE PHRASING ONLY. Both Google's own image-generation guidance and Fal's
+// nano-banana guide say the same thing: describe what the frame contains, because a
+// named exclusion is still a named thing and diffusion models draw it. The SaaS
+// entry here used to end with "no generic person at a laptop, no smiling team, no
+// anonymous office" — and the ad it produced was a person at a laptop.
+//
+// It also used to carry a legibility rule ("THE INTERFACE MUST BE READABLE") that
+// directly contradicted two other blocks in the same prompt: the productless
+// opening said not to show an interface at all, and the frame exclusions said to
+// throw any busy screen out of focus. Three orders about the single most important
+// element of a software ad, so the model committed to none of them and drew
+// something vaguely screen-shaped. There is now exactly ONE screen rule and it
+// lives here, stated as what to show.
 export const CRAFT_BY_TYPE = {
   ecommerce: "Photorealistic and professionally lit.",
-  local_service: "Photorealistic and honest — real premises and real people, not stock polish.",
-  // Two failure modes, in opposite directions, and this has to rule out BOTH.
-  // "Photorealistic and professionally lit" produced a stock person at a laptop.
-  // Correcting it to "designed, not photographed, vector marks" swung the whole
-  // way to cartoon illustration — a drawn desk scene, which is not an ad either.
-  // What actually works is the middle: real photographic hardware, a REAL and
-  // READABLE product interface on the screen, and designed type laid over it.
-  saas: "Real and photographic where there is hardware — an actual screen, laptop or phone, "
-    + "shot cleanly — with SHARP, DESIGNED type and brand-coloured chrome laid over it. "
-    + "NOT an illustration: no cartoon, no drawn or painted scene, no flat vector artwork, no "
-    + "stylised isometric desk. NOT a stock photo either: no generic person at a laptop, no "
-    + "smiling team, no anonymous office. "
-    + "THE INTERFACE MUST BE READABLE. Show ONE panel, card or conversation, cropped in close "
-    + "and large enough that a person can actually read the words on it at feed size — a whole "
-    + "desktop shrunk to fit is texture, not proof. Real product chrome, real sentences, never "
-    + "lorem or squiggles standing in for text. A single accent colour for anything highlighted.",
-  app: "DESIGNED, not photographed, except where a hand holds the phone. The app screen must be "
-    + "legible at feed size. Clean device frames, flat brand colour, crisp type.",
+  local_service: "Photorealistic and honest — real premises and real people.",
+  // The middle of two failure modes: "photorealistic and professionally lit" gave a
+  // stock person at a laptop; correcting it to "designed, vector marks" swung to
+  // cartoon illustration. What works is real photographic hardware carrying a real,
+  // readable interface, with designed type over it.
+  saas: "Real photographic hardware — an actual screen, laptop or phone, shot cleanly — with "
+    + "sharp designed type and brand-coloured chrome laid over it. Show ONE area of the "
+    + "interface: a single panel, card or message thread, cropped close and large enough to "
+    + "read on a phone, holding only a few real words.",
+  app: "The app's real screen in a clean device frame, cropped large enough to read on a phone, "
+    + "with crisp type and flat brand colour.",
 };

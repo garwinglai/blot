@@ -35,11 +35,10 @@ beforeEach(() => {
 });
 
 describe("the duplicate-text guard", () => {
-  it("says each string appears exactly once", async () => {
+  it("says each string appears once only", async () => {
     withPrompt("A laptop on a desk with the headline set in a bar across the top");
     const out = await artDirectAd({ headline: "Launch in 60 seconds", productImageUrls: [] });
-    expect(out.prompt).toMatch(/EXACTLY ONCE/);
-    expect(out.prompt).toMatch(/never repeat, echo, duplicate or shadow/i);
+    expect(out.prompt).toMatch(/once only/i);
   });
 
   it("still re-states a headline the model actually dropped", async () => {
@@ -55,38 +54,52 @@ describe("the duplicate-text guard", () => {
     expect(out.prompt).not.toContain('Include the headline "Launch in 60 seconds"');
   });
 
-  it("carries the once-only rule even when the guard DID duplicate the string", async () => {
-    // The exact failing shape: the model paraphrased, so `mentions` misses, the
-    // guard appends, and the words now appear twice in the prompt. The rule is
-    // what stops that becoming two lines of type in the picture.
+  it("recognises a paraphrase instead of appending the headline a second time", async () => {
+    // THE ROOT CAUSE of headlines printing twice. The model wrote "Launch in sixty
+    // seconds" for "Launch in 60 seconds", the normalised substring match missed,
+    // the guard appended the headline again, and an image model handed a string
+    // twice drew it twice. The prompt was then patched to apologise for this ("each
+    // string appears EXACTLY ONCE", 87 words) rather than fixing the match. Token
+    // coverage catches the paraphrase, so the duplicate never enters the prompt.
     withPrompt("A desk scene where the words Launch in sixty seconds sit in a top bar");
     const out = await artDirectAd({ headline: "Launch in 60 seconds", productImageUrls: [] });
+    expect(out.prompt).not.toContain('Include the headline "Launch in 60 seconds"');
+  });
+
+  it("still re-states a headline that is genuinely absent, not merely reworded", async () => {
+    withPrompt("An overhead shot of a tidy workbench in cold morning light, nothing written");
+    const out = await artDirectAd({ headline: "Launch in 60 seconds", productImageUrls: [] });
     expect(out.prompt).toContain('the headline "Launch in 60 seconds"');
-    expect(out.prompt).toMatch(/EXACTLY ONCE/);
+  });
+
+  it("keeps the once-only rule as a backstop for anything that still slips through", async () => {
+    withPrompt("A desk scene, no text of any kind");
+    const out = await artDirectAd({ headline: "Launch in 60 seconds", productImageUrls: [] });
+    expect(out.prompt).toMatch(/once only/i);
   });
 });
 
 describe("one headline, one lockup", () => {
-  it("forbids splitting a line into scattered labels", async () => {
+  it("keeps a wrapped headline as one block", async () => {
     // Observed: one sentence broken across three separate pill blocks stacked
     // down the frame, reading as three unrelated fragments.
     withPrompt("A split before/after scene");
     const out = await artDirectAd({ headline: "First campaign live in minutes", productImageUrls: [] });
-    expect(out.prompt).toMatch(/ONE lockup/);
-    expect(out.prompt).toMatch(/never split into separate scattered labels/i);
+    expect(out.prompt).toMatch(/wraps stays one block of type/i);
   });
 
-  it("forbids gibberish standing in for real writing", async () => {
+  it("requires other writing in the frame to be real words", async () => {
     // Observed: notebooks and screens filled with squiggle-text.
     withPrompt("A notebook beside a laptop");
     const out = await artDirectAd({ headline: "Done in seconds", productImageUrls: [] });
-    expect(out.prompt).toMatch(/never squiggles or gibberish/i);
+    expect(out.prompt).toMatch(/real words or nothing/i);
   });
 
   it("stays quiet when the ad carries no text at all", async () => {
     withPrompt("A silent product scene with no text");
     const out = await artDirectAd({ productImageUrls: [] });
-    expect(out.prompt).not.toMatch(/EXACTLY ONCE/);
+    expect(out.prompt).not.toMatch(/once only/i);
+    expect(out.prompt).not.toMatch(/real words or nothing/i);
   });
 });
 
@@ -94,10 +107,11 @@ describe("what must never appear in the frame", () => {
   it("forbids third-party logos and brand marks", async () => {
     // A generated Blot ad came back with a COMPETITOR'S logo in its chat panel:
     // someone else's trademark in paid advertising, a Meta policy problem, and an
-    // ad promoting a rival on the owner's budget.
+    // ad promoting a rival on the owner's budget. This is the ONE prohibition that
+    // survived the prompt diet, because the cost of getting it wrong is legal
+    // rather than aesthetic.
     withPrompt("A laptop showing a chat panel");
     const out = await artDirectAd({ productImageUrls: [] });
-    expect(out.prompt).toMatch(/no competitor marks/i);
     expect(out.prompt).toMatch(/belonging to any company other than this advertiser/i);
   });
 
@@ -106,18 +120,40 @@ describe("what must never appear in the frame", () => {
     // attached to the text guard.
     withPrompt("A silent product scene");
     const out = await artDirectAd({ productImageUrls: [] });
-    expect(out.prompt).toMatch(/no competitor marks/i);
-    expect(out.prompt).not.toMatch(/EXACTLY ONCE/);
+    expect(out.prompt).toMatch(/belonging to any company other than this advertiser/i);
+    expect(out.prompt).not.toMatch(/once only/i);
   });
 
-  it("tells busy screens to go out of focus instead of faking legibility", async () => {
-    // Asking a diffusion model to render a dense dashboard legibly cannot work —
-    // it produces text-shaped nonsense ("Pecouribua non-ombes") that reads worse
-    // than blur because it invites reading.
+  it("never appends a defocus order, which is what fought the craft floor", async () => {
+    // A diffusion model cannot render a screenful of small type and produces
+    // text-shaped nonsense ("Pecouribua non-ombes") instead. The old fix was to
+    // throw any busy screen OUT OF FOCUS — which blurs the thing the ad is selling
+    // AND contradicted the software craft floor in the same prompt. The real fix
+    // (show LESS interface, closer) is now an INPUT to the brief, so the scene is
+    // written that way instead of being argued with afterwards.
     withPrompt("A split before/after with a busy dashboard on the left");
     const out = await artDirectAd({ productImageUrls: [] });
-    expect(out.prompt).toMatch(/SOFTLY OUT OF FOCUS/);
-    expect(out.prompt).toMatch(/complexity should read as texture/i);
-    expect(out.prompt).toMatch(/exactly ONE element sharp/i);
+    expect(out.prompt).not.toMatch(/out of focus/i);
+    expect(out.prompt).not.toMatch(/complexity should read as texture/i);
+  });
+});
+
+describe("prompt weight", () => {
+  it("keeps the fixed scaffolding well under the scene the art director wrote", async () => {
+    // The prompt that produced the bad SaaS ads was ~400 words of constant rules
+    // around ~210 words of actual scene — so roughly two thirds of what the image
+    // model read was boilerplate, most of it negations. Both Google's and Fal's
+    // guides say to describe the frame and keep constraints few and specific.
+    // This is a budget, not a style note: every rule added here has to displace one.
+    const scene = "A close overhead shot of a founder's desk in warm afternoon light";
+    withPrompt(scene);
+    const out = await artDirectAd({
+      headline: "Hours back. Every week.",
+      cta: "Start free",
+      productImageUrls: [],
+    });
+    const words = (s) => s.trim().split(/\s+/).length;
+    const scaffold = words(out.prompt) - words(scene);
+    expect(scaffold).toBeLessThan(220);
   });
 });

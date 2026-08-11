@@ -10,6 +10,7 @@ import { describe, it, expect } from "vitest";
 import {
   resolveBusinessType,
   registersForBusinessType,
+  registerNamesForBusinessType,
   ECOMMERCE_REGISTERS,
   SAAS_REGISTERS,
   CRAFT_BY_TYPE,
@@ -75,25 +76,74 @@ describe("the menus differ in the way that matters", () => {
 });
 
 describe("craft guidance", () => {
-  // Two failure modes in opposite directions. Banning photorealism outright
-  // swung the output all the way to cartoon illustration, which is not an ad
-  // either — so this has to rule out BOTH, not trade one for the other.
-  it("rules out the stock-photo failure", () => {
-    expect(CRAFT_BY_TYPE.saas).toMatch(/generic person at a laptop/i);
+  // Two failure modes in opposite directions: "photorealistic and professionally
+  // lit" gave a stock person at a laptop, and banning photorealism swung the output
+  // all the way to a cartoon desk scene. Both have to be ruled out — but NOT by
+  // naming them. The list of negations ("no cartoon... no generic person at a
+  // laptop") shipped and the ad it produced was a person at a laptop, because a
+  // named exclusion is still a named thing to a diffusion model. Google's and Fal's
+  // prompting guides both say to describe the frame instead. So the positive spec is
+  // the whole mechanism, and these tests hold it to that.
+  it("says what to shoot rather than naming the failure modes", () => {
+    expect(CRAFT_BY_TYPE.saas).toMatch(/real photographic hardware/i);
+    expect(CRAFT_BY_TYPE.saas).toMatch(/sharp designed type/i);
+    for (const summoned of [/person at a laptop/i, /smiling team/i, /no cartoon/i, /isometric/i]) {
+      expect(CRAFT_BY_TYPE.saas).not.toMatch(summoned);
+    }
   });
 
-  it("rules out the illustration failure", () => {
-    expect(CRAFT_BY_TYPE.saas).toMatch(/no cartoon/i);
-    expect(CRAFT_BY_TYPE.saas).toMatch(/flat vector artwork|drawn or painted/i);
+  it("rules out illustration by asking for real hardware, not by banning drawings", () => {
+    // "An actual screen, laptop or phone, shot cleanly" excludes a painted scene
+    // without ever putting the words cartoon or vector in front of the model.
+    expect(CRAFT_BY_TYPE.saas).toMatch(/an actual screen, laptop or phone/i);
   });
 
-  it("demands a readable interface, not screen-shaped texture", () => {
-    expect(CRAFT_BY_TYPE.saas).toMatch(/READABLE/);
-    expect(CRAFT_BY_TYPE.saas).toMatch(/texture, not proof/i);
+  it("gets a readable interface by cropping in, and says it exactly once", () => {
+    expect(CRAFT_BY_TYPE.saas).toMatch(/cropped close and large enough to read on a phone/i);
+    expect(CRAFT_BY_TYPE.saas).toMatch(/only a few real words/i);
+    // The old contradiction: this same string used to demand legibility while the
+    // frame-exclusions block ordered any busy screen out of focus.
+    expect(CRAFT_BY_TYPE.saas).not.toMatch(/out of focus/i);
   });
 
   it("keeps photography as the default where there IS something real to shoot", () => {
     expect(CRAFT_BY_TYPE.ecommerce).toMatch(/photorealistic/i);
     expect(CRAFT_BY_TYPE.local_service).toMatch(/photorealistic/i);
+  });
+
+  it("keeps every craft floor short enough to leave the scene room", () => {
+    // The SaaS floor was 123 words on its own — half the constant scaffolding in the
+    // whole prompt, for one business type.
+    for (const [type, text] of Object.entries(CRAFT_BY_TYPE)) {
+      expect(text.trim().split(/\s+/).length, type).toBeLessThan(60);
+    }
+  });
+});
+
+describe("register names", () => {
+  it("is names only, with the packshot dropped, for every business type", () => {
+    for (const type of ["ecommerce", "saas", "app", "local_service"]) {
+      const names = registerNamesForBusinessType(type);
+      expect(names.length).toBeGreaterThanOrEqual(4);
+      for (const n of names) {
+        expect(n).not.toContain(" - ");
+        expect(n.startsWith("studio packshot")).toBe(false);
+      }
+    }
+  });
+
+  it("gives software a genuinely different vocabulary from physical goods", () => {
+    const saas = registerNamesForBusinessType("saas");
+    const ecom = registerNamesForBusinessType("ecommerce");
+    expect(saas).toContain("interface hero");
+    expect(saas).not.toContain("problem moment");
+    expect(ecom).toContain("problem moment");
+    // No overlap at all: the two menus share no shot name, which is what makes the
+    // rotation's business type load-bearing rather than cosmetic.
+    expect(saas.filter((n) => ecom.includes(n))).toEqual([]);
+  });
+
+  it("falls back to ecommerce for an unknown type", () => {
+    expect(registerNamesForBusinessType("nonsense")).toEqual(registerNamesForBusinessType("ecommerce"));
   });
 });

@@ -10,7 +10,8 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { buildArtDirectorPrompt } from "../buildArtDirectorPrompt";
+import { buildArtDirectorPrompt, registerForAdIndex } from "../buildArtDirectorPrompt";
+import { registerNamesForBusinessType } from "../businessTypeRegisters";
 
 const base = {
   angle: { label: "Launch in minutes", hook: "Stop waiting on the agency" },
@@ -65,5 +66,139 @@ describe("the register menu follows what the company sells", () => {
 describe("the two briefs are genuinely different", () => {
   it("a SaaS brief and an ecommerce brief do not match", () => {
     expect(briefFor("B2B SaaS platform")).not.toEqual(briefFor("Pet supplies ecommerce"));
+  });
+});
+
+/**
+ * ⚠️ CONSTRAINTS ARE INPUTS, NOT A SUFFIX. This is the structural fix behind two real
+ * bad ads, both of which obeyed their scene and ignored the rules appended after it:
+ *
+ *   · the scene said "a clean Meta ads automation dashboard" → the finished ad
+ *     carried the Meta wordmark, despite a trailing "no brand name belonging to any
+ *     company other than this advertiser".
+ *   · the scene asked for a legible dashboard with a chart, three stat tiles and a
+ *     notification → the ad rendered all six strings, despite a trailing "show ONE
+ *     area of the interface, holding only a few real words".
+ *
+ * The specific, earlier text wins. So the medium and the no-other-brands rule now
+ * shape the scene as it is written.
+ */
+describe("the craft constraints reach the art director BEFORE it writes", () => {
+  it("states the medium in the brief, per business type", () => {
+    expect(briefFor("B2B SaaS platform")).toMatch(/\[THE MEDIUM — WRITE THE SHOT TO THIS\]/);
+    expect(briefFor("B2B SaaS platform")).toMatch(/real photographic hardware/i);
+    expect(briefFor("B2B SaaS platform")).toMatch(/show one area of the interface/i);
+    expect(briefFor("Pet supplies ecommerce")).toMatch(/photorealistic and professionally lit/i);
+  });
+
+  it("forbids naming another company AT THE POINT THE SCENE IS WRITTEN, and names the trap", () => {
+    const brief = briefFor("B2B SaaS marketing automation");
+    expect(brief).toMatch(/NAME NO OTHER COMPANY/);
+    // The trap has to be named, because describing the platform a tool plugs into is
+    // the most natural thing in the world to write for software.
+    expect(brief).toMatch(/not even the platform this product works with/i);
+    expect(brief).toMatch(/Meta ads dashboard/);
+  });
+
+  it("tells the art director the reader has never heard of this advertiser", () => {
+    expect(briefFor("B2B SaaS platform")).toMatch(/NEVER HEARD OF THIS ADVERTISER/);
+  });
+});
+
+/**
+ * A guarantee ad came back saying the same thing FOUR times — a "6-MONTH REFUND / NO
+ * QUESTIONS ASKED" burst, a card reading "Guarantee Active: 6 Months", the headline
+ * "6-month money-back guarantee", and a "START RISK-FREE" button — and never once
+ * said the company's name or what the product does. Two causes, both fixed here.
+ */
+describe("what is being advertised, and how much text may say it", () => {
+  const withText = (over = {}) =>
+    buildArtDirectorPrompt({
+      angle: { label: "Guarantee", hook: "You can't lose money on this" },
+      headline: "6-month money-back guarantee",
+      cta: "Start risk-free",
+      business: { industry: "Technology & SaaS", name: "Blot" },
+      product: { title: "Blot subscription", description: "A chat-based AI agent that runs your Meta ads." },
+      hasProductPhoto: false,
+      ...over,
+    });
+
+  it("names the advertiser and what the product is, with no product photo", () => {
+    // `products` upstream is derived from the seed PHOTO, so productless ads used to
+    // pass product:null and these lines vanished — the brief knew only the industry.
+    const brief = withText();
+    expect(brief).toMatch(/Advertiser: Blot/);
+    expect(brief).toMatch(/Product: Blot subscription/);
+    expect(brief).toMatch(/chat-based AI agent/);
+  });
+
+  it("caps the designed ad text at the strings it was given", () => {
+    const brief = withText();
+    expect(brief).toMatch(/COMPLETE set of designed ad text/i);
+    expect(brief).toMatch(/do not restate the headline's idea in a second piece of type/i);
+    expect(brief).toMatch(/badge, burst, sticker, banner, caption or label of your own/i);
+  });
+
+  it("points the scene's own words at showing what the product does", () => {
+    const brief = withText();
+    expect(brief).toMatch(/Words that belong to the SCENE/);
+    expect(brief).toMatch(/never let them echo the headline/i);
+  });
+
+  it("leaves the no-text-at-all contract alone", () => {
+    const brief = buildArtDirectorPrompt({ angle: { label: "x" }, business: { industry: "Pet supplies" } });
+    expect(brief).toMatch(/carries NO text in the image/);
+    expect(brief).not.toMatch(/COMPLETE set of designed ad text/i);
+  });
+});
+
+/**
+ * The menu being right was only half the job. The ROTATION that tells each ad which
+ * shot to start from was hardcoded to the ecommerce names, so a SaaS ad was shown
+ * the software menu and then told 'your slot is "problem moment", so start there' —
+ * a register that appears nowhere on its list. The rotation won, and every software
+ * set came back as the first two ecommerce registers: ad 0 a person overwhelmed at a
+ * cluttered desk, ad 1 a before/after split. Regardless of the angle.
+ */
+describe("the assigned starting shot comes from the same menu", () => {
+  it("assigns a SaaS ad a register that is actually on the SaaS menu", () => {
+    const saasNames = registerNamesForBusinessType("saas");
+    for (let i = 0; i < 6; i++) {
+      expect(saasNames).toContain(registerForAdIndex(i, "saas"));
+    }
+  });
+
+  it("never assigns a software ad the two ecommerce shots that used to swallow every set", () => {
+    for (let i = 0; i < 12; i++) {
+      expect(registerForAdIndex(i, "saas")).not.toBe("problem moment");
+      expect(registerForAdIndex(i, "saas")).not.toBe("before / after");
+    }
+  });
+
+  it("puts the assigned register inside the brief it belongs to", () => {
+    const assigned = registerForAdIndex(0, "saas");
+    const brief = buildArtDirectorPrompt({
+      ...base,
+      business: { industry: "B2B SaaS platform" },
+      assignedRegister: assigned,
+    });
+    expect(brief).toContain(assigned);
+    expect(brief).toMatch(/so start there/);
+  });
+
+  it("keeps every other business type on its own vocabulary", () => {
+    for (const type of ["ecommerce", "app", "local_service"]) {
+      const names = registerNamesForBusinessType(type);
+      for (let i = 0; i < 6; i++) expect(names).toContain(registerForAdIndex(i, type));
+    }
+  });
+
+  it("still spreads consecutive ads across different shots", () => {
+    const seen = [0, 1, 2].map((i) => registerForAdIndex(i, "saas"));
+    expect(new Set(seen).size).toBe(3);
+  });
+
+  it("degrades to ecommerce rather than crashing when a caller passes no type", () => {
+    expect(registerForAdIndex(0)).toBe("problem moment");
   });
 });

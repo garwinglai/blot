@@ -24,7 +24,8 @@ import { runCampaignPlanEmit, campaignPlanInputSchema } from "./proposeCampaignP
 import { buildDestinationCheckNote } from "@/lib/ads/plan/checkPlanDestination";
 import { distributeAdsAcrossAngles } from "./generateCreativeSet";
 import { angleProposalSchema, assetMappingSchema } from "@/lib/ai/agents/blot/creativePhase/tools/proposeCreativePlan";
-import { seedCreativesFromAngles, applyAssetMapping } from "@/lib/ai/agents/blot/creativePhase/generation/seedCohort";
+import { seedCreativesFromAngles, applyAssetMapping, applyApprovedScenes } from "@/lib/ai/agents/blot/creativePhase/generation/seedCohort";
+import { readApprovedScenes, unapprovedAdIndexes } from "@/lib/ads/creative/approvedScenes";
 import { loadDraft, writeDraft, patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/sharedHelpers";
 import {
   PHASE_STATUSES, HARD_GAP_IDS, closeHardGap, defaultHardGaps,
@@ -48,13 +49,48 @@ export function createBuildCampaignTool(context) {
       buyer_reason_map: z.string().min(40)
         .describe("The audience's real purchase drivers + top objections, then one line mapping each angle to the DISTINCT driver/objection it owns. Proves no two angles share a reason."),
       asset_mapping: z.array(assetMappingSchema).optional()
-        .describe("Optional. Map specific ads to the images the user shared. Two pools, set by `source`: \"library\" images you name by their [asset <id>], and \"reference\" ads the user dragged in from the Research panel — those carry NO [asset <id>] on purpose, so pass source: \"reference\" with asset_id: null and the server resolves the image. Each entry sets HOW to use it via `use`: drop_in (their finished ad, run exactly), replicate (keep a reference ad's exact layout, swap in the product and words), like_this (recreate its look, restaging the scene), or seed (generate from it as the product base). Only for images the USER shared. If the user pointed at a reference ad and you leave it out of this array, their reference is ignored and that ad builds from scratch."),
+        .describe("Optional. Map specific ads to the images the user shared. Two pools, set by `source` — and `source` is about WHERE the image lives, never what the user called it: \"library\" for anything with an [asset <id>] (use source \"library\" even when they say \"reference that ad\"), and \"reference\" ONLY for ads dragged in from the Research panel, which carry NO [asset <id>] on purpose, so pass source: \"reference\" with asset_id: null and the server resolves the image. Each entry sets HOW to use it via `use`: drop_in (their finished ad, run exactly), replicate (keep a reference ad's exact layout, swap in the product and words), like_this (recreate its look, restaging the scene), or seed (generate from it as the product base). Only for images the USER shared. If the user pointed at a reference ad and you leave it out of this array, their reference is ignored and that ad builds from scratch."),
     }),
     execute: async (args) => {
       if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
 
-      // ── 1. Emit the plan brief (identical pipeline to propose_plan_document) ──
+      // ── 0. THE PICTURE GATE (issue #8) ──
+      //
+      // Every ad's shot must be approved by the owner before a single credit is
+      // spent. This runs FIRST, before runCampaignPlanEmit, on purpose: bouncing
+      // after the emit would leave a `campaign_plans` row with no cohort behind it,
+      // which is the orphan-draft bug this repo already had to fix once.
+      //
+      // Angles are hashed into each approval, so an angle rewritten after its shot
+      // was approved invalidates that ONE ad and lands it back here.
       const { angles: inputAngles, rationale, buyer_reason_map, asset_mapping, ...planArgs } = args;
+
+      const plannedAdCount = Math.max(Number(planArgs.ad_count) || 0, inputAngles.length);
+      const approvedScenes = readApprovedScenes(context.conversation);
+      const adsNeedingScenes = Array.from({ length: plannedAdCount }, (_, i) => ({
+        ad_index: i,
+        // Angles expand across ads, so ad i is served by angle i % angles.length for
+        // the purposes of "has this ad's argument changed since approval".
+        angle: inputAngles[i % inputAngles.length] || {},
+      }));
+      const liveApprovals = approvedScenes.filter((s) => s.approved_at);
+      const unapproved = unapprovedAdIndexes(liveApprovals, adsNeedingScenes);
+      if (unapproved.length > 0) {
+        const drafted = new Set(approvedScenes.map((s) => s.ad_index));
+        const staleOnly = unapproved.filter((i) => drafted.has(i));
+        return JSON.stringify({
+          error: "scenes_not_approved",
+          unapproved_ad_indexes: unapproved,
+          say_to_user:
+            "Do NOT build yet. Every ad's picture has to be agreed with the user before "
+            + `anything renders, and ad(s) ${unapproved.join(", ")} ${unapproved.length === 1 ? "is" : "are"} not approved. `
+            + (staleOnly.length
+              ? `Ad(s) ${staleOnly.join(", ")} were approved earlier but their angle changed since, so the picture no longer matches the argument — re-draft ${staleOnly.length === 1 ? "it" : "them"}. `
+              : "")
+            + "Call propose_ad_scenes, put the shots to the user in chat, and call "
+            + "confirm_ad_scenes once they say go. Then call build_campaign again.",
+        });
+      }
 
       // Normalize + backstop the asset mapping up front, so BOTH the ad-count
       // floor and the bind use the corrected set. LLM adherence on shared videos
@@ -81,24 +117,70 @@ export function createBuildCampaignTool(context) {
         history: context.history,
         referenceImageUrls: context.referenceImageUrls,
       });
+      //   (d) AN ENTRY THAT NAMES NO RESOLVABLE IMAGE. This is the one that keeps
+      //       biting, and `source` is a red herring — what matters is only whether
+      //       the entry can be turned into pixels.
+      //
+      //       Twice-observed, both from real dogfood builds where the user said
+      //       "copy this ad" about a #-mentioned LIBRARY image and got an ad built
+      //       from scratch:
+      //         · `source:"reference", asset_id:null` — the Research lookup found
+      //           nothing (there was no Research drag), so the entry was deleted.
+      //         · `source:"library", asset_id:null` — the model took `source` from
+      //           one prompt rule and `asset_id:null` from another, and the entry
+      //           fell through untouched to applyAssetMapping, which filters on
+      //           `asset_id || url` and dropped it SILENTLY, with no note at all.
+      //
+      //       So recovery is source-agnostic and runs LAST, after every resolver
+      //       has had its turn: whatever the entry claims to be, if it points at no
+      //       image we degrade through the images we could plausibly have meant —
+      //       the id it named, then the single shared image in scope — and only give
+      //       up when there is genuinely nothing or a real ambiguity.
+      //
+      //       ⚠️ Do NOT "fix" this by demanding the model try harder to pass an id.
+      //       Making the model retype an opaque UUID is the same failure class this
+      //       codebase already removed twice by resolving server-side instead
+      //       (resolveCreativeSeedImages, collectReferenceImageUrls). The id is a
+      //       HINT; what the user shared is the fact.
+      const sharedImageIds = (context.sharedImages || [])
+        .filter((i) => i?.asset_id && !i.is_video && i.image_kind !== "video")
+        .map((i) => i.asset_id);
+      const lonePlausibleAssetId = sharedImageIds.length === 1 ? sharedImageIds[0] : null;
+
       let refCursor = 0;
       let unresolvedReferences = 0;
+      let recoveredReferences = 0;
       const aliasMap = await resolveAssetIdAliases(supabase, userId, (asset_mapping || []).map((m) => m?.asset_id));
       const effectiveMapping = (asset_mapping || []).map((m) => {
+        // A Research reference resolves from the conversation's flagged set.
         if (m?.source === "reference") {
           // Fall back to the first reference when the model mapped more entries
           // than the user shared — "copy that ad" for two ads is a real ask.
           const url = referenceUrls[refCursor] || referenceUrls[0] || null;
           refCursor += 1;
-          if (!url) {
-            unresolvedReferences += 1;
-            return null;
-          }
-          return { ...m, asset_id: null, url };
+          if (url) return { ...m, asset_id: null, url };
         }
-        return m?.asset_id && aliasMap[m.asset_id] ? { ...m, asset_id: aliasMap[m.asset_id] } : m;
+        // Everything else resolves by id, alias-corrected (a #mention filename
+        // instead of the UUID is a routine LLM slip).
+        const byId = m?.asset_id ? aliasMap[m.asset_id] || m.asset_id : null;
+        if (byId) return { ...m, source: "library", asset_id: byId };
+        // Nothing resolvable. Recover before giving up — the `use` the user asked
+        // for (replicate / like_this / drop_in) is the load-bearing part and it
+        // survives the recovery.
+        if (lonePlausibleAssetId) {
+          recoveredReferences += 1;
+          return { ...m, source: "library", asset_id: lonePlausibleAssetId, url: null };
+        }
+        unresolvedReferences += 1;
+        return null;
       }).filter(Boolean);
-      const mappedSet = new Set(effectiveMapping.map((m) => m?.asset_id).filter(Boolean));
+      // Counts every entry that binds an image, keyed by whatever identifies it.
+      // Reference entries carry `asset_id: null` by design, so keying on asset_id
+      // alone left them out — and this set is what floors the plan's ad count, so a
+      // reference-only mapping asked for zero guaranteed boxes.
+      const mappedSet = new Set(
+        effectiveMapping.map((m) => m?.asset_id || m?.url).filter(Boolean),
+      );
       for (const vid of sharedVideoIds) {
         if (!mappedSet.has(vid)) {
           effectiveMapping.push({ asset_id: vid, use: "drop_in" });
@@ -229,11 +311,35 @@ export function createBuildCampaignTool(context) {
           .filter(([, m]) => m?.isVideo)
           .map(([id]) => id);
 
-        const { boxes: seeded, placed, unplaceable } = applyAssetMapping(
+        const { boxes: bound, placed, unplaceable, unbindable } = applyAssetMapping(
           seedCreativesFromAngles({ angles: anglesForSeed, planLandingUrl }),
           effectiveMapping,
           videoAssetIds,
         );
+        // THE APPROVED PICTURES (issue #8). They were agreed during planning, before
+        // this plan row existed, so they parked on the conversation. Transfer them
+        // onto the boxes now — from here the build renders approved text and never
+        // art-directs on its own.
+        const { boxes: seeded, applied: scenesApplied, missing: scenesMissing } =
+          applyApprovedScenes(bound, readApprovedScenes(context.conversation));
+        // Backstop to the step-0 gate. The preflight sized the check off the ad count
+        // it could see BEFORE the emit; if the emitted plan produced more boxes than
+        // that, some box has no approved picture and generating it would be exactly
+        // the unreviewed render the gate exists to stop. Bail before the cohort is
+        // written and before generating is flipped on: the plan row survives with no
+        // cohort, which the already_existed + empty-cohort path resumes cleanly once
+        // the missing shots are approved.
+        if (scenesMissing.length > 0) {
+          return JSON.stringify({
+            error: "scenes_not_approved",
+            plan_id: planId,
+            unapproved_ad_indexes: scenesMissing,
+            say_to_user:
+              `The plan came out with more ads than approved pictures — ad(s) ${scenesMissing.join(", ")} `
+              + "have no approved shot, so nothing was generated. Call propose_ad_scenes for "
+              + "those, get the user's go with confirm_ad_scenes, then build again.",
+          });
+        }
         // `unplaceable` means more shared images than ad boxes — should not
         // happen now that ad_count is floored by the distinct-asset count, but
         // if it ever does, surface it to the user instead of losing their image.
@@ -248,17 +354,34 @@ export function createBuildCampaignTool(context) {
         // scratch instead of from the ad the user pointed at — the exact silent
         // failure this whole path exists to prevent. Say it out loud so Blot can
         // tell the user rather than presenting a different ad as what they asked for.
-        const referenceNote = unresolvedReferences > 0
-          ? `${unresolvedReferences} ad(s) were meant to copy a reference ad, but I couldn't find the reference in this conversation — those ads were generated from the product instead. Tell the user plainly and ask them to drag the ad in from Research again.`
-          : null;
+        // Belt to the recovery's braces. If an entry still reaches the binder
+        // naming no image, the recovery above has a hole — say so rather than let
+        // the box quietly build from scratch, which is the failure this whole path
+        // exists to prevent.
+        const totalUnresolved = unresolvedReferences + (unbindable || 0);
+        const referenceNote = totalUnresolved > 0
+          ? `${totalUnresolved} ad(s) were meant to use an image the user shared, but the mapping pointed at no image I could find — those ads were generated from scratch instead. Tell the user plainly which ad it was and ask them to re-share or re-mention the image.`
+          // Recovered, not lost: the entry named no resolvable image, so it was bound
+          // to the one the user actually shared. Worth stating because WHICH image
+          // got used is a reviewable decision, and silently guessing right is still
+          // guessing.
+          : recoveredReferences > 0
+            ? `${recoveredReferences} ad(s) are using the image the user shared this conversation, because the mapping named no id I could resolve. Say which image you used in one short line so they can correct you if it's the wrong one.`
+            : null;
         // Fresh cohort for a fresh plan — start with an empty locked_state.
         await writeDraft(supabase, userId, planId, seeded, {});
 
         // Both hard gaps close at once: the unified flow confirmed counts AND
         // angles in the same yes. Go straight to generating.
+        // All three gates closed at once: the unified flow confirmed counts AND
+        // angles in the same yes, and step 0 above proved every picture is approved
+        // (the build cannot reach this line otherwise).
         const hardGaps = closeHardGap(
-          closeHardGap(defaultHardGaps(), HARD_GAP_IDS.COUNTS_CONFIRMED),
-          HARD_GAP_IDS.ANGLES_CONFIRMED,
+          closeHardGap(
+            closeHardGap(defaultHardGaps(), HARD_GAP_IDS.COUNTS_CONFIRMED),
+            HARD_GAP_IDS.ANGLES_CONFIRMED,
+          ),
+          HARD_GAP_IDS.SCENES_CONFIRMED,
         );
         await patchPhaseState(supabase, userId, planId, {
           proposed_plan: {
