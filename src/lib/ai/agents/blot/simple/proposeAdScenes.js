@@ -436,7 +436,12 @@ export function createProposeAdScenesTool(context) {
           scene: directed.prompt,
           summary: directed.summary || null,
           source: revise ? "user_edited" : "blot",
-          on_image_text: ad.on_image_text || null,
+          // ⚠️ NOT RETURNED FOR A VIDEO. The guard above already stops the art director
+          // drawing words, but echoing them back here made Blot read "Words on the image:
+          // 'Toss it in the wash. Done.'" out to the owner — who then approves text the
+          // frame will not have. That is the original bug inverted: the approval and the
+          // artefact still disagree, just in the other direction.
+          on_image_text: isVideo ? null : (ad.on_image_text || null),
         };
       }));
 

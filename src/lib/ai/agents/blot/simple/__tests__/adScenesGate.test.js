@@ -735,3 +735,34 @@ describe("drafting the frame for a video ad", () => {
     expect(artDirectAd.mock.calls[0][0].userScene).toBe("show it in a utility room");
   });
 });
+
+/**
+ * ⚠️ AND WHAT BLOT READS OUT MUST MATCH WHAT GETS MADE.
+ *
+ * The headline guard alone was not enough. The tool still RETURNED on_image_text for a
+ * video, so live Blot read "Words on the image: 'Toss it in the wash. Done.'" to the owner
+ * — who would then approve text the frame was never going to have. Same bug as before,
+ * inverted: the approval and the artefact disagree, just in the other direction.
+ */
+describe("what the owner is told a video ad says", () => {
+  async function result(media_format) {
+    const tool = createProposeAdScenesTool(ctx());
+    const out = JSON.parse(await tool.execute({
+      ads: [{
+        ad_index: 0,
+        angle_label: "Machine washable",
+        on_image_text: "Toss it in the wash. Done.",
+        media_format,
+      }],
+    }));
+    return out;
+  }
+
+  it("never mentions words on the picture for a video", async () => {
+    expect(JSON.stringify(await result("video"))).not.toMatch(/Toss it in the wash/);
+  });
+
+  it("still surfaces the claim for an image ad, which needs it", async () => {
+    expect(JSON.stringify(await result("image"))).toMatch(/Toss it in the wash/);
+  });
+});
