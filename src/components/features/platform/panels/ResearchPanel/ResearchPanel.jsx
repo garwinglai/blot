@@ -216,9 +216,23 @@ export default function ResearchPanel() {
     };
     try {
       setActionError(null);
+      // Confirm on the CLICK, not on the response. The bookmark already fills
+      // optimistically, so waiting for the round-trip left the icon saying "done"
+      // while the words hadn't arrived yet — the notice read as lag. It says where
+      // the ad went, because "bookmarked" and "in your assets" are different
+      // promises. A failure clears it below, so a false confirmation never sits
+      // on screen next to an error.
+      setToast("Saved to assets");
       await mutate(
         async (current) => {
           const saved = await saveCompetitorAd({ meta_ad_id: ad.id, search_term: searchTerm, ad_data: ad });
+          // The bookmark held, but the ad did not reach the asset library — so it
+          // is not taggable, and the notice already said it was. Correct it rather
+          // than leaving a claim that isn't true.
+          if (saved && saved.__mirrored === false) {
+            setToast(null);
+            setActionError("Saved to your research, but this one has no still image we can store, so it won't appear in your assets to tag in chat.");
+          }
           const others = (current?.ads || []).filter((r) => r.meta_ad_id !== ad.id);
           return { ...current, ads: [saved, ...others] };
         },
@@ -231,12 +245,9 @@ export default function ResearchPanel() {
           revalidate: false,
         },
       );
-      // Saving mirrors the ad into the asset library, which is the whole point:
-      // it becomes taggable with `@`/`#` in chat. Say where it went, because
-      // "bookmarked" and "in your assets" are different promises.
-      setToast("Saved to assets");
     } catch (err) {
       console.error("[ResearchPanel] save failed:", err.message);
+      setToast(null);
       setActionError(err.message || "Couldn't save that ad. Try again.");
     }
   };

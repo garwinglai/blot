@@ -63,7 +63,14 @@ export async function saveCompetitorAd({ meta_ad_id, search_term, ad_data }) {
     body: JSON.stringify({ meta_ad_id, search_term, ad_data }),
   });
   if (!res.ok) await throwHttpError(res, "Failed to save ad");
-  return (await readJson(res))?.ad;
+  const body = await readJson(res);
+  // `mirrored` says whether the ad also landed in the asset library. The panel
+  // confirms "Saved to assets" on the click, before this resolves, so it needs a
+  // way to know when that claim did not come true. Attached non-enumerably so it
+  // rides along without becoming part of the cached row's shape.
+  const ad = body?.ad;
+  if (ad) Object.defineProperty(ad, "__mirrored", { value: body?.mirrored !== false, enumerable: false });
+  return ad;
 }
 
 /**

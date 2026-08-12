@@ -12,7 +12,14 @@ import { motion, AnimatePresence } from "motion/react";
  * notice that dismisses itself needs no preference at all, so there is nothing to
  * remember and nothing to turn off.
  *
- * Bottom-centre so it never sits under the right-hand chat panel or the left nav.
+ * Top-centre, where the eye already is after clicking something in a panel, and
+ * clear of both the left nav and the right-hand chat composer. It drops in from
+ * above so the motion reads as arriving rather than rising off the page.
+ *
+ * Plum rather than ink: this confirms an action the owner just took, so it should
+ * read as the product speaking, not as a system log line. `text-white` (not
+ * text-paper) because contrast on a plum fill must not flip in dark mode.
+ *
  * role="status" + aria-live="polite" so a screen reader announces it without
  * stealing focus mid-task.
  */
@@ -29,13 +36,13 @@ export default function Toast({ message, isOpen, onDismiss, duration = 2600 }) {
         <motion.div
           role="status"
           aria-live="polite"
-          initial={{ opacity: 0, y: 8 }}
+          initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 8 }}
+          exit={{ opacity: 0, y: -10 }}
           transition={{ duration: 0.16, ease: "easeOut" }}
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none"
+          className="fixed top-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none"
         >
-          <div className="px-3.5 py-2 rounded-lg bg-ink text-paper text-[13px] font-medium shadow-lg whitespace-nowrap">
+          <div className="px-4 py-2.5 rounded-lg bg-plum text-white text-[13px] font-semibold shadow-lg whitespace-nowrap">
             {message}
           </div>
         </motion.div>
