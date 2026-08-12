@@ -29,7 +29,16 @@ const SLOP = "slow camera push-in toward the pad, soft studio lighting, product 
 // ⚠️ No words. The picture argues: the dog uses it, it goes in the wash, it comes out
 // clean. Reworded when the on-screen-text requirement was reversed — the old version
 // of this fixture ended with 'Text reads "Wash it. Reuse it."', which now FAILS.
-const AD = "In an ordinary living room, a dog settles onto the pad. A hand then lifts it off the floor and drops it into an open washing machine, and the door closes. Ends on the whole pad, clean and flat on the floor.";
+/**
+ * ⚠️ THIS FIXTURE USED TO END "Ends on the whole pad, clean and flat on the floor" — after
+ * the pad had gone into the washing machine. The `implied_cut` check flagged this file's own
+ * model answer, and it was RIGHT to: a wash is a time jump, and the model renders it by
+ * morphing the pad out of the drum and back onto the floor. That is the artifact the owner
+ * called AI slop, sitting in the test suite as the example to imitate.
+ *
+ * It now ends on the ACTION. The viewer completes the wash themselves, which they do for free.
+ */
+const AD = "In an ordinary living room, a dog settles onto the pad. A hand then lifts it off the floor and drops it into an open washing machine, and the door closes. Ends on the whole pad in the drum.";
 
 describe("reading the slop shot back", () => {
   // ⚠️ It must NOT be flagged for lacking words. That check was REVERSED: burned-in
@@ -193,11 +202,25 @@ describe("words on the video", () => {
     expect(renderVideoAdBlock()).toMatch(/real post, not a commercial/);
   });
 
-  // A branded overlay and a spoken caption pull in opposite directions, and
-  // collapsing them into "text" is how the wrong one gets burned in.
-  it("keeps branded overlays and spoken captions on opposite sides", () => {
-    expect(CAPTION_FACTS.brandedOverlay.burn).toBe(false);
+  // ⚠️ A TITLE CARD AND A CREATOR-STYLE CAPTION ARE NOT THE SAME THING, and collapsing
+  // them into "text" is how this file ended up forbidding exactly what the campaign path
+  // does on every clip. The line is the TREATMENT, not the presence of words.
+  it("separates a title card from a native overlay from a spoken caption", () => {
+    expect(CAPTION_FACTS.titleCard.burn).toBe(false);
+    expect(CAPTION_FACTS.nativeTextOverlay.burn).toBe(true);
     expect(CAPTION_FACTS.spokenCaptions.burn).toBe(true);
+  });
+
+  // The one thing no owner preference can flip, because it is a model capability.
+  it("never asks the model itself for type", () => {
+    expect(CAPTION_FACTS.neverAskTheModelForText).toBe(true);
+  });
+
+  // A shot must still argue on its own — the words are a layer, not the ad.
+  it("keeps the wordless-shot check without banning text on the ad", () => {
+    const words = SHOT_FAILURES.find((f) => f.id === "needs_words_to_work");
+    expect(words.test).toMatch(/still sell if no words/i);
+    expect(words.fix).toMatch(/Never describe text INSIDE the shot/);
   });
 
   it("records the endpoints that can burn spoken captions", () => {
@@ -263,6 +286,77 @@ describe("beats against seconds", () => {
     expect(block).toMatch(/INTERPOLATES/);
     // And why a glitch is worse than it looks.
     expect(block).toMatch(/test unreadable/);
+  });
+
+  /**
+   * ⚠️ THE SHOT THAT GOT THROUGH, live 2026-08-12, written by Blot itself and approved by
+   * every check in this file. Kept verbatim: the counter said two beats, a viewer sees
+   * three, and the reason was a missing conjugation — "ENDING on the pad clean and back on
+   * the floor" where the pattern only matched "ends". Third time this file has been bitten
+   * by a bare verb stem.
+   */
+  describe("the undercounted 10s shot", () => {
+    const LIVE = "In a warm, minimal living room with light wood floors and soft natural "
+      + "light, the Ellie Pad lies flat and centered on the floor, looking completely "
+      + "intentional as home decor. A small dog walks in, sniffs it, and settles down on it "
+      + "comfortably. Then a hand lifts the pad and drops it into an open washing machine "
+      + "nearby. Camera holds steady throughout, ending on the pad clean and back on the floor.";
+
+    it("counts the relocating end, however the verb is conjugated", () => {
+      expect(countBeats(LIVE)).toBe(3);
+      // The bug in one line: the participle has to count the same as the finite verb.
+      expect(countBeats("A hand drops it in, ending back on the floor"))
+        .toBe(countBeats("A hand drops it in, it ends back on the floor"));
+    });
+
+    it("no longer passes at 10 seconds", () => {
+      expect(unaddressedFailures(LIVE, { durationSec: 10 })).toContain("too_many_beats");
+    });
+  });
+});
+
+/**
+ * ⚠️ A RESULT IS NOT AN ACTION. The same live shot asked for the pad to be "clean and back
+ * on the floor" after going into a washing machine — a wash, in ten seconds of continuous
+ * footage. No beat budget catches this, because the problem is not how MANY things happen,
+ * it is that one of them takes an hour.
+ */
+describe("implied cut", () => {
+  const WASH_AND_RETURN = "A hand lifts the pad and drops it into an open washing machine, "
+    + "ending on the pad clean on the floor.";
+
+  it("flags an outcome the clip cannot reach in real time", () => {
+    expect(unaddressedFailures(WASH_AND_RETURN, { durationSec: 10 })).toContain("implied_cut");
+  });
+
+  it("is not bought off with more seconds, unlike a beat", () => {
+    // Every duration, because the fix is to cut the outcome, not to fund it.
+    for (const secs of [5, 10, 15, 30]) {
+      expect(unaddressedFailures(WASH_AND_RETURN, { durationSec: secs })).toContain("implied_cut");
+    }
+  });
+
+  it("leaves the good version alone — the action WITHOUT the outcome", () => {
+    const good = "A hand lifts the pad off the floor and drops it into an open washing "
+      + "machine, ending with the whole pad in the drum.";
+    expect(unaddressedFailures(good, { durationSec: 5 })).not.toContain("implied_cut");
+  });
+
+  /**
+   * ⚠️ ORDER MATTERS, and getting it wrong would ban a perfectly good shot. "The clean pad
+   * is lifted into the machine" is ONE continuous action and exactly what we want; it just
+   * happens to contain the word "clean". The state word only counts AFTER the product goes in.
+   */
+  it("does not trip on a product that is already clean going in", () => {
+    const fine = "A clean, folded pad is lifted off the floor and dropped into the open "
+      + "washing machine, ending with it whole in the drum.";
+    expect(unaddressedFailures(fine, { durationSec: 5 })).not.toContain("implied_cut");
+  });
+
+  it("says the fix is to show the action and stop", () => {
+    const f = SHOT_FAILURES.find((x) => x.id === "implied_cut");
+    expect(f.fix).toMatch(/End the moment/);
+    expect(f.why).toMatch(/TIME JUMP/);
   });
 });
 

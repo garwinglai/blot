@@ -143,6 +143,48 @@ describe("renderChatDraftsBlock", () => {
   it("does not dump the prompt back, which invites a re-describe", () => {
     expect(renderChatDraftsBlock([draft()])).not.toContain(PROMPT);
   });
+
+  /**
+   * ⚠️ THE HASH-PICKING FAILURE, live 2026-08-12. Two near-identical clips were pending
+   * and "Yes. Render that exact shot now." made Blot stop and print both RAW IDS at the
+   * owner — "Draft 374d187ae0f1 / Draft b3d1a610212d ... Pick one" — about shots that
+   * looked the same and of which they had only ever been shown one.
+   */
+  describe("two pending drafts", () => {
+    const older = draft({ intent: "video", summary: "Ellie Pad on a bright floor" });
+    const newer = {
+      ...draft({ intent: "video", summary: "Ellie Pad on a warm floor" }),
+      id: draftId(`${PROMPT} v2`),
+      prompt: `${PROMPT} v2`,
+      created_at: "2026-08-11T00:05:00.000Z",
+    };
+    const block = renderChatDraftsBlock([older, newer]);
+
+    it("breaks the tie on the newest rather than asking the user", () => {
+      expect(block).toMatch(/MOST RECENT/);
+      expect(block).toMatch(/Do NOT ask the user which clip they meant/);
+    });
+
+    it("marks WHICH one is newest, since the ids are meaningless to read", () => {
+      const marked = block.split("\n").find((l) => l.includes("MOST RECENT"));
+      expect(marked).toContain(newer.id);
+      expect(marked).not.toContain(older.id);
+    });
+
+    it("forbids showing an id to the user at all", () => {
+      expect(block).toMatch(/NEVER show a draft_id to the user/);
+      expect(block).toMatch(/describe them in plain words/);
+    });
+
+    // With one draft there is no tie, so the tie-breaker must not appear and imply one.
+    it("stays quiet about ties when only one is pending", () => {
+      const single = renderChatDraftsBlock([older]);
+      expect(single).not.toMatch(/MOST RECENT/);
+      expect(single).not.toMatch(/Do NOT ask the user which/);
+      // The id rule still applies — one draft is exactly when it leaked into chat.
+      expect(single).toMatch(/NEVER show a draft_id to the user/);
+    });
+  });
 });
 
 describe("persistChatDrafts", () => {

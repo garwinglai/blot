@@ -83,6 +83,13 @@ function normalizeDraft(raw) {
     duration_sec: Number.isFinite(Number(raw.duration_sec)) && Number(raw.duration_sec) > 0
       ? Number(raw.duration_sec)
       : null,
+    // ⚠️ AND ITS WORDS. The lines are burned onto the clip after the model returns
+    // (see burnTextPlates), so they are part of what the owner approves — the ad they
+    // read about has a hook on it. Dropped here, the approval turn renders the same
+    // footage silently wordless, which is what the campaign path did once already.
+    lines: Array.isArray(raw.lines)
+      ? raw.lines.map((l) => String(l || "").trim()).filter(Boolean).slice(0, 3)
+      : [],
     created_at: typeof raw.created_at === "string" ? raw.created_at : null,
     rendered_at: typeof raw.rendered_at === "string" ? raw.rendered_at : null,
   };
@@ -154,8 +161,12 @@ export function renderChatDraftsBlock(drafts) {
 }
 
 function draftSection(pending, one, many, tool, heading) {
+  // Oldest first, so the LAST entry is the one the user read most recently. That
+  // ordering is load-bearing — see the newest-wins rule below.
+  const newest = pending[pending.length - 1];
   const lines = pending.map(
-    (d) => `- draft_id "${d.id}"${d.summary ? `: ${d.summary}` : ""}`,
+    (d) => `- draft_id "${d.id}"${d.summary ? `: ${d.summary}` : ""}`
+      + (d === newest && pending.length > 1 ? "  <- MOST RECENT, the one they just read" : ""),
   );
   return [
     `[${heading} AWAITING THE USER'S GO]`,
@@ -164,6 +175,19 @@ function draftSection(pending, one, many, tool, heading) {
     + ", and nothing has been generated. You cannot see it in the history above, but it is saved.",
     `If the user has just approved it ("go", "do it", "looks good"), call ${tool} again `
     + "with that draft_id and NOTHING else — that renders the exact text they read.",
+    // ⚠️ AN APPROVAL IS NEVER AMBIGUOUS. Live 2026-08-12, two near-identical shots were
+    // pending and "Yes. Render that exact shot now." made Blot stop and ask the user to
+    // choose — by printing the two RAW HASH IDS at them. The user cannot tell
+    // 374d187ae0f1 from b3d1a610212d, and they had only ever been shown one shot. So the
+    // tie is broken here rather than handed to them.
+    ...(pending.length > 1
+      ? [`An unqualified approval means the MOST RECENT ${one} — that is the one on their `
+        + `screen. Render it. Do NOT ask the user which ${one} they meant.`]
+      : []),
+    // ⚠️ The id is an internal handle, not something a person can read. Same run also
+    // printed "Draft 374d187ae0f1" into the chat as if it were a choice a human could make.
+    `NEVER show a draft_id to the user or ask them to pick one — it is an internal handle. `
+    + `If you truly must distinguish two ${many}, describe them in plain words.`,
     `If they asked for a change, call ${tool} with the change described and no draft_id: `
     + "that writes a new draft to show them. Never render a change they have not seen.",
     `Do NOT describe the ${one} to them again, and do NOT start over.`,

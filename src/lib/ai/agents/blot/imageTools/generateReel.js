@@ -57,7 +57,8 @@ export function createGenerateReelTool(context) {
       "ad image) and the shot. ⚠️ A CAMERA MOVE IS NOT AN AD — the tool REFUSES a " +
       "shot that is only a camera move, so say what ACTION demonstrates the benefit, " +
       "what real room it happens in, and where the move ends with the product whole in " +
-      "frame. NO on-screen text: the picture has to argue. One ~5s clip per call. This is a " +
+      "frame. The PICTURE has to argue — words go in `lines` and are drawn on afterwards, " +
+      "never described inside the shot. One ~5s clip per call. This is a " +
       "video — do NOT use it for still images (use generate_ad / edit_image). " +
       "This makes a STANDALONE reel (saved to the library). Do NOT use it to build " +
       "a CAMPAIGN ad's video — for that, set the angle's format to video and call " +
@@ -68,7 +69,13 @@ export function createGenerateReelTool(context) {
       // has to be written and read a second time. WRITING THE SHOT *IS* THIS TOOL.
       "TO DRAFT A SHOT, CALL THIS TOOL with no draft_id — do NOT describe a shot in " +
       "prose instead. A shot you only wrote in the message is not saved and CANNOT be " +
-      "rendered when they approve it; only a shot returned by this tool can.",
+      "rendered when they approve it; only a shot returned by this tool can. " +
+      // ⚠️ Live 2026-08-12: the owner said "Yes, render it." and Blot called this tool
+      // with NO draft_id — writing a SECOND near-identical shot and asking again. Drafting
+      // is for a shot they have not seen; an approval is a render, never a re-draft.
+      "⚠️ DRAFTING IS ONLY FOR A SHOT THEY HAVE NOT SEEN. If a shot is already awaiting " +
+      "their go and they approved it, pass its draft_id — writing a new draft there just " +
+      "asks them the same question twice and never renders.",
     inputSchema: z.object({
       draft_id: z.string().optional().describe(
         "THE APPROVAL. The id of a shot you already showed the user and they said go to " +
@@ -90,9 +97,15 @@ export function createGenerateReelTool(context) {
         // gently, soft studio light" — which is precisely the shot that came back
         // worthless live, so the tool's own example was teaching the failure. An
         // example is the strongest instruction in a schema; make it the good one.
-        "THE SHOT, as an ad, and it must sell WITHOUT WORDS — no on-screen text, no " +
-        "title cards (burned-in brand text lowers delivery, and the ad's own primary " +
-        "text and headline carry the wording). Name the action that demonstrates the " +
+        // ⚠️ "SELL WITHOUT WORDS" IS ABOUT THE SHOT, NOT THE AD. The words are real and
+        // they are burned on afterwards (see `lines`); what must never happen is asking
+        // the MODEL for type — it warps letters and can only hold one line for the whole
+        // clip. This line once read "no on-screen text", which flatly contradicted the
+        // renderer burning a hook onto every campaign clip.
+        "THE SHOT, and the picture must carry the argument on its own — describe NO text, " +
+        "signs, captions or title cards inside the frame (no model holds type steady; the " +
+        "ad's words go in `lines` and are drawn on in crisp type after). Name the action " +
+        "that demonstrates the " +
         "benefit, the real setting, and where the move ends. Good: 'In an ordinary " +
         "living room a dog settles onto the pad, then a hand lifts it and drops it into " +
         "an open washing machine. Ends on the whole pad clean on the floor.' Rejected: " +
@@ -100,6 +113,17 @@ export function createGenerateReelTool(context) {
         "commercial, and a push-in with no end point crops the product out of its own " +
         "ad. Do not invent subjects beyond the product, the person or animal using it, " +
         "and the action.",
+      ),
+      lines: z.array(z.string()).max(3).optional().describe(
+        // ⚠️ THESE ARE NOT PART OF THE SHOT. They are drawn on afterwards with real
+        // fonts (see textPlate.js), which is the only way to get crisp type AND a
+        // timeline — a generated frame can hold one line at best, and it warps it.
+        "The words that appear ON the clip, in order — up to 3 short lines, shown one at "
+        + "a time: the hook, the proof, then the ask. Keep each to a few words so it can be "
+        + "READ in its window (3 lines on a 5s clip is tight; prefer duration \"10\"). These "
+        + "are burned on after generation in crisp type, so do NOT also describe text in "
+        + "motion_prompt. Omit for a clip that is not an ad (e.g. the user just wants their "
+        + "photo animated).",
       ),
       duration: z.enum(["5", "10"]).optional().describe(
         // ⚠️ Not a style knob — it is the beat budget. A video model interpolates
@@ -109,7 +133,7 @@ export function createGenerateReelTool(context) {
         + "Defaults to 5. If the shot has a 'then' in it, it needs 10.",
       ),
     }),
-    execute: async ({ draft_id, product_id, image_url, motion_prompt, duration }) => {
+    execute: async ({ draft_id, product_id, image_url, motion_prompt, duration, lines }) => {
       // ⚠️ TWO PHASES, because a clip costs 10-50x a still and takes minutes.
       // Without a draft_id this WRITES a shot and returns it to be read out loud —
       // it does not render. With one, it renders the exact text the user approved.
@@ -199,9 +223,16 @@ export function createGenerateReelTool(context) {
             constraints: renderVideoAdBlock({ placement: "reels" }),
           });
         }
+        // The words that go ON the clip, drawn in post rather than generated.
+        const adLines = (Array.isArray(lines) ? lines : [])
+          .map((l) => String(l || "").trim()).filter(Boolean).slice(0, 3);
         // A pending shot for this same frame+motion must not pile up a second draft.
+        // ⚠️ THE LINES ARE PART OF THE IDENTITY. The id is content-addressed, so hashing
+        // only frame+motion means changing just the words re-mints the SAME id — and
+        // mergeChatDrafts then treats the new draft as the one already on file and keeps
+        // the old words. "Change the hook" would appear to work and render the old text.
         const prompt = buildReelMotion(motion_prompt);
-        const id = draftId(`${frameUrl}::${prompt}`);
+        const id = draftId(`${frameUrl}::${prompt}::${adLines.join("|")}`);
         const { persisted } = await persistChatDrafts({
           supabase: context?.supabase,
           // ⚠️ userId is REQUIRED by persistChatDrafts — without it the write returns
@@ -223,6 +254,9 @@ export function createGenerateReelTool(context) {
             // The beat budget the shot was WRITTEN against, carried so the render
             // cannot quietly fall back to 5s and morph between the beats.
             duration_sec: duration ? Number(duration) : undefined,
+            // Burned on at render time. Carried on the draft for the same reason as the
+            // frame and the duration: the approval turn passes draft_id and nothing else.
+            lines: adLines,
             created_at: new Date().toISOString(),
           }],
         });
@@ -237,11 +271,18 @@ export function createGenerateReelTool(context) {
           draft_id: id,
           shot: motion_prompt.trim(),
           animating: subject || "the image you named",
+          // The words the clip will carry, so the user approves the TEXT as well as the
+          // footage — it is burned on at render time and they never see it before.
+          on_screen_text: adLines,
           nothing_generated: true,
           say_to_user:
             "Describe this clip to the user in ONE plain line — WHAT IS BEING ANIMATED (say the "
             + "subject from `animating`) and how it moves — and be clear "
-            + "that NOTHING has been generated yet. Then ask if they want it. On their go, call "
+            + "that NOTHING has been generated yet. "
+            + (adLines.length
+              ? "Then quote the on_screen_text lines, in order, as the words that will appear on it. "
+              : "")
+            + "Then ask if they want it. On their go, call "
             + "generate_reel again with draft_id and nothing else.",
         });
       }
@@ -276,6 +317,12 @@ export function createGenerateReelTool(context) {
           // The user picks the reel model in the composer; the LLM never chooses.
           // Reference-to-video has one model, so this only applies to the frame path.
           ...(isProductClip ? {} : { model: context?.videoModel }),
+          // ⚠️ THE WORDS THE OWNER APPROVED, off the DRAFT — never off the tool args,
+          // which on this turn are just the draft_id. Without this the analysis-recommended
+          // clip rendered wordless while the campaign path burned a hook onto every ad:
+          // same renderer, same product, two different creatives.
+          lines: approved.lines || [],
+          ...(context?.brandKit?.colors?.[0] ? { textColor: context.brandKit.colors[0] } : {}),
           ctx: context,
         });
         if (!result.ok) {

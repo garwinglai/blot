@@ -61,6 +61,9 @@ export const PLAYBOOK_META = {
       kind: "meta_first_party",
     },
     {
+      // ⚠️ READ THE QUALIFIER, it is the whole fact: "that do not look NATIVE". This was
+      // once shortened to "no brand text", which is a different and wrong claim — see
+      // CAPTION_FACTS for the distinction between a title card and a creator-style caption.
       what: "Text-heavy creative sees lower auction reach; Meta does not reward brand text overlays that do not look native; a clip that could pass as an organic Reel outperforms one that opens like a commercial",
       url: "https://adlibrary.com/posts/meta-ad-creative-best-practices",
       kind: "practitioner_consensus",
@@ -113,11 +116,40 @@ export const REELS_SAFE_ZONE = {
  * (~$0.10/min, no new dependency). Neither can place arbitrary marketing text at an
  * arbitrary position — and we do not want that anyway.
  */
+/**
+ * What may be put on top of a clip, and what may not.
+ *
+ * ⚠️ THIS USED TO BE A TWO-WAY SPLIT — brandedOverlay (never) vs spokenCaptions (always) —
+ * and that split was wrong in a way that had the codebase contradicting itself: the
+ * campaign path burns a timed hook / proof / ask onto every clip, which the old shape
+ * called a "brandedOverlay" and forbade. One of them had to be a lie.
+ *
+ * The source says text-HEAVY creative gets lower reach and that Meta does not reward brand
+ * text "that does not look native" — which is not a rule against words, it is a rule
+ * against a COMMERCIAL. So the real line is not text vs no text. It is:
+ *
+ *   a full-frame title card / boxed banner  →  reads as an ad, don't
+ *   a few timed words the way a creator captions their own reel  →  fine, and it is what
+ *     reels actually look like
+ *
+ * Owner call 2026-08-12, after watching both: the plated version read better.
+ */
 export const CAPTION_FACTS = {
-  brandedOverlay: { burn: false, why: "reads as an ad; lower delivery; the ad unit has a copy layer already" },
+  // A slate, a boxed banner, a logo lockup, a price flash — the commercial tells.
+  titleCard: { burn: false, why: "reads as an ad, not a post; text-heavy creative gets lower auction reach" },
+  // Short timed lines inside the safe zone, no hard-edged panel. What textPlate.js draws.
+  nativeTextOverlay: {
+    burn: true,
+    why: "what a real reel looks like; carries a hook -> proof -> ask timeline a single generated frame cannot",
+    limits: "a few words per line, inside the safe zone, readable for its whole window, one treatment per clip",
+  },
   spokenCaptions: { burn: true, why: "raises completion rate and CTR; Meta recommends captions on Reels ads" },
   falEndpoints: ["veed/subtitles", "fal-ai/auto-caption"],
   approxCostPerMinuteUsd: 0.10,
+  // ⚠️ The one thing that is never negotiable, and it is a CAPABILITY fact, not taste:
+  // no video model holds type steady, so the words are drawn in post and the model is
+  // never asked for them. See textPlate.js.
+  neverAskTheModelForText: true,
 };
 
 /** 5s reads as a loop, 15s is Meta's general recommended ceiling for feed video. */
@@ -229,8 +261,12 @@ export const SHOT_FAILURES = [
     // does not look native. The ad unit ALREADY has a copy layer — primary text and
     // headline, outside the video — so the clip never had to carry words.
     test: "Would this clip still sell if no words appeared at all?",
-    why: "Burned-in marketing text makes a reel look like an ad, and text-heavy creative gets lower delivery. The argument has to be visible in what happens on screen. The words belong in the ad's primary text and headline, not painted on the video.",
-    fix: "Make the picture do the arguing: show the problem happening and the product solving it. Move any wording into the ad copy.",
+    // ⚠️ NOT "no text on the ad" — see CAPTION_FACTS. Short timed lines ARE burned on
+    // afterwards, and the owner prefers them. This check is about the SHOT: the picture
+    // has to carry the argument on its own, because the words are a layer on top of it
+    // and a clip that needs them to make sense is a slideshow with a video behind it.
+    why: "The argument has to be visible in what happens on screen. Text is added afterwards as a few timed lines, so a shot that only works once words explain it has nothing to explain.",
+    fix: "Make the picture do the arguing: show the problem happening and the product solving it. Never describe text INSIDE the shot — no model holds type steady, and the words are drawn on in post.",
   },
   {
     id: "reads_as_a_commercial",
@@ -257,6 +293,18 @@ export const SHOT_FAILURES = [
     test: "Does the shot ask for anything that generation reliably mangles?",
     why: "Hands doing fine work, readable text rendered BY the model, faces in the background, and liquid pouring all deform. A morphing artifact reads as cheap, and cheap reads as a scam.",
     fix: "Keep hands simple and large in frame, add words as a text layer rather than asking the model to draw them, and keep the background clear of people.",
+  },
+  {
+    id: "implied_cut",
+    test: "Does the shot ask for a RESULT that takes time the clip does not have — something washed, dried, cleaned, emptied or finished on screen?",
+    // ⚠️ Live 2026-08-12. Blot wrote "a hand lifts the pad and drops it into an open washing
+    // machine nearby ... ending on the pad clean and back on the floor" and every existing
+    // check passed it: two beats at 10s is within budget, and no location word appears
+    // ("washing machine nearby" claims the same room). But a wash cannot happen in ten
+    // seconds of continuous footage. The model does not skip the wait — it MORPHS the pad
+    // out of the drum and back onto the floor, which is the artifact the owner called AI slop.
+    why: "A wash, a dry or a clean-up is a TIME JUMP, and a cut is the only way to show one. The model cannot cut, so it morphs the product from one state into the other and the seam is the artifact. More seconds make it worse, not better: they give the morph longer to be visible.",
+    fix: "Show the action, not the outcome. End the moment the pad goes into the drum — the viewer completes the wash themselves. Never ask for the same object before AND after in one clip.",
   },
   {
     id: "location_or_subject_change",
@@ -327,7 +375,12 @@ export function countBeats(shotText) {
   // relocates.
   const sequencers = text.match(/\b(then|after that|afterwards|next,|followed by|finally|before cutting|cut to)\b/g) || [];
   const chained = text.match(/,\s*(?:and\s+)?(?:walks?|carries|takes|drops?|lifts?|opens?|closes?|places?|sets?|returns?|steps?|moves?|brings?)\b/g) || [];
-  const relocatingEnd = /\b(?:ends?|finishes?|closes?)\b[^.]*\b(?:back (?:in|at|on)|in the \w+ room|outside)\b/i.test(text) ? 1 : 0;
+  // ⚠️ CONJUGATIONS, AGAIN. This read `ends?|finishes?|closes?`, which matches "ends"
+  // but NOT "ending" — and "ending on the pad clean and back on the floor" is exactly how
+  // a shot gets written. Live 2026-08-12 that undercounted a three-beat shot as two, so it
+  // sailed through at 10s: the same class of bug as the camera-verb patterns above, in the
+  // same file, caught the same way (by reading a real shot rather than the diff).
+  const relocatingEnd = /\b(?:end|ends|ending|finish|finishes|finishing|close|closes|closing)\b[^.]*\b(?:back (?:in|at|on)|in the \w+ room|outside)\b/i.test(text) ? 1 : 0;
   return 1 + sequencers.length + chained.length + relocatingEnd;
 }
 
@@ -420,5 +473,16 @@ export function unaddressedFailures(shotText, { durationSec, mode = "scene" } = 
   if (countBeats(text) > beatBudget(durationSec)) missing.push("too_many_beats");
   // ⚠️ And this one no amount of seconds fixes — see LOCATION_WORDS above.
   if (LOCATION_WORDS.test(text) || EXIT_WORDS.test(text)) missing.push("location_or_subject_change");
+  // ⚠️ A RESULT the clip cannot reach in real time — see `implied_cut`. Ordered on
+  // PURPOSE: the state word has to come AFTER the product goes in, or "the clean pad is
+  // lifted into the machine" (a perfectly renderable single action, and a good shot)
+  // would be rejected for containing the word "clean".
+  const goesIn = /\b(?:in|into|inside)\s+(?:an?\s+|the\s+)?(?:open\s+)?(?:washing machine|washer|dryer|wash|laundry|drum|dishwasher|sink|tub)\b/i.exec(text);
+  if (goesIn) {
+    const after = text.slice(goesIn.index + goesIn[0].length);
+    if (/\b(?:clean|cleaned|spotless|fresh|dry|dried|like new|brand new|as good as new)\b/i.test(after)) {
+      missing.push("implied_cut");
+    }
+  }
   return missing.filter(applies);
 }
