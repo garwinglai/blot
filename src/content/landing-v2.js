@@ -12,8 +12,11 @@ export const HERO_V2 = {
   },
   subhead:
     "The only AI that will run your entire Meta campaign from start to finish, with the goal to drive more customers.",
-  // Signup CTA (direct signup, free credits from SIGNUP_GRANT)
-  ctaPrimary: "Analyze my campaign for FREE",
+  // Signup CTA. The ask is the website, not the click: the URL typed here is
+  // carried through signup and answers onboarding step 1 (see pendingWebsite.js),
+  // so the button label is the next step, not a pitch.
+  ctaPrimary: "Get Started",
+  urlPlaceholder: "www.website.com",
   // Checks under the CTA. {signup} is filled in-component from SIGNUP_GRANT.
   proofPoints: [
     "{signup} free credits",

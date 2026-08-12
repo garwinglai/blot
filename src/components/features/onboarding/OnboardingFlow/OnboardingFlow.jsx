@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useOnboarding } from "@/hooks";
 import { PageTransition } from "@/components/ui/PageTransition";
@@ -15,6 +15,7 @@ import useBackgroundImport from "@/hooks/onboarding/useBackgroundImport";
 import useBackgroundShopifyHydration from "@/hooks/onboarding/useBackgroundShopifyHydration";
 import ImportStatusBanner from "./steps/ImportStatusBanner";
 import { ACQUISITION_SOURCES, ADS_MANAGED_BY, MONTHLY_AD_BUDGETS } from "@/lib/onboarding/surveyOptions";
+import { takePendingWebsite } from "@/lib/onboarding/pendingWebsite";
 
 /*
  * Step sequence (dynamic):
@@ -72,7 +73,20 @@ export default function OnboardingFlow() {
   const websiteUrlRef = useRef(state.websiteUrl || null);
   const localSelectedProductsRef = useRef(null);
 
-  if (loading) {
+  // The website typed into the landing-page hero, handed over by cookie. Read
+  // once, on the way in, so step 1 answers itself instead of asking a question
+  // the user already answered. `undefined` means we haven't looked yet — the
+  // step must not mount before we know, or it would render an empty field and
+  // the hand-off would arrive too late to prefill it.
+  const [heroUrl, setHeroUrl] = useState(undefined);
+  const tookHeroUrl = useRef(false);
+  useEffect(() => {
+    if (tookHeroUrl.current) return;
+    tookHeroUrl.current = true;
+    setHeroUrl(takePendingWebsite());
+  }, []);
+
+  if (loading || heroUrl === undefined) {
     return (
       <div className="flex items-center justify-center">
         <div className="w-8 h-8 border-2 border-plum border-t-transparent rounded-full animate-spin" />
@@ -254,7 +268,8 @@ export default function OnboardingFlow() {
             {currentStepId === "website-url" && (
               <WebsiteUrlStep
                 {...stepProps}
-                initialUrl={state.websiteUrl || websiteUrlRef.current}
+                initialUrl={heroUrl || state.websiteUrl || websiteUrlRef.current}
+                autoSubmitUrl={heroUrl}
                 onConnect={handleShopifyConnect}
                 onWebsiteUrl={handleWebsiteUrl}
                 onSkip={handleShopifySkip}

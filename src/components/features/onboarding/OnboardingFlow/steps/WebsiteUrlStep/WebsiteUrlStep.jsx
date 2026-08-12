@@ -16,8 +16,13 @@ import ManualShopifyInput from "./ManualShopifyInput";
  *   input → detecting → shopify_detected → oauth → done
  *                    → not_shopify → done
  *                    → shopify_no_domain → manual_input → oauth → done
+ *
+ * `autoSubmitUrl` is a website the user already gave us on the landing page. We
+ * press Continue on their behalf: the question is answered, so asking it again
+ * is a step that exists only to be clicked through. Everything downstream is the
+ * ordinary path — Shopify stores still stop here for the connect prompt.
  */
-export default function WebsiteUrlStep({ state, initialUrl, onConnect, onWebsiteUrl, onSkip, onResumeForward }) {
+export default function WebsiteUrlStep({ state, initialUrl, autoSubmitUrl, onConnect, onWebsiteUrl, onSkip, onResumeForward }) {
   const [websiteUrl, setWebsiteUrl] = useState(initialUrl || null);
   const detection = usePlatformDetection();
   const { connecting, lastResult, error: oauthError, startOAuth } = useOnboardingOAuth();
@@ -49,11 +54,12 @@ export default function WebsiteUrlStep({ state, initialUrl, onConnect, onWebsite
   // re-submit. Runs silently — UrlInput stays editable.
   useEffect(() => {
     if (didAutoDetect.current) return;
+    if (autoSubmitUrl) return; // the full submit below covers detection
     if (!initialUrl) return;
     didAutoDetect.current = true;
     setIsAutoDetecting(true);
     detection.detect(initialUrl).finally(() => setIsAutoDetecting(false));
-  }, [initialUrl, detection]);
+  }, [initialUrl, detection, autoSubmitUrl]);
 
   const handleUrlSubmit = async (url) => {
     // Same URL already processed — skip re-detection and re-import
@@ -71,6 +77,19 @@ export default function WebsiteUrlStep({ state, initialUrl, onConnect, onWebsite
     setDone(true);
     onWebsiteUrl(url);
   };
+
+  // Press Continue for the user on the URL they gave us on the landing page.
+  // Deliberately runs the same handler a click would, so the Shopify branch,
+  // the error surface, and the advance all behave identically.
+  const didAutoSubmit = useRef(false);
+  useEffect(() => {
+    if (didAutoSubmit.current) return;
+    if (!autoSubmitUrl) return;
+    didAutoSubmit.current = true;
+    didAutoDetect.current = true;
+    handleUrlSubmit(autoSubmitUrl);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSubmitUrl]);
 
   const handleShopifyOAuth = (shopDomain) => {
     startOAuth(INTEGRATIONS.shopify, { shopUrl: shopDomain || detection.shopDomain });

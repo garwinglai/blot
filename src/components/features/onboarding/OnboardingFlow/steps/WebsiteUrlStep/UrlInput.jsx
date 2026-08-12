@@ -1,21 +1,21 @@
 "use client";
 
 import { useState } from "react";
+import { normalizeWebsiteUrl } from "@/lib/onboarding/pendingWebsite";
 
 export default function UrlInput({ initialValue, onSubmit, detecting, error: externalError, hideSubmit, onEdit }) {
   const [url, setUrl] = useState(initialValue || "");
   const [error, setError] = useState(null);
 
   const handleSubmit = () => {
-    const trimmed = url.trim();
-    if (!trimmed) {
+    if (!url.trim()) {
       setError("Please enter your website URL");
       return;
     }
-    const fullUrl = trimmed.match(/^https?:\/\//) ? trimmed : `https://${trimmed}`;
-    try {
-      new URL(fullUrl);
-    } catch {
+    // Same normalizer the landing-page hero uses, so a URL typed there and a URL
+    // typed here can never resolve to two different things.
+    const fullUrl = normalizeWebsiteUrl(url);
+    if (!fullUrl) {
       setError("Please enter a valid URL");
       return;
     }

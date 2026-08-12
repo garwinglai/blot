@@ -8,12 +8,21 @@ import HeroAdMarquee from "./HeroAdMarquee";
 import HeroMoveMarquee from "./HeroMoveMarquee";
 import HeroChatDemo from "./HeroChatDemo";
 import MetaGlyph from "./MetaGlyph";
+import { UrlCta } from "../UrlCta";
 
 const fmt = (n) => n.toLocaleString("en-US");
 
 export default function HeroV2({ onOpenSignup }) {
-  const { metaEyebrow, headline, subhead, ctaPrimary, proofPoints, marquee, moves } =
-    HERO_V2;
+  const {
+    metaEyebrow,
+    headline,
+    subhead,
+    ctaPrimary,
+    urlPlaceholder,
+    proofPoints,
+    marquee,
+    moves,
+  } = HERO_V2;
 
   return (
     <div className="mx-auto grid w-full max-w-6xl items-center gap-10 lg:grid-cols-2 lg:gap-14">
@@ -41,12 +50,11 @@ export default function HeroV2({ onOpenSignup }) {
           {subhead}
         </p>
 
-        <button
-          onClick={onOpenSignup}
-          className="w-full rounded-lg bg-coal px-8 py-4 text-base font-medium text-cream transition-all duration-200 hover:opacity-90 sm:w-auto"
-        >
-          {ctaPrimary}
-        </button>
+        <UrlCta
+          placeholder={urlPlaceholder}
+          cta={ctaPrimary}
+          onOpenSignup={onOpenSignup}
+        />
 
         {/* One per line on mobile, block-centered but left-aligned. Wrapped as
             a centered row, four of these break 2/1/1 and the ragged edge reads
