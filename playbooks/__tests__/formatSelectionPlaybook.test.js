@@ -52,6 +52,38 @@ describe("formatSelectionPlaybook — no prescriptive guidance (LLM decides)", (
     expect(text).toMatch(/CANNOT auto-generate a carousel here yet/i);
     expect(text).toMatch(/Do NOT promise to assemble their images/i);
   });
+
+  /**
+   * ⚠️ The menu is the OPTIONS; [FORMAT HISTORY] is what has already been tried.
+   * A prompt block nothing points at goes unread, and that is how every campaign
+   * ended up static — Blot could see its options but not that it had already spent
+   * three ads on one of them.
+   */
+  it("points at the format history so the block is actually read", () => {
+    const text = renderFormatMenu(formatEligibility({ surface: "build" }));
+    expect(text).toMatch(/\[FORMAT HISTORY\]/);
+    expect(text).toMatch(/before you choose/i);
+  });
+
+  it("tells Blot to recommend and let the user pick when they haven't said", () => {
+    const text = renderFormatMenu(formatEligibility({ surface: "build" }));
+    expect(text).toMatch(/HASN'T SAID WHICH FORMAT/i);
+    expect(text).toMatch(/recommend one/i);
+    expect(text).toMatch(/let them pick/i);
+  });
+
+  it("allows a MIX rather than rationing the test to one format", () => {
+    const text = renderFormatMenu(formatEligibility({ surface: "build" }));
+    expect(text).toMatch(/mixing formats/i);
+  });
+
+  // Repeating a format can be the right call when it is winning. The history is a
+  // fact to reason from, not an instruction to rotate formats for its own sake.
+  it("does not order Blot to switch formats just because one was used before", () => {
+    const text = renderFormatMenu(formatEligibility({ surface: "build" })).toLowerCase();
+    expect(text).not.toMatch(/always try a new format|never repeat|must switch|rotate formats/);
+    expect(text).toMatch(/is a real choice when it is working/);
+  });
 });
 
 describe("formatSelectionPlaybook — formatEligibility (the honesty gate)", () => {

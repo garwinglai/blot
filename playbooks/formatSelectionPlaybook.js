@@ -27,15 +27,15 @@ export const CREATIVE_FORMATS = ["image", "video", "carousel"];
 export const FORMAT_MENU = {
   image: {
     label: "Single image",
-    requires: "product image (always available — Blot generates it)",
+    requires: "nothing — Blot generates it from the product photo",
   },
   video: {
     label: "Single video",
-    requires: "a video clip (a user-shared clip today; AI product-motion is a later slice)",
+    requires: "nothing — the build animates the product into a clip; a user's own clip is an upgrade",
   },
   carousel: {
     label: "Carousel",
-    requires: "at least 2 assets/cards (existing assets today; build-time generation is a later slice)",
+    requires: "nothing at build (cards are generated); ≥2 existing assets to assemble in the editor",
   },
 };
 
@@ -109,6 +109,14 @@ export function renderFormatMenu(eligibility = null) {
   const lines = [
     "[CREATIVE FORMAT] You choose the ad format for each angle — single image, video, or carousel. Use your own judgment from the product, the angle, and what the user has; recommend a format and let the USER pick (they decide per ad). Don't default to a static out of habit.",
     "ASK FIRST for the user's OWN asset before you generate — their footage/photos beat generated ones. But ONLY offer a generate/animate fallback that's actually possible right now (per each format below). NEVER promise a format or asset path you can't fulfill.",
+    // ⚠️ Points at [FORMAT HISTORY]. Without this the history block sat in the
+    // prompt unread and every campaign defaulted to static: Blot could see its
+    // options but not that it had already spent three ads on one of them. Still no
+    // format-to-message mapping here — the history is a FACT to reason from, and
+    // running the same format a fourth time is a legitimate choice if it is
+    // winning. What it must not be is an accident.
+    "READ [FORMAT HISTORY] BELOW BEFORE YOU CHOOSE. It says what this product has already been tested in, and in which angle. Testing a format you have already run several times is a real choice when it is working, but it must be a choice — say why. A format never tried is the cheapest new information you can buy.",
+    "IF THE USER HASN'T SAID WHICH FORMAT THEY WANT, don't assume: recommend one, give the one-line reason from the product and the history, and let them pick. Mixing formats across a test (say a static and a video on the same angle, or different formats on different angles) is often the sharper spread — propose the mix, don't ration yourself to one.",
   ];
   if (!eligibility) {
     lines.push(`Formats: ${CREATIVE_FORMATS.map((f) => FORMAT_MENU[f].label).join(", ")}.`);

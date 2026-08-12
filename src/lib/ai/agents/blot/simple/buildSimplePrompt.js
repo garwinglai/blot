@@ -27,6 +27,7 @@ import { renderAdScenesBlock } from "@/lib/ads/creative/approvedScenes";
 import { renderChatDraftsBlock } from "@/lib/ads/creative/chatPromptDrafts";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
+import { renderFormatCoverageBlock } from "@/lib/ads/creative/formatCoverage";
 import {
   PLANNING_BLOCK,
   UNIFIED_BUILD_BLOCK,
@@ -214,6 +215,10 @@ export function buildSimplePrompt({
   adScenes = [],
   // Chat image prompts awaiting the user's go (readChatDrafts). Same reason.
   chatDrafts = [],
+  // Which formats the active product has already been tested in (readFormatCoverage).
+  // Null when there is no active product or the read failed — the block is then
+  // omitted rather than claiming nothing was tested.
+  formatCoverage = null,
   hasCampaignContext = false,
   mode = null,
   timeZone = null,
@@ -311,7 +316,15 @@ export function buildSimplePrompt({
   // turns (a live campaign's formats are already set; analysis proposes new ones
   // through its own tool). Placed after shared images so the buildable read
   // reflects whether the user actually shared a clip.
-  if (mode !== "analyze") parts.push(buildFormatBlock(sharedImages));
+  if (mode !== "analyze") {
+    parts.push(buildFormatBlock(sharedImages));
+    // What this product has ALREADY been tested in, right after the menu of what
+    // can be built. The menu without the history is how every campaign ended up
+    // static: Blot could see its options but not that it had already spent three
+    // ads on the same one. Facts only — the pick stays the model's.
+    const coverageBlock = renderFormatCoverageBlock(formatCoverage, activeProduct?.title || activeProduct?.name || null);
+    if (coverageBlock) parts.push(coverageBlock);
+  }
 
   const leadFormBlock = buildLeadFormBlock(plan);
   if (leadFormBlock) parts.push(leadFormBlock);

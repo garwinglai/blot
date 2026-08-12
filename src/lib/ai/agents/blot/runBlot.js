@@ -22,6 +22,7 @@ import { buildSimplePrompt } from "./simple/buildSimplePrompt";
 import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
 import { collectPriorResearch } from "@/lib/ads/research/priorResearch";
 import { readApprovedScenes } from "@/lib/ads/creative/approvedScenes";
+import { readFormatCoverage } from "@/lib/ads/creative/formatCoverage";
 import { readChatDrafts } from "@/lib/ads/creative/chatPromptDrafts";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
 import { resolveGatherImageVision } from "./simple/resolveGatherImageVision";
@@ -462,6 +463,17 @@ async function runBlotImpl(args) {
   // the draft_id lived in a tool result, which the next turn never sees.
   const chatDrafts = readChatDrafts(conversation);
 
+  // Which formats this product has already been tested in. Blot is meant to pick
+  // format like a strategist ("three statics on that angle, no video yet") and
+  // could not, because the format menu carried no memory — so every campaign
+  // started blank and defaulted to static. Derived from past plans, so it cannot
+  // drift from what was actually built. Best-effort: null omits the block rather
+  // than asserting nothing was tested.
+  let formatCoverage = null;
+  if (!simpleCreative && activeProductId) {
+    formatCoverage = await readFormatCoverage(supabase, userId, activeProductId).catch(() => null);
+  }
+
   const systemPrompt = simpleCreative
     ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone, priorResearch })
     : buildSimplePrompt({
@@ -476,6 +488,7 @@ async function runBlotImpl(args) {
         // Which ad pictures are drafted vs approved, so a "looks good" routes to
         // confirm_ad_scenes instead of re-drafting what the user just read.
         adScenes,
+        formatCoverage,
         // Pending chat image prompts, so a "go" renders the picture they read.
         chatDrafts,
         // Per-turn directives + web-search + product context the route assembled (notification /
