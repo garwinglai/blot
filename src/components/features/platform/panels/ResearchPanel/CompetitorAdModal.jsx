@@ -13,7 +13,7 @@ import ResearchVideo from "./ResearchVideo";
  * the complete primary text (no clamp), and lets the user favorite from here.
  * Opened from a CompetitorAdCard click in the Research panel.
  */
-export default function CompetitorAdModal({ ad, isOpen, onClose, saved, onToggleSave }) {
+export default function CompetitorAdModal({ ad, isOpen, onClose, saved, saving = false, onToggleSave }) {
   const copyRef = useRef(null);
   const cover = useMediaSrc(ad?.creative_image_url);
   const video = useMediaSrc(ad?.creative_video_url);
@@ -77,11 +77,17 @@ export default function CompetitorAdModal({ ad, isOpen, onClose, saved, onToggle
           <button
             type="button"
             onClick={onToggleSave}
-            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate/15 text-sm font-medium text-ink hover:bg-slate/5 active:bg-slate/10 transition-colors"
+            disabled={saving}
+            aria-busy={saving || undefined}
+            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate/15 text-sm font-medium text-ink hover:bg-slate/5 active:bg-slate/10 disabled:hover:bg-transparent transition-colors"
           >
-            {saved
-              ? <><BookmarkSolidIcon className="w-4 h-4" /> Saved</>
-              : <><BookmarkIcon className="w-4 h-4" /> Save</>}
+            {/* Same real wait as the grid card: fetch from Meta's CDN, copy into
+                our bucket, mirror into the asset library. */}
+            {saving
+              ? <><div className="w-4 h-4 border border-silver border-t-plum rounded-full animate-spin" /> Saving</>
+              : saved
+                ? <><BookmarkSolidIcon className="w-4 h-4" /> Saved</>
+                : <><BookmarkIcon className="w-4 h-4" /> Save</>}
           </button>
         </div>
 

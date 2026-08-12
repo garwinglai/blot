@@ -39,13 +39,14 @@ function CreativeMedia({ ad }) {
  *   a hover delete button over the creative and HIDES the bookmark: in the saved
  *   grid both would do the same thing, and one clear action per card beats two.
  */
-export default function CompetitorAdCard({ ad, saved, onSave, onUnsave, onOpen, onDelete }) {
+export default function CompetitorAdCard({ ad, saved, saving = false, onSave, onUnsave, onOpen, onDelete }) {
   const headline = ad.ad_creative_link_titles?.[0];
   const primary = ad.ad_creative_bodies?.[0];
   const platforms = ad.publisher_platforms || [];
 
   const toggleSave = (e) => {
     e.stopPropagation(); // don't open the detail modal when (un)saving
+    if (saving) return;  // one round-trip at a time; the icon is showing why
     saved ? onUnsave() : onSave();
   };
 
@@ -100,12 +101,21 @@ export default function CompetitorAdCard({ ad, saved, onSave, onUnsave, onOpen, 
             <button
               type="button"
               onClick={toggleSave}
-              className="shrink-0 p-1 rounded-md text-slate hover:text-ink hover:bg-slate/10 transition-colors"
-              aria-label={saved ? "Remove from saved" : "Save ad"}
+              disabled={saving}
+              className="shrink-0 p-1 rounded-md text-slate hover:text-ink hover:bg-slate/10 transition-colors disabled:hover:bg-transparent"
+              aria-label={saving ? "Saving" : saved ? "Remove from saved" : "Save ad"}
+              aria-busy={saving || undefined}
             >
-              {saved
-                ? <BookmarkSolidIcon className="w-4 h-4 text-ink" />
-                : <BookmarkIcon className="w-4 h-4" />}
+              {/* Saving covers a real wait: the bytes are fetched from Meta's CDN,
+                  copied into our bucket, and mirrored into the asset library. The
+                  icon used to flip instantly and the confirmation arrived later,
+                  so the card claimed "done" while the work was still running.
+                  Spinner here, confirmation when it actually lands. */}
+              {saving
+                ? <div className="w-4 h-4 border border-silver border-t-plum rounded-full animate-spin" />
+                : saved
+                  ? <BookmarkSolidIcon className="w-4 h-4 text-ink" />
+                  : <BookmarkIcon className="w-4 h-4" />}
             </button>
           )}
         </header>

@@ -22,12 +22,29 @@ export function isVideoFile(file) {
   return VIDEO_EXTENSIONS.includes(ext);
 }
 
+/** The SWR key for the asset library. One string, so anything can revalidate it. */
+export const ASSETS_KEY = "assets";
+
 const fetchAssets = async () => {
   const response = await fetch("/api/assets");
   if (!response.ok) throw new Error("Failed to fetch assets");
   const data = await response.json();
   return data.assets || [];
 };
+
+/**
+ * Refetch the asset library from anywhere, for callers that change it through a
+ * route this hook knows nothing about.
+ *
+ * ⚠️ Needed because the library is cached with `revalidateOnFocus: false` and a
+ * 60s `dedupingInterval` — so a row written server-side (saving a competitor ad
+ * mirrors one in) was invisible until the interval lapsed or the page reloaded.
+ * Opening the Assets panel right after saving showed a stale list, which read as
+ * the save having failed.
+ */
+export function revalidateAssets() {
+  return globalMutate(ASSETS_KEY);
+}
 
 export function useAssets() {
   const [activeTab, setActiveTab] = useState("all");
@@ -37,7 +54,7 @@ export function useAssets() {
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef(null);
 
-  const { data: assets = [], error, isLoading, mutate } = useSWR("assets", fetchAssets, {
+  const { data: assets = [], error, isLoading, mutate } = useSWR(ASSETS_KEY, fetchAssets, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     dedupingInterval: 60000,

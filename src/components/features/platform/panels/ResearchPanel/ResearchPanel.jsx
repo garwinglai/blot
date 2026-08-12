@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import EmptyState from "@/components/ui/EmptyState/EmptyState";
 import { Toast } from "@/components/ui";
+import { revalidateAssets } from "@/hooks/brand/useAssets";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import {
   useSavedCompetitorAds,
@@ -58,6 +59,8 @@ export default function ResearchPanel() {
   // Last failed save/unsave, shown under the header until the next attempt.
   const [actionError, setActionError] = useState(null);
   const [toast, setToast] = useState(null);
+  // The meta_ad_id whose save/remove is in flight, so its bookmark can spin.
+  const [savingId, setSavingId] = useState(null);
   // View-only controls: both are free and never hit the network. The filter
   // narrows what's loaded; the sort reorders it. Relevance is the load order.
   const [mediaFilter, setMediaFilter] = useState("all");
@@ -216,23 +219,17 @@ export default function ResearchPanel() {
     };
     try {
       setActionError(null);
-      // Confirm on the CLICK, not on the response. The bookmark already fills
-      // optimistically, so waiting for the round-trip left the icon saying "done"
-      // while the words hadn't arrived yet — the notice read as lag. It says where
-      // the ad went, because "bookmarked" and "in your assets" are different
-      // promises. A failure clears it below, so a false confirmation never sits
-      // on screen next to an error.
-      setToast("Saved to assets");
+      // The card's icon spins for the duration. This is a real wait — the bytes
+      // are pulled from Meta's CDN, copied into our bucket, and mirrored into the
+      // asset library — so the honest sequence is: spinner while it runs, then
+      // confirm what actually happened. Confirming on the click instead meant the
+      // notice could promise the asset library before the mirror had run.
+      setSavingId(ad.id);
+      let mirrored = true;
       await mutate(
         async (current) => {
           const saved = await saveCompetitorAd({ meta_ad_id: ad.id, search_term: searchTerm, ad_data: ad });
-          // The bookmark held, but the ad did not reach the asset library — so it
-          // is not taggable, and the notice already said it was. Correct it rather
-          // than leaving a claim that isn't true.
-          if (saved && saved.__mirrored === false) {
-            setToast(null);
-            setActionError("Saved to your research, but this one has no still image we can store, so it won't appear in your assets to tag in chat.");
-          }
+          mirrored = saved?.__mirrored !== false;
           const others = (current?.ads || []).filter((r) => r.meta_ad_id !== ad.id);
           return { ...current, ads: [saved, ...others] };
         },
@@ -245,10 +242,20 @@ export default function ResearchPanel() {
           revalidate: false,
         },
       );
+      if (mirrored) {
+        setToast("Saved to assets");
+        // ⚠️ The row was written server-side, so the Assets panel's own SWR cache
+        // knows nothing about it — without this, opening Assets showed a stale list
+        // until a manual refresh. Same key the assets hook uses.
+        revalidateAssets();
+      } else {
+        setActionError("Saved to your research, but this one has no still image we can store, so it won't appear in your assets to tag in chat.");
+      }
     } catch (err) {
       console.error("[ResearchPanel] save failed:", err.message);
-      setToast(null);
       setActionError(err.message || "Couldn't save that ad. Try again.");
+    } finally {
+      setSavingId(null);
     }
   };
 
@@ -274,10 +281,18 @@ export default function ResearchPanel() {
     if (!row) return;
     try {
       setActionError(null);
+      setSavingId(metaAdId);
       await removeRowOptimistically(row.id);
+      // Removing takes the asset back out of the library, so it needs the same
+      // confirmation and the same cache refresh as saving — otherwise the Assets
+      // panel keeps showing an ad the owner just removed.
+      setToast("Removed from assets");
+      revalidateAssets();
     } catch (err) {
       console.error("[ResearchPanel] unsave failed:", err.message);
       setActionError(err.message || "Couldn't remove that ad. Try again.");
+    } finally {
+      setSavingId(null);
     }
   };
 
@@ -432,6 +447,7 @@ export default function ResearchPanel() {
                         key={ad.id}
                         ad={ad}
                         saved={savedIds.has(ad.id)}
+                        saving={savingId === ad.id}
                         onSave={() => handleSave(ad)}
                         onUnsave={() => handleUnsaveByMetaId(ad.id)}
                         onOpen={() => setSelectedAd(ad)}
@@ -471,6 +487,7 @@ export default function ResearchPanel() {
         isOpen={!!selectedAd}
         onClose={() => setSelectedAd(null)}
         saved={selectedSaved}
+        saving={!!selectedAd && savingId === selectedAd.id}
         onToggleSave={toggleSelectedSave}
       />
 
