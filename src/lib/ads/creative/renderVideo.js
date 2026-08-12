@@ -158,12 +158,18 @@ export async function renderVideo({
           prompt,
           durationSec,
           model,
-          // ⚠️ The frame decides the shape. Asking for 9:16 around a SQUARE product
-          // photo does not crop it, it pads it — the first live Ellie Pad clip came
-          // back with black bars top and bottom, which no feed placement can use.
-          // Measured from the frame's own header bytes (same helper the exact-
-          // replication path uses); an unmeasurable frame falls through to the
-          // model's own default rather than guessing.
+          // The frame decides the shape. aspect_ratio here is the output CANVAS, not
+          // a crop, so asking for 9:16 around a square photo would pad it — and the
+          // request contradicting the frame is asking for trouble either way. Measured
+          // from the frame's own header bytes (same helper the exact-replication path
+          // uses); an unmeasurable frame passes nothing rather than guessing.
+          //
+          // ⚠️ Sending the RIGHT ratio is not what makes a clip look right in the UI.
+          // Seedance i2v already followed the source frame — a 2048x2048 photo came
+          // back as a 960x960 clip with aspect_ratio 9:16 requested. The black bars
+          // that looked like letterboxing were GeneratedVideoCard forcing a 9:16 box
+          // around a square clip. Check the mp4's real dimensions before believing a
+          // screenshot.
           aspectRatio: aspectRatio || (await measureImageRatio(imageUrl)) || undefined,
           ...(generateAudio !== undefined ? { generateAudio } : {}),
           ...(timeoutMs != null ? { timeoutMs } : {}),

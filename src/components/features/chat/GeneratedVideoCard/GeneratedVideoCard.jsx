@@ -45,13 +45,20 @@ export default function GeneratedVideoCard({ entry, messageId, onSaved = null })
 
   return (
     <div className="border border-slate/15 rounded-xl overflow-hidden bg-white max-w-[260px]">
+      {/*
+        ⚠️ NO forced aspect ratio. This was aspect-[9/16] + object-contain, which
+        showed a square clip inside tall black bars — and it read as the MODEL
+        having letterboxed the video. It hadn't: the clip was a clean 960x960, the
+        card was the wrong shape. A clip's ratio follows its source frame, so the
+        box has to follow the clip. Capped so a tall 9:16 reel can't run away.
+      */}
       <video
         src={entry.url}
         controls
         playsInline
         loop
         preload="metadata"
-        className="block w-full aspect-[9/16] bg-coal object-contain"
+        className="block w-full max-h-[420px] bg-coal object-contain"
       />
       <div className="px-3 py-2 flex items-center justify-between gap-2">
         <p className="text-[11px] text-slate uppercase tracking-wide truncate">Reel</p>
