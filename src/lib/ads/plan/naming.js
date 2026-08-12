@@ -16,6 +16,8 @@
  * Pure — no IO. Callers persist any override; this only derives.
  */
 
+import { creativeMediaType } from "@/lib/ads/creative/creativeGenEstimate";
+
 const JOIN = " | ";
 const clean = (s) => (typeof s === "string" ? s.trim() : "");
 const join = (parts) => parts.map(clean).filter(Boolean).join(JOIN);
@@ -125,10 +127,18 @@ export function adSetNavLabel(adSet, index, { planData } = {}) {
 export function formatLabel(creative) {
   const explicit = clean(creative?.format).toLowerCase();
   if (explicit === "video" || creative?.is_video) return "Video";
+  // ⚠️ A COHORT BOX DOES NOT CARRY `format`. It carries media_type and, before anything is
+  // generated, angle.recommended_format — so a video ad read as "Static" everywhere in the
+  // editor. Seen live: an ad titled "Machine Washable | Static" sitting directly above a
+  // Format field that said "Video — set by the asset", next to a playable clip.
+  // creativeMediaType is the existing resolver for exactly this precedence; a third
+  // definition of "is this a video" is how the first two got out of step.
+  if (creativeMediaType(creative) === "video") return "Video";
   // LENGTH, not existence. Every cohort box carries `cards: []` whether or not it
   // is a carousel, and Array.isArray([]) is true — so every single-image ad in the
   // editor was named "... | Carousel".
-  if (explicit === "carousel" || (creative?.cards || []).length > 0) return "Carousel";
+  if (explicit === "carousel" || creativeMediaType(creative) === "carousel"
+      || (creative?.cards || []).length > 0) return "Carousel";
   return "Static";
 }
 

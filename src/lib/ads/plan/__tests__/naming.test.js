@@ -121,3 +121,45 @@ describe("formatLabel", () => {
     expect(formatLabel({})).toBe("Static");
   });
 });
+
+/**
+ * ⚠️ A VIDEO AD MUST NOT BE NAMED "Static".
+ *
+ * Seen live on the campaign path: an ad titled "Machine Washable | Static" sitting directly
+ * above a Format field reading "Video — set by the asset", next to a playable clip. The
+ * cause is that a cohort box carries media_type and angle.recommended_format, never
+ * `format`, so formatLabel fell through to its default.
+ */
+describe("formatLabel on a cohort box", () => {
+  it("names a video by its angle's recommended format, before anything is generated", () => {
+    expect(formatLabel({ angle: { recommended_format: "video" }, media_type: "image" })).toBe("Video");
+  });
+
+  it("names a video by media_type once the asset is bound", () => {
+    expect(formatLabel({ media_type: "video" })).toBe("Video");
+  });
+
+  it("still names a plain image ad Static", () => {
+    expect(formatLabel({ media_type: "image" })).toBe("Static");
+    expect(formatLabel({})).toBe("Static");
+  });
+
+  it("keeps honouring the explicit format field", () => {
+    expect(formatLabel({ format: "video" })).toBe("Video");
+    expect(formatLabel({ is_video: true })).toBe("Video");
+  });
+
+  it("names a carousel by its recommended format too", () => {
+    expect(formatLabel({ angle: { recommended_format: "carousel" } })).toBe("Carousel");
+  });
+
+  // The documented reason cards-length is checked at all: every box carries cards: [].
+  it("does not call a single-image ad a carousel", () => {
+    expect(formatLabel({ media_type: "image", cards: [] })).toBe("Static");
+  });
+
+  it("reaches the ad name, which is where it was actually wrong", () => {
+    expect(buildAdName({ angle: { label: "Machine Washable", recommended_format: "video" } }))
+      .toMatch(/Machine Washable \| Video/);
+  });
+});

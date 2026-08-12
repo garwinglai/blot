@@ -155,6 +155,19 @@ export function buildArtDirectorPrompt({
   replacingDirection = null,
   assignedRegister = null,
   peerRegisters = [],
+  /**
+   * ⚠️ THE SHAPE OF THE FRAME. "square" (default) or "vertical".
+   *
+   * This brief said "ONE square Meta feed ad" unconditionally, but a VIDEO ad's seed
+   * frame is generated at 9:16 — so on the campaign path the art director was composing
+   * for a square and the render handed back a tall frame. Seen live: the drafted scene
+   * literally said "the square frame" and "Square-format photorealistic scene" while the
+   * clip came out 716x1284, which leaves the subject floating with dead wall above and
+   * dead floor below.
+   *
+   * Defaults to square so every existing image caller is untouched.
+   */
+  frameShape = "square",
   // Whether a real product photo goes to the image model with this prompt.
   // Defaults true so every existing caller keeps the behavior it has today.
   hasProductPhoto = true,
@@ -209,9 +222,17 @@ export function buildArtDirectorPrompt({
   // prohibition in this pipeline, just earlier in the file. What the frame should
   // contain is [THE MEDIUM]'s job for every business type; this paragraph only has to
   // explain that no pixels are coming and where the subject comes from.
+  // Vertical is a different composition, not a crop of a square one: the subject sits in
+  // the middle band because Reels UI covers the top 14% and bottom 35%.
+  const frameLine = frameShape === "vertical"
+    ? "ONE VERTICAL 9:16 Meta Reels ad. Compose for a tall frame — the subject fills the "
+      + "middle band, with nothing important in the top 14% or bottom 35% where the app's "
+      + "own interface sits. Do not describe a square."
+    : "ONE square Meta feed ad.";
+
   const opening = hasProductPhoto
     ? "You are an art director for direct-response social ads. Write the image-generation "
-      + "prompt for ONE square Meta feed ad. You can see the real product photo attached — "
+      + `prompt for ${frameLine} You can see the real product photo attached — `
       + "that photo IS the product and will be fed to the image model alongside your prompt."
     // ⚠️ THE SUBJECT IS [THE MEDIUM]'S CALL. This used to offer "the person, the moment,
     // the place, the before-and-after" FIRST and only then defer to [THE MEDIUM], so for
@@ -220,7 +241,7 @@ export function buildArtDirectorPrompt({
     // nothing. Listing a situation first reads as permission to make it the subject.
     // The situation is the SETTING the subject sits in; it is not an alternative to it.
     : "You are an art director for direct-response social ads. Write the image-generation "
-      + "prompt for ONE square Meta feed ad. There is NO product photo — your prompt is the "
+      + `prompt for ${frameLine} There is NO product photo — your prompt is the `
       + "only thing the image model will receive, so it must describe the whole frame: the "
       + "subject, the setting, the light, the composition. [THE MEDIUM] below names what "
       + "the SUBJECT has to be for this business, and that is not negotiable: build the "

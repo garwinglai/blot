@@ -199,6 +199,8 @@ export async function artDirectAd({
   // The advertiser's own mark: { name, hasArtwork }. Passed straight to the brief so the
   // art director composes a place for it, rather than having it stapled on afterwards.
   brandMark = null,
+  // "square" (default) | "vertical" — a video ad's seed frame is 9:16.
+  frameShape = "square",
 }) {
   try {
     const hasReference = (productImageUrls || []).filter(Boolean).length > 0;
@@ -208,6 +210,7 @@ export async function artDirectAd({
       peerRegisters,
       hasProductPhoto: hasReference,
       brandMark,
+      frameShape,
     });
 
     const content = [{ type: "text", text: brief }];

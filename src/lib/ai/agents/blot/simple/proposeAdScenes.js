@@ -416,6 +416,8 @@ export function createProposeAdScenesTool(context) {
           // The one instruction the art director cannot infer: the frame will MOVE, and
           // i2v continues whatever action it depicts.
           userScene: isVideo ? videoSceneLock(revise?.user_change) : (revise?.user_change || null),
+          // A clip renders 9:16, so the frame has to be COMPOSED tall, not cropped from a square.
+          frameShape: isVideo ? "vertical" : "square",
           brand: brandKit?.visual || null,
           assignedRegister: registerForAdIndex(ad.ad_index, businessType),
           peerRegisters: peers,
