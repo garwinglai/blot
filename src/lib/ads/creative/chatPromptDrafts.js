@@ -75,6 +75,14 @@ function normalizeDraft(raw) {
     // and nothing else", so a frame left out of this shape is gone by the time the
     // clip renders. Any new key MUST be added here or the next read erases it.
     source_image_url: typeof raw.source_image_url === "string" ? raw.source_image_url : null,
+    // ⚠️ AND ITS LENGTH, for the same reason again — but this one changes what the
+    // clip LOOKS like, not just whether it renders. Duration is the beat budget: a
+    // video model interpolates instead of cutting, so a two-beat shot approved at 10s
+    // and rendered at 5s morphs between the beats. The approval turn passes only
+    // draft_id, so a duration left out of this shape silently becomes 5.
+    duration_sec: Number.isFinite(Number(raw.duration_sec)) && Number(raw.duration_sec) > 0
+      ? Number(raw.duration_sec)
+      : null,
     created_at: typeof raw.created_at === "string" ? raw.created_at : null,
     rendered_at: typeof raw.rendered_at === "string" ? raw.rendered_at : null,
   };

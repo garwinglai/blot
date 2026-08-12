@@ -10,6 +10,9 @@ import { describe, it, expect } from "vitest";
 import {
   REELS_SAFE_ZONE,
   CAPTION_FACTS,
+  countBeats,
+  beatBudget,
+  BEATS_PER_5_SEC,
   DURATION_BOUNDS_SEC,
   RENDER_PATH_FACTS,
   SHOT_FAILURES,
@@ -47,8 +50,21 @@ describe("reading the slop shot back", () => {
 });
 
 describe("reading the ad version back", () => {
-  it("passes every checkable failure", () => {
-    expect(unaddressedFailures(AD)).toEqual([]);
+  // ⚠️ At TEN seconds, because this fixture is genuinely a two-beat shot (the dog
+  // settles, THEN the pad goes in the wash) — and the beat check flagged it at 5s,
+  // correctly. That is the same shape as the shot that smeared live.
+  it("passes every checkable failure, given the seconds its beats need", () => {
+    expect(unaddressedFailures(AD, { durationSec: 10 })).toEqual([]);
+  });
+
+  it("is flagged at 5s, because two beats do not fit", () => {
+    expect(unaddressedFailures(AD, { durationSec: 5 })).toEqual(["too_many_beats"]);
+  });
+
+  // The single-beat version, which is what a 5s clip should be.
+  it("passes a one-beat shot at 5s", () => {
+    const one = "In an ordinary living room a dog walks over and settles onto the pad, ending with the whole pad in frame.";
+    expect(unaddressedFailures(one, { durationSec: 5 })).toEqual([]);
   });
 
   it("credits a push-in that states where it stops", () => {
@@ -184,5 +200,66 @@ describe("words on the video", () => {
 
   it("records the endpoints that can burn spoken captions", () => {
     expect(CAPTION_FACTS.falEndpoints.length).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * ⚠️ WHY THE ONE REMAINING GLITCH HAPPENED. The clip that finally worked still smeared
+ * a dog into the pet mat at 3.15s. The shot asked for three beats in five seconds, and
+ * a video model INTERPOLATES rather than cuts — so a beat it cannot reach smoothly
+ * becomes a morph. Fewer beats or more seconds; a better prompt does not help.
+ */
+describe("beats against seconds", () => {
+  // The exact shot that glitched.
+  const THREE_BEATS = "A dog settles onto the pad in a living room, then a hand lifts it and drops it into a washing machine, then the dog curls back up on the clean pad.";
+
+  it("counts the beats in the shot that glitched", () => {
+    expect(countBeats(THREE_BEATS)).toBe(3);
+  });
+
+  it("flags it at 5 seconds", () => {
+    expect(unaddressedFailures(THREE_BEATS, { durationSec: 5 })).toContain("too_many_beats");
+  });
+
+  it("flags it when no duration is given, since 5s is the default", () => {
+    expect(unaddressedFailures(THREE_BEATS)).toContain("too_many_beats");
+  });
+
+  it("counts one continuous action as one beat, however many verbs it uses", () => {
+    // "lifts it and drops it in" is ONE move, not two.
+    expect(countBeats("A hand lifts the pad off the floor and drops it into an open washing machine.")).toBe(1);
+  });
+
+  it("passes a single-beat shot at 5 seconds", () => {
+    const shot = "In an ordinary living room a dog walks over and settles onto the pad, which stays whole in frame.";
+    expect(unaddressedFailures(shot, { durationSec: 5 })).not.toContain("too_many_beats");
+  });
+
+  it("buys a second beat with 10 seconds", () => {
+    const two = "A dog settles onto the pad in a living room, then a hand lifts it into the washing machine.";
+    expect(countBeats(two)).toBe(2);
+    expect(unaddressedFailures(two, { durationSec: 10 })).not.toContain("too_many_beats");
+    expect(unaddressedFailures(two, { durationSec: 5 })).toContain("too_many_beats");
+  });
+
+  it("budgets one beat per five seconds", () => {
+    expect(beatBudget(5)).toBe(BEATS_PER_5_SEC);
+    expect(beatBudget(10)).toBe(BEATS_PER_5_SEC * 2);
+    // Nonsense in, still a usable floor out — never zero, which would fail everything.
+    expect(beatBudget(0)).toBeGreaterThanOrEqual(1);
+    expect(beatBudget(undefined)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("counts nothing in an empty shot", () => {
+    expect(countBeats("")).toBe(0);
+    expect(countBeats(null)).toBe(0);
+  });
+
+  it("explains the trade in the block, since the model writes the shot", () => {
+    const block = renderVideoAdBlock();
+    expect(block).toMatch(/ONE continuous action per 5 seconds/);
+    expect(block).toMatch(/INTERPOLATES/);
+    // And why a glitch is worse than it looks.
+    expect(block).toMatch(/test unreadable/);
   });
 });

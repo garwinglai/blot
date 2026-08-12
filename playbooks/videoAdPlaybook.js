@@ -10,6 +10,17 @@
  * 3.2s the edges were cropped and the last frame was abstract red and blue stripes.
  * Five seconds of texture.
  *
+ * That was not a model quality problem. The tool asked for a `motion_prompt` and got
+ * exactly what it asked for. A camera move is not an ad, so the INPUT has to be the ad.
+ *
+ * ## One continuous action, because the model interpolates
+ *
+ * The clip that finally worked still smeared a dog into the pet mat at 3.15s. That
+ * shot asked for three beats in five seconds, and a video model does not cut — it
+ * interpolates every frame between what it is given, so a beat it cannot reach
+ * smoothly becomes a morph. See `too_many_beats`: the fix is fewer beats or more
+ * seconds, not a better prompt.
+ *
  * ## The clip sells with the PICTURE, not with words on it
  *
  * ⚠️ Owner call 2026-08-11, and the delivery data agrees: no burned-in marketing
@@ -19,10 +30,6 @@
  * headline sit outside the video. So the video's whole job is to show the problem and
  * the product solving it. See CAPTION_FACTS for the one exception (subtitles of
  * speech, which raise completion rate and which Fal can burn for us).
- *
- * That is the "AI slop" failure, and it was not a model quality problem. The tool
- * asked for a `motion_prompt` and got exactly what it asked for. A camera move is
- * not an ad, so the input has to be the ad.
  *
  * ## What is FACT here and what is not
  *
@@ -205,7 +212,49 @@ export const SHOT_FAILURES = [
     why: "Hands doing fine work, readable text rendered BY the model, faces in the background, and liquid pouring all deform. A morphing artifact reads as cheap, and cheap reads as a scam.",
     fix: "Keep hands simple and large in frame, add words as a text layer rather than asking the model to draw them, and keep the background clear of people.",
   },
+  {
+    id: "too_many_beats",
+    // ⚠️ THE CAUSE OF THE ONE REMAINING GLITCH, diagnosed 2026-08-11. The clip that
+    // finally worked still broke at 3.15s, where the dog and the pad smeared into
+    // each other. The shot asked for THREE beats in five seconds: dog on the pad,
+    // hand carries it to the machine, dog back on the clean pad.
+    //
+    // VIDEO MODELS DO NOT CUT. They interpolate every frame between what they are
+    // given, so an implied cut becomes a morph — the model has to invent a
+    // continuous path from "dog on pad" to "pad at the washing machine", and that
+    // path is the artifact. The fix is not a better model or a longer prompt; it is
+    // fewer beats, or more seconds to spend on them.
+    test: "How many separate beats does this shot ask for, and is there time for them?",
+    why: "A video model interpolates rather than cuts, so every beat change it cannot reach smoothly becomes a morph. Three beats in five seconds is roughly 1.6s each, which is not enough to move a subject across a room without smearing.",
+    fix: "Cut to ONE continuous action for a 5s clip, or ask for 10s if the ad genuinely needs two beats. A glitch does more damage than the beat was worth: it also makes the test unreadable, because a clip that underperforms cannot be blamed on the angle or on the artifact.",
+  },
 ];
+
+/** One continuous action per 5s. See `too_many_beats`. */
+export const BEATS_PER_5_SEC = 1;
+
+/**
+ * How many beats a shot asks for.
+ *
+ * Counts the SEQUENCERS ("then", "after that", "and then") rather than verbs,
+ * because a beat is a change of what is happening, and one action can legitimately
+ * be described with several verbs ("lifts it and drops it in" is one beat — a
+ * continuous move — while "settles onto the pad, THEN a hand lifts it" is two).
+ * Deliberately conservative: it under-counts rather than nagging about a shot that
+ * is really one continuous action.
+ */
+export function countBeats(shotText) {
+  const text = typeof shotText === "string" ? shotText.toLowerCase() : "";
+  if (!text.trim()) return 0;
+  const sequencers = text.match(/\b(then|after that|afterwards|next,|followed by|finally|before cutting|cut to)\b/g);
+  return 1 + (sequencers ? sequencers.length : 0);
+}
+
+/** How many beats fit in a clip of this length. */
+export function beatBudget(durationSec) {
+  const secs = Number(durationSec) || DURATION_BOUNDS_SEC.min;
+  return Math.max(1, Math.floor((secs / 5) * BEATS_PER_5_SEC));
+}
 
 /**
  * The block Blot reads before drafting a shot. FACTS and checkable failures only —
@@ -229,6 +278,10 @@ export function renderVideoAdBlock({ placement = "reels" } = {}) {
     "  sit OUTSIDE the video. The clip has to sell with the picture alone. (Subtitles of speech are the",
     "  one exception — those raise completion rate, and they come from the audio, not from you.)",
     "- Make it look like a real post, not a commercial: an ordinary room, natural light, hand-held framing.",
+    "- ONE continuous action per 5 seconds. A video model INTERPOLATES rather than cuts, so a beat it",
+    "  cannot reach smoothly becomes a morph — three beats in 5s is what smeared a dog into a pet mat",
+    "  on a real render. Two beats need 10s. And a visible glitch does double damage: it looks cheap,",
+    "  and it makes the test unreadable, because you cannot tell whether the angle failed or the artifact did.",
     `- ${DURATION_BOUNDS_SEC.min}-${DURATION_BOUNDS_SEC.recommendedMax}s.`,
     "- A product photo cannot become a 9:16 ad by animating it: an animated frame keeps that frame's shape. To place the real product in a vertical scene, build the scene AROUND it as a reference.",
     "",
@@ -246,7 +299,7 @@ export function renderVideoAdBlock({ placement = "reels" } = {}) {
  * Deliberately conservative: it reports what to look at, and the caller (the model,
  * with the owner) decides. It is not a scorer, and it does not block.
  */
-export function unaddressedFailures(shotText) {
+export function unaddressedFailures(shotText, { durationSec } = {}) {
   const text = typeof shotText === "string" ? shotText.toLowerCase() : "";
   if (!text.trim()) return SHOT_FAILURES.map((f) => f.id);
   const missing = [];
@@ -270,5 +323,8 @@ export function unaddressedFailures(shotText) {
   if (/\bpush[- ]?in|zoom in\b/.test(text) && !/\b(ends? on|stops? (?:at|on)|whole|full(?: product)?|entire)\b/.test(text)) {
     missing.push("product_lost_in_frame");
   }
+  // ⚠️ Beats vs seconds. The model interpolates, so a beat it cannot reach smoothly
+  // becomes a morph — which is what glitched the otherwise-good pet-pad clip.
+  if (countBeats(text) > beatBudget(durationSec)) missing.push("too_many_beats");
   return missing;
 }

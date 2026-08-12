@@ -102,7 +102,11 @@ export function createGenerateReelTool(context) {
         "and the action.",
       ),
       duration: z.enum(["5", "10"]).optional().describe(
-        "Clip length in seconds. Defaults to 5. Use 10 only if the user asks for a longer clip.",
+        // ⚠️ Not a style knob — it is the beat budget. A video model interpolates
+        // instead of cutting, so a beat it cannot reach smoothly becomes a morph.
+        // Three beats in 5s is what smeared a dog into a pet mat on a real render.
+        "Clip length in seconds, and it BUYS BEATS: 5s holds ONE continuous action, 10s holds two. "
+        + "Defaults to 5. If the shot has a 'then' in it, it needs 10.",
       ),
     }),
     execute: async ({ draft_id, product_id, image_url, motion_prompt, duration }) => {
@@ -169,15 +173,20 @@ export function createGenerateReelTool(context) {
         //
         // Not a hard block on the OWNER — it is a rewrite instruction to the model,
         // which then shows the owner a real ad instead of a camera move.
-        const gaps = unaddressedFailures(motion_prompt);
+        // ⚠️ Duration matters to the verdict: three beats is fine in 10s and smears
+        // in 5s, because the model interpolates the gaps rather than cutting.
+        const gaps = unaddressedFailures(motion_prompt, {
+          durationSec: duration ? Number(duration) : undefined,
+        });
         if (gaps.length > 0) {
           const failures = SHOT_FAILURES.filter((f) => gaps.includes(f.id));
           return JSON.stringify({
             error: "That is a camera move, not an ad.",
             rewrite: failures.map((f) => ({ problem: f.why, fix: f.fix })),
             suggestion:
-              "Decide what the ad argues first — the problem it names and the words on "
-              + "screen — then describe the shot that delivers it, and call this tool again. "
+              "Decide what the ad argues first, then describe the shot that delivers it, and "
+              + "call this tool again. If the only problem is that it has too many beats, either "
+              + "cut it to ONE continuous action or pass duration \"10\" — do not just reword it. "
               + "Do not show the user the shot above.",
             constraints: renderVideoAdBlock({ placement: "reels" }),
           });
@@ -203,6 +212,9 @@ export function createGenerateReelTool(context) {
             summary: (subject ? `${subject}: ` : "") + motion_prompt.trim().slice(0, 140),
             source_image_url: frameUrl,
             product_ids: resolvedProductId ? [resolvedProductId] : [],
+            // The beat budget the shot was WRITTEN against, carried so the render
+            // cannot quietly fall back to 5s and morph between the beats.
+            duration_sec: duration ? Number(duration) : undefined,
             created_at: new Date().toISOString(),
           }],
         });
@@ -250,7 +262,9 @@ export function createGenerateReelTool(context) {
           ...(isProductClip
             ? { referenceImageUrls: [frame], aspectRatio: "9:16" }
             : { imageUrl: frame }),
-          durationSec: duration ? Number(duration) : undefined,
+          // The DRAFT's length wins: the approval turn passes only draft_id, so the
+          // arg is normally absent here, and defaulting to 5 would re-break a 10s shot.
+          durationSec: approved.duration_sec || (duration ? Number(duration) : undefined),
           // The user picks the reel model in the composer; the LLM never chooses.
           // Reference-to-video has one model, so this only applies to the frame path.
           ...(isProductClip ? {} : { model: context?.videoModel }),

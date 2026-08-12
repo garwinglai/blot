@@ -20,13 +20,16 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("@/lib/ads/creative/renderVideo", () => ({ renderVideo: vi.fn() }));
+vi.mock("@/lib/ads/creative/renderVideo", () => ({
+  renderVideo: vi.fn(async () => ({ ok: true, url: "https://fal.media/c.mp4", model: "m" })),
+}));
 vi.mock("../emitGeneratedVideo", () => ({ emitGeneratedVideo: vi.fn() }));
 vi.mock("../imageProgress", () => ({
   startImageProgress: vi.fn(() => ({ advance: vi.fn(), finish: vi.fn(), clear: vi.fn() })),
   clearImageProgress: vi.fn(),
 }));
 
+import { renderVideo } from "@/lib/ads/creative/renderVideo";
 import { createGenerateReelTool } from "../generateReel";
 
 const USER = "user-1";
@@ -38,7 +41,10 @@ const STALE = "https://v3b.fal.media/files/b/0aa5e119/wGWaxpk16KZtKI-9362.png";
 // A shot that is an AD, not a camera move — the tool refuses the latter, so these
 // fixtures used to be "slow push-in" and every one of them started failing when the
 // ad bar landed. Which is the bar working: that shot rendered worthless live.
-const AD_SHOT = "In an ordinary living room a dog settles onto the pad, then a hand lifts it and drops it into an open washing machine. Ends on the whole pad clean on the floor.";
+// ONE beat, so it fits the default 5s: a video model interpolates rather than cuts, and
+// this fixture was two beats until the beat check flagged it. Beat-vs-duration has its
+// own describe block below; these tests are about the SUBJECT.
+const AD_SHOT = "In an ordinary living room a dog walks over and settles onto the pad, ending with the whole pad in frame.";
 
 /**
  * A supabase test double covering just the reads this path makes: the products
@@ -242,5 +248,55 @@ describe("refusing to park a shot that is not an ad", () => {
     const out = JSON.parse(await tool.execute({ product_id: PAD_ID, motion_prompt: AD_SHOT }));
     expect(out.error).toBeUndefined();
     expect(draftOf(conversation)).toBeTruthy();
+  });
+});
+
+/**
+ * ⚠️ THE BEAT BUDGET HAS TO SURVIVE THE APPROVAL TURN.
+ *
+ * Duration is not a style knob, it is how many beats the clip can hold: a video model
+ * interpolates rather than cuts, so a two-beat shot rendered in 5s morphs between the
+ * beats — which is exactly what smeared a dog into a pet mat live. And the approval
+ * turn is told to pass "draft_id and NOTHING else", so a duration that only lives in
+ * the tool args is gone by the time it renders and silently becomes 5.
+ */
+describe("the approved shot renders at the length it was written for", () => {
+  const TWO_BEATS = "A dog settles onto the pad in a living room, then a hand lifts it into the washing machine. Ends on the whole pad.";
+
+  async function draftThenApprove({ duration }) {
+    const { tool, conversation } = toolFor(withPhoto());
+    const drafted = JSON.parse(
+      await tool.execute({ product_id: PAD_ID, motion_prompt: TWO_BEATS, duration }),
+    );
+    // The approval turn: draft_id and nothing else, exactly as the tool instructs.
+    await tool.execute({ draft_id: drafted.draft_id });
+    return { drafted, conversation };
+  }
+
+  it("carries the 10s the shot was approved at", async () => {
+    const { drafted } = await draftThenApprove({ duration: "10" });
+    expect(drafted.error).toBeUndefined();
+    expect(renderVideo.mock.calls.at(-1)[0].durationSec).toBe(10);
+  });
+
+  it("stores the length on the draft, not just in the args", async () => {
+    const { conversation } = await draftThenApprove({ duration: "10" });
+    expect(draftOf(conversation).duration_sec).toBe(10);
+  });
+
+  // Guards the fix rather than the symptom: 5 here would mean the beats got squeezed.
+  it("never silently falls back to 5s on approval", async () => {
+    await draftThenApprove({ duration: "10" });
+    expect(renderVideo.mock.calls.at(-1)[0].durationSec).not.toBe(5);
+  });
+
+  it("refuses two beats at 5s in the first place", async () => {
+    const { tool } = toolFor(withPhoto());
+    const out = JSON.parse(
+      await tool.execute({ product_id: PAD_ID, motion_prompt: TWO_BEATS, duration: "5" }),
+    );
+    expect(out.error).toMatch(/not an ad/i);
+    // And it says to buy the seconds rather than just reword.
+    expect(out.suggestion).toMatch(/duration/i);
   });
 });
