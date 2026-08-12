@@ -213,6 +213,12 @@ export const SHOT_FAILURES = [
     fix: "Keep hands simple and large in frame, add words as a text layer rather than asking the model to draw them, and keep the background clear of people.",
   },
   {
+    id: "location_or_subject_change",
+    test: "Does anything leave the frame, or does the scene move to another place?",
+    why: "A video model interpolates every frame, so it cannot cut. Asked to move from a living room to a laundry room, or to get a dog out of shot, it invents a continuous path — and that path is the artifact. On a real render it briefly looked like the dog was being put into the washing machine.",
+    fix: "ONE subject, ONE place. Pick the single moment that makes the argument: the dog settling onto the pad, OR the pad going into the machine. Either alone says it, and either alone renders clean.",
+  },
+  {
     id: "too_many_beats",
     // ⚠️ THE CAUSE OF THE ONE REMAINING GLITCH, diagnosed 2026-08-11. The clip that
     // finally worked still broke at 3.15s, where the dog and the pad smeared into
@@ -230,6 +236,28 @@ export const SHOT_FAILURES = [
   },
 ];
 
+/**
+ * ⚠️ THE HARDEST THING TO ASK FOR, and the thing that actually broke both glitched
+ * clips: a subject LEAVING, or the location CHANGING.
+ *
+ * Diagnosed 2026-08-12 after buying more seconds did not help. The 10s version put the
+ * dog on the pad in a living room, then moved to a laundry room, then back — and at
+ * 4.18s it read as the DOG BEING PUT INTO THE WASHING MACHINE. Worse than slop for a
+ * pet brand.
+ *
+ * The model interpolates continuously, so it cannot cut a subject out of frame or cut
+ * to another room. It has to invent a path, and the path is the artifact. Seconds do
+ * not buy a cut; nothing does. The only fix is to not ask:
+ *
+ *   ONE subject. ONE place. Something happens.
+ *
+ * A dog settling onto the pad in a living room is a clean 5s clip. A hand dropping the
+ * pad into a machine is a clean 5s clip. Both in one take is the thing that morphs, and
+ * either one alone makes the argument.
+ */
+const LOCATION_WORDS = /\b(laundry room|another room|next room|kitchen|bathroom|bedroom|outside|outdoors|hallway|back (?:in|to) the)\b/i;
+const EXIT_WORDS = /\b(walks? (?:away|off|out|it to)|steps? (?:off|away|out)|leaves?|carries it to|takes it to|runs? (?:off|away)|disappears?|then returns?|comes? back)\b/i;
+
 /** One continuous action per 5s. See `too_many_beats`. */
 export const BEATS_PER_5_SEC = 1;
 
@@ -246,8 +274,15 @@ export const BEATS_PER_5_SEC = 1;
 export function countBeats(shotText) {
   const text = typeof shotText === "string" ? shotText.toLowerCase() : "";
   if (!text.trim()) return 0;
-  const sequencers = text.match(/\b(then|after that|afterwards|next,|followed by|finally|before cutting|cut to)\b/g);
-  return 1 + (sequencers ? sequencers.length : 0);
+  // ⚠️ "then" is not the only sequencer, and assuming it was is how a FOUR-beat shot
+  // passed at 10s: Blot wrote "picks it up, walks it to the laundry room, and drops it
+  // into a washing machine. The clip ends back in the living room" — comma-chained, no
+  // "then" anywhere. Comma/and-chained action verbs count, and so does an ending that
+  // relocates.
+  const sequencers = text.match(/\b(then|after that|afterwards|next,|followed by|finally|before cutting|cut to)\b/g) || [];
+  const chained = text.match(/,\s*(?:and\s+)?(?:walks?|carries|takes|drops?|lifts?|opens?|closes?|places?|sets?|returns?|steps?|moves?|brings?)\b/g) || [];
+  const relocatingEnd = /\b(?:ends?|finishes?|closes?)\b[^.]*\b(?:back (?:in|at|on)|in the \w+ room|outside)\b/i.test(text) ? 1 : 0;
+  return 1 + sequencers.length + chained.length + relocatingEnd;
 }
 
 /** How many beats fit in a clip of this length. */
@@ -282,6 +317,10 @@ export function renderVideoAdBlock({ placement = "reels" } = {}) {
     "  cannot reach smoothly becomes a morph — three beats in 5s is what smeared a dog into a pet mat",
     "  on a real render. Two beats need 10s. And a visible glitch does double damage: it looks cheap,",
     "  and it makes the test unreadable, because you cannot tell whether the angle failed or the artifact did.",
+    "- ONE SUBJECT, ONE PLACE. Nothing leaves the frame and the scene never moves to another room. The",
+    "  model cannot cut, so it invents a path instead — asked to carry the product to a laundry room it",
+    "  briefly rendered the DOG going into the washing machine. Pick the single moment that makes the",
+    "  argument. More seconds do not buy a cut; nothing does.",
     `- ${DURATION_BOUNDS_SEC.min}-${DURATION_BOUNDS_SEC.recommendedMax}s.`,
     "- A product photo cannot become a 9:16 ad by animating it: an animated frame keeps that frame's shape. To place the real product in a vertical scene, build the scene AROUND it as a reference.",
     "",
@@ -326,5 +365,7 @@ export function unaddressedFailures(shotText, { durationSec } = {}) {
   // ⚠️ Beats vs seconds. The model interpolates, so a beat it cannot reach smoothly
   // becomes a morph — which is what glitched the otherwise-good pet-pad clip.
   if (countBeats(text) > beatBudget(durationSec)) missing.push("too_many_beats");
+  // ⚠️ And this one no amount of seconds fixes — see LOCATION_WORDS above.
+  if (LOCATION_WORDS.test(text) || EXIT_WORDS.test(text)) missing.push("location_or_subject_change");
   return missing;
 }

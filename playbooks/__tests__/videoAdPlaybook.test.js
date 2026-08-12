@@ -263,3 +263,50 @@ describe("beats against seconds", () => {
     expect(block).toMatch(/test unreadable/);
   });
 });
+
+/**
+ * ⚠️ WHAT MORE SECONDS DO NOT BUY. After the beat budget bought a 10s clip, it still
+ * glitched — and worse: at 4.18s the dog read as being put INTO the washing machine.
+ * The model interpolates every frame, so it cannot cut a subject out of shot or cut to
+ * another room. It invents a path, and the path is the artifact.
+ */
+describe("one subject, one place", () => {
+  // The exact 10s shot that produced the dog-in-the-washer frame.
+  const RELOCATES = "A small dog steps off the pad in a real living room. A hand picks it up, walks it to the laundry room, and drops it into a washing machine. The clip ends back in the living room with the clean pad on the floor.";
+
+  it("flags the shot that rendered the dog into the washing machine", () => {
+    expect(unaddressedFailures(RELOCATES, { durationSec: 10 })).toContain("location_or_subject_change");
+  });
+
+  it("still flags it at any length, because seconds do not buy a cut", () => {
+    for (const durationSec of [5, 10, 15]) {
+      expect(unaddressedFailures(RELOCATES, { durationSec })).toContain("location_or_subject_change");
+    }
+  });
+
+  // The under-count that let it through: no "then" anywhere, just commas.
+  it("counts comma-chained actions, which is how a four-beat shot passed at 10s", () => {
+    expect(countBeats(RELOCATES)).toBeGreaterThan(2);
+  });
+
+  it("flags a subject leaving the frame", () => {
+    expect(unaddressedFailures("The dog walks away and the pad sits alone.", { durationSec: 5 }))
+      .toContain("location_or_subject_change");
+  });
+
+  it("passes the same argument told in one place", () => {
+    const oneSubjectOnePlace = "In an ordinary living room a small dog circles once and settles onto the pad, ending with the whole pad in frame.";
+    expect(unaddressedFailures(oneSubjectOnePlace, { durationSec: 5 })).toEqual([]);
+  });
+
+  it("passes the wash moment told in one place", () => {
+    const wash = "At an open washing machine a hand pushes the folded pad inside and shuts the door, the whole pad in frame as it goes.";
+    expect(unaddressedFailures(wash, { durationSec: 5 })).toEqual([]);
+  });
+
+  it("tells the model, since the model writes the shot", () => {
+    const block = renderVideoAdBlock();
+    expect(block).toMatch(/ONE SUBJECT, ONE PLACE/);
+    expect(block).toMatch(/cannot cut/);
+  });
+});
