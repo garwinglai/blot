@@ -665,11 +665,14 @@ describe("signing the ad", () => {
  * write on_image_text for every ad and that instruction wins on a busy turn.
  */
 describe("drafting the frame for a video ad", () => {
+  // ⚠️ on_image_text is added only for the IMAGE cases now. Passing it alongside
+  // media_format:"video" is REFUSED outright (see "refusing on-image text for a video"), so a
+  // fixture that sends both no longer reaches the art director at all.
   const oneAd = (over = {}) => ([{
     ad_index: 0,
     angle_label: "Machine washable",
     hook: "Just toss it in",
-    on_image_text: "Machine washable. Just toss it in.",
+    ...(over.media_format === "video" ? {} : { on_image_text: "Machine washable. Just toss it in." }),
     ...over,
   }]);
 
@@ -679,7 +682,7 @@ describe("drafting the frame for a video ad", () => {
     return artDirectAd.mock.calls[0][0];
   }
 
-  it("gives the art director NO headline for a video, whatever the model passed", async () => {
+  it("gives the art director NO headline for a video", async () => {
     const args = await draft({ media_format: "video" });
     expect(args.headline).toBeNull();
   });
@@ -770,6 +773,14 @@ describe("what the owner is told a video ad says", () => {
     return out;
   }
 
+  // The well-formed video call: no on_image_text at all, which is the contract now.
+  async function resultNoText(media_format) {
+    const tool = createProposeAdScenesTool(ctx());
+    return JSON.parse(await tool.execute({
+      ads: [{ ad_index: 0, angle_label: "Machine washable", media_format }],
+    }));
+  }
+
   it("never mentions words on the picture for a video", async () => {
     expect(JSON.stringify(await result("video"))).not.toMatch(/Toss it in the wash/);
   });
@@ -778,7 +789,9 @@ describe("what the owner is told a video ad says", () => {
   // it still told the owner "On-image text: 'Toss it in. Pull it out clean.'" about an ad
   // that carries none. The result has to say so explicitly.
   it("tells the model out loud there are no words, so it stops reading its own input back", async () => {
-    const out = await result("video");
+    // No on_image_text here: passing one with video is REFUSED, so this asserts the belt-and-
+    // braces note that fires on a well-formed video call.
+    const out = await resultNoText("video");
     expect(JSON.stringify(out)).toMatch(/NONE/);
     expect(JSON.stringify(out)).toMatch(/Do NOT mention any on-image text/i);
   });
@@ -789,5 +802,109 @@ describe("what the owner is told a video ad says", () => {
 
   it("still surfaces the claim for an image ad, which needs it", async () => {
     expect(JSON.stringify(await result("image"))).toMatch(/Toss it in the wash/);
+  });
+});
+
+/**
+ * ⚠️ GUARDS, BECAUSE THE PROSE DID NOT HOLD.
+ *
+ * Live 2026-08-12, in ONE drafted video shot, the model broke three rules it had been given:
+ * three beats ("a dog finishes using the pad, a hand picks it up, carries it to the machine,
+ * and drops it in"), the product out of frame at the end ("ends on the closed machine door"),
+ * and on-image text — narrated in the same breath as "no words on screen. The action does all
+ * the talking." All three were in the lock. None survived a busy turn.
+ */
+describe("refusing on-image text for a video", () => {
+  // ⚠️ Its OWN setup: this describe sits outside the one holding the shared beforeEach, so
+  // without this the art-director mock and the mirroring persist are whatever a previous test
+  // left behind.
+  beforeEach(() => {
+    vi.clearAllMocks();
+    persistApprovedScenes.mockImplementation(mirroringPersist);
+    fetchProductGrounding.mockResolvedValue(null);
+    artDirectAd.mockImplementation(async ({ angle }) => ({
+      prompt: `a shot for ${angle.label}`, summary: "one line",
+    }));
+  });
+
+  it("refuses the call rather than quietly ignoring the words", async () => {
+    const tool = createProposeAdScenesTool(ctx());
+    const out = JSON.parse(await tool.execute({
+      ads: [{ ad_index: 0, angle_label: "Washable", media_format: "video", on_image_text: "Toss it in." }],
+    }));
+    expect(out.error).toMatch(/carries no words in the picture/i);
+    expect(out.ads_at_fault).toEqual([0]);
+    expect(artDirectAd).not.toHaveBeenCalled();
+  });
+
+  it("names the fix, so the retry is obvious", async () => {
+    const tool = createProposeAdScenesTool(ctx());
+    const out = JSON.parse(await tool.execute({
+      ads: [{ ad_index: 0, angle_label: "Washable", media_format: "video", on_image_text: "Toss it in." }],
+    }));
+    expect(out.suggestion).toMatch(/OMITTED/);
+    expect(out.suggestion).toMatch(/burned on/);
+  });
+
+  it("leaves an image ad alone", async () => {
+    const tool = createProposeAdScenesTool(ctx());
+    const out = JSON.parse(await tool.execute({
+      ads: [{ ad_index: 0, angle_label: "Washable", media_format: "image", on_image_text: "Toss it in." }],
+    }));
+    expect(out.error).toBeUndefined();
+    expect(artDirectAd).toHaveBeenCalled();
+  });
+});
+
+describe("reading the drafted action back against the bar", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    persistApprovedScenes.mockImplementation(mirroringPersist);
+    fetchProductGrounding.mockResolvedValue(null);
+  });
+
+  const draftWith = async (motion) => {
+    artDirectAd.mockImplementation(async ({ angle }) => ({
+      prompt: `a shot for ${angle.label}`, summary: "one line", motion,
+    }));
+    const tool = createProposeAdScenesTool(ctx());
+    return JSON.parse(await tool.execute({
+      ads: [{ ad_index: 0, angle_label: "Washable", media_format: "video" }],
+    }));
+  };
+
+  // The real shot from the live run.
+  it("rejects the three-beat shot that would morph", async () => {
+    const out = await draftWith(
+      "A dog finishes using the pad. A hand picks it up, then carries it to an open washing machine, and drops it in.",
+    );
+    expect(out.not_filmable).toHaveLength(1);
+    expect(out.not_filmable[0].fix.join(" ")).toMatch(/ONE continuous action|10s/i);
+  });
+
+  it("tells the model not to describe an unfilmable shot to the user", async () => {
+    const out = await draftWith("A dog settles on it, then a hand carries it to the machine.");
+    expect(out.say_nothing_about_these).toMatch(/Do NOT/);
+    expect(out.say_nothing_about_these).toMatch(/revise/);
+  });
+
+  it("accepts a single continuous action", async () => {
+    const out = await draftWith("A dog steps onto the pad and settles down, the whole pad in frame.");
+    expect(out.not_filmable).toBeUndefined();
+    expect(out.scenes).toHaveLength(1);
+  });
+
+  it("passes the action through to the owner as what_happens", async () => {
+    const out = await draftWith("A dog steps onto the pad and settles down, the whole pad in frame.");
+    expect(out.scenes[0].what_happens).toMatch(/A dog steps onto the pad/);
+  });
+
+  it("does not check an image ad's shot, because it has none", async () => {
+    artDirectAd.mockImplementation(async () => ({ prompt: "a still", summary: "s", motion: null }));
+    const tool = createProposeAdScenesTool(ctx());
+    const out = JSON.parse(await tool.execute({
+      ads: [{ ad_index: 0, angle_label: "Washable", media_format: "image", on_image_text: "Claim" }],
+    }));
+    expect(out.not_filmable).toBeUndefined();
   });
 });

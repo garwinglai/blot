@@ -28,6 +28,7 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { unaddressedFailures, SHOT_FAILURES } from "@/playbooks/videoAdPlaybook";
 import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
 import { generateReplicationConcept } from "@/lib/ai/agents/blot/creativePhase/generation/generateReplicationConcept";
 import { registerForAdIndex } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
@@ -340,6 +341,26 @@ export function createProposeAdScenesTool(context) {
         return shared.length === 1 ? shared[0] : null;
       };
 
+      // ⚠️ A GUARD, BECAUSE THE PROSE DID NOT HOLD. The schema says to omit on_image_text for
+      // a video and the result says "NONE, do not mention any on-image text" — and live
+      // 2026-08-12 the model passed one anyway and read it out, in the SAME breath as "no words
+      // on screen. The action does all the talking. On-image text reads ...". It narrates its
+      // own arguments, so the only reliable fix is to refuse the call.
+      const textOnVideo = (ads || []).filter(
+        (a) => a?.media_format === "video" && String(a?.on_image_text || "").trim(),
+      );
+      if (textOnVideo.length > 0) {
+        return JSON.stringify({
+          error: "A video ad carries no words in the picture.",
+          ads_at_fault: textOnVideo.map((a) => a.ad_index),
+          suggestion:
+            "Call this again with on_image_text OMITTED for those ads. A clip's words are burned on "
+            + "afterwards as a clean overlay and are NOT part of the scene, so passing one here makes "
+            + "you promise the owner text that will not be in the frame. Do not mention on-image text, "
+            + "a headline or an annotation when you describe a video shot.",
+        });
+      }
+
       // ⚠️ ONE CALL PER AD. See the file header: a single call shown every angle
       // anchors and returns the same shot N times.
       const drafted = await Promise.all(targets.map(async (ad) => {
@@ -453,6 +474,24 @@ export function createProposeAdScenesTool(context) {
         });
 
         if (!directed?.prompt) return { ad_index: ad.ad_index, error: "draft_failed" };
+
+        // ⚠️ READ THE ACTION BACK. The lock tells the art director one continuous action,
+        // product whole at the end — and live it wrote three beats ("a dog finishes using the
+        // pad, a hand picks it up, carries it to the machine, drops it in") ending on a closed
+        // door with the product out of frame. Every one of those is a rule it was given. The
+        // playbook can read them off the text, so it does, and the caller re-drafts instead of
+        // paying for a morph.
+        if (isVideo && directed.motion) {
+          const gaps = unaddressedFailures(directed.motion, { durationSec: 5 });
+          if (gaps.length > 0) {
+            return {
+              ad_index: ad.ad_index,
+              error: "shot_not_filmable",
+              motion: directed.motion,
+              failures: gaps.map((id) => SHOT_FAILURES.find((f) => f.id === id)?.fix).filter(Boolean),
+            };
+          }
+        }
         return {
           ad_index: ad.ad_index,
           angle_label: ad.angle_label,
@@ -466,12 +505,34 @@ export function createProposeAdScenesTool(context) {
           // frame will not have. That is the original bug inverted: the approval and the
           // artefact still disagree, just in the other direction.
           on_image_text: isVideo ? null : (ad.on_image_text || null),
+          // ⚠️ THE SHOT. Without this the action never leaves this function: normalizeScene
+          // would have nothing to persist, the render would fall back to the image prompt,
+          // and the clip would come back as a camera move over a static scene — which is the
+          // exact bug `motion` was added to fix.
+          motion: isVideo ? (directed.motion || null) : null,
           is_video: isVideo,
         };
       }));
 
       const ok = drafted.filter((d) => !d.error);
       const failed = drafted.filter((d) => d.error).map((d) => d.ad_index);
+      // A shot that cannot be filmed in one take is a DIFFERENT failure from a draft that
+      // errored, and it has a specific fix — so say what was wrong with it.
+      const notFilmable = drafted.filter((d) => d.error === "shot_not_filmable");
+      // ⚠️ BEFORE the generic failure. When every ad's shot is unfilmable, ok.length is 0 and
+      // the "couldn't draft" return below would swallow the one thing that makes this
+      // recoverable — WHY it was rejected and how to fix it. "Couldn't draft the shots" reads
+      // as an outage; "three beats will morph, cut it to one" reads as an instruction.
+      if (ok.length === 0 && notFilmable.length > 0) {
+        return JSON.stringify({
+          error: "Those shots can't be filmed in one take.",
+          not_filmable: notFilmable.map((d) => ({ ad_index: d.ad_index, shot: d.motion, fix: d.failures })),
+          say_nothing_about_these:
+            "Call propose_ad_scenes again with revise for each of these ads, applying the fix. Do NOT "
+            + "describe these shots to the user — they cannot be filmed in one take and would come back "
+            + "as a morph.",
+        });
+      }
       if (ok.length === 0) {
         return JSON.stringify({
           error: "Couldn't draft the shots.",
@@ -518,6 +579,15 @@ export function createProposeAdScenesTool(context) {
             : {}),
         })),
         ...(failed.length ? { failed_ad_indexes: failed } : {}),
+        ...(notFilmable.length
+          ? {
+              not_filmable: notFilmable.map((d) => ({ ad_index: d.ad_index, shot: d.motion, fix: d.failures })),
+              say_nothing_about_these:
+                "Call propose_ad_scenes again with revise for each of these ads, applying the fix. Do NOT "
+                + "describe these shots to the user — they cannot be filmed in one take and would come back "
+                + "as a morph.",
+            }
+          : {}),
         awaiting: "user_confirmation",
         say_to_user:
           // ⚠️ NOTHING HAS BEEN GENERATED. Blot described these as "here are the three
