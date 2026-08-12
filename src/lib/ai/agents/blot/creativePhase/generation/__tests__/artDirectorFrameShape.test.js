@@ -13,6 +13,7 @@
 
 import { describe, it, expect } from "vitest";
 import { buildArtDirectorPrompt } from "../buildArtDirectorPrompt";
+import { craftTail } from "../artDirectAd";
 
 const base = {
   product: { title: "Ellie Pad", description: "washable pet pad" },
@@ -52,8 +53,11 @@ describe("vertical, for a clip's seed frame", () => {
     expect(b).toMatch(/bottom 35%/);
   });
 
-  it("tells it explicitly not to describe a square", () => {
-    expect(brief()).toMatch(/Do not describe a square/);
+  // ⚠️ Deliberately NOT "do not describe a square": a named prohibition summons the
+  // thing in these prompts. The tall composition is stated positively instead.
+  it("states the tall composition positively, never naming the shape it is avoiding", () => {
+    expect(brief()).toMatch(/Fill the height/);
+    expect(brief()).not.toMatch(/not.{0,20}square/i);
   });
 
   it("applies with no product photo too", () => {
@@ -67,5 +71,43 @@ describe("vertical, for a clip's seed frame", () => {
     const b = brief();
     expect(b).toMatch(/Ellie Pad/);
     expect(b).toMatch(/Machine washable/);
+  });
+});
+
+/**
+ * ⚠️ THE ASSEMBLED PROMPT, not just the line I added.
+ *
+ * frameShape set the brief's OPENING to "vertical 9:16", and the campaign clip still came
+ * back composed for a square — because the craft tail, appended LAST, still said "Square
+ * 1:1 crop". One prompt, both instructions, and the contradiction sitting in the position
+ * that tends to win. Found by reading a stored scene out of the database rather than
+ * trusting the diff.
+ *
+ * artDirectAd assembles brief + tail, so consistency across the PAIR is the property that
+ * would have caught it.
+ */
+describe("the brief and the tail agree with each other", () => {
+  const assembled = (frameShape) =>
+    `${buildArtDirectorPrompt({ ...base, frameShape })}\n${craftTail(frameShape)}`;
+
+  it("a vertical ad never says square anywhere in the prompt", () => {
+    const p = assembled("vertical");
+    expect(p).toMatch(/9:16/);
+    expect(p).not.toMatch(/square/i);
+  });
+
+  it("a square ad never says 9:16 anywhere in the prompt", () => {
+    const p = assembled("square");
+    expect(p).toMatch(/Square 1:1 crop/);
+    expect(p).not.toMatch(/9:16/);
+  });
+
+  it("the tail alone carries the crop, since it is appended last", () => {
+    expect(craftTail("vertical")).toMatch(/Vertical 9:16 crop/);
+    expect(craftTail("square")).toMatch(/Square 1:1 crop/);
+  });
+
+  it("defaults to square", () => {
+    expect(craftTail(undefined)).toMatch(/Square 1:1 crop/);
   });
 });

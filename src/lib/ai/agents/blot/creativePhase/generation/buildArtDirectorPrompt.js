@@ -227,7 +227,10 @@ export function buildArtDirectorPrompt({
   const frameLine = frameShape === "vertical"
     ? "ONE VERTICAL 9:16 Meta Reels ad. Compose for a tall frame — the subject fills the "
       + "middle band, with nothing important in the top 14% or bottom 35% where the app's "
-      + "own interface sits. Do not describe a square."
+      // ⚠️ NO "do not describe a square" here, however tempting. A named prohibition
+      // summons the thing in these prompts — the same failure as every other appended
+      // negative in this file. Stating the tall composition positively is the whole job.
+      + "own interface sits. Fill the height: floor-to-ceiling depth, the subject large."
     : "ONE square Meta feed ad.";
 
   const opening = hasProductPhoto

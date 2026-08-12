@@ -116,9 +116,20 @@ const IDENTITY_LOCK =
 // What stays here is mechanical: framing and output format the art director has no
 // say over, plus a one-line trademark backstop kept purely because its downside is
 // legal rather than aesthetic.
-const CRAFT_TAIL =
-  "Strong contrast and one clear focal point so it reads as a small square in a busy feed. "
-  + "Text large enough to read on a phone. Square 1:1 crop, no watermark.";
+// ⚠️ THE SHAPE IS IN HERE, AND IT IS APPENDED LAST. This tail was a single constant
+// ending "Square 1:1 crop", so a video ad's brief said "Vertical 9:16 frame" in its
+// opening line and "Square 1:1 crop" in its closing one — the contradiction sitting in
+// the position that tends to win. That is why the campaign clip came back composed for a
+// square inside a tall frame, AFTER frameShape had supposedly fixed it. The lesson from
+// the image prompts applies unchanged: print the assembled prompt before trusting a rule
+// you added at the top, because something at the bottom may already contradict it.
+export const craftTail = (frameShape) => (
+  frameShape === "vertical"
+    ? "Strong contrast and one clear focal point so it reads on a phone held upright. "
+      + "Vertical 9:16 crop, no watermark."
+    : "Strong contrast and one clear focal point so it reads as a small square in a busy feed. "
+      + "Text large enough to read on a phone. Square 1:1 crop, no watermark."
+);
 
 // How the words are rendered. One sentence per rule, stated as what to do.
 //
@@ -263,7 +274,7 @@ export async function artDirectAd({
     // Framing and output format only. The MEDIUM (photographic vs designed, how much
     // interface, how close) is stated in the brief above instead, so the scene is
     // written to it rather than being argued with afterwards.
-    parts.push(CRAFT_TAIL);
+    parts.push(craftTail(frameShape));
     return {
       prompt: parts.join(" "),
       summary: (object?.direction_summary || "").trim() || null,
