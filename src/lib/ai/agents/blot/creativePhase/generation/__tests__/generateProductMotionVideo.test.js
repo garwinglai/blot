@@ -12,7 +12,7 @@ vi.mock("@/services/assets/saveVideoToAssets", () => ({ saveVideoToAssets }));
 vi.mock("@/services/fal", () => ({ generateReel, referenceToVideo }));
 vi.mock("@/lib/ads/creative/burnTextPlates", () => ({ burnTextPlates }));
 
-import { generateProductMotionVideo, PRODUCT_MOTION_PROMPT } from "../generateProductMotionVideo";
+import { generateProductMotionVideo, PRODUCT_MOTION_PROMPT, shotFromScene, adLines } from "../generateProductMotionVideo";
 
 // ⚠️ The plan side now BUILDS the scene around the real product instead of animating the
 // still, so the product photo and the approved scene are load-bearing inputs.
@@ -200,5 +200,56 @@ describe("copy on the refresh path", () => {
     const out = await generateProductMotionVideo(COMMON);
     expect(out.videoAssetId).toBe("vid-asset-1");
     expect(burnTextPlates).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * ⚠️ THE ACTION HAS TO LEAD, AND IT HAS TO SURVIVE STORAGE.
+ *
+ * Live 2026-08-12: the plan side sent the art director's image prompt to the video model as
+ * its shot. That prompt is a still described in detail — lighting, materials, camera angle —
+ * and says nothing about what MOVES. The clip came back as a beautiful static scene with a
+ * slow camera pull, and the dog the scene called for never appeared at all. The model had no
+ * action to perform, so it performed a camera move.
+ */
+describe("the shot sent to the video model", () => {
+  const SCENE = "A bright laundry room with white subway tile, warm side light, the pad draped half-in the open drum. Strong contrast and one clear focal point so it reads as a small square in a busy feed.";
+
+  it("leads with the action and demotes the composition to the setting", () => {
+    const shot = shotFromScene(SCENE, "fallback", "a dog steps onto the pad and settles down");
+    expect(shot.indexOf("a dog steps onto the pad")).toBeLessThan(shot.indexOf("A bright laundry room"));
+    expect(shot).toMatch(/The setting:/);
+  });
+
+  it("names the product reference, so the real product is tracked", () => {
+    expect(shotFromScene(SCENE, "fallback", "a dog settles onto it")).toMatch(/@Image1 is the real product/);
+  });
+
+  it("still drops the render tail, which is machinery and eats the character budget", () => {
+    expect(shotFromScene(SCENE, "fallback", "a dog settles onto it")).not.toMatch(/small square in a busy feed/);
+  });
+
+  it("falls back to the scene alone when there is no action", () => {
+    const shot = shotFromScene(SCENE, "fallback", null);
+    expect(shot).toMatch(/A bright laundry room/);
+    expect(shot).not.toMatch(/The setting:/);
+  });
+
+  it("stays inside the video model's character limit", () => {
+    const long = "x".repeat(5000);
+    expect(shotFromScene(long, "fallback", "a dog settles onto it").length).toBeLessThanOrEqual(2400);
+  });
+
+  it("reaches referenceToVideo with the action in front", async () => {
+    generateOneCreative.mockReset().mockResolvedValue(goodImage);
+    saveImageToAssets.mockReset().mockResolvedValue({ success: true, data: { id: "i" } });
+    saveVideoToAssets.mockReset().mockResolvedValue({ success: true, data: { id: "v" } });
+    referenceToVideo.mockReset().mockResolvedValue({ ok: true, url: "https://cdn/clip.mp4" });
+    burnTextPlates.mockReset().mockResolvedValue({ ok: true, buffer: Buffer.from("m"), plates: [], tight: false });
+    await generateProductMotionVideo({
+      ...COMMON,
+      baseArgs: { ...baseArgs, approvedScene: { scene: SCENE, motion: "a hand lifts the pad into the drum" } },
+    });
+    expect(referenceToVideo.mock.calls[0][0].prompt).toMatch(/a hand lifts the pad into the drum/);
   });
 });

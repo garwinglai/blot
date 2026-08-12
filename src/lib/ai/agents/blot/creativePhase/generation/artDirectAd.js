@@ -62,6 +62,33 @@ export const artDirectionSchema = z.object({
       + 'flat-lay on pale tile, blunt stat floating low" or "before/after split in a hallway, '
       + 'split labels on each side, no bar".',
     ),
+  /**
+   * ⚠️ THE SHOT, for a video ad only — and it exists because reusing image_prompt as the
+   * shot does not work.
+   *
+   * Live 2026-08-12: the plan side sent the art director's image prompt to the video model
+   * as its shot. That prompt is a still described in loving detail — lighting, materials,
+   * camera angle, palette — and says nothing about what MOVES. What came back was exactly
+   * that: a beautiful static scene with a slow camera pull, and the dog the scene called for
+   * never appeared. The model had no action to perform, so it performed a camera move.
+   *
+   * An art director writes stills. A clip needs a shot, so it is asked for one directly,
+   * action first, in the fewest words that can carry it.
+   */
+  motion: z
+    .string()
+    .max(300)
+    .optional()
+    .describe(
+      "VIDEO ADS ONLY (you are told when the frame is vertical). The ONE CONTINUOUS ACTION "
+      + "this five-second clip shows, action FIRST and in the present tense: \"a dog steps "
+      + "onto the pad and settles down\", \"a hand lifts the pad off the floor and drops it "
+      + "into the open drum\", \"water is poured on and beads across the surface\". Name the "
+      + "subject that moves and what it does — not the lighting, not the palette, not the "
+      + "composition, which the image prompt already covers. ONE action in ONE place: a video "
+      + "model interpolates rather than cuts, so a second beat somewhere else becomes a "
+      + "morph. The product must still be fully in frame when the action finishes.",
+    ),
 });
 
 // Prepended, never delegated. Identity is what image-to-image gets wrong.
@@ -278,6 +305,8 @@ export async function artDirectAd({
     return {
       prompt: parts.join(" "),
       summary: (object?.direction_summary || "").trim() || null,
+      // The shot, for a video ad. Null for a still, which has nothing to move.
+      motion: (object?.motion || "").trim() || null,
     };
   } catch (err) {
     console.warn("[artDirectAd] failed, falling back to template:", err?.message);

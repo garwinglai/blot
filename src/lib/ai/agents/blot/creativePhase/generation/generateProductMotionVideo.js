@@ -72,15 +72,23 @@ export function adLines(copy) {
  * to a video model and eats the 2500-character budget reference-to-video allows. The scene
  * itself is what was approved; the tail is machinery.
  */
-export function shotFromScene(scene, fallback) {
+export function shotFromScene(scene, fallback, motion = null) {
   const text = String(scene || "").trim();
   if (!text) return fallback;
+  const action = String(motion || "").trim();
   const cut = text.search(/Strong contrast and one clear focal point|Vertical 9:16 crop|Square 1:1 crop/);
   const body = (cut > 0 ? text.slice(0, cut) : text).trim();
   // Name the references so the model tracks the real product instead of inventing a
   // lookalike — referenceToVideo's header is explicit that a prompt which only DESCRIBES
   // the product gets a generated one.
-  const named = `@Image1 is the real product and must appear exactly as shown. ${body}`;
+  // ⚠️ THE ACTION GOES FIRST. Sending the image prompt alone produced a beautiful static
+  // scene with a slow camera pull — the model had no action to perform, so it performed a
+  // camera move. Leading with what happens, and demoting the composition to the setting it
+  // happens in, is the whole fix.
+  const named = action
+    ? `@Image1 is the real product and must appear exactly as shown. ${action} `
+      + `The setting: ${body}`
+    : `@Image1 is the real product and must appear exactly as shown. ${body}`;
   return named.slice(0, 2400);
 }
 
@@ -139,7 +147,11 @@ export async function generateProductMotionVideo({ baseArgs, planId, userId, sup
   const fallbackImageAssetId = savedImg?.success ? savedImg.data.id : null;
 
   const productPhoto = (baseArgs?.productImageUrls || []).filter(Boolean)[0] || null;
-  const shot = shotFromScene(baseArgs?.approvedScene?.scene, PRODUCT_MOTION_PROMPT);
+  const shot = shotFromScene(
+    baseArgs?.approvedScene?.scene,
+    PRODUCT_MOTION_PROMPT,
+    baseArgs?.approvedScene?.motion,
+  );
   const brandAccent = baseArgs?.brandKit?.visual?.colors?.[0] || null;
 
   // 2. Build the clip AROUND the real product.

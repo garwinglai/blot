@@ -224,6 +224,17 @@ export function buildArtDirectorPrompt({
   // explain that no pixels are coming and where the subject comes from.
   // Vertical is a different composition, not a crop of a square one: the subject sits in
   // the middle band because Reels UI covers the top 14% and bottom 35%.
+  // ⚠️ Asking for the field in the SCHEMA is not asking for it in the BRIEF. An optional
+  // field the brief never mentions comes back empty about as often as not, and an empty
+  // `motion` is precisely the failure this exists to fix: the clip performs a camera move
+  // because it was given no action to perform.
+  const motionAsk = frameShape === "vertical"
+    ? "\n\nTHIS IS A VIDEO AD, so fill in `motion` as well as the image prompt: the ONE "
+      + "continuous action the five-second clip shows, action first, naming the subject that "
+      + "moves and what it does. The image prompt describes the FRAME; `motion` describes what "
+      + "HAPPENS in it. A clip where nothing happens is the commonest way a video ad fails — a "
+      + "beautiful static scene with a slow camera drift sells nothing."
+    : "";
   const frameLine = frameShape === "vertical"
     ? "ONE VERTICAL 9:16 Meta Reels ad. Compose for a tall frame — the subject fills the "
       + "middle band, with nothing important in the top 14% or bottom 35% where the app's "
@@ -583,6 +594,10 @@ export function buildArtDirectorPrompt({
     + "\"an order list\" — and let the chrome be this advertiser's colours. No real brand, logo, or "
     + "celebrity, anywhere, including on any screen in the shot.",
   );
+
+  // Last, so it is the freshest instruction in the brief — the same reason the crop tail
+  // sits at the end.
+  if (motionAsk) parts.push(motionAsk);
 
   return parts.filter((p) => p !== null).join("\n");
 }

@@ -497,6 +497,9 @@ export function createProposeAdScenesTool(context) {
           // after approval and reads as a bug if shown.
           scene: s.scene,
           one_line: s.summary,
+          // ⚠️ SAY THE ACTION OUT LOUD for a video. The owner is approving a clip; "what
+          // happens" is the most important thing in it and it is not in the scene text.
+          ...(s.motion ? { what_happens: s.motion } : {}),
           // Quote these words to the user. They are going ON the picture, they are the
           // only argument a scroller reads, and they are the easiest thing to get wrong.
           ...(s.on_image_text ? { words_on_the_picture: s.on_image_text } : {}),
