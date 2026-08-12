@@ -647,3 +647,91 @@ describe("signing the ad", () => {
     expect(artDirectAd.mock.calls[0][0].brandMark).toEqual({ name: "Blot", hasArtwork: false });
   });
 });
+
+/**
+ * ⚠️ A VIDEO AD'S FRAME IS NOT A STILL AD'S FRAME.
+ *
+ * Dogfooded 2026-08-12 on the campaign path. This tool had no idea an ad was a video, so
+ * it drafted "the pad caught mid-toss into an open washing machine" with a handwritten
+ * annotation and an arrow. Both halves of that broke in the render:
+ *
+ *   the words did not survive — the arrow was gone by 3.15s and the lettering had drifted
+ *   by 4.41s, because generation cannot hold type steady for five seconds;
+ *
+ *   the product left the frame — image-to-video CONTINUES the action a frame depicts, so
+ *   a pad caught MID-TOSS completed its toss and the ad ended on an empty drum.
+ *
+ * Guarded in the tool rather than the schema text, because the schema tells the model to
+ * write on_image_text for every ad and that instruction wins on a busy turn.
+ */
+describe("drafting the frame for a video ad", () => {
+  const oneAd = (over = {}) => ([{
+    ad_index: 0,
+    angle_label: "Machine washable",
+    hook: "Just toss it in",
+    on_image_text: "Machine washable. Just toss it in.",
+    ...over,
+  }]);
+
+  async function draft(over) {
+    const tool = createProposeAdScenesTool(ctx());
+    await tool.execute({ ads: oneAd(over) });
+    return artDirectAd.mock.calls[0][0];
+  }
+
+  it("gives the art director NO headline for a video, whatever the model passed", async () => {
+    const args = await draft({ media_format: "video" });
+    expect(args.headline).toBeNull();
+  });
+
+  it("still sets the claim in the picture for an image ad", async () => {
+    const args = await draft({ media_format: "image" });
+    expect(args.headline).toBe("Machine washable. Just toss it in.");
+  });
+
+  it("treats a missing format as an image, so nothing silently loses its claim", async () => {
+    const args = await draft({});
+    expect(args.headline).toBe("Machine washable. Just toss it in.");
+  });
+
+  it("tells the art director the frame will move and must carry no lettering", async () => {
+    const args = await draft({ media_format: "video" });
+    expect(args.userScene).toMatch(/ANIMATED/i);
+    expect(args.userScene).toMatch(/no words|NO words/i);
+  });
+
+  // The subtler half: a frame caught mid-action finishes that action.
+  it("forbids a mid-flight moment, naming why", async () => {
+    const args = await draft({ media_format: "video" });
+    expect(args.userScene).toMatch(/mid-flight|mid-toss/i);
+    expect(args.userScene).toMatch(/still be fully in frame|CONTINUES the/i);
+  });
+
+  it("keeps the user's own change as the lead, with the lock appended", async () => {
+    const tool = createProposeAdScenesTool(ctx({
+      conversation: { metadata: { approved_ad_scenes: { scenes: [
+        { ad_index: 0, angle_label: "Machine washable", scene: "old shot", source: "blot" },
+      ] } } },
+    }));
+    await tool.execute({
+      ads: oneAd({ media_format: "video" }),
+      revise: { ad_index: 0, user_change: "show it in a utility room" },
+    });
+    const args = artDirectAd.mock.calls[0][0];
+    expect(args.userScene.startsWith("show it in a utility room")).toBe(true);
+    expect(args.userScene).toMatch(/ANIMATED/i);
+  });
+
+  it("leaves an image ad's user change untouched", async () => {
+    const tool = createProposeAdScenesTool(ctx({
+      conversation: { metadata: { approved_ad_scenes: { scenes: [
+        { ad_index: 0, angle_label: "Machine washable", scene: "old shot", source: "blot" },
+      ] } } },
+    }));
+    await tool.execute({
+      ads: oneAd({ media_format: "image" }),
+      revise: { ad_index: 0, user_change: "show it in a utility room" },
+    });
+    expect(artDirectAd.mock.calls[0][0].userScene).toBe("show it in a utility room");
+  });
+});

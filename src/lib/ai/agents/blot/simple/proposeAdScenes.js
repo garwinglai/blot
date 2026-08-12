@@ -39,12 +39,59 @@ import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 const MAX_ADS = 12;
 
 /** One ad's angle, as the LLM hands it over. Mirrors angleProposalSchema's core. */
+/**
+ * The extra lock a VIDEO ad's frame needs, appended to whatever the user asked for.
+ *
+ * ⚠️ Both clauses come from one live render. The frame was "the pad caught mid-toss into
+ * an open washing machine" with a handwritten annotation, and image-to-video CONTINUED
+ * the toss: by 3.78s the pad was inside the drum and the ad was a picture of an empty
+ * machine, with the annotation's arrow already gone by 3.15s.
+ *
+ * So a video frame must depict a moment the product can still be IN when the motion
+ * finishes, and it must carry no lettering at all.
+ */
+function videoSceneLock(userChange) {
+  const lock =
+    "THIS FRAME WILL BE ANIMATED INTO A FIVE-SECOND CLIP. Two hard constraints. "
+    + "(1) NO words, letters, annotations, arrows or logotype anywhere in the picture: "
+    + "type cannot hold steady for five seconds of generation and this ad's words live in "
+    + "its primary text and headline. "
+    + "(2) The product must still be fully in frame when the motion finishes, so do NOT "
+    + "depict it mid-flight or part-way through leaving — an animated frame CONTINUES the "
+    + "action it shows, so a product caught mid-toss ends up gone. Choose the moment just "
+    + "before or just after: resting half-in the open drum, held at the door, settled in place.";
+  return userChange ? `${userChange}\n\n${lock}` : lock;
+}
+
 const adSceneInputSchema = z.object({
   ad_index: z.number().int().min(0).describe("0-based position of this ad in the set."),
   angle_label: z.string().min(1).describe("The angle this ad argues, as agreed with the user."),
   hook: z.string().optional().describe("The approved opening line this ad's copy leads with."),
   buyer_reason: z.string().optional().describe("The distinct reason THIS buyer acts."),
   awareness_level: z.string().optional(),
+  // ⚠️ IS THIS AD A VIDEO? Dogfooded 2026-08-12: this tool had no idea, and drafted a
+  // video ad's scene exactly like a still — "the pad caught mid-toss into an open
+  // washing machine" with a handwritten annotation and an arrow. Two things went wrong
+  // in the render, both traceable to that one blind spot:
+  //
+  //   the words did not survive. The arrow was gone by 3.15s and the lettering had
+  //   drifted by 4.41s. Generation cannot hold type steady for five seconds, and the
+  //   owner's decision is that video carries no burned-in words anyway — they live in
+  //   the ad's primary text and headline.
+  //
+  //   the product left the frame. Image-to-video CONTINUES the action the frame depicts,
+  //   whatever the camera instruction says. A pad caught MID-TOSS completes its toss, so
+  //   by 3.78s the ad was a picture of an open drum with the product gone. The last frame
+  //   is what the viewer is left holding.
+  media_format: z.enum(["image", "video"]).optional()
+    .describe(
+      "\"video\" when this ad's angle runs as a clip. It changes the scene in two ways that "
+      + "matter: NO words in the picture (they warp over five seconds, and a video ad's words "
+      + "live in its primary text and headline), and the moment must be one the product stays "
+      + "IN once it plays. A frame caught mid-action finishes that action — mid-toss into a "
+      + "machine means the product is gone by the end. Pick the moment just BEFORE or just "
+      + "AFTER instead: the pad resting half-in the open drum, a hand holding it at the door.",
+    ),
   // ⚠️ THE WORDS ON THE PICTURE. Without this the ad argues NOTHING visually.
   //
   // The scene is drafted here, at planning time, before any ad copy exists — and the
@@ -347,6 +394,7 @@ export function createProposeAdScenesTool(context) {
           };
         }
 
+        const isVideo = ad.media_format === "video";
         const directed = await artDirectAd({
           product,
           business,
@@ -357,12 +405,20 @@ export function createProposeAdScenesTool(context) {
           // picture must argue alone — which, for software, still leaves the interface
           // words the craft line asks for, so the ad ends up with words that claim
           // nothing. Passing it here is what puts the claim in the scene the owner reads.
-          headline: ad.on_image_text || null,
+          // ⚠️ A GUARD, NOT A HINT. The model passes on_image_text for every ad because
+          // the schema tells it to (an image ad with no claim argues nothing). For a
+          // VIDEO that is actively wrong, and asking nicely in a describe() is exactly
+          // the kind of rule that gets ignored on a busy turn — so a video scene is
+          // drafted with no headline at all. artDirectAd already branches on this: given
+          // nothing it designs a frame where the picture argues alone, which is what a
+          // clip needs.
+          headline: isVideo ? null : (ad.on_image_text || null),
+          // The one instruction the art director cannot infer: the frame will MOVE, and
+          // i2v continues whatever action it depicts.
+          userScene: isVideo ? videoSceneLock(revise?.user_change) : (revise?.user_change || null),
           brand: brandKit?.visual || null,
           assignedRegister: registerForAdIndex(ad.ad_index, businessType),
           peerRegisters: peers,
-          // The user's own words are a lock, the same contract the chat path has.
-          userScene: revise?.user_change || null,
           // On a revision, the shot being replaced is the strongest anti-repetition
           // signal there is — without it a redraw re-runs an identical brief.
           replacingDirection: revise
