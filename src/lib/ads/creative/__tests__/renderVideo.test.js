@@ -13,7 +13,12 @@ vi.mock("../measureImageRatio", () => ({ measureImageRatio: vi.fn() }));
 
 import { generateReel, referenceToVideo } from "@/services/fal";
 import { measureImageRatio } from "../measureImageRatio";
-import { renderVideo, assertApprovedShot, MissingApprovedShotError } from "../renderVideo";
+import {
+  renderVideo,
+  assertApprovedShot,
+  MissingApprovedShotError,
+  PresenterTestimonyError,
+} from "../renderVideo";
 
 const OK = { ok: true, url: "https://fal.media/c.mp4", model: "m" };
 const SHOT = "the pad on an oak floor, dog settles onto it";
@@ -48,8 +53,10 @@ describe("the gate", () => {
       .toThrow(/without an approved script/);
   });
 
+  // The script is spokesperson voice, not a testimonial: the original fixture here
+  // said "I got this for my dog", which the presenter guard now correctly refuses.
   it("allows a speaking clip once the script is approved", () => {
-    expect(assertApprovedShot({ approvedPrompt: SHOT, approvedScript: "I got this for my dog", intent: "ugc" }))
+    expect(assertApprovedShot({ approvedPrompt: SHOT, approvedScript: "It goes straight in the wash", intent: "ugc" }))
       .toBe(SHOT);
   });
 
@@ -220,5 +227,58 @@ describe("the frame decides the shape", () => {
   it("does not measure on the reference path", async () => {
     await renderVideo({ intent: "scene", approvedPrompt: SHOT, referenceImageUrls: ["https://x/p.jpg"] });
     expect(measureImageRatio).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * ⚠️ The one place owner approval is NOT the whole gate. A generated presenter has
+ * never used the product, so a first-person claim of using it is the fake testimonial
+ * 16 CFR 465 prohibits — and the owner saying yes to the line does not make it lawful.
+ */
+describe("a presenter may present, but may not testify", () => {
+  const TESTIMONY = "I bought mine last spring and my dog loves it.";
+  const SPOKESPERSON = "The pad is machine washable. No more tossing disposables.";
+
+  it("refuses a UGC script that speaks as a customer", () => {
+    expect(() => assertApprovedShot({ approvedPrompt: SHOT, approvedScript: TESTIMONY, intent: "ugc" }))
+      .toThrow(PresenterTestimonyError);
+  });
+
+  it("allows the same point in spokesperson voice", () => {
+    expect(assertApprovedShot({ approvedPrompt: SHOT, approvedScript: SPOKESPERSON, intent: "ugc" }))
+      .toBe(SHOT);
+  });
+
+  it("spends nothing when it refuses", async () => {
+    await expect(renderVideo({
+      intent: "ugc", approvedPrompt: SHOT, approvedScript: TESTIMONY, imageUrl: "https://x/a.jpg",
+    })).rejects.toThrow(PresenterTestimonyError);
+    expect(generateReel).not.toHaveBeenCalled();
+    expect(referenceToVideo).not.toHaveBeenCalled();
+  });
+
+  // Not a dead end: the caller has to be able to rewrite and show the new line.
+  it("carries guidance explaining the rewrite", async () => {
+    let caught = null;
+    try { assertApprovedShot({ approvedPrompt: SHOT, approvedScript: TESTIMONY, intent: "ugc" }); }
+    catch (e) { caught = e; }
+    expect(caught.code).toBe("presenter_testimony");
+    expect(caught.guidance).toMatch(/spokesperson voice/);
+    expect(caught.matched.length).toBeGreaterThan(0);
+  });
+
+  // A silent product clip has no speaker, so there is nobody to testify.
+  it("does not police a silent intent's shot text", () => {
+    expect(assertApprovedShot({ approvedPrompt: "I bought mine, push in on it", intent: "motion" }))
+      .toBeTruthy();
+  });
+
+  // A missing script is a different failure with a different fix, so the errors
+  // must stay distinguishable rather than collapsing into one.
+  it("keeps 'nobody read it' separate from 'the words must change'", () => {
+    let missing = null;
+    try { assertApprovedShot({ approvedPrompt: SHOT, intent: "ugc" }); } catch (e) { missing = e; }
+    expect(missing).toBeInstanceOf(MissingApprovedShotError);
+    expect(missing).not.toBeInstanceOf(PresenterTestimonyError);
   });
 });

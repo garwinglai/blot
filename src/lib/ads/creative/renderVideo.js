@@ -21,6 +21,13 @@
  * the result. Any caller that renders speech must pass the script the owner read,
  * and the gate refuses a `ugc` intent without one.
  *
+ * ⚠️ Owner approval is NOT sufficient on its own here, which is the one place this
+ * gate differs from the image one. A generated presenter has never used the product,
+ * so scripting them to say "I've had mine for months" is the fake testimonial that
+ * 16 CFR 465 prohibits — and the owner saying yes to that line does not make it
+ * lawful. So a speaking script must ALSO pass checkPresenterScript: a presenter may
+ * present, but may not testify. See lib/ads/creative/presenterScript.js.
+ *
  * ## The two axes, mirroring renderCreative
  *
  *   intent       "motion" (animate an approved frame) | "scene" (build around
@@ -39,6 +46,7 @@ import { generateReel, referenceToVideo } from "@/services/fal";
 import { startImageProgress, clearImageProgress } from "@/lib/ai/agents/blot/imageTools/imageProgress";
 import { meterFor } from "@/lib/billing/credits";
 import { measureImageRatio } from "./measureImageRatio";
+import { checkPresenterScript, presenterScriptGuidance } from "./presenterScript";
 
 /** The video intents. `intent` never branches the render — see the file header. */
 export const VIDEO_INTENTS = ["motion", "scene", "ugc"];
@@ -60,6 +68,25 @@ export class MissingApprovedShotError extends Error {
 }
 
 /**
+ * A generated presenter was scripted to speak as a customer.
+ *
+ * Separate from MissingApprovedShotError because the fix is different: that one
+ * means "nobody read this", this one means "the words have to change". The caller
+ * rewrites into spokesperson voice and shows the owner the new line — it is not a
+ * dead end, and `guidance` is the sentence to read out.
+ */
+export class PresenterTestimonyError extends Error {
+  constructor(verdict) {
+    super(presenterScriptGuidance(verdict));
+    this.name = "PresenterTestimonyError";
+    this.code = "presenter_testimony";
+    this.guidance = presenterScriptGuidance(verdict);
+    this.reasons = verdict?.reasons || [];
+    this.matched = verdict?.matched || [];
+  }
+}
+
+/**
  * The gate. Exported so callers and tests can assert it without a Fal call.
  *
  * Whitespace counts as absent for the same reason it does on the image gate: an
@@ -73,6 +100,13 @@ export function assertApprovedShot({ approvedPrompt, approvedScript, intent = "u
   if (SPEAKING_INTENTS.has(intent)) {
     const script = typeof approvedScript === "string" ? approvedScript.trim() : "";
     if (!script) throw new MissingApprovedShotError(intent, "script");
+    // ⚠️ AND the presenter must not be TESTIFYING. A generated person has never used
+    // the product, so a first-person claim of using it is the fake testimonial that
+    // 16 CFR 465 prohibits — and the owner approving the script does not make it
+    // lawful, which is why owner approval alone is not the whole gate here. Checked
+    // at the door because a rule that lives anywhere else can be routed around.
+    const verdict = checkPresenterScript(script);
+    if (!verdict.ok) throw new PresenterTestimonyError(verdict);
   }
   return prompt;
 }
