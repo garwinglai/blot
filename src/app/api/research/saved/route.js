@@ -7,6 +7,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { storeCreativeThumbnail } from "@/lib/research/thumbnailStore";
+import { upsertReferenceAsset } from "@/lib/research/referenceAsset";
 
 export async function GET() {
   try {
@@ -69,7 +70,24 @@ export async function POST(request) {
           ad_data.image_url = stored.url;
         }
         ad_data.thumb_path = stored.path; // for GC on unsave
+        ad_data.thumb_mime = stored.mime;
+        ad_data.thumb_bytes = stored.bytes;
       }
+    }
+
+    // Mirror it into the asset library so the owner can tag it with `@`/`#` in
+    // chat. Saving is the explicit act that earns this; browsing and dragging
+    // stay reference-only. Tagged so it can never be bound as the owner's own ad
+    // creative — see lib/assets/competitorReference.js.
+    if (ad_data.thumb_path) {
+      await upsertReferenceAsset(supabase, user.id, {
+        storagePath: ad_data.thumb_path,
+        mimeType: ad_data.thumb_mime || null,
+        byteSize: ad_data.thumb_bytes || 0,
+        pageName: ad_data.page_name || null,
+        searchTerm: search_term || null,
+        sourceUrl: ad_data.creative_image_url_original || ad_data.image_url_original || srcUrl || null,
+      });
     }
 
     // Idempotent: re-saving the same ad returns the existing row instead of

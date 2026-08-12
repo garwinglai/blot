@@ -3,6 +3,7 @@
 import { motion } from "motion/react";
 import WelcomeIntro from "./WelcomeIntro";
 import WelcomeTip from "./WelcomeTip";
+import WelcomeConfetti from "./WelcomeConfetti";
 import { WelcomeChecklist } from "../GettingStartedChecklist";
 
 /**
@@ -27,6 +28,7 @@ export default function WelcomeMessage({ userName, checklist, onMarkComplete, on
       transition={{ duration: 0.5 }}
       className="max-w-xl mx-auto -mt-12"
     >
+      <WelcomeConfetti />
       <WelcomeIntro userName={userName} className="mb-8" />
 
       <div className="relative">

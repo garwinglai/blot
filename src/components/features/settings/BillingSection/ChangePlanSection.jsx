@@ -108,9 +108,9 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
   // since a tier change carries it. Quoting monthly to someone moving to
   // bi-annual would name a charge they'll never see.
   //
-  // This is also the ONLY place the full charge is still spelled out. The plan
-  // rows show a per-month rate and what it saves, nothing else; the amount that
-  // leaves the account belongs on the screen that approves it.
+  // The rows now state the term charge too, so this is a confirmation of a
+  // figure the user has already read rather than the first sight of it. Keep the
+  // two in agreement by leaving both on describePrice().
   const targetOption = target?.options?.[shownInterval] || target?.options?.monthly;
   const targetPriceLabel = targetOption
     ? describePrice(targetOption).charge
@@ -204,10 +204,12 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
           const price = option
             ? describePrice(option)
             : { perMonth: plan.priceUsd };
-          // Read off the semi-annual option on BOTH intervals, so the saving has
-          // something to fade in from instead of appearing out of nothing.
-          const savingsLabel = plan.options?.semiannual
-            ? describePrice(plan.options.semiannual).savingsLabel
+          // Read off the semi-annual option on BOTH intervals, so the line has
+          // something to fade in from instead of appearing out of nothing. It
+          // carries the full 6-month charge: the row's own number is per-month
+          // on either interval, so the amount billed is otherwise unstated.
+          const termLabel = plan.options?.semiannual
+            ? describePrice(plan.options.semiannual).termLabel
             : null;
           return (
             <div
@@ -240,12 +242,12 @@ export default function ChangePlanSection({ status, busy, onRefresh, onStartChec
                     /month · {fmt(plan.credits)} credits a month
                   </span>
                 </div>
-                {savingsLabel ? (
+                {termLabel ? (
                   <div className="mt-2.5">
                     <BillingIntervalSwitch
                       value={shownInterval}
                       onChange={setBillingInterval}
-                      savings={savingsLabel}
+                      terms={termLabel}
                       disabled={busy || submitting}
                     />
                   </div>

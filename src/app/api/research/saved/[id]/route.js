@@ -9,6 +9,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { removeStoredThumbnail } from "@/lib/research/thumbnailStore";
+import { deleteReferenceAsset } from "@/lib/research/referenceAsset";
 
 export async function DELETE(_request, { params }) {
   try {
@@ -41,6 +42,9 @@ export async function DELETE(_request, { params }) {
       return NextResponse.json({ error: "Failed to unsave ad" }, { status: 500 });
     }
 
+    // Order matters: drop the mirrored assets row BEFORE the object, so a
+    // failure here never leaves a library row pointing at bytes that are gone.
+    await deleteReferenceAsset(supabase, user.id, row?.ad_data?.thumb_path);
     await removeStoredThumbnail(supabase, row?.ad_data?.thumb_path);
 
     return NextResponse.json({ ok: true });

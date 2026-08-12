@@ -37,7 +37,14 @@ describe("storeCreativeThumbnail", () => {
       imageUrl: "https://scontent.cdninstagram.com/x.jpg",
     });
 
-    expect(out).toEqual({ url: "https://proj.supabase.co/signed.jpg", path: "user1/competitor/ABC123.jpg" });
+    // mime + bytes ride along so the caller can mirror this object into an
+    // `assets` row (NOT NULL mime_type/file_size) without fetching it twice.
+    expect(out).toEqual({
+      url: "https://proj.supabase.co/signed.jpg",
+      path: "user1/competitor/ABC123.jpg",
+      mime: "image/jpeg",
+      bytes: expect.any(Number),
+    });
     expect(bucket.upload).toHaveBeenCalledWith(
       "user1/competitor/ABC123.jpg",
       expect.any(Buffer),

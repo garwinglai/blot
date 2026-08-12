@@ -1,6 +1,6 @@
 "use client";
 
-export const SEMIANNUAL_LABEL = "Billed every 6 months";
+export const SEMIANNUAL_LABEL = "Pay for 6 months at once";
 
 /**
  * The monthly / bi-annual switch, one per plan card.
@@ -9,12 +9,17 @@ export const SEMIANNUAL_LABEL = "Billed every 6 months";
  * at once. Per card is the honest place for it: each card has its own Subscribe
  * button, so the term is part of that card's offer, not a page-wide mode.
  *
- * The LABEL NEVER CHANGES — it always reads "Billed every 6 months", and the
+ * The LABEL NEVER CHANGES — it always names what turning it ON does, and the
  * state is carried by weight and colour alone (grey and quiet when off, full ink
  * when on). A label that swapped to "Billed monthly" would make the reader
  * re-read the same line on every flip to work out what they'd just picked.
  *
- * `savings` is passed on BOTH intervals and faded rather than unmounted, so the
+ * It names the ACTION ("Pay for 6 months at once") rather than the billing
+ * cadence, because `terms` underneath already states the cadence with the amount
+ * attached — "$299 every 6 months". Two lines saying "every 6 months" made the
+ * reader check whether they were the same fact.
+ *
+ * `terms` is passed on BOTH intervals and faded rather than unmounted, so the
  * block keeps its height and nothing below the switch jumps when it's flipped.
  *
  * It sits on its OWN line rather than to the right of the label. Beside the
@@ -22,7 +27,7 @@ export const SEMIANNUAL_LABEL = "Billed every 6 months";
  * wrap that only happens on one of two side-by-side cards knocks them out of
  * alignment. A line of its own is the same height at every card width.
  */
-export default function BillingIntervalSwitch({ value, onChange, savings = null, disabled = false }) {
+export default function BillingIntervalSwitch({ value, onChange, terms = null, disabled = false }) {
   const on = value === "semiannual";
 
   return (
@@ -59,14 +64,14 @@ export default function BillingIntervalSwitch({ value, onChange, savings = null,
         </span>
       </div>
 
-      {savings ? (
+      {terms ? (
         <p
           aria-hidden={!on}
           className={`mt-1 min-h-5 text-sm font-semibold text-plum transition-opacity duration-300 ${
             on ? "opacity-100" : "opacity-0"
           }`}
         >
-          {savings}
+          {terms}
         </p>
       ) : null}
     </div>

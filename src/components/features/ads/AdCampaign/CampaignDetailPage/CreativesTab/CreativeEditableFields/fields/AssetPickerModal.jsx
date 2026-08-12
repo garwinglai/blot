@@ -4,6 +4,7 @@ import { useState, useMemo, useRef } from "react";
 import { MagnifyingGlassIcon, PhotoIcon, ArrowUpTrayIcon } from "@heroicons/react/24/outline";
 import { Modal } from "@/components/ui";
 import { useAssets } from "@/hooks/brand";
+import { isCompetitorReference } from "@/lib/assets/competitorReference";
 import AssetFilterMenu from "./AssetFilterMenu";
 import AssetPickerTile from "./AssetPickerTile";
 
@@ -50,6 +51,12 @@ export default function AssetPickerModal({ isOpen, onClose, onSelect, selectedId
   const assets = useMemo(() => {
     const list = (rawAssets || []).filter((a) => {
       if (!a.url) return false;
+      // ⚠️ A saved competitor ad is a REFERENCE, never the owner's own creative.
+      // Favouriting one mirrors it into the library so it is taggable in chat,
+      // which also means it would otherwise show up right here — one click from
+      // being pushed to Meta under the owner's page. See
+      // lib/assets/competitorReference.js.
+      if (isCompetitorReference(a)) return false;
       const isVideo = (a.mime_type || "").startsWith("video/");
       if (kindFilter === "video") return isVideo;
       if (kindFilter === "image") return !isVideo;

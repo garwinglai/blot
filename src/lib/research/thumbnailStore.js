@@ -9,6 +9,8 @@
  * orphaning. Storage scales with saves (human-paced), not searches.
  */
 
+import { COMPETITOR_DIR } from "@/lib/assets/competitorReference";
+
 const FETCH_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -40,7 +42,7 @@ export async function storeCreativeThumbnail(supabase, userId, { key, imageUrl }
 
     const safeKey =
       String(key || "thumb").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80) || "thumb";
-    const path = `${userId}/competitor/${safeKey}.${extFromMime(mime)}`;
+    const path = `${userId}/${COMPETITOR_DIR}/${safeKey}.${extFromMime(mime)}`;
 
     const { error: upErr } = await supabase.storage
       .from("assets")
@@ -54,7 +56,10 @@ export async function storeCreativeThumbnail(supabase, userId, { key, imageUrl }
       await supabase.storage.from("assets").remove([path]);
       return null;
     }
-    return { url: signed.signedUrl, path };
+    // mime + bytes come back too: the caller mirrors this object into an `assets`
+    // row, whose file_type/mime_type/file_size are NOT NULL. Re-deriving them
+    // there would mean fetching the image a second time.
+    return { url: signed.signedUrl, path, mime, bytes: buf.byteLength };
   } catch {
     return null;
   }

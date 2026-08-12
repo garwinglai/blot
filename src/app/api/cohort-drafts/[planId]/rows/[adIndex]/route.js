@@ -22,6 +22,7 @@
 
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
+import { findCompetitorReferenceIds } from "@/lib/research/referenceAsset";
 import {
   applyRowUpdate,
   setLock,
@@ -58,6 +59,26 @@ export async function PATCH(request, { params }) {
         { error: `row_key must be one of: ${WRITABLE_ROW_KEYS.join(", ")}` },
         { status: 400 },
       );
+    }
+
+    // ⚠️ A saved competitor ad may be a reference for a NEW picture, never the
+    // owner's own ad creative — pushing someone else's creative under your page
+    // is a trademark and Meta-policy problem. The pickers filter these out, but
+    // this is the one chokepoint every bind goes through.
+    // See lib/assets/competitorReference.js.
+    if (row_key === "asset" || row_key === "cards") {
+      const candidateIds = row_key === "asset"
+        ? [value]
+        : (Array.isArray(value) ? value : []).map((c) => (typeof c === "string" ? c : c?.asset_id));
+      const blocked = await findCompetitorReferenceIds(supabase, user.id, candidateIds.filter((v) => typeof v === "string"));
+      if (blocked.length > 0) {
+        return NextResponse.json(
+          {
+            error: "That image is a competitor ad saved from research. You can point at it in chat to make your own version, but it can't be used as your ad's creative.",
+          },
+          { status: 400 },
+        );
+      }
     }
 
     // Load the current draft.

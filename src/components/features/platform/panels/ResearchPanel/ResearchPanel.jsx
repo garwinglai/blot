@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MagnifyingGlassIcon, XMarkIcon, BookmarkIcon, ArrowLeftIcon } from "@heroicons/react/24/outline";
-import { BookmarkIcon as BookmarkSolidIcon } from "@heroicons/react/24/solid";
+import { MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import EmptyState from "@/components/ui/EmptyState/EmptyState";
+import { Toast } from "@/components/ui";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import {
   useSavedCompetitorAds,
@@ -15,13 +15,12 @@ import { sortResearchAds } from "@/lib/ads/research/sortResearchAds";
 import ResearchTip from "./ResearchTip";
 import ResearchSkeleton from "./ResearchSkeleton";
 import ResearchFilters from "./ResearchFilters";
-import SavedLibrary from "./SavedLibrary";
 import CompetitorAdCard from "./CompetitorAdCard";
 import CompetitorAdModal from "./CompetitorAdModal";
 
 export default function ResearchPanel() {
   const { panelData, openTick, activeConversationId } = useWorkspace();
-  const { ads: savedAds, savedIds, isLoading: savedLoading, mutate } = useSavedCompetitorAds();
+  const { ads: savedAds, savedIds, mutate } = useSavedCompetitorAds();
 
   // Identity comes from the workspace (mirrors useConversations.currentId), NOT
   // useParams — new chat and replaceState-based switches don't update route
@@ -34,7 +33,6 @@ export default function ResearchPanel() {
   // Competitor ads (Meta Ad Library) are the panel's only view. The Instagram
   // own-posts view is parked with its Settings integration — ResearchViewTabs and
   // InstagramResearch stay on disk, unimported, for when that comes back.
-  const [activeTab, setActiveTab] = useState("search");
   const [searchAds, setSearchAds] = useState([]);
   const [searchTerm, setSearchTerm] = useState(null);
   const [country, setCountry] = useState("US");
@@ -59,6 +57,7 @@ export default function ResearchPanel() {
   const [loadingMore, setLoadingMore] = useState(false);
   // Last failed save/unsave, shown under the header until the next attempt.
   const [actionError, setActionError] = useState(null);
+  const [toast, setToast] = useState(null);
   // View-only controls: both are free and never hit the network. The filter
   // narrows what's loaded; the sort reorders it. Relevance is the load order.
   const [mediaFilter, setMediaFilter] = useState("all");
@@ -146,7 +145,6 @@ export default function ResearchPanel() {
         cursors: panelData.cursor ? { [media]: panelData.cursor } : {},
         searchMediaType: media,
       });
-      setActiveTab("search");
     }
   }, [openTick, panelData?.ads, panelData?.searchTerm, setResearch]);
 
@@ -233,6 +231,10 @@ export default function ResearchPanel() {
           revalidate: false,
         },
       );
+      // Saving mirrors the ad into the asset library, which is the whole point:
+      // it becomes taggable with `@`/`#` in chat. Say where it went, because
+      // "bookmarked" and "in your assets" are different promises.
+      setToast("Saved to assets");
     } catch (err) {
       console.error("[ResearchPanel] save failed:", err.message);
       setActionError(err.message || "Couldn't save that ad. Try again.");
@@ -262,16 +264,6 @@ export default function ResearchPanel() {
     try {
       setActionError(null);
       await removeRowOptimistically(row.id);
-    } catch (err) {
-      console.error("[ResearchPanel] unsave failed:", err.message);
-      setActionError(err.message || "Couldn't remove that ad. Try again.");
-    }
-  };
-
-  const handleUnsaveByRowId = async (rowId) => {
-    try {
-      setActionError(null);
-      await removeRowOptimistically(rowId);
     } catch (err) {
       console.error("[ResearchPanel] unsave failed:", err.message);
       setActionError(err.message || "Couldn't remove that ad. Try again.");
@@ -352,19 +344,17 @@ export default function ResearchPanel() {
     else handleSave(selectedAd);
   };
 
-  const showingSaved = activeTab === "saved";
-
   return (
     <div className="flex flex-col h-full overflow-hidden p-3">
       {/* pr-9 keeps the right-aligned actions clear of the panel's close X (absolute top-3 right-3). */}
       <div className="flex items-center gap-2 mb-3 pl-1 pr-9">
         <h2 className="text-lg font-semibold text-ink shrink-0">Research</h2>
-        {searchTerm && activeTab === "search" && (
+        {searchTerm && (
           <span className="text-sm text-slate truncate min-w-0">&middot; &ldquo;{searchTerm}&rdquo;</span>
         )}
         {/* Clearing acts on the results for this term, so it sits with the term
             rather than off in the right-hand actions. */}
-        {activeTab === "search" && searchAds.length > 0 && (
+        {searchAds.length > 0 && (
           <button
             type="button"
             onClick={clearSearch}
@@ -375,34 +365,10 @@ export default function ResearchPanel() {
             Clear results
           </button>
         )}
-        <div className="ml-auto shrink-0 flex items-center gap-3">
-          {showingSaved && (
-            <button
-              type="button"
-              onClick={() => setActiveTab("search")}
-              className="inline-flex items-center gap-1 text-xs text-slate hover:text-ink transition-colors"
-            >
-              <ArrowLeftIcon className="w-3.5 h-3.5" />
-              Back to research
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setActiveTab(showingSaved ? "search" : "saved")}
-            className={`inline-flex items-center gap-1 text-xs transition-colors ${
-              showingSaved ? "text-plum" : "text-slate hover:text-ink"
-            }`}
-            aria-label="View saved ads"
-          >
-            {showingSaved ? (
-              <BookmarkSolidIcon className="w-3.5 h-3.5" />
-            ) : (
-              <BookmarkIcon className="w-3.5 h-3.5" />
-            )}
-            Saved
-            {savedAds.length > 0 && <span className="text-slate/65">{savedAds.length}</span>}
-          </button>
-        </div>
+        {/* The saved-ads grid used to live behind a "Saved" toggle here. Saving
+            now writes the ad into the asset library, so the Assets panel IS the
+            saved view — a second place to look at the same ads was one surface
+            too many, and it was the surface where they were NOT taggable. */}
       </div>
 
       {actionError && (
@@ -414,19 +380,7 @@ export default function ResearchPanel() {
       </div>
 
       <div className="@container flex-1 min-h-0 overflow-y-auto mt-3">
-        {activeTab === "saved" ? (
-          // Same rule as the search grid: while the fetch is out, a skeleton.
-          // "No saved ads yet" is a claim, and it must not be made before we know.
-          savedLoading && savedAds.length === 0 ? (
-            <ResearchSkeleton count={4} />
-          ) : (
-            <SavedLibrary
-              rows={savedAds}
-              onUnsave={handleUnsaveByRowId}
-              onOpenAd={setSelectedAd}
-            />
-          )
-        ) : (
+        {(
           <>
             {loading && searchAds.length === 0 && <ResearchSkeleton />}
             {!loading && searchAds.length === 0 && (
@@ -480,7 +434,7 @@ export default function ResearchPanel() {
         )}
       </div>
 
-      {activeTab === "search" && searchTerm && searchAds.length > 0 && (
+      {searchTerm && searchAds.length > 0 && (
         <div className="shrink-0 pt-3 mt-1 border-t border-slate/15">
           {/* The one control here that runs a real (paid) search, so it names
               the format it will go looking for rather than just saying "more". */}
@@ -508,6 +462,8 @@ export default function ResearchPanel() {
         saved={selectedSaved}
         onToggleSave={toggleSelectedSave}
       />
+
+      <Toast message={toast} isOpen={!!toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }

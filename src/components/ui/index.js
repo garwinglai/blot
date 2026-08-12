@@ -9,6 +9,7 @@ export { GlowEffect } from "./GlowEffect";
 export { GradientTile } from "./GradientTile";
 export { SectionHeader } from "./SectionHeader";
 export { Modal } from "./Modal";
+export { Toast } from "./Toast";
 export { PriceBlock } from "./PriceBlock";
 export { RollingNumber } from "./RollingNumber";
 export { BillingIntervalSwitch, SEMIANNUAL_LABEL } from "./BillingIntervalSwitch";

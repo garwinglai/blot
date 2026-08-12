@@ -16,8 +16,10 @@ import BillingIntervalSwitch from "@/components/ui/BillingIntervalSwitch";
  * a fixed-width ticker and the saving fades in place. Everything below it
  * (credits, CTA, feature list) therefore holds still.
  *
- * `savingsLabel` is read off the SEMI-ANNUAL option on both intervals, so the
- * label exists to fade in rather than appearing from nothing.
+ * `termLabel` is read off the SEMI-ANNUAL option on both intervals, so the line
+ * exists to fade in rather than appearing from nothing. It carries the total
+ * charge — the headline is per-month on both intervals, so without it the
+ * amount that actually leaves the account is never shown before checkout.
  */
 export default function PriceBlock({ planId, interval, onIntervalChange }) {
   const semi = priceOptionFor(planId, "semiannual");
@@ -27,7 +29,7 @@ export default function PriceBlock({ planId, interval, onIntervalChange }) {
   if (!option) return null;
 
   const { perMonth } = describePrice(option);
-  const savingsLabel = semi ? describePrice(semi).savingsLabel : null;
+  const termLabel = semi ? describePrice(semi).termLabel : null;
 
   return (
     <div className="mt-4">
@@ -45,7 +47,7 @@ export default function PriceBlock({ planId, interval, onIntervalChange }) {
           <BillingIntervalSwitch
             value={option.interval}
             onChange={onIntervalChange}
-            savings={savingsLabel}
+            terms={termLabel}
           />
         </div>
       ) : null}

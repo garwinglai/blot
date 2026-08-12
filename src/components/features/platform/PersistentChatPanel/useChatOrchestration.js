@@ -329,8 +329,27 @@ export function useChatOrchestration() {
   // declaration. Set after the callback is defined.
   const handleSendRef = useRef(null);
 
+  // Declared above handleSend so sending can scroll IMPERATIVELY. followNow is
+  // identity-stable, so it costs handleSend nothing.
+  const { followNow } = useHomeScroll({
+    scrollContainerEl,
+    innerContentEl,
+    isLoading,
+    conversationId: currentId,
+    onLoadOlder: loadOlder,
+    hasMoreOlder,
+    isLoadingOlder,
+  });
+
   const handleSend = useCallback(
     async (content, mentions, model, _ar, _layoutId, imageUrls = [], _agentType = null, _suggestion = null, extraMetadata = null, contextImageUrl = null, additionalExtraBody = null) => {
+      // Submitting always means "show me what I just sent". Fire it here,
+      // synchronously in the click/Enter handler, BEFORE any state update —
+      // so follow mode is already on by the time React commits the optimistic
+      // message and the ResizeObserver fires. Deliberately ahead of the
+      // queue-if-streaming branch below: a queued send never flips isLoading,
+      // so it would otherwise leave a scrolled-up reader stranded.
+      followNow();
       // Fill in mentions from the message text when the caller didn't pass
       // any (some callers ship `null`/{}).
       // Idempotent for organic sends — they pass already-resolved mentions
@@ -504,7 +523,7 @@ export function useChatOrchestration() {
         }
       }
     },
-    [currentId, createConversation, navigateToConversation, sendMessage, activePanel, panelData, chatScope, refresh, plan, resolvedPlanId, brandKit, products, assets, ensureNotifyPermission]
+    [currentId, createConversation, navigateToConversation, sendMessage, activePanel, panelData, chatScope, refresh, plan, resolvedPlanId, brandKit, products, assets, ensureNotifyPermission, followNow]
   );
 
   // Keep the self-ref pointed at the latest closure so the queue-flush in
@@ -618,16 +637,6 @@ export function useChatOrchestration() {
   const isLoadingHistory =
     isFetchingConversation && !isLoading && !pendingMessage && msgs.length === 0;
   const effectiveThinkingStep = pendingMessage && !thinkingStep ? "Thinking" : thinkingStep;
-
-  useHomeScroll({
-    scrollContainerEl,
-    innerContentEl,
-    isLoading,
-    conversationId: currentId,
-    onLoadOlder: loadOlder,
-    hasMoreOlder,
-    isLoadingOlder,
-  });
 
   const hasPlan = Boolean(resolvedPlanId);
 
