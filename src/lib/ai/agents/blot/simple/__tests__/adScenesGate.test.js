@@ -696,15 +696,27 @@ describe("drafting the frame for a video ad", () => {
 
   it("tells the art director the frame will move and must carry no lettering", async () => {
     const args = await draft({ media_format: "video" });
-    expect(args.userScene).toMatch(/ANIMATED/i);
-    expect(args.userScene).toMatch(/no words|NO words/i);
+    expect(args.userScene).toMatch(/FIVE-SECOND CLIP/i);
+    expect(args.userScene).toMatch(/NO words/);
   });
 
-  // The subtler half: a frame caught mid-action finishes that action.
-  it("forbids a mid-flight moment, naming why", async () => {
+  // ⚠️ THIS FLIPPED with the move to reference-to-video. While a clip was made by ANIMATING
+  // a still, the lock had to forbid an action (i2v continues whatever the frame depicts, so
+  // "mid-toss" ended on an empty drum). That produced clips where nothing happened. Now the
+  // scene is BUILT around the product, so an action is required instead.
+  it("requires one continuous action, not a frozen moment", async () => {
     const args = await draft({ media_format: "video" });
-    expect(args.userScene).toMatch(/mid-flight|mid-toss/i);
-    expect(args.userScene).toMatch(/still be fully in frame|CONTINUES the/i);
+    expect(args.userScene).toMatch(/ONE CONTINUOUS ACTION/i);
+    expect(args.userScene).toMatch(/WHAT HAPPENS, not a frozen moment/i);
+  });
+
+  it("still holds the one-beat rule, because the model interpolates rather than cuts", async () => {
+    const args = await draft({ media_format: "video" });
+    expect(args.userScene).toMatch(/INTERPOLATES rather than cuts/i);
+  });
+
+  it("still demands the product be whole when the action finishes", async () => {
+    expect((await draft({ media_format: "video" })).userScene).toMatch(/fully in frame/i);
   });
 
   it("keeps the user's own change as the lead, with the lock appended", async () => {
@@ -719,7 +731,7 @@ describe("drafting the frame for a video ad", () => {
     });
     const args = artDirectAd.mock.calls[0][0];
     expect(args.userScene.startsWith("show it in a utility room")).toBe(true);
-    expect(args.userScene).toMatch(/ANIMATED/i);
+    expect(args.userScene).toMatch(/FIVE-SECOND CLIP/i);
   });
 
   it("leaves an image ad's user change untouched", async () => {

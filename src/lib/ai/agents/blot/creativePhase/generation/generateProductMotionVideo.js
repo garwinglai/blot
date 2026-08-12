@@ -39,6 +39,53 @@ export const PRODUCT_MOTION_PROMPT = APPROVED_FRAME_MOTION;
 const MOTION_DURATION_SEC = 5;
 
 /**
+ * The words for the clip, in the order a reel says them: hook, then the proof, then the ask.
+ *
+ * Taken from the copy the still generation already produced, so the video argues exactly
+ * what the ad argues — rather than a second, differently-worded claim invented for the
+ * overlay. Deduped and capped at three: a five-second clip cannot read more than that, and
+ * planPlates would only squeeze them all thinner.
+ */
+export function adLines(copy) {
+  const candidates = [copy?.headline, copy?.primary_text, copy?.description, copy?.cta_text];
+  const seen = new Set();
+  const out = [];
+  for (const raw of candidates) {
+    const line = String(raw || "").trim();
+    // Primary text is a paragraph; take its first sentence, which is the hook.
+    const first = line.split(/(?<=[.!?])\s/)[0]?.trim() || line;
+    if (!first || first.length > 60) continue;
+    const key = first.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(first);
+    if (out.length === 3) break;
+  }
+  return out;
+}
+
+/**
+ * The shot to render, from the scene the OWNER approved.
+ *
+ * ⚠️ Trimmed of the render tail. The stored scene is a full image-generation prompt and ends
+ * in crop and hex-code plumbing ("Vertical 9:16 crop, no watermark"), which is meaningless
+ * to a video model and eats the 2500-character budget reference-to-video allows. The scene
+ * itself is what was approved; the tail is machinery.
+ */
+export function shotFromScene(scene, fallback) {
+  const text = String(scene || "").trim();
+  if (!text) return fallback;
+  const cut = text.search(/Strong contrast and one clear focal point|Vertical 9:16 crop|Square 1:1 crop/);
+  const body = (cut > 0 ? text.slice(0, cut) : text).trim();
+  // Name the references so the model tracks the real product instead of inventing a
+  // lookalike — referenceToVideo's header is explicit that a prompt which only DESCRIBES
+  // the product gets a generated one.
+  const named = `@Image1 is the real product and must appear exactly as shown. ${body}`;
+  return named.slice(0, 2400);
+}
+
+
+/**
  * @param {Object} args
  * @param {Object} args.baseArgs - generateOneCreative args for this box.
  * @param {string} args.planId
@@ -86,23 +133,46 @@ export async function generateProductMotionVideo({ baseArgs, planId, userId, sup
   });
   const fallbackImageAssetId = savedImg?.success ? savedImg.data.id : null;
 
-  // 2. Animate the frame into a clip.
+  const productPhoto = (baseArgs?.productImageUrls || []).filter(Boolean)[0] || null;
+  const shot = shotFromScene(baseArgs?.approvedScene?.scene, PRODUCT_MOTION_PROMPT);
+  const brandAccent = baseArgs?.brandKit?.visual?.colors?.[0] || null;
+
+  // 2. Build the clip AROUND the real product.
+  //
+  // ⚠️ THIS USED TO ANIMATE THE STILL ABOVE, and that is why campaign videos were moving
+  // posters. Dogfooded 2026-08-12: five seconds in which the camera drifted a little and
+  // the dog turned its head, at 716x1284 because image-to-video inherits its seed frame's
+  // shape. Clean, on-brand, product-accurate — and it demonstrated nothing, which for a
+  // format that costs 40x a still is the whole problem.
+  //
+  // Reference-to-video generates the scene with the product as a TRACKED REFERENCE, so the
+  // clip can show an action, comes out at the 9:16 the placement wants, and the product
+  // cannot drift out of itself. Same path the chat reel already uses.
+  //
+  // The still above is still worth its ~$0.04: it carries generatedCopy (the ad's headline
+  // and primary text) and it is the honest fallback if this step fails. It is ALSO passed as
+  // a second reference, so the clip inherits the look the owner approved rather than
+  // inventing a new one.
   let reel;
   try {
     // Through renderVideo, the one door to a video model (see its header).
     //
-    // ⚠️ The approval for THIS path lives on the FRAME, not on the motion. The still
-    // was drafted and okayed by the owner through the picture gate a moment ago, and
-    // the motion is a fixed silent push-in that adds no content and makes no claim —
-    // so passing the constant satisfies the gate honestly, the same way an upscale or
-    // a ratio reframe is exempt for images. Do NOT copy this shortcut for a clip that
-    // introduces a new scene or any spoken words: that content was never approved,
-    // and renderVideo's `scene` and `ugc` intents exist for it.
+    // ⚠️ THE APPROVED TEXT *IS* THE SHOT. The owner read this scene and said go, and it was
+    // drafted knowing it would be a clip (propose_ad_scenes takes media_format and locks a
+    // video ad to one continuous action, product whole at the end, no lettering). So the
+    // gate is satisfied by the thing they actually approved, not by a constant standing in
+    // for it. That is stricter than the old shortcut, which approved a still and then ran a
+    // motion nobody had read.
     reel = await renderVideo({
-      intent: "motion",
-      approvedPrompt: PRODUCT_MOTION_PROMPT,
-      imageUrl: gen.imageResult.url,
+      intent: "scene",
+      approvedPrompt: shot,
+      // @Image1 is the real product, @Image2 is the approved look.
+      referenceImageUrls: [productPhoto, gen.imageResult.url].filter(Boolean),
+      aspectRatio: "9:16",
       durationSec: MOTION_DURATION_SEC,
+      // The ad's words, burned on after the model rather than asked of it.
+      lines: adLines(generatedCopy),
+      ...(brandAccent ? { textColor: brandAccent } : {}),
       // A living product photo is SILENT — a slow push-in, no dialogue/music. Off
       // by design AND to avoid the generated-audio content check that false-flags
       // benign product scenes ("Output audio has sensitive content", seen live).
@@ -118,7 +188,10 @@ export async function generateProductMotionVideo({ baseArgs, planId, userId, sup
 
   // 3. Persist the clip to the library as a first-class video asset.
   const savedVid = await saveVideoToAssets({
-    videoUrl: reel.url,
+    // ⚠️ The BYTES when the words were burned on: the composed clip only exists in memory,
+    // and reel.url still points at the without-text original. Passing the url here would
+    // save a clip with no text on it and nothing would look broken.
+    ...(reel.textBurned && reel.buffer ? { videoBuffer: reel.buffer } : { videoUrl: reel.url }),
     fileName: `motion-${String(planId).slice(0, 8)}-ad${adIndex}`,
     userId,
     supabase,

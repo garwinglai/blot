@@ -43,6 +43,7 @@
  */
 
 import { generateReel, referenceToVideo } from "@/services/fal";
+import { burnTextPlates } from "./burnTextPlates";
 import { startImageProgress, clearImageProgress } from "@/lib/ai/agents/blot/imageTools/imageProgress";
 import { meterFor } from "@/lib/billing/credits";
 import { measureImageRatio } from "./measureImageRatio";
@@ -124,6 +125,9 @@ export function assertApprovedShot({ approvedPrompt, approvedScript, intent = "u
  * @param {string} [args.model] — reel model id, image-to-video only.
  * @param {object} [args.meter] — explicit meter; required when there is no ctx.
  * @param {boolean} [args.generateAudio] — false for a silent clip. See the note inline.
+ * @param {string[]} [args.lines] — the ad's words, burned on AFTER the model. Hook, then
+ *   proof, then the ask. See burnTextPlates for why they are not generated.
+ * @param {string} [args.textColor] — brand accent for the plates on light footage.
  * @returns {Promise<{ok: true, url: string, model: string, entry?: object}
  *                  |{ok: false, error: string, suggestion: string}>}
  */
@@ -143,6 +147,10 @@ export async function renderVideo({
   // bed fails for a soundtrack nobody asked for. Image-to-video only — the
   // reference endpoint has no such parameter.
   generateAudio,
+  // ⚠️ Burned on AFTER the model, never asked of it: no video model holds type steady, and
+  // a generated frame could only ever carry ONE line for a whole clip. See burnTextPlates.
+  lines = [],
+  textColor,
   destination = { kind: "raw" },
   ctx,
   // ⚠️ An explicit meter, because build-time callers carry one WITHOUT a ctx.
@@ -220,9 +228,13 @@ export async function renderVideo({
       };
     }
 
+    // The words go on here, once, for every path — so chat, the campaign build and the
+    // refresh all get the same treatment and none of them can forget.
+    const withText = await addLines(result, { lines, textColor, progress });
+
     if (destination?.kind !== "chat") {
       progress?.finish();
-      return result;
+      return withText;
     }
 
     progress?.advance(1);
@@ -230,7 +242,7 @@ export async function renderVideo({
     // through the `videos` bucket + finalize flow, not emitGeneratedImage, and
     // pretending otherwise here would write an image row for a clip.
     progress?.finish();
-    return { ...result, needsPersist: true };
+    return { ...withText, needsPersist: true };
   } catch (err) {
     // A thrown gate error is a programming bug and must not be swallowed into a
     // friendly message — it would read as "the video service is down" and hide the
@@ -246,4 +258,39 @@ export async function renderVideo({
       suggestion: errorCopy?.suggestion || err?.message || "Try again in a moment.",
     };
   }
+}
+
+/**
+ * Burn the ad's words onto a rendered clip.
+ *
+ * ⚠️ DEGRADES, NEVER FAILS. The clip is already rendered and already paid for, so a missing
+ * ffmpeg binary or an overlay error costs the WORDS, not the ad. The caller gets the
+ * original url back plus `textBurned: false` and a reason, which is honest and shippable —
+ * whereas turning a paid clip into an error because a caption failed is not.
+ *
+ * @returns the render result, with `buffer` + `textBurned` when the burn succeeded.
+ */
+async function addLines(result, { lines, textColor, progress }) {
+  const texts = (Array.isArray(lines) ? lines : []).filter((l) => String(l || "").trim());
+  if (texts.length === 0) return { ...result, textBurned: false, textSkipped: "no_lines" };
+
+  progress?.advance(1);
+  const burned = await burnTextPlates({
+    videoUrl: result.url,
+    lines: texts,
+    ...(textColor ? { color: textColor } : {}),
+  });
+  if (!burned.ok) {
+    console.warn("[renderVideo] text overlay failed, shipping the clip without words:", burned.reason || burned.error);
+    return { ...result, textBurned: false, textSkipped: burned.reason || "burn_failed" };
+  }
+  return {
+    ...result,
+    // The bytes, because the composed clip only exists locally — the caller persists it and
+    // the url above is now the WITHOUT-text original.
+    buffer: burned.buffer,
+    textBurned: true,
+    plates: burned.plates,
+    textTight: burned.tight,
+  };
 }

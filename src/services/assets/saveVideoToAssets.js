@@ -34,23 +34,37 @@ function extForMime(mime) {
  * @param {string|null} [params.sourceUrl]
  * @returns {Promise<{success: boolean, data: {id: string, url: string}|null, error: string|null}>}
  */
-export async function saveVideoToAssets({ videoUrl, fileName, userId, supabase, description = null, sourceUrl = null }) {
-  if (!videoUrl || !userId || !supabase) {
+/**
+ * @param {Object} args
+ * @param {string} [args.videoUrl] — fetch the clip from here.
+ * @param {Buffer} [args.videoBuffer] — ⚠️ OR pass the bytes directly, which is REQUIRED once
+ *   a clip has been composed locally. The text-plate overlay produces a new mp4 that exists
+ *   only in memory, and `videoUrl` at that point still points at the WITHOUT-text original —
+ *   so fetching the url would silently save the wrong clip and every burned word would
+ *   vanish between render and library. Buffer wins when both are given.
+ */
+export async function saveVideoToAssets({ videoUrl, videoBuffer = null, fileName, userId, supabase, description = null, sourceUrl = null }) {
+  if ((!videoUrl && !videoBuffer) || !userId || !supabase) {
     return { success: false, data: null, error: "missing_args" };
   }
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-    let response;
-    try {
-      response = await fetch(videoUrl, { signal: controller.signal });
-    } finally {
-      clearTimeout(timeoutId);
+    let mimeType = "video/mp4";
+    let buffer;
+    if (videoBuffer) {
+      buffer = Buffer.isBuffer(videoBuffer) ? videoBuffer : Buffer.from(videoBuffer);
+    } else {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+      let response;
+      try {
+        response = await fetch(videoUrl, { signal: controller.signal });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+      if (!response.ok) return { success: false, data: null, error: `HTTP ${response.status}` };
+      mimeType = response.headers.get("content-type")?.split(";")[0] || "video/mp4";
+      buffer = Buffer.from(await response.arrayBuffer());
     }
-    if (!response.ok) return { success: false, data: null, error: `HTTP ${response.status}` };
-
-    const mimeType = response.headers.get("content-type")?.split(";")[0] || "video/mp4";
-    const buffer = Buffer.from(await response.arrayBuffer());
     if (buffer.length === 0) return { success: false, data: null, error: "empty clip" };
     if (buffer.length > MAX_BYTES) return { success: false, data: null, error: "clip too large (>100MB)" };
 

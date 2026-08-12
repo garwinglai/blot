@@ -40,26 +40,39 @@ const MAX_ADS = 12;
 
 /** One ad's angle, as the LLM hands it over. Mirrors angleProposalSchema's core. */
 /**
- * The extra lock a VIDEO ad's frame needs, appended to whatever the user asked for.
+ * The extra direction a VIDEO ad needs, appended to whatever the user asked for.
  *
- * ⚠️ Both clauses come from one live render. The frame was "the pad caught mid-toss into
- * an open washing machine" with a handwritten annotation, and image-to-video CONTINUED
- * the toss: by 3.78s the pad was inside the drum and the ad was a picture of an empty
- * machine, with the annotation's arrow already gone by 3.15s.
+ * ⚠️ THIS FLIPPED once the plan side moved to reference-to-video. While a clip was made by
+ * ANIMATING a designed still, the lock had to forbid an action — image-to-video continues
+ * whatever the frame depicts, so "the pad caught mid-toss" completed its toss and by 3.78s
+ * the ad was a picture of an empty drum. The safe instruction then was "pick the frozen
+ * moment just before or after".
  *
- * So a video frame must depict a moment the product can still be IN when the motion
- * finishes, and it must carry no lettering at all.
+ * That produced clips where nothing happened: five seconds of a near-photograph with a
+ * slight drift. Reference-to-video builds the scene AROUND the real product instead, so an
+ * action is now both possible and required — the product is a tracked reference and cannot
+ * drift out of itself.
+ *
+ * What survives unchanged: one continuous action (the model interpolates, it cannot cut),
+ * the product whole in the last frame, and no lettering — the words are burned on
+ * afterwards by burnTextPlates.
  */
 function videoSceneLock(userChange) {
   const lock =
-    "THIS FRAME WILL BE ANIMATED INTO A FIVE-SECOND CLIP. Two hard constraints. "
-    + "(1) NO words, letters, annotations, arrows or logotype anywhere in the picture: "
-    + "type cannot hold steady for five seconds of generation and this ad's words live in "
-    + "its primary text and headline. "
-    + "(2) The product must still be fully in frame when the motion finishes, so do NOT "
-    + "depict it mid-flight or part-way through leaving — an animated frame CONTINUES the "
-    + "action it shows, so a product caught mid-toss ends up gone. Choose the moment just "
-    + "before or just after: resting half-in the open drum, held at the door, settled in place.";
+    "THIS AD IS A FIVE-SECOND CLIP, and the scene is BUILT AROUND the real product rather "
+    + "than animated from a still, so describe WHAT HAPPENS, not a frozen moment. "
+    + "(1) ONE CONTINUOUS ACTION, in one place, with one subject: a dog walking over and "
+    + "settling onto it, a hand lifting it into an open machine, water beading and running "
+    + "off. A video model INTERPOLATES rather than cuts, so a second beat elsewhere becomes "
+    + "a morph — three beats in five seconds is what smeared a dog into a pet mat on a real "
+    + "render. "
+    + "(2) The product must be fully in frame when the action finishes; the last frame is "
+    + "what the viewer is left holding. "
+    + "(3) NO words, letters, annotations, arrows or logotype anywhere: type cannot survive "
+    + "five seconds of generation, and this ad's words are added afterwards as a clean "
+    + "overlay. "
+    + "(4) An ordinary room and natural light, shot like real footage rather than a studio "
+    + "commercial.";
   return userChange ? `${userChange}\n\n${lock}` : lock;
 }
 

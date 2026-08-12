@@ -9,6 +9,8 @@ vi.mock("@/lib/ai/agents/blot/imageTools/imageProgress", () => ({
   clearImageProgress: vi.fn(),
 }));
 vi.mock("@/lib/billing/credits", () => ({ meterFor: vi.fn(() => ({ from: "ctx" })) }));
+const burnTextPlates = vi.fn();
+vi.mock("../burnTextPlates", () => ({ burnTextPlates: (...a) => burnTextPlates(...a) }));
 vi.mock("../measureImageRatio", () => ({ measureImageRatio: vi.fn() }));
 
 import { generateReel, referenceToVideo } from "@/services/fal";
@@ -27,6 +29,9 @@ beforeEach(() => {
   measureImageRatio.mockReset().mockResolvedValue("1:1");
   generateReel.mockReset().mockResolvedValue(OK);
   referenceToVideo.mockReset().mockResolvedValue(OK);
+  burnTextPlates.mockReset().mockResolvedValue({
+    ok: true, buffer: Buffer.from("mp4"), plates: [{ text: "Hook", anchor: "upper" }], tight: false,
+  });
 });
 
 /**
@@ -175,9 +180,10 @@ describe("failures", () => {
 });
 
 describe("destination", () => {
-  it("hands the url back raw by default", async () => {
+  it("hands the url back raw by default, saying no words were asked for", async () => {
     const out = await renderVideo({ intent: "motion", approvedPrompt: SHOT, imageUrl: "https://x/a.jpg" });
-    expect(out).toEqual(OK);
+    expect(out).toMatchObject({ ...OK, textBurned: false, textSkipped: "no_lines" });
+    expect(burnTextPlates).not.toHaveBeenCalled();
   });
 
   // Video persists through the videos bucket + finalize flow, NOT
@@ -280,5 +286,68 @@ describe("a presenter may present, but may not testify", () => {
     try { assertApprovedShot({ approvedPrompt: SHOT, intent: "ugc" }); } catch (e) { missing = e; }
     expect(missing).toBeInstanceOf(MissingApprovedShotError);
     expect(missing).not.toBeInstanceOf(PresenterTestimonyError);
+  });
+});
+
+/**
+ * ⚠️ The words are burned on AFTER the model, for every path, so none of them can forget.
+ * No video model holds type — see burnTextPlates — and a generated frame could only ever
+ * carry ONE line for a whole clip anyway.
+ */
+describe("the ad's words", () => {
+  const withLines = (over = {}) => renderVideo({
+    intent: "scene", approvedPrompt: SHOT, referenceImageUrls: ["https://x/p.jpg"],
+    lines: ["Still tossing pads?", "Machine washable"], ...over,
+  });
+
+  it("burns them onto the rendered clip", async () => {
+    const out = await withLines();
+    expect(burnTextPlates).toHaveBeenCalledTimes(1);
+    expect(burnTextPlates.mock.calls[0][0].lines).toEqual(["Still tossing pads?", "Machine washable"]);
+    expect(out.textBurned).toBe(true);
+    expect(out.buffer).toBeInstanceOf(Buffer);
+  });
+
+  it("burns for the animate path too, not just the reference path", async () => {
+    await renderVideo({ intent: "motion", approvedPrompt: SHOT, imageUrl: "https://x/a.jpg", lines: ["Hook"] });
+    expect(burnTextPlates).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes a brand colour through when given one", async () => {
+    await withLines({ textColor: "#C4552F" });
+    expect(burnTextPlates.mock.calls[0][0].color).toBe("#C4552F");
+  });
+
+  it("ignores blank lines rather than burning an empty plate", async () => {
+    await renderVideo({ intent: "motion", approvedPrompt: SHOT, imageUrl: "https://x/a.jpg", lines: ["  ", ""] });
+    expect(burnTextPlates).not.toHaveBeenCalled();
+  });
+
+  // ⚠️ THE CLIP IS ALREADY PAID FOR. A caption failure must cost the words, not the ad.
+  it("ships the clip without words when the burn fails", async () => {
+    burnTextPlates.mockResolvedValue({ ok: false, error: "no ffmpeg", reason: "tooling_unavailable" });
+    const out = await withLines();
+    expect(out.ok).toBe(true);
+    expect(out.url).toBe(OK.url);
+    expect(out.textBurned).toBe(false);
+    expect(out.textSkipped).toBe("tooling_unavailable");
+  });
+
+  it("does not burn when the render itself failed", async () => {
+    referenceToVideo.mockResolvedValue({ ok: false, error: "content policy" });
+    const out = await withLines();
+    expect(out.ok).toBe(false);
+    expect(burnTextPlates).not.toHaveBeenCalled();
+  });
+
+  it("reports a tight timeline so the caller can say the words are a lot for the seconds", async () => {
+    burnTextPlates.mockResolvedValue({ ok: true, buffer: Buffer.from("x"), plates: [], tight: true });
+    expect((await withLines()).textTight).toBe(true);
+  });
+
+  it("still flags a chat destination for persisting, with the burned bytes", async () => {
+    const out = await withLines({ destination: { kind: "chat" } });
+    expect(out.needsPersist).toBe(true);
+    expect(out.textBurned).toBe(true);
   });
 });
