@@ -218,6 +218,23 @@ export async function renderVideo({
           meter: meter || meterFor(ctx, "video"),
         });
 
+    // ⚠️ HANDED OFF IS NOT AN ERROR, and it must not be dressed up as one. The clip is
+    // rendering at Fal and already reserved against the user's credits; this envelope carries
+    // the only handle that can collect it. Flattening it into "couldn't render that video"
+    // would lose the clip AND keep the charge — the worst of both.
+    if (result.handedOff) {
+      progress?.clear();
+      return {
+        ok: false,
+        handedOff: true,
+        requestId: result.requestId,
+        slug: result.slug,
+        op: result.op,
+        reservedSplit: result.reservedSplit,
+        // What the finished clip still needs, so whoever collects it can finish the ad.
+        pending: { lines, textColor: textColor || null, durationSec: durationSec || null },
+      };
+    }
     if (!result.ok) {
       progress?.clear();
       // The model's own error is more useful than a generic one, so it wins.
@@ -270,7 +287,7 @@ export async function renderVideo({
  *
  * @returns the render result, with `buffer` + `textBurned` when the burn succeeded.
  */
-async function addLines(result, { lines, textColor, progress }) {
+export async function addLines(result, { lines, textColor, progress } = {}) {
   const texts = (Array.isArray(lines) ? lines : []).filter((l) => String(l || "").trim());
   if (texts.length === 0) return { ...result, textBurned: false, textSkipped: "no_lines" };
 

@@ -25,6 +25,7 @@ import { formatPriorKnowledge } from "@/services/analysis/formatPriorKnowledge";
 import { renderPriorResearchBlock } from "@/lib/ads/research/priorResearch";
 import { renderAdScenesBlock } from "@/lib/ads/creative/approvedScenes";
 import { renderChatDraftsBlock } from "@/lib/ads/creative/chatPromptDrafts";
+import { renderVideoJobsBlock } from "@/lib/ads/creative/videoJobs";
 import { GATHER_CREATIVES_GUIDANCE } from "@/lib/ai/agents/blot/sharedPrompts/gatherCreativesGuidance";
 import { formatEligibility, renderFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import { renderFormatCoverageBlock } from "@/lib/ads/creative/formatCoverage";
@@ -239,6 +240,7 @@ export function buildSimplePromptParts({
   adScenes = [],
   // Chat image prompts awaiting the user's go (readChatDrafts). Same reason.
   chatDrafts = [],
+  videoJobs = [],
   // Which formats the active product has already been tested in (readFormatCoverage).
   // Null when there is no active product or the read failed — the block is then
   // omitted rather than claiming nothing was tested.
@@ -341,6 +343,10 @@ export function buildSimplePromptParts({
   // turn, so without this Blot cannot answer "go" with the id it was handed.
   const chatDraftsBlock = renderChatDraftsBlock(chatDrafts);
   if (chatDraftsBlock) parts.push(chatDraftsBlock);
+  // ⚠️ A clip already rendering. Without this the handle dies with its turn and "where is my
+  // video" is answered by paying for a second copy of the one already on its way.
+  const videoJobsBlock = renderVideoJobsBlock(videoJobs);
+  if (videoJobsBlock) parts.push(videoJobsBlock);
 
   // Format decider — only when planning/building a campaign, never on analyze
   // turns (a live campaign's formats are already set; analysis proposes new ones

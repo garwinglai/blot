@@ -17,7 +17,8 @@ import { renderVideo } from "@/lib/ads/creative/renderVideo";
 import { readChatDrafts, pickChatDraft, persistChatDrafts, draftId } from "@/lib/ads/creative/chatPromptDrafts";
 import { fetchProductGrounding, resolveProductIdByName } from "@/lib/ai/shared/productImages";
 import { unaddressedFailures, SHOT_FAILURES, renderVideoAdBlock } from "@/playbooks/videoAdPlaybook";
-import { MAX_SYNCHRONOUS_DURATION_SEC } from "@/services/fal/referenceToVideo";
+import { MAX_DURATION_SEC } from "@/services/fal/referenceToVideo";
+import { persistVideoJobs, JOB_STATUS } from "@/lib/ads/creative/videoJobs";
 
 import { emitGeneratedVideo } from "./emitGeneratedVideo";
 import { startImageProgress, clearImageProgress } from "./imageProgress";
@@ -138,19 +139,15 @@ export function createGenerateReelTool(context) {
         + "motion_prompt. Omit for a clip that is not an ad (e.g. the user just wants their "
         + "photo animated).",
       ),
-      // ⚠️ FIVE ONLY, and not because 10s is a worse ad — because this path cannot
-      // deliver one. A 10s clip renders past the request's own ceiling: Fal bills us, the
-      // turn dies, the user is refunded and invited to try again, and the retry pays a
-      // second time for nothing. See MAX_SYNCHRONOUS_DURATION_SEC.
+      // ⚠️ Not a style knob — it is the beat budget. A video model interpolates instead of
+      // cutting, so a beat it cannot reach smoothly becomes a morph: three beats in 5s is what
+      // smeared a dog into a pet mat on a real render.
       //
-      // The knock-on matters more than the number: 5s buys ONE beat, so a shot with a
-      // "then" in it is not a longer clip, it is a DIFFERENT, single-moment shot. The beat
-      // guard enforces that, and offering a 10 here would just route the model into a
-      // rejection it cannot satisfy.
-      duration: z.enum(["5"]).optional().describe(
-        "Clip length in seconds. 5 is the only length that renders in time right now, and "
-        + "it buys ONE continuous action. A shot that needs two beats has to become a "
-        + "single moment instead — pick the one that makes the argument.",
+      // 10s was briefly withdrawn because a clip that long outran the request and was
+      // abandoned mid-render. The render is queued and collected now, so it is back.
+      duration: z.enum(["5", "10"]).optional().describe(
+        "Clip length in seconds, and it BUYS BEATS: 5s holds ONE continuous action, 10s holds "
+        + "two. Defaults to 5. If the shot has a 'then' in it, it needs 10.",
       ),
     }),
     execute: async ({ draft_id, product_id, image_url, motion_prompt, duration, lines }) => {
@@ -238,12 +235,8 @@ export function createGenerateReelTool(context) {
               "Do NOT reply to the user yet and do NOT describe any shot to them — a shot in a "
               + "message is not saved and cannot be rendered, so their 'yes' would have nothing to "
               + "render. Fix the shot and call generate_reel again in this turn; only speak once it "
-              // ⚠️ This used to offer 'or pass duration "10"' as the escape from a beat problem.
-              // There are no more seconds to buy — 10s does not render in time — so the only fix
-              // is to cut the shot down, and telling the model otherwise sends it into a loop.
-              + "returns a draft_id. A beat problem is NOT fixed by rewording and there is no longer "
-              + "a longer duration to buy: cut the shot to ONE continuous action, keeping the single "
-              + "moment that makes the argument.",
+              + "returns a draft_id. A beat problem is NOT fixed by rewording: either cut the shot "
+              + "to ONE continuous action, or pass duration \"10\" to buy the second beat.",
             constraints: renderVideoAdBlock({ placement: "reels" }),
           });
         }
@@ -311,18 +304,17 @@ export function createGenerateReelTool(context) {
         });
       }
 
-      // ⚠️ AN OVER-LONG DRAFT IS REFUSED, NOT QUIETLY SHORTENED. A draft written when 10s
-      // was on offer (or by any future caller) cannot render here — and clamping it to 5s
-      // would be worse than failing: the shot was WRITTEN for two beats, and rendering two
-      // beats in five seconds is the morph. So it costs a re-draft instead of a wasted clip.
-      if (approved.duration_sec && approved.duration_sec > MAX_SYNCHRONOUS_DURATION_SEC) {
+      // ⚠️ AN OVER-LONG DRAFT IS REFUSED, NOT QUIETLY SHORTENED. Clamping would be worse than
+      // failing: the shot was WRITTEN for the beats it names, and squeezing two beats into a
+      // shorter clip is the morph. Past the model's own ceiling it costs a re-draft instead.
+      if (approved.duration_sec && approved.duration_sec > MAX_DURATION_SEC) {
         return JSON.stringify({
-          error: `A ${approved.duration_sec}s clip doesn't finish in time on this path yet.`,
-          next_step: "call generate_reel again NOW with a SINGLE-MOMENT version of this shot and no draft_id.",
+          error: `The video model tops out at ${MAX_DURATION_SEC} seconds.`,
+          next_step: "call generate_reel again NOW with a shorter shot and no draft_id.",
           suggestion:
-            `Only ${MAX_SYNCHRONOUS_DURATION_SEC}s renders right now, and ${MAX_SYNCHRONOUS_DURATION_SEC}s `
-            + "holds ONE continuous action — so do not just shorten it, REWRITE it as the single moment "
-            + "that makes the argument, then show the user the new shot. Nothing was generated or charged.",
+            `Rewrite the shot for ${MAX_DURATION_SEC}s or less — do not just trim the seconds, `
+            + "cut it to the beats that fit, keeping the moment that makes the argument. Nothing "
+            + "was generated or charged.",
         });
       }
 
@@ -364,6 +356,56 @@ export function createGenerateReelTool(context) {
           ...(context?.brandKit?.colors?.[0] ? { textColor: context.brandKit.colors[0] } : {}),
           ctx: context,
         });
+
+        // ⚠️ STILL RENDERING IS NOT A FAILURE, and the handle MUST be saved before we speak.
+        // Fal's queue depth is not ours to control: when it is slow the clip outlives this
+        // request, already reserved against the user's credits. Persisting the handle is what
+        // lets the sweeper finish the ad; dropping it here would mean paying for a clip nobody
+        // ever collects, which is the bug this whole path exists to remove.
+        if (result.handedOff) {
+          progress.clear();
+          const saved = await persistVideoJobs({
+            supabase: context?.supabase,
+            userId: context?.userId,
+            conversationId: context?.conversationId,
+            conversation: context?.conversation,
+            jobs: [{
+              request_id: result.requestId,
+              slug: result.slug,
+              op: result.op || "reference_reel",
+              status: JOB_STATUS.RENDERING,
+              lines: approved.lines || [],
+              text_color: context?.brandKit?.colors?.[0] || null,
+              prompt: approved.prompt,
+              summary: approved.summary || null,
+              draft_id: approved.id,
+              duration_sec: approved.duration_sec || null,
+              reserved: result.reservedSplit || {},
+              created_at: new Date().toISOString(),
+            }],
+          });
+          // Stamp the draft rendered either way: the clip WAS submitted, so re-rendering it
+          // would buy a second copy.
+          await persistChatDrafts({
+            supabase: context?.supabase,
+            userId: context?.userId,
+            conversationId: context?.conversationId,
+            conversation: context?.conversation,
+            drafts: [{ ...approved, rendered_at: new Date().toISOString() }],
+          });
+          return JSON.stringify({
+            still_rendering: true,
+            // Only claim it will arrive on its own if we actually saved the handle.
+            will_arrive: !!saved.persisted,
+            say_to_user: saved.persisted
+              ? "Tell the user the clip is taking longer than usual because the render queue is "
+                + "busy, that it is still going, and that it will appear in their library when it "
+                + "lands (a few more minutes) — nothing is lost and they are not charged twice. "
+                + "Do NOT offer to start it again."
+              : "Tell the user the clip is still rendering but we lost track of it, so they should "
+                + "ask again in a few minutes and you will check.",
+          });
+        }
         if (!result.ok) {
           progress.clear();
           // Test phase: surface the real Fal reason (status + validation/refusal

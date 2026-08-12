@@ -31,6 +31,7 @@ vi.mock("../imageProgress", () => ({
 
 import { renderVideo } from "@/lib/ads/creative/renderVideo";
 import { createGenerateReelTool } from "../generateReel";
+import { readVideoJobs } from "@/lib/ads/creative/videoJobs";
 
 const USER = "user-1";
 const PAD_ID = "066806ab-54ab-4c86-afa7-05057a2920ff";
@@ -255,11 +256,8 @@ describe("refusing to park a shot that is not an ad", () => {
       motion_prompt: "A dog settles on the pad, then a hand lifts it into the machine.",
       duration: "5",
     }));
-    // ⚠️ This used to assert the advice mentioned "duration", because buying 10s was the
-    // escape hatch. It is not one any more (a 10s clip outruns the request), so the advice
-    // has to point at the shot instead — and must NOT dangle a longer clip the tool refuses.
     expect(out.suggestion).toMatch(/ONE continuous action/i);
-    expect(out.suggestion).toMatch(/no longer a longer duration to buy/i);
+    expect(out.suggestion).toMatch(/duration/i);
   });
 
   it("accepts the same product once the shot is an ad", async () => {
@@ -305,30 +303,34 @@ describe("the approved shot renders at the length it was written for", () => {
   });
 
   /**
-   * ⚠️ THE 10s TESTS THAT USED TO LIVE HERE asserted that an approved 10s shot rendered at
-   * 10s. It cannot: live 2026-08-12 a 10s reference clip ran past the 290s ceiling inside a
-   * 300s route, so Fal rendered and billed a clip the request could never collect.
-   *
-   * The invariant those tests protected is still the right one, and it is now enforced the
-   * only honest way — by REFUSING. Squeezing a shot written for two beats into 5s is the
-   * morph, so it costs a re-draft, never a silent shorten.
+   * ⚠️ 10s WAS BRIEFLY IMPOSSIBLE HERE, and the reason is worth keeping: a clip that long
+   * outran the 290s ceiling inside a 300s route, so Fal rendered and billed a clip the request
+   * could never collect. Queuing the render fixed the cause, so the length is back — but the
+   * rule it taught stays. An over-long draft is REFUSED, never quietly shortened, because a
+   * shot written for two beats and rendered short is the morph.
    */
-  it("refuses an over-long draft instead of quietly shortening it", async () => {
+  it("carries a two-beat shot at the length it was approved at", async () => {
+    const { drafted } = await draftThenApprove({ duration: "10", motion: TWO_BEATS });
+    expect(drafted.error).toBeUndefined();
+    expect(renderVideo.mock.calls.at(-1)[0].durationSec).toBe(10);
+  });
+
+  it("refuses a draft past the model's ceiling instead of quietly shortening it", async () => {
     const { tool, conversation } = toolFor(withPhoto());
     const drafted = JSON.parse(
       await tool.execute({ product_id: PAD_ID, motion_prompt: ONE_BEAT, duration: "5" }),
     );
-    // A draft written when 10s was still on offer, sitting in metadata as a legacy row.
+    // A draft asking for more than the model gives, however it got there.
     const stored = draftOf(conversation);
-    stored.duration_sec = 10;
+    stored.duration_sec = 20;
     renderVideo.mockClear();
 
     const out = JSON.parse(await tool.execute({ draft_id: drafted.draft_id }));
-    expect(out.error).toMatch(/doesn't finish in time/i);
+    expect(out.error).toMatch(/tops out at/i);
     // The whole point: nothing was generated, so nothing was billed.
     expect(renderVideo).not.toHaveBeenCalled();
-    // And it must not just trim the seconds — the shot has to become one moment.
-    expect(out.suggestion).toMatch(/REWRITE it as the single moment/);
+    // And it must not just trim the seconds — the shot has to be rewritten for the beats.
+    expect(out.suggestion).toMatch(/do not just trim the seconds/i);
   });
 
   /**
@@ -380,12 +382,71 @@ describe("the approved shot renders at the length it was written for", () => {
     expect(renderVideo.mock.calls.at(-1)[0].lines).toEqual([]);
   });
 
-  it("offers only the length it can actually deliver", () => {
+  /**
+   * ⚠️ THE HAND-OFF, which is where the money is. When Fal's queue is slow the clip outlives
+   * this request — already rendering, already reserved against the user's credits. Persisting
+   * the handle is the ONLY thing that ever collects it; drop it and we have paid for a clip
+   * nobody receives, which is the exact bug the queue was built to remove.
+   */
+  describe("when the render outlives the turn", () => {
+    const handedOff = {
+      ok: false, handedOff: true, requestId: "req_live_1",
+      slug: "fal-ai/kling-video/o1/reference-to-video", op: "reference_reel",
+      reservedSplit: { fromSub: 560, fromRollover: 0, reservationId: "res_9" },
+    };
+
+    async function submitAndStall() {
+      const { tool, conversation } = toolFor(withPhoto());
+      const drafted = JSON.parse(
+        await tool.execute({ product_id: PAD_ID, motion_prompt: ONE_BEAT, duration: "5", lines: ["Shop NomoHaus"] }),
+      );
+      renderVideo.mockResolvedValueOnce(handedOff);
+      const out = JSON.parse(await tool.execute({ draft_id: drafted.draft_id }));
+      return { out, conversation };
+    }
+
+    it("saves the handle so the clip can be collected", async () => {
+      const { conversation } = await submitAndStall();
+      const [job] = readVideoJobs(conversation);
+      expect(job.request_id).toBe("req_live_1");
+      expect(job.status).toBe("rendering");
+    });
+
+    it("saves the reservation, or the refund has no pools to return to", async () => {
+      const { conversation } = await submitAndStall();
+      expect(readVideoJobs(conversation)[0].reserved).toEqual({
+        fromSub: 560, fromRollover: 0, reservationId: "res_9",
+      });
+    });
+
+    it("saves the words, so the collector finishes the ad the owner approved", async () => {
+      const { conversation } = await submitAndStall();
+      expect(readVideoJobs(conversation)[0].lines).toEqual(["Shop NomoHaus"]);
+    });
+
+    it("is reported as still rendering, not as a failure", async () => {
+      const { out } = await submitAndStall();
+      expect(out.still_rendering).toBe(true);
+      expect(out.will_arrive).toBe(true);
+      expect(out.error).toBeUndefined();
+      // And it must not invite a second paid attempt at the same clip.
+      expect(out.say_to_user).toMatch(/Do NOT offer to start it again/);
+    });
+
+    // The clip WAS submitted, so approving again would buy a second copy.
+    it("stamps the draft as rendered", async () => {
+      const { conversation } = await submitAndStall();
+      expect(draftOf(conversation).rendered_at).toBeTruthy();
+    });
+  });
+
+  it("offers both beat budgets, since a queued render can take its time", () => {
     const { tool } = toolFor(withPhoto());
     const duration = tool.inputSchema.shape.duration;
-    // Parsing proves the contract better than reading the enum: 10 is not accepted.
     expect(duration.safeParse("5").success).toBe(true);
-    expect(duration.safeParse("10").success).toBe(false);
+    expect(duration.safeParse("10").success).toBe(true);
+    // Still a closed set — an arbitrary length is not a beat budget.
+    expect(duration.safeParse("30").success).toBe(false);
   });
 
   it("refuses two beats at 5s in the first place", async () => {
@@ -394,8 +455,8 @@ describe("the approved shot renders at the length it was written for", () => {
       await tool.execute({ product_id: PAD_ID, motion_prompt: TWO_BEATS, duration: "5" }),
     );
     expect(out.error).toMatch(/not an ad/i);
-    // ⚠️ It used to be told to buy more seconds. There are no more seconds to buy, so the
-    // instruction has to be to cut the shot to one continuous action instead.
+    // Either fix is legitimate now: cut a beat, or buy the second one with 10s.
     expect(out.suggestion).toMatch(/ONE continuous action/i);
+    expect(out.suggestion).toMatch(/duration/i);
   });
 });

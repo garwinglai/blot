@@ -24,6 +24,7 @@ import { collectPriorResearch } from "@/lib/ads/research/priorResearch";
 import { readApprovedScenes } from "@/lib/ads/creative/approvedScenes";
 import { readFormatCoverage } from "@/lib/ads/creative/formatCoverage";
 import { readChatDrafts } from "@/lib/ads/creative/chatPromptDrafts";
+import { readVideoJobs } from "@/lib/ads/creative/videoJobs";
 import { fetchPriorKnowledgeForProduct } from "@/services/analysis/fetchPriorKnowledge";
 import { resolveGatherImageVision } from "./simple/resolveGatherImageVision";
 import { buildSimpleTools } from "./simple/buildSimpleTools";
@@ -462,6 +463,9 @@ async function runBlotImpl(args) {
   // Chat image prompts shown to the user and not yet approved. Same reason as above:
   // the draft_id lived in a tool result, which the next turn never sees.
   const chatDrafts = readChatDrafts(conversation);
+  // Clips submitted to Fal that have not been collected yet. Same reason as the drafts: the
+  // tool result carrying the handle never survives into the next turn.
+  const videoJobs = readVideoJobs(conversation);
 
   // Which formats this product has already been tested in. Blot is meant to pick
   // format like a strategist ("three statics on that angle, no video yet") and
@@ -494,6 +498,8 @@ async function runBlotImpl(args) {
         formatCoverage,
         // Pending chat image prompts, so a "go" renders the picture they read.
         chatDrafts,
+        // Clips still rendering, so Blot says "it's coming" instead of buying a second one.
+        videoJobs,
         // Per-turn directives + web-search + product context the route assembled (notification /
         // action / focused-recommendation handoffs, picker selections, multi-action). Previously
         // dropped here — buildSimplePrompt never received it — so those handoffs were silent.

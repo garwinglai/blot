@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("../run", () => ({
-  runFalOp: vi.fn(),
+  runFalOpQueued: vi.fn(),
   extractVideoUrl: (d) => d?.video?.url || null,
 }));
 
-import { runFalOp } from "../run";
+import { runFalOpQueued } from "../run";
 import { referenceToVideo } from "../referenceToVideo";
 import { REFERENCE_VIDEO_MODEL } from "../models";
 
@@ -13,11 +13,11 @@ const OK = { ok: true, data: { video: { url: "https://fal.media/clip.mp4" } } };
 const PROMPT = "@Image1 sits on a warm oak floor as afternoon light moves across it";
 
 beforeEach(() => {
-  runFalOp.mockReset();
-  runFalOp.mockResolvedValue(OK);
+  runFalOpQueued.mockReset();
+  runFalOpQueued.mockResolvedValue(OK);
 });
 
-const input = () => runFalOp.mock.calls[0][0].input;
+const input = () => runFalOpQueued.mock.calls[0][0].input;
 
 describe("referenceToVideo", () => {
   it("passes simple references as image_urls, addressable as @Image1", async () => {
@@ -71,7 +71,7 @@ describe("referenceToVideo", () => {
       expect(out.ok).toBe(false);
       expect(out.error).toMatch(/Too many references/);
       expect(out.suggestion).toMatch(/at most 7/);
-      expect(runFalOp).not.toHaveBeenCalled();
+      expect(runFalOpQueued).not.toHaveBeenCalled();
     });
 
     it("allows exactly the ceiling", async () => {
@@ -83,7 +83,7 @@ describe("referenceToVideo", () => {
       const out = await referenceToVideo({ imageUrls: ["a"], prompt: "x".repeat(2501) });
       expect(out.ok).toBe(false);
       expect(out.suggestion).toMatch(/2500/);
-      expect(runFalOp).not.toHaveBeenCalled();
+      expect(runFalOpQueued).not.toHaveBeenCalled();
     });
   });
 
@@ -94,46 +94,66 @@ describe("referenceToVideo", () => {
       const out = await referenceToVideo({ prompt: PROMPT });
       expect(out.ok).toBe(false);
       expect(out.suggestion).toMatch(/real product/);
-      expect(runFalOp).not.toHaveBeenCalled();
+      expect(runFalOpQueued).not.toHaveBeenCalled();
     });
 
     it("refuses an element with no frontal image", async () => {
       const out = await referenceToVideo({ elements: [{ reference_image_urls: ["a"] }], prompt: PROMPT });
       expect(out.ok).toBe(false);
-      expect(runFalOp).not.toHaveBeenCalled();
+      expect(runFalOpQueued).not.toHaveBeenCalled();
     });
 
     it("refuses an empty prompt", async () => {
       const out = await referenceToVideo({ imageUrls: ["a"], prompt: "   " });
       expect(out.ok).toBe(false);
       expect(out.error).toMatch(/No shot direction/);
-      expect(runFalOp).not.toHaveBeenCalled();
+      expect(runFalOpQueued).not.toHaveBeenCalled();
     });
   });
 
   describe("cost safety", () => {
     // Billed per second. A retry on timeout bills the whole clip a second time for
     // work the user may already have been charged for.
-    it("never retries", async () => {
+    /**
+     * ⚠️ THIS USED TO ASSERT maxRetries: 0 — "never silently re-bill a timeout". The render is
+     * queued now, so there is no retry loop to disable and a slow queue no longer wastes the
+     * clip: it is handed back to be collected. The money rule is the same, the mechanism moved.
+     */
+    it("hands a slow render back instead of abandoning or re-billing it", async () => {
+      runFalOpQueued.mockResolvedValue({
+        ok: false, handedOff: true, requestId: "req_1", slug: "fal-ai/kling", op: "reference_reel",
+        reservedSplit: { reservationId: "r1" },
+      });
+      const out = await referenceToVideo({ imageUrls: ["a"], prompt: PROMPT });
+      // Passed through intact — the handle is the only way the clip is ever collected.
+      expect(out.handedOff).toBe(true);
+      expect(out.requestId).toBe("req_1");
+      // And submitted exactly once.
+      expect(runFalOpQueued).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits in-turn only as long as the request can afford", async () => {
       await referenceToVideo({ imageUrls: ["a"], prompt: PROMPT });
-      expect(runFalOp.mock.calls[0][0].maxRetries).toBe(0);
+      const { budgetMs } = runFalOpQueued.mock.calls[0][0];
+      // Under the 300s route ceiling, with room left for the burn, the upload and the reply.
+      expect(budgetMs).toBeLessThan(300_000 - 60_000);
     });
 
     it("passes the meter through so the clip is billed to the user", async () => {
       const meter = { tier: "video" };
       await referenceToVideo({ imageUrls: ["a"], prompt: PROMPT, meter });
-      expect(runFalOp.mock.calls[0][0].meter).toBe(meter);
+      expect(runFalOpQueued.mock.calls[0][0].meter).toBe(meter);
     });
   });
 
   it("surfaces a Fal failure unchanged", async () => {
-    runFalOp.mockResolvedValue({ ok: false, error: "content policy", suggestion: "reword it" });
+    runFalOpQueued.mockResolvedValue({ ok: false, error: "content policy", suggestion: "reword it" });
     const out = await referenceToVideo({ imageUrls: ["a"], prompt: PROMPT });
     expect(out).toEqual({ ok: false, error: "content policy", suggestion: "reword it" });
   });
 
   it("reports a missing clip rather than returning ok with no url", async () => {
-    runFalOp.mockResolvedValue({ ok: true, data: {} });
+    runFalOpQueued.mockResolvedValue({ ok: true, data: {} });
     const out = await referenceToVideo({ imageUrls: ["a"], prompt: PROMPT });
     expect(out.ok).toBe(false);
     expect(out.error).toMatch(/no clip/);

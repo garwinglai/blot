@@ -12,6 +12,13 @@
  * Best-effort: returns null on any failure so the caller falls back to the
  * ephemeral Fal URL (degraded — plays this turn, may break on reload).
  *
+ * ⚠️ PASS `buffer` FOR A CLIP WE COMPOSED OURSELVES. A clip with words burned onto it exists
+ * only as local bytes — there is no url to fetch it back from. Re-downloading `sourceUrl`
+ * there would silently store the ORIGINAL, wordless render and throw the text away, which is
+ * a bug we have already shipped once on the sibling save path.
+ *
+ * @param {Buffer} [args.buffer] — the bytes to store. When given, sourceUrl is only kept for
+ *   the record and nothing is downloaded.
  * @returns {Promise<{url: string, storagePath: string} | null>}
  */
 
@@ -29,24 +36,28 @@ export function chatGeneratedVideoPrefix(userId, conversationId) {
   return `${userId}/chat-generated/${conversationId}`;
 }
 
-export async function persistGeneratedVideo({ supabase, userId, conversationId, id, sourceUrl }) {
-  if (!supabase || !userId || !conversationId || !sourceUrl) return null;
+export async function persistGeneratedVideo({ supabase, userId, conversationId, id, sourceUrl, buffer: given = null }) {
+  if (!supabase || !userId || !conversationId) return null;
+  if (!given && !sourceUrl) return null;
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-    let response;
-    try {
-      response = await fetch(sourceUrl, { signal: controller.signal });
-    } finally {
-      clearTimeout(timeoutId);
+    let contentType = "video/mp4";
+    let buffer = given;
+    if (!buffer) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+      let response;
+      try {
+        response = await fetch(sourceUrl, { signal: controller.signal });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+      if (!response.ok) {
+        console.warn(`[persistGeneratedVideo] fetch ${response.status} for ${sourceUrl}`);
+        return null;
+      }
+      contentType = response.headers.get("content-type")?.split(";")[0] || "video/mp4";
+      buffer = Buffer.from(await response.arrayBuffer());
     }
-    if (!response.ok) {
-      console.warn(`[persistGeneratedVideo] fetch ${response.status} for ${sourceUrl}`);
-      return null;
-    }
-
-    const contentType = response.headers.get("content-type")?.split(";")[0] || "video/mp4";
-    const buffer = Buffer.from(await response.arrayBuffer());
     if (buffer.length === 0 || buffer.length > MAX_BYTES) {
       console.warn(`[persistGeneratedVideo] bad size: ${buffer.length} bytes`);
       return null;

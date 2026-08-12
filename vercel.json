@@ -29,6 +29,10 @@
       "schedule": "*/10 * * * *"
     },
     {
+      "path": "/api/cron/collect-video-jobs",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/grant-credit-cycles",
       "schedule": "15 4 * * *"
     },

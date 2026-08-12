@@ -195,14 +195,16 @@ export async function reserveForOp({ op, slug, input, meter }) {
       `[fal/${op}] UNMETERED generation (${slug}) — no meter, so no credits reserved `
         + `and none debited. This cost is absorbed by us. Pass meterFor(ctx, "image"|"video").`,
     );
-  } else {
+    return { ok: true, reserved: false, reservedSplit: none };
+  }
+  {
     const res = await reserveGeneration({
       userId: meter.userId, slug, action: meter.action || op,
       supabase: meter.supabase, metadata: meter.metadata || {},
       // Price from the payload we are ABOUT TO SEND, not from the slug alone.
       // Reading the real input is what keeps the charge honest: it cannot drift
       // from what Fal bills us the way a hardcoded per-clip price does.
-      params: generationParams(op, mergedInput),
+      params: generationParams(op, input),
     });
     if (!res.ok) {
       // `failed` means the credit system itself errored — that is NOT out of
@@ -255,14 +257,181 @@ export async function reserveForOp({ op, slug, input, meter }) {
         balance: res.balance,
       };
     }
-    reserved = true;
-    reservedSplit = {
-      fromSub: res.fromSub,
-      fromRollover: res.fromRollover,
-      // Identifies the debit row, so a refund can also reverse its recorded cost.
-      reservationId: res.reservationId,
+    return {
+      ok: true,
+      reserved: true,
+      reservedSplit: {
+        fromSub: res.fromSub,
+        fromRollover: res.fromRollover,
+        // Identifies the debit row, so a refund can also reverse its recorded cost.
+        reservationId: res.reservationId,
+      },
     };
   }
+}
+
+/**
+ * Give back credits for a generation that never produced anything.
+ *
+ * Extracted alongside reserveForOp: a queued clip is refunded from a cron sweep rather
+ * than from the request that started it, and it has to come back from the SAME pools and
+ * by the same per-second arithmetic it was charged by.
+ */
+export async function refundForOp({ op, slug, input, meter, reservedSplit }) {
+  if (!reservedSplit?.reservationId && !reservedSplit?.fromSub && !reservedSplit?.fromRollover) return;
+  try {
+    await refundGeneration({
+      userId: meter.userId, slug, metadata: meter.metadata || {},
+      fromSub: reservedSplit.fromSub, fromRollover: reservedSplit.fromRollover,
+      reservationId: reservedSplit.reservationId,
+      // Refund from the SAME facts we charged from, so a per-second video comes back
+      // whole rather than at its baseline length.
+      params: generationParams(op, input),
+    });
+  } catch (refundErr) {
+    console.error("[fal/run] credit refund after failure failed:", refundErr?.message);
+  }
+}
+
+/**
+ * QUEUED run — for work that can outlive the request that started it.
+ *
+ * ## Why this exists, and it is a money bug rather than a nicety
+ *
+ * `fal.subscribe` couples "is it done" to "am I still here". A video takes minutes and Fal's
+ * queue depth is not ours to control, so when the request hits its ceiling the clip is
+ * ABANDONED — Fal renders it and bills us, the user is refunded and told to try again, and a
+ * retry pays a second time for a clip that already exists. Live 2026-08-12 that happened
+ * three times in one afternoon, twice on a FIVE second clip: the duration was never the
+ * problem, the coupling was.
+ *
+ * So the render is submitted to the queue, which hands back a request_id straight away. We
+ * still wait in-turn — the common case finishes in a couple of minutes and nobody should have
+ * to come back for it — but when the budget runs out the job is HANDED OFF rather than lost:
+ *
+ *   ok:true                        → finished in-turn, exactly as before
+ *   ok:false, handedOff:true       → still rendering, and the caller must persist the handle
+ *                                    so the sweeper can collect it. NOT an error, and NOT
+ *                                    refunded: the clip is coming and it will be delivered.
+ *   ok:false (no handedOff)        → a real failure. Refunded, same as the sync path.
+ *
+ * ⚠️ THE CALLER MUST PERSIST A HANDED-OFF HANDLE. Dropping it is the original bug with extra
+ * steps: we would have paid for a clip nobody ever collects.
+ */
+export async function runFalOpQueued({
+  op, slug: slugOverride, input, meter,
+  budgetMs = DEFAULT_TIMEOUT_MS,
+  pollMs = 3_000,
+}) {
+  const { slug, defaultParams } = slugOverride
+    ? { slug: slugOverride, defaultParams: {} }
+    : modelForOp(op);
+  const fal = getFalClient();
+  const mergedInput = { ...defaultParams, ...input };
+
+  const reservation = await reserveForOp({ op, slug, input: mergedInput, meter });
+  if (!reservation.ok) return reservation;
+  const { reserved, reservedSplit } = reservation;
+
+  const fail = async (err, phase) => {
+    console.warn(`[fal/run] ${op} (${slug}) ${phase} failed: ${err?.message}\n${falErrorDetailString(err)}`);
+    if (reserved) await refundForOp({ op, slug, input: mergedInput, meter, reservedSplit });
+    await logEvent({
+      level: "error", source: "fal", eventType: `fal.${op}_failed`,
+      message: rawErrorDetail(err),
+      context: { op, slug, phase, status: statusOf(err), request_id: err?.requestId || null,
+        field_errors: err?.fieldErrors ?? err?.body?.detail ?? null,
+        prompt: typeof mergedInput?.prompt === "string" ? mergedInput.prompt.slice(0, 1000) : null },
+      userId: meter?.userId || null,
+    });
+    return { ok: false, ...normalizeError(err), detail: rawErrorDetail(err) };
+  };
+
+  // SUBMIT. A failure here means nothing was queued, so it refunds like any other failure.
+  let requestId;
+  try {
+    const queued = await withTimeout(fal.queue.submit(slug, { input: mergedInput }), 60_000);
+    requestId = queued?.request_id || queued?.requestId;
+    if (!requestId) throw new Error("Fal accepted the job but returned no request id.");
+  } catch (err) {
+    return fail(err, "submit");
+  }
+
+  // WAIT, but only for as long as we have. The handle outlives us either way.
+  const deadline = Date.now() + budgetMs;
+  const handle = { requestId, slug, op, reservedSplit };
+  while (Date.now() < deadline) {
+    await sleep(pollMs);
+    let status;
+    try {
+      status = await fal.queue.status(slug, { requestId });
+    } catch (err) {
+      // A poll that fails is not a render that failed — the clip is still queued at Fal.
+      // Keep waiting; only the budget ends this loop.
+      console.warn(`[fal/run] ${op} status poll failed (will retry): ${err?.message}`);
+      continue;
+    }
+    const state = String(status?.status || "").toUpperCase();
+    if (state === "COMPLETED") {
+      try {
+        const result = await fal.queue.result(slug, { requestId });
+        return { ok: true, data: result?.data, requestId };
+      } catch (err) {
+        // Completed at Fal but the result would not come back to us. The clip exists, so
+        // hand it off rather than refunding something we can still fetch later.
+        console.warn(`[fal/run] ${op} completed but result fetch failed: ${err?.message}`);
+        return { ok: false, handedOff: true, ...handle };
+      }
+    }
+    // Fal reports a hard failure as its own state on some endpoints.
+    if (state === "FAILED" || state === "ERROR") {
+      return fail(new Error(status?.error || "The video model failed on that shot."), "render");
+    }
+  }
+  return { ok: false, handedOff: true, ...handle };
+}
+
+/**
+ * Collect a handed-off job. The sweeper's half of runFalOpQueued.
+ *
+ * Asks Fal directly rather than trusting anything we were handed, so this is also the
+ * authority a webhook would be checked against if one is added later: a nudge from outside
+ * can only ever make us look up a request_id we already persisted ourselves.
+ *
+ * @returns {Promise<{status:"completed", data:any}|{status:"pending"}|{status:"failed", error:string}>}
+ */
+export async function collectFalOp({ slug, requestId }) {
+  const fal = getFalClient();
+  try {
+    const status = await fal.queue.status(slug, { requestId });
+    const state = String(status?.status || "").toUpperCase();
+    if (state === "FAILED" || state === "ERROR") {
+      return { status: "failed", error: status?.error || "The video model failed on that shot." };
+    }
+    if (state !== "COMPLETED") return { status: "pending" };
+    const result = await fal.queue.result(slug, { requestId });
+    return { status: "completed", data: result?.data };
+  } catch (err) {
+    // ⚠️ PENDING, NOT FAILED. A network blip while asking must never be read as "the clip
+    // failed" — that would refund a clip Fal has already rendered and billed us for, and
+    // the sweeper would never look at it again.
+    const status = statusOf(err);
+    if (status === 404) return { status: "failed", error: "Fal has no record of that render." };
+    console.warn(`[fal/collect] ${slug} ${requestId} status unavailable: ${err?.message}`);
+    return { status: "pending" };
+  }
+}
+
+export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFAULT_TIMEOUT_MS, maxRetries = DEFAULT_MAX_RETRIES, meter }) {
+  const { slug, defaultParams } = slugOverride
+    ? { slug: slugOverride, defaultParams: {} }
+    : modelForOp(op);
+  const fal = getFalClient();
+  const mergedInput = { ...defaultParams, ...input };
+
+  const reservation = await reserveForOp({ op, slug, input: mergedInput, meter });
+  if (!reservation.ok) return reservation;
+  const { reserved, reservedSplit } = reservation;
 
   let lastErr;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -284,20 +453,7 @@ export async function reserveForOp({ op, slug, input, meter }) {
   }
   // Generation failed after retries — refund the reserved credits to the pool(s)
   // they came from.
-  if (reserved) {
-    try {
-      await refundGeneration({
-        userId: meter.userId, slug, metadata: meter.metadata || {},
-        fromSub: reservedSplit.fromSub, fromRollover: reservedSplit.fromRollover,
-        reservationId: reservedSplit.reservationId,
-        // Refund from the SAME facts we charged from, so a per-second video
-        // comes back whole rather than at its baseline length.
-        params: generationParams(op, mergedInput),
-      });
-    } catch (refundErr) {
-      console.error("[fal/run] credit refund after failure failed:", refundErr?.message);
-    }
-  }
+  if (reserved) await refundForOp({ op, slug, input: mergedInput, meter, reservedSplit });
   // Persist the failure to event_logs so we can see WHICH user hit WHAT error
   // and why — the user only ever sees the simple normalizeError message, while
   // the full fal reason (status, fieldErrors, requestId, the prompt we sent)

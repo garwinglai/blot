@@ -34,28 +34,34 @@
  * @returns {Promise<{ok: true, url: string, model: string} | {ok: false, error: string, suggestion: string}>}
  */
 
-import { runFalOp, extractVideoUrl } from "./run";
+import { runFalOpQueued, extractVideoUrl } from "./run";
 import { REFERENCE_VIDEO_MODEL } from "./models";
 
-// Matches generateReel: just under Vercel's 5-minute ceiling so a clip can finish
-// in-turn while this is still synchronous.
-const REFERENCE_VIDEO_TIMEOUT_MS = 290_000;
+/**
+ * How long we WAIT in-turn — not how long the render may take.
+ *
+ * ⚠️ These are different numbers now, and conflating them was the bug. The old 290000ms sat
+ * just under the route's 300s ceiling, which meant a slow queue ran us out of request and the
+ * clip was abandoned mid-render. The job is queued at Fal, so the wait is only about how long
+ * the user watches a spinner: past this the render carries on without us and the sweeper
+ * collects it. The remaining headroom (300s route ceiling minus this) is what pays for the
+ * download, the ffmpeg text burn, the upload and the closing message.
+ */
+const REFERENCE_VIDEO_BUDGET_MS = 200_000;
 
 /**
- * The longest clip this path can actually deliver, measured rather than chosen.
+ * The longest clip the MODEL takes. Not a platform limit any more.
  *
- * ⚠️ 10 SECONDS DOES NOT FIT, and it fails in the most expensive way possible: Fal renders
- * the clip and bills us, the request dies at the ceiling, and the user is refunded and told
- * to try again — so a retry pays twice for nothing. Live 2026-08-12 a 10s reference clip hit
- * the full 290000ms and died.
+ * ⚠️ THIS WAS 5 SECONDS FOR A DIFFERENT REASON, and the reason is gone. A 10s render used to
+ * outrun the request that ordered it (290s ceiling inside a 300s route), so Fal would render
+ * and bill a clip nobody could collect — the cap existed to stop us buying those. Now the job
+ * is queued and handed off when the request runs out (runFalOpQueued), so a render taking six
+ * minutes is collected by the sweeper instead of abandoned, and length is back to being a
+ * creative decision: 5s holds one beat, 10s holds two.
  *
- * The arithmetic leaves no room to just raise the number: the route's hard limit is 300s
- * (maxDuration in api/chat/stream), this timeout is 290s, and the download, the ffmpeg text
- * burn and the upload all still have to happen INSIDE the same request after the model
- * returns. 5s is proven; anything longer needs the Fal queue + webhook this file's callers
- * already anticipate, which is the real unlock and a separate build.
+ * Kling O1 reference-to-video accepts 3-10s, so this is the model's own ceiling.
  */
-export const MAX_SYNCHRONOUS_DURATION_SEC = 5;
+export const MAX_DURATION_SEC = 10;
 
 export async function referenceToVideo({
   imageUrls = [],
@@ -98,14 +104,16 @@ export async function referenceToVideo({
     };
   }
 
-  const result = await runFalOp({
+  const result = await runFalOpQueued({
     op: "reference_reel",
     slug: REFERENCE_VIDEO_MODEL.slug,
     input: REFERENCE_VIDEO_MODEL.buildInput({ imageUrls: images, elements: els, prompt, durationSec, aspectRatio }),
-    timeoutMs: timeoutMs || REFERENCE_VIDEO_TIMEOUT_MS,
-    maxRetries: 0, // slow and billed per second; never silently re-bill a timeout
+    budgetMs: timeoutMs || REFERENCE_VIDEO_BUDGET_MS,
     meter,
   });
+  // ⚠️ handedOff is NOT a failure and must reach the caller intact: the clip is rendering and
+  // paid for, and the handle is the only way it ever gets collected. Swallowing it into a
+  // generic error is exactly how we end up paying for clips nobody receives.
   if (!result.ok) return result;
 
   const url = extractVideoUrl(result.data);
