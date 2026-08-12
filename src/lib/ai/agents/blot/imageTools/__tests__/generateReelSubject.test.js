@@ -35,6 +35,10 @@ const PAD_PATH = `${USER}/ellie-pad.jpg`;
 const SIGNED = "https://sb.example/storage/ellie-pad.jpg?token=abc";
 // The shape of the bug: a url the model produced, pointing at a past generation.
 const STALE = "https://v3b.fal.media/files/b/0aa5e119/wGWaxpk16KZtKI-9362.png";
+// A shot that is an AD, not a camera move — the tool refuses the latter, so these
+// fixtures used to be "slow push-in" and every one of them started failing when the
+// ad bar landed. Which is the bar working: that shot rendered worthless live.
+const AD_SHOT = 'A hand lifts the pad and drops it into an open washing machine. Text mid-frame reads "Wash it. Reuse it." Ends on the whole pad folded on top.';
 
 /**
  * A supabase test double covering just the reads this path makes: the products
@@ -112,7 +116,7 @@ describe("naming a product resolves its real photo", () => {
   it("drafts a shot for a product that has a photo", async () => {
     const { tool, conversation } = toolFor(withPhoto());
     const out = JSON.parse(
-      await tool.execute({ product_id: PAD_ID, motion_prompt: "slow push-in" }),
+      await tool.execute({ product_id: PAD_ID, motion_prompt: AD_SHOT }),
     );
     expect(out.error).toBeUndefined();
     expect(draftOf(conversation)).toBeTruthy();
@@ -120,13 +124,13 @@ describe("naming a product resolves its real photo", () => {
 
   it("animates the CATALOG photo, not a url the model supplied", async () => {
     const { tool, conversation } = toolFor(withPhoto());
-    await tool.execute({ product_id: PAD_ID, image_url: STALE, motion_prompt: "slow push-in" });
+    await tool.execute({ product_id: PAD_ID, image_url: STALE, motion_prompt: AD_SHOT });
     expect(draftOf(conversation).source_image_url).toBe(SIGNED);
   });
 
   it("records which product the clip is of, so the render cannot drift off it", async () => {
     const { tool, conversation } = toolFor(withPhoto());
-    await tool.execute({ product_id: PAD_ID, motion_prompt: "slow push-in" });
+    await tool.execute({ product_id: PAD_ID, motion_prompt: AD_SHOT });
     expect(draftOf(conversation).product_ids).toEqual([PAD_ID]);
   });
 
@@ -135,7 +139,7 @@ describe("naming a product resolves its real photo", () => {
   it("accepts the product's NAME where an id is expected", async () => {
     const { tool, conversation } = toolFor(withPhoto());
     const out = JSON.parse(
-      await tool.execute({ product_id: "Ellie Pad", motion_prompt: "slow push-in" }),
+      await tool.execute({ product_id: "Ellie Pad", motion_prompt: AD_SHOT }),
     );
     expect(out.error).toBeUndefined();
     expect(draftOf(conversation).source_image_url).toBe(SIGNED);
@@ -144,7 +148,7 @@ describe("naming a product resolves its real photo", () => {
   it("names the subject in what it reads back, so a wrong subject is visible", async () => {
     const { tool } = toolFor(withPhoto());
     const out = JSON.parse(
-      await tool.execute({ product_id: PAD_ID, motion_prompt: "slow push-in" }),
+      await tool.execute({ product_id: PAD_ID, motion_prompt: AD_SHOT }),
     );
     expect(JSON.stringify(out)).toMatch(/Ellie Pad/);
   });
@@ -158,7 +162,7 @@ describe("when there is genuinely no photo", () => {
     });
     const { tool, conversation } = toolFor(noAsset);
     const out = JSON.parse(
-      await tool.execute({ product_id: PAD_ID, image_url: STALE, motion_prompt: "push in" }),
+      await tool.execute({ product_id: PAD_ID, image_url: STALE, motion_prompt: AD_SHOT }),
     );
     expect(out.error).toMatch(/no photo/i);
     // ⚠️ And it must NOT quietly fall back to the model's url — that is failure (1).
@@ -168,7 +172,7 @@ describe("when there is genuinely no photo", () => {
   it("refuses a name that matches no product", async () => {
     const { tool } = toolFor(fakeSupabase({ products: [], assets: [] }));
     const out = JSON.parse(
-      await tool.execute({ product_id: "Nonexistent Thing", motion_prompt: "push in" }),
+      await tool.execute({ product_id: "Nonexistent Thing", motion_prompt: AD_SHOT }),
     );
     expect(out.error).toBeTruthy();
   });
@@ -180,7 +184,7 @@ describe("no product named", () => {
   it("still allows a plain image_url", async () => {
     const { tool, conversation } = toolFor(fakeSupabase());
     const out = JSON.parse(
-      await tool.execute({ image_url: "https://x/generated.png", motion_prompt: "push in" }),
+      await tool.execute({ image_url: "https://x/generated.png", motion_prompt: AD_SHOT }),
     );
     expect(out.error).toBeUndefined();
     expect(draftOf(conversation).source_image_url).toBe("https://x/generated.png");
@@ -188,7 +192,55 @@ describe("no product named", () => {
 
   it("needs a frame and a motion direction", async () => {
     const { tool } = toolFor(fakeSupabase());
-    const out = JSON.parse(await tool.execute({ motion_prompt: "push in" }));
+    const out = JSON.parse(await tool.execute({ motion_prompt: AD_SHOT }));
     expect(out.error).toMatch(/starting frame/i);
+  });
+});
+
+/**
+ * ⚠️ A camera move is not an ad. The first live reel was "slow push-in, soft studio
+ * light": it rendered perfectly and was worthless — nothing demonstrated, no words,
+ * and the push-in ran past the product so the final frame was abstract fabric.
+ * Checked in the TOOL, because the prompt asking nicely is what produced that clip.
+ */
+describe("refusing to park a shot that is not an ad", () => {
+  const SLOP = "slow camera push-in toward the pad, soft studio lighting, calm and minimal";
+
+  it("refuses the slop shot", async () => {
+    const { tool } = toolFor(withPhoto());
+    const out = JSON.parse(await tool.execute({ product_id: PAD_ID, motion_prompt: SLOP }));
+    expect(out.error).toMatch(/not an ad/i);
+  });
+
+  it("parks nothing, so the owner is never asked to approve it", async () => {
+    const { tool, conversation } = toolFor(withPhoto());
+    await tool.execute({ product_id: PAD_ID, motion_prompt: SLOP });
+    expect(draftOf(conversation)).toBeUndefined();
+  });
+
+  // Not a dead end: the model has to be able to fix it in one more turn.
+  it("says what is missing and how to fix each part", async () => {
+    const { tool } = toolFor(withPhoto());
+    const out = JSON.parse(await tool.execute({ product_id: PAD_ID, motion_prompt: SLOP }));
+    expect(out.rewrite.length).toBeGreaterThan(0);
+    for (const r of out.rewrite) {
+      expect(r.problem).toBeTruthy();
+      expect(r.fix).toBeTruthy();
+    }
+    // And the platform facts, so the rewrite is not a guess.
+    expect(out.constraints).toMatch(/14%/);
+  });
+
+  it("tells the model not to read the rejected shot out loud", async () => {
+    const { tool } = toolFor(withPhoto());
+    const out = JSON.parse(await tool.execute({ product_id: PAD_ID, motion_prompt: SLOP }));
+    expect(out.suggestion).toMatch(/not show the user/i);
+  });
+
+  it("accepts the same product once the shot is an ad", async () => {
+    const { tool, conversation } = toolFor(withPhoto());
+    const out = JSON.parse(await tool.execute({ product_id: PAD_ID, motion_prompt: AD_SHOT }));
+    expect(out.error).toBeUndefined();
+    expect(draftOf(conversation)).toBeTruthy();
   });
 });

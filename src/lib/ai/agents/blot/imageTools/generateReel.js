@@ -16,6 +16,7 @@ import { z } from "zod";
 import { renderVideo } from "@/lib/ads/creative/renderVideo";
 import { readChatDrafts, pickChatDraft, persistChatDrafts, draftId } from "@/lib/ads/creative/chatPromptDrafts";
 import { fetchProductGrounding, resolveProductIdByName } from "@/lib/ai/shared/productImages";
+import { unaddressedFailures, SHOT_FAILURES, renderVideoAdBlock } from "@/playbooks/videoAdPlaybook";
 
 import { emitGeneratedVideo } from "./emitGeneratedVideo";
 import { startImageProgress, clearImageProgress } from "./imageProgress";
@@ -41,8 +42,10 @@ export function createGenerateReelTool(context) {
       "motion — e.g. 'make this into a reel', 'animate this', 'turn my product " +
       "photo into a short video'. Pass the image URL to animate (an attached " +
       "product photo, an @-mentioned product's image, or a previously generated " +
-      "ad image) and a short motion direction describing how the shot should " +
-      "move (camera movement, what animates). One ~5s clip per call. This is a " +
+      "ad image) and the shot. ⚠️ A CAMERA MOVE IS NOT AN AD — the tool REFUSES a " +
+      "shot that is only a camera move, so say what the ad argues (the problem it " +
+      "names, the words on screen), what ACTION demonstrates the benefit, and where " +
+      "the move ends with the product whole in frame. One ~5s clip per call. This is a " +
       "video — do NOT use it for still images (use generate_ad / edit_image). " +
       "This makes a STANDALONE reel (saved to the library). Do NOT use it to build " +
       "a CAMPAIGN ad's video — for that, set the angle's format to video and call " +
@@ -71,9 +74,17 @@ export function createGenerateReelTool(context) {
         "product_id instead. Omit on the approval turn — the draft carries the frame.",
       ),
       motion_prompt: z.string().optional().describe(
-        "Short motion direction in the user's terms, describing camera movement " +
-        "and what animates (e.g. 'camera slowly pushes in, product rotates gently, " +
-        "soft studio light'). Do not invent extra subjects.",
+        // ⚠️ The example here used to be "camera slowly pushes in, product rotates
+        // gently, soft studio light" — which is precisely the shot that came back
+        // worthless live, so the tool's own example was teaching the failure. An
+        // example is the strongest instruction in a schema; make it the good one.
+        "THE SHOT, as an ad. Name the action that demonstrates the benefit, the words " +
+        "on screen, and where the move ends. Good: 'A hand lifts the pad off the floor " +
+        "and drops it into an open washing machine. Text mid-frame reads \"Wash it. " +
+        "Reuse it.\" Ends on the whole pad folded on the machine.' Rejected: 'slow " +
+        "push-in, soft studio light' — that demonstrates nothing, says nothing, and a " +
+        "push-in with no end point crops the product out of its own ad. Do not invent " +
+        "extra subjects beyond the product and the action.",
       ),
       duration: z.enum(["5", "10"]).optional().describe(
         "Clip length in seconds. Defaults to 5. Use 10 only if the user asks for a longer clip.",
@@ -131,6 +142,29 @@ export function createGenerateReelTool(context) {
           return JSON.stringify({
             error: "Need a starting frame and a motion direction to draft the clip.",
             suggestion: "Pass product_id for a product clip (preferred), or image_url, plus how the shot should move.",
+          });
+        }
+
+        // ⚠️ REFUSE TO PARK SLOP. The first live reel was "slow push-in, soft studio
+        // light" — it rendered perfectly and was worthless: no words, nothing
+        // demonstrated, and the push-in ran past the product so the last frame was
+        // abstract fabric. The tool asked for a motion prompt and got one, which is
+        // why this check has to live HERE and not in the prompt: a shot that is not
+        // an ad must not become a draft the owner is asked to approve.
+        //
+        // Not a hard block on the OWNER — it is a rewrite instruction to the model,
+        // which then shows the owner a real ad instead of a camera move.
+        const gaps = unaddressedFailures(motion_prompt);
+        if (gaps.length > 0) {
+          const failures = SHOT_FAILURES.filter((f) => gaps.includes(f.id));
+          return JSON.stringify({
+            error: "That is a camera move, not an ad.",
+            rewrite: failures.map((f) => ({ problem: f.why, fix: f.fix })),
+            suggestion:
+              "Decide what the ad argues first — the problem it names and the words on "
+              + "screen — then describe the shot that delivers it, and call this tool again. "
+              + "Do not show the user the shot above.",
+            constraints: renderVideoAdBlock({ placement: "reels" }),
           });
         }
         // A pending shot for this same frame+motion must not pile up a second draft.
