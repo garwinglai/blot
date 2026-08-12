@@ -506,6 +506,9 @@ export const GEN_COSTS_USD = {
   "bytedance/seedance-2.0/image-to-video": 1.52,
   "fal-ai/kling-video/v3/standard/image-to-video": 0.84,
   "fal-ai/veo3.1/image-to-video": 2.0,
+  // Reference-to-video: the product goes in as a tracked reference and the scene is
+  // generated around it. $0.112/s on Fal's own pricing page — $0.56 at 5s, $1.12 at 10s.
+  "fal-ai/kling-video/o1/reference-to-video": 0.56,
 };
 /**
  * Video is billed by LENGTH, not per clip — all three providers price per second
@@ -528,6 +531,9 @@ export const GEN_COST_SCALING = {
   },
   "fal-ai/kling-video/v3/standard/image-to-video": { baselineSec: 5 },
   "fal-ai/veo3.1/image-to-video": { baselineSec: 6 },
+  // Linear in seconds and NOT tiered by resolution: Fal quotes one per-second rate for
+  // this endpoint, so 10s is exactly twice 5s.
+  "fal-ai/kling-video/o1/reference-to-video": { baselineSec: 5 },
 };
 
 /**
@@ -536,8 +542,37 @@ export const GEN_COST_SCALING = {
  * default would undercharge by ~40x. Guess HIGH for video — an overcharge on an
  * unknown slug is visible and refundable, an undercharge is silent.
  */
-const DEFAULT_GEN_COST = 0.05;
+/**
+ * ⚠️ DERIVED, not a number someone picked. An unpriced IMAGE slug is reachable today:
+ * NANOBANANA_EDIT_SLUG is built from IMAGE_NANOBANANA_TIER, so flipping that env to "2"
+ * produces "fal-ai/nano-banana-2/edit", which has no entry above — the exact trap
+ * costUsdForGeneration's own comment describes. A flat $0.05 default is BELOW the $0.15 we
+ * pay for the pro tier, so that flip would quietly undercharge every image edit.
+ *
+ * Taking the most expensive image we know about means an unknown image slug guesses HIGH,
+ * matching the rule already applied to video: an overcharge is visible and refundable, an
+ * undercharge is silent and permanent. Deriving it means adding a pricier model raises the
+ * floor automatically instead of leaving a stale constant behind.
+ */
+const DEFAULT_GEN_COST = Math.max(
+  ...Object.entries(GEN_COSTS_USD)
+    .filter(([slug]) => !GEN_COST_SCALING[slug]) // images: the ones not billed per second
+    .map(([, usd]) => usd),
+);
 const DEFAULT_GEN_COST_BY_OP = { reel: 2.0, video: 2.0 };
+/**
+ * ⚠️ AND A PATTERN, BECAUSE AN EXACT-MATCH MAP LEAKED REAL MONEY.
+ *
+ * The map above is keyed on exact op names, so `reference_reel` — added with the
+ * reference-to-video path — matched neither "reel" nor "video" and fell through to the
+ * $0.05 IMAGE default. Every campaign video generated through it was sold for about a tenth
+ * of the $0.56 it cost us, silently, with a warning line nobody was reading.
+ *
+ * Any op whose name says video bills the video default now, so the next op added cannot
+ * repeat it. Guessing HIGH is deliberate: an overcharge on an unknown slug is visible and
+ * refundable, an undercharge is invisible and permanent.
+ */
+const VIDEO_OP_PATTERN = /reel|video|clip|motion|lipsync|avatar/i;
 
 /**
  * Real dollar cost of one image/video generation by Fal slug.
@@ -553,7 +588,9 @@ const DEFAULT_GEN_COST_BY_OP = { reel: 2.0, video: 2.0 };
 export const costUsdForGeneration = (slug, params = {}) => {
   const priced = GEN_COSTS_USD[slug];
   if (priced == null) {
-    const fallback = DEFAULT_GEN_COST_BY_OP[params.op] ?? DEFAULT_GEN_COST;
+    const op = String(params.op || "");
+    const fallback = DEFAULT_GEN_COST_BY_OP[op]
+      ?? (VIDEO_OP_PATTERN.test(op) ? DEFAULT_GEN_COST_BY_OP.video : DEFAULT_GEN_COST);
     console.warn(
       `[creditConfig] UNPRICED generation slug "${slug}" (op=${params.op || "?"}) — billing $${fallback}. ` +
         `Add it to GEN_COSTS_USD.`,
