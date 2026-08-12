@@ -261,6 +261,9 @@ export async function regenerateAdMedia({
   if (mediaType === "video") {
     const res = await generateProductMotionVideo({
       baseArgs, planId, userId, supabase,
+      // The words this ad already has, so the clip's text plates say what the ad says.
+      // Without this the regenerated clip comes back wordless (skipCopy is true here).
+      existingCopy: box || null,
       // Required, not optional: runFalOp only reserves credits when given a
       // meter, and a reel is the most expensive thing Blot generates.
       meter: meterFor({ userId, supabase }, "video"),

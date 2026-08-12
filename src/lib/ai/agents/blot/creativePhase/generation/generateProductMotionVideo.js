@@ -94,7 +94,7 @@ export function shotFromScene(scene, fallback) {
  * @param {Object} [args.meter]
  * @returns {Promise<{videoAssetId?: string, fallbackImageAssetId?: string, generatedCopy?: Object, error?: string}>}
  */
-export async function generateProductMotionVideo({ baseArgs, planId, userId, supabase, meter = null }) {
+export async function generateProductMotionVideo({ baseArgs, planId, userId, supabase, meter = null, existingCopy = null }) {
   const adIndex = baseArgs?.adIndex;
 
   // 1. Generate the ad image (the seed frame). CLEAN + VERTICAL:
@@ -118,7 +118,12 @@ export async function generateProductMotionVideo({ baseArgs, planId, userId, sup
     // Carry the instruction so a failed clip is as diagnosable as a failed image.
     return { error: gen?.error || gen?.imageResult?.error || "image_gen_failed", instruction: gen?.instruction || null };
   }
-  const generatedCopy = gen.generatedCopy || {};
+  // ⚠️ FALL BACK TO THE COPY ALREADY ON THE AD. The refresh path passes skipCopy:true on
+  // purpose — a media-only regenerate keeps the words the owner already has — so
+  // gen.generatedCopy is null there. Live 2026-08-12 that meant adLines({}) returned nothing
+  // and the clip rendered with NO TEXT, silently, because a burn with no lines is a no-op.
+  // The copy was never missing; it was on the creative rather than in this result.
+  const generatedCopy = gen.generatedCopy || existingCopy || {};
 
   // Persist the still first — it's both the clip's seed and the honest fallback
   // if the video step fails.

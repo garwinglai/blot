@@ -159,3 +159,46 @@ describe("saving the clip that actually has the words on it", () => {
     expect(args.videoBuffer).toBeUndefined();
   });
 });
+
+/**
+ * ⚠️ THE REFRESH PATH HAS NO FRESH COPY, AND THE CLIP CAME BACK WORDLESS BECAUSE OF IT.
+ *
+ * regenerateAdMedia passes skipCopy:true on purpose — a media-only regenerate keeps the
+ * words the owner already has — so gen.generatedCopy is null there. Live 2026-08-12 that
+ * meant adLines({}) returned nothing and the video rendered with no text at all, silently,
+ * because a burn with no lines is a legitimate no-op. The copy was never missing; it was on
+ * the creative rather than in the generation result.
+ */
+describe("copy on the refresh path", () => {
+  beforeEach(() => {
+    generateOneCreative.mockReset();
+    saveImageToAssets.mockReset().mockResolvedValue({ success: true, data: { id: "img-asset-1" } });
+    saveVideoToAssets.mockReset().mockResolvedValue({ success: true, data: { id: "vid-asset-1" } });
+    referenceToVideo.mockReset().mockResolvedValue({ ok: true, url: "https://cdn/clip.mp4", model: "kling-o1-ref" });
+    burnTextPlates.mockReset().mockResolvedValue({ ok: true, buffer: Buffer.from("mp4"), plates: [], tight: false });
+  });
+
+  it("uses the ad's existing copy when the generation skipped it", async () => {
+    // What the refresh path really returns: an image and NO copy.
+    generateOneCreative.mockResolvedValue({ imageResult: { ok: true, url: "https://cdn/frame.png" }, generatedCopy: null });
+    await generateProductMotionVideo({
+      ...COMMON,
+      existingCopy: { headline: "Clean pad, one wash.", primary_text: "Toss it in the wash. No scrubbing." },
+    });
+    expect(burnTextPlates).toHaveBeenCalledTimes(1);
+    expect(burnTextPlates.mock.calls[0][0].lines).toContain("Clean pad, one wash.");
+  });
+
+  it("prefers freshly generated copy when there is some", async () => {
+    generateOneCreative.mockResolvedValue(goodImage);
+    await generateProductMotionVideo({ ...COMMON, existingCopy: { headline: "stale headline" } });
+    expect(burnTextPlates.mock.calls[0][0].lines).not.toContain("stale headline");
+  });
+
+  it("renders the clip anyway when there is no copy at all", async () => {
+    generateOneCreative.mockResolvedValue({ imageResult: { ok: true, url: "https://cdn/frame.png" }, generatedCopy: null });
+    const out = await generateProductMotionVideo(COMMON);
+    expect(out.videoAssetId).toBe("vid-asset-1");
+    expect(burnTextPlates).not.toHaveBeenCalled();
+  });
+});
