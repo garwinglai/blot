@@ -294,6 +294,21 @@ export async function refundForOp({ op, slug, input, meter, reservedSplit }) {
 }
 
 /**
+ * Did fetching a queued result fail because the RENDER is dead, or because the network was?
+ *
+ * ⚠️ This distinction is a refund. Fal's queue has no FAILED status — the union is IN_QUEUE,
+ * IN_PROGRESS, COMPLETED — so a render the model refused reports COMPLETED and then throws when
+ * its result is fetched. Treating every such throw as transient leaves a dead job pending
+ * forever with the user's credits still held; treating every throw as dead refunds clips Fal has
+ * already rendered and billed us for. So: a 4xx that is not a rate limit is the model saying no.
+ */
+function isFatalResultError(err) {
+  const status = statusOf(err);
+  if (status === 429) return false;
+  return typeof status === "number" && status >= 400 && status < 500;
+}
+
+/**
  * QUEUED run — for work that can outlive the request that started it.
  *
  * ## Why this exists, and it is a money bug rather than a nicety
@@ -377,13 +392,20 @@ export async function runFalOpQueued({
         const result = await fal.queue.result(slug, { requestId });
         return { ok: true, data: result?.data, requestId };
       } catch (err) {
-        // Completed at Fal but the result would not come back to us. The clip exists, so
-        // hand it off rather than refunding something we can still fetch later.
+        // ⚠️ COMPLETED DOES NOT MEAN IT WORKED. The queue only reports IN_QUEUE, IN_PROGRESS
+        // and COMPLETED — there is no FAILED state — so a render the model REFUSED (content
+        // policy, a bad field) shows up here as "completed" and throws when the result is
+        // fetched. Reading every such throw as "fetch it later" would leave a dead render
+        // pending forever and never give the credits back.
+        if (isFatalResultError(err)) return fail(err, "render");
+        // Anything else really is transient: the clip exists, so collect it later rather
+        // than refunding something we can still fetch.
         console.warn(`[fal/run] ${op} completed but result fetch failed: ${err?.message}`);
         return { ok: false, handedOff: true, ...handle };
       }
     }
-    // Fal reports a hard failure as its own state on some endpoints.
+    // Belt and braces: not in the client's status union, but a Fal endpoint reporting its own
+    // failure state should not be read as "still queued".
     if (state === "FAILED" || state === "ERROR") {
       return fail(new Error(status?.error || "The video model failed on that shot."), "render");
     }
@@ -409,8 +431,18 @@ export async function collectFalOp({ slug, requestId }) {
       return { status: "failed", error: status?.error || "The video model failed on that shot." };
     }
     if (state !== "COMPLETED") return { status: "pending" };
-    const result = await fal.queue.result(slug, { requestId });
-    return { status: "completed", data: result?.data };
+    try {
+      const result = await fal.queue.result(slug, { requestId });
+      return { status: "completed", data: result?.data };
+    } catch (err) {
+      // ⚠️ A COMPLETED render whose result throws a 4xx is the model REFUSING the shot — the
+      // queue has no FAILED status to tell us with. Left as "pending" it would be swept
+      // forever and the credits never returned.
+      if (isFatalResultError(err)) {
+        return { status: "failed", error: rawErrorDetail(err) || "The video model refused that shot." };
+      }
+      throw err;
+    }
   } catch (err) {
     // ⚠️ PENDING, NOT FAILED. A network blip while asking must never be read as "the clip
     // failed" — that would refund a clip Fal has already rendered and billed us for, and

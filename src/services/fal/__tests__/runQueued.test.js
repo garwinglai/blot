@@ -147,6 +147,56 @@ describe("a poll that fails is not a render that failed", () => {
   });
 });
 
+/**
+ * ⚠️ "COMPLETED" DOES NOT MEAN IT WORKED, and this is the trap the type definitions gave away:
+ * the queue's status union is IN_QUEUE | IN_PROGRESS | COMPLETED. There is NO failed state. So a
+ * shot the model refuses — content policy, a rejected field — reports COMPLETED and only throws
+ * when its result is fetched.
+ *
+ * Read every such throw as transient (the obvious first cut) and a dead render is swept forever
+ * with the user's credits still held. Read every throw as dead and we refund clips Fal has
+ * already rendered and billed us for. The line is the HTTP status.
+ */
+describe("a refusal disguised as a completed render", () => {
+  const refusal = (status) => Object.assign(new Error("Unprocessable Entity"), { status });
+
+  it("refunds a 422 content refusal instead of waiting on it forever", async () => {
+    mockStatus.mockResolvedValue({ status: "COMPLETED" });
+    mockResult.mockRejectedValue(refusal(422));
+    const out = await runFalOpQueued(args());
+    expect(out.ok).toBe(false);
+    expect(out.handedOff).toBeUndefined();
+    expect(mockRefund).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats a rate limit as transient, not as a refusal", async () => {
+    mockStatus.mockResolvedValue({ status: "COMPLETED" });
+    mockResult.mockRejectedValue(refusal(429));
+    const out = await runFalOpQueued(args());
+    expect(out.handedOff).toBe(true);
+    expect(mockRefund).not.toHaveBeenCalled();
+  });
+
+  it("treats a 5xx as transient, since the clip is still there", async () => {
+    mockStatus.mockResolvedValue({ status: "COMPLETED" });
+    mockResult.mockRejectedValue(refusal(503));
+    expect((await runFalOpQueued(args())).handedOff).toBe(true);
+    expect(mockRefund).not.toHaveBeenCalled();
+  });
+
+  it("reports the refusal to the sweeper too, so it stops sweeping it", async () => {
+    mockStatus.mockResolvedValue({ status: "COMPLETED" });
+    mockResult.mockRejectedValue(refusal(422));
+    expect((await collectFalOp({ slug: SLUG, requestId: "req_1" })).status).toBe("failed");
+  });
+
+  it("keeps sweeping when the result fetch was only unlucky", async () => {
+    mockStatus.mockResolvedValue({ status: "COMPLETED" });
+    mockResult.mockRejectedValue(refusal(503));
+    expect((await collectFalOp({ slug: SLUG, requestId: "req_1" })).status).toBe("pending");
+  });
+});
+
 describe("collecting later", () => {
   it("reports a finished clip", async () => {
     mockStatus.mockResolvedValue({ status: "COMPLETED" });
