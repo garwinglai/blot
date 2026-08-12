@@ -84,11 +84,15 @@ export const REEL_MODELS = {
     // Seedance bills PER TOKEN, and token count scales with resolution² ×
     // duration × audio — so 1080p was ~2x the cost of 720p. 720p is the right
     // default for phone-viewed reels; bump to 1080p only for a final render.
-    buildInput: ({ imageUrl, prompt, durationSec, endImageUrl, generateAudio }) => ({
+    // ⚠️ aspect_ratio is the OUTPUT canvas, not a crop. Hardcoding 9:16 letterboxed
+    // every square product photo into black bars top and bottom — verified live on
+    // the Ellie Pad, and unusable as a feed ad. The caller measures the frame and
+    // passes its own ratio; 9:16 is only the fallback when it cannot be measured.
+    buildInput: ({ imageUrl, prompt, durationSec, endImageUrl, generateAudio, aspectRatio }) => ({
       image_url: imageUrl,
       prompt,
       resolution: process.env.REEL_SEEDANCE_RESOLUTION || "720p",
-      aspect_ratio: "9:16",
+      aspect_ratio: aspectRatio || "9:16",
       duration: durationSec || DURATION_DEFAULT_SEC,
       // Default on for the user composer; callers can force off (product-motion
       // clips are silent, and audio triggers a content-policy check on the

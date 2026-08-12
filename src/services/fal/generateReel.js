@@ -28,7 +28,7 @@ import { resolveReelModel } from "./models";
 // 5-min function ceiling so a single clip can complete in-turn during testing.
 const REEL_TIMEOUT_MS = 290_000;
 
-export async function generateReel({ imageUrl, prompt, durationSec, endImageUrl, model, timeoutMs, meter, generateAudio } = {}) {
+export async function generateReel({ imageUrl, prompt, durationSec, endImageUrl, model, timeoutMs, meter, generateAudio, aspectRatio } = {}) {
   if (!imageUrl) {
     return { ok: false, error: "No starting image for the reel.", suggestion: "Attach a product photo or generate a keyframe first." };
   }
@@ -40,7 +40,7 @@ export async function generateReel({ imageUrl, prompt, durationSec, endImageUrl,
   const result = await runFalOp({
     op: "reel",
     slug: entry.slug,
-    input: entry.buildInput({ imageUrl, prompt, durationSec, endImageUrl, generateAudio }),
+    input: entry.buildInput({ imageUrl, prompt, durationSec, endImageUrl, generateAudio, aspectRatio }),
     timeoutMs: timeoutMs || REEL_TIMEOUT_MS,
     maxRetries: 0, // video is expensive + slow; don't silently re-bill on a timeout
     meter,

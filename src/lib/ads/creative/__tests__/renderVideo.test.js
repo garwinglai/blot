@@ -9,14 +9,17 @@ vi.mock("@/lib/ai/agents/blot/imageTools/imageProgress", () => ({
   clearImageProgress: vi.fn(),
 }));
 vi.mock("@/lib/billing/credits", () => ({ meterFor: vi.fn(() => ({ from: "ctx" })) }));
+vi.mock("../measureImageRatio", () => ({ measureImageRatio: vi.fn() }));
 
 import { generateReel, referenceToVideo } from "@/services/fal";
+import { measureImageRatio } from "../measureImageRatio";
 import { renderVideo, assertApprovedShot, MissingApprovedShotError } from "../renderVideo";
 
 const OK = { ok: true, url: "https://fal.media/c.mp4", model: "m" };
 const SHOT = "the pad on an oak floor, dog settles onto it";
 
 beforeEach(() => {
+  measureImageRatio.mockReset().mockResolvedValue("1:1");
   generateReel.mockReset().mockResolvedValue(OK);
   referenceToVideo.mockReset().mockResolvedValue(OK);
 });
@@ -178,5 +181,44 @@ describe("destination", () => {
       destination: { kind: "chat" },
     });
     expect(out.needsPersist).toBe(true);
+  });
+});
+
+/**
+ * ⚠️ aspect_ratio is the OUTPUT CANVAS, not a crop. Asking for 9:16 around a square
+ * product photo PADS it — the first live Ellie Pad clip came back with black bars top
+ * and bottom, which no feed placement can use. The frame decides the shape.
+ */
+describe("the frame decides the shape", () => {
+  it("sends the frame's measured ratio, not a hardcoded vertical", async () => {
+    measureImageRatio.mockResolvedValue("1:1");
+    await renderVideo({ intent: "motion", approvedPrompt: SHOT, imageUrl: "https://x/square.jpg" });
+    expect(generateReel.mock.calls[0][0].aspectRatio).toBe("1:1");
+  });
+
+  it("measures a vertical frame as vertical", async () => {
+    measureImageRatio.mockResolvedValue("9:16");
+    await renderVideo({ intent: "motion", approvedPrompt: SHOT, imageUrl: "https://x/tall.jpg" });
+    expect(generateReel.mock.calls[0][0].aspectRatio).toBe("9:16");
+  });
+
+  it("lets an explicit ratio win without paying for a measurement", async () => {
+    await renderVideo({ intent: "motion", approvedPrompt: SHOT, imageUrl: "https://x/a.jpg", aspectRatio: "4:5" });
+    expect(generateReel.mock.calls[0][0].aspectRatio).toBe("4:5");
+    expect(measureImageRatio).not.toHaveBeenCalled();
+  });
+
+  // Honest about not knowing: an unmeasurable frame falls through to the model's
+  // own default rather than guessing a shape and letterboxing on a hunch.
+  it("passes undefined when the frame cannot be measured", async () => {
+    measureImageRatio.mockResolvedValue(null);
+    await renderVideo({ intent: "motion", approvedPrompt: SHOT, imageUrl: "https://x/weird.tiff" });
+    expect(generateReel.mock.calls[0][0].aspectRatio).toBeUndefined();
+  });
+
+  // The reference endpoint takes its own ratio and has no frame to measure.
+  it("does not measure on the reference path", async () => {
+    await renderVideo({ intent: "scene", approvedPrompt: SHOT, referenceImageUrls: ["https://x/p.jpg"] });
+    expect(measureImageRatio).not.toHaveBeenCalled();
   });
 });

@@ -38,6 +38,7 @@
 import { generateReel, referenceToVideo } from "@/services/fal";
 import { startImageProgress, clearImageProgress } from "@/lib/ai/agents/blot/imageTools/imageProgress";
 import { meterFor } from "@/lib/billing/credits";
+import { measureImageRatio } from "./measureImageRatio";
 
 /** The video intents. `intent` never branches the render — see the file header. */
 export const VIDEO_INTENTS = ["motion", "scene", "ugc"];
@@ -157,6 +158,13 @@ export async function renderVideo({
           prompt,
           durationSec,
           model,
+          // ⚠️ The frame decides the shape. Asking for 9:16 around a SQUARE product
+          // photo does not crop it, it pads it — the first live Ellie Pad clip came
+          // back with black bars top and bottom, which no feed placement can use.
+          // Measured from the frame's own header bytes (same helper the exact-
+          // replication path uses); an unmeasurable frame falls through to the
+          // model's own default rather than guessing.
+          aspectRatio: aspectRatio || (await measureImageRatio(imageUrl)) || undefined,
           ...(generateAudio !== undefined ? { generateAudio } : {}),
           ...(timeoutMs != null ? { timeoutMs } : {}),
           meter: meter || meterFor(ctx, "video"),
