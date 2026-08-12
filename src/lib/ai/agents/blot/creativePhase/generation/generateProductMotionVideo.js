@@ -20,13 +20,21 @@ import { generateOneCreative } from "./generateOneCreative";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { saveVideoToAssets } from "@/services/assets/saveVideoToAssets";
 import { renderVideo } from "@/lib/ads/creative/renderVideo";
+import { APPROVED_FRAME_MOTION } from "@/playbooks/videoAdPlaybook";
 
-// Deterministic motion direction — a "living product photo", not a story. Kept
-// here (not LLM-authored) so every product-motion clip moves the same restrained
-// way; the creative variety is in the generated scene, not the camera move.
-export const PRODUCT_MOTION_PROMPT =
-  "Subtle, premium product motion: the camera slowly pushes in on the product with a gentle parallax. " +
-  "The product stays sharp and centered. No people, no added text, no scene change — just a slow, clean, high-end move.";
+/**
+ * Deterministic motion — a "living product photo", not a story. Still not LLM-authored,
+ * so every product-motion clip moves the same restrained way and the creative variety
+ * stays in the generated scene.
+ *
+ * ⚠️ IT NOW LIVES IN THE PLAYBOOK, not here. Two reasons. It was a local constant
+ * reading "the camera slowly pushes in", which is exactly the shot the chat path had
+ * just been fixed to refuse — so the plan side was quietly still producing the thing we
+ * had banned, and a push-in crops the product out of its own last frame. And a second
+ * copy of "what an acceptable motion is" is a copy that drifts: the playbook is the one
+ * authority, and its tests assert this motion passes its own bar.
+ */
+export const PRODUCT_MOTION_PROMPT = APPROVED_FRAME_MOTION;
 
 const MOTION_DURATION_SEC = 5;
 

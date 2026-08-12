@@ -13,6 +13,8 @@ import {
   countBeats,
   beatBudget,
   BEATS_PER_5_SEC,
+  APPROVED_FRAME_MOTION,
+  CLIP_MODES,
   DURATION_BOUNDS_SEC,
   RENDER_PATH_FACTS,
   SHOT_FAILURES,
@@ -308,5 +310,87 @@ describe("one subject, one place", () => {
     const block = renderVideoAdBlock();
     expect(block).toMatch(/ONE SUBJECT, ONE PLACE/);
     expect(block).toMatch(/cannot cut/);
+  });
+});
+
+/**
+ * ⚠️ THE PLAN SIDE MUST BE HELD TO THIS FILE'S BAR TOO.
+ *
+ * The campaign build and the creative refresh both animate an approved still through
+ * generateProductMotionVideo, and for a while that function carried its OWN motion
+ * constant reading "the camera slowly pushes in on the product" — the exact shot the
+ * chat path had just been fixed to refuse. Two copies of "what an acceptable motion is"
+ * is one copy that drifts, so the motion now lives here and these tests are what keep
+ * it honest.
+ */
+describe("the motion the plan side uses", () => {
+  it("passes this file's own bar, in the mode it runs in", () => {
+    expect(unaddressedFailures(APPROVED_FRAME_MOTION, { durationSec: 5, mode: "approved_frame" }))
+      .toEqual([]);
+  });
+
+  // The regression that matters: a push-in ends on a crop, and the last frame is what
+  // the viewer is left holding.
+  it("does not push in", () => {
+    expect(APPROVED_FRAME_MOTION).not.toMatch(/push(es)?[- ]?in|zoom in/i);
+  });
+
+  it("says the product stays whole to the last frame", () => {
+    expect(APPROVED_FRAME_MOTION).toMatch(/entirely in frame|never cropped|last frame/i);
+  });
+
+  it("asks for no burned-in text, matching the no-words rule", () => {
+    expect(APPROVED_FRAME_MOTION).toMatch(/no added text/i);
+    expect(unaddressedFailures(APPROVED_FRAME_MOTION, { mode: "approved_frame" }))
+      .not.toContain("needs_words_to_work");
+  });
+
+  // Proof the old constant WOULD have failed — otherwise this suite is decoration.
+  it("would have flagged the push-in it replaced", () => {
+    const old = "Subtle, premium product motion: the camera slowly pushes in on the product with a gentle parallax. The product stays sharp and centered.";
+    expect(unaddressedFailures(old, { durationSec: 5, mode: "approved_frame" }))
+      .toContain("product_lost_in_frame");
+  });
+});
+
+/**
+ * The two modes exist because a clip built from nothing and a clip animating an
+ * ALREADY-APPROVED still cannot be judged the same way: i2v cannot add an action, so
+ * camera-only motion is inherent there rather than lazy.
+ */
+describe("clip modes", () => {
+  const CAMERA_ONLY = "The camera eases back from the product, ending with all of it in frame.";
+
+  it("excuses camera-only motion when animating an approved still", () => {
+    expect(unaddressedFailures(CAMERA_ONLY, { durationSec: 5, mode: "approved_frame" }))
+      .not.toContain("motion_without_purpose");
+  });
+
+  it("still demands a demonstration from a clip built from scratch", () => {
+    expect(unaddressedFailures("The camera drifts slowly across the product.", { durationSec: 5 }))
+      .toContain("motion_without_purpose");
+  });
+
+  // ⚠️ The one that is NOT excused: an approved still does not make a cropped last
+  // frame acceptable.
+  it("never excuses losing the product, approved still or not", () => {
+    const crops = "The camera pushes in on the product.";
+    for (const mode of CLIP_MODES) {
+      expect(unaddressedFailures(crops, { durationSec: 5, mode })).toContain("product_lost_in_frame");
+    }
+  });
+
+  it("does not fault a designed still for looking designed", () => {
+    const designed = "A slow pull-back across the studio-lit product, ending on the whole frame.";
+    expect(unaddressedFailures(designed, { durationSec: 5, mode: "approved_frame" }))
+      .not.toContain("reads_as_a_commercial");
+    // But a from-scratch clip still has to look native.
+    expect(unaddressedFailures(designed, { durationSec: 5 })).toContain("reads_as_a_commercial");
+  });
+
+  it("defaults to the strict mode, so a new caller is not silently excused", () => {
+    const drift = "The camera drifts over the product.";
+    expect(unaddressedFailures(drift, { durationSec: 5 }))
+      .toEqual(unaddressedFailures(drift, { durationSec: 5, mode: "scene" }));
   });
 });

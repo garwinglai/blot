@@ -153,6 +153,52 @@ export const RENDER_PATH_FACTS = {
 };
 
 /**
+ * ⚠️ TWO KINDS OF AD CLIP, and they cannot be held to the same bar.
+ *
+ *   "scene"          built from scratch around the product (chat, reference-to-video).
+ *                    Nothing has been approved yet, so the full bar applies: it must
+ *                    demonstrate something, in one place, looking like a real post.
+ *
+ *   "approved_frame" animating an ad STILL the owner already approved (the plan-side
+ *                    build and refresh, image-to-video). That still already carries the
+ *                    angle, the hook and the art director's whole scene — it went
+ *                    through the picture gate a moment earlier. And i2v cannot add an
+ *                    action: you cannot walk a dog into a designed poster. So
+ *                    camera-only motion is INHERENT here rather than lazy, and the
+ *                    "must demonstrate" and "must look un-designed" checks do not
+ *                    apply.
+ *
+ * ⚠️ What still applies in BOTH is the product staying whole. A push-in crops the
+ * product out of its own ad whether or not the frame was approved — that is what the
+ * first live clip did, and an approved still does not make a cropped last frame better.
+ */
+export const CLIP_MODES = ["scene", "approved_frame"];
+
+/** Checks that only make sense for a clip built from nothing. */
+const SCENE_ONLY_FAILURES = new Set([
+  "motion_without_purpose",
+  "reads_as_a_commercial",
+  "location_or_subject_change",
+]);
+
+/**
+ * The ONE motion for animating an approved still, shared by the campaign build and the
+ * creative refresh so the two cannot drift apart — and so it cannot drift away from the
+ * bar in this file, which the test suite asserts.
+ *
+ * ⚠️ IT PULLS BACK, IT DOES NOT PUSH IN. This constant used to read "the camera slowly
+ * pushes in on the product with a gentle parallax", which is precisely the shot that
+ * came back worthless from the chat path: a push-in runs PAST the product, and the last
+ * frame — the one the viewer is left holding — was abstract fabric. Easing back ends
+ * wide on the whole product instead, which is what the clean live render did.
+ */
+export const APPROVED_FRAME_MOTION =
+  "Slow, premium pull-back: the camera eases back from the product to reveal the whole "
+  + "frame, with a gentle parallax in the background. The product stays sharp, centred and "
+  + "ENTIRELY in frame for the whole clip, never cropped by the move, and the last frame "
+  + "shows all of it. No people, no added text, no scene change.";
+
+/**
  * Failures a shot can be read for BEFORE it renders — the only moment they cost
  * nothing. Each is a property of the described shot, not a matter of taste, and each
  * one has been seen in real output.
@@ -338,9 +384,10 @@ export function renderVideoAdBlock({ placement = "reels" } = {}) {
  * Deliberately conservative: it reports what to look at, and the caller (the model,
  * with the owner) decides. It is not a scorer, and it does not block.
  */
-export function unaddressedFailures(shotText, { durationSec } = {}) {
+export function unaddressedFailures(shotText, { durationSec, mode = "scene" } = {}) {
   const text = typeof shotText === "string" ? shotText.toLowerCase() : "";
-  if (!text.trim()) return SHOT_FAILURES.map((f) => f.id);
+  const applies = (id) => mode !== "approved_frame" || !SCENE_ONLY_FAILURES.has(id);
+  if (!text.trim()) return SHOT_FAILURES.map((f) => f.id).filter(applies);
   const missing = [];
 
   // ⚠️ INVERTED from the original check, which REQUIRED on-screen text. A shot that
@@ -355,17 +402,23 @@ export function unaddressedFailures(shotText, { durationSec } = {}) {
     missing.push("reads_as_a_commercial");
   }
   // A move that only pushes/zooms in, with no action described.
-  const hasAction = /\b(lift|lifts|drop|drops|toss|tosses|fold|folds|wash|pour|open|opens|close|closes|place|places|set|sets|shake|shakes|press|presses|wipe|wipes|walk|walks|sit|sits|run|runs|hold|holds)\b/.test(text);
-  const onlyCamera = /\b(push[- ]?in|zoom|dolly|pan|orbit|drift|glide)\b/.test(text);
+  // ⚠️ CONJUGATIONS. These patterns were written in the bare stem — `push[- ]?in` and
+  // `\bdrift\b` — which match "push-in" and "drift" but NOT "pushes in" or "drifts",
+  // the way anyone actually writes a shot. Two of this file's own tests caught it: the
+  // real slop constant said "the camera slowly pushes in" and sailed straight through.
+  // Every verb here takes an optional s/es/ing tail.
+  const hasAction = /\b(?:lift|drop|toss|fold|wash|pour|open|close|place|set|shake|press|wipe|walk|sit|run|hold|jump|climb|settle|curl|peel|zip|unzip|scoop|carry|reach|tuck|shut)(?:s|es|ing)?\b/i.test(text);
+  const onlyCamera = /\b(?:push(?:es|ing)?[- ]?in|zoom|dolly|pan|orbit|drift|glide|track|crane|pull[- ]?back|ease)(?:s|es|ing)?\b/i.test(text);
   if (onlyCamera && !hasAction) missing.push("motion_without_purpose");
-  // A push-in with no stated end point is the frame-loss failure.
-  if (/\bpush[- ]?in|zoom in\b/.test(text) && !/\b(ends? on|stops? (?:at|on)|whole|full(?: product)?|entire)\b/.test(text)) {
-    missing.push("product_lost_in_frame");
-  }
+  // A move INTO the product with no stated end point is the frame-loss failure: it runs
+  // past the product and the last frame is texture.
+  const pushesIn = /\b(?:push(?:es|ing)?[- ]?in|zoom(?:s|ing)?[- ]?in|move(?:s|ing)?\s+in(?:to)?\s+(?:on|toward))\b/i.test(text);
+  const staysWhole = /\b(?:ends?|ending|stops?|stopping)\b[^.]*\b(?:on|at|with)\b|\b(?:whole|full(?:\s+product)?|entire|entirely|all of it|never cropped)\b/i.test(text);
+  if (pushesIn && !staysWhole) missing.push("product_lost_in_frame");
   // ⚠️ Beats vs seconds. The model interpolates, so a beat it cannot reach smoothly
   // becomes a morph — which is what glitched the otherwise-good pet-pad clip.
   if (countBeats(text) > beatBudget(durationSec)) missing.push("too_many_beats");
   // ⚠️ And this one no amount of seconds fixes — see LOCATION_WORDS above.
   if (LOCATION_WORDS.test(text) || EXIT_WORDS.test(text)) missing.push("location_or_subject_change");
-  return missing;
+  return missing.filter(applies);
 }
