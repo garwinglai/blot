@@ -123,6 +123,64 @@ describe("cache-aware pricing", () => {
   });
 });
 
+// Every test above hands costUsdForLLM the RAW provider object, so every one of
+// them passed while production overcharged ~4x. Production never does that: the
+// usage is normalized on the way out of the stream, again inside debitLLM, and a
+// third time inside costUsdForLLM. The bug lived entirely in the second pass, in
+// the gap these tests did not cover.
+describe("normalized usage survives the trip to the ledger", () => {
+  // A representative Blot chat turn: 12 tool steps re-sending a ~15k-token
+  // prefix, so the overwhelming majority of input is a cache read.
+  const turn = v6Usage({ input: 3000, cacheRead: 110000, cacheWrite: 7000, output: 1500 });
+
+  it("normalizes idempotently — the cache split survives a second pass", () => {
+    const once = normalizeUsage(turn);
+    const twice = normalizeUsage(once);
+    expect(twice.cacheReadTokens).toBe(once.cacheReadTokens);
+    expect(twice.cacheWriteTokens).toBe(once.cacheWriteTokens);
+    expect(twice.inputTokens).toBe(once.inputTokens);
+    expect(twice.outputTokens).toBe(once.outputTokens);
+  });
+
+  // The exact production chain: chatStreamUnified's addUsage → debitLLM's
+  // normalizeUsage → creditsForLLM. Charging the raw object and charging the
+  // round-tripped one must come out the same, or the ledger is not billing what
+  // the provider reported.
+  it("charges the same after the round trip as it does off the raw usage", () => {
+    const billable = addUsage(turn, null);           // chatStreamUnified
+    const u = normalizeUsage(billable);              // debitLLM
+    const charged = creditsForLLM("claude-sonnet", {
+      ...u,
+      outputTokens: Math.max(u.outputTokens, u.totalTokens - u.inputTokens),
+    });
+    expect(charged).toBe(creditsForLLM("claude-sonnet", turn));
+  });
+
+  // The regression itself, stated as money. Dropping the split repriced 117k
+  // cached tokens as fresh input on every single chat turn.
+  it("does not reprice a cached prefix as fresh input", () => {
+    const roundTripped = normalizeUsage(addUsage(turn, null));
+    const asFreshInput = costUsdForLLM("claude-sonnet", {
+      inputTokens: roundTripped.inputTokens,
+      outputTokens: roundTripped.outputTokens,
+    });
+    expect(asFreshInput / costUsdForLLM("claude-sonnet", roundTripped)).toBeGreaterThan(3);
+  });
+
+  // `measured` is what a COGS audit uses to separate real numbers from guesses.
+  // A turn with no retry stream adds `null`, and nothing about that makes the
+  // provider's own figures an estimate.
+  it("keeps provider usage marked measured when no retry stream ran", () => {
+    expect(addUsage(turn, null).measured).toBe(true);
+    expect(addUsage(turn, undefined).measured).toBe(true);
+    expect(normalizeUsage(addUsage(turn, null)).measured).toBe(true);
+  });
+
+  it("still degrades to estimated when a real estimate is part of the total", () => {
+    expect(addUsage(turn, estimateUsage({ inputChars: 4000, outputChars: 500 })).measured).toBe(false);
+  });
+});
+
 describe("the estimate fallback", () => {
   it("marks estimated usage so an audit can tell it from measured usage", () => {
     const est = estimateUsage({ inputChars: 7000, outputChars: 3500 });

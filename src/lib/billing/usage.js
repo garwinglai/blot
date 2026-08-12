@@ -45,9 +45,23 @@ export function normalizeUsage(usage) {
   // v6 `inputTokens` → v4 `promptTokens` → our internal `prompt`.
   let inputTokens = num(usage.inputTokens) || num(usage.promptTokens) || num(usage.prompt);
 
+  // The LAST alternative in each chain is OUR OWN flat output shape, which is what
+  // makes this function IDEMPOTENT — and that is a billing requirement, not a
+  // nicety. Every debit path normalizes at least twice: chatStreamUnified builds
+  // `billable` (normalized), debitLLM normalizes it again, and costUsdForLLM
+  // normalizes a third time. Without these, pass two read the cache buckets as 0,
+  // the whole prompt reprices as fresh input, and a Blot chat turn — which is
+  // ~90% cached prefix by the time the 12-step tool loop has re-sent it — bills
+  // at 10x the cache rate. That is exactly what shipped: 380 Claude debits, not
+  // one of them carrying a cache_read_tokens figure, while the cache was working
+  // fine. NEVER add a field to the return shape without a reader for it here.
   const cacheReadTokens =
-    num(inDetails.cacheReadTokens) || num(usage.cachedInputTokens) || num(usage.cacheRead);
-  const cacheWriteTokens = num(inDetails.cacheWriteTokens) || num(usage.cacheWrite);
+    num(inDetails.cacheReadTokens)
+    || num(usage.cachedInputTokens)
+    || num(usage.cacheRead)
+    || num(usage.cacheReadTokens);
+  const cacheWriteTokens =
+    num(inDetails.cacheWriteTokens) || num(usage.cacheWrite) || num(usage.cacheWriteTokens);
 
   // Defensive: if a provider ever reports inputTokens EXCLUDING the cache
   // buckets, the split would exceed the total and we'd bill a negative
@@ -113,18 +127,26 @@ export const hasUsage = (u) => !!u && (num(u.inputTokens) > 0 || num(u.outputTok
 
 /**
  * Add two normalized usages (a turn that took a retry stream pays for both).
- * `measured` degrades to false if EITHER side was estimated.
+ *
+ * `measured` degrades to false if a side that ACTUALLY CARRIES TOKENS was
+ * estimated. An ABSENT operand is not an estimate — it is nothing to add, and
+ * counting it as one mislabeled every ordinary turn: the main chat path calls
+ * `addUsage(usage, null)` whenever no retry stream ran, which is almost always,
+ * so 238 of 380 Claude debits carry `measured: false` on numbers that came
+ * straight from the provider. That flag exists so a COGS audit can separate real
+ * spend from guesses; pointing it at the wrong rows makes it worse than absent.
  */
 export function addUsage(a, b) {
   const x = normalizeUsage(a);
   const y = normalizeUsage(b);
+  const present = [x, y].filter((u) => u.inputTokens > 0 || u.outputTokens > 0);
   return {
     inputTokens: x.inputTokens + y.inputTokens,
     cacheReadTokens: x.cacheReadTokens + y.cacheReadTokens,
     cacheWriteTokens: x.cacheWriteTokens + y.cacheWriteTokens,
     outputTokens: x.outputTokens + y.outputTokens,
     totalTokens: x.totalTokens + y.totalTokens,
-    measured: x.measured && y.measured,
+    measured: present.length > 0 && present.every((u) => u.measured),
   };
 }
 

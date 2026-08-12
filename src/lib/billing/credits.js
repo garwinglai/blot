@@ -269,12 +269,25 @@ export async function debitLLM({ userId, model, tokens, action = "chat", metadat
   const credits = creditsForLLM(model, usage);
   if (!(credits > 0)) return;
   const cost = costUsdForLLM(model, usage);
-  // Stamp whether these numbers came from the provider or a fallback estimate,
-  // so a COGS audit can separate measured spend from guessed spend.
+  // Stamp the TOKENS THE CHARGE WAS DERIVED FROM, not just the dollar figure.
+  //
+  // The ledger used to record a cost with nothing to check it against, and that
+  // is how a 10x overcharge sat in production unnoticed: every row looked
+  // plausible because a row is just a number. With the breakdown here, a wrong
+  // bill is arithmetic anyone can redo against LLM_PRICES.
+  //
+  // `cache_read_tokens` is the specific canary — prompt caching is on, so a chat
+  // turn reporting ZERO cache reads means either the breakpoint stopped working
+  // or the split is being dropped on the way to pricing again. Written
+  // unconditionally for that reason: an absent key is indistinguishable from an
+  // uncached turn, which is what hid this the first time.
   metadata = {
     ...metadata,
     measured: usage.measured,
-    ...(usage.cacheReadTokens > 0 && { cache_read_tokens: usage.cacheReadTokens }),
+    input_tokens: usage.inputTokens,
+    output_tokens: usage.outputTokens,
+    cache_read_tokens: usage.cacheReadTokens,
+    cache_write_tokens: usage.cacheWriteTokens,
   };
 
   // Post-paid: the turn already ran, so a metering failure must never bubble up
