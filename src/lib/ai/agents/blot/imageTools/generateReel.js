@@ -183,11 +183,19 @@ export function createGenerateReelTool(context) {
           return JSON.stringify({
             error: "That is a camera move, not an ad.",
             rewrite: failures.map((f) => ({ problem: f.why, fix: f.fix })),
+            // ⚠️ THE REJECTION MUST ROUTE BACK THROUGH THE TOOL. Live, Blot took a
+            // rejection, wrote a genuinely better shot — and put it in the CHAT, then
+            // asked "want me to render that one?". Nothing was on file, so the user's
+            // yes had no draft to render. It had obeyed "don't show them the rejected
+            // shot" and quietly skipped "call this tool again", so the instruction has
+            // to lead with the call and forbid replying before one lands.
+            next_step: "call generate_reel again NOW, in this same turn, with the corrected shot.",
             suggestion:
-              "Decide what the ad argues first, then describe the shot that delivers it, and "
-              + "call this tool again. If the only problem is that it has too many beats, either "
-              + "cut it to ONE continuous action or pass duration \"10\" — do not just reword it. "
-              + "Do not show the user the shot above.",
+              "Do NOT reply to the user yet and do NOT describe any shot to them — a shot in a "
+              + "message is not saved and cannot be rendered, so their 'yes' would have nothing to "
+              + "render. Fix the shot and call generate_reel again in this turn; only speak once it "
+              + "returns a draft_id. If the only problem is too many beats, either cut it to ONE "
+              + "continuous action or pass duration \"10\" — rewording alone will not clear it.",
             constraints: renderVideoAdBlock({ placement: "reels" }),
           });
         }

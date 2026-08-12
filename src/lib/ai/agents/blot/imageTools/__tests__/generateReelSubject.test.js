@@ -237,10 +237,25 @@ describe("refusing to park a shot that is not an ad", () => {
     expect(out.constraints).toMatch(/14%/);
   });
 
-  it("tells the model not to read the rejected shot out loud", async () => {
+  // ⚠️ Live, Blot took a rejection, wrote a genuinely better shot, and put it in the
+  // CHAT — then asked "want me to render that one?". Nothing was on file, so the user's
+  // yes had no draft to render. The rejection has to route back through the TOOL.
+  it("sends the model back to the tool rather than to the chat", async () => {
     const { tool } = toolFor(withPhoto());
     const out = JSON.parse(await tool.execute({ product_id: PAD_ID, motion_prompt: SLOP }));
-    expect(out.suggestion).toMatch(/not show the user/i);
+    expect(out.next_step).toMatch(/call generate_reel again/i);
+    expect(out.suggestion).toMatch(/not reply to the user/i);
+    expect(out.suggestion).toMatch(/not saved|cannot be rendered/i);
+  });
+
+  it("says how to clear a beat problem specifically, since rewording will not", async () => {
+    const { tool } = toolFor(withPhoto());
+    const out = JSON.parse(await tool.execute({
+      product_id: PAD_ID,
+      motion_prompt: "A dog settles on the pad, then a hand lifts it into the machine.",
+      duration: "5",
+    }));
+    expect(out.suggestion).toMatch(/duration/);
   });
 
   it("accepts the same product once the shot is an ad", async () => {
