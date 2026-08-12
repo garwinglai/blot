@@ -14,6 +14,9 @@ import { isPromptCacheEnabled } from "../promptCacheFlag";
 import { stripXmlFromContent } from "@/lib/utils/sanitizeContent";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
 import { addUsage, hasUsage, estimateUsage, costFromProviderMetadata } from "@/lib/billing/usage";
+// The TTL we ASK Anthropic for lives with the PRICE that TTL implies, because the
+// provider never tells us which rate it charged. See creditConfig's warning.
+import { PROMPT_CACHE_TTL } from "@/lib/billing/creditConfig";
 import {
   TOOL_THINKING_STEPS,
   THINKING_INTENTS,
@@ -36,6 +39,16 @@ export async function* chatStreamUnified({
   // continuation fallbacks below once the client is gone.
   abortSignal = null,
 }) {
+  // `systemPrompt` accepts a plain string OR the { stable, volatile } split from
+  // buildSimplePromptParts. The split is what lets the cache breakpoint sit on a
+  // prefix that does not move between turns; a bare string behaves exactly as
+  // before (everything is "stable", one block, one breakpoint).
+  const stableSystem =
+    typeof systemPrompt === "string" ? systemPrompt : systemPrompt?.stable || "";
+  const volatileSystem = typeof systemPrompt === "string" ? "" : systemPrompt?.volatile || "";
+  // The whole prompt as one string, for the non-cached path and the retry streams.
+  const fullSystem = [stableSystem, volatileSystem].filter(Boolean).join("\n\n");
+
   const hasTools = Object.keys(tools).length > 0;
   // Same gating as chatStreamWithTools: tool-bearing turns disable thinking
   // (extended thinking + tool use + maxSteps causes silent post-tool failures
@@ -51,30 +64,82 @@ export async function* chatStreamUnified({
         ? { anthropic: baseAnthropic }
         : undefined;
 
-  // Cache the tools+system prefix. Anthropic caches in order tools → system →
-  // messages, so one ephemeral breakpoint on the system message covers both the
-  // (large) tool schemas and the (~6.7k-token) system prompt. Within a single
-  // turn the 12-step tool loop re-sends that prefix on every step; with the
-  // breakpoint, steps 2-12 (and repeat turns inside the 5-min window) read it
-  // from cache at 0.1x instead of full price. Behavior-neutral — the model sees
-  // identical input. Non-Anthropic fallbacks ignore the `anthropic` namespace.
+  // ── PROMPT CACHING ──
+  //
+  // Anthropic caches a PREFIX, in the order tools → system → messages, and a block
+  // is a hit only if every byte before its breakpoint is unchanged. There used to be
+  // ONE breakpoint, on a single system message that carried this turn's mentions,
+  // drafted scenes and research inline. So the ~24k tokens of tool schemas sitting
+  // in front of it were invalidated by any per-turn change and re-written at the
+  // write premium, over and over. The ledger showed cache_creation coming back
+  // 42,461 / 41,334 / 41,150 on consecutive turns of ONE conversation, and those
+  // writes were 64% of what a chat turn cost.
+  //
+  // Three breakpoints now, each on something that genuinely does not move:
+  //   1. TOOLS   — the largest single block (~24k tokens of schema) and the most
+  //                static thing we send. Cached independently of the prompt, so
+  //                nothing the user does mid-conversation can invalidate it.
+  //   2. SYSTEM  — the stable half only (voice, policy, planning/build blocks).
+  //                The volatile half rides in a SECOND system message after the
+  //                breakpoint, where changing it costs nothing. Consecutive system
+  //                messages are legal and each becomes its own text block.
+  //   3. HISTORY — the conversation so far, so a long thread is re-read at 0.1x
+  //                instead of re-sent at full price every turn.
+  //
+  // TTL is 1h, not the 5m default: the write costs more (2x input rather than
+  // 1.25x) but survives real human think time. At 5m a user who paused to look at
+  // their site came back to a full-price rewrite of the entire prefix, which is
+  // most of why the average turn cost what it did. PROMPT_CACHE_TTL is imported
+  // from creditConfig on purpose — see the warning there, the bill cannot read the
+  // TTL off the provider response, so the price and the request share one constant.
+  //
+  // Behavior-neutral: the model sees the same bytes in the same order either way.
+  // Non-Anthropic fallbacks ignore the `anthropic` namespace.
   const cachePrompt = isPromptCacheEnabled();
+  const cacheBreakpoint = {
+    anthropic: { cacheControl: { type: "ephemeral", ttl: PROMPT_CACHE_TTL } },
+  };
   const conversation = toMessages(history, message, groundingBlock);
+
+  // Breakpoint on the LAST message, so next turn's prefix (this whole exchange)
+  // is already warm. Anthropic silently skips blocks under its minimum cacheable
+  // size, so a short opening turn costs nothing extra.
+  const cachedConversation =
+    cachePrompt && conversation.length
+      ? conversation.map((m, i) =>
+          i === conversation.length - 1 ? { ...m, providerOptions: cacheBreakpoint } : m,
+        )
+      : conversation;
+
   const messages = cachePrompt
     ? [
-        {
-          role: "system",
-          content: systemPrompt,
-          providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } },
-        },
-        ...conversation,
+        { role: "system", content: stableSystem, providerOptions: cacheBreakpoint },
+        // Second system message, deliberately NOT cached — it is rebuilt every turn.
+        ...(volatileSystem ? [{ role: "system", content: volatileSystem }] : []),
+        ...cachedConversation,
       ]
     : conversation;
+
+  // Cache the tool schemas as their own block by marking the LAST tool. Order is
+  // preserved (object key order is insertion order), so this is the final entry
+  // Anthropic serialises and its breakpoint therefore covers every tool above it.
+  const toolNames = Object.keys(tools);
+  const cachedTools =
+    cachePrompt && toolNames.length
+      ? Object.fromEntries(
+          toolNames.map((name, i) => [
+            name,
+            i === toolNames.length - 1
+              ? { ...tools[name], providerOptions: cacheBreakpoint }
+              : tools[name],
+          ]),
+        )
+      : tools;
 
   const { result } = streamTextWithFallback(
     "chat",
     {
-      ...(cachePrompt ? {} : { system: systemPrompt }),
+      ...(cachePrompt ? {} : { system: fullSystem }),
       messages,
       // AI SDK v6: `maxSteps` was replaced with `stopWhen: stepCountIs(N)`.
       // Passing `maxSteps: 5` here is silently ignored — the SDK defaults to
@@ -93,7 +158,7 @@ export async function* chatStreamUnified({
       // text generation before propose_plan_document could run, so the closing
       // "review the brief / Build the ads" message rendered with NO plan card.
       // 12 leaves headroom for the grounding chain plus the propose call.
-      ...(hasTools && { tools, stopWhen: stepCountIs(12) }),
+      ...(hasTools && { tools: cachedTools, stopWhen: stepCountIs(12) }),
       maxTokens: 16000,
       ...(providerOptions && { providerOptions }),
       ...(abortSignal && { abortSignal }),
@@ -430,7 +495,7 @@ export async function* chatStreamUnified({
       const preambleNote = fullContent.trim()
         ? `\nYou already said: "${fullContent.trim()}" — do NOT repeat this. Continue from where you left off.`
         : "";
-      const retrySystem = `${systemPrompt}\n\n[CONTINUATION] You already called tools for the user's last message. Here are the results:\n${toolResultContext}${preambleNote}\nRespond naturally based on the tool results. Do not re-introduce yourself or narrate what you did. IMPORTANT: Do not output any XML, function_calls blocks, or tool invocations — just reply with plain conversational text.`;
+      const retrySystem = `${fullSystem}\n\n[CONTINUATION] You already called tools for the user's last message. Here are the results:\n${toolResultContext}${preambleNote}\nRespond naturally based on the tool results. Do not re-introduce yourself or narrate what you did. IMPORTANT: Do not output any XML, function_calls blocks, or tool invocations — just reply with plain conversational text.`;
 
       // Haiku for the continuation: same rationale as chatStreamWithTools —
       // the retry is an acknowledgment task, not synthesis. Force claude-haiku
@@ -476,7 +541,7 @@ export async function* chatStreamUnified({
       const { result: retryResult } = streamTextWithFallback(
         "chat",
         {
-          system: systemPrompt,
+          system: fullSystem,
           messages: toMessages(history, message, groundingBlock),
           maxTokens: 16000,
           ...(providerOptions && { providerOptions }),
@@ -574,7 +639,7 @@ export async function* chatStreamUnified({
       + Object.values(lastToolResults).reduce((n, r) => n + (r?.length || 0), 0);
     billable = estimateUsage({
       inputChars:
-        (systemPrompt || "").length
+        (fullSystem || "").length
         + (message || "").length
         + (history || []).reduce((n, h) => n + (h.content?.length || 0), 0)
         + toolChars,

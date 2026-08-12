@@ -201,7 +201,31 @@ function buildLeadFormBlock(plan) {
   return `\n[INSTANT FORM] This leads campaign uses a Meta Instant Form (a native in-ad form — no landing page) and isn't set up yet. The normal way to finish it is in the Creatives tab: click Edit on the form under Destination, add the privacy policy link (Meta mandates one), tweak the questions, and see a live preview — that saves the form onto the plan (Meta creates it at launch). Point them there. Only use create_lead_form here in chat if they'd rather set it up by chatting — in which case get the privacy policy URL + the questions first. Don't invent a privacy policy URL.`;
 }
 
-export function buildSimplePrompt({
+/**
+ * The prompt in TWO PIECES, split for prompt caching. `buildSimplePrompt` below
+ * joins them and is still the shape every caller and test uses.
+ *
+ *   stable   — Blot's voice, policy, and the planning/build/managing blocks. Pure
+ *              functions of flags that do not move mid-conversation, so the text is
+ *              byte-identical turn to turn.
+ *   volatile — everything derived from THIS turn: mentions, the active product,
+ *              knowledge blocks, drafted scenes, prior research, format coverage.
+ *
+ * WHY THE SPLIT IS WORTH A SECOND FUNCTION. Anthropic caches a PREFIX: the cached
+ * block is only a hit if every byte before its breakpoint matches. The two were
+ * concatenated, so one changed byte in the volatile tail — a new @-mention, one
+ * more drafted scene — invalidated the whole prefix INCLUDING the ~24k tokens of
+ * tool schemas sitting in front of it, and the next turn re-wrote all of it at the
+ * write premium. The ledger showed it plainly: cache_creation came back 42,461 then
+ * 41,334 then 41,150 on consecutive turns of one conversation. A cache that is
+ * re-written every turn is not a cache, it is a surcharge.
+ *
+ * ⚠️ THE CUT IS A CLEAN PREFIX AND MUST STAY ONE. Nothing may be REORDERED across
+ * it — a block that reads differently in a different position is a prompt change
+ * wearing a caching change's clothes. Adding a block? If it depends on anything
+ * per-turn it goes in `volatile`, at the end, where it already would have gone.
+ */
+export function buildSimplePromptParts({
   businessContext = "",
   campaignContext = "",
   knowledgeBlocks = "",
@@ -266,6 +290,12 @@ export function buildSimplePrompt({
   // Analyzing a live campaign → add the strict-analyst discipline (grounding, funnel diagnosis,
   // explain-first/consent, budget-move rules). Planning/converse turns don't get it.
   if (mode === "analyze" && hasCampaignContext) parts.push(CAMPAIGN_ANALYST_DISCIPLINE);
+
+  // ── THE CACHE CUT ──
+  // Everything above is stable for the whole conversation and gets the breakpoint.
+  // Everything below is rebuilt every turn. Order is unchanged across the cut.
+  const stableParts = parts.splice(0, parts.length);
+
   if (businessContext) parts.push(`\n[BUSINESS CONTEXT]\n${businessContext}`);
   if (hasCampaignContext && campaignContext) parts.push(campaignContext);
   // Per-turn directives + context the route assembled: notification / action / focused-recommendation
@@ -329,5 +359,15 @@ export function buildSimplePrompt({
   const leadFormBlock = buildLeadFormBlock(plan);
   if (leadFormBlock) parts.push(leadFormBlock);
 
-  return parts.join("\n\n");
+  return { stable: stableParts.join("\n\n"), volatile: parts.join("\n\n") };
+}
+
+/**
+ * The whole prompt as one string — the original contract, kept because every
+ * caller and test reads it. Byte-identical to what this function returned before
+ * the split: the same blocks, in the same order, joined the same way.
+ */
+export function buildSimplePrompt(args = {}) {
+  const { stable, volatile } = buildSimplePromptParts(args);
+  return [stable, volatile].filter(Boolean).join("\n\n");
 }

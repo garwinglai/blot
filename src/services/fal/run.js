@@ -174,17 +174,19 @@ function generationParams(op, input) {
   };
 }
 
-export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFAULT_TIMEOUT_MS, maxRetries = DEFAULT_MAX_RETRIES, meter }) {
-  const { slug, defaultParams } = slugOverride
-    ? { slug: slugOverride, defaultParams: {} }
-    : modelForOp(op);
-  const fal = getFalClient();
-  const mergedInput = { ...defaultParams, ...input };
-
-  // Reserve credits up front — atomic, no overspend. If they can't afford it we
-  // don't spend Fal money at all.
-  let reserved = false;
-  let reservedSplit = { fromSub: null, fromRollover: null, reservationId: null };
+/**
+ * Reserve credits for a generation we are ABOUT to pay for.
+ *
+ * Extracted from runFalOp so the QUEUED video path charges by exactly the same rules as
+ * the synchronous one. Two implementations of "what does this cost" is how a price drifts
+ * from what Fal bills us, and video is the expensive case where that matters most.
+ *
+ * @returns {Promise<{ok: true, reservedSplit: object, reserved: boolean}
+ *                  |{ok: false, error: string, suggestion: string, outOfCredits?: boolean}>}
+ *   ok:false is a REFUSAL — the caller must not spend Fal money.
+ */
+export async function reserveForOp({ op, slug, input, meter }) {
+  const none = { fromSub: null, fromRollover: null, reservationId: null };
   if (!meter?.userId || !meter?.supabase) {
     // No meter means NO reservation and NO debit — the generation still runs and
     // we pay Fal for it. On a reel that is ~$1.50-$2.00 given away per call, and
@@ -288,6 +290,9 @@ export async function runFalOp({ op, slug: slugOverride, input, timeoutMs = DEFA
         userId: meter.userId, slug, metadata: meter.metadata || {},
         fromSub: reservedSplit.fromSub, fromRollover: reservedSplit.fromRollover,
         reservationId: reservedSplit.reservationId,
+        // Refund from the SAME facts we charged from, so a per-second video
+        // comes back whole rather than at its baseline length.
+        params: generationParams(op, mergedInput),
       });
     } catch (refundErr) {
       console.error("[fal/run] credit refund after failure failed:", refundErr?.message);

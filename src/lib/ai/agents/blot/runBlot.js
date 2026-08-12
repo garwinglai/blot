@@ -18,7 +18,7 @@
 import { randomUUID } from "crypto";
 import { debitLLM } from "@/lib/billing/credits";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
-import { buildSimplePrompt } from "./simple/buildSimplePrompt";
+import { buildSimplePromptParts } from "./simple/buildSimplePrompt";
 import { renderPlanStructure } from "@/lib/ads/plan/renderPlanStructure";
 import { collectPriorResearch } from "@/lib/ads/research/priorResearch";
 import { readApprovedScenes } from "@/lib/ads/creative/approvedScenes";
@@ -474,9 +474,12 @@ async function runBlotImpl(args) {
     formatCoverage = await readFormatCoverage(supabase, userId, activeProductId).catch(() => null);
   }
 
+  // Built as { stable, volatile } so chatStreamUnified can put the cache
+  // breakpoint on the half that does not change between turns. The creative-phase
+  // prompt is a plain string; chatStreamUnified accepts either.
   const systemPrompt = simpleCreative
     ? buildSimpleCreativePrompt({ creativePhase, businessContext, timeZone, priorResearch })
-    : buildSimplePrompt({
+    : buildSimplePromptParts({
         businessContext,
         campaignContext,
         timeZone,

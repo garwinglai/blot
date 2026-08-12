@@ -190,8 +190,13 @@ export async function reserveGeneration({ userId, slug, action, params = {}, met
  */
 export async function refundGeneration({
   userId, slug, reservationId = null, fromSub = null, fromRollover = null, metadata = {},
+  // The SAME params the reservation was priced from. Only the legacy no-split
+  // path below re-derives a number, but it has to re-derive the RIGHT one: video
+  // is billed per second, so re-pricing a 10s clip without its duration refunds
+  // the 5s baseline and quietly keeps half the user's credits on OUR failure.
+  params = {},
 }) {
-  const credits = creditsForGeneration(slug);
+  const credits = creditsForGeneration(slug, params);
   const admin = createAdminClient();
   const meta = { ...metadata, slug, kind: "generation_failed" };
 

@@ -10,9 +10,25 @@
  * UNIT COSTS are measured from real usage in credit_ledger, then rounded UP, so
  * the counts below understate what a month really covers:
  *
- *   campaign — 450. A whole build conversation (intake, strategy, creative
- *              briefs, titler). Measured p50 was 154 and p75 was 453; we budget
- *              at the p75, so a heavy build still fits.
+ *   campaign — 1,200. A whole build conversation (intake, strategy, creative
+ *              briefs, titler).
+ *
+ *              ⚠️ THIS WAS 450, AND 450 WAS WRONG BY ROUGHLY 4x. It was measured
+ *              before the tool surface and planning prompt grew to their current
+ *              size, and nothing ever re-measured it. Joining credit_ledger to
+ *              campaign_plans over 14 real builds puts the true range at
+ *              1,138–7,385 credits, median ~1,900. So this card quoted a month
+ *              that did not exist — and SIGNUP_GRANT was sized off the same
+ *              fiction, which is why a tester's 3,000 free credits ran out in 12
+ *              chat turns without ever reaching a campaign.
+ *
+ *              1,200 is that median AFTER the prompt-cache fix (which stopped
+ *              re-writing the ~50k-token tools+system prefix on nearly every
+ *              turn), plus headroom. It is the one unit here that is part
+ *              projection rather than pure measurement, so it is the FIRST thing
+ *              to re-measure once post-fix builds have landed: group
+ *              credit_ledger by conversation, join campaign_plans, take the
+ *              median.
  *   analysis — 200. Measured runs landed at 33, but on a single run. Budgeted 6x
  *              above it rather than quoting a number we have one sample of.
  *   adImage  — 150. Nano Banana Pro at $0.15, its list price in GEN_COSTS_USD.
@@ -34,11 +50,24 @@
 
 import { PLANS } from "./creditConfig";
 
-const UNIT_COST = { campaign: 450, analysis: 200, landingPage: 100, adImage: 150 };
+const UNIT_COST = { campaign: 1200, analysis: 200, landingPage: 100, adImage: 150 };
 
 /**
- * Share of a month's credits each activity gets. Images dominate because they
- * are the expensive part of the work and the reason people run out.
+ * Share of a month's credits each activity gets.
+ *
+ * ⚠️ THESE FOLLOW WHERE THE MONEY ACTUALLY GOES, and it is not where this file
+ * used to assume. The old split gave images 70% and campaigns 12% on the belief
+ * that "images are the expensive part and the reason people run out". Fourteen
+ * days of real ledger says the opposite, decisively:
+ *
+ *     chat 80%   ·   images 9.7%   ·   video 6.6%   ·   everything else 3.7%
+ *
+ * The conversation IS the product and the conversation is what costs. Leaving the
+ * shares pointed at images meant the campaign count — the number a buyer actually
+ * reads — was computed from 12% of a month, so honest unit costs would have made
+ * the card claim ONE campaign on Light. The claim was only ever survivable because
+ * the unit cost underneath it was four times too low. Two errors cancelling is not
+ * a number you can ship.
  *
  * Sums to 0.98, NOT 1.0 — the slack is deliberate and explicit. It used to sum to
  * exactly 1 and rely on the floor rounding below to leave the month any headroom
@@ -46,7 +75,7 @@ const UNIT_COST = { campaign: 450, analysis: 200, landingPage: 100, adImage: 150
  * and pushed the quoted month to 97.6% of the grant on Pro. Headroom you can only
  * get by rounding is headroom you lose the next time a unit cost moves.
  */
-const SHARE = { campaign: 0.12, analysis: 0.1, landingPage: 0.06, adImage: 0.7 };
+const SHARE = { campaign: 0.55, analysis: 0.12, landingPage: 0.06, adImage: 0.25 };
 
 /** Round down to a readable step, so the card reads "60" and not "67". Floor,
  *  never round: the count has to stay under what the credits actually buy.

@@ -1,0 +1,60 @@
+/**
+ * The pricing card's four claims are a PROMISE about one month, and they are
+ * spent from ONE pool. So the only thing worth pinning here is that the four
+ * together still fit inside the grant — a claim that only holds one at a time is
+ * a claim the user will discover is false halfway through their month.
+ *
+ * This file exists because the numbers underneath it were wrong in production:
+ * UNIT_COST.campaign said 450 when real builds measured 1,138–7,385, and SHARE
+ * pointed 70% of the month at images when the ledger says chat is 80% of spend.
+ * Two errors in opposite directions kept the printed campaign count plausible.
+ * Nothing tested the pair, so nothing caught it.
+ */
+
+import { describe, it, expect } from "vitest";
+import { planCapacity, capacityCreditCost } from "../planCapacity";
+import { PLANS, PAID_PLAN_IDS } from "../creditConfig";
+
+describe("planCapacity fits the grant it is quoting", () => {
+  for (const planId of PAID_PLAN_IDS) {
+    it(`${planId}: the whole quoted month costs no more than the month's credits`, () => {
+      const grant = PLANS[planId].monthlyGrant;
+      const cost = capacityCreditCost(planId);
+      expect(cost).toBeLessThanOrEqual(grant);
+      // And it should not be so conservative the card undersells the plan.
+      expect(cost).toBeGreaterThan(grant * 0.7);
+    });
+  }
+
+  // The campaign count is the number a buyer actually reads and the offer claims
+  // "2-3 campaigns" on the cheapest paid plan. If a unit cost or share ever moves
+  // that below 2, the marketing claim is broken and this must fail loudly.
+  it("the cheapest paid plan still backs the '2-3 campaigns' claim", () => {
+    const cap = planCapacity(PAID_PLAN_IDS[0]);
+    expect(cap.campaigns).toBeGreaterThanOrEqual(3);
+  });
+
+  it("free grants no monthly capacity", () => {
+    expect(planCapacity("free")).toBeNull();
+    expect(capacityCreditCost("free")).toBe(0);
+  });
+
+  it("every quoted unit is a real, positive count", () => {
+    for (const planId of PAID_PLAN_IDS) {
+      for (const [unit, n] of Object.entries(planCapacity(planId))) {
+        expect(Number.isInteger(n), `${planId}.${unit}`).toBe(true);
+        expect(n, `${planId}.${unit}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  // A more expensive plan must never quote LESS of anything than a cheaper one.
+  it("the dearer plan quotes at least as much of everything", () => {
+    const [cheap, dear] = PAID_PLAN_IDS;
+    const a = planCapacity(cheap);
+    const b = planCapacity(dear);
+    for (const unit of Object.keys(a)) {
+      expect(b[unit], unit).toBeGreaterThanOrEqual(a[unit]);
+    }
+  });
+});

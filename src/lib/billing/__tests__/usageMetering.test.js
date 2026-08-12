@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { normalizeUsage, addUsage, hasUsage, estimateUsage, costFromProviderMetadata } from "../usage";
-import { costUsdForLLM, creditsForLLM, LLM_PRICES } from "../creditConfig";
+import {
+  costUsdForLLM, creditsForLLM, LLM_PRICES, cacheWriteMultiplier, PROMPT_CACHE_TTL,
+} from "../creditConfig";
 
 // The shape @ai-sdk/anthropic v3 actually returns through AI SDK v6. `inputTokens`
 // is the TOTAL — the provider maps it as input + cache_creation + cache_read.
@@ -77,9 +79,23 @@ describe("cache-aware pricing", () => {
   it("charges the write premium when a cache entry is created", () => {
     const p = LLM_PRICES["claude-sonnet"];
     const withWrite = costUsdForLLM("claude-sonnet", v6Usage({ input: 0, cacheWrite: 10000 }));
-    expect(withWrite).toBeCloseTo((10000 * p.input * 1.25) / 1_000_000, 10);
+    // Priced at the premium for the TTL we actually request, not a fixed number:
+    // we ask for 1h (2x input), where the 5m default would be 1.25x.
+    expect(withWrite).toBeCloseTo((10000 * p.input * cacheWriteMultiplier()) / 1_000_000, 10);
     // A write costs MORE than fresh input, and far more than a read.
     expect(withWrite).toBeGreaterThan(costUsdForLLM("claude-sonnet", v6Usage({ input: 10000 })));
+  });
+
+  // The premium is a property of the TTL, and the provider never tells us which
+  // TTL it charged — @ai-sdk/anthropic surfaces one undifferentiated
+  // `cache_creation_input_tokens`. So the rate table has to know both, and an
+  // unrecognised TTL has to guess the DEAR side: an overcharge is visible and
+  // refundable, an undercharge is silent and permanent.
+  it("prices the write premium per TTL, guessing high on an unknown one", () => {
+    expect(cacheWriteMultiplier("5m")).toBe(1.25);
+    expect(cacheWriteMultiplier("1h")).toBe(2);
+    expect(cacheWriteMultiplier("nonsense")).toBe(2);
+    expect(cacheWriteMultiplier()).toBe(cacheWriteMultiplier(PROMPT_CACHE_TTL));
   });
 
   // Models with no verified cached-input price must not silently get a discount.

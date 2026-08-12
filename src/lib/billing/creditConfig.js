@@ -291,22 +291,31 @@ export function nextCreditCycleEnd(start) {
 /**
  * Credits a brand-new account (and waitlist members) receive to try Blot.
  *
- * SIZED AGAINST planCapacity.js's measured unit costs, not picked round. A trial
- * that ends before the user sees an ad is worth nothing to us, and the first
- * campaign is the only thing this grant has to buy:
+ * SIZED AGAINST planCapacity.js's unit costs, not picked round. A trial that ends
+ * before the user sees an ad is worth nothing to us, and the first campaign is
+ * the only thing this grant has to buy:
  *
- *   landing page read     100
- *   campaign build convo  450   (the measured p75 — a heavy build still fits)
- *   3 ad images           450   (buildCampaignStructure's default ads_per_ad_set)
- *   one analysis          200
- *   ------------------------
- *                       1,200
+ *   landing page read       100
+ *   campaign build convo  1,200   (planCapacity's UNIT_COST.campaign)
+ *   3 ad images             450   (buildCampaignStructure's default ads_per_ad_set)
+ *   one analysis            200
+ *   --------------------------
+ *                         1,950
  *
- * At 1,000 that did not fit: the build plus its images alone was 900, so the
- * grant ran dry on the first creative the user asked to redo. Images are 150 each
- * and redoing creative is exactly what a new user does, so the headroom above the
- * 1,200 floor is the point — 3,000 leaves ~12 image regenerations, or a second
- * campaign, before anyone has to decide whether to pay.
+ * ⚠️ THIS SUM WAS 1,200 AND IT WAS FICTION. It used 450 for the build
+ * conversation, a figure planCapacity had not re-measured in a long time; real
+ * builds ran 1,138–7,385 credits. So the arithmetic that "proved" 3,000 was
+ * generous was out by ~4x on its largest line, and in practice a tester burned
+ * the whole grant in 12 chat turns and 28 minutes WITHOUT REACHING A CAMPAIGN AT
+ * ALL. The number below did not move; the honesty of the case for it did.
+ *
+ * 3,000 now leaves ~1,050 over one complete campaign — about seven image
+ * regenerations, which is what a new user actually spends their trial doing.
+ * That is thinner headroom than this comment used to claim. If post-fix
+ * measurement lands the build above ~1,400, RAISE THIS rather than let a trial
+ * end mid-build again: at the peg a 5,000-credit grant costs us $5 of COGS
+ * against a $59 first month, and a trial that never produced an ad converts at
+ * zero.
  */
 export const SIGNUP_GRANT = 3000;
 
@@ -434,12 +443,34 @@ export const LLM_PRICES = {
 const DEFAULT_LLM_PRICE = LLM_PRICES["claude-sonnet"];
 
 /**
- * Anthropic charges a premium to WRITE a prompt-cache entry (1.25x input for the
- * 5-minute TTL) and a deep discount to read one back (the `cacheRead` prices
- * above). Writing is still worth it: one write pays for itself after a single
- * read, and a long conversation reads the same prefix on every turn.
+ * Anthropic charges a premium to WRITE a prompt-cache entry and a deep discount to
+ * read one back (the `cacheRead` prices above). Writing is still worth it: one
+ * write pays for itself after a single read, and a long conversation reads the
+ * same prefix on every turn.
+ *
+ * THE WRITE PREMIUM DEPENDS ON THE TTL WE ASK FOR, so this cannot be one constant:
+ *   5m → 1.25x input
+ *   1h → 2.00x input
+ *
+ * ⚠️ THE TTL LIVES HERE, IN THE PRICING FILE, AND chatStreamUnified IMPORTS IT.
+ * That direction is deliberate and load-bearing. The provider reports cache
+ * creation as ONE number (`cache_creation_input_tokens`) with no TTL attached —
+ * @ai-sdk/anthropic does not surface Anthropic's per-TTL split — so nothing in the
+ * usage payload can tell us which rate we were charged. If the request said "1h"
+ * while this file still said 1.25x, every chat turn would bill 37.5% under what we
+ * actually pay on the single largest line of the bill, silently and forever. One
+ * constant, imported by the code that sends it, is the only shape where the price
+ * cannot drift from the request.
  */
-const CACHE_WRITE_MULTIPLIER = 1.25;
+export const PROMPT_CACHE_TTL = "1h";
+
+const CACHE_WRITE_MULTIPLIER_BY_TTL = { "5m": 1.25, "1h": 2 };
+
+/** Write premium for a TTL. An unrecognised TTL bills at the DEAREST rate we know:
+ *  same rule as the unpriced-slug fallbacks above, and for the same reason — an
+ *  overcharge is visible and refundable, an undercharge is silent and permanent. */
+export const cacheWriteMultiplier = (ttl = PROMPT_CACHE_TTL) =>
+  CACHE_WRITE_MULTIPLIER_BY_TTL[ttl] ?? Math.max(...Object.values(CACHE_WRITE_MULTIPLIER_BY_TTL));
 
 /**
  * Real dollar cost of one LLM call from its token usage.
@@ -479,7 +510,7 @@ export function costUsdForLLM(model, usage = {}) {
   const inputUsd =
     freshInput * p.input
     + u.cacheReadTokens * cacheReadPrice
-    + u.cacheWriteTokens * p.input * CACHE_WRITE_MULTIPLIER;
+    + u.cacheWriteTokens * p.input * cacheWriteMultiplier();
 
   return (inputUsd + u.outputTokens * p.output) / 1_000_000;
 }
