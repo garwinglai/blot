@@ -103,7 +103,16 @@ const adSceneInputSchema = z.object({
   // only argument that gets read.
   on_image_text: z.string().max(60).optional()
     .describe(
-      "The claim to SET IN THE PICTURE for this ad, in a few words. It must hit the PAIN and "
+      // ⚠️ OMIT IT FOR VIDEO, and that is not the same instruction as "it will be
+      // ignored for video". The tool already refuses to draw words on a clip's frame,
+      // and stopped echoing them back — but the model READS BACK WHAT IT PASSED, so it
+      // still told the owner "On-image text: 'Toss it in. Pull it out clean.'" about an
+      // ad that will carry no words. The only fix is for it not to be written.
+      "OMIT THIS ENTIRELY when media_format is \"video\" — a clip carries no words (they "
+      + "warp over five seconds, and a video ad's wording lives in its primary text and "
+      + "headline). Passing it for a video is not just ignored, it makes you promise the "
+      + "owner text the ad will not have. "
+      + "For an IMAGE ad: the claim to SET IN THE PICTURE for this ad, in a few words. It must hit the PAIN and "
       + "name the THING, so a stranger who reads only these words knows what is being sold: "
       + "\"Fire your Meta ads agency\", \"Meta campaigns in 60 seconds\", \"$3k/mo agency work "
       + "for $59\". A claim that could belong to any company in any category is a wasted ad — "
@@ -444,6 +453,7 @@ export function createProposeAdScenesTool(context) {
           // frame will not have. That is the original bug inverted: the approval and the
           // artefact still disagree, just in the other direction.
           on_image_text: isVideo ? null : (ad.on_image_text || null),
+          is_video: isVideo,
         };
       }));
 
@@ -477,6 +487,12 @@ export function createProposeAdScenesTool(context) {
           // Quote these words to the user. They are going ON the picture, they are the
           // only argument a scroller reads, and they are the easiest thing to get wrong.
           ...(s.on_image_text ? { words_on_the_picture: s.on_image_text } : {}),
+          // ⚠️ SAY THIS OUT LOUD FOR A VIDEO. Belt and braces on the same failure: the
+          // model narrates its own arguments, so a video ad needs an explicit "there are
+          // no words" in the result or it reads its on_image_text back to the owner.
+          ...(s.is_video
+            ? { words_on_the_picture: "NONE — this ad is a video. Do NOT mention any on-image text, headline or annotation when you describe this shot." }
+            : {}),
           ...(s.reference_asset_id
             ? {
                 copies_the_users_shared_image: true,

@@ -762,6 +762,19 @@ describe("what the owner is told a video ad says", () => {
     expect(JSON.stringify(await result("video"))).not.toMatch(/Toss it in the wash/);
   });
 
+  // ⚠️ Suppressing the echo was NOT enough live: the model narrates its own arguments, so
+  // it still told the owner "On-image text: 'Toss it in. Pull it out clean.'" about an ad
+  // that carries none. The result has to say so explicitly.
+  it("tells the model out loud there are no words, so it stops reading its own input back", async () => {
+    const out = await result("video");
+    expect(JSON.stringify(out)).toMatch(/NONE/);
+    expect(JSON.stringify(out)).toMatch(/Do NOT mention any on-image text/i);
+  });
+
+  it("says nothing of the kind for an image ad", async () => {
+    expect(JSON.stringify(await result("image"))).not.toMatch(/Do NOT mention any on-image text/i);
+  });
+
   it("still surfaces the claim for an image ad, which needs it", async () => {
     expect(JSON.stringify(await result("image"))).toMatch(/Toss it in the wash/);
   });
