@@ -16,6 +16,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { chatGeneratedPrefix } from "@/services/assets/persistGeneratedImage";
+import { chatGeneratedVideoPrefix } from "@/services/assets/persistGeneratedVideo";
 import { compactFormatMenu } from "@/playbooks/formatSelectionPlaybook";
 import { resolveAssetMedia } from "@/services/assets/resolveAssetUrls";
 
@@ -42,6 +43,52 @@ async function resolveGeneratedImageUrl(supabase, userId, conversationId, imageI
     if (hit?.url) return hit.url;
   }
   return null;
+}
+
+/**
+ * A freshly generated CLIP's url, from the conversation rather than the library.
+ *
+ * ⚠️ WITHOUT THIS THE ANALYSIS PATH CANNOT SHIP A VIDEO IT JUST MADE. `video_asset_id`
+ * resolves through resolveAssetMedia, which reads the `assets` table — but a generated reel
+ * is deliberately NOT written there (emitGeneratedImage's comment explains the rule: a
+ * generation is a proposal until the owner promotes it, and saving on creation filled the
+ * library with rejects). So the id generate_reel hands back is an ENVELOPE id, the lookup
+ * missed, and the owner got "I couldn't find that video in your library" about a clip that
+ * had just played in front of them.
+ *
+ * Images already had this resolver. Video did not, so the two halves of the same feature
+ * disagreed about where a generation lives. This is the video twin, storage-first for the
+ * same reason: the bytes are written synchronously at generation (the envelope id IS the
+ * filename), so a clip is findable before the assistant message carrying its metadata has
+ * persisted at turn end.
+ */
+async function resolveGeneratedVideoUrl(supabase, userId, conversationId, videoId) {
+  if (!supabase || !conversationId || !videoId) return null;
+  // ⚠️ NEVER THROWS. A lookup that cannot run must read as "not found", not take the tool
+  // down: the owner is mid-approval on a real ad, and a crash here loses the whole turn
+  // where a null just asks them to pick a different clip.
+  try {
+  if (userId) {
+    const prefix = chatGeneratedVideoPrefix(userId, conversationId);
+    const { data: files } = await supabase.storage.from("videos").list(prefix, { limit: 1000 });
+    const file = (files || []).find((f) => f.name.startsWith(videoId));
+    if (file) {
+      const { data: signed } = await supabase.storage.from("videos").createSignedUrl(`${prefix}/${file.name}`, SIGNED_TTL);
+      if (signed?.signedUrl) return signed.signedUrl;
+    }
+  }
+  const { data } = await supabase
+    .from("chat_messages").select("metadata")
+    .eq("conversation_id", conversationId).order("created_at", { ascending: false }).limit(30);
+  for (const m of data || []) {
+    const hit = (m.metadata?.generated_videos || []).find((g) => g.id === videoId);
+    if (hit?.url) return hit.url;
+  }
+  return null;
+  } catch (err) {
+    console.warn("[proposeCreative] generated-video lookup failed:", err?.message);
+    return null;
+  }
 }
 
 export function createProposeCreativeTool(context) {
@@ -129,9 +176,15 @@ export function createProposeCreativeTool(context) {
       // Video: run a clip the owner already has (shared or generated earlier) as
       // a video ad. generate_ad makes images, so the clip must exist in the library.
       if (video_asset_id) {
+        // A library asset first, then a clip generated in THIS conversation. Both are
+        // legitimate sources and the model cannot reasonably know which kind of id it holds.
         const media = (await resolveAssetMedia(supabase, userId, [video_asset_id]))[video_asset_id];
-        if (!media?.url || !media.isVideo) {
-          return JSON.stringify({ error: "I couldn't find that video in your library (or it isn't a video). Pick a clip the owner shared or generated." });
+        const generatedUrl = media?.isVideo && media?.url
+          ? null
+          : await resolveGeneratedVideoUrl(supabase, userId, conversationId, video_asset_id);
+        const videoUrl = (media?.isVideo && media?.url) || generatedUrl;
+        if (!videoUrl) {
+          return JSON.stringify({ error: "I couldn't find that video (not in the library, and not generated in this chat). Generate the clip first, or pick one the owner shared." });
         }
         return JSON.stringify({
           pending_action: {
@@ -139,7 +192,7 @@ export function createProposeCreativeTool(context) {
             payload: {
               ...basePayload,
               media_type: "video",
-              video_url: media.url,
+              video_url: videoUrl,
               ...(headline && { headline }),
               ...(description && { description }),
             },
