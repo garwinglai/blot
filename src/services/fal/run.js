@@ -143,7 +143,7 @@ function withTimeout(promise, ms) {
 
 /**
  * @param {Object} args
- * @param {"edit"|"remove_bg"|"upscale"|"inpaint"|"segment"|"reel"} args.op — used for logging + registry lookup
+ * @param {"edit"|"remove_bg"|"upscale"|"inpaint"|"segment"|"reel"|"reference_reel"} args.op — used for logging + registry lookup
  * @param {string} [args.slug] — explicit model slug override. When given, skips the
  *   op→model registry (used by reels, where the user picks the model at runtime and
  *   the caller has already built the full model-specific input).

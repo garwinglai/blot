@@ -146,6 +146,42 @@ export const REEL_MODELS = {
 
 export const DEFAULT_REEL_MODEL = "seedance";
 
+// ── Reference-to-video (product-accurate motion) ────────────────────────────
+// A DIFFERENT capability to the three above, not another entry in that list.
+// Image-to-video animates ONE frame, so the product is only right if it was
+// already right in the frame you fed it. Reference-to-video takes the product (and
+// a person, a logo, a scene still) as tracked REFERENCES and builds a new shot
+// around them — which is how you get "the pad in a styled living room" or "someone
+// setting it down" with the real product rather than a lookalike.
+//
+// Its input contract is unlike the i2v models — named references addressed from
+// inside the prompt as @Image1 / @Element1 — so it gets its own op rather than
+// being bent into buildInput({ imageUrl }).
+//
+// Schema verified against the Fal OpenAPI 2026-08-12:
+//   prompt          required, max 2500 chars, references written as @Image1/@Element1
+//   image_urls      string[]  — simple references
+//   elements        [{ frontal_image_url, reference_image_urls[1..3] }] — locked identity
+//   duration        STRING "3".."10" (default "5")
+//   aspect_ratio    "16:9" | "9:16" | "1:1" (default 16:9 — we default 9:16 for feed)
+//   no negative_prompt, no cfg_scale (unlike the Kling i2v entry above)
+export const REFERENCE_VIDEO_MODEL = {
+  id: "kling-o1-ref",
+  label: "Kling O1 Reference",
+  slug: process.env.REEL_MODEL_KLING_REF || "fal-ai/kling-video/o1/reference-to-video",
+  // Fal's own limit: elements + reference images + start frame must not exceed 7.
+  maxInputs: 7,
+  maxPromptChars: 2500,
+  buildInput: ({ imageUrls, elements, prompt, durationSec, aspectRatio }) => ({
+    prompt,
+    duration: String(durationSec || DURATION_DEFAULT_SEC),
+    aspect_ratio: aspectRatio || "9:16",
+    ...(imageUrls?.length ? { image_urls: imageUrls } : {}),
+    ...(elements?.length ? { elements } : {}),
+  }),
+};
+
+
 /**
  * Ranking for Auto. A rank for ordering, never a score to combine with anything.
  *
