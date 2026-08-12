@@ -215,13 +215,30 @@ export function createGenerateReelTool(context) {
       // matters most here.
       const progress = startImageProgress(context, ["Animating your clip", "Saving your clip"]);
       try {
+        // ⚠️ WHICH PATH, and it is not a style choice — see RENDER_PATH_FACTS.
+        //
+        // Animating a frame INHERITS THAT FRAME'S SHAPE: a 2048x2048 product photo
+        // came back as a 960x960 clip live, no matter what aspect_ratio asked for. So
+        // a square catalog photo cannot become the 9:16 ad that earns Reels delivery
+        // by animating it — and the model would also have to invent a whole scene
+        // around a locked square frame, which is where warping comes from.
+        //
+        // A clip OF A PRODUCT therefore passes the photo as a tracked REFERENCE and
+        // lets the model compose the vertical scene around the real product. A clip
+        // of an ad image the owner already approved still animates that image: it is
+        // the ad already, at its own ratio, and rebuilding it would change it.
+        const frame = approved.source_image_url || image_url;
+        const isProductClip = (approved.product_ids || []).length > 0;
         const result = await renderVideo({
-          intent: "motion",
+          intent: isProductClip ? "scene" : "motion",
           approvedPrompt: approved.prompt,
-          imageUrl: approved.source_image_url || image_url,
+          ...(isProductClip
+            ? { referenceImageUrls: [frame], aspectRatio: "9:16" }
+            : { imageUrl: frame }),
           durationSec: duration ? Number(duration) : undefined,
           // The user picks the reel model in the composer; the LLM never chooses.
-          model: context?.videoModel,
+          // Reference-to-video has one model, so this only applies to the frame path.
+          ...(isProductClip ? {} : { model: context?.videoModel }),
           ctx: context,
         });
         if (!result.ok) {
