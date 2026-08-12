@@ -331,6 +331,55 @@ describe("the approved shot renders at the length it was written for", () => {
     expect(out.suggestion).toMatch(/REWRITE it as the single moment/);
   });
 
+  /**
+   * ⚠️ THE WORDS HAVE TO SURVIVE THE APPROVAL TURN TOO, for exactly the same reason as the
+   * duration: the approval passes draft_id and NOTHING else, so anything that lives only in
+   * the drafting turn's arguments is gone by the time the clip renders.
+   *
+   * This is not hypothetical. The campaign path burns a hook / proof / ask onto every clip
+   * and this tool passed no lines at all, so the analysis-recommended creative came out
+   * WORDLESS while the campaign creative for the same product carried text — same renderer,
+   * two different ads, decided by which door the user came through.
+   */
+  it("carries the approved words through to the render", async () => {
+    const { tool, conversation } = toolFor(withPhoto());
+    const lines = ["Reusable. Washable. Actually stylish.", "Shop NomoHaus"];
+    const drafted = JSON.parse(
+      await tool.execute({ product_id: PAD_ID, motion_prompt: ONE_BEAT, duration: "5", lines }),
+    );
+    // Read back for approval: the owner approves the TEXT, not just the footage.
+    expect(drafted.on_screen_text).toEqual(lines);
+    expect(draftOf(conversation).lines).toEqual(lines);
+
+    renderVideo.mockClear();
+    await tool.execute({ draft_id: drafted.draft_id });
+    expect(renderVideo.mock.calls.at(-1)[0].lines).toEqual(lines);
+  });
+
+  // ⚠️ The id is the hash of the shot. Hash the frame and motion only, and rewording the
+  // hook re-mints the SAME id — mergeChatDrafts treats it as the draft already on file and
+  // keeps the OLD words, so "change the hook" appears to work and renders the old text.
+  it("gives a words-only change its own draft", async () => {
+    const { tool } = toolFor(withPhoto());
+    const a = JSON.parse(await tool.execute({
+      product_id: PAD_ID, motion_prompt: ONE_BEAT, duration: "5", lines: ["Hook one"],
+    }));
+    const b = JSON.parse(await tool.execute({
+      product_id: PAD_ID, motion_prompt: ONE_BEAT, duration: "5", lines: ["Hook two"],
+    }));
+    expect(b.draft_id).not.toBe(a.draft_id);
+  });
+
+  it("still renders a wordless clip when the user just wants a photo animated", async () => {
+    const { tool } = toolFor(withPhoto());
+    const drafted = JSON.parse(
+      await tool.execute({ product_id: PAD_ID, motion_prompt: ONE_BEAT, duration: "5" }),
+    );
+    renderVideo.mockClear();
+    await tool.execute({ draft_id: drafted.draft_id });
+    expect(renderVideo.mock.calls.at(-1)[0].lines).toEqual([]);
+  });
+
   it("offers only the length it can actually deliver", () => {
     const { tool } = toolFor(withPhoto());
     const duration = tool.inputSchema.shape.duration;
