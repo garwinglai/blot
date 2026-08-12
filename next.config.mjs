@@ -8,6 +8,15 @@ const nextConfig = {
   devIndicators: {
     position: "top-right",
   },
+  // ⚠️ NEVER BUNDLE A PACKAGE WHOSE VALUE IS A PATH TO ITSELF.
+  //
+  // ffmpeg-static exports the absolute path of a binary sitting next to its own JS,
+  // computed from __dirname. Webpack bundled it into .next/server/vendor-chunks/, so that
+  // path resolved to a file that does not exist and every burn failed with
+  // "spawn .../.next/server/vendor-chunks/ffmpeg ENOENT". It passed every unit test, because
+  // vitest does not bundle — so the symptom only appeared in the running app, as ad clips
+  // silently shipping with no text on them (the overlay degrades rather than failing).
+  serverExternalPackages: ["ffmpeg-static"],
   // Force-include files the tracer can't discover by following JS requires.
   //
   // sharp: the platform binding (@img/sharp-<platform>) is require()d, so the tracer
@@ -29,6 +38,11 @@ const nextConfig = {
       "./node_modules/@img/sharp-linux-*/**",
       "./node_modules/@img/sharp-darwin-*/**",
       "./public/fonts/**",
+      // The ffmpeg binary is fetched by ffmpeg-static's postinstall and referenced only as a
+      // runtime path string, so nothing in JS points at it for the tracer to follow. Without
+      // this it is absent in production and text overlay is silently off — the same failure
+      // mode as the fonts above.
+      "./node_modules/ffmpeg-static/**",
     ],
   },
   images: {

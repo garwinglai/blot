@@ -6,7 +6,7 @@
 
 import { describe, it, expect } from "vitest";
 import {
-  readingTimeSec, planPlates, safeBand, drawTextPlate, PLATE_WIDTH, PLATE_HEIGHT,
+  readingTimeSec, planPlates, safeBand, drawTextPlate, measureTextBlock, PLATE_WIDTH, PLATE_HEIGHT,
 } from "../textPlate";
 import { REELS_SAFE_ZONE } from "@/playbooks/videoAdPlaybook";
 
@@ -141,11 +141,36 @@ describe("drawing a plate", () => {
     expect(buf).toBeInstanceOf(Buffer);
   });
 
-  it("honours the anchor", async () => {
-    const upper = await drawTextPlate({ text: "Machine washable", anchor: "upper" });
-    const lower = await drawTextPlate({ text: "Machine washable", anchor: "lower" });
-    // Different vertical placement means different bytes.
-    expect(upper.equals(lower)).toBe(false);
+  // ⚠️ Replaced the old "upper"/"lower" anchor. Two positions was the whole problem: live, a
+  // hook landed across a striped pet pad because BOTH were busy, and choosing the better of
+  // two wrong answers is not choosing. Placement is now a measured y.
+  it("honours a measured y position", async () => {
+    const high = await drawTextPlate({ text: "Machine washable", topY: 300 });
+    const low = await drawTextPlate({ text: "Machine washable", topY: 900 });
+    expect(high.equals(low)).toBe(false);
+  });
+
+  it("clamps a y outside the safe band back inside it", async () => {
+    // Meta's UI covers the top 14% and bottom 35%; text there is hidden, not subtle.
+    const wayHigh = await drawTextPlate({ text: "Machine washable", topY: -500 });
+    const atTop = await drawTextPlate({ text: "Machine washable", topY: 0 });
+    expect(wayHigh.equals(atTop)).toBe(true);
+  });
+
+  it("draws a wash behind the words only when asked", async () => {
+    const plain = await drawTextPlate({ text: "Machine washable", topY: 400 });
+    const washed = await drawTextPlate({ text: "Machine washable", topY: 400, scrim: true });
+    // ⚠️ Only that they DIFFER. An earlier version asserted the washed plate was bigger,
+    // which is an assumption about PNG compression rather than a property of the design — a
+    // smooth gradient can encode smaller than the glyphs it sits behind.
+    expect(plain.equals(washed)).toBe(false);
+  });
+
+  it("measures a block before anything is drawn, and a longer line is taller", async () => {
+    const short = await measureTextBlock({ text: "Machine washable" });
+    const long = await measureTextBlock({ text: "Toss it in the wash and pull it out clean every single time" });
+    expect(short).toBeGreaterThan(0);
+    expect(long).toBeGreaterThanOrEqual(short);
   });
 
   it("honours a brand colour", async () => {

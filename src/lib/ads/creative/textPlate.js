@@ -146,7 +146,11 @@ function fitLines(ctx, text, band, { maxLines = 3, startPx = 96, minPx = 44, wei
  * @param {Object} args
  * @param {string} args.text
  * @param {string} [args.color] — brand accent; falls back to a near-black that reads on most footage.
- * @param {"upper"|"lower"} [args.anchor] — where in the safe band the words sit.
+ * @param {number} [args.topY] — where the block starts, chosen by measuring the footage.
+ *   ⚠️ Replaces the old "upper"|"lower" anchor, which only ever offered two positions and put
+ *   a hook straight across a striped pet pad because both of them were busy.
+ * @param {boolean} [args.scrim] — lay a soft wash behind the words. Set when the calmest strip
+ *   available is still busy enough that type alone will not hold.
  * @param {number} [args.width]
  * @param {number} [args.height]
  * @returns {Promise<Buffer|null>} PNG bytes, or null if canvas is unavailable here.
@@ -154,7 +158,8 @@ function fitLines(ctx, text, band, { maxLines = 3, startPx = 96, minPx = 44, wei
 export async function drawTextPlate({
   text,
   color = "#111111",
-  anchor = "upper",
+  topY = null,
+  scrim = false,
   width = PLATE_WIDTH,
   height = PLATE_HEIGHT,
 } = {}) {
@@ -169,10 +174,25 @@ export async function drawTextPlate({
   const fit = fitLines(ctx, line, band, {});
 
   const blockHeight = fit.lines.length * fit.lineHeight;
-  // "upper" sits a third into the band; "lower" rests on its floor. Both stay inside it.
-  const top = anchor === "lower"
-    ? band.y + band.height - blockHeight
-    : band.y + Math.round(band.height * 0.18);
+  // Clamped into the safe band whatever the caller asked for: a measured y is still only a
+  // suggestion, and text under Meta's own interface is not read, it is hidden.
+  const top = topY == null
+    ? band.y + Math.round(band.height * 0.18)
+    : Math.max(band.y, Math.min(topY, band.y + band.height - blockHeight));
+
+  // ⚠️ A WASH, NOT A BOX. Only drawn when the footage behind is too busy for type alone —
+  // live, "biohazard" in terracotta over red-and-white stripes was unreadable. A soft
+  // horizontal gradient keeps contrast without adding a hard-edged banner, which is the
+  // fastest way to make a reel look like an ad.
+  if (scrim) {
+    const pad = Math.round(fit.size * 0.5);
+    const g = ctx.createLinearGradient(0, top - pad, 0, top + blockHeight + pad);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(0.5, "rgba(0,0,0,0.55)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, top - pad, width, blockHeight + pad * 2);
+  }
 
   // ⚠️ A SHADOW, NOT A BOX. Ad text needs to survive whatever footage is behind it, and a
   // filled panel is the single fastest way to make a reel look like an ad. A soft drop
@@ -190,4 +210,20 @@ export async function drawTextPlate({
   });
 
   return canvas.toBuffer("image/png");
+}
+
+/**
+ * How tall this line will be once wrapped and fitted — WITHOUT drawing it.
+ *
+ * The placement search needs this first: looking for a calm strip the size of an arbitrary
+ * third of the safe area finds gaps the text does not fit in, and misses gaps it would.
+ */
+export async function measureTextBlock({ text, width = PLATE_WIDTH, height = PLATE_HEIGHT } = {}) {
+  const line = String(text || "").trim();
+  if (!line) return 0;
+  const canvasMod = await loadCanvas();
+  if (!canvasMod) return Math.round(height / 6);
+  const ctx = canvasMod.createCanvas(width, height).getContext("2d");
+  const fit = fitLines(ctx, line, safeBand(width, height), {});
+  return fit.lines.length * fit.lineHeight;
 }

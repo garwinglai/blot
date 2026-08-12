@@ -32,46 +32,78 @@ function frameWith({ upper, lower, upperStripes = false, lowerStripes = false })
   return ctx;
 }
 
-describe("choosing where the words go", () => {
-  it("prefers the calm band over the busy one", () => {
-    // Upper flat, lower striped — the real case.
-    const ctx = frameWith({ upper: "#EDEAE4", lower: "#B03A2E", lowerStripes: true });
-    expect(choosePlacement(ctx).anchor).toBe("upper");
-  });
+/**
+ * ⚠️ IT USED TO COMPARE EXACTLY TWO BANDS and take the quieter one. Live 2026-08-12 that put
+ * "Your dog's pad shouldn't be a biohazard" across the pad and the hand holding it, in
+ * terracotta on red-and-white stripes, because BOTH candidates were busy — and choosing the
+ * better of two wrong answers is not choosing. It now scans the whole safe area.
+ */
+describe("finding a calm strip for the words", () => {
+  const BLOCK = 220;
 
-  it("goes lower when the busy band is on top", () => {
-    const ctx = frameWith({ upper: "#B03A2E", upperStripes: true, lower: "#EDEAE4" });
-    expect(choosePlacement(ctx).anchor).toBe("lower");
-  });
-
-  // ⚠️ THE POINT OF USING VARIANCE. Mean alone calls a black-and-white striped band
-  // "mid-grey, fine" — which is how text ended up on the pad in the first place.
-  it("rejects a busy band that averages out to a comfortable mid-grey", () => {
-    const ctx = frameWith({ upper: "#7F7F7F", lower: "#000000", lowerStripes: true });
-    expect(choosePlacement(ctx).anchor).toBe("upper");
-  });
-
-  it("asks for light type on a dark background", () => {
-    const ctx = frameWith({ upper: "#111111", lower: "#111111" });
-    expect(choosePlacement(ctx).dark).toBe(true);
-  });
-
-  it("keeps brand type on a light background", () => {
-    const ctx = frameWith({ upper: "#F4F1EC", lower: "#F4F1EC" });
-    expect(choosePlacement(ctx).dark).toBe(false);
-  });
-
-  it("never places outside the safe band, whichever it picks", () => {
-    // Both anchors resolve inside safeBand by construction; assert the contract holds.
-    const band = safeBand();
-    expect(band.y).toBeGreaterThan(0);
-    expect(band.y + band.height).toBeLessThan(PLATE_HEIGHT);
-    for (const fixture of [
-      { upper: "#000", lower: "#FFF" },
-      { upper: "#FFF", lower: "#000" },
-    ]) {
-      expect(["upper", "lower"]).toContain(choosePlacement(frameWith(fixture)).anchor);
+  /** A frame that is flat everywhere except one horizontal stripe band. */
+  function frameWithBusyStripeAt(y, h) {
+    const c = createCanvas(PLATE_WIDTH, PLATE_HEIGHT);
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#EDEAE4";
+    ctx.fillRect(0, 0, PLATE_WIDTH, PLATE_HEIGHT);
+    // Alternating hard stripes: same average as the wall, wildly higher variance.
+    for (let s = 0; s < h; s += 24) {
+      ctx.fillStyle = s % 48 === 0 ? "#B03A2E" : "#FFFFFF";
+      ctx.fillRect(0, y + s, PLATE_WIDTH, 24);
     }
+    return ctx;
+  }
+
+  it("avoids a busy band in the MIDDLE of the safe area, which two candidates would miss", () => {
+    const band = safeBand();
+    const busyTop = band.y + Math.round(band.height * 0.35);
+    const { topY } = choosePlacement(frameWithBusyStripeAt(busyTop, 400), PLATE_WIDTH, PLATE_HEIGHT, BLOCK);
+    // The chosen block must not overlap the stripes.
+    const overlaps = topY < busyTop + 400 && topY + BLOCK > busyTop;
+    expect(overlaps).toBe(false);
+  });
+
+  it("stays inside the safe band", () => {
+    const band = safeBand();
+    const { topY } = choosePlacement(frameWithBusyStripeAt(band.y, 300), PLATE_WIDTH, PLATE_HEIGHT, BLOCK);
+    expect(topY).toBeGreaterThanOrEqual(band.y);
+    expect(topY + BLOCK).toBeLessThanOrEqual(band.y + band.height);
+  });
+
+  it("asks for light type on dark footage", () => {
+    const c = createCanvas(PLATE_WIDTH, PLATE_HEIGHT);
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#0E0E0E";
+    ctx.fillRect(0, 0, PLATE_WIDTH, PLATE_HEIGHT);
+    expect(choosePlacement(ctx, PLATE_WIDTH, PLATE_HEIGHT, BLOCK).dark).toBe(true);
+  });
+
+  it("keeps brand type on flat light footage, and asks for no wash", () => {
+    const c = createCanvas(PLATE_WIDTH, PLATE_HEIGHT);
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#F4F1EC";
+    ctx.fillRect(0, 0, PLATE_WIDTH, PLATE_HEIGHT);
+    const out = choosePlacement(ctx, PLATE_WIDTH, PLATE_HEIGHT, BLOCK);
+    expect(out.dark).toBe(false);
+    expect(out.scrim).toBe(false);
+  });
+
+  // ⚠️ The case that has no good answer: busy EVERYWHERE. Then the words need help, and a
+  // wash behind them is the difference between deliberate and broken.
+  it("asks for a wash when every strip is busy", () => {
+    const c = createCanvas(PLATE_WIDTH, PLATE_HEIGHT);
+    const ctx = c.getContext("2d");
+    for (let y = 0; y < PLATE_HEIGHT; y += 24) {
+      ctx.fillStyle = (y / 24) % 2 === 0 ? "#111111" : "#FFFFFF";
+      ctx.fillRect(0, y, PLATE_WIDTH, 24);
+    }
+    expect(choosePlacement(ctx, PLATE_WIDTH, PLATE_HEIGHT, BLOCK).scrim).toBe(true);
+  });
+
+  it("reports the variance it settled for, so a bad frame is diagnosable", () => {
+    const out = choosePlacement(frameWithBusyStripeAt(600, 200), PLATE_WIDTH, PLATE_HEIGHT, BLOCK);
+    expect(Number.isFinite(out.variance)).toBe(true);
   });
 
   it("works at a non-standard frame size", () => {
@@ -79,7 +111,9 @@ describe("choosing where the words go", () => {
     const ctx = c.getContext("2d");
     ctx.fillStyle = "#EEE";
     ctx.fillRect(0, 0, 720, 1280);
-    expect(["upper", "lower"]).toContain(choosePlacement(ctx, 720, 1280).anchor);
+    const out = choosePlacement(ctx, 720, 1280, 150);
+    const band = safeBand(720, 1280);
+    expect(out.topY).toBeGreaterThanOrEqual(band.y);
   });
 });
 

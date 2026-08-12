@@ -40,7 +40,9 @@ import { join } from "path";
 import { promisify } from "util";
 
 import { loadCanvas } from "@/services/creative/loadCanvas";
-import { drawTextPlate, planPlates, PLATE_WIDTH, PLATE_HEIGHT, safeBand } from "./textPlate";
+import {
+  drawTextPlate, planPlates, measureTextBlock, PLATE_WIDTH, PLATE_HEIGHT, safeBand,
+} from "./textPlate";
 
 const run = promisify(execFile);
 
@@ -80,26 +82,45 @@ function measureBand(ctx, x, y, w, h) {
 }
 
 /**
- * Pick where a plate should sit, by looking at the frame it will sit on.
+ * Find the calmest place in the safe area for a block of text this tall.
  *
- * Candidate bands are the top and bottom thirds of the SAFE area (never outside it — Meta's
- * interface covers the top 14% and bottom 35%). The calmest band wins, because flat
- * backgrounds hold text and busy ones do not.
+ * ⚠️ THIS USED TO COMPARE EXACTLY TWO BANDS — the top third of the safe area and the bottom
+ * third — and take the quieter one. Live 2026-08-12 that put "Your dog's pad shouldn't be a
+ * biohazard" straight across the pad and the hand holding it, in terracotta on red stripes,
+ * because BOTH candidates were busy and the less-bad one is still bad. Picking the better of
+ * two wrong answers is not choosing.
  *
- * @returns {{anchor: "upper"|"lower", dark: boolean}} where to put it, and whether the
- *   background is dark enough to need light type.
+ * So it scans the whole safe area in overlapping strips and takes the minimum-variance one.
+ * Variance rather than brightness, for the reason in measureBand: a black-and-white striped
+ * band averages to a comfortable mid-grey and is readable in no colour at all.
+ *
+ * @returns {{topY: number, dark: boolean, scrim: boolean, variance: number}}
+ *   topY — where the text block starts. scrim — true when even the best strip is busy enough
+ *   that type alone will not hold, and the caller should lay a soft wash behind it.
  */
-export function choosePlacement(ctx, width = PLATE_WIDTH, height = PLATE_HEIGHT) {
+export function choosePlacement(ctx, width = PLATE_WIDTH, height = PLATE_HEIGHT, blockHeight = null) {
   const band = safeBand(width, height);
-  const thirdH = Math.floor(band.height / 3);
-  const upper = measureBand(ctx, band.x, band.y, band.width, thirdH);
-  const lower = measureBand(ctx, band.x, band.y + band.height - thirdH, band.width, thirdH);
-
-  // Busy beats bright as a disqualifier: text on a flat dark wall is readable in white,
-  // text over stripes is readable in nothing.
-  const pick = upper.variance <= lower.variance ? "upper" : "lower";
-  const chosen = pick === "upper" ? upper : lower;
-  return { anchor: pick, dark: chosen.mean < 110 };
+  const h = Math.min(band.height, blockHeight || Math.round(band.height / 3));
+  // Overlapping strips: a step of half the block height finds a gap the thirds would miss.
+  const step = Math.max(24, Math.round(h / 2));
+  let best = null;
+  for (let y = band.y; y + h <= band.y + band.height; y += step) {
+    const m = measureBand(ctx, band.x, y, band.width, h);
+    if (!best || m.variance < best.variance) best = { ...m, topY: y };
+  }
+  if (!best) {
+    const m = measureBand(ctx, band.x, band.y, band.width, h);
+    best = { ...m, topY: band.y };
+  }
+  // ⚠️ Thresholds from the real frames: the flat laundry-room wall measured a variance in the
+  // low hundreds, the striped pad in the thousands. A scrim is cheap and a wash of dark behind
+  // white type reads as deliberate; unreadable type reads as broken.
+  return {
+    topY: best.topY,
+    dark: best.mean < 110,
+    scrim: best.variance > 900,
+    variance: Math.round(best.variance),
+  };
 }
 
 /** Probe a clip's real dimensions and duration. */
@@ -166,10 +187,17 @@ export async function burnTextPlates({
 
     // Sample the MIDDLE of each plate's own window: placement is judged against the frame
     // the words will actually appear over, not against a single representative frame.
-    const files = [];
+    // ⚠️ ONE TREATMENT FOR THE WHOLE CLIP, decided before anything is drawn.
+    //
+    // Each plate used to choose its own colour from its own frame, and live that produced an
+    // ad whose type was white for two lines and terracotta for the third — the words changed
+    // colour halfway through. Placement is per-plate (it has to be: the subject moves), but
+    // the TREATMENT is a brand decision and switching it mid-clip reads as sloppy. So if any
+    // plate needs white-on-a-wash to be readable, they all get it.
+    const placements = [];
     for (let i = 0; i < plates.length; i++) {
       const at = (plates[i].startSec + plates[i].endSec) / 2;
-      const still = join(dir, `at${i}.png`);
+      const still = join(dir, `probe${i}.png`);
       await run(ffmpegPath, ["-y", "-loglevel", "error", "-ss", String(at), "-i", src,
         "-frames:v", "1", "-vf", `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`,
         still]);
@@ -177,20 +205,31 @@ export async function burnTextPlates({
       const c = canvasMod.createCanvas(width, height);
       const ctx = c.getContext("2d");
       ctx.drawImage(img, 0, 0, width, height);
-      const { anchor, dark } = choosePlacement(ctx, width, height);
+      const block = await measureTextBlock({ text: plates[i].text, width, height });
+      placements.push(choosePlacement(ctx, width, height, block));
+    }
+    const needsHelp = placements.some((p) => p.dark || p.scrim);
 
+    const files = [];
+    for (let i = 0; i < plates.length; i++) {
+      const { topY, dark, scrim, variance } = placements[i];
       const png = await drawTextPlate({
         text: plates[i].text,
-        color: dark ? "#FFFFFF" : color,
-        anchor,
+        // Brand accent on flat light footage, which is what the owner liked; white over a
+        // soft wash the moment ANY plate in this clip needs it.
+        color: needsHelp ? "#FFFFFF" : color,
+        topY,
+        scrim: needsHelp,
         width,
         height,
       });
       const f = join(dir, `p${i}.png`);
       await writeFile(f, png);
       files.push(f);
-      plates[i].anchor = anchor;
+      plates[i].topY = topY;
       plates[i].dark = dark;
+      plates[i].scrim = needsHelp;
+      plates[i].variance = variance;
     }
 
     // Scale to the delivery frame FIRST so plate geometry and video geometry agree, then
