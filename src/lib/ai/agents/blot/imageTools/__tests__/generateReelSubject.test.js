@@ -1,0 +1,194 @@
+/**
+ * The SUBJECT of a clip — is the thing on screen the thing we said it was?
+ *
+ * Two live failures, both of which shipped a confident description of a clip that
+ * showed something else, and neither of which a shape test would have caught:
+ *
+ *   1. The model supplied a stale `fal.media` url from an earlier generation. The
+ *      gate approved the MOTION ("slow push-in toward the Leo Bed") and the wrong
+ *      subject sailed straight through it, because nothing checked what was being
+ *      pushed in on. Naming a product now resolves its real photo server-side.
+ *   2. The resolve fixing (1) read `.url` off `resolveProductImages`, which returns
+ *      a map of id → URL *string*. `.url` on a string is undefined, so the "no
+ *      product photo" branch fired for EVERY product — and it told the owner the
+ *      Ellie Pad had no photo while its photo sat in the product panel.
+ *
+ * (2) is the reason these are behavioural tests against a faked db rather than
+ * assertions about which helper gets called. A test that mocked the resolver would
+ * have passed with the bug in place.
+ */
+
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("@/lib/ads/creative/renderVideo", () => ({ renderVideo: vi.fn() }));
+vi.mock("../emitGeneratedVideo", () => ({ emitGeneratedVideo: vi.fn() }));
+vi.mock("../imageProgress", () => ({
+  startImageProgress: vi.fn(() => ({ advance: vi.fn(), finish: vi.fn(), clear: vi.fn() })),
+  clearImageProgress: vi.fn(),
+}));
+
+import { createGenerateReelTool } from "../generateReel";
+
+const USER = "user-1";
+const PAD_ID = "066806ab-54ab-4c86-afa7-05057a2920ff";
+const PAD_PATH = `${USER}/ellie-pad.jpg`;
+const SIGNED = "https://sb.example/storage/ellie-pad.jpg?token=abc";
+// The shape of the bug: a url the model produced, pointing at a past generation.
+const STALE = "https://v3b.fal.media/files/b/0aa5e119/wGWaxpk16KZtKI-9362.png";
+
+/**
+ * A supabase test double covering just the reads this path makes: the products
+ * row, the assets join, and the signed-url mint. Faked at the CLIENT boundary on
+ * purpose — see the file header.
+ */
+function fakeSupabase({ products = [], assets = [] } = {}) {
+  return {
+    from(table) {
+      const q = {
+        _table: table,
+        select() { return q; },
+        eq() { return q; },
+        in() { return q; },
+        order() { return Promise.resolve({ data: table === "assets" ? assets : products }); },
+        maybeSingle() { return Promise.resolve({ data: products[0] || null }); },
+        ilike() { return q; },
+        limit() { return Promise.resolve({ data: products }); },
+        then(res) { return Promise.resolve({ data: products }).then(res); },
+      };
+      return q;
+    },
+    storage: {
+      from: () => ({
+        createSignedUrl: (path) =>
+          Promise.resolve({ data: path === PAD_PATH ? { signedUrl: SIGNED } : null }),
+      }),
+    },
+  };
+}
+
+const withPhoto = () =>
+  fakeSupabase({
+    products: [{ id: PAD_ID, title: "Ellie Pad", description: "washable pet pad" }],
+    assets: [{ product_id: PAD_ID, storage_path: PAD_PATH, sort_order: 0 }],
+  });
+
+function toolFor(supabase) {
+  const conversation = { metadata: {} };
+  // persistChatDrafts reads the row back, then writes; both go through `from`.
+  const withConvo = {
+    ...supabase,
+    from(table) {
+      if (table !== "conversations") return supabase.from(table);
+      const q = {
+        select: () => q,
+        eq: () => q,
+        maybeSingle: () => Promise.resolve({ data: { metadata: conversation.metadata } }),
+        update: (row) => {
+          conversation.metadata = row.metadata;
+          return { eq: () => ({ eq: () => Promise.resolve({ error: null }) }) };
+        },
+      };
+      return q;
+    },
+  };
+  return {
+    tool: createGenerateReelTool({
+      supabase: withConvo,
+      userId: USER,
+      conversationId: "convo-1",
+      conversation,
+    }),
+    conversation,
+  };
+}
+
+const draftOf = (conversation) => conversation.metadata?.image_prompt_drafts?.drafts?.[0];
+
+beforeEach(() => vi.clearAllMocks());
+
+describe("naming a product resolves its real photo", () => {
+  // The regression for (2). Before the fix this returned "no photo to animate"
+  // for a product that plainly had one.
+  it("drafts a shot for a product that has a photo", async () => {
+    const { tool, conversation } = toolFor(withPhoto());
+    const out = JSON.parse(
+      await tool.execute({ product_id: PAD_ID, motion_prompt: "slow push-in" }),
+    );
+    expect(out.error).toBeUndefined();
+    expect(draftOf(conversation)).toBeTruthy();
+  });
+
+  it("animates the CATALOG photo, not a url the model supplied", async () => {
+    const { tool, conversation } = toolFor(withPhoto());
+    await tool.execute({ product_id: PAD_ID, image_url: STALE, motion_prompt: "slow push-in" });
+    expect(draftOf(conversation).source_image_url).toBe(SIGNED);
+  });
+
+  it("records which product the clip is of, so the render cannot drift off it", async () => {
+    const { tool, conversation } = toolFor(withPhoto());
+    await tool.execute({ product_id: PAD_ID, motion_prompt: "slow push-in" });
+    expect(draftOf(conversation).product_ids).toEqual([PAD_ID]);
+  });
+
+  // The model types a name as often as a uuid — "Ellie Pad", or the @-mention
+  // token. A name looked up as an id resolves to nothing.
+  it("accepts the product's NAME where an id is expected", async () => {
+    const { tool, conversation } = toolFor(withPhoto());
+    const out = JSON.parse(
+      await tool.execute({ product_id: "Ellie Pad", motion_prompt: "slow push-in" }),
+    );
+    expect(out.error).toBeUndefined();
+    expect(draftOf(conversation).source_image_url).toBe(SIGNED);
+  });
+
+  it("names the subject in what it reads back, so a wrong subject is visible", async () => {
+    const { tool } = toolFor(withPhoto());
+    const out = JSON.parse(
+      await tool.execute({ product_id: PAD_ID, motion_prompt: "slow push-in" }),
+    );
+    expect(JSON.stringify(out)).toMatch(/Ellie Pad/);
+  });
+});
+
+describe("when there is genuinely no photo", () => {
+  it("says so instead of animating something else", async () => {
+    const noAsset = fakeSupabase({
+      products: [{ id: PAD_ID, title: "Ellie Pad", description: "" }],
+      assets: [],
+    });
+    const { tool, conversation } = toolFor(noAsset);
+    const out = JSON.parse(
+      await tool.execute({ product_id: PAD_ID, image_url: STALE, motion_prompt: "push in" }),
+    );
+    expect(out.error).toMatch(/no photo/i);
+    // ⚠️ And it must NOT quietly fall back to the model's url — that is failure (1).
+    expect(draftOf(conversation)).toBeUndefined();
+  });
+
+  it("refuses a name that matches no product", async () => {
+    const { tool } = toolFor(fakeSupabase({ products: [], assets: [] }));
+    const out = JSON.parse(
+      await tool.execute({ product_id: "Nonexistent Thing", motion_prompt: "push in" }),
+    );
+    expect(out.error).toBeTruthy();
+  });
+});
+
+describe("no product named", () => {
+  // Animating an ad image the user just generated is legitimate — there is no
+  // catalog row to resolve, so the url is all there is.
+  it("still allows a plain image_url", async () => {
+    const { tool, conversation } = toolFor(fakeSupabase());
+    const out = JSON.parse(
+      await tool.execute({ image_url: "https://x/generated.png", motion_prompt: "push in" }),
+    );
+    expect(out.error).toBeUndefined();
+    expect(draftOf(conversation).source_image_url).toBe("https://x/generated.png");
+  });
+
+  it("needs a frame and a motion direction", async () => {
+    const { tool } = toolFor(fakeSupabase());
+    const out = JSON.parse(await tool.execute({ motion_prompt: "push in" }));
+    expect(out.error).toMatch(/starting frame/i);
+  });
+});

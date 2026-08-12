@@ -13,10 +13,15 @@
 
 import { tool } from "ai";
 import { z } from "zod";
-import { generateReel as runGenerateReel } from "@/services/fal";
+import { renderVideo } from "@/lib/ads/creative/renderVideo";
+import { readChatDrafts, pickChatDraft, persistChatDrafts, draftId } from "@/lib/ads/creative/chatPromptDrafts";
+import { fetchProductGrounding, resolveProductIdByName } from "@/lib/ai/shared/productImages";
+
 import { emitGeneratedVideo } from "./emitGeneratedVideo";
-import { meterFor } from "@/lib/billing/credits";
 import { startImageProgress, clearImageProgress } from "./imageProgress";
+
+// A product_id that is not a uuid is a NAME the model typed; resolve it as one.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Keep the product on-model: prepend a stability clause so the motion model
 // animates the scene/camera without warping the product itself.
@@ -41,13 +46,31 @@ export function createGenerateReelTool(context) {
       "video — do NOT use it for still images (use generate_ad / edit_image). " +
       "This makes a STANDALONE reel (saved to the library). Do NOT use it to build " +
       "a CAMPAIGN ad's video — for that, set the angle's format to video and call " +
-      "build_campaign, which generates the clip into the plan.",
+      "build_campaign, which generates the clip into the plan. " +
+      // ⚠️ Live 2026-08-11: asked to "draft the shot", Blot wrote a shot in PROSE and
+      // never called this tool. It reads as a draft to the user, but nothing is on
+      // file, so their "yes, render it" has no draft_id to render and the whole shot
+      // has to be written and read a second time. WRITING THE SHOT *IS* THIS TOOL.
+      "TO DRAFT A SHOT, CALL THIS TOOL with no draft_id — do NOT describe a shot in " +
+      "prose instead. A shot you only wrote in the message is not saved and CANNOT be " +
+      "rendered when they approve it; only a shot returned by this tool can.",
     inputSchema: z.object({
-      image_url: z.string().url().describe(
-        "URL of the starting frame to animate — a product photo, @-mentioned " +
-        "product image, or a previously generated ad image.",
+      draft_id: z.string().optional().describe(
+        "THE APPROVAL. The id of a shot you already showed the user and they said go to " +
+        "(from [VIDEO SHOTS AWAITING THE USER'S GO]). Pass this and NOTHING else — it " +
+        "renders the exact shot they read. Omit it to DRAFT a new shot for them to read.",
       ),
-      motion_prompt: z.string().min(1).describe(
+      product_id: z.string().optional().describe(
+        "The product whose photo to animate. PREFER THIS over image_url whenever the " +
+        "clip is about a product — the photo is then resolved from the catalog, so it " +
+        "is always the real product and never a stale or mistaken url.",
+      ),
+      image_url: z.string().url().optional().describe(
+        "Starting frame, ONLY when there is no product to name (e.g. animating an ad " +
+        "image the user just generated). If the clip is about a product, pass " +
+        "product_id instead. Omit on the approval turn — the draft carries the frame.",
+      ),
+      motion_prompt: z.string().optional().describe(
         "Short motion direction in the user's terms, describing camera movement " +
         "and what animates (e.g. 'camera slowly pushes in, product rotates gently, " +
         "soft studio light'). Do not invent extra subjects.",
@@ -56,18 +79,116 @@ export function createGenerateReelTool(context) {
         "Clip length in seconds. Defaults to 5. Use 10 only if the user asks for a longer clip.",
       ),
     }),
-    execute: async ({ image_url, motion_prompt, duration }) => {
+    execute: async ({ draft_id, product_id, image_url, motion_prompt, duration }) => {
+      // ⚠️ TWO PHASES, because a clip costs 10-50x a still and takes minutes.
+      // Without a draft_id this WRITES a shot and returns it to be read out loud —
+      // it does not render. With one, it renders the exact text the user approved.
+      // Same shape as generate_ad; see lib/ads/creative/chatPromptDrafts.js.
+      const drafts = readChatDrafts(context?.conversation);
+      const approved = draft_id ? pickChatDraft(drafts, draft_id) : null;
+      if (draft_id && !approved) {
+        return JSON.stringify({
+          error: "That shot id isn't on file.",
+          suggestion: "Draft the clip again (no draft_id) so the user can read it before it renders.",
+        });
+      }
+
+      if (!approved) {
+        // ⚠️ RESOLVE, don't trust. The first live run animated a Blot-era laptop ad
+        // while telling the user it was pushing in on the Leo Bed: the model had
+        // supplied a stale fal.media url from an earlier generation, and nothing
+        // checked it. The gate approved the MOTION, so the wrong subject sailed
+        // straight through. Naming a product resolves its real photo here.
+        let frameUrl = image_url || null;
+        let subject = null;
+        let resolvedProductId = null;
+        if (product_id) {
+          // ⚠️ The model passes a NAME about as often as a uuid ("Ellie Pad", the
+          // @-mention token), and a name looked up as an id resolves to nothing —
+          // which surfaced live as "the Ellie Pad doesn't have a product photo"
+          // about a product that plainly has one. Same resolver the other tools use.
+          const id = UUID_RE.test(product_id)
+            ? product_id
+            : await resolveProductIdByName(context?.supabase, context?.userId, product_id);
+          // ⚠️ fetchProductGrounding, NOT resolveProductImages. The latter returns a map
+          // of id → URL *string*, so reading `.url` off it is always undefined — which
+          // live told the owner "the Ellie Pad has no product photo" about a product
+          // whose photo was right there in the panel. This returns {title, image_url}.
+          const resolved = id
+            ? await fetchProductGrounding(context?.supabase, context?.userId, id)
+            : null;
+          if (!resolved?.image_url) {
+            return JSON.stringify({
+              error: "That product has no photo to animate.",
+              suggestion: "Ask the user to add a product photo, or name the image to animate instead.",
+            });
+          }
+          frameUrl = resolved.image_url;
+          subject = resolved.title || null;
+          resolvedProductId = id;
+        }
+        if (!frameUrl || !motion_prompt?.trim()) {
+          return JSON.stringify({
+            error: "Need a starting frame and a motion direction to draft the clip.",
+            suggestion: "Pass product_id for a product clip (preferred), or image_url, plus how the shot should move.",
+          });
+        }
+        // A pending shot for this same frame+motion must not pile up a second draft.
+        const prompt = buildReelMotion(motion_prompt);
+        const id = draftId(`${frameUrl}::${prompt}`);
+        const { persisted } = await persistChatDrafts({
+          supabase: context?.supabase,
+          // ⚠️ userId is REQUIRED by persistChatDrafts — without it the write returns
+          // {persisted:false, skipped:"missing_args"} and the draft silently never
+          // lands, which is what made the first live run fail in 2ms.
+          userId: context?.userId,
+          conversationId: context?.conversationId,
+          conversation: context?.conversation,
+          drafts: [{
+            id,
+            prompt,
+            intent: "video",
+            // Names the SUBJECT as well as the motion, so the line read to the user
+            // says what is being animated and a wrong frame is visible before it
+            // renders rather than after.
+            summary: (subject ? `${subject}: ` : "") + motion_prompt.trim().slice(0, 140),
+            source_image_url: frameUrl,
+            product_ids: resolvedProductId ? [resolvedProductId] : [],
+            created_at: new Date().toISOString(),
+          }],
+        });
+        if (!persisted) {
+          return JSON.stringify({
+            error: "Couldn't save that shot to show the user.",
+            suggestion: "Try again — nothing was generated and nothing was charged.",
+          });
+        }
+        return JSON.stringify({
+          drafted: true,
+          draft_id: id,
+          shot: motion_prompt.trim(),
+          animating: subject || "the image you named",
+          nothing_generated: true,
+          say_to_user:
+            "Describe this clip to the user in ONE plain line — WHAT IS BEING ANIMATED (say the "
+            + "subject from `animating`) and how it moves — and be clear "
+            + "that NOTHING has been generated yet. Then ask if they want it. On their go, call "
+            + "generate_reel again with draft_id and nothing else.",
+        });
+      }
+
       // A clip is the slowest thing chat can ask for, so the live counter
       // matters most here.
       const progress = startImageProgress(context, ["Animating your clip", "Saving your clip"]);
       try {
-        const result = await runGenerateReel({
-          imageUrl: image_url,
-          prompt: buildReelMotion(motion_prompt),
+        const result = await renderVideo({
+          intent: "motion",
+          approvedPrompt: approved.prompt,
+          imageUrl: approved.source_image_url || image_url,
           durationSec: duration ? Number(duration) : undefined,
           // The user picks the reel model in the composer; the LLM never chooses.
           model: context?.videoModel,
-          meter: meterFor(context, "video"),
+          ctx: context,
         });
         if (!result.ok) {
           progress.clear();
@@ -84,7 +205,19 @@ export function createGenerateReelTool(context) {
         const entry = await emitGeneratedVideo({
           ctx: context,
           sourceUrl: result.url,
-          prompt: motion_prompt,
+          prompt: approved.summary || approved.prompt,
+        });
+        // Stamp it rendered so the pending block stops asking for a go on a clip
+        // that already exists.
+        await persistChatDrafts({
+          supabase: context?.supabase,
+          // ⚠️ userId is REQUIRED by persistChatDrafts — without it the write returns
+          // {persisted:false, skipped:"missing_args"} and the draft silently never
+          // lands, which is what made the first live run fail in 2ms.
+          userId: context?.userId,
+          conversationId: context?.conversationId,
+          conversation: context?.conversation,
+          drafts: [{ ...approved, rendered_at: new Date().toISOString() }],
         });
         progress.finish();
         return JSON.stringify({ generated_videos: [entry] });

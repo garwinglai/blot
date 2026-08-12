@@ -70,6 +70,11 @@ function normalizeDraft(raw) {
     product_ids: Array.isArray(raw.product_ids)
       ? raw.product_ids.filter((p) => typeof p === "string" && p).slice(0, 4)
       : [],
+    // ⚠️ THE VIDEO DRAFT CARRIES ITS OWN STARTING FRAME, for the same reason the
+    // image draft carries its product: the approval turn is told to pass "draft_id
+    // and nothing else", so a frame left out of this shape is gone by the time the
+    // clip renders. Any new key MUST be added here or the next read erases it.
+    source_image_url: typeof raw.source_image_url === "string" ? raw.source_image_url : null,
     created_at: typeof raw.created_at === "string" ? raw.created_at : null,
     rendered_at: typeof raw.rendered_at === "string" ? raw.rendered_at : null,
   };
@@ -129,19 +134,31 @@ export function mergeChatDrafts(existing, incoming) {
 export function renderChatDraftsBlock(drafts) {
   const pending = pendingChatDrafts(drafts);
   if (pending.length === 0) return "";
+  // ⚠️ Split by kind, because the block has to name the RIGHT tool. A video draft
+  // told to "call generate_ad with that draft_id" sends the approval to the image
+  // tool, which has never heard of it — the user says go and nothing renders.
+  const videos = pending.filter((d) => d.intent === "video");
+  const images = pending.filter((d) => d.intent !== "video");
+  const sections = [];
+  if (images.length) sections.push(draftSection(images, "picture", "pictures", "generate_ad", "IMAGE PROMPTS"));
+  if (videos.length) sections.push(draftSection(videos, "clip", "clips", "generate_reel", "VIDEO SHOTS"));
+  return sections.join("\n\n");
+}
+
+function draftSection(pending, one, many, tool, heading) {
   const lines = pending.map(
     (d) => `- draft_id "${d.id}"${d.summary ? `: ${d.summary}` : ""}`,
   );
   return [
-    "[IMAGE PROMPTS AWAITING THE USER'S GO]",
+    `[${heading} AWAITING THE USER'S GO]`,
     ...lines,
-    "You already wrote and showed the user " + (pending.length === 1 ? "this picture" : "these pictures")
+    "You already wrote and showed the user " + (pending.length === 1 ? `this ${one}` : `these ${many}`)
     + ", and nothing has been generated. You cannot see it in the history above, but it is saved.",
-    "If the user has just approved it (\"go\", \"do it\", \"looks good\"), call generate_ad again "
+    `If the user has just approved it ("go", "do it", "looks good"), call ${tool} again `
     + "with that draft_id and NOTHING else — that renders the exact text they read.",
-    "If they asked for a change, call generate_ad with the change described and no draft_id: "
+    `If they asked for a change, call ${tool} with the change described and no draft_id: `
     + "that writes a new draft to show them. Never render a change they have not seen.",
-    "Do NOT describe the picture to them again, and do NOT start over.",
+    `Do NOT describe the ${one} to them again, and do NOT start over.`,
   ].join("\n");
 }
 

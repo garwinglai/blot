@@ -19,7 +19,7 @@
 import { generateOneCreative } from "./generateOneCreative";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { saveVideoToAssets } from "@/services/assets/saveVideoToAssets";
-import { generateReel } from "@/services/fal";
+import { renderVideo } from "@/lib/ads/creative/renderVideo";
 
 // Deterministic motion direction — a "living product photo", not a story. Kept
 // here (not LLM-authored) so every product-motion clip moves the same restrained
@@ -81,9 +81,19 @@ export async function generateProductMotionVideo({ baseArgs, planId, userId, sup
   // 2. Animate the frame into a clip.
   let reel;
   try {
-    reel = await generateReel({
+    // Through renderVideo, the one door to a video model (see its header).
+    //
+    // ⚠️ The approval for THIS path lives on the FRAME, not on the motion. The still
+    // was drafted and okayed by the owner through the picture gate a moment ago, and
+    // the motion is a fixed silent push-in that adds no content and makes no claim —
+    // so passing the constant satisfies the gate honestly, the same way an upscale or
+    // a ratio reframe is exempt for images. Do NOT copy this shortcut for a clip that
+    // introduces a new scene or any spoken words: that content was never approved,
+    // and renderVideo's `scene` and `ugc` intents exist for it.
+    reel = await renderVideo({
+      intent: "motion",
+      approvedPrompt: PRODUCT_MOTION_PROMPT,
       imageUrl: gen.imageResult.url,
-      prompt: PRODUCT_MOTION_PROMPT,
       durationSec: MOTION_DURATION_SEC,
       // A living product photo is SILENT — a slow push-in, no dialogue/music. Off
       // by design AND to avoid the generated-audio content check that false-flags

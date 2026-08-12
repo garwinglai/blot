@@ -67,7 +67,11 @@ function importsImageModel(source) {
   let m;
   while ((m = importRe.exec(source)) !== null) {
     const names = m[1];
-    if (/\beditImage\b/.test(names) || /\bgenerateImage\b/.test(names) || /\bgenerateReel\b/.test(names)) {
+    // ⚠️ generateReel used to be checked HERE, because this was the only gate test
+    // and video had no door of its own. It does now (renderVideo), guarded by
+    // oneDoorToTheVideoModel — so a video model is that test's business, not this
+    // one's. Leaving it here made renderVideo itself read as an offender.
+    if (/\beditImage\b/.test(names) || /\bgenerateImage\b/.test(names)) {
       return true;
     }
   }
