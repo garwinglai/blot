@@ -17,6 +17,7 @@ import { renderVideo } from "@/lib/ads/creative/renderVideo";
 import { readChatDrafts, pickChatDraft, persistChatDrafts, draftId } from "@/lib/ads/creative/chatPromptDrafts";
 import { fetchProductGrounding, resolveProductIdByName } from "@/lib/ai/shared/productImages";
 import { unaddressedFailures, SHOT_FAILURES, renderVideoAdBlock } from "@/playbooks/videoAdPlaybook";
+import { MAX_SYNCHRONOUS_DURATION_SEC } from "@/services/fal/referenceToVideo";
 
 import { emitGeneratedVideo } from "./emitGeneratedVideo";
 import { startImageProgress, clearImageProgress } from "./imageProgress";
@@ -106,12 +107,20 @@ export function createGenerateReelTool(context) {
         "signs, captions or title cards inside the frame (no model holds type steady; the " +
         "ad's words go in `lines` and are drawn on in crisp type after). Name the action " +
         "that demonstrates the " +
-        "benefit, the real setting, and where the move ends. Good: 'In an ordinary " +
-        "living room a dog settles onto the pad, then a hand lifts it and drops it into " +
-        "an open washing machine. Ends on the whole pad clean on the floor.' Rejected: " +
+        "benefit, the real setting, and where the move ends. " +
+        // ⚠️ THIS EXAMPLE USED TO BE A SHOT THE TOOL REJECTS: "a dog settles onto the pad,
+        // THEN a hand lifts it and drops it into an open washing machine. Ends on the whole
+        // pad CLEAN on the floor" — two beats in a 5s clip, plus a wash that only a cut can
+        // show. An example is the strongest instruction in a schema, so the tool was
+        // teaching the exact shot it then refused. One moment, no outcome:
+        "Good: 'In a laundry room a hand lowers the pad into the open washing machine drum, " +
+        "the whole pad in frame as it goes.' Rejected: " +
         "'slow push-in, soft studio light' — demonstrates nothing, looks like a " +
         "commercial, and a push-in with no end point crops the product out of its own " +
-        "ad. Do not invent subjects beyond the product, the person or animal using it, " +
+        "ad. Also rejected: anything with a 'then' in it (two beats do not fit 5s), and " +
+        "any finished RESULT — washed, dried, cleaned — which takes a cut the model cannot " +
+        "make and comes out as a morph. Show the action and stop; the viewer finishes it. " +
+        "Do not invent subjects beyond the product, the person or animal using it, " +
         "and the action.",
       ),
       lines: z.array(z.string()).max(3).optional().describe(
@@ -120,17 +129,28 @@ export function createGenerateReelTool(context) {
         // timeline — a generated frame can hold one line at best, and it warps it.
         "The words that appear ON the clip, in order — up to 3 short lines, shown one at "
         + "a time: the hook, the proof, then the ask. Keep each to a few words so it can be "
-        + "READ in its window (3 lines on a 5s clip is tight; prefer duration \"10\"). These "
+        // ⚠️ This used to say \"prefer duration 10\" for a third line — advice the tool can no
+        // longer take, since 10s does not render in time. TWO lines is what fits 5 seconds
+        // comfortably; a third has to share the same window and every plate gets quicker.
+        + "READ in its window. TWO lines fit a 5s clip comfortably — a third makes all three "
+        + "rushed, so only add it if the ask genuinely needs its own plate. These "
         + "are burned on after generation in crisp type, so do NOT also describe text in "
         + "motion_prompt. Omit for a clip that is not an ad (e.g. the user just wants their "
         + "photo animated).",
       ),
-      duration: z.enum(["5", "10"]).optional().describe(
-        // ⚠️ Not a style knob — it is the beat budget. A video model interpolates
-        // instead of cutting, so a beat it cannot reach smoothly becomes a morph.
-        // Three beats in 5s is what smeared a dog into a pet mat on a real render.
-        "Clip length in seconds, and it BUYS BEATS: 5s holds ONE continuous action, 10s holds two. "
-        + "Defaults to 5. If the shot has a 'then' in it, it needs 10.",
+      // ⚠️ FIVE ONLY, and not because 10s is a worse ad — because this path cannot
+      // deliver one. A 10s clip renders past the request's own ceiling: Fal bills us, the
+      // turn dies, the user is refunded and invited to try again, and the retry pays a
+      // second time for nothing. See MAX_SYNCHRONOUS_DURATION_SEC.
+      //
+      // The knock-on matters more than the number: 5s buys ONE beat, so a shot with a
+      // "then" in it is not a longer clip, it is a DIFFERENT, single-moment shot. The beat
+      // guard enforces that, and offering a 10 here would just route the model into a
+      // rejection it cannot satisfy.
+      duration: z.enum(["5"]).optional().describe(
+        "Clip length in seconds. 5 is the only length that renders in time right now, and "
+        + "it buys ONE continuous action. A shot that needs two beats has to become a "
+        + "single moment instead — pick the one that makes the argument.",
       ),
     }),
     execute: async ({ draft_id, product_id, image_url, motion_prompt, duration, lines }) => {
@@ -218,8 +238,12 @@ export function createGenerateReelTool(context) {
               "Do NOT reply to the user yet and do NOT describe any shot to them — a shot in a "
               + "message is not saved and cannot be rendered, so their 'yes' would have nothing to "
               + "render. Fix the shot and call generate_reel again in this turn; only speak once it "
-              + "returns a draft_id. If the only problem is too many beats, either cut it to ONE "
-              + "continuous action or pass duration \"10\" — rewording alone will not clear it.",
+              // ⚠️ This used to offer 'or pass duration "10"' as the escape from a beat problem.
+              // There are no more seconds to buy — 10s does not render in time — so the only fix
+              // is to cut the shot down, and telling the model otherwise sends it into a loop.
+              + "returns a draft_id. A beat problem is NOT fixed by rewording and there is no longer "
+              + "a longer duration to buy: cut the shot to ONE continuous action, keeping the single "
+              + "moment that makes the argument.",
             constraints: renderVideoAdBlock({ placement: "reels" }),
           });
         }
@@ -284,6 +308,21 @@ export function createGenerateReelTool(context) {
               : "")
             + "Then ask if they want it. On their go, call "
             + "generate_reel again with draft_id and nothing else.",
+        });
+      }
+
+      // ⚠️ AN OVER-LONG DRAFT IS REFUSED, NOT QUIETLY SHORTENED. A draft written when 10s
+      // was on offer (or by any future caller) cannot render here — and clamping it to 5s
+      // would be worse than failing: the shot was WRITTEN for two beats, and rendering two
+      // beats in five seconds is the morph. So it costs a re-draft instead of a wasted clip.
+      if (approved.duration_sec && approved.duration_sec > MAX_SYNCHRONOUS_DURATION_SEC) {
+        return JSON.stringify({
+          error: `A ${approved.duration_sec}s clip doesn't finish in time on this path yet.`,
+          next_step: "call generate_reel again NOW with a SINGLE-MOMENT version of this shot and no draft_id.",
+          suggestion:
+            `Only ${MAX_SYNCHRONOUS_DURATION_SEC}s renders right now, and ${MAX_SYNCHRONOUS_DURATION_SEC}s `
+            + "holds ONE continuous action — so do not just shorten it, REWRITE it as the single moment "
+            + "that makes the argument, then show the user the new shot. Nothing was generated or charged.",
         });
       }
 

@@ -41,6 +41,22 @@ import { REFERENCE_VIDEO_MODEL } from "./models";
 // in-turn while this is still synchronous.
 const REFERENCE_VIDEO_TIMEOUT_MS = 290_000;
 
+/**
+ * The longest clip this path can actually deliver, measured rather than chosen.
+ *
+ * ⚠️ 10 SECONDS DOES NOT FIT, and it fails in the most expensive way possible: Fal renders
+ * the clip and bills us, the request dies at the ceiling, and the user is refunded and told
+ * to try again — so a retry pays twice for nothing. Live 2026-08-12 a 10s reference clip hit
+ * the full 290000ms and died.
+ *
+ * The arithmetic leaves no room to just raise the number: the route's hard limit is 300s
+ * (maxDuration in api/chat/stream), this timeout is 290s, and the download, the ffmpeg text
+ * burn and the upload all still have to happen INSIDE the same request after the model
+ * returns. 5s is proven; anything longer needs the Fal queue + webhook this file's callers
+ * already anticipate, which is the real unlock and a separate build.
+ */
+export const MAX_SYNCHRONOUS_DURATION_SEC = 5;
+
 export async function referenceToVideo({
   imageUrls = [],
   elements = [],

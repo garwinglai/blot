@@ -400,6 +400,48 @@ describe("one subject, one place", () => {
     expect(unaddressedFailures(wash, { durationSec: 5 })).toEqual([]);
   });
 
+  /**
+   * ⚠️ NAMING A PLACE IS NOT MOVING TO IT, and getting this wrong cost the ad its best
+   * shot. Live 2026-08-12 the check matched the bare words "laundry room", so
+   * "In a laundry room, a hand lowers the pad into the open drum" — one subject, one
+   * place, one action, and the only clip that has rendered clean — was rejected as a
+   * location change. Blot then reasoned its way to a WORSE shot to satisfy the check:
+   * holding the pad over the machine instead of putting it in, which demonstrates nothing.
+   *
+   * A false positive in a creative guard does not cost a warning, it costs the creative.
+   */
+  describe("a place the shot is SET IN", () => {
+    it("passes the drum shot even though it names the laundry room", () => {
+      const set = "In a laundry room, a hand lowers the Ellie Pad into the open washing "
+        + "machine drum and the door swings closed. The pad stays whole in frame.";
+      expect(unaddressedFailures(set, { durationSec: 5 })).toEqual([]);
+    });
+
+    it("passes a laundry room floor as a setting", () => {
+      const floor = "The Ellie Pad flat on a laundry room floor, a hand picks it up and "
+        + "holds it over the open washing machine.";
+      expect(unaddressedFailures(floor, { durationSec: 5 })).not.toContain("location_or_subject_change");
+    });
+
+    // The distinction in one pair: same room named, only one of them travels there.
+    it("still flags actually going there", () => {
+      expect(unaddressedFailures("A hand carries the pad to the laundry room.", { durationSec: 5 }))
+        .toContain("location_or_subject_change");
+      expect(unaddressedFailures("In the laundry room a hand folds the pad.", { durationSec: 5 }))
+        .not.toContain("location_or_subject_change");
+    });
+
+    it("flags a move to any other room, not just the laundry", () => {
+      for (const shot of [
+        "then the dog trots into the kitchen",
+        "a hand takes it out to the yard",
+        "the shot moves through to the next room",
+      ]) {
+        expect(unaddressedFailures(shot, { durationSec: 10 })).toContain("location_or_subject_change");
+      }
+    });
+  });
+
   it("tells the model, since the model writes the shot", () => {
     const block = renderVideoAdBlock();
     expect(block).toMatch(/ONE SUBJECT, ONE PLACE/);

@@ -349,7 +349,26 @@ export const SHOT_FAILURES = [
  * pad into a machine is a clean 5s clip. Both in one take is the thing that morphs, and
  * either one alone makes the argument.
  */
-const LOCATION_WORDS = /\b(laundry room|another room|next room|kitchen|bathroom|bedroom|outside|outdoors|hallway|back (?:in|to) the)\b/i;
+/**
+ * A place the scene MOVES TO — not merely a place it is set in.
+ *
+ * ⚠️ THIS USED TO MATCH THE BARE ROOM NAME, and live 2026-08-12 that rejected the best
+ * shot we have. "In a laundry room, a hand lowers the pad into the open drum" is ONE
+ * subject in ONE place doing ONE thing — the clip that actually rendered clean — and it
+ * was flagged for a location change because the words "laundry room" appear in it. Blot
+ * then talked itself into weaker creative to satisfy the check: holding the pad OVER the
+ * machine instead of putting it in, which demonstrates nothing.
+ *
+ * A false positive here is not a harmless extra warning. It costs the ad its best shot.
+ * So the pattern requires a preposition of MOVEMENT before the place.
+ */
+const LOCATION_WORDS = new RegExp(
+  "\\b(?:to|into|toward|towards|through|out to|over to|down to|back (?:in|into|to))\\s+"
+  + "(?:the|a|an|another|his|her|their)?\\s*"
+  + "(?:laundry room|utility room|mud ?room|kitchen|bathroom|bedroom|hallway|garage|"
+  + "next room|another room|other room|garden|yard|driveway|street|outside|outdoors)\\b",
+  "i",
+);
 const EXIT_WORDS = /\b(walks? (?:away|off|out|it to)|steps? (?:off|away|out)|leaves?|carries it to|takes it to|runs? (?:off|away)|disappears?|then returns?|comes? back)\b/i;
 
 /** One continuous action per 5s. See `too_many_beats`. */

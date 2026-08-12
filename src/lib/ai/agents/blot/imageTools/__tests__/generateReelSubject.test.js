@@ -255,7 +255,11 @@ describe("refusing to park a shot that is not an ad", () => {
       motion_prompt: "A dog settles on the pad, then a hand lifts it into the machine.",
       duration: "5",
     }));
-    expect(out.suggestion).toMatch(/duration/);
+    // ⚠️ This used to assert the advice mentioned "duration", because buying 10s was the
+    // escape hatch. It is not one any more (a 10s clip outruns the request), so the advice
+    // has to point at the shot instead — and must NOT dangle a longer clip the tool refuses.
+    expect(out.suggestion).toMatch(/ONE continuous action/i);
+    expect(out.suggestion).toMatch(/no longer a longer duration to buy/i);
   });
 
   it("accepts the same product once the shot is an ad", async () => {
@@ -277,32 +281,62 @@ describe("refusing to park a shot that is not an ad", () => {
  */
 describe("the approved shot renders at the length it was written for", () => {
   const TWO_BEATS = "A dog settles onto the pad in a living room, then a hand lifts it into the washing machine. Ends on the whole pad.";
+  const ONE_BEAT = "In a laundry room a hand lowers the pad into the open washing machine drum, the whole pad in frame as it goes.";
 
-  async function draftThenApprove({ duration }) {
+  async function draftThenApprove({ duration, motion = ONE_BEAT }) {
     const { tool, conversation } = toolFor(withPhoto());
     const drafted = JSON.parse(
-      await tool.execute({ product_id: PAD_ID, motion_prompt: TWO_BEATS, duration }),
+      await tool.execute({ product_id: PAD_ID, motion_prompt: motion, duration }),
     );
     // The approval turn: draft_id and nothing else, exactly as the tool instructs.
-    await tool.execute({ draft_id: drafted.draft_id });
-    return { drafted, conversation };
+    const rendered = JSON.parse(await tool.execute({ draft_id: drafted.draft_id }));
+    return { drafted, rendered, conversation };
   }
 
-  it("carries the 10s the shot was approved at", async () => {
-    const { drafted } = await draftThenApprove({ duration: "10" });
+  it("carries the length the shot was approved at", async () => {
+    const { drafted } = await draftThenApprove({ duration: "5" });
     expect(drafted.error).toBeUndefined();
-    expect(renderVideo.mock.calls.at(-1)[0].durationSec).toBe(10);
+    expect(renderVideo.mock.calls.at(-1)[0].durationSec).toBe(5);
   });
 
   it("stores the length on the draft, not just in the args", async () => {
-    const { conversation } = await draftThenApprove({ duration: "10" });
-    expect(draftOf(conversation).duration_sec).toBe(10);
+    const { conversation } = await draftThenApprove({ duration: "5" });
+    expect(draftOf(conversation).duration_sec).toBe(5);
   });
 
-  // Guards the fix rather than the symptom: 5 here would mean the beats got squeezed.
-  it("never silently falls back to 5s on approval", async () => {
-    await draftThenApprove({ duration: "10" });
-    expect(renderVideo.mock.calls.at(-1)[0].durationSec).not.toBe(5);
+  /**
+   * ⚠️ THE 10s TESTS THAT USED TO LIVE HERE asserted that an approved 10s shot rendered at
+   * 10s. It cannot: live 2026-08-12 a 10s reference clip ran past the 290s ceiling inside a
+   * 300s route, so Fal rendered and billed a clip the request could never collect.
+   *
+   * The invariant those tests protected is still the right one, and it is now enforced the
+   * only honest way — by REFUSING. Squeezing a shot written for two beats into 5s is the
+   * morph, so it costs a re-draft, never a silent shorten.
+   */
+  it("refuses an over-long draft instead of quietly shortening it", async () => {
+    const { tool, conversation } = toolFor(withPhoto());
+    const drafted = JSON.parse(
+      await tool.execute({ product_id: PAD_ID, motion_prompt: ONE_BEAT, duration: "5" }),
+    );
+    // A draft written when 10s was still on offer, sitting in metadata as a legacy row.
+    const stored = draftOf(conversation);
+    stored.duration_sec = 10;
+    renderVideo.mockClear();
+
+    const out = JSON.parse(await tool.execute({ draft_id: drafted.draft_id }));
+    expect(out.error).toMatch(/doesn't finish in time/i);
+    // The whole point: nothing was generated, so nothing was billed.
+    expect(renderVideo).not.toHaveBeenCalled();
+    // And it must not just trim the seconds — the shot has to become one moment.
+    expect(out.suggestion).toMatch(/REWRITE it as the single moment/);
+  });
+
+  it("offers only the length it can actually deliver", () => {
+    const { tool } = toolFor(withPhoto());
+    const duration = tool.inputSchema.shape.duration;
+    // Parsing proves the contract better than reading the enum: 10 is not accepted.
+    expect(duration.safeParse("5").success).toBe(true);
+    expect(duration.safeParse("10").success).toBe(false);
   });
 
   it("refuses two beats at 5s in the first place", async () => {
@@ -311,7 +345,8 @@ describe("the approved shot renders at the length it was written for", () => {
       await tool.execute({ product_id: PAD_ID, motion_prompt: TWO_BEATS, duration: "5" }),
     );
     expect(out.error).toMatch(/not an ad/i);
-    // And it says to buy the seconds rather than just reword.
-    expect(out.suggestion).toMatch(/duration/i);
+    // ⚠️ It used to be told to buy more seconds. There are no more seconds to buy, so the
+    // instruction has to be to cut the shot to one continuous action instead.
+    expect(out.suggestion).toMatch(/ONE continuous action/i);
   });
 });
