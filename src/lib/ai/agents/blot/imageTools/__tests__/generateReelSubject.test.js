@@ -38,7 +38,7 @@ const STALE = "https://v3b.fal.media/files/b/0aa5e119/wGWaxpk16KZtKI-9362.png";
 // A shot that is an AD, not a camera move — the tool refuses the latter, so these
 // fixtures used to be "slow push-in" and every one of them started failing when the
 // ad bar landed. Which is the bar working: that shot rendered worthless live.
-const AD_SHOT = 'A hand lifts the pad and drops it into an open washing machine. Text mid-frame reads "Wash it. Reuse it." Ends on the whole pad folded on top.';
+const AD_SHOT = "In an ordinary living room a dog settles onto the pad, then a hand lifts it and drops it into an open washing machine. Ends on the whole pad clean on the floor.";
 
 /**
  * A supabase test double covering just the reads this path makes: the products

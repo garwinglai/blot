@@ -1,13 +1,15 @@
 /**
  * The clip that prompted this playbook: "slow camera push-in toward the pad, soft
  * studio lighting, product fills the frame gradually". It rendered cleanly and was
- * worthless — no words, no problem, and the push-in ran past the product so the last
- * frame was abstract fabric. Every test here is anchored to that shot or its fix.
+ * worthless — nothing happened, nothing was demonstrated, and the push-in ran past the
+ * product so the last frame was abstract fabric. Every test here is anchored to that
+ * shot or its fix.
  */
 
 import { describe, it, expect } from "vitest";
 import {
   REELS_SAFE_ZONE,
+  CAPTION_FACTS,
   DURATION_BOUNDS_SEC,
   RENDER_PATH_FACTS,
   SHOT_FAILURES,
@@ -19,11 +21,20 @@ import {
 // The real shot from the live run.
 const SLOP = "slow camera push-in toward the pad, soft studio lighting, product fills the frame gradually, calm and minimal movement";
 // The same product, as an ad.
-const AD = 'A hand lifts the pad off the floor and drops it into an open washing machine, then the door closes. Text in the middle of the frame reads "Wash it. Reuse it." The shot ends on the whole pad, folded, on top of the machine.';
+// ⚠️ No words. The picture argues: the dog uses it, it goes in the wash, it comes out
+// clean. Reworded when the on-screen-text requirement was reversed — the old version
+// of this fixture ended with 'Text reads "Wash it. Reuse it."', which now FAILS.
+const AD = "In an ordinary living room, a dog settles onto the pad. A hand then lifts it off the floor and drops it into an open washing machine, and the door closes. Ends on the whole pad, clean and flat on the floor.";
 
 describe("reading the slop shot back", () => {
-  it("catches that it has no words on screen", () => {
-    expect(unaddressedFailures(SLOP)).toContain("no_message_on_screen");
+  // ⚠️ It must NOT be flagged for lacking words. That check was REVERSED: burned-in
+  // marketing text is the failure now, not its absence.
+  it("does not fault it for having no words on screen", () => {
+    expect(unaddressedFailures(SLOP)).not.toContain("needs_words_to_work");
+  });
+
+  it("catches the studio look, which is the commercial tell", () => {
+    expect(unaddressedFailures("slow push-in on the pad, soft studio lighting")).toContain("reads_as_a_commercial");
   });
 
   it("catches that the motion demonstrates nothing", () => {
@@ -41,18 +52,18 @@ describe("reading the ad version back", () => {
   });
 
   it("credits a push-in that states where it stops", () => {
-    const shot = 'Push in on the bed, ending on the whole product. Text reads "Machine washable".';
+    const shot = "Push in on the bed as a cat jumps onto it, ending on the whole product.";
     expect(unaddressedFailures(shot)).not.toContain("product_lost_in_frame");
   });
 
   it("credits motion that is an action rather than a camera move", () => {
-    const shot = 'A hand folds the pad and sets it down. Caption reads "Folds flat".';
+    const shot = "A hand folds the pad in half and sets it on a shelf in a hallway cupboard.";
     expect(unaddressedFailures(shot)).not.toContain("motion_without_purpose");
   });
 
   // A camera move alongside a real action is fine — it is aimless drift that is not.
   it("allows a camera move that accompanies an action", () => {
-    const shot = 'The camera pans as a dog walks over and sits on the bed. Text reads "Their spot, not yours." Ends on the whole bed.';
+    const shot = "The camera pans as a dog walks over and sits on the bed in a sunlit kitchen. Ends on the whole bed.";
     expect(unaddressedFailures(shot)).not.toContain("motion_without_purpose");
   });
 });
@@ -131,5 +142,47 @@ describe("the block Blot reads", () => {
   // starts prescribing hooks pre-biases every ad, so this asserts the absence.
   it("does not tell Blot what to argue", () => {
     expect(block).not.toMatch(/pain point is|always lead with|use a testimonial|best angle for/i);
+  });
+});
+
+/**
+ * ⚠️ THE REVERSAL. This playbook first REQUIRED on-screen text; the owner called it
+ * the other way on 2026-08-11 and the delivery data agrees. Tested explicitly because
+ * a reversal is exactly the kind of thing a later reader "fixes" back.
+ */
+describe("words on the video", () => {
+  it("flags a shot that leans on a burned-in headline", () => {
+    const shot = 'The pad on a floor. Text reads "Tired of tossing pads?" then the product.';
+    expect(unaddressedFailures(shot)).toContain("needs_words_to_work");
+  });
+
+  it("flags a title card", () => {
+    const shot = 'A title card says "Machine washable", then a dog lies on the pad.';
+    expect(unaddressedFailures(shot)).toContain("needs_words_to_work");
+  });
+
+  it("passes a wordless shot that argues with the picture", () => {
+    expect(unaddressedFailures(AD)).not.toContain("needs_words_to_work");
+  });
+
+  it("tells the model where the words actually go", () => {
+    const block = renderVideoAdBlock();
+    expect(block).toMatch(/primary text and headline/);
+    expect(block).toMatch(/OUTSIDE the video/);
+  });
+
+  it("asks for a real room rather than a studio", () => {
+    expect(renderVideoAdBlock()).toMatch(/real post, not a commercial/);
+  });
+
+  // A branded overlay and a spoken caption pull in opposite directions, and
+  // collapsing them into "text" is how the wrong one gets burned in.
+  it("keeps branded overlays and spoken captions on opposite sides", () => {
+    expect(CAPTION_FACTS.brandedOverlay.burn).toBe(false);
+    expect(CAPTION_FACTS.spokenCaptions.burn).toBe(true);
+  });
+
+  it("records the endpoints that can burn spoken captions", () => {
+    expect(CAPTION_FACTS.falEndpoints.length).toBeGreaterThan(0);
   });
 });

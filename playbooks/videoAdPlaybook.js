@@ -5,9 +5,20 @@
  *
  * Dogfooding 2026-08-11: asked for a reel of a pet pad, Blot produced a 5-second
  * slow push-in on the product against a white wall. It rendered cleanly, showed the
- * real product, and was worthless — no hook, no words, no problem, no context of
- * use. Worse, the push-in ran PAST the product: by 3.2s the edges were cropped, and
- * the last frame was abstract red and blue stripes. Five seconds of texture.
+ * real product, and was worthless — nothing happened, nothing was demonstrated, and
+ * there was no reason to keep watching. Worse, the push-in ran PAST the product: by
+ * 3.2s the edges were cropped and the last frame was abstract red and blue stripes.
+ * Five seconds of texture.
+ *
+ * ## The clip sells with the PICTURE, not with words on it
+ *
+ * ⚠️ Owner call 2026-08-11, and the delivery data agrees: no burned-in marketing
+ * text. Text-heavy creative gets lower auction reach, Meta does not reward brand text
+ * that is not native, and a reel that reads as an organic post beats one that opens
+ * like a commercial. The ad unit ALREADY carries the words — primary text and
+ * headline sit outside the video. So the video's whole job is to show the problem and
+ * the product solving it. See CAPTION_FACTS for the one exception (subtitles of
+ * speech, which raise completion rate and which Fal can burn for us).
  *
  * That is the "AI slop" failure, and it was not a model quality problem. The tool
  * asked for a `motion_prompt` and got exactly what it asked for. A camera move is
@@ -43,6 +54,16 @@ export const PLAYBOOK_META = {
       kind: "meta_first_party",
     },
     {
+      what: "Text-heavy creative sees lower auction reach; Meta does not reward brand text overlays that do not look native; a clip that could pass as an organic Reel outperforms one that opens like a commercial",
+      url: "https://adlibrary.com/posts/meta-ad-creative-best-practices",
+      kind: "practitioner_consensus",
+    },
+    {
+      what: "Burned-in CAPTIONS of spoken audio raise completion rate and CTR, and Meta recommends captions on Reels ads — the opposite of a branded text overlay",
+      url: "https://www.facebook.com/business/help/188534925073536",
+      kind: "meta_first_party",
+    },
+    {
       what: "Reels safe zone 14% top / 35% bottom / 6% sides (269 / 672 / 65 px on 1080x1920); 40% bottom when the ad carries a disclaimer",
       url: "https://www.facebook.com/business/help/188534925073536",
       // ⚠️ The percentages are consistently reported across many third-party guides
@@ -66,6 +87,30 @@ export const REELS_SAFE_ZONE = {
   bottomWithDisclaimer: 0.40,
   /** The same zones in pixels at the canonical 1080x1920 frame. */
   px1080x1920: { top: 269, bottom: 672, sides: 65 },
+};
+
+/**
+ * ⚠️ WORDS ON A REEL: two different things, pulling in opposite directions.
+ *
+ *   a BRANDED OVERLAY ("Wash it. Reuse it." on a title card) makes the clip read as
+ *   an ad. Text-heavy creative gets lower auction reach and Meta does not reward
+ *   brand text that is not native. We do NOT burn these. The argument lives in the
+ *   picture, and the wording lives in the ad's primary text and headline — the ad
+ *   unit already has a copy layer, outside the video.
+ *
+ *   a CAPTION of what someone actually SAYS raises completion rate and CTR, and Meta
+ *   recommends captions on Reels ads. So a presenter clip wants subtitles.
+ *
+ * Which is convenient, because that is exactly the capability that exists: Fal's
+ * veed/subtitles and fal-ai/auto-caption transcribe the audio and burn subtitles
+ * (~$0.10/min, no new dependency). Neither can place arbitrary marketing text at an
+ * arbitrary position — and we do not want that anyway.
+ */
+export const CAPTION_FACTS = {
+  brandedOverlay: { burn: false, why: "reads as an ad; lower delivery; the ad unit has a copy layer already" },
+  spokenCaptions: { burn: true, why: "raises completion rate and CTR; Meta recommends captions on Reels ads" },
+  falEndpoints: ["veed/subtitles", "fal-ai/auto-caption"],
+  approxCostPerMinuteUsd: 0.10,
 };
 
 /** 5s reads as a loop, 15s is Meta's general recommended ceiling for feed video. */
@@ -123,16 +168,30 @@ export const SHOT_FAILURES = [
     fix: "Replace camera movement with an action that proves the benefit being claimed.",
   },
   {
-    id: "no_message_on_screen",
-    test: "If this played with the sound off, would the viewer know what is being sold and why?",
-    why: "Sound-on is the Reels default, but a viewer who scrolls past in a muted feed still has to get the point. Words on screen carry it.",
-    fix: "Name the on-screen text and where it sits, inside the safe zone.",
+    id: "needs_words_to_work",
+    // ⚠️ THE REVERSAL, owner call 2026-08-11 and backed by delivery data. This check
+    // used to REQUIRE on-screen text. It now requires the opposite. A reel that reads
+    // as an organic post outperforms one that opens like a commercial, text-heavy
+    // creative gets lower auction reach, and Meta does not reward brand text that
+    // does not look native. The ad unit ALREADY has a copy layer — primary text and
+    // headline, outside the video — so the clip never had to carry words.
+    test: "Would this clip still sell if no words appeared at all?",
+    why: "Burned-in marketing text makes a reel look like an ad, and text-heavy creative gets lower delivery. The argument has to be visible in what happens on screen. The words belong in the ad's primary text and headline, not painted on the video.",
+    fix: "Make the picture do the arguing: show the problem happening and the product solving it. Move any wording into the ad copy.",
+  },
+  {
+    id: "reads_as_a_commercial",
+    test: "Could this pass as something a real person posted?",
+    why: "Studio polish is the tell. Phone-shot framing, ordinary rooms and natural light consistently beat commercial-looking equivalents, because a clip that announces itself as an ad triggers the scroll.",
+    fix: "Set it in a real home rather than a studio, hand-held rather than locked off, and drop the seamless-white-background look.",
   },
   {
     id: "message_under_the_ui",
-    test: "Is every word inside the safe zone?",
-    why: "Meta's own interface covers the top 14% and bottom 35% of a Reel. Text there is not read, it is hidden.",
-    fix: "Move the words into the middle band.",
+    // Still live, but now it is about SUBTITLES and any incidental words, not a
+    // headline card: Meta's own UI eats the top 14% and bottom 35%.
+    test: "If anything readable appears (subtitles, a label), does it clear the safe zone?",
+    why: "Meta's interface covers the top 14% and bottom 35% of a Reel. Anything there is hidden, not read.",
+    fix: "Keep readable elements in the middle band.",
   },
   {
     id: "buries_the_point",
@@ -164,7 +223,12 @@ export function renderVideoAdBlock({ placement = "reels" } = {}) {
     "PLATFORM FACTS:",
     `- ${placement === "reels" ? "Reels/Stories" : "Feed"}: 9:16 vertical is what earns Reels delivery. Meta's own split tests put 9:16-with-sound ahead of stills at 99.9% confidence.`,
     `- SAFE ZONE: keep every word out of the top ${Math.round(sz.top * 100)}% and bottom ${Math.round(sz.bottom * 100)}% and ${Math.round(sz.sides * 100)}% each side (${sz.px1080x1920.top}px / ${sz.px1080x1920.bottom}px / ${sz.px1080x1920.sides}px at 1080x1920). Meta's interface sits there.`,
-    "- Sound is ON by default in Reels, so audio is an asset, not decoration. The ad must still land muted.",
+    "- Sound is ON by default in Reels, so audio is an asset, not decoration.",
+    "- DO NOT put marketing text on the video. Text-heavy creative gets lower delivery and burned-in",
+    "  brand text makes a reel read as an ad. The words go in the ad's primary text and headline, which",
+    "  sit OUTSIDE the video. The clip has to sell with the picture alone. (Subtitles of speech are the",
+    "  one exception — those raise completion rate, and they come from the audio, not from you.)",
+    "- Make it look like a real post, not a commercial: an ordinary room, natural light, hand-held framing.",
     `- ${DURATION_BOUNDS_SEC.min}-${DURATION_BOUNDS_SEC.recommendedMax}s.`,
     "- A product photo cannot become a 9:16 ad by animating it: an animated frame keeps that frame's shape. To place the real product in a vertical scene, build the scene AROUND it as a reference.",
     "",
@@ -187,9 +251,16 @@ export function unaddressedFailures(shotText) {
   if (!text.trim()) return SHOT_FAILURES.map((f) => f.id);
   const missing = [];
 
-  // On-screen words: named, or absent.
-  if (!/\b(text|words?|caption|headline|title card|on-?screen|overlay|reads?)\b/.test(text)) {
-    missing.push("no_message_on_screen");
+  // ⚠️ INVERTED from the original check, which REQUIRED on-screen text. A shot that
+  // leans on burned-in words is now the failure: the picture has to carry it.
+  if (/\b(text|words?|headline|title card|overlay|caption card|on-?screen text)\b/.test(text)
+      && /\breads?\b|\bsays?\b|"/.test(text)) {
+    missing.push("needs_words_to_work");
+  }
+  // Studio polish is the tell. Named explicitly because it is the default a model
+  // reaches for when asked to make something look "professional".
+  if (/\b(studio|seamless white|white background|professional lighting|softbox|commercial)\b/.test(text)) {
+    missing.push("reads_as_a_commercial");
   }
   // A move that only pushes/zooms in, with no action described.
   const hasAction = /\b(lift|lifts|drop|drops|toss|tosses|fold|folds|wash|pour|open|opens|close|closes|place|places|set|sets|shake|shakes|press|presses|wipe|wipes|walk|walks|sit|sits|run|runs|hold|holds)\b/.test(text);

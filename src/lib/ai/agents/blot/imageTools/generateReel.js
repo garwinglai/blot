@@ -24,13 +24,25 @@ import { startImageProgress, clearImageProgress } from "./imageProgress";
 // A product_id that is not a uuid is a NAME the model typed; resolve it as one.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Keep the product on-model: prepend a stability clause so the motion model
-// animates the scene/camera without warping the product itself.
+/**
+ * Keep the product on-model, and keep the clip looking like a real post.
+ *
+ * ⚠️ THE FIDELITY CLAUSE EARNS ITS PLACE. Live, a clip that opened on the real
+ * striped pad ENDED on a solid red one — the product drifted over five seconds, and
+ * the last frame is what the viewer is left holding. Naming the attributes that must
+ * not change ("pattern" included, since that is what drifted) is what holds it.
+ *
+ * ⚠️ AND IT USED TO END "Smooth, professional advertising motion", which is the
+ * commercial look the native bar exists to avoid. Two individually-reasonable rules
+ * pulling opposite ways is how a prompt quietly stops working, so it is gone: a reel
+ * should read like something a person posted.
+ */
 function buildReelMotion(prompt) {
   return (
-    `${prompt.trim()}. Keep the product exactly as shown in the starting frame — ` +
-    `same shape, colors, label, and proportions; do not distort or redesign it. ` +
-    `Smooth, professional advertising motion.`
+    `${prompt.trim()} Keep the product exactly as it appears in the supplied image — ` +
+    `same shape, pattern, colours, label and proportions, all the way to the last ` +
+    `frame; never redesign or substitute it. Shot like real footage in a real room, ` +
+    `not a studio commercial.`
   );
 }
 
@@ -43,9 +55,9 @@ export function createGenerateReelTool(context) {
       "photo into a short video'. Pass the image URL to animate (an attached " +
       "product photo, an @-mentioned product's image, or a previously generated " +
       "ad image) and the shot. ⚠️ A CAMERA MOVE IS NOT AN AD — the tool REFUSES a " +
-      "shot that is only a camera move, so say what the ad argues (the problem it " +
-      "names, the words on screen), what ACTION demonstrates the benefit, and where " +
-      "the move ends with the product whole in frame. One ~5s clip per call. This is a " +
+      "shot that is only a camera move, so say what ACTION demonstrates the benefit, " +
+      "what real room it happens in, and where the move ends with the product whole in " +
+      "frame. NO on-screen text: the picture has to argue. One ~5s clip per call. This is a " +
       "video — do NOT use it for still images (use generate_ad / edit_image). " +
       "This makes a STANDALONE reel (saved to the library). Do NOT use it to build " +
       "a CAMPAIGN ad's video — for that, set the angle's format to video and call " +
@@ -78,13 +90,16 @@ export function createGenerateReelTool(context) {
         // gently, soft studio light" — which is precisely the shot that came back
         // worthless live, so the tool's own example was teaching the failure. An
         // example is the strongest instruction in a schema; make it the good one.
-        "THE SHOT, as an ad. Name the action that demonstrates the benefit, the words " +
-        "on screen, and where the move ends. Good: 'A hand lifts the pad off the floor " +
-        "and drops it into an open washing machine. Text mid-frame reads \"Wash it. " +
-        "Reuse it.\" Ends on the whole pad folded on the machine.' Rejected: 'slow " +
-        "push-in, soft studio light' — that demonstrates nothing, says nothing, and a " +
-        "push-in with no end point crops the product out of its own ad. Do not invent " +
-        "extra subjects beyond the product and the action.",
+        "THE SHOT, as an ad, and it must sell WITHOUT WORDS — no on-screen text, no " +
+        "title cards (burned-in brand text lowers delivery, and the ad's own primary " +
+        "text and headline carry the wording). Name the action that demonstrates the " +
+        "benefit, the real setting, and where the move ends. Good: 'In an ordinary " +
+        "living room a dog settles onto the pad, then a hand lifts it and drops it into " +
+        "an open washing machine. Ends on the whole pad clean on the floor.' Rejected: " +
+        "'slow push-in, soft studio light' — demonstrates nothing, looks like a " +
+        "commercial, and a push-in with no end point crops the product out of its own " +
+        "ad. Do not invent subjects beyond the product, the person or animal using it, " +
+        "and the action.",
       ),
       duration: z.enum(["5", "10"]).optional().describe(
         "Clip length in seconds. Defaults to 5. Use 10 only if the user asks for a longer clip.",
