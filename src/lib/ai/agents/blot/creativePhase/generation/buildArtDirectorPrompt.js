@@ -48,6 +48,18 @@ function line(label, value) {
   return v ? `${label}: ${v}` : null;
 }
 
+/**
+ * Cents → the way an ad writes a price. Whole dollars stay whole ("$59", never
+ * "$59.00") because that is how a price renders in a frame. Null for anything
+ * that isn't a real positive amount, so `line()` drops it rather than putting
+ * "Price: $0" in front of a model told to show the advertiser's own numbers.
+ */
+function formatPrice(cents) {
+  if (!Number.isFinite(cents) || cents <= 0) return null;
+  const dollars = cents / 100;
+  return `$${Number.isInteger(dollars) ? dollars : dollars.toFixed(2)}`;
+}
+
 // Brand colors come out of the scraper shaped { primary: [{hex}], secondary: [{hex}] }
 // but a plain array of hex strings shows up too. Flatten either into hex strings.
 function hexes(colors) {
@@ -194,6 +206,11 @@ export function buildArtDirectorPrompt({
     line("Advertiser", business?.name),
     line("Product", product?.title),
     line("What it is", (product?.description || "").slice(0, MAX_DESCRIPTION_CHARS)),
+    // THE ONE FIGURE WE ALWAYS HAVE. The rule below says to show the advertiser's own
+    // numbers and nothing else, which is empty advice if none ever arrives — and until
+    // today none did: ctx.product carried price_cents and this brief never asked for it.
+    // A pricing card that reads the real $59 is the whole point of preferring real ones.
+    line("Price", formatPrice(product?.price_cents)),
     line("Category", business?.industry),
     line("Who buys it", business?.audience),
     line("This ad's angle", angle?.label),
@@ -448,6 +465,22 @@ export function buildArtDirectorPrompt({
       + "world it is shot in. Photography style describes how this brand shoots its PRODUCT, not "
       + "what an ad is allowed to show — a brand that shoots on white can still run a scene, and "
       + "usually should.",
+      // ⚠️ THIS BLOCK AND THE CRAFT LINE WERE ARGUING, AND THE PALETTE LOST.
+      // [HOW TO WRITE IT] below demands "strong contrast, readable at thumbnail
+      // size" and the render tail repeats it. A soft brand kit cannot satisfy both
+      // readings at once, and the model resolved it by inventing a colour that
+      // could: a grey-and-lilac kit (#7D8791, #BBA8CF) produced three ads whose
+      // furniture came back electric blue, electric blue and teal — three ads, three
+      // palettes, none of them the brand's. That is the exact failure this block
+      // exists to prevent, reintroduced by the rule sitting downstream of it.
+      // Printing the assembled brief is what made it visible; neither rule looks
+      // wrong on its own. Naming HOW to get contrast from these colours settles it
+      // without weakening either.
+      "Contrast comes from how these colours are PAIRED, never from introducing a new one. Set "
+      + "them against black, white, or a near-black ground; use the deepest of them as a field "
+      + "with the lightest as the type on it. A soft palette reads at thumbnail size when it is "
+      + "paired hard — and these colours, used this way, are what makes the ad look like this "
+      + "advertiser rather than like any other ad in the feed.",
     );
   }
 
@@ -525,12 +558,42 @@ export function buildArtDirectorPrompt({
     // laptop sitting small on a desk with the interface unreadable at feed size — the ad
     // showed a computer rather than the thing being sold. "Close" is a preference; a
     // fraction of the frame is a spec, so this states the fraction.
+    // ⚠️ THE SIZE RULE IS RIGHT; THE CROP LICENCE WAS NOT. This closed with
+    // "Cropping THROUGH the edge of the device is good — it buys size for the part
+    // that carries the argument", and the art director applied it to the ARGUMENT
+    // rather than the hardware. Dogfooded 2026-08-13 across a three-ad set and all
+    // three scenes came back echoing it: "the sides cropped through so the screen
+    // bleeds edge to edge", "cropped tight so its edges bleed off three sides — the
+    // card is the world", "the bezel crops off-frame on the right and bottom". The
+    // ads that produced have dashboard rows running out of frame with the figure
+    // clipped at the boundary, and a card sheared off three sides that reads as a
+    // fragment rather than a product. Compare the same brief run before this line
+    // existed: "the screen filling roughly the lower two-thirds of the square
+    // frame" — contained, legible, and the ad the owner remembers as good.
+    //
+    // So keep the fraction, which is the half that fixed "screen too small", and
+    // bound the crop by what it is allowed to cut: hardware yes, words never.
+    // Stated as what to draw, per this file's doctrine — "don't crop the text"
+    // names the failure and invites it.
     ...(businessType === "saas" || businessType === "app"
       ? ["Frame it TIGHT: the screen, panel or card is the subject and fills at least half "
         + "the frame, cropped so its words are readable on a phone. A whole device sitting "
         + "in a room, or a screen small enough that its text turns to texture, is a picture "
-        + "of a computer rather than an ad for this product. Cropping THROUGH the edge of "
-        + "the device is good — it buys size for the part that carries the argument."]
+        + "of a computer rather than an ad for this product. The device's own body and bezel "
+        + "may run off the edge to buy that size. Every WORD in the shot — the headline, the "
+        + "interface's own text, the mark — sits complete inside the frame with clear space "
+        + "around it, and the panel carrying them reads as a whole object. "
+        // ⚠️ THE HARDWARE IS A PROP, AND IT IS NOT APPLE'S. Dogfooded 2026-08-13: three
+        // campaign ads opened their scene with the words "A MacBook laptop", and the ad
+        // that shipped had "MacBook Pro" legible on the bezel — another company's
+        // trademark, rendered as a product shot, in an ad about to take real budget.
+        // The render tail already forbids other companies' marks IN the frame; that
+        // never bound the art director's choice of SUBJECT, which is where this came
+        // from. Naming the generic thing to draw is what fixes it — a prohibition here
+        // would just put the brand in the model's head.
+        + "The computer or phone is a plain unbranded one — a neutral slab of aluminium or "
+        + "glass with a blank lid and a blank bezel, described by its material and finish "
+        + "rather than by any maker."]
       : []),
     // ⚠️⚠️ TWO FAILURES, ONE CAUSE: INVENTED INTERFACE CONTENT.
     //
@@ -542,22 +605,39 @@ export function buildArtDirectorPrompt({
     // garble invented strings, and every extra string is another chance to produce
     // gibberish that makes the whole ad unrunnable. Both get smaller the same way.
     //
-    // ⚠️ ILLUSTRATIVE FIGURES ARE ALLOWED — owner's call, 2026-08-11. I argued for
-    // banning any unsupplied number (Meta treats unsubstantiated performance claims as
-    // a policy issue) and the owner decided the tradeoff differently: a dashboard with
-    // plausible numbers is a normal software-ad convention, and every figure is editable
-    // in the creative editor before anything launches. So this steers toward the real
-    // figure when there is one and keeps invented ones modest, rather than forbidding.
+    // ⚠️ REVERSED 2026-08-13 — owner's call, on the evidence. The 2026-08-11 version
+    // allowed an unsupplied figure ("you may show an illustrative one, kept modest and
+    // believable"), reasoning that a dashboard with plausible numbers is a normal
+    // software-ad convention and every figure is editable before launch.
+    //
+    // Dogfooding it produced a money-back ad whose panel read "$4,840 recovered" — a
+    // specific performance figure for a business that has never run an ad, invented by
+    // us and sent to the image model under "Render each quoted string exactly as
+    // written". Note the art director did NOT misbehave: modest, believable, and
+    // unsupplied is precisely what it was asked for. A permission was being used, not a
+    // rule broken, so the permission is what had to go.
+    //
+    // The owner's new line: no fabricated numbers unless the user asked for a number.
+    // Anything they said — a price, a guarantee window, an offer — is above in the facts
+    // and stays fair game; what is gone is inventing one when nothing was given.
+    //
+    // Stated as what to DRAW, per this file's doctrine: a real screenshot with the
+    // numbers left out is still a real screenshot, and label-only chrome renders more
+    // reliably anyway. Naming the failure ("don't invent numbers") would put numbers in
+    // the model's head.
     //
     // The STRING CAP stays, and it is the half that fixed the actual defect: the ad that
     // rendered "Comi-on campaign" twice had six invented strings competing for the
     // model's spelling budget.
     "Every word visible inside the depicted interface should be one that belongs there: a label, "
-    + "a status, a step name, a figure. Where a real figure was given to you above, use THAT "
-    + "figure rather than inventing one — it is the advertiser's own number and it is true. Where "
-    + "none was given you may show an illustrative one, kept modest and believable for a business "
-    + "this size. Keep the whole interface to at most FOUR short strings: fewer strings render "
-    + "sharper, and a single misspelled word in the picture makes the ad unusable.",
+    + "a status, a step name. Figures are the exception, and the rule for them is simple: show a "
+    + "number only when it is one of the advertiser's own from the facts above — a price, a "
+    + "guarantee window, the terms of the live offer. Those are true and they are worth showing. "
+    + "When the facts above carry no number, the interface shows its labels and states without "
+    + "any: a status pill, a step name, a progress row, a chart shaped by its bars alone. That is "
+    + "what a real screenshot looks like with the customer's data left out, and it renders more "
+    + "sharply besides. Keep the whole interface to at most FOUR short strings: fewer strings "
+    + "render sharper, and a single misspelled word in the picture makes the ad unusable.",
   );
 
   parts.push(

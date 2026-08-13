@@ -245,14 +245,59 @@ describe("productless brief — what the subject is", () => {
 describe("depicted interface content", () => {
   const brief = () => buildArtDirectorPrompt({ hasProductPhoto: false });
 
-  it("routes a real supplied figure into the panel", () => {
-    expect(brief()).toMatch(/use THAT figure rather than inventing one/);
+  it("allows only the advertiser's own numbers in the panel", () => {
+    expect(brief()).toMatch(/show a number only when it is one of the advertiser's own/);
   });
 
-  it("allows an illustrative figure but keeps it believable", () => {
-    // Owner's call 2026-08-11: invented figures are acceptable because every one is
-    // editable before launch. The steer is toward the real number, not a ban.
-    expect(brief()).toMatch(/may show an illustrative one, kept modest and believable/);
+  // ⚠️ REVERSES the 2026-08-11 call, on the owner's instruction 2026-08-13. The old
+  // wording permitted "an illustrative one, kept modest and believable" and dogfooding
+  // cashed that permission in: a money-back ad rendered "$4,840 recovered" for a
+  // business that has never run an ad. The art director was obeying, not misbehaving,
+  // so the permission had to go rather than the instruction get firmer.
+  it("no longer offers an invented figure as an option", () => {
+    expect(brief()).not.toMatch(/illustrative/i);
+    expect(brief()).not.toMatch(/may show an illustrative one/);
+  });
+
+  // Stated as what to draw. Naming the failure would put numbers in the model's head.
+  it("says what an interface shows when no real figure exists", () => {
+    expect(brief()).toMatch(/shows its labels and states without any/);
+    expect(brief()).toMatch(/a chart shaped by its bars alone/);
+  });
+
+  it("puts the advertiser's real price in the facts so there is a number to prefer", () => {
+    const withPrice = buildArtDirectorPrompt({
+      hasProductPhoto: false,
+      product: { title: "blot sub", price_cents: 5900 },
+    });
+    expect(withPrice).toMatch(/Price: \$59\b/);
+  });
+
+  it("omits the price line rather than printing a fake zero", () => {
+    expect(buildArtDirectorPrompt({ hasProductPhoto: false, product: { title: "x", price_cents: 0 } }))
+      .not.toMatch(/Price:/);
+    expect(buildArtDirectorPrompt({ hasProductPhoto: false, product: { title: "x" } }))
+      .not.toMatch(/Price:/);
+  });
+
+  it("writes a whole-dollar price the way an ad does", () => {
+    expect(buildArtDirectorPrompt({ hasProductPhoto: false, product: { price_cents: 5900 } }))
+      .toMatch(/Price: \$59\b/);
+    expect(buildArtDirectorPrompt({ hasProductPhoto: false, product: { price_cents: 5950 } }))
+      .toMatch(/Price: \$59\.50/);
+  });
+
+  // ⚠️ ANOTHER COMPANY'S TRADEMARK, WRITTEN BY US. Dogfooded 2026-08-13: three
+  // campaign briefs opened with the words "A MacBook laptop" and the ad that shipped
+  // had "MacBook Pro" legible on the bezel — Apple's mark, rendered as a product
+  // shot, in an ad about to take real budget. The render tail already forbids other
+  // companies' marks IN the frame; it never bound the art director's choice of
+  // SUBJECT. Naming the generic thing to draw is the fix.
+  it("asks for unbranded hardware on the screen-led business types", () => {
+    const saas = buildArtDirectorPrompt({ hasProductPhoto: false, business: { industry: "SaaS" } });
+    expect(saas).toMatch(/plain unbranded one/);
+    expect(saas).toMatch(/blank lid and a blank bezel/);
+    expect(saas).toMatch(/rather than by any maker/);
   });
 
   it("caps the interface strings, naming the misspelling risk", () => {
