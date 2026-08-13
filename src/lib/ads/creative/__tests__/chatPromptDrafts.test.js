@@ -15,6 +15,7 @@ import {
   mergeChatDrafts,
   renderChatDraftsBlock,
   persistChatDrafts,
+  frameKeyOf,
   CHAT_DRAFTS_KEY,
 } from "../chatPromptDrafts";
 
@@ -241,5 +242,41 @@ describe("persistChatDrafts", () => {
     const { client } = clientFor({});
     expect((await persistChatDrafts({ ...args(client), drafts: [] })).persisted).toBe(false);
     expect((await persistChatDrafts({ ...args(client), userId: null })).persisted).toBe(false);
+  });
+});
+
+/**
+ * ⚠️ THE ROTATING TOKEN. A product photo is re-signed on every resolve, so two drafts of the
+ * SAME photo carry different urls. Keying "is this the same clip, redrafted" on the url meant
+ * nothing ever matched: live 2026-08-13 NINE near-identical shots sat pending and every "go"
+ * wrote a tenth instead of rendering. This file's own rule, two hundred lines up, is "Ids, never
+ * urls: signed urls rotate".
+ */
+describe("frameKeyOf", () => {
+  const signed = (iat) => `https://sb.example/storage/v1/object/sign/assets/u1/pad.jpg?token=abc.${iat}`;
+
+  it("is stable across a re-signed url when there is a product", () => {
+    const a = { product_ids: ["prod-1"], source_image_url: signed(1) };
+    const b = { product_ids: ["prod-1"], source_image_url: signed(2) };
+    expect(frameKeyOf(a)).toBe(frameKeyOf(b));
+  });
+
+  it("is stable across a re-signed url with no product, by dropping the query", () => {
+    expect(frameKeyOf({ source_image_url: signed(1) }))
+      .toBe(frameKeyOf({ source_image_url: signed(999) }));
+  });
+
+  it("separates different products", () => {
+    expect(frameKeyOf({ product_ids: ["prod-1"] })).not.toBe(frameKeyOf({ product_ids: ["prod-2"] }));
+  });
+
+  it("separates different frames", () => {
+    expect(frameKeyOf({ source_image_url: "https://x/a.jpg" }))
+      .not.toBe(frameKeyOf({ source_image_url: "https://x/b.jpg" }));
+  });
+
+  it("is null when there is nothing to key on, so nothing is retired by accident", () => {
+    expect(frameKeyOf({})).toBeNull();
+    expect(frameKeyOf(null)).toBeNull();
   });
 });

@@ -113,6 +113,31 @@ export function pickChatDraft(drafts, id) {
 }
 
 /**
+ * A STABLE identity for "the same clip, redrafted" — used to retire the take a new one replaces.
+ *
+ * ⚠️ NOT THE SIGNED URL, which is the mistake this function exists to prevent. A product photo is
+ * re-signed on every resolve, so two drafts of the SAME photo carry different urls (different
+ * token, different iat). Keying on the url meant nothing ever matched, nothing was ever retired,
+ * and live 2026-08-13 NINE near-identical shots sat pending while every "go" wrote a tenth
+ * instead of rendering. This file already says it two hundred lines up — "Ids, never urls: signed
+ * urls rotate" — which is exactly the rule that got broken here.
+ *
+ * So: the product id when there is one, else the url's PATH with the query stripped off.
+ */
+export function frameKeyOf(draft) {
+  const product = (draft?.product_ids || [])[0];
+  if (product) return `product:${product}`;
+  const url = typeof draft?.source_image_url === "string" ? draft.source_image_url : "";
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    return `frame:${u.origin}${u.pathname}`;
+  } catch {
+    return `frame:${url.split("?")[0]}`;
+  }
+}
+
+/**
  * Drafts the owner has not yet said go to — and has not already replaced.
  *
  * ⚠️ SUPERSEDED ONES MUST BE EXCLUDED, and this is not tidiness. Live 2026-08-13 EIGHT

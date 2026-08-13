@@ -14,7 +14,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { renderVideo } from "@/lib/ads/creative/renderVideo";
-import { readChatDrafts, pickChatDraft, persistChatDrafts, draftId, pendingChatDrafts } from "@/lib/ads/creative/chatPromptDrafts";
+import { readChatDrafts, pickChatDraft, persistChatDrafts, draftId, pendingChatDrafts, frameKeyOf } from "@/lib/ads/creative/chatPromptDrafts";
 import { fetchProductGrounding, resolveProductIdByName } from "@/lib/ai/shared/productImages";
 import { unaddressedFailures, SHOT_FAILURES, renderVideoAdBlock } from "@/playbooks/videoAdPlaybook";
 import { MAX_DURATION_SEC } from "@/services/fal/referenceToVideo";
@@ -267,8 +267,12 @@ export function createGenerateReelTool(context) {
          * draft never rendered and never charged. Rendered drafts are untouched (they are
          * history), and a draft for a DIFFERENT frame is a different clip, so it survives.
          */
+        // ⚠️ MATCHED ON THE PRODUCT, NOT THE SIGNED URL. The photo is re-signed on every resolve,
+        // so comparing urls never matched and nothing was ever retired — nine shots stayed
+        // pending and every "go" wrote a tenth. See frameKeyOf.
+        const thisFrame = frameKeyOf({ product_ids: resolvedProductId ? [resolvedProductId] : [], source_image_url: frameUrl });
         const superseded = pendingChatDrafts(drafts)
-          .filter((d) => d.intent === "video" && d.id !== id && d.source_image_url === frameUrl)
+          .filter((d) => d.intent === "video" && d.id !== id && thisFrame && frameKeyOf(d) === thisFrame)
           .map((d) => ({ ...d, superseded_at: new Date().toISOString() }));
         const { persisted } = await persistChatDrafts({
           supabase: context?.supabase,
