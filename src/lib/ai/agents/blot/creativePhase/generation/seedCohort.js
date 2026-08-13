@@ -38,7 +38,7 @@ import { makeBlankCreative } from "@/lib/ads/cohortDraft/cohortDraftShape";
  */
 export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) {
   if (!Array.isArray(boxes) || !Array.isArray(assetMapping) || assetMapping.length === 0) {
-    return { boxes, placed: [], unplaceable: [], rejectedVideos: [], unbindable: 0 };
+    return { boxes, placed: [], unplaceable: [], rejectedVideos: [], unbindable: 0, duplicates: [] };
   }
   // Videos now bind as drop-in: the Meta push has a video path (buildVideoAdSpec
   // + async /advideos upload), so a clip flows through to a video_data ad instead
@@ -64,13 +64,49 @@ export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) 
     .map((m) => ({
       asset_id: m.asset_id || null,
       url: m.url || null,
-      use: m.asset_id && videoIds.has(m.asset_id) ? "drop_in" : (m.use || "drop_in"),
+      // A video can only ever be dropped in — no image model recreates a clip. For
+      // everything else the `use` is the caller's decision, and an absent one is
+      // NOT drop_in: publishing a file untouched is the one outcome that must be
+      // asked for. Falls back to `seed`, which generates from the image rather
+      // than shipping it. See proposeCreativePlan's assetMappingSchema.
+      use: m.asset_id && videoIds.has(m.asset_id) ? "drop_in" : (m.use || "seed"),
       ad_index: m.ad_index,
     }));
+  // ⚠️⚠️ ONE IMAGE, ONE AD — deduped here so the invalid state cannot be built.
+  //
+  // Entries were placed one by one with nothing checking whether an image was
+  // already spoken for, so the same asset named twice landed on two ads. Live
+  // 2026-08-13: one screenshot became BOTH ads of a two-ad campaign — ad 1 copying
+  // its layout, ad 2 publishing it raw — so a test of two angles was two versions
+  // of one picture, and the owner learns nothing from running it.
+  //
+  // The caller twenty lines up already knew: it builds `mappedSet` as a Set to
+  // floor the ad count at DISTINCT assets. The floor said one and the binder
+  // placed two. This makes them agree.
+  //
+  // First entry wins, because the model writes the mapping in the order it
+  // reasoned about the ads. Later claims on the same image are returned as
+  // `duplicates` rather than dropped — build_campaign asks which ad the owner
+  // meant instead of picking one and saying nothing.
+  const seenAssets = new Set();
+  const duplicates = [];
+  const uniqueEntries = [];
+  for (const e of entries) {
+    const key = e.asset_id || e.url;
+    if (seenAssets.has(key)) {
+      duplicates.push(key);
+      continue;
+    }
+    seenAssets.add(key);
+    uniqueEntries.push(e);
+  }
+
   // rejectedVideos kept in the shape for callers that destructure it, but the
   // push now accepts video so nothing is rejected here.
   const rejectedVideos = [];
-  if (entries.length === 0) return { boxes, placed: [], unplaceable: [], rejectedVideos, unbindable };
+  if (uniqueEntries.length === 0) {
+    return { boxes, placed: [], unplaceable: [], rejectedVideos, unbindable, duplicates };
+  }
 
   const next = boxes.map((b) => ({ ...b }));
   const isEmpty = (b) => b && !b.provided_image;
@@ -78,7 +114,7 @@ export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) 
   const deferred = [];
 
   // Pass 1 — honor a valid ad_index hint when it lands on an empty box.
-  for (const e of entries) {
+  for (const e of uniqueEntries) {
     const target = Number.isInteger(e.ad_index)
       ? next.find((b) => b.ad_index === e.ad_index)
       : null;
@@ -103,7 +139,7 @@ export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) 
     }
   }
 
-  return { boxes: next, placed, unplaceable, rejectedVideos, unbindable };
+  return { boxes: next, placed, unplaceable, rejectedVideos, unbindable, duplicates };
 }
 
 /**

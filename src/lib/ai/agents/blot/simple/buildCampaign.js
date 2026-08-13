@@ -185,6 +185,39 @@ export function createBuildCampaignTool(context) {
         unresolvedReferences += 1;
         return null;
       }).filter(Boolean);
+
+      // ⚠️ DROP-IN IS A CLAIM ABOUT THE IMAGE, AND WE ALREADY KNOW IF IT IS TRUE.
+      //
+      // `drop_in` publishes the file to Meta exactly as it is, generating nothing.
+      // That is only ever right for an image that IS a finished ad, and the vision
+      // pass has already judged that: ad_ready is set on every shared image, and
+      // its prompt is explicit that a product shot or a lifestyle photo is not
+      // ad-ready however good it looks.
+      //
+      // Dogfooded 2026-08-13 on a live account: a screenshot the owner shared as a
+      // REFERENCE was bound drop_in and became one of two live ads, unclassified
+      // (asset_category null, description null) and never intended to run. Nothing
+      // checked, because the model's word was the only input.
+      //
+      // So the model's `use` is a request, and this is the fact that answers it.
+      // A drop_in on an image the vision pass did not call ad-ready degrades to
+      // `replicate` — keep the layout the owner liked, but render THIS advertiser's
+      // ad rather than shipping someone's raw screenshot. Reported, never silent.
+      const adReadyIds = new Set(
+        (context.sharedImages || []).filter((i) => i?.ad_ready === true && i.asset_id).map((i) => i.asset_id),
+      );
+      const demotedDropIns = [];
+      for (const m of effectiveMapping) {
+        // A url-only Research reference has no vision row to consult, and it is by
+        // definition someone else's finished ad — the one thing drop_in must not be.
+        if (m.use !== "drop_in") continue;
+        // A clip is always drop_in — no image model recreates a video — so it is
+        // exempt regardless of what the vision pass said about it.
+        if (m.asset_id && sharedVideoIds.includes(m.asset_id)) continue;
+        if (m.asset_id && adReadyIds.has(m.asset_id)) continue;
+        demotedDropIns.push(m.asset_id || m.url);
+        m.use = "replicate";
+      }
       // Counts every entry that binds an image, keyed by whatever identifies it.
       // Reference entries carry `asset_id: null` by design, so keying on asset_id
       // alone left them out — and this set is what floors the plan's ad count, so a
@@ -322,7 +355,7 @@ export function createBuildCampaignTool(context) {
           .filter(([, m]) => m?.isVideo)
           .map(([id]) => id);
 
-        const { boxes: bound, placed, unplaceable, unbindable } = applyAssetMapping(
+        const { boxes: bound, placed, unplaceable, unbindable, duplicates } = applyAssetMapping(
           seedCreativesFromAngles({ angles: anglesForSeed, planLandingUrl }),
           effectiveMapping,
           videoAssetIds,
@@ -444,6 +477,24 @@ export function createBuildCampaignTool(context) {
           angle_count: angles.length,
           ...(assetNote && { asset_note: assetNote }),
           ...(referenceNote && { reference_note: referenceNote }),
+          // Never silent. The owner asked for their image to be published as-is
+          // and it was not — they have to hear that from Blot, in one line, rather
+          // than discover it by looking at an ad that isn't the file they shared.
+          // One image cannot be two ads. The binder now refuses to spread it, and
+          // WHICH ad it belongs on is the owner's call, not a guess.
+          ...(duplicates?.length && {
+            duplicate_image_note:
+              `The same image was mapped to ${duplicates.length + 1} ads. It was bound to the first one only. `
+              + "Tell the user one image cannot carry two ads, say which ad it went to, and ask what the other "
+              + "ad should use — another image of theirs, or generated from the product.",
+          }),
+          ...(demotedDropIns.length && {
+            drop_in_note:
+              `${demotedDropIns.length} image(s) were going to be published exactly as shared, but they are not `
+              + "finished ads — so those ads copy the image's layout with this business's own product and words "
+              + "instead. Tell the user in one short line, and offer to run the original as-is if that is really "
+              + "what they wanted.",
+          }),
           ...(leadFormNote && { lead_form_note: leadFormNote }),
           ...(landingPageNote && { landing_page_note: landingPageNote }),
         });

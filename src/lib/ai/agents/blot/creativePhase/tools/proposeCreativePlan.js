@@ -144,7 +144,14 @@ export const assetMappingSchema = z.object({
   //   replicate — keep THIS ad's exact layout, swap in the product + their words.
   //   like_this — recreate THIS image's look/composition around the product.
   //   seed      — generate a new scene using this as the product base image.
-  use: z.enum(["drop_in", "replicate", "like_this", "seed"]).default("drop_in")
+  // ⚠️ NO DEFAULT — the default WAS the bug. `drop_in` means "publish this file as
+  // the ad, generate nothing", and it was what an entry got when the model said
+  // nothing at all. Dogfooded 2026-08-13 on a live account: a screenshot shared as
+  // a REFERENCE was bound drop_in and became a live ad. The most destructive of
+  // the four options must never be the one you land on by omission, so this is
+  // required and the model has to choose. build_campaign additionally refuses
+  // drop_in for any image the vision pass did not call ad-ready.
+  use: z.enum(["drop_in", "replicate", "like_this", "seed"])
     .describe("How to use the image for this ad. drop_in = their finished ad, used exactly as-is (no generation). replicate = keep the reference ad's EXACT layout, crop, lighting and text placement, swapping in only the user's product and words — for \"copy this ad\", \"replicate it exactly\", \"same layout\". like_this = recreate the look and feel but RESTAGE the scene — for \"something like this\", \"in that style\". seed = generate a fresh scene using this image as the product base. replicate vs like_this is the USER'S call, not yours — ask them in one line if their wording hasn't already settled it."),
   reasoning: z.string(),
 });

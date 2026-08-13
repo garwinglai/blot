@@ -67,9 +67,61 @@ describe("applyAssetMapping — bind user images onto boxes, never silently drop
     expect(out[1].provided_image).toEqual({ asset_id: null, use: "replicate", url: REF_URL });
   });
 
-  it("defaults missing use to drop_in", () => {
+  // ⚠️ REVERSED 2026-08-13. drop_in publishes the file to Meta untouched, and it
+  // was what an entry got when the model said nothing. Live: a screenshot shared
+  // as a REFERENCE was bound drop_in and became a live ad. The most destructive
+  // of the four options must never be where omission lands, so a missing `use`
+  // now falls to `seed` — generate FROM the image rather than ship it.
+  it("falls a missing use to seed, never to publishing the file untouched", () => {
     const { boxes: out } = applyAssetMapping(boxes(), [{ ad_index: 0, asset_id: ASSET_A, reasoning: "" }]);
-    expect(out[0].provided_image).toEqual({ asset_id: ASSET_A, use: "drop_in" });
+    expect(out[0].provided_image).toEqual({ asset_id: ASSET_A, use: "seed" });
+  });
+
+  // ⚠️⚠️ ONE IMAGE, ONE AD. Live 2026-08-13: one screenshot became BOTH ads of a
+  // two-ad campaign — ad 1 copying its layout, ad 2 publishing it raw — so a test
+  // of two angles was two versions of one picture. The caller already deduped for
+  // the ad-count floor; the binder did not, and the floor said one while the
+  // binder placed two.
+  describe("one image cannot be two ads", () => {
+    it("binds the first claim and reports the rest as duplicates", () => {
+      const { boxes: out, duplicates } = applyAssetMapping(boxes(), [
+        { ad_index: 0, asset_id: ASSET_A, use: "replicate" },
+        { ad_index: 1, asset_id: ASSET_A, use: "drop_in" },
+      ]);
+      expect(out[0].provided_image).toEqual({ asset_id: ASSET_A, use: "replicate" });
+      expect(out[1].provided_image).toBeFalsy();
+      expect(duplicates).toEqual([ASSET_A]);
+    });
+
+    it("does not let the rescue pass spread a duplicate onto another open box", () => {
+      // The rescue exists so a wrong index never drops a creative. It must not
+      // become a second way for one image to reach a second ad.
+      const { boxes: out, duplicates } = applyAssetMapping(boxes(), [
+        { ad_index: 0, asset_id: ASSET_A, use: "replicate" },
+        { ad_index: 9, asset_id: ASSET_A, use: "replicate" },
+      ]);
+      expect(out[1].provided_image).toBeFalsy();
+      expect(duplicates).toEqual([ASSET_A]);
+    });
+
+    it("still binds two DIFFERENT images to two ads", () => {
+      const { boxes: out, duplicates } = applyAssetMapping(boxes(), [
+        { ad_index: 0, asset_id: ASSET_A, use: "replicate" },
+        { ad_index: 1, asset_id: ASSET_B, use: "seed" },
+      ]);
+      expect(out[0].provided_image.asset_id).toBe(ASSET_A);
+      expect(out[1].provided_image.asset_id).toBe(ASSET_B);
+      expect(duplicates).toEqual([]);
+    });
+
+    it("dedupes a url-only Research reference too", () => {
+      const REF_URL = "https://store.co/u1/references/serena.jpg?token=x";
+      const { duplicates } = applyAssetMapping(boxes(), [
+        { ad_index: 0, asset_id: null, url: REF_URL, use: "replicate" },
+        { ad_index: 1, asset_id: null, url: REF_URL, use: "replicate" },
+      ]);
+      expect(duplicates).toEqual([REF_URL]);
+    });
   });
 
   it("RESCUES an out-of-range ad_index onto the next open box (never drops the image)", () => {
