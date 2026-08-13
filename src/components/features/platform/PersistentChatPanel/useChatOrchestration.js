@@ -65,13 +65,21 @@ export function useChatOrchestration() {
   }, [currentId, setActiveConversationId]);
 
   const {
-    messages, conversationData, isLoading, isFetchingConversation,
+    messages, conversationData, conversationMissing, isLoading, isFetchingConversation,
     streamingContent, ackContent, streamingPromptForChoice, thinkingStep, thinkingContent,
     pipelineSteps, error, activePlanId, streamingPlanData, streamingPlanPending,
     sendMessage, abort: abortChat, clearError, refetchMessages,
     latestPlanMessageId, planRevising, updateMessagePlanData,
     loadOlder, hasMoreOlder, isLoadingOlder,
   } = useChat(currentId);
+
+  // A /c/<id> that no longer resolves — a deleted chat, a stale link, another
+  // account's id — used to leave the panel on a permanently empty conversation.
+  // Drop the id and open a new chat instead. resetConversation only rewrites the
+  // path segment, so an open panel (?panel=…) survives.
+  useEffect(() => {
+    if (conversationMissing) resetConversation();
+  }, [conversationMissing, resetConversation]);
 
   // Desktop notifications for finished replies when the user is on another tab/app.
   // Mounted once here (PersistentChatPanel is the single persistent chat surface);

@@ -5,8 +5,7 @@ import useSWR, { mutate as globalMutate } from "swr";
 import { parseSSEStream } from "@/lib/utils";
 import { useStreamReveal } from "./useStreamReveal";
 import { pipelineStepsAfterFirstChunk } from "./pipelineVisibility";
-
-const fetcher = (url) => fetch(url).then((r) => r.json());
+import { fetchConversation, isMissingConversation } from "./conversationFetch";
 
 /**
  * Hook for managing chat messages within a conversation
@@ -112,11 +111,23 @@ export function useChat(conversationId) {
   }, [conversationId, resetReveal]);
 
   // Fetch existing messages when conversation changes
-  const { data: conversationData, isLoading: isFetchingConversation, mutate } = useSWR(
+  const {
+    data: conversationData,
+    error: conversationFetchError,
+    isLoading: isFetchingConversation,
+    mutate,
+  } = useSWR(
     conversationId ? `/api/conversations/${conversationId}` : null,
-    fetcher,
+    fetchConversation,
     { revalidateOnFocus: false }
   );
+
+  // This conversation is gone for THIS user — deleted, or never theirs. The
+  // caller drops the id and opens a fresh chat rather than leaving them staring
+  // at an empty one. Deliberately narrow: only the two statuses that mean the id
+  // itself is bad. A 500 or an offline blip must never discard where they were,
+  // so everything else falls through to SWR's own retry.
+  const conversationMissing = isMissingConversation(conversationFetchError);
 
   // sendMessage below is deliberately identity-stable (empty dep array), so it
   // must not close over `mutate` directly — SWR rebinds `mutate` every time the
@@ -644,6 +655,7 @@ export function useChat(conversationId) {
     hasMoreOlder,
     isLoadingOlder,
     conversationData,
+    conversationMissing,
     isLoading,
     isFetchingConversation,
     streamingContent: revealedContent,
