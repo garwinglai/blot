@@ -27,6 +27,7 @@
 import { ADVANTAGE_STATE_BY_OBJECTIVE, AD_SET_ROLE } from "./planDataSchema";
 import { buildAdSet } from "./helpers/buildAdSet";
 import { buildProspectingTargeting } from "./helpers/buildTargeting";
+import { deriveGeoNameToken } from "./helpers/geoSummary";
 
 // Per-objective config. `goal_by_event` maps the strategist's chosen event to
 // the Meta optimization_goal. `pixel_events` need a pixel to fire (we clamp to
@@ -151,7 +152,7 @@ export function buildUpperFunnelPlan(objective, input) {
   const targeting_core = buildProspectingTargeting({ geo, audiences: customer_list_audiences });
   const ad_sets = [buildAdSet({
     role: AD_SET_ROLE.PROSPECTING,
-    name: `${cfg.label} — ${primaryGeoLabel(geo)}`,
+    name: `${cfg.label} — ${deriveGeoNameToken(geo) || "US"}`,
     budget_split_pct: 100,
     campaign_daily_budget_cents: daily_budget_cents,
     optimization_goal,
@@ -204,10 +205,3 @@ export function buildUpperFunnelPlan(objective, input) {
   return { campaign, ad_sets, economics, audit: { entries: auditEntries }, destination_url: destination };
 }
 
-function primaryGeoLabel(geo) {
-  if (!geo) return "US";
-  if (Array.isArray(geo.countries) && geo.countries.length) return geo.countries.join(", ");
-  if (geo.country) return geo.country;
-  if (Array.isArray(geo.regions) && geo.regions.length) return `${geo.regions.length} region(s)`;
-  return "US";
-}

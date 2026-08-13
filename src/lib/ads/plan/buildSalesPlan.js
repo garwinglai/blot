@@ -24,6 +24,8 @@ import { PLAN_VERSION, ADVANTAGE_STATE_BY_OBJECTIVE, AD_SET_ROLE } from "./planD
 import { buildAdSet } from "./helpers/buildAdSet";
 import { buildProspectingTargeting, buildRetentionTargeting } from "./helpers/buildTargeting";
 import { resolveBidStrategy } from "@/playbooks/bidStrategy";
+import { deriveGeoNameToken } from "./helpers/geoSummary";
+import { buildAdSetLabel } from "./naming";
 
 const OPTIMIZATION_EVENT_TO_META = {
   PURCHASE: "PURCHASE",
@@ -272,7 +274,7 @@ export function buildSalesPlan(input) {
   // Prospecting ad set (always) — carries the strategist's decided ad count.
   ad_sets.push(buildAdSet({
     role: AD_SET_ROLE.PROSPECTING,
-    name: `Prospecting — ${primaryGeoLabel(geo)}`,
+    name: buildAdSetLabel(AD_SET_ROLE.PROSPECTING, geo),
     budget_split_pct: effectiveCount === 2 ? 75 : 100,
     campaign_daily_budget_cents: daily_budget_cents,
     optimization_goal: optimization_event === "LINK_CLICK" ? "LINK_CLICKS" : "OFFSITE_CONVERSIONS",
@@ -421,14 +423,6 @@ function buildSalesPromotedObject(pixel_id, event) {
   };
 }
 
-function primaryGeoLabel(geo) {
-  if (!geo) return "US";
-  if (Array.isArray(geo.countries) && geo.countries.length) return geo.countries.join(", ");
-  if (geo.country) return geo.country;
-  if (Array.isArray(geo.regions) && geo.regions.length) return `${geo.regions.length} region(s)`;
-  if (Array.isArray(geo.custom_locations) && geo.custom_locations.length) return "Local";
-  return "US";
-}
 
 function eventReasonCode(event, projectedWeekly) {
   if (event === OptimizationEvent.PURCHASE) return "weekly_purchases_above_50";

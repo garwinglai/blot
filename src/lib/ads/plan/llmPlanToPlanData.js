@@ -15,6 +15,7 @@
 import { classifyAudienceStateLoose } from "@/lib/audiences/state";
 import { normalizeGeo } from "./helpers/buildTargeting";
 import { isUpperFunnelObjective } from "@/lib/ads/business/objectiveMapping";
+import { buildAdSetLabel } from "./naming";
 
 /**
  * @param {Object} llmPlan - PlanOutputSchema-conforming output from llmPlanGenerator
@@ -278,7 +279,17 @@ function translateAdSet(adset, idx, savedGeo) {
   };
 
   return {
-    name: adset.name,
+    // The NAME is derived, not quoted from the model.
+    //
+    // Geo is a fact we already hold (savedGeo, three lines up, is the whole
+    // reason targeting is trustworthy on this path). Letting the model assert it
+    // in free text meant the name could contradict the targeting beside it, and
+    // it did: a florist targeting 15 miles of Atlanta got an ad set called
+    // "Prospecting — US", and that string is what transform.js sends to Meta.
+    // Right targeting, wrong label, and the label is what the owner reads in Ads
+    // Manager. Same composition as the deterministic builders, so both paths
+    // produce one vocabulary.
+    name: buildAdSetLabel(adset.audience_role, geo),
     role: adset.audience_role || "cold",
     audience_type: adset.audience_role || "cold",
     ad_set_id_local: `local_${adset.audience_role || "cold"}_${idx}`,

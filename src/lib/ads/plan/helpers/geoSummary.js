@@ -51,6 +51,53 @@ export function deriveGeoSummary(geo) {
 }
 
 /**
+ * The SHORT form of the same label, for names rather than prose.
+ *
+ * Ad set names get scanned in a list, in Meta and in the plan, so the geo has to
+ * fit in a couple of words. Same branch order and same readers as
+ * deriveGeoSummary on purpose: the brief saying "Within 15 mi of your business"
+ * while the ad set it describes is named "US" is the failure this exists to
+ * prevent.
+ *
+ * That was live. A florist in Atlanta, targeting a 15-mile radius, got an ad set
+ * called "Prospecting — US" (2026-08-13). The targeting was right; only the name
+ * lied. Three separate copies of a private `primaryGeoLabel` had drifted apart,
+ * and the one the leads path used knew nothing but country codes, so it fell
+ * through to a hardcoded "US". An owner reading that name would reasonably
+ * believe their $100/day was going nationwide.
+ *
+ * Returns null when there's nothing to say, so the caller picks its own default.
+ *
+ * @param {Object} geo — { countries, regions, custom_locations, local_address }
+ * @returns {string|null}
+ */
+export function deriveGeoNameToken(geo) {
+  if (!geo || typeof geo !== "object") return null;
+  if (Array.isArray(geo.custom_locations) && geo.custom_locations.length) {
+    if (geo.custom_locations.length > 1) return `${geo.custom_locations.length} locations`;
+    const cl = geo.custom_locations[0];
+    const unit = cl.distance_unit === "kilometer" ? "km" : "mi";
+    const city = geo.local_address?.city;
+    const radius = cl.radius != null ? `${cl.radius}${unit}` : "local";
+    return city ? `${city} ${radius}` : `${radius} radius`;
+  }
+  if (Array.isArray(geo.regions) && geo.regions.length) {
+    const names = geo.regions.map(regionLabel).filter(Boolean);
+    if (names.length) {
+      // "US:GA" is the Meta key shape. The state is the half worth showing.
+      const short = names.map((n) => (n.includes(":") ? n.split(":").pop() : n));
+      return short.length <= 2 ? short.join(", ") : `${short.length} states`;
+    }
+  }
+  if (Array.isArray(geo.countries) && geo.countries.length) {
+    // Codes, not full names: keeps existing names ("Prospecting — US") stable.
+    return geo.countries.length <= 3 ? geo.countries.join(", ") : `${geo.countries.length} countries`;
+  }
+  if (geo.country) return geo.country;
+  return null;
+}
+
+/**
  * The plan's geo label — derived from the first ad set's targeting (flat
  * countries/regions/custom_locations shape). Falls back to "United States" so
  * the row is never blank — matching normalizeGeo's default.

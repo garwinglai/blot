@@ -17,6 +17,7 @@
  */
 
 import { creativeMediaType } from "@/lib/ads/creative/creativeGenEstimate";
+import { deriveGeoNameToken } from "./helpers/geoSummary";
 
 const JOIN = " | ";
 const clean = (s) => (typeof s === "string" ? s.trim() : "");
@@ -69,15 +70,41 @@ export function buildCampaignName({ productName, objective, audienceType, startD
 
 // ── Ad set ───────────────────────────────────────────────────────────────
 
-/** Primary country code for an ad set, else the plan default, else "US". */
+/**
+ * Where an ad set actually delivers, short enough to sit in a name.
+ *
+ * Reads the SAME shapes the brief's Region row reads (deriveGeoNameToken), so a
+ * local-radius ad set can never be named after a country it isn't targeting.
+ * This used to look only at `countries` and default to "US", which is how a
+ * 15-mile Atlanta radius got labelled US in the plan and in Meta.
+ */
 export function geoLabel(adSet, planData) {
   const t = adSet?.targeting_core || adSet?.targeting || {};
-  const country =
-    t?.geo_locations?.countries?.[0] ||
-    t?.countries?.[0] ||
-    planData?.geo?.countries?.[0] ||
-    null;
-  return country || "US";
+  const geo = t.geo_locations || t;
+  return (
+    deriveGeoNameToken({ ...geo, local_address: geo.local_address || t.local_address })
+    || deriveGeoNameToken(planData?.geo)
+    || "US"
+  );
+}
+
+/**
+ * The PLATFORM-facing ad set name, the one transform.js sends to Meta.
+ *
+ * Kept in the older "Funnel — Geo" shape (not the app's pipe convention) because
+ * it lands in the owner's Ads Manager and in every insights row keyed by
+ * adset_name, where a rename orphans history. Both halves are derived from
+ * facts: the role we assigned, and the geo we are actually targeting.
+ */
+export function buildAdSetLabel(audienceRole, geo) {
+  const role = clean(audienceRole).toLowerCase();
+  const funnel =
+    role === "retention" || role === "retargeting" || role === "warm"
+      ? "Retargeting"
+      : role === "lookalike"
+        ? "Lookalike"
+        : "Prospecting";
+  return `${funnel} — ${deriveGeoNameToken(geo) || "US"}`;
 }
 
 /**

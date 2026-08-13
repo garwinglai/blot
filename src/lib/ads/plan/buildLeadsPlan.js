@@ -29,6 +29,8 @@ import { resolveAdSetCount, splitDailyBudgetByCount } from "@/lib/ads/business/c
 import { PLAN_VERSION, ADVANTAGE_STATE_BY_OBJECTIVE, AD_SET_ROLE } from "./planDataSchema";
 import { buildAdSet } from "./helpers/buildAdSet";
 import { buildProspectingTargeting, buildRetentionTargeting } from "./helpers/buildTargeting";
+import { deriveGeoNameToken } from "./helpers/geoSummary";
+import { buildAdSetLabel } from "./naming";
 
 /**
  * @typedef {"INSTANT_FORM" | "WEBSITE"} LeadsConversionLocation
@@ -189,7 +191,7 @@ export function buildLeadsPlan(input) {
   const ad_sets = [];
   ad_sets.push(buildAdSet({
     role: AD_SET_ROLE.PROSPECTING,
-    name: `Prospecting — ${primaryGeoLabel(geo)}`,
+    name: buildAdSetLabel(AD_SET_ROLE.PROSPECTING, geo),
     budget_split_pct: effectiveCount === 2 ? 75 : 100,
     campaign_daily_budget_cents: daily_budget_cents,
     optimization_goal,
@@ -314,12 +316,6 @@ function buildLeadsPromotedObject(conversionLocation, pixel_id, page_id, optimiz
   };
 }
 
-function primaryGeoLabel(geo) {
-  if (!geo) return "US";
-  if (Array.isArray(geo.countries) && geo.countries.length) return geo.countries.join(", ");
-  if (geo.country) return geo.country;
-  return "US";
-}
 
 // Covers the full resolveAdSetCount result (2-set, downgrade, strategist, and
 // the deterministic 1-set reasons). Existing strings preserved for stability.
