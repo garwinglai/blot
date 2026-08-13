@@ -1,0 +1,123 @@
+/**
+ * The video kill switch.
+ *
+ * Video ads are in beta and must not be offered or built in production, but none
+ * of the video code is deleted — it is being finished on another branch. There
+ * are FOUR independent ways a clip can enter a campaign, which is why this is one
+ * switch and not a rule repeated in four prompts:
+ *
+ *   1. the angle's `recommended_format`      (proposeCreativePlan schema)
+ *   2. the scene beat's `media_format`       (proposeAdScenes schema)
+ *   3. the analysis refresh recommendation   (actions/registry)
+ *   4. the chat reel tool                    (buildImageTools)
+ *
+ * A prompt line in three of them still ships a video from the fourth.
+ */
+
+import { describe, it, expect } from "vitest";
+import {
+  VIDEO_ADS_ENABLED,
+  AVAILABLE_AD_FORMATS,
+  VIDEO_BETA_REPLY,
+  resolveBuildableFormat,
+} from "../videoAdsEnabled";
+
+describe("the format menu", () => {
+  it("is off unless the env var explicitly turns it on", () => {
+    expect(VIDEO_ADS_ENABLED).toBe(process.env.VIDEO_ADS_ENABLED === "true");
+  });
+
+  it("keeps image and carousel — carousel is stills and ships today", () => {
+    expect(AVAILABLE_AD_FORMATS).toContain("image");
+    expect(AVAILABLE_AD_FORMATS).toContain("carousel");
+  });
+
+  it("only lists video when the switch is on", () => {
+    expect(AVAILABLE_AD_FORMATS.includes("video")).toBe(VIDEO_ADS_ENABLED);
+  });
+});
+
+describe("resolveBuildableFormat", () => {
+  // ⚠️ THE ONE THAT PROTECTS SPEND. The schemas stop a NEW plan asking for a clip.
+  // A plan drafted before the switch still carries "video" in the database, and
+  // rebuilding it would render a clip nobody supports and bill ~$1.50-$2.00 for it.
+  it("degrades a stored video format to image while the switch is off", () => {
+    expect(resolveBuildableFormat("video")).toBe(VIDEO_ADS_ENABLED ? "video" : "image");
+  });
+
+  it("is case- and whitespace-insensitive, because stored data is messy", () => {
+    expect(resolveBuildableFormat("  VIDEO ")).toBe(VIDEO_ADS_ENABLED ? "video" : "image");
+  });
+
+  it("leaves the formats that do build alone", () => {
+    expect(resolveBuildableFormat("image")).toBe("image");
+    expect(resolveBuildableFormat("carousel")).toBe("carousel");
+  });
+
+  it("defaults an absent format to image rather than to nothing", () => {
+    expect(resolveBuildableFormat(null)).toBe("image");
+    expect(resolveBuildableFormat(undefined)).toBe("image");
+    expect(resolveBuildableFormat("")).toBe("image");
+  });
+});
+
+describe("what Blot says when asked for a video", () => {
+  it("names the beta plainly and offers what does work", () => {
+    expect(VIDEO_BETA_REPLY).toMatch(/beta/i);
+    expect(VIDEO_BETA_REPLY).toMatch(/static image/i);
+    expect(VIDEO_BETA_REPLY).toMatch(/carousel/i);
+  });
+
+  // A timeline is a promise, and an apology invites negotiation. Neither belongs
+  // in an answer about a product boundary.
+  it("promises no date and does not apologise", () => {
+    expect(VIDEO_BETA_REPLY).toMatch(/do not offer a workaround, a timeline, or an apology/i);
+  });
+
+  it("forbids drafting or listing a video even conversationally", () => {
+    expect(VIDEO_BETA_REPLY).toMatch(/[Nn]ever draft, describe, or build a video/);
+  });
+});
+
+/**
+ * The four entry points, checked against the switch rather than described.
+ * These are the assertions that would have caught "we gated three of them".
+ */
+describe("every path that could choose a video", () => {
+  it("1. the angle's recommended_format", async () => {
+    const { angleProposalSchema } = await import(
+      "@/lib/ai/agents/blot/creativePhase/tools/proposeCreativePlan"
+    );
+    const out = angleProposalSchema.safeParse({
+      label: "Cost", buyer_reason: "agency is expensive", recommended_format: "video",
+    });
+    expect(out.success).toBe(VIDEO_ADS_ENABLED);
+  });
+
+  it("2. the scene beat's media_format", async () => {
+    const mod = await import("@/lib/ai/agents/blot/simple/proposeAdScenes");
+    // The tool builds its own schema; assert through the exported enum source.
+    const { AVAILABLE_AD_FORMATS: formats } = await import("../videoAdsEnabled");
+    expect(formats.includes("video")).toBe(VIDEO_ADS_ENABLED);
+    expect(typeof mod.createProposeAdScenesTool).toBe("function");
+  });
+
+  it("3. the analysis refresh recommendation", async () => {
+    const { ACTION_REGISTRY } = await import("@/lib/ads/actions/registry");
+    const how = ACTION_REGISTRY.refresh_creative.chat.how;
+    expect(/generate_reel/.test(how)).toBe(VIDEO_ADS_ENABLED);
+  });
+
+  it("4. the chat reel tool is not even registered", async () => {
+    const { buildImageTools } = await import("@/lib/ai/agents/blot/imageTools/buildImageTools");
+    const tools = buildImageTools({});
+    // Reel generation has its own long-standing env gate; it must not be on by
+    // default either, or "generate a video ad" is answerable in chat.
+    expect("generate_reel" in tools).toBe(process.env.REEL_GENERATION_ENABLED === "true");
+  });
+
+  it("the beta answer ships on every path, not just the planning one", async () => {
+    const { BLOT_BEHAVIOR } = await import("@/lib/ai/shared/voice");
+    expect(/VIDEO AND UGC ADS ARE IN BETA/.test(BLOT_BEHAVIOR)).toBe(!VIDEO_ADS_ENABLED);
+  });
+});

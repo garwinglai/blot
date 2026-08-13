@@ -9,6 +9,7 @@
  */
 
 import { z } from "zod";
+import { AVAILABLE_AD_FORMATS, VIDEO_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 import { FRAMEWORK_IDS, HEADLINE_STRATEGIES, ANGLE_STRATEGIES, AWARENESS_STAGES } from "../generation/frameworks";
 
 // Anchor source enum — must match the types renderAnchorBlock surfaces in
@@ -101,8 +102,20 @@ export const angleProposalSchema = z.object({
   // plan/build time the generator only auto-produces single images (+ a user's
   // drop-in clip as video); a carousel or AI-video recommendation is surfaced as
   // a next step, not silently auto-built (see formatSelectionPlaybook).
-  recommended_format: z.enum(["image", "video", "carousel"]).optional()
-    .describe("The format you AGREED with the user for this angle (image | video | carousel). REQUIRED whenever the ad should be a video or a carousel — if you omit it, the ad is built as a single IMAGE no matter what you discussed in chat. Set it to match what you and the user landed on. Defaults to image when omitted."),
+  // ⚠️ THE ENUM ITSELF IS THE GATE. Video is off in production (see
+  // videoAdsEnabled.js) and a prompt line asking Blot not to pick it is a
+  // suggestion — an enum that has no "video" in it is not. Nothing is deleted:
+  // flip VIDEO_ADS_ENABLED and the option comes back here and everywhere else.
+  recommended_format: z.enum(AVAILABLE_AD_FORMATS).optional()
+    .describe(
+      `The format you AGREED with the user for this angle (${AVAILABLE_AD_FORMATS.join(" | ")}). `
+      + "REQUIRED whenever the ad should be a carousel — if you omit it, the ad is built as a "
+      + "single IMAGE no matter what you discussed in chat. Set it to match what you and the "
+      + "user landed on. Defaults to image when omitted."
+      + (VIDEO_ADS_ENABLED
+        ? " REQUIRED for video too."
+        : " Video is NOT available: it is in beta and cannot be built or offered right now."),
+    ),
   // CONFIRM-TIME ONLY: the user's shared images earmarked for this angle's ads.
   // Binds each asset_id to a seeded box (in order: ad 1's image, ad 2's, ...) so
   // BUILDING reads the assignment as a hard fact instead of re-inferring it.
