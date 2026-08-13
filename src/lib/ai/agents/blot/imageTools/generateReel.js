@@ -441,6 +441,10 @@ export function createGenerateReelTool(context) {
         const entry = await emitGeneratedVideo({
           ctx: context,
           sourceUrl: result.url,
+          // ⚠️ THE COMPOSED BYTES, or the words are lost. addLines burns the text into a local
+          // buffer and leaves `url` pointing at Fal's original wordless render, so persisting
+          // from the url alone stores the version with no text on it.
+          ...(result.buffer ? { buffer: result.buffer } : {}),
           prompt: approved.summary || approved.prompt,
         });
         // Stamp it rendered so the pending block stops asking for a go on a clip

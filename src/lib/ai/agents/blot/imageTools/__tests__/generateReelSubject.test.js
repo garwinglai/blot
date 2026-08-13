@@ -23,7 +23,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@/lib/ads/creative/renderVideo", () => ({
   renderVideo: vi.fn(async () => ({ ok: true, url: "https://fal.media/c.mp4", model: "m" })),
 }));
-vi.mock("../emitGeneratedVideo", () => ({ emitGeneratedVideo: vi.fn() }));
+vi.mock("../emitGeneratedVideo", () => ({ emitGeneratedVideo: vi.fn(async () => ({ id: "v1", url: "https://stored/c.mp4" })) }));
 vi.mock("../imageProgress", () => ({
   startImageProgress: vi.fn(() => ({ advance: vi.fn(), finish: vi.fn(), clear: vi.fn() })),
   clearImageProgress: vi.fn(),
@@ -33,6 +33,7 @@ import { renderVideo } from "@/lib/ads/creative/renderVideo";
 import { createGenerateReelTool } from "../generateReel";
 import { readVideoJobs } from "@/lib/ads/creative/videoJobs";
 import { readChatDrafts, pendingChatDrafts } from "@/lib/ads/creative/chatPromptDrafts";
+import { emitGeneratedVideo } from "../emitGeneratedVideo";
 
 const USER = "user-1";
 const PAD_ID = "066806ab-54ab-4c86-afa7-05057a2920ff";
@@ -499,6 +500,43 @@ describe("the approved shot renders at the length it was written for", () => {
       });
       expect(pendingChatDrafts(readChatDrafts(conversation))).toHaveLength(2);
     });
+  });
+
+  /**
+   * ⚠️ THE WORDS ONLY EXIST IN THE BYTES. addLines burns the text into a local buffer and leaves
+   * `url` pointing at Fal's ORIGINAL, wordless render. Live 2026-08-13 this path stored from the
+   * url alone, so the chat clip came back with no text at all — while the clip SWEPT for the same
+   * shot had its words, because the sweeper passed the buffer. Whether an ad had words depended
+   * on how busy Fal happened to be.
+   */
+  it("stores the composed bytes, not the wordless original", async () => {
+    const { tool } = toolFor(withPhoto());
+    const drafted = JSON.parse(await tool.execute({
+      product_id: PAD_ID, motion_prompt: ONE_BEAT, duration: "5", lines: ["Shop NomoHaus"],
+    }));
+    const burned = Buffer.from("composed-with-text");
+    renderVideo.mockResolvedValueOnce({
+      ok: true, url: "https://fal.media/original-no-text.mp4", model: "m",
+      buffer: burned, textBurned: true,
+    });
+    emitGeneratedVideo.mockClear();
+
+    await tool.execute({ draft_id: drafted.draft_id });
+    expect(emitGeneratedVideo.mock.calls[0][0].buffer).toBe(burned);
+  });
+
+  it("passes no buffer when there was nothing to burn", async () => {
+    const { tool } = toolFor(withPhoto());
+    const drafted = JSON.parse(await tool.execute({
+      product_id: PAD_ID, motion_prompt: ONE_BEAT, duration: "5",
+    }));
+    renderVideo.mockResolvedValueOnce({
+      ok: true, url: "https://fal.media/c.mp4", model: "m", textBurned: false,
+    });
+    emitGeneratedVideo.mockClear();
+
+    await tool.execute({ draft_id: drafted.draft_id });
+    expect(emitGeneratedVideo.mock.calls[0][0].buffer).toBeUndefined();
   });
 
   it("offers both beat budgets, since a queued render can take its time", () => {
