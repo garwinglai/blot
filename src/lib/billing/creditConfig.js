@@ -26,6 +26,22 @@ import { normalizeUsage } from "./usage";
 
 export const CREDITS_PER_USD = 1000; // 1 credit = $0.001 COGS
 
+/**
+ * Ledger reasons that represent REAL PROVIDER SPEND — what /admin/cogs and
+ * /admin/revenue must sum to answer "what did we pay Anthropic, Fal, Firecrawl
+ * and Tavily".
+ *
+ * `comp` belongs here even though the user was charged nothing. A comped call
+ * (onboarding's brand import) still bills US at full rate — the giveaway moves
+ * who pays, not whether anyone does. Both dashboards used to filter on `debit`
+ * alone, so the moment onboarding went free its COGS would have vanished from
+ * the two pages whose entire job is counting it, making margin look better
+ * exactly where we started spending money to acquire users.
+ *
+ * Grants and refunds stay out: those are credit movements, not provider spend.
+ */
+export const COGS_LEDGER_REASONS = ["debit", "comp"];
+
 /** Convert a real dollar cost to credits (always at least 1). */
 export const usdToCredits = (usd) => Math.max(1, Math.ceil((usd || 0) * CREDITS_PER_USD));
 

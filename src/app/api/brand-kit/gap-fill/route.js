@@ -11,6 +11,7 @@ import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 import { generateTextWithFallback } from "@/lib/ai/core";
 import { meterForLLM } from "@/lib/billing/credits";
+import { hasCompletedOnboarding } from "@/lib/billing/creditGate";
 import { parseJsonFromResponse } from "@/lib/utils/jsonParser";
 import { VOICE_SPECTRUMS } from "@/data/brandOptions";
 
@@ -142,7 +143,12 @@ export async function POST() {
       system: "You fill in missing brand profile fields based on business context and product data. Only fill fields you can confidently infer — return null for fields where you lack sufficient context. Output valid JSON only.",
       prompt,
       maxTokens: 1024,
-      meter: meterForLLM({ userId: user.id, supabase }, "brand"),
+      // Free while the user is still onboarding, for the same reason the brand
+      // import is: a new account has to land on its full 3,000-credit grant.
+      // Server flag, not a request body field — see hasCompletedOnboarding.
+      meter: meterForLLM({ userId: user.id, supabase }, "brand", {
+        comped: !(await hasCompletedOnboarding(user.id, supabase)),
+      }),
     });
 
     const filled = parseJsonFromResponse(text, "Gap fill");

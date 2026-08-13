@@ -14,6 +14,7 @@ import {
   REFERRAL_FRIEND_REWARD,
   REFERRAL_HOLD_DAYS,
   referralHoldOutcome,
+  usdToCredits,
   creditsForGeneration,
   costUsdForGeneration,
   creditsForLLM,
@@ -34,12 +35,14 @@ import { getUsageMeter } from "./usageContext";
  * undefined when there's no user (e.g. background/creative-phase jobs) so those
  * paths run unmetered.
  */
-export const meterFor = (context, action) =>
+export const meterFor = (context, action, { comped = false } = {}) =>
   context?.userId && context?.supabase
     ? {
         userId: context.userId,
         supabase: context.supabase,
         action,
+        // Record the COGS, charge nobody. See recordCompedCost.
+        comped,
         // The live turn's SSE emitter, when there is one. Running out of credits
         // MID-generation used to surface only as text the model narrated ("you're
         // out of credits") — the user got a sentence instead of the billing modal
@@ -58,10 +61,59 @@ export const meterFor = (context, action) =>
  * feature. Pass this as `meter` in a router call's options; the router debits the
  * ACTUAL winning model's usage after the call resolves.
  */
-export const meterForLLM = (context, action = "chat") =>
+export const meterForLLM = (context, action = "chat", { comped = false } = {}) =>
   context?.userId && context?.supabase
-    ? { userId: context.userId, supabase: context.supabase, action }
+    ? { userId: context.userId, supabase: context.supabase, action, comped }
     : undefined;
+
+/**
+ * Record what a call cost US without charging the USER — the ledger row for work
+ * we give away (today: everything the onboarding brand import does).
+ *
+ * WHY NOT JUST SKIP THE METER: dropping the meter would make the work free AND
+ * INVISIBLE. The router would log an UNMETERED warning on every onboarding call,
+ * meterCoverage would have to whitelist the files, and — the part that actually
+ * matters — the COGS of acquiring a user would vanish from the one table that
+ * knows what we spend. Onboarding is not free to us, it is free to them, and
+ * those are different facts that both need recording.
+ *
+ * `delta: 0` is the whole trick. Every balance reader sums `delta`, so a zero
+ * row cannot move a balance no matter who reads it, while `est_cost_usd` carries
+ * the real number so a COGS roll-up that sums that column is correct without
+ * knowing comps exist. `reason: 'comp'` (not 'debit') keeps it out of any
+ * spend-by-user query that filters on debits, and `would_have_charged` records
+ * what we chose not to bill, which is the number that tells us whether the
+ * giveaway is sized right.
+ *
+ * Never throws — same contract as the debit path it replaces. A failed comp row
+ * costs us a dashboard line, and must never break the user's onboarding.
+ */
+export async function recordCompedCost({ userId, action, model, costUsd, metadata = {} }) {
+  if (!userId || !(costUsd > 0)) return;
+  try {
+    const admin = createAdminClient();
+    // delta is 0, so balance_after IS the current balance — read it so the
+    // ledger stays a continuous story rather than a row with a hole in it.
+    const { data } = await admin
+      .from("user_credits")
+      .select("balance, subscription_balance")
+      .eq("user_id", userId)
+      .maybeSingle();
+    const { error } = await admin.from("credit_ledger").insert({
+      user_id: userId,
+      delta: 0,
+      reason: "comp",
+      action,
+      model,
+      est_cost_usd: costUsd,
+      balance_after: (data?.balance || 0) + (data?.subscription_balance || 0),
+      metadata: { ...metadata, comped: true, would_have_charged: usdToCredits(costUsd) },
+    });
+    if (error) console.error("[credits] recordCompedCost insert failed:", error.message);
+  } catch (e) {
+    console.error("[credits] recordCompedCost threw:", e?.message);
+  }
+}
 
 /**
  * Normalize a Vercel AI SDK usage object (inputTokens/outputTokens/reasoningTokens,
@@ -78,6 +130,7 @@ export async function recordLLMUsage({ meter, model, usage }) {
     model,
     action: meter.action || "chat",
     tokens: u,
+    comped: meter.comped,
     metadata: { action: meter.action || "chat", ...(meter.metadata || {}) },
   });
 }
@@ -262,7 +315,7 @@ async function reverseRecordedCost(admin, userId, reservationId) {
  * reject — we debit the cost and floor at 0 (a final turn may run slightly past
  * the balance; the real cost is still recorded for COGS).
  */
-export async function debitLLM({ userId, model, tokens, action = "chat", metadata = {} }) {
+export async function debitLLM({ userId, model, tokens, action = "chat", metadata = {}, comped = false }) {
   if (!userId || !tokens) return;
   const u = normalizeUsage(tokens);
   if (!(u.totalTokens > 0)) return;
@@ -294,6 +347,11 @@ export async function debitLLM({ userId, model, tokens, action = "chat", metadat
     cache_read_tokens: usage.cacheReadTokens,
     cache_write_tokens: usage.cacheWriteTokens,
   };
+
+  // Comped AFTER the math, never before: the comp row carries the same tokens,
+  // the same cost, and the same cache breakdown a real debit would have, so a
+  // COGS audit reads both kinds of row identically.
+  if (comped) return recordCompedCost({ userId, action, model, costUsd: cost, metadata });
 
   // Post-paid: the turn already ran, so a metering failure must never bubble up
   // and break the response. Log and move on.
@@ -329,10 +387,16 @@ export async function debitLLM({ userId, model, tokens, action = "chat", metadat
  * Debit only pages that actually CAME BACK. A scrape that errored is not a page
  * we can charge for, and charging for it would bill the user for our outage.
  */
-export async function debitScrape({ userId, pages = 1, action = "scrape", metadata = {} }) {
+export async function debitScrape({ userId, pages = 1, action = "scrape", metadata = {}, comped = false }) {
   if (!userId || !(pages > 0)) return;
   const credits = creditsForScrape(pages);
   const cost = SCRAPE_COST_USD * pages;
+  if (comped) {
+    return recordCompedCost({
+      userId, action, model: SCRAPE_MODEL_SLUG, costUsd: cost,
+      metadata: { ...metadata, pages, measured: true },
+    });
+  }
   try {
     const admin = createAdminClient();
     const args = {
@@ -379,6 +443,7 @@ export async function recordScrapeUsage({ pages = 1, via } = {}) {
   await debitScrape({
     userId: meter.userId,
     pages,
+    comped: meter.comped,
     metadata: { via: via || meter.action || "chat" },
   });
 }
@@ -403,10 +468,17 @@ export async function debitWebSearch({
   depth = "advanced",
   action = "web_search",
   metadata = {},
+  comped = false,
 }) {
   if (!userId || !(searches > 0)) return;
   const credits = creditsForWebSearch(searches, depth);
   const cost = costUsdForWebSearch(searches, depth);
+  if (comped) {
+    return recordCompedCost({
+      userId, action, model: WEB_SEARCH_MODEL_SLUG, costUsd: cost,
+      metadata: { ...metadata, searches, depth, tavily_credits: tavilyCreditsFor(searches, depth), measured: true },
+    });
+  }
   try {
     const admin = createAdminClient();
     const args = {
@@ -458,6 +530,7 @@ export async function recordWebSearchUsage({ searches = 1, depth = "advanced", v
     userId: meter.userId,
     searches,
     depth,
+    comped: meter.comped,
     metadata: { via: via || meter.action || "chat" },
   });
 }

@@ -412,7 +412,15 @@ export async function POST(request) {
   // action later from the brand-kit panel is a paid LLM run. Gate only once the
   // user has finished onboarding — keyed off the server-side onboarding flag, not
   // the request body, so it can't be spoofed.
-  if (user && (await hasCompletedOnboarding(user.id, supabase))) {
+  //
+  // FREE HAS TO MEAN FREE ON BOTH SIDES. This used to waive only the gate, so a
+  // zero-balance user could start the import and then be charged for it anyway —
+  // the import bills ~67 credits (2 scrapes + 4 LLM calls), which is 2% of the
+  // 3,000-credit signup grant spent before the user has typed a word. A new
+  // account must land on its full grant, so the same flag now also comps the
+  // meter: we still record what it cost US, we just don't bill THEM.
+  const onboardingDone = user ? await hasCompletedOnboarding(user.id, supabase) : true;
+  if (user && onboardingDone) {
     const gate = await outOfCreditsResponse(user.id, supabase);
     if (gate) return gate;
   }
@@ -448,7 +456,11 @@ export async function POST(request) {
     async start(controller) {
       // Scope every brand-import LLM call (analysis, visual profile, feedstock,
       // image classification) for COGS metering; the router reads this store.
-      const _usageMeter = meterForLLM({ userId: user.id, supabase }, "brand");
+      // `comped` rides on the meter, so it covers the Firecrawl scrapes too —
+      // recordScrapeUsage reads the same store rather than taking a userId.
+      const _usageMeter = meterForLLM({ userId: user.id, supabase }, "brand", {
+        comped: !onboardingDone,
+      });
       let closed = false;
       const send = (event) => {
         if (closed) return;

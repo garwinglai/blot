@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/services/database/admin";
 import { fetchAll } from "@/services/database/fetchAll";
+import { COGS_LEDGER_REASONS } from "@/lib/billing/creditConfig";
 import RevenueDashboard from "@/components/features/admin/RevenueDashboard/RevenueDashboard";
 
 export const metadata = { title: "Revenue | Admin | Blot" };
@@ -11,7 +12,9 @@ export default async function RevenuePage() {
   // the PostgREST row cap without saying so, which quietly understates AI cost.
   const [payments, debits, credits, profiles, businesses] = await Promise.all([
     fetchAll(admin, "payments", "user_id, amount_usd, refunded_usd"),
-    fetchAll(admin, "credit_ledger", "user_id, est_cost_usd", (q) => q.eq("reason", "debit")),
+    // `comp` alongside `debit`: comped work (onboarding) is free to the USER but
+    // still costs US, so it is AI cost. See COGS_LEDGER_REASONS.
+    fetchAll(admin, "credit_ledger", "user_id, est_cost_usd", (q) => q.in("reason", COGS_LEDGER_REASONS)),
     fetchAll(admin, "user_credits", "user_id, plan, balance, subscription_balance"),
     fetchAll(admin, "user_profiles", "user_id, email"),
     fetchAll(admin, "business_profiles", "user_id, business_name, created_at"),

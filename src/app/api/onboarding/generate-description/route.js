@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/services/database/server";
 import { generateTextWithFallback } from "@/lib/ai/core";
 import { meterForLLM } from "@/lib/billing/credits";
+import { hasCompletedOnboarding } from "@/lib/billing/creditGate";
 
 /**
  * POST /api/onboarding/generate-description
@@ -26,7 +27,12 @@ export async function POST(request) {
         "You are a marketing copywriter. Write a concise 2-sentence business description based on the company's product catalog. Focus on what they sell and who it's for. Return ONLY the description text.",
       prompt: `Business: ${business_name || "Unknown"}\nIndustry: ${industry || "Unknown"}\nProducts: ${productList}`,
       maxTokens: 200,
-      meter: meterForLLM({ userId: user.id, supabase }, "onboarding"),
+      // Onboarding-only route, and onboarding is free — a new account must land
+      // on its full 3,000-credit grant. Still metered so the COGS is recorded;
+      // `comped` is what stops it reaching the user's balance.
+      meter: meterForLLM({ userId: user.id, supabase }, "onboarding", {
+        comped: !(await hasCompletedOnboarding(user.id, supabase)),
+      }),
     });
 
     return NextResponse.json({ description: text.trim() });
