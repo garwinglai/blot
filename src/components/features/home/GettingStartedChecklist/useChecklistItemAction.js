@@ -6,11 +6,10 @@ import { useWorkspace } from "@/contexts/WorkspaceContext";
 
 /**
  * What happens when a checklist item is clicked. Shared by the corner pill and
- * the inline welcome list so both navigate identically.
+ * the welcome tour so both navigate identically.
  *
  * Returns a handler that reports whether it acted (false for already-completed
- * items). The welcome list uses that to decide whether to leave the welcome
- * screen — clicking a done item shouldn't tear the screen down.
+ * items). The pill uses that to leave done items inert.
  */
 export function useChecklistItemAction(onMarkComplete) {
   const { openPanel, setChecklistPrefill } = useWorkspace();
@@ -22,22 +21,14 @@ export function useChecklistItemAction(onMarkComplete) {
     if (item.completed) return false;
 
     if (item.action === "panel") {
-      openPanel("brandkit");
-      onMarkComplete?.("brand_kit_reviewed");
-      if (!isOnHome) router.push("/home?panel=brandkit");
-    } else if (item.action === "settings") {
-      // The only "settings" item is Connect Meta, so land on Integrations
-      // rather than the Account tab the panel falls back to.
-      if (isOnHome) openPanel("settings", { tab: "integrations" });
-      else router.push("/home?panel=settings&tab=integrations");
-    } else if (item.action === "assets") {
-      openPanel("assets", { fromChecklist: true });
-      if (item.reviewMode) onMarkComplete?.("assets_uploaded");
-      if (!isOnHome) router.push("/home?panel=assets");
-    } else if (item.action === "products") {
-      openPanel("products");
-      onMarkComplete?.("products_reviewed");
-      if (!isOnHome) router.push("/home?panel=products");
+      openPanel(item.panel, item.panelData);
+      if (item.key) onMarkComplete?.(item.key);
+      // The tab has to ride the URL too, or Connect Meta lands on the Account
+      // tab the settings panel falls back to.
+      if (!isOnHome) {
+        const tab = item.panelData?.tab ? `&tab=${item.panelData.tab}` : "";
+        router.push(`/home?panel=${item.panel}${tab}`);
+      }
     } else if (item.action === "prefill") {
       // PersistentChatPanel consumes this: it drops the welcome view and
       // prefills the composer with the prompt.

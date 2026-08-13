@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import BlobbyHeader from "@/components/features/home/WelcomeMessage/BlobbyHeader";
+import BlobbyHeader from "@/components/ui/BlobbyHeader";
 import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { getPlanProductName } from "@/lib/ads/plan/planAccessors";
 

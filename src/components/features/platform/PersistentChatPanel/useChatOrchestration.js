@@ -129,17 +129,8 @@ export function useChatOrchestration() {
       try { localStorage.setItem(`blot:planViewed:${currentId}`, "1"); } catch {}
     }
   }, [currentId]);
-  const [welcomeFlow, setWelcomeFlow] = useState(false);
-
-  // Detect first entry after onboarding (one-time)
-  useEffect(() => {
-    try {
-      if (sessionStorage.getItem("blot:welcomeFlow") === "true") {
-        sessionStorage.removeItem("blot:welcomeFlow");
-        setWelcomeFlow(true);
-      }
-    } catch {}
-  }, []);
+  // First entry after onboarding is WorkspaceContext's business now — the
+  // welcome tour covers the whole workspace, not just this column.
 
   function displayMessages() {
     const base = pendingMessage && messages.length === 0
@@ -916,6 +907,5 @@ export function useChatOrchestration() {
     outOfCredits, setOutOfCredits, freeLimit, setFreeLimit, homeResetKey,
     deleteConversation: handleDeleteConversation, deleteAllConversations: handleDeleteAllConversations, updateConversationTitle,
     isLoading,
-    welcomeFlow, setWelcomeFlow,
   };
 }

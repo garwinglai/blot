@@ -219,14 +219,35 @@ export function WorkspaceProvider({ children }) {
   const [checklistPrefill, setChecklistPrefill] = useState(null);
   const clearChecklistPrefill = useCallback(() => setChecklistPrefill(null), []);
 
-  // True while the welcome screen is showing the checklist inline. The corner
-  // pill lives in the platform layout and the inline list lives in the chat
-  // panel — two different trees — so they coordinate through here to avoid
-  // rendering the same checklist twice on the first visit.
-  const [welcomeChecklistActive, setWelcomeChecklistActive] = useState(false);
+  // The first-run welcome tour. Owned here rather than by the chat panel
+  // because it covers the WHOLE workspace: panels open over it (dimming it)
+  // instead of squeezing it into the chat column, and the corner pill — which
+  // lives in the platform layout, a different tree — has to stand down while
+  // it's up.
+  const [welcomeActive, setWelcomeActive] = useState(false);
+
+  // Set by OnboardingFlow on its last step. Read once, then cleared, so a
+  // reload doesn't put the tour back up.
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("blot:welcomeFlow") === "true") {
+        sessionStorage.removeItem("blot:welcomeFlow");
+        setWelcomeActive(true);
+      }
+    } catch {}
+  }, []);
+
+  const dismissWelcome = useCallback(() => setWelcomeActive(false), []);
+  const restartWelcome = useCallback(() => setWelcomeActive(true), []);
 
   const [newChatSignal, setNewChatSignal] = useState(0);
-  const triggerNewChat = useCallback(() => setNewChatSignal((s) => s + 1), []);
+  // New chat is one of the two doors out of the welcome tour (the other is
+  // "Go to chat"). Opening a panel deliberately is NOT — the tour stays up
+  // behind it so the user can close the panel and keep going down the list.
+  const triggerNewChat = useCallback(() => {
+    setWelcomeActive(false);
+    setNewChatSignal((s) => s + 1);
+  }, []);
 
   // Chat-history bridge — the chat-history button (rendered beside the sidebar,
   // outside the chat panel's tree) bumps this signal; useChatOrchestration
@@ -270,7 +291,7 @@ export function WorkspaceProvider({ children }) {
       activeConversationId, setActiveConversationId,
       openConvRequest, openConversation,
       checklistPrefill, setChecklistPrefill, clearChecklistPrefill,
-      welcomeChecklistActive, setWelcomeChecklistActive,
+      welcomeActive, dismissWelcome, restartWelcome,
       previousPanel: peekBack(trail), goBack,
       nextPanel: peekForward(trail), goForward,
       openPanel, closePanel, clearChatScope, toggleMenu, navigateToCampaign, setChatScopeCampaignName, triggerNewChat, triggerLibrary,
@@ -293,6 +314,9 @@ export function useWorkspace() {
       closeCanvasModal: () => {},
       clearChatScope: () => {},
       setChatScopeCampaignName: () => {},
+      dismissWelcome: () => {},
+      restartWelcome: () => {},
+      welcomeActive: false,
       triggerLibrary: () => {},
       setActiveConversationId: () => {},
       openConversation: () => {},

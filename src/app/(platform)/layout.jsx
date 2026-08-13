@@ -18,6 +18,7 @@ import WorkspaceShell from "@/components/features/platform/WorkspaceShell";
 import CanvasModal from "@/components/features/platform/CanvasModal";
 import SidebarLogo from "./SidebarLogo";
 import BetaBadge from "./BetaBadge";
+import ResetWelcomeButton from "./ResetWelcomeButton";
 
 // Runs from the SSR'd HTML before the platform paints, so dark mode never
 // flashes light first. Only platform routes render this layout, so the public
@@ -46,7 +47,7 @@ function PaperTexture() {
 // opens, same as before.
 function GettingStartedFloat() {
   const { checklist, isChecklistVisible, dismissChecklist, markItemComplete } = useGettingStarted();
-  const { activePanel, welcomeChecklistActive } = useWorkspace();
+  const { activePanel, welcomeActive } = useWorkspace();
   const [isCelebrating, setIsCelebrating] = useState(false);
 
   const brandKitMarkedRef = useRef(false);
@@ -57,10 +58,10 @@ function GettingStartedFloat() {
     }
   }, [activePanel, isChecklistVisible, checklist?.items?.brand_kit_reviewed, markItemComplete]);
 
-  // The welcome screen shows the checklist inline on the first visit after
-  // onboarding. Suppress the pill until the user leaves that screen, at which
-  // point the inline list morphs into this one (shared layoutId).
-  if (welcomeChecklistActive) return null;
+  // The welcome tour holds the checklist on the first visit after onboarding.
+  // Suppress the pill until the user leaves it, at which point the tour scales
+  // into this corner and hands over.
+  if (welcomeActive) return null;
   if (!isChecklistVisible && !isCelebrating) return null;
 
   return (
@@ -177,6 +178,9 @@ export default function PlatformLayout({ children }) {
           <FeedbackWidget />
           {/* Bottom right. FeedbackWidget docks bottom LEFT, so they don't meet. */}
           <ChallengeDock />
+          {/* Bottom right too. Dev + preview only, so it never shares the
+              corner with the dock on a real account. */}
+          <ResetWelcomeButton />
         </OnboardingGuard>
       </CanvasProvider>
     </WorkspaceProvider>

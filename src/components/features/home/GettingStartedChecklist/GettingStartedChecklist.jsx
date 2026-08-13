@@ -2,10 +2,11 @@
 
 import { useState, useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronDownIcon } from "@heroicons/react/24/outline";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import ChecklistCard from "./ChecklistCard";
 import ChecklistComplete from "./ChecklistComplete";
-import { buildItems, CHECKLIST_LAYOUT_ID } from "./checklistItems";
+import ChecklistPill from "./ChecklistPill";
+import { buildItems } from "./checklistItems";
 import { useChecklistItemAction } from "./useChecklistItemAction";
 
 export default function GettingStartedChecklist({ checklist, onDismiss, onMarkComplete, onCelebrationStart, onCelebrationEnd }) {
@@ -15,6 +16,14 @@ export default function GettingStartedChecklist({ checklist, onDismiss, onMarkCo
   const prevCountRef = useRef(null);
   const containerRef = useRef(null);
   const runItemAction = useChecklistItemAction(onMarkComplete);
+  const { restartWelcome } = useWorkspace();
+
+  // Collapse on the way out so the pill is back to its resting state whenever
+  // the user closes the tour again.
+  const handleSeeMore = () => {
+    setExpanded(false);
+    restartWelcome();
+  };
 
   const items = buildItems(checklist);
   const showGlow = !glowPlayed && items.some((i) => !i.completed);
@@ -49,7 +58,7 @@ export default function GettingStartedChecklist({ checklist, onDismiss, onMarkCo
   const cardContent = celebrationPhase ? (
     <ChecklistComplete />
   ) : (
-    <ChecklistCard items={items} completedCount={completedCount} onItemClick={handleItemClick} onCollapse={() => setExpanded(false)} onDismiss={onDismiss} />
+    <ChecklistCard items={items} completedCount={completedCount} onItemClick={handleItemClick} onCollapse={() => setExpanded(false)} onDismiss={onDismiss} onSeeMore={handleSeeMore} />
   );
 
   return (
@@ -64,25 +73,22 @@ export default function GettingStartedChecklist({ checklist, onDismiss, onMarkCo
           <motion.div
             key="pill"
             layout
-            // Shared with the inline WelcomeChecklist: when the user leaves the
-            // welcome screen, the big list morphs into this pill instead of
-            // popping out of nowhere in the corner.
-            layoutId={CHECKLIST_LAYOUT_ID}
-            initial={{ opacity: 0, scale: 0.9 }}
+            // Scales up as it arrives, so the welcome tour collapsing toward
+            // this corner hands off to something growing rather than to a pill
+            // that was already sitting there.
+            initial={{ opacity: 0, scale: 0.7 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.9 }}
+            transition={{ type: "spring", stiffness: 260, damping: 22 }}
             className="relative"
           >
             {showGlow && <span className="checklist-glow-ring" aria-hidden="true" onAnimationEnd={() => setGlowPlayed(true)} />}
-            <button
-              type="button"
-              onClick={() => setExpanded(true)}
-              className={`relative z-10 flex items-center gap-2 px-3 py-1.5 bg-paper/90 backdrop-blur-sm border border-slate/20 rounded-full shadow-sm text-xs text-slate hover:text-ink transition-colors ${showGlow ? "checklist-pulse" : ""}`}
-            >
-              <span>Getting Started</span>
-              <span className="text-plum font-medium">{completedCount}/{items.length}</span>
-              <ChevronDownIcon className="w-3 h-3" />
-            </button>
+            <ChecklistPill
+              completedCount={completedCount}
+              total={items.length}
+              glow={showGlow}
+              onExpand={() => setExpanded(true)}
+            />
           </motion.div>
         ) : (
           <motion.div
@@ -91,7 +97,7 @@ export default function GettingStartedChecklist({ checklist, onDismiss, onMarkCo
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
-            className="absolute right-0 top-full mt-2 bg-paper/90 backdrop-blur-md border border-slate/20 rounded-2xl shadow-md w-72 p-4"
+            className="absolute right-0 top-full mt-2 bg-paper/95 backdrop-blur-md border border-slate/20 rounded-2xl shadow-md w-80 p-4"
           >
             {cardContent}
           </motion.div>

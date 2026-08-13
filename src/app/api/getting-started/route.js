@@ -59,13 +59,20 @@ export async function GET() {
     has_onboarding_assets: hasOnboardingAssets,
     products_reviewed: !!gs.products_reviewed,
     website_analyzed: !!gs.website_analyzed,
+    // The three panels the welcome tour walks the user through that had no
+    // flag of their own. Marked when the tour (or the pill) opens them.
+    plans_viewed: !!gs.plans_viewed,
+    ads_viewed: !!gs.ads_viewed,
+    research_viewed: !!gs.research_viewed,
     first_campaign_created: firstCampaignCreated,
     campaign_analyzed: !!gs.campaign_analyzed,
   };
 
   // campaign_analyzed only counts toward all-complete once Meta is connected,
   // since the item is only surfaced after the connection.
-  const allComplete = items.brand_kit_reviewed && items.meta_connected && items.assets_uploaded && items.products_reviewed && items.first_campaign_created && items.campaign_analyzed;
+  const allComplete = items.brand_kit_reviewed && items.meta_connected && items.assets_uploaded && items.products_reviewed
+    && items.plans_viewed && items.ads_viewed && items.research_viewed
+    && items.first_campaign_created && items.campaign_analyzed;
   if (allComplete && !gs.completed_at) {
     await supabase.from("user_profiles").update({
       getting_started: { ...gs, completed_at: new Date().toISOString() },
@@ -102,6 +109,9 @@ export async function POST(request) {
   if (body.assets_uploaded === true) update.assets_uploaded = true;
   if (body.products_reviewed === true) update.products_reviewed = true;
   if (body.website_analyzed === true) update.website_analyzed = true;
+  if (body.plans_viewed === true) update.plans_viewed = true;
+  if (body.ads_viewed === true) update.ads_viewed = true;
+  if (body.research_viewed === true) update.research_viewed = true;
   if (body.first_campaign_created === true) update.first_campaign_created = true;
   if (body.campaign_analyzed === true) update.campaign_analyzed = true;
 

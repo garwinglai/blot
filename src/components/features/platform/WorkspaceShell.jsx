@@ -1,9 +1,10 @@
 "use client";
 
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ChatContextChip from "@/app/(platform)/ChatContextChip";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { WelcomeOverlay } from "@/components/features/home/WelcomeOverlay";
 import ContextPanel from "./ContextPanel";
 import PanelBackBar from "./PanelBackBar";
 import PersistentChatPanel from "./PersistentChatPanel";
@@ -52,7 +53,7 @@ const PANEL_OPEN_DEFAULTS = {
 };
 
 export default function WorkspaceShell() {
-  const { activePanel, closePanel } = useWorkspace();
+  const { activePanel, closePanel, welcomeActive } = useWorkspace();
   const containerRef = useRef(null);
   const [panelPct, setPanelPct] = useState(DEFAULT_PANEL_PCT);
   const [isDragging, setIsDragging] = useState(false);
@@ -117,7 +118,9 @@ export default function WorkspaceShell() {
       <motion.div
         animate={{ width: activePanel ? `calc(${panelPct}% - 0.5rem)` : 0, opacity: activePanel ? 1 : 0 }}
         transition={{ duration: isDragging ? 0 : 0.25, ease: "easeInOut" }}
-        className="min-h-0 overflow-hidden shrink-0 flex flex-col"
+        // z-30 puts the panel column ABOVE the welcome tour (z-20), which is
+        // what lets a panel open over the tour instead of replacing it.
+        className="relative z-30 min-h-0 overflow-hidden shrink-0 flex flex-col"
         aria-hidden={!activePanel}
       >
         {/* Gutter row ABOVE the panel border, holding "Prev panel"/"Next panel".
@@ -140,7 +143,7 @@ export default function WorkspaceShell() {
           role="separator"
           aria-orientation="vertical"
           aria-label="Resize panel"
-          className="shrink-0 w-4 flex items-center justify-center cursor-col-resize group relative"
+          className="shrink-0 w-4 flex items-center justify-center cursor-col-resize group relative z-30"
         >
           <motion.div
             animate={{
@@ -182,6 +185,13 @@ export default function WorkspaceShell() {
           <PersistentChatPanel />
         </div>
       </div>
+
+      {/* The first-run tour, covering both columns. Last in the DOM and z-20, so
+          it sits over the chat column and under the panel column. Its padding
+          mirrors the container's so its card lines up with the two it covers. */}
+      <AnimatePresence>
+        {welcomeActive ? <WelcomeOverlay key="welcome" /> : null}
+      </AnimatePresence>
     </div>
   );
 }

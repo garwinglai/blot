@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import BlobbyHeader from "@/components/features/home/WelcomeMessage/BlobbyHeader";
+import BlobbyHeader from "@/components/ui/BlobbyHeader";
 import { Button } from "@/components/ui";
 import AdTitleBar from "./AdTitleBar";
 

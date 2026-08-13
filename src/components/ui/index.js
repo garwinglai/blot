@@ -27,6 +27,9 @@ export { LoadingSpinner } from "./LoadingSpinner";
 export { ProgressDots } from "./ProgressDots";
 export { Toggle } from "./Toggle";
 
+// Blottie with her blob trail — the app's mascot header
+export { BlobbyHeader } from "./BlobbyHeader";
+
 // Icons
 export { GoogleIcon, SyncIcon } from "./Icons";
 

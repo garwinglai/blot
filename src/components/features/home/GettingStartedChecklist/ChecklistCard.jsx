@@ -3,13 +3,25 @@
 import { CheckCircleIcon, ChevronUpIcon } from "@heroicons/react/24/outline";
 import { CheckCircleIcon as CheckCircleSolid } from "@heroicons/react/24/solid";
 
-export default function ChecklistCard({ items, completedCount, onItemClick, onCollapse, onDismiss }) {
+export default function ChecklistCard({ items, completedCount, onItemClick, onCollapse, onDismiss, onSeeMore }) {
   return (
     <>
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex items-center justify-between gap-2 mb-3">
         <button type="button" onClick={onCollapse} className="flex items-center gap-1 text-sm font-medium text-ink">
-          Getting Started
+          Getting started
           <ChevronUpIcon className="w-3 h-3 text-slate" />
+        </button>
+        {/* Reopens the welcome tour, which is the long-form version of this
+            list. It reopens, it does NOT restart: the ticks below and the
+            ticks there read the same checklist, so whatever is done stays
+            done. (The dev-only "Reset welcome" button is the one that clears
+            flags — this must never do that.) */}
+        <button
+          type="button"
+          onClick={onSeeMore}
+          className="shrink-0 text-xs text-plum hover:text-plum/70 transition-colors"
+        >
+          See more
         </button>
       </div>
 

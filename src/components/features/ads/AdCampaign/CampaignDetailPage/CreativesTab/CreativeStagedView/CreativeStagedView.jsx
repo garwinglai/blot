@@ -8,7 +8,7 @@ import CreativeNavList from "./CreativeNavList";
 import CreativePreviewArea from "./CreativePreviewArea";
 import CreativeEmptyPane from "./CreativeEmptyPane";
 import CreativeCommitPane from "./CreativeCommitPane";
-import BlobbyHeader from "@/components/features/home/WelcomeMessage/BlobbyHeader";
+import BlobbyHeader from "@/components/ui/BlobbyHeader";
 import { isCreativeStarted } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { buildAdName, adSetNavLabel } from "@/lib/ads/plan/naming";
 import { getAdSets, getCreativeAdSetIndex } from "@/lib/ads/plan/adSetAccessors";

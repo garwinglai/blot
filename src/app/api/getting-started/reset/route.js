@@ -2,10 +2,10 @@ import { createClient } from "@/services/database/server";
 import { NextResponse } from "next/server";
 
 /**
- * Dev-only reset for the Getting Started checklist.
- * Clears all flags except `campaign_analyzed`. Meta connection is derived
- * from the integrations table, so it can't be cleared here — and per spec,
- * shouldn't be when Meta is already connected.
+ * Dev-only reset for the Getting Started checklist, behind the "Reset welcome"
+ * button. Clears all flags except `campaign_analyzed`. Meta connection is
+ * derived from the integrations table, so it can't be cleared here — and per
+ * spec, shouldn't be when Meta is already connected.
  *
  * `first_campaign_created` is forced to false explicitly; the GET handler
  * honors that override even when campaign_plans exist.
@@ -28,6 +28,9 @@ export async function POST() {
     assets_uploaded: false,
     products_reviewed: false,
     website_analyzed: false,
+    plans_viewed: false,
+    ads_viewed: false,
+    research_viewed: false,
     first_campaign_created: false,
     // Re-open the checklist if it had been completed/dismissed.
     dismissed: false,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import BlobbyHeader from "@/components/features/home/WelcomeMessage/BlobbyHeader";
+import BlobbyHeader from "@/components/ui/BlobbyHeader";
 import PipelineProgress from "@/components/features/chat/ChatMessage/ThinkingIndicator/PipelineProgress";
 import useStepTimings from "@/components/features/chat/ChatMessage/ThinkingIndicator/useStepTimings";
 
