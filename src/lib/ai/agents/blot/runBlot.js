@@ -31,6 +31,10 @@ import { buildSimpleTools } from "./simple/buildSimpleTools";
 import { buildSimpleCreativePrompt } from "./simple/buildSimpleCreativePrompt";
 import { buildSimpleCreativeTools } from "./simple/buildSimpleCreativeTools";
 import { chatStreamUnified } from "@/lib/ai/shared/chatRuntime/chatStreamUnified";
+import {
+  shouldSurfaceToolError,
+  applyStreamFailureCorrection,
+} from "@/lib/ai/shared/chatRuntime/streamFailure";
 import { resolveChatModel } from "@/lib/ai/core/resolveChatModel";
 import { stripXmlFromContent, stripGeneratedImageMarkdown } from "@/lib/utils/sanitizeContent";
 import { createStreamedImageFilter } from "@/lib/utils/streamedImageFilter";
@@ -938,8 +942,22 @@ async function runBlotImpl(args) {
   const STREAM_FALLBACK = "I'm having trouble processing that right now";
   const reply = (finalContent || "").trim();
   const hasSubstantiveReply = reply.length >= 160 && !reply.startsWith(STREAM_FALLBACK);
-  const turnProducedArtifact = hasGeneratedImages || !!planDocument || !!reportCard || hasSubstantiveReply;
-  const effectiveToolError = toolError && turnProducedArtifact ? null : toolError;
+  // A REAL artifact is something that exists outside the sentence describing it.
+  // Prose is not on this list on purpose: see streamFailure.js. The model narrates
+  // what it is about to do and THEN calls the tool, so on a stream failure the
+  // confident paragraph is always there and the work never happened.
+  const producedRealArtifact = hasGeneratedImages || !!planDocument || !!reportCard;
+  const turnProducedArtifact = producedRealArtifact || hasSubstantiveReply;
+  const effectiveToolError = shouldSurfaceToolError(toolError, { turnProducedArtifact })
+    ? toolError
+    : null;
+  // The error card sits BESIDE the claim. The claim is what gets read, so when the
+  // stream died with nothing to show for it, correct the text itself.
+  finalContent = applyStreamFailureCorrection({
+    toolError,
+    producedRealArtifact,
+    content: finalContent,
+  });
 
   const messageMetadata = {
     ...(mode && mode !== "converse" && { mode }),

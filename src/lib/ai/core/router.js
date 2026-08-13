@@ -9,6 +9,29 @@ import { MODELS, CHAINS } from "./modelRegistry";
 import { recordLLMUsage } from "@/lib/billing/credits";
 import { getUsageMeter } from "@/lib/billing/usageContext";
 import { costFromProviderMetadata } from "@/lib/billing/usage";
+import { sanitizeOutgoingMessages } from "./sanitizeToolCalls";
+
+/**
+ * Wraps a caller's `prepareStep` (if any) so the sanitizer always runs LAST —
+ * whatever the caller returns still has to be a legal request.
+ */
+function withToolCallSanitizer(callerPrepareStep) {
+  return async (options) => {
+    const overrides = callerPrepareStep ? (await callerPrepareStep(options)) || {} : {};
+    const source = overrides.messages ?? options.messages;
+    const { messages, repaired, dropped } = sanitizeOutgoingMessages(source);
+    if (repaired.length || dropped.length) {
+      // Loud on purpose. A dropped call means the model asked for work that never
+      // happened, and the turn continues without it — exactly the situation where
+      // a silent recovery reads as a successful build.
+      console.warn(
+        `[Router:stream] malformed tool_use input at step ${options.stepNumber}: `
+        + `repaired=[${repaired.join(",")}] dropped=[${dropped.join(",")}]`,
+      );
+    }
+    return { ...overrides, messages };
+  };
+}
 
 /**
  * Post-paid COGS metering for a completed router call. Opt-in: only fires when the
@@ -403,6 +426,11 @@ export function streamTextWithFallback(tier, options, preferredModel) {
         ...options,
         model: config.model,
         providerOptions: mergeProviderOptions(config, options),
+        // Last seam before the provider. One tool call the SDK could not parse
+        // into an object 400s the ENTIRE request, every step, for the rest of the
+        // turn — so the invariant is enforced here rather than at any of the
+        // places a message can come from. See sanitizeToolCalls.js.
+        prepareStep: withToolCallSanitizer(options.prepareStep),
       });
 
       // Pre-attach no-op rejection handlers to every Promise the AI SDK
