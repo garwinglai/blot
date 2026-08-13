@@ -83,8 +83,13 @@ export default function RegenerateAdModal({ isOpen, onClose, adIndex, mediaType 
     // re-rolling it blind usually lands in the same place for the same money.
     // Blot asks one question first (see propose_ad_regeneration), so this must
     // not read as a direction it already has.
+    // ⚠️ NO AD NUMBER IN THE SENTENCE. This said "for ad ${adIndex + 1}" — a
+    // 1-based number crossing into a model whose ad_index is 0-based, with nothing
+    // telling it which convention it was reading. The ad's identity now rides in
+    // the auto-send payload as data, where it cannot be off by one, and the words
+    // just say which ad in the only terms that stay true: this one.
     onConfirm?.(
-      `Regenerate ${joinHuman(phrases)} for ad ${adIndex + 1}. Show me the new version for approval before changing anything.`,
+      `Regenerate ${joinHuman(phrases)} for this ad. Show me the new version for approval before changing anything.`,
     );
     setSelected(new Set());
     onClose?.();

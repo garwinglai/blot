@@ -21,13 +21,14 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { resolveAdIndex } from "./resolveAdIndex";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { readAdImageText } from "../generation/readAdImageText";
 import {
   resolveBusinessType,
   registerNamesForBusinessType,
 } from "../generation/businessTypeRegisters";
-import { verifyPlan, readPhaseStateOnly, resolvePlanId } from "./sharedHelpers";
+import { verifyPlan, resolvePlanId } from "./sharedHelpers";
 
 export function createAskRedrawOptionsTool(ctx) {
   const { supabase, userId, activeAdIndex } = ctx;
@@ -41,7 +42,10 @@ export function createAskRedrawOptionsTool(ctx) {
   // have been offered "a before and after against whatever it replaces" and
   // "someone actually using it" for a product that is a screen.
   const shotKinds = registerNamesForBusinessType(
-    resolveBusinessType({ industry: ctx?.brandKit?.industry || ctx?.businessProfile?.industry || null }),
+    resolveBusinessType({
+      industry: ctx?.brandKit?.industry || ctx?.businessProfile?.industry || null,
+      description: ctx?.brandKit?.business_description || ctx?.businessProfile?.business_description || null,
+    }),
   );
   return tool({
     description:
@@ -76,11 +80,7 @@ export function createAskRedrawOptionsTool(ctx) {
         const auth = await verifyPlan(supabase, userId, planId);
         if (!auth.ok) return JSON.stringify({ error: auth.error });
 
-        const adIndex = await resolveAdIndex({
-          explicit: ad_index,
-          ctxActive: activeAdIndex,
-          supabase, userId, planId,
-        });
+        const adIndex = resolveAdIndex({ explicit: ad_index, ctxActive: activeAdIndex });
         if (adIndex == null) {
           return JSON.stringify({
             error: "no_focused_ad",
@@ -163,16 +163,3 @@ export function createAskRedrawOptionsTool(ctx) {
   });
 }
 
-async function resolveAdIndex({ explicit, ctxActive, supabase, userId, planId }) {
-  if (typeof explicit === "number" && explicit >= 0) return explicit;
-  if (typeof ctxActive === "number" && ctxActive >= 0) return ctxActive;
-  try {
-    const { phase } = await readPhaseStateOnly(supabase, userId, planId);
-    if (typeof phase.last_active_ad_index === "number" && phase.last_active_ad_index >= 0) {
-      return phase.last_active_ad_index;
-    }
-  } catch (_err) {
-    /* fall through */
-  }
-  return null;
-}

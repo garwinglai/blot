@@ -76,6 +76,12 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
   // We don't fire `blot:field-regenerated` at this point either: that event now
   // means "an approved change is landing", and the fields it names go into their
   // updating state. Blot is only drafting a proposal yet.
+  // ⚠️ THE AD TRAVELS WITH THE ACTION. This dispatched { text } only, so the ad
+  // the owner was looking at was dropped right here — and the whole chain to carry
+  // it already existed (detail.adIndex → scopeAdIndex → pageContext.active_ad_index
+  // → ctx.activeAdIndex). With it missing, the tool fell back to a stale
+  // last_active_ad_index and edited a different ad. Dogfooded 2026-08-13: clicking
+  // Regenerate on ad 2 rebuilt ad 1.
   const handleRegenConfirm = useCallback((message) => {
     if (typeof window === "undefined" || !message) return;
     setIsRegenerating(true);
@@ -85,8 +91,10 @@ export default function CreativePreviewArea({ creative, brand, products, planId,
     // the route's own 300s ceiling rather than under it.
     if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current);
     safetyTimerRef.current = setTimeout(() => setIsRegenerating(false), 310_000);
-    window.dispatchEvent(new CustomEvent("blot:auto-send", { detail: { text: message } }));
-  }, []);
+    window.dispatchEvent(new CustomEvent("blot:auto-send", {
+      detail: { text: message, adIndex: creative?.ad_index ?? null },
+    }));
+  }, [creative?.ad_index]);
 
   // Clear the loading state when the chat turn finishes — the same event
   // useCohortDraft listens for to refetch the draft. By then Blot has either

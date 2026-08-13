@@ -20,8 +20,9 @@
 
 import { tool } from "ai";
 import { z } from "zod";
+import { resolveAdIndex } from "./resolveAdIndex";
 import { startImageProgress, clearImageProgress } from "../../imageTools/imageProgress";
-import { verifyPlan, readPhaseStateOnly, resolvePlanId } from "./sharedHelpers";
+import { verifyPlan, resolvePlanId } from "./sharedHelpers";
 import { regenerateFields } from "../generation/regenerateFields";
 import { regenerateAdMedia } from "../generation/regenerateAdMedia";
 import { COPY_FIELDS, buildCopyChange, buildMediaChange } from "../generation/buildRegenerationChanges";
@@ -111,11 +112,7 @@ export function createProposeAdRegenerationTool(ctx) {
         const auth = await verifyPlan(supabase, userId, planId);
         if (!auth.ok) return JSON.stringify({ error: auth.error });
 
-        const resolvedIndex = await resolveAdIndex({
-          explicit: ad_index,
-          ctxActive: activeAdIndex,
-          supabase, userId, planId,
-        });
+        const resolvedIndex = resolveAdIndex({ explicit: ad_index, ctxActive: activeAdIndex });
         if (resolvedIndex == null) {
           return JSON.stringify({
             error: "no_focused_ad",
@@ -263,16 +260,3 @@ export function createProposeAdRegenerationTool(ctx) {
   });
 }
 
-async function resolveAdIndex({ explicit, ctxActive, supabase, userId, planId }) {
-  if (typeof explicit === "number" && explicit >= 0) return explicit;
-  if (typeof ctxActive === "number" && ctxActive >= 0) return ctxActive;
-  try {
-    const { phase } = await readPhaseStateOnly(supabase, userId, planId);
-    if (typeof phase.last_active_ad_index === "number" && phase.last_active_ad_index >= 0) {
-      return phase.last_active_ad_index;
-    }
-  } catch (_err) {
-    /* fall through */
-  }
-  return null;
-}
