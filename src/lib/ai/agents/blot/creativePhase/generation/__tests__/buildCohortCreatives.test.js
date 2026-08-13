@@ -138,9 +138,23 @@ describe("resolveBoxMode", () => {
     expect(resolveBoxMode(box, urls)).toEqual({ mode: "generate", seedUrls: null, referenceUrl: null, replicateExactly: false });
   });
 
-  it("falls back to generate when the provided asset_id has no resolvable URL", () => {
+  // The user earmarked an image for this ad and it cannot be loaded. That is a
+  // failure to report, not a licence to invent a different ad — the flag is what
+  // lets the builder tell the two apart.
+  it("flags an unresolvable provided asset_id instead of silently generating", () => {
     const box = { provided_image: { asset_id: "cccccccc-cccc-cccc-cccc-cccccccccccc", use: "drop_in" } };
-    expect(resolveBoxMode(box, urls)).toEqual({ mode: "generate", seedUrls: null, referenceUrl: null, replicateExactly: false });
+    expect(resolveBoxMode(box, urls)).toEqual({
+      mode: "generate",
+      seedUrls: null,
+      referenceUrl: null,
+      replicateExactly: false,
+      unresolvedProvidedImage: true,
+    });
+  });
+
+  it("does not flag a box that never had an image earmarked", () => {
+    expect(resolveBoxMode({ provided_image: null }, urls).unresolvedProvidedImage).toBeUndefined();
+    expect(resolveBoxMode({}, urls).unresolvedProvidedImage).toBeUndefined();
   });
 
   it("treats a missing provided_image safely", () => {

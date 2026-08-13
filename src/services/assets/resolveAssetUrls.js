@@ -89,19 +89,55 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * user typed. Left unresolved, the bind + build can't find the asset and the box
  * generates an image over it.
  *
- * For each input id: a valid UUID passes through unchanged; anything else is
- * matched against `assets.file_name` for this user. Returns { inputId → uuid }
- * only for ids that resolved (unmatched filenames are omitted).
+ * For each input id: a UUID that names a real row passes through unchanged;
+ * anything else is matched against `assets.file_name` for this user. Returns
+ * { inputId → uuid } only for ids that resolved (unmatched ids are omitted).
+ *
+ * ⚠️⚠️ A WELL-FORMED UUID IS NOT A REAL ONE. This used to pass any uuid-shaped
+ * string straight through with no lookup, which made it a format checker rather
+ * than a resolver — an id that matched no row was declared resolved, and the
+ * caller's own "I couldn't find that image" path could never fire. Uploads are
+ * stored at `<user>/<timestamp>_<randomUUID>.<ext>` and that randomUUID is NOT
+ * the row's id, so a model reading the signed URL it was handed emits a
+ * perfectly-formed UUID belonging to nothing. Seen live 2026-08-13: a drop_in
+ * bound to 7b6d331d… (the filename's randomUUID) instead of 7b0d718d… (the row);
+ * the build resolved no URL, fell through to "generate", and replaced the user's
+ * own finished ad with an invented one without a word. Every id is now checked
+ * against the table, and an id that exists only inside a storage path is
+ * recovered from it rather than dropped.
  */
 export async function resolveAssetIdAliases(supabase, userId, ids) {
   const list = [...new Set((Array.isArray(ids) ? ids : []).filter((x) => typeof x === "string" && x))];
   if (list.length === 0) return {};
   const out = {};
+  const uuids = [];
   const fileNames = [];
-  for (const id of list) {
-    if (UUID_RE.test(id)) out[id] = id;
-    else fileNames.push(id);
+  for (const id of list) (UUID_RE.test(id) ? uuids : fileNames).push(id);
+
+  if (uuids.length > 0) {
+    const { data: idRows = [] } = await supabase
+      .from("assets")
+      .select("id")
+      .eq("user_id", userId)
+      .in("id", uuids);
+    const real = new Set((idRows || []).map((r) => r?.id).filter(Boolean));
+    for (const id of uuids) if (real.has(id)) out[id] = id;
+    // The URL-derived case. A UUID is hex + dashes only, so it carries no LIKE
+    // wildcard and is safe to interpolate. One query per orphan, and orphans are
+    // rare — the common path is the `in` above matching everything.
+    for (const id of uuids) {
+      if (real.has(id)) continue;
+      const { data: pathRows } = await supabase
+        .from("assets")
+        .select("id")
+        .eq("user_id", userId)
+        .like("storage_path", `%${id}%`)
+        .limit(1);
+      const recovered = Array.isArray(pathRows) ? pathRows[0]?.id : pathRows?.id;
+      if (recovered) out[id] = recovered;
+    }
   }
+
   if (fileNames.length > 0) {
     const { data: rows = [] } = await supabase
       .from("assets")

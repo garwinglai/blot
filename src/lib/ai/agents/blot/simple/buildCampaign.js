@@ -166,7 +166,14 @@ export function createBuildCampaignTool(context) {
         }
         // Everything else resolves by id, alias-corrected (a #mention filename
         // instead of the UUID is a routine LLM slip).
-        const byId = m?.asset_id ? aliasMap[m.asset_id] || m.asset_id : null;
+        //
+        // ⚠️ THE ALIAS MAP IS AUTHORITATIVE — no `|| m.asset_id` fallback. That
+        // fallback made `byId` truthy for ANY uuid-shaped string, so an id
+        // belonging to no row sailed past both the recovery below and the
+        // `unresolvedReferences` note, and the box built from scratch in silence.
+        // resolveAssetIdAliases now returns an id only when a row exists, so a
+        // miss here is a real miss and must be allowed to fall through.
+        const byId = m?.asset_id ? aliasMap[m.asset_id] || null : null;
         if (byId) return { ...m, source: "library", asset_id: byId };
         // Nothing resolvable. Recover before giving up — the `use` the user asked
         // for (replicate / like_this / drop_in) is the load-bearing part and it

@@ -95,6 +95,125 @@ describe("generateOneCreative — replication branch", () => {
     });
   });
 
+  // ⚠️⚠️ THE WORDS ARE THE SWAP. An exact replication keeps another company's
+  // LAYOUT, so the one thing that must become this advertiser's is the text. This
+  // branch passed `headlineInImage` only — a studio-path override that is null on
+  // every campaign build — so the instruction never said what to write, and the
+  // image model filled the gap from the reference's own words. Dogfooded
+  // 2026-08-13: replicating a competitor's ad returned "You're writing. Not
+  // marketing. / Your AI Copywriter can handle it." for a Meta ads product.
+  describe("the advertiser's own words", () => {
+    it("EXACT sets the headline from the ad's generated copy", async () => {
+      await run({ replicateExactly: true });
+      // generateSingleAd is mocked to return headline "y".
+      expect(editImage.mock.calls[0][0].instruction).toMatch(/Set the main headline to "y"/);
+    });
+
+    it("falls back to the planned hook when the copy pass returns nothing", async () => {
+      const { generateSingleAd } = await import("../generateSingleAd");
+      generateSingleAd.mockResolvedValueOnce(null);
+      await run({ replicateExactly: true, directedHook: "Builders build. Blot runs the ads." });
+      expect(editImage.mock.calls[0][0].instruction)
+        .toMatch(/Set the main headline to "Builders build\. Blot runs the ads\."/);
+    });
+
+    it("an explicit studio headline still wins", async () => {
+      await run({ replicateExactly: true, headlineInImage: "Studio override" });
+      expect(editImage.mock.calls[0][0].instruction).toMatch(/Set the main headline to "Studio override"/);
+    });
+
+    // INSPIRED restages the scene rather than keeping the reference's text blocks,
+    // so its words come from the art director, not from this swap.
+    it("does not force a headline on INSPIRED", async () => {
+      await run({ replicateExactly: false });
+      expect(editImage.mock.calls[0][0].instruction).not.toMatch(/Set the main headline to/);
+    });
+
+    // ⚠️ THE BLOCKS UNDER THE HEADLINE. Supplying only the headline fixed only the
+    // headline: the panel beneath came back paraphrased from the reference, carrying
+    // a competitor's price ("$99/month") and product description onto this ad.
+    it("EXACT supplies the supporting line from the ad's copy", async () => {
+      const { generateSingleAd } = await import("../generateSingleAd");
+      generateSingleAd.mockResolvedValueOnce({
+        primary_text: "x", headline: "y", description: "Meta campaigns, start to finish.", cta: "SHOP_NOW",
+      });
+      await run({ replicateExactly: true });
+      expect(editImage.mock.calls[0][0].instruction)
+        .toMatch(/Set the supporting line under the headline to "Meta campaigns, start to finish\."/);
+    });
+
+    it("EXACT pins the advertiser's real price so the reference's cannot ride along", async () => {
+      await run({
+        replicateExactly: true,
+        creativeCtx: { product: { price_cents: 5900 } },
+      });
+      expect(editImage.mock.calls[0][0].instruction)
+        .toMatch(/Wherever the layout shows a price, it reads "\$59"/);
+    });
+
+    it("names prices and the reference's own product among what must not carry over", async () => {
+      await run({ replicateExactly: true });
+      const { instruction } = editImage.mock.calls[0][0];
+      expect(instruction).toMatch(/do not carry over any claim it makes:.*prices/);
+      expect(instruction).toMatch(/what the reference's own product does/);
+    });
+
+    // ⚠️ THE LAST UNSUPPLIED BLOCK. With the headline, support line and price all
+    // supplied correctly, the panel underneath STILL came back as the reference's
+    // product lightly reworded ("Your Marketing Agents automated 24/7 — SEO,
+    // Social, Content" on an ad for a Meta ads tool). "Rewrite to suit this
+    // product" needs the model to know what the product is.
+    it("EXACT tells the model what the advertiser sells", async () => {
+      await run({
+        replicateExactly: true,
+        creativeCtx: {
+          product: { title: "Blot", description: "Runs your Meta ad campaigns end to end." },
+        },
+      });
+      expect(editImage.mock.calls[0][0].instruction)
+        .toMatch(/For background, this advertiser sells: Blot — Runs your Meta ad campaigns end to end\./);
+    });
+
+    // The real dogfood row is titled "blot sub" with no description. A name-first
+    // fallback would have shipped "This advertiser sells: blot sub" — technically
+    // grounded, and no more useful to write from than nothing.
+    it("backs a bare product name with the business description", async () => {
+      await run({
+        replicateExactly: true,
+        creativeCtx: {
+          product: { title: "blot sub", description: null },
+          business: { description: "An AI media buyer for Meta ads." },
+        },
+      });
+      expect(editImage.mock.calls[0][0].instruction)
+        .toMatch(/this advertiser sells: blot sub — An AI media buyer for Meta ads\./);
+    });
+
+    it("falls back to the business description when the product has none", async () => {
+      await run({
+        replicateExactly: true,
+        creativeCtx: { product: null, business: { description: "An AI media buyer for Meta ads." } },
+      });
+      expect(editImage.mock.calls[0][0].instruction)
+        .toMatch(/this advertiser sells: An AI media buyer for Meta ads\./);
+    });
+
+    // Knowing nothing is still a real state (a brand kit that was never filled in).
+    // It must not print a dangling "This advertiser sells:" with nothing after it.
+    it("says nothing about the product when nothing is known", async () => {
+      await run({ replicateExactly: true, creativeCtx: { product: null, business: {} } });
+      expect(editImage.mock.calls[0][0].instruction).not.toMatch(/advertiser sells/);
+    });
+
+    it("does not describe the advertiser on INSPIRED, which keeps no text blocks", async () => {
+      await run({
+        replicateExactly: false,
+        creativeCtx: { product: { title: "Blot", description: "Runs Meta ads." } },
+      });
+      expect(editImage.mock.calls[0][0].instruction).not.toMatch(/advertiser sells/);
+    });
+  });
+
   // ⚠️⚠️ THE GATE APPLIES HERE TOO (issue #8). This branch art-directed itself
   // unconditionally, so a replicated ad rendered a scene the owner had never seen —
   // the gate stood open on the one path they cared most about, since a reference ad is

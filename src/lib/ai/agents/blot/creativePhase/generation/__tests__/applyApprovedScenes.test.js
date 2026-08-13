@@ -36,6 +36,10 @@ describe("applyApprovedScenes", () => {
       angle_hash: "abc123",
       approved_at: "2026-08-11T00:00:00.000Z",
       source: "blot",
+      // Null here rather than absent: this shot copies nothing, and saying so
+      // explicitly is what lets the binding below clear a stale mapping.
+      reference_asset_id: null,
+      fidelity: null,
     });
   });
 
@@ -67,11 +71,77 @@ describe("applyApprovedScenes", () => {
     expect(missing).toEqual([0, 1]);
   });
 
-  it("leaves other box fields untouched", () => {
-    const withImage = { ...box(0), provided_image: { asset_id: "a1", use: "replicate" } };
-    const { boxes } = applyApprovedScenes([withImage], [approved(0)]);
-    expect(boxes[0].provided_image).toEqual({ asset_id: "a1", use: "replicate" });
+  it("leaves non-binding box fields untouched", () => {
+    const { boxes } = applyApprovedScenes([box(0)], [approved(0)]);
     expect(boxes[0].angle).toEqual({ label: "x" });
+    expect(boxes[0].ad_index).toBe(0);
+  });
+
+  // ── The approved scene is the authority on what the box copies ──
+  //
+  // asset_mapping is a second, independent guess build_campaign makes about the same
+  // question. When the two disagree the owner's approval wins, because it is the one
+  // they actually read back and confirmed. Dogfooded 2026-08-13: they disagreed, the
+  // mapping won, and one box was told to "copy your shared ad exactly" with no image
+  // attached — the model invented a different company to fill the gap.
+  describe("reference binding", () => {
+    it("carries the approved reference and fidelity onto the box", () => {
+      const { boxes } = applyApprovedScenes(
+        [box(0)],
+        [approved(0, { reference_asset_id: "ref-a", fidelity: "exact" })],
+      );
+      expect(boxes[0].approved_scene.reference_asset_id).toBe("ref-a");
+      expect(boxes[0].approved_scene.fidelity).toBe("exact");
+    });
+
+    it("binds the approved reference when asset_mapping missed it entirely", () => {
+      // The box 0 failure: scene says copy it, provided_image is null.
+      const { boxes } = applyApprovedScenes(
+        [box(0)],
+        [approved(0, { reference_asset_id: "ref-a", fidelity: "exact" })],
+      );
+      expect(boxes[0].provided_image).toEqual({ asset_id: "ref-a", use: "replicate" });
+    });
+
+    it("overrides a mapping that bound the WRONG image to this ad", () => {
+      // The box 1 failure: the mapping put ad 0's reference on ad 1.
+      const wrong = { ...box(1), provided_image: { asset_id: "ref-a", use: "replicate" } };
+      const { boxes } = applyApprovedScenes(
+        [wrong],
+        [approved(1, { reference_asset_id: "ref-b", fidelity: "exact" })],
+      );
+      expect(boxes[0].provided_image).toEqual({ asset_id: "ref-b", use: "replicate" });
+    });
+
+    it("maps inspired fidelity to like_this, not replicate", () => {
+      const { boxes } = applyApprovedScenes(
+        [box(0)],
+        [approved(0, { reference_asset_id: "ref-a", fidelity: "inspired" })],
+      );
+      expect(boxes[0].provided_image).toEqual({ asset_id: "ref-a", use: "like_this" });
+    });
+
+    it("clears a mapped image when the owner approved a from-scratch shot", () => {
+      const mapped = { ...box(0), provided_image: { asset_id: "ref-a", use: "replicate" } };
+      const { boxes } = applyApprovedScenes([mapped], [approved(0)]);
+      expect(boxes[0].provided_image).toBeNull();
+    });
+
+    it("never touches a drop_in — it renders nothing, so no scene governs it", () => {
+      const dropIn = { ...box(0), provided_image: { asset_id: "own-ad", use: "drop_in" } };
+      const { boxes } = applyApprovedScenes(
+        [dropIn],
+        [approved(0, { reference_asset_id: "ref-a", fidelity: "exact" })],
+      );
+      expect(boxes[0].provided_image).toEqual({ asset_id: "own-ad", use: "drop_in" });
+    });
+
+    it("leaves a box with no approved scene alone", () => {
+      const mapped = { ...box(1), provided_image: { asset_id: "ref-a", use: "replicate" } };
+      const { boxes } = applyApprovedScenes([mapped], [approved(0)]);
+      expect(boxes[0].provided_image).toEqual({ asset_id: "ref-a", use: "replicate" });
+      expect(boxes[0].approved_scene).toBeNull();
+    });
   });
 
   it("is pure — the input boxes are not mutated", () => {

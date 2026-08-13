@@ -294,6 +294,65 @@ async function generateOneCreativeImpl({
     // the image array below. Null when they have no logo on file, in which case the
     // element is dropped rather than described.
     const logoUrl = await resolveBrandLogoUrl(supabase, userId);
+
+    // ⚠️⚠️ AN EXACT REPLICATION MUST CARRY THIS ADVERTISER'S WORDS. IT CARRIED NONE.
+    //
+    // `overlayText` is computed ~100 lines below, AFTER this branch has returned, so
+    // this path only ever saw `headlineInImage` — a studio-only override that is null
+    // on every campaign build. buildReplicationInstruction therefore got headline:null,
+    // skipped its "Set the main headline to …" line, and was left saying only "rewrite
+    // its wording to suit this product" with nothing to rewrite it TO.
+    //
+    // The image model filled that gap the only way it could: from the reference's own
+    // words. Dogfooded 2026-08-13 replicating a competitor's ad — the layout came back
+    // perfect and the copy came back as a paraphrase of THEIR positioning: "You're
+    // writing. Not marketing. / Your AI Copywriter can handle it. / AI Writing Agents
+    // for content, emails & social." Blot is a Meta ads tool. The ad had been fed
+    // "Builders build. Blot runs the ads." and never saw it. Worse than a wrong
+    // headline: a polished, runnable ad for a product that does not exist.
+    //
+    // The words are already being written — `copyPromise` is in flight above. Joining
+    // it here costs the exact path its copy/image parallelism, which is the correct
+    // trade: on a replication the words ARE the swap, and image and copy now tell the
+    // same story instead of two. Falls back to the hook the plan agreed, then the
+    // angle's own, so a copy failure degrades to a real line rather than to silence.
+    let replicationHeadline = headlineInImage || null;
+    // The blocks UNDER the headline. Same failure, one level down: a block with no
+    // content supplied gets paraphrased from the reference, so a competitor's price
+    // and product description shipped as fact. See buildReplicationInstruction.
+    let replicationSupport = null;
+    let replicationPrice = null;
+    let replicationFacts = null;
+    if (replicateExactly) {
+      const copyForImage = await copyPromise.catch(() => null);
+      replicationHeadline =
+        replicationHeadline
+        || copyForImage?.headline?.trim()
+        || (typeof directedHook === "string" ? directedHook.trim() : "")
+        || (typeof angle?.hook === "string" ? angle.hook.trim() : "")
+        || null;
+      replicationSupport = copyForImage?.description?.trim() || null;
+      // Whole dollars: an ad shows "$59/month", never "$59.00/month".
+      const cents = resolvedCtx?.product?.price_cents;
+      if (Number.isFinite(cents) && cents > 0) {
+        const dollars = cents / 100;
+        replicationPrice = `$${Number.isInteger(dollars) ? dollars : dollars.toFixed(2)}`;
+      }
+      // What the advertiser sells, for the blocks we supply no exact copy for.
+      // The name alone is not it: this account's product row is literally titled
+      // "blot sub", which tells the model nothing it can write a sentence from.
+      // What it needs is the sentence explaining the thing, so the description
+      // carries the weight and the title just labels it. Product description
+      // first (most specific), business description behind it. Trimmed short —
+      // this is an image prompt, not a brief (buildReplicationInstruction cuts it
+      // to whole sentences).
+      const trim = (s) => (typeof s === "string" ? s.trim() : "");
+      const detail =
+        trim(resolvedCtx?.product?.description) || trim(resolvedCtx?.business?.description);
+      replicationFacts =
+        [trim(resolvedCtx?.product?.title), detail].filter(Boolean).join(" — ") || null;
+    }
+
     const instruction = buildReplicationInstruction({
       // No product photo → no element to identity-lock. Claiming one leaves the
       // model guarding an image it was never given.
@@ -302,7 +361,10 @@ async function generateOneCreativeImpl({
         ...(logoUrl ? [{ role: "logo" }] : []),
       ],
       prompt: direction,
-      headline: headlineInImage || null,
+      headline: replicationHeadline,
+      supportText: replicationSupport,
+      priceLabel: replicationPrice,
+      productFacts: replicationFacts,
       fidelity: replicateExactly ? "exact" : "inspired",
       brandName: resolvedCtx?.business?.name || null,
     });
@@ -454,7 +516,15 @@ async function generateOneCreativeImpl({
     // productless ad could state its promise four different ways and never name the
     // company or say what it does. ctx.product carries the title + live description
     // whether or not anyone uploaded a picture, so fall back to it.
-    product: products[0] || resolvedCtx?.product || null,
+    //
+    // ⚠️ THE PRICE RIDES ALONG EITHER WAY. `products[0]` is built from the photo and
+    // has no price on it, so whenever a product HAD a picture it won this fallback
+    // and the art director saw no figure at all — while being told to show the
+    // advertiser's own numbers and nothing else. Merge it in rather than letting the
+    // presence of a photo decide whether the price exists.
+    product: products[0]
+      ? { ...products[0], price_cents: resolvedCtx?.product?.price_cents ?? null }
+      : resolvedCtx?.product || null,
     business: {
       // The advertiser's own name, which nothing here has ever passed. An ad that
       // cannot say whose ad it is has to earn recognition from the picture alone.

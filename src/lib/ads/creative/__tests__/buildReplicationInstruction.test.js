@@ -269,8 +269,13 @@ describe("buildReplicationInstruction — fidelity: exact", () => {
     for (const args of [{}, { headline: "50% OFF" }]) {
       const out = exact(args).toLowerCase();
       expect(out).toMatch(/leave out the reference's logo and watermark/);
-      expect(out).toMatch(/review counts, star ratings, discount figures/);
-      expect(out).toMatch(/guarantees, certifications, or feature promises/);
+      expect(out).toMatch(/review counts, star ratings, prices, discount figures/);
+      expect(out).toMatch(/guarantees, certifications/);
+      expect(out).toMatch(/feature promises/);
+      // ⚠️ PRICE AND PRODUCT DESCRIPTION were added 2026-08-13. A replication of a
+      // competitor's ad carried "$99/month" and "SEO, Reddit & social" onto a $59
+      // Meta-ads product — a false price and someone else's product, as fact.
+      expect(out).toMatch(/what the reference's own product does or which channels it covers/);
       expect(out).toMatch(/write the brand name as the user's own/);
       // Replace with something true, don't just blank the area.
       expect(out).toMatch(/wording that is true of this product/);
@@ -286,5 +291,76 @@ describe("buildReplicationInstruction — fidelity: exact", () => {
     const out = buildReplicationInstruction({ elements: [{ role: "product" }] }).toLowerCase();
     expect(out).toMatch(/imitate its overall look/);
     expect(out).not.toMatch(/reproduce it exactly as a template/);
+  });
+});
+
+describe("buildReplicationInstruction — describing the advertiser", () => {
+  const LONG =
+    "blot sub — Blot is an AI-powered marketing assistant that automates your entire Meta "
+    + "(Facebook & Instagram) ad campaigns from strategy through execution. It learns your brand, "
+    + "generates on-brand ads in seconds, and continuously monitors performance to surface insights "
+    + "and recommended actions. Integrations with Meta, Shopify, and Canva enable a seamless, "
+    + "agency-level workflow all from a single AI chat interface.";
+
+  const build = (productFacts) =>
+    buildReplicationInstruction({ elements: [], fidelity: "exact", productFacts });
+
+  it("states what the advertiser sells", () => {
+    expect(build("A designer pet pee pad.")).toContain(
+      "For background, this advertiser sells: A designer pet pee pad.",
+    );
+  });
+
+  // ⚠️ Supplied without "for background", the description was set into the ad
+  // verbatim: a panel that held three short lines came back a full paragraph.
+  // The facts are there to write FROM, and a rewritten block that outgrows the
+  // one it replaces has reflowed the layout exact mode exists to keep.
+  it("frames the facts as background rather than as copy to render", () => {
+    const out = build("A designer pet pee pad.");
+    expect(out).toContain("For background,");
+    expect(out).toContain("at the same length as the text it replaces");
+  });
+
+  it("holds the length rule even with no facts to give", () => {
+    expect(build(null)).toContain("at the same length as the text it replaces");
+  });
+
+  // ⚠️ A plain slice cut this description mid-word and the instruction ran on as
+  // "...all from a single AI c Keep every other text block in place" — a fragment
+  // welded to the next sentence. Everything here is joined with a space, so an
+  // inserted sentence has to close itself.
+  it("cuts a long description at a sentence, never mid-word", () => {
+    const out = build(LONG);
+    const stated = out.match(/this advertiser sells: (.*?) Keep every other text block/)[1];
+    expect(stated.length).toBeLessThanOrEqual(320);
+    expect(stated).toMatch(/\.$/);
+    expect(stated).toContain("automates your entire Meta");
+    expect(out).not.toContain("a single AI c ");
+  });
+
+  it("closes a description that came in without a full stop", () => {
+    expect(build("Runs your Meta ads")).toContain(
+      "For background, this advertiser sells: Runs your Meta ads.",
+    );
+  });
+
+  it("keeps whole words when the text has no sentence break to cut at", () => {
+    const stated = build("word ".repeat(200).trim()).match(
+      /this advertiser sells: (.*?) Keep every other/,
+    )[1];
+    expect(stated.length).toBeLessThanOrEqual(320);
+    expect(stated).toMatch(/word\.$/);
+  });
+
+  it("says nothing when there is nothing to say", () => {
+    expect(build(null)).not.toContain("advertiser sells");
+    expect(build("   ")).not.toContain("advertiser sells");
+  });
+
+  it("stays out of inspired mode, which keeps none of the reference's text", () => {
+    const out = buildReplicationInstruction({
+      elements: [], fidelity: "inspired", productFacts: "A designer pet pee pad.",
+    });
+    expect(out).not.toContain("advertiser sells");
   });
 });

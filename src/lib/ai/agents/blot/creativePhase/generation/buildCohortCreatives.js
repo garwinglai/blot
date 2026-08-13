@@ -40,7 +40,8 @@ import { planCohortBriefs } from "./planCohortBriefs";
 import { copyFromGeneratedAd } from "./buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
-import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
+import { getPlanProduct, getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
+import { resolveBuildableFormat } from "@/lib/ads/creative/videoAdsEnabled";
 import { loadDraft, updateDraft, patchPhaseState, readPhaseStateOnly } from "../tools/sharedHelpers";
 import { logEvent } from "@/lib/utils/eventLog";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
@@ -136,6 +137,18 @@ export function resolveBoxMode(box, urlByAssetId = {}) {
     }
     return { mode: "seed", seedUrls: [providedUrl], referenceUrl: null, replicateExactly: false };
   }
+  // ⚠️ EARMARKED BUT UNRESOLVABLE IS NOT THE SAME AS "NOTHING EARMARKED".
+  // Both used to return a bare `generate`, so a box carrying the user's explicit
+  // "run THIS image" quietly became an invented picture — indistinguishable, to
+  // every caller, from an ad that was always meant to be generated. The flag lets
+  // the builder fail the box loudly instead of spending a generation on the wrong
+  // ad. Kept off the resolved paths so nothing else has to read it.
+  if (provided) {
+    return {
+      mode: "generate", seedUrls: null, referenceUrl: null, replicateExactly: false,
+      unresolvedProvidedImage: true,
+    };
+  }
   return { mode: "generate", seedUrls: null, referenceUrl: null, replicateExactly: false };
 }
 
@@ -152,7 +165,7 @@ export function resolveBoxMode(box, urlByAssetId = {}) {
  * @param {string} args.userId
  * @param {string} args.planId
  * @param {Object} args.plan       - campaign_plans row ({ plan_data, ... })
- * @param {Object} [args.product]  - plan_data.product convenience
+ * @param {Object} [args.product]  - product override; defaults to the plan's own
  * @param {string} [args.styleNote]
  * @param {number} [args.concurrency]
  */
@@ -190,7 +203,7 @@ async function buildCohortCreativesImpl({
   // whatever the current owner has written. Defaults to always-yes.
   canBind = null,
 }) {
-  const resolvedProduct = product || plan?.plan_data?.product || null;
+  const resolvedProduct = product || getPlanProductForCreative(plan?.plan_data);
 
   const { creatives } = await loadDraft(supabase, userId, planId);
   const openBoxes = (creatives || []).filter((c) => deriveStatus(c) !== "complete");
@@ -254,8 +267,13 @@ async function buildCohortCreativesImpl({
 
   let cohortBriefs = null;
   const renderableBoxes = openBoxes.filter((b) => {
-    const m = resolveBoxMode(b, urlByAssetId).mode;
-    return m !== "as_is" && m !== "reference";
+    // A box whose earmarked image is missing is about to be failed, not built, so
+    // it must not take a hook from the cohort brief — the pass writes each ad's
+    // opening line "with the whole set in view", and an ad that never renders
+    // would push the ads that DO render off the lines they should have had.
+    const { mode, unresolvedProvidedImage } = resolveBoxMode(b, urlByAssetId);
+    if (unresolvedProvidedImage) return false;
+    return mode !== "as_is" && mode !== "reference";
   });
   if (renderableBoxes.length >= 2) {
     const groundingId =
@@ -359,7 +377,33 @@ async function buildCohortCreativesImpl({
       return { ok: false, canceled: true };
     }
     try {
-      const { mode, seedUrls, referenceUrl, replicateExactly } = resolveBoxMode(box, urlByAssetId);
+      const { mode, seedUrls, referenceUrl, replicateExactly, unresolvedProvidedImage } =
+        resolveBoxMode(box, urlByAssetId);
+      // The user pointed at an image for THIS ad and it could not be loaded.
+      // Generating anyway spends a credit to hand back an ad they did not ask
+      // for and did not approve, and the swap is invisible in the result — the
+      // picture looks finished. Failing the box puts it in failedAds, which the
+      // caller already reports by ad, so they can re-share the image.
+      if (unresolvedProvidedImage) {
+        failures++;
+        const reason = "provided_image_unresolved";
+        failedAds.push({ ad_index: box.ad_index, angle: box.angle?.label || null, reason });
+        await logEvent({
+          level: "warn",
+          source: "creative-build",
+          eventType: "cohort.box_generation_failed",
+          message: `Ad ${box.ad_index} was earmarked an image that no longer resolves`,
+          context: {
+            plan_id: planId,
+            ad_index: box.ad_index,
+            reason,
+            asset_id: box?.provided_image?.asset_id || null,
+            use: box?.provided_image?.use || null,
+          },
+          userId,
+        }).catch(() => {});
+        return { ok: false };
+      }
       // A box with its own image seeds from THAT; otherwise pass nothing and let
       // generateOneCreative fall back to the catalog product photo. Reference
       // mode passes [] too: the shared image is the STYLE, not the product, so
@@ -416,7 +460,12 @@ async function buildCohortCreativesImpl({
       // the image; nothing → the failure path. The asset's mime drives media_type
       // at the bridge, so binding the asset_id is enough (no media_type set here),
       // same as a drop-in clip.
-      if (mode === "generate" && box?.angle?.recommended_format === "video") {
+      // ⚠️ THE LAST GATE, and the one that actually protects spend. The two enums
+      // above stop a NEW plan asking for a clip; this stops an OLD one. A plan
+      // drafted before the switch still carries recommended_format "video" in the
+      // DB, and rebuilding it would render a clip nobody can support and bill
+      // ~$1.50-$2.00 for it. resolveBuildableFormat degrades those to image.
+      if (mode === "generate" && resolveBuildableFormat(box?.angle?.recommended_format) === "video") {
         // The meter is REQUIRED here, not optional: a reel is the single most
         // expensive thing Blot generates (~$1.50-$2.00 a clip), and runFalOp only
         // reserves credits when it is given one. Omitting it does not fail — it

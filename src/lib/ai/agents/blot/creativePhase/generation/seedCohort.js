@@ -172,15 +172,58 @@ export function applyApprovedScenes(boxes, approvedScenes = []) {
       return { ...b, approved_scene: null };
     }
     applied += 1;
-    return {
+    const box = {
       ...b,
       approved_scene: {
         scene: match.scene,
         angle_hash: match.angle_hash || null,
         approved_at: match.approved_at,
         source: match.source || "blot",
+        // ⚠️ THESE TWO USED TO BE DROPPED HERE, AND DROPPING THEM BROKE THE ADS.
+        // They record WHICH image the owner approved this shot to copy. Losing them
+        // left the box's picture-to-image binding to `asset_mapping` alone — a
+        // SECOND, independent guess build_campaign makes from the same conversation.
+        // The two disagreed and nothing reconciled them.
+        reference_asset_id: match.reference_asset_id || null,
+        fidelity: match.fidelity || null,
       },
     };
+
+    // ⚠️⚠️ THE APPROVED SCENE IS THE AUTHORITY ON WHAT THIS BOX COPIES.
+    //
+    // Dogfooded 2026-08-13, three ads, two shared references, pairing confirmed in
+    // chat and stored correctly on the conversation. The build still came back wrong,
+    // because asset_mapping had guessed a different pairing and won:
+    //   box 0 — scene said "copy your shared ad exactly", provided_image was NULL
+    //   box 1 — scene said copy the Okara ad, provided_image was the OTHER reference
+    // Box 0 is the instructive one. Its prompt told the image model to reproduce a
+    // reference's exact layout while handing it no reference at all, so the model had
+    // "Blot" and "exact layout" and nothing else — and invented an art brand:
+    // "MAKE YOUR MARK. Creativity, uncontained." A different company, in a paid ad.
+    //
+    // So the reconciliation is not a preference, it is which decision is real. The
+    // scene reference is what the owner read back and approved. asset_mapping is the
+    // model's second attempt at the same question, made later and shown to nobody.
+    // Approval wins, and it wins in BOTH directions: an approved reference is bound
+    // even when the mapping missed it, and a mapping-bound image is cleared when the
+    // owner approved a from-scratch shot for that ad — otherwise the box replicates
+    // an image against a scene that describes something else.
+    //
+    // drop_in is exempt on purpose. It renders nothing (see resolveBoxMode), so a
+    // scene has no authority over it; clearing it would regenerate the owner's own
+    // finished ad, which is the exact opposite of what drop_in means.
+    if (box.provided_image?.use === "drop_in") return box;
+    if (match.reference_asset_id) {
+      box.provided_image = {
+        asset_id: match.reference_asset_id,
+        // The vocabulary resolveBoxMode reads. "exact" keeps the reference's layout
+        // and swaps the brand and words; "inspired" restages the idea in its style.
+        use: match.fidelity === "exact" ? "replicate" : "like_this",
+      };
+    } else if (box.provided_image) {
+      box.provided_image = null;
+    }
+    return box;
   });
   return { boxes: next, applied, missing };
 }

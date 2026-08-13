@@ -46,6 +46,30 @@
  */
 
 const MAX_NOTE_CHARS = 200;
+// A business description is written for a webpage, not an image prompt. Two
+// sentences of it is the useful part; the rest is integrations and adjectives.
+const MAX_FACTS_CHARS = 320;
+
+/**
+ * Trim prose to a whole sentence and guarantee it ends in a full stop.
+ *
+ * A plain slice() cut a description mid-word and the instruction ran on as
+ * "...all from a single AI c Keep every other text block in place" — one
+ * sentence bleeding into the next, with a fragment in between. Every part here
+ * is joined with a space, so anything inserted has to close itself.
+ */
+function toSentences(text, max = MAX_FACTS_CHARS) {
+  const t = String(text || "").trim().replace(/\s+/g, " ");
+  if (!t) return "";
+  if (t.length <= max) return /[.!?]$/.test(t) ? t : `${t}.`;
+  const cut = t.slice(0, max);
+  const lastStop = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+  // Prefer a sentence break, but not one so early it throws the description away.
+  if (lastStop >= max / 3) return cut.slice(0, lastStop + 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  const words = lastSpace > 0 ? cut.slice(0, lastSpace) : cut;
+  return `${words.replace(/[\s,;:—-]+$/, "")}.`;
+}
 
 // Element images start at position 2 (the reference is image 1), so element i
 // (0-indexed) is the (i + 2)-th image. Words read cleaner than "image 2".
@@ -117,6 +141,16 @@ export function buildReplicationInstruction({
   elements = [],
   prompt = null,
   headline = null,
+  // The ad's own supporting line and real price. Exact replication only — see the
+  // block below. Null means "we have nothing for that block", which falls back to
+  // the generic rewrite instruction rather than emptying the layout.
+  supportText = null,
+  priceLabel = null,
+  // One sentence on what this advertiser actually sells. The blocks we have no
+  // copy for are rewritten by the image model, and this is the only thing it can
+  // rewrite them FROM. Without it, the nearest available subject matter is the
+  // reference's own — see the note on the rewrite line below.
+  productFacts = null,
   fidelity = "inspired",
   brandName = null,
 } = {}) {
@@ -221,13 +255,64 @@ export function buildReplicationInstruction({
   }
 
   if (exact) {
+    // ⚠️⚠️ SUPPLY THE OTHER BLOCKS, DON'T JUST ASK FOR THEM.
+    //
+    // "Rewrite its wording to suit this product" is an instruction the model cannot
+    // follow: it has never been told what this product's wording IS. So it does the
+    // only thing available and paraphrases the reference's. Dogfooded 2026-08-13
+    // replicating a competitor's ad — the headline swap worked (it was supplied) and
+    // the panel underneath came back "Your marketing tasks automated 24/7 — SEO,
+    // Reddit & social. $99/month. Free to start." Blot is a Meta ads tool at $59.
+    // A competitor's price and product description, rendered as fact in a paid ad.
+    //
+    // The headline fix proved the shape: a block WITH content supplied gets replaced,
+    // a block without gets paraphrased. So supply them. The generic line below stays
+    // as the fallback for blocks we have no copy for — emptying them instead would
+    // delete the layout, which is the thing being replicated.
+    const support = (supportText || "").trim();
+    if (support) {
+      parts.push(
+        `Set the supporting line under the headline to "${support}", in the same `
+        + "typeface, weight, and colour as the text it replaces.",
+      );
+    }
+    // Price is the single most dangerous carry-over: it reads as this advertiser's
+    // own and it is checkable. Give the real one rather than trusting the negative
+    // list below to hold.
+    const price = (priceLabel || "").trim();
+    if (price) {
+      parts.push(`Wherever the layout shows a price, it reads "${price}".`);
+    }
     // KEEP the text blocks and rewrite them. An earlier version stripped all
     // text when no headline was supplied, which produced a bare product render
     // with the whole ad — banner, headline, offer bar — deleted. The layout IS
     // the text placement; emptying it throws away the thing being replicated.
+    //
+    // ⚠️ SAY WHAT THE PRODUCT IS, or "rewrite to suit this product" has nothing
+    // to rewrite from. Dogfooded 2026-08-13: headline, support line and price
+    // were all supplied correctly and the panel underneath still came back "Your
+    // Marketing Agents automated 24/7 — SEO, Social, Content" — the reference's
+    // product, lightly reworded, over Blot's logo. The model was asked to write
+    // about a product nobody had described to it, so it wrote about the only one
+    // it could see. Supplying the facts is the same fix that worked for the
+    // headline, the support line and the price; this is the last unsupplied block.
+    const facts = toSentences(productFacts);
+    if (facts) {
+      // "For background" earns its keep. Supplied bare, the description was
+      // treated as copy and set verbatim into the ad: a reference whose panel
+      // held three short lines came back with a full paragraph in it, bold text
+      // and all. Right subject matter, wrong artifact — the layout is what exact
+      // mode exists to preserve, and a wall of prose is not that layout.
+      parts.push(`For background, this advertiser sells: ${facts}`);
+    }
+    // LENGTH IS PART OF THE LAYOUT. Same reason as the line above: a block
+    // rewritten three times longer than the one it replaces has reflowed the ad,
+    // which is the one thing exact mode is for.
     parts.push(
       "Keep every other text block in place and rewrite its wording to suit this " +
-      "product, in the same typeface, weight, and colour.",
+      (facts ? "advertiser's own product" : "product") +
+      ", at the same length as the text it replaces, in the same typeface, " +
+      "weight, and colour.",
     );
     // Carrying over the reference's claims would put another company's proof on
     // the user's ad as a factual claim about THEIR business. Layout is fair to
@@ -248,9 +333,11 @@ export function buildReplicationInstruction({
         ? `Write the brand name as "${brandName.trim()}". `
         : "Write the brand name as the user's own. ")
       + "Leave out the reference's logo and watermark, and do not carry over any "
-      + "claim it makes: review counts, star ratings, discount figures, guarantees, "
-      + "certifications, or feature promises about materials or performance. Replace "
-      + "each with wording that is true of this product, or leave that area clean.",
+      + "claim it makes: review counts, star ratings, prices, discount figures, "
+      + "dates or years, guarantees, certifications, what the reference's own product "
+      + "does or which channels it covers, or feature promises about materials or "
+      + "performance. Replace each with wording that is true of this product, or "
+      + "leave that area clean.",
     );
   }
 
