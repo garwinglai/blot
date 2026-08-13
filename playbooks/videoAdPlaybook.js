@@ -286,6 +286,20 @@ export const SHOT_FAILURES = [
     fix: "Keep hands simple and large in frame, add words as a text layer rather than asking the model to draw them, and keep the background clear of people.",
   },
   {
+    id: "visibility_contradiction",
+    test: "Does the shot put the product INTO something and also demand it stay fully visible the whole time?",
+    // ⚠️ THE SHOT CANNOT OBEY BOTH, so the model picks one — and live 2026-08-13 it picked
+    // visibility: asked to lower a pad into an open drum AND to keep it "whole and centered in
+    // frame the entire time", it rendered the pad hovering flat above a CLOSED machine. The
+    // demonstration, which was the entire point of the ad, silently did not happen.
+    //
+    // ⚠️ AND REWORDING THE TOOL'S DESCRIPTION DID NOT FIX IT. The next draft copied the same
+    // clause straight back out of the conversation, because an in-context precedent beats a
+    // schema note. Hence a check: a contradiction must not become a draft the owner approves.
+    why: "Going into a container means being partly hidden by it. A shot that also demands full visibility throughout is asking for two incompatible things, and the model resolves it by never completing the action — the product hovers outside the thing it was supposed to go into.",
+    fix: "Keep the action, drop the always-visible clause. Say where it ENDS instead: 'ending with the pad settling inside the drum'. Being partly hidden by what it enters is correct; what matters is that the product is still the subject of the last frame.",
+  },
+  {
     id: "implied_cut",
     test: "Does the shot ask for a RESULT that takes time the clip does not have — something washed, dried, cleaned, emptied or finished on screen?",
     // ⚠️ Live 2026-08-12. Blot wrote "a hand lifts the pad and drops it into an open washing
@@ -487,11 +501,19 @@ export function unaddressedFailures(shotText, { durationSec, mode = "scene" } = 
   // PURPOSE: the state word has to come AFTER the product goes in, or "the clean pad is
   // lifted into the machine" (a perfectly renderable single action, and a good shot)
   // would be rejected for containing the word "clean".
-  const goesIn = /\b(?:in|into|inside)\s+(?:an?\s+|the\s+)?(?:open\s+)?(?:washing machine|washer|dryer|wash|laundry|drum|dishwasher|sink|tub)\b/i.exec(text);
+  const goesIn = /\b(?:in|into|inside)\s+(?:an?\s+|the\s+)?(?:open\s+)?(?:washing machine|washer|dryer|wash|laundry|drum|dishwasher|sink|tub|bag|box|basket|hamper|drawer|cupboard)\b/i.exec(text);
   if (goesIn) {
     const after = text.slice(goesIn.index + goesIn[0].length);
     if (/\b(?:clean|cleaned|spotless|fresh|dry|dried|like new|brand new|as good as new)\b/i.test(after)) {
       missing.push("implied_cut");
+    }
+    // ⚠️ AND the shot must not ALSO demand the product stay fully visible throughout — see
+    // `visibility_contradiction`. "the whole pad IN THE DRUM" is fine and wanted; it is the
+    // ALWAYS qualifier ("the entire time", "throughout") that makes the two impossible together,
+    // so the always-ness is what this matches rather than the word "whole".
+    if (/\bin frame\b[^.]*\b(?:entire time|whole time|throughout|at all times|entire clip|start to finish)\b/i.test(text)
+      || /\b(?:entire time|whole time|throughout|at all times)\b[^.]*\bin frame\b/i.test(text)) {
+      missing.push("visibility_contradiction");
     }
   }
   return missing.filter(applies);

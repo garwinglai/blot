@@ -92,6 +92,10 @@ function normalizeDraft(raw) {
       : [],
     created_at: typeof raw.created_at === "string" ? raw.created_at : null,
     rendered_at: typeof raw.rendered_at === "string" ? raw.rendered_at : null,
+    // ⚠️ REPLACED BY A NEWER TAKE ON THE SAME SHOT, and therefore no longer awaiting anything.
+    // Not the same as rendered: nothing was generated and nothing was charged. Marking it is
+    // what keeps the approval beat unambiguous — see pendingChatDrafts.
+    superseded_at: typeof raw.superseded_at === "string" ? raw.superseded_at : null,
   };
 }
 
@@ -108,9 +112,21 @@ export function pickChatDraft(drafts, id) {
   return (drafts || []).find((d) => d.id === id) || null;
 }
 
-/** Drafts the owner has not yet said go to. */
+/**
+ * Drafts the owner has not yet said go to — and has not already replaced.
+ *
+ * ⚠️ SUPERSEDED ONES MUST BE EXCLUDED, and this is not tidiness. Live 2026-08-13 EIGHT
+ * near-identical shots were pending at once (every "change this" wrote a new one and left the
+ * old), and "Yes, render it." wrote a NINTH instead of rendering. Told to render the most
+ * recent, the model had eight almost identical candidates in front of it and drafted again;
+ * before that it printed two raw hash ids at the owner and asked them to pick.
+ *
+ * Instructing the model harder had already failed twice, so the ambiguity is removed at its
+ * source: asking for a change RETIRES the shot it replaced, leaving exactly one thing to say
+ * yes to.
+ */
 export function pendingChatDrafts(drafts) {
-  return (drafts || []).filter((d) => !d.rendered_at);
+  return (drafts || []).filter((d) => !d.rendered_at && !d.superseded_at);
 }
 
 /**
@@ -127,7 +143,7 @@ export function mergeChatDrafts(existing, incoming) {
   let changed = false;
   for (const draft of next) {
     const prev = byId.get(draft.id);
-    if (prev && prev.rendered_at === draft.rendered_at) continue;
+    if (prev && prev.rendered_at === draft.rendered_at && prev.superseded_at === draft.superseded_at) continue;
     // Preserve the original created_at when re-writing an existing draft.
     byId.set(draft.id, prev ? { ...draft, created_at: prev.created_at || draft.created_at } : draft);
     changed = true;

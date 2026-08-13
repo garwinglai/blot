@@ -361,6 +361,53 @@ describe("implied cut", () => {
 });
 
 /**
+ * ⚠️ A SHOT THAT ASKS FOR TWO IMPOSSIBLE THINGS, and the model resolves it by dropping the
+ * one that mattered. Live 2026-08-13, verbatim: "lowers it into the open washing machine drum
+ * ... pad whole and centered in frame the entire time". Going into a drum means being partly
+ * hidden by the drum, so it kept the pad visible instead — hovering flat above a CLOSED
+ * machine. The demonstration, which was the whole ad, silently never happened.
+ *
+ * Rewording the tool's description did NOT fix it: the next draft copied the clause straight
+ * back out of the conversation, because an in-context precedent beats a schema note. Hence a
+ * check rather than a nicer instruction.
+ */
+describe("visibility contradiction", () => {
+  const LIVE = "In a bright, clean laundry room with white walls and natural light, a hand "
+    + "holds the Ellie Pad and slowly lowers it into the open washing machine drum, ending with "
+    + "the pad settling flat inside the open drum, pad whole and centered in frame the entire time.";
+
+  it("catches the shot that hovered instead of demonstrating", () => {
+    expect(unaddressedFailures(LIVE, { durationSec: 5 })).toContain("visibility_contradiction");
+  });
+
+  /**
+   * ⚠️ "THE WHOLE PAD IN THE DRUM" MUST STAY LEGAL. It is exactly what we want, and it
+   * contains the word "whole" — so the check keys on the ALWAYS qualifier ("the entire time",
+   * "throughout"), never on "whole" alone. Getting this backwards would ban the good shot.
+   */
+  it("leaves a whole-product ENDING alone", () => {
+    for (const good of [
+      "In a laundry room a hand lowers the pad into the open washing machine drum, ending with the pad settling inside the drum.",
+      "A hand lowers the pad into the open drum, ending with the whole pad resting in the drum.",
+      "A hand drops the folded pad into the laundry basket, ending on the pad inside it.",
+    ]) {
+      expect(unaddressedFailures(good, { durationSec: 5 })).not.toContain("visibility_contradiction");
+    }
+  });
+
+  // The always-clause is only a contradiction when something is being put INSIDE something.
+  it("does not fire when nothing goes into anything", () => {
+    const onFloor = "A dog settles onto the pad on a wood floor, the pad whole and centered in frame the entire time.";
+    expect(unaddressedFailures(onFloor, { durationSec: 5 })).not.toContain("visibility_contradiction");
+  });
+
+  it("tells the model to drop the clause, not the action", () => {
+    const f = SHOT_FAILURES.find((x) => x.id === "visibility_contradiction");
+    expect(f.fix).toMatch(/Keep the action, drop the always-visible clause/);
+  });
+});
+
+/**
  * ⚠️ WHAT MORE SECONDS DO NOT BUY. After the beat budget bought a 10s clip, it still
  * glitched — and worse: at 4.18s the dog read as being put INTO the washing machine.
  * The model interpolates every frame, so it cannot cut a subject out of shot or cut to

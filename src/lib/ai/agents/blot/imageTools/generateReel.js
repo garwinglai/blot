@@ -14,7 +14,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { renderVideo } from "@/lib/ads/creative/renderVideo";
-import { readChatDrafts, pickChatDraft, persistChatDrafts, draftId } from "@/lib/ads/creative/chatPromptDrafts";
+import { readChatDrafts, pickChatDraft, persistChatDrafts, draftId, pendingChatDrafts } from "@/lib/ads/creative/chatPromptDrafts";
 import { fetchProductGrounding, resolveProductIdByName } from "@/lib/ai/shared/productImages";
 import { unaddressedFailures, SHOT_FAILURES, renderVideoAdBlock } from "@/playbooks/videoAdPlaybook";
 import { MAX_DURATION_SEC } from "@/services/fal/referenceToVideo";
@@ -254,6 +254,22 @@ export function createGenerateReelTool(context) {
         // the old words. "Change the hook" would appear to work and render the old text.
         const prompt = buildReelMotion(motion_prompt);
         const id = draftId(`${frameUrl}::${prompt}::${adLines.join("|")}`);
+
+        /**
+         * ⚠️ RETIRE THE TAKE THIS ONE REPLACES. Every "change the ending" wrote a new draft and
+         * left the old one pending, and live 2026-08-13 that reached EIGHT near-identical shots
+         * awaiting a go — at which point "Yes, render it." wrote a ninth instead of rendering,
+         * and an earlier turn printed two raw hash ids at the owner asking which they meant.
+         *
+         * Instructing the model not to do that had already failed twice, so the ambiguity is
+         * removed instead: a new take on the SAME starting frame retires the older pending ones,
+         * leaving exactly one thing to say yes to. Nothing is lost that mattered — a superseded
+         * draft never rendered and never charged. Rendered drafts are untouched (they are
+         * history), and a draft for a DIFFERENT frame is a different clip, so it survives.
+         */
+        const superseded = pendingChatDrafts(drafts)
+          .filter((d) => d.intent === "video" && d.id !== id && d.source_image_url === frameUrl)
+          .map((d) => ({ ...d, superseded_at: new Date().toISOString() }));
         const { persisted } = await persistChatDrafts({
           supabase: context?.supabase,
           // ⚠️ userId is REQUIRED by persistChatDrafts — without it the write returns
@@ -262,7 +278,7 @@ export function createGenerateReelTool(context) {
           userId: context?.userId,
           conversationId: context?.conversationId,
           conversation: context?.conversation,
-          drafts: [{
+          drafts: [...superseded, {
             id,
             prompt,
             intent: "video",

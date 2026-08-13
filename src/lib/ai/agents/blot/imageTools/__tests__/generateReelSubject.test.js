@@ -32,6 +32,7 @@ vi.mock("../imageProgress", () => ({
 import { renderVideo } from "@/lib/ads/creative/renderVideo";
 import { createGenerateReelTool } from "../generateReel";
 import { readVideoJobs } from "@/lib/ads/creative/videoJobs";
+import { readChatDrafts, pendingChatDrafts } from "@/lib/ads/creative/chatPromptDrafts";
 
 const USER = "user-1";
 const PAD_ID = "066806ab-54ab-4c86-afa7-05057a2920ff";
@@ -437,6 +438,66 @@ describe("the approved shot renders at the length it was written for", () => {
     it("stamps the draft as rendered", async () => {
       const { conversation } = await submitAndStall();
       expect(draftOf(conversation).rendered_at).toBeTruthy();
+    });
+  });
+
+  /**
+   * ⚠️ EIGHT PENDING SHOTS IS WHY THE APPROVAL BEAT KEPT BREAKING. Every "change the ending"
+   * wrote a new draft and left the old one awaiting a go, and live 2026-08-13 that reached eight
+   * near-identical candidates — at which point "Yes, render it." wrote a NINTH instead of
+   * rendering, and an earlier turn printed two raw hash ids at the owner asking which they meant.
+   *
+   * Telling the model to render the newest had already failed twice. So a new take on the same
+   * frame RETIRES the older pending ones: there is exactly one thing to say yes to.
+   */
+  describe("a new take retires the one it replaces", () => {
+    async function draftTwice() {
+      const { tool, conversation } = toolFor(withPhoto());
+      const first = JSON.parse(await tool.execute({
+        product_id: PAD_ID, motion_prompt: ONE_BEAT, duration: "5",
+      }));
+      const second = JSON.parse(await tool.execute({
+        product_id: PAD_ID, duration: "5",
+        motion_prompt: "In a laundry room a hand lowers the pad into the open drum, ending as it settles inside.",
+      }));
+      const drafts = readChatDrafts(conversation);
+      return { first, second, drafts, tool };
+    }
+
+    it("leaves exactly one shot awaiting a go", async () => {
+      const { second, drafts } = await draftTwice();
+      const pending = pendingChatDrafts(drafts);
+      expect(pending).toHaveLength(1);
+      expect(pending[0].id).toBe(second.draft_id);
+    });
+
+    it("marks the old one superseded rather than rendered", async () => {
+      const { first, drafts } = await draftTwice();
+      const old = drafts.find((d) => d.id === first.draft_id);
+      expect(old.superseded_at).toBeTruthy();
+      // ⚠️ NOT rendered: nothing was generated and nothing was charged for it.
+      expect(old.rendered_at).toBeNull();
+    });
+
+    it("still renders a superseded draft if the user explicitly names it", async () => {
+      // Retiring it removes AMBIGUITY, it does not revoke consent for text they read.
+      const { first, tool } = await draftTwice();
+      renderVideo.mockClear();
+      const out = JSON.parse(await tool.execute({ draft_id: first.draft_id }));
+      expect(out.error).toBeUndefined();
+      expect(renderVideo).toHaveBeenCalled();
+    });
+
+    // A clip of a DIFFERENT frame is a different clip, so it must survive.
+    it("does not retire a draft for another frame", async () => {
+      const { tool, conversation } = toolFor(withPhoto());
+      await tool.execute({ product_id: PAD_ID, motion_prompt: ONE_BEAT, duration: "5" });
+      await tool.execute({
+        image_url: "https://sb.example/storage/other.jpg",
+        motion_prompt: "In a hallway a hand sets the basket down, ending on the basket.",
+        duration: "5",
+      });
+      expect(pendingChatDrafts(readChatDrafts(conversation))).toHaveLength(2);
     });
   });
 
