@@ -57,6 +57,41 @@ describe("POST /api/admin/credits", () => {
     expect(res.status).toBe(400);
   });
 
+  // Removal runs through the SAME admin gate as a grant. It is the destructive
+  // direction, so a regression that let it past auth matters more, not less.
+  it("refuses a non-admin trying to REMOVE credits", async () => {
+    requireAdmin.mockResolvedValue({ user: null, error: "Not found", status: 404 });
+    const res = await POST(req({ userId: "u1", credits: -5000 }));
+    expect(res.status).toBe(404);
+    expect(grantAdminCredits).not.toHaveBeenCalled();
+  });
+
+  it("passes a removal through and attributes it", async () => {
+    grantAdminCredits.mockResolvedValue({ ok: true, balance: 0, applied: -5000, requested: -5000 });
+    const res = await POST(req({ userId: "u1", credits: -5000, note: "wrong account" }));
+    expect(res.status).toBe(200);
+    expect(grantAdminCredits).toHaveBeenCalledWith({
+      userId: "u1",
+      credits: -5000,
+      note: "wrong account",
+      grantedBy: "team@blot.dev",
+    });
+  });
+
+  // A removal larger than the balance is clamped, so the response must report
+  // what MOVED, not what was asked for — otherwise the UI tells the admin it
+  // took 9,000 when it took 5,000.
+  it("reports what actually moved, not what was requested", async () => {
+    grantAdminCredits.mockResolvedValue({ ok: true, balance: 0, applied: -5000, requested: -9000 });
+    const res = await POST(req({ userId: "u1", credits: -9000 }));
+    await expect(res.json()).resolves.toEqual({
+      ok: true,
+      balance: 0,
+      applied: -5000,
+      requested: -9000,
+    });
+  });
+
   it("handles a malformed body without throwing", async () => {
     const res = await POST({
       json: async () => {

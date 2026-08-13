@@ -1,23 +1,42 @@
 "use client";
 
 import { useState } from "react";
-import { Modal, Button, Input, TextArea } from "@/components/ui";
+import { Modal, Button, TextArea } from "@/components/ui";
 import { CREDITS_PER_USD } from "@/lib/billing/creditConfig";
-
-// Roughly: a taste, a month of Light, a month of Pro.
-const PRESETS = [5000, 13000, 36000];
+import { previewAdjustment, readSignedInput } from "@/lib/billing/creditAdjustment";
+import AmountField from "./AmountField";
 
 const usd = (credits) => `$${(Math.abs(credits) / CREDITS_PER_USD).toFixed(2)}`;
 
+/**
+ * Add credits to an account by hand, or take them back off it.
+ *
+ * Both directions hit the PURCHASED pool. Removing is capped at what the user
+ * actually has — the server clamps too, but the cap is previewed here so a
+ * too-large removal is visible before it is confirmed rather than silently
+ * turning into "all of it".
+ */
 export default function GrantCreditsModal({ user, onClose, onGranted }) {
+  const [mode, setMode] = useState("add");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  const parsed = Number(amount.trim());
-  const valid = amount.trim() !== "" && Number.isInteger(parsed) && parsed !== 0;
-  const newTotal = valid ? Math.max(user.purchased + parsed, 0) : user.purchased;
+  function changeAmount(next) {
+    const read = readSignedInput(next, mode);
+    setMode(read.mode);
+    setAmount(read.amount);
+  }
+
+  const removing = mode === "remove";
+  // One source for what the admin is shown AND what gets sent — see the header
+  // of creditAdjustment.js for why those must not be computed separately.
+  const { applied, signed, newTotal, valid, clamped, empty } = previewAdjustment({
+    amount,
+    mode,
+    purchased: user.purchased,
+  });
 
   async function submit() {
     setSaving(true);
@@ -26,7 +45,9 @@ export default function GrantCreditsModal({ user, onClose, onGranted }) {
       const res = await fetch("/api/admin/credits", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: user.userId, credits: parsed, note }),
+        // `signed` is the previewed figure, already clamped — so what is sent is
+        // by construction the number the admin just read on screen.
+        body: JSON.stringify({ userId: user.userId, credits: signed, note }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -42,51 +63,53 @@ export default function GrantCreditsModal({ user, onClose, onGranted }) {
   }
 
   return (
-    <Modal isOpen onClose={onClose} title="Add credits" showCloseButton>
+    <Modal isOpen onClose={onClose} title={removing ? "Remove credits" : "Add credits"} showCloseButton>
       <p className="text-sm text-slate mb-4">
         {user.email} has {user.purchased.toLocaleString()} purchased credits.
       </p>
 
-      <div className="flex gap-2 mb-3">
-        {PRESETS.map((p) => (
-          <button
-            key={p}
-            type="button"
-            onClick={() => setAmount(String(p))}
-            className={`px-3 py-1.5 text-xs rounded-md border transition-colors ${
-              amount.trim() === String(p)
-                ? "border-plum text-plum bg-plum/10"
-                : "border-slate/30 text-slate hover:text-ink"
-            }`}
-          >
-            {p.toLocaleString()}
-          </button>
-        ))}
-      </div>
-
-      <Input
-        label="Credits"
-        type="number"
-        value={amount}
-        onChange={(e) => setAmount(e.target.value)}
-        placeholder="5000"
-        autoFocus
+      <AmountField
+        mode={mode}
+        onModeChange={(m) => {
+          setMode(m);
+          setAmount("");
+          setError(null);
+        }}
+        amount={amount}
+        onAmountChange={changeAmount}
+        purchased={user.purchased}
       />
+
       <p className="mt-1 mb-3 text-xs text-slate">
         {valid
-          ? `${parsed > 0 ? "Adds" : "Removes"} ${Math.abs(parsed).toLocaleString()} credits (${usd(parsed)} of AI usage). New purchased balance: ${newTotal.toLocaleString()}.`
-          : "Use a negative number to correct a mistake."}
+          ? `${removing ? "Removes" : "Adds"} ${applied.toLocaleString()} credits (${usd(applied)} of AI usage). New purchased balance: ${newTotal.toLocaleString()}.`
+          : removing
+            ? "How many purchased credits to take back."
+            : "How many purchased credits to add. They never expire."}
       </p>
+
+      {clamped && (
+        <p className="mb-3 text-xs text-apricot">
+          They only have {user.purchased.toLocaleString()}, so this removes all of it.
+          Credits already spent can't be taken back.
+        </p>
+      )}
+
+      {empty && (
+        <p className="mb-3 text-xs text-apricot">
+          They have no purchased credits to remove. Plan credits aren't touched here.
+        </p>
+      )}
 
       <TextArea
         label="Why"
         value={note}
         onChange={(e) => setNote(e.target.value)}
-        placeholder="Demo account for the Acme call"
+        placeholder={removing ? "Comp added to the wrong account" : "Demo account for the Acme call"}
         rows={2}
       />
 
-      {user.heldBack && (
+      {!removing && user.heldBack && (
         <p className="mt-3 text-xs text-apricot">
           This user turned auto-spend off, so purchased credits are held back. They
           will not be able to spend these until they turn it back on.
@@ -100,7 +123,7 @@ export default function GrantCreditsModal({ user, onClose, onGranted }) {
           Cancel
         </Button>
         <Button size="sm" onClick={submit} disabled={!valid} loading={saving}>
-          {valid && parsed < 0 ? "Remove credits" : "Add credits"}
+          {removing ? "Remove credits" : "Add credits"}
         </Button>
       </div>
     </Modal>

@@ -3,15 +3,16 @@
 import { formatDateTime } from "@/lib/utils/dateFormat";
 
 /**
- * The last 25 manual adjustments. Its job is to answer "did that already go
- * through" before someone grants the same comp a second time.
+ * The last 25 manual adjustments, adds and removals together. Its job is to
+ * answer "did that already go through" before someone grants the same comp a
+ * second time — or removes the same credits twice.
  */
 export default function RecentGrants({ grants }) {
   if (!grants || grants.length === 0) return null;
 
   return (
     <div className="mb-10">
-      <h2 className="text-sm text-ink mb-2">Recent manual grants</h2>
+      <h2 className="text-sm text-ink mb-2">Recent manual adjustments</h2>
       <table className="w-full text-sm">
         <thead className="text-xs text-slate border-b border-slate/20">
           <tr>

@@ -8,11 +8,14 @@ import RecentGrants from "./RecentGrants";
 import UserRow from "./UserRow";
 
 /**
- * Give a user credits by hand — comping a prospect enough to actually try Blot.
+ * Adjust a user's credits by hand — comping a prospect enough to actually try
+ * Blot, and taking a comp back when it went to the wrong account.
  *
- * Everything granted here lands in the purchased pool, so it never expires and
- * it survives them subscribing later. That's the whole point of a comp: it
- * should still be there whenever they get around to using it.
+ * Both directions act on the purchased pool, so a grant never expires and
+ * survives them subscribing later. That's the whole point of a comp: it should
+ * still be there whenever they get around to using it. Plan credits are never
+ * touched from here — the renewal cron SETS that pool, so any hand adjustment to
+ * it would be wiped at the next cycle.
  */
 export default function CreditsDashboard({ users, recent }) {
   const router = useRouter();
@@ -33,8 +36,9 @@ export default function CreditsDashboard({ users, recent }) {
     <div className="max-w-5xl">
       <h1 className="text-2xl text-ink mb-1">Credits</h1>
       <p className="text-sm text-slate mb-6">
-        Add credits to an account by hand. They go to purchased credits, which never
-        expire and stay put if the user subscribes or cancels.
+        Add or remove credits on an account by hand. Both act on purchased credits,
+        which never expire and stay put if the user subscribes or cancels. Removing
+        only reaches credits they still hold, never ones already spent.
       </p>
 
       <SearchInput

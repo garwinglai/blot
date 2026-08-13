@@ -29,8 +29,10 @@ export default function UserRow({ user, onGrant }) {
         {user.planCredits.toLocaleString()}
       </td>
       <td className="px-3 py-3 text-right">
+        {/* "Adjust", not "Add": this opens both directions. A button that says
+            Add is why removing credits was invisible for as long as it was. */}
         <Button variant="outline-plum" size="sm" onClick={onGrant}>
-          Add credits
+          Adjust
         </Button>
       </td>
     </tr>

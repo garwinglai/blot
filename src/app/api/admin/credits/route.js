@@ -1,10 +1,11 @@
 /**
- * POST /api/admin/credits — manually add credits to a user's purchased pool.
+ * POST /api/admin/credits — manually add credits to a user's purchased pool, or
+ * remove them (a negative `credits`).
  *
  * This route gates itself. `src/middleware.js` short-circuits every path under
  * `/api/`, so the `@blot.dev` check that protects the admin PAGES never runs
  * here — `requireAdmin()` is the only thing standing in front of a service-role
- * credit mint.
+ * credit mint, and now in front of taking credits off an account too.
  */
 
 import { NextResponse } from "next/server";
@@ -38,5 +39,13 @@ export async function POST(request) {
 
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
 
-  return NextResponse.json({ ok: true, balance: result.balance });
+  // `applied` is what actually moved — a removal larger than the balance is
+  // clamped, so echoing `credits` back would report a withdrawal that didn't
+  // happen.
+  return NextResponse.json({
+    ok: true,
+    balance: result.balance,
+    applied: result.applied,
+    requested: result.requested,
+  });
 }
