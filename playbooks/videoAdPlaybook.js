@@ -21,15 +21,16 @@
  * smoothly becomes a morph. See `too_many_beats`: the fix is fewer beats or more
  * seconds, not a better prompt.
  *
- * ## The clip sells with the PICTURE, not with words on it
+ * ## The clip sells with the PICTURE. The words are a layer on top of it
  *
- * ⚠️ Owner call 2026-08-11, and the delivery data agrees: no burned-in marketing
- * text. Text-heavy creative gets lower auction reach, Meta does not reward brand text
- * that is not native, and a reel that reads as an organic post beats one that opens
- * like a commercial. The ad unit ALREADY carries the words — primary text and
- * headline sit outside the video. So the video's whole job is to show the problem and
- * the product solving it. See CAPTION_FACTS for the one exception (subtitles of
- * speech, which raise completion rate and which Fal can burn for us).
+ * ⚠️ THIS SECTION ONCE READ "no burned-in marketing text", which was wrong twice over —
+ * the renderer burns a timed hook onto every clip, and the owner prefers it that way
+ * (call 2026-08-12, after watching both). The real rule is in CAPTION_FACTS: a title
+ * card reads as a commercial, a few timed words read as a reel.
+ *
+ * What survives is the part about the SHOT: the picture has to carry the argument on its
+ * own, because a clip that only makes sense once words explain it is a slideshow with a
+ * video behind it. And the model is never asked for type — it cannot hold it steady.
  *
  * ## What is FACT here and what is not
  *
@@ -99,23 +100,6 @@ export const REELS_SAFE_ZONE = {
   px1080x1920: { top: 269, bottom: 672, sides: 65 },
 };
 
-/**
- * ⚠️ WORDS ON A REEL: two different things, pulling in opposite directions.
- *
- *   a BRANDED OVERLAY ("Wash it. Reuse it." on a title card) makes the clip read as
- *   an ad. Text-heavy creative gets lower auction reach and Meta does not reward
- *   brand text that is not native. We do NOT burn these. The argument lives in the
- *   picture, and the wording lives in the ad's primary text and headline — the ad
- *   unit already has a copy layer, outside the video.
- *
- *   a CAPTION of what someone actually SAYS raises completion rate and CTR, and Meta
- *   recommends captions on Reels ads. So a presenter clip wants subtitles.
- *
- * Which is convenient, because that is exactly the capability that exists: Fal's
- * veed/subtitles and fal-ai/auto-caption transcribe the audio and burn subtitles
- * (~$0.10/min, no new dependency). Neither can place arbitrary marketing text at an
- * arbitrary position — and we do not want that anyway.
- */
 /**
  * What may be put on top of a clip, and what may not.
  *
@@ -242,9 +226,16 @@ export const SHOT_FAILURES = [
   {
     id: "product_lost_in_frame",
     // The live failure that prompted this file.
-    test: "Does the move end with the product whole and recognisable?",
+    test: "Does the move end ON the product, still recognisable — rather than past it?",
     why: "A push-in that runs past the product ends on texture. The last frame is what the viewer is left holding, and abstract fabric sells nothing.",
-    fix: "Give the move an end point that keeps the product entirely in frame, or start close and pull OUT to reveal it.",
+    // ⚠️ "ENDS ON IT" IS NOT "ENTIRELY VISIBLE", and conflating them cost an ad its ending.
+    // Live 2026-08-13 the shot asked to lower the pad INTO an open drum and also to keep it
+    // "whole and centered in frame the entire time" — which cannot both happen, because going
+    // into a cavity means being partly hidden by it. The model obeyed visibility and rendered
+    // the pad hovering flat above a CLOSED machine: no demonstration, and physically odd.
+    // The rule is about the SUBJECT of the last frame, never about forbidding the product from
+    // entering the thing the ad is about.
+    fix: "Give the move an end point where the product is still the subject — going into the drum, held at its mouth, resting on the floor. It may be partly hidden by what it is going into; what it must not be is cropped out or pushed past.",
   },
   {
     id: "motion_without_purpose",

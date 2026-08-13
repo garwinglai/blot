@@ -58,8 +58,8 @@ export function createGenerateReelTool(context) {
       "product photo, an @-mentioned product's image, or a previously generated " +
       "ad image) and the shot. ⚠️ A CAMERA MOVE IS NOT AN AD — the tool REFUSES a " +
       "shot that is only a camera move, so say what ACTION demonstrates the benefit, " +
-      "what real room it happens in, and where the move ends with the product whole in " +
-      "frame. The PICTURE has to argue — words go in `lines` and are drawn on afterwards, " +
+      "what real room it happens in, and where the move ends with the product still the " +
+      "SUBJECT of the frame. The PICTURE has to argue — words go in `lines` and are drawn on afterwards, " +
       "never described inside the shot. One ~5s clip per call. This is a " +
       "video — do NOT use it for still images (use generate_ad / edit_image). " +
       "This makes a STANDALONE reel (saved to the library). Do NOT use it to build " +
@@ -114,8 +114,12 @@ export function createGenerateReelTool(context) {
         // pad CLEAN on the floor" — two beats in a 5s clip, plus a wash that only a cut can
         // show. An example is the strongest instruction in a schema, so the tool was
         // teaching the exact shot it then refused. One moment, no outcome:
+        // ⚠️ This example used to end "the whole pad in frame as it goes", and live that clause
+        // beat the action: the model kept the pad fully visible by hovering it above a CLOSED
+        // machine rather than putting it in. Going into something means being partly hidden by
+        // it, which is fine — the product just has to stay the subject.
         "Good: 'In a laundry room a hand lowers the pad into the open washing machine drum, " +
-        "the whole pad in frame as it goes.' Rejected: " +
+        "ending with it settling inside the drum.' Rejected: " +
         "'slow push-in, soft studio light' — demonstrates nothing, looks like a " +
         "commercial, and a push-in with no end point crops the product out of its own " +
         "ad. Also rejected: anything with a 'then' in it (two beats do not fit 5s), and " +
