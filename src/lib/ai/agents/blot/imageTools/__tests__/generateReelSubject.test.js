@@ -539,6 +539,54 @@ describe("the approved shot renders at the length it was written for", () => {
     expect(emitGeneratedVideo.mock.calls[0][0].buffer).toBeUndefined();
   });
 
+  /**
+   * ⚠️ THE LOOP THAT OUTLASTED FOUR ROUNDS OF PROMPT INSTRUCTIONS. "Yes, render it." → the model
+   * calls this tool with no draft_id → an IDENTICAL draft → "Nothing's been generated yet, shall I
+   * render it?" → forever. The tool description forbade it, the awaiting-a-go block forbade it,
+   * and neither held, so the correction is delivered by the tool at the moment of the mistake.
+   */
+  describe("re-writing a shot that is already awaiting a go", () => {
+    async function draftTwiceIdentically() {
+      const { tool, conversation } = toolFor(withPhoto());
+      const args = { product_id: PAD_ID, motion_prompt: ONE_BEAT, duration: "5", lines: ["Shop NomoHaus"] };
+      const first = JSON.parse(await tool.execute(args));
+      const again = JSON.parse(await tool.execute(args));
+      return { first, again, conversation, tool };
+    }
+
+    it("does not present it as a fresh draft", async () => {
+      const { again } = await draftTwiceIdentically();
+      expect(again.not_a_new_draft).toBe(true);
+      expect(again.drafted).toBeUndefined();
+    });
+
+    it("hands back the id so an approval can render THIS turn", async () => {
+      const { first, again } = await draftTwiceIdentically();
+      expect(again.draft_id).toBe(first.draft_id);
+      expect(again.say_to_user).toMatch(/call generate_reel again NOW/);
+    });
+
+    it("forbids asking the same question twice", async () => {
+      const { again } = await draftTwiceIdentically();
+      expect(again.say_to_user).toMatch(/do NOT ask a second time/i);
+    });
+
+    /**
+     * ⚠️ IT MUST NOT AUTO-RENDER. The owner may only have asked to see the shot again, and the
+     * whole point of this gate is that nothing generates without their word.
+     */
+    it("still generates nothing", async () => {
+      renderVideo.mockClear();
+      await draftTwiceIdentically();
+      expect(renderVideo).not.toHaveBeenCalled();
+    });
+
+    it("leaves the draft pending, exactly once", async () => {
+      const { conversation } = await draftTwiceIdentically();
+      expect(pendingChatDrafts(readChatDrafts(conversation))).toHaveLength(1);
+    });
+  });
+
   it("offers both beat budgets, since a queued render can take its time", () => {
     const { tool } = toolFor(withPhoto());
     const duration = tool.inputSchema.shape.duration;

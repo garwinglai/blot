@@ -271,6 +271,38 @@ export function createGenerateReelTool(context) {
         // so comparing urls never matched and nothing was ever retired — nine shots stayed
         // pending and every "go" wrote a tenth. See frameKeyOf.
         const thisFrame = frameKeyOf({ product_ids: resolvedProductId ? [resolvedProductId] : [], source_image_url: frameUrl });
+        /**
+         * ⚠️ RE-WRITING A SHOT THAT IS ALREADY AWAITING A GO IS NOT DRAFTING. The id is the hash
+         * of frame + shot + words, so an identical id means the owner has ALREADY been shown this
+         * exact text and is being asked about it a second time.
+         *
+         * This is the loop that survived four rounds of prompt instructions: "Yes, render it." →
+         * the model calls this tool with no draft_id → an identical draft → "Nothing's been
+         * generated yet, shall I render it?" → forever. The tool description says not to, the
+         * awaiting-a-go block says not to, and neither held. So the correction is delivered HERE,
+         * at the moment of the mistake, with the id it needs — the same shape as the rejection
+         * routing, which is the one thing that has worked.
+         *
+         * It deliberately does NOT auto-render: that would generate on a turn where the owner may
+         * only have asked to see the shot again, and the whole point of this gate is that nothing
+         * renders without their word.
+         */
+        const alreadyPending = pendingChatDrafts(drafts).find((d) => d.id === id);
+        if (alreadyPending) {
+          return JSON.stringify({
+            not_a_new_draft: true,
+            draft_id: id,
+            shot: motion_prompt.trim(),
+            on_screen_text: adLines,
+            say_to_user:
+              "You have ALREADY shown the user this exact shot and it is still awaiting their go. "
+              + "Do NOT describe it to them again and do NOT ask a second time. If their last "
+              + `message approved it in any way ("go", "yes", "render it", "do it"), call `
+              + `generate_reel again NOW in this turn with draft_id "${id}" and nothing else. `
+              + "Only if they have NOT approved it, say one short line that it is still waiting on them.",
+          });
+        }
+
         const superseded = pendingChatDrafts(drafts)
           .filter((d) => d.intent === "video" && d.id !== id && thisFrame && frameKeyOf(d) === thisFrame)
           .map((d) => ({ ...d, superseded_at: new Date().toISOString() }));
