@@ -35,6 +35,12 @@ vi.mock("@/lib/ai/shared/productImages", () => ({
   resolveProductIdByName: async () => null,
 }));
 vi.mock("../emitGeneratedImage", () => ({ emitGeneratedImage: async (a) => ({ id: "img_1", prompt: a.prompt }) }));
+// Only the DB write is stubbed. draftId / readChatDrafts / pendingChatDrafts stay real,
+// so the pending-vs-first-draft branch under test is the genuine one.
+vi.mock("@/lib/ads/creative/chatPromptDrafts", async (importOriginal) => ({
+  ...(await importOriginal()),
+  persistChatDrafts: async () => ({ persisted: true }),
+}));
 vi.mock("../imageProgress", () => ({
   startImageProgress: () => ({ advance() {}, finish() {}, clear() {} }),
   SAVE_IMAGE_STEP: "save",
@@ -162,5 +168,60 @@ describe("what the new ad must not look like", () => {
   it("drops blanks and caps the list so it can't flood the brief", async () => {
     await generateAdImage(CTX, { ...BASE, angle: { label: "x" }, avoid: ["a", "", null, "b", "c", "d", "e"] });
     expect(directedWith().siblingDirections).toEqual(["a", "b", "c", "d"]);
+  });
+});
+
+/**
+ * ⚠️ THE ANTI-REPETITION CONTRACT, chat side.
+ *
+ * A plain call made while a draft is pending hands that draft back rather than
+ * writing a second one. Its instructions say "Do NOT describe it to them again"
+ * — and it used to return the shot's summary in the same breath. Handed the
+ * description and told not to describe, the model described: live 2026-08-13,
+ * "Generate it." was answered by re-describing the same shot in slightly
+ * different words and asking for approval a second time.
+ *
+ * The first draft still carries `one_line`, because describing it IS that turn's
+ * job. The handback carries none, so there is nothing left to repeat.
+ */
+describe("handing back a draft the owner has already read", () => {
+  const DRAFT = { id: "d1", prompt: "a shot on a desk", summary: "a laptop on an oak desk" };
+  const pendingCtx = {
+    ...CTX,
+    conversationId: "c1",
+    conversation: { metadata: { image_prompt_drafts: { drafts: [DRAFT] } } },
+  };
+
+  it("returns the draft's id so the render can be asked for", async () => {
+    const out = await generateAdImage(pendingCtx, BASE);
+    expect(out.already_drafted).toBe(true);
+    expect(out.draft_id).toBe("d1");
+    expect(out.awaiting).toBe("user_confirmation");
+  });
+
+  it("carries nothing describable, so the shot cannot be narrated twice", async () => {
+    const out = await generateAdImage(pendingCtx, BASE);
+    expect(out.one_line).toBeUndefined();
+    expect(out.prompt).toBeUndefined();
+    expect(JSON.stringify(out)).not.toContain("a laptop on an oak desk");
+  });
+
+  it("spends nothing — no art director, no image call", async () => {
+    await generateAdImage(pendingCtx, BASE);
+    expect(artDirectAd).not.toHaveBeenCalled();
+    expect(editImage).not.toHaveBeenCalled();
+    expect(generateImage).not.toHaveBeenCalled();
+  });
+
+  // The FIRST draft is the turn where describing it is the entire job.
+  it("still describes the shot on the turn it is first written", async () => {
+    const out = await generateAdImage(
+      { ...CTX, conversationId: "c1", conversation: { metadata: {} } },
+      { ...BASE, angle: { label: "Doesn't look like a pee pad" } },
+    );
+    expect(out.awaiting).toBe("user_confirmation");
+    expect(out.already_drafted).toBeUndefined();
+    expect(typeof out.one_line).toBe("string");
+    expect(out.say_to_user).toMatch(/Describe this picture/);
   });
 });

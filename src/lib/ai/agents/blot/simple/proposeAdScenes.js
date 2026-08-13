@@ -36,6 +36,7 @@ import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generati
 import { angleHash, readApprovedScenes, persistApprovedScenes } from "@/lib/ads/creative/approvedScenes";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
+import { VIDEO_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 
 const MAX_ADS = 12;
 
@@ -97,7 +98,12 @@ const adSceneInputSchema = z.object({
   //   whatever the camera instruction says. A pad caught MID-TOSS completes its toss, so
   //   by 3.78s the ad was a picture of an open drum with the product gone. The last frame
   //   is what the viewer is left holding.
-  media_format: z.enum(["image", "video"]).optional()
+  // ⚠️ VIDEO IS REMOVED FROM THIS ENUM IN PRODUCTION (videoAdsEnabled.js). The scene
+  // beat is the second place a clip can enter a campaign, independently of the
+  // angle's recommended_format — so gating only the angle would still let a video
+  // shot be drafted here. Nothing below is deleted; the video lock and its whole
+  // rationale stay for the branch that turns this back on.
+  media_format: z.enum(VIDEO_ADS_ENABLED ? ["image", "video"] : ["image"]).optional()
     .describe(
       "\"video\" when this ad's angle runs as a clip. It changes the scene in two ways that "
       + "matter: NO words in the picture (they warp over five seconds, and a video ad's words "
@@ -183,8 +189,33 @@ export function createProposeAdScenesTool(context) {
         .describe("Re-draft ONE ad after feedback. The others are untouched."),
       product_id: z.string().optional()
         .describe("The campaign's product, so the art director can see its photo."),
+      // ⚠️ THE ESCAPE HATCH FOR THE UNBOUND-REFERENCE GUARD BELOW. Not a hard block:
+      // a user can share a finished ad without wanting it copied, and the guard must
+      // not make that unsayable. It just has to be SAID, once, rather than happening
+      // by omission — which is the difference between a decision and a dropped file.
+      // ⚠️ THE HATCH CARRIES EVIDENCE, or it is just a mute button. A bare list of
+      // ids costs nothing to produce, and a guard with a free opt-out is one the
+      // model learns to route around rather than fix — it silences the check by
+      // listing the very image it was supposed to bind. Quoting the owner is the
+      // same toll generate_ad's owner_said charges, and for the same reason: a
+      // quote is work, and a fabricated one is visible to the owner reading it back.
+      images_not_being_copied: z.array(z.object({
+        asset_id: z.string()
+          .describe("The [asset <id>] of a finished ad NO ad is copying."),
+        owner_said: z.string().min(1).max(300).describe(
+          "What the OWNER said, quoted, that makes this image not one to copy — "
+          + "'just so you have it', 'that's our old one', 'ignore that'. Quote them; "
+          + "do not summarise and do not write it yourself. If they never said "
+          + "anything about it, they have not opted out of it: bind it to the ad "
+          + "meant to copy it, or ask which ad it belongs to.",
+        ),
+      })).optional()
+        .describe(
+          "Finished ads the user shared that NO ad is copying, because the user did "
+          + "not ask for them. Silences the dropped-reference check for those ids.",
+        ),
     }),
-    execute: async ({ ads, revise, product_id }) => {
+    execute: async ({ ads, revise, product_id, images_not_being_copied }) => {
       if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
       if (!conversationId) return JSON.stringify({ error: "No conversation in scope." });
 
@@ -228,7 +259,8 @@ export function createProposeAdScenesTool(context) {
             say_to_user:
               "This shot was ALREADY re-drafted from the user's feedback and is unchanged — "
               + "nothing new was written or generated. Do NOT describe it again. If the user "
-              + "just approved it (\"looks good\", \"go\", \"approved\", \"generate it\"), call "
+              + "just approved it — any wording that MEANS yes, read for intent rather than "
+              + "matched against a list of words — call "
               + "confirm_ad_scenes NOW. Only if they have read this new version and asked for "
               + "a FURTHER change should you call propose_ad_scenes again with `revise.again`.",
           });
@@ -275,20 +307,34 @@ export function createProposeAdScenesTool(context) {
               // whole point of showing it. If the user really did rewrite this ad's
               // angle, this is where it becomes visible.
               drafted_for_angle: stored.angle_label || null,
-              scene: stored.scene,
+              // ⚠️ THE SCENE TEXT IS DELIBERATELY WITHHELD — same fix as generate_ad's
+              // handback. This used to return every shot's full description while
+              // say_to_user said "Do NOT describe them to the user again". Given the
+              // descriptions, the model described them: the owner reads the same set of
+              // shots twice and is asked to approve the same thing twice, which is the
+              // "Blot keeps confirming the angles over and over" complaint.
+              //
+              // What stays is what a DECISION needs: which ad, which angle it was drawn
+              // for (so a rewritten angle is still detectable), and whether it is already
+              // approved. Nothing here can be read back to the user as news.
+              approved: Boolean(stored.approved_at),
             };
           });
           const pending = already.filter(
             (a) => !existing.find((s) => s.ad_index === a.ad_index)?.approved_at,
           );
           return JSON.stringify({
-            scenes: already,
+            // NOT `scenes` — the first-draft return uses that key and every entry there
+            // carries its `scene` text. Reusing it for rows that deliberately have none
+            // would read as "the scenes came back empty" rather than "these are on file".
+            drafted_ads: already,
             already_drafted: true,
             awaiting: pending.length ? "user_confirmation" : "nothing",
             say_to_user: pending.length
               ? "These shots were ALREADY drafted and shown to the user. They are unchanged and "
                 + "nothing new was written or generated. Do NOT describe them to the user again. "
-                + "If the user has just approved them (\"looks good\", \"go\", \"build it\"), call "
+                + "If their last message MEANS yes — any wording, read for intent rather than "
+                + "matched against a list of words — call "
                 + "confirm_ad_scenes NOW. If they asked to change one, call propose_ad_scenes "
                 + "again with `revise` for that ad. If `drafted_for_angle` above no longer "
                 + "matches the angle that ad is arguing, that ad's angle was rewritten since — "
@@ -359,6 +405,93 @@ export function createProposeAdScenesTool(context) {
             + "you promise the owner text that will not be in the frame. Do not mention on-image text, "
             + "a headline or an annotation when you describe a video shot.",
         });
+      }
+
+      // ⚠️⚠️ A DROPPED REFERENCE IS INVISIBLE, AND THE PROSE LIES ABOUT IT.
+      //
+      // Dogfooded 2026-08-13 with two finished ads shared and an explicit "use this
+      // one exactly" / "copy this one exactly" on each. The model bound ONE of the
+      // two, bound it to the WRONG ad (the id for angle 1's reference arrived on
+      // angle 2), left the other unbound entirely — and then told the user in chat
+      // that the OTHER image had been copied exactly. Every scene came back looking
+      // complete, so nothing in the result showed the swap or the drop. The run
+      // before it bound neither and said "Exact layout from your reference" twice.
+      //
+      // planningBlocks already spells all of this out in prose and it did not hold.
+      // Same lesson as generate_ad's owner_said gate: the guard has to be IN THE TOOL.
+      // This runs BEFORE the per-ad art direction, so a refusal costs nothing.
+      //
+      // Two distinct failures, both caught here:
+      //   1. an id that names no shared image (the model invented or misread one), and
+      //   2. a shared FINISHED AD that no ad claims (the reference was simply dropped).
+      // Only ad_ready images count for (2): a product photo or a texture is shared to
+      // generate FROM, not to copy, and demanding an acknowledgement for those would
+      // make the guard noise the model learns to route around.
+      if (!revise) {
+        const sharedById = new Map(shared.map((s) => [s.asset_id, s]));
+        const requested = (Array.isArray(ads) ? ads : [])
+          .map((a) => ({ ad_index: a?.ad_index, asset_id: a?.reference?.asset_id }))
+          .filter((r) => r.asset_id);
+        const unknown = requested.filter((r) => !sharedById.has(r.asset_id));
+        // Only an entry that actually carries a quote excuses anything. A
+        // whitespace-only one is the rubber stamp this shape exists to prevent.
+        const excused = new Set(
+          (images_not_being_copied || [])
+            .filter((e) => e?.asset_id && typeof e.owner_said === "string" && e.owner_said.trim())
+            .map((e) => e.asset_id),
+        );
+        const claimed = new Set(requested.map((r) => r.asset_id));
+        // Mirror resolveReference's lone-image rule: `reference: {}` with no asset_id
+        // legitimately binds the only shared image, so it claims it here too. Without
+        // this the guard refuses the exact shorthand the resolver exists to support.
+        const hasImplicitRef = (Array.isArray(ads) ? ads : [])
+          .some((a) => a?.reference && !a.reference.asset_id);
+        if (hasImplicitRef && shared.length === 1) claimed.add(shared[0].asset_id);
+        const dropped = shared.filter(
+          (s) => s.ad_ready && !claimed.has(s.asset_id) && !excused.has(s.asset_id),
+        );
+        if (unknown.length > 0 || dropped.length > 0) {
+          return JSON.stringify({
+            error: "Some shared image is not bound to the ad that was meant to copy it.",
+            ...(unknown.length
+              ? {
+                  ids_that_match_no_shared_image: unknown,
+                  fix_unknown:
+                    "These asset ids are not among the images the user shared. Use the exact "
+                    + "[asset <id>] from [SHARED IMAGES] — never an id read off a URL, a "
+                    + "filename, or one you reconstructed from memory.",
+                }
+              : {}),
+            ...(dropped.length
+              ? {
+                  finished_ads_no_one_is_copying: dropped.map((s) => ({
+                    asset_id: s.asset_id,
+                    what_it_is: s.depicts || null,
+                  })),
+                  fix_dropped:
+                    "The user shared these as FINISHED ADS. For each one, either put it on the "
+                    + "ad meant to copy it (reference.asset_id + fidelity: \"exact\" for \"use/copy "
+                    + "this exactly\", \"inspired\" for \"something like this\"), or, if the user "
+                    + "genuinely never asked for it to be copied, add it to "
+                    + "`images_not_being_copied` as { asset_id, owner_said } — quoting what they "
+                    + "said that makes it not one to copy — and call again. If they said nothing "
+                    + "about it, ask them which ad it belongs to instead of excusing it.",
+                }
+              : {}),
+            ads_available: (Array.isArray(ads) ? ads : []).map((a) => ({
+              ad_index: a?.ad_index,
+              angle_label: a?.angle_label,
+              reference_asset_id: a?.reference?.asset_id || null,
+            })),
+            check_the_pairing:
+              "Re-read which image the user attached to which angle before you call again. "
+              + "Binding the right image to the WRONG ad is the same failure as dropping it, "
+              + "and it is worse to the user because you will describe it confidently.",
+            say_nothing_about_these:
+              "Do NOT tell the user anything was drafted or copied — nothing has been. Fix the "
+              + "pairing and call propose_ad_scenes again.",
+          });
+        }
       }
 
       // ⚠️ ONE CALL PER AD. See the file header: a single call shown every angle

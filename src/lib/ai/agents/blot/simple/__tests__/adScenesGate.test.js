@@ -367,12 +367,27 @@ describe("propose_ad_scenes", () => {
       expect(persistApprovedScenes).not.toHaveBeenCalled();
     });
 
-    it("returns the SAME shots the owner already read, unchanged", async () => {
+    it("reports the shots on file without re-drawing any of them", async () => {
       const out = JSON.parse(await createProposeAdScenesTool(liveDrafts()).execute({ ads: ANGLES }));
       expect(out.already_drafted).toBe(true);
-      expect(out.scenes.map((s) => s.scene)).toEqual([
-        "a shot for Automation", "a shot for Guarantee", "a shot for Agency cost",
-      ]);
+      expect(out.drafted_ads.map((s) => s.ad_index)).toEqual([0, 1, 2]);
+    });
+
+    // ⚠️ THE SCENE TEXT IS WITHHELD ON PURPOSE — this is the anti-repetition fix.
+    // The handback used to return every shot's full description while its own
+    // say_to_user said "Do NOT describe them to the user again". Handed the
+    // descriptions, the model described them: the owner read the same set of shots
+    // twice and was asked to approve the same thing twice. With nothing describable
+    // in hand, the only moves left are confirm or revise.
+    it("withholds the scene text so there is nothing to read back to the owner", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(liveDrafts()).execute({ ads: ANGLES }));
+      expect(out.drafted_ads.every((s) => s.scene === undefined)).toBe(true);
+      expect(JSON.stringify(out)).not.toContain("a shot for Automation");
+    });
+
+    it("still says which are already approved, which is a decision not a description", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(liveDrafts()).execute({ ads: ANGLES }));
+      expect(out.drafted_ads.every((s) => typeof s.approved === "boolean")).toBe(true);
     });
 
     it("routes Blot to confirm_ad_scenes instead of asking again", async () => {
@@ -400,7 +415,7 @@ describe("propose_ad_scenes", () => {
       const out = JSON.parse(await createProposeAdScenesTool(liveDrafts()).execute({
         ads: [{ ...ANGLES[0], angle_label: "Something else entirely" }, ANGLES[1], ANGLES[2]],
       }));
-      expect(out.scenes[0].drafted_for_angle).toBe("Automation");
+      expect(out.drafted_ads[0].drafted_for_angle).toBe("Automation");
       expect(out.say_to_user).toMatch(/drafted_for_angle/);
       expect(out.say_to_user).toMatch(/revise/);
     });
@@ -429,8 +444,17 @@ describe("propose_ad_scenes", () => {
   // brandKit, so the one thing they explicitly asked to copy was the one thing it
   // could not see. An invented scene presented as the copy is the whole bug.
   describe("an ad that copies an image the user shared", () => {
+    // Mirrors what resolveGatherImageVision actually puts on context.sharedImages:
+    // `ad_ready` is the finished-ad flag the prompt and the guard both read (the
+    // fixture used to say `kind: "ad"`, which nothing in the pipeline reads).
     const withShared = (over = {}) => ctx({
-      sharedImages: [{ asset_id: "asset-ref-1", url: "https://cdn/automation.png", kind: "ad" }],
+      sharedImages: [{
+        asset_id: "asset-ref-1",
+        url: "https://cdn/automation.png",
+        ad_ready: true,
+        image_kind: "finished_ad",
+        depicts: "Blot automation ad, split layout with chat UI",
+      }],
       ...over,
     });
 
@@ -520,12 +544,77 @@ describe("propose_ad_scenes", () => {
       });
     });
 
-    it("art-directs normally when nothing was shared to copy", async () => {
+    // Was: "art-directs normally when nothing was shared to copy" — it asserted that a
+    // reference id matching no shared image is silently ignored and the ad drafted from
+    // scratch. That IS the dropped-reference failure: the model names an image, the tool
+    // shrugs, and the user is told their ad was copied. Naming an id that does not exist
+    // is now a refusal, not a no-op.
+    it("refuses a reference id that matches no shared image", async () => {
       const out = JSON.parse(await createProposeAdScenesTool(ctx()).execute({
         ads: [{ ...ANGLES[0], reference: { asset_id: "asset-ref-1" } }],
       }));
+      expect(out.error).toMatch(/not bound to the ad/i);
+      expect(out.ids_that_match_no_shared_image).toEqual([
+        { ad_index: ANGLES[0].ad_index, asset_id: "asset-ref-1" },
+      ]);
+      expect(out.scenes).toBeUndefined();
+      // Refused before any art direction is paid for.
       expect(generateReplicationConcept).not.toHaveBeenCalled();
-      expect(out.scenes[0].copies_the_users_shared_image).toBeUndefined();
+      expect(artDirectAd).not.toHaveBeenCalled();
+    });
+
+    it("refuses when a shared finished ad is left unclaimed", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+        ads: [{ ...ANGLES[0] }],
+      }));
+      expect(out.error).toMatch(/not bound to the ad/i);
+      expect(out.finished_ads_no_one_is_copying).toEqual([
+        expect.objectContaining({ asset_id: "asset-ref-1" }),
+      ]);
+      expect(artDirectAd).not.toHaveBeenCalled();
+    });
+
+    it("lets an unclaimed shared ad through once the owner is quoted excusing it", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+        ads: [{ ...ANGLES[0] }],
+        images_not_being_copied: [
+          { asset_id: "asset-ref-1", owner_said: "that's just our old one, ignore it" },
+        ],
+      }));
+      expect(out.error).toBeUndefined();
+      expect(out.scenes).toHaveLength(1);
+    });
+
+    // ⚠️ A GUARD WITH A FREE OPT-OUT IS A MUTE BUTTON. Listing the id cost the
+    // model nothing, so the cheapest way past the check was to excuse the very
+    // image it was supposed to bind. Quoting the owner is the same toll
+    // generate_ad's owner_said charges, and it has to actually be paid.
+    it("still refuses when the excuse carries no quote", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+        ads: [{ ...ANGLES[0] }],
+        images_not_being_copied: [{ asset_id: "asset-ref-1", owner_said: "   " }],
+      }));
+      expect(out.error).toMatch(/not bound to the ad/i);
+      expect(out.finished_ads_no_one_is_copying).toEqual([
+        expect.objectContaining({ asset_id: "asset-ref-1" }),
+      ]);
+      expect(artDirectAd).not.toHaveBeenCalled();
+    });
+
+    it("tells the model to ask rather than excuse an image the owner never mentioned", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+        ads: [{ ...ANGLES[0] }],
+      }));
+      expect(out.fix_dropped).toMatch(/owner_said/);
+      expect(out.fix_dropped).toMatch(/ask them which ad it belongs to/i);
+    });
+
+    it("does not re-run the check on a single-ad revision", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+        ads: [{ ...ANGLES[0], reference: { asset_id: "asset-ref-1" } }],
+        revise: { ad_index: ANGLES[0].ad_index, user_change: "make it warmer" },
+      }));
+      expect(out.error).toBeUndefined();
     });
   });
 

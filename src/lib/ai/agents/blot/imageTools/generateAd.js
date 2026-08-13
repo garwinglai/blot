@@ -18,6 +18,7 @@ import { z } from "zod";
 import { AWARENESS_STAGES } from "@/lib/ai/agents/blot/creativePhase/generation/frameworks";
 import { generateAdImage } from "./generateAdImage";
 import { clearImageProgress } from "./imageProgress";
+import { readChatDrafts, pendingChatDrafts } from "@/lib/ads/creative/chatPromptDrafts";
 
 export function createGenerateAdTool(context) {
   return tool({
@@ -132,14 +133,39 @@ export function createGenerateAdTool(context) {
       ),
       draft_id: z.string().max(32).optional().describe(
         "The id of a prompt this conversation ALREADY showed the user, from a previous "
-        + "generate_ad call. Pass it ONLY when they have just approved that picture (\"go\", "
-        + "\"do it\", \"looks good\") — it renders the exact text they read. Pass nothing else "
+        + "generate_ad call. Pass it whenever their last message MEANS yes to that picture, "
+        + "in any words — it renders the exact text they read. Pass nothing else "
         + "alongside it. Never invent an id, and never pass one for a picture they have not "
         + "seen. To change something, call with no draft_id and describe the change instead.",
       ),
     }),
     execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid, owner_said, draft_id, changes, product_name }) => {
       try {
+        // ⚠️⚠️ A PENDING DRAFT ANSWERS BOTH GATES BELOW — so they must be able to see it.
+        //
+        // generateAdImage hands a pending draft straight back with its id and tells the
+        // model what to call next. That recovery is the whole point of the re-draft
+        // guard, and it sits AFTER these two gates, both of which key on `!draft_id`
+        // alone. So the one mistake the guard exists to absorb — a model that forgets
+        // to pass the id — was the one mistake that could never reach it.
+        //
+        // Dogfooded 2026-08-13 on a productless SaaS account: "Generate an ad for Blot"
+        // → drafted and described → "Generate it." → described AGAIN → "Yes, go ahead."
+        // → "I don't have a product photo to anchor the ad to." Three approvals, no
+        // picture, and a final refusal asking for a photo the account will never have.
+        // The draft it kept re-describing had already resolved the product; the model
+        // just never got told the id, because the error it got back was about something
+        // else entirely.
+        //
+        // Both gates are satisfied the moment a draft exists: the product was resolved
+        // when it was written, and the creative question was asked and answered — that
+        // is WHY there is a draft. So a pending draft counts as a draft_id here, and the
+        // call falls through to the handback that knows what to do with it.
+        const hasPendingDraft = Boolean(
+          context?.conversationId
+          && pendingChatDrafts(readChatDrafts(context.conversation)).length,
+        );
+
         // Both inputs are optional so a catalog product can be named by id alone —
         // but one of them has to say WHAT the ad is of.
         // ⚠️ A draft_id call carries no product args ON PURPOSE — the approval turn is
@@ -147,7 +173,8 @@ export function createGenerateAdTool(context) {
         // This check ran first and rejected exactly that call, so "go" came back as
         // "which product is this?" and the picture could never be made. Dogfooded on the
         // analysis refresh path, 2026-08-11.
-        if (!draft_id && !product_image_urls?.length && !product_ids?.length && !product_name?.trim()) {
+        if (!draft_id && !hasPendingDraft
+          && !product_image_urls?.length && !product_ids?.length && !product_name?.trim()) {
           return JSON.stringify({
             error: "I need to know what the ad is of.",
             suggestion: "Pass the catalog product's id, or an image the owner attached.",
@@ -166,7 +193,7 @@ export function createGenerateAdTool(context) {
         // A draft_id IS the answer to the creative question: the owner has already been
         // asked, already read the shot, and just said go. Re-asking here would make
         // approval the one reply that sends them back to the start.
-        if (!draft_id && (!owner_said || !owner_said.trim())) {
+        if (!draft_id && !hasPendingDraft && (!owner_said || !owner_said.trim())) {
           return JSON.stringify({
             error: "needs_owner_input",
             do_this_next:

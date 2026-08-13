@@ -141,6 +141,30 @@ describe("renderChatDraftsBlock", () => {
     expect(block).toMatch(/Never render a change they have not seen/);
   });
 
+  // ⚠️ SAME PRINCIPLE AS THE PROMPT ITSELF, one level down. The block ends with
+  // "Do NOT describe the picture to them again" — and used to list the summary
+  // right above it. With one draft pending there is nothing to tell apart, so that
+  // summary is not memory, it is a script. Live 2026-08-13 the model read it back:
+  // "Generate it." was answered by narrating the same shot again and asking for
+  // approval a second time.
+  it("withholds the summary when there is only one draft to mean", () => {
+    const block = renderChatDraftsBlock([draft({ summary: "a laptop on an oak desk" })]);
+    expect(block).not.toContain("a laptop on an oak desk");
+    expect(block).toMatch(/Do NOT describe the picture to them again/);
+  });
+
+  // With several pending it earns its place: the model has to say which is which,
+  // and the alternative is printing raw hash ids at a person.
+  it("carries summaries once there is something to disambiguate", () => {
+    const block = renderChatDraftsBlock([
+      draft({ id: "aaaaaa", prompt: "first shot", summary: "a laptop on an oak desk" }),
+      draft({ id: "bbbbbb", prompt: "second shot", summary: "a phone in a hand" }),
+    ]);
+    expect(block).toContain("a laptop on an oak desk");
+    expect(block).toContain("a phone in a hand");
+    expect(block).toMatch(/MOST RECENT/);
+  });
+
   it("does not dump the prompt back, which invites a re-describe", () => {
     expect(renderChatDraftsBlock([draft()])).not.toContain(PROMPT);
   });

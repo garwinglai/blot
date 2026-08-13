@@ -205,17 +205,36 @@ function draftSection(pending, one, many, tool, heading) {
   // Oldest first, so the LAST entry is the one the user read most recently. That
   // ordering is load-bearing — see the newest-wins rule below.
   const newest = pending[pending.length - 1];
+  // ⚠️ THE SUMMARY IS ONLY CARRIED WHEN IT DISAMBIGUATES. With one draft pending
+  // there is nothing to tell apart, so the summary is not memory — it is a script,
+  // sitting one line above "Do NOT describe it to them again". The tool returns had
+  // the same contradiction and lost it: handed the description and told not to
+  // describe, the model described. Live 2026-08-13 that turned "Generate it." into
+  // the same shot narrated a second time and a second request to approve it.
+  //
+  // With several pending it earns its place — the model has to say which is which,
+  // and the alternative is printing raw hash ids at the user (which it has done).
+  const disambiguating = pending.length > 1;
   const lines = pending.map(
-    (d) => `- draft_id "${d.id}"${d.summary ? `: ${d.summary}` : ""}`
-      + (d === newest && pending.length > 1 ? "  <- MOST RECENT, the one they just read" : ""),
+    (d) => `- draft_id "${d.id}"${disambiguating && d.summary ? `: ${d.summary}` : ""}`
+      + (d === newest && disambiguating ? "  <- MOST RECENT, the one they just read" : ""),
   );
   return [
     `[${heading} AWAITING THE USER'S GO]`,
     ...lines,
     "You already wrote and showed the user " + (pending.length === 1 ? `this ${one}` : `these ${many}`)
     + ", and nothing has been generated. You cannot see it in the history above, but it is saved.",
-    `If the user has just approved it ("go", "do it", "looks good"), call ${tool} again `
-    + "with that draft_id and NOTHING else — that renders the exact text they read.",
+    // ⚠️ THESE ARE EXAMPLES, NOT A PASSWORD. The list used to read
+    // `("go", "do it", "looks good")` with nothing marking it as illustrative, and the
+    // model treated it as the set of valid approvals. Live 2026-08-13: "Generate it.",
+    // "Yes, go ahead." and "Yes. Render it now." were each answered by asking for an
+    // explicit "go" — the user was told, in the UI, which word to say. A bare "go"
+    // then rendered instantly. Three approvals refused for not matching a string.
+    `If the user's last message MEANS yes, call ${tool} again with that draft_id and `
+    + "NOTHING else — that renders the exact text they read. Any wording counts: "
+    + "\"go\", \"generate it\", \"yes please\", \"render it now\", a bare \"yes\". Read what they "
+    + "meant, not which words they used — there is no phrase they have to say, and asking "
+    + "them to approve again in different words is never the right move.",
     // ⚠️ AN APPROVAL IS NEVER AMBIGUOUS. Live 2026-08-12, two near-identical shots were
     // pending and "Yes. Render that exact shot now." made Blot stop and ask the user to
     // choose — by printing the two RAW HASH IDS at them. The user cannot tell

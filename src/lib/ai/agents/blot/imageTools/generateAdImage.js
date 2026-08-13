@@ -122,12 +122,24 @@ export async function generateAdImage(context, {
         awaiting: "user_confirmation",
         draft_id: latest.id,
         already_drafted: true,
-        one_line: latest.summary,
+        // ⚠️ NO `one_line` HERE — deliberately, and this is the fix for the repetition.
+        //
+        // This handback used to carry the shot's summary while its instructions said "Do
+        // NOT describe it to them again". Handing the model the description and telling
+        // it not to describe is a contradiction, and it resolved it toward the material
+        // it was given: live 2026-08-13, "Generate it." was answered by re-describing the
+        // same shot in slightly different words and asking for approval a second time.
+        // The first-draft return below still carries `one_line`, because THAT is the turn
+        // where describing it is the whole job. With nothing describable in hand there is
+        // nothing to repeat, so the model does the one thing left — render or revise.
         say_to_user:
           "This picture was ALREADY drafted and shown to the user, and nothing new was "
-          + "written. Do NOT describe it to them again. If they have just approved it "
-          + `("go", "do it", "looks good"), call generate_ad again with draft_id "${latest.id}" `
-          + "and nothing else. If they asked for a change, call generate_ad again with "
+          + "written. Do NOT describe it to them again. If their last message MEANS yes "
+          + "— any wording: \"go\", \"generate it\", \"yes please\", \"render it now\", a bare "
+          + "\"yes\" — "
+          + `call generate_ad again with draft_id "${latest.id}" `
+          + "and nothing else. Read what they meant, not which words they used; never ask "
+          + "them to say it again some other way. If they asked for a change, call generate_ad again with "
           + "`changes` describing it in their words. If they said something else, answer it.",
       };
     }
