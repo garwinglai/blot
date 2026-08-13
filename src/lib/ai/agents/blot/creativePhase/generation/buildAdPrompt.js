@@ -255,6 +255,7 @@ export function creativeBrandContext(ctx) {
     {
       business_name: business.name,
       industry: business.industry,
+      business_description: business.description,
       target_audience: business.target_audience,
       website_url: business.source_url,
       brand_voice: brand.voice,

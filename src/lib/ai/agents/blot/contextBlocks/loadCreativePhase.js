@@ -23,7 +23,7 @@ import { patchPhaseState } from "@/lib/ai/agents/blot/creativePhase/tools/shared
 import { buildCreativePhaseContext, readCreativeOffer } from "@/lib/ai/agents/blot/creativePhase/buildCreativePhaseContext";
 import { describeProvidedImages } from "@/lib/ai/agents/blot/creativePhase/vision/describeProvidedImages";
 import { resolveAssetMedia } from "@/services/assets/resolveAssetUrls";
-import { getPlanProduct, getPlanProductName } from "@/lib/ads/plan/planAccessors";
+import { getPlanProduct, getPlanProductName, getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
 // Legacy plans (pre-wizard-collapse) sit in these statuses while in the
@@ -361,7 +361,7 @@ export async function loadCreativePhaseContext({ supabase, userId, campaignId, b
       userId,
       brandKit,
       plan,
-      product: plan.plan_data?.product || null,
+      product: getPlanProductForCreative(plan.plan_data),
       proposed: null,
     })
       .then((ctx) => ({ voiceAnchors: ctx?.voice_anchors || [], gaps: ctx?.gaps || [] }))

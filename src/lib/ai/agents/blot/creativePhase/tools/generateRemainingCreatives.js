@@ -25,6 +25,7 @@ import {
 } from "./sharedHelpers";
 import { PHASE_STATUSES } from "../phaseState";
 import { deriveStatus } from "@/lib/ads/cohortDraft/cohortDraftShape";
+import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 
 export function createGenerateRemainingCreativesTool(ctx) {
   const { supabase, userId } = ctx;
@@ -71,7 +72,7 @@ export function createGenerateRemainingCreativesTool(ctx) {
         const auth = await verifyPlan(supabase, userId, planId);
         if (!auth.ok) return JSON.stringify({ error: auth.error });
         const plan = auth.plan;
-        const product = plan?.plan_data?.product || null;
+        const product = getPlanProductForCreative(plan?.plan_data);
 
         const { creatives } = await loadDraft(supabase, userId, planId);
         const openBoxes = (creatives || []).filter((c) => deriveStatus(c) !== "complete");

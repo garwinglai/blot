@@ -24,6 +24,7 @@ import { verifyPlan, resolvePlanId, loadDraft } from "./sharedHelpers";
 import { generateOneCreative } from "../generation/generateOneCreative";
 import { buildCreativeContext } from "../generation/buildCreativeContext";
 import { resolveTargetAdIndex } from "../generation/resolveTargetAdIndex";
+import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 
 export function createGenerateCreativeTool(ctx) {
   const { supabase, userId } = ctx;
@@ -93,7 +94,7 @@ export function createGenerateCreativeTool(ctx) {
         if (!auth.ok) return JSON.stringify({ error: auth.error });
 
         const plan = auth.plan;
-        const product = plan?.plan_data?.product || null;
+        const product = getPlanProductForCreative(plan?.plan_data);
 
         // HARD GATE — angles must be locked before ANY creative is generated.
         // The angle direction is a decision Blot makes WITH the user; locking

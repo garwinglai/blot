@@ -44,6 +44,52 @@ describe("buildCreativePhaseContext", () => {
     expect(ctx.voice_anchors).toEqual([]);
   });
 
+  // Every caller passed product: null for a long time, because they all read a
+  // plan_data key nothing writes. ctx.product went null with them, so the copy
+  // prompt lost the product name and the image never got a price to print.
+  // Resolving from the plan here is what keeps that from depending on 7 callers.
+  it("resolves the product from the plan when the caller passes none", async () => {
+    const ctx = await buildCreativePhaseContext({
+      supabase: makeSupabase({ productDescription: "One chat, a whole ad account." }),
+      userId: "u1",
+      brandKit: { brand_voice: [], brand_voice_examples: [], assets: [], scraped_pages: [] },
+      plan: {
+        id: "p1",
+        plan_data: {
+          product_focus: {
+            product_id: "prod-1",
+            name: "blot sub",
+            price_cents: 5900,
+            margin_percent: 75,
+            landing_url: "blot.dev",
+          },
+        },
+      },
+      product: null,
+    });
+    expect(ctx.product).toMatchObject({
+      id: "prod-1",
+      title: "blot sub",
+      price_cents: 5900,
+      margin_pct: 75,
+      product_url: "blot.dev",
+    });
+    // The live products row still wins for the description, plan snapshots stale.
+    expect(ctx.product.description).toBe("One chat, a whole ad account.");
+    expect(ctx.gaps).not.toContain("no_product_description");
+  });
+
+  it("lets an explicit product argument win over the plan's", async () => {
+    const ctx = await buildCreativePhaseContext({
+      supabase: makeSupabase(),
+      userId: "u1",
+      brandKit: { brand_voice: [], brand_voice_examples: [], assets: [], scraped_pages: [] },
+      plan: { id: "p1", plan_data: { product_focus: { product_id: "prod-1", name: "blot sub", price_cents: 5900 } } },
+      product: { id: "prod-2", title: "other thing", price_cents: 1200 },
+    });
+    expect(ctx.product).toMatchObject({ id: "prod-2", title: "other thing", price_cents: 1200 });
+  });
+
   it("orders voice_anchors highest authority first", async () => {
     const ctx = await buildCreativePhaseContext({
       supabase: makeSupabase({

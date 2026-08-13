@@ -23,6 +23,39 @@ export function getPlanProduct(planData) {
 }
 
 /**
+ * The plan's product in the shape the creative layer reads — the same field
+ * names a `products` row uses ({ id, title, price_cents, product_url }) rather
+ * than product_focus's own ({ product_id, name, landing_url }).
+ *
+ * Generation used to read `plan_data.product`, a key nothing has ever written.
+ * It resolved to null on every plan, so the whole creative pipeline ran with no
+ * product: the ad-copy prompt lost the product name and description, the cohort
+ * brief writer never knew what it was selling, and the price never reached the
+ * image. Everything downstream reads `.title` / `.price_cents`, so the mapping
+ * has to happen here rather than at each consumer.
+ *
+ * `description` is deliberately absent — buildCreativePhaseContext pulls the
+ * live one from the products table, which is fresher than any plan snapshot.
+ *
+ * @param {Object} planData
+ * @returns {{ id, title, price_cents, aov_cents, margin_percent, product_url, image_url } | null}
+ */
+export function getPlanProductForCreative(planData) {
+  const focus = getPlanProduct(planData);
+  if (!focus) return null;
+  const num = (v) => (Number.isFinite(v) ? v : null);
+  return {
+    id: focus.product_id || null,
+    title: focus.name || null,
+    price_cents: num(focus.price_cents),
+    aov_cents: num(focus.aov_cents),
+    margin_percent: num(focus.margin_percent),
+    product_url: focus.landing_url || focus.landing_page_url || null,
+    image_url: focus.image_url || null,
+  };
+}
+
+/**
  * The plan's product name, whether product_focus is the canonical object or a
  * legacy bare string.
  *

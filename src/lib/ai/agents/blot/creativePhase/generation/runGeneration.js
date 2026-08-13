@@ -33,6 +33,7 @@ import {
   acquireLease, releaseLease, heartbeat, holdsLease, recordRunOutcome, MAX_BARREN_ATTEMPTS,
 } from "./generationLease";
 import { logEvent } from "@/lib/utils/eventLog";
+import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 
 /**
  * @returns {Promise<{status: string, filled?: number, incomplete?: boolean, reason?: string}>}
@@ -84,7 +85,7 @@ export async function runGeneration({ supabase, userId, planId, ownerId = null }
       userId,
       planId,
       plan,
-      product: plan?.plan_data?.product || null,
+      product: getPlanProductForCreative(plan?.plan_data),
       styleNote: phase.generation_style_note || null,
       shouldContinue: () => heartbeat({ supabase, userId, planId, ownerId: owner }),
       canBind: () => holdsLease({ supabase, userId, planId, ownerId: owner }),

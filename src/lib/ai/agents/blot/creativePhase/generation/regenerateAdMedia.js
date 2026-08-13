@@ -19,7 +19,7 @@ import { MIN_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { readAdImageText } from "./readAdImageText";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
-import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
+import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 import { meterFor } from "@/lib/billing/credits";
 import { generateOneCreative } from "./generateOneCreative";
 import { generateCarouselCards } from "./generateCarouselCards";
@@ -175,7 +175,7 @@ export async function regenerateAdMedia({
   const resolved = resolveBoxMode(box, urlByAssetId);
   const mode = resolved.mode === "as_is" ? "seed" : resolved.mode;
 
-  const product = getPlanProduct(plan?.plan_data) || plan?.plan_data?.product || null;
+  const product = getPlanProductForCreative(plan?.plan_data);
   // RECOVER THE WORDS HERE, not further up the call chain. The read used to live
   // only in ask_redraw_options, so "keep the words" worked when Blot had just
   // asked and silently produced a clean image on every other route: the refresh

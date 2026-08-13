@@ -34,7 +34,7 @@ import { pickTopReviews } from "./curation/pickTopReviews";
 import { extractScrapedExcerpts } from "./curation/extractScrapedExcerpts";
 import { summarizeWinningAngles } from "./curation/summarizeWinningAngles";
 import { computeLearningTimeline } from "./budgetMath";
-import { getPlanProduct } from "@/lib/ads/plan/planAccessors";
+import { getPlanProduct, getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 
 export async function buildCreativePhaseContext({
   supabase,
@@ -48,7 +48,12 @@ export async function buildCreativePhaseContext({
     throw new Error("buildCreativePhaseContext: supabase + userId required");
   }
 
-  const productId = product?.id || getPlanProduct(plan?.plan_data)?.product_id || null;
+  // Fall back to the plan's own product when the caller didn't pass one. Every
+  // caller used to read a plan_data key that nothing writes, so `product` was
+  // always null here and ctx.product with it. Resolving from the plan at the
+  // root means one place has to be right instead of seven.
+  const resolvedProduct = product || getPlanProductForCreative(plan?.plan_data);
+  const productId = resolvedProduct?.id || getPlanProduct(plan?.plan_data)?.product_id || null;
   const [reviews, learnings, liveDescription] = await Promise.all([
     loadProductReviews(supabase, userId, productId),
     loadProductLearnings(supabase, userId, productId),
@@ -59,8 +64,8 @@ export async function buildCreativePhaseContext({
   // capture, so pull the live description from the products table. This is
   // the primary product grounding for both angle proposals and ad copy —
   // without it the generator only knows the product's title.
-  const groundedProduct = product
-    ? { ...product, description: product.description || liveDescription || null }
+  const groundedProduct = resolvedProduct
+    ? { ...resolvedProduct, description: resolvedProduct.description || liveDescription || null }
     : (liveDescription ? { id: productId, description: liveDescription } : null);
 
   const topReviews = pickTopReviews(reviews, { maxN: 10 });
@@ -85,6 +90,12 @@ export async function buildCreativePhaseContext({
     business: {
       name: brandKit?.business_name || null,
       industry: brandKit?.industry || null,
+      // What the business actually sells, in a sentence. formatBrandContext has
+      // always had a line for this and the creative path never filled it, so the
+      // copy model knew the industry ("Technology & SaaS") but not the product.
+      // It is also the only grounding a replication has when it is told to
+      // "rewrite this text block to suit this product".
+      description: brandKit?.business_description || null,
       target_audience: brandKit?.target_audience || null,
       source_url: brandKit?.website_url || null,
     },

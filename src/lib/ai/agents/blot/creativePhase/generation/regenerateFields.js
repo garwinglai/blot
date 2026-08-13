@@ -19,6 +19,7 @@ import { buildRegenFieldPrompt } from "./buildRegenFieldPrompt";
 import { META_CTAS } from "./singleAdSchema";
 import { META_LIMITS } from "./metaLimits";
 import { stripBannedFromText } from "@/lib/ai/shared/voicePrimitives";
+import { getPlanProductForCreative } from "@/lib/ads/plan/planAccessors";
 
 const PER_REGEN_TIMEOUT_MS = 30_000;
 
@@ -65,7 +66,7 @@ export async function regenerateFields({ supabase, userId, plan, creative, field
   }
 
   const brandKit = await buildBrandKit(supabase, userId);
-  const product = plan?.plan_data?.product || null;
+  const product = getPlanProductForCreative(plan?.plan_data);
   const ctx = await buildCreativePhaseContext({
     supabase, userId, brandKit, plan, product, proposed: null,
   });
