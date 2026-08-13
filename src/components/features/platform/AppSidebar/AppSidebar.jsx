@@ -11,7 +11,6 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   Cog6ToothIcon,
-  BookOpenIcon,
 } from "@heroicons/react/24/outline";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import SidebarButton from "./SidebarButton";
@@ -82,14 +81,8 @@ export default function AppSidebar() {
                   />
                 ))}
 
-                {/* Guides + Settings — both panels on the home surface. Live under
-                    "More" alongside the other expanded rows. */}
-                <SidebarButton
-                  icon={BookOpenIcon}
-                  label="Guides"
-                  active={activePanel === "docs"}
-                  onClick={() => handlePanelClick("docs")}
-                />
+                {/* Settings — a panel on the home surface. Lives under "More"
+                    alongside the other expanded rows. */}
                 <SidebarButton
                   icon={Cog6ToothIcon}
                   label="Settings"

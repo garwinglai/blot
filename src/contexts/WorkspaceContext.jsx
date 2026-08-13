@@ -9,7 +9,12 @@ import {
 
 const WorkspaceContext = createContext(null);
 
-const VALID_PANELS = ["campaigns", "research", "products", "assets", "brandkit", "settings", "plan", "docs"];
+// "docs" is deliberately absent — Guides is switched off for now. The panel and
+// its guides still exist on disk; dropping the id here is the single gate that
+// blocks every way in (deep link ?panel=docs, GuideLink, DocsPanel's own nav),
+// because applyPanel and the URL-restore effect both check this list. Put "docs"
+// back to turn Guides on again.
+const VALID_PANELS = ["campaigns", "research", "products", "assets", "brandkit", "settings", "plan"];
 
 // The sidebar panels stay mounted once opened — hiding them via display:none
 // instead of unmounting keeps scroll, filters, SWR cache, and DOM state warm so
