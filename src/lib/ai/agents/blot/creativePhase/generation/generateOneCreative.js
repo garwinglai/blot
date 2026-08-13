@@ -172,7 +172,36 @@ async function generateOneCreativeImpl({
   // photograph. The angle, the buyer reason, the awareness stage and the offer
   // are all still here; only the reference pixels are missing. The art director
   // writes the whole frame instead of directing around a locked product.
-  const hasProductPhoto = referenceUrls.length > 0;
+  let hasProductPhoto = referenceUrls.length > 0;
+
+  // ⚠️ THE REFERENCE CANNOT ALSO BE THE PRODUCT. When the image the user shared is
+  // both the layout to copy AND the catalog photo we resolved, the instruction
+  // becomes circular: "place the product shown in the second image into the spot
+  // the first image's subject occupies" — pointing at one picture twice, and
+  // telling the model to swap something into itself. It resolves that by inventing
+  // a difference. Same failure the productless branch was written for: an
+  // instruction about an image that isn't really there.
+  //
+  // Keeping the REFERENCE and dropping the duplicate product element is the right
+  // way round — the reference is the thing the user actually picked.
+  const referenceForCompare = (referenceAdUrls || []).filter(Boolean)[0] || null;
+  if (hasProductPhoto && referenceForCompare) {
+    const sameImage = (a, b) => {
+      if (!a || !b) return false;
+      if (a === b) return true;
+      // Signed urls rotate their token on every resolve, so compare the PATH —
+      // the same lesson chatPromptDrafts learned keying a draft on a signed url.
+      try {
+        const ua = new URL(a); const ub = new URL(b);
+        return ua.origin === ub.origin && ua.pathname === ub.pathname;
+      } catch { return false; }
+    };
+    if (sameImage(referenceUrls[0], referenceForCompare)) {
+      referenceUrls = [];
+      products = [];
+      hasProductPhoto = false;
+    }
+  }
 
   // Build the copy context only if the caller didn't hand us one. Needed on
   // both paths — even an ad-ready image still ships with Meta-level copy
@@ -367,6 +396,16 @@ async function generateOneCreativeImpl({
       productFacts: replicationFacts,
       fidelity: replicateExactly ? "exact" : "inspired",
       brandName: resolvedCtx?.business?.name || null,
+      // ⚠️ WHAT THIS ADVERTISER ACTUALLY SELLS. Replication was the last creative
+      // path that never asked, so every one of them spoke as if it were swapping a
+      // physical SKU: live 2026-08-13 an event-florals business was told to keep
+      // its service's "label". The art director has been business-typed since
+      // businessTypeRegisters existed; this makes the two agree.
+      businessType: resolveBusinessType({
+        industry: resolvedCtx?.business?.industry || null,
+        description: resolvedCtx?.business?.description || null,
+        hasProductPhoto,
+      }),
     });
     // ...and the reference's CROP is the layout too, so exact must not be forced
     // to the cohort's ratio — re-framing a portrait reference to come back square
@@ -482,6 +521,7 @@ async function generateOneCreativeImpl({
   // the menu the model is shown.
   const businessType = resolveBusinessType({
     industry: resolvedCtx?.business?.industry || null,
+    description: resolvedCtx?.business?.description || null,
     hasProductPhoto,
   });
 

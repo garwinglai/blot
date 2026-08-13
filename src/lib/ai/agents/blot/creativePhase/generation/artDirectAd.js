@@ -27,6 +27,7 @@
 import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai";
 import { buildArtDirectorPrompt } from "./buildArtDirectorPrompt";
+import { resolveBusinessType, subjectVocabularyFor } from "./businessTypeRegisters";
 
 const TIMEOUT_MS = 30000;
 const MAX_PRODUCT_IMAGES = 2;
@@ -92,9 +93,45 @@ export const artDirectionSchema = z.object({
 });
 
 // Prepended, never delegated. Identity is what image-to-image gets wrong.
-const IDENTITY_LOCK =
-  "Keep the product shown in the provided image exactly as it is — same design, colors, "
-  + "materials, pattern, and label. Do not redesign it. It can be posed however the shot needs.";
+//
+// The NOUN and the lock come from what the business sells, because "the product
+// ... same design, colors, materials, pattern, and label" is ecommerce grammar
+// and it is wrong everywhere else. Dogfooded 2026-08-13: a floral design service
+// got a scene opening "Keep the product shown in the provided image exactly as it
+// is — same design, colors, materials, pattern, and label", about a photograph of
+// their own arrangement. An arrangement has no label. A dashboard has no
+// materials. The model then spends its highest-weight sentence guarding
+// attributes that do not exist on the thing in the picture.
+//
+// ⚠️ This string was a SECOND copy of the lock. buildReplicationInstruction.js
+// already resolved it per business type (subjectVocabularyFor), and only that
+// copy got fixed — so the replication path spoke correctly while this path, the
+// one every art-directed ad goes through, kept saying "product" and "label".
+// One vocabulary, one source.
+function identityLock(businessType) {
+  const { noun, lock } = subjectVocabularyFor(businessType);
+  return `Keep ${noun} shown in the provided image exactly as it is — ${lock}. `
+    + "Do not redesign it. It can be posed however the shot needs.";
+}
+
+/**
+ * Remove the lock from a saved prompt.
+ *
+ * Lives here, beside the builder, because the two must agree: a redraw feeds the
+ * PREVIOUS prompt back as anti-repetition context, and the lock is identical on
+ * every ad, so leaving it in eats the budget with no information about this shot.
+ * The stripper used to hard-code the ecommerce sentence, which meant the moment
+ * the lock learned to say "this business's own work" the strip would have
+ * silently stopped matching. Every variant opens the same way and runs the same
+ * three sentences, so match the shape rather than the words.
+ */
+const IDENTITY_LOCK_PATTERN = /^Keep [^.]*shown in the provided image[^.]*\.[^.]*\.[^.]*\.\s*/;
+
+export function stripIdentityLock(prompt) {
+  const text = typeof prompt === "string" ? prompt.trim() : "";
+  const body = text.replace(IDENTITY_LOCK_PATTERN, "").trim();
+  return body || text;
+}
 
 // The productless counterpart. With no reference image there is no identity to
 // protect, and prepending the lock anyway told the model to preserve "the
@@ -242,6 +279,13 @@ export async function artDirectAd({
 }) {
   try {
     const hasReference = (productImageUrls || []).filter(Boolean).length > 0;
+    // Same inputs buildArtDirectorPrompt resolves it from, so the lock and the
+    // register menu can never disagree about what this business sells.
+    const businessType = resolveBusinessType({
+      industry: business?.industry,
+      description: business?.description,
+      hasProductPhoto: hasReference,
+    });
     const brief = buildArtDirectorPrompt({
       product, business, angle, offer, headline, callouts, cta, brand,
       siblingDirections, userScene, cardScene, replacingDirection, assignedRegister,
@@ -280,7 +324,7 @@ export async function artDirectAd({
     // there is nothing to lock and nothing to say: the scene already names its own
     // subject, chosen under [THE MEDIUM]. Adding a second subject rule here is what
     // buried the interface behind a person at a desk.
-    const parts = hasReference ? [IDENTITY_LOCK, written] : [written];
+    const parts = hasReference ? [identityLock(businessType), written] : [written];
 
     // Guard, not a rewrite: only speak up about text the model actually dropped.
     const missing = [];

@@ -1,3 +1,7 @@
+import { subjectVocabularyFor } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
+
+const DEFAULT_VOCAB = subjectVocabularyFor("ecommerce");
+
 /**
  * Build an ad-replication instruction for nano-banana, in one of two fidelities.
  *
@@ -79,7 +83,7 @@ function ordinalFor(elementIndex) {
   return ORDINALS[elementIndex] || `image ${elementIndex + 2}`;
 }
 
-function lockFor(ordinal, role, note, exact = false) {
+function lockFor(ordinal, role, note, exact = false, vocab = DEFAULT_VOCAB) {
   const where = ordinal.startsWith("image") ? `The ${ordinal}` : `The ${ordinal} image`;
   const hint = note ? ` (${note.trim().slice(0, MAX_NOTE_CHARS)})` : "";
   // THE LOGO. A replicated ad used to come back still wearing the reference
@@ -101,11 +105,15 @@ function lockFor(ordinal, role, note, exact = false) {
       "hair, skin tone, and likeness unchanged; do not alter their identity."
     );
   }
-  // product / object / unspecified all get the product-style identity lock.
-  const kind = role === "object" ? "an object" : "a product";
-  const design =
-    `${where} is ${kind}${hint} — keep its design exactly as shown: same colors, ` +
-    "materials, pattern, and label.";
+  // product / object / unspecified all get the subject-style identity lock, in
+  // the vocabulary of THIS business. A florist has no label to preserve and a
+  // dashboard has no materials — see subjectVocabularyFor.
+  const kind = role === "object" ? "an object" : vocab.noun;
+  const design = `${where} is ${kind}${hint} — ${
+    role === "object"
+      ? "keep its design exactly as shown: same colors, materials, pattern, and label"
+      : vocab.lock
+  }.`;
   // On EXACT the pose is dictated by the REFERENCE — never by the supplied
   // product photo, and never free.
   //
@@ -153,7 +161,11 @@ export function buildReplicationInstruction({
   productFacts = null,
   fidelity = "inspired",
   brandName = null,
+  // What this advertiser actually sells, so the identity lock speaks its language
+  // instead of assuming a physical SKU. See subjectVocabularyFor.
+  businessType = "ecommerce",
 } = {}) {
+  const vocab = subjectVocabularyFor(businessType);
   const list = Array.isArray(elements) ? elements : [];
   const exact = fidelity === "exact";
   const parts = [];
@@ -200,8 +212,8 @@ export function buildReplicationInstruction({
       "block exactly as they are.",
     );
     parts.push(
-      "Place the provided product into the spot the reference's product occupies, " +
-      "at the same scale, angle, and lighting.",
+      `Place the provided ${vocab.noun === "a product" ? "product" : vocab.noun.replace(/^an? /, "")} `
+      + "into the spot the reference's own subject occupies, at the same scale, angle, and lighting.",
     );
     // The product swap is a SWAP, not a clearing of the hero region. Without
     // this, "place the product into that spot" read as "replace everything
@@ -224,7 +236,7 @@ export function buildReplicationInstruction({
 
   // Identity lock per element, by position.
   list.forEach((el, i) => {
-    parts.push(lockFor(ordinalFor(i), el?.role || null, el?.note || null, exact));
+    parts.push(lockFor(ordinalFor(i), el?.role || null, el?.note || null, exact, vocab));
   });
 
   // The synthesis line — recreate the style, feature the user's elements. Skipped

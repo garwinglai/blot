@@ -365,7 +365,7 @@ export function createProposeAdScenesTool(context) {
       const brandMark = business.name || adLogoUrl
         ? { name: business.name || null, hasArtwork: Boolean(adLogoUrl) }
         : null;
-      const businessType = resolveBusinessType({ industry: business.industry, hasProductPhoto });
+      const businessType = resolveBusinessType({ industry: business.industry, description: business.description, hasProductPhoto });
 
       // Slots are known before any call runs, so every ad can be told what the
       // others took — the thing that actually spreads a set under concurrency.

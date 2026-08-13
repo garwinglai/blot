@@ -25,6 +25,7 @@ import { generateOneCreative } from "./generateOneCreative";
 import { generateCarouselCards } from "./generateCarouselCards";
 import { generateProductMotionVideo } from "./generateProductMotionVideo";
 import { resolveBoxMode } from "./buildCohortCreatives";
+import { stripIdentityLock } from "./artDirectAd";
 
 /**
  * Which format this ad actually is today. Carousel is a real column; VIDEO is
@@ -119,9 +120,9 @@ export async function describePriorShot(supabase, userId, box) {
     const prompt = typeof data?.generation_prompt === "string" ? data.generation_prompt.trim() : "";
     if (!prompt) return null;
     // Drop the identity lock. It's the same sentence on every ad, so it carries
-    // no information about THIS shot and would eat the budget.
-    const body = prompt.replace(/^Keep the product shown[^.]*\.[^.]*\.[^.]*\.\s*/, "").trim();
-    return (body || prompt).slice(0, PRIOR_SHOT_CHARS);
+    // no information about THIS shot and would eat the budget. Stripped by the
+    // module that writes it, so the two can't drift apart.
+    return stripIdentityLock(prompt).slice(0, PRIOR_SHOT_CHARS);
   } catch {
     return null;
   }

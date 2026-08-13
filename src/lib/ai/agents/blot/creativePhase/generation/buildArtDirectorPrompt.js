@@ -491,6 +491,7 @@ export function buildArtDirectorPrompt({
   // regardless of the angle. That made the angle work pointless.
   const businessType = resolveBusinessType({
     industry: business?.industry,
+    description: business?.description,
     hasProductPhoto,
   });
 

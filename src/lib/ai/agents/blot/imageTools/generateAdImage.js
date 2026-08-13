@@ -295,7 +295,7 @@ export async function generateAdImage(context, {
     // ecommerce register that never appears on the menu it is shown.
     assignedRegister: registerForAdIndex(
       adIndex,
-      resolveBusinessType({ industry: business.industry, hasProductPhoto }),
+      resolveBusinessType({ industry: business.industry, description: business.description, hasProductPhoto }),
     ),
     productImageUrls: referenceUrls,
     brandMark,

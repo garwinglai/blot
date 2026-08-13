@@ -143,11 +143,35 @@ describe("what the redraw is replacing", () => {
   });
 
   it("strips the identity lock, which is the same sentence on every ad", async () => {
-    const lock = "Keep the product shown in the provided image exactly as it is — same design, "
-      + "colors, materials, pattern, and label. Do not redesign it. It can be posed however the "
-      + "shot needs. ";
+    const lock = "Keep a product shown in the provided image exactly as it is — keep its design "
+      + "exactly as shown: same colors, materials, pattern, and label. Do not redesign it. It can "
+      + "be posed however the shot needs. ";
     const out = await describePriorShot(asset(`${lock}A before/after split in a living room.`), "u", { asset_id: "a" });
     expect(out).toBe("A before/after split in a living room.");
+  });
+
+  // The lock's wording follows what the business sells. A stripper that matched
+  // only the ecommerce sentence would silently stop working for everyone else,
+  // and the leftover lock would eat the anti-repetition budget.
+  it("strips the lock for a service business too", async () => {
+    const lock = "Keep this business's own work shown in the provided image exactly as it is — "
+      + "keep it exactly as shown: the same arrangement, materials, colours and styling. Do not "
+      + "redesign it. It can be posed however the shot needs. ";
+    const out = await describePriorShot(asset(`${lock}A garland down a staircase.`), "u", { asset_id: "a" });
+    expect(out).toBe("A garland down a staircase.");
+  });
+
+  it("strips the lock for software", async () => {
+    const lock = "Keep an interface shown in the provided image exactly as it is — keep its "
+      + "layout, its own text, and its colours exactly as shown. Do not redesign it. It can be "
+      + "posed however the shot needs. ";
+    const out = await describePriorShot(asset(`${lock}One panel of the dashboard.`), "u", { asset_id: "a" });
+    expect(out).toBe("One panel of the dashboard.");
+  });
+
+  it("leaves a prompt that never had a lock alone", async () => {
+    const out = await describePriorShot(asset("A garland down a staircase."), "u", { asset_id: "a" });
+    expect(out).toBe("A garland down a staircase.");
   });
 
   it("returns null when the ad has no image yet", async () => {

@@ -236,7 +236,9 @@ describe("buildReplicationInstruction — fidelity: exact", () => {
 
   it("places the product where the reference's product sat", () => {
     const out = exact().toLowerCase();
-    expect(out).toMatch(/place the provided product into the spot the reference's product occupies/);
+    // "the reference's own subject" rather than "product" — the reference might be
+    // an ad for a service or a screen, and the swap works the same either way.
+    expect(out).toMatch(/place the provided product into the spot the reference's own subject occupies/);
     expect(out).toMatch(/same scale, angle, and lighting/);
     expect(out).toMatch(/keep its design exactly as shown/); // shared identity lock
   });
@@ -362,5 +364,63 @@ describe("buildReplicationInstruction — describing the advertiser", () => {
       elements: [], fidelity: "inspired", productFacts: "A designer pet pee pad.",
     });
     expect(out).not.toContain("advertiser sells");
+  });
+});
+
+/**
+ * ⚠️ WHAT THE ADVERTISER ACTUALLY SELLS.
+ *
+ * Replication was the last creative path that never saw businessType, so every
+ * one of them spoke as if it were swapping a physical SKU. Live 2026-08-13: an
+ * event-florals business was told to preserve its service's "label", and a SaaS
+ * ad was told to keep a dashboard's "materials". The art director has been
+ * business-typed since businessTypeRegisters existed; this makes them agree.
+ */
+describe("buildReplicationInstruction — the subject's own vocabulary", () => {
+  const forType = (businessType) =>
+    buildReplicationInstruction({
+      elements: [{ role: "product" }],
+      fidelity: "exact",
+      businessType,
+    });
+
+  it("keeps materials and a label for a physical product", () => {
+    const out = forType("ecommerce");
+    expect(out).toContain("is a product");
+    expect(out).toMatch(/same colors, materials, pattern, and label/);
+  });
+
+  it("calls a service's subject the business's own work, with no label to keep", () => {
+    const out = forType("local_service");
+    expect(out).toContain("is this business's own work");
+    expect(out).toMatch(/the same arrangement, materials, colours and styling/);
+    expect(out).not.toMatch(/pattern, and label/);
+  });
+
+  it("calls a SaaS subject an interface, and locks layout rather than materials", () => {
+    const out = forType("saas");
+    expect(out).toContain("is an interface");
+    expect(out).toMatch(/keep its layout, its own text, and its colours/);
+    // Scoped to the identity-lock sentence: "materials" legitimately appears later
+    // in the do-not-carry list ("feature promises about materials or performance").
+    const lock = out.match(/The second image is an interface[^.]*\./)[0];
+    expect(lock).not.toMatch(/materials/);
+  });
+
+  it("defaults to the product vocabulary when no type is given", () => {
+    const out = buildReplicationInstruction({ elements: [{ role: "product" }], fidelity: "exact" });
+    expect(out).toContain("is a product");
+  });
+
+  // A person and a logo are the same whatever the business sells.
+  it("leaves the person and logo locks alone", () => {
+    const out = buildReplicationInstruction({
+      elements: [{ role: "person" }, { role: "logo" }],
+      fidelity: "exact",
+      businessType: "local_service",
+    });
+    expect(out).toMatch(/is a person/);
+    expect(out).toMatch(/hair, skin tone, and likeness unchanged/);
+    expect(out).toMatch(/is this advertiser's own logo/);
   });
 });
