@@ -191,8 +191,7 @@ export function useChat(conversationId) {
     const serverLen = conversationData.messages.length;
     if (localLen > serverLen) return;
     setMessages(conversationData.messages);
-    // Re-scan for latest plan message so the ID matches server-assigned UUIDs
-    // (streaming uses temp- IDs that get replaced on revalidation)
+    // Re-scan for latest plan message so the ID matches server-assigned UUIDs.
     let syncedLatestPlan = null;
     for (let i = conversationData.messages.length - 1; i >= 0; i--) {
       const m = conversationData.messages[i];
@@ -432,25 +431,13 @@ export function useChat(conversationId) {
             );
             // Revalidate to fetch updated conversation metadata (e.g. hasNoImages, hasProductImages)
             mutateRef.current();
-            // The assistant row persists in the BACKGROUND (the server closes the
-            // stream first for latency), so the single revalidation above can win
-            // the race and return BEFORE the real row is committed — leaving this
-            // message stranded on its temp- id. Any HITL card on it (the plan-edit
-            // approval card) then sits disabled showing "saving" until a window
-            // focus or manual refresh happens to refetch. Reconcile by retrying the
-            // fetch with backoff until the temp id is swapped for the real one.
-            if (String(message.id || "").startsWith("temp-")) {
-              (async () => {
-                for (const delay of [400, 800, 1500, 2500, 4000]) {
-                  await new Promise((r) => setTimeout(r, delay));
-                  // Bail if a conversation switch superseded this send.
-                  if (conversationIdRef.current !== activeConversationId) return;
-                  // Reconciled once no temp- assistant message remains.
-                  if (!messagesRef.current.some((m) => String(m?.id || "").startsWith("temp-"))) return;
-                  await mutateRef.current();
-                }
-              })();
-            }
+            // No reconciliation loop here on purpose. `done` now arrives only
+            // after the row is committed, so `message` IS the real row and the
+            // revalidation above cannot race it. This used to retry the fetch
+            // with backoff hunting for a row that the server was writing in the
+            // background — which papered over a stranded approval card, but
+            // silently gave up when the write never landed at all, and the reply
+            // was then missing from history for good.
             // If this turn saved a business address to the Brand Kit (address card,
             // "Save as default"), the server committed the write before streaming.
             // Revalidate the shared brand-kit cache so a persistently-mounted

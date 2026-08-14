@@ -16,6 +16,7 @@
  */
 
 import { randomUUID } from "crypto";
+import { logEvent } from "@/lib/utils/eventLog";
 import { debitLLM } from "@/lib/billing/credits";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { buildSimplePromptParts } from "./simple/buildSimplePrompt";
@@ -1013,32 +1014,36 @@ async function runBlotImpl(args) {
   };
   const hasMetadata = Object.keys(messageMetadata).length > 0;
 
-  // Send done + close stream immediately. DB persist runs in background.
-  const optimisticMessage = {
-    id: `temp-${randomUUID()}`,
-    conversation_id: conversationId,
-    role: "assistant",
-    content: finalContent,
-    created_at: new Date().toISOString(),
-    ...(hasMetadata && { metadata: messageMetadata }),
-  };
-  try {
-    safeEnqueue(
-      encoder.encode(
-        `data: ${JSON.stringify({ type: "done", message: optimisticMessage, tokens })}\n\n`,
-      ),
-    );
-    controller.close();
-  } catch (_) {
-    // Already closed (client disconnected).
-  }
-
-  // Persist the assistant message unless the client aborted before anything
-  // streamed — nothing to show, so an empty "stopped" row would just be noise.
-  // A truncated turn WITH partial content still persists (tagged `stopped`) so
-  // the reply survives the navigate-away / refresh.
+  // ── Persist BEFORE `done`. `done` means durable, not "finished talking". ──
+  //
+  // chat_messages is not a log, it is Blot's only memory: every turn rebuilds
+  // history by reading this table (api/chat/stream/route.js), and the browser
+  // never sends prior turns back. So a reply that streams but doesn't commit is
+  // not a missing log line, it is amnesia — and the next turn cannot tell the
+  // difference between "I never said that" and "I said it and it wasn't saved".
+  //
+  // This used to close the stream first and fire the insert unawaited, for
+  // latency. Vercel freezes the function the moment the response completes, so
+  // that write landed only if it happened to flush in time. Dogfooded
+  // 2026-08-14, live account: a 4-turn campaign chat billed 4 turns and
+  // persisted 2. Blot proposed three angles, the row never committed, and the
+  // next turn — reading history from this table — could not see them. "Run
+  // those" pointed at nothing, so it invented two. Asked for three, it invented
+  // three different ones in a different order. It read as Blot changing its
+  // mind mid-conversation; it was Blot with no memory of its own reply.
+  //
+  // One round trip (~30-80ms) buys that back, at a moment when the user has
+  // already read the whole reply. Same reason streamFailure.js exists: prose is
+  // never proof of work, and `done` is prose.
+  //
+  // Skipped only when the client aborted before anything streamed — nothing to
+  // show, so an empty "stopped" row would just be noise. A truncated turn WITH
+  // partial content still persists (tagged `stopped`) so the reply survives the
+  // navigate-away / refresh.
+  let persistedMessage = null;
+  let persistError = null;
   if (!(truncated && !finalContent.trim())) {
-    supabase
+    const { data, error } = await supabase
       .from("chat_messages")
       .insert({
         conversation_id: conversationId,
@@ -1047,8 +1052,31 @@ async function runBlotImpl(args) {
         ...(hasMetadata && { metadata: messageMetadata }),
       })
       .select()
-      .single()
-      .then(() => {});
+      .single();
+    persistedMessage = data || null;
+    persistError = error || null;
+  }
+
+  // The write failed. The user has already read a reply that no longer exists
+  // anywhere, and the next turn will be blind to it. Never let that pass as a
+  // completed turn: say so in the transcript the same way a dead stream does,
+  // and log it so a silent memory hole is traceable.
+  if (persistError) {
+    // Awaited on purpose. logEvent opens its own admin client, so backgrounding
+    // it here would lose the record of a lost message to the exact same freeze.
+    await logEvent({
+      level: "error",
+      source: "chat",
+      eventType: "chat.assistant_message_persist_failed",
+      message: "Assistant reply streamed but was not saved — the next turn will not see it.",
+      userId,
+      context: {
+        conversationId,
+        error: persistError.message || String(persistError),
+        content_length: finalContent?.length || 0,
+        truncated,
+      },
+    });
   }
 
   // Active product anchor: when this turn's effective active differs from
@@ -1111,5 +1139,43 @@ async function runBlotImpl(args) {
     convUpdates.metadata = nextMeta;
   }
 
-  supabase.from("conversations").update(convUpdates).eq("id", conversationId).then(() => {});
+  // Awaited, and before `done`, for the same reason as the message above: this
+  // is next-turn state, not telemetry. active_plan_id, campaign_id and
+  // active_product_id are read back on the following turn to decide what Blot is
+  // even looking at, so losing this write to the post-response freeze strands the
+  // next turn on a plan or campaign it can no longer find.
+  await supabase.from("conversations").update(convUpdates).eq("id", conversationId);
+
+  // ── Only now is the turn done. ──
+  // Everything the next turn needs is committed, so `done` is a durability
+  // claim the client can trust: the id below is a real row it can fetch, edit,
+  // and hang an approval card on.
+  const doneMessage = persistedMessage || {
+    // Unsaved: id stays null so nothing downstream mistakes this for a row that
+    // can be fetched, edited, or approved against.
+    id: null,
+    conversation_id: conversationId,
+    role: "assistant",
+    content: finalContent,
+    created_at: new Date().toISOString(),
+    ...(hasMetadata && { metadata: messageMetadata }),
+  };
+
+  try {
+    safeEnqueue(
+      encoder.encode(
+        `data: ${JSON.stringify({
+          type: "done",
+          message: doneMessage,
+          tokens,
+          // The reply is on screen but not in the transcript. The client shows
+          // it as unsaved rather than letting it read as a normal turn.
+          ...(persistError && { not_saved: true }),
+        })}\n\n`,
+      ),
+    );
+    controller.close();
+  } catch (_) {
+    // Already closed (client disconnected).
+  }
 }

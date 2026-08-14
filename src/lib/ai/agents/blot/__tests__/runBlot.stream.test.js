@@ -75,11 +75,25 @@ function makeFakeController() {
 function makeFakeSupabase(singleResult = { data: { id: "row-1" }, error: null }) {
   function makeBuilder() {
     const b = {};
-    b.insert = () => b;
+    // Echo the inserted payload back the way Postgres does for
+    // `.insert(row).select().single()`. This matters: `done` now carries the
+    // PERSISTED row rather than an optimistic copy, so a mock that returned a
+    // bare {id} would let a test pass while the client got a message with no
+    // content and no metadata.
+    let inserted = null;
+    b.insert = (payload) => {
+      inserted = payload;
+      return b;
+    };
     b.update = () => b;
     b.select = () => b;
     b.eq = () => b;
-    b.single = () => Promise.resolve(singleResult);
+    b.single = () =>
+      Promise.resolve(
+        inserted
+          ? { data: { id: "row-1", created_at: "2026-01-01T00:00:00.000Z", ...inserted }, error: null }
+          : singleResult,
+      );
     // Thenable: lets `await builder.eq(...)` resolve.
     b.then = (resolve, reject) =>
       Promise.resolve({ data: null, error: null }).then(resolve, reject);
@@ -419,5 +433,138 @@ describe("runBlot SSE translation", () => {
 
     const done = events.find((e) => e.type === "done");
     expect(done.message.metadata.blot_unified).toBe(true);
+  });
+
+  /**
+   * `done` is a durability claim, not a "finished talking" signal.
+   *
+   * runBlot used to close the stream first and fire the assistant-message insert
+   * unawaited, for latency. Vercel freezes the function the moment the response
+   * completes, so that write landed only if it happened to flush in time.
+   * Dogfooded 2026-08-14 on the live account: a 4-turn campaign chat billed 4
+   * turns and persisted 2. Because every turn rebuilds history by READING
+   * chat_messages (the browser never sends prior turns back), the dropped rows
+   * were amnesia, not a missing log line — Blot proposed three angles, the row
+   * never committed, and the next turn could not see them. "Run those" pointed
+   * at nothing.
+   *
+   * These lock the ordering, which is the whole fix. Ordering is not observable
+   * from the final event list, so they assert against a recorded interleaving.
+   */
+  describe("durability of the turn", () => {
+    /** Supabase mock that timestamps chat_messages inserts into a shared log. */
+    function makeOrderTrackingSupabase(log) {
+      function makeBuilder(table) {
+        const b = {};
+        let inserted = null;
+        b.insert = (payload) => {
+          inserted = payload;
+          if (table === "chat_messages") log.push(`insert:${payload.role}`);
+          return b;
+        };
+        b.update = () => b;
+        b.select = () => b;
+        b.eq = () => b;
+        b.single = () =>
+          Promise.resolve(
+            inserted
+              ? { data: { id: "row-1", ...inserted }, error: null }
+              : { data: { id: "row-1" }, error: null },
+          );
+        b.then = (resolve, reject) =>
+          Promise.resolve({ data: null, error: null }).then(resolve, reject);
+        return b;
+      }
+      return {
+        from: (table) => makeBuilder(table),
+        rpc: () => Promise.resolve({ data: null, error: null }),
+      };
+    }
+
+    it("commits the assistant row BEFORE emitting done", async () => {
+      mockGen.mockReturnValue(
+        makeStream([
+          { content: "three angles", done: false },
+          { content: "three angles", done: true, tokens: { prompt: 1, completion: 1, total: 2 } },
+        ]),
+      );
+
+      const log = [];
+      const { controller, encoder } = makeFakeController();
+      // Wrap enqueue so the `done` frame lands in the same ordering log.
+      const origEnqueue = controller.enqueue.bind(controller);
+      controller.enqueue = (data) => {
+        const text = data instanceof Uint8Array ? new TextDecoder().decode(data) : data;
+        if (text.includes('"type":"done"')) log.push("done");
+        return origEnqueue(data);
+      };
+
+      await runBlot({
+        ...baseArgs(),
+        controller,
+        encoder,
+        supabase: makeOrderTrackingSupabase(log),
+      });
+
+      expect(log).toContain("insert:assistant");
+      expect(log).toContain("done");
+      // The whole bug in one assertion: the row must exist before the client is
+      // told the turn is finished.
+      expect(log.indexOf("insert:assistant")).toBeLessThan(log.indexOf("done"));
+    });
+
+    it("carries the real persisted row in done, never a placeholder id", async () => {
+      mockGen.mockReturnValue(
+        makeStream([
+          { content: "ack", done: false },
+          { content: "ack", done: true, tokens: { prompt: 1, completion: 1, total: 2 } },
+        ]),
+      );
+
+      const { controller, encoder, events } = makeFakeController();
+      await runBlot({ ...baseArgs(), controller, encoder });
+
+      const done = events.find((e) => e.type === "done");
+      // The client hangs approval cards off this id and refetches by it, so a
+      // temp- placeholder meant a card that sat disabled until a manual refresh.
+      expect(done.message.id).toBe("row-1");
+      expect(String(done.message.id).startsWith("temp-")).toBe(false);
+      expect(done.not_saved).toBeUndefined();
+    });
+
+    it("marks the turn not_saved when the row fails to commit", async () => {
+      mockGen.mockReturnValue(
+        makeStream([
+          { content: "ack", done: false },
+          { content: "ack", done: true, tokens: { prompt: 1, completion: 1, total: 2 } },
+        ]),
+      );
+
+      // Insert rejects. The reply is on screen but absent from history, so the
+      // turn must not read as a normal one — same doctrine as streamFailure.js.
+      const failingSupabase = {
+        from: () => {
+          const b = {};
+          b.insert = () => b;
+          b.update = () => b;
+          b.select = () => b;
+          b.eq = () => b;
+          b.single = () => Promise.resolve({ data: null, error: { message: "insert failed" } });
+          b.then = (resolve, reject) =>
+            Promise.resolve({ data: null, error: null }).then(resolve, reject);
+          return b;
+        },
+        rpc: () => Promise.resolve({ data: null, error: null }),
+      };
+
+      const { controller, encoder, events } = makeFakeController();
+      await runBlot({ ...baseArgs(), controller, encoder, supabase: failingSupabase });
+
+      const done = events.find((e) => e.type === "done");
+      expect(done.not_saved).toBe(true);
+      // No id at all, so nothing downstream treats it as a fetchable row.
+      expect(done.message.id).toBeNull();
+      expect(done.message.content).toBe("ack");
+    });
   });
 });
