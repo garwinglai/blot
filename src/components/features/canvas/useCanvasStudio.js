@@ -1,16 +1,8 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef } from "react";
-import { padToRatio } from "./imageOps";
 import { parseReshapeIntent } from "./reshapeIntent";
-
-// Instruction for the reshape outpaint. The padded image arrives with flat gray
-// margins (see padToRatio); nano-banana extends the scene into them.
-const OUTPAINT_INSTRUCTION =
-  "Outpaint to fill the entire frame. The solid gray margins are empty canvas — " +
-  "extend the existing photo into them, continuing the background, textures, lighting, " +
-  "and perspective so the result looks like one uncropped photograph. Keep the original " +
-  "subject exactly as-is, unmoved and unaltered. Add no new objects, people, text, logos, or borders.";
+import { nearestModelAspect } from "@/lib/ads/creative/reframe";
 
 const UNDO_CAP = 50; // session fine-tune tool — bound the undo stack's memory
 
@@ -244,9 +236,12 @@ export default function useCanvasStudio({ brandStyle = null } = {}) {
     setError(null);
     const lineage = { url: act.url, label: act.label, width: act.width, height: act.height };
     try {
-      const { imageUrl, model } = await postJson("/api/canvas/edit", { imageUrl: sourceUrl, ...body });
+      const { imageUrl, model, instruction } = await postJson("/api/canvas/edit", { imageUrl: sourceUrl, ...body });
       const meta = await loadMeta(imageUrl);
-      const result = { id: nextId(), url: imageUrl, ...meta, label, source: "generated", model: model || null, base: lineage, layers: [], crop: null, ...extra };
+      // `instruction` is what the route actually sent the model — the record for
+      // an op with no user prompt behind it (reshape). `extra` spreads last so a
+      // prompt edit keeps the user's own words as its prompt, not the rewrite.
+      const result = { id: nextId(), url: imageUrl, ...meta, label, source: "generated", model: model || null, base: lineage, layers: [], crop: null, prompt: instruction || null, ...extra };
       clearTransient();
       commit((st) => ({ images: [...st.images, result], activeId: result.id }));
     } catch (e) {
@@ -256,18 +251,19 @@ export default function useCanvasStudio({ brandStyle = null } = {}) {
     }
   }, [commit, clearTransient]);
 
-  // Reshape to an aspect ratio via AI outpaint: pad the source to the target ratio
-  // (deterministic, never crops) then let nano-banana fill the new space.
-  const applyReshape = useCallback(async (sourceUrl, ar, label) => {
-    if (!stateRef.current.activeId || busyRef.current || !ar || !sourceUrl) return;
-    let padded;
-    try {
-      padded = await padToRatio(sourceUrl, ar);
-    } catch {
-      setError("Couldn't reshape that image.");
-      return;
-    }
-    return runEdit(padded, { prompt: OUTPAINT_INSTRUCTION }, `Reshaped ${label}`);
+  // Reshape to an aspect ratio. The source goes to the model UNTOUCHED and the
+  // model renders the new shape natively. It used to be padded out to the target
+  // with flat gray first, which is what produced the seam: the model kept the
+  // real pixels as a hard-edged rectangle and painted around them.
+  //
+  // The ask snaps to the nearest ratio the model actually renders, so the label
+  // on the result is the shape of the file rather than the shape that was asked
+  // for. Any ratio can be asked for; only some can be delivered.
+  const applyReshape = useCallback(async (sourceUrl, ar) => {
+    if (!stateRef.current.activeId || busyRef.current || !sourceUrl) return;
+    const aspect = nearestModelAspect(ar);
+    if (!aspect) return;
+    return runEdit(sourceUrl, { action: "reshape", ratio: aspect }, `Reshaped ${aspect}`);
   }, [runEdit]);
 
   // Prompt edit — nano-banana localizes from the instruction. A typed reshape
@@ -282,7 +278,7 @@ export default function useCanvasStudio({ brandStyle = null } = {}) {
     const text = (prompt || "").trim();
     if (!text || !stateRef.current.activeId) return;
     const reshape = parseReshapeIntent(text);
-    if (reshape) return applyReshape(sourceUrl, reshape.value, reshape.label);
+    if (reshape) return applyReshape(sourceUrl, reshape.value);
     return runEdit(
       sourceUrl,
       { prompt: text, ...(referenceUrl ? { referenceImageUrl: referenceUrl } : {}) },

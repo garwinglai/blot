@@ -40,50 +40,8 @@ export async function cropImage(url, region) {
   return c.toDataURL("image/png");
 }
 
-// Fill color for the new margins an outpaint must paint into. A flat neutral the
-// model reads as "empty canvas to extend the scene into" — tune in one place.
-export const OUTPAINT_PAD = "#808080";
-
-/**
- * Pad an image onto a larger canvas of a target aspect ratio, centered, with the
- * deficient axis extended (never crops — outpaint only ADDS space). The margins
- * are filled with a flat neutral the AI then paints over. Returns a PNG data URL
- * the edit model reshapes; the longest edge is capped so the upload stays sane.
- *
- * @param {string} url — source image (CORS-fetchable)
- * @param {number} ar — target aspect ratio (width / height)
- * @param {number} [maxSide=1536] — cap for the padded canvas's longest edge
- * @returns {Promise<string>} PNG data URL of the padded canvas
- */
-export async function padToRatio(url, ar, maxSide = 1536) {
-  const img = await loadImageEl(url);
-  const iw = img.naturalWidth;
-  const ih = img.naturalHeight;
-
-  // Extend the axis that's short for the target ratio; keep the other as-is.
-  let cw;
-  let ch;
-  if (ar >= iw / ih) {
-    ch = ih;
-    cw = Math.round(ih * ar);
-  } else {
-    cw = iw;
-    ch = Math.round(iw / ar);
-  }
-
-  // Scale the whole composite down if it would exceed the upload cap.
-  const scale = Math.max(cw, ch) > maxSide ? maxSide / Math.max(cw, ch) : 1;
-  cw = Math.round(cw * scale);
-  ch = Math.round(ch * scale);
-  const dw = Math.round(iw * scale);
-  const dh = Math.round(ih * scale);
-
-  const c = document.createElement("canvas");
-  c.width = cw;
-  c.height = ch;
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = OUTPAINT_PAD;
-  ctx.fillRect(0, 0, cw, ch);
-  ctx.drawImage(img, Math.round((cw - dw) / 2), Math.round((ch - dh) / 2), dw, dh);
-  return c.toDataURL("image/png");
-}
+// NOTE: there used to be a padToRatio() here that stretched an image onto a
+// gray canvas of the target shape for the reshape tool to paint into. The model
+// renders the target ratio natively, so the padding was never doing the job it
+// looked like it was doing — it was handing the model a rectangle of real pixels
+// it then refused to touch, which is where the seam came from.

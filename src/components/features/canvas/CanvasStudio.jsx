@@ -240,7 +240,7 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
   };
   const aiEdit = (prompt) => runAi((src) => s.applyEdit(src.url, prompt, referenceUrl));
   const aiAction = (action) => runAi((src) => s.applyAction(src.url, action));
-  const aiReshape = (ar, label) => runAi((src) => s.applyReshape(src.url, ar, label));
+  const aiReshape = (ar) => runAi((src) => s.applyReshape(src.url, ar));
 
   // Opened from an Edit button to commit the edited composite back onto the
   // creative it came from — either a chat creative card (chatEdit) or an ad in
@@ -453,6 +453,10 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
                 onAddText={s.addText}
                 onAddShape={s.addShape}
               />
+            </div>
+            {/* Keeping the image: Download, Save, then Update creative — the
+                further right, the further the file travels. */}
+            <div className="flex items-center gap-1.5 shrink-0">
               {s.image && (
                 <CanvasActions
                   imageUrl={s.image.url}
@@ -461,17 +465,17 @@ export default function CanvasStudio({ seedImageUrl, seedAssetId, chatEdit = nul
                   resolveImage={flattenComposite}
                 />
               )}
+              {canUpdateCreative && (
+                <button
+                  type="button"
+                  onClick={handleUpdateCreative}
+                  disabled={updatingCreative || !!s.busy}
+                  className="shrink-0 text-[13px] font-medium px-3 py-1.5 rounded-md bg-plum text-cream hover:bg-plum/90 transition-colors disabled:opacity-60 disabled:cursor-wait"
+                >
+                  {updatingCreative ? "Updating…" : "Update creative"}
+                </button>
+              )}
             </div>
-            {canUpdateCreative && (
-              <button
-                type="button"
-                onClick={handleUpdateCreative}
-                disabled={updatingCreative || !!s.busy}
-                className="shrink-0 text-[13px] font-medium px-3 py-1.5 rounded-md bg-plum text-cream hover:bg-plum/90 transition-colors disabled:opacity-60 disabled:cursor-wait"
-              >
-                {updatingCreative ? "Updating…" : "Update creative"}
-              </button>
-            )}
           </div>
 
           <div className="flex-1 min-h-0 relative">

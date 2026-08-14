@@ -4,12 +4,13 @@ import { editImage, upscaleImage, removeBackground, uploadToFal } from "@/servic
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 import { buildCanvasEditInstruction } from "@/lib/ads/creative/buildCanvasEditInstruction";
 import { directCanvasEdit, REFERENCE_NOTE } from "@/lib/ai/agents/blot/imageTools/directCanvasEdit";
+import { recomposeInstruction, MODEL_ASPECTS } from "@/lib/ads/creative/reframe";
 import { runWithUsageMeter } from "@/lib/billing/usageContext";
 import { meterForLLM } from "@/lib/billing/credits";
 
 /**
  * POST /api/canvas/edit — apply an AI edit to the image.
- * Body: { imageUrl, prompt?, action?, referenceImageUrl? }.
+ * Body: { imageUrl, prompt?, action?, ratio?, referenceImageUrl? }.
  *   - referenceImageUrl → a second image the user attached in the canvas panel
  *     (a style to match, a product to place). It goes to the model AFTER the
  *     source, so image_urls[0] stays the picture being edited, and it is only
@@ -17,17 +18,26 @@ import { meterForLLM } from "@/lib/billing/credits";
  *   - action ("upscale" | "remove_bg") → a one-tap direct op that ignores the
  *     prompt and runs a dedicated model (clarity-upscaler / birefnet). These are
  *     NOT achievable via the nano-banana prompt path, so they route here.
+ *   - action "reshape" + ratio → change the SHAPE of the frame. Its own branch
+ *     because it is the one op whose entire point is that the framing changes,
+ *     which is the opposite of what every other path here promises the model.
  *   - prompt → whole-image instruction edit (nano-banana). The model localizes
  *     the change from the instruction itself; this is the single edit path (no
  *     masks / region tools — they fought the model more than they helped).
  * Returns { imageUrl, model } of the result.
  */
+
+export const maxDuration = 300;
+
+const RESHAPE_TIMEOUT_MS = 120_000;
+const RESHAPE_MAX_RETRIES = 1;
+
 export async function POST(request) {
   const { user, error, supabase } = await getAuthUser();
   if (error) return NextResponse.json({ error }, { status: 401 });
 
   try {
-    let { imageUrl, prompt, action, referenceImageUrl } = await request.json();
+    let { imageUrl, prompt, action, ratio, referenceImageUrl } = await request.json();
     if (!imageUrl) {
       return NextResponse.json({ error: "An image is required." }, { status: 400 });
     }
@@ -46,7 +56,47 @@ export async function POST(request) {
     const meter = { userId: user.id, supabase, action: "image" };
 
     let result;
-    if (action === "upscale") {
+    let instruction = null;
+    if (action === "reshape") {
+      // Reshape is NOT an instruction edit and must not be treated as one.
+      //
+      // It used to be: the client padded the image out to the target ratio with
+      // flat gray, then sent a paragraph explaining the gray as an ordinary
+      // `prompt`. That put it through the art director below, which cannot tell a
+      // reshape from any other edit — so it rewrote the paragraph and, reading it
+      // as a targeted change, appended the preserve lock: "same framing", on the
+      // one job whose entire point is changing the framing. The results came back
+      // with a hard seam where the padding started, the original's own headline
+      // stranded mid-frame, and props duplicated into the new space.
+      //
+      // The model renders the target ratio natively, so the whole job is the
+      // untouched source plus one fixed instruction.
+      //
+      // recompose, NOT reframe: this is a person who asked for a 9:16, so they
+      // get an ad laid out for 9:16 — elements rescaled and repositioned, text
+      // moved into the new shape. The locked reframe the approved-ad placement
+      // variants use would keep the square composition and hand back a square ad
+      // marooned in a tall frame. That lock is right for the automated path
+      // (nobody is watching it) and wrong here (they are, and they have undo).
+      if (!MODEL_ASPECTS.includes(ratio)) {
+        return NextResponse.json(
+          { error: `ratio must be one of: ${MODEL_ASPECTS.join(", ")}` },
+          { status: 400 },
+        );
+      }
+      instruction = recomposeInstruction(ratio);
+      // Same budget the placement-variant reframe runs on: repainting a whole
+      // frame at a new shape regularly outlasts the 60s default, and retrying a
+      // slow one is how a reshape that was going to land turns into an error.
+      result = await editImage({
+        imageUrls: [imageUrl],
+        instruction,
+        aspectRatio: ratio,
+        timeoutMs: RESHAPE_TIMEOUT_MS,
+        maxRetries: RESHAPE_MAX_RETRIES,
+        meter,
+      });
+    } else if (action === "upscale") {
       result = await upscaleImage({ imageUrl, meter });
       if (result.ok) result.model = "Clarity Upscaler";
     } else if (action === "remove_bg") {
@@ -95,9 +145,12 @@ export async function POST(request) {
         { status }
       );
     }
-    // Report which engine ran so the UI can show it in image details.
+    // Report which engine ran so the UI can show it in image details. The
+    // instruction rides along for a reshape (and only a reshape): there is no
+    // user prompt behind that image, so what the model was actually told is the
+    // only honest answer to "where did this come from".
     const model = result.model || "Nano Banana";
-    return NextResponse.json({ imageUrl: result.url, model });
+    return NextResponse.json({ imageUrl: result.url, model, ...(instruction ? { instruction } : {}) });
   } catch (e) {
     return NextResponse.json({ error: e.message || "Failed to apply edit" }, { status: 500 });
   }

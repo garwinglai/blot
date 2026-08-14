@@ -24,7 +24,8 @@ const NUMERIC = /(\d+(?:\.\d+)?)\s*[:x×]\s*(\d+(?:\.\d+)?)/;
 
 /**
  * Returns { value, label } for a reshape request, or null. value = width/height.
- * Any ratio is allowed — padToRatio handles arbitrary targets, not just presets.
+ * Any ratio parses; the caller snaps it to the nearest one the model can render
+ * (nearestModelAspect), so this does not need its own notion of what's possible.
  */
 export function parseReshapeIntent(text) {
   if (!text || !RESHAPE_VERB.test(text)) return null;
