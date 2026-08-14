@@ -18,7 +18,7 @@ import { VIDEO_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 
 // The refresh recommendation is the third place a video can enter a campaign:
 // an analysis says the creative is fatiguing and Blot proposes what to run next.
-// Video is in beta and off in production (videoAdsEnabled.js), so the format ask
+// Video is coming soon and off in production (videoAdsEnabled.js), so the format ask
 // and the reel tool drop out of the instruction entirely rather than being
 // argued against — offering a format that cannot be built is worse than silence.
 const REFRESH_FORMAT_ASK = VIDEO_ADS_ENABLED

@@ -10,19 +10,22 @@
  */
 
 import { OPTIMIZATION_EVENT_POSTURE } from "@/lib/ads/business/optimizationEventPosture";
-import { VIDEO_ADS_ENABLED, VIDEO_BETA_REPLY } from "@/lib/ads/creative/videoAdsEnabled";
+import { VIDEO_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 
-// The formats Blot may put in front of the user. Video is in beta and off in
-// production (videoAdsEnabled.js) — offering a format that cannot be built is
-// worse than not mentioning it, because the user picks it and then hits a wall.
+// The formats Blot may put in front of the user. Video is off in production
+// (videoAdsEnabled.js) — offering a format that cannot be built is worse than
+// not mentioning it, because the user picks it and then hits a wall.
 const FORMAT_MENU = VIDEO_ADS_ENABLED ? "single image, video, carousel" : "single image or carousel";
 // The scene beat only needs a media_format instruction while there is more than
 // one format whose SHOT is drafted differently. With video off, there is not.
 const MEDIA_FORMAT_RULE = VIDEO_ADS_ENABLED
   ? "PASS media_format ON EVERY AD — \"video\" for any ad whose angle you set to run as a clip, \"image\" otherwise. A video ad's shot has to be drafted differently and the tool cannot tell from the angle alone: leave it off and the clip gets a still ad's frame, which live meant burned-in words that had smeared away by 3.15s and a product that animated straight out of the shot and left the ad ending on an empty washing machine."
   : "Every ad is a still image right now, so media_format does not need setting.";
-// Said once, plainly, whenever someone asks for a video or UGC ad.
-const VIDEO_BETA_RULE = VIDEO_ADS_ENABLED ? "" : `\n- VIDEO AND UGC ARE IN BETA. ${VIDEO_BETA_REPLY}`;
+// NOTE: the "video is coming soon" rule deliberately does NOT live here. It is
+// carried by VIDEO_SCOPE_RULE in voice.js, and BLOT_BEHAVIOR ships in the same
+// prompt as this block (buildSimplePrompt.js) — a second copy would hand the
+// model the same instruction twice, which is how Blot starts reciting it instead
+// of just answering. One place, said once.
 
 export const PLANNING_BLOCK = `[PLANNING — how you build a campaign]
 You plan the campaign WITH the user in conversation, like a strategist. There is no intake form and no "Plan a campaign" button — the conversation is the interface.

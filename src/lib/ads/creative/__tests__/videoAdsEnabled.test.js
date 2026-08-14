@@ -1,7 +1,7 @@
 /**
  * The video kill switch.
  *
- * Video ads are in beta and must not be offered or built in production, but none
+ * Video ads are coming soon and must not be offered or built in production, but none
  * of the video code is deleted — it is being finished on another branch. There
  * are FOUR independent ways a clip can enter a campaign, which is why this is one
  * switch and not a rule repeated in four prompts:
@@ -18,7 +18,7 @@ import { describe, it, expect } from "vitest";
 import {
   VIDEO_ADS_ENABLED,
   AVAILABLE_AD_FORMATS,
-  VIDEO_BETA_REPLY,
+  VIDEO_COMING_SOON_REPLY,
   resolveBuildableFormat,
 } from "../videoAdsEnabled";
 
@@ -62,20 +62,20 @@ describe("resolveBuildableFormat", () => {
 });
 
 describe("what Blot says when asked for a video", () => {
-  it("names the beta plainly and offers what does work", () => {
-    expect(VIDEO_BETA_REPLY).toMatch(/beta/i);
-    expect(VIDEO_BETA_REPLY).toMatch(/static image/i);
-    expect(VIDEO_BETA_REPLY).toMatch(/carousel/i);
+  it("names it coming soon and offers what does work", () => {
+    expect(VIDEO_COMING_SOON_REPLY).toMatch(/coming soon/i);
+    expect(VIDEO_COMING_SOON_REPLY).toMatch(/static image/i);
+    expect(VIDEO_COMING_SOON_REPLY).toMatch(/carousel/i);
   });
 
   // A timeline is a promise, and an apology invites negotiation. Neither belongs
   // in an answer about a product boundary.
   it("promises no date and does not apologise", () => {
-    expect(VIDEO_BETA_REPLY).toMatch(/do not offer a workaround, a timeline, or an apology/i);
+    expect(VIDEO_COMING_SOON_REPLY).toMatch(/do not offer a workaround, a date, or an apology/i);
   });
 
   it("forbids drafting or listing a video even conversationally", () => {
-    expect(VIDEO_BETA_REPLY).toMatch(/[Nn]ever draft, describe, or build a video/);
+    expect(VIDEO_COMING_SOON_REPLY).toMatch(/[Nn]ever draft, describe, or build a video/);
   });
 });
 
@@ -116,8 +116,19 @@ describe("every path that could choose a video", () => {
     expect("generate_reel" in tools).toBe(process.env.REEL_GENERATION_ENABLED === "true");
   });
 
-  it("the beta answer ships on every path, not just the planning one", async () => {
+  it("the coming-soon answer ships on every path, not just the planning one", async () => {
     const { BLOT_BEHAVIOR } = await import("@/lib/ai/shared/voice");
-    expect(/VIDEO AND UGC ADS ARE IN BETA/.test(BLOT_BEHAVIOR)).toBe(!VIDEO_ADS_ENABLED);
+    expect(/VIDEO AND UGC ADS ARE COMING SOON/.test(BLOT_BEHAVIOR)).toBe(!VIDEO_ADS_ENABLED);
+  });
+
+  // ⚠️ SAID ONCE. BLOT_BEHAVIOR and PLANNING_BLOCK ship in the SAME prompt
+  // (buildSimplePrompt.js). planningBlocks.js used to carry its own copy of the
+  // rule — dead, never interpolated, and one wiring change away from handing the
+  // model the same instruction twice, which is how Blot starts reciting a policy
+  // at someone instead of answering them.
+  it("says it in exactly one place, not in both blocks of the same prompt", async () => {
+    const { PLANNING_BLOCK } = await import("@/lib/ai/agents/blot/simple/planningBlocks");
+    expect(PLANNING_BLOCK).not.toMatch(/COMING SOON/i);
+    expect(PLANNING_BLOCK).not.toMatch(/not built yet/i);
   });
 });

@@ -33,13 +33,16 @@ export const AVAILABLE_AD_FORMATS = VIDEO_ADS_ENABLED
  * Said plainly and once: it is a real product boundary, not a failure, and the
  * person asking should get a straight answer plus the thing we CAN do now.
  * Phrased for Blot to say in its own words rather than recite.
+ *
+ * COMING SOON, not "in beta". A beta is something a person could plausibly be
+ * let into, so "it's in beta" invites the obvious next question and makes Blot
+ * sound like it is holding out on them. Nobody is running video today.
  */
-export const VIDEO_BETA_REPLY =
-  "Video and UGC are in beta — we're actively building them and they are not ready to run "
-  + "real budget through yet. Say so plainly, in one short sentence, and do not offer a "
-  + "workaround, a timeline, or an apology. Then offer what does work today: a static image "
-  + "ad, or a carousel. Never draft, describe, or build a video, and never list video as one "
-  + "of the formats you could test.";
+export const VIDEO_COMING_SOON_REPLY =
+  "Video and UGC ads are coming soon — they are not built yet, so there is no way to make one "
+  + "today. Say so plainly, in one short sentence, and do not offer a workaround, a date, or an "
+  + "apology. Then offer what does work today: a static image ad, or a carousel. Never draft, "
+  + "describe, or build a video, and never list video as one of the formats you could test.";
 
 /**
  * Force a stored format back to something buildable.

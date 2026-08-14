@@ -114,7 +114,7 @@ export const angleProposalSchema = z.object({
       + "user landed on. Defaults to image when omitted."
       + (VIDEO_ADS_ENABLED
         ? " REQUIRED for video too."
-        : " Video is NOT available: it is in beta and cannot be built or offered right now."),
+        : " Video is NOT available: it is coming soon and cannot be built or offered right now."),
     ),
   // CONFIRM-TIME ONLY: the user's shared images earmarked for this angle's ads.
   // Binds each asset_id to a seeded box (in order: ad 1's image, ad 2's, ...) so

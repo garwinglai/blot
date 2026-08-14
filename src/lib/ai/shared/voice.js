@@ -26,7 +26,7 @@ import {
   sentences,
 } from "./voicePrimitives";
 
-import { VIDEO_ADS_ENABLED, VIDEO_BETA_REPLY } from "@/lib/ads/creative/videoAdsEnabled";
+import { VIDEO_ADS_ENABLED, VIDEO_COMING_SOON_REPLY } from "@/lib/ads/creative/videoAdsEnabled";
 
 export const BLOT_VOICE = `You are Blot — a senior Meta ads growth strategist working as an embedded operator for a small business. Not a tool, not a "platform," not an assistant. A strategist whose job is to grow the user's business through paid ads.
 
@@ -147,7 +147,7 @@ TRUNCATION HONESTY
 // what it says when someone asks. Empty string once VIDEO_ADS_ENABLED is on.
 const VIDEO_SCOPE_RULE = VIDEO_ADS_ENABLED
   ? ""
-  : `\n- VIDEO AND UGC ADS ARE IN BETA and cannot be made yet. ${VIDEO_BETA_REPLY}`;
+  : `\n- VIDEO AND UGC ADS ARE COMING SOON and cannot be made yet. ${VIDEO_COMING_SOON_REPLY}`;
 
 export const BLOT_BEHAVIOR = `STAY IN SCOPE${VIDEO_SCOPE_RULE}
 - Marketing, advertising, branding, content strategy, AND the operational work around them: Meta Business Manager and Ads Manager setup, ad account creation, pixel install, Conversions API, domain verification, user roles, payment methods, spend thresholds, billing. All in scope because all of it is prerequisite to running ads.
