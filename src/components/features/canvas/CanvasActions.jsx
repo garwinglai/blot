@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { ArrowDownTrayIcon, FolderArrowDownIcon, CheckIcon } from "@heroicons/react/24/outline";
-import Tooltip from "@/components/ui/Tooltip";
 import { useAssets } from "@/hooks";
 
 async function urlToFile(url, name) {
@@ -17,18 +16,22 @@ function fileSlug(name) {
 }
 
 /**
- * Save the current image to Assets, or download it — icon buttons w/ tooltips.
- * When the canvas has live overlays, `resolveImage` flattens the composite so the
- * exported file matches what's on screen (text and shapes included).
+ * Save the current image to Assets, or download it. When the canvas has live
+ * overlays, `resolveImage` flattens the composite so the exported file matches
+ * what's on screen (text and shapes included).
  *
  * These are the two ways to KEEP what you made, not tools for making it, so they
- * sit past a divider in tinted plum rather than blending into the slate tool row
- * beside them. They stay below "Update creative" (solid plum) in weight: tinted
- * means keep the file, solid means commit the edit back to the ad.
+ * sit on the right with "Update creative" rather than in the slate tool row on
+ * the left. They read left to right by how far the file travels: Download takes
+ * a copy away, Save puts it in the library, Update creative commits it back to
+ * the ad. Tinted plum keeps both below Update creative (solid plum) in weight.
  *
  * Plum, not apricot, despite apricot being the secondary accent — apricot is this
  * app's error/danger color (every ErrorMessage, invalid input, and the `danger`
  * Button variant), so it would make two safe actions read as destructive ones.
+ *
+ * Labelled, not icon-only: an icon that needs a tooltip to be understood is an
+ * unlabelled button, and these two are the actions people come here to find.
  */
 export default function CanvasActions({ imageUrl, name, hasEdits, resolveImage }) {
   const { uploadFile } = useAssets();
@@ -69,33 +72,27 @@ export default function CanvasActions({ imageUrl, name, hasEdits, resolveImage }
 
   return (
     <div className="flex items-center gap-1.5 shrink-0">
-      {/* Divider — the tools to the left MAKE the image, these two KEEP it. */}
-      <span aria-hidden="true" className="w-px h-5 bg-slate/20" />
-      <Tooltip label={saved ? "Saved" : "Save"}>
-        <button
-          type="button"
-          onClick={save}
-          disabled={saving}
-          aria-label="Save to assets"
-          // Confirmed save flips to solid plum for its two seconds — the tint
-          // going full is the whole acknowledgement, so it can't be missed.
-          className={`flex items-center justify-center w-9 h-9 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-wait ${
-            saved ? "bg-plum text-cream" : "bg-plum/10 text-plum hover:bg-plum/20"
-          }`}
-        >
-          {saved ? <CheckIcon className="w-[18px] h-[18px]" /> : <FolderArrowDownIcon className="w-[18px] h-[18px]" />}
-        </button>
-      </Tooltip>
-      <Tooltip label="Download">
-        <button
-          type="button"
-          onClick={download}
-          aria-label="Download"
-          className="flex items-center justify-center w-9 h-9 rounded-lg bg-plum/10 text-plum hover:bg-plum/20 transition-colors"
-        >
-          <ArrowDownTrayIcon className="w-[18px] h-[18px]" />
-        </button>
-      </Tooltip>
+      <button
+        type="button"
+        onClick={download}
+        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] font-medium rounded-md bg-plum/10 text-plum hover:bg-plum/20 transition-colors"
+      >
+        <ArrowDownTrayIcon className="w-4 h-4" />
+        Download
+      </button>
+      <button
+        type="button"
+        onClick={save}
+        disabled={saving}
+        // Confirmed save flips to solid plum for its two seconds — the tint
+        // going full is the whole acknowledgement, so it can't be missed.
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[13px] font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-wait ${
+          saved ? "bg-plum text-cream" : "bg-plum/10 text-plum hover:bg-plum/20"
+        }`}
+      >
+        {saved ? <CheckIcon className="w-4 h-4" /> : <FolderArrowDownIcon className="w-4 h-4" />}
+        {saved ? "Saved" : "Save"}
+      </button>
     </div>
   );
 }
