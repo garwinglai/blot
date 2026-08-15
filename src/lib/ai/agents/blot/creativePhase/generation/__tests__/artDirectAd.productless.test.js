@@ -20,11 +20,15 @@ vi.mock("../buildArtDirectorPrompt", () => ({
   registerForAdIndex: () => null,
 }));
 
+// The stubbed scene, named so a test can subtract it and inspect ONLY what the
+// assembler appended after the art director finished writing.
+const MOCK_SCENE = "A founder closing a laptop, relieved, late afternoon light";
+
 const { artDirectAd } = await import("../artDirectAd");
 
 beforeEach(() => {
   generateObjectWithFallback.mockReset().mockResolvedValue({
-    object: { image_prompt: "A founder closing a laptop, relieved, late afternoon light" },
+    object: { image_prompt: MOCK_SCENE },
   });
 });
 
@@ -78,19 +82,16 @@ describe("with no product image", () => {
     expect(out.prompt).not.toContain("exactly as it is");
   });
 
-  // The craft floor is no longer one fixed sentence — its opener varies by
-  // business type, so this asserts the UNIVERSAL tail. A productless business
-  // resolves to software, whose floor deliberately drops the bare "photorealistic"
-  // wording because that single word is what produced a stock person at a laptop
-  // on every software ad.
-  it("keeps the craft floor in both modes", async () => {
-    const withProduct = await artDirectAd({ productImageUrls: ["https://p.png"] });
-    const without = await artDirectAd({ productImageUrls: [] });
-    for (const out of [withProduct, without]) {
-      expect(out.prompt).toMatch(/reads as a small square in a busy feed/i);
-      expect(out.prompt).toMatch(/square 1:1 crop/i);
-    }
-  });
+  // ⚠️ THE CRAFT FLOOR MOVED INTO THE BRIEF — 2026-08-15. It used to be appended
+  // after the finished scene ("reads as a small square in a busy feed", "square
+  // 1:1 crop, no watermark"), which is the same appended-rule mistake the block
+  // below documents: it cannot govern a scene already written, and the contrast
+  // and legibility lines were ALREADY stated positively in [HOW TO WRITE IT], so
+  // the append was a duplicate carrying a negative and a redundant ratio.
+  //
+  // That the guidance still reaches the model is asserted against the REAL brief
+  // in artDirectorFrameShape.test.js — this file mocks buildArtDirectorPrompt to
+  // a stub, so it is the wrong place to check the brief's contents.
 
   // ⚠️ THE MEDIUM IS NO LONGER APPENDED. It is an INPUT to the brief (asserted in
   // artDirectorBusinessType.test.js) because an appended rule cannot govern a scene
@@ -99,21 +100,47 @@ describe("with no product image", () => {
   // that asked for a legible six-string dashboard ignored a trailing "only a few
   // real words". These assert the SPLIT holds: nothing about what the picture
   // contains gets stapled on after the fact.
-  it("appends only what a scene cannot absorb", async () => {
+  it("appends nothing about the picture to a finished scene", async () => {
     const out = await artDirectAd({ productImageUrls: [] });
-    // Mechanical, so it stays: framing and output format.
-    expect(out.prompt).toMatch(/square 1:1 crop, no watermark/i);
-    expect(out.prompt).toMatch(/reads as a small square in a busy feed/i);
-    // Medium and interface-crop no longer trail the finished scene.
+    // Medium and interface-crop do not trail the finished scene.
     expect(out.prompt).not.toMatch(/real photographic hardware/i);
     expect(out.prompt).not.toMatch(/show one area of the interface/i);
+    // Nor does the framing: the ratio is an aspect_ratio PARAMETER on the render
+    // call, so there is nothing mechanical left for the tail to carry.
+    expect(out.prompt).not.toMatch(/\bcrop\b/i);
+    expect(out.prompt).not.toMatch(/watermark/i);
   });
 
-  it("keeps the trademark line as a one-sentence backstop", async () => {
+  /**
+   * ⚠️ THE DURABLE GUARD, and the one that would have caught this whole class.
+   *
+   * Nano Banana / Gemini has no negative-prompt support — Google's image docs do
+   * not mention the concept — so a prohibition is just a noun for the model to
+   * draw. This file already records three separate times that lesson was learned
+   * and re-learned locally ("a named prohibition SUMMONS the thing"), while the
+   * assembled prompt kept accumulating them by append: a 2026-08-15 baseline went
+   * out at ~420 words carrying 8 negations, four of them in the final position.
+   * One said "once only" and the ad rendered its labels twice.
+   *
+   * Rules belong in the BRIEF, where they bind the art director's writing and can
+   * be phrased as what to draw. Whatever is appended to the finished scene goes
+   * to the image model verbatim, so it is held to the stricter standard.
+   */
+  it("appends no negation to the finished scene", async () => {
+    const out = await artDirectAd({
+      productImageUrls: [],
+      headline: "Meta campaigns in 60 seconds.",
+      cta: "Start free",
+    });
+    const appended = out.prompt.replace(MOCK_SCENE, "");
+    expect(appended).not.toMatch(/\b(no|not|never|avoid|without|nothing|neither|nor)\b/i);
+  });
+
+  it("keeps the trademark backstop, stated as a fact about the frame", async () => {
     // Deliberately kept even though the brief is where it actually works: the
     // downside is another company's mark in a paid ad, not a worse picture.
     const out = await artDirectAd({ productImageUrls: [] });
-    expect(out.prompt).toMatch(/no brand name or logo belonging to any company other than this advertiser/i);
+    expect(out.prompt).toMatch(/every brand name and logo in the frame is this advertiser's own/i);
     // Still no defocus instruction anywhere — that was the contradiction.
     expect(out.prompt).not.toMatch(/out of focus/i);
   });

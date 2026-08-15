@@ -187,13 +187,34 @@ export function stripIdentityLock(prompt) {
 // square inside a tall frame, AFTER frameShape had supposedly fixed it. The lesson from
 // the image prompts applies unchanged: print the assembled prompt before trusting a rule
 // you added at the top, because something at the bottom may already contradict it.
-export const craftTail = (frameShape) => (
-  frameShape === "vertical"
-    ? "Strong contrast and one clear focal point so it reads on a phone held upright. "
-      + "Vertical 9:16 crop, no watermark."
-    : "Strong contrast and one clear focal point so it reads as a small square in a busy feed. "
-      + "Text large enough to read on a phone. Square 1:1 crop, no watermark."
-);
+/**
+ * ⚠️⚠️ THE TAIL IS EMPTY NOW, AND THAT IS THE FIX — 2026-08-15.
+ *
+ * It used to close every prompt with "Strong contrast and one clear focal point
+ * so it reads as a small square in a busy feed. Text large enough to read on a
+ * phone. Square 1:1 crop, no watermark." Measured against what it was actually
+ * doing, every clause was either a duplicate or a defect:
+ *
+ *   "Square 1:1 crop"  — the ratio IS a parameter. generateImage and editImage
+ *     both pass aspect_ratio to the model, and Google's image-generation docs say
+ *     to set the ratio there rather than in the text. Saying it twice bought
+ *     nothing and the word "crop" actively invited one: a baseline run on
+ *     2026-08-15 came back with the product panel sheared off the bottom edge.
+ *   "no watermark"     — a negative, in the last position, to a model family
+ *     whose documentation never mentions negative prompting. This file's own
+ *     doctrine is that a named prohibition summons the thing.
+ *   "Strong contrast and one clear focal point" / "Text large enough to read on
+ *     a phone" — both already stated, positively and in context, in
+ *     [HOW TO WRITE IT] in the brief. The art director writes the scene TO them;
+ *     repeating them after the scene exists changes nothing.
+ *
+ * So the tail's whole remit — "only RENDER mechanics may be appended" — turns
+ * out to be empty, because the one real render mechanic is a parameter. Kept as
+ * a function returning "" rather than deleted so the seam stays visible: if
+ * something genuinely un-promptable ever shows up, this is where it goes, and
+ * the next person can see that emptiness was a decision rather than an omission.
+ */
+export const craftTail = () => "";
 
 // How the words are rendered. One sentence per rule, stated as what to do.
 //
@@ -206,10 +227,27 @@ export const craftTail = (frameShape) => (
 // The other two clauses survive because each is a real, observed failure: a single
 // sentence arrived broken across three stacked pill blocks reading as three
 // unrelated fragments, and notebooks/screens came back filled with squiggles.
+/**
+ * ⚠️ "ONCE ONLY" WAS PRODUCING TWICE — 2026-08-15.
+ *
+ * This closed with "…fully inside the frame, and once only", and a baseline run
+ * came back with the diagnosis ad's four status labels rendered TWICE: once as
+ * rotated type down the card, again as pills beside it. Same lesson this file
+ * teaches everywhere else, on a line this file wrote: naming duplication is how
+ * you get duplication, and the last clause before the image is the loudest one.
+ *
+ * The clause was also patching the wrong layer. It exists because a duplicate
+ * append once printed a headline twice — and `mentions()` below already stops
+ * that append from happening, so the guard's guard was the only thing left
+ * naming the failure.
+ *
+ * Stated now as what the frame contains: each string appears where the scene
+ * puts it. Nothing here describes an error, so there is no error to summon.
+ */
 const VERBATIM =
-  "Render each quoted string exactly as written, spelled correctly, fully inside the frame, and "
-  + "once only. A headline that wraps stays one block of type. Any other writing in the frame is "
-  + "real words or nothing.";
+  "Set each quoted string exactly as written, spelled correctly, and fully inside the frame, in "
+  + "the one place the scene gives it. A headline that wraps stays one block of type. Any other "
+  + "writing in the frame is real words.";
 
 // A BACKSTOP, not the mechanism. The real rule lives in the brief, where it can stop
 // the art director writing "a Meta ads dashboard" in the first place — which is what
@@ -217,8 +255,24 @@ const VERBATIM =
 // because the downside is a trademark in paid advertising rather than a worse
 // picture, so it is worth one sentence of insurance even knowing an appended
 // prohibition is the weaker half of the fix.
+/**
+ * ⚠️ FLIPPED POSITIVE, NOT DELETED — 2026-08-15.
+ *
+ * This read "No brand name or logo belonging to any company other than this
+ * advertiser." Worth keeping in some form: the downside is a trademark in paid
+ * advertising rather than an ugly picture. But as written it was a prohibition
+ * that NAMES other companies' logos, sitting in the final position, aimed at a
+ * model that does not take negatives — the precise construction this file warns
+ * about in four other places.
+ *
+ * The mechanism that actually works is upstream, in [HOW TO WRITE IT], where the
+ * rule binds the art director's WRITING and stops "a Meta ads dashboard" being
+ * composed in the first place. That is what kept the Meta wordmark out. This line
+ * is the backstop, so it says the same thing as a fact about the frame: every
+ * mark in it is this advertiser's. Same protection, nothing named to draw.
+ */
 const FRAME_EXCLUSIONS =
-  "No brand name or logo belonging to any company other than this advertiser.";
+  "Every brand name and logo in the frame is this advertiser's own.";
 
 /**
  * Has the model already worked this string into its own prompt?

@@ -1,0 +1,211 @@
+#!/usr/bin/env node
+/**
+ * creative-lab.mjs — the tight loop for judging ad-image quality.
+ *
+ * A full campaign build is the wrong instrument for tuning creative: it costs a
+ * plan, a cohort brief, a copy pass and three images to see ONE change to the
+ * art director, it takes minutes, and half of what it exercises is not the thing
+ * under test. This runs the real generation path for N angles and nothing else.
+ *
+ * It calls artDirectAd + generateImage/editImage — THE SAME functions the
+ * campaign build calls — so a prompt seen here is the prompt production sends.
+ * Anything re-created rather than imported would drift and quietly stop being
+ * evidence.
+ *
+ * Pulls the real brand kit from the database by account email, so what it
+ * generates is what THAT advertiser would actually get.
+ *
+ * Usage:
+ *   node scripts/creative-lab.mjs --email garwing@blot.dev --dry
+ *   node scripts/creative-lab.mjs --email garwing@blot.dev --angles 3
+ *   node scripts/creative-lab.mjs --email garwing@blot.dev --label baseline
+ *   node scripts/creative-lab.mjs --email garwing@blot.dev --ref <assetId> --fidelity exact
+ *
+ * Output: <outdir>/<label>/ad<N>.png + prompt<N>.txt + index.md
+ *
+ * COST: one Fal image per angle. --dry writes the prompts and spends nothing,
+ * which is the mode to use when you are changing prompt text and want to READ
+ * what changed before paying to look at it.
+ */
+
+import "dotenv/config";
+import { config as loadEnv } from "dotenv";
+import { createClient } from "@supabase/supabase-js";
+import fs from "node:fs";
+import path from "node:path";
+import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
+import { registerForAdIndex } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
+import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
+import { generateImage } from "@/services/fal/generateImage";
+import { editImage } from "@/services/fal/editImage";
+import { buildBrandKit } from "@/lib/brand/buildBrandKit";
+
+loadEnv({ path: ".env.local" });
+
+const args = process.argv.slice(2);
+const flag = (n) => args.includes(`--${n}`);
+const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
+const die = (m) => { console.error(`✗ ${m}`); process.exit(1); };
+
+const EMAIL = opt("email", "garwing@blot.dev");
+const DRY = flag("dry");
+const LABEL = opt("label", DRY ? "dry" : "run");
+const N = Number(opt("angles", "3"));
+const REF_ASSET = opt("ref", null);
+const FIDELITY = opt("fidelity", "exact");
+const OUT = opt("out", "/tmp/creative-lab");
+
+/**
+ * The angles are FIXED, and that is the point. Judging a prompt change means
+ * holding everything else still: same business, same angles, same slots, so a
+ * difference between two runs is the change and not a different brief.
+ *
+ * These are the three the owner actually asked for on 2026-08-15, which is why
+ * they are the benchmark — the ads they produced are the ones he called low
+ * quality, so they are the bar to beat.
+ */
+const ANGLES = [
+  {
+    label: "Automation: Meta Ads That Run Themselves",
+    hook: "Meta campaigns in 60 seconds.",
+    buyer_reason: "They are running Meta ads by hand or paying an agency, and want the same output in seconds.",
+    angle_strategy: "effort_saving",
+    awareness: "solution_aware",
+    headline: "Meta campaigns in 60 seconds.",
+    cta: "Start free",
+  },
+  {
+    label: "Campaign Diagnosis: Find Where Your Budget's Leaking",
+    hook: "Losing money on Meta ads? Blot tells you why.",
+    buyer_reason: "They watch ad spend disappear with no explanation of where it went.",
+    angle_strategy: "pain",
+    awareness: "problem_aware",
+    headline: "Where is your ad budget leaking?",
+    cta: "Find the leak",
+  },
+  {
+    label: "3-Month Money-Back Guarantee",
+    hook: "Make your subscription fee back in 3 months or we refund it.",
+    buyer_reason: "They have seen Blot and not committed; the guarantee removes the money risk.",
+    angle_strategy: "risk_reversal",
+    awareness: "product_aware",
+    headline: "3 months to ROI or your money back",
+    cta: "Start risk-free",
+  },
+];
+
+// ── Load the real advertiser ────────────────────────────────────────────────
+
+const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SECRET_KEY);
+const { data: users } = await supabase.auth.admin.listUsers({ perPage: 200 });
+const user = (users?.users || []).find((u) => u.email === EMAIL);
+if (!user) die(`No auth user for ${EMAIL}`);
+
+const kit = await buildBrandKit(supabase, user.id);
+if (!kit) die(`No brand kit for ${EMAIL}`);
+
+const { data: products } = await supabase
+  .from("products").select("id, title, description, price_cents")
+  .eq("user_id", user.id).order("created_at", { ascending: false }).limit(1);
+const product = products?.[0] || null;
+
+let refUrl = null;
+if (REF_ASSET) {
+  const { data: a } = await supabase.from("assets").select("storage_path").eq("id", REF_ASSET).maybeSingle();
+  if (!a?.storage_path) die(`No asset ${REF_ASSET}`);
+  const { data: signed } = await supabase.storage.from("assets").createSignedUrl(a.storage_path, 3600);
+  refUrl = signed?.signedUrl || die("Could not sign the reference asset");
+}
+
+const business = {
+  name: kit.business_name,
+  industry: kit.industry,
+  description: kit.business_description,
+  audience: kit.target_audience,
+};
+/**
+ * ⚠️ THE NESTED SHAPE, not the flat one. generateOneCreative passes
+ * `ctx.brand.visual` from buildCreativePhaseContext — whose keys are the brand
+ * kit's NORMALIZED `colors` / `typography`, not the raw `brand_colors` /
+ * `typography_styles` columns. Reading the raw names off the flat kit yields
+ * undefined and the harness generates with NO palette, which looks like a
+ * finding about the art director and is really a bug in the instrument. Mirrors
+ * buildCreativePhaseContext's `visual` block exactly.
+ */
+const brand = {
+  colors: kit.colors || [],
+  typography: kit.typography || [],
+  visual_style_tags: kit.visual_style_tags || [],
+  photography_style: kit.photography_style || null,
+  visual_profile: kit.visual_profile || null,
+};
+const businessType = resolveBusinessType({
+  industry: business.industry, description: business.description, hasProductPhoto: Boolean(refUrl),
+});
+
+const dir = path.join(OUT, LABEL);
+fs.mkdirSync(dir, { recursive: true });
+
+console.log(`\n${business.name} · ${business.industry} · type=${businessType}`);
+console.log(`brand colours: ${JSON.stringify(brand.colors)}`);
+console.log(`visual_style_tags: ${JSON.stringify(kit.visual_style_tags)}  photography_style: ${kit.photography_style}`);
+console.log(`product: ${product?.title} ${product?.price_cents ? `$${product.price_cents / 100}` : "(no price)"}`);
+console.log(`mode: ${refUrl ? `image-to-image (${FIDELITY})` : "text-to-image"}  angles: ${N}  label: ${LABEL}\n`);
+
+// ── Generate ────────────────────────────────────────────────────────────────
+
+const rows = [];
+for (let i = 0; i < Math.min(N, ANGLES.length); i++) {
+  const angle = ANGLES[i];
+  const peers = [...Array(Math.min(N, ANGLES.length)).keys()]
+    .filter((j) => j !== i).map((j) => registerForAdIndex(j, businessType));
+
+  const drafted = await artDirectAd({
+    product, business, angle, brand,
+    headline: angle.headline,
+    cta: angle.cta,
+    callouts: [],
+    assignedRegister: registerForAdIndex(i, businessType),
+    peerRegisters: [...new Set(peers)],
+    brandMark: { name: business.name, hasArtwork: false },
+    productImageUrls: refUrl ? [refUrl] : [],
+    frameShape: "square",
+  });
+
+  const prompt = typeof drafted === "string" ? drafted : (drafted?.prompt || drafted?.scene || "");
+  if (!prompt) { console.log(`  ✗ ad${i}: art director returned nothing`); continue; }
+
+  const words = prompt.split(/\s+/).length;
+  const negs = (prompt.match(/\b(no|not|never|avoid|without|nothing|neither|nor|exclude)\b/gi) || []).length;
+  const hexes = (prompt.match(/#[0-9A-Fa-f]{6}/g) || []).length;
+  console.log(`  ad${i} [${registerForAdIndex(i, businessType)}] ${words}w · ${negs} negations · ${hexes} hex`);
+
+  fs.writeFileSync(path.join(dir, `prompt${i}.txt`), prompt);
+  rows.push({ i, angle: angle.label, register: registerForAdIndex(i, businessType), words, negs, hexes });
+
+  if (DRY) continue;
+
+  const res = refUrl
+    ? await editImage({ imageUrls: [refUrl], instruction: prompt, aspectRatio: "1:1", needsText: true })
+    : await generateImage({ instruction: prompt, aspectRatio: "1:1", needsText: true });
+
+  if (!res?.ok) { console.log(`     ✗ ${res?.error || "generation failed"}`); continue; }
+  const buf = Buffer.from(await (await fetch(res.url)).arrayBuffer());
+  fs.writeFileSync(path.join(dir, `ad${i}.png`), buf);
+  console.log(`     ✓ ad${i}.png  ${res.model} ${res.width}x${res.height}`);
+}
+
+const avg = (k) => (rows.reduce((s, r) => s + r[k], 0) / (rows.length || 1)).toFixed(1);
+fs.writeFileSync(path.join(dir, "index.md"), [
+  `# ${LABEL} — ${business.name}`,
+  `mode: ${refUrl ? `i2i ${FIDELITY}` : "t2i"} · type: ${businessType}`,
+  "",
+  "| ad | register | words | negations | hex |",
+  "|---|---|---|---|---|",
+  ...rows.map((r) => `| ${r.i} ${r.angle} | ${r.register} | ${r.words} | ${r.negs} | ${r.hexes} |`),
+  "",
+  `**avg ${avg("words")} words · ${avg("negs")} negations · ${avg("hexes")} hex codes**`,
+].join("\n"));
+
+console.log(`\naverages: ${avg("words")} words · ${avg("negs")} negations · ${avg("hexes")} hex`);
+console.log(`→ ${dir}\n`);

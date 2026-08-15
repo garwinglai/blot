@@ -98,16 +98,42 @@ describe("the brief and the tail agree with each other", () => {
 
   it("a square ad never says 9:16 anywhere in the prompt", () => {
     const p = assembled("square");
-    expect(p).toMatch(/Square 1:1 crop/);
     expect(p).not.toMatch(/9:16/);
   });
 
-  it("the tail alone carries the crop, since it is appended last", () => {
-    expect(craftTail("vertical")).toMatch(/Vertical 9:16 crop/);
-    expect(craftTail("square")).toMatch(/Square 1:1 crop/);
+  /**
+   * ⚠️ THE CROP MOVED OUT OF THE PROMPT ENTIRELY — 2026-08-15.
+   *
+   * The tail used to close every prompt with "Square 1:1 crop" / "Vertical 9:16
+   * crop", and this file used to assert that. It was always redundant:
+   * generateImage and editImage both pass aspect_ratio to the model, which is
+   * where Google's docs say the ratio belongs. Saying it again in the text bought
+   * nothing, and "crop" invited one — a baseline run came back with the product
+   * panel sheared off the bottom edge.
+   *
+   * So the shape now lives in exactly one place per surface: the PARAMETER for
+   * the render, and the brief's opening line for the COMPOSITION. The tail is
+   * empty, and these assert that it stays empty.
+   */
+  it("the tail adds nothing — the ratio is a parameter, not prompt text", () => {
+    expect(craftTail("vertical")).toBe("");
+    expect(craftTail("square")).toBe("");
+    expect(craftTail(undefined)).toBe("");
   });
 
-  it("defaults to square", () => {
-    expect(craftTail(undefined)).toMatch(/Square 1:1 crop/);
+  // The contrast and legibility guidance the tail used to append lives here now,
+  // stated positively and BEFORE the scene is written, so the art director
+  // composes to it instead of being argued with afterwards.
+  it("states the craft floor in the brief, with and without a product photo", () => {
+    for (const hasProductPhoto of [true, false]) {
+      const brief = buildArtDirectorPrompt({ ...base, hasProductPhoto });
+      expect(brief).toMatch(/strong contrast/i);
+      expect(brief).toMatch(/readable at thumbnail size/i);
+    }
+  });
+
+  it("no prompt talks about cropping, in either shape", () => {
+    expect(assembled("square")).not.toMatch(/\bcrop\b/i);
+    expect(assembled("vertical")).not.toMatch(/\bcrop\b/i);
   });
 });

@@ -35,10 +35,10 @@ beforeEach(() => {
 });
 
 describe("the duplicate-text guard", () => {
-  it("says each string appears once only", async () => {
+  it("says where each string goes, without naming duplication", async () => {
     withPrompt("A laptop on a desk with the headline set in a bar across the top");
     const out = await artDirectAd({ headline: "Launch in 60 seconds", productImageUrls: [] });
-    expect(out.prompt).toMatch(/once only/i);
+    expect(out.prompt).toMatch(/in the one place the scene gives it/i);
   });
 
   it("still re-states a headline the model actually dropped", async () => {
@@ -75,7 +75,7 @@ describe("the duplicate-text guard", () => {
   it("keeps the once-only rule as a backstop for anything that still slips through", async () => {
     withPrompt("A desk scene, no text of any kind");
     const out = await artDirectAd({ headline: "Launch in 60 seconds", productImageUrls: [] });
-    expect(out.prompt).toMatch(/once only/i);
+    expect(out.prompt).toMatch(/in the one place the scene gives it/i);
   });
 });
 
@@ -92,14 +92,14 @@ describe("one headline, one lockup", () => {
     // Observed: notebooks and screens filled with squiggle-text.
     withPrompt("A notebook beside a laptop");
     const out = await artDirectAd({ headline: "Done in seconds", productImageUrls: [] });
-    expect(out.prompt).toMatch(/real words or nothing/i);
+    expect(out.prompt).toMatch(/writing in the frame is real words/i);
   });
 
   it("stays quiet when the ad carries no text at all", async () => {
     withPrompt("A silent product scene with no text");
     const out = await artDirectAd({ productImageUrls: [] });
-    expect(out.prompt).not.toMatch(/once only/i);
-    expect(out.prompt).not.toMatch(/real words or nothing/i);
+    expect(out.prompt).not.toMatch(/in the one place the scene gives it/i);
+    expect(out.prompt).not.toMatch(/writing in the frame is real words/i);
   });
 });
 
@@ -112,7 +112,7 @@ describe("what must never appear in the frame", () => {
     // rather than aesthetic.
     withPrompt("A laptop showing a chat panel");
     const out = await artDirectAd({ productImageUrls: [] });
-    expect(out.prompt).toMatch(/belonging to any company other than this advertiser/i);
+    expect(out.prompt).toMatch(/every brand name and logo in the frame is this advertiser's own/i);
   });
 
   it("applies even when the ad carries no text of its own", async () => {
@@ -120,8 +120,8 @@ describe("what must never appear in the frame", () => {
     // attached to the text guard.
     withPrompt("A silent product scene");
     const out = await artDirectAd({ productImageUrls: [] });
-    expect(out.prompt).toMatch(/belonging to any company other than this advertiser/i);
-    expect(out.prompt).not.toMatch(/once only/i);
+    expect(out.prompt).toMatch(/every brand name and logo in the frame is this advertiser's own/i);
+    expect(out.prompt).not.toMatch(/in the one place the scene gives it/i);
   });
 
   it("never appends a defocus order, which is what fought the craft floor", async () => {
