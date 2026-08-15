@@ -34,7 +34,8 @@ import { createClient } from "@supabase/supabase-js";
 import fs from "node:fs";
 import path from "node:path";
 import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
-import { registerForAdIndex } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
+import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
+import { registerForAdIndex, hexes } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
 import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 import { generateImage } from "@/services/fal/generateImage";
 import { editImage } from "@/services/fal/editImage";
@@ -54,6 +55,18 @@ const N = Number(opt("angles", "3"));
 const REF_ASSET = opt("ref", null);
 const FIDELITY = opt("fidelity", "exact");
 const OUT = opt("out", "/tmp/creative-lab");
+/**
+ * ⚠️ WHICH i2i PATH. These are two different pipelines and conflating them produced
+ * a false finding on 2026-08-15 ("image-to-image is broken"):
+ *   reference — a shared AD whose layout is being copied. Goes to `referenceAdUrls`
+ *               in production, buildReplicationInstruction, no art direction on exact.
+ *   seed      — a photo of the PRODUCT to build a new ad around. Goes to
+ *               `productImageUrls`, hits the identity lock, art-directed normally.
+ * Passing an ad down the seed path tells the model the other company's ad IS the
+ * product to preserve, and it obeys. Default is `reference`, because that is what a
+ * user sharing an ad actually means.
+ */
+const MODE = opt("mode", "reference");
 
 /**
  * The angles are FIXED, and that is the point. Judging a prompt change means
@@ -150,7 +163,7 @@ console.log(`\n${business.name} · ${business.industry} · type=${businessType}`
 console.log(`brand colours: ${JSON.stringify(brand.colors)}`);
 console.log(`visual_style_tags: ${JSON.stringify(kit.visual_style_tags)}  photography_style: ${kit.photography_style}`);
 console.log(`product: ${product?.title} ${product?.price_cents ? `$${product.price_cents / 100}` : "(no price)"}`);
-console.log(`mode: ${refUrl ? `image-to-image (${FIDELITY})` : "text-to-image"}  angles: ${N}  label: ${LABEL}\n`);
+console.log(`mode: ${refUrl ? `${MODE} (${FIDELITY})` : "text-to-image"}  angles: ${N}  label: ${LABEL}\n`);
 
 // ── Generate ────────────────────────────────────────────────────────────────
 
@@ -159,6 +172,43 @@ for (let i = 0; i < Math.min(N, ANGLES.length); i++) {
   const angle = ANGLES[i];
   const peers = [...Array(Math.min(N, ANGLES.length)).keys()]
     .filter((j) => j !== i).map((j) => registerForAdIndex(j, businessType));
+
+  /**
+   * ⚠️ THE REFERENCE PATH IS A DIFFERENT PIPELINE, not artDirectAd with an extra
+   * image, and wiring it as the latter cost a whole false finding on 2026-08-15
+   * ("image-to-image is broken"). In generateOneCreative a shared ad arrives as
+   * `referenceAdUrls`, takes its own branch (~line 246), and on EXACT fidelity
+   * deliberately SKIPS art direction entirely — describing a picture in words and
+   * re-rendering it cannot return the original, which is the whole point of asking
+   * for the same layout back. `productImageUrls` stays empty on that branch.
+   *
+   * So this mirrors that branch rather than the seed one: buildReplicationInstruction
+   * with the reference as the only image, and no scene written for it.
+   */
+  if (refUrl && MODE === "reference") {
+    const instruction = buildReplicationInstruction({
+      elements: [],
+      headline: angle.headline,
+      priceLabel: product?.price_cents ? `$${product.price_cents / 100}` : null,
+      productFacts: business.description,
+      fidelity: FIDELITY,
+      brandName: business.name,
+      brandColors: hexes(brand.colors),
+      businessType,
+    });
+    const words = instruction.split(/\s+/).length;
+    const negs = (instruction.match(/\b(no|not|never|avoid|without|nothing|neither|nor)\b/gi) || []).length;
+    console.log(`  ad${i} [replicate:${FIDELITY}] ${words}w · ${negs} negations`);
+    fs.writeFileSync(path.join(dir, `prompt${i}.txt`), instruction);
+    rows.push({ i, angle: angle.label, register: `replicate:${FIDELITY}`, words, negs, hexes: 0 });
+    if (!DRY) {
+      const r = await editImage({ imageUrls: [refUrl], instruction, aspectRatio: "1:1", needsText: true });
+      if (!r?.ok) { console.log(`     ✗ ${r?.error}`); continue; }
+      fs.writeFileSync(path.join(dir, `ad${i}.png`), Buffer.from(await (await fetch(r.url)).arrayBuffer()));
+      console.log(`     ✓ ad${i}.png  ${r.model}`);
+    }
+    continue;
+  }
 
   const drafted = await artDirectAd({
     product, business, angle, brand,
@@ -186,11 +236,11 @@ for (let i = 0; i < Math.min(N, ANGLES.length); i++) {
 
   const words = prompt.split(/\s+/).length;
   const negs = (prompt.match(/\b(no|not|never|avoid|without|nothing|neither|nor|exclude)\b/gi) || []).length;
-  const hexes = (prompt.match(/#[0-9A-Fa-f]{6}/g) || []).length;
-  console.log(`  ad${i} [${registerForAdIndex(i, businessType)}] ${words}w · ${negs} negations · ${hexes} hex`);
+  const hexCount = (prompt.match(/#[0-9A-Fa-f]{6}/g) || []).length;
+  console.log(`  ad${i} [${registerForAdIndex(i, businessType)}] ${words}w · ${negs} negations · ${hexCount} hex`);
 
   fs.writeFileSync(path.join(dir, `prompt${i}.txt`), prompt);
-  rows.push({ i, angle: angle.label, register: registerForAdIndex(i, businessType), words, negs, hexes });
+  rows.push({ i, angle: angle.label, register: registerForAdIndex(i, businessType), words, negs, hexes: hexCount });
 
   if (DRY) continue;
 
