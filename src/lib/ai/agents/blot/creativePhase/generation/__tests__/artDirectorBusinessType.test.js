@@ -110,13 +110,23 @@ describe("the craft constraints reach the art director BEFORE it writes", () => 
     expect(briefFor("B2B SaaS platform")).toMatch(/not the limit of what you may do/i);
   });
 
-  it("forbids naming another company AT THE POINT THE SCENE IS WRITTEN, and names the trap", () => {
+  // ⚠️ REPHRASED 2026-08-15. This used to require the brief to NAME the trap —
+  // "not even the platform this product works with", plus "a Meta ads dashboard",
+  // "a Shopify admin", "a Slack thread" as worked examples. The rule was right and
+  // the phrasing leaked: the art director echoed its shape into scenes reading "no
+  // readable brand names or logos anywhere", handing an image model that cannot
+  // process a negation three competitor names and a prohibition.
+  //
+  // What has to hold is that the art director is given the VOCABULARY to write
+  // instead, at the point the scene is written. That is what actually stops "a Meta
+  // ads dashboard" appearing, and it leaves nothing for the scene to prohibit.
+  it("gives the art director this advertiser's own vocabulary for every surface", () => {
     const brief = briefFor("B2B SaaS marketing automation");
-    expect(brief).toMatch(/NAME NO OTHER COMPANY/);
-    // The trap has to be named, because describing the platform a tool plugs into is
-    // the most natural thing in the world to write for software.
-    expect(brief).toMatch(/not even the platform this product works with/i);
-    expect(brief).toMatch(/Meta ads dashboard/);
+    expect(brief).toMatch(/EVERY SURFACE IN THE FRAME BELONGS TO THIS ADVERTISER/);
+    expect(brief).toMatch(/the product's own campaign panel/);
+    expect(brief).toMatch(/its results view/);
+    // And it no longer prints a competitor's name for the model to pick up.
+    expect(brief).not.toMatch(/Shopify|Slack/);
   });
 
   it("tells the art director the reader has never heard of this advertiser", () => {
@@ -265,7 +275,7 @@ describe("depicted interface content", () => {
   const brief = () => buildArtDirectorPrompt({ hasProductPhoto: false });
 
   it("allows only the advertiser's own numbers in the panel", () => {
-    expect(brief()).toMatch(/show a number only when it is one of the advertiser's own/);
+    expect(brief()).toMatch(/the numbers in the frame are the advertiser's own/);
   });
 
   // ⚠️ REVERSES the 2026-08-11 call, on the owner's instruction 2026-08-13. The old
@@ -278,10 +288,15 @@ describe("depicted interface content", () => {
     expect(brief()).not.toMatch(/may show an illustrative one/);
   });
 
-  // Stated as what to draw. Naming the failure would put numbers in the model's head.
+  // ⚠️ Stated as what to draw — and it took two goes. The previous wording, "shows
+  // its labels and states WITHOUT ANY", is itself a negation, and the art director
+  // converted it into a scene reading "No figures, no percentages" while a guarantee
+  // ad in the same batch still rendered "94%". It summoned the thing AND failed to
+  // prevent it, so the rule now lists what the interface does carry.
   it("says what an interface shows when no real figure exists", () => {
-    expect(brief()).toMatch(/shows its labels and states without any/);
-    expect(brief()).toMatch(/a chart shaped by its bars alone/);
+    expect(brief()).toMatch(/the interface speaks in words and shapes instead/);
+    expect(brief()).toMatch(/bars carry the meaning by their height/);
+    expect(brief()).not.toMatch(/without any/);
   });
 
   it("puts the advertiser's real price in the facts so there is a number to prefer", () => {
@@ -347,7 +362,7 @@ describe("the advertiser's mark", () => {
   it("names the LAST image as the logo when artwork is attached", () => {
     const b = buildArtDirectorPrompt({ brandMark: { name: "Blot", hasArtwork: true } });
     expect(b).toMatch(/LAST image attached is this advertiser's own logo for Blot/);
-    expect(b).toMatch(/reproduced exactly as given and never/);
+    expect(b).toMatch(/reproduced exactly as given/);
   });
 
   it("falls back to the name as plain type when there is no artwork", () => {
@@ -360,7 +375,11 @@ describe("the advertiser's mark", () => {
     for (const hasArtwork of [true, false]) {
       const b = buildArtDirectorPrompt({ brandMark: { name: "Blot", hasArtwork } });
       expect(b).toMatch(/small in one corner/);
-      expect(b).toMatch(/not the subject|never becomes the subject/);
+      // ⚠️ Was /not the subject|never becomes the subject/ — three negations in two
+      // sentences, echoed back in scenes as "a quiet brand signature, not competing
+      // with anything". Size and placement are all it ever meant, so that is what it
+      // says and what this checks.
+      expect(b).toMatch(/sits in the margin|sits quietly in the margin/);
     }
   });
 
@@ -384,9 +403,15 @@ describe("the interface crop", () => {
     expect(b).toMatch(/readable on a phone/);
   });
 
-  it("names the failure it is preventing", () => {
+  // ⚠️ RENAMED AND REVERSED 2026-08-15. It used to require the brief to NAME the
+  // failure — "a picture of a computer rather than an ad for this product" — which
+  // is a good diagnosis written as a thing to avoid, and the scenes echoed it back
+  // as "No device body is visible", "no room or desk". The SIZE SPEC is the half
+  // that fixed "screen too small to read", so it carries the rule alone now.
+  it("specifies the crop as a fraction of the frame, not as a failure to avoid", () => {
     const b = buildArtDirectorPrompt({ hasProductPhoto: false, business: { industry: "SaaS" } });
-    expect(b).toMatch(/picture of a computer rather than an ad/);
+    expect(b).toMatch(/fills at least half the frame/);
+    expect(b).not.toMatch(/picture of a computer/);
   });
 
   it("does NOT impose it on a physical product, where the whole object is the shot", () => {

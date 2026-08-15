@@ -373,13 +373,18 @@ export function buildArtDirectorPrompt({
       "",
       "[THE ADVERTISER'S MARK — SMALL]",
       brandMark.hasArtwork
+        // ⚠️ "it is not the subject, it does not go in the middle, it never competes" —
+        // three negations in two sentences, and the scenes came back echoing "a quiet
+        // brand signature, not competing with anything". Stated as placement and size,
+        // which is all this ever meant.
         ? `The LAST image attached is this advertiser's own logo${named}. Place it small in one `
-          + "corner, at the size a brand signs off an ad, reproduced exactly as given and never "
-          + "redrawn. It sits quietly: it is not the subject, it does not go in the middle, and "
-          + "nothing in the composition should have to move to make room for it."
+          + "corner, at the size a brand signs off an ad, reproduced exactly as given. It sits "
+          + "quietly in the margin the composition already leaves it, and the shot reads the "
+          + "same with or without it."
         : `Set this advertiser's name${named ? named.replace(" for ", " — ") : ""} small in one `
-          + "corner as plain clean type, at the size a brand signs off an ad. A signature, not "
-          + "a headline: it never competes with the claim and it never becomes the subject.",
+          + "corner as plain clean type, at the size a brand signs off an ad. A signature: it "
+          + "sits in the margin at a fraction of the headline's size, and the claim stays the "
+          + "loudest thing in the frame.",
       "This mark is in ADDITION to the text budget above — it does not use up any of those "
       + "strings and it does not count as a caption or a label.",
     );
@@ -650,13 +655,16 @@ export function buildArtDirectorPrompt({
     // The rule itself is good and is why "screen too small to read" stopped happening.
     // It just has to fire when there IS a screen, not decide that there is one.
     ...(businessType === "saas" || businessType === "app"
+      // ⚠️ "A whole device sitting in a room, or a screen small enough that its text turns
+      // to texture, is a picture of a computer rather than an ad" — a correct diagnosis
+      // written as two things to avoid, and the scenes echoed it back as "No device body
+      // is visible", "no room or desk". The size spec is the half that works, so lead with
+      // it and drop the counter-example.
       ? ["IF this shot shows an interface, frame it TIGHT: the screen, panel or card fills at "
-        + "least half the frame, cropped so its words are readable on a phone. A whole device "
-        + "sitting in a room, or a screen small enough that its text turns to texture, is a "
-        + "picture of a computer rather than an ad for this product. The device's own body and "
-        + "bezel may run off the edge to buy that size. Every WORD in the shot — the headline, "
-        + "the interface's own text, the mark — sits complete inside the frame with clear space "
-        + "around it, and the panel carrying them reads as a whole object. "
+        + "least half the frame, close enough that its words are readable on a phone. The "
+        + "device's own body and bezel may run off the edge to buy that size. Every WORD in the "
+        + "shot — the headline, the interface's own text, the mark — sits complete inside the "
+        + "frame with clear space around it, and the panel carrying them reads as a whole object. "
         // ⚠️ THE HARDWARE IS A PROP, AND IT IS NOT APPLE'S. Dogfooded 2026-08-13: three
         // campaign ads opened their scene with the words "A MacBook laptop", and the ad
         // that shipped had "MacBook Pro" legible on the bezel — another company's
@@ -704,15 +712,23 @@ export function buildArtDirectorPrompt({
     // The STRING CAP stays, and it is the half that fixed the actual defect: the ad that
     // rendered "Comi-on campaign" twice had six invented strings competing for the
     // model's spelling budget.
-    "Every word visible inside the depicted interface should be one that belongs there: a label, "
-    + "a status, a step name. Figures are the exception, and the rule for them is simple: show a "
-    + "number only when it is one of the advertiser's own from the facts above — a price, a "
-    + "guarantee window, the terms of the live offer. Those are true and they are worth showing. "
-    + "When the facts above carry no number, the interface shows its labels and states without "
-    + "any: a status pill, a step name, a progress row, a chart shaped by its bars alone. That is "
-    + "what a real screenshot looks like with the customer's data left out, and it renders more "
-    + "sharply besides. Keep the whole interface to at most FOUR short strings: fewer strings "
-    + "render sharper, and a single misspelled word in the picture makes the ad unusable.",
+    // ⚠️ THIS RULE FAILED IN BOTH DIRECTIONS AT ONCE — 2026-08-15. It closed with "the
+    // interface shows its labels and states WITHOUT ANY", and the art director converted
+    // that straight into a scene reading "No figures, no percentages" — putting the word
+    // percentage in front of an image model that cannot process the "no". Meanwhile a
+    // guarantee ad in the same batch still rendered "94%". So the negative phrasing both
+    // summoned the thing and failed to prevent it, which is the whole case for stating
+    // the rule as a list of what the interface DOES carry.
+    "Every word visible inside the depicted interface is one that belongs there: a label, a "
+    + "status, a step name. Figures follow one rule — the numbers in the frame are the "
+    + "advertiser's own, from the facts above: a price, a guarantee window, the terms of the "
+    + "live offer. Those are true and worth showing. Where the facts above carry no number, "
+    + "the interface speaks in words and shapes instead, which is what a real screenshot looks "
+    + "like with the customer's data left out and renders more sharply besides: a status pill "
+    + "reading \"Active\", a step name, a progress row filled part-way, a chart whose bars carry "
+    + "the meaning by their height. Keep the whole interface to at most FOUR short strings — "
+    + "fewer strings render sharper, and one misspelled word in the picture makes the ad "
+    + "unusable.",
   );
 
   parts.push(
@@ -767,11 +783,17 @@ export function buildArtDirectorPrompt({
     // the owner's budget. The rule has to bind the WRITING, and it has to name the
     // trap, because describing the platform a tool plugs into is the single most
     // natural thing to write for software.
-    "- NAME NO OTHER COMPANY, not even the platform this product works with. Writing \"a Meta ads "
-    + "dashboard\", \"a Shopify admin\", \"a Slack thread\" puts that company's real wordmark in a "
-    + "paid ad. Describe the surface generically instead — \"the product's own campaign panel\", "
-    + "\"an order list\" — and let the chrome be this advertiser's colours. No real brand, logo, or "
-    + "celebrity, anywhere, including on any screen in the shot.",
+    // ⚠️ The trap is real and the phrasing was the problem: this named three competitor
+    // products as examples, and the art director echoed the shape into scenes reading "no
+    // readable brand names or logos anywhere". Give it the vocabulary to USE instead —
+    // that is what actually stops "a Meta ads dashboard" being written, and it leaves
+    // nothing for the scene to prohibit downstream.
+    "- EVERY SURFACE IN THE FRAME BELONGS TO THIS ADVERTISER. Software plugs into other "
+    + "companies, and naming one in the scene puts its real wordmark in a paid ad — so write "
+    + "the surface in this product's own terms: \"the product's own campaign panel\", \"its "
+    + "results view\", \"an order list\", \"a message thread\", with the chrome in this "
+    + "advertiser's colours. Every person, mark and product in the shot is this advertiser's "
+    + "own or an anonymous one.",
   );
 
   // Last, so it is the freshest instruction in the brief — the same reason the crop tail
