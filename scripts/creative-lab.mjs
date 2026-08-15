@@ -173,7 +173,16 @@ for (let i = 0; i < Math.min(N, ANGLES.length); i++) {
   });
 
   const prompt = typeof drafted === "string" ? drafted : (drafted?.prompt || drafted?.scene || "");
-  if (!prompt) { console.log(`  ✗ ad${i}: art director returned nothing`); continue; }
+  if (!prompt) {
+    // ⚠️ THIS IS NOT WHAT PRODUCTION DOES, and reporting it as a result cost a
+    // false finding on 2026-08-15 ("the pipeline can return no ad at all").
+    // generateOneCreative does `directed?.prompt || buildAdInstruction({...})`,
+    // so a schema-invalid art direction falls back to a TEMPLATE prompt and the
+    // ad still renders. Wiring that fallback in here is the right fix; until it
+    // is, the skip is labelled so nobody reads it as a pipeline failure again.
+    console.log(`  ~ ad${i}: art director returned nothing — LAB SKIPS, production would fall back to buildAdInstruction`);
+    continue;
+  }
 
   const words = prompt.split(/\s+/).length;
   const negs = (prompt.match(/\b(no|not|never|avoid|without|nothing|neither|nor|exclude)\b/gi) || []).length;
