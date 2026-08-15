@@ -12,17 +12,34 @@ export const HERO_V2 = {
   },
   subhead:
     "The only AI that will run your entire Meta campaign from start to finish, with the goal to drive more customers.",
-  // Signup CTA. The ask is the website, not the click: the URL typed here is
-  // carried through signup and answers onboarding step 1 (see pendingWebsite.js),
-  // so the button label is the next step, not a pitch.
-  ctaPrimary: "Get Started",
-  urlPlaceholder: "www.website.com",
+  // Signup CTA, used at the top of the page and again at the bottom.
+  //
+  // Names what the click produces. "Get Started" is true of every button ever
+  // made, and it left the reader to guess what starts. "Campaign" is also the
+  // honest word for what onboarding actually ends in — "Analyze my campaign"
+  // would sell an audit this product doesn't hand back, and would assume the
+  // reader already runs Meta ads, which most of the people this page is for
+  // don't.
+  //
+  // ⚠️ "for free" is a claim the product has to honor. It holds because the
+  // onboarding paywall is skippable and SIGNUP_GRANT covers about one campaign.
+  // If either changes, this line is the first thing that becomes a lie.
+  //
+  // NOTE: this used to sit beside a `urlPlaceholder` field whose typed URL rode
+  // a cookie into onboarding step 1. Both are gone — see StartCta.jsx.
+  ctaPrimary: "Create a campaign for free",
   // Checks under the CTA. {signup} is filled in-component from SIGNUP_GRANT.
+  //
+  // ⚠️ LENGTH IS A LAYOUT CONSTRAINT. These sit two-up on mobile, so the two
+  // longest strings share a row about 160px wide. "No credit card trial" and
+  // "Made for business owners" were trimmed to fit — at their old lengths the
+  // pair overflowed a 390px screen and each wrapped to a second line, which is
+  // what made one-per-line the only option before. Keep new points this short.
   proofPoints: [
     "{signup} free credits",
-    "No credit card trial",
+    "No credit card",
     "Ad agency level AI",
-    "Made for business owners",
+    "For business owners",
   ],
   // The calls Blot makes, panning left to right under the ad strip. Every one
   // is signal then move: the number Blot saw, and what it decided to do about
@@ -536,48 +553,84 @@ export const CHALLENGE = {
   modal: {
     title: "Money-back challenge",
     refundLabel: "We refund",
-    // BI-ANNUAL ONLY. The monthly term was dropped: a one-month challenge is a
-    // month of ad spend to prove almost nothing, and it let someone claim a
-    // refund before a single optimization cycle had run. With one term there is
-    // nothing to switch between, so the tab control went with it.
+    // Screen readers only. The two chips say "Light" and "Pro" already, and a
+    // visible heading over a two-item switch is a label explaining a label.
+    planPickerLabel: "Choose a plan",
+    // BI-ANNUAL ONLY, still — the plan they buy is the six-month one, and the
+    // six-month fee is what gets refunded. The CHALLENGE is three months of that
+    // term. The monthly plan was dropped from the offer entirely: a one-month
+    // challenge is a month of ad spend to prove almost nothing, and it let
+    // someone claim a refund before a single optimization cycle had run. With
+    // one plan there is nothing to switch between, so the tab control went too.
     interval: "semiannual",
-    // Opens with the scope limit ("your first six months") rather than stating
-    // it as a separate disclaimer underneath. The run requirement isn't repeated
-    // here either — rule 1 in the table carries it.
+    // Two short sentences: what to do, then what we owe you. The whole offer has
+    // to survive one read at a glance, so this states the deal and nothing else
+    // — no term mechanics, no scope limits. The rules below carry those.
+    //
+    // "Three months of running campaigns" is doing quiet work: it says the clock
+    // measures time spent running ads, not calendar time since the card was
+    // charged, without a clause explaining when the clock starts.
     promise:
-      "The challenge runs for your first six months. If your ads don't make back your subscription cost, we refund your subscription.",
-    // {price} and {spend} are filled from creditConfig in the component.
-    refund: "{price}",
-    refundNote: "Light or Pro",
+      "Subscribe to one of our bi-annual plans. If you don't make back your subscription cost within three months of running campaigns through Blot, we'll refund it.",
+    // The same promise for someone who has ALREADY subscribed. Told to "subscribe
+    // to one of our bi-annual plans" a second after doing exactly that, a new
+    // customer reads the modal as not having registered their payment.
+    promiseJoined:
+      "If you don't make back your subscription cost within three months of running campaigns through Blot, we'll refund it.",
+    // NOTE: the refund used to be a `refund: "{price}"` / `refundNote: "Light or
+    // Pro"` pair rendering "$299 or $599 (Light or Pro)". Both are gone: the
+    // component now draws a column per plan straight from the plan table, so
+    // there is no string here to fall out of step with what we charge. {spend}
+    // in the rules below is still filled from creditConfig the same way.
     rules: [
       // AT LEAST ONE, not all of them. The refund claims Blot didn't earn its fee
       // back, which only holds if Blot built something — and this is the one rule
       // that's a database fact rather than a judgment call at verification time.
       // Scoped to one so an advertiser who arrives with live Meta campaigns keeps
       // optimizing what's already running instead of rebuilding it.
-      { name: "Build in Blot", detail: "At least one campaign created and launched from Blot." },
-      // 120 of ~182 days. NOT required to be consecutive: over six months a
-      // stockout or a slow season shouldn't void the whole thing, and total days
-      // is the honest test of whether they ran ads through Blot.
-      { name: "Run ads", detail: "120 days actually running, spread out however you like." },
+      //
+      // The 30-day deadline is here rather than in a disclaimer because it's the
+      // rule that starts the clock: without it a term could open in month five of
+      // a prepaid six and close after the subscription had already lapsed.
+      {
+        name: "Launch in Blot",
+        detail: "At least one campaign live from Blot within 30 days of subscribing.",
+      },
+      // 60 of ~91 days. NOT required to be consecutive: over three months a
+      // stockout or a slow fortnight shouldn't void the whole thing, and total
+      // days is the honest test of whether they ran ads through Blot.
+      { name: "Run ads", detail: "60 days actually running, spread out however you like." },
       // Why a spend floor exists: without one, $1/day for the full window can
       // never clear the fee, so it would be an automatic refund. 3x means they
-      // only need a 0.33 return to win, so it gates out nobody real.
-      { name: "Ad spend", detail: "At least {spend}, which is 3x your subscription cost." },
+      // only need a 0.33 return to win, so it gates out nobody real. Rounded up
+      // to a clean number, hence "about" — a refund term quoting $897 reads as
+      // arithmetic the reader is expected to check.
+      { name: "Ad spend", detail: "At least {spend}, about 3x your subscription cost." },
       {
         name: "Use Blot",
         detail:
           "Run, manage, and optimize your campaigns in Blot, with Meta connected the whole time.",
       },
+      // The claim step, as step five rather than a section of its own. It IS a
+      // condition — no request, no refund — and people assume a money-back
+      // guarantee settles itself. Filed anywhere but the numbered list, it reads
+      // as process the reader can skip.
+      {
+        name: "Reach out to us",
+        detail:
+          "After your three months, message us. We'll go through your account and confirm whether you qualified.",
+      },
     ],
-    // Named for the rows it introduces, which are already `rules` below.
-    rulesLabel: "Rules",
-    // Three things the numbered list doesn't say on its own: it's all of them,
-    // they apply over the whole term, and the whole challenge is scoped to what
-    // Blot ran. Campaigns already live on Meta before Blot are outside it — for
-    // the run days, the spend floor, and the payback math alike.
-    rulesIntro:
-      "All four required, across your six-month term. Only campaigns built in Blot count.",
+    // Named for what the reader wants, not for what the rows are. "Rules" made
+    // this a section about our terms; the list is the same either way, and one
+    // of these two titles answers the question they opened the modal with.
+    rulesLabel: "How to get your refund",
+    // Two things the numbered list doesn't say on its own: it's all of them, and
+    // the whole challenge is scoped to what Blot ran. Campaigns already live on
+    // Meta before Blot are outside it — for the run days, the spend floor, and
+    // the payback math alike. The term length isn't repeated here: the promise
+    // states it and step five says it again where it matters.
+    rulesIntro: "All five required. Only campaigns built in Blot count.",
     judgeLabel: "How we check",
     // Sets up the split below rather than summarizing it. A line that restated
     // both rows would just be the section twice.
@@ -595,37 +648,23 @@ export const CHALLENGE = {
           "We value your Blot campaign conversions using your industry's benchmark, then compare that against your subscription cost.",
       },
     ],
-    // Entry condition, and it names the plan now that only one term qualifies.
-    // "Bi-annual only" already rules monthly out, so naming monthly too was the
-    // same fact twice — and it wrapped the line onto a second row.
-    joinNote: "Bi-annual plans only. Free credits don't count.",
-    askLabel: "How to get your refund",
-    // States the condition, not just the process: no request, no refund. People
-    // assume a money-back guarantee settles itself, and it doesn't.
-    askIntro:
-      "Challenge only applies to those who reach out at the end of their first term.",
-    // "Your term" rather than the month count: the tab and the promise above
-    // already establish which term this is, and repeating it here would be the
-    // only per-plan string in the section.
-    ask: [
-      {
-        name: "Ask us",
-        detail:
-          "At the end of your term, message us in the platform. We'll go through your account with you and confirm whether you qualified.",
-      },
-      {
-        name: "If you stop",
-        detail:
-          "Cancel before your next period starts. The challenge only covers your first term.",
-      },
-      {
-        name: "If you stay",
-        detail:
-          "Plenty of customers do. We still refund your first term if you qualified.",
-      },
-    ],
+    // Carries the whole asymmetry of the offer: the challenge is three months,
+    // the refund is all six. A reader who works out that the challenge is
+    // shorter than the plan will assume the refund is prorated unless we say
+    // otherwise, and this sits directly under the number it qualifies.
+    //
+    // NOTE: this used to open with "Bi-annual plans only." Dropped — the promise
+    // two lines above now says to subscribe to a bi-annual plan, and the same
+    // fact twice on one screen reads as a caveat rather than an instruction.
+    joinNote: "We refund all six months. Free credits don't count.",
+    // NOTE: there used to be a third section, "How to get your refund", holding
+    // three rows: ask us, if you stop, if you stay. Removed — the modal was too
+    // long, its one condition became step five, and its other two rows are the
+    // footnote below. "If you stay" was reassurance rather than a term, so it
+    // went entirely.
     footnotes: [
       "We refund your subscription cost, not your ad spend. Ad spend goes to Meta.",
+      "One refund, on your first six-month term. Cancel before it renews if you don't want a second.",
     ],
     cta: "Start the challenge",
   },

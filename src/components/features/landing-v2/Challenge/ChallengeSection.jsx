@@ -9,12 +9,19 @@ import ChallengeTable from "./ChallengeTable";
  * place by framing what the rows are, never by summarizing them — a line that
  * restates the table is the section printed twice.
  */
-export default function ChallengeSection({ label, intro, rows, interval, numbered = false }) {
+export default function ChallengeSection({
+  label,
+  intro,
+  rows,
+  interval,
+  planId = null,
+  numbered = false,
+}) {
   return (
     <div className="mt-8">
       <p className="text-base font-semibold text-ink">{label}</p>
       <p className="mt-1.5 text-sm leading-relaxed text-slate">{intro}</p>
-      <ChallengeTable rows={rows} interval={interval} numbered={numbered} />
+      <ChallengeTable rows={rows} interval={interval} planId={planId} numbered={numbered} />
     </div>
   );
 }

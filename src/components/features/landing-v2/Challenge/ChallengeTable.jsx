@@ -7,11 +7,14 @@ import { fillAmounts } from "./challengeAmounts";
  * on the right. One shape for the whole page of terms, so the reader learns to
  * read it once.
  *
- * `numbered` is for the rules only, where all three have to be met and a count
+ * `numbered` is for the rules only, where all five have to be met and a count
  * makes that plain. The check rows are alternatives, and numbering those would
  * read as steps to follow.
+ *
+ * `planId` narrows the dollar figures in a row to the plan the reader picked.
+ * Null prints every plan, which is what a surface with no picker needs.
  */
-export default function ChallengeTable({ rows, interval, numbered = false }) {
+export default function ChallengeTable({ rows, interval, planId = null, numbered = false }) {
   return (
     <table className="mt-3 w-full border-collapse text-sm">
       {/* Lines BETWEEN rows only. Bordering the table top and bottom as well put
@@ -32,7 +35,7 @@ export default function ChallengeTable({ rows, interval, numbered = false }) {
               {row.name}
             </th>
             <td className="py-2.5 align-top leading-relaxed text-slate">
-              {fillAmounts(row.detail, interval)}
+              {fillAmounts(row.detail, interval, planId)}
             </td>
           </tr>
         ))}

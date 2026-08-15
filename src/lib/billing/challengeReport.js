@@ -10,6 +10,10 @@
  * Everything counted is scoped to the term and to campaigns Blot built, which
  * is what the published rules say. Campaigns already live on Meta before Blot
  * are outside the challenge entirely.
+ *
+ * ⚠️ ORDER MATTERS. The term starts on the first day a Blot campaign spent, so
+ * the campaigns have to be read BEFORE enrollment can be described — the
+ * opposite of the old six-month version, which knew its term from Stripe alone.
  */
 
 import { getStripe } from "@/services/stripe";
@@ -20,9 +24,12 @@ import { resolveCloseRate } from "@/lib/billing/challengeCloseRate";
 
 export const NOT_ENROLLED = {
   enrolled: false,
+  pending: false,
+  ended: false,
   startedAt: null,
   endsAt: null,
   daysLeft: 0,
+  launchBy: null,
   rules: [],
   result: null,
   rulesMet: 0,
@@ -67,53 +74,43 @@ export async function computeChallengeProgress({
   const { interval, startedAt } = stripeSubscriptionId
     ? await readSubscription(stripeSubscriptionId)
     : { interval: null, startedAt: null };
-  const enrollment = describeEnrollment({
-    interval,
-    subscriptionStartedAt: startedAt,
-    accountCreatedAt,
-    force: forced,
-  });
-  if (!enrollment.enrolled) return NOT_ENROLLED;
 
-  const since = enrollment.startedAt;
   // Everything below is REAL for a forced account: its own campaigns, its own
   // spend, its own returns. Only the target is notional, priced off the plan the
   // account is actually on as if that plan had been bought for a term.
   const option = priceOptionFor(plan, "semiannual");
   const subscriptionUsd = option?.chargeUsd || 0;
 
-  const settled = (extra) => ({
-    enrolled: true,
-    startedAt: enrollment.startedAt,
-    endsAt: enrollment.endsAt,
-    daysLeft: enrollment.daysLeft,
-    ...extra,
-  });
-
   // ── Scope: campaigns BLOT built ────────────────────────────────────────────
-  // campaign_plans is only ever written by Blot, so a row with a meta_campaign_id
-  // is a campaign Blot built AND pushed live. Plans that never launched aren't
-  // campaigns, and campaigns the user already had on Meta aren't Blot's.
-  const { data: plans } = await supabase
-    .from("campaign_plans")
-    .select("meta_campaign_id, meta_campaign_ids")
+  // ⚠️ THIS READS `campaigns`, NOT `campaign_plans`. It used to select
+  // `meta_campaign_id, meta_campaign_ids` off campaign_plans — columns that have
+  // never existed there (it has `campaign_id` and `campaign_entity_ids`).
+  // Postgres rejected the query, the error was destructured away, `plans` came
+  // back null, and every account looked like it had zero campaigns. Nobody could
+  // start a term, and nothing said why.
+  //
+  // `source` is the Blot-vs-imported flag, and it's the honest version of the
+  // published rule: an account can hold dozens of `imported` campaigns that were
+  // already live on Meta before Blot, and the terms exclude every one of them.
+  // A meta_campaign_id means it actually reached Meta; a plan that never pushed
+  // isn't a campaign.
+  const { data: campaigns, error: campaignsError } = await supabase
+    .from("campaigns")
+    .select("meta_campaign_id")
     .eq("user_id", userId)
+    .eq("source", "blot")
     .not("meta_campaign_id", "is", null);
 
-  const blotCampaignIds = [
-    ...new Set(
-      (plans || [])
-        .flatMap((row) => [
-          row.meta_campaign_id,
-          ...(Array.isArray(row.meta_campaign_ids) ? row.meta_campaign_ids : []),
-        ])
-        .filter(Boolean)
-    ),
-  ];
-
-  if (!blotCampaignIds.length) {
-    return settled({ ...summarizeChallengeProgress({ subscriptionUsd }), valuation: null });
+  // Loud, because the silent version of this cost the feature. "No campaigns"
+  // and "the query failed" produce identical progress, so the only way to tell
+  // them apart is to say so here.
+  if (campaignsError) {
+    console.error("[challenge] campaign lookup failed:", campaignsError.message);
   }
+
+  const blotCampaignIds = [
+    ...new Set((campaigns || []).map((row) => row.meta_campaign_id).filter(Boolean)),
+  ];
 
   // ── Metrics ───────────────────────────────────────────────────────────────
   // entity_type MATTERS. syncMetaMetrics writes a row per day at THREE levels —
@@ -121,18 +118,71 @@ export async function computeChallengeProgress({
   // this filter counts every dollar and every sale about three times over.
   //
   // A row with zero spend is a day the ads didn't run, which is the distinction
-  // the terms draw between 120 days actually running and 120 on the calendar.
-  const { data: daily } = await supabase
-    .from("campaign_metrics_daily")
-    .select("date, campaign_id, spend_cents, conversion_value_cents, conversions")
-    .eq("user_id", userId)
-    .eq("entity_type", "campaign")
-    .in("campaign_id", blotCampaignIds)
-    .gte("date", since.slice(0, 10))
-    .gt("spend_cents", 0);
+  // the terms draw between 60 days actually running and 60 on the calendar. It's
+  // also what decides the term START: the first day money moved, not the day the
+  // plan was pushed.
+  //
+  // Floored at the subscription so a campaign that ran before they ever paid
+  // can't start a term retroactively.
+  const floor = startedAt || accountCreatedAt;
+  const { data: daily } = blotCampaignIds.length
+    ? await supabase
+        .from("campaign_metrics_daily")
+        .select("date, campaign_id, spend_cents, conversion_value_cents, conversions")
+        .eq("user_id", userId)
+        .eq("entity_type", "campaign")
+        .in("campaign_id", blotCampaignIds)
+        .gte("date", String(floor).slice(0, 10))
+        .gt("spend_cents", 0)
+    : { data: [] };
 
-  const rows = daily || [];
+  const spentDays = (daily || []).map((row) => row.date).sort();
+  // Midnight UTC on the first day that spent. A term boundary has to be a real
+  // instant, and the metrics table only stores the day.
+  const firstCampaignAt = spentDays.length ? `${spentDays[0]}T00:00:00.000Z` : null;
+
+  const enrollment = describeEnrollment({
+    interval,
+    subscriptionStartedAt: startedAt,
+    firstCampaignAt,
+    accountCreatedAt,
+    force: forced,
+  });
+
+  const settled = (extra) => ({
+    enrolled: enrollment.enrolled,
+    pending: false,
+    ended: enrollment.ended,
+    startedAt: enrollment.startedAt,
+    endsAt: enrollment.endsAt,
+    daysLeft: enrollment.daysLeft,
+    launchBy: enrollment.launchBy,
+    ...extra,
+  });
+
+  // Paid, qualified, nothing live yet. Not a term — but telling someone who just
+  // subscribed that they aren't in the challenge would be wrong, so this carries
+  // the deadline they need to hit instead of an empty progress bar.
+  if (enrollment.pending) {
+    return { ...NOT_ENROLLED, pending: true, launchBy: enrollment.launchBy };
+  }
+  // ⚠️ `ended` terms fall THROUGH to the full computation on purpose. Bailing
+  // here is what made a finished term indistinguishable from never having had
+  // one: the user was told they weren't in the challenge on the very day they
+  // were supposed to claim, and admin's "Refund owed" could never fire because
+  // no row with a closed term ever reached it.
+  if (!enrollment.enrolled && !enrollment.ended) return NOT_ENROLLED;
+
+  // Only what happened INSIDE the term counts. The query above deliberately
+  // reaches back to the subscription to find the start day, so days after the
+  // term closed have to come back out.
+  const endDay = enrollment.endsAt.slice(0, 10);
+  const rows = (daily || []).filter((row) => row.date <= endDay);
   const total = (key) => rows.reduce((sum, row) => sum + (row[key] || 0), 0);
+
+  if (!rows.length) {
+    return settled({ ...summarizeChallengeProgress({ subscriptionUsd }), valuation: null });
+  }
 
   const revenueCents = total("conversion_value_cents");
   let madeBackUsd = revenueCents / 100;

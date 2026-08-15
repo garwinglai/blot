@@ -3,8 +3,9 @@
  * are the rules, and how much have the ads made back?
  *
  * Enrollment is DERIVED, not stored: the Stripe subscription's start date, its
- * interval, and the account's own offer window are enough to say whether someone
- * joined and when their term ends. No enrollment column, no migration.
+ * interval, the account's own offer window, and the first day a Blot campaign
+ * spent are enough to say whether someone joined and when their term ends. No
+ * enrollment column, no migration.
  *
  * The math lives in challengeReport so the admin tracker computes the same
  * standing from the same code.

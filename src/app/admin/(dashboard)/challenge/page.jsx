@@ -9,9 +9,10 @@ export const dynamic = "force-dynamic";
  * Who is in the money-back challenge and where they stand.
  *
  * Enrollment isn't a column, so it can't be queried — it's derived from the
- * subscription's interval and start date against the account's offer window.
- * That means the only way to build this list is to compute every paid account's
- * standing and keep the ones that come back enrolled.
+ * subscription's interval and start date against the account's offer window, and
+ * the term itself from the first day a Blot campaign spent. That means the only
+ * way to build this list is to compute every paid account's standing and keep
+ * the ones that come back enrolled or pending.
  *
  * Same computeChallengeProgress the user's own tracker calls, deliberately: if
  * this page and their tracker ever disagreed about whether a refund was owed,
@@ -55,7 +56,15 @@ export default async function ChallengePage() {
       allowResearch: false,
     });
 
-    if (!progress.enrolled) continue;
+    // Pending rows belong here too: they've paid, they qualify, and they're the
+    // ones worth chasing before their 30 days run out. Dropping them would hide
+    // every subscriber who hasn't launched — the exact list to act on.
+    //
+    // ⚠️ So do ENDED rows, and those are the ones that cost money. While this
+    // filter took `enrolled` alone, a term vanished from the table the moment it
+    // closed — which is the only moment a refund can be owed. "Refunds owed" and
+    // "Owed now" were structurally pinned at zero.
+    if (!progress.enrolled && !progress.pending && !progress.ended) continue;
     rows.push({ userId: account.user_id, email, status: account.subscription_status, ...progress });
   }
 

@@ -2,6 +2,7 @@
 
 import { CheckIcon } from "@heroicons/react/20/solid";
 import { barPct } from "@/lib/billing/challengeProgress";
+import { formatDate } from "@/lib/utils/dateFormat";
 
 const money = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
 const plain = (n) => n.toLocaleString("en-US");
@@ -58,7 +59,24 @@ function Row({ item, tick = true }) {
 export default function ChallengeTab({ progress, loading, onShowRequirements }) {
   if (loading) return <p className="text-sm text-slate">Loading...</p>;
 
-  if (!progress?.enrolled) {
+  // Paid and qualified, but the clock hasn't started — it starts on the first day
+  // a campaign spends. Showing "not in the challenge" to someone who just bought
+  // it would be false, and an empty progress bar would imply they were already
+  // burning the term.
+  if (progress?.pending) {
+    return (
+      <p className="text-sm leading-relaxed text-slate">
+        Your three months start the day your first campaign goes live
+        {progress.launchBy
+          ? `. Launch by ${formatDate(progress.launchBy)} to stay in the challenge.`
+          : "."}
+      </p>
+    );
+  }
+
+  // `ended` still renders the full tracker below. It is the moment the refund
+  // becomes claimable, so it is the last thing that should read as "not in it".
+  if (!progress?.enrolled && !progress?.ended) {
     return (
       <p className="text-sm leading-relaxed text-slate">
         You&apos;re not in the money-back challenge. It&apos;s offered to new accounts on a
@@ -69,12 +87,18 @@ export default function ChallengeTab({ progress, loading, onShowRequirements }) 
 
   return (
     <>
+      {/* No "X of N rules done" here. The meter scores three rules; the terms
+          publish five, and the two it can't score are a judgment call and an
+          action taken after the term. "3 of 3 done" read as a full pass with two
+          published conditions still outstanding, which is the one thing a refund
+          tracker must never imply. The ticked rows below still show the count
+          without claiming it's the whole test. */}
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-[13px] font-medium text-ink">
-          {progress.rulesMet} of {progress.rules.length} rules done
-        </span>
+        <span className="text-[13px] font-medium text-ink">Your challenge</span>
         <span className="text-xs tabular-nums text-slate">
-          {progress.daysLeft} {progress.daysLeft === 1 ? "day" : "days"} left
+          {progress.ended
+            ? "Three months are up"
+            : `${progress.daysLeft} ${progress.daysLeft === 1 ? "day" : "days"} left`}
         </span>
       </div>
 
@@ -90,7 +114,9 @@ export default function ChallengeTab({ progress, loading, onShowRequirements }) 
           <p className="mt-1.5 text-[11px] leading-relaxed text-slate">
             {progress.result.done
               ? "Your ads have made back what you paid. No refund needed."
-              : "What your ads made back so far, against what you paid."}
+              : progress.ended
+                ? "Your ads came up short of what you paid."
+                : "What your ads made back so far, against what you paid."}
           </p>
           {/* Estimated results show their arithmetic. A number that decides a
               refund shouldn't arrive unexplained. */}
@@ -101,6 +127,20 @@ export default function ChallengeTab({ progress, loading, onShowRequirements }) 
                 : "Add your product pricing so these conversions can be valued."}
             </p>
           ) : null}
+        </div>
+      ) : null}
+
+      {/* The claim prompt. Rule 5 says no request, no refund, and this is the
+          only surface that knows the term just closed — without it the tracker
+          goes quiet at the exact moment the user has something to do. Hidden
+          when they made their money back: there is nothing to claim, and asking
+          them to message us would invite a conversation that ends in "no". */}
+      {progress.ended && !progress.result?.done ? (
+        <div className="mt-4 rounded-lg bg-sand px-3 py-2.5">
+          <p className="text-[11px] leading-relaxed text-ink">
+            Message us to claim your refund. We&apos;ll go through your account with you
+            and confirm whether you qualified.
+          </p>
         </div>
       ) : null}
 

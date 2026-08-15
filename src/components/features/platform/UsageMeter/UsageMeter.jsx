@@ -11,6 +11,12 @@ import ChallengeRequirements from "./ChallengeRequirements";
 // button pulses, because a tracker nobody knows about is worth nothing.
 const SEEN_KEY = "blot-challenge-tracker-seen";
 
+// A SECOND key, so the end of the term gets its own one-time pulse. Sharing the
+// key above would mean anyone who opened the tracker once during their three
+// months is never nudged again — including on the day the refund becomes
+// claimable, which the terms say they have to ask for or lose.
+const SEEN_ENDED_KEY = "blot-challenge-claim-seen";
+
 /**
  * Bottom-left dock button: credit usage, and money-back challenge progress.
  *
@@ -50,8 +56,12 @@ export default function UsageMeter() {
       .then((data) => {
         if (!live || !data) return;
         setProgress(data);
-        // Only an enrolled user has anything to be nudged toward.
-        if (data.enrolled) setSeen(!!localStorage.getItem(SEEN_KEY));
+        // Pending and ended both count as in it. Someone who just subscribed
+        // hasn't launched yet and needs to learn that launching starts the
+        // clock; someone whose term just closed needs to be told to claim.
+        if (data.enrolled || data.pending || data.ended) {
+          setSeen(!!localStorage.getItem(data.ended ? SEEN_ENDED_KEY : SEEN_KEY));
+        }
       })
       .catch(() => {});
     return () => {
@@ -102,13 +112,13 @@ export default function UsageMeter() {
     };
   }, [open, tab]);
 
-  const enrolled = !!progress?.enrolled;
+  const enrolled = !!(progress?.enrolled || progress?.pending || progress?.ended);
   const pulsing = enrolled && !seen && !open;
 
   const openTab = (next) => {
     setTab(next);
     if (next === "challenge" && !seen) {
-      localStorage.setItem(SEEN_KEY, "1");
+      localStorage.setItem(progress?.ended ? SEEN_ENDED_KEY : SEEN_KEY, "1");
       setSeen(true);
     }
   };

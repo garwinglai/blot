@@ -31,12 +31,41 @@ export const NEVER_SUBSCRIBED = "inactive";
 export const CHALLENGE_WINDOW_DAYS = 3;
 
 /**
- * The two numbers the published rules turn on. Here, not in a component and not
+ * The numbers the published rules turn on. Here, not in a component and not
  * copied into the tracker, so the terms a user reads and the progress bar they
  * watch can never quote different targets.
+ *
+ * 60 of the term's ~91 days, NOT required consecutive. Two thirds of the term is
+ * the same share the six-month version asked for (120 of ~182), so a stockout or
+ * a slow fortnight still leaves the challenge winnable.
  */
-export const RUN_DAYS_TARGET = 120;
+export const RUN_DAYS_TARGET = 60;
 export const SPEND_FLOOR_MULTIPLE = 3;
+
+/**
+ * How long after subscribing they have to get a campaign live.
+ *
+ * The term is counted from the first campaign, not from checkout, so without a
+ * deadline someone could launch in month five and hold a refund claim that lands
+ * two months after their subscription lapsed. Thirty days keeps every term
+ * finishing inside the six months they prepaid.
+ */
+export const CHALLENGE_LAUNCH_DEADLINE_DAYS = 30;
+
+/**
+ * The ad-spend floor for a term, in whole dollars.
+ *
+ * Rounded UP to the nearest hundred so the offer quotes $900 and $1,800 rather
+ * than $897 and $1,797. A refund term is read as a promise, and an odd number
+ * reads as arithmetic the reader is expected to check.
+ *
+ * Rounding up rather than down keeps it a true floor: the published number is
+ * never less than the multiple the rules claim.
+ */
+export function challengeSpendFloor(subscriptionUsd) {
+  if (!subscriptionUsd || subscriptionUsd <= 0) return 0;
+  return Math.ceil((subscriptionUsd * SPEND_FLOOR_MULTIPLE) / 100) * 100;
+}
 
 /**
  * Nobody's window opens before this. Accounts that existed when the offer

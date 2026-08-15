@@ -20,11 +20,15 @@ export default function ChallengeJoinedModal({ isOpen, onClose }) {
       showCloseButton
       maxWidth="max-w-sm"
     >
-      <p className="text-sm leading-relaxed text-ink">{CHALLENGE.modal.promise}</p>
+      {/* The joined variant, not `promise` — that one opens by telling the
+          reader to subscribe, which is the thing they just did. */}
+      <p className="text-sm leading-relaxed text-ink">{CHALLENGE.modal.promiseJoined}</p>
 
+      {/* Doesn't promise a countdown: at this exact moment there isn't one, and
+          won't be until they launch. The tracker itself says so. */}
       <p className="mt-3 text-sm leading-relaxed text-slate">
-        Track it any time from the meter in the bottom left corner. It shows how many of
-        the four rules you&apos;ve met and how long you have left.
+        Track it any time from the meter in the bottom left corner. It shows which rules
+        you&apos;ve met and how long you have left once your first campaign is live.
       </p>
 
       <button

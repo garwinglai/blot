@@ -29,14 +29,19 @@ export default function ChallengeDashboard({ rows }) {
       <div>
         <h1 className="text-xl font-semibold text-ink">Money-back challenge</h1>
         <p className="mt-1 text-sm text-slate">
-          Everyone on a bi-annual plan who joined inside their offer window. A ticked box is a
-          rule met. Refund owed means the term ended, all rules were met, and the ads came up
-          short.
+          Everyone on a bi-annual plan who joined inside their offer window. The three-month term
+          starts at their first live campaign, so not started means they have paid but not launched
+          yet. A ticked box is a rule met. Refund owed means the term ended, all rules were met, and
+          the ads came up short.
         </p>
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Enrolled" value={totals.enrolled} />
+        <Stat
+          label="Enrolled"
+          value={totals.enrolled}
+          hint={totals.notStarted ? `${totals.notStarted} paid, not launched yet` : null}
+        />
         <Stat label="Refunds owed" value={totals.owed} hint="term ended, all rules met" />
         <Stat label="Owed now" value={usd(totals.owedUsd)} />
         <Stat
@@ -53,7 +58,7 @@ export default function ChallengeDashboard({ rows }) {
               <th className="px-4 py-2 text-left font-medium">User</th>
               <th className="px-4 py-2 text-left font-medium">Standing</th>
               <th className="px-4 py-2 text-right font-medium">Term ends</th>
-              <th className="px-4 py-2 text-right font-medium">Built in Blot</th>
+              <th className="px-4 py-2 text-right font-medium">Launched in Blot</th>
               <th className="px-4 py-2 text-right font-medium">Days running</th>
               <th className="px-4 py-2 text-right font-medium">Ad spend</th>
               <th className="px-4 py-2 text-right font-medium">Made back</th>

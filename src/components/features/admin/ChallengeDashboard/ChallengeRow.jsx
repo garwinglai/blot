@@ -73,10 +73,17 @@ export default function ChallengeRow({ row }) {
         </span>
       </td>
 
+      {/* A row with no term shows the deadline it still has to hit instead. The
+          three months start at the first live campaign, so "term ended" against
+          an empty date would read as a term that ran and closed. */}
       <td className="px-4 py-2 text-right">
-        <div className="text-ink">{day(row.endsAt)}</div>
+        <div className="text-ink">{day(row.pending ? row.launchBy : row.endsAt)}</div>
         <div className="text-[11px] text-slate">
-          {row.daysLeft > 0 ? `${row.daysLeft} days left` : "term ended"}
+          {row.pending
+            ? "launch by"
+            : row.daysLeft > 0
+              ? `${row.daysLeft} days left`
+              : "term ended"}
         </div>
       </td>
 
@@ -84,14 +91,23 @@ export default function ChallengeRow({ row }) {
       <RuleCell rule={rule("run")} />
       <RuleCell rule={rule("spend")} />
 
+      {/* A pending row has no result to show. Falling through printed
+          "$0 / $0" and "$0 short", which reads as a measured shortfall on
+          someone whose term hasn't started. */}
       <td className="px-4 py-2 text-right">
-        <div className="tabular-nums text-ink">
-          {usd(row.result?.current)} / {usd(row.result?.target)}
-        </div>
-        <div className="text-[11px] text-slate">
-          {row.result?.done ? "cleared" : `${usd(short)} short`}
-          {row.valuation?.method === "estimated" ? " · estimated" : ""}
-        </div>
+        {row.pending ? (
+          <div className="text-slate">—</div>
+        ) : (
+          <>
+            <div className="tabular-nums text-ink">
+              {usd(row.result?.current)} / {usd(row.result?.target)}
+            </div>
+            <div className="text-[11px] text-slate">
+              {row.result?.done ? "cleared" : `${usd(short)} short`}
+              {row.valuation?.method === "estimated" ? " · estimated" : ""}
+            </div>
+          </>
+        )}
       </td>
     </tr>
   );

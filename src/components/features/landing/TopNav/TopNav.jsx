@@ -72,15 +72,23 @@ export default function TopNav({ onOpenSignup, onOpenContact, onOpenPricing }) {
             <ContactNav onOpenContact={onOpenContact} />
           </div>
 
-          <Button
-            variant="secondary"
-            size="md"
-            onClick={onOpenSignup}
-            className="gap-2 font-semibold shadow-sm"
-          >
-            Try for FREE
-            <ArrowRightIcon className="w-4 h-4" />
-          </Button>
+          {/* Desktop only. On mobile this sat inches above the hero's own CTA,
+              so the fold opened on two competing asks and the bar carried a
+              button, a hamburger and the wordmark across ~340px. Wrapped in a
+              div rather than given `hidden md:inline-flex` — the Button base
+              class already sets a display, and letting two display utilities
+              fight is decided by stylesheet order, not by the order written. */}
+          <div className="hidden md:block">
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={onOpenSignup}
+              className="gap-2 font-semibold shadow-sm"
+            >
+              Try for FREE
+              <ArrowRightIcon className="w-4 h-4" />
+            </Button>
+          </div>
 
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}

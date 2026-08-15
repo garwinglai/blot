@@ -1,15 +1,12 @@
 import { HERO_V2 } from "@/content/landing-v2";
 import { SIGNUP_GRANT } from "@/lib/billing/creditConfig";
-import { UrlCta } from "../UrlCta";
+import { StartCta } from "../StartCta";
 
 /*
- * The closing ask, and it's the same ask the hero opens with: hand over your
- * website. A reader who scrolled past the hero to read the FAQ shouldn't have to
- * scroll back up to start, and shouldn't meet a different-shaped CTA when they
- * get here — so this renders the hero's control, not a copy of it.
- *
- * max-w-sm, not max-w-xs: the URL field and its button share one row, and at
- * 320px the placeholder truncates mid-word.
+ * The closing ask, and it's the same ask the hero opens with. A reader who
+ * scrolled past the hero to read the FAQ shouldn't have to scroll back up to
+ * start, and shouldn't meet a different-shaped CTA when they get here — so this
+ * renders the hero's control, not a copy of it.
  */
 export default function CTAV2({ onOpenSignup, onOpenContact }) {
   return (
@@ -19,11 +16,7 @@ export default function CTAV2({ onOpenSignup, onOpenContact }) {
           Stop guessing. Start scaling.
         </p>
         <div className="flex flex-col items-center gap-3">
-          <UrlCta
-            placeholder={HERO_V2.urlPlaceholder}
-            cta={HERO_V2.ctaPrimary}
-            onOpenSignup={onOpenSignup}
-          />
+          <StartCta label={HERO_V2.ctaPrimary} onClick={onOpenSignup} fullWidth />
           <button
             onClick={onOpenContact}
             className="w-full px-8 py-3.5 bg-paper text-ink text-base font-medium rounded-full border border-ink/20 transition-all duration-200 hover:border-ink hover:bg-silver/5"

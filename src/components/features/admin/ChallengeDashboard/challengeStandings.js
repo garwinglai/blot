@@ -2,8 +2,12 @@
  * Where an enrolled account stands, in one word.
  *
  * Pure so the rule that decides "we owe this person money" is testable without
- * a database. Four outcomes, and the order they're checked in matters:
+ * a database. Five outcomes, and the order they're checked in matters:
  *
+ *   Not started     — paid and qualified, but no campaign has gone live, so the
+ *                     three months haven't begun. Checked FIRST: these rows have
+ *                     no term end and no result, and every test below would read
+ *                     that emptiness as a term that ended badly.
  *   Made it back    — the ads earned the subscription cost. Nothing is owed, and
  *                     this wins even mid-term, because it can't be undone by the
  *                     rest of the term going badly.
@@ -19,10 +23,12 @@
 
 export const MADE_IT_BACK = "Made it back";
 export const REFUND_OWED = "Refund owed";
+export const NOT_STARTED = "Not started";
 
 export function standingFor(row) {
   const allRules = row.rules?.length > 0 && row.rulesMet === row.rules.length;
 
+  if (row.pending) return { label: NOT_STARTED, tone: "neutral" };
   if (row.result?.done) return { label: MADE_IT_BACK, tone: "good" };
   if (row.daysLeft > 0) return { label: "In progress", tone: "neutral" };
   return allRules
@@ -35,11 +41,17 @@ export function standingFor(row) {
  * running whose ads haven't yet earned the subscription back. Some of those will
  * come good and some will miss a rule, but this is the number that matters if
  * none of them do.
+ *
+ * Not-started rows are counted separately and add nothing to exposure. They have
+ * no term and no result yet, so folding them into either number would be
+ * inventing a liability that doesn't exist until they launch.
  */
 export function summarize(rows) {
   const standings = rows.map(standingFor);
+  const notStarted = standings.filter((s) => s.label === NOT_STARTED).length;
   return {
-    enrolled: rows.length,
+    enrolled: rows.length - notStarted,
+    notStarted,
     owed: standings.filter((s) => s.label === REFUND_OWED).length,
     owedUsd: rows.reduce(
       (sum, row, i) => sum + (standings[i].label === REFUND_OWED ? row.result?.target || 0 : 0),
@@ -53,7 +65,13 @@ export function summarize(rows) {
 }
 
 /** Money first: what we owe, then what's still open, then everyone settled. */
-const ORDER = { [REFUND_OWED]: 0, "In progress": 1, "Did not qualify": 2, [MADE_IT_BACK]: 3 };
+const ORDER = {
+  [REFUND_OWED]: 0,
+  "In progress": 1,
+  [NOT_STARTED]: 2,
+  "Did not qualify": 3,
+  [MADE_IT_BACK]: 4,
+};
 
 export function sortRows(rows) {
   return [...rows].sort((a, b) => {

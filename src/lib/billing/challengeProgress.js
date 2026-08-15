@@ -17,7 +17,7 @@
  * would imply we'd already made it.
  */
 
-import { RUN_DAYS_TARGET, SPEND_FLOOR_MULTIPLE } from "./challengeEligibility";
+import { RUN_DAYS_TARGET, challengeSpendFloor } from "./challengeEligibility";
 
 /**
  * @param {object} facts
@@ -35,12 +35,17 @@ export function summarizeChallengeProgress({
   madeBackUsd = 0,
   subscriptionUsd = 0,
 } = {}) {
-  const spendTarget = subscriptionUsd * SPEND_FLOOR_MULTIPLE;
+  // Rounded to the same clean number the published terms quote, so the bar and
+  // the rules can't disagree by three dollars.
+  const spendTarget = challengeSpendFloor(subscriptionUsd);
 
   const rules = [
     {
       key: "build",
-      label: "Build in Blot",
+      // "Launch", not "Build": what's counted is a campaign that actually spent,
+      // which is also the day the term started. A plan sitting in drafts doesn't
+      // tick this, so calling it "Build" would read as a bug.
+      label: "Launch in Blot",
       detail: "At least one campaign",
       current: campaignsBuilt,
       target: 1,
