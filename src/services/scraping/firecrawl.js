@@ -9,8 +9,26 @@
 
 import Firecrawl from "@mendable/firecrawl-js";
 import { recordScrapeUsage } from "@/lib/billing/credits";
+import { normalizeScrapedMarkdown } from "./normalizeScrapedMarkdown";
 
-const client = new Firecrawl({ apiKey: process.env.FIRECRAWL_API_KEY });
+/**
+ * ⚠️ LAZY, and it has to be. This was `const client = new Firecrawl({...})` at
+ * module scope, and that constructor THROWS when the key is unset — so merely
+ * importing this file, from anywhere, in an environment without
+ * FIRECRAWL_API_KEY, blew up at load time. Nothing had to call a scrape for it
+ * to happen. Adding one import of this module to the creative build path took
+ * two unrelated test files down with "API key is required for the cloud API",
+ * pointing at a line neither of them had any reason to execute.
+ *
+ * Deferring construction moves that failure to where it belongs: the call that
+ * actually needs a key, which can report it against real work. Same shape as
+ * services/firecrawl/client.js, which had this right already.
+ */
+let client = null;
+function getClient() {
+  if (!client) client = new Firecrawl({ apiKey: process.env.FIRECRAWL_API_KEY });
+  return client;
+}
 
 /**
  * Scrape a single page with screenshot capture
@@ -20,7 +38,7 @@ const client = new Firecrawl({ apiKey: process.env.FIRECRAWL_API_KEY });
  */
 export async function scrapeWithScreenshot(url) {
   try {
-    const result = await client.scrape(url, {
+    const result = await getClient().scrape(url, {
       formats: ["branding", "markdown", "images", "html", "screenshot"],
     });
 
@@ -55,7 +73,12 @@ export async function scrapeWithScreenshot(url) {
     }
 
     return {
-      markdown: result.markdown,
+      // Normalized HERE, at the fetch, not at the read. Both functions in this
+      // file are the only way a page enters the system, so cleaning at this
+      // boundary means every downstream consumer — brand feedstock, voice
+      // anchors, the landing-page audit — gets the same text, and none of them
+      // has to know the DOM ever held anything else.
+      markdown: normalizeScrapedMarkdown(result.markdown),
       html: result.html || null,
       branding: result.branding,
       images,
@@ -87,7 +110,7 @@ export async function scrapeMultiplePages(urls, options = {}) {
     const results = await Promise.all(
       urls.map(async (url) => {
         try {
-          const result = await client.scrape(url, {
+          const result = await getClient().scrape(url, {
             formats: options.includeImages ? ["markdown", "images", "html"] : ["markdown", "html"],
           });
 
@@ -102,7 +125,7 @@ export async function scrapeMultiplePages(urls, options = {}) {
           }
 
           return {
-            markdown: result?.markdown || "",
+            markdown: normalizeScrapedMarkdown(result?.markdown || ""),
             html: result?.html || null,
             images,
             success: true,

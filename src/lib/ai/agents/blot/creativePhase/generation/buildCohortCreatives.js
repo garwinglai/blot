@@ -32,6 +32,7 @@
 import { deriveStatus, applyBind } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
+import { refreshStaleBrandPages } from "@/lib/brand/refreshStalePages";
 import { buildCreativePhaseContext } from "../buildCreativePhaseContext";
 import { generateOneCreative } from "./generateOneCreative";
 import { generateCarouselCards } from "./generateCarouselCards";
@@ -226,6 +227,23 @@ async function buildCohortCreativesImpl({
     ...new Set(openBoxes.map((b) => b?.provided_image?.asset_id).filter(Boolean)),
   ];
   const urlByAssetId = await resolveAssetUrls(supabase, userId, providedAssetIds);
+
+  // ⚠️ REFRESH BEFORE READ, and it has to be in that order. The voice anchors the
+  // copywriter quotes as "the advertiser's own words" come from
+  // branding.scraped_pages, which was written once at import and never again. A
+  // campaign built months later sold the offer the site used to have: three ads
+  // went out saying "1,000 credits" after the real grant became 3,000, with the
+  // correct number stated twice elsewhere in the same session (2026-08-15).
+  //
+  // This is the ONE place it belongs. buildBrandKit itself would be wrong — the
+  // chat route calls it every turn — and a single-ad regenerate does not need it
+  // either. A whole-campaign build is exactly the moment worth re-reading the
+  // site: it is infrequent, it is already slow, and it is the point where being
+  // wrong gets printed onto an image.
+  //
+  // Best-effort by contract: it never throws and never blanks a cached page, so a
+  // site that is down or slow costs this build nothing but the copy it already had.
+  await refreshStaleBrandPages({ supabase, userId });
 
   // Build the (expensive) brand/anchor copy context once and reuse it across
   // every box — same optimization the serial loop used.

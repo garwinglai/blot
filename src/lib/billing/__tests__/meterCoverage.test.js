@@ -74,6 +74,12 @@ const COVERED_BY_SCOPE = {
   "lib/ai/agents/blot/creativePhase/generation/generateSingleAd.js": "generateOneCreative + creative tools",
   "lib/ai/agents/blot/creativePhase/generation/generateReplicationConcept.js": "generateOneCreative",
   "lib/ai/agents/blot/creativePhase/generation/planCohortBriefs.js": "buildCohortCreatives",
+  // Re-fetches the advertiser's own pages when the stored copy is over a week
+  // old, so ad copy isn't grounded in a snapshot of a site that has since
+  // changed. Firecrawl pages, not tokens — billed by recordScrapeUsage inside
+  // scrapeMultiplePages, which reads the scope buildCohortCreatives opens
+  // ("creative") before it calls this.
+  "lib/brand/refreshStalePages.js": "buildCohortCreatives",
   // Two entry points now: the campaign build (generateOneCreative opens its own
   // scope) and the chat generate_ad tool, which runs inside runBlot's turn scope.
   "lib/ai/agents/blot/creativePhase/generation/artDirectAd.js": "generateOneCreative + runBlot (via generate_ad tool)",
