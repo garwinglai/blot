@@ -753,8 +753,25 @@ export function buildArtDirectorPrompt({
     + "it prevents. Every element should be doing a job, but an empty frame is not the fix for a "
     + "cluttered one.",
     "- Say what the product IS doing in the scene. It can be posed any way the shot needs.",
-    "- Write it as a single paragraph of plain, concrete visual description: the frame, and what "
-    + "is in it. Straight into the scene, no headings, no preamble, no explaining your choices.",
+    // ⚠️⚠️ LENGTH IS THE DOCUMENTED FAILURE MODE FOR IMAGE PROMPTS, and nothing in this
+    // brief had ever mentioned it. No target here, a 3,000-character ceiling in the
+    // schema, and the scenes came back at ~412 words. Google's published templates for
+    // this model family — product photography, accurate text in images, minimalist
+    // composition — all run 35-55 words.
+    //
+    // Why it matters more than it sounds: an image model has no way to rank the
+    // sentences it is given, so the one that carries the ad ("the headline is legible at
+    // thumbnail size") competes on equal terms with thirty describing the lighting. That
+    // is the most likely reason single precise rules kept failing to land here however
+    // carefully they were phrased — they were not being disobeyed, they were being
+    // diluted. 60-90 words is the target because these ads carry more than Google's
+    // examples do (a headline, a button, a mark, a palette), not because longer is safer.
+    "- WRITE IT SHORT: ONE paragraph, 60-90 words, and every sentence doing work. Name the "
+    + "subject, the composition, the ground, the light, and where the text sits — then stop. "
+    + "Straight into the scene, no headings, no preamble, no explaining your choices. An image "
+    + "model weighs every sentence you give it equally, so each one you add makes the others "
+    + "count for less. A short prompt is a sharper prompt, and the parts you leave open are the "
+    + "parts it renders best.",
     // ⚠️⚠️ THE ONE INSTRUCTION THIS BRIEF NEVER GAVE, and the reason every scene came back
     // carrying prohibitions. Everything else here is addressed to YOU, a model that
     // handles a negation fine. The scene you write is addressed to a DIFFERENT model

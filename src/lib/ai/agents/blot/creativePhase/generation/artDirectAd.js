@@ -41,10 +41,23 @@ export const artDirectionSchema = z.object({
   image_prompt: z
     .string()
     .min(40)
-    .max(3000)
+    // ⚠️ 1200, WAS 3000 — 2026-08-15. Nothing anywhere had ever told this pass how long
+    // to write: the brief gave no target and the ceiling sat at 3,000 characters, so
+    // scenes came back at ~412 words. Google's own templates for this model family run
+    // 35-55, and length is the documented failure mode for image prompts — every extra
+    // sentence competes with the one that matters, which is why single rules kept not
+    // landing however precisely they were worded.
+    //
+    // 1200 chars is roughly 200 words: still double the stated target, because a HARD
+    // cap that trips fails the whole object and loses the prompt with it (the lesson
+    // already recorded on direction_summary below). The target is stated in the brief
+    // and in this description, where it steers rather than truncates.
+    .max(1200)
     .describe(
       "The complete image-generation prompt for this ad, as ONE paragraph of concrete visual "
-      + "description. No headings, no bullets, no preamble.",
+      + "description. Aim for 60-90 words: name the subject, the composition, the ground, the "
+      + "light and where the text sits, then stop. An image model weighs every sentence "
+      + "equally, so a short prompt is a sharper one.",
     ),
   // The sibling hint. Slicing the first N characters of the prompt was not enough
   // to push ad 2 away from ad 1 — both came back as "dog on the pad on a hardwood
