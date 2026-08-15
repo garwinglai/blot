@@ -244,4 +244,52 @@ describe("applyAssetMapping — videos bind as drop-in", () => {
     expect(placed).toEqual([ASSET_A]);
     expect(rejectedVideos).toEqual([]);
   });
+
+  // ── The seed binder gets there first (live 2026-08-14) ────────────────────
+  //
+  // seedCreativesFromAngles binds `angle.provided_image_asset_ids` BEFORE this
+  // function runs, writing no `use`. So a mapping entry whose ad_index is exactly
+  // RIGHT found its own target already taken — by itself — and the rescue "saved"
+  // the image onto a second box. One reference became two ads: ad 1 replicating it
+  // and ad 2 publishing it raw, with ad 2's approved shot never rendered.
+  //
+  // The entry-level dedupe further up cannot see this: it only compares mapping
+  // entries to each other, and the collision came from the other binder.
+  const seeded = () => {
+    const b = boxes();
+    b[0].provided_image = { asset_id: ASSET_A, ad_ready: true }; // angle seed, no `use`
+    return b;
+  };
+
+  it("does not duplicate an image the angle seed already bound to that same box", () => {
+    const { boxes: out, placed, unplaceable } = applyAssetMapping(seeded(), [
+      { ad_index: 0, asset_id: ASSET_A, use: "drop_in" },
+    ]);
+    // Satisfied where it already sits, and NOT copied onto box 1.
+    expect(out[0].provided_image).toEqual({ asset_id: ASSET_A, ad_ready: true });
+    expect(out[1].provided_image).toBeNull();
+    expect(out[2].provided_image).toBeNull();
+    expect(placed).toEqual([ASSET_A]);
+    expect(unplaceable).toEqual([]);
+  });
+
+  it("does not duplicate a seed-bound image when the entry carries NO ad_index", () => {
+    const { boxes: out, placed } = applyAssetMapping(seeded(), [
+      { asset_id: ASSET_A, use: "replicate" },
+    ]);
+    expect(out[1].provided_image).toBeNull();
+    expect(out[2].provided_image).toBeNull();
+    expect(placed).toEqual([ASSET_A]);
+  });
+
+  it("still treats a DIFFERENT asset on the target box as a real collision", () => {
+    const { boxes: out, placed } = applyAssetMapping(seeded(), [
+      { ad_index: 0, asset_id: ASSET_B, use: "seed" },
+    ]);
+    // Box 0 is genuinely taken by another image, so B is rescued onto the next open
+    // box rather than dropped — the anti-loss behavior this pass exists for.
+    expect(out[0].provided_image).toEqual({ asset_id: ASSET_A, ad_ready: true });
+    expect(out[1].provided_image).toEqual({ asset_id: ASSET_B, use: "seed" });
+    expect(placed).toEqual([ASSET_B]);
+  });
 });

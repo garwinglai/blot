@@ -609,10 +609,95 @@ describe("propose_ad_scenes", () => {
       expect(out.fix_dropped).toMatch(/ask them which ad it belongs to/i);
     });
 
-    it("does not re-run the check on a single-ad revision", async () => {
+    it("passes a revision that still carries its reference", async () => {
       const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
         ads: [{ ...ANGLES[0], reference: { asset_id: "asset-ref-1" } }],
         revise: { ad_index: ANGLES[0].ad_index, user_change: "make it warmer" },
+      }));
+      expect(out.error).toBeUndefined();
+    });
+
+    // ⚠️ THE HOLE THAT SHIPPED THE WRONG AD (live 2026-08-14). The guard was
+    // wrapped in `if (!revise)`, so the single most likely moment for a reference
+    // to arrive — the owner reads the drafts and THEN says "for ad 2, use this one
+    // instead" — was the one call it did not check.
+    it("catches a reference dropped on a REVISE, which used to skip the check", async () => {
+      // Ad 0 was drafted first, before the second image was shared — exactly the
+      // live shape. The revise then arrives for ad 1 carrying no reference.
+      const drafted = withShared({
+        conversation: {
+          metadata: {
+            approved_ad_scenes: {
+              scenes: ANGLES.map((a) => ({
+                ad_index: a.ad_index,
+                scene: `a shot for ${a.angle_label}`,
+                angle_label: a.angle_label,
+                angle_hash: "h",
+                approved_at: null,
+                source: "blot",
+              })),
+            },
+          },
+        },
+      });
+      const out = JSON.parse(await createProposeAdScenesTool(drafted).execute({
+        revise: { ad_index: 1, user_change: "make it simpler, like this ad" },
+      }));
+      expect(out.error).toMatch(/not bound to the ad/i);
+      expect(out.finished_ads_no_one_is_copying).toEqual([
+        expect.objectContaining({ asset_id: "asset-ref-1" }),
+      ]);
+      expect(artDirectAd).not.toHaveBeenCalled();
+    });
+
+    // ⚠️ THE OPT-OUT WAS A RUBBER STAMP. Dogfooded 2026-08-14: the guard fired
+    // correctly, and the model excused the image anyway with a sentence the owner
+    // never said, then told them the screenshot "doesn't have a saved asset ID" —
+    // false, and the id was printed in the refusal it had just read. A quote is
+    // only evidence if it is checked against what the user actually typed.
+    const withHistory = (msgs) => withShared({
+      history: msgs.map((content) => ({ role: "user", content })),
+    });
+
+    it("refuses an excuse quoting words the user never said", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(
+        withHistory(["reference this ad here for the meta ads angle"]),
+      ).execute({
+        ads: [{ ...ANGLES[0] }],
+        images_not_being_copied: [
+          { asset_id: "asset-ref-1", owner_said: "that's just our old one, ignore it" },
+        ],
+      }));
+      expect(out.error).toMatch(/not bound to the ad/i);
+      expect(out.quotes_the_user_never_said).toEqual([
+        expect.objectContaining({ asset_id: "asset-ref-1" }),
+      ]);
+      // And it is told not to invent a technical reason for the owner.
+      expect(out.fix_unverified_quotes).toMatch(/has no asset id/i);
+      expect(artDirectAd).not.toHaveBeenCalled();
+    });
+
+    it("accepts an excuse that quotes the user verbatim", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(
+        withHistory(["here's our old one too, ignore that for now"]),
+      ).execute({
+        ads: [{ ...ANGLES[0] }],
+        images_not_being_copied: [
+          { asset_id: "asset-ref-1", owner_said: "ignore that for now" },
+        ],
+      }));
+      expect(out.error).toBeUndefined();
+      expect(out.scenes).toHaveLength(1);
+    });
+
+    it("matches a quote across punctuation and casing differences", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(
+        withHistory(["That's our OLD one -- ignore it."]),
+      ).execute({
+        ads: [{ ...ANGLES[0] }],
+        images_not_being_copied: [
+          { asset_id: "asset-ref-1", owner_said: "that's our old one, ignore it" },
+        ],
       }));
       expect(out.error).toBeUndefined();
     });

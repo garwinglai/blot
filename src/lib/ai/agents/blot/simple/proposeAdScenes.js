@@ -31,7 +31,7 @@ import { z } from "zod";
 import { unaddressedFailures, SHOT_FAILURES } from "@/playbooks/videoAdPlaybook";
 import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
 import { generateReplicationConcept } from "@/lib/ai/agents/blot/creativePhase/generation/generateReplicationConcept";
-import { registerForAdIndex } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
+import { registerForAdIndex, hexes } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
 import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 import { angleHash, readApprovedScenes, persistApprovedScenes } from "@/lib/ads/creative/approvedScenes";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
@@ -265,7 +265,20 @@ export function createProposeAdScenesTool(context) {
               + "a FURTHER change should you call propose_ad_scenes again with `revise.again`.",
           });
         }
-        targets = [fromArgs || { ad_index: revise.ad_index, angle_label: stored.angle_label || "" }];
+        // ⚠️ THE REFERENCE HAS TO SURVIVE A REVISE, and it could not: this fallback
+        // rebuilt the target from ad_index and angle_label ALONE, so an ad that was
+        // copying the user's image silently stopped copying it the moment they asked
+        // for any tweak. The model re-sends `ads` only sometimes, and nothing here
+        // noticed the difference. Carry what was already agreed for this ad; an
+        // explicit reference in this call still wins.
+        const base = fromArgs || { ad_index: revise.ad_index, angle_label: stored?.angle_label || "" };
+        if (!base.reference && stored?.reference_asset_id) {
+          base.reference = {
+            asset_id: stored.reference_asset_id,
+            fidelity: stored.fidelity || "inspired",
+          };
+        }
+        targets = [base];
       }
       if (targets.length === 0) {
         return JSON.stringify({
@@ -345,8 +358,45 @@ export function createProposeAdScenesTool(context) {
       }
 
       const brandKit = context.brandKit || null;
+      // ⚠️⚠️ THE PALETTE HAS NEVER REACHED THE ART DIRECTOR ON THIS PATH.
+      //
+      // This read `brandKit?.visual`, which does not exist. Two different brand
+      // shapes are in play and they look alike enough to swap silently:
+      // buildCreativePhaseContext nests a `visual: { colors, typography, ... }`
+      // (what generateOneCreative reads, correctly), while buildBrandKit — the one
+      // runBlot puts on this context — returns those same fields FLAT at the top
+      // level. So `brandKit.visual` was undefined, `brand` came through as null,
+      // and buildArtDirectorPrompt's whole [THE BRAND'S OWN LOOK] block, palette
+      // included, never rendered.
+      //
+      // That block is guarded by `if (brandLines.length)`, so a null brand does not
+      // error or warn — it just quietly produces a brief with no colours in it. The
+      // art director then invented a palette per ad, exactly as that block's own
+      // comment predicts, and dogfooding it gave navy plates and electric-blue
+      // progress bars for a grey-and-lilac brand. Every prompt-wording fix for
+      // "the ads are off-brand" was tuning a block that was not being sent.
+      //
+      // Scene drafting is where the picture is DECIDED and where the owner approves
+      // it, so this is the one place the palette most needed to be.
+      const brandVisual = brandKit
+        ? {
+            colors: brandKit.colors || [],
+            typography: brandKit.typography || [],
+            visual_style_tags: brandKit.visual_style_tags || [],
+            photography_style: brandKit.photography_style || null,
+            visual_profile: brandKit.visual_profile || null,
+          }
+        : null;
+      // ⚠️ `description` WAS MISSING HERE, and two things downstream needed it.
+      // resolveBusinessType runs a precision ladder over industry AND description
+      // — the ladder written specifically so a florist whose industry reads
+      // "Professional Services" stops being classified as SaaS — and it was being
+      // handed `undefined` on this path, so only the industry label ever counted.
+      // The replication art director needed it for a different reason: it is the
+      // one sentence that says what this advertiser actually sells.
       const business = {
         name: brandKit?.business_name || null,
+        description: brandKit?.business_description || null,
         industry: brandKit?.industry || null,
         audience: brandKit?.target_audience || null,
       };
@@ -427,32 +477,100 @@ export function createProposeAdScenesTool(context) {
       // Only ad_ready images count for (2): a product photo or a texture is shared to
       // generate FROM, not to copy, and demanding an acknowledgement for those would
       // make the guard noise the model learns to route around.
-      if (!revise) {
+      // ⚠️⚠️ AND IT RUNS ON A REVISE TOO. It used to be wrapped in `if (!revise)`,
+      // which left the single most likely moment for a reference to arrive completely
+      // unguarded — the user reads the drafted shots and THEN says "for ad 2, use this
+      // one instead". Live 2026-08-14, exactly that: image one was shared and bound on
+      // the first draft, image two arrived with a revise, the model never put it on the
+      // ad, and the check that exists to catch precisely this was switched off for the
+      // one call that needed it. The ad was invented from scratch and the drop was not
+      // noticed until the campaign had been built.
+      //
+      // On a revise the claimed set spans the WHOLE set, not just this call: an image
+      // already bound to another ad's stored scene is spoken for and must not read as
+      // dropped, or every revise would refuse over a reference that is perfectly fine.
+      {
         const sharedById = new Map(shared.map((s) => [s.asset_id, s]));
-        const requested = (Array.isArray(ads) ? ads : [])
+        const requested = targets
           .map((a) => ({ ad_index: a?.ad_index, asset_id: a?.reference?.asset_id }))
           .filter((r) => r.asset_id);
         const unknown = requested.filter((r) => !sharedById.has(r.asset_id));
-        // Only an entry that actually carries a quote excuses anything. A
-        // whitespace-only one is the rubber stamp this shape exists to prevent.
-        const excused = new Set(
-          (images_not_being_copied || [])
-            .filter((e) => e?.asset_id && typeof e.owner_said === "string" && e.owner_said.trim())
-            .map((e) => e.asset_id),
+        // ⚠️⚠️ THE QUOTE IS CHECKED AGAINST WHAT THE OWNER ACTUALLY TYPED.
+        //
+        // Requiring a non-empty string was not a toll, it was a formality.
+        // Dogfooded 2026-08-14, minutes after this guard began running on
+        // revises: it fired correctly on an unclaimed reference, and the model
+        // excused the image anyway and told the owner "that screenshot doesn't
+        // have a saved asset ID in your library, so I can't bind it as a
+        // reference". That is false — the asset_id was printed in the very
+        // refusal it had just read — and the owner never said anything like it.
+        // The ad was invented from scratch and the owner was given a technical
+        // reason for it that did not exist.
+        //
+        // This file already predicted that outcome: "a guard with a free opt-out
+        // is one the model learns to route around rather than fix." A quote is
+        // only evidence if it can be checked, so now it is checked. Paraphrase,
+        // invention, and the model's own reasoning all fail; only words the user
+        // really typed excuse an image.
+        //
+        // Fails OPEN only when there is no user history to check against, which
+        // does not happen on a real turn — a check that cannot run must not
+        // silently refuse every legitimate opt-out.
+        const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+        const userSaid = norm(
+          (context.history || [])
+            .filter((m) => m?.role === "user")
+            .map((m) => (typeof m?.content === "string" ? m.content : ""))
+            .join("  "),
         );
+        const unverifiedQuotes = [];
+        const excused = new Set();
+        for (const e of images_not_being_copied || []) {
+          if (!e?.asset_id || typeof e.owner_said !== "string" || !e.owner_said.trim()) continue;
+          const quote = norm(e.owner_said);
+          // 8 chars of normalized text, so "ok" or "no" cannot match half the
+          // conversation by accident.
+          if (!userSaid || (quote.length >= 8 && userSaid.includes(quote))) {
+            excused.add(e.asset_id);
+          } else {
+            unverifiedQuotes.push({ asset_id: e.asset_id, quoted: e.owner_said });
+          }
+        }
         const claimed = new Set(requested.map((r) => r.asset_id));
+        // Every OTHER ad's stored reference is already spoken for. Scoped to ads this
+        // call is not touching, so re-drafting an ad cannot launder its own dropped
+        // reference back into the claimed set.
+        for (const s of existing) {
+          if (s?.reference_asset_id && !targets.some((t) => t?.ad_index === s.ad_index)) {
+            claimed.add(s.reference_asset_id);
+          }
+        }
         // Mirror resolveReference's lone-image rule: `reference: {}` with no asset_id
         // legitimately binds the only shared image, so it claims it here too. Without
         // this the guard refuses the exact shorthand the resolver exists to support.
-        const hasImplicitRef = (Array.isArray(ads) ? ads : [])
-          .some((a) => a?.reference && !a.reference.asset_id);
+        const hasImplicitRef = targets.some((a) => a?.reference && !a.reference.asset_id);
         if (hasImplicitRef && shared.length === 1) claimed.add(shared[0].asset_id);
         const dropped = shared.filter(
           (s) => s.ad_ready && !claimed.has(s.asset_id) && !excused.has(s.asset_id),
         );
-        if (unknown.length > 0 || dropped.length > 0) {
+        if (unknown.length > 0 || dropped.length > 0 || unverifiedQuotes.length > 0) {
           return JSON.stringify({
             error: "Some shared image is not bound to the ad that was meant to copy it.",
+            ...(unverifiedQuotes.length
+              ? {
+                  quotes_the_user_never_said: unverifiedQuotes,
+                  fix_unverified_quotes:
+                    "`owner_said` must be words the USER actually typed, and these do not "
+                    + "appear anywhere in this conversation. Do not write the quote yourself "
+                    + "and do not paraphrase. If the user never said the image was not to be "
+                    + "copied, they have not opted out of it: bind it to the ad meant to copy "
+                    + "it, or ASK them which ad it belongs to. "
+                    + "Never tell the user an image \"has no asset id\", \"couldn't be found\" "
+                    + "or \"didn't come through\" to explain this — every shared image's id is "
+                    + "listed in [SHARED IMAGES] and in this result, so that explanation is "
+                    + "false and they will believe it.",
+                }
+              : {}),
             ...(unknown.length
               ? {
                   ids_that_match_no_shared_image: unknown,
@@ -475,10 +593,14 @@ export function createProposeAdScenesTool(context) {
                     + "genuinely never asked for it to be copied, add it to "
                     + "`images_not_being_copied` as { asset_id, owner_said } — quoting what they "
                     + "said that makes it not one to copy — and call again. If they said nothing "
-                    + "about it, ask them which ad it belongs to instead of excusing it.",
+                    + "about it, ask them which ad it belongs to instead of excusing it. "
+                    + "If this is a REVISE and the user has just pointed at an image for the ad "
+                    + "being re-drafted, that is the binding they are asking for: pass `ads` with "
+                    + "that ad's entry carrying reference.asset_id and fidelity ALONGSIDE `revise`. "
+                    + "`revise` on its own cannot carry a reference.",
                 }
               : {}),
-            ads_available: (Array.isArray(ads) ? ads : []).map((a) => ({
+            ads_available: targets.map((a) => ({
               ad_index: a?.ad_index,
               angle_label: a?.angle_label,
               reference_asset_id: a?.reference?.asset_id || null,
@@ -541,8 +663,27 @@ export function createProposeAdScenesTool(context) {
             };
           }
 
+          // ⚠️ EVERYTHING THE ART DIRECTOR NEEDS TO WRITE ABOUT THIS BUSINESS.
+          // This used to pass industry + target_audience and nothing else, so the
+          // concept was drafted for a generic company and came back describing the
+          // reference's. Name, description, palette and voice are what make the
+          // restaging about THIS advertiser instead of the one in the picture.
           const concept = await generateReplicationConcept({
-            creativeCtx: { business: { industry: business.industry, target_audience: business.audience } },
+            creativeCtx: {
+              business: {
+                name: business.name,
+                description: business.description,
+                industry: business.industry,
+                target_audience: business.audience,
+                brand_colors: hexes(brandVisual?.colors),
+                // Both are string arrays on the kit (buildBrandKit flattens them).
+                brand_voice: [
+                  ...(brandKit?.brand_voice || []),
+                  ...(brandKit?.tone_descriptors || []),
+                ].filter(Boolean).join(", ") || null,
+                value_props: (brandKit?.value_props || []).filter(Boolean).slice(0, 4),
+              },
+            },
             angle,
             product,
             productImageUrls,
@@ -594,7 +735,7 @@ export function createProposeAdScenesTool(context) {
           userScene: isVideo ? videoSceneLock(revise?.user_change) : (revise?.user_change || null),
           // A clip renders 9:16, so the frame has to be COMPOSED tall, not cropped from a square.
           frameShape: isVideo ? "vertical" : "square",
-          brand: brandKit?.visual || null,
+          brand: brandVisual,
           assignedRegister: registerForAdIndex(ad.ad_index, businessType),
           peerRegisters: peers,
           // On a revision, the shot being replaced is the strongest anti-repetition

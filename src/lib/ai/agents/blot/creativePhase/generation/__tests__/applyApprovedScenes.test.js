@@ -127,13 +127,51 @@ describe("applyApprovedScenes", () => {
       expect(boxes[0].provided_image).toBeNull();
     });
 
-    it("never touches a drop_in — it renders nothing, so no scene governs it", () => {
+    it("leaves a drop_in alone when the owner approved a shot AGAINST an image", () => {
+      // It renders nothing, so the fidelity has nothing to govern, and clearing it
+      // would regenerate the owner's own finished ad.
       const dropIn = { ...box(0), provided_image: { asset_id: "own-ad", use: "drop_in" } };
       const { boxes } = applyApprovedScenes(
         [dropIn],
         [approved(0, { reference_asset_id: "ref-a", fidelity: "exact" })],
       );
       expect(boxes[0].provided_image).toEqual({ asset_id: "own-ad", use: "drop_in" });
+    });
+
+    // ⚠️ THE AD THAT SHIPPED WRONG (live 2026-08-14). The drop_in exemption was an
+    // early return over this whole block, so it also swallowed the clearing branch.
+    // Box 1's approved scene was an invented status card with no reference at all,
+    // and a drop_in of AD 0's reference had been duplicated onto it. The exemption
+    // protected that binding: the ad published a verbatim copy of another ad's
+    // reference and the ~1,900-character shot the owner read was never rendered.
+    // drop_in generates nothing, so there was no render to look wrong.
+    it("clears a drop_in that is really ANOTHER ad's approved reference", () => {
+      const boxes0 = { ...box(0), provided_image: { asset_id: "ref-a", use: "replicate" } };
+      const boxes1 = { ...box(1), provided_image: { asset_id: "ref-a", use: "drop_in" } };
+      const { boxes } = applyApprovedScenes(
+        [boxes0, boxes1],
+        [approved(0, { reference_asset_id: "ref-a", fidelity: "exact" }), approved(1)],
+      );
+      // Ad 0 keeps it, as the owner approved.
+      expect(boxes[0].provided_image).toEqual({ asset_id: "ref-a", use: "replicate" });
+      // Ad 1 does not, and renders the shot the owner actually read.
+      expect(boxes[1].provided_image).toBeNull();
+      expect(boxes[1].approved_scene.scene).toBe("an approved shot for ad 1");
+    });
+
+    // ⚠️ AND THE ORDINARY CASE MUST SURVIVE IT. Dogfooded 2026-08-14 right after the
+    // rule above went in: the owner said "run this creative as-is for the automation
+    // angle", the scene gate drafted a picture for that ad anyway (it cannot say
+    // "nothing will be drawn here"), and a from-scratch-approval rule threw the
+    // drop-in away and generated over the creative they asked to run untouched.
+    it("keeps a drop_in no other ad claims, even on a from-scratch approval", () => {
+      const dropIn = { ...box(0), provided_image: { asset_id: "their-own-ad", use: "drop_in" } };
+      const other = { ...box(1), provided_image: null };
+      const { boxes } = applyApprovedScenes(
+        [dropIn, other],
+        [approved(0), approved(1, { reference_asset_id: "a-different-ref", fidelity: "inspired" })],
+      );
+      expect(boxes[0].provided_image).toEqual({ asset_id: "their-own-ad", use: "drop_in" });
     });
 
     it("leaves a box with no approved scene alone", () => {

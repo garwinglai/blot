@@ -113,6 +113,32 @@ export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) 
   const placed = [];
   const deferred = [];
 
+  // ⚠️⚠️ THE DEDUPE TWENTY LINES UP CANNOT SEE THE OTHER BINDER, AND THAT IS HOW
+  // "one image, two ads" CAME BACK.
+  //
+  // seedCreativesFromAngles binds `angle.provided_image_asset_ids` onto a box
+  // BEFORE this function runs, and it writes no `use`. So a mapping entry whose
+  // ad_index hint is exactly RIGHT arrives to find its own target already taken —
+  // by itself. Pass 1 read that as a collision and deferred it, and pass 2's rescue
+  // then "saved" the image by placing a second copy on the next open box.
+  //
+  // Live 2026-08-14: one mapping entry, {ad_index: 0, asset_id: A, use: drop_in},
+  // with angle 0 already seeded with A. Box 0 kept the seed binding and box 1 was
+  // handed A as a drop_in — so ad 2 published the owner's reference for ad 1
+  // verbatim, and the shot they approved for ad 2 was never rendered. A two-angle
+  // test became one picture twice, which is the same outcome the entry-level dedupe
+  // above was written to prevent on 2026-08-13. It just came in the other door.
+  //
+  // So "already bound" is two different states and only one of them is a conflict:
+  // a box holding a DIFFERENT asset is a real collision and still defers, while a
+  // box already holding THIS asset means the hint was right and the entry is
+  // already satisfied. Nothing to place, nothing to rescue.
+  const boundAsset = (b) => b?.provided_image?.asset_id || b?.provided_image?.url || null;
+  const holdsSame = (b, e) => {
+    const held = boundAsset(b);
+    return Boolean(held) && held === (e.asset_id || e.url);
+  };
+
   // Pass 1 — honor a valid ad_index hint when it lands on an empty box.
   for (const e of uniqueEntries) {
     const target = Number.isInteger(e.ad_index)
@@ -120,6 +146,13 @@ export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) 
       : null;
     if (target && isEmpty(target)) {
       target.provided_image = { asset_id: e.asset_id, use: e.use, ...(e.url && { url: e.url }) };
+      placed.push(e.asset_id || e.url);
+    } else if (target && holdsSame(target, e)) {
+      // The angle seed got there first with the same image. Honour that binding as
+      // it stands rather than merging `use` into it: an approved scene's fidelity
+      // is the owner's decision about what to DO with the image, and it is applied
+      // downstream by applyApprovedScenes. Writing a `use` here would hand the
+      // model's guess an authority the owner's approval is supposed to have.
       placed.push(e.asset_id || e.url);
     } else {
       deferred.push({ asset_id: e.asset_id, url: e.url, use: e.use });
@@ -130,6 +163,14 @@ export function applyAssetMapping(boxes, assetMapping = [], videoAssetIds = []) 
   // wrong or colliding index must not drop a creative the user handed us.
   const unplaceable = [];
   for (const d of deferred) {
+    // ⚠️ Same guard as pass 1, for an entry that carried NO ad_index at all. The
+    // rescue exists to stop an image being lost, so an image that is already on a
+    // box has nothing to be rescued from — copying it onto a second box is the
+    // duplication, not the cure.
+    if (next.some((b) => holdsSame(b, d))) {
+      placed.push(d.asset_id || d.url);
+      continue;
+    }
     const open = next.find(isEmpty);
     if (open) {
       open.provided_image = { asset_id: d.asset_id, use: d.use, ...(d.url && { url: d.url }) };
@@ -196,9 +237,16 @@ export function applyApprovedScenes(boxes, approvedScenes = []) {
   }
   // Only APPROVED scenes transfer. A draft the owner never said go to is not
   // consent, and propose_ad_scenes parks drafts in the same place.
-  const byIndex = new Map(
-    approvedScenes.filter((s) => s?.approved_at && s?.scene).map((s) => [s.ad_index, s]),
-  );
+  const live = approvedScenes.filter((s) => s?.approved_at && s?.scene);
+  const byIndex = new Map(live.map((s) => [s.ad_index, s]));
+  // Which ad each reference BELONGS to, according to what the owner approved.
+  // This is what tells a real drop-in apart from the duplication bug below.
+  const sceneOwnerOf = new Map();
+  for (const s of live) {
+    if (s.reference_asset_id && !sceneOwnerOf.has(s.reference_asset_id)) {
+      sceneOwnerOf.set(s.reference_asset_id, s.ad_index);
+    }
+  }
   let applied = 0;
   const missing = [];
   const next = boxes.map((b) => {
@@ -245,10 +293,44 @@ export function applyApprovedScenes(boxes, approvedScenes = []) {
     // owner approved a from-scratch shot for that ad — otherwise the box replicates
     // an image against a scene that describes something else.
     //
-    // drop_in is exempt on purpose. It renders nothing (see resolveBoxMode), so a
-    // scene has no authority over it; clearing it would regenerate the owner's own
-    // finished ad, which is the exact opposite of what drop_in means.
-    if (box.provided_image?.use === "drop_in") return box;
+    // ⚠️ THE drop_in EXEMPTION IS NARROW, AND IT USED TO BE A BLANKET.
+    //
+    // It was written as an early return over this whole block, which is right for
+    // the case it was reasoning about — the owner shared a finished ad and asked to
+    // run it as-is, so a scene has no authority over a box that renders nothing, and
+    // clearing it would regenerate their own ad.
+    //
+    // But it also swallowed the OTHER branch, the one that clears a mapping-bound
+    // image when the owner approved a from-scratch shot. Live 2026-08-14: box 1's
+    // approved scene was an invented status card with no reference at all, and the
+    // mapping had mis-bound another ad's reference onto it as a drop_in. The early
+    // return protected that binding, so the ad shipped as a verbatim copy of a
+    // different ad's reference image and the ~1,900-character shot the owner read
+    // and approved was never rendered. Nothing told them; drop_in generates nothing,
+    // so there was no render to look wrong.
+    //
+    // ⚠️ AND THE TEST IS "WHOSE IMAGE IS THIS", NOT "DOES THIS AD HAVE A REFERENCE".
+    //
+    // The first cut of this narrowing cleared any drop_in sitting on a from-scratch
+    // approval. That fixes the bug above and breaks the ordinary case: dogfooding it
+    // live, an owner said "run this creative as-is for the automation angle", the
+    // scene gate drafted a picture for that ad anyway (it has no way to say "nothing
+    // will be drawn here"), and the rule then threw the drop-in away and generated
+    // over the creative they asked to run untouched.
+    //
+    // Both failures are the same question — does this image BELONG to this ad? The
+    // owner's approvals answer it. An image that is another ad's approved reference
+    // has been duplicated onto this box and must go. An image no other ad claims is
+    // this ad's drop-in, whatever its scene text says, and is left alone.
+    if (box.provided_image?.use === "drop_in") {
+      const droppedIn = box.provided_image.asset_id || box.provided_image.url;
+      const owner = sceneOwnerOf.get(droppedIn);
+      // Not spoken for by another ad — a real drop-in. Renders nothing, so no
+      // scene governs it, and clearing it would regenerate the owner's own ad.
+      if (owner === undefined || owner === b.ad_index) return box;
+      // Another ad's reference, copied here. This ad renders what was approved.
+      box.provided_image = null;
+    }
     if (match.reference_asset_id) {
       box.provided_image = {
         asset_id: match.reference_asset_id,

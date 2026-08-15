@@ -30,7 +30,7 @@ import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { buildAngleBrief, techniqueForAdIndex } from "@/lib/ads/creative/angleDirection";
 import { layoutForAdIndex } from "@/lib/ads/creative/adLayouts";
 import { artDirectAd } from "./artDirectAd";
-import { registerForAdIndex } from "./buildArtDirectorPrompt";
+import { registerForAdIndex, hexes } from "./buildArtDirectorPrompt";
 import { resolveBusinessType } from "./businessTypeRegisters";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
 
@@ -351,7 +351,17 @@ async function generateOneCreativeImpl({
     // and product description shipped as fact. See buildReplicationInstruction.
     let replicationSupport = null;
     let replicationPrice = null;
-    let replicationFacts = null;
+    // ⚠️ COMPUTED FOR BOTH FIDELITIES, and it used to be exact-only. The inspired
+    // path had no idea what the advertiser sells, so it wrote about the only
+    // business it could see — the reference's. Live 2026-08-14 that shipped an ad
+    // reading "Seamless file sharing, storage & collaboration" for a Meta ads tool.
+    // The name alone is not enough: this account's product row is titled "blot sub",
+    // which nothing can be written from. The description carries the weight.
+    const trimStr = (s) => (typeof s === "string" ? s.trim() : "");
+    const replicationDetail =
+      trimStr(resolvedCtx?.product?.description) || trimStr(resolvedCtx?.business?.description);
+    const replicationFacts =
+      [trimStr(resolvedCtx?.product?.title), replicationDetail].filter(Boolean).join(" — ") || null;
     if (replicateExactly) {
       const copyForImage = await copyPromise.catch(() => null);
       replicationHeadline =
@@ -367,19 +377,6 @@ async function generateOneCreativeImpl({
         const dollars = cents / 100;
         replicationPrice = `$${Number.isInteger(dollars) ? dollars : dollars.toFixed(2)}`;
       }
-      // What the advertiser sells, for the blocks we supply no exact copy for.
-      // The name alone is not it: this account's product row is literally titled
-      // "blot sub", which tells the model nothing it can write a sentence from.
-      // What it needs is the sentence explaining the thing, so the description
-      // carries the weight and the title just labels it. Product description
-      // first (most specific), business description behind it. Trimmed short —
-      // this is an image prompt, not a brief (buildReplicationInstruction cuts it
-      // to whole sentences).
-      const trim = (s) => (typeof s === "string" ? s.trim() : "");
-      const detail =
-        trim(resolvedCtx?.product?.description) || trim(resolvedCtx?.business?.description);
-      replicationFacts =
-        [trim(resolvedCtx?.product?.title), detail].filter(Boolean).join(" — ") || null;
     }
 
     const instruction = buildReplicationInstruction({
@@ -396,6 +393,12 @@ async function generateOneCreativeImpl({
       productFacts: replicationFacts,
       fidelity: replicateExactly ? "exact" : "inspired",
       brandName: resolvedCtx?.business?.name || null,
+      // The advertiser's own colours. Applied on the inspired path, where we are
+      // building a NEW ad in the reference's style and the palette should be
+      // theirs — the ad and the page it clicks through to have to look like one
+      // company. Exact replication keeps the reference's palette on purpose: the
+      // owner asked for that layout, and recolouring it is re-rendering.
+      brandColors: hexes(resolvedCtx?.brand?.visual?.colors),
       // ⚠️ WHAT THIS ADVERTISER ACTUALLY SELLS. Replication was the last creative
       // path that never asked, so every one of them spoke as if it were swapping a
       // physical SKU: live 2026-08-13 an event-florals business was told to keep

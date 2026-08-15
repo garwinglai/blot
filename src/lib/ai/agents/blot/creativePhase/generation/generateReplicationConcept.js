@@ -81,6 +81,11 @@ export function buildReplicationConceptPrompt({
     "## What to take from the reference ad (and what not to)",
     "TAKE its style: composition, subject placement, camera angle and distance, lighting direction and quality, color palette, mood, and energy. NAME these specifics in your scene so the image model can hit them — don't just say 'imitate the look'.",
     "DO NOT take its content: never reproduce the reference's text, headlines, logos, brand marks, or the specific product/person IT shows. You're imitating the look, not cloning the ad.",
+    // The line above says "don't copy its text" and the model obeyed it — then wrote
+    // NEW text about the reference's business anyway, because that was the only
+    // business described to it. Not copying the words is not the same as not
+    // borrowing the subject, so both have to be said.
+    "AND DO NOT take its SUBJECT MATTER. Paraphrasing what the reference sells is the same failure as copying its words: if the reference is a file-storage tool and this advertiser runs Meta ads, nothing in the frame is about files. Every idea in the picture comes from the Grounding section below. If you find yourself describing a category the Grounding does not mention, you are describing the wrong company.",
     "",
     ...(hasProductPhoto
       ? [
@@ -100,13 +105,44 @@ export function buildReplicationConceptPrompt({
     angleStrategy ? `Motivation lever: ${angleStrategy} — ${angleStrategyGuidance(angleStrategy)}` : null,
     "Recreate the reference's look, but bend the staging so it also makes this angle's reason to buy land.",
     "",
-    "## Grounding",
+    // ⚠️⚠️ THIS BLOCK USED TO BE INDUSTRY + AUDIENCE, AND THAT IS NOT A BUSINESS.
+    //
+    // "Technology & SaaS" plus "small business owners" describes ten thousand
+    // companies. Asked to restage a reference for one of them, the model filled the
+    // gap with the nearest concrete thing it had — the reference's own company.
+    // Dogfooded 2026-08-14: a Meta ads tool got an ad reading "Seamless file
+    // sharing, storage & collaboration". Nothing was disobeyed; there was simply
+    // nothing here to be right about. The fix is the same one that worked for the
+    // headline, the support line and the price on the exact path: supply the facts.
+    "## Grounding — this is the business the ad is FOR",
+    business.name ? `Business: ${business.name}` : null,
+    business.description ? `What they do: ${String(business.description).slice(0, 400)}` : null,
     product?.title
       ? `Product: ${product.title}${product.description ? ` — ${String(product.description).slice(0, 300)}` : ""}`
       : null,
     business.industry ? `Industry: ${business.industry}` : null,
     business.target_audience ? `Audience: ${business.target_audience}` : null,
+    Array.isArray(business.brand_colors) && business.brand_colors.length
+      ? `Brand colours (the ONLY colours to draw with): ${business.brand_colors.join(", ")}`
+      : null,
+    business.brand_voice ? `Brand voice: ${String(business.brand_voice).slice(0, 200)}` : null,
+    Array.isArray(business.value_props) && business.value_props.length
+      ? `What they claim: ${business.value_props.join(" · ").slice(0, 300)}`
+      : null,
     "",
+    // The reference's palette belongs to whoever made it. Taking it makes an ad that
+    // does not match the page it clicks through to, and the reader reads that
+    // mismatch as being in the wrong place.
+    ...(Array.isArray(business.brand_colors) && business.brand_colors.length
+      ? [
+          "## Colour",
+          `Take the reference's COMPOSITION and contrast, not its colours. Everything you draw — `
+          + `blocks, buttons, pills, callouts, arrows, interface chrome — uses ${business.brand_colors.join(", ")}. `
+          + "Name the hex you are using in the scene. Real-world surfaces in the shot (a wall, a "
+          + "desk, daylight, skin) are not bound by this; drawn elements are.",
+          "",
+        ]
+      : []),
     "## Hard rules",
     hasProductPhoto
       ? "- Describe the staging/scene only — never the product's own design (its photo is the source of truth for how it looks)."

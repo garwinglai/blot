@@ -85,22 +85,37 @@ describe("craft guidance", () => {
   // prompting guides both say to describe the frame instead. So the positive spec is
   // the whole mechanism, and these tests hold it to that.
   it("says what to shoot rather than naming the failure modes", () => {
-    expect(CRAFT_BY_TYPE.saas).toMatch(/real photographic hardware/i);
-    expect(CRAFT_BY_TYPE.saas).toMatch(/sharp designed type/i);
+    expect(CRAFT_BY_TYPE.saas).toMatch(/sharp type/i);
     for (const summoned of [/person at a laptop/i, /smiling team/i, /no cartoon/i, /isometric/i]) {
       expect(CRAFT_BY_TYPE.saas).not.toMatch(summoned);
     }
   });
 
-  it("rules out illustration by asking for real hardware, not by banning drawings", () => {
-    // "An actual screen, laptop or phone, shot cleanly" excludes a painted scene
-    // without ever putting the words cartoon or vector in front of the model.
-    expect(CRAFT_BY_TYPE.saas).toMatch(/an actual screen, laptop or phone/i);
+  it("rules out illustration by naming the treatment, not by banning drawings", () => {
+    // ⚠️ THIS USED TO REQUIRE "an actual screen, laptop or phone", which did keep
+    // painted scenes out — and also decided the SUBJECT of every software ad ever
+    // made here. Dogfooded across four sets on 2026-08-14: a laptop in all of them,
+    // whatever the angle argued. The subject moved to the art director; the anti-
+    // cartoon job stays, carried by the treatment instead of by a prop.
+    expect(CRAFT_BY_TYPE.saas).toMatch(/photographed, not drawn/i);
+    expect(CRAFT_BY_TYPE.saas).not.toMatch(/laptop/i);
   });
 
-  it("gets a readable interface by cropping in, and says it exactly once", () => {
-    expect(CRAFT_BY_TYPE.saas).toMatch(/cropped close and large enough to read on a phone/i);
-    expect(CRAFT_BY_TYPE.saas).toMatch(/only a few real words/i);
+  // ⚠️ THE SUBJECT IS THE ART DIRECTOR'S, and the craft line must not take it back.
+  // It offers the options and hands over the decision rather than naming one.
+  it("leaves WHAT the ad shows to the art director", () => {
+    expect(CRAFT_BY_TYPE.saas).toMatch(/your call/i);
+    expect(CRAFT_BY_TYPE.saas).toMatch(/decided from the angle/i);
+    // Non-screen answers are named as first-class, so they are reachable at all.
+    for (const option of [/the outcome/i, /a document/i, /type alone/i]) {
+      expect(CRAFT_BY_TYPE.saas).toMatch(option);
+    }
+  });
+
+  it("still gets a readable interface WHEN there is one, and says it once", () => {
+    expect(CRAFT_BY_TYPE.saas).toMatch(/readable on a phone/i);
+    // Conditional now — "An interface shown is...", not "show an interface".
+    expect(CRAFT_BY_TYPE.saas).toMatch(/an interface shown is/i);
     // The old contradiction: this same string used to demand legibility while the
     // frame-exclusions block ordered any busy screen out of focus.
     expect(CRAFT_BY_TYPE.saas).not.toMatch(/out of focus/i);

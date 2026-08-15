@@ -359,11 +359,64 @@ describe("buildReplicationInstruction — describing the advertiser", () => {
     expect(build("   ")).not.toContain("advertiser sells");
   });
 
-  it("stays out of inspired mode, which keeps none of the reference's text", () => {
+  // ⚠️ REVERSED 2026-08-14, owner's call, on live evidence. This used to assert that
+  // inspired mode says nothing about the advertiser — the reasoning being that it
+  // keeps none of the reference's text blocks, so there is nothing to rewrite.
+  //
+  // That reasoning is wrong about what the image model does. It keeps no text
+  // blocks, but it still WRITES words, and with no facts it writes them about the
+  // only business described to it: the reference's. Dogfooded 2026-08-14, a
+  // `like_this` ad for a Meta ads tool came back reading "Seamless file sharing,
+  // storage & collaboration" over an invented domain. Both fidelities need the
+  // facts; they just use them differently.
+  it("describes the advertiser in inspired mode too, so the words are about THEM", () => {
     const out = buildReplicationInstruction({
       elements: [], fidelity: "inspired", productFacts: "A designer pet pee pad.",
     });
-    expect(out).not.toContain("advertiser sells");
+    expect(out).toMatch(/THIS advertiser sells: A designer pet pee pad\./);
+    expect(out).toMatch(/not its business/i);
+  });
+
+  // ⚠️ CAUGHT TWICE, ON BOTH PATHS. "blot.ai" came out of inspired, the ban went in
+  // there, and the next dogfood bound as EXACT and shipped "blot.com". Exact is the
+  // worse case: the reference's layout has a URL slot and "rewrite every other text
+  // block" aims the model at it with nothing true to put there.
+  it.each(["inspired", "exact"])("bans an invented domain on the %s path", (fidelity) => {
+    const out = buildReplicationInstruction({ elements: [], fidelity });
+    expect(out).toMatch(/no web address, domain, @handle or QR code/i);
+    expect(out).toMatch(/leave that spot clean/i);
+  });
+
+  it("recolours an inspired restaging to the advertiser's palette", () => {
+    const out = buildReplicationInstruction({
+      elements: [], fidelity: "inspired", brandColors: ["#7D8791", "#BBA8CF"],
+    });
+    expect(out).toMatch(/#7D8791, #BBA8CF/);
+    expect(out).toMatch(/take its layout, not its colours/i);
+  });
+
+  // ⚠️ EXACT RECOLOURS TOO — reversed within the hour, on live evidence. The first
+  // cut left exact alone, reasoning that the owner asked for THAT layout and its
+  // palette is part of it. True when the reference is their own ad; false and
+  // damaging when it is a competitor's, which is the common case. Dogfooding it, a
+  // "keep the layout" request bound as exact and the ad came back in the reference
+  // brand's blue — the precise ad-to-landing-page mismatch this work is about.
+  // Structure is what exact preserves; hue is identity.
+  it("recolours an exact replication to the advertiser's palette", () => {
+    const out = buildReplicationInstruction({
+      elements: [], fidelity: "exact", brandColors: ["#7D8791", "#BBA8CF"],
+    });
+    expect(out).toMatch(/#7D8791, #BBA8CF/);
+    expect(out).toMatch(/Change only the HUES/);
+    // And it must not ALSO order the reference's palette kept — that contradiction
+    // is what makes the model pick neither.
+    expect(out).not.toMatch(/colour palette, and the position/);
+  });
+
+  it("keeps the reference palette when the advertiser has none on file", () => {
+    const out = buildReplicationInstruction({ elements: [], fidelity: "exact" });
+    expect(out).toMatch(/colour palette/);
+    expect(out).not.toMatch(/Change only the HUES/);
   });
 });
 

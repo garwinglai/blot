@@ -149,42 +149,107 @@ export function createBuildCampaignTool(context) {
       const sharedImageIds = (context.sharedImages || [])
         .filter((i) => i?.asset_id && !i.is_video && i.image_kind !== "video")
         .map((i) => i.asset_id);
-      const lonePlausibleAssetId = sharedImageIds.length === 1 ? sharedImageIds[0] : null;
-
       let refCursor = 0;
-      let unresolvedReferences = 0;
+      const unresolvedAdIndexes = [];
       let recoveredReferences = 0;
       const aliasMap = await resolveAssetIdAliases(supabase, userId, (asset_mapping || []).map((m) => m?.asset_id));
+
+      // ⚠️ WHICH IMAGES ARE STILL UNSPOKEN FOR — not how many exist.
+      //
+      // The recovery below used to fire only when the user had shared exactly ONE
+      // image, which is the case it was written from. Live 2026-08-14 they shared
+      // two, so it could not run at all — even though the other entry had already
+      // pinned one of them, leaving exactly one candidate and no ambiguity
+      // whatsoever. Counting the UNCLAIMED set instead is what makes that case
+      // recoverable, and it stays honest when there really is a choice to make.
+      const claimedIds = new Set(
+        (asset_mapping || []).map((m) => (m?.asset_id ? aliasMap[m.asset_id] : null)).filter(Boolean),
+      );
+      const recoveryQueue = sharedImageIds.filter((id) => !claimedIds.has(id));
+
       const effectiveMapping = (asset_mapping || []).map((m) => {
-        // A Research reference resolves from the conversation's flagged set.
-        if (m?.source === "reference") {
-          // Fall back to the first reference when the model mapped more entries
-          // than the user shared — "copy that ad" for two ads is a real ask.
-          const url = referenceUrls[refCursor] || referenceUrls[0] || null;
-          refCursor += 1;
-          if (url) return { ...m, asset_id: null, url };
-        }
-        // Everything else resolves by id, alias-corrected (a #mention filename
-        // instead of the UUID is a routine LLM slip).
+        // ⚠️⚠️ `source` IS RESOLVED HERE, IT IS NOT TAKEN FROM THE MODEL.
+        //
+        // source has exactly one meaning — WHERE the image lives — and the model
+        // keeps setting it from what the USER CALLED the image. planningBlocks spells
+        // this out at length ("people call any ad they want imitated a reference, and
+        // that word must never move the source") and the prose did not hold. Live
+        // 2026-08-14 the user wrote "reference this ad here: #Screenshot…" about a
+        // library image with a perfectly good [asset <id>]; the model sent
+        // {source: "reference", asset_id: null}; the Research lookup found nothing
+        // because nothing had been dragged in from Research; the entry was deleted,
+        // and that ad was invented from scratch.
+        //
+        // An id that resolves to a real row IS a library image, whatever the entry
+        // claims about itself. Reading the id FIRST makes the misclassification
+        // unrepresentable instead of merely discouraged.
         //
         // ⚠️ THE ALIAS MAP IS AUTHORITATIVE — no `|| m.asset_id` fallback. That
         // fallback made `byId` truthy for ANY uuid-shaped string, so an id
         // belonging to no row sailed past both the recovery below and the
-        // `unresolvedReferences` note, and the box built from scratch in silence.
-        // resolveAssetIdAliases now returns an id only when a row exists, so a
-        // miss here is a real miss and must be allowed to fall through.
+        // unresolved check, and the box built from scratch in silence.
+        // resolveAssetIdAliases returns an id only when a row exists, so a miss
+        // here is a real miss and must be allowed to fall through.
         const byId = m?.asset_id ? aliasMap[m.asset_id] || null : null;
         if (byId) return { ...m, source: "library", asset_id: byId };
+        // No usable id. A Research-panel reference legitimately has none — it never
+        // enters the user's library — so resolve it from the conversation's flagged
+        // set. Fall back to the first reference when the model mapped more entries
+        // than the user shared: "copy that ad" for two ads is a real ask.
+        if (m?.source === "reference") {
+          const url = referenceUrls[refCursor] || referenceUrls[0] || null;
+          refCursor += 1;
+          if (url) return { ...m, asset_id: null, url };
+        }
         // Nothing resolvable. Recover before giving up — the `use` the user asked
         // for (replicate / like_this / drop_in) is the load-bearing part and it
-        // survives the recovery.
-        if (lonePlausibleAssetId) {
+        // survives the recovery. ONLY when a single candidate is left, though:
+        // picking one of several unclaimed images is a guess, and a guess about
+        // which of the user's ads to copy is exactly what the stop below is for.
+        const recovered = recoveryQueue.length === 1 ? recoveryQueue.shift() : null;
+        if (recovered) {
           recoveredReferences += 1;
-          return { ...m, source: "library", asset_id: lonePlausibleAssetId, url: null };
+          return { ...m, source: "library", asset_id: recovered, url: null };
         }
-        unresolvedReferences += 1;
+        unresolvedAdIndexes.push(Number.isInteger(m?.ad_index) ? m.ad_index : null);
         return null;
       }).filter(Boolean);
+      const unresolvedReferences = unresolvedAdIndexes.length;
+
+      // ⚠️⚠️ AN UNRESOLVED REFERENCE IS A STOP, NOT A FOOTNOTE.
+      //
+      // This used to build the entire campaign and append a note saying some ad had
+      // been generated from scratch instead of from the image the user pointed at.
+      // Live 2026-08-14 that is exactly what happened, and the note is word for word
+      // what Blot told the owner — after three ads had been generated, a plan row
+      // written, and the wrong picture put in front of them. Asking which image they
+      // meant costs one line of chat. Not asking cost a build, and handed back an ad
+      // nobody asked for.
+      //
+      // Bails BEFORE runCampaignPlanEmit, for the same reason the scenes gate above
+      // does: bouncing after the emit leaves a campaign_plans row with no cohort
+      // behind it, which is the orphan-draft bug this repo already had to fix once.
+      if (unresolvedReferences > 0) {
+        const named = unresolvedAdIndexes.filter((i) => Number.isInteger(i));
+        return JSON.stringify({
+          error: "reference_not_resolved",
+          unresolved_ad_indexes: named,
+          shared_images_in_scope: (context.sharedImages || [])
+            .filter((i) => i?.asset_id)
+            .map((i) => ({ asset_id: i.asset_id, what_it_is: i.depicts || null })),
+          say_to_user:
+            "Do NOT build, and do NOT say anything was built. "
+            + (named.length
+              ? `Ad(s) ${named.join(", ")} were meant to use an image the user shared, but the mapping named no image I could resolve. `
+              : "An ad was meant to use an image the user shared, but the mapping named no image I could resolve. ")
+            + "Ask the user which of the images listed above belongs to that ad and "
+            + "have them mention it again. Then call build_campaign with the exact "
+            + "[asset <id>] from [SHARED IMAGES] on that entry, and source: \"library\". "
+            + "Do NOT guess and do NOT build without it — an ad invented from scratch "
+            + "in place of the one they pointed at is the failure this check exists "
+            + "to stop.",
+        });
+      }
 
       // ⚠️ DROP-IN IS A CLAIM ABOUT THE IMAGE, AND WE ALREADY KNOW IF IT IS TRUE.
       //

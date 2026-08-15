@@ -86,9 +86,28 @@ describe("the two briefs are genuinely different", () => {
 describe("the craft constraints reach the art director BEFORE it writes", () => {
   it("states the medium in the brief, per business type", () => {
     expect(briefFor("B2B SaaS platform")).toMatch(/\[THE MEDIUM — WRITE THE SHOT TO THIS\]/);
-    expect(briefFor("B2B SaaS platform")).toMatch(/real photographic hardware/i);
-    expect(briefFor("B2B SaaS platform")).toMatch(/show one area of the interface/i);
+    // ⚠️ The medium is now the TREATMENT, not the subject. It used to assert "real
+    // photographic hardware", which is a casting decision that made every software
+    // ad a laptop shot regardless of angle.
+    expect(briefFor("B2B SaaS platform")).toMatch(/photographed, not drawn/i);
+    expect(briefFor("B2B SaaS platform")).toMatch(/an interface shown is one area/i);
     expect(briefFor("Pet supplies ecommerce")).toMatch(/photorealistic and professionally lit/i);
+  });
+
+  // ⚠️ THE SCREEN-CROP RULE MUST NOT CAST THE AD. It read "the screen, panel or card
+  // IS the subject and fills at least half the frame" and shipped in every SaaS
+  // brief, so an ad that had chosen an outcome or type-only was still told a screen
+  // was its subject. It fires on a condition now.
+  it("makes the tight-crop rule conditional on there BEING an interface", () => {
+    const brief = briefFor("B2B SaaS platform");
+    expect(brief).toMatch(/IF this shot shows an interface, frame it TIGHT/);
+    expect(brief).not.toMatch(/the screen, panel or card is the subject/i);
+    // And says out loud that no device is a legitimate answer.
+    expect(brief).toMatch(/showing no device at all is also a good answer/i);
+  });
+
+  it("tells the art director the menu is not the limit of what it may do", () => {
+    expect(briefFor("B2B SaaS platform")).toMatch(/not the limit of what you may do/i);
   });
 
   it("forbids naming another company AT THE POINT THE SCENE IS WRITTEN, and names the trap", () => {

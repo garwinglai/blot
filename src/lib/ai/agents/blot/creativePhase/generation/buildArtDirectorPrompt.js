@@ -62,7 +62,7 @@ function formatPrice(cents) {
 
 // Brand colors come out of the scraper shaped { primary: [{hex}], secondary: [{hex}] }
 // but a plain array of hex strings shows up too. Flatten either into hex strings.
-function hexes(colors) {
+export function hexes(colors) {
   if (!colors) return [];
   const out = [];
   const take = (v) => {
@@ -459,12 +459,37 @@ export function buildArtDirectorPrompt({
       "",
       "[THE BRAND'S OWN LOOK — USE IT, DON'T INVENT ONE]",
       brandLines.join("\n"),
-      "Every graphic element you add — banner, block, sticker, badge, button — must be drawn from "
-      + "these colors, and the type must match this typography. Backdrops and scene colours can go "
-      + "beyond the palette when the shot needs it; the palette governs the ad's furniture, not the "
-      + "world it is shot in. Photography style describes how this brand shoots its PRODUCT, not "
-      + "what an ad is allowed to show — a brand that shoots on white can still run a scene, and "
-      + "usually should.",
+      // ⚠️⚠️ THE FURNITURE RULE WAS TRUE AND TOO VAGUE TO HOLD. It named four things
+      // ("banner, block, sticker, badge, button") and every ad found a fifth. Dogfooded
+      // 2026-08-14 on a grey-and-lilac kit: the ads came back with navy headline plates,
+      // teal status pills and an amber annotation arrow — every one of them furniture,
+      // not one of them the brand's. The model was not disobeying so much as reading
+      // "interface chrome" and "callout" as scene, because the list did not mention them.
+      // So the list is now exhaustive about what counts, and the accent is required to
+      // be one of the named hexes rather than merely "drawn from" them.
+      //
+      // Why it matters beyond looks: the ad and the landing page are one journey. A
+      // reader who clicks a navy-and-teal ad and lands on a grey-and-lilac page has to
+      // ask whether they are in the right place, and that hesitation is paid for at
+      // full price.
+      // ⚠️ POSITIVE PHRASING, and I had to learn it twice in one sitting. The first
+      // version of this line closed with "do not reach for a default accent (navy,
+      // teal, amber, electric blue)" — and the very next ad came back with a navy
+      // headline plate over electric-blue progress bars. Same lesson the SaaS craft
+      // line already carries: a named exclusion is a named thing, and the image model
+      // draws it. Name the hexes to USE and stop there.
+      "EVERY coloured element you draw comes from these colors: headline plates and highlight "
+      + "blocks, buttons, pills, badges, tags, callouts, arrows, rings, underlines, borders, "
+      + "progress bars, and every piece of interface chrome inside any screen in the shot. Pick "
+      + "the accent from the list above and write its hex into the scene, so the render has the "
+      + "exact value and not an approximation of it. The type must match this typography.",
+      "The world the shot happens in — a wall, a desk, daylight, a room, skin, wood, concrete — "
+      + "is real and is not bound by the palette. The rule governs what you DRAW, not what you "
+      + "photograph. Photography style describes how this brand shoots its PRODUCT, not what an "
+      + "ad is allowed to show: a brand that shoots on white can still run a scene, and usually "
+      + "should.",
+      "Someone who sees this ad and then opens this advertiser's website should recognise the "
+      + "same brand without thinking about it. That recognition is the point of the palette.",
       // ⚠️ THIS BLOCK AND THE CRAFT LINE WERE ARGUING, AND THE PALETTE LOST.
       // [HOW TO WRITE IT] below demands "strong contrast, readable at thumbnail
       // size" and the render tail repeats it. A soft brand kit cannot satisfy both
@@ -474,13 +499,30 @@ export function buildArtDirectorPrompt({
       // palettes, none of them the brand's. That is the exact failure this block
       // exists to prevent, reintroduced by the rule sitting downstream of it.
       // Printing the assembled brief is what made it visible; neither rule looks
-      // wrong on its own. Naming HOW to get contrast from these colours settles it
-      // without weakening either.
-      "Contrast comes from how these colours are PAIRED, never from introducing a new one. Set "
-      + "them against black, white, or a near-black ground; use the deepest of them as a field "
-      + "with the lightest as the type on it. A soft palette reads at thumbnail size when it is "
-      + "paired hard — and these colours, used this way, are what makes the ad look like this "
-      + "advertiser rather than like any other ad in the feed.",
+      // wrong on its own.
+      //
+      // ⚠️ THE FIX WAS RIGHT, ITS PRESCRIPTION WAS NOT — narrowed 2026-08-14, owner's
+      // call. This line used to finish: "Set them against black, white, or a
+      // near-black ground; use the deepest of them as a field with the lightest as
+      // the type on it." It did stop the invented colours, and then it became the
+      // only thing the art director ever did. Dogfooded on that same grey-and-lilac
+      // kit, which is Blot's own: every ad in a three-ad set opened on a near-black
+      // ground — "deep slate-navy", "dark charcoal, almost black", "a dark-charcoal
+      // dashboard surface" — because two soft mid-tones cannot BE a field, so the
+      // escape hatch was the only reachable answer and it got taken every time.
+      //
+      // What has to hold is the CONSTRAINT (no colour that is not this brand's) and
+      // the OUTCOME (it separates at thumbnail size). A near-black ground is one way
+      // to get there, not the way, and naming it turned a judgement into a default.
+      // The model has the brand, the business and the angle in front of it already;
+      // choosing a ground is exactly the kind of call it should be making.
+      "Contrast comes from how these colours are PAIRED, never from introducing a new one. Choose "
+      + "the ground this ad sits on and which of these colours carries the type, and choose it for "
+      + "THIS advertiser and THIS angle rather than reaching for the same answer every time — a "
+      + "soft palette can be paired hard in more than one direction, and two ads for one business "
+      + "should not open on the same field. Whatever you pick has to do two things: separate "
+      + "cleanly at thumbnail size, and leave a reader able to tell the ad came from this "
+      + "advertiser rather than any other in the feed.",
     );
   }
 
@@ -499,6 +541,18 @@ export function buildArtDirectorPrompt({
     "",
     "[PICK HOW THE PICTURE ARGUES]",
     registersForBusinessType(businessType).map((r) => `- ${r}`).join("\n"),
+    // ⚠️ THE MENU IS WHAT USUALLY WORKS, NOT THE WHOLE SPACE. Every entry here was
+    // written from research into what performs, which is worth a lot and is not the
+    // same as a boundary. Read as a closed list — which is how a numbered menu plus
+    // an assigned slot reads — it caps this at recombining nine known shots, and the
+    // job is the strongest picture for THIS angle and THIS business. Two other rules
+    // that were quietly deciding the subject (a craft line requiring "an actual
+    // screen, laptop or phone", and an unconditional "the screen IS the subject"
+    // crop) have been scoped back for the same reason: they left nowhere else to go.
+    "This is the menu of shots that usually work here, not the limit of what you may do. If the "
+    + "strongest picture for this angle is not on it, make that one instead — you have what this "
+    + "business does, what it sells, who it is for and what this angle has to prove, and that is "
+    + "enough to decide the subject yourself.",
     assignedRegister
       ? `This ad's slot in the set is "${assignedRegister}", so start there. It is a starting point, `
         + "not an order: if this angle is genuinely better argued another way, take the other way and "
@@ -555,6 +609,14 @@ export function buildArtDirectorPrompt({
     + "is drawn blank, textured, or turned away — a book spine is a band of colour, an "
     + "appliance panel is dark, packaging on a shelf is plain, wall art is abstract. That is "
     + "what they look like at a glance anyway.",
+    // ⚠️ A GUESSED DOMAIN IS A WRONG DOMAIN. Dogfooded 2026-08-14: an ad for a
+    // business at blot.dev shipped with "blot.ai" set in the corner. The model was
+    // never given a web address, so it built one out of the name and the category,
+    // and a plausible-looking URL is the one error a reader will never catch for
+    // you. The mark is the NAME. Nothing here needs a URL, so nothing draws one.
+    "No web address, domain, @handle or QR code anywhere in the frame. The advertiser's mark "
+    + "is its NAME set as type or its logo, never a URL — the link is carried by the ad unit, "
+    + "not the picture.",
     // ⚠️ CROP IN. The registers already say "cropped close" and it still came back as a
     // laptop sitting small on a desk with the interface unreadable at feed size — the ad
     // showed a computer rather than the thing being sold. "Close" is a preference; a
@@ -576,13 +638,24 @@ export function buildArtDirectorPrompt({
     // bound the crop by what it is allowed to cut: hardware yes, words never.
     // Stated as what to draw, per this file's doctrine — "don't crop the text"
     // names the failure and invites it.
+    // ⚠️⚠️ CONDITIONAL, AND IT WAS NOT. This opened "Frame it TIGHT: the screen, panel
+    // or card IS the subject and fills at least half the frame" and went into every
+    // SaaS and app brief unconditionally. That is not a crop rule, it is a casting
+    // decision: an ad that had chosen to argue with an outcome, a diagram, or type
+    // alone was still told a screen was its subject and filling half its frame, so a
+    // screen went in. Together with the craft line's old "an actual screen, laptop or
+    // phone", it meant a laptop appeared in every software ad this repo produced,
+    // whatever the angle. Dogfooded across four sets on 2026-08-14: every one.
+    //
+    // The rule itself is good and is why "screen too small to read" stopped happening.
+    // It just has to fire when there IS a screen, not decide that there is one.
     ...(businessType === "saas" || businessType === "app"
-      ? ["Frame it TIGHT: the screen, panel or card is the subject and fills at least half "
-        + "the frame, cropped so its words are readable on a phone. A whole device sitting "
-        + "in a room, or a screen small enough that its text turns to texture, is a picture "
-        + "of a computer rather than an ad for this product. The device's own body and bezel "
-        + "may run off the edge to buy that size. Every WORD in the shot — the headline, the "
-        + "interface's own text, the mark — sits complete inside the frame with clear space "
+      ? ["IF this shot shows an interface, frame it TIGHT: the screen, panel or card fills at "
+        + "least half the frame, cropped so its words are readable on a phone. A whole device "
+        + "sitting in a room, or a screen small enough that its text turns to texture, is a "
+        + "picture of a computer rather than an ad for this product. The device's own body and "
+        + "bezel may run off the edge to buy that size. Every WORD in the shot — the headline, "
+        + "the interface's own text, the mark — sits complete inside the frame with clear space "
         + "around it, and the panel carrying them reads as a whole object. "
         // ⚠️ THE HARDWARE IS A PROP, AND IT IS NOT APPLE'S. Dogfooded 2026-08-13: three
         // campaign ads opened their scene with the words "A MacBook laptop", and the ad
@@ -592,9 +665,10 @@ export function buildArtDirectorPrompt({
         // never bound the art director's choice of SUBJECT, which is where this came
         // from. Naming the generic thing to draw is what fixes it — a prohibition here
         // would just put the brand in the model's head.
-        + "The computer or phone is a plain unbranded one — a neutral slab of aluminium or "
-        + "glass with a blank lid and a blank bezel, described by its material and finish "
-        + "rather than by any maker."]
+        + "Any computer or phone in the frame is a plain unbranded one — a neutral slab of "
+        + "aluminium or glass with a blank lid and a blank bezel, described by its material "
+        + "and finish rather than by any maker. Showing no device at all is also a good "
+        + "answer, and often the better one: the hardware is a prop, never the product."]
       : []),
     // ⚠️⚠️ TWO FAILURES, ONE CAUSE: INVENTED INTERFACE CONTENT.
     //

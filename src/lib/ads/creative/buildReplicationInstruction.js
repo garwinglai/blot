@@ -161,6 +161,12 @@ export function buildReplicationInstruction({
   productFacts = null,
   fidelity = "inspired",
   brandName = null,
+  // ⚠️ THE ADVERTISER'S OWN PALETTE, as hex strings. A reference ad carries its
+  // owner's colours, and on the inspired path we are building a NEW ad in that
+  // style — so the style is what carries over and the colours are this
+  // advertiser's. Without this the ad and the landing page it clicks through to
+  // are two different brands, which the reader reads as "wrong place".
+  brandColors = [],
   // What this advertiser actually sells, so the identity lock speaks its language
   // instead of assuming a physical SKU. See subjectVocabularyFor.
   businessType = "ecommerce",
@@ -169,6 +175,11 @@ export function buildReplicationInstruction({
   const list = Array.isArray(elements) ? elements : [];
   const exact = fidelity === "exact";
   const parts = [];
+  const named = typeof brandName === "string" && brandName.trim();
+  const facts = toSentences(productFacts);
+  const palette = (Array.isArray(brandColors) ? brandColors : [])
+    .filter((c) => typeof c === "string" && c.trim())
+    .slice(0, 4);
 
   const total = list.length + 1; // +1 for the reference image
   // NOTHING TO SWAP IN. A business with no product photo (SaaS, a service) can
@@ -185,12 +196,22 @@ export function buildReplicationInstruction({
   // advertiser's mark started riding along, a productless replication had exactly one
   // element and fell out of this branch into "place the provided product" — pointing
   // at a logo. A logo is a mark to stamp, never the hero to swap in.
+  // ⚠️ THE PALETTE COMES OUT OF THE KEEP-LIST WHEN WE HAVE THE ADVERTISER'S OWN.
+  //
+  // Exact mode's keep-list used to include "colour palette", which is right when the
+  // reference is the owner's own ad and wrong when it is a competitor's: the layout
+  // is what they asked to reuse, and the colours are somebody else's identity.
+  // Leaving both instructions in ("keep its palette" + "use these hexes") is the
+  // contradiction pattern this file keeps getting bitten by, so the keep-list drops
+  // the palette rather than arguing with the recolour line below.
+  const keepsPalette = palette.length === 0;
+  const paletteClause = keepsPalette ? "colour palette, " : "";
   const hasSubject = list.some((el) => (el?.role || null) !== "logo");
   if (!hasSubject) {
     parts.push(
       exact
         ? `You are given ${total} image(s). Use the first as an exact layout template: keep its `
-          + "composition, crop, camera angle, lighting, colour palette, and the position, size, "
+          + `composition, crop, camera angle, lighting, ${paletteClause}and the position, size, `
           + "and styling of every text block. Re-render the subject that occupies its hero area "
           + "as the equivalent for this advertiser, at the same scale, angle, and lighting."
         : `You are given ${total} image(s). The first is a reference ad. Imitate its overall look `
@@ -208,7 +229,7 @@ export function buildReplicationInstruction({
     parts.push(
       `You are given ${total} image(s). Use the first image as an exact layout ` +
       "template. Keep its composition, crop, camera angle, background, lighting, " +
-      "shadows, colour palette, and the position, size, and styling of every text " +
+      `shadows, ${paletteClause}and the position, size, and styling of every text ` +
       "block exactly as they are.",
     );
     parts.push(
@@ -266,6 +287,51 @@ export function buildReplicationInstruction({
     );
   }
 
+  // ⚠️⚠️ THE GROUNDING USED TO LIVE ENTIRELY INSIDE `if (exact)`, AND THAT IS WHY
+  // THE INSPIRED PATH INVENTED A COMPANY.
+  //
+  // Every fix in the exact branch below — supply the brand name, supply what the
+  // advertiser sells, ban the reference's claims — was written against a real
+  // failure and then scoped to one fidelity. The inspired path got a single
+  // sentence ("imitate its look, don't copy its text") and no facts at all, so it
+  // had nothing to write ABOUT and did what a model does with an empty brief: it
+  // read the only company in the room, the reference's.
+  //
+  // Dogfooded 2026-08-14. A `like_this` ad for Blot (a Meta ads tool at blot.dev)
+  // came back reading "Seamless file sharing, storage & collaboration" over the
+  // domain "blot.ai". Both invented, both plausible, both shipped into a paid ad.
+  // The layout was a faithful copy of the reference and the company in it did not
+  // exist. So the grounding is hoisted: the same three facts, both fidelities,
+  // worded for what each one is doing.
+  if (!exact) {
+    if (named) {
+      parts.push(`This ad is for "${brandName.trim()}" — any brand name in the frame is theirs.`);
+    }
+    if (facts) {
+      parts.push(
+        `Every word in the image is about what THIS advertiser sells: ${facts} `
+        + "Write nothing about the reference's product, its category, or its features — you are "
+        + "taking its design, not its business.",
+      );
+    }
+    // The reference's palette is its OWNER's identity. On this path we are making a
+    // new ad, so the composition carries over and the colours do not.
+    if (palette.length) {
+      parts.push(
+        `Recolour it to this advertiser's palette — ${palette.join(", ")} — and use those for the `
+        + "headline plates, buttons, pills, callouts and any interface chrome. Keep the "
+        + "reference's composition, contrast and energy; take its layout, not its colours.",
+      );
+    }
+    // Same shape as the exact-mode ban below, and for the same reason: another
+    // company's proof presented as this advertiser's is a false claim in a paid ad.
+    parts.push(
+      "Carry over none of the reference's claims: prices, review counts, star ratings, discounts, "
+      + "guarantees, certifications, dates, or what its product does. Leave out its logo, "
+      + "wordmark and watermark.",
+    );
+  }
+
   if (exact) {
     // ⚠️⚠️ SUPPLY THE OTHER BLOCKS, DON'T JUST ASK FOR THEM.
     //
@@ -308,7 +374,6 @@ export function buildReplicationInstruction({
     // about a product nobody had described to it, so it wrote about the only one
     // it could see. Supplying the facts is the same fix that worked for the
     // headline, the support line and the price; this is the last unsupplied block.
-    const facts = toSentences(productFacts);
     if (facts) {
       // "For background" earns its keep. Supplied bare, the description was
       // treated as copy and set verbatim into the ad: a reference whose panel
@@ -339,11 +404,16 @@ export function buildReplicationInstruction({
     // was another instruction the model could not follow — it was never told what
     // the name IS, so it left the reference's wordmark sitting there. Same failure
     // as the logo, one line lower.
-    const named = typeof brandName === "string" && brandName.trim();
     parts.push(
       (named
         ? `Write the brand name as "${brandName.trim()}". `
         : "Write the brand name as the user's own. ")
+      // ⚠️ THE COLOURS ARE IDENTITY, NOT LAYOUT. Exact mode reuses a layout the owner
+      // liked; when the reference is a competitor's ad, its palette is that
+      // competitor's brand and carrying it over makes an ad that does not match the
+      // page it clicks through to. The reader reads that mismatch as being in the
+      // wrong place, and it is paid for at full price. Structure stays, hues change.
+      // Stated where the keep-list no longer claims the palette, so the two agree.
       + "Leave out the reference's logo and watermark, and do not carry over any "
       + "claim it makes: review counts, star ratings, prices, discount figures, "
       + "dates or years, guarantees, certifications, what the reference's own product "
@@ -351,7 +421,37 @@ export function buildReplicationInstruction({
       + "performance. Replace each with wording that is true of this product, or "
       + "leave that area clean.",
     );
+    if (palette.length) {
+      parts.push(
+        `Recolour it to this advertiser's palette — ${palette.join(", ")}. Every coloured `
+        + "panel, block, button, pill and piece of interface chrome takes one of those, and "
+        + "type stays legible against whatever it sits on. Change only the HUES: every block "
+        + "keeps its exact position, size, shape and proportion, and the layout is untouched.",
+      );
+    }
   }
+
+  // ⚠️⚠️ THE INVENTED DOMAIN — BOTH FIDELITIES, which is why this sits out here.
+  //
+  // Caught twice in one session, and the second one is the instructive one. The ban
+  // went into the inspired branch first, after a `like_this` ad rendered "blot.ai"
+  // for a business at blot.dev. The very next dogfood bound as EXACT instead, hit
+  // none of that, and shipped "blot.com" in the corner — a second wrong domain, a
+  // different code path, same root cause.
+  //
+  // Exact makes it worse, not better: the reference's layout HAS a URL slot, and
+  // "keep every other text block and rewrite its wording" points the model straight
+  // at it with nothing true to write there. So it builds one from the brand name and
+  // the category, and a plausible domain is the one error a reader will never catch
+  // for you — they just fail to arrive.
+  //
+  // The link is carried by the ad unit, so the picture never needs one and the slot
+  // is better empty than wrong.
+  parts.push(
+    "No web address, domain, @handle or QR code anywhere in the image — if the layout has a "
+    + "spot for one, leave that spot clean. The advertiser's mark is its name or logo, never "
+    + "a URL; the link is carried by the ad unit, not the picture.",
+  );
 
   return parts.join(" ");
 }

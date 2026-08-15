@@ -46,30 +46,42 @@ export const ECOMMERCE_REGISTERS = [
  * most of these are DESIGNED compositions rather than photographs. A stock photo
  * of someone at a laptop is the failure mode, not a register.
  */
+/**
+ * ⚠️ ORDER MATTERS HERE, because registerForAdIndex rotates through it positionally
+ * and most sets are two or three ads. This list used to open with "interface hero",
+ * "one card close up", "annotated screen" — three shots of a screen — so EVERY
+ * three-ad software campaign was assigned three screens before anyone wrote a word.
+ * The spread mechanism was working perfectly and spreading across one idea.
+ *
+ * Re-ordered 2026-08-14 to interleave KINDS rather than group them: a screen, then
+ * an outcome, then a comparison, then a screen again. A three-ad set now opens on
+ * three genuinely different pictures, and the rest of the menu stays reachable.
+ * The entries themselves are unchanged.
+ */
 export const SAAS_REGISTERS = [
   "interface hero - the claim set large in the top third, ONE panel of the real product filling "
   + "the lower half, cropped close in a minimal device frame. Crop IN until the words on the "
-  + "screen are readable on a phone; a full desktop shrunk to fit proves nothing. The default, "
-  + "and the one that actually shows the thing being claimed",
+  + "screen are readable on a phone; a full desktop shrunk to fit proves nothing. The one that "
+  + "most directly shows the thing being claimed",
+  "the output - what the product produced rather than the product itself: the finished report, "
+  + "the campaign that shipped, the invoice that got paid, the chart that moved. Use when the "
+  + "outcome is more legible than the interface",
+  "before / after workflow - the messy old way against the product's way, side by side: a "
+  + "spreadsheet mess vs a clean dashboard, twelve tabs vs one screen. Use when the category "
+  + "itself is unfamiliar and a bare screenshot would not land",
   "one card, close up - a single piece of real product chrome — a suggestion card, a result "
   + "panel, an approval prompt — filling most of the frame with its real text legible and one "
   + "accent button. The strongest and most under-used shot in software advertising: it shows the "
   + "product doing the exact thing the headline claims, and nothing competes with it",
-  "annotated screen - one region of the interface called out with a single accent colour and a "
-  + "short label or arrow. At most THREE callouts, ideally one. Use when the value is a specific "
-  + "feature the eye would otherwise miss",
-  "before / after workflow - the messy old way against the product's way, side by side: a "
-  + "spreadsheet mess vs a clean dashboard, twelve tabs vs one screen. Use when the category "
-  + "itself is unfamiliar and a bare screenshot would not land",
-  "conversation - a chat thread, message bubbles, a prompt being typed, a notification arriving. "
-  + "Vector-clean, not a photo of a phone. Strong when the product IS a conversation or an "
-  + "assistant, and it shows the product working in the reader's own language",
-  "the output - what the product produced rather than the product itself: the finished report, "
-  + "the campaign that shipped, the invoice that got paid, the chart that moved. Use when the "
-  + "outcome is more legible than the interface",
   "big type on brand colour - the claim alone, set large on a flat brand field, with at most a "
   + "small mark or fragment of UI. Use when the sentence is the whole argument (a number, a "
   + "guarantee, a price) and any picture would only decorate it",
+  "conversation - a chat thread, message bubbles, a prompt being typed, a notification arriving. "
+  + "Vector-clean, not a photo of a phone. Strong when the product IS a conversation or an "
+  + "assistant, and it shows the product working in the reader's own language",
+  "annotated screen - one region of the interface called out with a single accent colour and a "
+  + "short label or arrow. At most THREE callouts, ideally one. Use when the value is a specific "
+  + "feature the eye would otherwise miss",
   "diagram / vector - a simple designed schematic of the before-and-after or the flow, in brand "
   + "colours with clean geometry. Never a photorealistic scene",
   "founder / talking head - a real person addressing the camera, handheld feel. ONLY with a real "
@@ -274,10 +286,34 @@ export const CRAFT_BY_TYPE = {
   // stock person at a laptop; correcting it to "designed, vector marks" swung to
   // cartoon illustration. What works is real photographic hardware carrying a real,
   // readable interface, with designed type over it.
-  saas: "Real photographic hardware — an actual screen, laptop or phone, shot cleanly — with "
-    + "sharp designed type and brand-coloured chrome laid over it. Show ONE area of the "
-    + "interface: a single panel, card or message thread, cropped close and large enough to "
-    + "read on a phone, holding only a few real words.",
-  app: "The app's real screen in a clean device frame, cropped large enough to read on a phone, "
-    + "with crisp type and flat brand colour.",
+  // ⚠️⚠️ THIS NAMED THE SUBJECT, AND THE SUBJECT IS NOT CRAFT.
+  //
+  // It used to open "Real photographic hardware — an actual screen, laptop or phone,
+  // shot cleanly", which is a decision about WHAT THE AD SHOWS, stated in the one
+  // block whose job is HOW IT IS MADE. It went into every SaaS brief, so every SaaS
+  // ad had a laptop in it whatever the angle argued. Dogfooded across four sets on
+  // 2026-08-14: automation, money-back, "your ads aren't working" — all a laptop on
+  // a desk. Three registers on the menu (the output, big type on brand colour,
+  // diagram) were unreachable in practice, because a line further down the same
+  // prompt required hardware in the frame.
+  //
+  // The correction to the ORIGINAL failure was right and is kept: a stock person at
+  // a laptop is what you get when a SaaS ad is handed the ecommerce menu, and the
+  // answer is designed compositions with real specifics. But "designed and specific"
+  // is craft; "a laptop" was a subject smuggled in beside it. The subject is the art
+  // director's call, made from the angle and from what this company actually does.
+  // ⚠️ "Anything real in frame is photographed, not drawn" is what keeps the middle
+  // ground the old line held. Removing "real photographic hardware" removed the
+  // subject mandate AND, accidentally, the only thing stopping the swing back to
+  // cartoon illustration this entry was written to prevent. It is stated as what the
+  // render IS, so it constrains the treatment without naming a subject.
+  saas: "A designed composition: sharp type, brand-coloured graphics, real specifics rather "
+    + "than a stock abstraction of \"technology\". Anything real in frame is photographed, not "
+    + "drawn. WHAT it shows is your call — an interface, the outcome, a document, an object, a "
+    + "person, or type alone — decided from the angle. An interface shown is ONE area, readable "
+    + "on a phone.",
+  app: "Crisp type and flat brand colour on something real and specific to this app. Anything "
+    + "real is photographed, not drawn. The app screen, the result it produced, the moment of "
+    + "use, or the claim set as type — the angle decides which. A screen shown is cropped large "
+    + "enough to read on a phone.",
 };

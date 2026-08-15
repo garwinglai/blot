@@ -363,7 +363,12 @@ describe("build_campaign", () => {
     ]);
   });
 
-  it("reports unresolved references instead of quietly generating a different ad", async () => {
+  // ⚠️ THIS USED TO BUILD AND ATTACH A NOTE. Live 2026-08-14 it did exactly that:
+  // three ads generated, a plan row written, and the owner told afterwards that the
+  // image they had tagged "didn't come through". Asking costs one line of chat, so
+  // an unresolved reference now STOPS, before the emit and before any credit is
+  // spent — the same shape as the scenes_not_approved gate above it.
+  it("STOPS on an unresolved reference instead of building and apologising after", async () => {
     vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit("77777777-7777-7777-7777-777777777777"));
     // No reference anywhere in the conversation — the entry can't be honored.
     const tool = createBuildCampaignTool(ctxFor(baseArgs.angles, { history: [] }));
@@ -373,9 +378,12 @@ describe("build_campaign", () => {
       asset_mapping: [{ ad_index: 0, source: "reference", asset_id: null, use: "replicate", reasoning: "" }],
     }));
 
-    expect(out.reference_note).toMatch(/pointed at no image I could find/i);
-    // And the unresolvable entry is dropped rather than binding a null image.
-    expect(vi.mocked(applyAssetMapping).mock.calls[0][1]).toEqual([]);
+    expect(out.error).toBe("reference_not_resolved");
+    expect(out.unresolved_ad_indexes).toEqual([0]);
+    expect(out.say_to_user).toMatch(/do not build/i);
+    // Bails BEFORE the emit, so no orphan plan row is left behind.
+    expect(runCampaignPlanEmit).not.toHaveBeenCalled();
+    expect(applyAssetMapping).not.toHaveBeenCalled();
   });
 
   it("serves multiple reference entries from one shared reference (both ads copy it)", async () => {
@@ -508,12 +516,54 @@ describe("build_campaign", () => {
     }));
 
     // Binding the wrong image is worse than saying so: WHICH ad gets copied is the
-    // whole decision, and the note tells Blot to ask.
-    expect(vi.mocked(applyAssetMapping).mock.calls[0][1]).toEqual([]);
-    expect(out.reference_note).toMatch(/pointed at no image I could find/i);
+    // whole decision, so it asks rather than picking one.
+    expect(out.error).toBe("reference_not_resolved");
+    expect(applyAssetMapping).not.toHaveBeenCalled();
+    // The candidates go back with the refusal, so Blot can ask about them by name.
+    expect(out.shared_images_in_scope.map((i) => i.asset_id)).toContain(LIB_ID);
   });
 
-  it("still prefers a real Research reference over a library recovery", async () => {
+  // ⚠️ THE CASE THAT SHIPPED THE WRONG AD. Two images shared, one already pinned by
+  // another entry — so there is exactly ONE image left it could possibly mean, and
+  // no ambiguity at all. The old rule keyed on "did the user share exactly one
+  // image", so it refused to recover here and the entry was deleted. Counting the
+  // UNCLAIMED set is what makes this recoverable.
+  it("recovers from the lone UNCLAIMED image when another entry already claimed the other", async () => {
+    vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit("aaaaaaa5-5555-5555-5555-555555555555"));
+    const OTHER = "cccccccc-cccc-cccc-cccc-cccccccccccc";
+    const tool = createBuildCampaignTool(ctxFor(baseArgs.angles, {
+      history: [],
+      sharedImages: [
+        { asset_id: LIB_ID, image_kind: "finished_ad", ad_ready: true },
+        { asset_id: OTHER, image_kind: "finished_ad", ad_ready: true },
+      ],
+    }));
+    const out = JSON.parse(await tool.execute({
+      ...baseArgs,
+      budget_origin: "user_stated",
+      asset_mapping: [
+        { ad_index: 0, source: "library", asset_id: LIB_ID, use: "replicate", reasoning: "" },
+        // The one the model lost: it called a library image a Research reference.
+        { ad_index: 1, source: "reference", asset_id: null, use: "like_this", reasoning: "" },
+      ],
+    }));
+
+    expect(out.error).toBeUndefined();
+    const mapping = vi.mocked(applyAssetMapping).mock.calls[0][1];
+    expect(mapping.map((m) => m.asset_id)).toEqual([LIB_ID, OTHER]);
+    // The `use` the user asked for is the load-bearing part and survives recovery.
+    expect(mapping[1].use).toBe("like_this");
+    // Guessed, so it says so — which image got used is reviewable.
+    expect(out.reference_note).toMatch(/image the user shared/i);
+  });
+
+  // ⚠️ INVERTED 2026-08-14. This used to assert that source:"reference" beat a
+  // resolvable id. That is backwards: a Research reference has NO assets row by
+  // design, so an id that resolves to a real row proves the image is a LIBRARY one
+  // and the model simply took `source` from the word the user said ("reference this
+  // ad here"). planningBlocks warns about that in prose and the prose did not hold,
+  // so the id is now read first and `source` is decided here rather than trusted.
+  it("reads a resolvable id as library even when the model declared source:reference", async () => {
     vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit("aaaaaaa4-4444-4444-4444-444444444444"));
     const tool = createBuildCampaignTool(refContext({
       sharedImages: [{ asset_id: LIB_ID, image_kind: "finished_ad" }],
@@ -522,6 +572,25 @@ describe("build_campaign", () => {
       ...baseArgs,
       budget_origin: "user_stated",
       asset_mapping: [{ ad_index: 0, source: "reference", asset_id: LIB_ID, use: "replicate", reasoning: "" }],
+    });
+
+    const mapping = vi.mocked(applyAssetMapping).mock.calls[0][1];
+    expect(mapping[0].asset_id).toBe(LIB_ID);
+    expect(mapping[0].source).toBe("library");
+    expect(mapping[0].url).toBeUndefined();
+  });
+
+  // The original intent of the test above, kept: a REAL Research reference (no id,
+  // because it has no assets row) still resolves to its url.
+  it("still resolves a real Research reference, which carries no id at all", async () => {
+    vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit("aaaaaaa6-6666-6666-6666-666666666666"));
+    const tool = createBuildCampaignTool(refContext({
+      sharedImages: [{ asset_id: LIB_ID, image_kind: "finished_ad" }],
+    }));
+    await tool.execute({
+      ...baseArgs,
+      budget_origin: "user_stated",
+      asset_mapping: [{ ad_index: 0, source: "reference", asset_id: null, use: "replicate", reasoning: "" }],
     });
 
     const mapping = vi.mocked(applyAssetMapping).mock.calls[0][1];

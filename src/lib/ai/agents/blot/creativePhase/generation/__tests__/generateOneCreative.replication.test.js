@@ -205,11 +205,23 @@ describe("generateOneCreative — replication branch", () => {
       expect(editImage.mock.calls[0][0].instruction).not.toMatch(/advertiser sells/);
     });
 
-    it("does not describe the advertiser on INSPIRED, which keeps no text blocks", async () => {
+    // ⚠️ REVERSED 2026-08-14. These facts used to be computed only when
+    // replicateExactly was true, on the theory that inspired mode keeps no text
+    // blocks so has nothing to rewrite. It keeps no blocks and still writes words,
+    // and with no facts it wrote them about the reference's company: a `like_this`
+    // ad for a Meta ads tool came back selling "file sharing, storage &
+    // collaboration". The facts are computed for both fidelities now.
+    it("describes the advertiser on INSPIRED too, so the new words are about them", async () => {
       await run({
         replicateExactly: false,
         creativeCtx: { product: { title: "Blot", description: "Runs Meta ads." } },
       });
+      expect(editImage.mock.calls[0][0].instruction)
+        .toMatch(/THIS advertiser sells: Blot — Runs Meta ads\./);
+    });
+
+    it("still says nothing on INSPIRED when nothing is known", async () => {
+      await run({ replicateExactly: false, creativeCtx: { product: null, business: {} } });
       expect(editImage.mock.calls[0][0].instruction).not.toMatch(/advertiser sells/);
     });
   });
