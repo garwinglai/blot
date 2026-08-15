@@ -718,12 +718,17 @@ export function buildArtDirectorPrompt({
   parts.push(
     "",
     "[HOW TO WRITE IT]",
-    "- THE PICTURE HAS TO MAKE THE ARGUMENT. The angle is a claim; the shot is the evidence. A "
-    + "viewer who reads no words at all should still get the point. A product sitting on a "
-    + "coloured background proves nothing and is almost never the right answer.",
-    "- THE READER HAS NEVER HEARD OF THIS ADVERTISER. The shot has to leave them knowing what it "
-    + "is and what it does, not only that it makes a promise. A frame that would work just as well "
-    + "for any company in this category has not done its job.",
+    // ⚠️ Both of these used to land their point on a NEGATIVE example — "a product on a
+    // coloured background proves nothing", "a frame that would work for any company has
+    // not done its job". Correct advice, and the art director mirrors the register: it
+    // was being shown that the way to specify a picture is to describe what is wrong with
+    // another one. Stated as the test the shot must pass instead.
+    "- THE PICTURE MAKES THE ARGUMENT. The angle is a claim; the shot is its evidence. Someone "
+    + "who reads none of the words should still get the point, so build the frame around the "
+    + "thing that proves the claim and let that be the subject.",
+    "- THE READER HAS NEVER HEARD OF THIS ADVERTISER. The shot has to leave them knowing what "
+    + "this is and what it does, on top of the promise it makes. Aim for a frame only THIS "
+    + "company could run — something specific to what it sells is what gets you there.",
     "- Decide the shot: what is in frame, how it is composed, the setting, the light, the palette.",
     "- This is a paid ad competing in a feed, not an interiors editorial. Confident and graphic: "
     + "deliberate colour, strong contrast, readable at thumbnail size. Restraint is not the goal; "
@@ -732,10 +737,29 @@ export function buildArtDirectorPrompt({
     + "it prevents. Every element should be doing a job, but an empty frame is not the fix for a "
     + "cluttered one.",
     "- Say what the product IS doing in the scene. It can be posed any way the shot needs.",
-    "- Write it as a single paragraph of plain, concrete visual description. No headings, no "
-    + "bullets, no preamble, no explanation of your choices.",
-    "- Do NOT describe the product's own design (colors, pattern, materials, label) — the photo "
-    + "already carries that, and describing it makes the model redraw it wrong.",
+    "- Write it as a single paragraph of plain, concrete visual description: the frame, and what "
+    + "is in it. Straight into the scene, no headings, no preamble, no explaining your choices.",
+    // ⚠️⚠️ THE ONE INSTRUCTION THIS BRIEF NEVER GAVE, and the reason every scene came back
+    // carrying prohibitions. Everything else here is addressed to YOU, a model that
+    // handles a negation fine. The scene you write is addressed to a DIFFERENT model
+    // that does not — and nothing above ever said so, so the art director mirrored the
+    // register it was written in and passed the problem downstream in good faith.
+    //
+    // Measured 2026-08-15: this brief carries 62 negations across 2,819 words, and the
+    // scenes came back with 4-9 apiece. Real examples, all faithfully echoed: "no
+    // photography, pure vector-designed composition", "no charts, no device, no person",
+    // "leave that spot clean". The last one is a scene telling an image model about a
+    // thing that should not be there, which is how it gets there.
+    "- THE SCENE YOU WRITE GOES STRAIGHT TO AN IMAGE MODEL, and that model draws every noun "
+    + "it reads. It has no way to process a negation: \"no logo\" is read as \"logo\", \"an "
+    + "empty corner with no text\" puts text in the corner. So describe ONLY what is present "
+    + "in the frame. Where you want something absent, write what occupies that space instead "
+    + "— \"the corner is clean grey wall\", \"the surface is bare concrete\", \"flat matte "
+    + "colour, hard-edged and graphic\". Read your finished paragraph back and check every "
+    + "sentence describes something a camera could see.",
+    "- Describe the SHOT, not the product's own design. Its colours, pattern, materials and "
+    + "label are already carried by the photo, and re-describing them makes the model redraw "
+    + "them wrong.",
     // ⚠️ THE SHARPEST VERSION OF THE APPENDED-RULE FAILURE. A prohibition added to
     // the finished prompt did nothing: the scene said "a clean Meta ads automation
     // dashboard" and the ad came back carrying the Meta wordmark — another company's
