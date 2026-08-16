@@ -35,40 +35,58 @@ function PaperTexture() {
 function HeroSection({ onOpenSignup }) {
   return (
     <div className="relative flex min-h-screen flex-col px-6 pt-24 pb-10">
-      <div className="relative z-30 mx-auto flex w-full max-w-6xl flex-1 flex-col">
-        {/* Hero: grows to fill the viewport so the logo strip drops to the
-            bottom. The gradient is clipped inside its own box so it ends with a
-            clean line above the ribbon, while hero content stays unclipped —
-            the chat demo's mention menu floats past the card edge. */}
-        <div className="relative flex flex-1 flex-col">
-          <div className="pointer-events-none absolute inset-0 overflow-hidden">
-            <div
-              className="absolute inset-0"
-              style={{
-                // Brand aurora glow: plum core for depth, grape carries the
-                // visible band, apricot adds warmth before fading to paper.
-                background:
-                  "radial-gradient(ellipse 84% 80% at 50% 118%, rgba(121,93,165,0.34) 0%, rgba(187,168,207,0.36) 30%, rgba(244,167,152,0.24) 52%, rgba(244,167,152,0.10) 68%, transparent 82%)",
-                // Feather the left/right edges so the clip reads as a fade, not a hard cut.
-                WebkitMaskImage:
-                  "linear-gradient(to right, transparent 0%, #000 16%, #000 84%, transparent 100%)",
-                maskImage:
-                  "linear-gradient(to right, transparent 0%, #000 16%, #000 84%, transparent 100%)",
-              }}
-            />
-          </div>
-          <div className="relative z-10 flex flex-1 flex-col justify-center">
-            <HeroV2 onOpenSignup={onOpenSignup} />
-          </div>
-        </div>
+      {/* Aurora glow. Its clip box is the WHOLE fold, not the hero content box.
+          The hard bottom edge is the design — it wants to land exactly on the
+          logo band's border so the glow runs straight into it. Clipped to the
+          content box it stopped pb-10 (40px) short, and once the logo band moved
+          below the fold that gap became a strip of bare paper under the glow
+          with no border line to explain it.
 
-        {/* Top border with rounded corners only — no vertical side legs.
-            mt-12 on mobile: the hero content is taller than the viewport there,
-            so flex-1 has no slack left to give and the chat card's bottom edge
-            lands exactly on this border. On desktop the slack does the work. */}
-        <div className="relative mt-12 shrink-0 rounded-t-[2rem] border-t border-ink/15 md:mt-0">
-          <IntegrationsRibbon />
+          inset-x-6 cancels the hero's px-6 so the clip box is the full width,
+          then max-w-6xl keeps the glow itself the width of the hero column.
+          Content stays outside this box and unclipped — the chat demo's mention
+          menu floats past the card edge. */}
+      <div className="pointer-events-none absolute inset-x-6 inset-y-0 overflow-hidden">
+        <div className="relative mx-auto h-full w-full max-w-6xl">
+          <div
+            className="absolute inset-0"
+            style={{
+              // Brand aurora glow: plum core for depth, grape carries the
+              // visible band, apricot adds warmth before fading to paper.
+              background:
+                "radial-gradient(ellipse 84% 80% at 50% 118%, rgba(121,93,165,0.34) 0%, rgba(187,168,207,0.36) 30%, rgba(244,167,152,0.24) 52%, rgba(244,167,152,0.10) 68%, transparent 82%)",
+              // Feather the left/right edges so the clip reads as a fade, not a hard cut.
+              WebkitMaskImage:
+                "linear-gradient(to right, transparent 0%, #000 16%, #000 84%, transparent 100%)",
+              maskImage:
+                "linear-gradient(to right, transparent 0%, #000 16%, #000 84%, transparent 100%)",
+            }}
+          />
         </div>
+      </div>
+
+      <div className="relative z-30 mx-auto flex w-full max-w-6xl flex-1 flex-col">
+        <div className="relative z-10 flex flex-1 flex-col justify-center">
+          <HeroV2 onOpenSignup={onOpenSignup} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// The logo strip, on its own band under the hero. It used to be pinned to the
+// bottom of the fold, which spent the most valuable rows on the page — the ones
+// a reader sees before deciding to scroll — on other companies' logos. It reads
+// as the first thing you find after the hero instead.
+//
+// Geometry matches what it had inside the hero: px-6 outside, max-w-6xl inside,
+// so the border still lines up with the hero content above it.
+function IntegrationsSection() {
+  return (
+    <div className="relative z-30 px-6">
+      {/* Top border with rounded corners only — no vertical side legs. */}
+      <div className="mx-auto w-full max-w-6xl rounded-t-[2rem] border-t border-ink/15">
+        <IntegrationsRibbon />
       </div>
     </div>
   );
@@ -104,6 +122,7 @@ export default function LandingPageV2() {
         <PaperTexture />
 
         <HeroSection onOpenSignup={openSignup} />
+        <IntegrationsSection />
 
         <HowItWorksV2 />
         <TaglineV2 />
