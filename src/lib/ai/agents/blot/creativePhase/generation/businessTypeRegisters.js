@@ -233,9 +233,44 @@ const BY_TYPE = {
   local_service: LOCAL_SERVICE_REGISTERS,
 };
 
-/** The register menu for a business type. Falls back to ecommerce. */
-export function registersForBusinessType(type) {
-  return BY_TYPE[type] || ECOMMERCE_REGISTERS;
+/**
+ * ⚠️ THE TWO SHOTS THAT CLAIM AN IDENTITY, and the reason they are gated.
+ *
+ * These do not merely contain a human — they assert that the human IS this
+ * business: its owner, its practitioner, its founder. Live 2026-08-15, an
+ * event-design studio with no founder photo got "the person" and the pipeline
+ * drew a smiling woman in a venue doorway over "We set up. We take down." She
+ * does not exist. The register's own text says "never invent a founder"; that
+ * sentence was prose in a 2,800-word brief and was compressed away, and the
+ * validity gate could not help because nothing was MISRENDERED — the picture is
+ * perfect, the claim is false.
+ *
+ * `payoff in use` and `UGC` are deliberately NOT here. They show an anonymous
+ * person using the thing, which asserts nothing about who anyone is, and gating
+ * them would cost every advertiser their most natural lifestyle shot for no
+ * honesty gain. The line is identity, not the presence of a human.
+ *
+ * Gating at the MENU is the whole point: a register that is never offered cannot
+ * be compressed out of a prompt, argued with, or half-obeyed. Same reasoning as
+ * the string budget.
+ */
+const PERSON_IDENTITY_REGISTERS = ["the person", "founder / talking head"];
+
+const claimsPersonIdentity = (register) =>
+  PERSON_IDENTITY_REGISTERS.some((name) => String(register).startsWith(name));
+
+/**
+ * The register menu for a business type. Falls back to ecommerce.
+ *
+ * @param {string} type
+ * @param {Object} [opts]
+ * @param {boolean} [opts.allowPersonIdentity] — false when this advertiser has no
+ *   photo of a real person and has not agreed we may generate one. Defaults TRUE
+ *   so every existing caller keeps the behaviour it has today.
+ */
+export function registersForBusinessType(type, { allowPersonIdentity = true } = {}) {
+  const menu = BY_TYPE[type] || ECOMMERCE_REGISTERS;
+  return allowPersonIdentity ? menu : menu.filter((r) => !claimsPersonIdentity(r));
 }
 
 /**
@@ -254,8 +289,8 @@ export function registersForBusinessType(type) {
  * The packshot is dropped for the same reason it sits last in the ecommerce menu:
  * it is the deliberate exception, never something to assign or suggest.
  */
-export function registerNamesForBusinessType(type) {
-  return registersForBusinessType(type)
+export function registerNamesForBusinessType(type, opts) {
+  return registersForBusinessType(type, opts)
     .map((r) => r.split(" - ")[0].trim())
     .filter((n) => !n.startsWith("studio packshot"));
 }

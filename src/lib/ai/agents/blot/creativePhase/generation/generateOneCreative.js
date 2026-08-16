@@ -32,6 +32,7 @@ import { layoutForAdIndex } from "@/lib/ads/creative/adLayouts";
 import { artDirectAd } from "./artDirectAd";
 import { renderCreativeChecked } from "./renderCreativeChecked";
 import { registerForAdIndex, hexes } from "./buildArtDirectorPrompt";
+import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
 import { resolveBusinessType } from "./businessTypeRegisters";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
 
@@ -542,6 +543,27 @@ async function generateOneCreativeImpl({
     hasProductPhoto,
   });
 
+  /**
+   * ⚠️ MAY A SHOT CLAIM A HUMAN IS THIS BUSINESS? Resolved here, from the brand kit,
+   * and passed to the register rotation so an unavailable shot is never ASSIGNED —
+   * not stated as a rule the brief could compress away.
+   *
+   * Live 2026-08-15: an event-design studio with no founder photo was assigned "the
+   * person" and the pipeline drew a woman in a venue doorway over "We set up. We
+   * take down." She does not exist. The register already said "never invent a
+   * founder" in plain words; that sentence lost to 2,800 words of brief. The
+   * validity gate could not help either — the image is rendered perfectly, it is
+   * the CLAIM that is false.
+   *
+   * Their own photo wins when they have one. Otherwise this is false until they
+   * agree we may generate a person, and the chat side asks once when it matters.
+   */
+  const peopleSource = resolvePeopleSource({
+    assets: resolvedCtx?.assets || [],
+    adGuidance: resolvedCtx?.brand?.ad_guidance || null,
+  });
+  const personOpts = { allowPersonIdentity: canDepictPerson(peopleSource) };
+
   // ⚠️ AN APPROVED SCENE SHORT-CIRCUITS THE ART DIRECTOR (issue #8).
   //
   // When the owner has already agreed this ad's picture, that text IS the prompt.
@@ -626,7 +648,7 @@ async function generateOneCreativeImpl({
     // ecommerce register ("problem moment", then "before / after") while being
     // shown the software menu — so the SaaS registers were live and unreachable,
     // and every set came back as the same two shots.
-    assignedRegister: cardScene ? null : registerForAdIndex(adIndex, businessType),
+    assignedRegister: cardScene ? null : registerForAdIndex(adIndex, businessType, personOpts),
     // Known before ANY box generates, so this works under concurrency where
     // the sibling summaries do not.
     // NB: an explicit arrow, not a bare `.map(registerForAdIndex)` — map passes
@@ -634,8 +656,8 @@ async function generateOneCreativeImpl({
     // business type.
     peerRegisters: cardScene
       ? []
-      : [...new Set((peerAdIndexes || []).map((i) => registerForAdIndex(i, businessType)))]
-          .filter((r) => r !== registerForAdIndex(adIndex, businessType)),
+      : [...new Set((peerAdIndexes || []).map((i) => registerForAdIndex(i, businessType, personOpts)))]
+          .filter((r) => r !== registerForAdIndex(adIndex, businessType, personOpts)),
     productImageUrls: seedUrls,
   });
 

@@ -122,8 +122,12 @@ export const REGISTERS = ECOMMERCE_REGISTERS;
  * matter what the angle was. It defaults to ecommerce only so an old caller
  * degrades to previous behavior instead of crashing.
  */
-export function registerForAdIndex(adIndex, businessType = "ecommerce") {
-  const names = registerNamesForBusinessType(businessType);
+export function registerForAdIndex(adIndex, businessType = "ecommerce", opts) {
+  // ⚠️ opts carries allowPersonIdentity. The rotation MUST filter the same way the
+  // menu does: assign a register the brief no longer lists and the ad is told to
+  // start from a shot that is not on its list — the exact failure that made every
+  // SaaS set come back as the first two ECOMMERCE registers.
+  const names = registerNamesForBusinessType(businessType, opts);
   const i = Number.isInteger(adIndex) ? Math.abs(adIndex) : 0;
   return names[i % names.length];
 }
@@ -188,6 +192,14 @@ export function buildArtDirectorPrompt({
   // An INPUT, not an append: the text budget below declares itself the complete set of
   // words in the frame, so a mark bolted on afterwards is a rule arguing with a rule.
   brandMark = null,
+  /**
+   * ⚠️ Whether a shot may claim a human IS this business. False when the advertiser
+   * has no photo of a real person and has not agreed we may generate one — see
+   * lib/ads/creative/resolvePeopleSource. It removes those registers from the MENU
+   * rather than adding a rule about them, because the rule already existed as prose
+   * ("never invent a founder") and was compressed away.
+   */
+  allowPersonIdentity = true,
 } = {}) {
   // Awareness decides what the picture has to accomplish before it can sell
   // anything: a reader who doesn't know the problem exists cannot be closed by a
@@ -545,7 +557,7 @@ export function buildArtDirectorPrompt({
   parts.push(
     "",
     "[PICK HOW THE PICTURE ARGUES]",
-    registersForBusinessType(businessType).map((r) => `- ${r}`).join("\n"),
+    registersForBusinessType(businessType, { allowPersonIdentity }).map((r) => `- ${r}`).join("\n"),
     // ⚠️ THE MENU IS WHAT USUALLY WORKS, NOT THE WHOLE SPACE. Every entry here was
     // written from research into what performs, which is worth a lot and is not the
     // same as a boundary. Read as a closed list — which is how a numbered menu plus
