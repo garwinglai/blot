@@ -38,6 +38,7 @@ import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplication
 import { registerForAdIndex, hexes } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
 import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 import { generateImage } from "@/services/fal/generateImage";
+import { renderCreativeChecked } from "@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked";
 import { editImage } from "@/services/fal/editImage";
 import { buildBrandKit } from "@/lib/brand/buildBrandKit";
 
@@ -77,7 +78,25 @@ const MODE = opt("mode", "reference");
  * they are the benchmark — the ads they produced are the ones he called low
  * quality, so they are the bar to beat.
  */
-const ANGLES = [
+const ANGLE_SETS = {
+  Blot: [
+    { label: "Automation", hook: "Meta campaigns in 60 seconds.", buyer_reason: "They run Meta ads by hand or pay an agency.", angle_strategy: "effort_saving", awareness: "solution_aware", headline: "Meta campaigns in 60 seconds.", cta: "Start free" },
+    { label: "Campaign Diagnosis", hook: "Losing money on Meta ads? Blot tells you why.", buyer_reason: "They watch spend disappear with no explanation.", angle_strategy: "pain", awareness: "problem_aware", headline: "Where is your ad budget leaking?", cta: "Find the leak" },
+    { label: "Money-Back Guarantee", hook: "Make your subscription back in 3 months or we refund it.", buyer_reason: "They have seen it and not committed.", angle_strategy: "risk_reversal", awareness: "product_aware", headline: "3 months to ROI or your money back", cta: "Start risk-free" },
+  ],
+  NomoHaus: [
+    { label: "Washable, not disposable", hook: "Stop buying pee pads every week.", buyer_reason: "They are repurchasing disposables forever and hate the waste.", angle_strategy: "cost_value", awareness: "problem_aware", headline: "Wash it. Reuse it.", cta: "Shop now" },
+    { label: "Furniture, not pet gear", hook: "The first pet bed you will not hide when guests arrive.", buyer_reason: "They care how their home looks and pet gear ruins it.", angle_strategy: "identity", awareness: "solution_aware", headline: "Looks like furniture", cta: "Shop now" },
+    { label: "Older dogs, sore joints", hook: "For the dog who takes a moment to get up.", buyer_reason: "Their dog is ageing and the floor is too hard.", angle_strategy: "pain", awareness: "problem_aware", headline: "Easier on old joints", cta: "Shop now" },
+  ],
+  Lolliday: [
+    { label: "The install makes the room", hook: "They walk in and stop talking.", buyer_reason: "They want one moment their guests photograph.", angle_strategy: "payoff", awareness: "solution_aware", headline: "The room they remember", cta: "Book a date" },
+    { label: "One studio, whole event", hook: "Balloons, cake and invitations from one studio.", buyer_reason: "They are juggling four vendors and losing evenings to it.", angle_strategy: "effort_saving", awareness: "problem_aware", headline: "One studio. Whole event.", cta: "Book a date" },
+    { label: "We set up and take down", hook: "You show up. We have already built it.", buyer_reason: "They dread the setup and the 11pm teardown.", angle_strategy: "effort_saving", awareness: "product_aware", headline: "We set up. We take down.", cta: "Book a date" },
+  ],
+};
+
+const FALLBACK_ANGLES = [
   {
     label: "Automation: Meta Ads That Run Themselves",
     hook: "Meta campaigns in 60 seconds.",
@@ -155,6 +174,9 @@ const brand = {
 const businessType = resolveBusinessType({
   industry: business.industry, description: business.description, hasProductPhoto: Boolean(refUrl),
 });
+
+const ANGLES = ANGLE_SETS[business.name] || FALLBACK_ANGLES;
+console.log(`angles: ${ANGLE_SETS[business.name] ? business.name : "FALLBACK (Blot)"}`);
 
 const dir = path.join(OUT, LABEL);
 fs.mkdirSync(dir, { recursive: true });
@@ -244,14 +266,26 @@ for (let i = 0; i < Math.min(N, ANGLES.length); i++) {
 
   if (DRY) continue;
 
-  const res = refUrl
-    ? await editImage({ imageUrls: [refUrl], instruction: prompt, aspectRatio: "1:1", needsText: true })
-    : await generateImage({ instruction: prompt, aspectRatio: "1:1", needsText: true });
-
+  // ⚠️ Through renderCreativeChecked, not straight to Fal: the validity gate is part
+  // of the pipeline now, so a lab that bypasses it stops measuring production.
+  const res = await renderCreativeChecked({
+    advertiser: business.name,
+    headline: angle.headline,
+    renderArgs: {
+      intent: refUrl ? "replicate" : "scene",
+      approvedPrompt: prompt,
+      imageUrls: refUrl ? [refUrl] : [],
+      aspectRatio: "1:1",
+      needsText: true,
+    },
+  });
   if (!res?.ok) { console.log(`     ✗ ${res?.error || "generation failed"}`); continue; }
+  const gate = res.inspection
+    ? `${res.retried ? "REROLLED · " : ""}${res.inspection.defects.length ? `SHIPPED WITH ${res.inspection.defects.join(",")}` : "clean"}`
+    : "gate did not run";
   const buf = Buffer.from(await (await fetch(res.url)).arrayBuffer());
   fs.writeFileSync(path.join(dir, `ad${i}.png`), buf);
-  console.log(`     ✓ ad${i}.png  ${res.model} ${res.width}x${res.height}`);
+  console.log(`     ✓ ad${i}.png  ${gate}`);
 }
 
 const avg = (k) => (rows.reduce((s, r) => s + r[k], 0) / (rows.length || 1)).toFixed(1);
