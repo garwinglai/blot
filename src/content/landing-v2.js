@@ -42,13 +42,18 @@ export const HERO_V2 = {
   // reader already runs Meta ads, which most of the people this page is for
   // don't.
   //
-  // ⚠️ "for free" is a claim the product has to honor. It holds because the
+  // ⚠️ "it's free" is a claim the product has to honor. It holds because the
   // onboarding paywall is skippable and SIGNUP_GRANT covers about one campaign.
   // If either changes, this line is the first thing that becomes a lie.
   //
+  // Three surfaces render this one string: the hero, the closing CTA, and the
+  // nav button. The nav used to say "Try for FREE" on its own, which asked for
+  // something different from what the page's own button asked for, one screen
+  // apart. Keep them on the same constant.
+  //
   // NOTE: this used to sit beside a `urlPlaceholder` field whose typed URL rode
   // a cookie into onboarding step 1. Both are gone — see StartCta.jsx.
-  ctaPrimary: "Create a campaign for free",
+  ctaPrimary: "Create a campaign - it's free",
   // Checks under the CTA. {signup} is filled in-component from SIGNUP_GRANT.
   //
   // ⚠️ LENGTH IS A LAYOUT CONSTRAINT. These sit two-up on mobile, so the two

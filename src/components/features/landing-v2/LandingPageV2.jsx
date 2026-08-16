@@ -45,7 +45,13 @@ function HeroSection({ onOpenSignup }) {
     // phone fold math in Hero.jsx measures against it by name. And below lg the
     // hero stacks taller than the screen, so nothing is being centred and a
     // bigger pb would just be paper between the chat card and the logo band.
-    <div className="relative flex min-h-screen flex-col px-6 pt-24 pb-10 lg:pb-24">
+    // id="hero" is TopNav's observed target: its CTA stays out of the bar until
+    // this element has fully left the viewport. Renaming it silently strands the
+    // nav button in its hidden state.
+    <div
+      id="hero"
+      className="relative flex min-h-screen flex-col px-6 pt-24 pb-10 lg:pb-24"
+    >
       {/* Aurora glow. Its clip box is the WHOLE fold, not the hero content box.
           The hard bottom edge is the design — it wants to land exactly on the
           logo band's border so the glow runs straight into it. Clipped to the

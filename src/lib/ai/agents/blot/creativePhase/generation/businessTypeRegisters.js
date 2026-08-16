@@ -130,10 +130,27 @@ export const ECOMMERCE_REGISTERS = [
  * software gets a picture that is not a screenshot.
  */
 export const SAAS_REGISTERS = [
-  "interface hero - the claim set large in the top third, ONE panel of the real product filling "
-  + "the lower half, cropped close in a minimal device frame. Crop IN until the words on the "
-  + "screen are readable on a phone; a full desktop shrunk to fit proves nothing. The one that "
-  + "most directly shows the thing being claimed",
+  /**
+   * ⚠️ PROMOTED TO SLOT 0 ON 2026-08-16, on the research this menu already cites.
+   * Every SaaS format guide states the same layout rule — ONE feature, ONE visual
+   * proof point, ONE short benefit — and this entry's own text calls it "the
+   * strongest and most under-used shot in software advertising". It sat at index 5,
+   * unreachable for the three-ad sets that are most of what gets built, while
+   * `interface hero` held slot 0 and returned the opposite of the rule: a
+   * four-row dashboard carrying four separate numbers, none of them real.
+   *
+   * Live evidence across three Blot campaigns: interface hero invented a metric
+   * every single time (ROAS 3.4x, ROAS 4.2x, "$3,000 saved", "$47 CPA", "74%") and
+   * it is also the register that leaked its own art direction into the headline.
+   * One card carries one number, so there is one thing to get right instead of four.
+   *
+   * The medium spread is untouched — slot 0 is still a screen, then type, then a
+   * real object. What changes is WHICH screen leads.
+   */
+  "one card, close up - a single piece of real product chrome — a suggestion card, a result "
+  + "panel, an approval prompt — filling most of the frame with its real text legible and one "
+  + "accent button. The strongest and most under-used shot in software advertising: it shows the "
+  + "product doing the exact thing the headline claims, and nothing competes with it",
   /**
    * ⚠️ "THE CLAIM ALONE" GOT TAKEN LITERALLY, and the frame paid for it. Live on
    * 2026-08-16, this register returned "Blot remembers your brand" set across the
@@ -167,6 +184,10 @@ export const SAAS_REGISTERS = [
   + "holds. No interface anywhere in the frame. It has to be specific to THIS business and "
   + "honest about what it claims — a generic lightbulb or rocket says nothing. The way software "
   + "gets a picture that is not a screenshot",
+  "interface hero - the claim set large in the top third, ONE panel of the real product filling "
+  + "the lower half, cropped close in a minimal device frame. Crop IN until the words on the "
+  + "screen are readable on a phone; a full desktop shrunk to fit proves nothing. The one that "
+  + "most directly shows the thing being claimed",
   "the output - what the product produced rather than the product itself: the finished report, "
   + "the campaign that shipped, the invoice that got paid, the chart that moved. Use when the "
   + "outcome is more legible than the interface",
@@ -188,10 +209,6 @@ export const SAAS_REGISTERS = [
   + "BOTH halves few and legible — three or four rows a side, and every row a real phrase from "
   + "this business — because what sells the contrast is quality, not quantity. Use when the "
   + "category itself is unfamiliar and a bare screenshot would not land",
-  "one card, close up - a single piece of real product chrome — a suggestion card, a result "
-  + "panel, an approval prompt — filling most of the frame with its real text legible and one "
-  + "accent button. The strongest and most under-used shot in software advertising: it shows the "
-  + "product doing the exact thing the headline claims, and nothing competes with it",
   "the odd one out - the ad that looks nothing like a software ad, so it stops a scroll full of "
   + "them: a handwritten note, a strikethrough through the old way, one stark colour field, a "
   + "photograph where every competitor has a dashboard. The contrast does the work before a word "

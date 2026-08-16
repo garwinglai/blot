@@ -3,8 +3,9 @@
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Button } from "@/components/ui";
-import { Bars3Icon, XMarkIcon, ArrowRightIcon } from "@heroicons/react/24/outline";
+import { Bars3Icon, XMarkIcon } from "@heroicons/react/24/outline";
+import { HERO_V2 } from "@/content/landing-v2";
+import { StartCta } from "@/components/features/landing-v2/StartCta";
 import ContactDropdown from "./ContactDropdown";
 
 function ContactNav({ onOpenContact }) {
@@ -36,6 +37,7 @@ function PricingNav({ onOpenPricing }) {
 export default function TopNav({ onOpenSignup, onOpenContact, onOpenPricing }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isPastHero, setIsPastHero] = useState(false);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -44,6 +46,32 @@ export default function TopNav({ onOpenSignup, onOpenContact, onOpenPricing }) {
 
     window.addEventListener("scroll", handleScroll);
     return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  // The nav CTA waits for the hero to leave. While the fold is on screen the
+  // hero's own button is the ask, and a second copy of it in the bar is the same
+  // sentence twice. Once the hero is gone the ask has nowhere else to live, so
+  // the bar takes it over.
+  //
+  // Observed, not measured off scrollY: the hero is min-h-screen at lg but taller
+  // than the viewport between md and lg, so any innerHeight threshold fires early
+  // on exactly the widths where the bar is visible. isIntersecting answers the
+  // real question — is any of the hero still on screen — at every width.
+  //
+  // Surfaces with no hero (the blog) get the button from the first frame; there
+  // is nothing to scroll past, so there is nothing to wait for.
+  useEffect(() => {
+    const hero = document.getElementById("hero");
+    if (!hero) {
+      setIsPastHero(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => setIsPastHero(!entry.isIntersecting),
+      { threshold: 0 }
+    );
+    observer.observe(hero);
+    return () => observer.disconnect();
   }, []);
 
   return (
@@ -75,19 +103,34 @@ export default function TopNav({ onOpenSignup, onOpenContact, onOpenPricing }) {
           {/* Desktop only. On mobile this sat inches above the hero's own CTA,
               so the fold opened on two competing asks and the bar carried a
               button, a hamburger and the wordmark across ~340px. Wrapped in a
-              div rather than given `hidden md:inline-flex` — the Button base
-              class already sets a display, and letting two display utilities
-              fight is decided by stylesheet order, not by the order written. */}
-          <div className="hidden md:block">
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={onOpenSignup}
-              className="gap-2 font-semibold shadow-sm"
-            >
-              Try for FREE
-              <ArrowRightIcon className="w-4 h-4" />
-            </Button>
+              div rather than given `hidden md:inline-flex` — StartCta already
+              sets a display, and letting two display utilities fight is decided
+              by stylesheet order, not by the order written.
+
+              This IS the hero's button, not a nav-sized imitation of it. It used
+              to be a `Button variant="secondary"` reading "Try for FREE", which
+              asked for something different from what the page's own button asked
+              for one screen below, in a different weight and size. Rendering the
+              same component means the label, the font and the shape cannot
+              drift. `compact` tightens the padding only, so the bar stays a bar
+              and everything else still matches the hero exactly.
+
+              It arrives by max-width, not by sliding a full-width button under
+              an overflow clip, because the width IS the animation: at 0 the bar
+              is just links and the nav reads as finished, and as it opens it
+              pushes Pricing and Contact us leftward ahead of it. A translate
+              would have had to reserve the button's 230px from the first paint,
+              so the fold would have opened on a nav with a hole in it. */}
+          <div
+            className={`hidden md:flex overflow-hidden transition-[max-width,opacity] duration-500 ease-out motion-reduce:transition-none ${
+              isPastHero
+                ? "max-w-[24rem] opacity-100"
+                : "pointer-events-none max-w-0 opacity-0"
+            }`}
+          >
+            <div className="shrink-0 whitespace-nowrap">
+              <StartCta label={HERO_V2.ctaPrimary} onClick={onOpenSignup} compact />
+            </div>
           </div>
 
           <button
