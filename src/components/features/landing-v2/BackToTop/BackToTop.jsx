@@ -26,7 +26,7 @@ export default function BackToTop() {
       type="button"
       onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
       aria-label="Back to top"
-      className={`fixed left-6 z-40 flex h-11 w-11 items-center justify-center rounded-full border border-ink/10 bg-paper/90 text-ink shadow-md backdrop-blur-sm transition-all duration-200 hover:bg-paper hover:shadow-lg ${
+      className={`fixed left-6 z-40 flex h-11 w-11 items-center justify-center rounded-md border border-ink/10 bg-paper/90 text-ink shadow-md backdrop-blur-sm transition-all duration-200 hover:bg-paper hover:shadow-lg ${
         bannerUp ? "bottom-[11.5rem] md:bottom-[10.5rem]" : "bottom-6"
       } ${
         visible ? "opacity-100 translate-y-0" : "pointer-events-none opacity-0 translate-y-2"

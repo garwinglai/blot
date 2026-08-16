@@ -63,7 +63,7 @@ export default function PricingCard({ plan, interval, onIntervalChange, onOpenSi
 
       <button
         onClick={onOpenSignup}
-        className="mt-6 w-full rounded-lg bg-coal px-8 py-3 text-base font-medium text-cream transition-all duration-200 hover:opacity-90"
+        className="mt-6 w-full rounded-md bg-coal px-8 py-3 text-base font-medium text-cream transition-all duration-200 hover:opacity-90"
       >
         {PRICING_V2.cta}
       </button>

@@ -54,7 +54,7 @@ export default function ChallengeModal({ isOpen, onClose, onOpenSignup, onOpenPl
           <button
             type="button"
             onClick={startChallenge}
-            className="w-full rounded-lg bg-coal px-6 py-3 text-base font-medium text-cream transition-opacity duration-200 hover:opacity-90"
+            className="w-full rounded-md bg-coal px-6 py-3 text-base font-medium text-cream transition-opacity duration-200 hover:opacity-90"
           >
             {actionLabel}
           </button>

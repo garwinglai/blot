@@ -19,7 +19,7 @@ export default function CTAV2({ onOpenSignup, onOpenContact }) {
           <StartCta label={HERO_V2.ctaPrimary} onClick={onOpenSignup} fullWidth />
           <button
             onClick={onOpenContact}
-            className="w-full px-8 py-3.5 bg-paper text-ink text-base font-medium rounded-full border border-ink/20 transition-all duration-200 hover:border-ink hover:bg-silver/5"
+            className="w-full px-8 py-3.5 bg-paper text-ink text-base font-medium rounded-md border border-ink/20 transition-all duration-200 hover:border-ink hover:bg-silver/5"
           >
             Ask us anything
           </button>

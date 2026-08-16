@@ -158,7 +158,7 @@ export default function ChallengeCard({
                   <button
                     type="button"
                     onClick={onOpenPlans}
-                    className="mt-4 w-full rounded-lg bg-coal px-4 py-3 text-[0.9375rem] font-semibold text-cream transition-opacity duration-200 hover:opacity-90"
+                    className="mt-4 w-full rounded-md bg-coal px-4 py-3 text-[0.9375rem] font-semibold text-cream transition-opacity duration-200 hover:opacity-90"
                   >
                     {widget.plansCta}
                   </button>
@@ -168,8 +168,8 @@ export default function ChallengeCard({
                   onClick={onDetails}
                   className={
                     onOpenPlans
-                      ? "mt-2 w-full rounded-lg border border-ink/15 px-4 py-3 text-[0.9375rem] font-semibold text-ink transition-colors duration-200 hover:bg-ink/5"
-                      : "mt-4 w-full rounded-lg bg-coal px-4 py-3 text-[0.9375rem] font-semibold text-cream transition-opacity duration-200 hover:opacity-90"
+                      ? "mt-2 w-full rounded-md border border-ink/15 px-4 py-3 text-[0.9375rem] font-semibold text-ink transition-colors duration-200 hover:bg-ink/5"
+                      : "mt-4 w-full rounded-md bg-coal px-4 py-3 text-[0.9375rem] font-semibold text-cream transition-opacity duration-200 hover:opacity-90"
                   }
                 >
                   {widget.cta}

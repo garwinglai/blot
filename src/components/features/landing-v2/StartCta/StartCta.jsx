@@ -22,7 +22,7 @@ export default function StartCta({ label, onClick, fullWidth = false }) {
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center justify-center gap-2 rounded-full bg-coal px-7 py-4 text-[15px] font-medium text-cream shadow-sm transition-all duration-200 hover:opacity-90 md:text-base ${
+      className={`inline-flex items-center justify-center gap-2 rounded-md bg-coal px-7 py-4 text-[15px] font-medium text-cream shadow-sm transition-all duration-200 hover:opacity-90 md:text-base ${
         fullWidth ? "w-full" : ""
       }`}
     >
