@@ -10,17 +10,29 @@ export const HERO_V2 = {
     accent: "Meta Ads",
     post: "",
   },
-  // What Blot does, then what it replaces. The verbs are the three things the
-  // reader can watch happen in one sitting, which is why "in seconds" is
-  // survivable — it is the turnaround on a plan and a draft, not on results.
+  // The headline makes the promise. This makes it believable, which is the only
+  // job a subhead has: sentence one is the mechanism (the three things Blot
+  // actually does, in the order it does them), sentence two is the objection.
   //
-  // ⚠️ "1/50th of the cost" is a price claim the pricing section has to hold
-  // up. It reads against a $3k/month agency and the $59 Light plan
-  // (creditConfig.js), which is where the 50 comes from. This said 1/100th
-  // first, and 100 needs a $30 plan to be true. If Light's price moves, or the
-  // agency figure this is measured against does, re-do the division here.
+  // The objection is the load-bearing half. Every reader who believes "AI runs
+  // your Meta ads" immediately thinks "not with my money," and that doubt kills
+  // the scroll before any feature can answer it. Saying the approval gate out
+  // loud in the hero is what buys the rest of the page a reader.
+  //
+  // ⚠️ Every clause here is checkable, on purpose. Plans and drafts: the
+  // strategist and creative pipelines. Watches daily: campaign_metrics_daily.
+  // Approval: human-in-the-loop is a non-negotiable in CLAUDE.md, so the last
+  // sentence stops being true the moment anything executes autonomously.
+  //
+  // NOTE: this used to end on "ad agency quality at 1/50th of the cost." Two
+  // problems. "Quality" is Blot grading its own homework, which is the weakest
+  // kind of claim, and the price contrast is already MARKETING_TEAM's whole job
+  // three sections down, where it lands harder with a real $3,000 on it. It
+  // also framed Blot as the cheap agency when the product bar is the better
+  // one. Price belongs in the section built for it, not in the 21 words that
+  // decide whether anyone scrolls.
   subhead:
-    "Blot will plan, draft, and analyze your entire campaign in seconds. It's ad agency quality at 1/50th of the cost.",
+    "Blot plans the campaign, makes the ads, and watches the numbers every day. You approve every move before it goes live.",
   // Signup CTA, used at the top of the page and again at the bottom.
   //
   // Names what the click produces. "Get Started" is true of every button ever
