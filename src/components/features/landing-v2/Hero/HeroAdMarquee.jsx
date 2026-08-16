@@ -22,7 +22,15 @@ export default function HeroAdMarquee({ ads }) {
       <div className="animate-hero-marquee flex w-max group-hover:[animation-play-state:paused]">
         {track.map((ad, i) => (
           <div key={`${ad.src}-${i}`} className="shrink-0 pr-3">
-            <div className="relative h-48 w-48 overflow-hidden rounded-xl border border-ink/10 bg-white shadow-sm shadow-ink/5 md:h-60 md:w-60">
+            {/* One fluid size instead of a 12rem phone card and a 15rem tablet
+                one. The card was a flat 192px on every phone, so the bigger the
+                screen the more of the fold went to empty paper around it — and
+                the strip has to start late enough to still break the fold, so
+                that empty paper could not be spent anywhere else. Sized against
+                the viewport it reaches the old 15rem at 375px and holds there,
+                which fills the fold with the ads themselves on a big phone and
+                leaves the tablet and desktop card exactly the size it was. */}
+            <div className="relative h-[clamp(12rem,64vw,15rem)] w-[clamp(12rem,64vw,15rem)] overflow-hidden rounded-xl border border-ink/10 bg-white shadow-sm shadow-ink/5">
               <Image
                 src={ad.src}
                 alt={i < ads.length ? ad.alt : ""}

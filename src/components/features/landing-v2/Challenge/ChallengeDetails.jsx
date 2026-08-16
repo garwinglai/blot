@@ -1,24 +1,33 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronRightIcon } from "@heroicons/react/24/outline";
 import { CHALLENGE } from "@/content/landing-v2";
 import { SelectableChip } from "@/components/ui";
 import { fillAmounts, refundByPlan, DEFAULT_CHALLENGE_PLAN } from "./challengeAmounts";
 
 const { modal } = CHALLENGE;
 
-// The whole offer on ONE screen: the promise, the money, what to do, the small
-// print. It used to be five numbered rules and a second table of "how we check",
-// which was accurate and scrolled — and a refund promise you have to scroll
-// stops reading as a simple deal.
+// "All four required" counts the list rather than trusting a second string to
+// stay in step with it. Spelled out, because a numeral beside a numbered list
+// reads as one of the numbers.
+const COUNT_WORDS = ["no", "one", "two", "three", "four", "five", "six"];
+const countWord = (n) => COUNT_WORDS[n] || String(n);
+
+// Four things, in the order someone decides in: what the deal is, what comes
+// back, what they have to do, and then the terms behind a press.
 //
-// Nothing here is a table any more. Both tables were two columns of name and
-// meaning, and the names were doing no work the sentences didn't already do.
+// It used to be five numbered rules and a second table of "how we check" — all
+// true, all on screen, and a refund promise you have to read for a minute stops
+// reading as a simple deal. Nothing here is a table any more either: both were
+// two columns of name and meaning, and the names did no work the sentences
+// didn't already do.
 export default function ChallengeDetails() {
   const interval = modal.interval;
   // The picked plan reaches the steps too, so the ad-spend line quotes the floor
   // for the plan on screen instead of both plans' floors joined by an "or".
   const [planId, setPlanId] = useState(DEFAULT_CHALLENGE_PLAN);
+  const [showTerms, setShowTerms] = useState(false);
   const plans = refundByPlan(interval);
   const picked = plans.find((plan) => plan.id === planId) || plans[0];
   const fill = (text) => fillAmounts(text, interval, picked?.id);
@@ -62,7 +71,9 @@ export default function ChallengeDetails() {
           line under three numbered steps read as a fourth step. */}
       <div className="mt-4 flex items-baseline justify-between gap-3">
         <p className="text-base font-semibold text-ink">{modal.stepsLabel}</p>
-        <p className="whitespace-nowrap text-xs text-slate">{modal.stepsNote}</p>
+        <p className="whitespace-nowrap text-xs text-slate">
+          {modal.stepsNote.replace("{count}", countWord(modal.steps.length))}
+        </p>
       </div>
       {/* An ol, so the count is in the markup rather than only in the ink. The
           numerals are drawn by hand because a native marker can't hold the
@@ -79,31 +90,57 @@ export default function ChallengeDetails() {
         ))}
       </ol>
 
-      {/* The small print, labelled. Four flat gray sentences meant finding the
-          one you cared about took reading all four; the label on the left is the
-          whole fix, and it costs nothing in height because the text sets beside
-          it rather than under it.
+      {/* Closed, not hidden. The steps are what someone decides on; the terms are
+          what they check afterwards, and on screen by default they doubled the
+          length of the thing that sells the offer.
 
-          A definition list, because that is what this is. The label column is
-          fixed so the three answers start on the same line as each other — a
-          column that sized to its own words would stagger them.
+          A real button with aria-expanded and aria-controls, not a styled div —
+          this opens the conditions of a refund, so it has to be reachable by
+          keyboard and announced as what it is. */}
+      <div className="mt-4 border-t border-ink/10 pt-3">
+        <button
+          type="button"
+          onClick={() => setShowTerms((open) => !open)}
+          aria-expanded={showTerms}
+          aria-controls="challenge-terms"
+          className="flex items-center gap-1.5 rounded text-xs font-semibold text-slate transition-colors duration-200 hover:text-ink"
+        >
+          <ChevronRightIcon
+            className={`h-3.5 w-3.5 transition-transform duration-200 motion-reduce:transition-none ${
+              showTerms ? "rotate-90" : ""
+            }`}
+          />
+          {modal.termsLabel}
+        </button>
 
-          Side by side only where there's width for it. A 6.5rem label column out
-          of a 375px screen leaves the answer a gutter to wrap in, so on a phone
-          the label sits above its line instead, which is both shorter and easier
-          to read. */}
-      <dl className="mt-4 space-y-1.5 border-t border-ink/10 pt-3 sm:space-y-2">
-        {modal.disclaimers.map((note) => (
-          <div key={note.label} className="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
-            <dt className="shrink-0 text-xs font-semibold leading-snug text-ink sm:w-[6.5rem] sm:leading-relaxed">
-              {note.label}
-            </dt>
-            <dd className="flex-1 text-xs leading-snug text-slate sm:leading-relaxed">
-              {fill(note.text)}
-            </dd>
-          </div>
-        ))}
-      </dl>
+        {/* The small print, labelled. Four flat gray sentences meant finding the
+            one you cared about took reading all four; the label on the left is
+            the whole fix, and it costs nothing in height because the text sets
+            beside it rather than under it.
+
+            A definition list, because that is what this is. The label column is
+            fixed so the three answers start on the same line as each other — a
+            column that sized to its own words would stagger them.
+
+            Side by side only where there's width for it. A 6.5rem label column
+            out of a 375px screen leaves the answer a gutter to wrap in, so on a
+            phone the label sits above its line instead, which is both shorter
+            and easier to read. */}
+        {showTerms ? (
+          <dl id="challenge-terms" className="mt-3 space-y-1.5 sm:space-y-2">
+            {modal.disclaimers.map((note) => (
+              <div key={note.label} className="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
+                <dt className="shrink-0 text-xs font-semibold leading-snug text-ink sm:w-[6.5rem] sm:leading-relaxed">
+                  {note.label}
+                </dt>
+                <dd className="flex-1 text-xs leading-snug text-slate sm:leading-relaxed">
+                  {fill(note.text)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+      </div>
     </div>
   );
 }

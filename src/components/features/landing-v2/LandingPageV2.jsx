@@ -130,17 +130,12 @@ export default function LandingPageV2() {
       />
 
       <BackToTop />
-      {/* Open on arrival on desktop, where it sits in the empty column beside
-          the hero: this is the offer that gets someone to sign up, so it says
-          what it is instead of asking for a click first. A phone has no empty
-          column, so there it waits out the first screen and arrives as the bar
-          — the fold is the headline, the CTA and the ads, and nothing else. */}
-      <ChallengeWidget
-        onOpenSignup={openSignup}
-        defaultExpanded
-        dodgeCookieBanner
-        deferOnMobile
-      />
+      {/* On screen from the first paint, every size. This is the offer that gets
+          someone to sign up, so it does not wait to be scrolled to. Desktop
+          opens it, where it sits in the empty column beside the hero and can
+          afford to say what it is; a phone gets the one-line bar, which shares
+          the fold with the hero instead of covering it. */}
+      <ChallengeWidget onOpenSignup={openSignup} defaultExpanded dodgeCookieBanner />
       <CookieBanner />
     </>
   );

@@ -29,8 +29,28 @@
 /** Physical goods you can photograph. The original list, unchanged. */
 export const ECOMMERCE_REGISTERS = [
   "problem moment - the situation the buyer is stuck in, with the product solving it in frame",
+  /**
+   * ⚠️ THIS ONE REGISTER IS MOST OF THE REROLL BILL. Measured across 36 generations
+   * on 2026-08-15, three real accounts: before/after was 22% of the ads and 71% of
+   * the rerolls — 5 of 8 came back defective, against 0-25% for every other shot on
+   * every menu.
+   *
+   * The cause is the format, not the model. Two scenes in one frame is two of
+   * everything: two backgrounds full of incidental lettering (a "Party City" sign,
+   * a washing-machine display reading "CYCLE EHDED") and, most often, the ad's own
+   * label set once per half — "furniture" as a tab AND as the headline, "Overlap"
+   * as a row AND as a value. Every one of those trips duplicated_text or
+   * garbled_text and buys a second image.
+   *
+   * It stays on the menu because when it lands it is the strongest shot here: the
+   * claim is PROVED by the picture rather than asserted. It just needed the ceiling
+   * its SaaS counterpart already got — so the fix is where the shot is chosen,
+   * stated as what the frame holds rather than as a warning about text.
+   */
   "before / after - the old way on one side, this on the other, same room and same light "
-  + "so only the outcome differs",
+  + "so only the outcome differs. The two halves share ONE set of ad text: each label, and the "
+  + "headline, is set once across the whole frame rather than once per side. Keep both halves "
+  + "plain, so the difference the reader sees is the outcome and not the clutter",
   "payoff in use - someone actually using it where they would really use it, mid-moment",
   "demo / proof - the product doing the thing it claims (going into the wash, absorbing, "
   + "folding down, being carried one-handed)",

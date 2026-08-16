@@ -49,6 +49,19 @@ import { inspectAdImage } from "./inspectAdImage";
  * about WHAT the ad shows — they are rendering constraints, the same kind of
  * mechanical tail renderCreative's own contract already documents.
  *
+ * ⚠️ AND IT DID NOT HELP — SAY SO. The matched re-run cleared 0 of 3, against 1 of
+ * 4 before, with the shipped-defective rate flat at 17% both times. Seven rerolls
+ * total is far too small to call it useless, and the correction costs nothing but
+ * a few tokens on an image that was already being paid for, so it stays. But it is
+ * UNPROVEN, and anyone reading this should not believe otherwise.
+ *
+ * What the same data DID show is that the reroll bill is not spread evenly: the
+ * before/after register was 22% of generations and 71% of rerolls. Two scenes in
+ * one frame is two backgrounds of incidental lettering and one label per half.
+ * That is fixed where the shot is chosen, in businessTypeRegisters — which is the
+ * lesson this file keeps relearning. A retry policy manages spread; it does not
+ * fix a format that reliably breaks.
+ *
  * ⚠️ POSITIVE, AND NAMING NO OFFENDING STRING. Stating the failure is how you get
  * it drawn again (see feedback_image_prompts_positive_and_short) — and Gemini has
  * no negative prompting at all, so "do not duplicate" is read as "duplicate".

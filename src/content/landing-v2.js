@@ -534,7 +534,10 @@ export const CHALLENGE = {
   // by default — one line of real estate — and opens to the rest on click.
   widget: {
     bar: "Make your money back challenge",
-    body: "Run your ads through Blot. If they don't make back your subscription cost, we refund your subscription.",
+    // "Subscription fee" twice, matching the modal this card opens. It said
+    // "subscription cost" here and "your plan" there, which was two names for
+    // one pile of money on two screens the reader sees back to back.
+    body: "Run your ads through Blot. If they don't earn back your subscription fee, we refund your subscription fee.",
     cta: "See details",
     // Shown where there's no signed-in account to count a deadline for: the
     // landing page and the terms modal. Honest about the offer being temporary
@@ -574,53 +577,82 @@ export const CHALLENGE = {
     // challenge is a month of ad spend to prove almost nothing, and it let
     // someone claim a refund before a single optimization cycle had run.
     interval: "semiannual",
-    // The whole deal in two sentences a kid could read. No term mechanics, no
-    // scope limits, no clause about when the clock starts — the steps below
-    // carry those, and stacking them here is what made this modal long.
+    // One sentence, and it names the money the SAME WAY TWICE on purpose. There
+    // are two kinds of money in this offer — the subscription fee and the ad
+    // spend — so "we refund it" made the reader work out which one came back.
+    // Saying "subscription fee" in both halves costs two words and removes the
+    // only question this sentence could raise.
+    //
+    // It also no longer opens with "Run your ads through Blot for 3 months",
+    // which was the title again and step 3 again before either had been read.
     promise:
-      "Run your ads through Blot for {months} months. If those ads don't make back what you paid for your plan, we give your money back.",
+      "If your ads don't earn back your subscription fee, we refund your subscription fee.",
     // The same promise for someone who has ALREADY subscribed. Told to buy a plan
     // a second after doing exactly that, a new customer reads the modal as not
     // having registered their payment.
     promiseJoined:
-      "If your ads don't make back what you paid for your plan in {months} months, we give your money back.",
-    stepsLabel: "How to participate",
+      "If your ads don't earn back your subscription fee in {months} months, we refund your subscription fee.",
+    stepsLabel: "To participate",
     // Sits beside the heading, not in the list. It's a condition ON the list, and
-    // as a fourth line under three numbered steps it read like a fourth step.
-    stepsNote: "All three required",
-    // Three, not five. The old list also carried "run 60 days, spread out however
-    // you like" and "run, manage and optimize in Blot" — step 3 asks for monthly
-    // spend across the whole term, which is the same commitment stated once.
+    // as a line under the numbered steps it read like one more step.
+    //
+    // {count} is filled from the list itself. This has said "five", then "three",
+    // then "four" inside a week, and each time it was a separate string that had
+    // to be remembered — a published refund term that miscounts its own
+    // conditions is the kind of wrong nobody notices until it matters.
+    stepsNote: "All {count} required",
+    // Fragments, not sentences. Three, not five: the old list also carried "run
+    // 60 days, spread out however you like" and "run, manage and optimize in
+    // Blot", and step 3 asks for monthly spend across the whole term, which is
+    // the same commitment stated once.
     steps: [
-      "Purchase a bi-annual plan.",
-      "Start running ads through Blot within 30 days of subscribing.",
+      "Purchase a bi-annual plan",
+      "Launch ads in Blot within 30 days",
+      // "In ad spend" earns its redundancy. There are two kinds of money on this
+      // screen and this is the one that does NOT come back, so the line says
+      // which it is rather than leaving the reader to work it out.
+      //
       // {monthlySpend} is the term floor divided by the term, and the floor is a
       // multiple of the plan fee — so this is $1,000 on Light, $2,000 on Pro, and
       // it follows the plan the reader picked above.
-      "Spend at least {monthlySpend} a month on ads for {months} months.",
+      "Must spend {monthlySpend}/month in ad spend for {months} months",
+      // The claim step, back in the list. A money-back guarantee reads as
+      // automatic and this one isn't: no request, no refund. It spent a version
+      // as a line of small print called "How to claim", which is where a reader
+      // looks AFTER deciding — and this is a thing they have to do, so it
+      // belongs with the other three things they have to do.
+      "Contact us in the app at the end of {months} months",
     ],
-    // The small print, as three labelled facts rather than a paragraph of gray.
-    // It was four flat sentences a reader had to parse to find the one they
-    // wanted; the label is what makes it skimmable, and each answers a question
-    // someone actually asks. Order follows the money: how we count it, what comes
-    // back, how to ask for it.
+    // Behind a click now. The three steps are what someone decides on; these are
+    // what they check afterwards, and shown by default they doubled the length of
+    // the screen that sells the offer. The toggle is closed, never hidden — the
+    // terms are one press away and the press is labelled for what it opens.
+    termsLabel: "Full terms",
+    // Three labelled facts rather than a paragraph of gray. It was four flat
+    // sentences a reader had to parse to find the one they wanted; the label is
+    // what makes it skimmable, and each answers a question someone actually asks.
+    // Order follows the money: how we count it, what comes back, how to ask.
     disclaimers: [
-      // Was a two-row "How we check" table, then one long sentence.
+      // Was a two-row "How we check" table, then one sentence that said we
+      // "count" both cases without ever saying how either sum is reached. The
+      // two halves are genuinely different arithmetic — one is money Meta
+      // already reports, the other is a count we put a price on — so the line
+      // now names the operation in each case. That is the whole question a
+      // reader has here: where does the number that decides my refund come from.
       {
         label: "How we count",
-        text: "If your ads sell products, we count the sales. If they bring leads or clicks, we count those at your industry's average value.",
+        text: "Selling products: we add up the sales your Blot ads made. Getting leads or clicks: we count how many you got, then multiply by what one is worth in your industry.",
       },
+      // "Subscription fee" and "ad spend", the same two names used everywhere
+      // else in the offer. This row exists to keep them apart, so it cannot be
+      // the row that invents a third name for either.
       {
         label: "What we refund",
-        text: "What you paid for your plan, not what you spent on ads. Ad spend goes to Meta.",
+        text: "Your subscription fee, not your ad spend. Ad spend goes to Meta.",
       },
-      // Keep this. A money-back guarantee reads as automatic, and it isn't: no
-      // request, no refund. It was step five of the old rules list for exactly
-      // this reason, and dropping it would be a promise we don't keep.
-      {
-        label: "How to claim",
-        text: "Message us when your {months} months are up.",
-      },
+      // NOTE: "How to claim" used to be the third row here. It's step 4 now —
+      // it is something the reader has to DO, and the rows around it are things
+      // they only have to know.
     ],
     cta: "Start the challenge",
   },
