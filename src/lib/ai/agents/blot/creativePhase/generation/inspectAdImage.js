@@ -1,0 +1,135 @@
+/**
+ * inspectAdImage — look at a finished ad and answer whether it is BROKEN.
+ *
+ * ⚠️ WHY THIS EXISTS, and why it is not another prompt tweak. Dogfooding on
+ * 2026-08-15 ran the SAME code over the same three angles twice, minutes apart.
+ * Run one produced an automation ad with the headline shrunk inside a phone
+ * mockup and a guarantee ad covered in invented browser text ("Crodteshaoliso",
+ * "Bxo/Tiita") with a label printed twice. Run two produced the best automation
+ * ad of the day and a clean guarantee ad with real words and no invented figures.
+ *
+ * Nothing changed but the roll. Run-to-run variance turned out to be LARGER than
+ * the difference between any two versions of the prompt tested that day, which
+ * means prompt work cannot fix it: tuning moves the average, and a user never
+ * sees the average. They see the one ad they got.
+ *
+ * So this does not try to make ads better. It catches the ones that came out
+ * broken, so the pipeline can roll again for that ad alone.
+ *
+ * WHAT IT JUDGES, and the line it will not cross: only defects that are
+ * VERIFIABLE by looking. A misspelling is a fact. A cropped word is a fact. A
+ * competitor's wordmark is a fact. Whether an ad is *good* is not, and asking a
+ * model to score taste would add a second lottery on top of the first — so this
+ * never scores composition, never ranks two working ads, and never rejects an ad
+ * for being ugly. Which creative performs is a question only the platform can
+ * answer, with real money, which is what the campaign's ad set is for.
+ *
+ * ⚠️ IT FAILS OPEN, BY CONTRACT. Every error path returns "usable". A quality
+ * check that can block a campaign is worse than the defect it catches: a broken
+ * ad is one bad impression, a gate that wrongly rejects everything is a product
+ * that cannot ship an ad at all. Timeout, malformed response, no image, no key —
+ * all of it means "let it through".
+ *
+ * Pure of side effects; one vision call, no writes.
+ */
+
+import { z } from "zod";
+import { generateObjectWithFallback } from "@/lib/ai";
+
+const TIMEOUT_MS = 25000;
+
+/**
+ * Each defect is a separate boolean rather than one "is it fine" verdict, and
+ * that is deliberate: a single judgement invites the model to average across
+ * problems and pass an ad that is 80% fine, when one misspelled word makes it
+ * 0% shippable. Separate findings also tell the caller WHY, which is what makes
+ * a regeneration targeted rather than a reroll in the dark.
+ */
+export const adImageInspectionSchema = z.object({
+  garbled_text: z.boolean()
+    .describe("TRUE if any visible word is misspelled, nonsensical, or made of letter-like shapes that do not form a real word. This includes small background lettering on browser tabs, spreadsheets, signs and packaging. Judge only what you can actually read; ignore text that is deliberately blurred or too small to resolve."),
+  cropped_text: z.boolean()
+    .describe("TRUE if any of the ad's OWN DESIGNED COPY — the headline, a button label, a callout, or the advertiser's mark — is cut off by the frame edge or clipped so it cannot be read in full. Text belonging to the depicted SCENE is out of scope: notes, papers, screens and signs sitting at the edge of a photograph are normal composition, not a defect."),
+  duplicated_text: z.boolean()
+    .describe("TRUE if the same word or phrase is printed twice in the frame when it clearly should appear once — for example the same status label rendered both as a list item and again as a pill."),
+  foreign_brand: z.boolean()
+    .describe(`TRUE if a company OTHER than the advertiser is identifiable in the frame by name, wordmark or logo — including inside a depicted screen or on a device bezel. The advertiser is named in the request; its own mark appearing is expected and is NOT a finding.`),
+  headline_present: z.boolean()
+    .describe("TRUE if the required headline given in the request appears in the image and is fully legible. If no headline was required, answer TRUE."),
+  // ⚠️ NO max(). A tight ceiling here fails the WHOLE object and loses every
+  // boolean with it — which is exactly what happened on the first validation run:
+  // the one ad with genuine gibberish came back schema-invalid, the gate failed
+  // open by contract, and the defect shipped. The same trap is already documented
+  // on direction_summary in artDirectAd. Length is trimmed after validation, where
+  // overshooting costs a truncated sentence instead of the entire inspection.
+  notes: z.string().optional()
+    .describe("One short sentence naming what you saw, quoting the offending text where there is any. Only when something is wrong."),
+});
+
+/** The findings that make an ad unusable. `headline_present` inverts, so it is handled separately. */
+const DEFECTS = ["garbled_text", "cropped_text", "duplicated_text", "foreign_brand"];
+
+function buildPrompt({ advertiser, headline }) {
+  return [
+    "You are checking one finished advertising image for DEFECTS before it goes live.",
+    "",
+    advertiser ? `The advertiser is "${advertiser}". Its own name and logo belong here.` : null,
+    headline ? `The headline this ad was built to carry is: "${headline}"` : null,
+    "",
+    "Answer each field from what is actually visible. You are looking for mistakes a person "
+    + "would call a printing error, not for whether the ad is attractive: composition, colour, "
+    + "style and persuasiveness are out of scope and must never influence your answers.",
+    "",
+    "Be strict about spelling and lenient about taste. A single nonsense word makes an ad "
+    + "unusable; an ad you personally find dull is fine.",
+  ].filter((l) => l !== null).join("\n");
+}
+
+/**
+ * Inspect one generated ad.
+ *
+ * @param {Object} args
+ * @param {string} args.imageUrl
+ * @param {string} [args.advertiser] — so the advertiser's OWN mark is not reported as foreign
+ * @param {string} [args.headline] — the string the ad was built to carry
+ * @param {Object} [args.meter]
+ * @returns {Promise<{usable: boolean, defects: string[], notes: string|null, checked: boolean}>}
+ *   `checked: false` means the inspection did not run; `usable` is then always true.
+ */
+export async function inspectAdImage({ imageUrl, advertiser = null, headline = null, meter } = {}) {
+  const pass = (checked = false, extra = {}) => ({ usable: true, defects: [], notes: null, checked, ...extra });
+  if (!imageUrl) return pass();
+
+  try {
+    const call = generateObjectWithFallback("chat", {
+      schema: adImageInspectionSchema,
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: buildPrompt({ advertiser, headline }) },
+          { type: "image", image: imageUrl },
+        ],
+      }],
+      ...(meter ? { meter } : { unmetered: "creative validity gate" }),
+    });
+
+    const timeout = new Promise((resolve) => setTimeout(() => resolve(null), TIMEOUT_MS));
+    const result = await Promise.race([call, timeout]);
+    const object = result?.object;
+    if (!object) return pass();
+
+    const defects = DEFECTS.filter((k) => object[k] === true);
+    if (object.headline_present === false) defects.push("headline_missing");
+
+    return {
+      usable: defects.length === 0,
+      defects,
+      notes: (object.notes || "").trim().slice(0, 300) || null,
+      checked: true,
+    };
+  } catch (err) {
+    // Fails open, loudly in the log and silently to the user — see the contract above.
+    console.warn("[inspectAdImage] inspection failed, passing the ad:", err?.message);
+    return pass();
+  }
+}
