@@ -221,10 +221,29 @@ export const APP_REGISTERS = [
  */
 export const LOCAL_SERVICE_REGISTERS = [
   "the work being done - the actual service mid-job, hands and tools visible, real premises",
-  "big type with a local proof - the claim plus something concrete and checkable (years in "
-  + "business, the neighbourhood or streets served by name, a real rating). Name the actual "
-  + "place rather than the region — a local recognises their own area and a stranger does not. "
-  + "Never invent the proof",
+  /**
+   * ⚠️ A REGISTER THAT REQUIRES DATA NOBODY HAS DEGRADES INTO A PHOTOGRAPH.
+   * Measured 2026-08-15: hoisted to index 1 so a three-ad set could reach it, this
+   * came back for Lolliday as a photoreal tablescape with a headline plate — a
+   * good ad, and not the shot that was assigned. The art director was right. The
+   * register demanded a proof (years in business, a rating, streets served),
+   * Lolliday has none on file, and the entry closes with "never invent the proof",
+   * so the only honest move left was a different shot.
+   *
+   * The result is the monoculture back: three photographs. Worse than the
+   * testimonial case, because that register is GATED and steps aside cleanly,
+   * while this one silently swaps itself for a scene and nothing reports it.
+   *
+   * So the proof is now what it always should have been — the strongest version
+   * of this shot when it exists, not the price of entry. The claim set large is a
+   * complete ad on its own, which is the whole reason a type-led register earns a
+   * place on a menu of photographs.
+   */
+  "big type - the claim alone, set large on a flat brand field, with at most a small mark. When "
+  + "there IS something concrete and checkable to add — years in business, the neighbourhood or "
+  + "streets served by name, a real rating — put it under the claim, and name the actual place "
+  + "rather than the region, because a local recognises their own area and a stranger does not. "
+  + "Never invent that proof: without it the sentence carries the ad by itself",
   "before / after - the genuine result of the work, same framing and light on both sides. The "
   + "two halves share ONE set of ad text, set once across the whole frame rather than once per "
   + "side",

@@ -48,8 +48,17 @@ const TIMEOUT_MS = 25000;
 export const adImageInspectionSchema = z.object({
   garbled_text: z.boolean()
     .describe("TRUE if any visible word is misspelled, nonsensical, or made of letter-like shapes that do not form a real word. This includes small background lettering on browser tabs, spreadsheets, signs and packaging. Judge only what you can actually read; ignore text that is deliberately blurred or too small to resolve."),
+  // ⚠️ IT ANSWERED TRUE WHILE EXPLAINING WHY IT WAS FALSE. Live 2026-08-15 on a
+  // Lolliday ad: "the HAPPY BIRTHDAY banner is cut off at the right edge, but this
+  // is part of the depicted scene, not the ad's own designed copy — however, the
+  // ad's own designed copy appears fully intact. No defect found in ad copy." It
+  // still returned TRUE and bought a reroll nobody needed. Same shape as the
+  // headline_present slip: the scope was stated, understood, and then not applied.
+  // Naming the answer for the out-of-scope case is what closes it — a rule that
+  // only says what is IN scope leaves the model to infer the rest under a boolean
+  // that defaults toward caution.
   cropped_text: z.boolean()
-    .describe("TRUE if any of the ad's OWN DESIGNED COPY — the headline, a button label, a callout, or the advertiser's mark — is cut off by the frame edge or clipped so it cannot be read in full. Text belonging to the depicted SCENE is out of scope: notes, papers, screens and signs sitting at the edge of a photograph are normal composition, not a defect."),
+    .describe("TRUE if any of the ad's OWN DESIGNED COPY — the headline, a button label, a callout, or the advertiser's mark — is cut off by the frame edge or clipped so it cannot be read in full. Text belonging to the depicted SCENE is out of scope: notes, papers, screens, banners and signs running past the edge of a photograph are normal composition. If the only clipped text is scene text, the answer is FALSE."),
   duplicated_text: z.boolean()
     .describe("TRUE if the same word or phrase is printed twice in the frame when it clearly should appear once — for example the same status label rendered both as a list item and again as a pill."),
   foreign_brand: z.boolean()
