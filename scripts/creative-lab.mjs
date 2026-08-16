@@ -37,6 +37,7 @@ import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDi
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
 import { registerForAdIndex, hexes } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
 import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
+import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
 import { generateImage } from "@/services/fal/generateImage";
 import { renderCreativeChecked } from "@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked";
 import { editImage } from "@/services/fal/editImage";
@@ -175,6 +176,31 @@ const businessType = resolveBusinessType({
   industry: business.industry, description: business.description, hasProductPhoto: Boolean(refUrl),
 });
 
+/**
+ * ⚠️ THE HARNESS MUST GATE PEOPLE THE SAME WAY PRODUCTION DOES, or it silently
+ * tests a rotation nobody ships. Until 2026-08-15 this file called
+ * registerForAdIndex with no third argument, so every lab run
+ * drew from the UNFILTERED menu — including "the person", the register that
+ * invented a founder for Lolliday. The gate was live in generateOneCreative and
+ * the lab still reported the pre-gate behaviour, which is the worst kind of
+ * harness bug: it makes a shipped fix look like it did not land.
+ *
+ * Mirrors generateOneCreative.js:561 exactly — same two inputs, same call.
+ */
+const { data: labAssets } = await supabase
+  .from("assets").select("id, asset_category, is_logo").eq("user_id", user.id);
+const peopleSource = resolvePeopleSource({
+  assets: labAssets || [],
+  adGuidance: kit?.ad_guidance || null,
+});
+const personOpts = { allowPersonIdentity: canDepictPerson(peopleSource) };
+const reg = (i) => registerForAdIndex(i, businessType, personOpts);
+console.log(
+  `people: ${peopleSource.mode} (${peopleSource.reason}) · ` +
+  `depict=${personOpts.allowPersonIdentity} · people-tagged assets=` +
+  `${(labAssets || []).filter((a) => a.asset_category === "people" && !a.is_logo).length}`
+);
+
 const ANGLES = ANGLE_SETS[business.name] || FALLBACK_ANGLES;
 console.log(`angles: ${ANGLE_SETS[business.name] ? business.name : "FALLBACK (Blot)"}`);
 
@@ -193,7 +219,7 @@ const rows = [];
 for (let i = 0; i < Math.min(N, ANGLES.length); i++) {
   const angle = ANGLES[i];
   const peers = [...Array(Math.min(N, ANGLES.length)).keys()]
-    .filter((j) => j !== i).map((j) => registerForAdIndex(j, businessType));
+    .filter((j) => j !== i).map((j) => reg(j));
 
   /**
    * ⚠️ THE REFERENCE PATH IS A DIFFERENT PIPELINE, not artDirectAd with an extra
@@ -237,7 +263,7 @@ for (let i = 0; i < Math.min(N, ANGLES.length); i++) {
     headline: angle.headline,
     cta: angle.cta,
     callouts: [],
-    assignedRegister: registerForAdIndex(i, businessType),
+    assignedRegister: reg(i),
     peerRegisters: [...new Set(peers)],
     brandMark: { name: business.name, hasArtwork: false },
     productImageUrls: refUrl ? [refUrl] : [],
@@ -259,10 +285,10 @@ for (let i = 0; i < Math.min(N, ANGLES.length); i++) {
   const words = prompt.split(/\s+/).length;
   const negs = (prompt.match(/\b(no|not|never|avoid|without|nothing|neither|nor|exclude)\b/gi) || []).length;
   const hexCount = (prompt.match(/#[0-9A-Fa-f]{6}/g) || []).length;
-  console.log(`  ad${i} [${registerForAdIndex(i, businessType)}] ${words}w · ${negs} negations · ${hexCount} hex`);
+  console.log(`  ad${i} [${reg(i)}] ${words}w · ${negs} negations · ${hexCount} hex`);
 
   fs.writeFileSync(path.join(dir, `prompt${i}.txt`), prompt);
-  rows.push({ i, angle: angle.label, register: registerForAdIndex(i, businessType), words, negs, hexes: hexCount });
+  rows.push({ i, angle: angle.label, register: reg(i), words, negs, hexes: hexCount });
 
   if (DRY) continue;
 
