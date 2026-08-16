@@ -54,17 +54,18 @@ export default function ChallengeCard({
           hardcoded widths, which meant one of the two surfaces always paid for
           room it wasn't using — a lake of empty plum between title and pill.
 
-          The 7rem floor is the BOTTOM-LEFT CORNER, kept clear. Something always
-          docks there — Back to top on the landing page, the feedback widget in
-          the app — so on a narrow phone the title truncates rather than reach
-          across and sit on top of it. 7rem is that button (2.75rem) plus its
-          1.5rem margin, this card's own 1.5rem margin, and 1.25rem of daylight
-          between them.
+          The 6.5rem floor is the BOTTOM-LEFT CORNER, kept clear. Something
+          always docks there — Back to top on the landing page, the feedback
+          widget in the app — so on a narrow phone this card stops rather than
+          reach across and sit on top of it. 6.5rem is that button (2.75rem)
+          plus its 1.5rem margin, this card's own 1.5rem margin, and 0.75rem of
+          daylight between them. The daylight used to be 1.25rem, and on a 320px
+          screen those 8px were the last 8px the bar's one line needed.
 
           The shadow is deep on purpose. This floats over a cream page with a
           paper texture behind it, and a soft shadow let the card sit IN the page
           rather than over it. */}
-      <div className="w-fit max-w-[calc(100vw-7rem)] overflow-hidden rounded-2xl border border-plum/40 bg-card shadow-[0_16px_50px_rgba(42,42,46,0.28)]">
+      <div className="w-fit max-w-[calc(100vw-6.5rem)] overflow-hidden rounded-2xl border border-plum/40 bg-card shadow-[0_16px_50px_rgba(42,42,46,0.28)]">
         {/* relative on the bar, not the card. Centering the close button against
             the card would drift it down the body every time this opened. */}
         <div className="relative">
@@ -75,22 +76,38 @@ export default function ChallengeCard({
             onClick={onToggle}
             aria-expanded={isExpanded}
             aria-label={isExpanded ? widget.collapseLabel : widget.expandLabel}
-            // pr-12 clears the close button, which floats over this row rather
-            // than sitting in it — inside the row it would have been a button
-            // nested in a button.
-            className={`flex w-full items-center gap-3 bg-plum py-4 pl-5 text-left text-cream transition-colors duration-200 hover:bg-plum/90 ${
-              onDismiss ? "pr-12" : "pr-5"
+            // The padding is smaller on a phone for one reason: every pixel it
+            // gives back is a pixel of type the line below can keep. pr clears
+            // the close button, which floats over this row rather than sitting
+            // in it — inside the row it would have been a button nested in a
+            // button.
+            className={`flex w-full items-center gap-2 bg-plum py-4 pl-3.5 text-left text-cream transition-colors duration-200 hover:bg-plum/90 md:gap-3 md:pl-5 ${
+              onDismiss ? "pr-8 md:pr-12" : "pr-3.5 md:pr-5"
             }`}
           >
-            {/* Decoration, so it goes before any word does. */}
-            <span className="h-2 w-2 shrink-0 rounded-full bg-apricot" />
-            {/* Wraps rather than truncates. It used to be one line at any cost,
-                which at this size cost a phone the last word — "Make your money
-                back ..." is not the offer. min-w-0 keeps the wrap inside the
-                row. Desktop has the room and stays on one line regardless.
-                text-base, not text-sm: this is the line the whole offer hangs
-                on when the card is closed. */}
-            <span className="min-w-0 text-base font-semibold">
+            {/* Decoration, so it goes before any word does — and so it is the
+                first thing to go. On a phone that also carries a close button
+                the dot and its gap are 16px the offer's own words need, and a
+                decoration does not outrank them. */}
+            <span
+              className={`h-2 w-2 shrink-0 rounded-full bg-apricot ${
+                onDismiss ? "hidden md:block" : ""
+              }`}
+            />
+            {/* One row, always. This used to wrap, because at a fixed 16px the
+                offer is wider than a phone can give it and the alternative was
+                losing the last word — "Make your money back ..." is not the
+                offer. Neither is a two-line bar: it doubles the card's footprint
+                on the screen where there is least of it.
+
+                So the type fits the screen instead. The card is capped at
+                100vw-6.5rem, this row spends 44px of that on padding and the
+                dot, and the string measures ~15.7x its own font size — so the
+                size that fits is about 6.4vw minus 9px. The middle term sits
+                just under that, and the cap is the 16px this always was, which
+                a screen reaches at 440px. min-w-0 keeps the row from pushing
+                the card past its max width. */}
+            <span className="min-w-0 whitespace-nowrap text-[clamp(0.625rem,calc(6vw-10px),1rem)] font-semibold">
               {widget.bar}
             </span>
           </button>
@@ -99,7 +116,7 @@ export default function ChallengeCard({
               type="button"
               onClick={onDismiss}
               aria-label={widget.dismissLabel}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-cream transition-colors duration-200 hover:bg-cream/20"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-cream transition-colors duration-200 hover:bg-cream/20 md:right-2.5"
             >
               <XMarkIcon className="h-4 w-4" />
             </button>

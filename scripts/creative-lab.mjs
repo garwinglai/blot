@@ -250,10 +250,36 @@ for (let i = 0; i < Math.min(N, ANGLES.length); i++) {
     fs.writeFileSync(path.join(dir, `prompt${i}.txt`), instruction);
     rows.push({ i, angle: angle.label, register: `replicate:${FIDELITY}`, words, negs, hexes: 0 });
     if (!DRY) {
-      const r = await editImage({ imageUrls: [refUrl], instruction, aspectRatio: "1:1", needsText: true });
+      /**
+       * ⚠️ THROUGH THE GATE, exactly as generateOneCreative.js:426 does. This branch
+       * called Fal's editImage directly until 2026-08-15, so every replication the
+       * lab produced was UNCHECKED while production checked its own — the same
+       * class of drift as the register rotation running ungated here for hours.
+       * A bench that skips a guard production runs cannot tell you whether the
+       * guard works, and quietly flatters the path it skips it on.
+       */
+      const r = await renderCreativeChecked({
+        advertiser: business.name,
+        headline: angle.headline,
+        renderArgs: {
+          intent: "replicate",
+          approvedPrompt: instruction,
+          imageUrls: [refUrl],
+          aspectRatio: "1:1",
+          needsText: true,
+        },
+      });
       if (!r?.ok) { console.log(`     ✗ ${r?.error}`); continue; }
+      const g = r.inspection
+        ? `${r.retried ? "REROLLED · " : ""}${r.inspection.defects.length ? `SHIPPED WITH ${r.inspection.defects.join(",")}` : "clean"}`
+        : "gate did not run";
       fs.writeFileSync(path.join(dir, `ad${i}.png`), Buffer.from(await (await fetch(r.url)).arrayBuffer()));
-      console.log(`     ✓ ad${i}.png  ${r.model}`);
+      console.log(`     ✓ ad${i}.png  ${g}`);
+      fs.appendFileSync(path.join(OUT, "gate-log.jsonl"), JSON.stringify({
+        label: LABEL, business: business.name, businessType, adIndex: i,
+        register: `replicate:${FIDELITY}`, retried: Boolean(r.retried),
+        defects: r.inspection?.defects || [], checked: Boolean(r.inspection?.checked),
+      }) + "\n");
     }
     continue;
   }

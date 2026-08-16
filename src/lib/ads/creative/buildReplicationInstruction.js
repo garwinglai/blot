@@ -327,8 +327,8 @@ export function buildReplicationInstruction({
     // company's proof presented as this advertiser's is a false claim in a paid ad.
     parts.push(
       "Carry over none of the reference's claims: prices, review counts, star ratings, discounts, "
-      + "guarantees, certifications, dates, or what its product does. Leave out its logo, "
-      + "wordmark and watermark.",
+      + "guarantees, certifications, dates, market position (world's first, number one, the "
+      + "leading, the only), or what its product does. Leave out its logo, wordmark and watermark.",
     );
   }
 
@@ -417,9 +417,37 @@ export function buildReplicationInstruction({
       + "Leave out the reference's logo and watermark, and do not carry over any "
       + "claim it makes: review counts, star ratings, prices, discount figures, "
       + "dates or years, guarantees, certifications, what the reference's own product "
-      + "does or which channels it covers, or feature promises about materials or "
-      + "performance. Replace each with wording that is true of this product, or "
+      + "does or which channels it covers, feature promises about materials or "
+      // ⚠️ SUPERLATIVES ARE A CLAIM SHAPE, AND THIS LIST DID NOT NAME THEM.
+      // Dogfooded 2026-08-15 against the Lumi AI reference: the wordmark swapped
+      // to Blot, the palette swapped, every panel rewrote — and the strapline under
+      // the mark came through verbatim as "The world's first fully automated
+      // marketing assistant", now asserted about Blot. It is a market-position
+      // claim, not a number, so nothing on the list reached it, and it is exactly
+      // the kind a reviewer skims past because it reads like boilerplate.
+      + "performance, or market position (world's first, number one, the leading, "
+      + "the only). Replace each with wording that is true of this product, or "
       + "leave that area clean.",
+    );
+    /**
+     * ⚠️ "LEAVE OUT THE REFERENCE'S LOGO" NAMES ONE MARK, AND A FRAME HAS MANY.
+     * Measured 2026-08-15: an exact replication came back clean at the top level —
+     * reference wordmark gone, palette swapped, headline replaced — with a
+     * third-party wordmark sitting inside an INSET. It was never "the reference's
+     * logo"; it was a logo drawn inside a depicted screen, which the line above
+     * does not reach.
+     *
+     * The t2i path has covered this since the FRAME_EXCLUSIONS rewrite: "every
+     * brand name and logo in the frame is this advertiser's own", stated about the
+     * WHOLE frame rather than about one mark. Exact mode never got it because it
+     * deliberately skips the art director — describing a picture in words and
+     * re-rendering it cannot return the original, which is the entire point of
+     * asking for the same layout back. So the rule has to be stated here, and it
+     * is worded identically on purpose: one rule, two paths, no drift.
+     */
+    parts.push(
+      "Every brand name and logo in the frame is this advertiser's own — including any "
+      + "inside a screen, on a device, on packaging or on a sign within the picture.",
     );
     if (palette.length) {
       parts.push(

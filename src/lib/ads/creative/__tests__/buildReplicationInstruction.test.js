@@ -476,4 +476,41 @@ describe("buildReplicationInstruction — the subject's own vocabulary", () => {
     expect(out).toMatch(/hair, skin tone, and likeness unchanged/);
     expect(out).toMatch(/is this advertiser's own logo/);
   });
+
+  /**
+   * ⚠️ THE INSET HOLE. "Leave out the reference's logo and watermark" names ONE
+   * mark, and a frame has many: an exact replication came back clean at the top
+   * level with a third-party wordmark sitting inside a depicted screen. That was
+   * never "the reference's logo", so the line never reached it.
+   *
+   * The t2i path states this about the whole frame; exact mode skips the art
+   * director by design, so it has to be stated here too. Same wording on purpose.
+   */
+  it("claims the WHOLE frame for the advertiser, not just the reference's own mark", () => {
+    const out = buildReplicationInstruction({ elements: [], fidelity: "exact" });
+    expect(out).toMatch(/every brand name and logo in the frame is this advertiser's own/i);
+    // The part that closes the inset specifically.
+    expect(out).toMatch(/inside a screen/i);
+  });
+
+  // The inspired path already had it via the art director; it must not regress.
+  it("keeps the reference's marks out on the inspired path too", () => {
+    const out = buildReplicationInstruction({ elements: [], fidelity: "inspired" });
+    expect(out).toMatch(/logo, wordmark and watermark/i);
+  });
+
+  /**
+   * ⚠️ A SUPERLATIVE IS A CLAIM, and the list only named numbers and features.
+   * Replicating the Lumi AI reference on 2026-08-15: wordmark swapped to Blot,
+   * palette swapped, every panel rewritten — and the strapline under the mark came
+   * through word for word as "The world's first fully automated marketing
+   * assistant", asserted about Blot. Not a number, so nothing on the list caught
+   * it, and it reads like boilerplate so a reviewer skims past it.
+   */
+  it("refuses to carry over the reference's market-position claims", () => {
+    for (const fidelity of ["exact", "inspired"]) {
+      expect(buildReplicationInstruction({ elements: [], fidelity }), fidelity)
+        .toMatch(/market position \(world's first, number one, the leading, the only\)/i);
+    }
+  });
 });

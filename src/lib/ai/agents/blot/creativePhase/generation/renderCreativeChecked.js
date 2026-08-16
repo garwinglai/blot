@@ -33,6 +33,43 @@
 import { renderCreative } from "@/lib/ads/creative/renderCreative";
 import { inspectAdImage } from "./inspectAdImage";
 
+/**
+ * ⚠️ THE RETRY USED TO RESEND THE PROMPT UNTOUCHED, and measurement killed that.
+ *
+ * The reasoning was "the prompt is not what failed, the roll was" — reasonable,
+ * and wrong. 18 generations across the three real accounts on 2026-08-15: 4
+ * rerolled, and only ONE came back clean. Three reproduced the same defect,
+ * because an identical prompt sent to the same model reproduces a defect the
+ * PROMPT causes. Rerolling only addresses noise. Paying 22% more image spend to
+ * fix a quarter of what it catches is the shape of a guard that costs money
+ * without buying much.
+ *
+ * So the second attempt carries one short correction. The line between this and
+ * "a second creative decision taken without the user" is that these say nothing
+ * about WHAT the ad shows — they are rendering constraints, the same kind of
+ * mechanical tail renderCreative's own contract already documents.
+ *
+ * ⚠️ POSITIVE, AND NAMING NO OFFENDING STRING. Stating the failure is how you get
+ * it drawn again (see feedback_image_prompts_positive_and_short) — and Gemini has
+ * no negative prompting at all, so "do not duplicate" is read as "duplicate".
+ * Each line states the DESIRED end state and nothing else.
+ */
+const CORRECTIONS = {
+  duplicated_text: "Each piece of text in the frame appears exactly once.",
+  garbled_text: "Every word in the frame is correctly spelled and is a real word.",
+  cropped_text: "Every word of the ad's own copy sits fully inside the frame, with clear margin.",
+  // Worded identically to the whole-frame rule the t2i and replication paths use,
+  // so a defect is corrected in the same language it was specified in.
+  foreign_brand: "Every brand name and logo in the frame is this advertiser's own.",
+  spec_leak: "Every label reads as a real value a customer would see.",
+};
+
+/** The mechanical tail for a reroll — one line per defect found, in a stable order. */
+export function correctionFor(defects) {
+  const lines = (defects || []).map((d) => CORRECTIONS[d]).filter(Boolean);
+  return lines.length ? [...new Set(lines)].join(" ") : "";
+}
+
 /** Fewer defects wins; a tie keeps the first, which is the one the set was built around. */
 function better(a, b) {
   if (!b?.result?.ok) return a;
@@ -63,10 +100,14 @@ export async function renderCreativeChecked({
     + `${inspection.notes ? `: ${inspection.notes}` : ""}`,
   );
 
-  // The SAME prompt deliberately. The prompt is not what failed — the roll was —
-  // and rewriting it here would make the retry a second creative decision taken
-  // without the user, on a path they never see.
-  const second = await renderCreative(renderArgs);
+  // The SCENE is untouched — only a mechanical correction is appended, so the
+  // picture the owner approved is still the picture being rendered. See CORRECTIONS.
+  const correction = correctionFor(inspection.defects);
+  const second = await renderCreative(
+    correction
+      ? { ...renderArgs, approvedPrompt: `${renderArgs.approvedPrompt} ${correction}` }
+      : renderArgs,
+  );
   if (!second?.ok || !second?.url) return { ...first, inspection, retried: true };
 
   const secondInspection = await inspectAdImage({ imageUrl: second.url, advertiser, headline, meter });

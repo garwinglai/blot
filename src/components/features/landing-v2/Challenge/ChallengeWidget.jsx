@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useCookieBannerUp } from "../../landing/CookieBanner";
 import ChallengeCard from "./ChallengeCard";
 import ChallengeModal from "./ChallengeModal";
+import usePastFold from "./usePastFold";
 
 // Floating money-back offer, bottom right.
 //
@@ -26,6 +27,11 @@ import ChallengeModal from "./ChallengeModal";
 // `onOpenPlans` turns this into the in-app version: the details modal's CTA and
 // a button on the card both go to billing instead of signup. `onDismiss` adds
 // the close control the app needs — see ChallengeDock, which owns both.
+//
+// `deferOnMobile` is the phone's version of "painted with the page". A desktop
+// hero has a whole empty column beside it for this to sit in; a phone hero is a
+// single stack, and a fixed card there lands on the CTA and takes the fold with
+// it. On a phone the card waits out the first screen and the fold reads clean.
 export default function ChallengeWidget({
   onOpenSignup,
   onOpenPlans,
@@ -33,18 +39,37 @@ export default function ChallengeWidget({
   expiresAt,
   defaultExpanded = false,
   dodgeCookieBanner = false,
+  deferOnMobile = false,
 }) {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const bannerUp = useCookieBannerUp() && dodgeCookieBanner;
+  const pastFold = usePastFold(deferOnMobile);
+  const heldForFold = deferOnMobile && !pastFold;
+
+  // `defaultExpanded` is a desktop default. Open, this card covers a 250px band
+  // of a phone screen for as long as the reader stays on the page, so there it
+  // starts as the bar and opens on tap. Done after mount rather than in the
+  // initial state so the server and the client render the same thing; on the one
+  // surface that opens by default the card is hidden until the fold is past, so
+  // the close is never on screen to see.
+  useEffect(() => {
+    if (!defaultExpanded) return;
+    if (window.matchMedia("(max-width: 767px)").matches) setIsExpanded(false);
+  }, [defaultExpanded]);
 
   return (
     <>
-      {/* The only movement here is the mobile lift out of the cookie banner's
-          way, which is a response to something the reader did. */}
+      {/* Two movements, both answers to something the reader did: the mobile
+          lift out of the cookie banner's way, and the fade in once a phone
+          reader is past the hero. */}
       <div
-        className={`fixed right-6 z-40 flex justify-end transition-[bottom] duration-300 ease-out motion-reduce:transition-none ${
+        className={`fixed right-6 z-40 flex justify-end transition-[bottom,opacity] duration-300 ease-out motion-reduce:transition-none ${
           bannerUp ? "bottom-[11.5rem] md:bottom-6" : "bottom-6"
+        } ${
+          heldForFold
+            ? "pointer-events-none opacity-0 md:pointer-events-auto md:opacity-100"
+            : ""
         }`}
       >
         <ChallengeCard

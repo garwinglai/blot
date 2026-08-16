@@ -130,10 +130,17 @@ export default function LandingPageV2() {
       />
 
       <BackToTop />
-      {/* Open on arrival, and it stays open unless the reader closes it. This is
-          the offer that gets someone to sign up, so it says what it is instead
-          of asking for a click first. */}
-      <ChallengeWidget onOpenSignup={openSignup} defaultExpanded dodgeCookieBanner />
+      {/* Open on arrival on desktop, where it sits in the empty column beside
+          the hero: this is the offer that gets someone to sign up, so it says
+          what it is instead of asking for a click first. A phone has no empty
+          column, so there it waits out the first screen and arrives as the bar
+          — the fold is the headline, the CTA and the ads, and nothing else. */}
+      <ChallengeWidget
+        onOpenSignup={openSignup}
+        defaultExpanded
+        dodgeCookieBanner
+        deferOnMobile
+      />
       <CookieBanner />
     </>
   );
