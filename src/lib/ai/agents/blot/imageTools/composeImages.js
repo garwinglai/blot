@@ -19,6 +19,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { renderCreative } from "@/lib/ads/creative/renderCreative";
+import { renderCreativeChecked } from "@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked";
 import { buildCompositionInstruction } from "@/lib/ads/creative/buildCompositionInstruction";
 import { SAVE_IMAGE_STEP } from "./imageProgress";
 
@@ -49,7 +50,13 @@ export function createComposeImagesTool(context) {
       ),
     }),
     execute: async ({ subject_image_url, background_image_url, prompt, headline }) => {
-      const result = await renderCreative({
+      // ⚠️ GATED 2026-08-16, same hole as generate_ad and replicate_ad: a
+      // composition carries a headline and is an ad, so it earns the same check.
+      const result = await renderCreativeChecked({
+        advertiser: context?.brandKit?.business_name || null,
+        headline: headline || null,
+        meter: context?.meter,
+        renderArgs: {
         intent: "compose",
         approvedPrompt: buildCompositionInstruction({ prompt, headline }),
         // Order matters: the instruction refers to the images by position.
@@ -63,6 +70,7 @@ export function createComposeImagesTool(context) {
           derivationType: "composed",
           prompt: prompt || null,
           sourceImageUrl: subject_image_url, // inherit the subject creative's ad box
+        },
         },
       });
       if (!result.ok) {

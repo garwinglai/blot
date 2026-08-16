@@ -33,6 +33,20 @@ export function createEditImageTool(context) {
       ),
     }),
     execute: async ({ image_url, instruction }) => {
+      /**
+       * ⚠️ DELIBERATELY NOT GATED, unlike generate_ad, replicate_ad and compose.
+       * Those three MAKE an ad and were found ungated on 2026-08-16; this one
+       * changes an image the owner already has.
+       *
+       * The gate reroll only helps when the defect came from this render. Here it
+       * usually did not: garbled lettering in the corner of the source survives the
+       * edit, trips the check, and buys a second image that cannot fix a defect it
+       * did not create. The owner also asked for one specific change, and silently
+       * rolling again returns a different edit than the one they looked at.
+       *
+       * Revisit if edits start introducing defects of their own — the measurement
+       * to make is what share of edit-time defects are absent from the source.
+       */
       const result = await renderCreative({
         intent: "edit",
         approvedPrompt: buildEditInstruction(instruction),

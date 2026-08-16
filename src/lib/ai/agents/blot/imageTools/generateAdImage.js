@@ -9,6 +9,7 @@
  */
 
 import { renderCreative } from "@/lib/ads/creative/renderCreative";
+import { renderCreativeChecked } from "@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked";
 import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { fetchProductGrounding, resolveProductIdByName } from "@/lib/ai/shared/productImages";
 import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
@@ -366,7 +367,24 @@ export async function generateAdImage(context, {
   // any reference images were supplied, which is the same rule resolveImageModel
   // already applies at the model layer. needsText stays a HARD capability — a
   // productless ad leans on its overlay far more than a product shot does.
-  const result = await renderCreative({
+  /**
+   * ⚠️ THE VALIDITY GATE COVERED THE CAMPAIGN BUILD AND NOT THIS DOOR. Found by
+   * running the live product on 2026-08-16: all four chat image tools called
+   * renderCreative directly, so only generateOneCreative was ever checked — and
+   * "Generate an ad" on the home screen is one of the primary entry points. A
+   * replication shipped with its headline rendered TWICE, top and inside the card,
+   * which is the plainest duplicated_text there is and would have been caught on
+   * the campaign path.
+   *
+   * The harness could not have found this. It exercises generateOneCreative; this
+   * is a different door into the same renderer, and a guard wired per-call-site
+   * rather than inside renderCreative will keep growing holes like this one.
+   */
+  const result = await renderCreativeChecked({
+    advertiser: business?.name || null,
+    headline: overlayText || null,
+    meter: context?.meter,
+    renderArgs: {
     intent: "ad",
     approvedPrompt: instruction,
     // The logo rides LAST so the brief's ordinal ("the LAST image is the logo") holds.
@@ -385,6 +403,7 @@ export async function generateAdImage(context, {
       // fragment does, and there often is no scene.
       prompt: scene || angle?.label || "",
       sourceImageUrl: referenceUrls[0] || null,
+    },
     },
   });
   if (!result.ok) {

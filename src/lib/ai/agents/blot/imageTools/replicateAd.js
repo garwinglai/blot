@@ -21,6 +21,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { renderCreative } from "@/lib/ads/creative/renderCreative";
+import { renderCreativeChecked } from "@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { SAVE_IMAGE_STEP } from "./imageProgress";
@@ -162,7 +163,15 @@ export function createReplicateAdTool(context) {
         // square (1104x960 in testing) and Meta crops the layout we just
         // reproduced. Unmeasurable → omit, which is the old behaviour.
         const referenceRatio = await measureImageRatio(referenceUrl);
-        const result = await renderCreative({
+        // ⚠️ GATED 2026-08-16. This tool shipped a live replication with its
+        // headline rendered TWICE — once on the outer field, once inside the card —
+        // because the chat tools called renderCreative directly and only the
+        // campaign build was ever checked.
+        const result = await renderCreativeChecked({
+          advertiser: context?.brandKit?.business_name || null,
+          headline: headline || null,
+          meter: context?.meter,
+          renderArgs: {
           intent: "replicate",
           approvedPrompt: instruction,
           imageUrls: [referenceUrl, ...elementUrls, ...(logoUrl ? [logoUrl] : [])],
@@ -186,6 +195,7 @@ export function createReplicateAdTool(context) {
             // this is belt-and-braces rather than load-bearing.
             generationPrompt: instruction,
             sourceImageUrl: elementUrls[0], // inherit if built on a prior creative
+          },
           },
         });
         if (!result.ok) {
