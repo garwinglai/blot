@@ -4,25 +4,34 @@
 export const HERO_V2 = {
   // Eyebrow above the headline: "Your AI [Meta] Meta Ads Copilot"
   metaEyebrow: { pre: "Your AI", post: "Meta Ads Copilot" },
-  // Split so "Meta ads" can carry the brand accent without markup in content.
-  headline: {
-    pre: "Make money and save time on your ",
-    accent: "Meta Ads",
-    post: "",
-  },
-  // The headline makes the promise. This makes it believable, which is the only
-  // job a subhead has: sentence one is the mechanism (the three things Blot
-  // actually does, in the order it does them), sentence two is the objection.
+  // One string, no accent. The sentence is a trade with a comma at the hinge —
+  // Blot takes the labour, the reader keeps the authority — and it is already
+  // built out of that contrast, so colouring half of it just says the same thing
+  // twice in a second medium. The line reads as one thought at full strength.
   //
-  // The objection is the load-bearing half. Every reader who believes "AI runs
-  // your Meta ads" immediately thinks "not with my money," and that doubt kills
-  // the scroll before any feature can answer it. Saying the approval gate out
-  // loud in the hero is what buys the rest of the page a reader.
+  // ⚠️ The second clause is the human-in-the-loop promise CLAUDE.md makes
+  // non-negotiable. It stops being true the moment anything executes without
+  // approval.
   //
-  // ⚠️ Every clause here is checkable, on purpose. Plans and drafts: the
-  // strategist and creative pipelines. Watches daily: campaign_metrics_daily.
-  // Approval: human-in-the-loop is a non-negotiable in CLAUDE.md, so the last
-  // sentence stops being true the moment anything executes autonomously.
+  // NOTE: was "Make money and save time on your Meta Ads" with a plum accent on
+  // "Meta Ads" — which sold the outcome, left the mechanism to the subhead, and
+  // spent the page's one highlight on a platform name the eyebrow already says
+  // one line above. The `{pre, accent, post}` shape went with it; there is no
+  // accent left to position, and Hero.jsx no longer renders an empty span.
+  headline: "Blot does the work, you make the decisions.",
+  // The headline makes the promise; these two lines make it believable. They
+  // split by what they answer, which is why they are two paragraphs and not one.
+  //
+  // This one is "what happens and what do I get": sentence one is the mechanism
+  // (the three things Blot does, in the order it does them), sentence two is the
+  // payoff. Mechanism first, because a payoff nobody can picture the shape of is
+  // just a boast.
+  //
+  // ⚠️ Every clause is checkable, on purpose. Plans and drafts: the strategist
+  // and creative pipelines. Monitors daily: campaign_metrics_daily. And the two
+  // claims at the end are ones the product has to keep — ">10 hours a week" is
+  // against doing this by hand, and "actually make money" is the money-back
+  // challenge's whole premise. If that offer changes, this line changes with it.
   //
   // NOTE: this used to end on "ad agency quality at 1/50th of the cost." Two
   // problems. "Quality" is Blot grading its own homework, which is the weakest
@@ -32,7 +41,17 @@ export const HERO_V2 = {
   // one. Price belongs in the section built for it, not in the 21 words that
   // decide whether anyone scrolls.
   subhead:
-    "Blot plans the campaign, makes the ads, and watches the numbers every day. You approve every move before it goes live.",
+    "Blot plans the campaign, makes the ads, and monitors performance every day. Save >10 hours a week. Run ads that actually make money.",
+  // Its own row, and the load-bearing one. Every reader who believes "AI runs
+  // your Meta ads" immediately thinks "not with my money," and that doubt kills
+  // the scroll before any feature can answer it. Buried as the last sentence of
+  // the paragraph above it was read at the speed of the paragraph; on its own
+  // line, in ink and medium where the subhead is slate, it is the last thing the
+  // eye lands on before the button.
+  //
+  // ⚠️ Human-in-the-loop is a non-negotiable in CLAUDE.md. This sentence stops
+  // being true the moment anything executes without approval.
+  approval: "You approve every move before it goes live.",
   // Signup CTA, used at the top of the page and again at the bottom.
   //
   // Names what the click produces. "Get Started" is true of every button ever

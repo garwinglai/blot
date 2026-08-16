@@ -12,8 +12,15 @@ import { StartCta } from "../StartCta";
 const fmt = (n) => n.toLocaleString("en-US");
 
 export default function HeroV2({ onOpenSignup }) {
-  const { metaEyebrow, headline, subhead, ctaPrimary, proofPoints, marquee } =
-    HERO_V2;
+  const {
+    metaEyebrow,
+    headline,
+    subhead,
+    approval,
+    ctaPrimary,
+    proofPoints,
+    marquee,
+  } = HERO_V2;
 
   return (
     // The gap is no longer the knob. It used to be the only thing deciding how
@@ -58,29 +65,69 @@ export default function HeroV2({ onOpenSignup }) {
           Phones only. A tablet has the same short pitch and 300px more screen,
           so the same rule there is not a fold, it is a hole — 315px of nothing
           above the eyebrow on an iPad. Above md the hero goes back to flowing at
-          its own height. */}
+          its own height.
+
+          ⚠️ All of the above only holds while the words FIT inside that
+          min-height. Once the column is taller than the anchor, content height
+          wins and the anchor stops doing anything — so every line added here is
+          paid for in ad strip. Splitting the subhead into two paragraphs cost 65px
+          and pushed a 390x844 iPhone from 71% to 84%; the mb-4/mb-6/mt-5 mobile
+          gaps below (each with an md: original beside it) buy 36px of that back
+          and put it at 75%, which is the number this whole rule was tuned to.
+          Measured, not guessed: 390 and 412 sit on or inside the anchor, a 375
+          iPhone SE runs 101px over it and starts its strip at 83%. If the fold
+          copy grows again, re-measure the SE first — it is the one that breaks. */}
       <div className="flex min-h-[calc(75svh-11rem)] min-w-0 flex-col items-center justify-center text-center md:min-h-0 lg:items-start lg:text-left">
-        <div className="mb-6 inline-flex items-center gap-1.5 rounded-full border border-ink/10 bg-white/50 px-4 py-1.5 shadow-sm backdrop-blur-md">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-ink/80 md:text-xs">
+        {/* This line carries the two facts the headline no longer says: which
+            platform, and that a person stays in the loop. It was styled as fine
+            print — 11px, ink/80 on a half-transparent white, letters held
+            0.2em apart — which is how a legal disclaimer looks, not how a
+            positioning statement looks, and at that weight readers skip it and
+            arrive at the hero not knowing this is Meta.
+
+            The bump is size, contrast and TIGHTER tracking. Wide tracking makes
+            small caps look considered, but it also makes the eye read letters
+            rather than words; pulling 0.2em back to 0.14em while going up a step
+            makes it scan as two words. Full ink on near-solid white does the
+            rest. The glyph goes up with the type so the Meta mark is the thing
+            that catches first, and keeps its brand blue as the one spot of
+            colour, which is what makes the platform legible at a glance.
+
+            It still must not compete with the h1 below it: this stays uppercase
+            at 13px against a 44px headline, so it reads as a label on the page,
+            not a second headline. */}
+        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white/80 px-4 py-2 shadow-sm backdrop-blur-md md:mb-6">
+          <span className="text-xs font-semibold uppercase tracking-[0.14em] text-ink md:text-[13px]">
             {metaEyebrow.pre}
           </span>
-          <MetaGlyph className="h-3.5 w-3.5 text-[#0081FB]" />
-          <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-ink/80 md:text-xs">
+          <MetaGlyph className="h-4 w-4 shrink-0 text-[#0081FB]" />
+          <span className="text-xs font-semibold uppercase tracking-[0.14em] text-ink md:text-[13px]">
             {metaEyebrow.post}
           </span>
         </div>
 
         {/* 2.375rem on mobile, up from 2rem. The hook is the one thing the fold
             has to land, and at 32px it read as body copy sized up rather than as
-            a headline. */}
-        <h1 className="mb-6 text-[2.375rem] font-semibold leading-[1.05] tracking-[-0.03em] text-ink md:text-[2.75rem]">
-          {headline.pre}
-          <span className="text-plum">{headline.accent}</span>
-          {headline.post}
+            a headline.
+
+            One string, rendered whole. This used to be `{pre}<span
+            class="text-plum">{accent}</span>{post}` so a phrase could carry the
+            brand colour; the headline no longer accents anything, and keeping
+            the split would have meant shipping an empty span on every render. */}
+        <h1 className="mb-4 text-balance text-[2.375rem] font-semibold leading-[1.05] tracking-[-0.03em] text-ink md:mb-6 md:text-[2.75rem]">
+          {headline}
         </h1>
 
-        <p className="mb-9 max-w-xl text-[17px] leading-relaxed text-slate md:text-[18px]">
+        {/* Two paragraphs, not one block of three sentences. The approval line
+            is the objection-killer and it was reading at paragraph speed as the
+            tail of the sentence before it. Its own row, one weight up and in
+            full ink, makes it the last thing read before the button. */}
+        <p className="mb-3 max-w-xl text-[17px] leading-relaxed text-slate md:text-[18px]">
           {subhead}
+        </p>
+
+        <p className="mb-6 max-w-xl text-[17px] font-medium leading-relaxed text-ink md:mb-9 md:text-[18px]">
+          {approval}
         </p>
 
         <StartCta label={ctaPrimary} onClick={onOpenSignup} />
@@ -94,7 +141,7 @@ export default function HeroV2({ onOpenSignup }) {
             Kept at text-sm while the headline and subhead grew: these are the
             two longest strings sharing a ~160px column, and a size up is what
             starts them wrapping. */}
-        <ul className="mt-7 mx-auto grid w-fit grid-cols-2 gap-x-5 gap-y-3 sm:flex sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-y-2 lg:justify-start">
+        <ul className="mt-5 mx-auto grid w-fit grid-cols-2 gap-x-5 gap-y-3 sm:flex sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-y-2 md:mt-7 lg:justify-start">
           {proofPoints.map((point) => (
             <li key={point} className="flex items-center gap-1.5 text-sm text-slate">
               <CheckIcon className="h-4 w-4 shrink-0 text-plum" />
