@@ -70,8 +70,16 @@ export const adImageInspectionSchema = z.object({
   // schema: every glyph is perfect. But no advertiser has ever wanted a colour
   // value printed in their ad, which makes it as objectively wrong as gibberish,
   // and the prompt-side fix deserves a net under it.
+  // ⚠️ WIDENED 2026-08-16 AFTER A SHIPPING-BLOCKER PASSED CLEAN. A live Blot ad
+  // rendered its headline as "Fire your Meta ads agency in three staggered
+  // highlight blocks" — the art direction ("the headline in staggered violet
+  // highlight blocks, upper-left") typeset as the ad's own copy. Every word is
+  // spelled correctly and nothing repeats, so garbled_text and duplicated_text
+  // both pass; the old spec_leak wording named hex codes and component names and
+  // did not reach a LAYOUT instruction. Same family as the "Progress bar" caption:
+  // the instruction itself got drawn.
   spec_leak: z.boolean()
-    .describe("TRUE if any visible text is a technical specification rather than words meant for a reader — a hex colour code such as #795DA5, an RGB triplet, a pixel dimension, a font name used as a label, or the name of a UI component standing in for its content (a bar captioned \"progress bar\", a field captioned \"campaign name\"). Real copy that happens to contain a number, a price or a percentage is NOT a finding."),
+    .describe("TRUE if any visible text is instruction or specification rather than words meant for a reader. Three kinds: (1) a technical value — a hex colour code such as #795DA5, an RGB triplet, a pixel dimension, a font name used as a label; (2) the name of a UI component standing in for its content — a bar captioned \"progress bar\", a field captioned \"campaign name\"; (3) ART DIRECTION rendered as copy — words describing the design itself, such as \"in staggered highlight blocks\", \"upper-left\", \"on a charcoal field\", \"bold type\", appearing in or appended to the headline or any label. A reader would never see these words in a real ad. Real copy that happens to contain a number, a price or a percentage is NOT a finding."),
   // ⚠️ IT TALKED ITSELF INTO A MISMATCH. Validating on 2026-08-15 the gate wrote
   // "the required headline is 'Meta campaigns in 60 seconds.' but the ad reads
   // 'Meta campaigns in 60 seconds.' — actually this matches; however..." and

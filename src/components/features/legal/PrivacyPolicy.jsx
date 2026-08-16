@@ -9,7 +9,7 @@ export default function PrivacyPolicy() {
         </Link>
         <article className="mt-8 prose prose-slate max-w-none [&_h1]:text-2xl [&_h1]:font-semibold [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:mt-10 [&_h2]:mb-4 [&_h3]:text-lg [&_h3]:font-medium [&_h3]:mt-6 [&_p]:text-sm [&_p]:leading-relaxed [&_p]:text-slate [&_li]:text-sm [&_li]:text-slate [&_a]:text-ink [&_a]:underline">
           <h1>Privacy Policy</h1>
-          <p className="text-xs text-slate/60">Last updated April 15, 2026</p>
+          <p className="text-xs text-slate/60">Last updated August 16, 2026</p>
 
           <p>
             This Privacy Notice for Blot Studios LLC (doing business as Blot Studios) (&quot;we,&quot; &quot;us,&quot; or &quot;our&quot;), describes how and why we might access, collect, store, use, and/or share (&quot;process&quot;) your personal information when you use our services (&quot;Services&quot;), including when you:
@@ -175,11 +175,18 @@ export default function PrivacyPolicy() {
           <p>If you have questions or comments about your privacy rights, you may email us at <a href="mailto:team@blot.dev">team@blot.dev</a>.</p>
 
           <h2>12. Controls for Do-Not-Track Features</h2>
-          <p>Most web browsers and some mobile operating systems and mobile applications include a Do-Not-Track (&quot;DNT&quot;) feature or setting you can activate to signal your privacy preference not to have data about your online browsing activities monitored and collected. At this stage, no uniform technology standard for recognizing and implementing DNT signals has been finalized. As such, we do not currently respond to DNT browser signals or any other mechanism that automatically communicates your choice not to be tracked online.</p>
-          <p><strong>Global Privacy Control:</strong> We recognize and honor Global Privacy Control (GPC) signals. If you use a browser or extension that supports GPC, we will treat this as a valid request to opt out of the sale or sharing of your personal information for targeted advertising purposes under applicable state privacy laws, including the California Consumer Privacy Act (CCPA). When we detect a GPC signal from your browser, we will automatically apply your opt-out preference without requiring you to take any additional action.</p>
+          <p>Most web browsers and some mobile operating systems and mobile applications include a Do-Not-Track (&quot;DNT&quot;) feature or setting you can activate to signal your privacy preference not to have data about your online browsing activities monitored and collected. At this stage, no uniform technology standard for recognizing and implementing DNT signals has been finalized. As such, we do not currently respond to DNT browser signals. We do honor Global Privacy Control, which is a different and more widely recognized signal, described immediately below.</p>
+          <p><strong>Global Privacy Control:</strong> We recognize and honor Global Privacy Control (GPC) signals. If you use a browser or extension that supports GPC, we treat this as a valid request to opt out of the sale or sharing of your personal information for targeted advertising purposes under applicable state privacy laws, including the California Consumer Privacy Act (CCPA). When your browser sends a GPC signal, our advertising pixel is not loaded at all, so no information about your visit is sent to any advertising platform. This is applied automatically and you do not need to take any further action.</p>
 
-          <h2>13. Do United States Residents Have Specific Privacy Rights?</h2>
+          <h2 id="your-privacy-choices">13. Do United States Residents Have Specific Privacy Rights?</h2>
           <p><em>In Short: If you are a resident of California, Colorado, Connecticut, Delaware, Florida, Indiana, Iowa, Kentucky, Maryland, Minnesota, Montana, Nebraska, New Hampshire, New Jersey, Oregon, Rhode Island, Tennessee, Texas, Utah, or Virginia, you may have the right to request access to and receive details about the personal information we maintain about you and how we have processed it, correct inaccuracies, get a copy of, or delete your personal information.</em></p>
+          <h3>Your Privacy Choices</h3>
+          <p>There are two ways to opt out of having your information shared for targeted advertising, and both cover everything we share:</p>
+          <ul>
+            <li><strong>Turn on Global Privacy Control</strong> in your browser or with a browser extension. This is the fastest option, it applies the moment you load the page, and it works without you contacting us.</li>
+            <li><strong>Email us at <a href="mailto:team@blot.dev">team@blot.dev</a></strong> and ask us to opt you out. We will confirm when it is done.</li>
+          </ul>
+          <p>We will not treat you differently for opting out. Nothing about your account, your pricing, or the product you get changes.</p>
           <h3>Your Rights</h3>
           <p>You have rights under certain US state data protection laws. These rights include:</p>
           <ul>
@@ -196,12 +203,15 @@ export default function PrivacyPolicy() {
           <p>We will honor your opt-out preferences if you enact the Global Privacy Control (GPC) opt-out signal on your browser.</p>
           <h3>Appeals</h3>
           <p>Under certain US state data protection laws, if we decline to take action regarding your request, you may appeal our decision by emailing us at <a href="mailto:team@blot.dev">team@blot.dev</a>. We will inform you in writing of any action taken or not taken in response to the appeal, including a written explanation of the reasons for the decisions.</p>
-          <p>We have not disclosed, sold, or shared any personal information to third parties for a business or commercial purpose in the preceding twelve (12) months. We will not sell or share personal information in the future belonging to website visitors, users, and other consumers.</p>
+          <h3>What We Sell and Share</h3>
+          <p>We have not sold personal information in the preceding twelve (12) months, and we will not sell it in the future.</p>
+          <p>We do share personal information for targeted advertising. Our marketing website runs the Meta Pixel, which tells Meta that a browser visited a page on blot.dev and sends along the identifiers Meta already holds for that browser, so that we can measure our own ads and show them to people like you. Under California, Colorado, and Connecticut law this counts as &quot;sharing&quot; for cross-context behavioral advertising, and you have the right to opt out of it. See &quot;Your Privacy Choices&quot; above.</p>
+          <p>The categories involved are limited to online identifiers and internet activity, meaning cookie and device identifiers, IP address, and the pages you viewed. We do not share your account details, your ad account data, your campaign performance, or anything you type into Blot for advertising purposes.</p>
 
           <h2>14. Our Commitment to You</h2>
           <p>We believe in being transparent and straightforward about your data. Here&apos;s our promise:</p>
           <ul>
-            <li><strong>We will never sell your data.</strong> Your information is used solely to provide and improve Blot&apos;s services for you.</li>
+            <li><strong>We will never sell your data.</strong> Your information is used to provide and improve Blot&apos;s services for you. The one exception to keeping it entirely to ourselves is the advertising pixel on our marketing site, which is described in section 13 and which you can switch off. Your account, your campaigns, and everything you create inside Blot stay out of that completely.</li>
             <li><strong>You can leave anytime.</strong> You&apos;re free to disconnect your accounts and delete your data whenever you want.</li>
             <li><strong>We&apos;re building tools to make this easier.</strong> We&apos;re actively developing features to let you view, export, and delete your data yourself. In the meantime, just reach out and we&apos;ll handle it personally.</li>
           </ul>

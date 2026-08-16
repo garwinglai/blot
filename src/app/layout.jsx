@@ -1,6 +1,7 @@
 import localFont from "next/font/local";
 import Script from "next/script";
 import { Analytics } from "@vercel/analytics/react";
+import { MetaPixel } from "@/components/features/analytics/MetaPixel";
 import ReferralCapture from "@/components/features/billing/ReferralCapture";
 import "./globals.css";
 
@@ -78,35 +79,10 @@ export default function RootLayout({ children }) {
         <meta name="facebook-domain-verification" content="28knlvfq4wyfa76udn85423gqgqh1f" />
       </head>
       <body className={`${gtWalsheim.variable} font-sans flex flex-col max-h-screen`}>
-        {/* <!-- Meta Pixel Code --> */}
-        <Script
-          id="facebook-pixel"
-          strategy="afterInteractive"
-          dangerouslySetInnerHTML={{
-            __html: `
-              !function(f,b,e,v,n,t,s)
-              {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-              n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-              if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-              n.queue=[];t=b.createElement(e);t.async=!0;
-              t.src=v;s=b.getElementsByTagName(e)[0];
-              s.parentNode.insertBefore(t,s)}(window, document,'script',
-              'https://connect.facebook.net/en_US/fbevents.js');
-              fbq('init', '1111146234549821');
-              fbq('track', 'PageView');
-            `,
-          }}
-        />
-        <noscript>
-          <img
-            height="1"
-            width="1"
-            style={{ display: "none" }}
-            src="https://www.facebook.com/tr?id=1111146234549821&ev=PageView&noscript=1"
-            alt=""
-          />
-        </noscript>
-        {/* <!-- End Meta Pixel Code --> */}
+        <MetaPixel />
+        {/* Facebook JS SDK. This is the Meta ad-account connect flow (FB.login
+            for embedded signup), not advertising measurement, so it is not
+            covered by the pixel's opt-out. */}
         <Script
           id="facebook-jssdk-init"
           strategy="afterInteractive"

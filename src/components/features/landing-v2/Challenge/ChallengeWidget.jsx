@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useCookieBannerUp } from "../../landing/CookieBanner";
 import ChallengeCard from "./ChallengeCard";
 import ChallengeModal from "./ChallengeModal";
 
@@ -11,9 +10,9 @@ import ChallengeModal from "./ChallengeModal";
 // size. Three separate things have tried to make it late — a wait on the cookie
 // banner, a 9 second fuse, and a hold until a phone reader was past the hero —
 // and each one meant the thing that makes someone sign up showed up after they
-// had already read the page, as movement in the corner of the eye. The banner
-// moved to the other side of the screen and the rest is gone, entrance animation
-// included: a thing that is always there has nothing to animate.
+// had already read the page, as movement in the corner of the eye. All three are
+// gone, entrance animation included: a thing that is always there has nothing to
+// animate, and with the cookie banner deleted it has nothing to dodge either.
 //
 // What answers the phone-fold problem instead is the CARD's state, not its
 // presence. See `defaultExpanded` below: a phone gets the one-line bar, which is
@@ -22,11 +21,6 @@ import ChallengeModal from "./ChallengeModal";
 // `defaultExpanded` for the landing page, where the offer IS the pitch and a
 // closed bar asks for a click before it says anything. In the app it stays a bar
 // until asked, because there it sits over work someone came here to do.
-//
-// `dodgeCookieBanner` for the one surface that renders a cookie banner. On a
-// phone the banner spans the full width, so the card rides above it and drops
-// back when consent is answered; on desktop the banner is bottom left and
-// nothing has to move.
 //
 // `onOpenPlans` turns this into the in-app version: the details modal's CTA and
 // a button on the card both go to billing instead of signup. `onDismiss` adds
@@ -37,11 +31,9 @@ export default function ChallengeWidget({
   onDismiss,
   expiresAt,
   defaultExpanded = false,
-  dodgeCookieBanner = false,
 }) {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const bannerUp = useCookieBannerUp() && dodgeCookieBanner;
 
   // `defaultExpanded` is a DESKTOP default, and this is the whole of the phone's
   // answer to a fixed card over a single-column hero. Open, the card covers a
@@ -58,13 +50,7 @@ export default function ChallengeWidget({
 
   return (
     <>
-      {/* One movement, and it answers something the reader did: the mobile lift
-          out of the cookie banner's way once consent is answered. */}
-      <div
-        className={`fixed right-6 z-40 flex justify-end transition-[bottom] duration-300 ease-out motion-reduce:transition-none ${
-          bannerUp ? "bottom-[11.5rem] md:bottom-6" : "bottom-6"
-        }`}
-      >
+      <div className="fixed bottom-6 right-6 z-40 flex justify-end">
         <ChallengeCard
           isExpanded={isExpanded}
           onToggle={() => setIsExpanded((open) => !open)}

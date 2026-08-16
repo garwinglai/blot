@@ -142,17 +142,26 @@ export const SAAS_REGISTERS = [
    * it is simply an unfinished composition, and at feed size it reads as a slide
    * someone forgot to finish.
    *
-   * The same register in the same week produced a strong ad WITH a call-to-action
-   * pill and a filled frame, so this is spread rather than a dead register — and
-   * spread is closed by saying what the finished thing looks like. "Alone" is kept,
-   * because it is what makes this shot different from every other one on the menu;
-   * what is added is that the type has to COMPOSE the square.
+   * ⚠️ AND THE FIRST FIX MADE IT WORSE, which is the instructive part. Telling it
+   * the type "composes the whole square" and "fills the frame with deliberate
+   * weight and margin" is GEOMETRY, and a model that renders prose literally drew
+   * the geometry: one run came back as a grid of empty outlined boxes, the next
+   * with a white border around the whole ad. Both are the "Progress bar" failure
+   * again — the instruction itself got drawn.
+   *
+   * The fix that holds is the one this file keeps relearning: give it CONTENT for
+   * the space, never a shape to fill. The call-to-action and the mark are real
+   * things that belong low in the frame, so naming them puts something there. The
+   * field running "edge to edge" is stated as what the field IS, which is what
+   * closes the white border without printing the word border.
+   *
+   * "Alone" is kept — it is what makes this shot different from everything else on
+   * the menu.
    */
-  "big type on brand colour - the claim alone, set large on a flat brand field, with at most a "
-  + "small mark or fragment of UI. The type composes the whole square: it fills the frame with "
-  + "deliberate weight and margin, and the mark and the call-to-action anchor the lower edge so "
-  + "the picture reads as finished. Use when the sentence is the whole argument (a number, a "
-  + "guarantee, a price) and any picture would only decorate it",
+  "big type on brand colour - the claim alone, set large on a flat brand field that runs edge to "
+  + "edge, with at most a small mark or fragment of UI. The call-to-action and the advertiser's "
+  + "mark sit low in the frame, so the claim has somewhere to land. Use when the sentence is the "
+  + "whole argument (a number, a guarantee, a price) and any picture would only decorate it",
   "the stand-in object - ONE real physical thing, photographed, standing for what the product "
   + "does: the stack of paper it replaces, the clock it saves, the thing the customer actually "
   + "holds. No interface anywhere in the frame. It has to be specific to THIS business and "
@@ -213,8 +222,8 @@ export const APP_REGISTERS = [
   "conversation - notifications, chat bubbles, a streak or a reminder arriving. Vector-clean",
   "the result - what using the app produced: the run completed, the streak, the money saved, "
   + "the booking confirmed",
-  "big type on brand colour - the claim alone with a small app mark, when the sentence carries "
-  + "it. The type composes the whole square rather than floating in the upper half",
+  "big type on brand colour - the claim alone on a field that runs edge to edge, with a small "
+  + "app mark and the call-to-action low in the frame, when the sentence carries it",
 ];
 
 /**
@@ -257,9 +266,9 @@ export const LOCAL_SERVICE_REGISTERS = [
    * place on a menu of photographs.
    */
   // Same fill-the-frame rule as the SaaS entry — see the note there.
-  "big type - the claim alone, set large on a flat brand field, with at most a small mark. The "
-  + "type composes the whole square, filling it with deliberate weight and margin, and the mark "
-  + "and the call-to-action anchor the lower edge so the picture reads as finished. When "
+  "big type - the claim alone, set large on a flat brand field that runs edge to edge, with at "
+  + "most a small mark. The call-to-action and the mark sit low in the frame, so the claim has "
+  + "somewhere to land. When "
   + "there IS something concrete and checkable to add — years in business, the neighbourhood or "
   + "streets served by name, a real rating — put it under the claim, and name the actual place "
   + "rather than the region, because a local recognises their own area and a stranger does not. "

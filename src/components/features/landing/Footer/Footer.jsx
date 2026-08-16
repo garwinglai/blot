@@ -13,7 +13,12 @@ export default function Footer() {
 
         <p className="text-sm text-slate">Developed by Blot Studios.</p>
 
-        <div className="flex items-center gap-4 mt-1">
+        {/* "Your Privacy Choices" is not a design decision. California, Colorado
+            and Connecticut require a standing link to the opt-out for sharing
+            personal information with advertising platforms, and running the Meta
+            Pixel is that sharing. It has to be reachable from every page, which
+            is why it lives here rather than inside the policy alone. */}
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 mt-1">
           <Link
             href="/privacy"
             className="text-xs text-slate/60 hover:text-slate transition-colors"
@@ -26,6 +31,13 @@ export default function Footer() {
             className="text-xs text-slate/60 hover:text-slate transition-colors"
           >
             Terms of Service
+          </Link>
+          <span className="text-slate/30">|</span>
+          <Link
+            href="/privacy#your-privacy-choices"
+            className="text-xs text-slate/60 hover:text-slate transition-colors"
+          >
+            Your Privacy Choices
           </Link>
         </div>
 

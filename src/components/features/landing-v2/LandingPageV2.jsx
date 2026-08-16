@@ -4,7 +4,6 @@ import { useState } from "react";
 
 import { TopNav } from "../landing/TopNav";
 import { Footer } from "../landing/Footer";
-import { CookieBanner } from "../landing/CookieBanner";
 
 import { HeroV2 } from "./Hero";
 import { IntegrationsRibbon } from "./IntegrationsRibbon";
@@ -34,7 +33,19 @@ function PaperTexture() {
 
 function HeroSection({ onOpenSignup }) {
   return (
-    <div className="relative flex min-h-screen flex-col px-6 pt-24 pb-10">
+    // The padding is symmetric from lg up, and that is the whole of the
+    // centering. The nav is fixed, so it takes no layout height and pt-24 is
+    // pure manual clearance for it — which meant the content box ran from 96px
+    // to 40px off the bottom and justify-center landed the hero 28px BELOW the
+    // middle of the screen. Off-centre by less than the eye can name, which is
+    // the worst amount to be off by. Matching pb to pt puts the midpoint back on
+    // 50vh exactly.
+    //
+    // Only from lg, for two reasons. pt-24 stays 6rem everywhere because the
+    // phone fold math in Hero.jsx measures against it by name. And below lg the
+    // hero stacks taller than the screen, so nothing is being centred and a
+    // bigger pb would just be paper between the chat card and the logo band.
+    <div className="relative flex min-h-screen flex-col px-6 pt-24 pb-10 lg:pb-24">
       {/* Aurora glow. Its clip box is the WHOLE fold, not the hero content box.
           The hard bottom edge is the design — it wants to land exactly on the
           logo band's border so the glow runs straight into it. Clipped to the
@@ -154,8 +165,7 @@ export default function LandingPageV2() {
           opens it, where it sits in the empty column beside the hero and can
           afford to say what it is; a phone gets the one-line bar, which shares
           the fold with the hero instead of covering it. */}
-      <ChallengeWidget onOpenSignup={openSignup} defaultExpanded dodgeCookieBanner />
-      <CookieBanner />
+      <ChallengeWidget onOpenSignup={openSignup} defaultExpanded />
     </>
   );
 }
