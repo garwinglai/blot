@@ -36,6 +36,8 @@ import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generati
 import { angleHash, readApprovedScenes, persistApprovedScenes } from "@/lib/ads/creative/approvedScenes";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
+import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
+import { resolveReviewProof, canQuoteCustomer, reviewsFromAnchors } from "@/lib/ads/creative/resolveReviewProof";
 import { VIDEO_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 
 const MAX_ADS = 12;
@@ -417,6 +419,50 @@ export function createProposeAdScenesTool(context) {
         : null;
       const businessType = resolveBusinessType({ industry: business.industry, description: business.description, hasProductPhoto });
 
+      /**
+       * ⚠️⚠️ THE GATES WERE BUILT AND THE PRIMARY PATH WENT AROUND THEM.
+       *
+       * generateOneCreative resolves the people and testimonial gates and passes
+       * them into the register rotation. This file did not — it called the
+       * rotation with the business type and no opts — and this file IS the
+       * art director for the live campaign flow: it drafts the scenes the owner
+       * approves, and an approved scene then SHORT-CIRCUITS generateOneCreative's
+       * own gated call. So the gated path was the one that never ran.
+       *
+       * Net effect, found by running the product on 2026-08-16: an advertiser with
+       * no founder photo and no consent could still be assigned "the person", and
+       * one with no reviews could still be assigned "the customer's own words" —
+       * the two shots whose whole failure mode is a confident, well-rendered lie.
+       * Every check I ran against the gate passed, because every check went through
+       * the door the product does not use.
+       *
+       * Same two resolvers, same order, same arguments as generateOneCreative.
+       */
+      // ⚠️ FAILS CLOSED, unlike the validity gate which fails open. A lookup that
+      // errors leaves us not knowing whether this advertiser has a photo of a real
+      // person — and the safe answer to "may I depict your founder?" when nobody
+      // knows is no. An unavailable register costs one shot from a menu of nine;
+      // the other direction invents a human being.
+      let gateAssets = [];
+      try {
+        const { data } = await supabase
+          .from("assets").select("id, asset_category, is_logo").eq("user_id", userId);
+        gateAssets = data || [];
+      } catch (err) {
+        console.warn("[proposeAdScenes] people-gate asset lookup failed:", err?.message);
+      }
+      const peopleSource = resolvePeopleSource({
+        assets: gateAssets,
+        adGuidance: brandKit?.ad_guidance || null,
+      });
+      const reviewProof = resolveReviewProof({
+        reviews: reviewsFromAnchors(context.creativeCtx?.voice_anchors),
+      });
+      const registerOpts = {
+        allowPersonIdentity: canDepictPerson(peopleSource),
+        allowTestimonial: canQuoteCustomer(reviewProof),
+      };
+
       // Slots are known before any call runs, so every ad can be told what the
       // others took — the thing that actually spreads a set under concurrency.
       const allIndexes = (Array.isArray(ads) && ads.length ? ads : targets).map((a) => a.ad_index);
@@ -626,8 +672,8 @@ export function createProposeAdScenesTool(context) {
           awareness_level: ad.awareness_level || null,
         };
         const peers = [...new Set(allIndexes.filter((i) => i !== ad.ad_index)
-          .map((i) => registerForAdIndex(i, businessType)))]
-          .filter((r) => r !== registerForAdIndex(ad.ad_index, businessType));
+          .map((i) => registerForAdIndex(i, businessType, registerOpts)))]
+          .filter((r) => r !== registerForAdIndex(ad.ad_index, businessType, registerOpts));
 
         const product = grounded
           ? { title: grounded.title, description: grounded.description }
@@ -736,7 +782,11 @@ export function createProposeAdScenesTool(context) {
           // A clip renders 9:16, so the frame has to be COMPOSED tall, not cropped from a square.
           frameShape: isVideo ? "vertical" : "square",
           brand: brandVisual,
-          assignedRegister: registerForAdIndex(ad.ad_index, businessType),
+          assignedRegister: registerForAdIndex(ad.ad_index, businessType, registerOpts),
+          // Both halves, same as generateOneCreative: which shots are on the menu,
+          // and the verbatim words for the one that quotes a customer.
+          ...registerOpts,
+          reviewProof,
           peerRegisters: peers,
           // On a revision, the shot being replaced is the strongest anti-repetition
           // signal there is — without it a redraw re-runs an identical brief.

@@ -1,0 +1,70 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+/**
+ * ⚠️⚠️ THE GATES WERE BUILT AND THE PRIMARY PATH WENT AROUND THEM.
+ *
+ * generateOneCreative resolves the people and testimonial gates and threads them
+ * into registerForAdIndex. propose_ad_scenes did not — it called
+ * `registerForAdIndex(i, businessType)` with no opts — and propose_ad_scenes IS
+ * the art director for the live campaign flow. It drafts the scenes the owner
+ * approves, and an approved scene then SHORT-CIRCUITS generateOneCreative's own
+ * gated call. So the gated path was the one that never ran.
+ *
+ * Found by running the product on 2026-08-16. Every check against the gate had
+ * passed, because every check went through the door the product does not use:
+ * the harness, and generateOneCreative directly. An advertiser with no founder
+ * photo and no consent could still be assigned "the person"; one with no reviews
+ * could still be assigned "the customer's own words". Those are the two shots
+ * whose entire failure mode is a confident, well-rendered lie.
+ *
+ * This is a SOURCE test on purpose. The bug is not "the resolver is wrong" — the
+ * resolvers are covered by their own unit tests and were correct throughout. The
+ * bug is a call site that forgot an argument, and the only thing that catches
+ * that class is asserting the argument is there.
+ */
+const SRC = readFileSync(
+  join(process.cwd(), "src/lib/ai/agents/blot/simple/proposeAdScenes.js"),
+  "utf8",
+);
+
+describe("propose_ad_scenes gates the register menu", () => {
+  it("resolves both gates from the advertiser's real data", () => {
+    expect(SRC).toMatch(/resolvePeopleSource\(/);
+    expect(SRC).toMatch(/resolveReviewProof\(/);
+    expect(SRC).toMatch(/allowPersonIdentity:\s*canDepictPerson\(/);
+    expect(SRC).toMatch(/allowTestimonial:\s*canQuoteCustomer\(/);
+  });
+
+  /**
+   * The actual defect: every registerForAdIndex call has to carry the opts. A
+   * rotation that filters differently from the menu assigns a shot the brief does
+   * not list, which is the exact failure that made every SaaS set come back as
+   * two ecommerce registers.
+   */
+  it("passes the gates into EVERY register rotation call", () => {
+    const calls = SRC.match(/registerForAdIndex\([^)]*\)/g) || [];
+    expect(calls.length).toBeGreaterThan(0);
+    for (const call of calls) {
+      expect(call, `ungated rotation call: ${call}`).toMatch(/registerOpts/);
+    }
+  });
+
+  it("hands the art director the verbatim quote alongside the menu", () => {
+    expect(SRC).toMatch(/reviewProof,/);
+    expect(SRC).toMatch(/\.\.\.registerOpts,/);
+  });
+
+  /**
+   * ⚠️ FAILS CLOSED, unlike the validity gate which fails open. A lookup that
+   * errors leaves us not knowing whether this advertiser has a photo of a real
+   * person, and the safe answer to "may I depict your founder?" when nobody
+   * knows is no. An unavailable register costs one shot from a menu of nine; the
+   * other direction invents a human being.
+   */
+  it("survives an asset lookup that throws, without opening the gate", () => {
+    expect(SRC).toMatch(/catch \(err\) \{[\s\S]*people-gate asset lookup failed/);
+    expect(SRC).toMatch(/let gateAssets = \[\];/);
+  });
+});
