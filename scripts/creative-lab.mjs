@@ -38,6 +38,8 @@ import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplication
 import { registerForAdIndex, hexes } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
 import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
+import { resolveReviewProof, canQuoteCustomer } from "@/lib/ads/creative/resolveReviewProof";
+import { pickTopReviews } from "@/lib/ai/agents/blot/creativePhase/curation/pickTopReviews";
 import { generateImage } from "@/services/fal/generateImage";
 import { renderCreativeChecked } from "@/lib/ai/agents/blot/creativePhase/generation/renderCreativeChecked";
 import { editImage } from "@/services/fal/editImage";
@@ -193,8 +195,26 @@ const peopleSource = resolvePeopleSource({
   assets: labAssets || [],
   adGuidance: kit?.ad_guidance || null,
 });
-const personOpts = { allowPersonIdentity: canDepictPerson(peopleSource) };
+/**
+ * ⚠️ THE TESTIMONIAL GATE, MIRRORED. Same reason the register rotation and the
+ * replicate branch are mirrored: a bench that skips a guard production runs
+ * cannot tell you whether the guard works, and flatters the path it skips.
+ * Reviews reach production through voice_anchors; here they come straight from
+ * the table and through the SAME curation production uses.
+ */
+const { data: labReviews } = await supabase
+  .from("product_reviews").select("rating, body, reviewer_name, reviewer_verified, reviewed_at")
+  .eq("user_id", user.id).order("reviewed_at", { ascending: false, nullsFirst: false }).limit(50);
+const reviewProof = resolveReviewProof({ reviews: pickTopReviews(labReviews || [], { maxN: 10 }) });
+const personOpts = {
+  allowPersonIdentity: canDepictPerson(peopleSource),
+  allowTestimonial: canQuoteCustomer(reviewProof),
+};
 const reg = (i) => registerForAdIndex(i, businessType, personOpts);
+console.log(
+  `reviews: ${(labReviews || []).length} on file · quotable=${personOpts.allowTestimonial}`
+  + `${reviewProof ? ` · "${reviewProof.quote.slice(0, 60)}"` : ""}`
+);
 console.log(
   `people: ${peopleSource.mode} (${peopleSource.reason}) · ` +
   `depict=${personOpts.allowPersonIdentity} · people-tagged assets=` +
@@ -294,6 +314,8 @@ for (let i = 0; i < Math.min(N, ANGLES.length); i++) {
     brandMark: { name: business.name, hasArtwork: false },
     productImageUrls: refUrl ? [refUrl] : [],
     frameShape: "square",
+    ...personOpts,
+    reviewProof,
   });
 
   const prompt = typeof drafted === "string" ? drafted : (drafted?.prompt || drafted?.scene || "");

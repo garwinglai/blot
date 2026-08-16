@@ -10,8 +10,17 @@ export const HERO_V2 = {
     accent: "Meta Ads",
     post: "",
   },
+  // What Blot does, then what it replaces. The verbs are the three things the
+  // reader can watch happen in one sitting, which is why "in seconds" is
+  // survivable — it is the turnaround on a plan and a draft, not on results.
+  //
+  // ⚠️ "1/50th of the cost" is a price claim the pricing section has to hold
+  // up. It reads against a $3k/month agency and the $59 Light plan
+  // (creditConfig.js), which is where the 50 comes from. This said 1/100th
+  // first, and 100 needs a $30 plan to be true. If Light's price moves, or the
+  // agency figure this is measured against does, re-do the division here.
   subhead:
-    "The only AI that will run your entire Meta campaign from start to finish, with the goal to drive more customers.",
+    "Blot will plan, draft, and analyze your entire campaign in seconds. It's ad agency quality at 1/50th of the cost.",
   // Signup CTA, used at the top of the page and again at the bottom.
   //
   // Names what the click produces. "Get Started" is true of every button ever
@@ -40,23 +49,6 @@ export const HERO_V2 = {
     "No credit card",
     "Ad agency level AI",
     "For business owners",
-  ],
-  // The calls Blot makes, panning left to right under the ad strip. Every one
-  // is signal then move: the number Blot saw, and what it decided to do about
-  // it. That pairing is the product. A number on its own is a dashboard.
-  // Kept short on purpose: a pill has to be readable in the time it crosses
-  // the unfaded middle of the strip.
-  moves: [
-    { signal: "CPA $18 under break-even", move: "Scale budget 20%" },
-    { signal: "Frequency hit 3.4", move: "Add 2 creatives" },
-    { signal: "$500 spent, no sales", move: "Kill it" },
-    { signal: "Still in learning", move: "Hold budget 3 days" },
-    { signal: "Competitor ad live 14 months", move: "Rebuild it" },
-    { signal: "Video at 2.8x ROAS", move: "Duplicate it" },
-    { signal: "Page loads in 4.2s", move: "That's the leak" },
-    { signal: "Meta changed attribution", move: "Numbers adjusted" },
-    { signal: "Clicks cost 40% more", move: "Pause ad 3" },
-    { signal: "Fatigue in 5 days", move: "Queue the refresh" },
   ],
   // The ads Blot generated, panning right to left above the chat demo. Ordered
   // so no two neighbours share a background tone as they slide past.

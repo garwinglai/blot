@@ -5,7 +5,6 @@ import { HERO_V2 } from "@/content/landing-v2";
 import { SIGNUP_GRANT } from "@/lib/billing/creditConfig";
 import AiGeneratedPill from "../AiGeneratedPill";
 import HeroAdMarquee from "./HeroAdMarquee";
-import HeroMoveMarquee from "./HeroMoveMarquee";
 import HeroChatDemo from "./HeroChatDemo";
 import MetaGlyph from "./MetaGlyph";
 import { StartCta } from "../StartCta";
@@ -13,15 +12,8 @@ import { StartCta } from "../StartCta";
 const fmt = (n) => n.toLocaleString("en-US");
 
 export default function HeroV2({ onOpenSignup }) {
-  const {
-    metaEyebrow,
-    headline,
-    subhead,
-    ctaPrimary,
-    proofPoints,
-    marquee,
-    moves,
-  } = HERO_V2;
+  const { metaEyebrow, headline, subhead, ctaPrimary, proofPoints, marquee } =
+    HERO_V2;
 
   return (
     // The gap is no longer the knob. It used to be the only thing deciding how
@@ -112,15 +104,13 @@ export default function HeroV2({ onOpenSignup }) {
         </ul>
       </div>
 
-      {/* Right: what Blot made, the calls it made running it, and the chat
-          both came out of. */}
+      {/* Right: what Blot made, and the chat it came out of. */}
       <div className="flex w-full min-w-0 flex-col gap-4">
         {/* Labels the strip below it. Held right and dimmed: above the fold it
             is a disclosure, not a headline, and it should not compete with the
             ads it labels. */}
         <AiGeneratedPill className="-mb-1 self-end opacity-60" />
         <HeroAdMarquee ads={marquee} />
-        <HeroMoveMarquee moves={moves} />
         <HeroChatDemo onOpenSignup={onOpenSignup} />
       </div>
     </div>

@@ -344,6 +344,8 @@ export async function artDirectAd({
   // "square" (default) | "vertical" — a video ad's seed frame is 9:16.
   frameShape = "square",
   allowPersonIdentity = true,
+  allowTestimonial = true,
+  reviewProof = null,
 }) {
   try {
     const hasReference = (productImageUrls || []).filter(Boolean).length > 0;
@@ -362,6 +364,8 @@ export async function artDirectAd({
       brandMark,
       frameShape,
       allowPersonIdentity,
+      allowTestimonial,
+      reviewProof,
     });
 
     const content = [{ type: "text", text: brief }];

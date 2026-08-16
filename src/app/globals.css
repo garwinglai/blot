@@ -120,29 +120,15 @@ input[type="range"], input[type="color"], input[type="file"] {
   to { transform: translateX(-50%); }
 }
 
-/* Hero strips: the track is the list twice over, so -50% lands on the
-   duplicate and the seam is invisible. Ads pan right to left, the moves strip
-   under it pans back the other way at a different speed so the two rows read
-   as separate surfaces instead of one block sliding. */
-@keyframes marquee-reverse {
-  from { transform: translateX(-50%); }
-  to { transform: translateX(0); }
-}
-
-/* Slow enough to read one ad, and one signal-plus-move pill, while it crosses
-   the unfaded middle of the strip. The two durations stay unequal on purpose so
-   the rows never sync up into one moving block. */
+/* Hero ad strip: the track is the list twice over, so -50% lands on the
+   duplicate and the seam is invisible. Slow enough to read one ad while it
+   crosses the unfaded middle of the strip. */
 .animate-hero-marquee {
   animation: marquee 90s linear infinite;
 }
 
-.animate-hero-marquee-reverse {
-  animation: marquee-reverse 124s linear infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .animate-hero-marquee,
-  .animate-hero-marquee-reverse { animation: none; }
+  .animate-hero-marquee { animation: none; }
 }
 
 @keyframes dot-pulse {

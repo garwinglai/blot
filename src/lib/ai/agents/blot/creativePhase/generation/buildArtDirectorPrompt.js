@@ -200,6 +200,8 @@ export function buildArtDirectorPrompt({
    * ("never invent a founder") and was compressed away.
    */
   allowPersonIdentity = true,
+  allowTestimonial = true,
+  reviewProof = null,
 } = {}) {
   // Awareness decides what the picture has to accomplish before it can sell
   // anything: a reader who doesn't know the problem exists cannot be closed by a
@@ -591,10 +593,35 @@ export function buildArtDirectorPrompt({
     hasProductPhoto,
   });
 
+  /**
+   * ⚠️ SUPPLY THE QUOTE, DON'T ASK FOR ONE. The same lesson buildReplicationInstruction
+   * learned the expensive way: a block the model is told to write but never given
+   * content for gets invented, fluently. "Set a real customer quote" with no quote
+   * in the prompt is that instruction exactly, and the thing it would invent is a
+   * false endorsement.
+   *
+   * So the register is only on the menu when this exists (see resolveReviewProof),
+   * and when it is on the menu the words are right here, verbatim. Nothing is
+   * paraphrased or shortened — a reworded quote is no longer what the customer
+   * said, which is the only property the format has.
+   */
+  if (allowTestimonial && reviewProof?.quote) {
+    parts.push(
+      "",
+      "[A REAL CUSTOMER SAID THIS]",
+      `"${reviewProof.quote}"`
+      + (reviewProof.attribution ? `\n— ${reviewProof.attribution}` : "")
+      + (reviewProof.rating ? `\n${reviewProof.rating} out of 5` : ""),
+      "If you build the customer's own words, set this text EXACTLY as it appears above. It is "
+      + "the only wording available for that shot, and it counts as designed ad text.",
+    );
+  }
+
   parts.push(
     "",
     "[PICK HOW THE PICTURE ARGUES]",
-    registersForBusinessType(businessType, { allowPersonIdentity }).map((r) => `- ${r}`).join("\n"),
+    registersForBusinessType(businessType, { allowPersonIdentity, allowTestimonial })
+      .map((r) => `- ${r}`).join("\n"),
     // ⚠️ THE MENU IS WHAT USUALLY WORKS, NOT THE WHOLE SPACE. Every entry here was
     // written from research into what performs, which is worth a lot and is not the
     // same as a boundary. Read as a closed list — which is how a numbered menu plus

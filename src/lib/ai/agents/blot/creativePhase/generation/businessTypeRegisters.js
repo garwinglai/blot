@@ -26,9 +26,40 @@
  * studio packshot.
  */
 
-/** Physical goods you can photograph. The original list, unchanged. */
+/**
+ * Physical goods you can photograph.
+ *
+ * ⚠️ EVERY ENTRY HERE USED TO BE A PHOTOGRAPH, which is the same monoculture the
+ * SaaS menu had and harder to see because each ad looks fine on its own. All seven
+ * were a photoreal scene of the product, so a three-ad set came back as three
+ * photoreal scenes — different SITUATIONS, one medium. There was no type-led
+ * format on the menu at all, and no way to reach one.
+ *
+ * Research, 2026-08-15. adlibrary.com's DTC teardowns and admetrics both name the
+ * TESTIMONIAL static as a top performer, and both say the same thing about why:
+ * specificity. "Lost 11 lbs in 6 weeks" converts; "amazing product" does not. The
+ * benefit-stack static (hero product in the top 40%, outcome bullets below, price
+ * anchor and CTA in a bottom band) is the other named format that is typography
+ * first rather than photography first. Both are now on the menu, and the order
+ * interleaves medium so a three-ad set spans a scene, a type-led layout, and a
+ * scene again.
+ */
 export const ECOMMERCE_REGISTERS = [
   "problem moment - the situation the buyer is stuck in, with the product solving it in frame",
+  /**
+   * ⚠️ GATED. Unreachable unless a real review exists — see resolveReviewProof.
+   * The quote is set VERBATIM and never paraphrased, because the moment it is
+   * reworded it stops being what the customer said, which is the only property
+   * this format has.
+   */
+  "the customer's own words - one real customer quote set large as the ad's main type, their "
+  + "name under it, the product small in a corner on a flat brand field. Use the quote EXACTLY "
+  + "as given, never reworded and never invented — the specific outcome in it is the whole "
+  + "argument, and a generic compliment is not worth the frame",
+  "benefit stack - the product across the top of the frame and three or four short outcome "
+  + "lines beneath it, each one what the buyer GETS rather than what the product has, with the "
+  + "price and the button in a band at the bottom. Typography carries this one, not the photo. "
+  + "Use when the product needs several reasons rather than one",
   /**
    * ⚠️ THIS ONE REGISTER IS MOST OF THE REROLL BILL. Measured across 36 generations
    * on 2026-08-15, three real accounts: before/after was 22% of the ads and 71% of
@@ -173,16 +204,38 @@ export const APP_REGISTERS = [
  * Local and in-person services. There is a real place, real people and real
  * work — so this is the one non-ecommerce type where PHOTOGRAPHY is the default,
  * and trust signals matter more than product beauty.
+ *
+ * ⚠️ SAME MONOCULTURE AS THE OTHER TWO MENUS, and worse in practice. Five of six
+ * entries were a photograph; the one type-led format sat LAST, at index 5, so a
+ * three-ad set never reached it. With `the person` gated off — which is every
+ * account that has not been asked yet — Lolliday's three ads were the work, a
+ * before/after, and the place. Three photographs of a room.
+ *
+ * Research, 2026-08-15 (clicksgeek, zealmedia, creeksidemarketing on local and
+ * home-service Facebook ads): before/after is the single best-performing format
+ * here, so it stays near the front. What every source adds is that TRUST is the
+ * currency — real reviews, the real team, and specific local detail. "Serving
+ * Aurora, Denver and Lakewood" builds trust where "the metro area" does not. So
+ * the local-proof format is hoisted to where a three-ad set can reach it, and the
+ * customer's own words is available when there is a real review to set.
  */
 export const LOCAL_SERVICE_REGISTERS = [
   "the work being done - the actual service mid-job, hands and tools visible, real premises",
-  "before / after - the genuine result of the work, same framing and light on both sides",
+  "big type with a local proof - the claim plus something concrete and checkable (years in "
+  + "business, the neighbourhood or streets served by name, a real rating). Name the actual "
+  + "place rather than the region — a local recognises their own area and a stranger does not. "
+  + "Never invent the proof",
+  "before / after - the genuine result of the work, same framing and light on both sides. The "
+  + "two halves share ONE set of ad text, set once across the whole frame rather than once per "
+  + "side",
+  // ⚠️ GATED on a real review — see resolveReviewProof. Verbatim or not at all.
+  "the customer's own words - one real customer quote set large as the ad's main type, their "
+  + "name under it, and the work itself small beneath or behind. Use the quote EXACTLY as given, "
+  + "never reworded and never invented",
+  "the place - the shop, studio, van or clinic as it really looks, so a local recognises it",
   "the person - the owner or practitioner, real and recognisable, in their own space. This is "
   + "who the customer is actually hiring",
-  "the place - the shop, studio, van or clinic as it really looks, so a local recognises it",
   "the customer's moment - the relief or pleasure at the point the job is finished",
-  "big type with a local proof - the claim plus something concrete and checkable (years in "
-  + "business, the neighbourhood served, a real rating). Never invent the proof",
 ];
 
 /**
@@ -332,9 +385,34 @@ const claimsPersonIdentity = (register) =>
  *   photo of a real person and has not agreed we may generate one. Defaults TRUE
  *   so every existing caller keeps the behaviour it has today.
  */
-export function registersForBusinessType(type, { allowPersonIdentity = true } = {}) {
+/**
+ * ⚠️ A FABRICATED CUSTOMER IS WORSE THAN A FABRICATED FOUNDER. The testimonial
+ * static is named a top format by every source consulted, and every one of them
+ * says specificity is what makes it work — which is exactly what a model with no
+ * reviews in front of it will invent, fluently and unprompted. An invented owner
+ * misrepresents the advertiser; an invented review misrepresents a CUSTOMER, is a
+ * false endorsement, and in most markets is illegal to publish.
+ *
+ * Unlike the person gate there is no consent branch, deliberately: a generated
+ * person is a choice an advertiser can validly make, a generated customer is not.
+ */
+const TESTIMONIAL_REGISTERS = ["the customer's own words"];
+
+const quotesACustomer = (register) =>
+  TESTIMONIAL_REGISTERS.some((name) => String(register).startsWith(name));
+
+export function registersForBusinessType(
+  type,
+  { allowPersonIdentity = true, allowTestimonial = true } = {},
+) {
   const menu = BY_TYPE[type] || ECOMMERCE_REGISTERS;
-  return allowPersonIdentity ? menu : menu.filter((r) => !claimsPersonIdentity(r));
+  // Identity is part of the contract: with nothing gated the caller gets the menu
+  // itself, not a copy. Tests assert it, and it keeps the common path allocation-free.
+  if (allowPersonIdentity && allowTestimonial) return menu;
+  return menu.filter((r) => (
+    (allowPersonIdentity || !claimsPersonIdentity(r))
+    && (allowTestimonial || !quotesACustomer(r))
+  ));
 }
 
 /**

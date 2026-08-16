@@ -33,6 +33,7 @@ import { artDirectAd } from "./artDirectAd";
 import { renderCreativeChecked } from "./renderCreativeChecked";
 import { registerForAdIndex, hexes } from "./buildArtDirectorPrompt";
 import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
+import { resolveReviewProof, canQuoteCustomer, reviewsFromAnchors } from "@/lib/ads/creative/resolveReviewProof";
 import { resolveBusinessType } from "./businessTypeRegisters";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
 
@@ -562,7 +563,26 @@ async function generateOneCreativeImpl({
     assets: resolvedCtx?.assets || [],
     adGuidance: resolvedCtx?.brand?.ad_guidance || null,
   });
-  const personOpts = { allowPersonIdentity: canDepictPerson(peopleSource) };
+  /**
+   * ⚠️ AND THE SAME GATE FOR A CUSTOMER'S WORDS, for a stronger reason. The
+   * testimonial static is a top-performing format in every source consulted, and
+   * every one of them says specificity is what makes it work — which is precisely
+   * what a model with no reviews in front of it invents. A fabricated owner
+   * misrepresents the advertiser; a fabricated review misrepresents a CUSTOMER and
+   * is a false endorsement. There is no consent branch: nobody can validly agree
+   * to a made-up customer.
+   *
+   * The proof is resolved here and threaded BOTH ways — it closes the register
+   * when there is nothing real to quote, and supplies the verbatim words when
+   * there is, so the art director never has to compose one.
+   */
+  const reviewProof = resolveReviewProof({
+    reviews: reviewsFromAnchors(resolvedCtx?.voice_anchors),
+  });
+  const personOpts = {
+    allowPersonIdentity: canDepictPerson(peopleSource),
+    allowTestimonial: canQuoteCustomer(reviewProof),
+  };
 
   // ⚠️ AN APPROVED SCENE SHORT-CIRCUITS THE ART DIRECTOR (issue #8).
   //
@@ -659,6 +679,10 @@ async function generateOneCreativeImpl({
       : [...new Set((peerAdIndexes || []).map((i) => registerForAdIndex(i, businessType, personOpts)))]
           .filter((r) => r !== registerForAdIndex(adIndex, businessType, personOpts)),
     productImageUrls: seedUrls,
+    // Both halves of the testimonial gate: which registers are on the menu, and
+    // the verbatim words for the one that quotes a customer.
+    ...personOpts,
+    reviewProof,
   });
 
   // The art director failing is a QUALITY degrade, not an error: the ad still
