@@ -89,8 +89,11 @@ describe("the craft constraints reach the art director BEFORE it writes", () => 
     // ⚠️ The medium is now the TREATMENT, not the subject. It used to assert "real
     // photographic hardware", which is a casting decision that made every software
     // ad a laptop shot regardless of angle.
-    expect(briefFor("B2B SaaS platform")).toMatch(/photographed, not drawn/i);
-    expect(briefFor("B2B SaaS platform")).toMatch(/an interface shown is one area/i);
+    expect(briefFor("B2B SaaS platform")).toMatch(/photographed rather than drawn/i);
+    // The legibility floor reaches the brief. Widened 2026-08-15 from "an interface
+    // shown is ONE area" to whatever carries the text — a printed sheet is not an
+    // interface, and one came back at a steep angle in unreadable body copy.
+    expect(briefFor("B2B SaaS platform")).toMatch(/whatever carries text faces the reader/i);
     expect(briefFor("Pet supplies ecommerce")).toMatch(/photorealistic and professionally lit/i);
   });
 

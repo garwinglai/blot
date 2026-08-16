@@ -59,8 +59,12 @@ export default function ChallengeCard({
           the app — so on a narrow phone the title truncates rather than reach
           across and sit on top of it. 7rem is that button (2.75rem) plus its
           1.5rem margin, this card's own 1.5rem margin, and 1.25rem of daylight
-          between them. */}
-      <div className="w-fit max-w-[calc(100vw-7rem)] overflow-hidden rounded-2xl border border-plum/30 bg-card shadow-[0_10px_40px_rgba(42,42,46,0.18)]">
+          between them.
+
+          The shadow is deep on purpose. This floats over a cream page with a
+          paper texture behind it, and a soft shadow let the card sit IN the page
+          rather than over it. */}
+      <div className="w-fit max-w-[calc(100vw-7rem)] overflow-hidden rounded-2xl border border-plum/40 bg-card shadow-[0_16px_50px_rgba(42,42,46,0.28)]">
         {/* relative on the bar, not the card. Centering the close button against
             the card would drift it down the body every time this opened. */}
         <div className="relative">
@@ -71,19 +75,22 @@ export default function ChallengeCard({
             onClick={onToggle}
             aria-expanded={isExpanded}
             aria-label={isExpanded ? widget.collapseLabel : widget.expandLabel}
-            // pr-10 clears the close button, which floats over this row rather
+            // pr-12 clears the close button, which floats over this row rather
             // than sitting in it — inside the row it would have been a button
             // nested in a button.
-            className={`flex w-full items-center gap-2.5 bg-plum py-3 pl-4 text-left text-cream transition-colors duration-200 hover:bg-plum/90 ${
-              onDismiss ? "pr-10" : "pr-4"
+            className={`flex w-full items-center gap-3 bg-plum py-4 pl-5 text-left text-cream transition-colors duration-200 hover:bg-plum/90 ${
+              onDismiss ? "pr-12" : "pr-5"
             }`}
           >
             {/* Decoration, so it goes before any word does. */}
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-apricot" />
-            {/* truncate, not nowrap. Both keep the title to one line, but nowrap
-                refuses to shrink, so a narrow phone would overflow the row and
-                the card's own overflow-hidden would eat the end of it. */}
-            <span className="min-w-0 truncate text-sm font-semibold">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-apricot" />
+            {/* Wraps rather than truncates. It used to be one line at any cost,
+                which at this size cost a phone the last word — "Make your money
+                back ..." is not the offer. min-w-0 keeps the wrap inside the
+                row. Desktop has the room and stays on one line regardless.
+                text-base, not text-sm: this is the line the whole offer hangs
+                on when the card is closed. */}
+            <span className="min-w-0 text-base font-semibold">
               {widget.bar}
             </span>
           </button>
@@ -116,25 +123,25 @@ export default function ChallengeCard({
                   width of 0 contributes nothing to that measurement; the
                   percentage min-width is resolved after, so the body still
                   fills the bar's width. */}
-              <div className="w-0 min-w-full px-4 pb-4 pt-3.5">
+              <div className="w-0 min-w-full px-5 pb-5 pt-4">
                 {/* Anonymous readers only: with a real countdown pinned above
                     the card, this would be the same claim twice and the vaguer
                     of the two. */}
                 {!expiresAt ? (
-                  <p className="mb-2.5">
-                    <span className="inline-flex rounded-full bg-apricot/15 px-2.5 py-0.5 text-xs font-semibold text-apricot-deep">
+                  <p className="mb-3">
+                    <span className="inline-flex rounded-full bg-apricot/20 px-3 py-1 text-sm font-semibold text-apricot-deep">
                       {widget.limitedPill}
                     </span>
                   </p>
                 ) : null}
-                <p className="text-sm leading-relaxed text-slate">
+                <p className="text-[0.9375rem] leading-relaxed text-ink/80">
                   {widget.body}
                 </p>
                 {onOpenPlans ? (
                   <button
                     type="button"
                     onClick={onOpenPlans}
-                    className="mt-3.5 w-full rounded-lg bg-coal px-4 py-2.5 text-sm font-medium text-cream transition-opacity duration-200 hover:opacity-90"
+                    className="mt-4 w-full rounded-lg bg-coal px-4 py-3 text-[0.9375rem] font-semibold text-cream transition-opacity duration-200 hover:opacity-90"
                   >
                     {widget.plansCta}
                   </button>
@@ -144,8 +151,8 @@ export default function ChallengeCard({
                   onClick={onDetails}
                   className={
                     onOpenPlans
-                      ? "mt-2 w-full rounded-lg border border-ink/15 px-4 py-2.5 text-sm font-medium text-ink transition-colors duration-200 hover:bg-ink/5"
-                      : "mt-3.5 w-full rounded-lg bg-coal px-4 py-2.5 text-sm font-medium text-cream transition-opacity duration-200 hover:opacity-90"
+                      ? "mt-2 w-full rounded-lg border border-ink/15 px-4 py-3 text-[0.9375rem] font-semibold text-ink transition-colors duration-200 hover:bg-ink/5"
+                      : "mt-4 w-full rounded-lg bg-coal px-4 py-3 text-[0.9375rem] font-semibold text-cream transition-opacity duration-200 hover:opacity-90"
                   }
                 >
                   {widget.cta}

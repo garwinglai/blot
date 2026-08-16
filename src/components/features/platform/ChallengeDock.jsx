@@ -47,7 +47,6 @@ export default function ChallengeDock() {
 
   return (
     <ChallengeWidget
-      waitForConsent={false}
       expiresAt={expiresAt}
       onOpenPlans={() => openPanel("settings", { tab: "billing" })}
       onDismiss={() => {

@@ -1,24 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { motion } from "motion/react";
-import { CONSENT_KEY, CONSENT_EVENT } from "../../landing/CookieBanner";
+import { useState } from "react";
+import { useCookieBannerUp } from "../../landing/CookieBanner";
 import ChallengeCard from "./ChallengeCard";
 import ChallengeModal from "./ChallengeModal";
 
-const REVEAL_AFTER_CONSENT_MS = 700;
-const REVEAL_ANYWAY_MS = 9000;
-
-// Floating money-back offer, bottom right. Collapsed to a one-line bar by
-// default and opened on click, so it holds the corner without taking it over.
+// Floating money-back offer, bottom right.
 //
-// On the landing page the cookie banner owns that corner first, so the bar waits
-// for it to be answered and then takes the spot. Plenty of people never answer a
-// cookie bar though, and the offer is the reason they'd sign up, so it appears
-// anyway on a longer fuse and sits above the banner until it clears.
+// It does not arrive. It is painted with the page, closed, and stays put. It
+// used to wait on the cookie banner and then slide up on a 9 second fuse, so the
+// one thing on the page that makes someone sign up showed up after they had read
+// the page, as movement in the corner of the eye. The banner moved to the other
+// side of the screen, the fuse is gone, and the entrance animation with it — a
+// thing that is always there has nothing to animate.
 //
-// `waitForConsent={false}` for surfaces with no cookie banner (onboarding and
-// the app), where waiting would just delay the offer for no reason.
+// `defaultExpanded` for the landing page, where the offer IS the pitch and a
+// closed bar asks for a click before it says anything. In the app it stays a bar
+// until asked, because there it sits over work someone came here to do.
+//
+// `dodgeCookieBanner` for the one surface that renders a cookie banner. On a
+// phone the banner spans the full width, so the card rides above it and drops
+// back when consent is answered; on desktop the banner is bottom left and
+// nothing has to move.
 //
 // `onOpenPlans` turns this into the in-app version: the details modal's CTA and
 // a button on the card both go to billing instead of signup. `onDismiss` adds
@@ -28,50 +31,20 @@ export default function ChallengeWidget({
   onOpenPlans,
   onDismiss,
   expiresAt,
-  waitForConsent = true,
+  defaultExpanded = false,
+  dodgeCookieBanner = false,
 }) {
-  const [isVisible, setIsVisible] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [bannerUp, setBannerUp] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const [isModalOpen, setIsModalOpen] = useState(false);
-
-  useEffect(() => {
-    const answered = !waitForConsent || !!localStorage.getItem(CONSENT_KEY);
-    setBannerUp(!answered);
-
-    const reveal = () => setIsVisible(true);
-
-    let onConsentTimer;
-    const onConsent = () => {
-      setBannerUp(false);
-      onConsentTimer = setTimeout(reveal, REVEAL_AFTER_CONSENT_MS);
-    };
-
-    const fallbackTimer = setTimeout(
-      reveal,
-      answered ? REVEAL_AFTER_CONSENT_MS : REVEAL_ANYWAY_MS
-    );
-    if (waitForConsent) window.addEventListener(CONSENT_EVENT, onConsent);
-
-    return () => {
-      clearTimeout(fallbackTimer);
-      clearTimeout(onConsentTimer);
-      window.removeEventListener(CONSENT_EVENT, onConsent);
-    };
-  }, [waitForConsent]);
-
-  if (!isVisible) return null;
+  const bannerUp = useCookieBannerUp() && dodgeCookieBanner;
 
   return (
     <>
-      {/* Slides up into place rather than fading, so the offer never appears as
-          a ghost mid-page. */}
-      <motion.div
-        initial={{ y: 120 }}
-        animate={{ y: 0 }}
-        transition={{ type: "spring", damping: 28, stiffness: 210 }}
+      {/* The only movement here is the mobile lift out of the cookie banner's
+          way, which is a response to something the reader did. */}
+      <div
         className={`fixed right-6 z-40 flex justify-end transition-[bottom] duration-300 ease-out motion-reduce:transition-none ${
-          bannerUp ? "bottom-[11.5rem] md:bottom-[10.5rem]" : "bottom-6"
+          bannerUp ? "bottom-[11.5rem] md:bottom-6" : "bottom-6"
         }`}
       >
         <ChallengeCard
@@ -82,7 +55,7 @@ export default function ChallengeWidget({
           onOpenPlans={onOpenPlans}
           expiresAt={expiresAt}
         />
-      </motion.div>
+      </div>
 
       {/* Whichever action this surface has. Signup on the landing page, the plans
           in the app, and no footer at all where neither applies. */}

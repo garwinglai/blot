@@ -54,8 +54,24 @@ export const adImageInspectionSchema = z.object({
     .describe("TRUE if the same word or phrase is printed twice in the frame when it clearly should appear once — for example the same status label rendered both as a list item and again as a pill."),
   foreign_brand: z.boolean()
     .describe(`TRUE if a company OTHER than the advertiser is identifiable in the frame by name, wordmark or logo — including inside a depicted screen or on a device bezel. The advertiser is named in the request; its own mark appearing is expected and is NOT a finding.`),
+  // ⚠️ ADDED 2026-08-15 AFTER A CLEAN PASS ON A BROKEN AD. A "Budget Leak Report"
+  // card shipped with three pill labels reading "#795DA5" — the advertiser's own
+  // secondary colour, typeset as copy, because a hex code reaching a text-rendering
+  // model is just a string. The gate passed it and was right to under its old
+  // schema: every glyph is perfect. But no advertiser has ever wanted a colour
+  // value printed in their ad, which makes it as objectively wrong as gibberish,
+  // and the prompt-side fix deserves a net under it.
+  spec_leak: z.boolean()
+    .describe("TRUE if any visible text is a technical specification rather than words meant for a reader — a hex colour code such as #795DA5, an RGB triplet, a pixel dimension, a font name used as a label, or the name of a UI component standing in for its content (a bar captioned \"progress bar\", a field captioned \"campaign name\"). Real copy that happens to contain a number, a price or a percentage is NOT a finding."),
+  // ⚠️ IT TALKED ITSELF INTO A MISMATCH. Validating on 2026-08-15 the gate wrote
+  // "the required headline is 'Meta campaigns in 60 seconds.' but the ad reads
+  // 'Meta campaigns in 60 seconds.' — actually this matches; however..." and
+  // returned FALSE anyway, costing a reroll on a good ad. Asking for an exact
+  // string match against a PICTURE invites that: line breaks, capitalisation and
+  // a full stop are all design decisions, not errors. So the test is the wording,
+  // and a match is the default when the words are there.
   headline_present: z.boolean()
-    .describe("TRUE if the required headline given in the request appears in the image and is fully legible. If no headline was required, answer TRUE."),
+    .describe("TRUE if the required headline's WORDING appears in the image and is fully legible. Line breaks, capitalisation, and punctuation are the designer's choice — a headline set across two lines, in capitals, or with a full stop added or dropped still matches. Answer FALSE only when words are genuinely missing, changed, or unreadable. If no headline was required, answer TRUE."),
   // ⚠️ NO max(). A tight ceiling here fails the WHOLE object and loses every
   // boolean with it — which is exactly what happened on the first validation run:
   // the one ad with genuine gibberish came back schema-invalid, the gate failed
@@ -67,7 +83,7 @@ export const adImageInspectionSchema = z.object({
 });
 
 /** The findings that make an ad unusable. `headline_present` inverts, so it is handled separately. */
-const DEFECTS = ["garbled_text", "cropped_text", "duplicated_text", "foreign_brand"];
+const DEFECTS = ["garbled_text", "cropped_text", "duplicated_text", "foreign_brand", "spec_leak"];
 
 function buildPrompt({ advertiser, headline }) {
   return [

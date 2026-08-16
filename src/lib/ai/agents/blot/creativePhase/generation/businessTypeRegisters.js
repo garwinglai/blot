@@ -357,13 +357,28 @@ export const CRAFT_BY_TYPE = {
   // subject mandate AND, accidentally, the only thing stopping the swing back to
   // cartoon illustration this entry was written to prevent. It is stated as what the
   // render IS, so it constrains the treatment without naming a subject.
-  saas: "A designed composition: sharp type, brand-coloured graphics, real specifics rather "
-    + "than a stock abstraction of \"technology\". Anything real in frame is photographed, not "
-    + "drawn. WHAT it shows is your call — an interface, the outcome, a document, an object, a "
-    + "person, or type alone — decided from the angle. An interface shown is ONE area, readable "
-    + "on a phone.",
-  app: "Crisp type and flat brand colour on something real and specific to this app. Anything "
-    + "real is photographed, not drawn. The app screen, the result it produced, the moment of "
-    + "use, or the claim set as type — the angle decides which. A screen shown is cropped large "
-    + "enough to read on a phone.",
+  // ⚠️ "PHOTOGRAPHED, NOT DRAWN" TURNED DIGITAL OUTPUT INTO PAPER. Measured 2026-08-15:
+  // the "the output" register names "the finished report, the invoice that got paid",
+  // and against a blanket photographic instruction the model reasons correctly to a
+  // printed sheet on a desk — twice out of two runs, both at a steep angle with the
+  // body copy at a size no feed would survive. Blot ships campaigns, not printouts.
+  //
+  // The anti-cartoon constraint is kept, because it is still the only thing holding
+  // the swing back to illustration this entry was written to prevent. It is now scoped
+  // to PHYSICAL subjects, which is all it was ever for.
+  //
+  // ⚠️ AND THE LEGIBILITY FLOOR HAD A HOLE. It said "an interface shown is ONE area,
+  // readable on a phone" — so it bound interfaces and nothing else, and a printed sheet
+  // is not an interface. The floor belongs on whatever carries the text, whatever it is
+  // made of. "Faces the reader" is the other half: perspective is where the size won
+  // on paper was given straight back.
+  saas: "A designed composition: sharp type, brand-coloured graphics, real specifics, not stock "
+    + "\"technology\". Physical things are photographed rather than drawn; software output stays "
+    + "onscreen. WHAT it shows is your call — an interface, the outcome, a document, a person, "
+    + "or type alone — decided from the angle. Whatever carries text faces the reader, cropped "
+    + "to read on a phone.",
+  app: "Crisp type and flat brand colour on something real and specific to this app. Physical "
+    + "things are photographed rather than drawn; app output stays on screen. The app screen, "
+    + "the result, the moment of use, or the claim set as type — the angle decides "
+    + "which. Whatever carries text faces the reader, cropped to read on a phone.",
 };

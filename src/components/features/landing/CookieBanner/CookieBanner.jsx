@@ -5,21 +5,18 @@ import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
 
 export const CONSENT_KEY = "blot-cookie-consent";
-// Fired the moment consent is answered. Anything else that wants the bottom
-// right corner (the money-back challenge widget) waits for this rather than
-// stacking on top of the banner.
+// Fired the moment consent is answered, so whatever lifted out of the banner's
+// way can drop back down (see useCookieBannerUp).
 export const CONSENT_EVENT = "blot-cookie-consent-set";
 
 export default function CookieBanner() {
   const [isVisible, setIsVisible] = useState(false);
 
+  // Shown on mount, not on a timer: the money-back offer holds the opposite
+  // corner from the first frame, and a banner that arrived a second later would
+  // shove the rest of the bottom edge around after the page had settled.
   useEffect(() => {
-    const consent = localStorage.getItem(CONSENT_KEY);
-    if (!consent) {
-      // Small delay for smoother page load
-      const timer = setTimeout(() => setIsVisible(true), 1000);
-      return () => clearTimeout(timer);
-    }
+    if (!localStorage.getItem(CONSENT_KEY)) setIsVisible(true);
   }, []);
 
   const answer = (choice) => {
@@ -39,7 +36,12 @@ export default function CookieBanner() {
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 100, opacity: 0 }}
           transition={{ type: "spring", damping: 25, stiffness: 200 }}
-          className="fixed bottom-4 left-4 right-4 md:left-auto md:right-6 md:max-w-md z-50"
+          // Bottom LEFT on desktop. The money-back offer owns the right corner
+          // and is the reason someone signs up, so the legal notice yields it
+          // instead of sitting on top of it. On a phone there is no second
+          // corner to take, so it still spans the width and the offer stacks
+          // above it.
+          className="fixed bottom-4 left-4 right-4 md:right-auto md:left-6 md:max-w-md z-50"
         >
           <div className="bg-coal text-cream p-4 rounded-lg shadow-lg border border-slate/20">
             <p className="text-sm leading-relaxed">

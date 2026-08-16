@@ -130,7 +130,10 @@ export default function LandingPageV2() {
       />
 
       <BackToTop />
-      <ChallengeWidget onOpenSignup={openSignup} />
+      {/* Open on arrival, and it stays open unless the reader closes it. This is
+          the offer that gets someone to sign up, so it says what it is instead
+          of asking for a click first. */}
+      <ChallengeWidget onOpenSignup={openSignup} defaultExpanded dodgeCookieBanner />
       <CookieBanner />
     </>
   );

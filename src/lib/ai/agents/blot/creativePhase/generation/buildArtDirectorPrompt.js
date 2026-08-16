@@ -483,7 +483,27 @@ export function buildArtDirectorPrompt({
   // beige-room ads that share no colour with each other or with the site.
   const palette = hexes(brand?.colors);
   const brandLines = [
-    palette.length ? `Colors: ${palette.join(", ")}` : null,
+    /**
+     * ⚠️ A HEX CODE IS A STRING, AND A TEXT-RENDERING MODEL WILL TYPESET IT.
+     * Measured 2026-08-15 on Blot's own account: a "Budget Leak Report" card came
+     * back with the pill labels "#795DA5", "#795DA5", "#795DA5" — the secondary
+     * brand colour, printed three times as visible copy in a paid ad. The validity
+     * gate passed it clean, correctly: the glyphs are perfect. It is the same
+     * defect family as the currency filler and the "Progress bar" caption.
+     *
+     * The route is a layer boundary. The palette is precise here because the
+     * accent has to be one of the brand's actual values (see the furniture rule
+     * below) — but the art director copies its brief into the scene prose, and
+     * whatever reaches the image model is drawn, not interpreted. So the hexes
+     * stay for the director, who reads them as a specification, and the director
+     * is told to hand the renderer WORDS. Precision at the top, language at the
+     * bottom, which is what the two models are each good at.
+     */
+    palette.length
+      ? `Colors: ${palette.join(", ")}\nIn the scene you write, name these colours in plain words `
+        + `— "deep charcoal", "muted violet" — so the picture is painted in them rather than `
+        + `annotated with them.`
+      : null,
     line("Typography", (brand?.typography || []).filter((t) => t && t !== "styles").join(", ")),
     line("Photography style", brand?.photography_style),
     line("Visual style", (brand?.visual_style_tags || []).join(", ")),

@@ -97,8 +97,14 @@ describe("craft guidance", () => {
     // made here. Dogfooded across four sets on 2026-08-14: a laptop in all of them,
     // whatever the angle argued. The subject moved to the art director; the anti-
     // cartoon job stays, carried by the treatment instead of by a prop.
-    expect(CRAFT_BY_TYPE.saas).toMatch(/photographed, not drawn/i);
+    expect(CRAFT_BY_TYPE.saas).toMatch(/photographed rather than drawn/i);
     expect(CRAFT_BY_TYPE.saas).not.toMatch(/laptop/i);
+    // ⚠️ SCOPED TO PHYSICAL THINGS 2026-08-15. Unqualified, it also told the model to
+    // photograph DIGITAL output, and "the output" register names a report and an
+    // invoice — so twice out of two runs Blot's ad was a printed sheet on a desk.
+    // Blot ships campaigns, not printouts.
+    expect(CRAFT_BY_TYPE.saas).toMatch(/physical things are photographed/i);
+    expect(CRAFT_BY_TYPE.saas).toMatch(/output stays onscreen/i);
   });
 
   // ⚠️ THE SUBJECT IS THE ART DIRECTOR'S, and the craft line must not take it back.
@@ -112,10 +118,17 @@ describe("craft guidance", () => {
     }
   });
 
-  it("still gets a readable interface WHEN there is one, and says it once", () => {
-    expect(CRAFT_BY_TYPE.saas).toMatch(/readable on a phone/i);
-    // Conditional now — "An interface shown is...", not "show an interface".
-    expect(CRAFT_BY_TYPE.saas).toMatch(/an interface shown is/i);
+  it("puts a legibility floor under whatever carries the text, without demanding a screen", () => {
+    expect(CRAFT_BY_TYPE.saas).toMatch(/read on a phone/i);
+    // ⚠️ THE FLOOR USED TO SAY "an interface shown is ONE area, readable on a phone",
+    // so it bound interfaces and nothing else — and a printed sheet is not an
+    // interface, which is how one came back at a steep angle with body copy no feed
+    // would survive. It now binds whatever carries the text, screen or paper or sign.
+    expect(CRAFT_BY_TYPE.saas).toMatch(/whatever carries text/i);
+    // Perspective is where size won is given straight back.
+    expect(CRAFT_BY_TYPE.saas).toMatch(/faces the reader/i);
+    // Still CONDITIONAL: it must not turn into an order to show an interface.
+    expect(CRAFT_BY_TYPE.saas).not.toMatch(/show an interface/i);
     // The old contradiction: this same string used to demand legibility while the
     // frame-exclusions block ordered any busy screen out of focus.
     expect(CRAFT_BY_TYPE.saas).not.toMatch(/out of focus/i);

@@ -124,9 +124,8 @@ export default function PlatformLayout({ children }) {
             {children}
           </div>
           {/* The money-back offer rides along through every onboarding step and
-              holds the rules the paywall at the end points at. No cookie banner
-              on this route, so it doesn't wait for consent. */}
-          <ChallengeWidget waitForConsent={false} />
+              holds the rules the paywall at the end points at. */}
+          <ChallengeWidget />
         </div>
       </ThemeProvider>
     );

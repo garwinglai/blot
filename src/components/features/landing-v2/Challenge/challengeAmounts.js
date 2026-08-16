@@ -1,5 +1,6 @@
 import { PAID_PLAN_IDS, priceOptionFor, planById } from "@/lib/billing/creditConfig";
 import { challengeSpendFloor } from "@/lib/billing/challengeEligibility";
+import { CHALLENGE_TERM_MONTHS } from "@/lib/billing/challengeEnrollment";
 
 /**
  * The refund, one entry per plan: [{ id, label: "Light", amount: "$299" }].
