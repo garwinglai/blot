@@ -14,6 +14,7 @@ const IMAGE_CLASSIFICATION_PROMPT = `You are analyzing website images to identif
 For each image provided, classify it into ONE category:
 - "product": Physical product shots, merchandise, items for sale, packaged goods
 - "screenshot": App/software UI, dashboard views, SaaS interfaces, mobile app screens
+- "people": A REAL, IDENTIFIABLE PERSON connected to this business — the owner, the practitioner, the team, someone at work in their own premises. A recognisable face or a person clearly depicted as belonging to the business. Use this even when a product is also in frame: who is in the picture is the more useful fact.
 - "hero": Large lifestyle/banner images featuring people using products or in branded environments
 - "lifestyle": Environmental product shots, products in real-world contexts, staged scenes
 - "decorative": Icons, patterns, decorative graphics, abstract shapes (SKIP these)
@@ -36,6 +37,8 @@ Provide a brief description of what's in each image (10-20 words).
 CRITICAL RULES:
 - SKIP any images that are icons, logos, decorative elements, or generic stock photos
 - SKIP tiny images or low-quality images
+- "people" beats "hero" and "lifestyle" when a real person is identifiable. A service business advertises the person doing the work, and until this category existed there was no way to find that photo — so an ad that needed a practitioner had to invent one.
+- A crowd, a passer-by, or an obvious stock model is NOT "people". This category means someone the business could point at and say "that is us".
 - Prioritize product shots and lifestyle images with actual products visible
 - Be conservative - only mark as "product" if you can clearly see a product
 - Look for ACTUAL PHYSICAL PRODUCTS in the image, not just lifestyle scenes
