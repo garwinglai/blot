@@ -39,6 +39,7 @@ import { createConfirmAdScenesTool } from "./confirmAdScenes";
 import { createGenerateRemainingCreativesTool } from "@/lib/ai/agents/blot/creativePhase/tools/generateRemainingCreatives";
 import { createAddAdTool } from "@/lib/ai/agents/blot/creativePhase/tools/addAd";
 import { createSaveProductDetailsTool } from "./saveProductDetails";
+import { createSavePeoplePreferenceTool } from "./savePeoplePreference";
 import { createRestoreRecommendationTool } from "./restoreRecommendation";
 import { createInspectWebsiteTool } from "./inspectWebsite";
 import { createCritiqueCreativeTool } from "./critiqueCreative";
@@ -60,6 +61,7 @@ export function buildSimpleTools(ctx = {}) {
     // to the product record so the deterministic math tools stop reading 0%
     // placeholders and dead-ending at plan-build.
     save_product_details: createSaveProductDetailsTool(ctx),
+    save_people_preference: createSavePeoplePreferenceTool(ctx),
     // Ask for the business address when Blot decides a campaign should run on a
     // local radius — renders the inline address card. The confirmed address
     // rides back campaign-scoped so the plan can target it.
