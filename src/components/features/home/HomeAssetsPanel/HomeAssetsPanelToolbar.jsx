@@ -14,6 +14,7 @@ const CATEGORY_OPTIONS = [
   { key: "logo", label: "Logos" },
   { key: "product", label: "Products" },
   { key: "lifestyle", label: "Lifestyle" },
+  { key: "people", label: "People" },
   { key: "general", label: "General" },
 ];
 

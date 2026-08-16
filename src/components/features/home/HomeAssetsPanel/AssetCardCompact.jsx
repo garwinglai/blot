@@ -10,6 +10,10 @@ const CARD_CATEGORIES = [
   { value: "logo", label: "Logo" },
   { value: "product", label: "Product" },
   { value: "lifestyle", label: "Lifestyle" },
+  // A real, identifiable person from this business — the owner, the team,
+  // someone at work. Ads that depict "the owner" can only be built when one of
+  // these exists, so tagging it here is what unlocks them.
+  { value: "people", label: "People" },
   { value: "general", label: "General" },
 ];
 

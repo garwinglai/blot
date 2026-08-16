@@ -52,10 +52,15 @@ export function useMentionSearchModal({ isOpen, triggerType, assets, products, o
         filtered = filtered.filter((a) => a.asset_category === "product" || a.assetCategory === "product");
       } else if (category === "lifestyle") {
         filtered = filtered.filter((a) => a.asset_category === "lifestyle" || a.assetCategory === "lifestyle");
+      } else if (category === "people") {
+        filtered = filtered.filter((a) => a.asset_category === "people" || a.assetCategory === "people");
       } else if (category === "general") {
         filtered = filtered.filter((a) => {
           const cat = a.asset_category ?? a.assetCategory;
-          return cat === "general" || !cat || (cat !== "logo" && cat !== "product" && cat !== "lifestyle");
+          // ⚠️ Every NAMED category must appear in this exclusion, or it shows up
+          // under General as well as its own tab.
+          return cat === "general" || !cat
+            || (cat !== "logo" && cat !== "product" && cat !== "lifestyle" && cat !== "people");
         });
       }
     }

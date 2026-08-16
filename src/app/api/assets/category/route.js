@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthUser } from "@/lib/utils/withAuth";
 
-const VALID_CATEGORIES = ["logo", "product", "lifestyle", "hero", "general"];
+const VALID_CATEGORIES = ["logo", "product", "lifestyle", "people", "hero", "general"];
 
 // PATCH /api/assets/category - Update asset category
 export async function PATCH(request) {

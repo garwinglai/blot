@@ -54,12 +54,18 @@ export function filterAssets(assets, { activeTab, searchQuery, category }) {
       filtered = filtered.filter((asset) => asset.assetCategory === "product");
     } else if (category === "lifestyle") {
       filtered = filtered.filter((asset) => asset.assetCategory === "lifestyle");
+    } else if (category === "people") {
+      filtered = filtered.filter((asset) => asset.assetCategory === "people");
     } else if (category === "general") {
-      // General includes: explicitly "general", null/undefined, or any legacy categories
+      // General includes: explicitly "general", null/undefined, or any legacy categories.
+      // ⚠️ Every NAMED category has to be listed in the exclusion below, or it lands
+      // in General as well as its own tab and the two filters disagree. "people" was
+      // added 2026-08-15; the next one needs adding here too.
       filtered = filtered.filter((asset) =>
         asset.assetCategory === "general" ||
         !asset.assetCategory ||
-        (asset.assetCategory !== "logo" && asset.assetCategory !== "product" && asset.assetCategory !== "lifestyle")
+        (asset.assetCategory !== "logo" && asset.assetCategory !== "product"
+          && asset.assetCategory !== "lifestyle" && asset.assetCategory !== "people")
       );
     }
   }
