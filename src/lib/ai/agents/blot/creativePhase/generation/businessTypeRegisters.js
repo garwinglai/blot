@@ -134,8 +134,24 @@ export const SAAS_REGISTERS = [
   + "the lower half, cropped close in a minimal device frame. Crop IN until the words on the "
   + "screen are readable on a phone; a full desktop shrunk to fit proves nothing. The one that "
   + "most directly shows the thing being claimed",
+  /**
+   * ⚠️ "THE CLAIM ALONE" GOT TAKEN LITERALLY, and the frame paid for it. Live on
+   * 2026-08-16, this register returned "Blot remembers your brand" set across the
+   * top with the bottom 40% of the square empty, no button, and the wordmark
+   * marooned in a corner. Nothing is misrendered, so the validity gate passes it;
+   * it is simply an unfinished composition, and at feed size it reads as a slide
+   * someone forgot to finish.
+   *
+   * The same register in the same week produced a strong ad WITH a call-to-action
+   * pill and a filled frame, so this is spread rather than a dead register — and
+   * spread is closed by saying what the finished thing looks like. "Alone" is kept,
+   * because it is what makes this shot different from every other one on the menu;
+   * what is added is that the type has to COMPOSE the square.
+   */
   "big type on brand colour - the claim alone, set large on a flat brand field, with at most a "
-  + "small mark or fragment of UI. Use when the sentence is the whole argument (a number, a "
+  + "small mark or fragment of UI. The type composes the whole square: it fills the frame with "
+  + "deliberate weight and margin, and the mark and the call-to-action anchor the lower edge so "
+  + "the picture reads as finished. Use when the sentence is the whole argument (a number, a "
   + "guarantee, a price) and any picture would only decorate it",
   "the stand-in object - ONE real physical thing, photographed, standing for what the product "
   + "does: the stack of paper it replaces, the clock it saves, the thing the customer actually "
@@ -197,7 +213,8 @@ export const APP_REGISTERS = [
   "conversation - notifications, chat bubbles, a streak or a reminder arriving. Vector-clean",
   "the result - what using the app produced: the run completed, the streak, the money saved, "
   + "the booking confirmed",
-  "big type on brand colour - the claim alone with a small app mark, when the sentence carries it",
+  "big type on brand colour - the claim alone with a small app mark, when the sentence carries "
+  + "it. The type composes the whole square rather than floating in the upper half",
 ];
 
 /**
@@ -239,7 +256,10 @@ export const LOCAL_SERVICE_REGISTERS = [
    * complete ad on its own, which is the whole reason a type-led register earns a
    * place on a menu of photographs.
    */
-  "big type - the claim alone, set large on a flat brand field, with at most a small mark. When "
+  // Same fill-the-frame rule as the SaaS entry — see the note there.
+  "big type - the claim alone, set large on a flat brand field, with at most a small mark. The "
+  + "type composes the whole square, filling it with deliberate weight and margin, and the mark "
+  + "and the call-to-action anchor the lower edge so the picture reads as finished. When "
   + "there IS something concrete and checkable to add — years in business, the neighbourhood or "
   + "streets served by name, a real rating — put it under the claim, and name the actual place "
   + "rather than the region, because a local recognises their own area and a stranger does not. "

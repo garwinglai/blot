@@ -730,9 +730,38 @@ async function generateOneCreativeImpl({
   // the same instruction is rendered from scratch. renderCreative picks the op
   // from whether any references were supplied, so the two branches that used to
   // live here are now one call with identical timeouts, retries and metering.
+  /**
+   * ⚠️ AN APPROVED SCENE IS THE AUTHORITY ON ITS OWN WORDS, and checking it against
+   * a different string bought a reroll that could never succeed.
+   *
+   * Two independent passes write on-image text onto the same box: the owner
+   * approves `approved_scene` during planning, and the cohort brief later writes
+   * `overlay_text`. When a scene is approved it BECOMES the prompt (see the
+   * short-circuit above), so the words rendered are the scene's — but the gate was
+   * still handed overlayText, and the two disagree often.
+   *
+   * Live 2026-08-16 on a three-ad Blot campaign, both misses on one build:
+   *   required "Your brand. Remembered."  → rendered "Blot remembers your brand"
+   *   required "$3,000/mo → one chat"     → rendered "Fire your Meta ads agency"
+   * Two rerolls on three ads — 67% against a 22% measured baseline — and neither
+   * could ever pass, because the string the gate wanted was not in the prompt it
+   * was rendering from. The most expensive defect found all day.
+   *
+   * On this path there is no independently-required headline: the approved prompt
+   * IS the specification. So the headline check stands down and every
+   * rendering-defect check stays exactly as it was (inspectAdImage answers TRUE for
+   * headline_present when none was required). Only the guaranteed-false check goes.
+   *
+   * ⚠️ NOT "make the copy pass follow the scene" — that is the deeper fix and it
+   * belongs where overlay_text is decided, not here. Doing it silently in the
+   * renderer would change what Meta receives as the ad's headline field, which is a
+   * different decision than what gets drawn in the picture.
+   */
+  const gateHeadline = approvedText ? null : (headlineInImage || overlayText || null);
+
   const imagePromise = renderCreativeChecked({
     advertiser: resolvedCtx?.business?.name || null,
-    headline: headlineInImage || overlayText || null,
+    headline: gateHeadline,
     meter: meterFor(ctx, "image"),
     renderArgs: {
     intent: "scene",
