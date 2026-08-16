@@ -53,16 +53,44 @@ export const ECOMMERCE_REGISTERS = [
  * three-ad software campaign was assigned three screens before anyone wrote a word.
  * The spread mechanism was working perfectly and spreading across one idea.
  *
- * Re-ordered 2026-08-14 to interleave KINDS rather than group them: a screen, then
- * an outcome, then a comparison, then a screen again. A three-ad set now opens on
- * three genuinely different pictures, and the rest of the menu stays reachable.
- * The entries themselves are unchanged.
+ * ⚠️ RE-ORDERED 2026-08-14 AND IT DID NOT WORK, because it interleaved SUBJECT and
+ * the problem is MEDIUM. "A screen, then an outcome, then a comparison" reads as
+ * three different things until you notice that a software outcome IS a screen and a
+ * comparison is TWO screens. Six of the nine entries were a rectangle of UI on a
+ * flat field, and the three that were not — big type, diagram, founder — sat at
+ * indexes 4, 7 and 8, unreachable for the three-ad sets that are most of what gets
+ * built. Owner's read on 2026-08-15, looking at six Blot ads: "they all use a card
+ * as the base image". Correct, and it was structural, not the model's taste.
+ *
+ * Ecommerce never had this because its first three are a scene, two scenes and a
+ * person — different MEDIA, not just different topics.
+ *
+ * So the rotation now opens: a screen, then pure type, then a real object. Three
+ * pictures that could not be mistaken for each other. The UI registers are all
+ * still here and still reachable; they just no longer own the first three slots.
+ *
+ * Research for the two new non-UI entries — grafit.agency's B2B SaaS format guide
+ * (the same source the rest of this menu came from) names four formats that carry
+ * NO product UI at all: a metric at display size with attribution, a pattern
+ * interrupt, an editorial resource cover, and an event card. The first two
+ * generalise to any advertiser; the last two need a report or an event to exist,
+ * so they are not on the menu. Superside and adlibrary.com's 2026 teardowns
+ * separately name metaphor-driven design (Notion's building blocks) as the way
+ * software gets a picture that is not a screenshot.
  */
 export const SAAS_REGISTERS = [
   "interface hero - the claim set large in the top third, ONE panel of the real product filling "
   + "the lower half, cropped close in a minimal device frame. Crop IN until the words on the "
   + "screen are readable on a phone; a full desktop shrunk to fit proves nothing. The one that "
   + "most directly shows the thing being claimed",
+  "big type on brand colour - the claim alone, set large on a flat brand field, with at most a "
+  + "small mark or fragment of UI. Use when the sentence is the whole argument (a number, a "
+  + "guarantee, a price) and any picture would only decorate it",
+  "the stand-in object - ONE real physical thing, photographed, standing for what the product "
+  + "does: the stack of paper it replaces, the clock it saves, the thing the customer actually "
+  + "holds. No interface anywhere in the frame. It has to be specific to THIS business and "
+  + "honest about what it claims — a generic lightbulb or rocket says nothing. The way software "
+  + "gets a picture that is not a screenshot",
   "the output - what the product produced rather than the product itself: the finished report, "
   + "the campaign that shipped, the invoice that got paid, the chart that moved. Use when the "
   + "outcome is more legible than the interface",
@@ -88,9 +116,10 @@ export const SAAS_REGISTERS = [
   + "panel, an approval prompt — filling most of the frame with its real text legible and one "
   + "accent button. The strongest and most under-used shot in software advertising: it shows the "
   + "product doing the exact thing the headline claims, and nothing competes with it",
-  "big type on brand colour - the claim alone, set large on a flat brand field, with at most a "
-  + "small mark or fragment of UI. Use when the sentence is the whole argument (a number, a "
-  + "guarantee, a price) and any picture would only decorate it",
+  "the odd one out - the ad that looks nothing like a software ad, so it stops a scroll full of "
+  + "them: a handwritten note, a strikethrough through the old way, one stark colour field, a "
+  + "photograph where every competitor has a dashboard. The contrast does the work before a word "
+  + "is read. Use when the feed is crowded with the same category",
   "conversation - a chat thread, message bubbles, a prompt being typed, a notification arriving. "
   + "Vector-clean, not a photo of a phone. Strong when the product IS a conversation or an "
   + "assistant, and it shows the product working in the reader's own language",

@@ -312,6 +312,20 @@ for (let i = 0; i < Math.min(N, ANGLES.length); i++) {
   const buf = Buffer.from(await (await fetch(res.url)).arrayBuffer());
   fs.writeFileSync(path.join(dir, `ad${i}.png`), buf);
   console.log(`     ✓ ad${i}.png  ${gate}`);
+
+  /**
+   * ⚠️ THE REROLL RATE IS A BILLING NUMBER AND IT WAS ONLY EVER ESTIMATED.
+   * Every reroll is a second Fal image for one ad slot, so the gate's cost is
+   * (1 + reroll rate) x the old cost. It was guessed at 1.2-1.4x from a handful
+   * of runs, and then one prompt rerolled 2 of 3. A guess is not good enough for
+   * something that multiplies the largest per-campaign cost, so every generation
+   * appends one line here and the rate is counted rather than remembered.
+   */
+  fs.appendFileSync(path.join(OUT, "gate-log.jsonl"), JSON.stringify({
+    label: LABEL, business: business.name, businessType, adIndex: i,
+    register: reg(i), retried: Boolean(res.retried),
+    defects: res.inspection?.defects || [], checked: Boolean(res.inspection?.checked),
+  }) + "\n");
 }
 
 const avg = (k) => (rows.reduce((s, r) => s + r[k], 0) / (rows.length || 1)).toFixed(1);

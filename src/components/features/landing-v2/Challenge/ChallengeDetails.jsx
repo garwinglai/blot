@@ -3,47 +3,40 @@
 import { useState } from "react";
 import { CHALLENGE } from "@/content/landing-v2";
 import { SelectableChip } from "@/components/ui";
-import { refundByPlan, DEFAULT_CHALLENGE_PLAN } from "./challengeAmounts";
-import ChallengeSection from "./ChallengeSection";
+import { fillAmounts, refundByPlan, DEFAULT_CHALLENGE_PLAN } from "./challengeAmounts";
 
 const { modal } = CHALLENGE;
 
-// The deal: the promise, the money, then two sections — what you have to do, and
-// how it gets settled.
+// The whole offer on ONE screen: the promise, the money, what to do, the small
+// print. It used to be five numbered rules and a second table of "how we check",
+// which was accurate and scrolled — and a refund promise you have to scroll
+// stops reading as a simple deal.
 //
-// There used to be a third, "How to get your refund", listing the claim step.
-// That title now belongs to the steps themselves: claiming was one condition
-// among five, and giving it its own section made the modal read as longer than
-// the offer is complicated.
-//
-// Section headings sit a size ABOVE the body they introduce. The reader is
-// navigating rather than reading straight through, and a heading that matches
-// its body size leaves weight alone to mark the boundary, which isn't enough to
-// find at a glance.
+// Nothing here is a table any more. Both tables were two columns of name and
+// meaning, and the names were doing no work the sentences didn't already do.
 export default function ChallengeDetails() {
   const interval = modal.interval;
-  // The picked plan reaches the rules table too, so "Ad spend" quotes the floor
+  // The picked plan reaches the steps too, so the ad-spend line quotes the floor
   // for the plan on screen instead of both plans' floors joined by an "or".
   const [planId, setPlanId] = useState(DEFAULT_CHALLENGE_PLAN);
   const plans = refundByPlan(interval);
   const picked = plans.find((plan) => plan.id === planId) || plans[0];
+  const fill = (text) => fillAmounts(text, interval, picked?.id);
 
   return (
     <div>
-      {/* Regular weight, not medium. The refund below is the hero; a bold
-          two-line paragraph stacked on top of it made both shout and read as
-          clutter. */}
-      <p className="text-sm leading-relaxed text-ink">{modal.promise}</p>
+      {/* A size smaller on a phone. 15px is the right size to read this at, but
+          it costs a line per paragraph on a 375px screen, and the last of the
+          small print falling below the fold costs more than a point of type. */}
+      <p className="text-sm leading-relaxed text-ink sm:text-[0.9375rem]">
+        {fill(modal.promise)}
+      </p>
 
-      {/* The refund stands alone. It is the number the whole offer turns on, so
-          it doesn't get filed in a table with the requirements.
-
-          Pick a plan, read one number. This was two columns for a moment, and
-          before that "$299 or $599 (Light or Pro)" — both make the reader do the
-          matching, and the two-column version doubled it again at the ad-spend
-          rule further down. A switch turns the whole page of terms into the one
-          plan they're actually considering. */}
-      <div className="mt-5 rounded-lg bg-sand px-4 py-3.5">
+      {/* One row. Pick a plan on the left, read what comes back on the right —
+          the switch and the number it changes belong on the same line, and
+          stacking them cost a third of the screen this modal has to fit in.
+          flex-wrap is the phone escape hatch, not the layout. */}
+      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-sand px-3.5 py-3">
         <div className="flex gap-2" role="group" aria-label={modal.planPickerLabel}>
           {plans.map((plan) => (
             <SelectableChip
@@ -55,45 +48,62 @@ export default function ChallengeDetails() {
           ))}
         </div>
 
-        <div className="mt-3 flex items-baseline justify-between gap-4">
-          <span className="text-sm text-slate">{modal.refundLabel}</span>
-          {/* A step above the section headings, so the number the offer turns on
-              is still the largest thing on the page. */}
-          <span className="text-lg font-semibold text-ink">{picked?.amount}</span>
+        {/* Label small, number big. Both have to clear the chips on one line at
+            375px or the row wraps and costs a line it doesn't earn. */}
+        <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+          <span className="text-xs text-slate">{modal.refundLabel}</span>
+          {/* The largest thing on the screen. It is the number the whole offer
+              turns on. */}
+          <span className="text-xl font-semibold text-ink">{picked?.amount}</span>
         </div>
       </div>
 
-      {/* Sits close enough to read as a caption on the refund above it — the
-          rhythm from here down is 10px (caption), 20px (related), 32px (new
-          section), so the spacing itself says how things group. */}
-      <p className="mt-2.5 text-xs leading-relaxed text-slate">{modal.joinNote}</p>
-
-      <ChallengeSection
-        label={modal.rulesLabel}
-        intro={modal.rulesIntro}
-        rows={modal.rules}
-        interval={interval}
-        planId={picked?.id}
-        // The only numbered section: all five steps have to be met, and the
-        // count says so. "How we check" lists the two cases a business falls
-        // into, not steps to work through.
-        numbered
-      />
-
-      <ChallengeSection
-        label={modal.judgeLabel}
-        intro={modal.judgeIntro}
-        rows={modal.judge}
-        interval={interval}
-      />
-
-      <div className="mt-5 space-y-1.5 border-t border-ink/10 pt-4">
-        {modal.footnotes.map((note) => (
-          <p key={note} className="text-xs leading-relaxed text-slate">
-            {note}
-          </p>
-        ))}
+      {/* The heading carries its own condition. "All three required" as a fourth
+          line under three numbered steps read as a fourth step. */}
+      <div className="mt-4 flex items-baseline justify-between gap-3">
+        <p className="text-base font-semibold text-ink">{modal.stepsLabel}</p>
+        <p className="whitespace-nowrap text-xs text-slate">{modal.stepsNote}</p>
       </div>
+      {/* An ol, so the count is in the markup rather than only in the ink. The
+          numerals are drawn by hand because a native marker can't hold the
+          hanging indent the wrapped second line needs. */}
+      <ol className="mt-2 space-y-1.5">
+        {modal.steps.map((step, index) => (
+          <li
+            key={step}
+            className="flex gap-2.5 text-sm leading-relaxed text-ink/80 sm:text-[0.9375rem]"
+          >
+            <span className="shrink-0 font-semibold text-ink">{index + 1}.</span>
+            <span>{fill(step)}</span>
+          </li>
+        ))}
+      </ol>
+
+      {/* The small print, labelled. Four flat gray sentences meant finding the
+          one you cared about took reading all four; the label on the left is the
+          whole fix, and it costs nothing in height because the text sets beside
+          it rather than under it.
+
+          A definition list, because that is what this is. The label column is
+          fixed so the three answers start on the same line as each other — a
+          column that sized to its own words would stagger them.
+
+          Side by side only where there's width for it. A 6.5rem label column out
+          of a 375px screen leaves the answer a gutter to wrap in, so on a phone
+          the label sits above its line instead, which is both shorter and easier
+          to read. */}
+      <dl className="mt-4 space-y-1.5 border-t border-ink/10 pt-3 sm:space-y-2">
+        {modal.disclaimers.map((note) => (
+          <div key={note.label} className="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
+            <dt className="shrink-0 text-xs font-semibold leading-snug text-ink sm:w-[6.5rem] sm:leading-relaxed">
+              {note.label}
+            </dt>
+            <dd className="flex-1 text-xs leading-snug text-slate sm:leading-relaxed">
+              {fill(note.text)}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

@@ -585,27 +585,42 @@ export const CHALLENGE = {
     promiseJoined:
       "If your ads don't make back what you paid for your plan in {months} months, we give your money back.",
     stepsLabel: "How to participate",
+    // Sits beside the heading, not in the list. It's a condition ON the list, and
+    // as a fourth line under three numbered steps it read like a fourth step.
+    stepsNote: "All three required",
     // Three, not five. The old list also carried "run 60 days, spread out however
     // you like" and "run, manage and optimize in Blot" — step 3 asks for monthly
     // spend across the whole term, which is the same commitment stated once.
     steps: [
-      "Buy a bi-annual plan. That is 6 months, paid up front.",
-      "Start running ads through Blot within 30 days of buying.",
-      // {monthlySpend} is the term floor divided by the term, so it tracks the
-      // subscription fee: about 3x the fee over the challenge, per plan.
+      "Purchase a bi-annual plan.",
+      "Start running ads through Blot within 30 days of subscribing.",
+      // {monthlySpend} is the term floor divided by the term, and the floor is a
+      // multiple of the plan fee — so this is $1,000 on Light, $2,000 on Pro, and
+      // it follows the plan the reader picked above.
       "Spend at least {monthlySpend} a month on ads for {months} months.",
     ],
-    // The small print that decides the money. Order is deliberate: how we count,
-    // then what comes back, then that it is all of it, then how to ask.
+    // The small print, as three labelled facts rather than a paragraph of gray.
+    // It was four flat sentences a reader had to parse to find the one they
+    // wanted; the label is what makes it skimmable, and each answers a question
+    // someone actually asks. Order follows the money: how we count it, what comes
+    // back, how to ask for it.
     disclaimers: [
-      // Was a two-row "How we check" table. Same two cases, one sentence.
-      "If your ads sell products, we count what they sold. If your ads bring leads or clicks, we use your industry's average to turn those into a dollar amount.",
-      "We refund what you paid for your plan, not what you spent on ads. Ad spend goes to Meta.",
-      "All three steps have to be met.",
+      // Was a two-row "How we check" table, then one long sentence.
+      {
+        label: "How we count",
+        text: "If your ads sell products, we count the sales. If they bring leads or clicks, we count those at your industry's average value.",
+      },
+      {
+        label: "What we refund",
+        text: "What you paid for your plan, not what you spent on ads. Ad spend goes to Meta.",
+      },
       // Keep this. A money-back guarantee reads as automatic, and it isn't: no
-      // request, no refund. It was step five of the old list for exactly this
-      // reason, and dropping it entirely would be a promise we don't keep.
-      "Message us when your {months} months are up and we'll check your account together.",
+      // request, no refund. It was step five of the old rules list for exactly
+      // this reason, and dropping it would be a promise we don't keep.
+      {
+        label: "How to claim",
+        text: "Message us when your {months} months are up.",
+      },
     ],
     cta: "Start the challenge",
   },

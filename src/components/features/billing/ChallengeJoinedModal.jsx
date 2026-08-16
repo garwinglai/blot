@@ -2,6 +2,7 @@
 
 import { Modal } from "@/components/ui";
 import { CHALLENGE } from "@/content/landing-v2";
+import { fillAmounts } from "@/components/features/landing-v2/Challenge/challengeAmounts";
 
 /**
  * Shown once, right after a bi-annual subscription goes through while the offer
@@ -21,8 +22,11 @@ export default function ChallengeJoinedModal({ isOpen, onClose }) {
       maxWidth="max-w-sm"
     >
       {/* The joined variant, not `promise` — that one opens by telling the
-          reader to subscribe, which is the thing they just did. */}
-      <p className="text-sm leading-relaxed text-ink">{CHALLENGE.modal.promiseJoined}</p>
+          reader to subscribe, which is the thing they just did. Filled, because
+          the term length is read from the billing config rather than typed. */}
+      <p className="text-sm leading-relaxed text-ink">
+        {fillAmounts(CHALLENGE.modal.promiseJoined, CHALLENGE.modal.interval)}
+      </p>
 
       {/* Doesn't promise a countdown: at this exact moment there isn't one, and
           won't be until they launch. The tracker itself says so. */}

@@ -213,16 +213,17 @@ describe("forced enrollment", () => {
 });
 
 describe("challengeSpendFloor", () => {
-  it("rounds 3x up to a clean hundred", () => {
+  it("rounds the multiple up to a clean hundred", () => {
     // The published terms quote these, so an odd number here becomes an odd
-    // number in a refund promise.
-    expect(challengeSpendFloor(299)).toBe(900); // 3x = 897
-    expect(challengeSpendFloor(599)).toBe(1800); // 3x = 1797
+    // number in a refund promise. The modal divides them by the term to get the
+    // monthly figure it prints, which is why they have to stay clean thirds.
+    expect(challengeSpendFloor(299)).toBe(3000); // 10x = 2990, $1,000 a month
+    expect(challengeSpendFloor(599)).toBe(6000); // 10x = 5990, $2,000 a month
   });
 
   it("never rounds below the multiple it claims", () => {
-    expect(challengeSpendFloor(100)).toBe(300);
-    expect(challengeSpendFloor(101)).toBe(400);
+    expect(challengeSpendFloor(100)).toBe(1000);
+    expect(challengeSpendFloor(101)).toBe(1100);
   });
 
   it("is zero when there is no subscription to multiply", () => {
@@ -236,7 +237,9 @@ describe("summarizeChallengeProgress", () => {
   const base = {
     campaignsBuilt: 2,
     activeDays: RUN_DAYS_TARGET,
-    spendUsd: 900,
+    // The floor for a $299 plan, exactly. A fixture that only just clears it is
+    // what catches the floor moving without the tracker moving with it.
+    spendUsd: 3000,
     madeBackUsd: 0,
     subscriptionUsd: 299,
   };
@@ -248,12 +251,12 @@ describe("summarizeChallengeProgress", () => {
     expect(rulesMet).toBe(3);
   });
 
-  it("sets the spend floor at 3x and the results target at the subscription", () => {
+  it("sets the spend floor at the multiple and the results target at the subscription", () => {
     const { rules, result } = summarizeChallengeProgress(base);
     // Rounded, and the SAME number the published terms quote.
-    expect(rules.find((r) => r.key === "spend").target).toBe(900);
-    // Results is measured against what they PAID, not the 3x spend floor —
-    // making back the subscription is the whole question.
+    expect(rules.find((r) => r.key === "spend").target).toBe(3000);
+    // Results is measured against what they PAID, not the spend floor — making
+    // back the subscription is the whole question.
     expect(result.target).toBe(299);
   });
 

@@ -35,12 +35,31 @@ const amounts = (interval, transform = (usd) => usd, planId = null) =>
     .join(" or ");
 
 /**
- * Fill {price} (the subscription cost) and {spend} (the ad-spend floor).
+ * The ad-spend floor stated PER MONTH, which is how the steps ask for it.
  *
- * `planId` narrows both to one plan. Omitting it still prints every plan, which
- * is what any surface without a picker needs.
+ * The floor itself is and stays a TOTAL over the term — `challengeReport` sums
+ * the whole window, so someone who spends nothing in month one and clears the
+ * total by month three still qualifies. Dividing it here is a reading aid, not a
+ * second rule: a monthly number is what an advertiser budgets in, and we verify
+ * the looser test either way.
+ *
+ * Rounded UP to a clean ten so the published figure can never sit under a third
+ * of the floor.
+ */
+const monthlySpendFloor = (subscriptionUsd) =>
+  Math.ceil(challengeSpendFloor(subscriptionUsd) / CHALLENGE_TERM_MONTHS / 10) * 10;
+
+/**
+ * Fill {price} (the subscription cost), {spend} (the ad-spend floor for the whole
+ * term), {monthlySpend} (that floor per month) and {months} (the term itself).
+ *
+ * `planId` narrows the dollar figures to one plan. Omitting it still prints every
+ * plan, which is what any surface without a picker needs. {months} has no plan to
+ * narrow to — it is the same term on every plan.
  */
 export const fillAmounts = (text, interval, planId = null) =>
   text
-    .replace("{price}", amounts(interval, undefined, planId))
-    .replace("{spend}", amounts(interval, challengeSpendFloor, planId));
+    .replaceAll("{price}", amounts(interval, undefined, planId))
+    .replaceAll("{spend}", amounts(interval, challengeSpendFloor, planId))
+    .replaceAll("{monthlySpend}", amounts(interval, monthlySpendFloor, planId))
+    .replaceAll("{months}", String(CHALLENGE_TERM_MONTHS));

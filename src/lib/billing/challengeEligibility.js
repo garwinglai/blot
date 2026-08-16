@@ -40,7 +40,17 @@ export const CHALLENGE_WINDOW_DAYS = 3;
  * a slow fortnight still leaves the challenge winnable.
  */
 export const RUN_DAYS_TARGET = 60;
-export const SPEND_FLOOR_MULTIPLE = 3;
+// RAISED 3 -> 10 on 2026-08-15, an owner decision. The published terms now ask
+// for $1,000 a month on Light and $2,000 on Pro; at 3x they asked for $300 and
+// $600. This constant is the ONLY place that number lives — the terms modal, the
+// in-app tracker and the admin sweep all derive from challengeSpendFloor below,
+// so they move together or not at all.
+//
+// What it buys: at 3x a winner only had to return 0.33 on their spend, which let
+// someone clear the floor without ever running the kind of budget the payback
+// math needs. What it costs: a smaller advertiser can no longer take the
+// challenge on the Light plan alone.
+export const SPEND_FLOOR_MULTIPLE = 10;
 
 /**
  * How long after subscribing they have to get a campaign live.
@@ -55,8 +65,8 @@ export const CHALLENGE_LAUNCH_DEADLINE_DAYS = 30;
 /**
  * The ad-spend floor for a term, in whole dollars.
  *
- * Rounded UP to the nearest hundred so the offer quotes $900 and $1,800 rather
- * than $897 and $1,797. A refund term is read as a promise, and an odd number
+ * Rounded UP to the nearest hundred so the offer quotes $3,000 and $6,000 rather
+ * than $2,990 and $5,990. A refund term is read as a promise, and an odd number
  * reads as arithmetic the reader is expected to check.
  *
  * Rounding up rather than down keeps it a true floor: the published number is

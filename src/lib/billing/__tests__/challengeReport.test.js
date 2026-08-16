@@ -171,7 +171,7 @@ describe("a running term", () => {
     const p = await run(live);
     expect(ruleFor(p, "build")).toMatchObject({ current: 1, target: 1, done: true });
     expect(ruleFor(p, "run")).toMatchObject({ current: 3, target: 60, done: false });
-    expect(ruleFor(p, "spend")).toMatchObject({ current: 60, target: 900, done: false });
+    expect(ruleFor(p, "spend")).toMatchObject({ current: 60, target: 3000, done: false });
   });
 
   it("uses the published targets, not the old ones", async () => {
@@ -180,14 +180,14 @@ describe("a running term", () => {
     expect(ruleFor(p, "run").target).toBe(60);
     // Rounded floor, and the results bar is the FULL bi-annual fee — the
     // challenge is three months but the refund is all six.
-    expect(ruleFor(p, "spend").target).toBe(900);
+    expect(ruleFor(p, "spend").target).toBe(3000);
     expect(p.result.target).toBe(299);
   });
 
   it("prices the results bar off the plan, not a hardcoded number", async () => {
     const p = await run(live, { plan: "pro" });
     expect(p.result.target).toBe(599);
-    expect(ruleFor(p, "spend").target).toBe(1800);
+    expect(ruleFor(p, "spend").target).toBe(6000);
   });
 
   it("ignores spend that lands after the term closed", async () => {
@@ -222,7 +222,10 @@ describe("a running term", () => {
 describe("a finished term", () => {
   const qualified = {
     campaigns: blotCampaigns(["c1"]),
-    campaign_metrics_daily: spendDays("2026-08-12", RUN_DAYS_TARGET, 20),
+    // $50 a day for the 60 required days lands exactly on the $3,000 floor a
+    // $299 plan carries. Exactly, not comfortably: a fixture that overshoots
+    // stops noticing when the floor and the tracker drift apart.
+    campaign_metrics_daily: spendDays("2026-08-12", RUN_DAYS_TARGET, 50),
   };
 
   it("stays reportable after the term ends, with its numbers intact", async () => {
@@ -243,7 +246,7 @@ describe("a finished term", () => {
     vi.setSystemTime(new Date("2026-11-20T00:00:00.000Z"));
     const p = await run(qualified);
     expect(ruleFor(p, "run")).toMatchObject({ current: 60, done: true });
-    expect(ruleFor(p, "spend")).toMatchObject({ current: 1200, done: true });
+    expect(ruleFor(p, "spend")).toMatchObject({ current: 3000, done: true });
   });
 
   it("reads as made-it-back when revenue clears the fee", async () => {

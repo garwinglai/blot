@@ -22,19 +22,45 @@ describe("refundByPlan", () => {
 
 describe("fillAmounts", () => {
   it("narrows the ad-spend floor to the picked plan", () => {
-    const rule = "At least {spend}, about 3x your subscription cost.";
-    expect(fillAmounts(rule, "semiannual", "light")).toBe(
-      "At least $900, about 3x your subscription cost."
+    const rule = "At least {spend} across the challenge.";
+    expect(fillAmounts(rule, "semiannual", "light")).toBe("At least $3,000 across the challenge.");
+    expect(fillAmounts(rule, "semiannual", "pro")).toBe("At least $6,000 across the challenge.");
+  });
+
+  it("states the spend floor per month, rounded up, per plan", () => {
+    // The steps ask for a monthly number because that's how an advertiser
+    // budgets. It has to be the SAME floor as {spend}, just divided by the term
+    // — a monthly figure that doesn't add back up to the total would be a
+    // second, different rule in the published offer.
+    const step = "Spend at least {monthlySpend} a month on ads for {months} months.";
+    expect(fillAmounts(step, "semiannual", "light")).toBe(
+      "Spend at least $1,000 a month on ads for 3 months."
     );
-    expect(fillAmounts(rule, "semiannual", "pro")).toBe(
-      "At least $1,800, about 3x your subscription cost."
+    expect(fillAmounts(step, "semiannual", "pro")).toBe(
+      "Spend at least $2,000 a month on ads for 3 months."
+    );
+  });
+
+  it("fills the term length with no plan picked", () => {
+    // {months} is the same on every plan, so it must not depend on the picker
+    // the way the dollar figures do.
+    expect(fillAmounts("{months} month money back challenge", "semiannual")).toBe(
+      "3 month money back challenge"
+    );
+  });
+
+  it("replaces every occurrence, not just the first", () => {
+    // The promise and the steps each name the term twice. A single-shot replace
+    // left a raw "{months}" on screen in a published refund promise.
+    expect(fillAmounts("{months} months, then {months} more", "semiannual")).toBe(
+      "3 months, then 3 more"
     );
   });
 
   it("prints every plan when no plan is picked", () => {
     // The fallback for any surface without a picker. Losing it would silently
     // quote only the Light figures to everyone.
-    expect(fillAmounts("{spend}", "semiannual")).toBe("$900 or $1,800");
+    expect(fillAmounts("{spend}", "semiannual")).toBe("$3,000 or $6,000");
     expect(fillAmounts("{price}", "semiannual")).toBe("$299 or $599");
   });
 
