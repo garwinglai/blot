@@ -66,9 +66,24 @@ export const SAAS_REGISTERS = [
   "the output - what the product produced rather than the product itself: the finished report, "
   + "the campaign that shipped, the invoice that got paid, the chart that moved. Use when the "
   + "outcome is more legible than the interface",
-  "before / after workflow - the messy old way against the product's way, side by side: a "
-  + "spreadsheet mess vs a clean dashboard, twelve tabs vs one screen. Use when the category "
-  + "itself is unfamiliar and a bare screenshot would not land",
+  /**
+   * ⚠️ ASKING FOR A QUANTITY OF UI IS ASKING FOR FILLER. This register used to say
+   * "a spreadsheet mess vs a clean dashboard, twelve tabs vs one screen", and that
+   * count is an instruction to draw many rows with nothing specified to put IN
+   * them. The model fills them from whatever renders as text: on Blot, eighteen
+   * rows of different world currencies (£1.25, ¥150, ₫25k) that mean nothing; on
+   * other runs, real logos — YouTube, Gmail, Party City — which is a foreign-brand
+   * defect the register itself commissioned.
+   *
+   * The validity gate cannot save this. Every glyph renders perfectly; the picture
+   * is simply saying nothing, which is the same family as the invented founder.
+   * So the ceiling is set here, where the shot is chosen, rather than as one more
+   * sentence in a brief that already loses sentences.
+   */
+  "before / after workflow - the messy old way against the product's way, side by side. Keep "
+  + "BOTH halves few and legible — three or four rows a side, and every row a real phrase from "
+  + "this business — because what sells the contrast is quality, not quantity. Use when the "
+  + "category itself is unfamiliar and a bare screenshot would not land",
   "one card, close up - a single piece of real product chrome — a suggestion card, a result "
   + "panel, an approval prompt — filling most of the frame with its real text legible and one "
   + "accent button. The strongest and most under-used shot in software advertising: it shows the "

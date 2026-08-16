@@ -339,10 +339,27 @@ export function buildArtDirectorPrompt({
       // WORLD (a screen, a notebook, a sign) are not free either. They are where the
       // ad can show what the product actually is, which is the job the invented
       // badges were failing to do.
+      // ⚠️ THE WIREFRAME-LABEL LEAK. Naming a UI part in the scene gets the NAME
+      // drawn: a Blot ad came back with a purple bar under the literal words
+      // "Progress bar", which is a wireframe annotation sitting in a paid ad. The
+      // model has nothing real to write in a component it was only told the name
+      // of, so it writes the name. Same shape as the currency-filler rows above —
+      // it renders perfectly and says nothing.
+      //
+      // ⚠️ AND IT IS THE WHOLE CLASS, NOT THE ONE COMPONENT. The first fix here
+      // said "a bar is labelled with what it is measuring rather than the words
+      // 'progress bar'". Bars were fixed; the very next run put "Campaign name"
+      // — a form-field label — where a campaign's actual name goes. Naming the
+      // example taught the example. It is also the exact trap documented in
+      // feedback_image_prompts_positive_and_short: printing a prohibited string
+      // is one of the surer ways to get it drawn. So this states the principle
+      // once, positively, with no failure named.
       "Words that belong to the SCENE — on a screen, a sign, a page — are the one place the reader "
       + "learns what this business actually does, so make them do that job: show the product doing "
       + "the thing the headline claims, in its own words. Keep them to a few short real phrases, "
-      + "and never let them echo the headline.",
+      + "and never let them echo the headline. Every one is a real value this business would show "
+      + "a customer: the campaign's own name, the figure a bar has reached, the audience being "
+      + "targeted, the price being charged.",
       lengthNote,
       "",
       "[PICK A TEXT TREATMENT — AND WHERE IT SITS]",
