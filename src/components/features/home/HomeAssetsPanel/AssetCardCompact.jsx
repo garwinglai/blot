@@ -229,7 +229,15 @@ export default function AssetCardCompact({ asset, onRename, onCategoryChange, se
         </button>
 
         {/* Top-right: category tag. */}
-        <div className="absolute top-1 right-1 flex items-center gap-0.5 z-10">
+        {/*
+          ⚠️ z-20, NOT z-10, and the inner menu's own z-50 cannot substitute for it.
+          This wrapper opens a stacking context, so the dropdown inside it is
+          confined to the wrapper's level however high its own z-index goes. At
+          z-10 it tied with the edit button below, which is a LATER sibling at the
+          same level and therefore painted on top — the pencil punched a hole
+          through the open menu, over the "General" row.
+        */}
+        <div className="absolute top-1 right-1 flex items-center gap-0.5 z-20">
           <div ref={menuRef} className="relative">
             <button
               type="button"
