@@ -30,6 +30,7 @@ import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { buildAngleBrief, techniqueForAdIndex } from "@/lib/ads/creative/angleDirection";
 import { layoutForAdIndex } from "@/lib/ads/creative/adLayouts";
 import { artDirectAd } from "./artDirectAd";
+import { renderCreativeChecked } from "./renderCreativeChecked";
 import { registerForAdIndex, hexes } from "./buildArtDirectorPrompt";
 import { resolveBusinessType } from "./businessTypeRegisters";
 import { buildReplicationInstruction } from "@/lib/ads/creative/buildReplicationInstruction";
@@ -418,7 +419,19 @@ async function generateOneCreativeImpl({
     // crops — taking a bite out of the layout we were preserving. So measure the
     // reference and ask for its own shape. Unmeasurable → omit, as before.
     const referenceRatio = replicateExactly ? await measureImageRatio(referenceAdUrl) : null;
-    const imagePromise = renderCreative({
+    // Checked: a replication can come back with the reference brand's mark still
+    // in it, or a headline clipped by the frame, and both are invisible to every
+    // other guard in this pipeline.
+    const imagePromise = renderCreativeChecked({
+      advertiser: resolvedCtx?.business?.name || null,
+      // ⚠️ `replicationHeadline`, NOT the scene path's `headlineInImage || overlayText`.
+      // This branch returns long before overlayText is declared, so reading it here is a
+      // TDZ error that takes out every replication. It is also the wrong string: this is
+      // the headline THIS branch resolved and handed to buildReplicationInstruction, so
+      // it is the one the gate should be checking actually landed.
+      headline: replicationHeadline || null,
+      meter: meterFor(ctx, "image"),
+      renderArgs: {
       intent: "replicate",
       approvedPrompt: instruction,
       imageUrls: [referenceAdUrl, productCutout, logoUrl].filter(Boolean),
@@ -430,6 +443,7 @@ async function generateOneCreativeImpl({
       ...(replicateExactly ? (referenceRatio ? { aspectRatio: referenceRatio } : {}) : { aspectRatio }),
       timeoutMs: CREATIVE_IMAGE_TIMEOUT_MS,
       maxRetries: CREATIVE_IMAGE_MAX_RETRIES,
+      },
     });
     const [imageResult, generatedCopy] = await Promise.all([imagePromise, copyPromise]);
     return { imageResult, generatedCopy, instruction };
@@ -670,7 +684,11 @@ async function generateOneCreativeImpl({
   // the same instruction is rendered from scratch. renderCreative picks the op
   // from whether any references were supplied, so the two branches that used to
   // live here are now one call with identical timeouts, retries and metering.
-  const imagePromise = renderCreative({
+  const imagePromise = renderCreativeChecked({
+    advertiser: resolvedCtx?.business?.name || null,
+    headline: headlineInImage || overlayText || null,
+    meter: meterFor(ctx, "image"),
+    renderArgs: {
     intent: "scene",
     approvedPrompt: instruction,
     // The logo rides LAST so the brief's ordinal ("the LAST image is the logo") holds.
@@ -683,6 +701,7 @@ async function generateOneCreativeImpl({
       : Boolean(directedOverlayText && !suppressOverlayText),
     timeoutMs: CREATIVE_IMAGE_TIMEOUT_MS,
     maxRetries: CREATIVE_IMAGE_MAX_RETRIES,
+    },
   });
 
   const [imageResult, generatedCopy] = await Promise.all([imagePromise, copyPromise]);
