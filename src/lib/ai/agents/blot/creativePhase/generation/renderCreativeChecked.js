@@ -67,6 +67,31 @@ import { inspectAdImage } from "./inspectAdImage";
  * no negative prompting at all, so "do not duplicate" is read as "duplicate".
  * Each line states the DESIRED end state and nothing else.
  */
+/**
+ * Every figure the prompt legitimately carried.
+ *
+ * ⚠️ THE PROMPT IS THE WHOLE ANSWER, which is why this needs no plumbing from the
+ * caller. The art director's rule is that figures in the frame come "from the
+ * facts above" — a price, a guarantee window, the terms of the live offer — and
+ * those facts ARE the approved prompt. So anything monetary in the picture that
+ * is not in the text that produced it was invented by the image model.
+ *
+ * Deliberately permissive: it collects from the whole prompt rather than trying
+ * to work out which figures were meant for the screen. A false accusation costs a
+ * reroll on a good ad, so the bias is toward allowing.
+ */
+const FIGURE_RE = /\$\s?\d[\d,]*(?:\.\d+)?\s?[kKmM]?\b|\b\d[\d,]*(?:\.\d+)?\s?%|\b\d+(?:\.\d+)?x\b/g;
+
+export function figuresInPrompt(...texts) {
+  const found = new Set();
+  for (const t of texts) {
+    for (const m of String(t || "").matchAll(FIGURE_RE)) {
+      found.add(m[0].replace(/\s+/g, "").trim());
+    }
+  }
+  return [...found];
+}
+
 const CORRECTIONS = {
   duplicated_text: "Each piece of text in the frame appears exactly once.",
   garbled_text: "Every word in the frame is correctly spelled and is a real word.",
@@ -75,6 +100,11 @@ const CORRECTIONS = {
   // so a defect is corrected in the same language it was specified in.
   foreign_brand: "Every brand name and logo in the frame is this advertiser's own.",
   spec_leak: "Every label reads as a real value a customer would see.",
+  // Positive, and it names the desired end state rather than the offending number
+  // — saying "no invented figures" would put figures in the model's head, which is
+  // exactly how a prior version of the art-director rule summoned "No figures, no
+  // percentages" into a rendered scene.
+  invented_figure: "Inside the interface, the words and shapes carry the meaning: a status, a step name, a bar filled part-way.",
 };
 
 /** The mechanical tail for a reroll — one line per defect found, in a stable order. */
@@ -105,7 +135,10 @@ export async function renderCreativeChecked({
   const first = await renderCreative(renderArgs);
   if (!enabled || !first?.ok || !first?.url) return { ...first, inspection: null, retried: false };
 
-  const inspection = await inspectAdImage({ imageUrl: first.url, advertiser, headline, meter });
+  const allowedFigures = figuresInPrompt(renderArgs?.approvedPrompt, headline);
+  const inspection = await inspectAdImage({
+    imageUrl: first.url, advertiser, headline, allowedFigures, meter,
+  });
   if (inspection.usable) return { ...first, inspection, retried: false };
 
   console.warn(

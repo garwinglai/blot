@@ -61,8 +61,16 @@ export const adImageInspectionSchema = z.object({
     .describe("TRUE if any of the ad's OWN DESIGNED COPY — the headline, a button label, a callout, or the advertiser's mark — is cut off by the frame edge or clipped so it cannot be read in full. Text belonging to the depicted SCENE is out of scope: notes, papers, screens, banners and signs running past the edge of a photograph are normal composition. If the only clipped text is scene text, the answer is FALSE."),
   duplicated_text: z.boolean()
     .describe("TRUE if the same word or phrase is printed twice in the frame when it clearly should appear once — for example the same status label rendered both as a list item and again as a pill."),
+  // ⚠️ THE ADVERTISER'S OWN SUBJECT IS NOT A FOREIGN BRAND. This fired on the word
+  // "Meta" in a Blot ad headlined "Fire your Meta ads agency" — correct by the old
+  // wording and wrong in every way that matters, because Blot IS a Meta ads tool
+  // and every ad it runs names Meta. Left alone it bought a reroll on nearly every
+  // creative for the account, at 1.22x image spend, and could never converge: the
+  // "defect" is in the approved headline. A company the ad is legitimately ABOUT —
+  // the platform it runs on, the tool it replaces, the marketplace it sells through
+  // — is the subject, not a leak.
   foreign_brand: z.boolean()
-    .describe(`TRUE if a company OTHER than the advertiser is identifiable in the frame by name, wordmark or logo — including inside a depicted screen or on a device bezel. The advertiser is named in the request; its own mark appearing is expected and is NOT a finding.`),
+    .describe(`TRUE if a company OTHER than the advertiser is identifiable in the frame by name, wordmark or logo — including inside a depicted screen or on a device bezel — AND the ad gives no reason for it to be there. The advertiser is named in the request; its own mark is expected. So is any company named in the ad's own headline or approved copy, or listed as a company this ad is legitimately about: an advertiser whose product works with a platform will name that platform, and that is the subject of the ad rather than a defect. A finding is an UNRELATED company's mark that simply turned up — a competitor's logo on a laptop lid, a stock wordmark on a coffee cup.`),
   // ⚠️ ADDED 2026-08-15 AFTER A CLEAN PASS ON A BROKEN AD. A "Budget Leak Report"
   // card shipped with three pill labels reading "#795DA5" — the advertiser's own
   // secondary colour, typeset as copy, because a hex code reaching a text-rendering
@@ -85,8 +93,14 @@ export const adImageInspectionSchema = z.object({
   // code, no component name, and no art direction. A placeholder is a FOURTH kind
   // of leak — the template's own blank, drawn instead of filled. It is as
   // objectively broken as gibberish and reads worse, because it looks deliberate.
+  // ⚠️ WIDENED A THIRD TIME 2026-08-17 — AN EMPTY BLOCK IS A PLACEHOLDER TOO. A
+  // live Blot ad set "Fire your Meta ads agency." in violet highlight blocks and
+  // drew a THIRD block below it with nothing inside. Every kind above looks for
+  // placeholder text, and an empty container has none, so it passed clean. It is
+  // the same defect wearing no clothes: a shape drawn to hold copy that never
+  // arrived, and it reads as a design mistake to anyone who sees it.
   spec_leak: z.boolean()
-    .describe("TRUE if any visible text is instruction or specification rather than words meant for a reader. Four kinds: (1) a technical value — a hex colour code such as #795DA5, an RGB triplet, a pixel dimension, a font name used as a label; (2) the name of a UI component standing in for its content — a bar captioned \"progress bar\", a field captioned \"campaign name\"; (3) ART DIRECTION rendered as copy — words describing the design itself, such as \"in staggered highlight blocks\", \"upper-left\", \"on a charcoal field\", \"bold type\", appearing in or appended to the headline or any label; (4) an UNFILLED PLACEHOLDER standing where a real value belongs — a blank underscore rule such as \"from ____\", empty brackets, \"XX\", \"$XX\", \"[price]\", \"Lorem ipsum\". A reader would never see any of these in a real ad. Real copy that happens to contain a number, a price or a percentage is NOT a finding."),
+    .describe("TRUE if any visible text is instruction or specification rather than words meant for a reader, OR a container is drawn for copy that never arrived. Five kinds: (1) a technical value — a hex colour code such as #795DA5, an RGB triplet, a pixel dimension, a font name used as a label; (2) the name of a UI component standing in for its content — a bar captioned \"progress bar\", a field captioned \"campaign name\"; (3) ART DIRECTION rendered as copy — words describing the design itself, such as \"in staggered highlight blocks\", \"upper-left\", \"on a charcoal field\", \"bold type\", appearing in or appended to the headline or any label; (4) an UNFILLED PLACEHOLDER standing where a real value belongs — a blank underscore rule such as \"from ____\", empty brackets, \"XX\", \"$XX\", \"[price]\", \"Lorem ipsum\"; (5) an EMPTY TEXT CONTAINER — a highlight block, chip, pill, button or label box that matches the styling of others carrying words but is itself blank, most often trailing the end of a headline. Judge it as empty only when it clearly belongs to a set of text-bearing shapes; a plain rectangle used as decoration or a colour field is NOT a finding. Real copy that happens to contain a number, a price or a percentage is NOT a finding either."),
   // ⚠️ IT TALKED ITSELF INTO A MISMATCH. Validating on 2026-08-15 the gate wrote
   // "the required headline is 'Meta campaigns in 60 seconds.' but the ad reads
   // 'Meta campaigns in 60 seconds.' — actually this matches; however..." and
@@ -96,6 +110,21 @@ export const adImageInspectionSchema = z.object({
   // and a match is the default when the words are there.
   headline_present: z.boolean()
     .describe("TRUE if the required headline's WORDING appears in the image and is fully legible. Line breaks, capitalisation, and punctuation are the designer's choice — a headline set across two lines, in capitals, or with a full stop added or dropped still matches. Answer FALSE only when words are genuinely missing, changed, or unreadable. If no headline was required, answer TRUE."),
+  // ⚠️ THE PROMPT RULE HAS BEEN REWRITTEN THREE TIMES AND STILL MISSES. The art
+  // director is told plainly that figures in the frame must be the advertiser's
+  // own, and where the facts carry none the interface speaks in words and shapes.
+  // It was tightened after "ROAS 4.1x / Spend $1,240 / Revenue $5,084" (2026-08-11),
+  // reversed and tightened again after "$4,840 recovered" (2026-08-13), rephrased
+  // positively after it summoned "No figures, no percentages" into a scene
+  // (2026-08-15) — and a live Blot ad still rendered "CPR: $18.40 ↑" on 2026-08-17.
+  //
+  // That is the same ~25% miss rate that made punctuation deterministic. An
+  // unsubstantiated performance figure in a paid ad is a Meta policy problem and a
+  // false claim about the advertiser's own results, so it gets a net under it
+  // rather than a fourth rewrite. The caller passes every figure the prompt
+  // legitimately carried; anything else in a depicted screen is invented.
+  invented_figure: z.boolean()
+    .describe("TRUE if a currency amount, percentage or multiplier appears INSIDE a depicted screen, dashboard, app, chart or report in the image and is NOT one of the allowed figures listed in the request. Allowed figures are the advertiser's real numbers and are always fine. Judge only figures rendered as part of a depicted interface or document — a number in the ad's own headline or caption is out of scope, and so are non-monetary counts that describe progress or position rather than performance, such as \"Day 4 of 14\", \"Step 2\", a date or a time. If the request lists no allowed figures, then ANY currency amount, percentage or multiplier inside a depicted interface is a finding."),
   // ⚠️ NO max(). A tight ceiling here fails the WHOLE object and loses every
   // boolean with it — which is exactly what happened on the first validation run:
   // the one ad with genuine gibberish came back schema-invalid, the gate failed
@@ -107,14 +136,23 @@ export const adImageInspectionSchema = z.object({
 });
 
 /** The findings that make an ad unusable. `headline_present` inverts, so it is handled separately. */
-const DEFECTS = ["garbled_text", "cropped_text", "duplicated_text", "foreign_brand", "spec_leak"];
+const DEFECTS = ["garbled_text", "cropped_text", "duplicated_text", "foreign_brand", "spec_leak", "invented_figure"];
 
-function buildPrompt({ advertiser, headline }) {
+function buildPrompt({ advertiser, headline, allowedFigures = [], relatedBrands = [] }) {
   return [
     "You are checking one finished advertising image for DEFECTS before it goes live.",
     "",
     advertiser ? `The advertiser is "${advertiser}". Its own name and logo belong here.` : null,
     headline ? `The headline this ad was built to carry is: "${headline}"` : null,
+    // Named explicitly rather than left for the model to infer from the headline:
+    // the platform is often in the SCENE (a campaign manager on screen) without
+    // being in the headline at all.
+    relatedBrands.length
+      ? `Companies this ad is legitimately about, whose names and marks are expected here: ${relatedBrands.join(", ")}.`
+      : null,
+    allowedFigures.length
+      ? `The advertiser's real figures, which are allowed anywhere in the frame: ${allowedFigures.join(", ")}. Any OTHER currency amount, percentage or multiplier inside a depicted screen or document was invented.`
+      : "No figures were supplied for this ad, so any currency amount, percentage or multiplier inside a depicted screen or document was invented.",
     "",
     "Answer each field from what is actually visible. You are looking for mistakes a person "
     + "would call a printing error, not for whether the ad is attractive: composition, colour, "
@@ -136,7 +174,9 @@ function buildPrompt({ advertiser, headline }) {
  * @returns {Promise<{usable: boolean, defects: string[], notes: string|null, checked: boolean}>}
  *   `checked: false` means the inspection did not run; `usable` is then always true.
  */
-export async function inspectAdImage({ imageUrl, advertiser = null, headline = null, meter } = {}) {
+export async function inspectAdImage({
+  imageUrl, advertiser = null, headline = null, allowedFigures = [], relatedBrands = [], meter,
+} = {}) {
   const pass = (checked = false, extra = {}) => ({ usable: true, defects: [], notes: null, checked, ...extra });
   if (!imageUrl) return pass();
 
@@ -146,7 +186,7 @@ export async function inspectAdImage({ imageUrl, advertiser = null, headline = n
       messages: [{
         role: "user",
         content: [
-          { type: "text", text: buildPrompt({ advertiser, headline }) },
+          { type: "text", text: buildPrompt({ advertiser, headline, allowedFigures, relatedBrands }) },
           { type: "image", image: imageUrl },
         ],
       }],

@@ -28,6 +28,7 @@ import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai";
 import { buildArtDirectorPrompt } from "./buildArtDirectorPrompt";
 import { resolveBusinessType, subjectVocabularyFor } from "./businessTypeRegisters";
+import { figuresInPrompt } from "./renderCreativeChecked";
 
 const TIMEOUT_MS = 30000;
 const MAX_PRODUCT_IMAGES = 2;
@@ -383,7 +384,83 @@ export async function artDirectAd({
     );
     const { object } = await Promise.race([call, timeout]);
 
-    const written = typeof object?.image_prompt === "string" ? object.image_prompt.trim() : "";
+    let written = typeof object?.image_prompt === "string" ? object.image_prompt.trim() : "";
+
+    /**
+     * ⚠️ THE FIGURE IS INVENTED HERE, NOT BY THE IMAGE MODEL. Live 2026-08-17 a Blot
+     * ad rendered a dashboard row reading "CPR: $18.40 ↑". The stored prompt contained
+     * that string verbatim — the art director wrote it and the image model rendered
+     * exactly what it was told. Checking the finished picture against its own prompt
+     * can never catch this: the number is in both.
+     *
+     * The prompt rule has been rewritten three times (after "ROAS 4.1x / Spend
+     * $1,240", after "$4,840 recovered", after it summoned "No figures, no
+     * percentages" into a scene) and still misses about one in three interface
+     * shots. An unsubstantiated performance figure is a Meta policy problem and a
+     * false claim about the advertiser's own results, so it gets checked rather
+     * than asked for again.
+     *
+     * Legitimate figures are the ones the FACTS carried — a price, a guarantee
+     * window, an offer term, anything already in the headline or a callout. A
+     * figure that appears in the scene and nowhere in the facts was made up.
+     */
+    const allowedFigures = figuresInPrompt(
+      headline, cta, ...(callouts || []),
+      typeof offer === "string" ? offer : JSON.stringify(offer || ""),
+      JSON.stringify(product || ""), JSON.stringify(business || ""),
+    );
+    const inventedIn = (text) => figuresInPrompt(text).filter((f) => !allowedFigures.includes(f));
+
+    let invented = inventedIn(written);
+    if (written && invented.length) {
+      console.warn(`[artDirectAd] invented figure(s) ${invented.join(", ")} — re-directing once`);
+      try {
+        const retry = await Promise.race([
+          generateObjectWithFallback("chat", {
+            schema: artDirectionSchema,
+            messages: [{
+              role: "user",
+              content: [...content, {
+                type: "text",
+                // Positive, and it never repeats the offending number: naming it
+                // would hand it straight back. Says what the interface DOES show,
+                // matching the art-director rule's own phrasing.
+                text: "Write the shot again. Every figure in the frame is one of the advertiser's own "
+                  + "facts given above. Where those facts carry no number, the interface carries its "
+                  + "meaning in words and shapes instead: a status pill, a step name, a bar filled "
+                  + "part-way, a chart whose bars carry the meaning by their height.",
+              }],
+            }],
+            temperature: 0.9,
+          }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("art_director_timeout")), TIMEOUT_MS)),
+        ]);
+        const second = typeof retry?.object?.image_prompt === "string" ? retry.object.image_prompt.trim() : "";
+        if (second && inventedIn(second).length === 0) {
+          written = second;
+          invented = [];
+        }
+      } catch (err) {
+        console.warn("[artDirectAd] figure re-direction failed:", err?.message);
+      }
+    }
+    // ⚠️ STILL WRONG AFTER A RETRY → TAKE THE NUMBER OUT. The label survives and the
+    // shot stays intact; "CPR: $18.40" becomes "CPR:", which is exactly what the rule
+    // asks for (a real screenshot with the customer's data left out). A slightly bare
+    // row is a cosmetic cost. Shipping a figure nobody can stand behind is not.
+    if (written && invented.length) {
+      for (const fig of invented) written = written.split(fig).join("");
+      // ⚠️ ONLY A CLOSING QUOTE LOSES ITS SPACE. Collapsing whitespace before any
+      // quote also welds `reading "Learning"` into `reading"Learning"`, mangling
+      // every quoted UI string in the scene rather than the one row being repaired.
+      // A closing quote is the one not followed by an alphanumeric.
+      written = written
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/\s+"(?![A-Za-z0-9])/g, '"')
+        .replace(/\s+([,.])/g, "$1")
+        .trim();
+      console.warn(`[artDirectAd] stripped invented figure(s) after retry: ${invented.join(", ")}`);
+    }
     // Distinct from the catch below: the call SUCCEEDED and came back empty.
     // Both end in the template, so without saying which, the two are
     // indistinguishable after the fact.
