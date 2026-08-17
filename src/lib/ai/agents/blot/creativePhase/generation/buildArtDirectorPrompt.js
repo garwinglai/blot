@@ -362,6 +362,25 @@ export function buildArtDirectorPrompt({
       + "and never let them echo the headline. Every one is a real value this business would show "
       + "a customer: the campaign's own name, the figure a bar has reached, the audience being "
       + "targeted, the price being charged.",
+      // ⚠️ DESCRIBING THE SHAPE OF TEXT IS NOT WRITING IT, AND THE GAP GETS FILLED.
+      //
+      // A live Blot ad (2026-08-17) asked for "columns of handwritten rows, each a
+      // campaign entry with a name, a spend figure, and a status" and, in the same
+      // breath, "No other text appears on any surface". Those two sentences cannot
+      // both hold: the first commissions a page of lettering and names none of it.
+      // The render filled in thirteen strings of its own, spend figures included.
+      //
+      // It happened to produce a good ad. That is the danger — the same blank cheque
+      // buys an invented price or a claim this business cannot make, and no gate
+      // downstream can catch it, because a scene carrying no figures has nothing to
+      // check against the facts.
+      //
+      // Stated as what a finished scene looks like, not as a rule about what went
+      // wrong: naming the failure is how you get it drawn.
+      "Write those words out. Any lettering a reader could make out is quoted in the scene exactly "
+      + "as it will appear, so the words in the picture are the ones you chose. Where lettering is "
+      + "texture rather than content — a page held at an angle, type too small to read, a screen "
+      + "seen from across a room — the scene says it reads as illegible, and it stays that way.",
       lengthNote,
       "",
       "[PICK A TEXT TREATMENT — AND WHERE IT SITS]",
