@@ -460,11 +460,28 @@ export function createProposeAdScenesTool(context) {
       // code for every campaign ad and the ad ships unsigned. Dogfooded 2026-08-11: a
       // NomoHaus ad came back beautiful and anonymous.
       //
-      // Same product-photo condition as the render: with a photo the real artwork rides
-      // along as the last image, without one the name is set as type.
-      const adLogoUrl = hasProductPhoto ? await resolveBrandLogoUrl(supabase, userId) : null;
+      // ⚠️ THE CONDITION HERE MUST MATCH THE RENDER'S, AND IT SILENTLY STOPPED.
+      //
+      // This used to resolve the logo only when a product photo existed, mirroring a
+      // render that attached it only in that case. The render now attaches the real
+      // artwork to EVERY ad (a productless SaaS ad needs signing just as much), and
+      // this line was not moved with it — so a productless ad got a scene written on
+      // the "no artwork" branch, which asks for the name set as plain type, and then
+      // had the artwork attached on top. Dogfooded 2026-08-17: Blot ads carrying the
+      // ghost mark in one corner and the typed word "Blot" in another.
+      //
+      // Two sources for "is there artwork" is the bug. There is now one answer, used
+      // to write the scene and to render it.
+      const adLogoUrl = await resolveBrandLogoUrl(supabase, userId);
       const brandMark = business.name || adLogoUrl
-        ? { name: business.name || null, hasArtwork: Boolean(adLogoUrl) }
+        ? {
+            name: business.name || null,
+            hasArtwork: Boolean(adLogoUrl),
+            // With no product photo the logo is the ONLY attachment, and a model
+            // handed one image treats it as the thing to build from — this pipeline
+            // once rendered the mark AS the product. Same flag the render passes.
+            soleImage: Boolean(adLogoUrl) && !hasProductPhoto,
+          }
         : null;
       const businessType = resolveBusinessType({ industry: business.industry, description: business.description, hasProductPhoto });
 

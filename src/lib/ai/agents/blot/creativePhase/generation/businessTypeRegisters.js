@@ -205,7 +205,18 @@ export const SAAS_REGISTERS = [
    * So the ceiling is set here, where the shot is chosen, rather than as one more
    * sentence in a brief that already loses sentences.
    */
-  "before / after workflow - the messy old way against the product's way, side by side. Keep "
+  // ⚠️ TWO FIELDS, AND THE MARK ONLY EVER SITS ON ITS OWN. This register is 22% of
+  // generations and 71% of rerolls, and 2026-08-17 showed why: the scene put BOTH
+  // labels on the top edge of a SINGLE card "without a dividing bar", and the render
+  // did as asked — one panel, labelled "THE OLD WAY", carrying the advertiser's own
+  // logo. The ad said Blot is the old way. One card cannot be a before and an after,
+  // and the advertiser's mark on the losing half inverts the argument completely.
+  // Both are stated as required composition, positively, rather than left implied.
+  "before / after workflow - the messy old way against the product's way, side by side. The "
+  + "frame is genuinely SPLIT INTO TWO fields, each half its own area with its own heading, so "
+  + "the two states can never be read as one. The advertiser's name and mark belong to the "
+  + "product's half alone, and the old-way half is headed in the reader's words for the "
+  + "struggle ('The old way', 'Doing it by hand'). Keep "
   + "BOTH halves few and legible — three or four rows a side, and every row a real phrase from "
   + "this business — because what sells the contrast is quality, not quantity. Use when the "
   + "category itself is unfamiliar and a bare screenshot would not land",

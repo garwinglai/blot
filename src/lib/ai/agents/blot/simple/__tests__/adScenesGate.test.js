@@ -23,6 +23,11 @@ vi.mock("@/lib/ai/agents/blot/creativePhase/generation/generateReplicationConcep
 }));
 
 const fetchProductGrounding = vi.fn(async () => null);
+const resolveBrandLogoUrl = vi.fn(async () => null);
+vi.mock("@/lib/ads/creative/resolveBrandLogo", () => ({
+  resolveBrandLogoUrl: (...a) => resolveBrandLogoUrl(...a),
+}));
+
 vi.mock("@/lib/ai/shared/productImages", () => ({
   fetchProductGrounding: (...a) => fetchProductGrounding(...a),
 }));
@@ -76,6 +81,7 @@ const ctx = (over = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   fetchProductGrounding.mockResolvedValue(null);
+  resolveBrandLogoUrl.mockResolvedValue(null);
   persistApprovedScenes.mockImplementation(mirroringPersist);
   generateReplicationConcept.mockResolvedValue({
     scene: "the reference's split layout, bold claim left, Blot's chat panel right",
@@ -821,18 +827,42 @@ describe("confirm_ad_scenes", () => {
 describe("signing the ad", () => {
   it("passes the mark to the art director so it lands in the approved scene", async () => {
     fetchProductGrounding.mockResolvedValue({ title: "Ellie Pad", image_url: "https://cdn/ellie.png" });
+    resolveBrandLogoUrl.mockResolvedValue("https://cdn/logo.png");
     await createProposeAdScenesTool(ctx()).execute({ ads: [ANGLES[0]] });
     expect(artDirectAd.mock.calls[0][0].brandMark).toEqual(
-      expect.objectContaining({ name: "Blot" }),
+      expect.objectContaining({ name: "Blot", hasArtwork: true, soleImage: false }),
     );
   });
 
-  it("signs with the NAME, not artwork, when there is no product photo", async () => {
+  /**
+   * ⚠️⚠️ THIS TEST ASSERTED THE OPPOSITE, AND THE OPPOSITE SHIPPED A DOUBLE SIGNATURE.
+   *
+   * It used to require hasArtwork:false with no product photo — a deliberate choice,
+   * made because handing a model ONE image gets that image rendered as the product,
+   * and this pipeline had the scar. Then the render changed to attach the real logo
+   * to every ad, productless ones included, and this side was not moved with it. The
+   * scene was written on the "no artwork" branch, which asks for the name set as
+   * plain type, and the artwork was attached on top: Blot ads came back carrying the
+   * ghost mark in one corner and the typed word "Blot" in another (2026-08-17).
+   *
+   * The original worry is now handled where it belongs — `soleImage` tells the art
+   * director in words that the lone attachment is a signature and the picture is
+   * built from the scene. So artwork is correct here, and the flag is the guard.
+   */
+  it("signs with the real artwork even with no product photo, flagged as the sole image", async () => {
     fetchProductGrounding.mockResolvedValue(null);
+    resolveBrandLogoUrl.mockResolvedValue("https://cdn/logo.png");
     await createProposeAdScenesTool(ctx()).execute({ ads: [ANGLES[0]] });
-    // No photo means the logo would be the only image, and this repo has the scar for
-    // that: the nearest url to hand got rendered AS the product.
-    expect(artDirectAd.mock.calls[0][0].brandMark).toEqual({ name: "Blot", hasArtwork: false });
+    expect(artDirectAd.mock.calls[0][0].brandMark)
+      .toEqual({ name: "Blot", hasArtwork: true, soleImage: true });
+  });
+
+  it("falls back to setting the name as type when there is no logo on file", async () => {
+    fetchProductGrounding.mockResolvedValue(null);
+    resolveBrandLogoUrl.mockResolvedValue(null);
+    await createProposeAdScenesTool(ctx()).execute({ ads: [ANGLES[0]] });
+    expect(artDirectAd.mock.calls[0][0].brandMark)
+      .toEqual({ name: "Blot", hasArtwork: false, soleImage: false });
   });
 });
 
