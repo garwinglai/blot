@@ -503,6 +503,22 @@ export function registerNamesForBusinessType(type, opts) {
 }
 
 /**
+ * Every register name across every business type, for a schema that must be
+ * written before the business is known.
+ *
+ * ⚠️ WHY A UNION RATHER THAN THE RIGHT MENU. The tool's input schema is built once
+ * at startup; the business type is only resolved inside execute, from the profile.
+ * So the model is offered the whole vocabulary and its choice is validated against
+ * the CORRECT menu at execute time, falling back to the positional pick when it
+ * names one this business does not have. Offering too much and checking is safe;
+ * offering nothing and dealing slots is what produced the same three shots every
+ * run.
+ */
+export const ALL_REGISTER_NAMES = [...new Set(
+  ["ecommerce", "saas", "app", "local_service"].flatMap((t) => registerNamesForBusinessType(t)),
+)];
+
+/**
  * One line of craft guidance that goes with the menu. Photography is the right
  * default for physical goods and for local services; it is the WRONG default for
  * software, where the convention is a designed composition and a photorealistic

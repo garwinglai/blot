@@ -33,7 +33,9 @@ import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDi
 import { stripBannedFromText } from "@/lib/ai/shared/voicePrimitives";
 import { generateReplicationConcept } from "@/lib/ai/agents/blot/creativePhase/generation/generateReplicationConcept";
 import { registerForAdIndex, hexes } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
-import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
+import {
+  ALL_REGISTER_NAMES, registerNamesForBusinessType, resolveBusinessType,
+} from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
 import { angleHash, readApprovedScenes, persistApprovedScenes } from "@/lib/ads/creative/approvedScenes";
 import { fetchProductGrounding } from "@/lib/ai/shared/productImages";
 import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
@@ -145,6 +147,27 @@ const adSceneInputSchema = z.object({
       + "don't earn back what they paid is not \"no profit, full refund\", and the person who "
       + "clicks that is owed something nobody agreed to.",
     ),
+  /**
+   * ⚠️ THE SHOT TYPE IS A JUDGEMENT, AND IT USED TO BE A SLOT NUMBER.
+   * `registerForAdIndex` is `names[i % names.length]`, so a 3-ad set drew registers
+   * 0, 1 and 2 — every time, for every business of that type. Three Blot campaigns
+   * on 2026-08-17 came back as card / big type / physical object, three times, and
+   * "conversation" (a chat thread, message bubbles, a prompt being typed) sat at
+   * index 7, unreachable — for a product that IS a chat interface.
+   *
+   * You know what this business is and what each angle argues, so you pick. That is
+   * the same division of labour as everywhere else here: the menu and the facts are
+   * given, the judgement is yours. Omit it and the positional pick still applies.
+   */
+  register: z.string().optional()
+    .describe(
+      "The kind of shot this ad is, chosen for THIS business and THIS angle — not a rotation. "
+      + `One of: ${ALL_REGISTER_NAMES.join("; ")}. `
+      + "Pick the one whose evidence actually proves the angle: a chat thread for \"watch it work\", "
+      + "before / after for \"stop losing hours\", the stand-in object when the argument is better "
+      + "made by a physical thing than a screen. Give each ad in the set a DIFFERENT one so the set "
+      + "spreads. Anything not on your business's menu falls back to the default pick.",
+    ),
   // ⚠️ WITHOUT THIS THE REFERENCE IS INVISIBLE HERE. Dogfooded 2026-08-11: the owner
   // shared an ad and said "reference this, update it for Blot", and the drafted shot
   // for that ad had nothing to do with it — this tool only ever read brandKit, so the
@@ -160,6 +183,31 @@ const adSceneInputSchema = z.object({
       + "drafted by reading that image, not invented from scratch.",
     ),
 });
+
+/**
+ * The register this ad runs in: the model's pick when it named one this business
+ * actually has, the positional deal otherwise.
+ *
+ * ⚠️ VALIDATED, NOT TRUSTED. The schema offers the union of every business type's
+ * menu because it is built before the business is known, so the model can name a
+ * register this one does not have — and the menus differ for good reasons (a
+ * software register on a florist is how a planning card ended up on a matte tablet
+ * screen). A name off THIS menu means the brief would list one shot and assign
+ * another, so it falls back rather than passing the mismatch through.
+ *
+ * The person and testimonial gates are applied by registerNamesForBusinessType via
+ * opts, so a register removed for lack of consent can never be chosen back in.
+ */
+export function pickRegister(ad, businessType, opts) {
+  const chosen = typeof ad?.register === "string" ? ad.register.trim() : "";
+  if (chosen) {
+    const menu = registerNamesForBusinessType(businessType, opts);
+    const hit = menu.find((n) => n.toLowerCase() === chosen.toLowerCase());
+    if (hit) return hit;
+    console.warn(`[proposeAdScenes] register "${chosen}" is not on the ${businessType} menu — using the default pick`);
+  }
+  return registerForAdIndex(ad?.ad_index, businessType, opts);
+}
 
 export function createProposeAdScenesTool(context) {
   const { supabase, userId, conversationId, conversation } = context;
@@ -467,6 +515,14 @@ export function createProposeAdScenesTool(context) {
       // Slots are known before any call runs, so every ad can be told what the
       // others took — the thing that actually spreads a set under concurrency.
       const allIndexes = (Array.isArray(ads) && ads.length ? ads : targets).map((a) => a.ad_index);
+      // ⚠️ ONE MAP, READ TWICE. Each ad's brief names its own register AND lists what
+      // the peers took, which is what actually spreads a set. Now that the model can
+      // choose, computing the peers positionally would describe a set nobody is
+      // making — every ad told the others took slots it no longer holds.
+      const registerByIndex = new Map(
+        (Array.isArray(ads) && ads.length ? ads : targets)
+          .map((a) => [a.ad_index, pickRegister(a, businessType, registerOpts)]),
+      );
 
       // The images the user actually shared this conversation, already resolved and
       // described upstream (resolveGatherImageVision). An ad marked `reference`
@@ -672,9 +728,10 @@ export function createProposeAdScenesTool(context) {
           buyer_reason: ad.buyer_reason || null,
           awareness_level: ad.awareness_level || null,
         };
+        const mineRegister = registerByIndex.get(ad.ad_index);
         const peers = [...new Set(allIndexes.filter((i) => i !== ad.ad_index)
-          .map((i) => registerForAdIndex(i, businessType, registerOpts)))]
-          .filter((r) => r !== registerForAdIndex(ad.ad_index, businessType, registerOpts));
+          .map((i) => registerByIndex.get(i)))]
+          .filter((r) => r && r !== mineRegister);
 
         const product = grounded
           ? { title: grounded.title, description: grounded.description }
@@ -791,7 +848,7 @@ export function createProposeAdScenesTool(context) {
           // A clip renders 9:16, so the frame has to be COMPOSED tall, not cropped from a square.
           frameShape: isVideo ? "vertical" : "square",
           brand: brandVisual,
-          assignedRegister: registerForAdIndex(ad.ad_index, businessType, registerOpts),
+          assignedRegister: mineRegister,
           // Both halves, same as generateOneCreative: which shots are on the menu,
           // and the verbatim words for the one that quotes a customer.
           ...registerOpts,

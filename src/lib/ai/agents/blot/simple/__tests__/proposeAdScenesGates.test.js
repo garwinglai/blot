@@ -38,17 +38,33 @@ describe("propose_ad_scenes gates the register menu", () => {
   });
 
   /**
-   * The actual defect: every registerForAdIndex call has to carry the opts. A
-   * rotation that filters differently from the menu assigns a shot the brief does
-   * not list, which is the exact failure that made every SaaS set come back as
-   * two ecommerce registers.
+   * The actual defect: register selection has to carry the opts. A selection that
+   * filters differently from the menu assigns a shot the brief does not list —
+   * the exact failure that made every SaaS set come back as two ecommerce
+   * registers — and, since the model can now NAME a register, a selection that
+   * skipped the gates could choose back a shot removed for lack of consent.
+   *
+   * Selection funnels through pickRegister, so the invariant is two-part: every
+   * caller hands it the gates, and inside, both the menu lookup and the fallback
+   * rotation receive them.
    */
-  it("passes the gates into EVERY register rotation call", () => {
-    const calls = SRC.match(/registerForAdIndex\([^)]*\)/g) || [];
+  it("passes the gates into EVERY register selection", () => {
+    const calls = SRC.match(/pickRegister\([^)]*\)/g) || [];
     expect(calls.length).toBeGreaterThan(0);
     for (const call of calls) {
-      expect(call, `ungated rotation call: ${call}`).toMatch(/registerOpts/);
+      // The declaration itself is `function pickRegister(ad, businessType, opts)`.
+      if (/^pickRegister\(ad, businessType, opts\)$/.test(call)) continue;
+      expect(call, `ungated register selection: ${call}`).toMatch(/registerOpts/);
     }
+  });
+
+  it("gates both halves of the selection inside pickRegister", () => {
+    const body = SRC.slice(SRC.indexOf("export function pickRegister"));
+    const fn = body.slice(0, body.indexOf("\n}\n") + 2);
+    // The validated menu the model's choice is checked against...
+    expect(fn).toMatch(/registerNamesForBusinessType\(businessType,\s*opts\)/);
+    // ...and the positional fallback when it names one this business lacks.
+    expect(fn).toMatch(/registerForAdIndex\([^)]*opts\)/);
   });
 
   it("hands the art director the verbatim quote alongside the menu", () => {
