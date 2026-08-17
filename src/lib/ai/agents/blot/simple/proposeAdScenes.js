@@ -30,6 +30,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { unaddressedFailures, SHOT_FAILURES } from "@/playbooks/videoAdPlaybook";
 import { artDirectAd } from "@/lib/ai/agents/blot/creativePhase/generation/artDirectAd";
+import { stripBannedFromText } from "@/lib/ai/shared/voicePrimitives";
 import { generateReplicationConcept } from "@/lib/ai/agents/blot/creativePhase/generation/generateReplicationConcept";
 import { registerForAdIndex, hexes } from "@/lib/ai/agents/blot/creativePhase/generation/buildArtDirectorPrompt";
 import { resolveBusinessType } from "@/lib/ai/agents/blot/creativePhase/generation/businessTypeRegisters";
@@ -775,7 +776,15 @@ export function createProposeAdScenesTool(context) {
           // drafted with no headline at all. artDirectAd already branches on this: given
           // nothing it designs a frame where the picture argues alone, which is what a
           // clip needs.
-          headline: isVideo ? null : (ad.on_image_text || null),
+          // ⚠️ STRIPPED, NOT ASKED FOR. The prompt already bans em dashes and the
+          // model ignores it — the same ~75% miss rate that made sanitizeCopy
+          // deterministic for Meta copy. This is the OTHER copy surface and it was
+          // never routed through that: live on 2026-08-16 two independent Lolliday
+          // runs both drew "Book a Daydream Session — consult fee applies to your
+          // event" into the picture. Worse than a chat slip, because a rendered em
+          // dash is baked into a paid image and can only be fixed by paying for
+          // another one. Punctuation is mechanical, so it is enforced in code.
+          headline: isVideo ? null : (stripBannedFromText(ad.on_image_text || "") || null),
           // The one instruction the art director cannot infer: the frame will MOVE, and
           // i2v continues whatever action it depicts.
           userScene: isVideo ? videoSceneLock(revise?.user_change) : (revise?.user_change || null),
