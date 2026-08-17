@@ -127,6 +127,39 @@ const adSceneInputSchema = z.object({
   // reason to care. A scroller learns nothing about what this business does. Meta
   // truncates the text above the image to "... See more", so the picture is often the
   // only argument that gets read.
+  /**
+   * ⚠️⚠️ WHAT THE OWNER ASKED THE PICTURE TO LOOK LIKE — AND IT HAD NO WAY IN.
+   *
+   * The art director already honours owner direction: buildArtDirectorPrompt has a
+   * block headed [THE USER ASKED FOR THIS — NON-NEGOTIABLE] that says "everything
+   * they named must be in the shot, exactly as they described it". But it was fed
+   * from ONE place — `revise.user_change` — which only exists once a shot has been
+   * drafted and the owner has asked for a change. On the FIRST draft the field was
+   * always null, so anything they said up front was left behind in the chat.
+   *
+   * Dogfooded 2026-08-17. The brief read "Angle 1: copy this for blot
+   * #Automation.png Update the image from coffee to a product business". The ad
+   * came back with the reference's coffee cup untouched, because the words
+   * "update the image from coffee to a product business" existed nowhere in the
+   * scene, the schema, or the prompt. The owner had to see a wrong ad and ask
+   * again to be heard the first time.
+   *
+   * ⚠️ THEIR WORDS, NOT YOURS. This block is NON-NEGOTIABLE downstream, so anything
+   * written here overrides the art director's own judgement. Filling it with your
+   * own ideas does not add direction, it removes the design freedom that produces a
+   * good ad — and locks in a choice the owner never made. Null is the correct value
+   * whenever they did not say how the picture should look.
+   */
+  user_direction: z.string().max(400).optional()
+    .describe(
+      "ONLY what the OWNER said about how THIS ad's picture should look, in their words — "
+      + "\"change the coffee to a product business\", \"use a dark background\", \"put my product "
+      + "on a marble counter\". It is passed to the art director as a lock: everything named here "
+      + "must appear exactly as described, and it overrides what the art director would have "
+      + "chosen. So pass it ONLY when they actually described the picture, and never your own "
+      + "art direction, your summary of the angle, or the copy. If they said nothing about how "
+      + "it should look, omit this.",
+    ),
   on_image_text: z.string().max(60).optional()
     .describe(
       // ⚠️ OMIT IT FOR VIDEO, and that is not the same instruction as "it will be
@@ -771,11 +804,35 @@ export function createProposeAdScenesTool(context) {
           const swapOnly = `Your shared ad's exact layout, composition, and crop, with `
             + `${business.name || "your"} branding and words swapped in for the original's.`;
           if (fidelity === "exact") {
+            /**
+             * ⚠️⚠️ "COPY THIS, BUT CHANGE X" WAS UNSAYABLE, AND IT IS THE COMMONEST ASK.
+             *
+             * This returned `swapOnly` and nothing else, so an exact replication could
+             * not be modified at all. Everything above about not re-describing the
+             * layout still holds — that is what causes drift — but it argued for not
+             * writing a NEW scene, and was implemented as ignoring the owner entirely.
+             *
+             * Dogfooded 2026-08-17. The brief said "copy this for blot #Automation.png
+             * Update the image from coffee to a product business". The layout was
+             * copied perfectly and the coffee cup came back untouched, because those
+             * words reached neither the scene nor the render.
+             *
+             * The fix keeps the lock and appends the CHANGE. generateOneCreative feeds
+             * this text to buildReplicationInstruction as its `Direction:` line
+             * (`direction = approvedReplication`), so a named change rides with the
+             * layout instead of replacing it — and the owner reads back exactly what
+             * will happen, which is the property the comment above cares about.
+             */
+            // Revision first, then the opening brief — the same precedence the art
+            // director path uses, because a revision is the more recent thing they said.
+            const rawChange = revise?.user_change || ad.user_direction;
+            const change = typeof rawChange === "string" ? rawChange.trim() : "";
+            const scene = change ? `${swapOnly} Keep everything else, and ${change}.` : swapOnly;
             return {
               ad_index: ad.ad_index,
               angle_label: ad.angle_label,
               angle_hash: angleHash(angle),
-              scene: swapOnly,
+              scene,
               summary: null,
               source: revise ? "user_edited" : "blot",
               reference_asset_id: referenceImage.asset_id || null,
@@ -875,7 +932,16 @@ export function createProposeAdScenesTool(context) {
           headline: isVideo ? null : (stripBannedFromText(ad.on_image_text || "") || null),
           // The one instruction the art director cannot infer: the frame will MOVE, and
           // i2v continues whatever action it depicts.
-          userScene: isVideo ? videoSceneLock(revise?.user_change) : (revise?.user_change || null),
+          //
+          // ⚠️ BOTH SOURCES OF OWNER DIRECTION, NOT JUST THE REVISION. This read only
+          // `revise.user_change`, so direction given in the opening brief never
+          // reached the art director and the owner had to see a wrong ad before they
+          // could be heard. `ad.user_direction` is the same instruction arriving on
+          // the first draft; a revision still wins, because it is the more recent
+          // thing they said.
+          userScene: isVideo
+            ? videoSceneLock(revise?.user_change || ad.user_direction)
+            : (revise?.user_change || ad.user_direction || null),
           // A clip renders 9:16, so the frame has to be COMPOSED tall, not cropped from a square.
           frameShape: isVideo ? "vertical" : "square",
           brand: brandVisual,

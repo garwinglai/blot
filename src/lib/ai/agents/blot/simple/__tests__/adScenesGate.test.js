@@ -478,6 +478,43 @@ describe("propose_ad_scenes", () => {
       ...over,
     });
 
+    /**
+     * ⚠️⚠️ "COPY THIS, BUT CHANGE X" — THE COMMONEST ASK, AND IT WAS UNSAYABLE.
+     *
+     * The exact branch returned a fixed template and skipped the art director, so
+     * nothing an owner said about the picture could reach an exact replication.
+     * Dogfooded 2026-08-17 on the real brief "copy this for blot #Automation.png
+     * Update the image from coffee to a product business": the layout came back
+     * perfect and the coffee cup untouched, because those words reached neither the
+     * scene nor the render.
+     *
+     * Against the REAL tool, because the value of this fix is entirely in the
+     * wiring — the sibling unit test can only prove a copy of the rule.
+     */
+    it("carries the owner's change into an exact copy, keeping the layout lock", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+        ads: [{
+          ...ANGLES[0],
+          reference: { asset_id: "asset-ref-1", fidelity: "exact" },
+          user_direction: "update the image from coffee to a product business",
+        }],
+      }));
+      const scene = out.scenes[0].scene;
+      expect(scene).toMatch(/exact layout, composition, and crop/i);
+      expect(scene).toContain("update the image from coffee to a product business");
+      expect(scene).toMatch(/Keep everything else/i);
+      // Still a replication — the reference stays bound and the art director is skipped.
+      expect(out.scenes[0].fidelity).toBe("exact");
+      expect(artDirectAd).not.toHaveBeenCalled();
+    });
+
+    it("leaves the bare copy instruction alone when they asked for no change", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+        ads: [{ ...ANGLES[0], reference: { asset_id: "asset-ref-1", fidelity: "exact" } }],
+      }));
+      expect(out.scenes[0].scene).not.toMatch(/Keep everything else/i);
+    });
+
     it("drafts that shot by READING the image, not by inventing one", async () => {
       const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
         ads: [ANGLES[0], { ...ANGLES[1], reference: { asset_id: "asset-ref-1", fidelity: "inspired" } }],
@@ -1129,5 +1166,39 @@ describe("reading the drafted action back against the bar", () => {
       ads: [{ ad_index: 0, angle_label: "Washable", media_format: "image", on_image_text: "Claim" }],
     }));
     expect(out.not_filmable).toBeUndefined();
+  });
+});
+
+/**
+ * ⚠️ THE ART DIRECTOR NEVER SAW THE OWNER'S FIRST WORDS. `userScene` — the input
+ * behind the prompt's [THE USER ASKED FOR THIS — NON-NEGOTIABLE] block — was fed
+ * only from `revise.user_change`, which does not exist until a shot has already
+ * been drafted. So anything said in the opening brief was silently dropped and the
+ * owner had to see a wrong ad before they could be heard the first time.
+ */
+describe("owner direction on the FIRST draft", () => {
+  it("passes what they said about the look through to the art director", async () => {
+    await createProposeAdScenesTool(ctx()).execute({
+      ads: [{ ...ANGLES[0], user_direction: "put it on a dark marble counter" }],
+    });
+    expect(artDirectAd.mock.calls[0][0].userScene).toBe("put it on a dark marble counter");
+  });
+
+  it("leaves the art director free when they said nothing about the look", async () => {
+    await createProposeAdScenesTool(ctx()).execute({ ads: [ANGLES[0]] });
+    expect(artDirectAd.mock.calls[0][0].userScene).toBeNull();
+  });
+
+  it("prefers a revision, which is the more recent thing they said", async () => {
+    const conv = ctx();
+    await createProposeAdScenesTool(conv).execute({
+      ads: [{ ...ANGLES[0], user_direction: "dark background" }],
+    });
+    artDirectAd.mockClear();
+    await createProposeAdScenesTool(conv).execute({
+      ads: [{ ...ANGLES[0], user_direction: "dark background" }],
+      revise: { ad_index: 0, user_change: "actually make it light" },
+    });
+    expect(artDirectAd.mock.calls[0][0].userScene).toBe("actually make it light");
   });
 });
