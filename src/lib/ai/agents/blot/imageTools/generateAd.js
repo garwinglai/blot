@@ -94,13 +94,20 @@ export function createGenerateAdTool(context) {
         + "ad carries on-image text at all, and only for a promise the landing page actually keeps.",
       ),
       offer: z.string().max(120).optional().describe(
+        // ⚠️ THIS RULE USED TO PRINT THE OVER-PROMISE IT BANNED, and its twin in
+        // propose_ad_scenes did the same. Dogfooded 2026-08-17 on the campaign path:
+        // the guarantee ad came back rendering that exact banned phrase at display
+        // size. Same lesson as the palette and craft lines — a named prohibition
+        // summons the thing — so both now state the positive shape instead. Keep
+        // them worded alike: an owner who asks for an ad in chat and an owner who
+        // builds a campaign are owed the same honesty.
         "A real, live offer or discount, when there is one. Never invent one, and never "
-        + "enlarge one. The words on the image must promise exactly what the offer promises "
-        + "and no more: a guarantee that refunds the SUBSCRIPTION when they don't earn back "
-        + "what they paid you is not \"no profit, full refund\" — that is a bigger promise "
-        + "than the business made, and the person who clicks it is owed something nobody "
-        + "agreed to. If the honest version needs more words than fit, put the qualifier in "
-        + "the headline or primary text rather than shortening it into a claim that isn't true.",
+        + "enlarge one. The words on the image promise exactly what the offer promises and no "
+        + "more, which means naming the THING that comes back (the subscription fee, the first "
+        + "month) and the CONDITION that returns it — a shortened guarantee is where a promise "
+        + "quietly grows, and the person who clicks it is owed exactly what it says. If the "
+        + "honest version needs more words than fit, put the smaller true version on the image "
+        + "and let the headline or primary text carry the full terms.",
       ),
       avoid: z.array(z.string().max(160)).max(4).optional().describe(
         "One short line per creative this ad must NOT resemble — the ones already running or "
