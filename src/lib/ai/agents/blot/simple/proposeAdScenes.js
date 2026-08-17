@@ -187,10 +187,25 @@ const adSceneInputSchema = z.object({
       + "\"Fire your Meta ads agency\", \"Meta campaigns in 60 seconds\", \"$3k/mo agency work "
       + "for $59\". A claim that could belong to any company in any category is a wasted ad — "
       + "\"Cancel your agency\" is too vague (agency for WHAT?), and \"Campaign Ready\", "
-      + "\"Launch\" or \"Automated\" say nothing at all. Write one for every ad. NEVER let "
-      + "shortening it enlarge a promise: a guarantee that refunds the subscription when they "
-      + "don't earn back what they paid is not \"no profit, full refund\", and the person who "
-      + "clicks that is owed something nobody agreed to.",
+      + "\"Launch\" or \"Automated\" say nothing at all. Write one for every ad. "
+      // ⚠️⚠️ THIS RULE PRINTED THE BAD PHRASE, AND THE AD DREW IT.
+      //
+      // It closed by naming the over-promise to avoid — that a subscription-fee
+      // refund is not "no profit, full refund". Dogfooded 2026-08-17: the guarantee
+      // ad came back reading "No profit? Full refund." The rule's own example, set
+      // at display size in a paid ad, promising to refund a business's ad spend
+      // whenever they fail to turn a profit — a far bigger commitment than the one
+      // the owner actually offers, and one a reader could hold them to.
+      //
+      // This repo already knows why (feedback_image_prompts_positive_and_short): a
+      // named prohibition summons the thing. The rule is now the POSITIVE shape a
+      // promise has to keep — say what is refunded, and what triggers it — with no
+      // wrong version written down to be copied.
+      + "A PROMISE NAMES WHAT IS PROMISED AND WHAT TRIGGERS IT. Shortening is where a guarantee "
+      + "quietly grows: keep the THING that comes back (the subscription fee, the first month) and "
+      + "the CONDITION that returns it (the ads didn't earn that fee back), because a reader is "
+      + "owed exactly what these words say and nothing less. If both do not fit in the picture, "
+      + "put the smaller, true version there and let the primary text carry the full terms.",
     ),
   /**
    * ⚠️ THE SHOT TYPE IS A JUDGEMENT, AND IT USED TO BE A SLOT NUMBER.
