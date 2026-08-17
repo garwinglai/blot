@@ -114,6 +114,20 @@ async function say(content) {
     method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie },
     body: JSON.stringify({ conversationId, content }),
   });
+  /**
+   * ⚠️ AN EMPTY ACCOUNT IS FATAL, NOT A RETRY. Every turn 402s, so the nudge loop
+   * burns nine identical requests and then waits 22 minutes for images that
+   * cannot exist — 40 minutes to learn a balance was zero (garwing@blot.dev,
+   * 2026-08-17). Stop on the first one and say what it costs to continue.
+   */
+  if (res.status === 402) {
+    const body = await res.json().catch(() => ({}));
+    console.error(
+      `\n✗ OUT OF CREDITS on ${EMAIL} — balance ${body.balance ?? "?"}, plan ${body.plan ?? "?"}.`
+      + `\n  Nothing can be generated on this account. Top it up and re-run.\n`,
+    );
+    process.exit(2);
+  }
   if (!res.ok) return `‼ HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`;
   /**
    * ⚠️ A DROPPED STREAM MUST NOT KILL THE PROCESS. Undici throws `TypeError:
