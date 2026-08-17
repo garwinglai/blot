@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import ChallengeCard from "./ChallengeCard";
 import ChallengeModal from "./ChallengeModal";
 
@@ -14,13 +14,21 @@ import ChallengeModal from "./ChallengeModal";
 // gone, entrance animation included: a thing that is always there has nothing to
 // animate, and with the cookie banner deleted it has nothing to dodge either.
 //
-// What answers the phone-fold problem instead is the CARD's state, not its
-// presence. See `defaultExpanded` below: a phone gets the one-line bar, which is
-// small enough to share the fold with the hero.
-//
 // `defaultExpanded` for the landing page, where the offer IS the pitch and a
 // closed bar asks for a click before it says anything. In the app it stays a bar
 // until asked, because there it sits over work someone came here to do.
+//
+// ⚠️ IT OPENS EXPANDED ON EVERY SCREEN SIZE, PHONES INCLUDED, and once open it
+// stays open until the reader closes it. There was an effect here that collapsed
+// it on phones one frame after mount, so the offer that is supposed to be the
+// pitch arrived as a one-line bar and then appeared to shut itself. Anything
+// that closes this card without a tap is the same bug wearing a new hat — a
+// reader who did not ask for it to close reads it as the page taking the offer
+// away.
+//
+// The cost is real and accepted: open, the card covers a band of the bottom
+// right for as long as the reader stays. On a phone that overlaps the hero.
+// The offer is worth the overlap; that is the trade this line is making.
 //
 // `onOpenPlans` turns this into the in-app version: the details modal's CTA and
 // a button on the card both go to billing instead of signup. `onDismiss` adds
@@ -35,18 +43,9 @@ export default function ChallengeWidget({
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // `defaultExpanded` is a DESKTOP default, and this is the whole of the phone's
-  // answer to a fixed card over a single-column hero. Open, the card covers a
-  // 250px band for as long as the reader stays on the page; closed it is one
-  // line, which the fold can carry. So a phone gets the bar at load and opens it
-  // on tap, rather than getting nothing at all until it scrolls.
-  //
-  // Collapsed after mount rather than in the initial state, so the server and
-  // the client render the same tree. The swap is one frame on first paint.
-  useEffect(() => {
-    if (!defaultExpanded) return;
-    if (window.matchMedia("(max-width: 767px)").matches) setIsExpanded(false);
-  }, [defaultExpanded]);
+  // No effect here on purpose. `isExpanded` starts at `defaultExpanded` and only
+  // ever changes through onToggle below — which is to say, only when a person
+  // taps it.
 
   return (
     <>
