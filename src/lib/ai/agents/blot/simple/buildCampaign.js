@@ -303,9 +303,25 @@ export function createBuildCampaignTool(context) {
       // word "exactly" reads as BOTH "don't touch my image" and "copy this
       // layout". So the direction that destroys the owner's work now needs
       // evidence, in the same currency proposeAdScenes already uses for its own
-      // overrides: words they really typed. That is satisfiable exactly when the
-      // ask is real ("make one like this" is itself the quote), and impossible
-      // when they said the opposite.
+      // overrides: words they really typed.
+      //
+      // ⚠️⚠️ KNOW EXACTLY HOW FAR THIS GOES — IT IS A BACKSTOP, NOT THE FIX.
+      //
+      // It proves the owner TYPED those words. It cannot prove they typed them
+      // ABOUT THIS IMAGE, and a multi-ad brief is full of real sentences that
+      // authorize nothing here: "Run ad 1 as-is, generate ad 2 fresh" contains a
+      // genuine, verbatim request to generate. Live on 2026-08-17 this gate was
+      // deployed and a finished ad was regenerated anyway, two images made for a
+      // two-ad campaign, on a brief that said "do not recreate it".
+      //
+      // So this catches an INVENTED justification — the failure proposeAdScenes was
+      // built for, where the model writes the owner's words for them. It does not
+      // catch a real-but-irrelevant one. Judging relevance is a judgment call and
+      // belongs to an LLM read (facts → LLM → guardrail), which was weighed and
+      // deliberately not built: the wording fix in buildSimplePrompt is what
+      // actually holds today, and every pass here is logged so a recurrence
+      // surfaces. Do not read this gate as a guarantee, and do not let a future
+      // change lean on it as one.
       //
       // Returns rather than auto-correcting. Both wrong guesses are destructive —
       // regenerating loses their ad, force-dropping-in loses the new one they

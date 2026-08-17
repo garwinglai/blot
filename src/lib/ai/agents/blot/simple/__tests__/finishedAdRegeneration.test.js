@@ -105,6 +105,38 @@ describe("a real ask for a new image still gets through", () => {
   });
 });
 
+/**
+ * ⚠️⚠️ THE HOLE, WRITTEN DOWN ON PURPOSE.
+ *
+ * Everything above can read as though this gate is airtight. It is not, and a
+ * live run proved it while the gate was deployed: a finished ad was regenerated
+ * anyway, two images made for a two-ad campaign, on a brief that said "do not
+ * recreate it".
+ *
+ * The reason is here. The check asks "did they type these words", never "did they
+ * type them about THIS image" — and a multi-ad brief is full of real sentences
+ * that authorize nothing about ad 1. This test asserts the CURRENT behaviour so
+ * nobody discovers the limit from a wrong ad, and so anyone who later builds the
+ * relevance read (an LLM judgment, weighed and deliberately deferred) finds the
+ * exact case to flip.
+ *
+ * If this test starts failing because the quote is now rejected, that is the hole
+ * being closed. Update it; do not restore it.
+ */
+describe("what this gate CANNOT do", () => {
+  it("accepts a real quote that was never about this image", () => {
+    const brief = "Run that image exactly as-is for ad 1. Do not recreate it. Generate ad 2 fresh.";
+    expect(gate({
+      history: owner(brief),
+      mapping: [{
+        ad_index: 0, asset_id: AD, use: "replicate",
+        // Verbatim from the owner — and about the OTHER ad entirely.
+        owner_said: "Generate ad 2 fresh",
+      }],
+    })).toEqual([]);
+  });
+});
+
 describe("what the gate deliberately leaves alone", () => {
   it("ignores images the vision pass never called finished ads", () => {
     expect(gate({
