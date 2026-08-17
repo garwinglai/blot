@@ -417,6 +417,75 @@ describe("build_campaign", () => {
     expect(mapping[0].asset_id).toBe("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
   });
 
+  /**
+   * ⚠️ THE OWNER'S FINISHED AD, REGENERATED ANYWAY — against the REAL tool.
+   *
+   * finishedAdRegeneration.test.js covers this decision exhaustively but does it
+   * over a local copy of the rule, which is only ever as good as the copy. This
+   * one runs build_campaign itself, so the wiring is what is under test: that the
+   * gate is reached, that it reads context.history, and that it stops the build
+   * instead of reporting and continuing.
+   *
+   * The shipped failure, verbatim: the owner said "Do not generate a new image for
+   * it, do not recreate it, just use those exact pixels", Blot answered "Image runs
+   * pixel-for-pixel unchanged", and then sent use:"replicate".
+   */
+  const FINISHED = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const finishedAdCtx = (said) => ctxFor(baseArgs.angles, {
+    history: [{ role: "user", content: said }],
+    sharedImages: [{ asset_id: FINISHED, image_kind: "finished_ad", ad_ready: true }],
+  });
+
+  it("refuses to regenerate a finished ad the owner asked to run as-is", async () => {
+    vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit("bbbbbbb1-1111-1111-1111-111111111111"));
+    const tool = createBuildCampaignTool(finishedAdCtx(
+      "Run that image exactly as-is. Do not generate a new image for it, do not recreate it.",
+    ));
+    const out = JSON.parse(await tool.execute({
+      ...baseArgs,
+      budget_origin: "user_stated",
+      asset_mapping: [
+        { ad_index: 0, source: "library", asset_id: FINISHED, use: "replicate", reasoning: "" },
+      ],
+    }));
+    expect(out.error).toMatch(/regenerated instead of run/i);
+    expect(out.finished_ads_being_regenerated[0].asset_id).toBe(FINISHED);
+    // Nothing was built — a bounce must not leave a half-made campaign behind.
+    expect(applyAssetMapping).not.toHaveBeenCalled();
+    expect(flippedToGenerating()).toBe(false);
+  });
+
+  it("builds when the owner's own words asked for a new image", async () => {
+    vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit("bbbbbbb2-2222-2222-2222-222222222222"));
+    const tool = createBuildCampaignTool(finishedAdCtx(
+      "Here's my old ad, make one like this for the new product",
+    ));
+    const out = JSON.parse(await tool.execute({
+      ...baseArgs,
+      budget_origin: "user_stated",
+      asset_mapping: [{
+        ad_index: 0, source: "library", asset_id: FINISHED, use: "like_this",
+        owner_said: "make one like this for the new product", reasoning: "",
+      }],
+    }));
+    expect(out.error).toBeUndefined();
+    expect(applyAssetMapping).toHaveBeenCalled();
+  });
+
+  it("builds when it is mapped drop_in, which is what they asked for", async () => {
+    vi.mocked(runCampaignPlanEmit).mockResolvedValue(okEmit("bbbbbbb3-3333-3333-3333-333333333333"));
+    const tool = createBuildCampaignTool(finishedAdCtx("just use those exact pixels"));
+    const out = JSON.parse(await tool.execute({
+      ...baseArgs,
+      budget_origin: "user_stated",
+      asset_mapping: [
+        { ad_index: 0, source: "library", asset_id: FINISHED, use: "drop_in", reasoning: "" },
+      ],
+    }));
+    expect(out.error).toBeUndefined();
+    expect(vi.mocked(applyAssetMapping).mock.calls[0][1][0].use).toBe("drop_in");
+  });
+
   // ── "reference" the WORD vs "reference" the SOURCE ────────────────────────
   //
   // The dogfood failure, from the real transcript: the user #-mentioned a library

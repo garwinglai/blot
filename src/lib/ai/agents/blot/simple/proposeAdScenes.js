@@ -42,6 +42,7 @@ import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
 import { resolveReviewProof, canQuoteCustomer, reviewsFromAnchors } from "@/lib/ads/creative/resolveReviewProof";
 import { VIDEO_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
+import { ownerWords, ownerReallySaid } from "./ownerQuote";
 
 const MAX_ADS = 12;
 
@@ -636,21 +637,15 @@ export function createProposeAdScenesTool(context) {
         // Fails OPEN only when there is no user history to check against, which
         // does not happen on a real turn — a check that cannot run must not
         // silently refuse every legitimate opt-out.
-        const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-        const userSaid = norm(
-          (context.history || [])
-            .filter((m) => m?.role === "user")
-            .map((m) => (typeof m?.content === "string" ? m.content : ""))
-            .join("  "),
-        );
+        // The check itself lives in ownerQuote.js — build_campaign gates a different
+        // override with the same question, and two copies of "did they really say
+        // this" would drift apart exactly where being wrong costs the most.
+        const userSaid = ownerWords(context.history);
         const unverifiedQuotes = [];
         const excused = new Set();
         for (const e of images_not_being_copied || []) {
           if (!e?.asset_id || typeof e.owner_said !== "string" || !e.owner_said.trim()) continue;
-          const quote = norm(e.owner_said);
-          // 8 chars of normalized text, so "ok" or "no" cannot match half the
-          // conversation by accident.
-          if (!userSaid || (quote.length >= 8 && userSaid.includes(quote))) {
+          if (ownerReallySaid(userSaid, e.owner_said)) {
             excused.add(e.asset_id);
           } else {
             unverifiedQuotes.push({ asset_id: e.asset_id, quoted: e.owner_said });

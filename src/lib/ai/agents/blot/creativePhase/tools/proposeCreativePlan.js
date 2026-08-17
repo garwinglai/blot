@@ -153,6 +153,22 @@ export const assetMappingSchema = z.object({
   // drop_in for any image the vision pass did not call ad-ready.
   use: z.enum(["drop_in", "replicate", "like_this", "seed"])
     .describe("How to use the image for this ad. drop_in = their finished ad, used exactly as-is (no generation). replicate = keep the reference ad's EXACT layout, crop, lighting and text placement, swapping in only the user's product and words — for \"copy this ad\", \"replicate it exactly\", \"same layout\". like_this = recreate the look and feel but RESTAGE the scene — for \"something like this\", \"in that style\". seed = generate a fresh scene using this image as the product base. replicate vs like_this is the USER'S call, not yours — ask them in one line if their wording hasn't already settled it."),
+  // ⚠️ EVIDENCE FOR ONE SPECIFIC OVERRIDE, AND ONLY THAT ONE.
+  //
+  // An image the vision pass calls a FINISHED AD defaults to drop_in: the owner
+  // already made an ad, and running it costs nothing and matches what they have.
+  // Choosing to GENERATE instead (replicate / like_this / seed) throws that work
+  // away and spends their money, so it is the one direction that has to be asked
+  // for. Dogfooded 2026-08-17: the owner wrote "Do not generate a new image for
+  // it, do not recreate it, just use those exact pixels", Blot agreed in chat
+  // ("Image runs pixel-for-pixel unchanged"), then sent use:"replicate" and
+  // returned an image that looked nothing like their file.
+  //
+  // Their words are the only thing that can authorize it, and build_campaign
+  // checks this against what they really typed — paraphrase and invention fail.
+  // Leave it null in every other case; it is not a general-purpose reason field.
+  owner_said: z.string().nullable().default(null)
+    .describe("ONLY when using a FINISHED AD (ad-ready) for generation instead of running it as-is: the words the USER actually typed asking for a new image, quoted verbatim. This is checked against their real messages — do not paraphrase, do not write it yourself, and do not quote yourself. If they never asked for a new image, use drop_in and leave this null."),
   reasoning: z.string(),
 });
 

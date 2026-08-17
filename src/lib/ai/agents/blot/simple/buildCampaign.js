@@ -34,6 +34,7 @@ import { getAdAndAngleCounts } from "@/lib/ads/draft/getAdAndAngleCounts";
 import { resolveAssetMedia, resolveAssetIdAliases } from "@/services/assets/resolveAssetUrls";
 import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
 import { getPlanLandingUrl, getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
+import { ownerWords, ownerReallySaid } from "./ownerQuote";
 
 export function createBuildCampaignTool(context) {
   const { supabase, userId } = context;
@@ -282,6 +283,72 @@ export function createBuildCampaignTool(context) {
         if (m.asset_id && adReadyIds.has(m.asset_id)) continue;
         demotedDropIns.push(m.asset_id || m.url);
         m.use = "replicate";
+      }
+
+      // ⚠️⚠️ THE MIRROR OF THE GUARD ABOVE, AND THE HALF THAT WAS MISSING.
+      //
+      // That one stops a raw screenshot being published as an ad. This one stops
+      // the opposite and more insulting failure: the owner hands over an ad they
+      // already finished, asks for it to run untouched, and we regenerate it.
+      //
+      // Dogfooded 2026-08-17 on a brief with no ambiguity left in it — "Do not
+      // generate a new image for it, do not recreate it, just use those exact
+      // pixels". Blot read it correctly and said so: "Ad 1 ... Image runs
+      // pixel-for-pixel unchanged." Then it sent use:"replicate", spent a
+      // generation, and produced an image bearing no resemblance to their file.
+      // The drop_in machinery was fine the whole time. It was simply not called,
+      // and nothing anywhere compared the promise to the request.
+      //
+      // Prose could not fix this — the guidance already said it plainly, and the
+      // word "exactly" reads as BOTH "don't touch my image" and "copy this
+      // layout". So the direction that destroys the owner's work now needs
+      // evidence, in the same currency proposeAdScenes already uses for its own
+      // overrides: words they really typed. That is satisfiable exactly when the
+      // ask is real ("make one like this" is itself the quote), and impossible
+      // when they said the opposite.
+      //
+      // Returns rather than auto-correcting. Both wrong guesses are destructive —
+      // regenerating loses their ad, force-dropping-in loses the new one they
+      // wanted — so the model is sent back to pick, inside the same turn. The
+      // owner sees Blot get it right, not a refusal.
+      //
+      // ⚠️ AND IT FAILS OPEN WITH NO HISTORY, matching ownerQuote's contract. With
+      // nothing the owner typed to check against, this cannot tell an unauthorized
+      // regeneration from a legitimate one, and a check that cannot run must not
+      // refuse every build. On a real turn the brief itself is history.
+      const saidByOwner = ownerWords(context.history);
+      const unauthorizedRegen = [];
+      for (const m of saidByOwner ? effectiveMapping : []) {
+        if (m.use === "drop_in") continue;
+        if (!m.asset_id || !adReadyIds.has(m.asset_id)) continue;
+        if (m.asset_id && sharedVideoIds.includes(m.asset_id)) continue;
+        if (ownerReallySaid(saidByOwner, m.owner_said)) continue;
+        unauthorizedRegen.push({
+          asset_id: m.asset_id,
+          use_requested: m.use,
+          quoted: typeof m.owner_said === "string" && m.owner_said.trim() ? m.owner_said : null,
+        });
+      }
+      if (unauthorizedRegen.length > 0) {
+        return JSON.stringify({
+          error: "A finished ad the owner shared is set to be regenerated instead of run.",
+          finished_ads_being_regenerated: unauthorizedRegen,
+          fix:
+            "Each of these is an ad the owner already made. Running it costs nothing and is "
+            + "what they have; generating over it spends their money and hands back something "
+            + "else. Set use: \"drop_in\" and write the copy around their image. "
+            + "If they genuinely DID ask for a new image from it, put their exact words in "
+            + "`owner_said` on that entry and call again — it is checked against their real "
+            + "messages, so paraphrase, your own wording, and anything you said yourself will "
+            + "all fail. If they never asked, they have not asked: use drop_in.",
+          note_on_the_word_exactly:
+            "\"Run it exactly as-is\" is drop_in. \"Copy it exactly\" is replicate. The word "
+            + "\"exactly\" appears in both and never decides it — whether they want a NEW "
+            + "picture at all is what decides it.",
+          say_nothing_about_these:
+            "Do NOT tell the owner anything was built or that their image is running — nothing "
+            + "has been. Fix the mapping and call build_campaign again.",
+        });
       }
       // Counts every entry that binds an image, keyed by whatever identifies it.
       // Reference entries carry `asset_id: null` by design, so keying on asset_id
