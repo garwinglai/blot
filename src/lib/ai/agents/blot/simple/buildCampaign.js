@@ -322,7 +322,20 @@ export function createBuildCampaignTool(context) {
         if (m.use === "drop_in") continue;
         if (!m.asset_id || !adReadyIds.has(m.asset_id)) continue;
         if (m.asset_id && sharedVideoIds.includes(m.asset_id)) continue;
-        if (ownerReallySaid(saidByOwner, m.owner_said)) continue;
+        if (ownerReallySaid(saidByOwner, m.owner_said)) {
+          // ⚠️ AUDIT THE PASSES, NOT JUST THE BLOCKS. This gate can be satisfied by
+          // a quote, and a quote is only as good as its relevance: the check proves
+          // the owner typed those words, not that they typed them ABOUT this image.
+          // A brief that says "run ad 1 as-is, generate ad 2 fresh" contains real
+          // sentences pointing both ways. So every pass records what bought it,
+          // which is the only way anyone finds out that a quote was doing work it
+          // should not have been.
+          console.warn(
+            `[buildCampaign] finished ad ${m.asset_id} regenerated as "${m.use}" on the owner's words: `
+            + `"${String(m.owner_said).slice(0, 120)}"`,
+          );
+          continue;
+        }
         unauthorizedRegen.push({
           asset_id: m.asset_id,
           use_requested: m.use,
