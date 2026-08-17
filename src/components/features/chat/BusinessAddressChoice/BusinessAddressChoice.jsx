@@ -69,6 +69,10 @@ export default function BusinessAddressChoice({ reason, onConfirm, disabled }) {
           value=""
           onSelect={setSelected}
           autoCommit
+          surface="chat_card"
+          // No cities control on this card, so the honest advice is to tell Blot
+          // in chat — it can target a city without any address at all.
+          unavailableHint="Address lookup is unavailable right now. Tell Blot which city you serve instead and it can target that directly."
           placeholder="Start typing, then pick your address"
           disabled={disabled || busy}
         />

@@ -19,6 +19,27 @@ import { MapPinIcon, PencilSquareIcon, TrashIcon } from "@heroicons/react/24/out
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
 
+/**
+ * Tell the server the widget degraded, once per mount.
+ *
+ * We decided against a server-side geocoder on the argument that city targeting
+ * covers the same need without coordinates — a judgement made with no data on how
+ * often this actually fails. This is that data. Fire-and-forget: a diagnostic must
+ * never be the reason someone can't enter their address.
+ */
+function reportLoadFailure(reason, surface) {
+  try {
+    fetch("/api/diagnostics/address-autocomplete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason, surface }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    /* diagnostics are never load-bearing */
+  }
+}
+
 let mapsLoaderPromise = null;
 
 /**
@@ -85,6 +106,15 @@ export function AddressAutocomplete({
   placeholder = "Enter your business address",
   disabled,
   className = "",
+  // Names the screen this instance is on, so the diagnostic can tell a Brand Kit
+  // failure from a chat-card one without guessing from timestamps.
+  surface = "unknown",
+  // What to tell the user when addresses can't be verified here. Callers that
+  // have a working alternative on screen (Brand Kit has "cities you serve") point
+  // at it; the rest fall back to the generic line.
+  unavailableHint = null,
+  // False when the saved address has no coordinates — see the warning below.
+  verified = true,
 }) {
   const containerRef = useRef(null);
   const elementRef = useRef(null);
@@ -105,6 +135,30 @@ export function AddressAutocomplete({
     if (value) setSnapshot(value);
   }, [value]);
   const displayValue = value || snapshot;
+
+  // ⚠️ `editing` starts from whether there WAS a value at mount, and the brand kit
+  // loads async — so on a cold render the address is absent, the field opens in
+  // edit mode, and when the real address arrives moments later nothing switches it
+  // back. The owner sees an empty box above a saved address. Only the none →
+  // present transition is watched, so a user who deliberately clicked Edit is
+  // never yanked out of it. LocalPanel already does exactly this; this component
+  // was the copy that missed it.
+  const prevValue = useRef(value);
+  useEffect(() => {
+    if (value && !prevValue.current) setEditing(false);
+    prevValue.current = value;
+  }, [value]);
+
+  // ⚠️ THE DEAD STATE: not editing, and nothing to display. The read-only row
+  // needs a value to render, so this falls through to the editing markup — but the
+  // effect that mounts the Google widget early-returns while `editing` is false,
+  // so the container stays empty and the user gets an inert box with no input, no
+  // address and no way forward. Whatever produced it (a value that never arrived,
+  // a save that committed nothing), reopening the editor is always the right
+  // recovery, so make the state unreachable rather than trusting nothing lands in it.
+  useEffect(() => {
+    if (!editing && !displayValue) setEditing(true);
+  }, [editing, displayValue]);
 
   // Commit a picked place. In autoCommit mode fire onSelect + show it right away;
   // otherwise buffer it for the internal Save button. Held in a ref so the
@@ -138,6 +192,7 @@ export function AddressAutocomplete({
           console.warn("[AddressAutocomplete] importLibrary(places) failed:", err);
           setFailureReason(err?.message || "Places library failed to load");
           setLoadFailed(true);
+          reportLoadFailure(err?.message || "importLibrary(places) failed", surface);
           return;
         }
         const el = new PlaceAutocompleteElement();
@@ -231,18 +286,43 @@ export function AddressAutocomplete({
           console.warn("[AddressAutocomplete]", err.message);
           setFailureReason(err?.message || "Google Maps failed to load");
           setLoadFailed(true);
+          reportLoadFailure(err?.message || "Google Maps failed to load", surface);
         }
       });
 
     return () => {
       cancelled = true;
-      if (container) container.replaceChildren();
+      // ⚠️ REMOVE ONLY WHAT WE ADDED. This used to call
+      // `container.replaceChildren()`, which wipes every child of that node —
+      // and React reuses the node. Leaving edit mode renders the read-only row
+      // into the SAME div (same element type, same position, so reconciliation
+      // keeps the DOM node), React inserts the pin, address and Edit button, and
+      // then this cleanup runs after commit and deletes all three. The result was
+      // an empty bordered box sitting over a perfectly good saved address — it
+      // only looked right after a reload, because a reload has no prior edit
+      // session and therefore no cleanup to run. Diagnosed 2026-08-17 from two
+      // screenshots with identical state and different DOM.
+      const el = elementRef.current;
+      if (el?.parentNode === container) container.removeChild(el);
       elementRef.current = null;
     };
-  }, [editing]);
+  }, [editing, surface]);
 
+  /**
+   * ⚠️ SNAPSHOT BEFORE COMMITTING, or the row goes blank on save. The autoCommit
+   * path has always done this; this one did not, so after clicking Save the
+   * component held no local copy of the address and depended entirely on the
+   * parent's `value` coming back. Brand Kit's save is optimistic and debounced, so
+   * for that gap `displayValue` is empty, the read-only row can't render, and the
+   * field falls through to the blank autocomplete — the address visibly vanishes
+   * and only a page refresh brings it back. Reported live 2026-08-17.
+   *
+   * Keeping the two commit paths symmetrical is the actual fix; the parent's value
+   * then only ever confirms what is already on screen.
+   */
   const handleSave = () => {
     if (pending) {
+      setSnapshot(pending.line1 || "");
       onSelect?.(pending);
       setPending(null);
     }
@@ -263,9 +343,17 @@ export function AddressAutocomplete({
     onRemove?.();
   };
 
-  // Fallback: plain text input + Save/Cancel when Google Maps fails to load
-  // or the Places library can't be imported. We still let the user save a typed
-  // address so the flow isn't blocked; downstream geocoding can be done later.
+  // Fallback: plain text input + Save/Cancel when Google Maps fails to load or
+  // the Places library can't be imported. The typed address still saves — it is
+  // real business data and the flow must not dead-end — but the copy no longer
+  // implies it will work for targeting.
+  //
+  // ⚠️ IT USED TO SAY "Type your address and save", FULL STOP. That reads as "this
+  // works". It does not: radius targeting needs coordinates, a typed line has
+  // none, and the campaign would come back asking for a location the owner had
+  // just entered — the loop reported on 2026-08-16. Naming the limit and pointing
+  // at the control that does work (cities, which need no coordinates) is the
+  // difference between a degraded path and a confusing one.
   if (loadFailed) {
     return (
       <div className={className}>
@@ -281,7 +369,8 @@ export function AddressAutocomplete({
           />
         </div>
         <p className="text-[11px] text-ink/50 mt-1 leading-snug">
-          Address suggestions unavailable{failureReason ? `: ${failureReason}` : ""}. Type your address and save.
+          {unavailableHint
+            || "Address lookup is unavailable right now, so an address typed here can't be used to target a radius. You can still save it as a record."}
         </p>
         <div className="flex items-center justify-end gap-2 mt-2">
           {displayValue && (
@@ -316,9 +405,25 @@ export function AddressAutocomplete({
   if (!editing && displayValue) {
     return (
       <div className={className}>
-        <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate/20 bg-paper">
-          <MapPinIcon className="w-4 h-4 text-slate/50 shrink-0 self-center" />
-          <span className="text-[13px] text-ink flex-1 truncate self-center">{displayValue}</span>
+        {/* ⚠️ `min-w-0` IS LOAD-BEARING, not tidiness. A flex child defaults to
+            min-width:auto, so `flex-1 truncate` can resolve to zero width inside a
+            constrained row — and because truncate sets overflow:hidden, a zero-width
+            item hides its text COMPLETELY rather than clipping it with an ellipsis.
+            The row then renders as an empty box with a saved address inside it,
+            which is exactly what was reported on 2026-08-17: the diagnostic showed
+            editing=false and a 41-character value while the field looked blank. */}
+        {/* ⚠️ KEYED SO REACT NEVER REUSES THIS NODE for the widget container below.
+            Both branches render a div in the same slot, so reconciliation keeps the
+            same DOM element across the edit → display switch — which is how an
+            imperative `replaceChildren` in the widget's cleanup came to delete this
+            row's contents. The cleanup is precise now; distinct keys mean React
+            can't hand the two a shared node in the first place. */}
+        <div
+          key="address-display"
+          className={`flex items-center gap-2 px-3 py-2 rounded-lg border bg-paper ${verified ? "border-slate/20" : "border-amber-500/40"}`}
+        >
+          <MapPinIcon className={`w-4 h-4 shrink-0 ${verified ? "text-slate/50" : "text-amber-600"}`} />
+          <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{displayValue}</span>
           <button
             type="button"
             onClick={() => setEditing(true)}
@@ -329,6 +434,18 @@ export function AddressAutocomplete({
             Edit
           </button>
         </div>
+        {/* ⚠️ AN ADDRESS WITHOUT COORDINATES CANNOT TARGET ANYTHING, and until now it
+            looked identical to one that could. It is stored as a street line with
+            no lat/lng — which happens when the Places widget failed and the user
+            typed it — so a radius has no centre and the campaign comes back saying
+            it has no location, about the address sitting right there on screen.
+            Saying so here is what stops that from reading like a bug in Blot. */}
+        {!verified && (
+          <p className="mt-1.5 text-[11px] text-amber-700 leading-snug">
+            We couldn&apos;t pin this address to a map, so it can&apos;t be used to target a radius.
+            Re-enter it and pick from the suggestions, or set the cities you serve instead.
+          </p>
+        )}
         {onRemove && (
           <div className="mt-2 flex justify-start">
             <button
@@ -350,6 +467,7 @@ export function AddressAutocomplete({
   return (
     <div className={className}>
       <div
+        key="address-widget"
         ref={containerRef}
         className="w-full [&_gmp-place-autocomplete]:block [&_gmp-place-autocomplete]:w-full"
       />
