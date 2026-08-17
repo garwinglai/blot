@@ -468,7 +468,15 @@ export async function fusedEmitPlanDocument({
         ? `Past buyers (${audienceName})`
         : "Past buyers";
 
-  const productName = product?.name || ui.product_id_choice || "Campaign";
+  // ⚠️ FALL BACK TO THE BUSINESS, NOT TO A PLACEHOLDER. A plan with no pinned
+  // product used to name itself the literal string "Campaign", and that string is
+  // persisted into plan_data — so it reached Meta as a campaign actually called
+  // "Campaign" (observed 2026-08-17 on a live push, while a sibling plan built
+  // minutes earlier from the same brief was correctly named "Blot | Leads |
+  // Prospecting | 2026-08"). The advertiser's own name is always known and always
+  // better than a placeholder; "Campaign" now means we truly have nothing.
+  const productName =
+    product?.name || ui.product_id_choice || businessProfile?.business_name || "Campaign";
   // The objective the STRATEGIST chose (falls back to the intake's leadGen
   // signal only when no articulated choice exists). Drives top-level
   // plan_data.objective — what push, the campaign name, and the v5 math read.

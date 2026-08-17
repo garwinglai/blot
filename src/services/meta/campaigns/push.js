@@ -36,6 +36,7 @@ import { getAdSetDestination, getAdSetLeadFormId } from "@/lib/ads/plan/adSetAcc
 // same function. See resolveOptimization.js for why a second, mirrored copy is
 // the thing that broke a launch.
 import { resolveOptimization, resolveAdSetOptimization } from "@/lib/ads/plan/resolveOptimization";
+import { angleLabelFromId } from "@/lib/ads/plan/naming";
 import { resolveUrlParams, applyUrlParams } from "@/lib/ads/plan/trackingParams";
 import { attributionSpec } from "@/lib/ads/plan/attributionPresets";
 
@@ -705,6 +706,8 @@ async function pushFixedCreatives({
   for (const ad of readyAds) {
     const exp = expMap[ad.experiment_id] || {};
     const angleId = exp.angle_id || "";
+    // Words, not the stored slug — this name is read in Ads Manager.
+    const angleName = angleLabelFromId(angleId);
     // creative_experiments arrays hold { text, rationale } option objects
     // (see creativeBatchSchema.js). Meta only accepts plain strings, so
     // unwrap .text — falling back to the value itself for legacy rows that
@@ -785,7 +788,7 @@ async function pushFixedCreatives({
         message, headline, description, ctaType, leadFormId: adLeadFormId,
       });
       creative = await createCreative(accessToken, adAccountId, {
-        name: `${label} — ${angleId || "Video"} — ${ad.id.slice(0, 8)}`,
+        name: `${label} — ${angleName || "Video"} — ${ad.id.slice(0, 8)}`,
         objectStorySpec,
       });
       log("creative_created", { creativeId: creative.id, generatedAdId: ad.id, mode: "video" });
@@ -816,7 +819,7 @@ async function pushFixedCreatives({
         pageId, igUserId, link: adLinkUrl, message, ctaType, cards: resolvedCards,
       });
       creative = await createCreative(accessToken, adAccountId, {
-        name: `${label} — ${angleId || "Carousel"} — ${ad.id.slice(0, 8)}`,
+        name: `${label} — ${angleName || "Carousel"} — ${ad.id.slice(0, 8)}`,
         objectStorySpec,
       });
       log("creative_created", { creativeId: creative.id, generatedAdId: ad.id, mode: "carousel", cards: resolvedCards.length });
@@ -834,12 +837,12 @@ async function pushFixedCreatives({
 
       const creativeParams = placementSpec
         ? {
-            name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
+            name: `${label} — ${angleName || "Creative"} — ${ad.id.slice(0, 8)}`,
             objectStorySpec: placementSpec.objectStorySpec,
             assetFeedSpec: placementSpec.assetFeedSpec,
           }
         : {
-            name: `${label} — ${angleId || "Creative"} — ${ad.id.slice(0, 8)}`,
+            name: `${label} — ${angleName || "Creative"} — ${ad.id.slice(0, 8)}`,
             objectStorySpec: buildLinkAdSpec({
               pageId, igUserId, imageHash: ad.metadata?.meta_image_hash, imageUrl: ad.image_url, link: adLinkUrl,
               message, headline, description, ctaType, leadFormId: adLeadFormId,
@@ -855,7 +858,7 @@ async function pushFixedCreatives({
 
     for (const adSetId of targetMetaAdSetIds) {
       const metaAd = await createAd(accessToken, adAccountId, {
-        name: `${headline} — ${angleId || "Ad"}`,
+        name: `${headline} — ${angleName || "Ad"}`,
         adsetId: adSetId, creativeId: creative.id, status: "PAUSED",
       });
       createdAds.push({ generatedAdId: ad.id, metaAdId: metaAd.id });

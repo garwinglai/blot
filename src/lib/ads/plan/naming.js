@@ -185,6 +185,31 @@ export function ratioLabel(creative) {
   return clean(creative?.ratio) || null;
 }
 
+/**
+ * A stored angle_id back into words: `agency_level_output` → "Agency level output".
+ *
+ * ⚠️ FOR NAMES THAT LEAVE BLOT. The push writes ad names into Meta, where the
+ * owner reads them in Ads Manager next to their other campaigns, and it had only
+ * the slug to work with — so a real ad shipped named "3,000 free credits. No
+ * agency fees. — agency_level_output_at_a_fraction_of_the_price" (observed
+ * 2026-08-17). An internal id is not a name, and the convention at the top of
+ * this file is explicit that these are plain words, no codes.
+ *
+ * Prefer a real `angle.label` wherever one is in hand; this is the recovery path
+ * for the push, which only ever sees the id. Capped because Ads Manager truncates
+ * and a name nobody can read defeats the point.
+ */
+export function angleLabelFromId(angleId, { maxLength = 60 } = {}) {
+  const raw = clean(angleId).replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!raw) return "";
+  const sentence = raw.charAt(0).toUpperCase() + raw.slice(1);
+  if (sentence.length <= maxLength) return sentence;
+  // Cut on a word boundary so the tail is never a half-word.
+  const cut = sentence.slice(0, maxLength);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace > 20 ? cut.slice(0, lastSpace) : cut).trim();
+}
+
 /** {Angle} | {Format} | {Ratio} — override wins; ratio omitted when multi. */
 export function buildAdName(creative, { fallbackIndex } = {}) {
   const override = clean(creative?.name_override);
