@@ -114,3 +114,48 @@ describe("the repair takes the unit with the number", () => {
     expect(strip("a pill reading $59 / month", [])).toBe("a pill reading $59 / month");
   });
 });
+
+describe("an emptied quote takes its clause with it", () => {
+  /**
+   * ⚠️⚠️ THE STRIP COMMISSIONED WORSE NUMBERS THAN IT REMOVED.
+   *
+   * Removing the figure from `a cost line reading "$4.10"` left `a cost line
+   * reading ""` — a labelled slot with nothing in it, which is not a repaired
+   * scene but an instruction to invent. Dogfooded 2026-08-17: that exact scene
+   * rendered "$2,150" and "300% ROAS" in a live ad, performance claims for a
+   * product that has never run a campaign. One unsupported number went in and two
+   * worse ones came out.
+   */
+  const tidy = (s) => s
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\s+"(?![A-Za-z0-9])/g, '"')
+    .replace(/\s+([,.])/g, "$1")
+    .trim()
+    .replace(/(?:^|,)\s*[^,.]*?""/g, (m) => (m.startsWith(",") ? "," : ""))
+    .replace(/,\s*,/g, ",")
+    .replace(/,\s*([.])/g, "$1")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^\s*,\s*/, "")
+    .trim();
+
+  it("drops the whole clause, not just the number", () => {
+    const out = tidy('A card with a status pill reading "Active", a cost line reading "", and a bar.');
+    expect(out).not.toContain('""');
+    expect(out).not.toContain("cost line");
+    // The rest of the scene survives intact.
+    expect(out).toContain('a status pill reading "Active"');
+    expect(out).toContain("and a bar.");
+  });
+
+  it("leaves a scene with no emptied quotes completely alone", () => {
+    const scene = 'A card with a pill reading "Active" and a row labelled "Audience: Broad".';
+    expect(tidy(scene)).toBe(scene);
+  });
+
+  it("handles an emptied clause at the very start", () => {
+    const out = tidy('A cost line reading "", then a violet bar across the card.');
+    expect(out).not.toContain('""');
+    expect(out.startsWith(",")).toBe(false);
+    expect(out).toContain("then a violet bar");
+  });
+});

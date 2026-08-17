@@ -470,6 +470,27 @@ export async function artDirectAd({
         .replace(/\s+"(?![A-Za-z0-9])/g, '"')
         .replace(/\s+([,.])/g, "$1")
         .trim();
+      // ⚠️⚠️ AN EMPTIED QUOTE IS A BLANK CHEQUE, AND THE MODEL CASHES IT.
+      //
+      // Stripping the figure out of `a cost line reading "$4.10"` leaves `a cost
+      // line reading ""` — a labelled slot with nothing in it. That is not a
+      // repaired scene, it is an instruction to invent, and the render takes it:
+      // dogfooded 2026-08-17, this exact scene came back showing "$2,150" and
+      // "300% ROAS", performance claims for a product that has never run an ad.
+      // The strip meant to remove one unsupported number and instead commissioned
+      // two worse ones.
+      //
+      // So an emptied quote takes its whole clause with it. The clause is the run
+      // of words back to the previous comma or sentence start — "a cost line
+      // reading" is meaningless without its value, and the surrounding scene reads
+      // perfectly well one row shorter.
+      written = written
+        .replace(/(?:^|,)\s*[^,.]*?""/g, (m) => (m.startsWith(",") ? "," : ""))
+        .replace(/,\s*,/g, ",")
+        .replace(/,\s*([.])/g, "$1")
+        .replace(/\s{2,}/g, " ")
+        .replace(/^\s*,\s*/, "")
+        .trim();
       console.warn(`[artDirectAd] stripped invented figure(s) after retry: ${invented.join(", ")}`);
     }
     // Distinct from the catch below: the call SUCCEEDED and came back empty.
