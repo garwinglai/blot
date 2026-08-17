@@ -1,44 +1,29 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ArrowUpIcon } from "@heroicons/react/24/solid";
 import { GlowEffect } from "@/components/ui";
 import { GLOW_COLORS } from "@/constants/glowColors";
-import { HERO_PROMPTS } from "./heroChatContent";
-import HeroChatControls from "./HeroChatControls";
+import { HERO_CHAT_PILLS } from "./heroChatContent";
 
 // Matches the platform composer's masked border ring.
 const RING_RADIUS = "12px 12px 12px 0";
 
-// Deliberately slow. This sits above the fold next to two moving strips, so the
-// line has to read as a slideshow you can ignore, not something asking to be
-// watched. One swap every ~7.7s, and the fade itself is long enough that the
-// eye registers a dissolve rather than a cut.
-const HOLD_MS = 5500;
-const FADE_S = 1.1;
-
-// A committed @product / #image reference, styled like the real composer's chip.
-// No horizontal margin: the surrounding segments own their spacing, so a chip
-// followed by a comma doesn't render "Runners , $100/day".
-function MentionChip({ label }) {
-  return <span className="rounded bg-slate/25 px-1.5 py-0.5">{label}</span>;
-}
-
-// Landing-safe replica of the /home chat composer. It cycles three real asks,
-// each one fading in from above and out through the bottom. Decorative — the
-// whole card is a single control that opens signup, so it never dead-ends.
+// Landing-safe replica of the /home chat composer, showing what you can ask for
+// as suggestion chips. Decorative — the whole card is a single control that
+// opens signup, so it never dead-ends.
+//
+// This used to cycle three example prompts on a 5.5s fade. The chips replaced it
+// for two reasons. A rotating line shows one capability at a time, so a visitor
+// saw whichever one their timing gave them and never knew about the other two.
+// And the motion sat above the fold beside two other moving strips, competing
+// for attention with the headline it was supposed to support. Static chips say
+// more, in less time, without asking to be watched.
+//
+// It also used to carry a second row under the text — @ and # triggers and a
+// model picker — which cost a whole row of the fold to show three affordances
+// nobody can use on a landing page. Only the send button survived, and it moved
+// up beside the chips rather than holding a row of its own.
 export default function HeroChatDemo({ onOpenSignup }) {
-  const reduceMotion = useReducedMotion();
-  const [index, setIndex] = useState(0);
-
-  useEffect(() => {
-    if (reduceMotion) return;
-    const t = setTimeout(() => setIndex((n) => (n + 1) % HERO_PROMPTS.length), HOLD_MS);
-    return () => clearTimeout(t);
-  }, [index, reduceMotion]);
-
-  const segments = HERO_PROMPTS[reduceMotion ? 0 : index];
-
   return (
     <button
       type="button"
@@ -67,34 +52,41 @@ export default function HeroChatDemo({ onOpenSignup }) {
         </div>
 
         <div
-          className="relative border border-slate/50 bg-coal px-5 pt-4 pb-3 shadow-xl shadow-ink/10"
+          className="relative border border-slate/50 bg-coal px-5 py-4 shadow-xl shadow-ink/10"
           style={{ borderRadius: RING_RADIUS }}
         >
-          {/* min-h holds two lines so the card never resizes between a short
-              ask and one that wraps. */}
-          <div className="min-h-[52px] text-[15px] leading-relaxed text-cream">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.span
-                key={index}
-                className="block"
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 10 }}
-                transition={{ duration: FADE_S, ease: "easeInOut" }}
-              >
-                {segments.map((seg, i) =>
-                  seg.mention ? (
-                    <MentionChip key={i} label={seg.mention} />
-                  ) : (
-                    <span key={i}>{seg.text}</span>
-                  )
-                )}
-                <span className="ml-px inline-block w-px text-cream/70">|</span>
-              </motion.span>
-            </AnimatePresence>
-          </div>
+          {/* The send button is the LAST item of the same wrapping row as the
+              chips, not a column beside them. As a sibling column it reserved
+              40px plus a gap on every line, so the chips never got the full
+              width and the row above the button sat half empty. Wrapped in with
+              them and pushed over by ml-auto, it takes the leftover of whatever
+              the last row is, and lands bottom right either way.
 
-          <HeroChatControls />
+              The chips are half-width on phones and auto from sm, and that swap
+              is load-bearing. A 360px card is 272px wide inside its padding
+              while "Research competitors" alone measures 158px, so left to size
+              themselves the chips go one per line and the card grows to four
+              rows. basis-[calc(50%-0.25rem)] holds the 2x2 at any phone width by
+              fixing the column and letting a long label wrap to two lines INSIDE
+              its chip. From sm there is room for real chips, so they go back to
+              sizing to their text and the row fills properly.
+
+              Spans, not buttons, and the row inherits the card's aria-hidden.
+              The whole card is one control, so nothing may nest inside it. */}
+          <div className="flex flex-wrap items-center gap-2 text-[13px]">
+            {HERO_CHAT_PILLS.map((pill) => (
+              <span
+                key={pill}
+                className="flex min-w-0 basis-[calc(50%-0.25rem)] items-center justify-center rounded-full border border-slate/40 px-3 py-1.5 text-center text-cream/90 sm:inline-block sm:basis-auto sm:text-left"
+              >
+                {pill}
+              </span>
+            ))}
+
+            <span className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-paper text-ink">
+              <ArrowUpIcon className="h-5 w-5" />
+            </span>
+          </div>
         </div>
       </div>
     </button>

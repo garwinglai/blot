@@ -107,7 +107,7 @@ function RecCard({ rec }) {
       </div>
       <div className="mt-3 flex items-center justify-end gap-2">
         <span className="rounded-lg px-3 py-1.5 text-[12px] text-slate">Deny</span>
-        <span className="rounded-lg bg-coal px-3 py-1.5 text-[12px] font-medium text-cream">
+        <span className="rounded-lg bg-plum px-3 py-1.5 text-[12px] font-medium text-cream">
           {rec.cta}
         </span>
       </div>

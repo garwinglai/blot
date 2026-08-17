@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import { CheckIcon } from "@heroicons/react/24/solid";
 import { HERO_V2 } from "@/content/landing-v2";
 import { SIGNUP_GRANT } from "@/lib/billing/creditConfig";
@@ -16,7 +17,6 @@ export default function HeroV2({ onOpenSignup }) {
     metaEyebrow,
     headline,
     subhead,
-    approval,
     ctaPrimary,
     proofPoints,
     marquee,
@@ -69,14 +69,27 @@ export default function HeroV2({ onOpenSignup }) {
 
           ⚠️ All of the above only holds while the words FIT inside that
           min-height. Once the column is taller than the anchor, content height
-          wins and the anchor stops doing anything — so every line added here is
-          paid for in ad strip. Splitting the subhead into two paragraphs cost 65px
-          and pushed a 390x844 iPhone from 71% to 84%; the mb-4/mb-6/mt-5 mobile
-          gaps below (each with an md: original beside it) buy 36px of that back
-          and put it at 75%, which is the number this whole rule was tuned to.
-          Measured, not guessed: 390 and 412 sit on or inside the anchor, a 375
-          iPhone SE runs 101px over it and starts its strip at 83%. If the fold
-          copy grows again, re-measure the SE first — it is the one that breaks. */}
+          wins, the anchor stops doing anything, and every extra line is paid for
+          in ad strip. Every phone currently sits inside it, measured rather than
+          assumed: 360/375/390/412/430 come in at 20/26/3/52/89px of headroom.
+
+          390 is the binding case, and it is binding by 3px — re-measure it
+          before adding a word or a pixel anywhere above. It is the width where
+          the headline has already gone fluid but the subhead still needs three
+          rows, so it carries the most type in the least room.
+
+          That headroom is also why the gaps are two-tier. Slack does not become
+          air BETWEEN the blocks, it pools above and below them, because this
+          column is centred — so a wide phone was showing 172px of empty paper
+          wrapped around a tight clump of text. The base gaps (mb-8/mb-8/mb-12
+          and mt-9 on the checklist) spend that headroom on rhythm, and
+          `max-[380px]:` runs a tighter set on the narrow phones that cannot
+          afford them.
+
+          ⚠️ 3px at 390 is the entire budget. An avatar-and-count pill under the
+          CTA was built and then pulled, and it cost ~53px on its own — enough to
+          take every phone negative and force both gap tiers down to pay for it.
+          Anything of that size arriving here needs something else to leave. */}
       <div className="flex min-h-[calc(75svh-11rem)] min-w-0 flex-col items-center justify-center text-center md:min-h-0 lg:items-start lg:text-left">
         {/* This line carries the two facts the headline no longer says: which
             platform, and that a person stays in the loop. It was styled as fine
@@ -96,7 +109,7 @@ export default function HeroV2({ onOpenSignup }) {
             It still must not compete with the h1 below it: this stays uppercase
             at 13px against a 44px headline, so it reads as a label on the page,
             not a second headline. */}
-        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white/80 px-4 py-2 shadow-sm backdrop-blur-md md:mb-6">
+        <div className="mb-8 inline-flex items-center gap-2 rounded-full border border-ink/15 bg-white/80 px-4 py-2 shadow-sm backdrop-blur-md max-[380px]:mb-4 md:mb-6">
           <span className="text-xs font-semibold uppercase tracking-[0.14em] text-ink md:text-[13px]">
             {metaEyebrow.pre}
           </span>
@@ -106,31 +119,60 @@ export default function HeroV2({ onOpenSignup }) {
           </span>
         </div>
 
-        {/* 2.375rem on mobile, up from 2rem. The hook is the one thing the fold
-            has to land, and at 32px it read as body copy sized up rather than as
-            a headline.
-
-            One string, rendered whole. This used to be `{pre}<span
+        {/* One string, rendered whole. This used to be `{pre}<span
             class="text-plum">{accent}</span>{post}` so a phrase could carry the
             brand colour; the headline no longer accents anything, and keeping
-            the split would have meant shipping an empty span on every render. */}
-        <h1 className="mb-4 text-balance text-[2.375rem] font-semibold leading-[1.05] tracking-[-0.03em] text-ink md:mb-6 md:text-[2.75rem]">
-          {headline}
+            the split would have meant shipping an empty span on every render.
+
+            The size is fluid on phones because the LINE COUNT is the
+            requirement, not the size. A headline that breaks to three rows reads
+            as three fragments, and at a fixed 2.375rem this one did exactly that
+            on every phone narrower than a Pro Max. The size a phone can carry in
+            two rows is a function of how wide it is, so it is written as one.
+
+            0.087 is measured, not chosen: sweeping this string a pixel at a time
+            against the compiled stylesheet, the largest size that still holds two
+            rows is 8.8-9.0% of the text column at every width from 312px to
+            382px, and the coefficient takes the low end of that band so the
+            narrowest phone is the one that fits rather than the one that breaks.
+
+            Clamped at both ends. The floor holds down to a ~324px viewport, below
+            which two rows stop being possible at a readable size; nothing that
+            narrow is still in use. The ceiling matters more, because without it
+            the formula keeps growing through the 430-767px gap below md and lands
+            at 70px on a small tablet.
+
+            ⚠️ 0.087 is tuned to THIS string, and it moved from 0.098 when the
+            headline changed. Change the words and re-run the sweep, or it
+            silently goes back to three rows on a phone. */}
+        <h1 className="mb-8 text-balance text-[clamp(1.5rem,(100vw-3rem)*0.087,2.375rem)] font-semibold leading-[1.05] tracking-[-0.03em] text-ink max-[380px]:mb-4 md:mb-6 md:text-[2.75rem] lg:text-[2.5rem] xl:text-[2.75rem]">
+          {headline.map((seg, i) =>
+            seg.accent ? (
+              <span key={i} className="text-plum">
+                {seg.text}
+              </span>
+            ) : (
+              <span key={i}>{seg.text}</span>
+            )
+          )}
         </h1>
 
-        {/* Two paragraphs, not one block of three sentences. The approval line
-            is the objection-killer and it was reading at paragraph speed as the
-            tail of the sentence before it. Its own row, one weight up and in
-            full ink, makes it the last thing read before the button. */}
-        <p className="mb-3 max-w-xl text-[17px] leading-relaxed text-slate md:text-[18px]">
-          {subhead}
-        </p>
-
-        <p className="mb-6 max-w-xl text-[17px] font-medium leading-relaxed text-ink md:mb-9 md:text-[18px]">
-          {approval}
+        {/* One paragraph, hard-broken between the entries rather than two <p>s.
+            The second sentence continues the first, so it wants a new row and
+            not the gap a paragraph would open above it. A <br /> is the right
+            tool precisely because it carries no semantics: the block stays one
+            paragraph to a screen reader and to selection. */}
+        <p className="mb-12 max-w-xl text-[17px] leading-relaxed text-slate max-[380px]:mb-6 md:mb-9 md:text-[18px]">
+          {subhead.map((line, i) => (
+            <Fragment key={line}>
+              {i > 0 && <br />}
+              {line}
+            </Fragment>
+          ))}
         </p>
 
         <StartCta label={ctaPrimary} onClick={onOpenSignup} />
+
 
         {/* Two-up on mobile: four stacked lines cost four rows of the fold and
             pushed the ad strip off it entirely. A 2x2 block spends two.
@@ -141,10 +183,23 @@ export default function HeroV2({ onOpenSignup }) {
             Kept at text-sm while the headline and subhead grew: these are the
             two longest strings sharing a ~160px column, and a size up is what
             starts them wrapping. */}
-        <ul className="mt-5 mx-auto grid w-fit grid-cols-2 gap-x-5 gap-y-3 sm:flex sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-y-2 md:mt-7 lg:justify-start">
+        <ul className="mt-9 mx-auto grid w-fit grid-cols-2 gap-x-5 gap-y-3 max-[380px]:mt-5 sm:flex sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-y-2 lg:justify-start">
+          {/* text-left overrides the column's text-center, which the phone
+              layout sets for everything above. Centred, the one point long
+              enough to wrap broke into two centred lines and the second sat
+              indented under the first with the tick stranded to its left; left
+              aligned it reads as one item that happens to take two lines.
+
+              items-start rather than items-center for the same reason: on a
+              wrapping item a vertically centred tick floats between the two
+              lines instead of marking the start of the point. mt-0.5 is the 2px
+              that optically centres a 16px icon on the first 20px line. */}
           {proofPoints.map((point) => (
-            <li key={point} className="flex items-center gap-1.5 text-sm text-slate">
-              <CheckIcon className="h-4 w-4 shrink-0 text-plum" />
+            <li
+              key={point}
+              className="flex items-start gap-1.5 text-left text-sm text-slate"
+            >
+              <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-plum" />
               {point.replace("{signup}", fmt(SIGNUP_GRANT))}
             </li>
           ))}

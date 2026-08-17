@@ -33,10 +33,13 @@ export default function TaglineV2() {
 
       <div className="relative z-10 max-w-4xl mx-auto text-center px-6">
         <p className="text-3xl md:text-4xl lg:text-5xl font-semibold text-cream leading-tight">
-          Confused on ad growth?
+          Stop wasting time.
           <br className="hidden md:inline" />
+          {/* The aurora falls on the SECOND claim on purpose. "Stop wasting
+              time" is the cost you already pay; "Start making money" is the
+              reason to act, and the reason to act is what should move. */}
           <AuroraText colors={["#795da5", "#F4A798", "#bba8cF", "#F4A798"]} speed={0.8}>
-            Ask Blot.
+            Start making money
           </AuroraText>
         </p>
       </div>

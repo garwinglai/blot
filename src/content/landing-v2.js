@@ -2,56 +2,105 @@
 // Strategist + operator framing. No creative claims (v2).
 
 export const HERO_V2 = {
-  // Eyebrow above the headline: "Your AI [Meta] Meta Ads Copilot"
-  metaEyebrow: { pre: "Your AI", post: "Meta Ads Copilot" },
-  // One string, no accent. The sentence is a trade with a comma at the hinge —
-  // Blot takes the labour, the reader keeps the authority — and it is already
-  // built out of that contrast, so colouring half of it just says the same thing
-  // twice in a second medium. The line reads as one thought at full strength.
+  // Eyebrow above the headline. Renders as "Your [Meta glyph] Meta Ads AI
+  // Copilot", so the split is where the glyph goes, not where the meaning does.
   //
-  // ⚠️ The second clause is the human-in-the-loop promise CLAUDE.md makes
-  // non-negotiable. It stops being true the moment anything executes without
-  // approval.
+  // The platform now comes before the category: it read "Your AI [glyph] Meta
+  // Ads Copilot", which front-loads the least specific word on the page. Every
+  // product in this market is "your AI something". The fact that narrows it is
+  // Meta, so Meta goes first and the glyph lands next to the word it belongs to.
+  // Uppercased in the component, so the casing here is only for reading the
+  // source.
+  metaEyebrow: { pre: "Your", post: "Meta Ads AI Copilot" },
+  // One string, no accent. Two short sentences, and the break between them is
+  // where the line wraps on every phone, so the reader gets one claim per row
+  // instead of a clause split across a turn.
   //
-  // NOTE: was "Make money and save time on your Meta Ads" with a plum accent on
-  // "Meta Ads" — which sold the outcome, left the mechanism to the subhead, and
-  // spent the page's one highlight on a platform name the eyebrow already says
-  // one line above. The `{pre, accent, post}` shape went with it; there is no
-  // accent left to position, and Hero.jsx no longer renders an empty span.
-  headline: "Blot does the work, you make the decisions.",
-  // The headline makes the promise; these two lines make it believable. They
-  // split by what they answer, which is why they are two paragraphs and not one.
+  // The two claims ARE the headline now. What Blot does is a mechanism, and a
+  // mechanism is only interesting once someone wants the result, so the result
+  // goes in the biggest type and the mechanism moves down to the subhead.
   //
-  // This one is "what happens and what do I get": sentence one is the mechanism
-  // (the three things Blot does, in the order it does them), sentence two is the
-  // payoff. Mechanism first, because a payoff nobody can picture the shape of is
-  // just a boast.
+  // ⚠️ Both claims are ones the product has to keep. "10+ hours a week" is
+  // against running Meta ads by hand; "make money" is the money-back challenge's
+  // whole premise. If that offer changes, this headline changes with it.
   //
-  // ⚠️ Every clause is checkable, on purpose. Plans and drafts: the strategist
-  // and creative pipelines. Monitors daily: campaign_metrics_daily. And the two
-  // claims at the end are ones the product has to keep — ">10 hours a week" is
-  // against doing this by hand, and "actually make money" is the money-back
-  // challenge's whole premise. If that offer changes, this line changes with it.
+  // ⚠️ Hero.jsx sizes this string with a coefficient measured against THIS text
+  // (see the h1 there). Changing the words means re-running that sweep, or the
+  // headline silently goes back to three rows on a phone.
   //
-  // NOTE: this used to end on "ad agency quality at 1/50th of the cost." Two
-  // problems. "Quality" is Blot grading its own homework, which is the weakest
-  // kind of claim, and the price contrast is already MARKETING_TEAM's whole job
-  // three sections down, where it lands harder with a real $3,000 on it. It
-  // also framed Blot as the cheap agency when the product bar is the better
-  // one. Price belongs in the section built for it, not in the 21 words that
-  // decide whether anyone scrolls.
-  subhead:
-    "Blot plans the campaign, makes the ads, and monitors performance every day. Save >10 hours a week. Run ads that actually make money.",
-  // Its own row, and the load-bearing one. Every reader who believes "AI runs
-  // your Meta ads" immediately thinks "not with my money," and that doubt kills
-  // the scroll before any feature can answer it. Buried as the last sentence of
-  // the paragraph above it was read at the speed of the paragraph; on its own
-  // line, in ink and medium where the subhead is slate, it is the last thing the
-  // eye lands on before the button.
+  // ⚠️ SEGMENTS, AND THE CONCATENATION MUST STAY EXACTLY THE OLD STRING:
+  // "Save 10+ hours a week. Run ads that make money." The h1's clamp
+  // coefficient is measured against those characters, so changing the words —
+  // even a space between segments — puts the headline back to three rows on a
+  // phone. Splitting it for colour is free; editing it is not.
   //
-  // ⚠️ Human-in-the-loop is a non-negotiable in CLAUDE.md. This sentence stops
-  // being true the moment anything executes without approval.
-  approval: "You approve every move before it goes live.",
+  // "Save" and "money" carry the accent because they are the two words that ARE
+  // the offer: the time you get back and the reason to want it. Everything
+  // between them is the detail that makes the two believable.
+  //
+  // NOTE: was a flat string, and before that "Make money and save time on your
+  // Meta Ads" with the accent on "Meta Ads" in a {pre, accent, post} shape. Two
+  // accents in different places is why this is a list rather than that shape.
+  headline: [
+    { text: "Save", accent: true },
+    { text: " 10+ hours a week. Run ads that make " },
+    { text: "money", accent: true },
+    { text: "." },
+  ],
+  // The headline makes the promise; this makes it believable. Sentence one is
+  // the mechanism (the three things Blot does, in the order it does them),
+  // sentence two is the division of labour.
+  //
+  // Sentence two is a trade with a comma at the hinge: Blot takes the labour, the
+  // reader keeps the authority. That second clause is the load-bearing half — every
+  // reader who believes "AI runs your Meta ads" immediately thinks "not with my
+  // money", and that doubt kills the scroll before any feature can answer it.
+  //
+  // ⚠️ This is the only place in the fold that says a human stays in charge, and
+  // human-in-the-loop is a non-negotiable in CLAUDE.md. It survived the removal
+  // of a whole "Nothing goes live until you say yes." row on exactly that basis.
+  // Do not cut "you make the decisions" without putting the promise somewhere
+  // else.
+  //
+  // ⚠️ Reading level is a measured target, not a vibe: the fold reads at
+  // Flesch-Kincaid 1.0 against a 3rd-grade bar, in 26 words, down from grade 6.0
+  // and 30 words. Re-score before adding anything here. The cuts worth keeping if this
+  // grows back: no "performance" (abstract noun that only restated the ads), and
+  // no "actually", because "run ads that ACTUALLY make money" quietly concedes
+  // that ads usually don't.
+  //
+  // "your campaigns", not a pronoun. This used to end "monitors THEM daily",
+  // where "them" reached back to the ads named in the sentence before it — but
+  // that sentence is the headline now, and a pronoun reaching into a different
+  // block of type points at nothing. Naming the object also puts the reader's
+  // unit of work in the fold: a campaign is the thing they think they own.
+  //
+  // "monitors" is a deliberate keep. It is one of the two words in the fold over
+  // two syllables and it costs about a grade level on its own ("watches" scores
+  // a full point lower), but it is the word the product owner wants for what the
+  // analyzer does.
+  //
+  // ⚠️ Every clause is checkable. Plans and builds: the strategist and creative
+  // pipelines. Monitors: campaign_metrics_daily, which is a daily pull — so
+  // dropping the word "daily" from the copy understates it rather than
+  // overclaiming, which is the safe direction for a claim to be wrong in.
+  // ONE paragraph, hard break between the entries. Not two <p>s: the second
+  // sentence is the same thought as the first, so it wants a new row and NOT the
+  // gap a paragraph would put above it. Hero.jsx joins these with a <br />.
+  subhead: [
+    "Blot plans, builds, and monitors your campaigns.",
+    "Blot does the work, you make the decisions.",
+  ],
+  // NOTE: there was an `approval` line here, "Nothing goes live until you say
+  // yes.", set on its own row in ink and medium. It is gone, and the promise it
+  // carried is not: "you make the decisions" closes the subhead above. Two
+  // sentences one line apart saying the reader stays in charge was the same
+  // reassurance twice, and the second one was costing the fold a whole row.
+  //
+  // ⚠️ Human-in-the-loop is a non-negotiable in CLAUDE.md, so the fold has to
+  // keep saying so somewhere. That job now sits entirely on the last clause of
+  // `subhead` — do not drop it from there without putting it back somewhere else.
+  //
   // Signup CTA, used at the top of the page and again at the bottom.
   //
   // Names what the click produces. "Get Started" is true of every button ever
@@ -76,25 +125,118 @@ export const HERO_V2 = {
   // Checks under the CTA. {signup} is filled in-component from SIGNUP_GRANT.
   //
   // ⚠️ LENGTH IS A LAYOUT CONSTRAINT. These sit two-up on mobile, so the two
-  // longest strings share a row about 160px wide. "No credit card trial" and
-  // "Made for business owners" were trimmed to fit — at their old lengths the
-  // pair overflowed a 390px screen and each wrapped to a second line, which is
-  // what made one-per-line the only option before. Keep new points this short.
+  // longest strings share a cell about 160px wide. "No credit card trial" and
+  // "Made for business owners" were trimmed to fit — at their old lengths BOTH
+  // wrapped and the block turned to mush, which is what made one-per-line the
+  // only option before.
+  //
+  // ONE of the four may exceed that, and it has to be the last one. "Best for
+  // products & services" wraps to two lines in its cell, which is fine while it
+  // is the only one doing it: the 2x2 block survives with a taller bottom row.
+  // Two wrapping cells is the state that reads as broken.
+  //
+  // Spanning it across both columns instead was measured and rejected — it
+  // leaves an empty cell beside point three and runs 12px taller than letting it
+  // wrap. Keep the other three short.
+  //
+  // This one is a qualifier, not a perk, which is why it earns the exception:
+  // the other three tell a reader what they get, and this tells them whether the
+  // product is for them at all. That is worth a wrapped line.
   proofPoints: [
     "{signup} free credits",
     "No credit card",
     "Ad agency level AI",
-    "For business owners",
+    "Best for products & services",
   ],
   // The ads Blot generated, panning right to left above the chat demo. Ordered
   // so no two neighbours share a background tone as they slide past.
+  // ⚠️ ORDER IS THE ARGUMENT. This runs ad, plan, ad, analysis, three times over.
+  // Six ads in a row said Blot makes pictures, which is the smallest true thing
+  // about it and the one claim every other AI ad tool also makes. Cutting a plan
+  // and a read-out in between says it picks the campaign and then judges the
+  // result — the work an agency actually bills for, and the bar CLAUDE.md sets.
+  // A reader gets that from the SHAPE of the strip before reading a word, so
+  // keep the alternation if the cards ever change.
+  //
+  // ⚠️ Plain words, on purpose, and they are not the words the codebase uses.
+  // Goal is objective, Who is audience, Views are impressions, Clicks are CTR.
+  // Every one of those is the same fact at a third the reading age, and a reader
+  // who knows the technical term still reads the plain one correctly — which is
+  // the test. The whole strip scores below 3rd grade; re-check before editing.
+  //
+  // ⚠️ Illustrative, not live. These numbers are not read from any campaign, so
+  // they must stay plausible rather than impressive: bars that all sit near 100%
+  // would be a performance claim nothing backs.
   marquee: [
-    { src: "/landing/hero/ad-shoes.webp", alt: "Ad Blot generated for a running shoe" },
-    { src: "/landing/hero/ad-soda.webp", alt: "Ad Blot generated for a prebiotic soda" },
-    { src: "/landing/hero/ad-gym.webp", alt: "Ad Blot generated for a fitness program" },
-    { src: "/landing/hero/ad-skincare.webp", alt: "Ad Blot generated for a face serum" },
-    { src: "/landing/hero/ad-pet.webp", alt: "Ad Blot generated for a washable pet pad" },
-    { src: "/landing/hero/ad-fashion.webp", alt: "Ad Blot generated for a linen blazer" },
+    { kind: "ad", src: "/landing/hero/ad-shoes.webp", alt: "Ad Blot generated for a running shoe" },
+    {
+      kind: "plan",
+      id: "plan-shoes",
+      title: "Campaign plan",
+      rows: [
+        { label: "Goal", value: "Sales" },
+        { label: "Budget", value: "$50 a day" },
+        { label: "Who", value: "Runners, 25 to 40" },
+      ],
+    },
+    { kind: "ad", src: "/landing/hero/ad-soda.webp", alt: "Ad Blot generated for a prebiotic soda" },
+    {
+      kind: "analysis",
+      id: "analysis-soda",
+      title: "How it is doing",
+      bars: [
+        { label: "Views", pct: 82 },
+        { label: "Clicks", pct: 46 },
+        { label: "Leads", pct: 28 },
+      ],
+      note: "Add new ads. These ones are worn out.",
+    },
+    { kind: "ad", src: "/landing/hero/ad-gym.webp", alt: "Ad Blot generated for a fitness program" },
+    {
+      kind: "plan",
+      id: "plan-gym",
+      title: "Campaign plan",
+      rows: [
+        { label: "Goal", value: "Leads" },
+        { label: "Budget", value: "$40 a day" },
+        { label: "Who", value: "Gym goers near you" },
+      ],
+    },
+    { kind: "ad", src: "/landing/hero/ad-skincare.webp", alt: "Ad Blot generated for a face serum" },
+    {
+      kind: "analysis",
+      id: "analysis-skincare",
+      title: "How it is doing",
+      bars: [
+        { label: "Views", pct: 71 },
+        { label: "Clicks", pct: 58 },
+        { label: "Sales", pct: 39 },
+      ],
+      note: "Put more money here. This ad wins.",
+    },
+    { kind: "ad", src: "/landing/hero/ad-pet.webp", alt: "Ad Blot generated for a washable pet pad" },
+    {
+      kind: "plan",
+      id: "plan-pet",
+      title: "Campaign plan",
+      rows: [
+        { label: "Goal", value: "Sales" },
+        { label: "Budget", value: "$80 a day" },
+        { label: "Who", value: "Past buyers" },
+      ],
+    },
+    { kind: "ad", src: "/landing/hero/ad-fashion.webp", alt: "Ad Blot generated for a linen blazer" },
+    {
+      kind: "analysis",
+      id: "analysis-fashion",
+      title: "How it is doing",
+      bars: [
+        { label: "Views", pct: 64 },
+        { label: "Clicks", pct: 19 },
+        { label: "Sales", pct: 11 },
+      ],
+      note: "Turn this ad off. It costs too much.",
+    },
   ],
 };
 
@@ -247,34 +389,204 @@ export const INTEGRATIONS_V2 = [
 // the product surface Blot hands back (right column). One `titleAccent` phrase
 // per step on purpose — four headings with three accents each meant nine plum
 // phrases in one screen, and nothing read as emphasis.
+// The before/after, and the crux of the pitch. Sits straight after the logo band
+// so it is the first full argument a reader meets.
+//
+// ⚠️ THE ASYMMETRY IS THE ARGUMENT. A pile of open tabs and unanswered questions
+// on the left, one sentence and an approve button on the right. It works because
+// the shapes differ before a word is read — do not "balance" the columns.
+//
+// ⚠️ ONE number, not nine. Every tab and every question used to carry its own
+// "+2 hrs", which meant nine numbers competing on a column whose whole job is to
+// deliver a single one. They are gone and only the total remains, which is both
+// calmer to read and harder to argue with — a reader cannot audit a sum they
+// were never shown.
+//
+// "10+ hours" still has to agree with the hero's "Save 10+ hours a week". It is
+// illustrative of a week spent doing this by hand; if a real measurement ever
+// exists, use it.
+//
+// The split between tabs and questions is doing work: the tabs are the DOING
+// (four apps, none of which is the product they wanted) and the questions are
+// the NOT KNOWING. Blot replaces the first and answers the second.
+export const BEFORE_AFTER_V2 = {
+  // No eyebrow. Every other section on the page has one; this title already says
+  // what the section is and a rule above it would just be chrome.
+  //
+  // Segments, so the two words the section is actually ABOUT carry full weight
+  // while the scaffolding holding them up recedes. "Life ... Blot." is grammar;
+  // "before" and "after" are the argument, and at one flat weight the reader has
+  // to read all five words to find the two that matter.
+  //
+  // No quotes. Weight and colour already separate the two words from the
+  // grammar around them, and quote marks on top of that is the same emphasis
+  // said twice — plus quoted words read as scare quotes, as if the before and
+  // after were being held at arm's length rather than meant plainly.
+  title: [
+    { text: "Life " },
+    { text: "before", strong: true },
+    { text: " and " },
+    { text: "after", strong: true },
+    { text: " Blot." },
+  ],
+  before: {
+    label: "Without Blot",
+    // The SITE, not the page title. A tab that says "How to run ads" is a
+    // sentence the reader has to parse; a tab that says YouTube is recognised
+    // before it is read. Four names is the whole story — you are on YouTube and
+    // Google and Ads Manager and ChatGPT, at the same time, about one thing.
+    //
+    // The dots are each site's own brand colour, because recognition is the
+    // entire job of a favicon. A neutral dot turns this back into a generic
+    // list of words instead of YOUR browser.
+    //
+    // ⚠️ SIZED TO A FOUR-ACROSS ROW, AND THE ROOM IS TIGHT. Four equal tabs in a
+    // 342px phone column leave ~54px of label each. "Ads Manager" measures 70px
+    // and was cut to "Ads Man…" at every width including desktop — so it is
+    // "Meta Ads" here, which fits, and names the company the reader recognises
+    // rather than a generic product noun. Measure anything longer before adding
+    // it: 8 characters is the ceiling.
+    tabs: [
+      { title: "YouTube", dot: "#FF0000" },
+      { title: "Google", dot: "#4285F4" },
+      { title: "Meta Ads", dot: "#0081FB" },
+      { title: "ChatGPT", dot: "#10A37F" },
+    ],
+    // In the order you actually hit them: how do I start, then why is nothing
+    // happening, then why is it costing me, then what do I change. That arc is
+    // the point — the questions do not stop once the campaign is running, they
+    // just get more expensive.
+    //
+    // These read as SEARCH QUERIES, not as polished headings — they are what
+    // gets typed into the bar of the browser above them at 11pm. That is why
+    // "How to setup my Meta campaign?" keeps the spelling a person actually
+    // types rather than the copy-edited "How to set up".
+    //
+    // These render INSIDE the browser window, under the tabs, because that is
+    // where they actually happen: they are what you type into the search bar.
+    // Plain strings now that the per-row times are gone.
+    questions: [
+      "How to setup my Meta campaign?",
+      "Why do my ads get no sales?",
+      "Why am I losing money?",
+      "When do I change my ads?",
+    ],
+    total: "10+ hours",
+    note: "a week.",
+    // The sharpest line in the section. Hours lost is annoying; hours lost and
+    // still not knowing is the thing worth paying to end.
+    verdict: "Still not sure.",
+  },
+  after: {
+    label: "With Blot",
+    // Segments so @MyProduct renders as a real mention chip, same as the hero
+    // composer, without a regex guessing where the token starts and ends.
+    prompt: [
+      { text: "Help me run ads for " },
+      { mention: "@MyProduct" },
+      { text: " to drive sales" },
+    ],
+    draftLabel: "Campaign draft",
+    draft: [
+      { label: "Goal", value: "Sales" },
+      { label: "Budget", value: "$50 a day" },
+      { label: "Who", value: "Past buyers" },
+    ],
+    // TWO ANGLES OF ONE PRODUCT — which is what the bubble above actually asked
+    // for. It says "@MyProduct", singular, and the old pair answered it with a
+    // coffee bag and a greens powder: two different companies' products for one
+    // request. That is not what Blot returns. These are the same subscription
+    // sold two ways, freshness and cost, which is the split a media buyer really
+    // tests first.
+    //
+    // Generated through the production pipeline by scripts/landing-ads.mjs
+    // (artDirectAd → renderCreativeChecked → Fal), not hand-made, so what the
+    // page advertises is what the product actually produces.
+    //
+    // ⚠️ The freshness ad took two attempts. Its angle originally said the buyer
+    // was comparing against "the bag they buy at the supermarket", and the art
+    // director staged exactly that — a legible Folgers bag, caught by the
+    // validity gate as foreign_brand, reproduced on the reroll, and shipped
+    // anyway. Naming a rival category object is enough to summon a real rival.
+    ads: [
+      { src: "/landing/create/ad-coffee-fresh.webp", alt: "Ad Blot made for a coffee subscription, about roast freshness" },
+      { src: "/landing/create/ad-coffee-value.webp", alt: "Ad Blot made for a coffee subscription, about what it costs" },
+    ],
+    deny: "Deny",
+    approve: "Push to Meta",
+    // Mirrors the left column exactly, and the mirroring is the whole point —
+    // same shape, opposite meaning. The second line is the one that sells:
+    // hours are a cost anyone can cut, but "still not sure" against "confident
+    // running ads" is the difference between buying back time and buying the
+    // certainty you did not have.
+    //
+    // ⚠️ "10 minutes" is a claim of the same kind as the 10+ hours opposite it,
+    // and it carries the same obligation: it should describe what one real chat
+    // actually takes, end to end, from ask to approved campaign.
+    total: "10 minutes",
+    note: "in one chat.",
+    // ⚠️ This line is the payoff, and it is about the READER's state, not about
+    // what Blot can do. The left half ends on "Still not sure"; this is the
+    // other side of that, so it has to be about how the person feels when the
+    // work is done. Both sides are predicate adjectives, which is what makes the
+    // pair scan as one sentence split across the page.
+    //
+    // Three rejected, each for a real reason:
+    //
+    // "Knows how to scale ads" switched subject. Every other line here is about
+    // the reader, that one was about Blot, and since both are subjectless the
+    // eye read "you know how to scale ads" and had to correct itself. "Scale"
+    // was also the only jargon word on a page that otherwise reads at grade 1.
+    //
+    // "Confidence in running ads" was the right instinct in the wrong shape. A
+    // noun phrase breaks the mirror with "Still not sure", and "in running ads"
+    // is filler — the entire section is about running ads, so those words
+    // restate the context instead of adding anything.
+    //
+    // ⚠️ "Know when to spend more" is the one to never bring back. It named
+    // Blot's real bar, but it asks the reader to take on RISK at the exact
+    // moment they are deciding whether to trust the product. The pain on the
+    // left is uncertainty, so the payoff must be certainty, never a bigger
+    // budget.
+    verdict: "Confident running ads.",
+  },
+};
+
 export const HOW_IT_WORKS_V2 = [
   {
     id: "plan",
     eyebrow: "Step 1",
-    title: "Strategize, plan, and launch with a single prompt",
+    title: "Plan and launch campaigns with a single prompt",
     titleAccent: "single prompt",
     caption: "Blot creates, you approve. That's it.",
-    prompt: "Create a campaign for my product with my $100/day budget",
+    prompt: "Create a campaign for me, $100/day budget",
   },
   {
     id: "brand",
     eyebrow: "Step 2",
-    title: "Blot learns your business once, remembers forever",
+    title: "Learns your business once, remembers forever",
     titleAccent: "remembers forever",
     caption:
-      "No need to re-brief each time, and no AI slop. Blot learns your business and becomes your brand ambassador forever. Your business, your voice.",
-    prompt: "Here's my store: nomohaus.com",
+      "Share your website once, Blot remembers your business and voice forever.",
+    prompt: "Here's my store: website.com",
   },
   {
     id: "create",
     eyebrow: "Step 3",
-    title: "Generate winning, on-brand ads in seconds",
+    title: "Research and generate on-brand ads, in seconds",
     titleAccent: "in seconds",
     caption:
-      "Share a product photo and/or competitor ad: Blot builds and/or replicates for you, instantly.",
-    // No ad count in the ask. The carousel also carries ads for two other
+      "Generate ads from scratch or have Blot research and copy winning ads.",
+    // TWO asks, because this step does two jobs and one sentence kept having to
+    // say "and/or" to cover both. Research first, then generate from what it
+    // found — which is also the order a person actually does it in.
+    //
+    // No ad count in either ask. The carousel also carries ads for two other
     // businesses, so a number here would only ever contradict what's on screen.
-    prompt: "Generate similar ads with my product, like this competitor's",
+    prompt: [
+      "Research winning ads for my product.",
+      "Generate ads for my product, copy winning ads.",
+    ],
     promptImages: [
       { label: "Your product", src: "/products/couch/couch_test.webp" },
       { label: "Competitor ad", src: "/products/couch/Venicasa.jpg" },
@@ -293,10 +605,12 @@ export const HOW_IT_WORKS_V2 = [
   {
     id: "analyze",
     eyebrow: "Step 4",
-    title: "Blot monitors your campaign, surfaces findings, and recommends action",
-    titleAccent: "recommends action",
+    // ⚠️ titleAccent must stay an exact substring of title — StepTitle splits on
+    // it — so the two move together or the accent silently stops rendering.
+    title: "Monitors your campaigns, recommends next steps",
+    titleAccent: "recommends next steps",
     caption:
-      "Set Blot to monitor your campaigns daily or hourly, it's your choice. Or, turn off monitoring and ask Blot when you want.",
+      "Blot watches and analyzes your campaign performance, then recommends next steps. Your call to approve or deny.",
     prompt: "How are my ads doing?",
   },
 ];
@@ -494,9 +808,25 @@ export const POWERED_BY = [
 // is monthly credit volume, so the use-case counts scale ~3x from Light to Pro.
 export const PRICING_V2 = {
   eyebrow: "Pricing",
-  heading: "Every plan does everything.",
-  // {signup} is filled in-component from SIGNUP_GRANT.
-  subhead: "Join for free and get {signup} credits to try.",
+  // ⚠️ {signup} IS A TOKEN, NOT A NUMBER. It is filled in-component from
+  // SIGNUP_GRANT so the grant can never drift from billing config. Typing "3,000"
+  // here would create a second source of truth for a number the product has to
+  // honour, which is exactly the bug the CTA block already carries a warning
+  // about.
+  //
+  // ⚠️ It must also still read "{signup} credits" as a phrase: the component
+  // passes `${fmt(SIGNUP_GRANT)} credits` to HighlightText as the accent, and
+  // HighlightText falls back to PLAIN TEXT when the accent is not a substring.
+  // Drop the word "credits" and the plum highlight silently disappears.
+  //
+  // One line, not two. This used to be "Every plan does everything." over "Join
+  // for free and get {signup} credits to try." — the heading was answering a
+  // question nobody asked at the top of a pricing section.
+  // Two parts so the phone break lands in ONE place. Left to wrap on its own the
+  // line broke wherever the width ran out, which on a narrow phone split "3,000"
+  // from "credits" and left a number stranded at the end of a row.
+  headingLead: "Join and get",
+  heading: "{signup} credits to try",
   // The models every plan can use. NOT "every model" — we route to three per
   // kind, and naming them right underneath makes that claim checkable and wrong.
   // What is true of every plan is that it gets ALL of these, and the heading
@@ -543,7 +873,14 @@ export const PRICING_V2 = {
       support: "Priority support",
     },
   ],
-  cta: "Try for FREE",
+  // One label for BOTH plan cards. Matches the FAQ block's button word for word,
+  // so every "start using Blot" control on the page reads the same. The hero and
+  // nav deliberately differ ("Create a campaign - it's free") because they are
+  // selling the action to someone who has read nothing yet.
+  //
+  // Hyphen, not an em dash, and sentence case rather than shouted FREE, per the
+  // UI copy rules.
+  cta: "Try it - it's free",
   // NOTE: there used to be a `usageNote` paragraph under the cards explaining
   // that credits are spent at the real cost of the work. Removed — the section
   // ends on the cards now.

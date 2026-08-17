@@ -37,7 +37,7 @@ function BriefView() {
           </div>
         ))}
       </div>
-      <ApprovalFooter approveLabel="Approve brief" />
+      <ApprovalFooter approveLabel="Push to Meta" />
     </div>
   );
 }
@@ -84,12 +84,23 @@ function RegeneratePill() {
   );
 }
 
-// Shared approve/deny footer. The approve label changes per tab.
+// Shared approve/deny footer. `approveLabel` is a prop because the label used to
+// change per tab ("Approve brief" / "Approve ads"); both now read "Push to Meta"
+// to match the Before/After card, so the page has ONE name for the button that
+// commits work. The prop stays rather than being inlined, since which tab is
+// being approved is a real distinction that may want its own words again.
+//
+// Approve is PLUM, the brand accent, and every approval primary on this page is
+// the same plum for the same reason: approving is the one moment the product
+// hands control back to the person, and it should look identical everywhere it
+// happens. It was coal, which is also the colour of chat bubbles and the
+// Regenerate pill, so the single most important control on the page was wearing
+// the page's default dark.
 function ApprovalFooter({ approveLabel }) {
   return (
     <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-slate/10">
       <span className="px-3 py-1.5 rounded-lg text-[12px] text-slate">Deny</span>
-      <span className="px-3 py-1.5 rounded-lg bg-coal text-cream text-[12px] font-medium">
+      <span className="px-3 py-1.5 rounded-lg bg-plum text-cream text-[12px] font-medium">
         {approveLabel}
       </span>
     </div>
@@ -181,7 +192,7 @@ function CreativesView() {
         </div>
       </div>
 
-      <ApprovalFooter approveLabel="Approve ads" />
+      <ApprovalFooter approveLabel="Push to Meta" />
     </div>
   );
 }

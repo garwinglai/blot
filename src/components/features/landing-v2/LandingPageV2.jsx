@@ -7,6 +7,7 @@ import { Footer } from "../landing/Footer";
 
 import { HeroV2 } from "./Hero";
 import { IntegrationsRibbon } from "./IntegrationsRibbon";
+import { BeforeAfterV2 } from "./BeforeAfter";
 import { HowItWorksV2 } from "./HowItWorks";
 import { TaglineV2 } from "./Tagline";
 import { FAQV2 } from "./FAQ";
@@ -140,6 +141,8 @@ export default function LandingPageV2() {
 
         <HeroSection onOpenSignup={openSignup} />
         <IntegrationsSection />
+
+        <BeforeAfterV2 />
 
         <HowItWorksV2 />
         <TaglineV2 />

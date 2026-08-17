@@ -29,15 +29,20 @@ export default function PricingV2({ onOpenSignup }) {
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-slate">
           {PRICING_V2.eyebrow}
         </p>
+        {/* One heading, not a heading over a subhead. The section still needs an
+            h2 — dropping it outright would leave the pricing section with no
+            title at all, for a reader and for a screen reader both. */}
         <h2 className="mt-3 text-3xl md:text-4xl font-semibold text-ink tracking-[-0.02em]">
-          {PRICING_V2.heading}
-        </h2>
-        <p className="mt-4 text-base md:text-lg font-semibold text-ink">
+          {PRICING_V2.headingLead}
+          {/* Forced break on phones only, hidden from md where the whole line
+              fits. The space after it is what joins the two halves back into one
+              line once the br is display:none. */}
+          <br className="md:hidden" />{" "}
           <HighlightText
-            text={PRICING_V2.subhead.replace("{signup}", fmt(SIGNUP_GRANT))}
+            text={PRICING_V2.heading.replace("{signup}", fmt(SIGNUP_GRANT))}
             accent={`${fmt(SIGNUP_GRANT)} credits`}
           />
-        </p>
+        </h2>
       </div>
 
       {/* gap-10 stacked: the Pro card's value pill hangs above its own top edge,

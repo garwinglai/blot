@@ -24,11 +24,25 @@ export default function HowItWorksV2() {
       <StepProgress ids={HOW_IT_WORKS_V2.map((s) => s.id)} />
       <div className="mx-auto max-w-5xl">
         <div className="mb-16 text-center md:mb-20">
-          <p className="mb-3 text-xs md:text-sm font-medium uppercase tracking-[0.2em] text-slate">
-            What you get
+          {/* One row, with a rule between the two halves rather than a line
+              break. "4 Steps" sets an expectation — how much of this section
+              there is before a reader commits to it — and the divider keeps it
+              legible as its own fact without spending a second line on it.
+
+              The pipe is lighter than the words it separates. At full weight a
+              divider competes with both halves for the same glance.
+
+              ⚠️ It stays SMALLER than the h2 below it and stays slate, not ink.
+              It is a signpost for the section, not a second headline — sized past
+              the h2 it would be the first thing read and the actual claim would
+              be the second. */}
+          <p className="mb-4 text-sm md:text-base font-semibold uppercase tracking-[0.2em] text-slate">
+            How it works
+            <span className="mx-2 font-normal text-slate/40">|</span>
+            4 Steps
           </p>
           <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-ink">
-            An entire marketing team, One AI chat.
+            Blot does the work, you decide.
           </h2>
         </div>
 

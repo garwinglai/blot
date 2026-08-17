@@ -110,9 +110,19 @@ export default function FAQV2({ onOpenPricing, onOpenSignup, onOpenContact }) {
   return (
     <section className="pt-16 pb-8 px-6">
       <div className="max-w-5xl mx-auto">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <FAQList onOpenPricing={onOpenPricing} />
-          <CTAV2 onOpenSignup={onOpenSignup} onOpenContact={onOpenContact} />
+        {/* ⚠️ ORDER FLIPS ON A PHONE. Side by side the FAQ reads first because
+            the eye starts left and the CTA sits in the column beside it, still
+            in view. Stacked, that same order buries the ask under every question
+            on the page — a reader who is already convinced has to scroll past
+            the whole list to find the button. So the ask leads on a phone and
+            the questions follow for whoever still has them. */}
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
+          <div className="order-2 md:order-1">
+            <FAQList onOpenPricing={onOpenPricing} />
+          </div>
+          <div className="order-1 md:order-2">
+            <CTAV2 onOpenSignup={onOpenSignup} onOpenContact={onOpenContact} />
+          </div>
         </div>
       </div>
     </section>
