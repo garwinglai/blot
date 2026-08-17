@@ -40,6 +40,11 @@ export default function BusinessContextSection({
   // the address as its local-radius option). Onboarding keeps the plain address
   // field — region defaults are a settings concern, not an onboarding one.
   renderAdRegion = false,
+  // Brand Kit follows the address with "— or — cities you serve", because those
+  // are two ways to answer one question and a local business needs exactly one of
+  // them. Onboarding stays address-only: a service area is a settings-grade fact,
+  // and asking for it during signup adds a step most businesses can skip.
+  serviceAreaField = null,
   // Name + industry only. Used by onboarding when the user skipped the website
   // URL: nothing was scraped, so every other field would be an empty box the
   // user has to fill by hand. Industry stays because Meta's special ad
@@ -146,6 +151,19 @@ export default function BusinessContextSection({
           <SectionHeader label="Business Address (optional)" subtitle="Address for local business ad targeting" />
           <AddressAutocomplete
             value={business?.address?.line1 || ""}
+            surface={serviceAreaField ? "brand_kit" : "onboarding"}
+            // A street line with no coordinates can't centre a radius. Flagging it
+            // here is the difference between the owner seeing why their local
+            // campaign has no location and thinking Blot lost their address.
+            verified={
+              !business?.address?.line1
+              || !!(business?.address?.lat && business?.address?.lng)
+            }
+            // Brand Kit has a working alternative directly below, so point at it
+            // rather than leaving the user on a path that cannot succeed.
+            unavailableHint={serviceAreaField
+              ? "Address lookup is unavailable right now, so a typed address can't target a radius. Add the cities you serve below instead — they need no address."
+              : null}
             onSelect={(addr) => onUpdate({ ...business, address: addr })}
             // Every field must be explicitly emptied — the brand-kit POST only
             // writes address columns whose keys are present, and treats a null
@@ -156,6 +174,7 @@ export default function BusinessContextSection({
             })}
             placeholder="123 Main St, Austin, TX 78701"
           />
+          {serviceAreaField}
         </div>
       )}
     </div>

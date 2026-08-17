@@ -6,6 +6,7 @@ import {
   intentToMode, buildIntent,
 } from "./regionConstants";
 import { GeoOption, LocalPanel, StatesPanel, CountriesPanel } from "./RegionPanels";
+import CitiesPanel from "./CitiesPanel";
 
 /**
  * The four-option region targeting picker (Near my business / Nationwide /
@@ -47,6 +48,7 @@ export default function RegionPicker({
   // yet — so a fresh pick becomes the default, but an existing one isn't
   // overwritten unless the user explicitly opts in.
   const [saveAddress, setSaveAddress] = useState(!hasStoredAddress);
+  const [selectedCities, setSelectedCities] = useState(savedIntent?.type === "cities" ? savedIntent.cities || [] : []);
   const [selectedStates, setSelectedStates] = useState(savedIntent?.type === "states" ? savedIntent.states || [] : []);
   const [stateSearch, setStateSearch] = useState("");
   const [selectedCountries, setSelectedCountries] = useState(savedIntent?.type === "countries" ? savedIntent.countries || ["US"] : ["US"]);
@@ -64,14 +66,15 @@ export default function RegionPicker({
 
   const canSave = useMemo(() => {
     if (mode === "local") return !!(localAddress?.lat && localAddress?.lng);
+    if (mode === "cities") return selectedCities.length > 0;
     if (mode === "states") return selectedStates.length > 0;
     if (mode === "countries") return selectedCountries.length > 0;
     return true;
-  }, [mode, localAddress, selectedStates, selectedCountries]);
+  }, [mode, localAddress, selectedCities, selectedStates, selectedCountries]);
 
   const intent = useMemo(
-    () => buildIntent({ mode, localAddress, radius, selectedStates, selectedCountries }),
-    [mode, localAddress, radius, selectedStates, selectedCountries],
+    () => buildIntent({ mode, localAddress, radius, selectedStates, selectedCountries, selectedCities }),
+    [mode, localAddress, radius, selectedStates, selectedCountries, selectedCities],
   );
 
   useEffect(() => {
@@ -96,6 +99,21 @@ export default function RegionPicker({
           radius={radius} onRadiusChange={setRadius}
           saveAddress={saveAddress} onToggleSave={setSaveAddress}
           showSaveToBrandKit={showSaveToBrandKit} saveLabel={saveLabel} disabled={disabled}
+        />
+      </GeoOption>
+      {/* Sits directly under "Near my business" because it is the same intent —
+          reach people around where we operate — minus the street address that a
+          service business often has no reason to have. */}
+      <GeoOption id="cities" label="Cities I serve" short="Whole cities or a metro, no address needed"
+        selected={mode === "cities"} onSelect={() => setMode("cities")} disabled={disabled}
+      >
+        <CitiesPanel
+          selectedCities={selectedCities}
+          onAdd={(c) => setSelectedCities((prev) => [...prev, c])}
+          onRemove={(c) => setSelectedCities((prev) => prev.filter(
+            (s) => !(s.name === c.name && (s.region || "") === (c.region || "")),
+          ))}
+          disabled={disabled}
         />
       </GeoOption>
       <GeoOption id="nationwide" label="Nationwide" short="United States"

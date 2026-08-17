@@ -42,7 +42,26 @@ export function intentToMode(intent) {
  * Build a geo intent (the shape stored in campaign_defaults.geo.intent) from the
  * picker's current selection. Returns null when the selection isn't complete.
  */
-export function buildIntent({ mode, localAddress, radius, selectedStates, selectedCountries }) {
+export function buildIntent({ mode, localAddress, radius, selectedStates, selectedCountries, selectedCities }) {
+  // Cities need no address and no coordinates, which is the whole reason this
+  // option exists: it is the local shape available to a business that never
+  // saved a street address. Entries carry the Meta key when the picker resolved
+  // one, and always carry the name + region so push can resolve it later.
+  if (mode === "cities") {
+    if (!selectedCities?.length) return null;
+    const names = selectedCities.map((c) => c.name);
+    return {
+      type: "cities",
+      cities: selectedCities.map((c) => ({
+        name: c.name,
+        region: c.region || "",
+        country: c.country || "US",
+        ...(c.key ? { key: String(c.key) } : {}),
+      })),
+      states: [],
+      label: names.length <= 3 ? names.join(", ") : `${names.length} cities`,
+    };
+  }
   if (mode === "local") {
     if (!(localAddress?.lat && localAddress?.lng)) return null;
     const loc = [localAddress.city, localAddress.region].filter(Boolean).join(", ");

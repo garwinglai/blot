@@ -84,6 +84,8 @@ export function LocalPanel({ address, onAddressSelect, radius, onRadiusChange, s
               value=""
               onSelect={handleSelect}
               autoCommit
+              surface="region_picker"
+              unavailableHint="Address lookup is unavailable right now, so a typed address can't centre a radius. Use the cities option instead — it needs no address."
               placeholder="123 Main St, Austin, TX"
               disabled={disabled}
             />
