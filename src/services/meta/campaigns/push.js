@@ -32,6 +32,10 @@ import { resolveCityKeys } from "@/services/meta/geo/resolveCityKeys";
 import { noopPushLog } from "./pushLogger";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { getAdSetDestination, getAdSetLeadFormId } from "@/lib/ads/plan/adSetAccessors";
+// The optimization resolver lives in lib so the REVIEW step can run the very
+// same function. See resolveOptimization.js for why a second, mirrored copy is
+// the thing that broke a launch.
+import { resolveOptimization, resolveAdSetOptimization } from "@/lib/ads/plan/resolveOptimization";
 import { resolveUrlParams, applyUrlParams } from "@/lib/ads/plan/trackingParams";
 import { attributionSpec } from "@/lib/ads/plan/attributionPresets";
 
@@ -78,156 +82,9 @@ export async function fetchInstagramUserId(accessToken, pageId) {
   }
 }
 
-/**
- * Upper-funnel plan event → Meta optimization_goal. Mirrors goal_by_event in
- * buildUpperFunnelPlan (the builder already validity-clamped the event, e.g.
- * landing-page views without a pixel never reach here). `default` covers plans
- * built before the event was persisted.
- */
-const UPPER_FUNNEL_GOALS = {
-  TRAFFIC: { LINK_CLICK: "LINK_CLICKS", LANDING_PAGE_VIEWS: "LANDING_PAGE_VIEWS", default: "LINK_CLICKS" },
-  ENGAGEMENT: { POST_ENGAGEMENT: "POST_ENGAGEMENT", THRUPLAY: "THRUPLAY", default: "POST_ENGAGEMENT" },
-  AWARENESS: { REACH: "REACH", THRUPLAY: "THRUPLAY", default: "REACH" },
-};
-
-// Meta only accepts these custom_event_type values on a SALES
-// (OFFSITE_CONVERSIONS) campaign. An ad set can carry a stale / incompatible
-// event — e.g. LEAD, which the ad-set destination editor used to stamp on any
-// "Website" ad set — and Meta rejects it at push ("This conversion event isn't
-// available with the objective you selected"). Coerce anything off-list to the
-// first valid candidate, then PURCHASE, so a SALES campaign can never push a
-// non-sales conversion event regardless of how the plan got edited.
-const SALES_CONVERSION_EVENTS = new Set(["PURCHASE", "INITIATE_CHECKOUT", "ADD_TO_CART", "VIEW_CONTENT"]);
-function validSalesEvent(...candidates) {
-  for (const c of candidates) if (SALES_CONVERSION_EVENTS.has(c)) return c;
-  return "PURCHASE";
-}
-
-// The LEADS twin of the above. A signup-led campaign optimizes on
-// CompleteRegistration (account created / trial started) or Subscribe (paid
-// plan started) rather than a form-fill LEAD, and that choice has to survive
-// all the way to Meta — hardcoding LEAD here silently discarded the
-// strategist's decision at the last step, which is the decide-once-passthrough
-// invariant this file is built around. Anything off-list coerces to LEAD,
-// which is always valid for the objective.
-const LEADS_CONVERSION_EVENTS = new Set(["LEAD", "COMPLETE_REGISTRATION", "SUBSCRIBE"]);
-function validLeadsEvent(...candidates) {
-  for (const c of candidates) if (LEADS_CONVERSION_EVENTS.has(c)) return c;
-  return "LEAD";
-}
-
-/** Map Blot objective to Meta optimization_goal + promoted_object + destination_type. */
-export function resolveOptimization(planData, pixelId, pageId = null) {
-  const obj = planData.objective;
-  const event = planData.optimization_event || "PURCHASE";
-  if (obj === "SALES") {
-    if (!pixelId) throw new Error("SALES campaigns require a Meta pixel. Connect a pixel in Settings before pushing.");
-    return { optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS", promotedObject: { pixel_id: pixelId, custom_event_type: validSalesEvent(planData.optimization_event) } };
-  }
-  if (obj === "LEADS") {
-    // Two paths, keyed off the plan's lead destination (Campaign-setup editor).
-    // INSTANT_FORM runs Meta's native in-ad form: LEAD_GENERATION optimization,
-    // the Page as promoted_object, destination_type ON_AD, no pixel needed.
-    // WEBSITE fires the LEAD event on the landing page and needs a pixel.
-    if (getPlanLeadDestination(planData) === "INSTANT_FORM") {
-      if (!pageId) throw new Error("Instant Form lead ads need a Facebook Page. Connect a Page before pushing.");
-      return {
-        optimizationGoal: "LEAD_GENERATION", billingEvent: "IMPRESSIONS",
-        promotedObject: { page_id: pageId }, destinationType: "ON_AD",
-      };
-    }
-    if (!pixelId) throw new Error("Website lead ads require a Meta pixel. Connect a pixel, or switch this campaign to an Instant Form.");
-    return {
-      optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
-      promotedObject: {
-        pixel_id: pixelId,
-        custom_event_type: validLeadsEvent(planData.optimization_event),
-      },
-      destinationType: "WEBSITE",
-    };
-  }
-  // Upper-funnel: honor the event the plan chose (decide-once-passthrough) —
-  // a Traffic plan optimized for landing-page views must not silently push as
-  // plain link clicks.
-  const upperFunnel = UPPER_FUNNEL_GOALS[obj];
-  if (upperFunnel) {
-    return { optimizationGoal: upperFunnel[event] || upperFunnel.default, billingEvent: "IMPRESSIONS", promotedObject: null };
-  }
-  return { optimizationGoal: "LINK_CLICKS", billingEvent: "IMPRESSIONS", promotedObject: null };
-}
-
-/**
- * Per-ad-set optimization resolver — the ad-set-scoped twin of
- * resolveOptimization. Keys off THIS ad set's destination (getAdSetDestination),
- * so one ad set can run an Instant Form while another runs a website URL in the
- * same Leads campaign. Also returns the ad set's lead form id (INSTANT_FORM
- * path) and per-ad-set landing URL.
- *
- * INVARIANT: an ad set that overrides nothing resolves IDENTICALLY to the
- * plan-level resolveOptimization — so a single consolidated ad set (the default)
- * produces byte-identical Meta output to today. Validation (needs pixel / page /
- * form) runs per ad set, since a mixed plan can need different things per set.
- *
- * @returns {{ optimizationGoal, billingEvent, promotedObject, destinationType, leadFormId, landingUrl }}
- */
-export function resolveAdSetOptimization(planData, adSet, { pixelId = null, pageId = null } = {}) {
-  const obj = planData.objective;
-  const label = adSet?.name || adSet?.role || "this ad set";
-
-  if (obj === "SALES") {
-    if (!pixelId) throw new Error("SALES campaigns require a Meta pixel. Connect a pixel in Settings before pushing.");
-    // SALES conversion event can vary per ad set (buildSalesPlan cascades
-    // PURCHASE→ATC on a thin ad set). Honor the ad set's own event, else plan —
-    // but only if it's a valid sales event, so a stale LEAD (or any non-sales
-    // value) falls back instead of getting rejected by Meta at push.
-    const event = validSalesEvent(adSet?.optimization_event, planData.optimization_event);
-    return {
-      optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
-      promotedObject: { pixel_id: pixelId, custom_event_type: event },
-      destinationType: undefined, leadFormId: null, landingUrl: adSet?.landing_url || null,
-    };
-  }
-
-  if (obj === "LEADS") {
-    const dest = getAdSetDestination(planData, adSet);
-    if (dest === "INSTANT_FORM") {
-      if (!pageId) throw new Error(`Ad set "${label}" runs an Instant Form but no Facebook Page is connected. Connect a Page before pushing.`);
-      const leadFormId = getAdSetLeadFormId(planData, adSet);
-      if (!leadFormId) throw new Error(`Ad set "${label}" runs an Instant Form but has no form yet. Finish the form on the Creatives tab, then push.`);
-      return {
-        optimizationGoal: "LEAD_GENERATION", billingEvent: "IMPRESSIONS",
-        promotedObject: { page_id: pageId }, destinationType: "ON_AD",
-        leadFormId, landingUrl: null,
-      };
-    }
-    if (!pixelId) throw new Error(`Ad set "${label}" runs website leads but no Meta pixel is connected. Connect a pixel, or switch this ad set to an Instant Form.`);
-    return {
-      optimizationGoal: "OFFSITE_CONVERSIONS", billingEvent: "IMPRESSIONS",
-      // Ad set first, then plan — same precedence as the SALES branch above, so
-      // a mixed plan can run one ad set on signups and another on form fills.
-      promotedObject: {
-        pixel_id: pixelId,
-        custom_event_type: validLeadsEvent(adSet?.optimization_event, planData.optimization_event),
-      },
-      destinationType: "WEBSITE",
-      leadFormId: null, landingUrl: adSet?.landing_url || null,
-    };
-  }
-
-  // Upper-funnel: honor the ad set's event, else the plan's (decide-once-passthrough).
-  const event = adSet?.optimization_event || planData.optimization_event || "PURCHASE";
-  const upperFunnel = UPPER_FUNNEL_GOALS[obj];
-  if (upperFunnel) {
-    return {
-      optimizationGoal: upperFunnel[event] || upperFunnel.default, billingEvent: "IMPRESSIONS",
-      promotedObject: null, destinationType: undefined, leadFormId: null, landingUrl: adSet?.landing_url || null,
-    };
-  }
-  return {
-    optimizationGoal: "LINK_CLICKS", billingEvent: "IMPRESSIONS",
-    promotedObject: null, destinationType: undefined, leadFormId: null, landingUrl: adSet?.landing_url || null,
-  };
-}
+// Re-exported so existing callers and tests that reach for these through push.js
+// keep working. The definitions live in lib/ads/plan/resolveOptimization.js.
+export { resolveOptimization, resolveAdSetOptimization };
 
 /** Map objective to default Meta CTA type. */
 function defaultCta(objective) {

@@ -18,6 +18,8 @@ import { resolvePixel, checkPixelHealth } from "./pixelResolution";
 import { planNeedsPixel } from "./planNeedsPixel";
 import { getPlanLandingUrl, getPlanPixelId } from "@/lib/ads/plan/planAccessors";
 import { resolveCityKeys } from "@/services/meta/geo/resolveCityKeys";
+import { resolveAdSetOptimization } from "@/lib/ads/plan/resolveOptimization";
+import { getCampaignsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 
 // Human label for the event a conversion campaign optimizes for, used in the
 // "pixel isn't tracking this event" warning.
@@ -172,6 +174,61 @@ const INSTAGRAM_LINK_STEPS = [
 ];
 
 /**
+ * A PlanSetupError → a review blocker the owner can act on.
+ *
+ * ⚠️ KEYED ON `code`, NEVER ON THE MESSAGE. The messages are written for a human
+ * and will be reworded; matching them by substring would silently stop blocking
+ * the day someone improves the wording. An unknown code still blocks, carrying
+ * the raw message — a launch requirement nobody has written review copy for yet
+ * must not become a launch requirement nobody enforces.
+ */
+const SETUP_BLOCKERS = {
+  lead_form_missing: {
+    title: "Instant Form isn't finished",
+    steps: [
+      "Open the Creatives tab for this campaign.",
+      "Finish the Instant Form so it has its questions and a privacy policy link.",
+      "Launch again once the form is saved.",
+    ],
+  },
+  page_missing: {
+    title: "No Facebook Page connected",
+    steps: [
+      "Go to Settings and connect the Facebook Page these ads should run from.",
+      "Launch again once the Page is connected.",
+    ],
+  },
+  pixel_missing_sales: {
+    title: "Sales campaigns need a pixel",
+    steps: [
+      "Open the Review page for this campaign.",
+      "Use \"Set up pixel\" to pick the pixel that tracks your purchases.",
+      "Launch again once the pixel row shows ready.",
+    ],
+  },
+  pixel_missing_leads: {
+    title: "Website leads need a pixel",
+    steps: [
+      "Open the Review page for this campaign.",
+      "Use \"Set up pixel\" to pick the pixel on your landing page, or switch this ad set to an Instant Form.",
+      "Launch again once the pixel row shows ready.",
+    ],
+  },
+};
+
+export function setupBlockerFor(err) {
+  if (!err) return null;
+  const code = err.code || "";
+  const known = SETUP_BLOCKERS[code];
+  return {
+    type: code ? `setup_${code}` : "setup",
+    title: known?.title || "This campaign isn't ready to launch",
+    reason: err.message,
+    steps: known?.steps || ["Open the Review page for this campaign and fix the item above."],
+  };
+}
+
+/**
  * Run all pre-launch checks for a plan.
  * @param {Object} planData - plan_data from campaign_plans
  * @param {Object} meta - { accessToken, adAccountId, igIdentity, storedPixelId }
@@ -179,7 +236,7 @@ const INSTAGRAM_LINK_STEPS = [
  * @param {string|null} [meta.storedPixelId] - account-level selection (user_integrations metadata); fallback for pre-pinning plans
  * @returns {Promise<{ pass: boolean, blockers: Array<{type, title, reason, steps}>, warnings: Array<{type, message}>, pixelResolution: Object|null }>}
  */
-export async function runPreLaunchChecks(planData, { accessToken, adAccountId, igIdentity = null, storedPixelId = null }) {
+export async function runPreLaunchChecks(planData, { accessToken, adAccountId, igIdentity = null, storedPixelId = null, pageId = null }) {
   const blockers = [];
   const warnings = [];
   let pixelResolution = null;
@@ -309,6 +366,46 @@ export async function runPreLaunchChecks(planData, { accessToken, adAccountId, i
       reason: "A Meta connection is required to push Sales campaigns. Connect your Meta account in Settings.",
       steps: ["Go to Settings and connect your Meta ad account."],
     });
+  }
+
+  // ⚠️ ASK THE LAUNCH-TIME AUTHORITY WHETHER THIS PLAN COULD LAUNCH AT ALL.
+  //
+  // Everything above checks one named thing. This checks the actual question:
+  // can push build a Meta payload out of every ad set in this plan? It answers by
+  // running push's OWN resolver — the same function, not a mirror of it — so a
+  // requirement can never be enforced at launch and missed at review.
+  //
+  // That split is not hypothetical. Dogfooded 2026-08-17: a Lolliday plan cleared
+  // every check here and then died mid-push on `Ad set "Prospecting — Atlanta"
+  // runs an Instant Form but has no form yet`. The condition was knowable the whole
+  // time; nothing at review knew to ask. The owner clicks Launch and watches it
+  // fail, which is the one moment they most need us to be right.
+  //
+  // Runs LAST because it needs the resolved pixel, and it needs the same pixel
+  // push will use — checking against a different one would just move the
+  // disagreement rather than end it. A bare ad set stands in for a campaign with
+  // none, matching push's own pre-flight, so a leads plan still trips "no form yet".
+  try {
+    const resolvedPixelId = pixelResolution?.pixel?.id || getPlanPixelId(planData) || storedPixelId || null;
+    for (const campaign of getCampaignsFromPlan(planData)) {
+      const sets = campaign.ad_sets?.length ? campaign.ad_sets : [{}];
+      for (const adSet of sets) {
+        try {
+          resolveAdSetOptimization(planData, adSet, { pixelId: resolvedPixelId, pageId });
+        } catch (err) {
+          const blocker = setupBlockerFor(err);
+          // Only one blocker per distinct problem — a plan with four ad sets all
+          // missing the same form should read as one thing to fix, not four.
+          if (blocker && !blockers.some((b) => b.type === blocker.type && b.reason === blocker.reason)) {
+            blockers.push(blocker);
+          }
+        }
+      }
+    }
+  } catch (err) {
+    // Reading the plan's shape failed, not a launch requirement. Push re-runs
+    // this same pre-flight and fails loudly there, so never block on it here.
+    console.warn("[PreLaunch] ad set setup check could not run:", err.message);
   }
 
   // Instagram identity: warn (never block — matches our no-hard-blocks rule)

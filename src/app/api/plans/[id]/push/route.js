@@ -154,6 +154,10 @@ export async function POST(request, { params }) {
     const checks = await runPreLaunchChecks(plan.plan_data, {
       accessToken, adAccountId, igIdentity,
       storedPixelId: integration.metadata?.pixel_id || null,
+      // The SAME Page push will use, so the review's ad-set setup check resolves
+      // exactly what the launch would. A different Page here would move the
+      // review-versus-launch disagreement rather than end it.
+      pageId: adsPageId,
     });
     log("prelaunch_checks", {
       pass: checks.pass, blockers: checks.blockers?.length || 0,
