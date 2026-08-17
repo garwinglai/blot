@@ -600,9 +600,29 @@ async function generateOneCreativeImpl({
   // ⚠️ SIGN THE AD. Only alongside a product photo: with no photo the logo would be the
   // only image and this repo has the scar for that — the nearest url to hand got rendered
   // AS the product. Productless ads sign with the name as type instead.
-  const adLogoUrl = hasProductPhoto ? await resolveBrandLogoUrl(supabase, userId) : null;
+  // ⚠️ THE REAL LOGO NOW SIGNS EVERY AD, NOT JUST ONES WITH A PRODUCT PHOTO. This
+  // used to be `hasProductPhoto ? resolveBrandLogoUrl(...) : null`, so every
+  // productless ad — which is EVERY ad for a software or service business — was
+  // signed by the image model typesetting the company name from scratch. Nine live
+  // Blot ads came back with the wordmark in a different weight, colour and shape
+  // each time; none of them were the logo sitting in the brand kit.
+  //
+  // The old scar is real and is why the guard existed: with no product photo the
+  // logo is the ONLY attached image, and the pipeline once rendered it AS the
+  // product. What has changed is that [THE ADVERTISER'S MARK — SMALL] now states
+  // the role outright ("the LAST image attached is this advertiser's own logo,
+  // place it small in one corner"), and `soleImage` below closes the specific gap
+  // that scar came from.
+  const adLogoUrl = await resolveBrandLogoUrl(supabase, userId);
   const adBrandMark = resolvedCtx?.business?.name || adLogoUrl
-    ? { name: resolvedCtx?.business?.name || null, hasArtwork: Boolean(adLogoUrl) }
+    ? {
+        name: resolvedCtx?.business?.name || null,
+        hasArtwork: Boolean(adLogoUrl),
+        // True when nothing else is attached, so the brief can say what the picture
+        // is built from instead of leaving the model to infer it from the one image
+        // it was handed.
+        soleImage: Boolean(adLogoUrl) && !hasProductPhoto,
+      }
     : null;
 
   const approvedText = typeof approvedScene?.scene === "string" ? approvedScene.scene.trim() : "";
@@ -767,7 +787,9 @@ async function generateOneCreativeImpl({
     intent: "scene",
     approvedPrompt: instruction,
     // The logo rides LAST so the brief's ordinal ("the LAST image is the logo") holds.
-    imageUrls: hasProductPhoto ? [...seedUrls, adLogoUrl].filter(Boolean) : [],
+    // On a productless ad it rides ALONE, which is the whole point: the advertiser's
+    // real mark signs the ad instead of the model drawing letters it has never seen.
+    imageUrls: (hasProductPhoto ? [...seedUrls, adLogoUrl] : [adLogoUrl]).filter(Boolean),
     ctx,
     model: ctx?.imageModel,
     aspectRatio,

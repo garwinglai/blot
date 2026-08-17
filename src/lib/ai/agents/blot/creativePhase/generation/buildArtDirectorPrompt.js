@@ -412,6 +412,15 @@ export function buildArtDirectorPrompt({
           + "corner, at the size a brand signs off an ad, reproduced exactly as given. It sits "
           + "quietly in the margin the composition already leaves it, and the shot reads the "
           + "same with or without it."
+          // ⚠️ THE SCAR THIS CLOSES. When the logo is the only attachment, a model
+          // handed one image treats it as the thing to work from — and this pipeline
+          // once rendered the mark AS the product. Saying where the picture comes
+          // from (the description) is what separates "the source image" from "the
+          // signature", and it is only needed in the one case that is ambiguous.
+          + (brandMark.soleImage
+            ? " It is the only image attached and it is a signature, nothing more: the picture "
+              + "itself is built entirely from the scene described above."
+            : "")
         : `Set this advertiser's name${named ? named.replace(" for ", " — ") : ""} small in one `
           + "corner as plain clean type, at the size a brand signs off an ad. A signature: it "
           + "sits in the margin at a fraction of the headline's size, and the claim stays the "
