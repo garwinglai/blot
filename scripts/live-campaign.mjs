@@ -52,6 +52,17 @@ const ANCHOR = opt("anchor", "the Blot subscription at $59/month, landing on blo
  * Blot asks that the caller can foresee goes in here once and cannot stall the run.
  */
 const FACTS = opt("facts", null);
+/**
+ * A saved asset id to hand Blot on the FIRST turn, as if the owner typed `#` and
+ * picked it. This is what reaches the image-to-image path: a shared ad Blot binds
+ * as `reference.asset_id`, which becomes `referenceAdUrls` at generation.
+ *
+ * ⚠️ WITHOUT THIS THERE IS NO WAY TO TEST i2i FROM A SCRIPT, and the consequence
+ * was worse than a gap: a lab harness "measured" the reference path by passing the
+ * image as a SEED, concluded image-to-image was broken, and the conclusion stood
+ * until the wiring was re-read. Only the turn carrying a real mention exercises it.
+ */
+const REF_ASSET = opt("ref", null);
 
 const SUPA_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const admin = createClient(SUPA_URL, process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY);
@@ -106,13 +117,19 @@ if (!made.ok) die(`create conversation ${made.status}`);
 const conversationId = (await made.json()).conversation?.id;
 if (!conversationId) die("no conversation id");
 
-/** Send one turn and return the assistant text that actually persisted. */
-async function say(content) {
+/**
+ * Send one turn and return the assistant text that actually persisted.
+ *
+ * `mentions` is the same wire shape the composer posts when the owner types `#`
+ * and picks a saved asset — the ONLY way a library image enters a conversation,
+ * and therefore the only way to reach the image-to-image path from a script.
+ */
+async function say(content, mentions) {
   const before = await admin.from("chat_messages").select("id", { count: "exact", head: true })
     .eq("conversation_id", conversationId).eq("role", "assistant");
   const res = await fetch(`${BASE}/api/chat/stream`, {
     method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie },
-    body: JSON.stringify({ conversationId, content }),
+    body: JSON.stringify({ conversationId, content, ...(mentions ? { mentions } : {}) }),
   });
   /**
    * ⚠️ AN EMPTY ACCOUNT IS FATAL, NOT A RETRY. Every turn 402s, so the nudge loop
@@ -186,7 +203,9 @@ console.log(`● ${EMAIL} · ${LABEL} · conversation ${conversationId}\n`);
 let built = false;
 for (let i = 0; i < MAX_TURNS && !built; i += 1) {
   const msg = SCRIPT[i] || NUDGE;
-  const reply = await say(msg);
+  // The mention rides the first turn only, the same way the composer sends it —
+  // after that it lives in conversation metadata and every turn can see it.
+  const reply = await say(msg, i === 0 && REF_ASSET ? { assets: [REF_ASSET] } : null);
   console.log(`── turn ${i + 1} ▸ ${msg}\n${reply.slice(0, 700)}\n`);
   log.push({ turn: i + 1, sent: msg, reply });
   /**
@@ -230,6 +249,39 @@ let planId = null;
  * its own output, which is what makes it safe to run these concurrently — and
  * concurrency is the difference between 30 minutes and 90 for a batch of three.
  */
+/**
+ * ⚠️ KICK THE BUILD, THE WAY A BROWSER DOES — OR WAIT ~7 MINUTES FOR NOTHING.
+ *
+ * build_campaign deliberately does NOT generate. It writes the work into the
+ * database and returns, so the plan card renders at once; runGeneration then does
+ * the work "kicked by the client, swept by cron if nobody looks". The client kick
+ * is useCohortDraft's mount effect — which a headless run never fires. So every
+ * run here sat idle until the `resume-creative-builds` cron, which runs every ten
+ * minutes, swept it.
+ *
+ * Measured on 2026-08-17: 431 seconds between the build turn and the first billed
+ * operation, with ZERO ledger entries in the gap — nothing was running. The images
+ * themselves take about 75 seconds for three, generated three-wide. Kicking it
+ * turned an 8-minute wait into 42 seconds.
+ *
+ * This is not a shortcut around the product: it is the SAME call the panel makes,
+ * so the rig now measures what a user actually experiences instead of the cron
+ * safety net. Best-effort — if it fails the cron still sweeps, just slowly.
+ */
+async function kickGeneration(id) {
+  try {
+    const res = await fetch(`${BASE}/api/cohort-drafts/${id}/run-generation`, {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie }, body: "{}",
+    });
+    if (!res.ok) console.warn(`  ⚠ kick returned ${res.status} — falling back to the cron sweep`);
+    // Drain so the request completes rather than being cut at the socket.
+    await res.arrayBuffer().catch(() => {});
+  } catch (err) {
+    console.warn(`  ⚠ kick failed (${err?.message}) — falling back to the cron sweep`);
+  }
+}
+
+let kicked = false;
 process.stdout.write("● waiting for creatives");
 while (Date.now() < deadline) {
   if (!planId) {
@@ -237,6 +289,12 @@ while (Date.now() < deadline) {
       .select("id").eq("user_id", userId).gte("created_at", startedAt)
       .order("created_at", { ascending: false }).limit(1);
     planId = plans?.[0]?.id || null;
+  }
+  if (planId && !kicked) {
+    kicked = true;
+    // Not awaited: it holds the request open for the whole build, and the poll
+    // below is what actually reports progress.
+    kickGeneration(planId);
   }
   if (planId) {
     const { data } = await admin.from("assets")
