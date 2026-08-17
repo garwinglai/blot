@@ -820,9 +820,24 @@ export function createProposeAdScenesTool(context) {
           // lose. So fall back to the restaging intent: less specific than a written
           // scene, but true, and the rails in buildReplicationInstruction still carry
           // the look. Never a made-up shot presented as the copy.
+          // ⚠️ THIS FALLBACK IS INSPIRED-ONLY, AND IT USED TO ASK FOR A REPLICATION.
+          //
+          // `exact` already returned above, so the only ad that reaches here is one whose
+          // owner asked for the STYLE and a new scene. The old wording promised "same
+          // framing, lighting, and palette" — and framing is the one thing inspired must
+          // NOT keep. Dogfooded 2026-08-17 against a brief that could not have been
+          // clearer ("do NOT copy it exactly... a completely new scene and layout"): the
+          // ad came back with the reference's split panel, its five tilted cards, its
+          // glowing panel and its logo corner, with only the words changed. Indistinguish-
+          // able from the `exact` run on the same reference.
+          //
+          // So the fallback now names what carries over and what does not. It fires
+          // whenever the per-ad concept read comes back empty, which is exactly when
+          // there is no written scene to keep the two apart.
           const scene = concept?.scene?.trim()
-            || `Your shared ad's look and composition restaged for ${business.name || "this business"}: `
-              + "same framing, lighting, and palette, with this business's own subject in the hero spot.";
+            || `A NEW scene for ${business.name || "this business"} in the style of your shared ad: `
+              + "its palette, lighting, mood and type treatment carry over, and the composition, "
+              + "framing and subject are this business's own.";
           return {
             ad_index: ad.ad_index,
             angle_label: ad.angle_label,

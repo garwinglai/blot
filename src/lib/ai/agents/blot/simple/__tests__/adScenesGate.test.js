@@ -544,7 +544,12 @@ describe("propose_ad_scenes", () => {
         }));
         expect(out.error).toBeUndefined();
         expect(out.scenes).toHaveLength(1);
-        expect(out.scenes[0].scene).toMatch(/restaged for Blot/);
+        // ⚠️ TRUTHFUL *AND* THE RIGHT INTENT. This asserted "restaged ... same framing",
+        // which is a replication — the one thing `inspired` must not promise. A live run
+        // on 2026-08-17 took that fallback and returned the reference's exact layout to
+        // an owner who had explicitly asked for a new one. Only `exact` keeps framing.
+        expect(out.scenes[0].scene).toMatch(/new scene for Blot/i);
+        expect(out.scenes[0].scene).not.toMatch(/same framing/i);
       });
 
       it("never invents a scene and passes it off as the copy", async () => {
