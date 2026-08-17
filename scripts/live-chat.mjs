@@ -46,6 +46,20 @@ const MESSAGE = opt("message", null);
 const CONVERSATION = opt("conversation", null);
 const BASE = opt("base", "https://localhost:3000");
 
+// ⚠️ THE ADS PAGE, NOT A BARE CHAT. Per-ad tools (propose_ad_regeneration,
+// ask_redraw_options) only exist when the turn carries the campaign AND the ad
+// the owner is looking at — the creative phase is deliberately suppressed when
+// no ad is in scope (see route.js suppressCreativePhase). Passing --campaign and
+// --ad-index reproduces exactly what the Regenerate button dispatches, so the
+// regen path can be driven from here instead of a browser.
+const CAMPAIGN = opt("campaign", null);
+const PLAN = opt("plan", null);
+const AD_INDEX = opt("ad-index", null);
+// An ad DRAGGED INTO the composer — the `isReference` flag is the only thing
+// that separates "copy this look" from "this is my product" once both are just
+// urls (see buildProductImages).
+const REF_URL = opt("ref-url", null);
+
 if (!MESSAGE) die("--message is required");
 
 // Self-signed cert in dev (`next dev --experimental-https`).
@@ -108,10 +122,29 @@ if (!CONVERSATION) {
   console.log(`● created conversation ${conversationId}`);
 }
 
+// The same pageContext the chat panel composes on the campaign's Ads page:
+// panel + campaignId put the turn in the creative phase, active_ad_index names
+// the ad the Regenerate button was clicked on.
+const pageContext = CAMPAIGN
+  ? {
+      panel: "plan",
+      campaignId: CAMPAIGN,
+      ...(PLAN ? { planId: PLAN } : {}),
+      ...(AD_INDEX != null ? { active_ad_index: Number(AD_INDEX) } : {}),
+    }
+  : null;
+
 const res = await fetch(`${BASE}/api/chat/stream`, {
   method: "POST",
   headers: { "Content-Type": "application/json", Cookie: cookie },
-  body: JSON.stringify({ conversationId, content: MESSAGE }),
+  body: JSON.stringify({
+    conversationId,
+    content: MESSAGE,
+    ...(pageContext ? { pageContext } : {}),
+    ...(REF_URL
+      ? { productImages: [{ url: REF_URL, imageName: "reference ad", isReference: true }] }
+      : {}),
+  }),
 });
 
 if (!res.ok) die(`chat/stream ${res.status}: ${(await res.text()).slice(0, 300)}`);
@@ -126,15 +159,28 @@ if (!res.ok) die(`chat/stream ${res.status}: ${(await res.text()).slice(0, 300)}
  * The stream is still consumed to completion first, because the turn writes its
  * rows as it goes and abandoning the body mid-flight aborts the turn.
  */
-for await (const _ of res.body) { /* drain: the turn persists as it streams */ }
+let raw = "";
+for await (const chunk of res.body) {
+  // Kept as bytes-to-string only: this is NOT a wire-format parser. The one
+  // thing read out of it is which TOOLS ran, by name, which the persisted row
+  // does not record — and which tool ran is the whole question when checking
+  // whether a flow asks before it spends (ask_redraw_options before
+  // propose_ad_regeneration).
+  raw += Buffer.from(chunk).toString("utf8");
+}
+
+const TOOL_NAMES = [...new Set([...raw.matchAll(/"toolName"\s*:\s*"([a-z_]+)"/g)].map((m) => m[1]))];
 
 const { data: rows } = await admin
   .from("chat_messages")
-  .select("role, content, created_at")
+  .select("role, content, metadata, created_at")
   .eq("conversation_id", conversationId)
   .order("created_at", { ascending: true });
 
 const assistant = (rows || []).filter((r) => r.role === "assistant");
 const last = assistant[assistant.length - 1];
 console.log(`\n${(last?.content || "(no assistant message persisted)").trim()}`);
+if (TOOL_NAMES.length) console.log(`\n● tools: ${TOOL_NAMES.join(", ")}`);
+const pending = last?.metadata?.pending_action?.action || null;
+if (pending) console.log(`● pending_action: ${pending}`);
 console.log(`\n● conversation: ${conversationId}  ·  ${assistant.length} assistant turn(s)`);
