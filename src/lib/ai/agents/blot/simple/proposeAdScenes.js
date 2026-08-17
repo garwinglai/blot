@@ -734,7 +734,11 @@ export function createProposeAdScenesTool(context) {
           .filter((r) => r && r !== mineRegister);
 
         const product = grounded
-          ? { title: grounded.title, description: grounded.description }
+          // `price` rides along so the art director has a real figure it is allowed
+          // to put in the frame — without it, any price in the picture is by
+          // definition unsupplied and gets stripped, which shipped an ad reading
+          // "/ month" with no number on 2026-08-17.
+          ? { title: grounded.title, description: grounded.description, price: grounded.price || null }
           : null;
         const productImageUrls = grounded?.image_url ? [grounded.image_url] : [];
 

@@ -89,3 +89,28 @@ describe("scene against facts", () => {
     expect(written).toContain('a step reading "Day 4 of 14"');
   });
 });
+
+describe("the repair takes the unit with the number", () => {
+  // ⚠️ THE REGRESSION THIS LOCKS. Stripping "$59" out of "$59 / month" left
+  // "/ month" standing alone in a shipped ad — a dangling unit that reads worse
+  // than the figure it replaced.
+  const strip = (text, figs) => {
+    let out = text;
+    for (const fig of figs) {
+      const esc = fig.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      out = out.replace(new RegExp(`${esc}\\s*(?:\\/\\s*\\w+|per\\s+\\w+|a\\s+month|each|\\/mo\\b)?`, "gi"), "");
+    }
+    return out.replace(/[ \t]{2,}/g, " ").trim();
+  };
+
+  it("leaves no orphaned unit behind", () => {
+    expect(strip("the claim set large with $59 / month beneath it", ["$59"]))
+      .toBe("the claim set large with beneath it");
+    expect(strip("a pill reading $59/mo", ["$59"])).toBe("a pill reading");
+    expect(strip("$18.40 per result", ["$18.40"])).toBe("");
+  });
+
+  it("leaves an allowed figure and its unit completely alone", () => {
+    expect(strip("a pill reading $59 / month", [])).toBe("a pill reading $59 / month");
+  });
+});

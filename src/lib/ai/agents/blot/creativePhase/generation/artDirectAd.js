@@ -449,7 +449,18 @@ export async function artDirectAd({
     // asks for (a real screenshot with the customer's data left out). A slightly bare
     // row is a cosmetic cost. Shipping a figure nobody can stand behind is not.
     if (written && invented.length) {
-      for (const fig of invented) written = written.split(fig).join("");
+      // ⚠️ TAKE THE UNIT WITH THE NUMBER. Removing the figure alone leaves whatever
+      // qualified it — "$59 / month" becomes "/ month", a dangling unit that reads
+      // as a worse defect than the one being repaired, and shipped exactly that on
+      // 2026-08-17. A price is almost always followed by its period or its unit, so
+      // the removal has to take the phrase, not the token.
+      for (const fig of invented) {
+        const esc = fig.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        written = written.replace(
+          new RegExp(`${esc}\\s*(?:\\/\\s*\\w+|per\\s+\\w+|a\\s+month|each|\\/mo\\b)?`, "gi"),
+          "",
+        );
+      }
       // ⚠️ ONLY A CLOSING QUOTE LOSES ITS SPACE. Collapsing whitespace before any
       // quote also welds `reading "Learning"` into `reading"Learning"`, mangling
       // every quoted UI string in the scene rather than the one row being repaired.

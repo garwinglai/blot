@@ -106,7 +106,13 @@ export async function fetchProductGrounding(supabase, userId, productId) {
   if (!productId || !supabase || !userId) return null;
   const { data, error } = await supabase
     .from("products")
-    .select("title, description")
+    // ⚠️ THE PRICE IS A FACT THE PICTURE IS ALLOWED TO SHOW, and it was not being
+    // fetched — so the art director had no legitimate figure to work with, wrote
+    // "$59 / month" from what it knew of the business, and the invented-figure
+    // check correctly called that unsupplied and stripped it. The ad shipped
+    // reading "/ month" with no number. Handing over the real price is the fix at
+    // both ends: it is allowed in the frame, and it is worth showing.
+    .select("title, description, price_cents")
     .eq("id", productId)
     .eq("user_id", userId)
     .maybeSingle();
@@ -116,5 +122,11 @@ export async function fetchProductGrounding(supabase, userId, productId) {
   }
   if (!data) return null;
   const imageByProductId = await resolveProductImages(supabase, userId, [productId]);
-  return { ...data, image_url: imageByProductId[productId] || null };
+  // Formatted here rather than at each caller: a raw cents integer is not a figure
+  // anyone can match against what lands in the picture.
+  const cents = Number(data.price_cents);
+  const price = Number.isFinite(cents) && cents > 0
+    ? `$${cents % 100 === 0 ? cents / 100 : (cents / 100).toFixed(2)}`
+    : null;
+  return { ...data, price, image_url: imageByProductId[productId] || null };
 }

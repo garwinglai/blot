@@ -328,7 +328,21 @@ describe("propose_ad_scenes", () => {
     });
     await createProposeAdScenesTool(ctx()).execute({ ads: [ANGLES[0]], product_id: "p1" });
     expect(artDirectAd.mock.calls[0][0].productImageUrls).toEqual(["https://cdn/p.png"]);
-    expect(artDirectAd.mock.calls[0][0].product).toEqual({ title: "Ellie Pad", description: "a pad" });
+    expect(artDirectAd.mock.calls[0][0].product)
+      .toEqual({ title: "Ellie Pad", description: "a pad", price: null });
+  });
+
+  // ⚠️ THE PRICE HAS TO REACH THE ART DIRECTOR OR IT COUNTS AS INVENTED. A live Blot
+  // ad shipped reading "/ month" with no number: the art director wrote "$59 / month"
+  // from what it knew of the business, the invented-figure check compared that against
+  // the facts it had been handed, found no $59 among them, and stripped it. The price
+  // was in the products row the whole time. Hand it over and it is legitimate.
+  it("hands the real price over as a figure the picture is allowed to show", async () => {
+    fetchProductGrounding.mockResolvedValue({
+      image_url: null, title: "Blot Pro", description: "ads on autopilot", price: "$59",
+    });
+    await createProposeAdScenesTool(ctx()).execute({ ads: [ANGLES[0]], product_id: "p1" });
+    expect(artDirectAd.mock.calls[0][0].product.price).toBe("$59");
   });
 
   // ⚠️⚠️ THE RE-DRAFT LOOP. Observed live and it burned real credits.
