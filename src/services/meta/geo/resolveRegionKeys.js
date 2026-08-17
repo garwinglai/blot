@@ -17,7 +17,10 @@
 import { createMetaClient } from "@/services/integrations/meta";
 
 // Public knowledge — state code → canonical name. Used only to query Meta.
-const US_STATE_NAMES = {
+// Exported so city resolution matches states the same way rather than guessing:
+// a prefix test looks reasonable and is wrong ("Georgia" does not start with
+// "GA"), which silently unresolved every Atlanta lookup until it was caught live.
+export const US_STATE_NAMES = {
   AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California",
   CO: "Colorado", CT: "Connecticut", DE: "Delaware", FL: "Florida", GA: "Georgia",
   HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa",

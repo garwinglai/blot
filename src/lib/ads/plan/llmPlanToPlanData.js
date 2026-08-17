@@ -37,13 +37,22 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
   // would become nationwide US. We normalize the saved geo_intent once here and
   // stamp it onto every ad set below, overriding whatever geo the LLM produced.
   // Unset → normalizeGeo(null) → { countries: ["US"] }, matching the prior default.
-  const savedGeo = normalizeGeo(workingDraft?.user_inputs?.geo_intent || null);
+  //
+  // ⚠️ EXCEPT WHEN IT IS UNRESOLVED, which is a different thing from unset. A
+  // local business whose location Blot could not work out carries type
+  // "unresolved" and normalizes to null. The plan still assembles — the draft and
+  // the creative are not blocked, per the owner's call — but nothing downstream is
+  // allowed to read that as "nationwide". The launch is blocked instead, at the
+  // review checkpoint, where it can be fixed with an address or a city.
+  const geoIntent = workingDraft?.user_inputs?.geo_intent || null;
+  const geoUnresolved = geoIntent?.type === "unresolved";
+  const savedGeo = normalizeGeo(geoIntent);
   // normalizeGeo keeps only the Meta shape (countries/regions/custom_locations).
   // Re-attach the local radius's structured street address so translateAdSet can
   // stamp it onto each ad set for the Region editor to read back — display-only,
   // never sent to Meta.
-  const rawLocalAddress = workingDraft?.user_inputs?.geo_intent?.local_address || null;
-  if (rawLocalAddress && savedGeo.custom_locations?.length) savedGeo.local_address = rawLocalAddress;
+  const rawLocalAddress = geoIntent?.local_address || null;
+  if (rawLocalAddress && savedGeo?.custom_locations?.length) savedGeo.local_address = rawLocalAddress;
 
   // Expected cost per result the user SEES. Funnel/benchmark projections anchor
   // projected_cpa_cents to the conservative HIGH end of the range for budget
@@ -89,7 +98,7 @@ export function llmPlanToPlanData(llmPlan, ctx = {}) {
       || null,
 
     // Multi-campaign normalized — getCampaignsFromPlan reads this directly
-    campaigns: llmPlan.campaigns.map((c) => translateCampaign(c, savedGeo)),
+    campaigns: llmPlan.campaigns.map((c) => translateCampaign(c, savedGeo, geoUnresolved)),
 
     // No geo label stored — the brief's Region row derives it from the targeting
     // at read time (formatGeoSummary), so it can't drift or drop on persist.
@@ -232,7 +241,7 @@ function midpointIfHighAnchored(cpaCents, range) {
   return cpaCents;
 }
 
-function translateCampaign(campaign, savedGeo) {
+function translateCampaign(campaign, savedGeo, geoUnresolved = false) {
   const isAsc = campaign.delivery_type === "ADVANTAGE_PLUS_SHOPPING";
   return {
     purpose: campaign.purpose,
@@ -246,7 +255,7 @@ function translateCampaign(campaign, savedGeo) {
     budget_period: campaign.budget_period,
     budget_level: campaign.budget_level,
     special_ad_categories: campaign.special_ad_categories || [],
-    ad_sets: (campaign.ad_sets || []).map((as, i) => translateAdSet(as, i, savedGeo)),
+    ad_sets: (campaign.ad_sets || []).map((as, i) => translateAdSet(as, i, savedGeo, geoUnresolved)),
   };
 }
 
@@ -255,19 +264,28 @@ function translateCampaign(campaign, savedGeo) {
  * Most fields are 1:1; targeting object is reshaped to the structure
  * push.js expects (advantage_audience boolean, excluded_custom_audiences array).
  */
-function translateAdSet(adset, idx, savedGeo) {
+function translateAdSet(adset, idx, savedGeo, geoUnresolved = false) {
   // Geo comes from the deterministic saved-region pass-through (savedGeo),
   // never the LLM's targeting.geo — so countries, states (regions), and local
   // radius (custom_locations) all survive to push.js. Falls back to the LLM's
   // countries only if savedGeo is somehow absent (older callers without ctx).
-  const geo = savedGeo || normalizeGeo(adset.targeting?.geo || null);
+  //
+  // ⚠️ AN UNRESOLVED LOCATION TAKES NO FALLBACK. Without this branch the null
+  // savedGeo would fall through to normalizeGeo(null) and come back as
+  // countries: ["US"] — reintroducing the exact silent nationwide default this
+  // change exists to remove, one line below the comment saying we removed it.
+  const geo = geoUnresolved ? null : (savedGeo || normalizeGeo(adset.targeting?.geo || null));
   const targeting = {
-    countries: geo.countries || [],
-    regions: geo.regions || [],
-    custom_locations: geo.custom_locations || [],
+    countries: geo?.countries || [],
+    regions: geo?.regions || [],
+    cities: geo?.cities || [],
+    custom_locations: geo?.custom_locations || [],
+    // Carried so the review checkpoint and the brief can tell "no location yet"
+    // apart from "targeting nowhere", which look identical in the arrays above.
+    ...(geoUnresolved ? { geo_unresolved: true } : {}),
     // Display-only structured address for a local radius (see llmPlanToPlanData
     // header) — lets the Region editor repopulate the address; not sent to Meta.
-    ...(geo.custom_locations?.length && geo.local_address ? { local_address: geo.local_address } : {}),
+    ...(geo?.custom_locations?.length && geo.local_address ? { local_address: geo.local_address } : {}),
     age_min: adset.targeting?.age?.min ?? 18,
     age_max: adset.targeting?.age?.max ?? 65,
     advantage_audience: adset.targeting?.advantage_audience === true,

@@ -28,6 +28,7 @@ import { buildAssetFeedSpec } from "@/services/meta/ads/buildAssetFeedSpec";
 import { buildPlacementCustomizedSpec } from "@/services/meta/ads/placementCustomization";
 import { resolveSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
 import { resolveUsStateRegionKeys } from "@/services/meta/geo/resolveRegionKeys";
+import { resolveCityKeys } from "@/services/meta/geo/resolveCityKeys";
 import { noopPushLog } from "./pushLogger";
 import { getPlanLeadDestination } from "@/lib/ads/plan/planAccessors";
 import { getAdSetDestination, getAdSetLeadFormId } from "@/lib/ads/plan/adSetAccessors";
@@ -469,6 +470,24 @@ async function pushAdSetsAndAds({
     regionKeyByCode = resolved;
   }
 
+  // Same treatment for city targeting: plan_data stores city NAMES (a city needs
+  // no coordinates, which is why it's the shape an address-less local business
+  // gets), and Meta's geo_locations.cities needs opaque keys.
+  const allCityEntries = adSets.flatMap((a) => a.targeting?.cities || []);
+  let cityKeyByName = new Map();
+  if (allCityEntries.length) {
+    const { resolved, unresolved } = await resolveCityKeys(accessToken, allCityEntries);
+    if (unresolved.length) {
+      // Fail loud, for the same reason as states: a dropped city silently shrinks
+      // the target, and a guessed one spends the budget in the wrong Portland.
+      throw new Error(
+        `Couldn't match these cities to Meta locations: ${unresolved.join(", ")}. `
+        + `Open the campaign's Region row and pick the city again, or use an address instead.`,
+      );
+    }
+    cityKeyByName = resolved;
+  }
+
   for (const adSet of adSets) {
     // Geo targeting uses exactly ONE Meta location type per ad set (they're
     // mutually exclusive in our UI — Near my business / Nationwide / Specific
@@ -492,8 +511,27 @@ async function pushAdSetsAndAds({
           return hit ? { key: hit.key } : null;
         })
         .filter(Boolean);
+    } else if (t.cities?.length) {
+      targeting.geo_locations.cities = t.cities
+        .map((c) => {
+          if (c && typeof c === "object" && c.key) return { key: String(c.key) };
+          const hit = cityKeyByName.get(String(c?.name || c || "").toLowerCase());
+          return hit ? { key: hit.key } : null;
+        })
+        .filter(Boolean);
+    } else if (t.countries?.length) {
+      targeting.geo_locations.countries = t.countries;
     } else {
-      targeting.geo_locations.countries = t.countries?.length ? t.countries : ["US"];
+      // ⚠️ THE LAST SILENT "US" IS GONE. This branch used to read
+      // `t.countries?.length ? t.countries : ["US"]`, so an ad set that had lost
+      // its location — or never had one — bought impressions in every state, at
+      // the final step before Meta, with nothing upstream looking wrong. The
+      // review checkpoint (runPreLaunchChecks) catches this first and asks the
+      // owner for an address or a city; if anything ever routes around that,
+      // failing the push is the correct outcome, not guessing a country.
+      throw new Error(
+        "This campaign has no location to target. Add your business address or pick the cities you serve on the Review page, then launch.",
+      );
     }
 
     // Age + gender are per-ad-set targeting. Send them whenever set — Advantage+

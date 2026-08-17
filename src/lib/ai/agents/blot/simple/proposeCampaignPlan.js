@@ -31,6 +31,7 @@ import { BLOT_TO_META } from "@/lib/ads/business/objectiveMapping";
 import { emptyWorkingDraft } from "@/lib/ai/agents/strategist/schema";
 import { resolveInterestNames } from "@/services/meta/targeting/searchInterests";
 import { loadStrategistContext } from "@/lib/ai/agents/strategist/loadContext";
+import { bustStrategistCacheForUser } from "@/lib/utils/strategistCache";
 import { computeBudgetRecommendation } from "@/lib/ai/agents/strategist/computeBudgetRecommendation";
 import { readEconomicsPin, buildEconomicsPin, persistEconomicsPin } from "@/lib/ads/business/economicsPin";
 import { articulateProposedPlan } from "@/lib/ai/agents/strategist/proposeAndEmit";
@@ -89,6 +90,18 @@ function translateSavedGeoIntent(intent) {
         ],
       };
     }
+    // Saved city default — the slot that makes an inferred city stick. Once Blot
+    // works out (or the owner picks) that this business serves Atlanta, it is
+    // written here and every future campaign re-pulls it instead of re-deriving
+    // it from prose, or asking again.
+    case "cities": {
+      const cities = (intent.cities || [])
+        .map((c) => (typeof c === "string" ? { name: c } : c))
+        .filter((c) => c?.name || c?.key);
+      return cities.length
+        ? { type: "cities", countries: [], regions: [], cities, custom_locations: [] }
+        : null;
+    }
     case "countries":
       return Array.isArray(intent.countries) && intent.countries.length
         ? { countries: intent.countries, regions: [], custom_locations: [] }
@@ -113,18 +126,102 @@ function translateSavedGeoIntent(intent) {
  * at push time). Returns { geo, label } for the plan, or null when the decision
  * can't be honored (e.g. local with no geocoded address → caller asks for one).
  */
-function buildGeoFromDecision({ scope, radiusMiles, states, countries, address }) {
+/**
+ * Write an inferred city into the owner's saved region default.
+ *
+ * ⚠️ NEVER THROWS. This is a convenience that saves the next campaign a piece of
+ * reasoning; the campaign being built right now already has its geo and must not
+ * fail because a settings write did. Read-modify-write on the campaign_defaults
+ * JSONB so sibling keys (schedule, budget) survive untouched.
+ */
+async function persistCityDefault({ supabase, userId, geo, label }) {
+  try {
+    const { data } = await supabase
+      .from("business_profiles")
+      .select("id, campaign_defaults")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!data?.id) return;
+    const defaults = data.campaign_defaults && typeof data.campaign_defaults === "object"
+      ? data.campaign_defaults
+      : {};
+    if (defaults.geo?.intent) return; // an owner-set default already won
+    await supabase
+      .from("business_profiles")
+      .update({
+        campaign_defaults: {
+          ...defaults,
+          geo: {
+            intent: { type: "cities", cities: geo.cities, states: [], label },
+            behavior: "use_default",
+            source: "blot_inferred",
+          },
+        },
+      })
+      .eq("id", data.id);
+
+    // ⚠️ BUST THE CACHE OR THE WRITE IS INVISIBLE FOR AN HOUR. campaign_defaults
+    // is served from the strategist context cache under `business_location`, on a
+    // 1h TTL — the settings route busts it for exactly this reason and a direct
+    // write has to do the same. Without it Blot saves "Atlanta", then spends the
+    // next hour unable to see the city it just saved, which is the asking-again
+    // behaviour this whole slot exists to stop. Fire-and-forget: a failed bust
+    // costs freshness, and must never fail the campaign being built.
+    bustStrategistCacheForUser(supabase, userId, ["business_location"]).catch(() => {});
+  } catch (err) {
+    console.warn("[persistCityDefault] could not save inferred city:", err?.message);
+  }
+}
+
+function buildGeoFromDecision({ scope, radiusMiles, states, countries, cities, address }) {
   switch (scope) {
+    // Blot names the cities it decided to run in; keys are resolved from Meta at
+    // review time (resolveCityKeys). This is the local shape that needs NO
+    // coordinates, and therefore the one available to a business that has never
+    // saved an address — the gap that used to send local services away empty.
+    case "city": {
+      const list = (cities || [])
+        .map((c) => (typeof c === "string" ? { name: c } : c))
+        .filter((c) => c?.name)
+        .map((c) => ({
+          name: String(c.name).trim(),
+          region: c.region ? String(c.region).trim() : "",
+          country: (c.country || "US").toUpperCase(),
+        }));
+      if (!list.length) return null;
+      return {
+        geo: { type: "cities", countries: [], regions: [], cities: list, custom_locations: [] },
+        label: list.length <= 3
+          ? list.map((c) => c.name).join(", ")
+          : `${list.length} cities`,
+      };
+    }
     case "local": {
       // Accept both address shapes: the card / Places widget carries lat/lng,
       // the business profile carries latitude/longitude. Require a REAL address
       // (a street/city line AND coords) — coords alone can be orphaned leftovers
-      // from a removed address, and a local plan must not target those. No line
-      // → null → caller bounces to request_business_address.
+      // from a removed address, and a local plan must not target those.
+      //
+      // ⚠️ NO ADDRESS IS NO LONGER A DEAD END. This used to return null and bounce
+      // the whole build to the address card, which meant a local business with
+      // nothing on file could not get a draft at all — six turns of being asked
+      // for an address, no plan, no creative (Lolliday, 2026-08-16). The draft and
+      // the ads are now built regardless; only the LAUNCH waits on a location, at
+      // the review checkpoint. And it resolves to `unresolved`, never to a state
+      // or a country, because guessing wide is how a local budget gets spent on
+      // people who can never walk in.
       const line1 = address?.line1 || address?.address_line1;
       const lat = Number(address?.latitude ?? address?.lat);
       const lng = Number(address?.longitude ?? address?.lng);
-      if (!(line1 && Number.isFinite(lat) && Number.isFinite(lng))) return null;
+      if (!(line1 && Number.isFinite(lat) && Number.isFinite(lng))) {
+        return {
+          geo: {
+            type: "unresolved", countries: [], regions: [], cities: [], custom_locations: [],
+            needs: "address_or_city",
+          },
+          label: "Location not set",
+        };
+      }
       const radius = Math.min(50, Math.max(1, Math.round(radiusMiles || 25)));
       const loc = [address.city, address.region].filter(Boolean).join(", ");
       return {
@@ -249,16 +346,25 @@ export const campaignPlanInputSchema = z.object({
       // to decide. The address for a local radius is resolved SERVER-SIDE from
       // the business profile, so you never pass coordinates.
       geo_scope: z
-        .enum(["local", "regional", "national", "international"])
+        .enum(["local", "city", "regional", "national", "international"])
         .optional()
         .describe(
           "REQUIRED — where THIS campaign's ads run, your decision from business context (industry, product, ships-a-product vs serves-people-in-person). There is no default; you must pass one every build. " +
-          "'local' = a radius around the business address (in-person/local businesses — a salon or clinic must never run nationwide). " +
+          "'local' = a radius around the business address (in-person businesses — a salon or clinic must never run nationwide). " +
+          "'city' = whole cities or a metro (pass geo_cities). Needs NO address, so this is the right call for an in-person business whose street address you don't have — a studio serving 'metro Atlanta' is a city, not a radius. " +
           "'regional' = specific US states (pass geo_states). " +
           "'national' = the single country they sell in (pass geo_countries with one code, or omit for US). " +
           "'international' = several countries (pass geo_countries). " +
-          "For 'local' with no geocoded address on file, DON'T guess — call request_business_address first (building 'local' without one bounces).",
+          "For an in-person business with no address on file, prefer 'city' when you know the city from the business profile; use request_business_address only when you need a tight radius and no city will do. Building 'local' without an address no longer blocks — it builds and asks for the location at review.",
         ),
+      geo_cities: z
+        .array(z.object({
+          name: z.string().describe("City name as a person would say it, e.g. 'Atlanta'."),
+          region: z.string().optional().describe("State/region it sits in, e.g. 'GA'. Pass it whenever you know it — there is a Portland in two states and a Columbus in several, and the wrong one spends the budget in the wrong place."),
+          country: z.string().optional().describe("ISO country code. Defaults to US."),
+        }))
+        .optional()
+        .describe("For geo_scope 'city': the cities this campaign runs in. Resolved to Meta city keys at review time."),
       geo_radius_miles: z
         .number()
         .min(1)
@@ -604,27 +710,26 @@ export async function runCampaignPlanEmit({ args, context }) {
             radiusMiles: args.geo_radius_miles,
             states: args.geo_states,
             countries: args.geo_countries,
+            cities: args.geo_cities,
             address: localAddress,
           })
         : null;
 
-      // Scope decided but it couldn't resolve → bounce rather than silently
-      // shipping national US. Local needs a geocoded address to center on (fire
-      // the address card); regional/international need their companion field.
+      // Scope decided but its COMPANION FIELD is missing → bounce rather than
+      // silently shipping national US.
+      //
+      // ⚠️ 'local' NO LONGER REACHES HERE. It always resolves — to a radius when
+      // there's an address, to `unresolved` when there isn't — because blocking
+      // the draft on a missing address produced runs that asked six times and
+      // built nothing. A missing LOCATION is now a review-time blocker; a missing
+      // ARGUMENT is still a bounce, because that one Blot can fix by itself.
       if (!decidedGeo) {
-        return JSON.stringify(
-          args.geo_scope === "local"
-            ? {
-                error: "needs_business_address",
-                say_to_user:
-                  "To run this locally I need the business address to center the radius on. Call request_business_address to bring up the address card, then build with geo_scope 'local' once it's confirmed.",
-              }
-            : {
-                error: "geo_incomplete",
-                say_to_user:
-                  "That geo choice is missing its detail — pass geo_states for 'regional' or geo_countries for 'international', then build.",
-              },
-        );
+        return JSON.stringify({
+          error: "geo_incomplete",
+          say_to_user:
+            "That geo choice is missing its detail — pass geo_cities for 'city', geo_states for 'regional', "
+            + "or geo_countries for 'international', then build.",
+        });
       }
       // Declared OUTSIDE the branch — the geo-trace summary log at the end reads
       // it on every path. Declaring it inside the else made any geo_scope-decided
@@ -635,6 +740,17 @@ export async function runCampaignPlanEmit({ args, context }) {
       // targeting at read time (formatGeoSummary), so we only set geo_intent.
       if (decidedGeo) {
         wd.user_inputs.geo_intent = decidedGeo.geo;
+        // ⚠️ REMEMBER A CITY ONCE IT IS KNOWN. Blot derives "Atlanta" from prose
+        // in the business profile, which is work it should do once, not on every
+        // campaign forever — and re-deriving it is how it ends up asking again.
+        // Saved to the SAME slot the Region picker writes (campaign_defaults.geo),
+        // so an owner's later edit and Blot's inference are the same setting.
+        //
+        // Only fills an EMPTY slot: a default the owner chose themselves is never
+        // overwritten by an inference, no matter how confident.
+        if (decidedGeo.geo?.type === "cities" && !savedGeoIntent) {
+          await persistCityDefault({ supabase, userId, geo: decidedGeo.geo, label: decidedGeo.label });
+        }
       } else {
         const savedGeo = translateSavedGeoIntent(savedGeoIntent);
         if (savedGeo) {

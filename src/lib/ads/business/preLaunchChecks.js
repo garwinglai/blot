@@ -17,6 +17,7 @@ import { getPixelEventBreakdown, canonicalEvent } from "@/services/meta/pixelSta
 import { resolvePixel, checkPixelHealth } from "./pixelResolution";
 import { planNeedsPixel } from "./planNeedsPixel";
 import { getPlanLandingUrl, getPlanPixelId } from "@/lib/ads/plan/planAccessors";
+import { resolveCityKeys } from "@/services/meta/geo/resolveCityKeys";
 
 // Human label for the event a conversion campaign optimizes for, used in the
 // "pixel isn't tracking this event" warning.
@@ -92,6 +93,71 @@ const REMEDIATION_STEPS = {
   ],
 };
 
+/**
+ * Is this plan's location still unsettled?
+ *
+ * ⚠️ THIS IS THE CHECKPOINT THE WHOLE GEO CHANGE HANGS ON. Blot now builds the
+ * draft and the creative for a local business whose address it never got, because
+ * blocking there meant the owner got nothing at all to look at. The bill for that
+ * is this check: an unresolved location must stop the LAUNCH, every time, because
+ * the alternative is a campaign that either targets nothing or (before this
+ * change) quietly targeted all fifty states.
+ *
+ * Two shapes count as unresolved: the explicit flag translateAdSet stamps, and a
+ * targeting block with no country, region, city or radius in it at all — belt and
+ * braces, since an empty geo reaching Meta is a failed push at best.
+ */
+function planGeoUnresolved(planData) {
+  const adSets = [];
+  if (Array.isArray(planData?.ad_sets)) adSets.push(...planData.ad_sets);
+  if (Array.isArray(planData?.audience?.ad_sets)) adSets.push(...planData.audience.ad_sets);
+  if (Array.isArray(planData?.campaigns)) {
+    for (const c of planData.campaigns) if (Array.isArray(c.ad_sets)) adSets.push(...c.ad_sets);
+  }
+  if (!adSets.length) return false;
+
+  return adSets.some((a) => {
+    const t = a?.targeting || {};
+    const g = t.geo_locations || t;
+    if (t.geo_unresolved || g.geo_unresolved) return true;
+    const has = (k) => Array.isArray(g[k]) && g[k].length > 0;
+    return !has("countries") && !has("regions") && !has("cities") && !has("custom_locations");
+  });
+}
+
+/** Every city entry across the plan's ad sets, deduped by name. */
+function planCities(planData) {
+  const adSets = [];
+  if (Array.isArray(planData?.ad_sets)) adSets.push(...planData.ad_sets);
+  if (Array.isArray(planData?.audience?.ad_sets)) adSets.push(...planData.audience.ad_sets);
+  if (Array.isArray(planData?.campaigns)) {
+    for (const c of planData.campaigns) if (Array.isArray(c.ad_sets)) adSets.push(...c.ad_sets);
+  }
+  const seen = new Map();
+  for (const a of adSets) {
+    const g = a?.targeting?.geo_locations || a?.targeting || {};
+    for (const c of g.cities || []) {
+      const name = c?.name || "";
+      // Already carrying a key — the picker resolved it, nothing to check.
+      if (c?.key || !name) continue;
+      if (!seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), c);
+    }
+  }
+  return [...seen.values()];
+}
+
+const CITY_STEPS = [
+  "Open the Review page for this campaign.",
+  "In the Region row, remove the city Meta didn't recognise and pick one from the suggestions.",
+  "Launch again once every city resolves.",
+];
+
+const GEO_STEPS = [
+  "Open the Review page for this campaign.",
+  "In the Region row, enter your business address for radius targeting, or pick the cities you serve.",
+  "Launch again once the region shows a location.",
+];
+
 const INSTAGRAM_CONNECT_STEPS = [
   "Go to Settings → Integrations and connect your Instagram account.",
   "If Instagram is already linked to your Facebook Page, reconnect Meta Ads there so Blot picks it up.",
@@ -117,6 +183,50 @@ export async function runPreLaunchChecks(planData, { accessToken, adAccountId, i
   const blockers = [];
   const warnings = [];
   let pixelResolution = null;
+
+  // Location first — it is the one blocker that is always knowable without a
+  // single network call, and the one whose absence costs the most if it slips
+  // through. A campaign that doesn't know where it runs cannot be launched.
+  if (planGeoUnresolved(planData)) {
+    blockers.push({
+      type: "geo",
+      title: "Campaign has no location yet",
+      reason:
+        "This campaign is set to run locally, but it doesn't have a location to target. "
+        + "Add your business address to target a radius around it, or pick the cities you serve.",
+      steps: GEO_STEPS,
+    });
+  }
+
+  // ⚠️ RESOLVE CITIES HERE, NOT AT LAUNCH. A city typed by hand (or named by Blot)
+  // carries only a name until Meta maps it to a key, and push throws when it
+  // can't — which means a typo like "Atlantaa" survives all the way to the launch
+  // click before anything notices. This does the same lookup at review, where the
+  // owner is already looking at the Region row and can fix it in one edit. It
+  // works without a connected ad account because resolveCityKeys falls back to
+  // the app token.
+  const cityEntries = planCities(planData);
+  if (cityEntries.length) {
+    try {
+      const { unresolved } = await resolveCityKeys(accessToken, cityEntries);
+      if (unresolved.length) {
+        blockers.push({
+          type: "geo_city",
+          title: unresolved.length === 1
+            ? `Meta doesn't recognise "${unresolved[0]}"`
+            : `Meta doesn't recognise ${unresolved.length} of your cities`,
+          reason:
+            `Ads target cities by Meta's own list, and ${unresolved.map((c) => `"${c}"`).join(", ")} `
+            + `${unresolved.length === 1 ? "isn't" : "aren't"} on it. Pick the city from the suggestions in the Region row so it maps to a real place.`,
+          steps: CITY_STEPS,
+        });
+      }
+    } catch (err) {
+      // Never block a launch because a lookup failed — push re-checks and fails
+      // loudly there if it truly can't resolve.
+      console.warn("[PreLaunch] city resolution check failed:", err.message);
+    }
+  }
 
   const needsPixelResult = planNeedsPixel(planData);
   const needsPixel = needsPixelResult.required;

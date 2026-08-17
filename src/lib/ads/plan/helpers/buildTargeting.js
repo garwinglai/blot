@@ -45,7 +45,7 @@ export function buildProspectingTargeting({ geo, audiences }) {
   }
 
   return {
-    geo_locations: normalizeGeo(geo),
+    geo_locations: requireGeo(geo),
     custom_audiences,
     excluded_custom_audiences,
   };
@@ -65,7 +65,7 @@ export function buildRetentionTargeting({ geo, audiences }) {
     throw new Error("Retention ad set requires past_customers_audience_id");
   }
   return {
-    geo_locations: normalizeGeo(geo),
+    geo_locations: requireGeo(geo),
     custom_audiences: [{
       id: audiences.past_customers_audience_id,
       name: `${audiences.list_name || "Customers"} — Past Customers`,
@@ -76,10 +76,40 @@ export function buildRetentionTargeting({ geo, audiences }) {
 }
 
 /**
+ * normalizeGeo, but it THROWS on an unresolved geo instead of returning null.
+ *
+ * ⚠️ THE LAST LINE OF DEFENCE, and it exists because the failure is silent and
+ * expensive. A local business whose location was never settled must never reach
+ * Meta: the old default turned "I don't know where" into `countries: ["US"]`, so
+ * a florist serving one city would have bought impressions in all fifty states
+ * and nothing in the plan would have looked wrong.
+ *
+ * The review checkpoint (runPreLaunchChecks) is what the owner actually sees and
+ * fixes. This is the backstop under it — if a code path ever skips that check, the
+ * push fails loudly rather than spending the budget in the wrong place.
+ */
+function requireGeo(geo) {
+  const normalized = normalizeGeo(geo);
+  if (!normalized) {
+    throw new Error(
+      "Campaign location was never resolved — it needs an address or a city before it can run.",
+    );
+  }
+  return normalized;
+}
+
+/**
  * Normalize intake geo (which can be in several shapes from the form) into
- * Meta's API format: { countries[], regions[], custom_locations[] }.
+ * Meta's API format: { countries[], regions[], cities[], custom_locations[] }.
+ *
+ * Returns NULL for an unresolved location — see the `unresolved` case below.
+ * Callers that build real targeting must use requireGeo, which throws instead.
  */
 export function normalizeGeo(geo) {
+  // ⚠️ NOT A DEFAULT — a legacy shim. Plans written by the current planner always
+  // carry a decided geo (build_campaign bounces on an omitted scope), so this only
+  // catches rows predating that. New "I don't know" states use type "unresolved",
+  // which returns null rather than quietly buying the whole country.
   if (!geo) return { countries: ["US"], regions: [], custom_locations: [] };
 
   // Already-normalized shape passes through
@@ -113,6 +143,37 @@ export function normalizeGeo(geo) {
         regions: [],
         custom_locations: Array.isArray(geo.custom_locations) ? geo.custom_locations : [],
       };
+    // City targeting needs no coordinates, which is why it exists: it is the one
+    // local shape available to a business that has never saved an address.
+    //
+    // ⚠️ A NAME WITHOUT A KEY IS VALID HERE. This first demanded a resolved Meta
+    // key and returned null without one — but at PLAN time a city legitimately has
+    // only a name, because keys are resolved against Meta at push. So every
+    // Blot-planned city normalized to null, translateAdSet fell through to the
+    // model's own targeting, and a campaign Blot announced as "across Atlanta"
+    // quietly went out targeting the whole state of Georgia (live, 2026-08-17).
+    // A silent substitution, inside the function written to stop silent
+    // substitutions. Keys are push's job; carrying the name is this one's.
+    case "cities": {
+      const cities = (Array.isArray(geo.cities) ? geo.cities : []).filter((c) => c?.key || c?.name);
+      if (!cities.length) return null;
+      return {
+        countries: [],
+        regions: [],
+        cities: cities.map((c) => ({
+          ...(c.key ? { key: String(c.key) } : {}),
+          ...(c.name ? { name: c.name, region: c.region || "", country: c.country || "US" } : {}),
+          ...(c.radius != null ? { radius: c.radius, distance_unit: c.distance_unit || "mile" } : {}),
+        })),
+        custom_locations: [],
+      };
+    }
+    // ⚠️ NULL IS THE POINT. Blot could not work out where this business operates
+    // and must not invent it. The plan still builds and the creative still
+    // renders — only the launch is blocked, by runPreLaunchChecks, which asks the
+    // owner for an address or a city. See project_local_geo_needs_street_address.
+    case "unresolved":
+      return null;
     default:
       return {
         countries: [geo.country || "US"],

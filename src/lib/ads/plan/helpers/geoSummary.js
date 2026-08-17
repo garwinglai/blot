@@ -33,10 +33,18 @@ function regionLabel(r) {
  */
 export function deriveGeoSummary(geo) {
   if (!geo || typeof geo !== "object") return null;
+  // Checked before every other branch: an unresolved plan has empty arrays, which
+  // would otherwise fall all the way through to the "United States" default and
+  // tell the owner their local campaign is running nationwide.
+  if (geo.geo_unresolved) return "Location not set";
   if (Array.isArray(geo.custom_locations) && geo.custom_locations.length) {
     const cl = geo.custom_locations[0];
     const unit = cl.distance_unit === "kilometer" ? "km" : "mi";
     return `Within ${cl.radius} ${unit} of your business`;
+  }
+  if (Array.isArray(geo.cities) && geo.cities.length) {
+    const names = geo.cities.map((c) => c?.name || c?.key).filter(Boolean);
+    if (names.length) return names.length <= 3 ? names.join(", ") : `${names.length} cities`;
   }
   if (Array.isArray(geo.regions) && geo.regions.length) {
     const names = geo.regions.map(regionLabel).filter(Boolean);
@@ -73,6 +81,11 @@ export function deriveGeoSummary(geo) {
  */
 export function deriveGeoNameToken(geo) {
   if (!geo || typeof geo !== "object") return null;
+  if (geo.geo_unresolved) return "Location not set";
+  if (Array.isArray(geo.cities) && geo.cities.length) {
+    const names = geo.cities.map((c) => c?.name || c?.key).filter(Boolean);
+    if (names.length) return names.length <= 2 ? names.join(", ") : `${names.length} cities`;
+  }
   if (Array.isArray(geo.custom_locations) && geo.custom_locations.length) {
     if (geo.custom_locations.length > 1) return `${geo.custom_locations.length} locations`;
     const cl = geo.custom_locations[0];
@@ -117,9 +130,15 @@ export function formatGeoSummary(planData) {
     const t = a?.targeting || {};
     // Support both the flat shape (push.js / llmPlanToPlanData) and the nested
     // geo_locations shape (manual brief edits via buildRegionUpdate).
+    // geo_unresolved lives on the targeting itself (translateAdSet stamps it), so
+    // it has to be carried into both shapes or the flag is lost exactly where it
+    // matters most.
     const geo = t.geo_locations
-      ? t.geo_locations
-      : { countries: t.countries, regions: t.regions, custom_locations: t.custom_locations };
+      ? { ...t.geo_locations, geo_unresolved: t.geo_unresolved || t.geo_locations.geo_unresolved }
+      : {
+          countries: t.countries, regions: t.regions, cities: t.cities,
+          custom_locations: t.custom_locations, geo_unresolved: t.geo_unresolved,
+        };
     const label = deriveGeoSummary(geo);
     if (label) return label;
   }
