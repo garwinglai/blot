@@ -189,7 +189,16 @@ for (let i = 0; i < MAX_TURNS && !built; i += 1) {
   const reply = await say(msg);
   console.log(`── turn ${i + 1} ▸ ${msg}\n${reply.slice(0, 700)}\n`);
   log.push({ turn: i + 1, sent: msg, reply });
-  built = /loaded in the editor|approve them and push/i.test(reply);
+  /**
+   * ⚠️ MATCH WHAT IT ACTUALLY SAYS. This was two phrasings, and Blot has many:
+   * "The campaign is built and the ads are live on the left" sailed past it, so
+   * the rig kept nudging a finished build until Blot itself replied "It looks like
+   * you may be stuck in a loop. The campaign was built several turns ago." Two
+   * wasted turns per run, a false "never reported a finished build" on every batch,
+   * and a warning I twice had to talk myself out of treating as a real failure.
+   */
+  built = /loaded in the editor|approve them and push|campaign is built|ads are generating|generating (on the left|now)|already built/i
+    .test(reply);
 }
 if (!built) console.log("‼ never reported a finished build — see turns above");
 
