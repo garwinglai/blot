@@ -78,8 +78,15 @@ export const adImageInspectionSchema = z.object({
   // both pass; the old spec_leak wording named hex codes and component names and
   // did not reach a LAYOUT instruction. Same family as the "Progress bar" caption:
   // the instruction itself got drawn.
+  // ⚠️ WIDENED AGAIN 2026-08-16 — A BLANK SHIPPED. A live Lolliday ad rendered
+  // "Custom party design. Starting packages from ____." with a literal underscore
+  // rule where the price belongs. The gate passed it and was right to under the
+  // old wording: every word is spelled correctly, nothing repeats, there is no hex
+  // code, no component name, and no art direction. A placeholder is a FOURTH kind
+  // of leak — the template's own blank, drawn instead of filled. It is as
+  // objectively broken as gibberish and reads worse, because it looks deliberate.
   spec_leak: z.boolean()
-    .describe("TRUE if any visible text is instruction or specification rather than words meant for a reader. Three kinds: (1) a technical value — a hex colour code such as #795DA5, an RGB triplet, a pixel dimension, a font name used as a label; (2) the name of a UI component standing in for its content — a bar captioned \"progress bar\", a field captioned \"campaign name\"; (3) ART DIRECTION rendered as copy — words describing the design itself, such as \"in staggered highlight blocks\", \"upper-left\", \"on a charcoal field\", \"bold type\", appearing in or appended to the headline or any label. A reader would never see these words in a real ad. Real copy that happens to contain a number, a price or a percentage is NOT a finding."),
+    .describe("TRUE if any visible text is instruction or specification rather than words meant for a reader. Four kinds: (1) a technical value — a hex colour code such as #795DA5, an RGB triplet, a pixel dimension, a font name used as a label; (2) the name of a UI component standing in for its content — a bar captioned \"progress bar\", a field captioned \"campaign name\"; (3) ART DIRECTION rendered as copy — words describing the design itself, such as \"in staggered highlight blocks\", \"upper-left\", \"on a charcoal field\", \"bold type\", appearing in or appended to the headline or any label; (4) an UNFILLED PLACEHOLDER standing where a real value belongs — a blank underscore rule such as \"from ____\", empty brackets, \"XX\", \"$XX\", \"[price]\", \"Lorem ipsum\". A reader would never see any of these in a real ad. Real copy that happens to contain a number, a price or a percentage is NOT a finding."),
   // ⚠️ IT TALKED ITSELF INTO A MISMATCH. Validating on 2026-08-15 the gate wrote
   // "the required headline is 'Meta campaigns in 60 seconds.' but the ad reads
   // 'Meta campaigns in 60 seconds.' — actually this matches; however..." and
