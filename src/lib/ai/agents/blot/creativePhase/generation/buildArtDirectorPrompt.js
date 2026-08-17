@@ -508,6 +508,21 @@ export function buildArtDirectorPrompt({
     );
   }
 
+  // The menu is chosen by WHAT THIS COMPANY SELLS. One list — the ecommerce one —
+  // used to steer every ad, and every entry in it assumes a physical object you
+  // can photograph. A SaaS ad handed that menu has nowhere to go, so it resolved
+  // the only way it could: a person looking stressed at a laptop, every time,
+  // regardless of the angle. That made the angle work pointless.
+  //
+  // ⚠️ RESOLVED HERE, ABOVE THE PALETTE BLOCK, because the palette block needs it
+  // too: gradients are allowed for software and nowhere else (see below). Both
+  // inputs are plain arguments, so this is a pure move with no ordering risk.
+  const businessType = resolveBusinessType({
+    industry: business?.industry,
+    description: business?.description,
+    hasProductPhoto,
+  });
+
   // The brand's OWN look, straight from the brand kit. Without this the model
   // invents a palette per ad, which is how a sand-and-clay brand ended up with
   // beige-room ads that share no colour with each other or with the site.
@@ -562,16 +577,71 @@ export function buildArtDirectorPrompt({
       // headline plate over electric-blue progress bars. Same lesson the SaaS craft
       // line already carries: a named exclusion is a named thing, and the image model
       // draws it. Name the hexes to USE and stop there.
-      "EVERY coloured element you draw comes from these colors: headline plates and highlight "
-      + "blocks, buttons, pills, badges, tags, callouts, arrows, rings, underlines, borders, "
-      + "progress bars, and every piece of interface chrome inside any screen in the shot. Pick "
-      + "the accent from the list above and write its hex into the scene, so the render has the "
-      + "exact value and not an approximation of it. The type must match this typography.",
+      // ⚠️⚠️ THE PALETTE BINDS THE BRAND, NOT THE WHOLE PICTURE — narrowed 2026-08-17,
+      // owner's call, and the reasoning matters because the old rule looked correct.
+      //
+      // It bound "EVERY coloured element you draw", freeing only the PHOTOGRAPHED
+      // world — a wall, a desk, daylight, concrete. That split works for a business
+      // with something to photograph and does nothing at all for one without. A SaaS
+      // ad has no wall and no desk: big type, an interface panel, a before/after
+      // split are all DRAWN, so the exemption never applied and two colours had to
+      // cover every pixel. Dogfooded across six Blot ads on 2026-08-17 with a kit of
+      // #2A2A2E and #795DA5: five came back charcoal-and-violet and nothing else. The
+      // sixth had life, and only because it was photographic — paper, concrete,
+      // raking light — which the old rule happened to exempt.
+      //
+      // The brand kit holds exactly two colours (primary + secondary, by design), so
+      // "every drawn element" and "two colours" together are a washed-out ad, not a
+      // consistent one. Real brand guidelines never worked that way: they own the
+      // type, the marks and the buttons, and leave the art direction free.
+      //
+      // ⚠️ AND THIS IS A NARROWER BINDING, NOT A LOOSER ONE — which is what keeps it
+      // out of the failure at the top of this block. The brand elements are now
+      // REQUIRED to be exact rather than merely drawn from a list, and the freedom is
+      // granted to the surfaces behind them, where a wrong colour costs nothing.
+      // ⚠️ THE ENUMERATION STAYS, IT JUST CHANGED JOBS. It used to be the list of
+      // everything the palette owned; it is now the list of what CARRIES the brand.
+      // Keeping it named is not padding — the four-item version ("banner, block,
+      // sticker, badge, button") was true and too short, and every ad found a fifth
+      // thing and called it scene. Dropping the list entirely would hand pills,
+      // progress bars and interface chrome to the free half, which is exactly the
+      // off-brand drift this block was written to stop.
+      "These colors carry the BRAND, and every brand-carrying element is exactly one of them: the "
+      + "type, the headline plates and highlight blocks it sits on, the logo, buttons and CTAs, "
+      + "pills, badges, tags, callouts, arrows, rings, underlines, borders, progress bars, and the "
+      + "interface chrome inside any screen in the shot. Write the hex into the scene for each, so "
+      + "the render has the exact value rather than an approximation. The type must match this "
+      + "typography.",
+      "Everything the brand does NOT carry is your call, and you are expected to use it: the "
+      + "ground the ad sits on, fields and surfaces, depth and shadow, texture, and the quieter "
+      + "supporting tones that let the brand elements land. Choose them for THIS angle. They "
+      + "support the brand colours and never compete with the accent or stand in as a second one "
+      + "— the reader should still be able to say which colours belong to this advertiser.",
       "The world the shot happens in — a wall, a desk, daylight, a room, skin, wood, concrete — "
-      + "is real and is not bound by the palette. The rule governs what you DRAW, not what you "
-      + "photograph. Photography style describes how this brand shoots its PRODUCT, not what an "
-      + "ad is allowed to show: a brand that shoots on white can still run a scene, and usually "
-      + "should.",
+      + "is real, and photography is never bound by the palette. Photography style describes how "
+      + "this brand shoots its PRODUCT, not what an ad is allowed to show: a brand that shoots on "
+      + "white can still run a scene, and usually should.",
+      // ⚠️ GRADIENTS: SOFTWARE ONLY, AND ON GROUNDS ONLY.
+      //
+      // Software is the one category whose real design language uses them — a field
+      // that deepens, a lit surface behind an interface. It is also the category with
+      // nothing to photograph, so without this a SaaS ad has no way to build depth at
+      // all and falls back to flat colour on flat colour. That is what six Blot ads
+      // looked like on 2026-08-17.
+      //
+      // The house rule against purposeless gradients is right and is not being
+      // overturned: it is about DECORATION — a sweep standing in for an idea, or a
+      // wash behind type that makes the type harder to read. Depth in a ground is not
+      // that. Type, plates and marks stay flat, which is also what keeps the brand
+      // exact and legible at thumbnail size, so the two rules do not collide.
+      ...(businessType === "saas" || businessType === "app"
+        ? [
+            "Grounds and surfaces may carry a gradient where the shot needs depth — a field that "
+            + "deepens, a lit surface behind an interface. It stays within this brand's colours "
+            + "and their close neighbours. Type, plates, buttons and marks stay flat and exact, so "
+            + "they hold at thumbnail size.",
+          ]
+        : []),
       "Someone who sees this ad and then opens this advertiser's website should recognise the "
       + "same brand without thinking about it. That recognition is the point of the palette.",
       // ⚠️ THIS BLOCK AND THE CRAFT LINE WERE ARGUING, AND THE PALETTE LOST.
@@ -600,26 +670,20 @@ export function buildArtDirectorPrompt({
       // to get there, not the way, and naming it turned a judgement into a default.
       // The model has the brand, the business and the angle in front of it already;
       // choosing a ground is exactly the kind of call it should be making.
-      "Contrast comes from how these colours are PAIRED, never from introducing a new one. Choose "
-      + "the ground this ad sits on and which of these colours carries the type, and choose it for "
-      + "THIS advertiser and THIS angle rather than reaching for the same answer every time — a "
-      + "soft palette can be paired hard in more than one direction, and two ads for one business "
-      + "should not open on the same field. Whatever you pick has to do two things: separate "
-      + "cleanly at thumbnail size, and leave a reader able to tell the ad came from this "
+      // ⚠️ THIS LINE WAS THE OTHER HALF OF THE TWO-COLOUR TRAP. It read "Contrast
+      // comes from how these colours are PAIRED, never from introducing a new one",
+      // which is sound when the palette owns the whole frame and impossible when the
+      // palette is two mid-tones. With the ground now free, contrast has somewhere to
+      // come from, and the sentence that forced it back into the pair is gone. What
+      // survives is the OUTCOME the line was really protecting: separates at thumbnail
+      // size, recognisably this advertiser, and not the same opening shot every time.
+      "Choose the ground this ad sits on and which colour carries the type for THIS advertiser and "
+      + "THIS angle, rather than reaching for the same answer every time — two ads for one "
+      + "business should not open on the same field. Whatever you pick has to do two things: "
+      + "separate cleanly at thumbnail size, and leave a reader able to tell the ad came from this "
       + "advertiser rather than any other in the feed.",
     );
   }
-
-  // The menu is chosen by WHAT THIS COMPANY SELLS. One list — the ecommerce one —
-  // used to steer every ad, and every entry in it assumes a physical object you
-  // can photograph. A SaaS ad handed that menu has nowhere to go, so it resolved
-  // the only way it could: a person looking stressed at a laptop, every time,
-  // regardless of the angle. That made the angle work pointless.
-  const businessType = resolveBusinessType({
-    industry: business?.industry,
-    description: business?.description,
-    hasProductPhoto,
-  });
 
   /**
    * ⚠️ SUPPLY THE QUOTE, DON'T ASK FOR ONE. The same lesson buildReplicationInstruction
