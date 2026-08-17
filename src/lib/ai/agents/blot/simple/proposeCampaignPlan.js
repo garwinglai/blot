@@ -439,6 +439,14 @@ export const campaignPlanInputSchema = z.object({
       // this conversation (propose it, they agree, THEN build) — never fabricate a
       // promotion the business didn't authorize. Omit entirely when the campaign
       // runs at full price with no deal. See the OFFER beat in buildSimplePrompt.
+      //
+      // ⚠️⚠️ AND IT IS CAMPAIGN-WIDE, WHICH IS WHY AN ANGLE MUST NEVER BE PASSED HERE.
+      // renderOfferDirective lands this in EVERY ad's copy, correctly — a real
+      // promotion applies to every ad. Dogfooded 2026-08-17: the owner wrote "Angle
+      // 3: 3 month challenge: if your ads don't earn back your subscription fee, we
+      // refund it", it arrived here as a guarantee, and all three ads carried the
+      // refund line. Three angles that all say the same thing test nothing, and the
+      // owner had asked for a three-way test.
       offer: z
         .object({
           type: z
@@ -455,7 +463,7 @@ export const campaignPlanInputSchema = z.object({
           description: z
             .string()
             .max(160)
-            .describe("The offer in plain buyer-facing language, exactly as it should read in the ad and on the brief — e.g. '20% off your first order', 'Free shipping over $49', '60-day money-back guarantee'. No jargon."),
+            .describe("The offer in plain buyer-facing language, exactly as it should read in the ad and on the brief — e.g. '20% off your first order', 'Free shipping over $49', '60-day money-back guarantee'. No jargon. ⚠️ This text goes into EVERY ad's copy. If the owner named this as one of several ANGLES to test, do not pass it here at all — it belongs to that one ad, and repeating it across the set erases the difference they asked you to measure."),
           margin_impact_pct_points: z
             .number()
             .nullish()

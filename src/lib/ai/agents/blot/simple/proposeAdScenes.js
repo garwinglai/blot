@@ -171,7 +171,18 @@ const adSceneInputSchema = z.object({
       + "warp over five seconds, and a video ad's wording lives in its primary text and "
       + "headline). Passing it for a video is not just ignored, it makes you promise the "
       + "owner text the ad will not have. "
-      + "For an IMAGE ad: the claim to SET IN THE PICTURE for this ad, in a few words. It must hit the PAIN and "
+      + "For an IMAGE ad: the claim to SET IN THE PICTURE for this ad, in a few words. "
+      // ⚠️⚠️ IT MUST ARGUE THIS AD'S OWN ANGLE, and nothing said so. Dogfooded
+      // 2026-08-17: the ad whose angle WAS "3-month challenge + refund guarantee"
+      // came back reading "AI manages your ads. You keep the profit." — a generic
+      // automation line, which is a different ad's angle. Its own copy had the
+      // right headline ("Your ads pay back in 3 months"), so the picture and the
+      // words under it argued two different things, and the one thing the owner
+      // wanted tested never appeared in the only part of the ad most people read.
+      + "IT ARGUES THIS AD'S ANGLE — the picture is where that angle either lands or does not, "
+      + "so a guarantee angle says the guarantee, a speed angle says the speed, and a line that "
+      + "would fit any of this campaign's other ads means this one is not carrying its angle at "
+      + "all. It must hit the PAIN and "
       + "name the THING, so a stranger who reads only these words knows what is being sold: "
       + "\"Fire your Meta ads agency\", \"Meta campaigns in 60 seconds\", \"$3k/mo agency work "
       + "for $59\". A claim that could belong to any company in any category is a wasted ad — "

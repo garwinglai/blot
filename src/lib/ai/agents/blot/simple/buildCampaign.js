@@ -35,6 +35,7 @@ import { resolveAssetMedia, resolveAssetIdAliases } from "@/services/assets/reso
 import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
 import { getPlanLandingUrl, getPlanLeadDestination, getPlanLeadFormSpec } from "@/lib/ads/plan/planAccessors";
 import { ownerWords, ownerReallySaid } from "./ownerQuote";
+import { offerMatchesAngle } from "@/lib/ads/plan/offerMatchesAngle";
 
 export function createBuildCampaignTool(context) {
   const { supabase, userId } = context;
@@ -469,6 +470,16 @@ export function createBuildCampaignTool(context) {
       // What Blot saw on the destination page, as a line for the reply. Read off the plan the
       // emit just stamped, so both build paths below report it — including the one where the
       // creative build fails and the plan is all the owner gets back.
+      // Read off the SUBMITTED args, not planData — this is about what the model
+      // classified, and the note has to name the angle the owner will recognise.
+      const offerAngleMatch = offerMatchesAngle(planArgs?.offer?.description, inputAngles);
+      if (offerAngleMatch) {
+        console.warn(
+          `[buildCampaign] offer duplicates angle "${offerAngleMatch.label}" `
+          + `(${Math.round(offerAngleMatch.overlap * 100)}% of its words) — every ad will argue it`,
+        );
+      }
+
       const landingPageNote = buildDestinationCheckNote(planData);
 
       const leadFormNote = needsLeadForm
@@ -658,6 +669,23 @@ export function createBuildCampaignTool(context) {
           }),
           ...(leadFormNote && { lead_form_note: leadFormNote }),
           ...(landingPageNote && { landing_page_note: landingPageNote }),
+          // ⚠️ AN ANGLE PASSED AS AN OFFER SILENTLY ENDS THE TEST. The offer lands
+          // in EVERY ad's copy, correctly, because a promotion applies to every ad.
+          // An angle is the opposite: it is the one thing that makes ONE ad differ.
+          // Dogfooded 2026-08-17 — "Angle 3: 3 month challenge ... we refund it"
+          // arrived as a guarantee offer and all three ads carried the refund line,
+          // so a three-way test became three ads arguing the same thing. Nothing
+          // failed; the campaign just could not teach the owner anything.
+          //
+          // Reported, never blocked: a real campaign-wide deal CAN also be one ad's
+          // headline, and that is a legitimate campaign. The owner decides.
+          ...(offerAngleMatch && {
+            offer_is_an_angle_note:
+              `The offer is the same claim as angle "${offerAngleMatch.label}", and an offer goes into `
+              + "EVERY ad's copy — so all the ads will argue it and the angles stop being a test. Tell the "
+              + "user plainly, and ask whether this is a campaign-wide promotion (keep it) or just that "
+              + "one ad's angle (rebuild without the offer so each ad argues its own).",
+          }),
         });
       } catch {
         // The plan emitted fine; only the creative seeding/kick failed. Return the
