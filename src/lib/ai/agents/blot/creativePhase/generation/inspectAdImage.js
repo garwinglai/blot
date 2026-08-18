@@ -154,18 +154,32 @@ export const adImageInspectionSchema = z.object({
   // open by contract, and the defect shipped. The same trap is already documented
   // on direction_summary in artDirectAd. Length is trimmed after validation, where
   // overshooting costs a truncated sentence instead of the entire inspection.
+  // ⚠️ THE ONE DEFECT THAT ONLY EXISTS WHEN THE OWNER ASKED FOR SILENCE, and the reason it
+  // is here: live 2026-08-18 an owner said "no text images" on two consecutive turns and got
+  // a rendered storefront both times. Every other check on this list would have passed it —
+  // the lettering was crisp, correctly spelled, fully inside the frame, and belonged to the
+  // advertiser. Nothing in the pipeline was asking whether it should be there at all.
+  unwanted_text: z.boolean()
+    .describe("TRUE if the frame carries DESIGNED AD TEXT when the request states this ad carries none — a headline, caption, callout, price label or button set as type over the picture, a navigation or menu bar, or a brand name or wordmark placed as a signature. Lettering that belongs to the photographed world is out of scope and is NOT a finding: a street sign, a shop front across the road, a book spine, a printed label on a real object in the scene. Judge only lettering that was added to make the picture an ad. If the request does not state that this ad carries no text, answer FALSE."),
   notes: z.string().optional()
     .describe("One short sentence naming what you saw, quoting the offending text where there is any. Only when something is wrong."),
 });
 
 /** The findings that make an ad unusable. `headline_present` inverts, so it is handled separately. */
-const DEFECTS = ["garbled_text", "cropped_text", "duplicated_text", "foreign_brand", "spec_leak", "invented_figure", "advertiser_unidentifiable"];
+const DEFECTS = ["garbled_text", "cropped_text", "duplicated_text", "foreign_brand", "spec_leak", "invented_figure", "advertiser_unidentifiable", "unwanted_text"];
 
-function buildPrompt({ advertiser, headline, allowedFigures = [], relatedBrands = [] }) {
+function buildPrompt({ advertiser, headline, allowedFigures = [], relatedBrands = [], textless = false }) {
   return [
     "You are checking one finished advertising image for DEFECTS before it goes live.",
     "",
     advertiser ? `The advertiser is "${advertiser}". Its own name and logo belong here.` : null,
+    // Stated only when true. `unwanted_text` is written to answer FALSE by default, so an
+    // ad that legitimately carries copy is never at risk from a line that is absent.
+    textless
+      ? "This ad was built to carry NO text of its own. Any headline, caption, label, button, "
+        + "menu bar or wordmark set as type over the picture is a defect. Words belonging to "
+        + "the photographed scene itself are fine."
+      : null,
     headline ? `The headline this ad was built to carry is: "${headline}"` : null,
     // Named explicitly rather than left for the model to infer from the headline:
     // the platform is often in the SCENE (a campaign manager on screen) without
@@ -198,7 +212,8 @@ function buildPrompt({ advertiser, headline, allowedFigures = [], relatedBrands 
  *   `checked: false` means the inspection did not run; `usable` is then always true.
  */
 export async function inspectAdImage({
-  imageUrl, advertiser = null, headline = null, allowedFigures = [], relatedBrands = [], meter,
+  imageUrl, advertiser = null, headline = null, allowedFigures = [], relatedBrands = [],
+  textless = false, meter,
 } = {}) {
   const pass = (checked = false, extra = {}) => ({ usable: true, defects: [], notes: null, checked, ...extra });
   if (!imageUrl) return pass();
@@ -209,7 +224,7 @@ export async function inspectAdImage({
       messages: [{
         role: "user",
         content: [
-          { type: "text", text: buildPrompt({ advertiser, headline, allowedFigures, relatedBrands }) },
+          { type: "text", text: buildPrompt({ advertiser, headline, allowedFigures, relatedBrands, textless }) },
           { type: "image", image: imageUrl },
         ],
       }],

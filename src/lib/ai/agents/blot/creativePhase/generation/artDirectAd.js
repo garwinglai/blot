@@ -266,6 +266,25 @@ const VERBATIM =
   + "the one place the scene gives it. A headline that wraps stays one block of type. Any other "
   + "writing in the frame is real words.";
 
+/**
+ * VERBATIM's opposite number, and the half that never existed.
+ *
+ * The brief already has a [TEXT] block for a wordless ad, so the art director knows. What
+ * was missing is a line on the RENDER prompt, and the render prompt is where the damage was
+ * done: the identity lock is prepended after the art director is finished, and on a SaaS
+ * account it opened "keep an interface ... its own text ... exactly as shown". Live
+ * 2026-08-18 that produced a full storefront — nav bar, headline, button, colour swatches —
+ * on an ad the owner had twice asked to carry no text. The scene said nothing about text
+ * either way, so nothing contradicted the lock.
+ *
+ * ⚠️ POSITIVE, and it names an OCCUPANT rather than an absence. "No text anywhere" is read
+ * as "text" by a model with no negative prompting (see feedback_image_prompts_positive_and_short),
+ * and this line's whole job is to sit next to a sentence that already said the word.
+ */
+const TEXTLESS =
+  "A plain photograph: every surface in the frame is bare, and the picture carries the ad on "
+  + "what it shows.";
+
 // A BACKSTOP, not the mechanism. The real rule lives in the brief, where it can stop
 // the art director writing "a Meta ads dashboard" in the first place — which is what
 // actually put another company's wordmark in a finished ad. This line survives only
@@ -539,6 +558,7 @@ export async function artDirectAd({
       parts.push(`Include ${missing.join(" and ")}, placed where it fits the composition.`);
     }
     if (headline || cta || (callouts || []).length) parts.push(VERBATIM);
+    else parts.push(TEXTLESS);
 
     // Applies to every ad, text or not: a competitor logo can turn up in a
     // wordless frame just as easily.

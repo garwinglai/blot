@@ -70,6 +70,27 @@ function normalizeDraft(raw) {
     product_ids: Array.isArray(raw.product_ids)
       ? raw.product_ids.filter((p) => typeof p === "string" && p).slice(0, 4)
       : [],
+    // ⚠️⚠️ AND ITS ATTACHED REFERENCE, WHICH IS NOT A CATALOG PRODUCT AND HAS NO ID.
+    //
+    // The rule one comment up — ids, never urls — is right for a catalog photo and does
+    // not reach an image the owner dropped into the chat: there is no catalog row to
+    // re-resolve it from. So product_ids came back on the approval turn and the
+    // ATTACHMENT did not, `hasProductPhoto` went false, and the approved text ("keep the
+    // product shown in the provided image exactly as it is") was sent to the image model
+    // with no image at all. generateAdImage's own header warns about exactly this — "a
+    // model told to preserve a product it cannot see invents one" — and the fix it
+    // describes only ever covered the catalog half.
+    //
+    // Live 2026-08-18: the owner attached a photo of a red knit off-shoulder top and
+    // boxy white trousers and approved the shot. What rendered was a draped jersey
+    // one-shoulder top and straight linen trousers — the garment written back out of the
+    // words in the prompt, because the photo never arrived.
+    //
+    // These urls are long-lived signed storage urls and the approval turn is seconds
+    // later, which is why the video draft already stores its starting frame this way.
+    product_image_urls: Array.isArray(raw.product_image_urls)
+      ? raw.product_image_urls.filter((u) => typeof u === "string" && u).slice(0, 4)
+      : [],
     // ⚠️ THE VIDEO DRAFT CARRIES ITS OWN STARTING FRAME, for the same reason the
     // image draft carries its product: the approval turn is told to pass "draft_id
     // and nothing else", so a frame left out of this shape is gone by the time the
@@ -90,6 +111,17 @@ function normalizeDraft(raw) {
     lines: Array.isArray(raw.lines)
       ? raw.lines.map((l) => String(l || "").trim()).filter(Boolean).slice(0, 3)
       : [],
+    // ⚠️ AND WHOSE BRAND IT IS NOT. The owner can say "this one isn't mine, leave my
+    // brandkit out of it" — and the approval turn passes draft_id and nothing else, so a
+    // flag left out of this shape is gone by render time and the account's logo gets
+    // stapled onto an ad for somebody else's product. Same failure as product_ids above.
+    for_another_brand: raw.for_another_brand === true,
+    // ⚠️ AND WHETHER IT WAS MEANT TO BE WORDLESS. The defect screen can only call text
+    // unwanted if it knows none was wanted, and the render turn has no headline, callouts
+    // or cta in hand to work it out from — those were arguments to the DRAFTING call.
+    // Dropped here, "no text please" silently becomes "text is fine" on the turn that
+    // actually makes the picture.
+    textless: raw.textless === true,
     created_at: typeof raw.created_at === "string" ? raw.created_at : null,
     rendered_at: typeof raw.rendered_at === "string" ? raw.rendered_at : null,
     // ⚠️ REPLACED BY A NEWER TAKE ON THE SAME SHOT, and therefore no longer awaiting anything.

@@ -116,6 +116,10 @@ const CORRECTIONS = {
   // so a defect is corrected in the same language it was specified in.
   foreign_brand: "Every brand name and logo in the frame is this advertiser's own.",
   spec_leak: "Every label reads as a real value a customer would see.",
+  // Positive, and it names what fills the surface instead of naming what has to come off —
+  // a correction reading "no text" is a correction that puts text back. Worded identically
+  // to artDirectAd's TEXTLESS so the reroll asks for the same picture the brief asked for.
+  unwanted_text: "A plain photograph: every surface in the frame is bare, and the picture carries the ad on what it shows.",
   // Positive, and it names the desired end state rather than the offending number
   // — saying "no invented figures" would put figures in the model's head, which is
   // exactly how a prior version of the art-director rule summoned "No figures, no
@@ -144,19 +148,21 @@ function better(a, b) {
  * @param {Object} args.renderArgs — passed straight through to renderCreative
  * @param {string} [args.advertiser] — so the advertiser's own mark is not called foreign
  * @param {string} [args.headline] — the string this ad was built to carry
+ * @param {boolean} [args.textless] — this ad was built to carry no text of its own, so text
+ *   in the finished frame is a defect. Off by default: silence has to be asked for.
  * @param {boolean} [args.enabled] — false skips inspection entirely
  * @param {Object} [args.meter]
  * @returns {Promise<{ok, url, width, height, inspection, retried}>}
  */
 export async function renderCreativeChecked({
-  renderArgs, advertiser = null, headline = null, enabled = true, meter,
+  renderArgs, advertiser = null, headline = null, textless = false, enabled = true, meter,
 } = {}) {
   const first = await renderCreative(renderArgs);
   if (!enabled || !first?.ok || !first?.url) return { ...first, inspection: null, retried: false };
 
   const allowedFigures = figuresInPrompt(renderArgs?.approvedPrompt, headline);
   const inspection = await inspectAdImage({
-    imageUrl: first.url, advertiser, headline, allowedFigures, meter,
+    imageUrl: first.url, advertiser, headline, allowedFigures, textless, meter,
   });
   if (inspection.usable) return { ...first, inspection, retried: false };
 
@@ -175,7 +181,13 @@ export async function renderCreativeChecked({
   );
   if (!second?.ok || !second?.url) return { ...first, inspection, retried: true };
 
-  const secondInspection = await inspectAdImage({ imageUrl: second.url, advertiser, headline, meter });
+  // ⚠️ allowedFigures RIDES ON THE RE-CHECK TOO. Left off, the reroll is judged against
+  // "no figures were supplied", so every price the ad legitimately carries reads as
+  // invented — and `better()` then picks by defect count between two inspections that were
+  // not asked the same question. `textless` has the same problem in the other direction.
+  const secondInspection = await inspectAdImage({
+    imageUrl: second.url, advertiser, headline, allowedFigures, textless, meter,
+  });
   const winner = better(
     { result: first, inspection },
     { result: second, inspection: secondInspection },
