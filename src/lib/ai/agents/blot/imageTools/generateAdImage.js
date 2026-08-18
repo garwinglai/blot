@@ -78,22 +78,6 @@ export async function generateAdImage(context, {
   changes = null,
   // A product NAME in the user's words, when no id was resolvable. See below.
   productName = null,
-  // ⚠️ THIS AD IS NOT FOR THE ACCOUNT'S OWN BRAND. Live 2026-08-18: the owner attached a
-  // photo of someone else's clothing, said "this product is not my brand so don't use my
-  // brandkit", and got back a fake storefront — their own wordmark in a nav bar AND in the
-  // corner, over an opening lock reading "keep an interface ... its own text ... exactly as
-  // shown". Every creative input here is keyed off the account, and the account's industry
-  // is "Technology & SaaS", so the highest-weight sentence of a fashion prompt told the
-  // image model its subject was software with text to preserve. It duly drew one.
-  //
-  // The instruction was in plain English and there was no parameter for it to land on, which
-  // is the actual bug: an account identity applied to an ad that is not the account's.
-  //
-  // Set, this withholds the account from the whole chain — no name, no industry (so the
-  // subject vocabulary falls back to what a reference photo implies rather than to what THIS
-  // business sells), no palette, no mark, and no advertiser for the defect screen to insist
-  // the frame be branded with.
-  forAnotherBrand = false,
 }) {
   // The gate needs somewhere durable to park the draft. Every chat caller has a
   // conversation; a caller without one is not a chat turn and has no owner reading
@@ -119,12 +103,10 @@ export async function generateAdImage(context, {
     };
   }
 
-  // ⚠️ BOTH OF THESE HAVE TO SURVIVE THE APPROVAL TURN, which is told to pass "draft_id and
-  // nothing else". Read off the draft when rendering one: the arguments that decided them
-  // were passed to the DRAFTING call and are not in hand here. Without that, an approved
-  // wordless ad for someone else's product renders with this account's logo attached as a
-  // last image and its text check switched off.
-  const notOurs = Boolean(forAnotherBrand || storedDraft?.for_another_brand);
+  // ⚠️ THIS HAS TO SURVIVE THE APPROVAL TURN, which is told to pass "draft_id and nothing
+  // else". Read it off the draft when rendering one: the arguments that decided it were
+  // passed to the DRAFTING call and are not in hand here. Dropped, the defect screen is
+  // never told the frame was meant to be wordless, so text in it is not a defect.
   const textless = storedDraft
     ? Boolean(storedDraft.textless)
     : !(overlayText || cta || (callouts || []).length);
@@ -249,21 +231,15 @@ export async function generateAdImage(context, {
   const referenceUrls = products.map((p) => p.url).filter(Boolean);
   const hasProductPhoto = referenceUrls.length > 0;
 
-  // ⚠️ WITHHELD WHOLESALE FOR SOMEONE ELSE'S AD, not softened. Nulling the name alone
-  // would leave `industry` picking the subject vocabulary and the register menu, and
-  // industry is the field that produced the fake storefront. An ad that is not this
-  // account's gets NOTHING from this account — the reference photo is the only ground
-  // truth there is, and resolveBusinessType already knows what to do with a photo and
-  // no industry text.
   const business = {
     // Whose ad this is. Without it the art director can only describe a frame that
     // would suit any company in the category — which is exactly how ads came back
     // stating a promise without ever showing what was being sold.
-    name: notOurs ? null : context?.brandKit?.business_name || null,
+    name: context?.brandKit?.business_name || null,
     // Same who-is-this-for grounding the campaign path gets, so a chat ad can't
     // stage the wrong species either.
-    industry: notOurs ? null : context?.brandKit?.industry || null,
-    audience: notOurs ? null : context?.brandKit?.target_audience || null,
+    industry: context?.brandKit?.industry || null,
+    audience: context?.brandKit?.target_audience || null,
   };
 
   // ART DIRECTOR FIRST — the same one the campaign build uses, so an ad made in
@@ -283,7 +259,7 @@ export async function generateAdImage(context, {
   // Resolved once, for both the brief and the render. An approved draft skips the brief
   // (its words are already agreed) but STILL needs the artwork, or the approved text would
   // name a last image that never arrives.
-  const logoUrl = hasProductPhoto && !notOurs
+  const logoUrl = hasProductPhoto
     ? await resolveBrandLogoUrl(context.supabase, context.userId)
     : null;
   const brandMark = !storedDraft && (business.name || logoUrl)
@@ -303,7 +279,7 @@ export async function generateAdImage(context, {
     headline: overlayText || null,
     callouts: callouts || [],
     cta: cta || null,
-    brand: notOurs ? null : brandVisual(context?.brandKit),
+    brand: brandVisual(context?.brandKit),
     // What's already running or already been tested. This maps onto the art
     // director's "[ALREADY TAKEN] go somewhere visibly different" block, which
     // has existed since the beginning and which nothing has ever passed — so
@@ -375,8 +351,7 @@ export async function generateAdImage(context, {
         product_ids: (productIds || []).filter(Boolean),
         // The dropped-in reference, which has no catalog id to be re-resolved from.
         product_image_urls: effectiveProductImageUrls.filter(Boolean),
-        // Both decided on THIS turn and needed on the render turn — see normalizeDraft.
-        for_another_brand: notOurs,
+        // Decided on THIS turn and needed on the render turn — see normalizeDraft.
         textless,
         created_at: new Date().toISOString(),
       }],

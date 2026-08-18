@@ -138,15 +138,6 @@ export function createGenerateAdTool(context) {
         + "draft is pending, a call with neither draft_id nor changes just hands that same "
         + "draft back, so this is how you actually revise one.",
       ),
-      for_another_brand: z.boolean().optional().describe(
-        "TRUE when this ad is NOT for the account's own brand — the owner is making it for "
-        + "someone else, or working from a product that isn't theirs (\"this isn't my brand\", "
-        + "\"I'm helping a friend with these\", \"don't use my brandkit\"). It withholds their "
-        + "name, logo, palette and industry from the image entirely, so nothing about their "
-        + "business steers a picture of somebody else's product. Take it from what they SAID; "
-        + "never assume it, and leave it off for their own ads. Pass it alongside draft_id on "
-        + "the approval turn only if you never passed it while drafting.",
-      ),
       draft_id: z.string().max(32).optional().describe(
         "The id of a prompt this conversation ALREADY showed the user, from a previous "
         + "generate_ad call. Pass it whenever their last message MEANS yes to that picture, "
@@ -155,7 +146,7 @@ export function createGenerateAdTool(context) {
         + "seen. To change something, call with no draft_id and describe the change instead.",
       ),
     }),
-    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid, owner_said, draft_id, changes, product_name, for_another_brand }) => {
+    execute: async ({ product_image_urls, product_ids, angle, scene, overlay_text, callouts, cta, offer, avoid, owner_said, draft_id, changes, product_name }) => {
       try {
         // ⚠️⚠️ A PENDING DRAFT ANSWERS BOTH GATES BELOW — so they must be able to see it.
         //
@@ -237,7 +228,6 @@ export function createGenerateAdTool(context) {
           draftId: draft_id || null,
           changes: changes || null,
           productName: product_name || null,
-          forAnotherBrand: for_another_brand === true,
         });
         if (!gen.ok) return JSON.stringify({ error: gen.error, suggestion: gen.suggestion });
         // FIRST CALL: a prompt to read, not a picture. There is no entry to return and

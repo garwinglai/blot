@@ -111,11 +111,6 @@ function normalizeDraft(raw) {
     lines: Array.isArray(raw.lines)
       ? raw.lines.map((l) => String(l || "").trim()).filter(Boolean).slice(0, 3)
       : [],
-    // ⚠️ AND WHOSE BRAND IT IS NOT. The owner can say "this one isn't mine, leave my
-    // brandkit out of it" — and the approval turn passes draft_id and nothing else, so a
-    // flag left out of this shape is gone by render time and the account's logo gets
-    // stapled onto an ad for somebody else's product. Same failure as product_ids above.
-    for_another_brand: raw.for_another_brand === true,
     // ⚠️ AND WHETHER IT WAS MEANT TO BE WORDLESS. The defect screen can only call text
     // unwanted if it knows none was wanted, and the render turn has no headline, callouts
     // or cta in hand to work it out from — those were arguments to the DRAFTING call.
