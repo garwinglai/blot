@@ -74,6 +74,10 @@ const COVERED_BY_SCOPE = {
   "lib/ai/agents/blot/creativePhase/generation/generateSingleAd.js": "generateOneCreative + creative tools",
   "lib/ai/agents/blot/creativePhase/generation/generateReplicationConcept.js": "generateOneCreative",
   "lib/ai/agents/blot/creativePhase/generation/planCohortBriefs.js": "buildCohortCreatives",
+  // ⚠️ Metered by generateCarouselCards ITSELF, not by an outer entry point: it
+  // runs on the cohort build (which has a scope) AND on the regen path (which
+  // does not), so only the immediate caller covers both.
+  "lib/ai/agents/blot/creativePhase/generation/planCardLines.js": "generateCarouselCards",
   // Re-fetches the advertiser's own pages when the stored copy is over a week
   // old, so ad copy isn't grounded in a snapshot of a site that has since
   // changed. Firecrawl pages, not tokens — billed by recordScrapeUsage inside

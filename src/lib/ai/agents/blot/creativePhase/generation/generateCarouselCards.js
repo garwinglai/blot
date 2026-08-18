@@ -1,16 +1,24 @@
 /**
  * generateCarouselCards — build a multi-card carousel for ONE cohort box.
  *
- * The single-image generator (generateOneCreative) makes one ad. A carousel
- * needs N distinct cards, so this calls that engine once per card with a
- * different SCENE each time, so the cards read as a set (hero → detail → in use)
- * instead of N near-duplicates. Each card carries its own image + headline +
- * description; the box's shared primary text comes from card 1.
+ * The single-image generator (generateOneCreative) makes one ad. A carousel is
+ * not N ads: it is ONE object read in one swipe, so every card has to add
+ * something the last one did not — in the PICTURE and in the WORDS, which fail
+ * independently and are fixed separately.
  *
- * The scene list is generation SCAFFOLDING — how to compose the cards — not a
- * format-choice opinion (that's the LLM's, upstream). It just keeps the cards
- * visually distinct. Cards that fail to generate/save are dropped; the caller
- * decides what to do with fewer than 2 (a carousel needs at least 2).
+ * The picture comes from this card's BEAT (carouselBeats.js), chosen per card and
+ * briefed per card, because a scene written for a whole set anchors and flattens
+ * (see angleDirection.js).
+ *
+ * The words come from ONE call for the whole carousel (planCardLines.js), because
+ * "no two cards say the same thing" is a constraint BETWEEN cards and N
+ * independent calls cannot enforce one. Giving each card its own beat was not
+ * enough on its own: two cards can each argue their own beat and still open with
+ * the same sentence, which is exactly what shipped.
+ *
+ * Each card carries its own image + headline + description; the box's shared
+ * primary text comes from card 1. Cards that fail to generate/save are dropped;
+ * the caller decides what to do with fewer than 2 (a carousel needs at least 2).
  *
  * Returns { cards, shared, cta } where cards = [{ asset_id, headline,
  * description }], shared = the box-level copy (primary_texts/headlines/
@@ -23,7 +31,10 @@ import { copyFromGeneratedAd } from "./buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { MIN_CAROUSEL_CARDS, MAX_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
+import { runWithUsageMeter } from "@/lib/billing/usageContext";
+import { logEvent } from "@/lib/utils/eventLog";
 import { resolveBeatSequence } from "./carouselBeats";
+import { planCardLines, repeatedLines, lastCardLinesFailure } from "./planCardLines";
 import { resolveBusinessType } from "./businessTypeRegisters";
 import { resolveReviewProof, canQuoteCustomer, reviewsFromAnchors } from "@/lib/ads/creative/resolveReviewProof";
 
@@ -89,15 +100,69 @@ export async function generateCarouselCards({
   });
   dogfoodLog(`[carousel] ${type} beats: ${beats.map((b) => b.name).join(" → ")}`);
 
-  // Cards are independent generations, so fire them concurrently instead of
-  // serially — a 3-card carousel drops from ~3× a single image's time to ~1×.
-  // Each slot resolves to { copy } on success or null on any failure; we keep
-  // the results index-aligned so the finished cards stay in scene order
-  // (hero → detail → in use), and derive the box-level shared copy + CTA from
-  // the first successful card by that same order.
+  // Each slot resolves to { copy } on success or null on any failure; the results
+  // stay index-aligned so the finished cards keep their beat order, and the
+  // box-level shared copy + CTA come from the first successful card.
+  // ⚠️ THE LINES ARE WRITTEN TOGETHER, BEFORE ANY CARD RUNS. The cards generate
+  // concurrently, so no card can see what its siblings wrote, and all of them get
+  // the same angle, product and brand — so they converge. Dogfooded 2026-08-18:
+  // four distinct pictures under "Still building Meta ads by hand?" three times.
+  // Giving each card its own beat was necessary and not sufficient; two cards can
+  // each argue their own beat and still open with the same sentence. Distinctness
+  // is a constraint BETWEEN cards, and N independent calls cannot enforce one.
+  // Same argument planCohortBriefs already makes for ads in a set.
+  //
+  // ⚠️ METERED HERE, not declared covered upstream. The cohort build wraps itself
+  // in a meter but the REGEN path does not, and this pass runs on both — so
+  // naming buildCohortCreatives as its covering scope would be true of one caller
+  // and false of the other, which is the shape of an unbilled call site. Same
+  // action as the rest of the creative work it belongs to.
+  const plannedLines = await runWithUsageMeter(
+    userId && supabase ? { userId, supabase, action: "creative" } : null,
+    () => planCardLines({
+      angle: baseArgs?.angle,
+      beats,
+      creativeCtx: baseArgs?.creativeCtx,
+      product: baseArgs?.product,
+    }),
+  );
+  // ⚠️ OBSERVABLE, NOT JUST LOGGED TO A CONSOLE NOBODY READS. Both ways this can
+  // fail are silent by construction: a failed pass returns null and every card
+  // quietly writes its own line, and a pass that returns repeats produces an ad
+  // that looks finished. That is exactly how the art director's template fallback
+  // hid for months — the only visible symptom was an ad someone had to notice.
+  // Same event log, same reason.
+  // ⚠️ AN ARRAY OF NULLS IS A FAILURE TOO, and it was slipping past this check.
+  // mapCardLines always returns an array of the right length, so a pass that
+  // produced nothing usable comes back as [null, null, null, null] — truthy, and
+  // silently indistinguishable from success. Probed 2026-08-18: two of three
+  // calls landed here and nothing was logged either time.
+  // ⚠️ PARTIAL COUNTS AS FAILED. `some(Boolean)` was not enough either: one filled
+  // slot out of four is truthy, and the three empty cards fall back to writing
+  // their own lines — which is the converged set, on most of the carousel, with
+  // nothing logged. Every card either got a planned line or this did not work.
+  const filled = (plannedLines || []).filter(Boolean).length;
+  const complete = filled === n;
+  const dupes = repeatedLines(plannedLines);
+  if (!complete || dupes.length) {
+    logEvent(supabase, {
+      level: "warn",
+      source: "creative-generation",
+      eventType: complete ? "carousel.lines_repeat" : "carousel.lines_pass_failed",
+      message: complete
+        ? "The carousel's lines came back with two cards saying the same thing"
+        : "The carousel line pass returned nothing, so each card wrote its own",
+      context: {
+        plan_id: planId, ad_index: baseArgs?.adIndex ?? null, cards: n, dupes,
+        filled, reason: complete ? null : lastCardLinesFailure(),
+      },
+      userId,
+    }).catch(() => {});
+  }
+
   const perfStart = Date.now();
   const results = await Promise.all(
-    Array.from({ length: n }, (_, i) => generateOneCarouselCard(i)),
+    Array.from({ length: n }, (_, i) => generateOneCarouselCard(i, plannedLines?.[i] || null)),
   );
   // Perf timing (dogfood-only, BLOT_DOGFOOD_LOGS=1). Concurrent, so wall time
   // tracks the slowest single card (~1× an image), not n× as the old loop did.
@@ -123,7 +188,7 @@ export async function generateCarouselCards({
 
   return { cards, shared, cta };
 
-  async function generateOneCarouselCard(i) {
+  async function generateOneCarouselCard(i, planned) {
     let gen = null;
     try {
       gen = await generateOneCreative({
@@ -134,11 +199,11 @@ export async function generateCarouselCards({
         // headline burned into three near-identical pictures.
         cardScene: beats[i].scene,
         cardArgument: beats[i].argument,
-        // ⚠️ NOT "no text on the card". This only stops a FIXED line being forced
-        // onto every card — the art director still sets type in the frame, which
-        // is why the same headline appeared on all three before the beats existed.
-        // The line now differs because the brief does.
-        directedOverlayText: null,
+        // The line this card was given by the set-aware pass. It rides as the
+        // on-image words too, so the picture and the card say the same thing —
+        // before this, the art director wrote its own type from the angle and
+        // every card's picture carried the same sentence.
+        directedOverlayText: planned?.on_image || null,
         // Each card argues its own beat, so it must not lead with the angle's
         // hook. Only card 1 does.
         directedHook: beats[i].name === "hook" ? baseArgs?.directedHook || null : null,
@@ -172,6 +237,13 @@ export async function generateCarouselCards({
       return null;
     }
 
-    return { copy: gen.generatedCopy || {}, assetId: saved.data.id };
+    // ⚠️ THE PLANNED LINE WINS. The per-card copy pass still runs (the card needs
+    // a description, and the box needs shared primary text from card 1), but its
+    // headline is the one that converged. The set-aware line is the whole point.
+    const copy = gen.generatedCopy || {};
+    return {
+      copy: planned?.headline ? { ...copy, headline: planned.headline } : copy,
+      assetId: saved.data.id,
+    };
   }
 }
