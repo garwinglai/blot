@@ -212,6 +212,14 @@ export function toBoxAngle(angle) {
     // auto-build (the generator makes single images today). A user's drop-in
     // clip still becomes a real video via its asset mime, unaffected by this.
     recommended_format: angle.recommended_format || null,
+    // What each carousel card argues, in swipe order — Blot's pick, made with
+    // this angle in view. Carried with the angle for the same reason the format
+    // is: the build happens later and must not re-decide it. Null on single
+    // images, and on a carousel where Blot had no view, in which case
+    // resolveBeatSequence supplies a sensible argument.
+    card_beats: Array.isArray(angle.card_beats) && angle.card_beats.length > 0
+      ? angle.card_beats
+      : null,
   };
 }
 

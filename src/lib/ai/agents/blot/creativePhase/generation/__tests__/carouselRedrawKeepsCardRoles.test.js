@@ -27,7 +27,7 @@ vi.mock("@/services/assets/saveImageToAssets", () => ({ saveImageToAssets }));
 vi.mock("../buildCreativeContext", () => ({ copyFromGeneratedAd: () => ({}) }));
 vi.mock("@/lib/utils/dogfoodLog", () => ({ dogfoodLog: () => {} }));
 
-const { generateCarouselCards, CARD_SCENES } = await import("../generateCarouselCards");
+const { generateCarouselCards } = await import("../generateCarouselCards");
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -52,8 +52,8 @@ describe("every card keeps its own job", () => {
     await generateCarouselCards({ baseArgs, planId: "p1", userId: "u1", supabase: {}, cardCount: 3 });
 
     const roles = generateOneCreative.mock.calls.map(([a]) => a.cardScene);
-    expect(roles).toEqual([CARD_SCENES[0], CARD_SCENES[1], CARD_SCENES[2]]);
     // ⚠️ THE COLLAPSE. Three identical briefs is the failure this pins.
+    expect(roles.every(Boolean)).toBe(true);
     expect(new Set(roles).size).toBe(3);
   });
 

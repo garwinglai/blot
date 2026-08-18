@@ -11,6 +11,8 @@
 import { z } from "zod";
 import { AVAILABLE_AD_FORMATS, VIDEO_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 import { FRAMEWORK_IDS, HEADLINE_STRATEGIES, ANGLE_STRATEGIES, AWARENESS_STAGES } from "../generation/frameworks";
+import { ALL_BEAT_NAMES } from "../generation/carouselBeats";
+import { MAX_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
 
 // Anchor source enum — must match the types renderAnchorBlock surfaces in
 // the [ANCHORS] system-prompt section. Forces Blot to ground every angle
@@ -115,6 +117,29 @@ export const angleProposalSchema = z.object({
       + (VIDEO_ADS_ENABLED
         ? " REQUIRED for video too."
         : " Video is NOT available: it is coming soon and cannot be built or offered right now."),
+    ),
+  // WHAT EACH CAROUSEL CARD ARGUES. Only read when recommended_format is
+  // "carousel", and the difference between a carousel and three copies of one ad.
+  //
+  // ⚠️ THE CARDS USED TO BE ASSIGNED POSITIONALLY from one hardcoded list of
+  // camera positions (hero shot, close-up, in use), so every carousel on the
+  // platform ran the same three moves whatever it argued — and with no separate
+  // product to stage, "hero shot" and "in use" resolve to the same picture.
+  // Dogfooded 2026-08-17: a SaaS carousel came back as the SAME split-screen
+  // rendered three times. Which beats suit an argument is a judgment, so it is
+  // made here with the angle in view, and validated against the menu this
+  // business can reach (see carouselBeats.js).
+  card_beats: z.array(z.enum(ALL_BEAT_NAMES)).max(MAX_CAROUSEL_CARDS).optional()
+    .describe(
+      `CAROUSEL ONLY. The ordered argument each card makes (${ALL_BEAT_NAMES.join(" | ")}). `
+      + "One beat per card, in swipe order, never the same beat twice — a repeated beat is a "
+      + "repeated card. Card 1 should be `hook`: a carousel nobody swipes has no second card. "
+      + "Put `close` last, where the offer lands. Pick the beats THIS angle needs rather than a "
+      + "default set: a risk-reversal angle wants `objection`, an unfamiliar category wants "
+      + "`problem` before `solution`, a range of variants wants `range`. Use `proof` ONLY when "
+      + "real reviews or real numbers exist for this business — an invented stat or a "
+      + "paraphrased quote is worse than dropping the card. Omit the field entirely for single "
+      + "images, and omit it if you have no view, in which case a sensible argument is used.",
     ),
   // CONFIRM-TIME ONLY: the user's shared images earmarked for this angle's ads.
   // Binds each asset_id to a seeded box (in order: ad 1's image, ad 2's, ...) so

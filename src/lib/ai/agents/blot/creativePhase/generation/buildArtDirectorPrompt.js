@@ -168,6 +168,7 @@ export function buildArtDirectorPrompt({
   siblingDirections = [],
   userScene = null,
   cardScene = null,
+  cardArgument = null,
   replacingDirection = null,
   assignedRegister = null,
   peerRegisters = [],
@@ -476,6 +477,18 @@ export function buildArtDirectorPrompt({
       "",
       "[THIS CARD'S JOB IN THE CAROUSEL]",
       card,
+      // ⚠️ THE ARGUMENT, NOT JUST THE FRAMING. Card jobs used to be camera
+      // positions — wide, close, wide — and a camera move is not an argument, so
+      // three cards said one thing three times while looking slightly different.
+      // The beat says what this card has to ESTABLISH; the line in the frame is
+      // written to that, which is what stops the type repeating across the set.
+      ...(typeof cardArgument === "string" && cardArgument.trim()
+        ? [
+            `What this card's words have to do: ${cardArgument.trim()}`,
+            "Any type in this frame argues THIS card's point. It never restates the card before "
+            + "it, and it is not the ad's headline repeated.",
+          ]
+        : []),
       "The cards are read in order, so this one has to earn a swipe to the next. Shoot it as "
       + "its own frame of the story, not as another view of the same setup.",
     );

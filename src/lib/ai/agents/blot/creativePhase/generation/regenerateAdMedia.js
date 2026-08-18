@@ -25,6 +25,7 @@ import { generateOneCreative } from "./generateOneCreative";
 import { generateCarouselCards } from "./generateCarouselCards";
 import { generateProductMotionVideo } from "./generateProductMotionVideo";
 import { resolveBoxMode } from "./buildCohortCreatives";
+import { resolveBusinessType } from "./businessTypeRegisters";
 import { stripIdentityLock } from "./artDirectAd";
 
 /**
@@ -273,6 +274,16 @@ export async function regenerateAdMedia({
     }
     const { cards } = await generateCarouselCards({
       baseArgs, planId, userId, supabase, cardCount: existing.length,
+      // A redraw has no creativeCtx to read the business off, so it comes from
+      // the turn's own brand context — the same two facts, the same resolver.
+      // Without it every redrawn carousel would silently fall back to the
+      // ecommerce staging, which is the bug the beats exist to end.
+      businessType: resolveBusinessType({
+        industry: ctx?.brandKit?.industry || ctx?.businessProfile?.industry || null,
+        description: ctx?.brandKit?.business_description
+          || ctx?.businessProfile?.business_description || null,
+        hasProductPhoto: (resolved.seedUrls || []).length > 0,
+      }),
     });
     // generateCarouselCards drops failed cards, which shifts every later card's
     // position. A partial set can't be mapped back onto the existing cards

@@ -5,7 +5,8 @@ const { saveImageToAssets } = vi.hoisted(() => ({ saveImageToAssets: vi.fn() }))
 vi.mock("../generateOneCreative", () => ({ generateOneCreative }));
 vi.mock("@/services/assets/saveImageToAssets", () => ({ saveImageToAssets }));
 
-import { generateCarouselCards, CARD_SCENES, DEFAULT_CAROUSEL_CARDS } from "../generateCarouselCards";
+import { generateCarouselCards, DEFAULT_CAROUSEL_CARDS } from "../generateCarouselCards";
+import { ALL_BEAT_NAMES } from "../carouselBeats";
 
 const baseArgs = { adIndex: 2, angle: { label: "durability" }, plan: {}, product: {} };
 const COMMON = { baseArgs, planId: "11111111-2222-3333-4444-555555555555", userId: "u1", supabase: {} };
@@ -39,15 +40,30 @@ describe("generateCarouselCards", () => {
     expect(cta).toBe("SHOP_NOW");
   });
 
-  it("passes a DISTINCT scene per card (not N duplicates)", async () => {
+  // ⚠️ THE ASSERTION USED TO BE `scenes === CARD_SCENES.slice(0, n)` — it pinned a
+  // fixed list of CAMERA POSITIONS (hero, close-up, in use) applied positionally to
+  // every carousel on the platform. It passed for a year while the output was three
+  // near-identical pictures, because distinct STRINGS were never the property that
+  // mattered. What matters is that each card makes a different ARGUMENT, which is
+  // what the beats carry (see carouselBeats.js).
+  it("gives every card a distinct argument, not a distinct camera position", async () => {
     let call = 0;
     generateOneCreative.mockImplementation(async () => genOk(call++));
     await generateCarouselCards(COMMON);
 
     const scenes = generateOneCreative.mock.calls.map((c) => c[0].cardScene);
-    expect(scenes).toEqual(CARD_SCENES.slice(0, DEFAULT_CAROUSEL_CARDS));
-    expect(new Set(scenes).size).toBe(scenes.length); // all distinct
-    // Carousel cards never burn in overlay text.
+    const args = generateOneCreative.mock.calls.map((c) => c[0].cardArgument);
+    expect(scenes).toHaveLength(DEFAULT_CAROUSEL_CARDS);
+    expect(new Set(scenes).size).toBe(scenes.length);
+    // The half that stops the HEADLINES repeating. A distinct picture carrying the
+    // angle's hook is still the same card.
+    expect(args.every(Boolean)).toBe(true);
+    expect(new Set(args).size).toBe(args.length);
+    // Only the hook card leads with the angle's hook; the rest write to their beat.
+    const hooks = generateOneCreative.mock.calls.map((c) => c[0].directedHook);
+    expect(hooks.filter(Boolean).length).toBeLessThanOrEqual(1);
+    // ⚠️ NOT "no text on the card". This stops a FIXED line being forced onto every
+    // card; the art director still sets type in the frame.
     expect(generateOneCreative.mock.calls.every((c) => c[0].directedOverlayText === null)).toBe(true);
   });
 
@@ -69,11 +85,15 @@ describe("generateCarouselCards", () => {
     expect(cards).toHaveLength(DEFAULT_CAROUSEL_CARDS - 1);
   });
 
-  it("caps at the number of available scenes even if asked for more", async () => {
+  // Meta's ceiling is 10 cards; the beat menu is what actually runs out first, so
+  // the cap is whichever is smaller. Pinned so a request for 99 can never fan out
+  // into 99 paid generations.
+  it("caps a runaway card count", async () => {
     let call = 0;
     generateOneCreative.mockImplementation(async () => genOk(call++));
     const { cards } = await generateCarouselCards({ ...COMMON, cardCount: 99 });
-    expect(cards).toHaveLength(CARD_SCENES.length);
+    expect(cards.length).toBeLessThanOrEqual(ALL_BEAT_NAMES.length);
+    expect(cards.length).toBeLessThanOrEqual(10);
   });
 
   it("returns an empty set when every card fails (caller handles <2)", async () => {

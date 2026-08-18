@@ -23,19 +23,11 @@ import { copyFromGeneratedAd } from "./buildCreativeContext";
 import { saveImageToAssets } from "@/services/assets/saveImageToAssets";
 import { MIN_CAROUSEL_CARDS, MAX_CAROUSEL_CARDS } from "@/lib/ads/cohortDraft/cohortDraftShape";
 import { dogfoodLog } from "@/lib/utils/dogfoodLog";
+import { resolveBeatSequence } from "./carouselBeats";
+import { resolveBusinessType } from "./businessTypeRegisters";
+import { resolveReviewProof, canQuoteCustomer, reviewsFromAnchors } from "@/lib/ads/creative/resolveReviewProof";
 
 export const DEFAULT_CAROUSEL_CARDS = 3;
-
-// Distinct card scenes so a generated carousel tells a small story rather than
-// showing the same shot three times. Ordered from most to least essential, so a
-// 2-card carousel still gets the two strongest cards.
-export const CARD_SCENES = [
-  "a clean hero shot of the product, front and center, filling the frame",
-  "a close-up on a key feature or detail of the product",
-  "the product in real-world use in a natural, relatable setting",
-  "a lifestyle scene showing the payoff or result of using the product",
-  "the product shown with its packaging or what's included",
-];
 
 /**
  * @param {Object} args
@@ -53,9 +45,49 @@ export async function generateCarouselCards({
   planId,
   userId,
   supabase,
-  cardCount = DEFAULT_CAROUSEL_CARDS,
+  cardCount = null,
+  businessType = null,
 }) {
-  const n = Math.min(Math.max(MIN_CAROUSEL_CARDS, cardCount), MAX_CAROUSEL_CARDS, CARD_SCENES.length);
+  // ⚠️ THE CARD COUNT FOLLOWS THE ARGUMENT when Blot named one. It picked the
+  // beats knowing how many moves this ad needs, and the caller's default is a
+  // constant that knows nothing — so a four-beat argument was being cut to three
+  // cards by a number nobody chose. An explicit count from the caller still wins.
+  const chosenBeats = baseArgs?.angle?.card_beats;
+  const wanted = cardCount ?? (Array.isArray(chosenBeats) && chosenBeats.length >= MIN_CAROUSEL_CARDS
+    ? chosenBeats.length
+    : DEFAULT_CAROUSEL_CARDS);
+  const n = Math.min(Math.max(MIN_CAROUSEL_CARDS, wanted), MAX_CAROUSEL_CARDS);
+
+  // WHAT THIS COMPANY SELLS decides how each beat is shot, so it is resolved from
+  // the same two facts generateOneCreative uses. Carousels were the one format
+  // that never asked (`assignedRegister: cardScene ? null : …`), which is why a
+  // service business was handed "hero shot of the product" and a software company
+  // was offered its packaging.
+  const ctxBusiness = baseArgs?.creativeCtx?.business || null;
+  const type = businessType || resolveBusinessType({
+    industry: ctxBusiness?.industry || null,
+    description: ctxBusiness?.description || null,
+    hasProductPhoto: (baseArgs?.productImageUrls || []).length > 0,
+  });
+
+  // ⚠️ THE PROOF BEAT IS GATED ON REAL PROOF EXISTING, the same rule the
+  // testimonial register runs. A fabricated review misrepresents a CUSTOMER, and
+  // no one can consent to a made-up one — so with nothing real to quote the beat
+  // leaves the menu rather than being written from nothing.
+  const allowProof = canQuoteCustomer(
+    resolveReviewProof({ reviews: reviewsFromAnchors(baseArgs?.creativeCtx?.voice_anchors) }),
+  );
+
+  // What each card ARGUES, in swipe order. Blot's pick when it made one, checked
+  // against the beats this business can reach, topped up when it named too few.
+  // Never positional, and never the same beat twice — see carouselBeats.js.
+  const beats = resolveBeatSequence({
+    chosen: baseArgs?.angle?.card_beats,
+    businessType: type,
+    cardCount: n,
+    allowProof,
+  });
+  dogfoodLog(`[carousel] ${type} beats: ${beats.map((b) => b.name).join(" → ")}`);
 
   // Cards are independent generations, so fire them concurrently instead of
   // serially — a 3-card carousel drops from ~3× a single image's time to ~1×.
@@ -96,10 +128,29 @@ export async function generateCarouselCards({
     try {
       gen = await generateOneCreative({
         ...baseArgs,
-        // Each card gets its own scene; no burned-in overlay text on carousel
-        // cards (the headline rides in the card's `name`, not the image).
-        cardScene: CARD_SCENES[i],
+        // This card's move in the argument — what the picture shows AND what its
+        // line has to do. They travel together deliberately: handing every card
+        // the same angle and hook is what produced three paraphrases of one
+        // headline burned into three near-identical pictures.
+        cardScene: beats[i].scene,
+        cardArgument: beats[i].argument,
+        // ⚠️ NOT "no text on the card". This only stops a FIXED line being forced
+        // onto every card — the art director still sets type in the frame, which
+        // is why the same headline appeared on all three before the beats existed.
+        // The line now differs because the brief does.
         directedOverlayText: null,
+        // Each card argues its own beat, so it must not lead with the angle's
+        // hook. Only card 1 does.
+        directedHook: beats[i].name === "hook" ? baseArgs?.directedHook || null : null,
+        // ⚠️ AN APPROVED SCENE APPROVES THE CARD THE OWNER WAS SHOWN — the first
+        // one — not all of them. It short-circuits art direction entirely
+        // (generateOneCreative's `approvedText`), so handing it to every card
+        // rendered ONE approved picture N times and the beats never reached the
+        // image at all: three cards, three byte-identical prompts. Dogfooded
+        // 2026-08-17, and it is exactly what Blot describes in chat ("here are the
+        // two hook cards... the remaining cards follow the argument from there").
+        // Consent is preserved: card 1 is the picture they saw and approved.
+        approvedScene: i === 0 ? baseArgs?.approvedScene || null : null,
       });
     } catch {
       return null;

@@ -94,6 +94,11 @@ async function generateOneCreativeImpl({
   cardScene = null,   // carousel scaffolding: this card's role in the story. Added
                       // to the angle brief (not a user scene, so it doesn't lock
                       // the image model into literal mode).
+  cardArgument = null, // what THIS card's line has to do (see carouselBeats.js).
+                      // Travels with cardScene into the COPY pass, because a
+                      // distinct picture with the angle's hook pasted on it is
+                      // still the same card — that pairing is what made three
+                      // cards read as three paraphrases of one line.
   directedCallouts = [], // up to 2 short benefit labels from the cohort brief pass.
                          // Drawn only by the layouts with room for them; never
                          // affects WHICH layout this ad gets.
@@ -496,6 +501,11 @@ async function generateOneCreativeImpl({
         // was being dropped on the floor; only the `angle.hook` fallback inside
         // buildAdPrompt kept cohort builds from re-inventing an opener each time.
         directedHook,
+        // On a carousel this card argues its own beat. Without it every card was
+        // written from the same angle and hook and came back a paraphrase of its
+        // siblings — "$59/month. Agency-level AI." next to "Agency-level Meta AI
+        // for $59/mo" next to "$59/month. Agency-level Meta AI."
+        cardArgument,
         priorAdsInAngle,
       });
 
@@ -684,6 +694,7 @@ async function generateOneCreativeImpl({
     // read by the TEMPLATE fallback — so without this, every card in a carousel
     // was getting a byte-identical brief and coming back as the same shot N times.
     cardScene: cardScene || null,
+    cardArgument: cardArgument || null,
     // On a redraw, the shot being replaced. Nothing else varies between two
     // runs of the same brief, so without this a redraw is the same idea
     // generated twice — three in a row came back as the same before/after.

@@ -90,7 +90,7 @@ Never fabricate quotes, stats, or claims not present in this context.
 export const DEFAULT_TONE = `## Default tone
 Write like a smart founder texting a friend who asked about this product — direct, concrete, second person, contractions, real speech. Never agency-creative or "premium" brochure voice; if a line reads like a brochure, rewrite it.`;
 
-export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corrections = [], directedHook = null }) {
+export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corrections = [], directedHook = null, cardArgument = null }) {
   const business = ctx.business || {};
   const brand = ctx.brand || {};
   const product = ctx.product || null;
@@ -131,17 +131,36 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
   // else null. When present, the copy DELIVERS this exact line instead of
   // picking a hook move from scratch — that's what stops the "same bland opener
   // every run" convergence (the approved creative was being discarded).
+  // ⚠️ A CAROUSEL CARD THAT IS NOT THE HOOK CARD MUST NOT FALL BACK TO THE
+  // ANGLE'S HOOK. This fallback is right for a single ad and was the second half
+  // of the repeated-carousel bug: the caller stopped passing directedHook to the
+  // later cards, and each one landed here and picked up `angle.hook` anyway — so
+  // three cards were still all told to deliver one line. Dogfooded 2026-08-17:
+  // "$59/month. Agency-level AI." / "Agency-level Meta AI for $59/mo" /
+  // "$59/month. Agency-level Meta AI." A card with its own beat writes to that
+  // beat, and only the hook card leads with the hook.
+  const beat = typeof cardArgument === "string" ? cardArgument.trim() : "";
   const leadHook =
     (typeof directedHook === "string" && directedHook.trim()) ||
-    (typeof angle?.hook === "string" && angle.hook.trim()) ||
+    (beat ? null : (typeof angle?.hook === "string" && angle.hook.trim())) ||
     null;
+  const beatBlock = beat
+    ? [
+        "## THIS CARD'S JOB IN THE CAROUSEL — write to THIS, not to the ad's overall hook",
+        beat,
+        "The reader has already seen the cards before this one. Say something they do NOT already "
+        + "know: a different fact, a different angle on the argument, a different reason. Restating "
+        + "the previous card in new words wastes the swipe and is the single worst thing this card "
+        + "can do.",
+      ].join("\n")
+    : null;
   const hookBlock = leadHook
     ? [
         "## The HOOK to lead with — this is the approved creative; DELIVER it, do not invent a new one",
         `Open the ad with this exact hook as the HOOK slot: "${leadHook}"`,
         "Keep its idea, specificity, and angle — tighten only for length or rhythm. Do NOT swap it for a different hook move. Every slot after it pays this hook off.",
       ].join("\n")
-    : renderHookMoves(framework);
+    : (beat ? null : renderHookMoves(framework));
 
   // When a prior attempt at this exact ad invented social proof, lead with
   // the correction so the regen can't repeat it. Filtered out (null) on the
@@ -183,6 +202,7 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
     "## Body structure — fill each slot in order",
     slotBlock,
     "",
+    beatBlock,
     hookBlock,
     "Emit the body as primary_text_breakdown: an array with one entry per slot above, in order. Each entry has { slot, text, source }. The schema-required primary_text field must equal the breakdown's text values joined by single spaces.",
     "",
