@@ -42,7 +42,8 @@ import { resolveBrandLogoUrl } from "@/lib/ads/creative/resolveBrandLogo";
 import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
 import { resolveReviewProof, canQuoteCustomer, reviewsFromAnchors } from "@/lib/ads/creative/resolveReviewProof";
 import { VIDEO_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
-import { ownerWords, ownerReallySaid } from "./ownerQuote";
+import { ownerWords, ownerReallySaid, ownerJustAffirmed } from "./ownerQuote";
+import { readExcusedImages, persistExcusedImages } from "@/lib/ads/creative/excusedSharedImages";
 
 const MAX_ADS = 12;
 
@@ -700,15 +701,34 @@ export function createProposeAdScenesTool(context) {
         // override with the same question, and two copies of "did they really say
         // this" would drift apart exactly where being wrong costs the most.
         const userSaid = ownerWords(context.history);
+        // Already settled in an earlier turn. Without this the question is asked
+        // from durable state while its answer lives only in chat prose, so the
+        // owner answers the same one every turn — see excusedSharedImages.
+        const excused = readExcusedImages(context.conversation);
+        // A quote gate alone cannot be satisfied by "yes", which is how people
+        // answer a yes/no question. ownerJustAffirmed is that one position only:
+        // the owner's latest message, answering a question Blot really asked.
+        const justAffirmed = ownerJustAffirmed(context.history);
         const unverifiedQuotes = [];
-        const excused = new Set();
+        const newlyExcused = [];
         for (const e of images_not_being_copied || []) {
           if (!e?.asset_id || typeof e.owner_said !== "string" || !e.owner_said.trim()) continue;
-          if (ownerReallySaid(userSaid, e.owner_said)) {
+          if (excused.has(e.asset_id)) continue;
+          if (ownerReallySaid(userSaid, e.owner_said) || justAffirmed) {
             excused.add(e.asset_id);
+            newlyExcused.push(e.asset_id);
           } else {
             unverifiedQuotes.push({ asset_id: e.asset_id, quoted: e.owner_said });
           }
+        }
+        if (newlyExcused.length > 0) {
+          await persistExcusedImages({
+            supabase: context.supabase,
+            userId: context.userId,
+            conversationId: context.conversationId,
+            conversation: context.conversation,
+            assetIds: newlyExcused,
+          });
         }
         const claimed = new Set(requested.map((r) => r.asset_id));
         // Every OTHER ad's stored reference is already spoken for. Scoped to ads this
@@ -738,7 +758,10 @@ export function createProposeAdScenesTool(context) {
                     + "appear anywhere in this conversation. Do not write the quote yourself "
                     + "and do not paraphrase. If the user never said the image was not to be "
                     + "copied, they have not opted out of it: bind it to the ad meant to copy "
-                    + "it, or ASK them which ad it belongs to. "
+                    + "it, or ASK them which ad it belongs to — and when they answer that "
+                    + "question, their answer stands on its own: a plain \"yes\" to what you "
+                    + "just asked is accepted here, and the decision is remembered so neither "
+                    + "of you has to revisit it. "
                     + "Never tell the user an image \"has no asset id\", \"couldn't be found\" "
                     + "or \"didn't come through\" to explain this — every shared image's id is "
                     + "listed in [SHARED IMAGES] and in this result, so that explanation is "

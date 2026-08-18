@@ -663,6 +663,96 @@ describe("propose_ad_scenes", () => {
       expect(artDirectAd).not.toHaveBeenCalled();
     });
 
+    /**
+     * ⚠️ THE DEADLOCK THE QUOTE GATE CREATED, live 2026-08-18.
+     *
+     * The gate refuses while a shared finished ad is unaccounted for, and its own
+     * fix text says "ASK them". The owner then answers the way people answer a
+     * yes/no question — "yes" — which is 3 characters and can never clear an 8+
+     * character literal-substring check. Blot quoted its own paraphrase instead,
+     * the gate refused again, and the same question went out three times in four
+     * minutes. Not one shot was drafted and the campaign was never built.
+     */
+    it("takes a plain yes to the question it just told the model to ask", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared({
+        history: [
+          { role: "assistant", content: "Should I ignore the Lumi AI graphic for this campaign?" },
+          { role: "user", content: "yes" },
+        ],
+      })).execute({
+        ads: [{ ...ANGLES[0] }],
+        images_not_being_copied: [{ asset_id: "asset-ref-1", owner_said: "ignore the Lumi AI one" }],
+      }));
+      expect(out.error).toBeUndefined();
+      expect(out.scenes).toHaveLength(1);
+    });
+
+    it("records the yes, so the same image is never put to the owner again", async () => {
+      const conversation = { metadata: {} };
+      const supabase = {
+        from: () => ({
+          select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { metadata: conversation.metadata }, error: null }) }) }) }),
+          update: (patch) => { conversation.metadata = patch.metadata; return { eq: () => ({ eq: () => ({ error: null }) }) }; },
+        }),
+      };
+      await createProposeAdScenesTool(withShared({
+        supabase,
+        conversation,
+        history: [
+          { role: "assistant", content: "Should I ignore the Lumi AI graphic?" },
+          { role: "user", content: "yes" },
+        ],
+      })).execute({
+        ads: [{ ...ANGLES[0] }],
+        images_not_being_copied: [{ asset_id: "asset-ref-1", owner_said: "ignore it" }],
+      });
+      expect(conversation.metadata.excused_shared_images.asset_ids).toEqual(["asset-ref-1"]);
+
+      // A later turn: the owner is talking about something else and the model is
+      // no longer excusing anything. Carrying ONLY the recorded decision forward
+      // (no drafted scenes, so nothing else can explain a pass), the gate stays
+      // open — the question is settled and is not put to them a second time.
+      const laterTurn = { metadata: { excused_shared_images: conversation.metadata.excused_shared_images } };
+      const out = JSON.parse(await createProposeAdScenesTool(withShared({
+        supabase,
+        conversation: laterTurn,
+        history: [{ role: "user", content: "what do the shots look like" }],
+      })).execute({ ads: [{ ...ANGLES[0] }] }));
+      expect(out.error).toBeUndefined();
+      expect(out.scenes).toHaveLength(1);
+    });
+
+    it("still refuses a paraphrase when the owner did NOT just answer a question", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared({
+        history: [
+          { role: "user", content: "make me three ads for the automation angle" },
+          { role: "assistant", content: "Drafting them now." },
+        ],
+      })).execute({
+        ads: [{ ...ANGLES[0] }],
+        images_not_being_copied: [{ asset_id: "asset-ref-1", owner_said: "ignore the Lumi AI one" }],
+      }));
+      expect(out.error).toMatch(/not bound to the ad/i);
+      expect(out.quotes_the_user_never_said).toEqual([
+        { asset_id: "asset-ref-1", quoted: "ignore the Lumi AI one" },
+      ]);
+      expect(artDirectAd).not.toHaveBeenCalled();
+    });
+
+    it("does not read a qualified answer as blanket consent", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared({
+        history: [
+          { role: "assistant", content: "Should I ignore the Lumi AI graphic?" },
+          { role: "user", content: "yes, but keep the coffee one for ad 2 and use the other for ad 1" },
+        ],
+      })).execute({
+        ads: [{ ...ANGLES[0] }],
+        images_not_being_copied: [{ asset_id: "asset-ref-1", owner_said: "drop it entirely" }],
+      }));
+      expect(out.error).toMatch(/not bound to the ad/i);
+      expect(artDirectAd).not.toHaveBeenCalled();
+    });
+
     it("tells the model to ask rather than excuse an image the owner never mentioned", async () => {
       const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
         ads: [{ ...ANGLES[0] }],

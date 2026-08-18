@@ -55,3 +55,46 @@ export function ownerReallySaid(said, quote) {
   if (!said) return true; // no history to check against — fail open, see header
   return q.length >= 8 && said.includes(q);
 }
+
+/**
+ * Did the owner just say YES to the question Blot asked?
+ *
+ * ⚠️ WHY A QUOTE GATE ALONE DEADLOCKS. `ownerReallySaid` needs 8+ characters that
+ * appear verbatim in what the owner typed. People do not answer a yes/no question
+ * that way — they type "yes". So an image the owner has plainly told Blot to
+ * ignore can never be excused: the model quotes a paraphrase, the gate refuses,
+ * the refusal says "ASK them", the owner says "yes", and it goes round again.
+ *
+ * Live 2026-08-18 that ran three times in four minutes on the same image, each
+ * message opening by acknowledging the owner had already answered. Nothing was
+ * drafted and the campaign never got built.
+ *
+ * So a yes counts — but only a REAL one, and only in the one position where it
+ * means what the model says it means: the owner's latest message, answering a
+ * question Blot actually asked on the turn before. Anywhere else it is a yes to
+ * something else, which is the thing this file exists to catch.
+ */
+
+/** Short, unambiguous ways people say yes. Matched on the whole message, not inside it. */
+const AFFIRMATIVE = /^(y|ya|yes|yep|yeah|yup|sure|ok|okay|correct|right|confirmed?|agreed?|sounds good|go|go ahead|do it|lets do it|thats right|exactly|please do)\b/;
+
+/**
+ * @param {Array} history — the conversation so far, oldest first
+ * @returns {boolean} the owner's last message is an affirmative answering a question
+ */
+export function ownerJustAffirmed(history) {
+  const msgs = (history || []).filter(
+    (m) => (m?.role === "user" || m?.role === "assistant") && typeof m?.content === "string",
+  );
+  const last = msgs[msgs.length - 1];
+  const before = msgs[msgs.length - 2];
+  if (last?.role !== "user" || before?.role !== "assistant") return false;
+  // Blot has to have ASKED something. A yes volunteered against a statement is
+  // agreement with the statement, not an answer about an image.
+  if (!before.content.includes("?")) return false;
+  // Long replies carry their own content and should be quoted, not waved through
+  // on their first word — "yes, but use the coffee one for ad 2" is not consent
+  // to drop the coffee one.
+  const said = normalizeSaid(last.content);
+  return said.length > 0 && said.length <= 40 && AFFIRMATIVE.test(said);
+}
