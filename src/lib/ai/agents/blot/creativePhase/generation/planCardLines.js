@@ -57,7 +57,7 @@ export function lastCardLinesFailure() {
 export const cardLinesSchema = z.object({
   swipe_reasoning: z
     .string()
-    .min(20)
+    .optional()
     .describe(
       "How the swipe builds: what each card adds that the one before it did not. Name the "
       + "progression, not the product.",
@@ -65,15 +65,17 @@ export const cardLinesSchema = z.object({
   cards: z
     .array(
       z.object({
-        // A readback so the model states which card it is answering for. NOT used
-        // to place the line — see the mapping below. It answers 1-4 because the
-        // prompt counts cards from 1, and indexing a 0-based array by that is
-        // what silently dropped every line into the wrong slot.
-        card_index: z.number().int().min(0),
+        // ⚠️ OPTIONAL, AND READ BY NOTHING. It was required, and requiring a field
+        // no code reads is pure failure surface: the whole object fails schema
+        // validation, the pass returns nothing, and every card falls back to
+        // writing its own line — the converged set this exists to prevent. Kept
+        // only because asking the model to state which card it is answering for
+        // seems to help it keep them straight. Placement is by ARRAY POSITION
+        // (see mapCardLines); this value is never used to index anything.
+        card_index: z.number().int().min(0).optional(),
         headline: z
           .string()
-          .min(3)
-          .max(60)
+          .max(80)
           .describe(
             "This card's line, 3-9 words. It must do THIS CARD'S JOB and say something no other "
             + "card says. Never a rewording of another card's line: if two cards could swap "
@@ -176,7 +178,8 @@ export async function planCardLines({ angle, beats, creativeCtx = null, product 
     // The reason travels with the failure. "It returned nothing" is not a
     // diagnosis, and this pass failing is invisible in the output — every card
     // just writes its own line, which is what it did before this existed.
-    lastFailure = err?.message || "unknown";
+    lastFailure = [err?.message, err?.cause?.message, err?.name]
+      .filter(Boolean).join(" | ") || "unknown";
     console.warn("[planCardLines] failed, cards will write their own:", lastFailure);
     return null;
   }

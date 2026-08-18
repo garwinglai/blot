@@ -145,7 +145,7 @@ export async function generateCarouselCards({
   const complete = filled === n;
   const dupes = repeatedLines(plannedLines);
   if (!complete || dupes.length) {
-    logEvent(supabase, {
+    logEvent({
       level: "warn",
       source: "creative-generation",
       eventType: complete ? "carousel.lines_repeat" : "carousel.lines_pass_failed",
