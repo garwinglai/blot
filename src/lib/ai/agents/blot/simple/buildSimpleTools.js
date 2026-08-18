@@ -27,6 +27,7 @@ import { createConsultCampaignSummaryTool } from "@/lib/ai/agents/converse/tools
 import { createResearchCompetitorAdsTool } from "@/lib/ai/agents/converse/tools/researchCompetitorAds";
 import { webSearchTool } from "@/lib/ai/shared/webSearch";
 import { buildImageTools } from "@/lib/ai/agents/blot/imageTools/buildImageTools";
+import { holdStudioToolsDuringBuild } from "@/lib/ai/agents/blot/imageTools/holdStudioToolsDuringBuild";
 import { buildAnalystTools } from "@/lib/ai/agents/analyst/buildTools";
 import { createProposePlanEditTool } from "@/lib/ai/shared/proposePlanEdit";
 import { createReevaluatePlanTool } from "./reevaluatePlan";
@@ -87,7 +88,11 @@ export function buildSimpleTools(ctx = {}) {
   // critic — without this tool Blot gives design feedback off a one-line
   // classification. Handles video too (Gemini watches it; Claude can't).
   const critique = { critique_creative: createCritiqueCreativeTool(ctx) };
-  const images = buildImageTools(ctx);
+  // Studio image tools. On a campaign-build turn the four that MAKE an ad hand
+  // back a redirect instead of running: build_campaign owns a campaign's
+  // creatives, and an ad hand-made in chat is bound to nothing. See
+  // holdStudioToolsDuringBuild for the turn it cost.
+  const images = holdStudioToolsDuringBuild(buildImageTools(ctx), ctx);
   // Analyst: list_campaigns + run_campaign_report, plus action tools (pause /
   // scale / resume / duplicate / archive) when a campaign is in scope, else the
   // picker. Mutations all surface as approval cards (human-in-the-loop).
