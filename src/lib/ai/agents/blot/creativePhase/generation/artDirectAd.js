@@ -27,6 +27,9 @@
 import { z } from "zod";
 import { generateObjectWithFallback } from "@/lib/ai";
 import { buildArtDirectorPrompt } from "./buildArtDirectorPrompt";
+// One definition of "whose mark is in this frame", shared with the template
+// fallback — which had none, and invented a logo when the art director failed.
+import { FRAME_EXCLUSIONS } from "@/lib/ads/creative/brandIdentityTail";
 import { resolveBusinessType, subjectVocabularyFor } from "./businessTypeRegisters";
 import { figuresInPrompt } from "./renderCreativeChecked";
 
@@ -285,9 +288,6 @@ const VERBATIM =
  * is the backstop, so it says the same thing as a fact about the frame: every
  * mark in it is this advertiser's. Same protection, nothing named to draw.
  */
-const FRAME_EXCLUSIONS =
-  "Every brand name and logo in the frame is this advertiser's own.";
-
 /**
  * Has the model already worked this string into its own prompt?
  *
@@ -375,15 +375,34 @@ export async function artDirectAd({
       content.push({ type: "image", image: url });
     }
 
-    const call = generateObjectWithFallback("chat", {
-      schema: artDirectionSchema,
-      messages: [{ role: "user", content }],
-      temperature: 0.9,
-    });
-    const timeout = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error("art_director_timeout")), TIMEOUT_MS),
-    );
-    const { object } = await Promise.race([call, timeout]);
+    // ⚠️ ONE RETRY, BECAUSE FALLING BACK IS EXPENSIVE IN A WAY THAT DOES NOT LOOK
+    // LIKE AN ERROR. A failure here does not lose the ad — it silently produces a
+    // TEMPLATE ad, which is a different-looking ad, and in a carousel that lands
+    // as one card that does not match its siblings. Measured 2026-08-17: two
+    // consecutive four-card builds each had exactly one card fall through, so at
+    // four concurrent calls this is routine rather than rare.
+    //
+    // The retry is for the CALL failing (timeout, transient provider error), which
+    // is distinct from the invented-figure re-direction further down: that one
+    // re-prompts a successful answer, this one just asks again.
+    const askOnce = async () => {
+      const call = generateObjectWithFallback("chat", {
+        schema: artDirectionSchema,
+        messages: [{ role: "user", content }],
+        temperature: 0.9,
+      });
+      const timeout = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("art_director_timeout")), TIMEOUT_MS),
+      );
+      return Promise.race([call, timeout]);
+    };
+    let object;
+    try {
+      ({ object } = await askOnce());
+    } catch (err) {
+      console.warn(`[artDirectAd] ${err?.message || "call failed"} — asking once more`);
+      ({ object } = await askOnce());
+    }
 
     let written = typeof object?.image_prompt === "string" ? object.image_prompt.trim() : "";
 

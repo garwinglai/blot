@@ -121,6 +121,22 @@ describe("without an approved scene", () => {
     artDirectAd.mockResolvedValue(null);
     await run();
     expect(buildAdInstruction).toHaveBeenCalledTimes(1);
-    expect(generateImage.mock.calls[0][0].instruction).toBe("A TEMPLATE INSTRUCTION");
+    expect(generateImage.mock.calls[0][0].instruction).toContain("A TEMPLATE INSTRUCTION");
+  });
+
+  // ⚠️ AND IT CARRIES THE BRAND, which the template itself knows nothing about.
+  // buildAdInstruction takes no brand argument — no palette, no logo instruction,
+  // no advertiser's-own rule — while the logo IMAGE is still attached downstream.
+  // Handed a logo and told nothing about it, the model draws its own. Dogfooded
+  // 2026-08-17: a Blot card whose art director failed came back in navy and red
+  // instead of violet and coral, wearing a fabricated BLOT wordmark rendered
+  // twice, captioned "The simple future of e-commerce" — about a Meta ads tool.
+  // The three cards beside it were fine, because their art director calls
+  // succeeded, which is exactly why this went unseen for so long.
+  it("carries the advertiser's own identity into the fallback", async () => {
+    artDirectAd.mockResolvedValue(null);
+    await run();
+    const { instruction } = generateImage.mock.calls[0][0];
+    expect(instruction).toMatch(/advertiser's own/i);
   });
 });

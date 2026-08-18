@@ -30,6 +30,7 @@ import { buildAdInstruction } from "@/lib/ads/creative/buildAdInstruction";
 import { buildAngleBrief, techniqueForAdIndex } from "@/lib/ads/creative/angleDirection";
 import { layoutForAdIndex } from "@/lib/ads/creative/adLayouts";
 import { artDirectAd } from "./artDirectAd";
+import { brandIdentityTail } from "@/lib/ads/creative/brandIdentityTail";
 import { renderCreativeChecked } from "./renderCreativeChecked";
 import { registerForAdIndex, hexes } from "./buildArtDirectorPrompt";
 import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolvePeopleSource";
@@ -746,7 +747,16 @@ async function generateOneCreativeImpl({
     }).catch(() => {});
   }
 
-  const instruction = directed?.prompt || buildAdInstruction({
+  // ⚠️ THE FALLBACK CARRIES THE BRAND, OR IT INVENTS ONE. buildAdInstruction
+  // takes no brand argument — no palette, no logo instruction, no
+  // advertiser's-own rule — while the logo IMAGE is still attached downstream
+  // (BRAND_BEARING_INTENTS). Handed a logo and told nothing about it, the model
+  // draws its own. Dogfooded 2026-08-17: a Blot card whose art director failed
+  // came back navy and red instead of violet and coral, wearing a fabricated BLOT
+  // wordmark twice and captioned "The simple future of e-commerce". The three
+  // cards beside it were fine, because their art director calls succeeded — which
+  // is exactly why this went unseen. Nothing about it is carousel-specific.
+  const instruction = directed?.prompt || [buildAdInstruction({
     prompt: direction,
     products,
     // Who the ad is for — keeps a pet brand's scene from being staged with a
@@ -769,7 +779,10 @@ async function generateOneCreativeImpl({
     // Suppressed alongside the overlay text — callouts are on-image words too, and
     // a caller that asked for a clean image must not get labels stamped on it.
     callouts: suppressOverlayText ? [] : directedCallouts,
-  });
+  }), brandIdentityTail({
+    brand: resolvedCtx?.brand || null,
+    hasLogo: !!adLogoUrl,
+  })].filter(Boolean).join(" ");
 
   // With seed pixels this is image-to-image around a locked product; with none
   // the same instruction is rendered from scratch. renderCreative picks the op
