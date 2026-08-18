@@ -109,3 +109,40 @@ export function scenesWithUnansweredDirection(scenes, history) {
     }))
     .filter((s) => s.unanswered.length > 0);
 }
+
+/**
+ * Shots the owner cannot have seen: drafted AFTER the last thing they said.
+ *
+ * ⚠️ THE OTHER HALF OF THE INVENTED-DESCRIPTION FAILURE. Live 2026-08-18 the order
+ * of events was: Blot described three pictures it had not drafted, the owner said
+ * "Great, build it" at 23:05:42, and propose_ad_scenes ran for the first time at
+ * 23:06:01 — nineteen seconds after the approval it was supposed to have earned.
+ * The refund ad came back as a different picture entirely.
+ *
+ * That time Blot noticed and asked again, which is the right recovery and is what
+ * the owner reported as redundant. The failure it is one model-decision away from
+ * is worse: confirming those shots on the spot, so the campaign renders three
+ * pictures nobody ever read. A timestamp settles it — an approval cannot reach
+ * forward in time to cover a shot that did not exist when it was given.
+ *
+ * ⚠️ FAILS OPEN with no timestamps, per this file's contract.
+ *
+ * @param {Array<{ad_index:number, drafted_at:string|null}>} scenes
+ * @param {Array} history
+ * @returns {number[]} ad indexes drafted after the owner last spoke
+ */
+export function scenesDraftedAfterOwnerSpoke(scenes, history) {
+  const spokenAt = (history || [])
+    .filter((m) => m?.role === "user")
+    .map((m) => Date.parse(m?.created_at || ""))
+    .filter((t) => !Number.isNaN(t));
+  if (spokenAt.length === 0) return [];
+  const lastSpoke = Math.max(...spokenAt);
+
+  return (scenes || [])
+    .filter((s) => {
+      const drafted = Date.parse(s?.drafted_at || "");
+      return !Number.isNaN(drafted) && drafted > lastSpoke;
+    })
+    .map((s) => s.ad_index);
+}

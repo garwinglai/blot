@@ -20,7 +20,10 @@ import {
   readApprovedScenes,
   persistApprovedScenes,
 } from "@/lib/ads/creative/approvedScenes";
-import { scenesWithUnansweredDirection } from "@/lib/ads/creative/directionAfterDraft";
+import {
+  scenesWithUnansweredDirection,
+  scenesDraftedAfterOwnerSpoke,
+} from "@/lib/ads/creative/directionAfterDraft";
 
 export function createConfirmAdScenesTool(context) {
   const { supabase, userId, conversationId, conversation, history } = context;
@@ -58,6 +61,23 @@ export function createConfirmAdScenesTool(context) {
         return JSON.stringify({
           error: `No drafted shot for ad(s) ${[...wanted].join(", ")}.`,
           suggestion: "Draft them with propose_ad_scenes before approving.",
+        });
+      }
+
+      // ⚠️ AN APPROVAL CANNOT REACH FORWARD IN TIME. A shot drafted after the owner
+      // last spoke is one they have not seen, so their "build it" was about something
+      // else — on 2026-08-18, about three pictures Blot had described but never
+      // drafted. Show them the real shots and let them say go to those.
+      const unseen = scenesDraftedAfterOwnerSpoke(targets, history);
+      if (unseen.length > 0) {
+        return JSON.stringify({
+          error: "These shots were drafted after the user's last message, so they have not seen them.",
+          unseen_ad_indexes: unseen.sort((a, b) => a - b),
+          fix:
+            "Put the shots you just drafted to the user — one line each, what the picture IS "
+            + "in plain language — and wait for their go before calling this again. If you "
+            + "described pictures BEFORE drafting them, the ones on file are different from the "
+            + "ones they read, so say what changed rather than presenting them as the same.",
         });
       }
 

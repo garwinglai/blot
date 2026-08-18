@@ -335,7 +335,9 @@ export function buildSimplePromptParts({
   // Pictures already drafted this chat. Same family again: a tool result dies at the
   // end of its turn, so without this Blot forgets it drafted them and re-drafts on
   // the very turn the user says "looks good".
-  const adScenesBlock = renderAdScenesBlock(adScenes);
+  // `building` turns on the empty-state line: on the campaign path, "no shot exists
+  // yet" is the fact that stops a picture being described before one is drafted.
+  const adScenesBlock = renderAdScenesBlock(adScenes, { building: mode !== "analyze" });
   if (adScenesBlock) parts.push(adScenesBlock);
 
   // Chat image prompts the user has been shown and not yet approved. Same family

@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { unansweredDirection, scenesWithUnansweredDirection } from "../directionAfterDraft";
+import {
+  unansweredDirection,
+  scenesWithUnansweredDirection,
+  scenesDraftedAfterOwnerSpoke,
+} from "../directionAfterDraft";
 
 const DRAFTED = "2026-08-18T22:01:24.000Z";
 const before = (content) => ({ role: "user", content, created_at: "2026-08-18T22:00:00.000Z" });
@@ -102,5 +106,70 @@ describe("scenesWithUnansweredDirection", () => {
   it("is empty for an empty or missing set", () => {
     expect(scenesWithUnansweredDirection([], [after("lighter")])).toEqual([]);
     expect(scenesWithUnansweredDirection(null, [after("lighter")])).toEqual([]);
+  });
+});
+
+describe("scenesDraftedAfterOwnerSpoke", () => {
+  /**
+   * The live sequence, 2026-08-18. Blot described three pictures it had not
+   * drafted, the owner approved them, and the art director ran 19 seconds later.
+   */
+  it("catches a shot drafted after the owner said build it", () => {
+    const scenes = [
+      { ad_index: 0, drafted_at: "2026-08-18T23:06:01.780Z" },
+      { ad_index: 1, drafted_at: "2026-08-18T23:06:01.780Z" },
+    ];
+    const history = [
+      { role: "user", content: "Great, build it", created_at: "2026-08-18T23:05:42.391Z" },
+    ];
+    expect(scenesDraftedAfterOwnerSpoke(scenes, history)).toEqual([0, 1]);
+  });
+
+  it("passes the normal order: drafted, shown, then approved", () => {
+    const scenes = [{ ad_index: 0, drafted_at: "2026-08-18T23:06:01.780Z" }];
+    const history = [
+      { role: "user", content: "here are my three angles", created_at: "2026-08-18T23:04:21.158Z" },
+      { role: "assistant", content: "Here are the three shots.", created_at: "2026-08-18T23:06:07.000Z" },
+      { role: "user", content: "looks good, go", created_at: "2026-08-18T23:07:10.000Z" },
+    ];
+    expect(scenesDraftedAfterOwnerSpoke(scenes, history)).toEqual([]);
+  });
+
+  it("reads the owner's LATEST message, not their first", () => {
+    const scenes = [{ ad_index: 0, drafted_at: "2026-08-18T23:06:01.000Z" }];
+    const history = [
+      { role: "user", content: "start", created_at: "2026-08-18T23:00:00.000Z" },
+      { role: "user", content: "build it", created_at: "2026-08-18T23:05:42.000Z" },
+    ];
+    expect(scenesDraftedAfterOwnerSpoke(scenes, history)).toEqual([0]);
+  });
+
+  it("ignores what Blot said — only the owner's clock counts", () => {
+    const scenes = [{ ad_index: 0, drafted_at: "2026-08-18T23:06:01.000Z" }];
+    const history = [
+      { role: "user", content: "build it", created_at: "2026-08-18T23:05:42.000Z" },
+      { role: "assistant", content: "Drafting now.", created_at: "2026-08-18T23:07:00.000Z" },
+    ];
+    expect(scenesDraftedAfterOwnerSpoke(scenes, history)).toEqual([0]);
+  });
+
+  it("names only the shots that are actually new", () => {
+    const scenes = [
+      { ad_index: 0, drafted_at: "2026-08-18T23:00:00.000Z" },
+      { ad_index: 1, drafted_at: "2026-08-18T23:06:01.000Z" },
+    ];
+    const history = [{ role: "user", content: "go", created_at: "2026-08-18T23:05:42.000Z" }];
+    expect(scenesDraftedAfterOwnerSpoke(scenes, history)).toEqual([1]);
+  });
+
+  it("fails open with no timestamps anywhere", () => {
+    expect(scenesDraftedAfterOwnerSpoke(
+      [{ ad_index: 0, drafted_at: "2026-08-18T23:06:01.000Z" }],
+      [{ role: "user", content: "go" }],
+    )).toEqual([]);
+    expect(scenesDraftedAfterOwnerSpoke([{ ad_index: 0, drafted_at: null }], [
+      { role: "user", content: "go", created_at: "2026-08-18T23:05:42.000Z" },
+    ])).toEqual([]);
+    expect(scenesDraftedAfterOwnerSpoke([], [])).toEqual([]);
   });
 });

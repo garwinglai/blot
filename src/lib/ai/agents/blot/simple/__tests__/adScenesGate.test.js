@@ -928,6 +928,41 @@ describe("confirm_ad_scenes", () => {
     expect(out.approved_ad_indexes).toEqual([0]);
   });
 
+  /**
+   * ⚠️ AN APPROVAL CANNOT REACH FORWARD IN TIME. Live 2026-08-18: Blot described
+   * three pictures it had not drafted, the owner said "Great, build it" at
+   * 23:05:42, and propose_ad_scenes ran for the first time at 23:06:01. Blot then
+   * asked again, which is the right recovery — but confirming on the spot was one
+   * model decision away, and would have rendered three pictures nobody had read.
+   */
+  it("refuses shots drafted after the owner last spoke", async () => {
+    const conv = withDrafts([
+      drafted({ drafted_at: "2026-08-18T23:06:01.780Z" }),
+      drafted({ ad_index: 1, drafted_at: "2026-08-18T23:06:01.780Z" }),
+    ]);
+    conv.history = [
+      { role: "user", content: "Great, build it", created_at: "2026-08-18T23:05:42.391Z" },
+    ];
+    const out = JSON.parse(await createConfirmAdScenesTool(conv).execute({}));
+
+    expect(out.error).toMatch(/have not seen them/i);
+    expect(out.unseen_ad_indexes).toEqual([0, 1]);
+    expect(out.fix).toMatch(/wait for their go/i);
+    expect(persistApprovedScenes).not.toHaveBeenCalled();
+  });
+
+  it("approves the normal order, where the shot was drafted before they said go", async () => {
+    const conv = withDrafts([drafted({ drafted_at: "2026-08-18T23:06:01.780Z" })]);
+    conv.history = [
+      { role: "user", content: "here are my angles", created_at: "2026-08-18T23:04:21.000Z" },
+      { role: "assistant", content: "Here are the three shots.", created_at: "2026-08-18T23:06:07.000Z" },
+      { role: "user", content: "looks good, go", created_at: "2026-08-18T23:07:10.000Z" },
+    ];
+    const out = JSON.parse(await createConfirmAdScenesTool(conv).execute({}));
+    expect(out.error).toBeUndefined();
+    expect(out.approved_ad_indexes).toEqual([0]);
+  });
+
   it("refuses when nothing has been drafted", async () => {
     const out = JSON.parse(await createConfirmAdScenesTool(ctx()).execute({}));
     expect(out.error).toMatch(/no drafted shots/i);
