@@ -42,7 +42,7 @@ describe("buildSimpleCreativePrompt — offer surfaced to the angle-proposal ste
       creativePhase: {
         planSummary: {
           product: "Ellie Pad",
-          offer: { description: "20% off your first order", new_customers_only: true },
+          offer: { description: "20% off your first order", new_customer_only: true },
         },
       },
     });
@@ -54,5 +54,28 @@ describe("buildSimpleCreativePrompt — offer surfaced to the angle-proposal ste
       creativePhase: { planSummary: { product: "Ellie Pad", objective: "SALES" } },
     });
     expect(p).not.toMatch(/^Offer:/m);
+  });
+});
+
+describe("buildSimpleCreativePrompt — who carries the offer", () => {
+  const withOffer = (offer) => buildSimpleCreativePrompt({
+    creativePhase: { planSummary: { product: "Blot", objective: "LEADS", offer } },
+  });
+
+  it("says the deal reaches every ad when it is campaign-wide", () => {
+    expect(withOffer({ description: "20% off sitewide" })).toMatch(/reaches EVERY ad's copy/i);
+  });
+
+  // ⚠️ Live 2026-08-18: unstated, the angle-proposal step had no way to know the
+  // challenge belonged to one ad, so it planned three ads that all argued it.
+  it("names the one ad when the deal is pinned, in the number the owner reads", () => {
+    const p = withOffer({ description: "3-month money-back challenge", applies_to_ad_index: 2 });
+    expect(p).toMatch(/pinned to Ad 3 ONLY/);
+    expect(p).toMatch(/no other ad mentions it/i);
+  });
+
+  it("still reads the legacy plural new-customers-only", () => {
+    expect(withOffer({ description: "20% off your first order", new_customers_only: true }))
+      .toMatch(/new customers only/i);
   });
 });

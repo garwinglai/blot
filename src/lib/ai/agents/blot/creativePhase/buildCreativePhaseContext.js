@@ -171,10 +171,15 @@ export async function buildCreativePhaseContext({
 
 /**
  * Curate the plan's confirmed offer down to what CREATIVE generation needs: the
- * buyer-facing description (written to read verbatim in the ad), its type, and
- * whether it's new-customers-only (so the copy stays honest). The offer's
- * economics live on the plan for the analyzer/brief — the creative only needs
- * the message. Null when there's no offer or no usable description.
+ * buyer-facing description (written to read verbatim in the ad), its type,
+ * whether it's new-customers-only (so the copy stays honest), and WHICH AD it
+ * belongs to. The offer's economics live on the plan for the analyzer/brief —
+ * the creative only needs the message. Null when there's no offer or no usable
+ * description.
+ *
+ * ⚠️ EVERY FIELD GENERATION NEEDS HAS TO SURVIVE THIS CURATION. This is the
+ * object that becomes `ctx.plan.offer`, so a field dropped here is a field the
+ * copywriter never sees, however carefully the plan recorded it.
  */
 export function readCreativeOffer(offer) {
   const description = typeof offer?.description === "string" ? offer.description.trim() : "";
@@ -182,7 +187,14 @@ export function readCreativeOffer(offer) {
   return {
     type: offer.type || null,
     description,
-    new_customers_only: !!offer.new_customers_only,
+    // The plan schema writes `new_customer_only` (singular). Both are read
+    // because older plan rows carry the plural spelling this file used to emit.
+    new_customer_only: !!(offer.new_customer_only || offer.new_customers_only),
+    // Null = campaign-wide, which is the default and right for a real promotion.
+    // A number pins the deal to that one ad so the other angles stay a test.
+    applies_to_ad_index: Number.isInteger(offer.applies_to_ad_index)
+      ? offer.applies_to_ad_index
+      : null,
   };
 }
 

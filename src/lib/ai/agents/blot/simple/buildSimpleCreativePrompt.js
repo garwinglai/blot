@@ -97,8 +97,16 @@ function buildPlanContextLines(cp) {
   // into every ad's close. Surfacing it here is what makes the `offer`
   // angle_strategy legitimately usable (it's gated on "a real promotion exists").
   if (summary.offer?.description) {
-    const who = summary.offer.new_customers_only ? " (new customers only — keep the copy honest about that)" : "";
-    lines.push(`Offer: "${summary.offer.description}"${who} — a REAL promotion is running on this campaign. It reaches the ad copy automatically; you may also build one offer-led angle (the \`offer\` strategy is unlocked because this promo is real). Don't force it into every angle.`);
+    // Both spellings: the plan schema writes the singular, and plan rows built
+    // before readCreativeOffer was corrected carry the plural.
+    const who = (summary.offer.new_customer_only || summary.offer.new_customers_only)
+      ? " (new customers only — keep the copy honest about that)" : "";
+    // Pinned to one ad, or campaign-wide? It changes which ads may say it, so it
+    // has to be stated — the copy for every other ad is written without it.
+    const scope = Number.isInteger(summary.offer.applies_to_ad_index)
+      ? ` It is pinned to Ad ${summary.offer.applies_to_ad_index + 1} ONLY — no other ad mentions it, so each one argues its own angle.`
+      : " It reaches EVERY ad's copy automatically.";
+    lines.push(`Offer: "${summary.offer.description}"${who} — a REAL promotion is running on this campaign.${scope} You may also build one offer-led angle (the \`offer\` strategy is unlocked because this promo is real). Don't force it into every angle.`);
   }
   if (summary.adCount != null) lines.push(`Ads to test (set in the plan — don't re-ask): ${summary.adCount}`);
 

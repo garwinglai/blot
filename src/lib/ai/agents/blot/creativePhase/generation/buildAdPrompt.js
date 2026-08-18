@@ -111,7 +111,7 @@ export function buildAdPrompt({ ctx, angle, adIndex, priorAdsInAngle = [], corre
   // The confirmed offer (P3). When a promotion is running, it must reach the
   // copy — the promo used to show on the brief and vanish from the ads. The
   // directive keeps the body angle-led and lands the offer at the close.
-  const offerBlock = renderOfferDirective({ offer: ctx.plan?.offer || null, posture, angleStrategy });
+  const offerBlock = renderOfferDirective({ offer: ctx.plan?.offer || null, posture, angleStrategy, adIndex });
 
   const brandContext = creativeBrandContext(ctx);
 
@@ -380,17 +380,36 @@ export function renderHookMoves(framework) {
  * objective, with GET_OFFER as the natural CTA. An `offer` angle leads with the
  * deal outright. The description is written verbatim — never embellished.
  */
-export function renderOfferDirective({ offer, posture, angleStrategy = null }) {
+export function renderOfferDirective({ offer, posture, angleStrategy = null, adIndex = null }) {
   const description = typeof offer?.description === "string" ? offer.description.trim() : "";
   if (!description) return null;
+
+  // ⚠️ AN OFFER PINNED TO ONE AD REACHES ONLY THAT AD. Campaign-wide is still the
+  // default (null), because a real promotion belongs in every ad. But when the
+  // deal IS one of the angles, every ad closing on it turns the variable the
+  // owner asked to measure into a constant.
+  //
+  // Live 2026-08-18: the owner asked for three angles and the third was a
+  // 3-month money-back challenge. offerMatchesAngle flagged it, Blot asked, the
+  // owner said "keep it one angle", Blot said "Confirmed" — and built with the
+  // offer campaign-wide anyway, because scoping it to one ad was not expressible.
+  // The refund line took the DESCRIPTION on all three ads and the HEADLINE on the
+  // pain ad. A three-way test measured nothing.
+  const pinnedTo = Number.isInteger(offer?.applies_to_ad_index) ? offer.applies_to_ad_index : null;
+  if (pinnedTo !== null && pinnedTo !== adIndex) return null;
 
   const lines = [
     "## Offer — a real promotion is running on this campaign",
     `The deal, in the brand's words: "${description}"`,
     "Write it truthfully. Do NOT embellish it or invent terms, dates, or amounts beyond this exact line.",
   ];
-  if (offer.new_customers_only) {
+  // Reads the name the SCHEMA writes. This was `new_customers_only` (plural), a
+  // field nothing sets, so the new-customers-only disclosure had never once fired.
+  if (offer.new_customer_only || offer.new_customers_only) {
     lines.push("This deal is for NEW / first-time customers only — say so wherever the copy could imply everyone gets it, so the ad stays honest.");
+  }
+  if (pinnedTo !== null) {
+    lines.push(`This deal is pinned to THIS ad only — the campaign's other ads argue their own angle and must not mention it. It is the reason to act here.`);
   }
   if (angleStrategy === "offer") {
     lines.push("This ad's angle IS the offer: lead the HOOK with the deal and pay it off through the body, framed to THIS objective. Use GET_OFFER as the CTA.");

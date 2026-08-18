@@ -472,6 +472,23 @@ export function createBuildCampaignTool(context) {
       // creative build fails and the plan is all the owner gets back.
       // Read off the SUBMITTED args, not planData — this is about what the model
       // classified, and the note has to name the angle the owner will recognise.
+      // ⚠️ AN UNUSABLE PIN MUST FALL BACK TO CAMPAIGN-WIDE, NEVER TO NOTHING. A pin
+      // pointing at an ad that does not exist (a 1-based number, an angle index on a
+      // multi-ad angle) would match no ad, and the offer would silently vanish from
+      // the whole campaign — a worse failure than the one pinning exists to fix, and
+      // an invisible one. Out of range, it is dropped and the deal runs everywhere.
+      if (planArgs?.offer && planArgs.offer.applies_to_ad_index != null) {
+        const pin = planArgs.offer.applies_to_ad_index;
+        const proposedAds = inputAngles.reduce((sum, a) => sum + (Number(a.ad_count_in_angle) || 1), 0);
+        if (!Number.isInteger(pin) || pin < 0 || pin >= proposedAds) {
+          console.warn(
+            `[buildCampaign] offer pinned to ad ${pin}, which is not one of the ${proposedAds} ads `
+            + "being built — running the offer campaign-wide instead",
+          );
+          planArgs.offer = { ...planArgs.offer, applies_to_ad_index: null };
+        }
+      }
+
       const offerAngleMatch = offerMatchesAngle(planArgs?.offer?.description, inputAngles);
       if (offerAngleMatch) {
         console.warn(
@@ -681,10 +698,15 @@ export function createBuildCampaignTool(context) {
           // headline, and that is a legitimate campaign. The owner decides.
           ...(offerAngleMatch && {
             offer_is_an_angle_note:
-              `The offer is the same claim as angle "${offerAngleMatch.label}", and an offer goes into `
-              + "EVERY ad's copy — so all the ads will argue it and the angles stop being a test. Tell the "
-              + "user plainly, and ask whether this is a campaign-wide promotion (keep it) or just that "
-              + "one ad's angle (rebuild without the offer so each ad argues its own).",
+              `The offer is the same claim as angle "${offerAngleMatch.label}", and by default an offer goes `
+              + "into EVERY ad's copy — so all the ads would argue it and the angles stop being a test. Tell "
+              + "the user plainly and ask which it is. Campaign-wide promotion → keep it as is. Just that one "
+              + "ad's angle → set the offer's applies_to_ad_index to the 0-based index of the ad that runs "
+              + `"${offerAngleMatch.label}" and call the build again: the deal stays on that ad and every `
+              + "other ad argues its own case. ⚠️ SAYING IT IS FIXED DOES NOT "
+              + "FIX IT — the offer is already on the plan, so an answer of \"keep it to one angle\" means "
+              + "calling the build again with applies_to_ad_index set. Confirming in prose alone leaves every "
+              + "ad carrying the deal.",
           }),
         });
       } catch {

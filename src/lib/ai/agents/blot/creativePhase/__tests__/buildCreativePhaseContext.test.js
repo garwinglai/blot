@@ -135,8 +135,8 @@ describe("buildCreativePhaseContext", () => {
 
   it("carries the confirmed offer onto ctx.plan.offer (buyer-facing message only)", async () => {
     // The offer reached the brief + economics but never the ad copy until it
-    // rode the creative context. It must arrive curated: description + type +
-    // new_customers_only, without the economics (those live on the plan).
+    // rode the creative context. It must arrive curated: description + type + who it
+    // is for + which ad owns it, without the economics (those live on the plan).
     const ctx = await buildCreativePhaseContext({
       supabase: makeSupabase(),
       userId: "u1",
@@ -148,7 +148,7 @@ describe("buildCreativePhaseContext", () => {
           offer: {
             type: "discount_percent",
             description: "20% off sitewide",
-            new_customers_only: true,
+            new_customer_only: true,
             margin_impact_pct_points: 20,
             economics: { applied: true, margin_pct: 69 },
           },
@@ -159,8 +159,53 @@ describe("buildCreativePhaseContext", () => {
     expect(ctx.plan.offer).toEqual({
       type: "discount_percent",
       description: "20% off sitewide",
-      new_customers_only: true,
+      new_customer_only: true,
+      // Absent on the plan = campaign-wide, which is the default for a real deal.
+      applies_to_ad_index: null,
     });
+  });
+
+  // ⚠️ A FIELD DROPPED HERE IS A FIELD THE COPYWRITER NEVER SEES. The pin is the
+  // whole mechanism keeping an offer-shaped ANGLE off the other ads, and curation
+  // is the last place it can silently disappear.
+  it("carries the offer's ad pin through, so a pinned deal stays on its one ad", async () => {
+    const ctx = await buildCreativePhaseContext({
+      supabase: makeSupabase(),
+      userId: "u1",
+      brandKit: { brand_voice: [], brand_voice_examples: [], assets: [], scraped_pages: [] },
+      plan: {
+        id: "p1",
+        plan_data: {
+          objective: "LEADS",
+          offer: {
+            type: "guarantee",
+            description: "3-month challenge: if your ads don't earn back your fee, we refund it",
+            applies_to_ad_index: 2,
+          },
+        },
+      },
+      product: null,
+    });
+    expect(ctx.plan.offer.applies_to_ad_index).toBe(2);
+  });
+
+  // Older plan rows were written when this file emitted the plural spelling, and
+  // they still have to render the disclosure.
+  it("reads the legacy plural spelling of new-customers-only", async () => {
+    const ctx = await buildCreativePhaseContext({
+      supabase: makeSupabase(),
+      userId: "u1",
+      brandKit: { brand_voice: [], brand_voice_examples: [], assets: [], scraped_pages: [] },
+      plan: {
+        id: "p1",
+        plan_data: {
+          objective: "SALES",
+          offer: { type: "bundle", description: "2 for 1", new_customers_only: true },
+        },
+      },
+      product: null,
+    });
+    expect(ctx.plan.offer.new_customer_only).toBe(true);
   });
 
   it("leaves ctx.plan.offer null when the campaign runs no deal", async () => {

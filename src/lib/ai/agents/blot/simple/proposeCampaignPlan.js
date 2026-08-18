@@ -463,7 +463,7 @@ export const campaignPlanInputSchema = z.object({
           description: z
             .string()
             .max(160)
-            .describe("The offer in plain buyer-facing language, exactly as it should read in the ad and on the brief — e.g. '20% off your first order', 'Free shipping over $49', '60-day money-back guarantee'. No jargon. ⚠️ This text goes into EVERY ad's copy. If the owner named this as one of several ANGLES to test, do not pass it here at all — it belongs to that one ad, and repeating it across the set erases the difference they asked you to measure."),
+            .describe("The offer in plain buyer-facing language, exactly as it should read in the ad and on the brief — e.g. '20% off your first order', 'Free shipping over $49', '60-day money-back guarantee'. No jargon. ⚠️ By default this text goes into EVERY ad's copy. If the owner named this as one of several ANGLES to test, pin it to that one ad with applies_to_ad_index — repeating it across the set erases the difference they asked you to measure."),
           margin_impact_pct_points: z
             .number()
             .nullish()
@@ -476,6 +476,11 @@ export const campaignPlanInputSchema = z.object({
             .boolean()
             .default(false)
             .describe("True when the deal is for new/first-time customers only (a trial offer). Renders on the brief so the audience read stays honest."),
+          applies_to_ad_index: z
+            .number()
+            .int()
+            .nullish()
+            .describe("WHICH AD carries this deal. Null (the default) = campaign-wide: every ad's copy closes on it, which is right for a real promotion. A number = ONLY that ad (0-based, so Ad 3 is 2), which is right when the deal is also one of the ANGLES being tested — the other ads then argue their own case and the test still measures something. Set this the moment the owner says the offer belongs to one ad."),
         })
         .nullish()
         .describe("The promotional offer for this campaign, user-confirmed. Its margin/AOV impact recomputes break-even so an offer that goes underwater surfaces on the brief. Omit when there is no deal."),
