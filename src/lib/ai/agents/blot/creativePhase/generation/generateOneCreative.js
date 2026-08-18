@@ -511,12 +511,17 @@ async function generateOneCreativeImpl({
   //     diversity comes from the rotation, not from asking a model to spread out.
   const userScene = typeof scenePrompt === "string" ? scenePrompt.trim() : "";
   const technique = techniqueForAdIndex(adIndex);
-  const directionParts = userScene
-    ? [userScene]
-    : [
-        buildAngleBrief({ angle, technique, replaces: directedReplaces }),
-        cardScene || null,
-      ].filter(Boolean);
+  // ⚠️ A CAROUSEL'S CARD ROLE SURVIVES THE USER'S DIRECTION. These two answer
+  // different questions — the direction is WHAT to shoot, cardScene is what THIS
+  // card does in the set (hero → detail → in use) — and a user scene used to
+  // replace the card role outright, so every card in the carousel got one
+  // identical brief and the set collapsed into three near-copies of one picture.
+  // Latent until a redraw was required to carry a direction; from then on it was
+  // every carousel redraw. The direction leads, the card role narrows it.
+  const directionParts = [
+    userScene || buildAngleBrief({ angle, technique, replaces: directedReplaces }),
+    cardScene || null,
+  ].filter(Boolean);
   // A consistent-look note is the USER's style ask (e.g. "keep the bright
   // outdoor look"), so it rides along in both modes.
   if (styleNote) directionParts.push(`Keep this look consistent with the rest of the set: ${styleNote}.`);

@@ -246,6 +246,20 @@ export async function regenerateAdMedia({
 
   console.log("[regenerate-media] start", { planId, adIndex, mode, mediaType });
 
+  // ⚠️ WHAT ACTUALLY REACHED THE MODEL, built ONCE for every format. These started
+  // life on the single-image return only, which quietly made them wrong in the
+  // other direction for the other two: a carousel redrawn against a reference
+  // came back with reference_used undefined, and the tool then told Blot it had
+  // used no reference at all. The claim and its evidence have to travel together
+  // or one of them is fiction, so nothing returns success without this.
+  const usedReference = mode === "reference" && !!resolved.referenceUrl;
+  const report = {
+    mediaType,
+    reference_used: usedReference,
+    reference_fidelity: usedReference ? (resolved.replicateExactly ? "exact" : "inspired") : null,
+    direction_used: baseArgs.scenePrompt || null,
+  };
+
   if (mediaType === "carousel") {
     const existing = Array.isArray(box.cards) ? box.cards : [];
     // The generator floors at MIN_CAROUSEL_CARDS, so asking for one card back
@@ -272,7 +286,7 @@ export async function regenerateAdMedia({
     }
     // Positional swap: each card keeps its own headline and description, and
     // only the picture changes.
-    return { cards: existing.map((c, i) => ({ ...c, asset_id: cards[i].asset_id })), mediaType };
+    return { ...report, cards: existing.map((c, i) => ({ ...c, asset_id: cards[i].asset_id })) };
   }
 
   if (mediaType === "video") {
@@ -285,7 +299,7 @@ export async function regenerateAdMedia({
       // meter, and a reel is the most expensive thing Blot generates.
       meter: meterFor({ userId, supabase }, "video"),
     });
-    if (res.videoAssetId) return { assetId: res.videoAssetId, mediaType };
+    if (res.videoAssetId) return { ...report, assetId: res.videoAssetId };
     // The clip failed but the seed frame may have landed. Don't silently
     // downgrade the ad's format to an image — the user asked for a video back.
     return {
@@ -330,9 +344,9 @@ export async function regenerateAdMedia({
     };
   }
   return {
+    ...report,
     assetId: saved.data.id,
     previewUrl: saved.data.url || null,
-    mediaType,
     overlay: nextOverlay({ box, overlayMode, overlayText, recovered }),
     // What actually happened to the words, so the caller can't narrate a
     // carry-over that didn't happen. Asking for "keep" on an ad with no record
@@ -341,16 +355,6 @@ export async function regenerateAdMedia({
     overlay_mode: overlayMode,
     words_carried: overlayArgs.directedOverlayText || null,
     words_recovered: !!recovered,
-    // ⚠️ WHAT ACTUALLY REACHED THE MODEL, not what was asked for. Dogfooded
-    // 2026-08-17: an ad dragged in for a NomoHaus redraw never reached the
-    // generator, and Blot answered "matched to your reference's layout" over a
-    // shot that had nothing of it. The claim is only safe if the tool hands back
-    // the fact, so these two are reported and never inferred.
-    reference_used: mode === "reference" ? (resolved.referenceUrl ? true : false) : false,
-    reference_fidelity: mode === "reference" && resolved.referenceUrl
-      ? (resolved.replicateExactly ? "exact" : "inspired")
-      : null,
-    direction_used: baseArgs.scenePrompt || null,
   };
 }
 

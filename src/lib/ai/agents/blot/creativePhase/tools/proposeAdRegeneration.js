@@ -377,6 +377,13 @@ export function createProposeAdRegenerationTool(ctx) {
               regenerate_media && !mediaFailed && !mediaResult?.reference_used
                 ? "This redraw used NO reference ad. Do not say you matched, copied, or followed a reference, a layout they shared, or an ad they dragged in — none reached the generator. Describe only what you actually asked for."
                 : null,
+              // A carousel's headlines ride in each card, never burned into the
+              // picture, so "keep the words" cannot mean on the image here. Left
+              // unsaid, the same sentence that lied about the reference lies about
+              // the words: the format simply has nowhere to put them.
+              regenerate_media && !mediaFailed && mediaResult?.mediaType === "carousel"
+                ? "This is a CAROUSEL. Its headlines live on the cards, not burned into the pictures, so do not say the words were kept ON the images — the new pictures carry no text. Each card keeps its own headline, and only the pictures changed."
+                : null,
               unchanged.length > 0
                 ? `Name ONLY the parts that actually changed. ${unchanged.join(", ")} came back the same as what's on the ad — say that plainly in the same breath and mention they can hit the redraft button on that row for another take. Never imply a part changed when it didn't.`
                 : null,

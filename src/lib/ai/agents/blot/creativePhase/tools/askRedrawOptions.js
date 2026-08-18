@@ -24,6 +24,7 @@ import { z } from "zod";
 import { resolveAdIndex } from "./resolveAdIndex";
 import { resolveAssetUrls } from "@/services/assets/resolveAssetUrls";
 import { readAdImageText } from "../generation/readAdImageText";
+import { resolveAdMediaType } from "../generation/regenerateAdMedia";
 import {
   resolveBusinessType,
   registerNamesForBusinessType,
@@ -103,13 +104,22 @@ export function createAskRedrawOptionsTool(ctx) {
           .filter((c) => c?.ad_index !== adIndex && c?.angle?.label)
           .map((c) => c.angle.label);
 
+        // ⚠️ THE TEXT QUESTION ONLY MAKES SENSE ON A SINGLE IMAGE. A carousel's
+        // headlines live on its cards, never burned into the pictures, so asking
+        // what should happen to "the words on the image" offers a choice the
+        // format cannot honour — and whichever they pick, the cards come back
+        // wordless and the answer reads as ignored. Live 2026-08-17 the carousel
+        // ask led with "keep the existing words on the new shot".
+        const mediaType = await resolveAdMediaType(supabase, userId, box);
+        const carriesWordsOnImage = mediaType === "image";
+
         // Only offer to keep words we can actually name. What we can name comes
         // from the box's own record when it has one, and otherwise from LOOKING
         // AT THE AD — the words were never really lost, they're printed on the
         // picture. Blot quotes the read back in chat, so a misread is caught by
         // the user before anything is generated.
-        let overlay = box?.overlay || null;
-        if (!overlay?.text && box?.asset_id) {
+        let overlay = carriesWordsOnImage ? box?.overlay || null : null;
+        if (carriesWordsOnImage && !overlay?.text && box?.asset_id) {
           const urls = await resolveAssetUrls(supabase, userId, [box.asset_id]);
           overlay = (await readAdImageText(urls[box.asset_id])) || overlay;
         }
@@ -122,18 +132,27 @@ export function createAskRedrawOptionsTool(ctx) {
 
         return JSON.stringify({
           ad_index: adIndex,
+          media_type: mediaType,
           current_words: currentWords,
           // The options, as facts for the model to put in its own words. This was
           // a clickable card, and a card was the wrong shape: four fixed rows is
           // a poll, and someone who asks for a redraw usually has something
           // specific in mind that no row can hold ("same room, no split, show it
           // being carried"). In chat they can pick AND describe in one sentence.
+          //
+          // On a carousel the text options are dropped rather than reworded: its
+          // headlines are card fields the owner can edit directly, and the redraw
+          // only ever touches pictures.
           options: [
-            currentWords
-              ? `keep the words that are on it now ("${currentWords}")`
-              : "tell you what the new image should say",
-            "have you write new words to fit the new shot",
-            "no text on it at all",
+            ...(carriesWordsOnImage
+              ? [
+                  currentWords
+                    ? `keep the words that are on it now ("${currentWords}")`
+                    : "tell you what the new image should say",
+                  "have you write new words to fit the new shot",
+                  "no text on it at all",
+                ]
+              : []),
             // ⚠️ NOT "and I'll surprise you". Leaving it to Blot decides the
             // DETAILS, and the shot is still described in one line before anything
             // is drawn (see propose_ad_regeneration's no_shot_agreed). Offering it
@@ -177,9 +196,18 @@ export function createAskRedrawOptionsTool(ctx) {
                   : ". ")
               : "")
             + "Then WAIT. Do not call propose_ad_regeneration in this turn. "
-            + (currentWords
-              ? "Quote the current words back exactly as given so they can see what keeping them means. "
-              : "Do not guess what the current image says. ")
+            + (carriesWordsOnImage
+              ? (currentWords
+                ? "Quote the current words back exactly as given so they can see what keeping them means. "
+                : "Do not guess what the current image says. ")
+              // The redraw touches PICTURES here. Asking what should happen to the
+              // words offers a choice the format cannot honour, and every answer
+              // comes back looking ignored.
+              : "This ad is a CAROUSEL: its headlines sit on the cards, not on the pictures, and this "
+                + "redraw changes the pictures only. Ask NOTHING about text on the image and do not "
+                + "offer to keep, rewrite or remove it. Say in one clause that each card keeps its own "
+                + "headline, and ask only about the shots. If they want the headlines changed, that is "
+                + "an edit to the cards, not a redraw. ")
             + "Say NOTHING about what is or isn't saved, stored, on file, or available internally: "
             + "that's plumbing, and to a user it reads as a bug in something they pay for.",
         });
