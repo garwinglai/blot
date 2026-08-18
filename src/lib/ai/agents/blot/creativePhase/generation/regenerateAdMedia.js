@@ -144,12 +144,21 @@ export async function describePriorShot(supabase, userId, box) {
  * @param {string|null} [args.overlayText] - explicit replacement words.
  * @param {string|null} [args.imageDirection] - what the user wants DIFFERENT
  *        about the shot ("outdoors", "show it in use"). Rides as a scene ask.
+ * @param {string|null} [args.referenceUrl] - an ad the user dragged in THIS
+ *        conversation to build from. Overrides whatever reference the box was
+ *        originally built with, because the one they just shared is the one they
+ *        mean. Null leaves the box's own mode alone.
+ * @param {boolean} [args.replicateExactly] - copy the reference's layout, versus
+ *        taking only its style. Same two-way split as the cohort build's
+ *        `replicate` / `like_this`.
  */
 export async function regenerateAdMedia({
   supabase, userId, planId, plan, box, ctx = null,
   overlayMode = "keep",
   overlayText = null,
   imageDirection = null,
+  referenceUrl = null,
+  replicateExactly = false,
 }) {
   const adIndex = box?.ad_index;
 
@@ -173,7 +182,14 @@ export async function regenerateAdMedia({
   const urlByAssetId = providedAssetId
     ? await resolveAssetUrls(supabase, userId, [providedAssetId])
     : {};
-  const resolved = resolveBoxMode(box, urlByAssetId);
+  const boxResolved = resolveBoxMode(box, urlByAssetId);
+  // An ad dragged into the composer for THIS redraw outranks whatever the box was
+  // originally built from. Before this, the box was the only source of a
+  // reference, so an ad shared at the moment of asking was dropped on the floor —
+  // and the model, having no way to know, reported that it had matched it.
+  const resolved = referenceUrl
+    ? { mode: "reference", seedUrls: null, referenceUrl, replicateExactly: !!replicateExactly }
+    : boxResolved;
   const mode = resolved.mode === "as_is" ? "seed" : resolved.mode;
 
   const product = getPlanProductForCreative(plan?.plan_data);
@@ -325,6 +341,16 @@ export async function regenerateAdMedia({
     overlay_mode: overlayMode,
     words_carried: overlayArgs.directedOverlayText || null,
     words_recovered: !!recovered,
+    // ⚠️ WHAT ACTUALLY REACHED THE MODEL, not what was asked for. Dogfooded
+    // 2026-08-17: an ad dragged in for a NomoHaus redraw never reached the
+    // generator, and Blot answered "matched to your reference's layout" over a
+    // shot that had nothing of it. The claim is only safe if the tool hands back
+    // the fact, so these two are reported and never inferred.
+    reference_used: mode === "reference" ? (resolved.referenceUrl ? true : false) : false,
+    reference_fidelity: mode === "reference" && resolved.referenceUrl
+      ? (resolved.replicateExactly ? "exact" : "inspired")
+      : null,
+    direction_used: baseArgs.scenePrompt || null,
   };
 }
 

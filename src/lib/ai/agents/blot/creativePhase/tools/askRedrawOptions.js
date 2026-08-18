@@ -60,18 +60,16 @@ export function createAskRedrawOptionsTool(ctx) {
       + "('keep the headline, different room', 'no text this time') — re-asking someone who just "
       + "told you is worse than not asking. "
       + "This is for the PICTURE only. Regenerating copy fields needs no ask.",
+    // ⚠️ NO `reason` FIELD, DELIBERATELY. It took an opening line, echoed it
+    // straight back, and nothing else read it — so the model wrote its opener
+    // twice and both printed: "Before I redraw it, quick question on the text"
+    // followed by "Before I draw a new image for Ad 2, what should happen to...".
+    // Observed on all three business types. The opener belongs in the reply, not
+    // in a round trip through a tool.
     inputSchema: z.object({
       ad_index: z.number().int().min(0).optional(),
-      reason: z
-        .string()
-        .max(200)
-        .optional()
-        .describe(
-          "One short line in your own voice introducing the question (e.g. \"Before I redraw this "
-          + "one, what do you want to happen to the text on it?\").",
-        ),
     }),
-    execute: async ({ ad_index, reason }) => {
+    execute: async ({ ad_index }) => {
       const resolved = resolvePlanId(ctx);
       if (resolved.error) return resolved.error;
       const planId = resolved.planId;
@@ -97,6 +95,14 @@ export function createAskRedrawOptionsTool(ctx) {
         const box = (draft?.creatives || []).find((c) => c?.ad_index === adIndex);
         if (!box) return JSON.stringify({ error: "ad_index_not_found", ad_index: adIndex });
 
+        // The other ads' angles, so the question can offer to change what THIS ad
+        // argues without proposing something a sibling already owns. A redraw is
+        // usually the moment someone realises the ad is arguing the wrong thing,
+        // and until now the only way to find out was to say so unprompted.
+        const siblingAngles = (draft?.creatives || [])
+          .filter((c) => c?.ad_index !== adIndex && c?.angle?.label)
+          .map((c) => c.angle.label);
+
         // Only offer to keep words we can actually name. What we can name comes
         // from the box's own record when it has one, and otherwise from LOOKING
         // AT THE AD — the words were never really lost, they're printed on the
@@ -112,11 +118,11 @@ export function createAskRedrawOptionsTool(ctx) {
         // but "keep the words" means the headline to a user, and quoting three
         // more strings back at them turns the question into noise.
         const currentWords = overlay?.text || null;
+        const currentAngle = box?.angle?.label || null;
 
         return JSON.stringify({
           ad_index: adIndex,
           current_words: currentWords,
-          reason: reason || null,
           // The options, as facts for the model to put in its own words. This was
           // a clickable card, and a card was the wrong shape: four fixed rows is
           // a poll, and someone who asks for a redraw usually has something
@@ -128,18 +134,28 @@ export function createAskRedrawOptionsTool(ctx) {
               : "tell you what the new image should say",
             "have you write new words to fit the new shot",
             "no text on it at all",
-            "leave the whole thing to you",
+            // ⚠️ NOT "and I'll surprise you". Leaving it to Blot decides the
+            // DETAILS, and the shot is still described in one line before anything
+            // is drawn (see propose_ad_regeneration's no_shot_agreed). Offering it
+            // as a blank cheque would promise something the tool now refuses.
+            "leave the shot to you, and you'll say what you have in mind before drawing it",
           ],
           // The kinds of shot they're allowed to ask for, in this business's own
           // vocabulary. Named by the suggestion below, so it has to actually be here.
           shot_kinds: shotKinds,
+          // What this ad argues today, and what its siblings argue. Offered as a
+          // change they can make here, because a redraw is often really an
+          // objection to the argument rather than to the picture.
+          current_angle: box?.angle?.label || null,
+          sibling_angles: siblingAngles,
           // How to ask. The no-words case used to tell the model to EXPLAIN the absence, and
           // it dutifully said "the image was built before the text was saved on
           // file" — a sentence about Blot's storage, to a customer, about the ad
           // they're paying for. Nobody outside this repo should ever learn that
           // the box has an overlay record. The option simply isn't offered.
           suggestion:
-            "ASK NOW, IN CHAT, AND STOP. One short line, then the options above as short bullets in "
+            "ASK NOW, IN CHAT, AND STOP. ONE opening line total — do not write a second sentence "
+            + "restating the first. Then the options above as short bullets in "
             + "your own words. Then close by inviting a specific ask about the PICTURE, and name "
             + "two or three of shot_kinds as examples so they can see what they're allowed to ask "
             + "for — in plain English, not the labels as given (a physical product might get \"a "
@@ -149,6 +165,17 @@ export function createAskRedrawOptionsTool(ctx) {
             + "with the fact that they can just describe the setting or mood instead. Someone who "
             + "asks for a redraw usually has something in mind, and it is almost never one of four "
             + "fixed choices. "
+            + "In the same sentence, tell them they can drag in an ad they like and you'll build "
+            + "from it. "
+            + (currentAngle
+              ? `Add ONE final line, separate from the picture question: this ad currently argues "${currentAngle}", `
+                + "and if that is the part that's wrong you'll change the argument first rather than "
+                + "just redraw it. Name the angle in plain words, not as a label. Do NOT propose a "
+                + "replacement angle unless they say they want one"
+                + (siblingAngles.length
+                  ? `, and when you do, keep it clear of what the other ads already argue: ${siblingAngles.join("; ")}. `
+                  : ". ")
+              : "")
             + "Then WAIT. Do not call propose_ad_regeneration in this turn. "
             + (currentWords
               ? "Quote the current words back exactly as given so they can see what keeping them means. "

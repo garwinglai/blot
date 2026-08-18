@@ -122,6 +122,42 @@ describe("generateOneCreative — replication branch", () => {
       expect(editImage.mock.calls[0][0].instruction).toMatch(/Set the main headline to "Studio override"/);
     });
 
+    // ⚠️ "KEEP THE WORDS" REACHES THIS BRANCH TOO. directedOverlayText is where a
+    // redraw's kept line arrives (resolveOverlay) and where the cohort brief's
+    // agreed line arrives on a build — and the chain reached past it to freshly
+    // written copy, so the one instruction the owner gave was the one thing
+    // dropped. Dogfooded 2026-08-17: a NomoHaus ad saying "There's a better-looking
+    // way." was redrawn against a dragged-in reference with "keep the words", and
+    // the prompt set the angle's hook instead while Blot said the words were kept.
+    it("EXACT keeps the words the ad already says over newly written copy", async () => {
+      await run({ replicateExactly: true, directedOverlayText: "There's a better-looking way." });
+      expect(editImage.mock.calls[0][0].instruction)
+        .toMatch(/Set the main headline to "There's a better-looking way\."/);
+      // The copy pass returns "y"; the owner's kept line outranks it.
+      expect(editImage.mock.calls[0][0].instruction).not.toMatch(/Set the main headline to "y"/);
+    });
+
+    it("a studio override still outranks the kept words", async () => {
+      await run({
+        replicateExactly: true,
+        directedOverlayText: "There's a better-looking way.",
+        headlineInImage: "Studio override",
+      });
+      expect(editImage.mock.calls[0][0].instruction).toMatch(/Set the main headline to "Studio override"/);
+    });
+
+    // "No text on it at all" must not be overridden by the line the ad used to
+    // carry — that is the whole point of asking for a clean image.
+    it("EXACT does not reinstate the words when text is suppressed", async () => {
+      await run({
+        replicateExactly: true,
+        directedOverlayText: "There's a better-looking way.",
+        suppressOverlayText: true,
+      });
+      expect(editImage.mock.calls[0][0].instruction)
+        .not.toMatch(/Set the main headline to "There's a better-looking way\."/);
+    });
+
     // INSPIRED restages the scene rather than keeping the reference's text blocks,
     // so its words come from the art director, not from this swap.
     it("does not force a headline on INSPIRED", async () => {

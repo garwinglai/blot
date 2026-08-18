@@ -53,6 +53,10 @@ const BASE = opt("base", "https://localhost:3000");
 // --ad-index reproduces exactly what the Regenerate button dispatches, so the
 // regen path can be driven from here instead of a browser.
 const CAMPAIGN = opt("campaign", null);
+// ⚠️ A HINT, NOT A SELECTOR. The per-ad tools resolve the plan server-side from
+// the CAMPAIGN (latest plan for that entity), so passing a --plan that belongs to
+// a different campaign does not redirect them — the work lands on the campaign's
+// own plan and the run reads as if it went somewhere else.
 const PLAN = opt("plan", null);
 const AD_INDEX = opt("ad-index", null);
 // An ad DRAGGED INTO the composer — the `isReference` flag is the only thing

@@ -26,6 +26,10 @@ import { verifyPlan, resolvePlanId } from "./sharedHelpers";
 import { regenerateFields } from "../generation/regenerateFields";
 import { regenerateAdMedia } from "../generation/regenerateAdMedia";
 import { COPY_FIELDS, buildCopyChange, buildMediaChange } from "../generation/buildRegenerationChanges";
+import { collectReferenceImageUrls } from "@/lib/ai/shared/referenceImages";
+import { isRepeatRedraw, redrawFingerprint } from "../generation/repeatRedraw";
+import { shotWasOnTheRecord } from "../generation/shotWasOnTheRecord";
+import { getPhaseState, setPhaseState } from "../phaseState";
 
 export function createProposeAdRegenerationTool(ctx) {
   const { supabase, userId, activeAdIndex } = ctx;
@@ -50,7 +54,13 @@ export function createProposeAdRegenerationTool(ctx) {
       "anything they describe about the shot goes in image_direction verbatim in their words. " +
       "SKIP the ask when they already told you ('make it outdoors', 'same image but no text', " +
       "'try a different scene, keep the headline') — asking someone to repeat themselves is worse " +
-      "than not asking. Copy-only regenerations never need the ask. " +
+      "than not asking, and in that case their words go straight into image_direction. " +
+      "A picture redraw ALWAYS needs image_direction: if they left the shot to you, say in one " +
+      "sentence what you would draw, get their nod, and pass that. Nothing is drawn that nobody " +
+      "has described. Copy-only regenerations never need the ask. " +
+      "When the user drags in an ad and asks you to build from it, set use_reference — the url is " +
+      "resolved server-side, so never retype it. NEVER claim you matched, copied or followed a " +
+      "reference unless the result comes back with reference_used true. " +
       "Changing the ANGLE is a different job: the angle is what the ad argues, so a new angle is a " +
       "new ad, not a redraw. If they want that, say so and edit the angle first, then redraw. " +
       "Do NOT call it to answer a QUESTION. 'Why did you pick that headline?', 'is this too " +
@@ -90,12 +100,25 @@ export function createProposeAdRegenerationTool(ctx) {
         .max(300)
         .optional()
         .describe(
-          "What the user wants DIFFERENT about the shot, in their words ('outdoors', 'show it in "
-          + "use', 'less clutter'). Leave empty when they didn't say — an empty direction is an "
-          + "honest re-roll of the same brief, which is often what they want.",
+          "The shot this redraw is drawing, in the user's words where they gave any ('outdoors', "
+          + "'show it in use', 'less clutter'). REQUIRED for a picture redraw: nothing is drawn "
+          + "that nobody has described. If they haven't said, do not guess and do not leave this "
+          + "empty — describe in one sentence what you would draw, ask, and pass what they agree "
+          + "to.",
+        ),
+      use_reference: z
+        .enum(["exact", "inspired"])
+        .optional()
+        .describe(
+          "Set ONLY when the user pointed at an ad they shared and asked you to build from it "
+          + "('make it look like this', 'same layout as the one I dragged in'). 'exact' copies its "
+          + "layout with this advertiser's own product and brand; 'inspired' takes only its style "
+          + "and builds a new scene. The url is resolved server-side from what they actually "
+          + "attached — never retype it. Leave empty otherwise: an ad shared earlier for some other "
+          + "purpose must not quietly steer an unrelated redraw.",
         ),
     }),
-    execute: async ({ ad_index, fields, regenerate_media, overlay_mode, overlay_text, image_direction }) => {
+    execute: async ({ ad_index, fields, regenerate_media, overlay_mode, overlay_text, image_direction, use_reference }) => {
       const resolved = resolvePlanId(ctx);
       if (resolved.error) return resolved.error;
       const planId = resolved.planId;
@@ -105,6 +128,45 @@ export function createProposeAdRegenerationTool(ctx) {
         return JSON.stringify({
           error: "nothing_selected",
           hint: "Pick at least one copy field or set regenerate_media. Ask the user which parts they want redone.",
+        });
+      }
+
+      // ⚠️ NOTHING IS DRAWN THAT NOBODY HAS DESCRIBED. A redraw with an empty
+      // direction is Blot picking the shot on its own and billing for it, and the
+      // owner first learns what it chose when it is already paid for. The picture
+      // they have was worth a considered prompt; the one replacing it is worth a
+      // sentence. "Leave it to you" chooses the DETAILS — it is not a standing
+      // instruction to spend without saying what for.
+      //
+      // Structural, not a rule in the description: the second half of this flow
+      // (`skip the ask when they already told you`) reads as permission the moment
+      // anything resembling a direction exists in the conversation, and the model
+      // took it. Passing the shot back as image_direction is what makes it agreed
+      // rather than assumed — and it is then on the record, and fingerprinted.
+      // ⚠️ AND FILLING THE FIELD IS NOT THE SAME AS AGREEING IT. Asked for a
+      // direction the model simply wrote one, so the shot still arrived described
+      // only in the turn that already spent the money. The direction has to have
+      // been on the record BEFORE this turn — said by the owner, or put to them
+      // by Blot and survived a reply. See shotWasOnTheRecord.
+      const direction = typeof image_direction === "string" ? image_direction.trim() : "";
+      // ⚠️ THE CURRENT MESSAGE COUNTS, AND `history` DOES NOT CONTAIN IT. On the
+      // first turn of a conversation history is empty, the check failed open, and
+      // the gate was bypassed by the most ordinary case there is — someone opening
+      // a chat and clicking Regenerate. Their own words are the whole record they
+      // have; what is excluded is this turn's ASSISTANT output, which is exactly
+      // the invention being guarded against.
+      const record = [...(ctx?.history || []), { role: "user", content: ctx?.userMessage || "" }];
+      if (regenerate_media && !shotWasOnTheRecord(direction, record)) {
+        return JSON.stringify({
+          error: "no_shot_agreed",
+          hint:
+            "Nothing was generated and nothing was spent. Say, in ONE plain sentence, what you "
+            + "would draw for this ad — the subject, the setting, the mood — and ask if they want "
+            + "that or something else. Describe the picture, never the prompt: no hex codes, no "
+            + "crop or aspect talk, no mention of layers, locks or plumbing. Then WAIT for their "
+            + "reply. When they agree, call this again with that same shot as image_direction. "
+            + "Writing a shot here for the first time does not count as telling them: they have to "
+            + "have seen it. If they had already described what they wanted, pass THEIR words.",
         });
       }
 
@@ -122,7 +184,7 @@ export function createProposeAdRegenerationTool(ctx) {
 
         const { data: draft, error: loadErr } = await supabase
           .from("creative_cohort_drafts")
-          .select("creatives")
+          .select("creatives, locked_state")
           .eq("plan_id", planId)
           .eq("user_id", userId)
           .maybeSingle();
@@ -135,8 +197,62 @@ export function createProposeAdRegenerationTool(ctx) {
           return JSON.stringify({ error: "ad_index_not_found", ad_index: resolvedIndex });
         }
 
+        // The ad they dragged in, resolved server-side from the composer's own
+        // role tag — the same collector chat replication and build_campaign use,
+        // so "which image is a reference ad" has one definition across all three.
+        // Asked for but absent is a REFUSAL, not a silent downgrade: redrawing
+        // without it produces a shot that ignores the whole request, and the only
+        // honest move is to say the ad never arrived.
+        const referenceUrl = use_reference
+          ? collectReferenceImageUrls({
+              history: ctx?.history || [],
+              referenceImageUrls: ctx?.referenceImageUrls || [],
+            })[0] || null
+          : null;
+        if (use_reference && !referenceUrl) {
+          return JSON.stringify({
+            error: "no_reference_attached",
+            hint:
+              "The user asked you to build from an ad they shared, but no reference ad is attached "
+              + "to this conversation. Tell them you don't see it and ask them to drag it into the "
+              + "message. Do NOT redraw without it and do NOT say you matched anything.",
+          });
+        }
+
+        // ⚠️ THE SAME BRIEF TWICE IS A REFUSAL, NOT A RETRY. The picture they
+        // have came out of this exact brief and they came back — running it again
+        // spends their money to land in the same place. Structural, because the
+        // tool description's "skip the ask when they already told you" reads as
+        // permission the second time round and the model took it.
+        const fingerprint = redrawFingerprint({
+          adIndex: resolvedIndex,
+          direction: image_direction,
+          overlayMode: overlay_mode,
+          overlayText: overlay_text,
+          reference: use_reference,
+        });
+        const phaseState = getPhaseState(draft?.locked_state);
+        if (regenerate_media && isRepeatRedraw(phaseState.last_redraw, {
+          adIndex: resolvedIndex,
+          direction: image_direction,
+          overlayMode: overlay_mode,
+          overlayText: overlay_text,
+          reference: use_reference,
+        })) {
+          return JSON.stringify({
+            error: "same_brief_as_last_redraw",
+            hint:
+              "You already redrew this ad on exactly this brief and they came back, so running it "
+              + "again would spend their credits to land in the same place. Nothing was generated. "
+              + "Call ask_redraw_options and ask what they want DIFFERENT this time. If they say "
+              + "they just want another take on the same idea, pass their words as image_direction "
+              + "so it reads as their choice.",
+          });
+        }
+
         console.log("[creativePhase:tool] propose_ad_regeneration", {
           plan_id: planId, ad_index: resolvedIndex, fields: copyFields, media: !!regenerate_media,
+          reference: use_reference || null,
         });
 
         // Progress checklist while the slow half runs. Image generation is
@@ -173,6 +289,8 @@ export function createProposeAdRegenerationTool(ctx) {
                 overlayMode: overlay_mode || "keep",
                 overlayText: overlay_text || null,
                 imageDirection: image_direction || null,
+                referenceUrl,
+                replicateExactly: use_reference === "exact",
               })
                 .catch((err) => ({ error: "media_regen_threw", message: err?.message || "Couldn't redraw that ad." }))
             : Promise.resolve(null),
@@ -207,6 +325,18 @@ export function createProposeAdRegenerationTool(ctx) {
         const unchanged = changes.filter((c) => c.unchanged).map((c) => c.field);
         const realChanges = changes.length - unchanged.length;
 
+        // Remember the brief that just ran, so coming back for another go on the
+        // same one is caught above instead of quietly billed. Written on success
+        // only — a redraw that failed left them with the picture they already had,
+        // and re-running the brief is then a legitimate retry.
+        if (regenerate_media && !mediaFailed) {
+          await supabase
+            .from("creative_cohort_drafts")
+            .update({ locked_state: setPhaseState(draft?.locked_state, { last_redraw: fingerprint }) })
+            .eq("plan_id", planId)
+            .eq("user_id", userId);
+        }
+
         // "Keep the words" on an ad with NO record of its own words is silently a
         // wordless redraw. Every ad built before the box started storing its
         // overlay is in exactly this state, so this is not an edge case — and the
@@ -233,8 +363,20 @@ export function createProposeAdRegenerationTool(ctx) {
             ? (mediaResult?.words_carried || null)
             : undefined,
           words_lost: wordsLost || undefined,
+          // ⚠️ WHAT THE GENERATOR ACTUALLY GOT. Everything the model is allowed to
+          // say about the reference comes from here, never from what it asked for.
+          // Dogfooded 2026-08-17: a reference dragged into a NomoHaus redraw never
+          // reached the generator and Blot still answered "matched to your
+          // reference's layout" — the ad it produced had nothing of it.
+          reference_used: regenerate_media && !mediaFailed
+            ? (mediaResult?.reference_used || false)
+            : undefined,
+          reference_fidelity: mediaResult?.reference_fidelity || undefined,
           suggestion:
             [
+              regenerate_media && !mediaFailed && !mediaResult?.reference_used
+                ? "This redraw used NO reference ad. Do not say you matched, copied, or followed a reference, a layout they shared, or an ad they dragged in — none reached the generator. Describe only what you actually asked for."
+                : null,
               unchanged.length > 0
                 ? `Name ONLY the parts that actually changed. ${unchanged.join(", ")} came back the same as what's on the ad — say that plainly in the same breath and mention they can hit the redraft button on that row for another take. Never imply a part changed when it didn't.`
                 : null,

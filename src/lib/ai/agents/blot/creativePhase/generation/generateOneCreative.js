@@ -348,7 +348,16 @@ async function generateOneCreativeImpl({
     // trade: on a replication the words ARE the swap, and image and copy now tell the
     // same story instead of two. Falls back to the hook the plan agreed, then the
     // angle's own, so a copy failure degrades to a real line rather than to silence.
-    let replicationHeadline = headlineInImage || null;
+    // ⚠️ AND IT MUST CARRY THE WORDS THIS AD ALREADY SAYS. Same bug as above, one
+    // rung further in. The chain below reached for freshly-written copy and then
+    // the angle's hook, and never for `directedOverlayText` — which is precisely
+    // where "keep the words" arrives from a redraw (resolveOverlay) and where the
+    // cohort brief's agreed line arrives from a build. Dogfooded 2026-08-17: a
+    // NomoHaus ad reading "There's a better-looking way." was redrawn against a
+    // dragged-in reference with "keep the words", and the prompt set the headline
+    // to the angle's hook instead — while Blot reported the words were kept.
+    // Same class of lie as the dropped reference, and surfaced by fixing it.
+    let replicationHeadline = headlineInImage || (suppressOverlayText ? null : directedOverlayText) || null;
     // The blocks UNDER the headline. Same failure, one level down: a block with no
     // content supplied gets paraphrased from the reference, so a competitor's price
     // and product description shipped as fact. See buildReplicationInstruction.
