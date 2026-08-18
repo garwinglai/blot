@@ -886,6 +886,48 @@ describe("confirm_ad_scenes", () => {
     expect(persistApprovedScenes.mock.calls[0][0].scenes.map((s) => s.ad_index)).toEqual([0]);
   });
 
+  /**
+   * ⚠️ THE APPROVAL THAT STAMPED THE WRONG SHOT, live 2026-08-18. The owner asked
+   * for lighter backgrounds, Blot promised blush and cream, and 22 seconds later
+   * approved the two deep-violet shots it already had. Both rendered violet. The
+   * change existed only in the reply.
+   */
+  it("refuses to approve a shot the owner has since asked to change", async () => {
+    const violet = "Flat brand-colour field, edge to edge, in deep muted violet (#795DA5).";
+    const conv = withDrafts([drafted({ scene: violet, drafted_at: "2026-08-18T22:01:24.000Z" })]);
+    conv.history = [
+      { role: "user", content: "for ad 2 and 3, i want lighter colors for the background.",
+        created_at: "2026-08-18T22:02:00.000Z" },
+    ];
+    const out = JSON.parse(await createConfirmAdScenesTool(conv).execute({}));
+
+    expect(out.error).toMatch(/asked for changes/i);
+    expect(out.shots_with_unanswered_direction[0].ad_index).toBe(0);
+    expect(out.shots_with_unanswered_direction[0].they_mentioned).toContain("lighter");
+    expect(out.fix).toMatch(/propose_ad_scenes/);
+    expect(out.fix).toMatch(/does not make it/i);
+    expect(persistApprovedScenes).not.toHaveBeenCalled();
+  });
+
+  it("approves normally when the owner has only said go since the draft", async () => {
+    const conv = withDrafts([drafted({ drafted_at: "2026-08-18T22:01:24.000Z" })]);
+    conv.history = [
+      { role: "user", content: "yes", created_at: "2026-08-18T22:02:00.000Z" },
+    ];
+    const out = JSON.parse(await createConfirmAdScenesTool(conv).execute({}));
+    expect(out.error).toBeUndefined();
+    expect(out.approved_ad_indexes).toEqual([0]);
+  });
+
+  it("approves when the shot carries no drafted_at, so old drafts still confirm", async () => {
+    const conv = withDrafts([drafted()]);
+    conv.history = [
+      { role: "user", content: "make the background lighter", created_at: "2026-08-18T22:02:00.000Z" },
+    ];
+    const out = JSON.parse(await createConfirmAdScenesTool(conv).execute({}));
+    expect(out.approved_ad_indexes).toEqual([0]);
+  });
+
   it("refuses when nothing has been drafted", async () => {
     const out = JSON.parse(await createConfirmAdScenesTool(ctx()).execute({}));
     expect(out.error).toMatch(/no drafted shots/i);

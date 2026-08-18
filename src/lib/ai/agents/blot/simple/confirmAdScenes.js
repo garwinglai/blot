@@ -20,9 +20,10 @@ import {
   readApprovedScenes,
   persistApprovedScenes,
 } from "@/lib/ads/creative/approvedScenes";
+import { scenesWithUnansweredDirection } from "@/lib/ads/creative/directionAfterDraft";
 
 export function createConfirmAdScenesTool(context) {
-  const { supabase, userId, conversationId, conversation } = context;
+  const { supabase, userId, conversationId, conversation, history } = context;
 
   return tool({
     description:
@@ -57,6 +58,28 @@ export function createConfirmAdScenesTool(context) {
         return JSON.stringify({
           error: `No drafted shot for ad(s) ${[...wanted].join(", ")}.`,
           suggestion: "Draft them with propose_ad_scenes before approving.",
+        });
+      }
+
+      // ⚠️ A SHOT THE OWNER HAS SINCE ASKED TO CHANGE IS NOT THE SHOT THEY APPROVE.
+      // Live 2026-08-18: "for ad 2 and 3, i want lighter colors for the background",
+      // Blot promised blush and cream, then approved the two violet shots it already
+      // had 22 seconds later. Both rendered violet. Nothing here compared the drafts
+      // against what the owner had just said, so "Confirmed" was the whole change.
+      const stale = scenesWithUnansweredDirection(targets, history);
+      if (stale.length > 0) {
+        return JSON.stringify({
+          error: "The user has asked for changes to these shots since they were drafted.",
+          shots_with_unanswered_direction: stale.map((s) => ({
+            ad_index: s.ad_index,
+            they_mentioned: s.unanswered,
+          })),
+          fix:
+            "Re-draft each of these with propose_ad_scenes, passing `revise` with their words "
+            + "as user_change, THEN show the new shots and confirm. Describing the change in "
+            + "your reply does not make it — the shot on file is still the old one, and it is "
+            + "what gets rendered and paid for. If they have already seen and approved the "
+            + "re-drafted shot, draft it first so the record matches what they read.",
         });
       }
 

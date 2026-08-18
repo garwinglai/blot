@@ -1080,9 +1080,13 @@ export function createProposeAdScenesTool(context) {
       // Parking them here is what lets the user say "go" next turn without the model
       // retyping a 200-word prompt — the same server-side-resolution principle that
       // keeps signed urls and asset ids out of tool JSON.
+      // drafted_at is the clock confirm_ad_scenes reads to tell a current shot from
+      // one the owner has since asked to change. Stamped here because this is the
+      // only moment a shot is actually written.
+      const draftedAt = new Date().toISOString();
       await persistApprovedScenes({
         supabase, userId, conversationId, conversation,
-        scenes: ok.map((s) => ({ ...s, approved_at: null })),
+        scenes: ok.map((s) => ({ ...s, approved_at: null, drafted_at: draftedAt })),
       });
 
       const copied = ok.filter((s) => s.reference_asset_id);
