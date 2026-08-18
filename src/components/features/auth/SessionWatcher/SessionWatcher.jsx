@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { createClient } from "@/services/database/client";
 import { isDeliberateSignOut } from "@/lib/auth/signOut";
 import { signInPath } from "@/lib/utils/signInPath";
+import { useApiSessionGuard } from "./useApiSessionGuard";
 
 /**
  * Watches the session for the whole time the platform is open.
@@ -14,8 +15,14 @@ import { signInPath } from "@/lib/utils/signInPath";
  * nothing on screen changes and every request quietly starts failing. This
  * listens for the moment Supabase gives up on the session and sends the user to
  * sign in, holding onto the page they were on so they come back to it.
+ *
+ * That event only fires when the client itself gives up, which can lag the real
+ * death of a session by up to a token lifetime. useApiSessionGuard covers that
+ * gap by reading the verdict off our own API responses instead.
  */
 export default function SessionWatcher() {
+  useApiSessionGuard();
+
   useEffect(() => {
     const supabase = createClient();
 
