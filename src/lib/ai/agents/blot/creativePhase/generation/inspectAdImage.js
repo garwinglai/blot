@@ -133,6 +133,21 @@ export const adImageInspectionSchema = z.object({
   // legitimately carried; anything else in a depicted screen is invented.
   invented_figure: z.boolean()
     .describe("TRUE if a currency amount, percentage or multiplier appears INSIDE a depicted screen, dashboard, app, chart or report in the image and is NOT one of the allowed figures listed in the request. Allowed figures are the advertiser's real numbers and are always fine. Judge only figures rendered as part of a depicted interface or document — a number in the ad's own headline or caption is out of scope, and so are non-monetary counts that describe progress or position rather than performance, such as \"Day 4 of 14\", \"Step 2\", a date or a time. If the request lists no allowed figures, then ANY currency amount, percentage or multiplier inside a depicted interface is a finding."),
+  // ⚠️ THE ONE HALF OF "DOES THIS AD WORK" THAT IS A FACT. This file will not score
+  // taste and must not start — but whether a stranger can tell WHO is advertising is
+  // as verifiable by looking as foreign_brand, which asks the same question about
+  // everybody else. It is deliberately the narrow half.
+  //
+  // Live 2026-08-18: a pain-angle ad shipped as "Still losing money on Meta ads?" in
+  // coral on a violet square, the bottom 40% of the frame empty, and the only brand
+  // signal a small logo MARK with no wordmark — which renders at feed scale as an
+  // unidentifiable dark blob. Someone scrolling past could not name the advertiser
+  // afterwards, and the entire answer to the question lived in the caption.
+  //
+  // A reroll fixes this: the scene already asks for the mark, and the correction
+  // asks for the name set as type instead.
+  advertiser_unidentifiable: z.boolean()
+    .describe("TRUE if nothing in the frame tells a reader WHICH company is advertising. The advertiser is named in the request. A finding means its name appears nowhere as legible type AND no logo in the frame is clear enough to identify it — a mark reduced to an abstract shape or blob, a wordmark too small or too low-contrast to read, or no brand element at all. Answer FALSE whenever the advertiser's name is legible anywhere in the frame, or its logo is rendered clearly enough to recognise; a deliberately small but crisp corner logo is fine, and so is a name that appears only inside a depicted screen. This is about identification alone, never about whether the ad is good, well composed, or persuasive."),
   // ⚠️ NO max(). A tight ceiling here fails the WHOLE object and loses every
   // boolean with it — which is exactly what happened on the first validation run:
   // the one ad with genuine gibberish came back schema-invalid, the gate failed
@@ -144,7 +159,7 @@ export const adImageInspectionSchema = z.object({
 });
 
 /** The findings that make an ad unusable. `headline_present` inverts, so it is handled separately. */
-const DEFECTS = ["garbled_text", "cropped_text", "duplicated_text", "foreign_brand", "spec_leak", "invented_figure"];
+const DEFECTS = ["garbled_text", "cropped_text", "duplicated_text", "foreign_brand", "spec_leak", "invented_figure", "advertiser_unidentifiable"];
 
 function buildPrompt({ advertiser, headline, allowedFigures = [], relatedBrands = [] }) {
   return [
@@ -208,10 +223,16 @@ export async function inspectAdImage({
 
     const defects = DEFECTS.filter((k) => object[k] === true);
     if (object.headline_present === false) defects.push("headline_missing");
+    // With no advertiser name supplied there is nothing to look FOR, so the
+    // identification finding cannot be trusted and is dropped. Same fail-open
+    // contract as everything else here: a check that cannot run lets the ad through.
+    const noName = !advertiser || !String(advertiser).trim();
+
+    const kept = noName ? defects.filter((d) => d !== "advertiser_unidentifiable") : defects;
 
     return {
-      usable: defects.length === 0,
-      defects,
+      usable: kept.length === 0,
+      defects: kept,
       notes: (object.notes || "").trim().slice(0, 300) || null,
       checked: true,
     };

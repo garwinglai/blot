@@ -80,13 +80,29 @@ import { inspectAdImage } from "./inspectAdImage";
  * to work out which figures were meant for the screen. A false accusation costs a
  * reroll on a good ad, so the bias is toward allowing.
  */
-const FIGURE_RE = /\$\s?\d[\d,]*(?:\.\d+)?\s?[kKmM]?\b|\b\d[\d,]*(?:\.\d+)?\s?%|\b\d+(?:\.\d+)?x\b/g;
+/**
+ * ⚠️ THE MULTIPLIER ARM ONLY KNEW THE ASCII LETTER x, AND THAT HOLE SHIPPED. Live
+ * 2026-08-18 a carousel card for a money-back-guarantee ad rendered "ROAS 4.2×"
+ * — U+00D7, the multiplication sign, which is what a model writing about a
+ * multiple reaches for and what typography wants. `\d+(?:\.\d+)?x` never saw it,
+ * so the whole detect-retry-strip chain below looked straight past a fabricated
+ * performance figure on the one ad whose entire pitch was "we refund you if it
+ * doesn't work". A guard that covers one spelling of its target covers nothing.
+ *
+ * Both the sign and an uppercase X now count, and a space may sit before either
+ * ("3.4 ×"). Written so a bare grid spec stays invisible: "a 3x4 grid" has a word
+ * character after the x, so it is not a multiple and is left alone.
+ */
+const FIGURE_RE = /\$\s?\d[\d,]*(?:\.\d+)?\s?[kKmM]?\b|\b\d[\d,]*(?:\.\d+)?\s?%|\b\d[\d,]*(?:\.\d+)?\s?(?:[xX]\b|×)/g;
 
 export function figuresInPrompt(...texts) {
   const found = new Set();
   for (const t of texts) {
     for (const m of String(t || "").matchAll(FIGURE_RE)) {
-      found.add(m[0].replace(/\s+/g, "").trim());
+      // Fold the ways of writing one multiple onto a single key, so a fact that
+      // says "4.2x" still vouches for a scene that says "4.2×". Without it the
+      // notation alone would read as a different, unsupported number.
+      found.add(m[0].replace(/\s+/g, "").replace(/[X×]$/, "x").trim());
     }
   }
   return [...found];
@@ -105,6 +121,9 @@ const CORRECTIONS = {
   // exactly how a prior version of the art-director rule summoned "No figures, no
   // percentages" into a rendered scene.
   invented_figure: "Inside the interface, the words and shapes carry the meaning: a status, a step name, a bar filled part-way.",
+  // Positive, and it asks for the thing that actually identifies a company at feed
+  // scale: its NAME, set as readable type. A bare mark is what produced the blob.
+  advertiser_unidentifiable: "The advertiser's name is set as legible type in the frame, large enough to read at thumbnail size.",
 };
 
 /** The mechanical tail for a reroll — one line per defect found, in a stable order. */
