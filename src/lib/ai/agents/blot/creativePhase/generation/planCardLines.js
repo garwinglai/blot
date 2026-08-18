@@ -42,6 +42,12 @@ import { generateObjectWithFallback } from "@/lib/ai";
 
 const TIMEOUT_MS = 30000;
 
+// Lengths, enforced by TRIMMING rather than by a schema max — see the headline
+// field. A card's line has to read in a feed at a glance; the words on the
+// picture are shorter still, because type competes with the shot.
+const HEADLINE_CHARS = 80;
+const ON_IMAGE_CHARS = 48;
+
 /**
  * Why the last call failed, for the caller's event log.
  *
@@ -73,9 +79,15 @@ export const cardLinesSchema = z.object({
         // seems to help it keep them straight. Placement is by ARRAY POSITION
         // (see mapCardLines); this value is never used to index anything.
         card_index: z.number().int().min(0).optional(),
+        // ⚠️ NO HARD CAP. artDirectAd already records this lesson and I ignored it:
+        // "a tight cap here does not produce a shorter prompt, it fails the WHOLE
+        // object". Reproduced 2026-08-18 — Lolliday failed schema validation on
+        // all three attempts while NomoHaus and Blot passed, so the carousel that
+        // most needed distinct lines was the one guaranteed not to get them.
+        // Length is steered by the description and ENFORCED BY TRIMMING in
+        // mapCardLines, where running long costs a few words instead of the set.
         headline: z
           .string()
-          .max(80)
           .describe(
             "This card's line, 3-9 words. It must do THIS CARD'S JOB and say something no other "
             + "card says. Never a rewording of another card's line: if two cards could swap "
@@ -83,7 +95,6 @@ export const cardLinesSchema = z.object({
           ),
         on_image: z
           .string()
-          .max(48)
           .optional()
           .describe(
             "The words to render ON this card's picture, when they differ from the headline. "
@@ -165,12 +176,24 @@ export async function planCardLines({ angle, beats, creativeCtx = null, product 
   };
 
   try {
+    // ⚠️ BACKOFF, NOT JUST A RETRY. An immediate second attempt is the wrong shape
+    // for the error this actually hits: dogfooded 2026-08-18 running two carousel
+    // builds at once, Lolliday came back "Provider returned error |
+    // AI_APICallError" while NomoHaus succeeded, and a retry fired into the same
+    // rate limit microseconds later. Two attempts, spaced, because failing here is
+    // invisible — every card falls back to writing its own line and the set
+    // converges exactly as it did before any of this existed.
     let object;
-    try {
-      ({ object } = await askOnce());
-    } catch (err) {
-      console.warn(`[planCardLines] ${err?.message || "call failed"} — asking once more`);
-      ({ object } = await askOnce());
+    for (let attempt = 0; ; attempt++) {
+      try {
+        ({ object } = await askOnce());
+        break;
+      } catch (err) {
+        if (attempt >= 2) throw err;
+        const wait = 1200 * (attempt + 1);
+        console.warn(`[planCardLines] ${err?.message || "call failed"} — retrying in ${wait}ms`);
+        await new Promise((r) => setTimeout(r, wait));
+      }
     }
 
     return mapCardLines(object?.cards, beats.length);
@@ -208,14 +231,41 @@ export function mapCardLines(cards, count) {
   const list = Array.isArray(cards) ? cards : [];
   const byIndex = new Array(count).fill(null);
   list.slice(0, count).forEach((c, i) => {
-    const line = typeof c?.headline === "string" ? c.headline.trim() : "";
+    const line = clamp(c?.headline, HEADLINE_CHARS);
     if (!line) return;
     byIndex[i] = {
       headline: line,
-      on_image: typeof c?.on_image === "string" && c.on_image.trim() ? c.on_image.trim() : line,
+      on_image: clamp(c?.on_image, ON_IMAGE_CHARS) || clamp(line, ON_IMAGE_CHARS),
     };
   });
   return byIndex;
+}
+
+/**
+ * Where a long line is cut.
+ *
+ * ⚠️ A CUT SENTENCE READS WORSE THAN A SHORT ONE. Trimming at a word boundary is
+ * not enough on its own: live 2026-08-18 a Lolliday card came back "Lolliday
+ * handles florals, balloons, cake, and invitations under one roof in" — the cut
+ * landed after a preposition and the line just stops. So trailing function words
+ * go too, and the line ends somewhere a person would actually stop.
+ */
+const DANGLING = new Set([
+  "a", "an", "the", "and", "or", "but", "so", "for", "of", "to", "in", "on", "at",
+  "by", "with", "from", "into", "under", "over", "your", "our", "their", "its",
+  "that", "this", "is", "are", "was", "were", "be", "as", "than", "then",
+]);
+
+function clamp(text, max) {
+  const t = typeof text === "string" ? text.trim() : "";
+  if (!t || t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  const words = (space > max * 0.5 ? cut.slice(0, space) : cut).split(/\s+/);
+  while (words.length > 1 && DANGLING.has(words[words.length - 1].toLowerCase().replace(/[^a-z]/g, ""))) {
+    words.pop();
+  }
+  return words.join(" ").replace(/[,;:\-\s]+$/, "");
 }
 
 /**

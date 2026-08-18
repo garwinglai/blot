@@ -77,6 +77,38 @@ describe("placing the model's answers onto the cards", () => {
     expect(mapCardLines(ONE_BASED, 2)).toHaveLength(2);
   });
 
+  // ⚠️ LENGTH IS TRIMMED, NEVER REJECTED. A schema max fails the WHOLE object, so
+  // one long line loses all four and the carousel writes its own converged set —
+  // reproduced 2026-08-18, Lolliday failed validation on all three attempts while
+  // two other accounts passed. artDirectAd already carried this lesson.
+  it("trims a long line instead of losing the set", () => {
+    const long = "Florals styled for your exact theme and delivered to your venue and set up before a single guest arrives";
+    const [card] = mapCardLines([{ headline: long }], 1);
+    expect(card).not.toBeNull();
+    expect(card.headline.length).toBeLessThanOrEqual(80);
+    // Cut at a word boundary, never mid-word.
+    expect(long).toContain(card.headline);
+    expect(card.headline).not.toMatch(/\s$/);
+  });
+
+  // ⚠️ Live 2026-08-18: "…invitations under one roof in" — the cut landed after a
+  // preposition and the line simply stopped. A person would not end there.
+  it("does not leave the line dangling on a preposition", () => {
+    const [card] = mapCardLines([{
+      headline: "Lolliday handles florals, balloons, cake, and invitations under one roof in Atlanta",
+    }], 1);
+    expect(card.headline).not.toMatch(/\b(in|on|of|to|and|the|a|with|under|for)$/i);
+    expect(card.headline.length).toBeLessThanOrEqual(80);
+  });
+
+  it("keeps the words on the picture shorter than the headline", () => {
+    const [card] = mapCardLines([{
+      headline: "Florals handled from the first sketch to the last centrepiece on the night",
+      on_image: "Florals handled from the first sketch to the last centrepiece on the night",
+    }], 1);
+    expect(card.on_image.length).toBeLessThanOrEqual(48);
+  });
+
   it("survives a malformed answer", () => {
     expect(mapCardLines(null, 3)).toEqual([null, null, null]);
     expect(mapCardLines([{ headline: "" }, {}], 2)).toEqual([null, null]);

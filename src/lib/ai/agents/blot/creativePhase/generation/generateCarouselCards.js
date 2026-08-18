@@ -186,6 +186,33 @@ export async function generateCarouselCards({
     }
   }
 
+  // ⚠️ CHECK THE LINES THAT ACTUALLY SHIPPED, not the ones that were planned.
+  // The check above only ever saw plannedLines, so the case it most needed to
+  // catch was the one case it could not see: when the pass FAILS, plannedLines is
+  // empty, there is nothing to compare, and every card falls back to writing its
+  // own — which is precisely when they converge. Dogfooded 2026-08-18, a Lolliday
+  // carousel shipped "Florals handled. You just show up." beside "Florals done.
+  // You just show up." and the only thing logged was the pass failure.
+  //
+  // These are the headlines a person will read, whatever produced them.
+  const shippedDupes = repeatedLines(cards);
+  if (shippedDupes.length) {
+    logEvent({
+      level: "warn",
+      source: "creative-generation",
+      eventType: "carousel.shipped_lines_repeat",
+      message: "Two cards in this carousel say the same thing",
+      context: {
+        plan_id: planId,
+        ad_index: baseArgs?.adIndex ?? null,
+        dupes: shippedDupes,
+        planned: filled === n,
+        lines: cards.map((c) => c.headline),
+      },
+      userId,
+    }).catch(() => {});
+  }
+
   return { cards, shared, cta };
 
   async function generateOneCarouselCard(i, planned) {
