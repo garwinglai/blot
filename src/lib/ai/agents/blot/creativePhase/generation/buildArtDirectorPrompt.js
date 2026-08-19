@@ -596,9 +596,20 @@ export function buildArtDirectorPrompt({
       // ⚠️ NAMED BY ROLE, NOT LISTED. "Colors: #F4A798, #795DA5" reads as "the brand
       // is these two colours" and gets painted edge to edge. What each one is FOR is
       // the whole difference between a palette and a specification.
-      ? `Accent colours (these carry the brand): ${palette.join(", ")}\nIn the scene you write, `
-        + `name these colours in plain words — "deep charcoal", "muted violet" — so the picture `
-        + `is painted in them rather than annotated with them.`
+      //
+      // ⚠️⚠️ AND "THESE CARRY THE BRAND" WAS STILL READ AS "PAINT WITH THESE". Live
+      // 2026-08-19, with #FAFAFA recorded as the ground 34 minutes before the build,
+      // both drafted shots opened "edge-to-edge flat field in deep muted violet
+      // (#795DA5) fills the entire square frame" and set the type in the white. The
+      // two lines were being read as a pair and the pair came out inverted: accent
+      // as the field, ground as the lettering. So the accent's JOBS are named here,
+      // the same ones the brand-kit editor shows the owner under each swatch.
+      ? `Accent colours: ${palette.join(", ")}\nThese are accents, not fields — they belong `
+        + `on the type, a plate or pill behind it, a button, a rule, one object. Painting the `
+        + `whole frame in one is what makes an ad look like a colour swatch instead of a `
+        + `campaign.\nIn the scene you write, name these colours in plain words — "deep `
+        + `charcoal", "muted violet" — so the picture is painted in them rather than `
+        + `annotated with them.`
       : null,
     // The brand's OWN surface. Present, the ground stops being a guess: this is what
     // a reader sees behind the content on the advertiser's site, so an ad built on it
@@ -610,11 +621,19 @@ export function buildArtDirectorPrompt({
     // coral type on a full violet field. The good ad in the same set broke that rule
     // to do the obvious thing: white type on a coral plate. With the brand's own
     // surface recorded, that combination is expressible instead of a departure.
+    // ⚠️ THE DEFAULT SURFACE, not one option among several. This line used to close
+    // "it is a good ground for this ad and not the only one: the choice below is still
+    // yours" — permission with no default, sitting under an accent line that claimed
+    // to carry the brand. The model resolved the pair the only way it read: flood with
+    // the accent, letter in the ground. Stating which one the ad SITS ON is what makes
+    // the accent an accent. Still not a lock — a shot the scene genuinely needs on a
+    // dark or coloured field is a real choice, just no longer the effortless one.
     brandGround.length
-      ? `Ground the brand's own pages sit on: ${brandGround.join(", ")}\nThis is a surface, not `
-        + `an accent, and it is also what type takes when it sits ON an accent — white words on `
-        + `a coloured pill are this pair working normally. It is a good ground for this ad and `
-        + `not the only one: the choice below is still yours.`
+      ? `Ground the brand's own pages sit on: ${brandGround.join(", ")}\nThis is the surface `
+        + `this ad sits on unless the shot genuinely needs another, and it is also what type `
+        + `takes when it sits ON an accent — white words on a coloured pill are this pair `
+        + `working normally. An ad built on it looks like the same company without spending `
+        + `an accent to prove it.`
       : null,
     line("Typography", (brand?.typography || []).filter((t) => t && t !== "styles").join(", ")),
     line("Photography style", brand?.photography_style),

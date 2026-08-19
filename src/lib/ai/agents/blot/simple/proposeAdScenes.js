@@ -476,6 +476,27 @@ export function createProposeAdScenesTool(context) {
         }
         pictureWords.set(ad?.ad_index, decided);
       }
+      /**
+       * The decided picture words, in the shape every scene return carries.
+       *
+       * ⚠️ ONE HELPER BECAUSE THREE RETURNS DRIFTED. The art-director return set
+       * `on_image_text`; the two replication returns did not, and nothing said they
+       * had to. Live 2026-08-19 the owner asked for the headline "Meta ads that run
+       * itself" on a replicated ad, Blot read it back, the scene recorded it — and the
+       * shot stored `on_image_text: null`, so `pictureWordsForBox` found nothing,
+       * `generateOneCreative` fell through to copy written after the fact, and the ad
+       * shipped saying "Full Meta campaigns, one AI chat". A replication swaps the
+       * reference's words for THIS advertiser's; those words are exactly this field.
+       */
+      const pictureWordsFor = (ad) => {
+        if (ad?.media_format === "video") return { on_image_text: null };
+        const decided = pictureWords.get(ad?.ad_index);
+        return {
+          on_image_text: decided?.words || null,
+          words_are_the_owners: decided?.source === "owner",
+        };
+      };
+
       if (unsaidWords.length > 0) {
         return JSON.stringify({
           error: "The words for these pictures are not settled yet.",
@@ -993,6 +1014,7 @@ export function createProposeAdScenesTool(context) {
               source: revise ? "user_edited" : "blot",
               reference_asset_id: referenceImage.asset_id || null,
               fidelity,
+              ...pictureWordsFor(ad),
             };
           }
 
@@ -1055,6 +1077,7 @@ export function createProposeAdScenesTool(context) {
             source: revise ? "user_edited" : "blot",
             reference_asset_id: referenceImage.asset_id || null,
             fidelity,
+            ...pictureWordsFor(ad),
             ...(concept?.scene ? {} : { read_failed: true }),
           };
         }
@@ -1148,15 +1171,12 @@ export function createProposeAdScenesTool(context) {
           scene: directed.prompt,
           summary: directed.summary || null,
           source: revise ? "user_edited" : "blot",
-          // ⚠️ NOT RETURNED FOR A VIDEO. The guard above already stops the art director
-          // drawing words, but echoing them back here made Blot read "Words on the image:
-          // 'Toss it in the wash. Done.'" out to the owner — who then approves text the
-          // frame will not have. That is the original bug inverted: the approval and the
-          // artefact still disagree, just in the other direction.
-          on_image_text: isVideo ? null : (pictureWords.get(ad.ad_index)?.words || null),
-          // Whose line it is, kept with the shot so the reply can say so plainly and a
-          // later redraw does not quietly reclaim words the owner wrote.
-          words_are_the_owners: pictureWords.get(ad.ad_index)?.source === "owner",
+          // ⚠️ NOT RETURNED FOR A VIDEO (handled inside pictureWordsFor). The guard above
+          // already stops the art director drawing words, but echoing them back here made
+          // Blot read "Words on the image: 'Toss it in the wash. Done.'" out to the owner —
+          // who then approves text the frame will not have. That is the original bug
+          // inverted: the approval and the artefact still disagree, just the other way.
+          ...pictureWordsFor(ad),
           // ⚠️ THE SHOT. Without this the action never leaves this function: normalizeScene
           // would have nothing to persist, the render would fall back to the image prompt,
           // and the clip would come back as a camera move over a static scene — which is the

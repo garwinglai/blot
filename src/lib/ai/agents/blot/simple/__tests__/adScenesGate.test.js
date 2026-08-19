@@ -508,6 +508,49 @@ describe("propose_ad_scenes", () => {
       expect(artDirectAd).not.toHaveBeenCalled();
     });
 
+    /**
+     * ⚠️ LIVE 2026-08-19. The owner asked for the headline "Meta ads that run itself" on
+     * a replicated ad, Blot read it back, the scene prose recorded it — and the stored
+     * shot had `on_image_text: null`, because the two replication returns were hand-built
+     * and never carried the field the art-director return did. `pictureWordsForBox` found
+     * nothing, generateOneCreative fell through to copy written afterwards, and the ad
+     * shipped saying "Full Meta campaigns, one AI chat".
+     */
+    it("carries the agreed picture words on an exact copy", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+        ads: [{
+          ...ANGLES[0],
+          hook: "Meta ads that run itself",
+          reference: { asset_id: "asset-ref-1", fidelity: "exact" },
+        }],
+      }));
+      expect(out.scenes[0].words_on_the_picture).toBe("Meta ads that run itself");
+    });
+
+    it("carries them on an inspired restaging too", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+        ads: [{
+          ...ANGLES[0],
+          hook: "Meta ads that run itself",
+          reference: { asset_id: "asset-ref-1", fidelity: "inspired" },
+        }],
+      }));
+      expect(out.scenes[0].words_on_the_picture).toBe("Meta ads that run itself");
+    });
+
+    it("keeps the owner's own line over a replication's freshly written one", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
+        ads: [{
+          ...ANGLES[0],
+          owner_words: "Still losing money on Meta ads?",
+          on_image_text: "Stop wasting your Meta budget",
+          reference: { asset_id: "asset-ref-1", fidelity: "exact" },
+        }],
+      }));
+      expect(out.scenes[0].words_on_the_picture).toBe("Still losing money on Meta ads?");
+      expect(out.scenes[0].these_words_are_the_users_own).toBe(true);
+    });
+
     it("leaves the bare copy instruction alone when they asked for no change", async () => {
       const out = JSON.parse(await createProposeAdScenesTool(withShared()).execute({
         ads: [{ ...ANGLES[0], reference: { asset_id: "asset-ref-1", fidelity: "exact" } }],
