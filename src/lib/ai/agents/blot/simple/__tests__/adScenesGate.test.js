@@ -862,6 +862,103 @@ describe("propose_ad_scenes", () => {
   });
 });
 
+/**
+ * ⚠️ THE OWNER'S OWN AD COPY, LIVE 2026-08-19. The brief said the second angle was
+ * "still losing money on Meta ads? let blot anlayze your campaign for free". Blot
+ * read it back verbatim twice, the owner approved it, and the drafted shot then
+ * said "Stop wasting your Meta budget" — a line they never wrote, missing the free
+ * analysis that was the hook. 31 characters into a 60-character slot: nothing
+ * forced the change, nothing had asked whether they had already written the line.
+ */
+describe("propose_ad_scenes — whose words go on the picture", () => {
+  const BRIEF = "second angle is testing - still losing money on Meta ads? let blot "
+    + "anlayze your campaign for free.";
+  const withBrief = (over = {}) => ctx({
+    history: [{ role: "user", content: BRIEF }],
+    ...over,
+  });
+
+  it("sets the owner's line and ignores the one Blot wrote", async () => {
+    const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
+      ads: [{
+        ...ANGLES[0],
+        owner_words: "Still losing money on Meta ads?",
+        on_image_text: "Stop wasting your Meta budget",
+      }],
+    }));
+    expect(out.error).toBeUndefined();
+    expect(out.scenes[0].words_on_the_picture).toBe("Still losing money on Meta ads?");
+    expect(out.scenes[0].these_words_are_the_users_own).toBe(true);
+    // The art director is told to set THEIR words, not Blot's.
+    expect(artDirectAd.mock.calls[0][0].headline).toBe("Still losing money on Meta ads?");
+  });
+
+  it("still lets Blot write the line when the owner wrote none", async () => {
+    const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
+      ads: [{ ...ANGLES[0], on_image_text: "Meta campaigns in 60 seconds" }],
+    }));
+    expect(out.error).toBeUndefined();
+    expect(out.scenes[0].words_on_the_picture).toBe("Meta campaigns in 60 seconds");
+    expect(out.scenes[0].these_words_are_the_users_own).toBeUndefined();
+  });
+
+  it("refuses a paraphrase passed off as the owner's words", async () => {
+    const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
+      ads: [{ ...ANGLES[0], owner_words: "Stop wasting your Meta budget" }],
+    }));
+    expect(out.error).toMatch(/not settled yet/i);
+    expect(out.words_the_user_never_wrote).toEqual([
+      { ad_index: 0, quoted: "Stop wasting your Meta budget" },
+    ]);
+    expect(out.fix_unwritten).toMatch(/on_image_text instead/);
+    expect(artDirectAd).not.toHaveBeenCalled();
+  });
+
+  describe("their line is too long for the picture", () => {
+    const LONG = "still losing money on Meta ads? let blot anlayze your campaign for free";
+
+    it("stops and hands back what to ask, instead of shortening it for them", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
+        ads: [{ ...ANGLES[0], owner_words: LONG }],
+      }));
+      expect(out.error).toMatch(/not settled yet/i);
+      expect(out.lines_too_long_to_set[0]).toMatchObject({ ad_index: 0, their_line: LONG, limit: 60 });
+      expect(out.fix_too_long).toMatch(/offer a shorter version/i);
+      expect(out.fix_too_long).toMatch(/never shorten it for them/i);
+      expect(artDirectAd).not.toHaveBeenCalled();
+    });
+
+    it("sets it exactly as written once the owner says keep it", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
+        ads: [{ ...ANGLES[0], owner_words: LONG, owner_keeps_long_words: true }],
+      }));
+      expect(out.error).toBeUndefined();
+      expect(out.scenes[0].words_on_the_picture).toBe(LONG);
+      expect(out.scenes[0].words_kept_over_length).toMatch(/their call/i);
+      expect(artDirectAd.mock.calls[0][0].headline).toBe(LONG);
+    });
+
+    it("does not quietly fall back to Blot's own line", async () => {
+      const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
+        ads: [{ ...ANGLES[0], owner_words: LONG, on_image_text: "Stop wasting your Meta budget" }],
+      }));
+      expect(out.error).toMatch(/not settled yet/i);
+      expect(out.scenes).toBeUndefined();
+    });
+  });
+
+  it("refuses the whole set, so half of it is never drafted against an open question", async () => {
+    const out = JSON.parse(await createProposeAdScenesTool(withBrief()).execute({
+      ads: [
+        { ...ANGLES[0], owner_words: "Still losing money on Meta ads?" },
+        { ...ANGLES[1], owner_words: "A line nobody ever typed anywhere" },
+      ],
+    }));
+    expect(out.error).toMatch(/not settled yet/i);
+    expect(artDirectAd).not.toHaveBeenCalled();
+  });
+});
+
 describe("confirm_ad_scenes", () => {
   const drafted = (over = {}) => ({
     ad_index: 0, scene: "a shot", angle_hash: "h", approved_at: null, source: "blot", ...over,

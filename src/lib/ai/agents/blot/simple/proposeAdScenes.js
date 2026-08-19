@@ -43,6 +43,7 @@ import { resolvePeopleSource, canDepictPerson } from "@/lib/ads/creative/resolve
 import { resolveReviewProof, canQuoteCustomer, reviewsFromAnchors } from "@/lib/ads/creative/resolveReviewProof";
 import { VIDEO_ADS_ENABLED } from "@/lib/ads/creative/videoAdsEnabled";
 import { ownerWords, ownerReallySaid, ownerJustAffirmed } from "./ownerQuote";
+import { resolvePictureWords, MAX_PICTURE_WORDS } from "@/lib/ads/creative/ownerPictureWords";
 import { readExcusedImages, persistExcusedImages } from "@/lib/ads/creative/excusedSharedImages";
 
 const MAX_ADS = 12;
@@ -161,6 +162,34 @@ const adSceneInputSchema = z.object({
       + "art direction, your summary of the angle, or the copy. If they said nothing about how "
       + "it should look, omit this.",
     ),
+  // ⚠️ THE OWNER'S OWN AD COPY, AND IT USED TO BE PARAPHRASED AWAY. Live 2026-08-19
+  // the brief said the second angle was "still losing money on Meta ads? let blot
+  // analyze your campaign for free". Blot read that back verbatim twice, as the
+  // angle, and the owner approved it — then on_image_text came back "Stop wasting
+  // your Meta budget". A different line, and it dropped the free analysis, which was
+  // the hook. Their words survived three turns and were overwritten at the last one.
+  //
+  // Not a length problem: theirs was 31 characters against a 60-character slot. It
+  // simply was not asked for, because nothing here said the owner might have already
+  // written the line.
+  owner_words: z.string().optional()
+    .describe(
+      "The EXACT words the OWNER said should appear on this ad's picture, copied from "
+      + "their own message, when they wrote a line themselves. People brief an angle by "
+      + "writing the ad copy for it (\"test: still losing money on Meta ads?\"), and that "
+      + "line is the one they want set — not your version of it. Pass it here character "
+      + "for character, no cleanup, no rephrasing, no trimming: it is checked against "
+      + "what they actually typed and a paraphrase is refused. When it is set it BECOMES "
+      + "the words on the picture and your on_image_text is ignored for this ad. Omit it "
+      + "when they described an angle but wrote no line — then on_image_text is yours to "
+      + "write, which is the normal case.",
+    ),
+  owner_keeps_long_words: z.boolean().optional()
+    .describe(
+      "Set ONLY after the owner has been told their line is too long to set in the "
+      + "picture and has said to keep it anyway. Their call, and it stands. Never set "
+      + "this to get past the refusal without asking them.",
+    ),
   on_image_text: z.string().max(60).optional()
     .describe(
       // ⚠️ OMIT IT FOR VIDEO, and that is not the same instruction as "it will be
@@ -189,6 +218,9 @@ const adSceneInputSchema = z.object({
       + "for $59\". A claim that could belong to any company in any category is a wasted ad — "
       + "\"Cancel your agency\" is too vague (agency for WHAT?), and \"Campaign Ready\", "
       + "\"Launch\" or \"Automated\" say nothing at all. Write one for every ad. "
+      + "⚠️ UNLESS THE OWNER ALREADY WROTE IT: if they gave you a line for this ad, it "
+      + "goes in owner_words character for character and yours is ignored here. Their "
+      + "wording is the thing being tested. "
       // ⚠️⚠️ THIS RULE PRINTED THE BAD PHRASE, AND THE AD DREW IT.
       //
       // It closed by naming the over-promise to avoid — that a subscription-fee
@@ -602,6 +634,68 @@ export function createProposeAdScenesTool(context) {
           .map((a) => [a.ad_index, pickRegister(a, businessType, registerOpts)]),
       );
 
+      // Everything the owner typed this conversation. Read by the picture-words gate
+      // below and by the unclaimed-reference gate further down — one haystack, so the
+      // two cannot disagree about what was said.
+      const userSaid = ownerWords(context.history);
+
+      // ⚠️ THE WORDS ON THE PICTURE ARE THEIRS WHEN THEY WROTE THEM. Live 2026-08-19:
+      // the owner briefed "still losing money on Meta ads? let blot analyze your
+      // campaign for free", Blot read it back verbatim twice and they approved it, and
+      // the shot came back reading "Stop wasting your Meta budget" — a line they never
+      // wrote, without the free analysis that was the hook. 31 characters into a
+      // 60-character slot, so nothing forced the change; nothing had asked.
+      //
+      // Refused as a set rather than per ad: the owner reads these shots together, and
+      // half a set drafted against a question still open is a worse thing to show them.
+      const pictureWords = new Map();
+      const unsaidWords = [];
+      const tooLong = [];
+      for (const ad of targets) {
+        const decided = resolvePictureWords({
+          ownerWords: ad?.owner_words,
+          blotWords: ad?.on_image_text,
+          ownerSaid: userSaid,
+          keepsLong: ad?.owner_keeps_long_words === true,
+        });
+        if (decided.problem === "not_said") {
+          unsaidWords.push({ ad_index: ad?.ad_index, quoted: ad.owner_words });
+        } else if (decided.problem === "too_long") {
+          tooLong.push({
+            ad_index: ad?.ad_index,
+            their_line: ad.owner_words,
+            length: String(ad.owner_words).trim().length,
+            limit: MAX_PICTURE_WORDS,
+          });
+        }
+        pictureWords.set(ad?.ad_index, decided);
+      }
+      if (unsaidWords.length > 0 || tooLong.length > 0) {
+        return JSON.stringify({
+          error: "The words for these pictures are not settled yet.",
+          ...(unsaidWords.length ? {
+            words_the_user_never_wrote: unsaidWords,
+            fix_unwritten:
+              "`owner_words` is for a line the owner TYPED, copied character for character, "
+              + "and these do not appear in anything they said. If you wrote the line, it "
+              + "belongs in on_image_text instead — that is yours to write and is the normal "
+              + "case. Do not put your own wording in owner_words to make it stick.",
+          } : {}),
+          ...(tooLong.length ? {
+            lines_too_long_to_set: tooLong,
+            fix_too_long:
+              "These are the owner's own words and they are longer than the picture can "
+              + "carry, so this is THEIR call and not yours to make quietly. Tell them the "
+              + "line is too long to set in the image, offer a shorter version that keeps "
+              + "their meaning, and ask which they want. If they take your shorter line, pass "
+              + "it as owner_words once they have said it. If they want their original kept, "
+              + "pass it unchanged with owner_keeps_long_words: true and it is set exactly as "
+              + "written. Never shorten it for them and never quietly drop it back to your own "
+              + "on_image_text — they wrote that line on purpose.",
+          } : {}),
+        });
+      }
+
       // The images the user actually shared this conversation, already resolved and
       // described upstream (resolveGatherImageVision). An ad marked `reference`
       // resolves against these: by asset_id when given, and otherwise to the only
@@ -700,7 +794,6 @@ export function createProposeAdScenesTool(context) {
         // The check itself lives in ownerQuote.js — build_campaign gates a different
         // override with the same question, and two copies of "did they really say
         // this" would drift apart exactly where being wrong costs the most.
-        const userSaid = ownerWords(context.history);
         // Already settled in an earlier turn. Without this the question is asked
         // from durable state while its answer lives only in chat prose, so the
         // owner answers the same one every turn — see excusedSharedImages.
@@ -978,7 +1071,13 @@ export function createProposeAdScenesTool(context) {
           // event" into the picture. Worse than a chat slip, because a rendered em
           // dash is baked into a paid image and can only be fixed by paying for
           // another one. Punctuation is mechanical, so it is enforced in code.
-          headline: isVideo ? null : (stripBannedFromText(ad.on_image_text || "") || null),
+          // ⚠️ RESOLVED, NOT READ OFF THE ARGUMENT. When the owner wrote the line this is
+          // THEIR text, verbatim, and on_image_text is ignored for this ad — see the
+          // picture-words gate above. Punctuation stripping still applies: an em dash
+          // baked into a paid image can only be fixed by paying for another one.
+          headline: isVideo
+            ? null
+            : (stripBannedFromText(pictureWords.get(ad.ad_index)?.words || "") || null),
           // The one instruction the art director cannot infer: the frame will MOVE, and
           // i2v continues whatever action it depicts.
           //
@@ -1040,7 +1139,11 @@ export function createProposeAdScenesTool(context) {
           // 'Toss it in the wash. Done.'" out to the owner — who then approves text the
           // frame will not have. That is the original bug inverted: the approval and the
           // artefact still disagree, just in the other direction.
-          on_image_text: isVideo ? null : (ad.on_image_text || null),
+          on_image_text: isVideo ? null : (pictureWords.get(ad.ad_index)?.words || null),
+          // Whose line it is, kept with the shot so the reply can say so plainly and a
+          // later redraw does not quietly reclaim words the owner wrote.
+          words_are_the_owners: pictureWords.get(ad.ad_index)?.source === "owner",
+          words_over_length: pictureWords.get(ad.ad_index)?.overLength === true,
           // ⚠️ THE SHOT. Without this the action never leaves this function: normalizeScene
           // would have nothing to persist, the render would fall back to the image prompt,
           // and the clip would come back as a camera move over a static scene — which is the
@@ -1104,6 +1207,17 @@ export function createProposeAdScenesTool(context) {
           // Quote these words to the user. They are going ON the picture, they are the
           // only argument a scroller reads, and they are the easiest thing to get wrong.
           ...(s.on_image_text ? { words_on_the_picture: s.on_image_text } : {}),
+          // The owner's own line, set as they wrote it. Worth saying back so they can
+          // see it survived — this is the field that used to be quietly rewritten.
+          ...(s.words_are_the_owners ? { these_words_are_the_users_own: true } : {}),
+          ...(s.words_over_length
+            ? {
+                words_kept_over_length:
+                  "The user chose to keep this line even though it is long for an image. "
+                  + "It may render smaller or less cleanly, and that is their call — do not "
+                  + "re-raise it.",
+              }
+            : {}),
           // ⚠️ SAY THIS OUT LOUD FOR A VIDEO. Belt and braces on the same failure: the
           // model narrates its own arguments, so a video ad needs an explicit "there are
           // no words" in the result or it reads its on_image_text back to the owner.
