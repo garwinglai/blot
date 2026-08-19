@@ -21,7 +21,7 @@ import {
   persistApprovedScenes,
 } from "@/lib/ads/creative/approvedScenes";
 import {
-  scenesWithUnansweredDirection,
+  redrawsThatNeverHappened,
   scenesDraftedAfterOwnerSpoke,
 } from "@/lib/ads/creative/directionAfterDraft";
 
@@ -39,8 +39,20 @@ export function createConfirmAdScenesTool(context) {
     inputSchema: z.object({
       ad_indexes: z.array(z.number().int().min(0)).optional()
         .describe("Which ads the user approved. Omit to approve all drafted shots."),
+      // ⚠️ REQUIRED, AND THAT IS THE WHOLE MECHANISM. Skipping a redraw currently costs
+      // nothing — no tool call, nothing notices. Stating it turns a silent omission
+      // into a claim the timestamps can contradict.
+      redrew: z.array(z.number().int().min(0))
+        .describe(
+          "Every ad you told the user you changed or redrew since they last gave direction. "
+          + "Pass [] when they asked for nothing and you are simply recording a go-ahead. "
+          + "If you said in your reply that a shot was updated, its index BELONGS here — this "
+          + "is checked against the shot on file, and describing a change is not making one. "
+          + "If you cannot tell whether their message was direction or approval, do not guess "
+          + "and do not call this: ask them.",
+        ),
     }),
-    execute: async ({ ad_indexes }) => {
+    execute: async ({ ad_indexes, redrew }) => {
       if (!supabase || !userId) return JSON.stringify({ error: "Authentication required" });
       if (!conversationId) return JSON.stringify({ error: "No conversation in scope." });
 
@@ -81,25 +93,30 @@ export function createConfirmAdScenesTool(context) {
         });
       }
 
-      // ⚠️ A SHOT THE OWNER HAS SINCE ASKED TO CHANGE IS NOT THE SHOT THEY APPROVE.
-      // Live 2026-08-18: "for ad 2 and 3, i want lighter colors for the background",
-      // Blot promised blush and cream, then approved the two violet shots it already
-      // had 22 seconds later. Both rendered violet. Nothing here compared the drafts
-      // against what the owner had just said, so "Confirmed" was the whole change.
-      const stale = scenesWithUnansweredDirection(targets, history);
-      if (stale.length > 0) {
+      // ⚠️ A REDRAW YOU DESCRIBED IS NOT A REDRAW YOU MADE.
+      //
+      // Live twice. 2026-08-18: "i want lighter colors for the background" → Blot
+      // promised blush and cream, then confirmed the violet shots 22 seconds later.
+      // 2026-08-19: "update ad 1, to copy this ad #Automation.png" → Blot read the
+      // reference accurately, said "Ad 1 is updated to copy that layout exactly", and
+      // never called propose_ad_scenes. Both times the ad shipped wrong.
+      //
+      // This used to try to spot direction in the owner's WORDING, which missed the
+      // second case entirely — no vocabulary list contains "copy" and "branding" and
+      // every phrasing anyone might use. And it was solving the wrong problem: Blot
+      // understood both requests perfectly and described them back. It just skipped
+      // the work. So the model declares what it redrew and the tool checks the shot
+      // actually moved.
+      const unmade = redrawsThatNeverHappened(targets, history, redrew);
+      if (unmade.length > 0) {
         return JSON.stringify({
-          error: "The user has asked for changes to these shots since they were drafted.",
-          shots_with_unanswered_direction: stale.map((s) => ({
-            ad_index: s.ad_index,
-            they_mentioned: s.unanswered,
-          })),
+          error: "You said these shots were redrawn, and the shot on file is still the old one.",
+          not_actually_redrawn: unmade.sort((a, b) => a - b),
           fix:
-            "Re-draft each of these with propose_ad_scenes, passing `revise` with their words "
-            + "as user_change, THEN show the new shots and confirm. Describing the change in "
-            + "your reply does not make it — the shot on file is still the old one, and it is "
-            + "what gets rendered and paid for. If they have already seen and approved the "
-            + "re-drafted shot, draft it first so the record matches what they read.",
+            "Call propose_ad_scenes for each of these NOW, passing `revise` with what the user "
+            + "asked for as user_change. Then show them the new shots and confirm those. The "
+            + "shot on file is what gets rendered and paid for, so describing the change in "
+            + "your reply changes nothing.",
         });
       }
 

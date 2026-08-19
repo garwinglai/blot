@@ -1121,26 +1121,56 @@ describe("confirm_ad_scenes", () => {
   });
 
   /**
-   * ⚠️ THE APPROVAL THAT STAMPED THE WRONG SHOT, live 2026-08-18. The owner asked
-   * for lighter backgrounds, Blot promised blush and cream, and 22 seconds later
-   * approved the two deep-violet shots it already had. Both rendered violet. The
-   * change existed only in the reply.
+   * ⚠️ THE APPROVAL THAT STAMPED THE WRONG SHOT. Live twice. 2026-08-18: the owner
+   * asked for lighter backgrounds, Blot promised blush and cream and approved the two
+   * deep-violet shots 22 seconds later. 2026-08-19: the owner asked ad 1 to copy a
+   * shared reference, Blot said "Ad 1 is updated to copy that layout exactly" and never
+   * called propose_ad_scenes. Both times the change existed only in the reply.
+   *
+   * The gate used to hunt for direction in the owner's WORDING and missed the second
+   * case completely — no word list holds "copy" and "branding" and every phrasing. Now
+   * Blot declares what it redrew and the shot on file has to agree.
    */
-  it("refuses to approve a shot the owner has since asked to change", async () => {
+  it("refuses when a shot Blot says it redrew never moved", async () => {
     const violet = "Flat brand-colour field, edge to edge, in deep muted violet (#795DA5).";
     const conv = withDrafts([drafted({ scene: violet, drafted_at: "2026-08-18T22:01:24.000Z" })]);
     conv.history = [
-      { role: "user", content: "for ad 2 and 3, i want lighter colors for the background.",
+      { role: "user", content: "i want lighter colors for the background.",
         created_at: "2026-08-18T22:02:00.000Z" },
+      { role: "user", content: "yes", created_at: "2026-08-18T22:02:22.000Z" },
     ];
-    const out = JSON.parse(await createConfirmAdScenesTool(conv).execute({}));
+    const out = JSON.parse(await createConfirmAdScenesTool(conv).execute({ redrew: [0] }));
 
-    expect(out.error).toMatch(/asked for changes/i);
-    expect(out.shots_with_unanswered_direction[0].ad_index).toBe(0);
-    expect(out.shots_with_unanswered_direction[0].they_mentioned).toContain("lighter");
+    expect(out.error).toMatch(/still the old one/i);
+    expect(out.not_actually_redrawn).toEqual([0]);
     expect(out.fix).toMatch(/propose_ad_scenes/);
-    expect(out.fix).toMatch(/does not make it/i);
     expect(persistApprovedScenes).not.toHaveBeenCalled();
+  });
+
+  // ⚠️ NO VOCABULARY. The same refusal, on a request no word list would recognise —
+  // this is conv f54c1e75, where the gate that read wording let it straight through.
+  it("refuses a claimed replication that never happened", async () => {
+    const conv = withDrafts([drafted({ drafted_at: "2026-08-19T05:49:44.500Z" })]);
+    conv.history = [
+      { role: "user", content: "update ad 1, to copy this ad #Automation.png for blot",
+        created_at: "2026-08-19T05:53:56.000Z" },
+      { role: "user", content: "yes", created_at: "2026-08-19T05:55:21.000Z" },
+    ];
+    const out = JSON.parse(await createConfirmAdScenesTool(conv).execute({ redrew: [0] }));
+    expect(out.not_actually_redrawn).toEqual([0]);
+    expect(persistApprovedScenes).not.toHaveBeenCalled();
+  });
+
+  it("approves the redraw that did happen", async () => {
+    const conv = withDrafts([drafted({ drafted_at: "2026-08-19T05:54:10.000Z" })]);
+    conv.history = [
+      { role: "user", content: "copy the reference on ad 1",
+        created_at: "2026-08-19T05:53:56.000Z" },
+      { role: "user", content: "yes", created_at: "2026-08-19T05:55:21.000Z" },
+    ];
+    const out = JSON.parse(await createConfirmAdScenesTool(conv).execute({ redrew: [0] }));
+    expect(out.error).toBeUndefined();
+    expect(persistApprovedScenes).toHaveBeenCalled();
   });
 
   it("approves normally when the owner has only said go since the draft", async () => {

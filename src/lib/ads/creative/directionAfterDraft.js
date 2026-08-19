@@ -26,111 +26,87 @@
  * that cannot run must not block every legitimate approval.
  */
 
-import { distinctiveWords } from "@/lib/ads/plan/offerMatchesAngle";
-
 /**
- * ⚠️ TWO CLASSES, AND ONLY ONE OF THEM IS A CHANGE. An early version treated every
- * picture-word alike, so "use a cream background" flagged a scene reading "a light
- * cream field" — the owner's cream was already answered, and only the pointer word
- * "background" was missing. Naming the thing is not asking for anything.
+ * ⚠️ THE WORD LISTS ARE GONE, and why matters more than what replaced them.
  *
- * SUBJECT words say WHAT is under discussion. QUALIFIER words say what it should
- * BECOME, and those are the ones a stale scene has failed to answer.
- */
-const SUBJECT_WORDS = new Set([
-  "background", "backdrop", "colour", "color", "colours", "colors", "palette",
-  "photo", "photograph", "image", "picture", "shot", "scene", "visual", "layout",
-  "logo", "font", "type", "typeface", "headline", "text", "crop", "framing",
-  "product", "screenshot", "interface", "dashboard", "person", "phone", "desk",
-]);
-
-/**
- * The words that ask for something different. A scene missing one of these has
- * not been re-drafted since the owner asked.
- */
-const QUALIFIER_WORDS = new Set([
-  "lighter", "darker", "brighter", "dimmer", "light", "dark", "bright", "muted",
-  "white", "black", "cream", "beige", "blush", "pastel", "neon", "gradient",
-  "violet", "purple", "coral", "salmon", "peach", "blue", "green", "red",
-  "yellow", "orange", "pink", "grey", "gray", "minimal", "busy", "clean", "bold",
-  "softer", "warmer", "cooler", "vertical", "horizontal", "bigger", "smaller",
-  "closer", "wider", "tighter", "simpler",
-]);
-
-/**
- * The look-words an owner used after `since` that the scene does not answer.
+ * This used to hold SUBJECT_WORDS ("background", "logo", "layout"…) and
+ * QUALIFIER_WORDS ("lighter", "cream", "violet"…) and refuse a confirm when the owner
+ * had said a qualifier the scene did not answer. It was reconstructing, from
+ * vocabulary, something Blot already knew — and it missed the largest direction there
+ * is. Live 2026-08-19: "update ad 1, to copy this ad #Automation.png for blot".
+ * Neither list contains "ad", "copy" or "branding", so the gate returned "no direction"
+ * before it looked at anything, and three ads were approved with one of them wrong.
  *
- * @param {Object} args
- * @param {string} args.scene — the drafted shot text
- * @param {string|null} args.since — ISO timestamp the scene was drafted at
- * @param {Array<{role?: string, content?: string, created_at?: string}>} args.history
- * @returns {string[]} unanswered look-words, empty when the draft is current
+ * ## Intent recognition was never the failure
+ *
+ * Blot understood perfectly. It read the reference and replied "large bold headline on
+ * the left, a chat conversation thread on the right, wavy brand-colour blobs... I'll
+ * redraft Ad 1 to keep that exact structure." Then it did not call propose_ad_scenes.
+ * The colour case on 2026-08-18 is the same: it promised blush and cream, precisely,
+ * and approved the violet shots 22 seconds later.
+ *
+ * So a better intent detector — a longer list, or a model call — fixes nothing. Both
+ * times Blot knew what was wanted, said so out loud, and skipped the work. The defect
+ * is prose being accepted as proof of work, the same one behind "your campaign is
+ * live" with nothing built.
+ *
+ * ## What checks it instead
+ *
+ * Blot declares which shots it redrew. The tool checks the shot on file actually
+ * moved. No vocabulary at either end: the judgement of what the owner meant stays
+ * entirely the model's, and the only thing verified is whether the claim is true —
+ * the same split as owner_words, where Blot picks the line and the tool checks it
+ * appears in what the owner typed.
+ *
+ * The point is that skipping stops being FREE. Today a skipped redraw costs nothing:
+ * no tool call, nothing notices. Afterwards it requires claiming a redraw that the
+ * timestamps contradict, or omitting a shot Blot has just told the owner it changed.
+ *
+ * ⚠️ FAILS OPEN, like ownerQuote and shotWasOnTheRecord. No history, no timestamps,
+ * nothing to compare — the confirm proceeds. A check that cannot run must never block
+ * every legitimate approval.
  */
-export function unansweredDirection({ scene, since, history }) {
-  if (!since || typeof scene !== "string" || !scene.trim()) return [];
-  const cutoff = Date.parse(since);
-  if (Number.isNaN(cutoff)) return [];
 
-  // Only the OWNER's words count. Blot promising a change is precisely what
-  // happened here and precisely what must not stand in for making it.
-  const saidAfter = (history || []).filter((m) => {
-    if (m?.role !== "user" || typeof m?.content !== "string") return false;
-    const at = Date.parse(m?.created_at || "");
-    return !Number.isNaN(at) && at > cutoff;
-  });
-  if (saidAfter.length === 0) return [];
-
-  const sceneWords = new Set(distinctiveWords(scene));
-  const spoken = distinctiveWords(saidAfter.map((m) => m.content).join("  "));
-  // A qualifier alone is not direction either — "make it bigger" about the ad set
-  // is not about the picture. It counts once the owner has also named something in
-  // the frame, which is what SUBJECT_WORDS is for.
-  if (!spoken.some((w) => SUBJECT_WORDS.has(w))) return [];
-  return spoken.filter((w) => QUALIFIER_WORDS.has(w) && !sceneWords.has(w));
+/**
+ * The owner's message BEFORE the one approving. Direction arrives in that message and
+ * the approval follows it, so a redraw claimed at confirm time has to be newer than it.
+ *
+ * Returns null when there is no such message, which is the fail-open case.
+ */
+function directionSpokeAt(history) {
+  const spoken = (history || [])
+    .filter((m) => m?.role === "user")
+    .map((m) => Date.parse(m?.created_at || ""))
+    .filter((t) => !Number.isNaN(t))
+    .sort((a, b) => a - b);
+  // Last is the approval itself; the one before it is where direction would have been.
+  return spoken.length >= 2 ? spoken[spoken.length - 2] : null;
 }
 
 /**
- * Which of these drafted scenes the owner has since given direction on.
+ * Of the shots Blot says it redrew, which ones did not actually move?
  *
- * @param {Array<{ad_index:number, scene:string, drafted_at:string|null}>} scenes
- * @param {Array} history
- * @returns {Array<{ad_index:number, unanswered:string[]}>}
+ * @param {Array} scenes   — the drafted shots, carrying drafted_at
+ * @param {Array} history  — chat messages with role + created_at
+ * @param {Array<number>} claimed — ad_indexes Blot claims it redrew
+ * @returns {Array<number>} ad_indexes whose shot on file predates the direction
  */
-export function scenesWithUnansweredDirection(scenes, history) {
+export function redrawsThatNeverHappened(scenes, history, claimed) {
+  const want = new Set(Array.isArray(claimed) ? claimed : []);
+  if (want.size === 0) return [];
+  const spokeAt = directionSpokeAt(history);
+  if (spokeAt === null) return [];
+
   return (scenes || [])
-    // ⚠️ AN EXACT REPLICATION HAS NO PALETTE OF ITS OWN TO CHANGE. It reproduces an
-    // image the owner handed over, so "lighter backgrounds on 2 and 3" is not an
-    // instruction to re-draft the copy, and re-drafting it would disturb the one
-    // shot they were most specific about.
-    .filter((s) => !s?.reference_asset_id)
-    .map((s) => ({
-      ad_index: s?.ad_index,
-      unanswered: unansweredDirection({ scene: s?.scene, since: s?.drafted_at, history }),
-    }))
-    .filter((s) => s.unanswered.length > 0);
+    .filter((s) => want.has(s?.ad_index))
+    .filter((s) => {
+      const drafted = Date.parse(s?.drafted_at || "");
+      // Unparseable is unknowable, and unknowable must not block.
+      return !Number.isNaN(drafted) && drafted < spokeAt;
+    })
+    .map((s) => s.ad_index);
 }
 
-/**
- * Shots the owner cannot have seen: drafted AFTER the last thing they said.
- *
- * ⚠️ THE OTHER HALF OF THE INVENTED-DESCRIPTION FAILURE. Live 2026-08-18 the order
- * of events was: Blot described three pictures it had not drafted, the owner said
- * "Great, build it" at 23:05:42, and propose_ad_scenes ran for the first time at
- * 23:06:01 — nineteen seconds after the approval it was supposed to have earned.
- * The refund ad came back as a different picture entirely.
- *
- * That time Blot noticed and asked again, which is the right recovery and is what
- * the owner reported as redundant. The failure it is one model-decision away from
- * is worse: confirming those shots on the spot, so the campaign renders three
- * pictures nobody ever read. A timestamp settles it — an approval cannot reach
- * forward in time to cover a shot that did not exist when it was given.
- *
- * ⚠️ FAILS OPEN with no timestamps, per this file's contract.
- *
- * @param {Array<{ad_index:number, drafted_at:string|null}>} scenes
- * @param {Array} history
- * @returns {number[]} ad indexes drafted after the owner last spoke
- */
 export function scenesDraftedAfterOwnerSpoke(scenes, history) {
   const spokenAt = (history || [])
     .filter((m) => m?.role === "user")
