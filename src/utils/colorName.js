@@ -48,10 +48,17 @@ export function formatRgb(rgb) {
 }
 
 /**
- * Migrate colors to new primary/secondary structure
+ * Migrate colors to the current role-keyed structure.
  * Handles: null, old role-based array, old flat array, new structure
+ *
+ * ⚠️ A ROLE THIS DOES NOT KNOW ABOUT STILL HAS TO SURVIVE. The current shape is
+ * passed through untouched, which is what lets `neutral` (the ground the brand's
+ * own pages sit on, written by the brand import) reach the editor and the art
+ * director. The legacy branches below only ever saw two colours and can only
+ * return two — they run on shapes that predate the ground and never carried one.
+ *
  * @param {Object|Array} colors - Colors in any format
- * @returns {Object} { primary: [{hex}|null], secondary: [{hex}|null] }
+ * @returns {Object} { primary: [{hex}|null], secondary: [{hex}|null], ...roles }
  */
 export function migrateColors(colors) {
   // Handle null/undefined - return empty structure

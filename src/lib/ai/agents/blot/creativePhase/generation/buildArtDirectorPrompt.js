@@ -600,10 +600,18 @@ export function buildArtDirectorPrompt({
     // The brand's OWN surface. Present, the ground stops being a guess: this is what
     // a reader sees behind the content on the advertiser's site, so an ad built on it
     // looks like the same company without spending an accent to prove it.
+    // ⚠️ IT IS A SURFACE *AND* A TYPE COLOUR, and saying only the first forbids the
+    // best-looking thing in the set. The rule above binds every brand-carrying
+    // element to one of these colours — with two accents and nothing else, the only
+    // legal headline was one accent set on the other, which is how an ad ended up
+    // coral type on a full violet field. The good ad in the same set broke that rule
+    // to do the obvious thing: white type on a coral plate. With the brand's own
+    // surface recorded, that combination is expressible instead of a departure.
     brandGround.length
       ? `Ground the brand's own pages sit on: ${brandGround.join(", ")}\nThis is a surface, not `
-        + `an accent. It is a good ground for this ad and not the only one — the choice below `
-        + `is still yours.`
+        + `an accent, and it is also what type takes when it sits ON an accent — white words on `
+        + `a coloured pill are this pair working normally. It is a good ground for this ad and `
+        + `not the only one: the choice below is still yours.`
       : null,
     line("Typography", (brand?.typography || []).filter((t) => t && t !== "styles").join(", ")),
     line("Photography style", brand?.photography_style),

@@ -4,69 +4,57 @@ import { useMemo } from "react";
 import ColorTile from "./ColorTile";
 import { migrateColors } from "@/utils/colorName";
 
+/**
+ * The three colours Blot works from, each captioned with the job it does in an ad.
+ *
+ * ⚠️ THE CAPTION IS THE FEATURE. "Primary / Secondary" says which colour ranks and
+ * nothing about what either is FOR, and the art director reads the kit the same way
+ * a person does. Live 2026-08-19 a white site with two accent colours was recorded
+ * as a brand that IS those two colours, and its ads came back painted edge to edge
+ * in them. Naming the job is what keeps the background slot from being filled with
+ * a third accent.
+ */
+const SLOTS = [
+  { key: "primary", label: "Primary", usedFor: "Headline plates, buttons and pills." },
+  { key: "secondary", label: "Secondary", usedFor: "Supporting accents and highlights." },
+  {
+    key: "neutral",
+    label: "Background",
+    usedFor: "The surface ads sit on, and the words on your buttons.",
+  },
+];
+
 export default function BrandColorsSection({ colors: rawColors, onUpdate }) {
-  // Migrate to new primary/secondary structure (2 colors only)
   const colors = useMemo(() => migrateColors(rawColors), [rawColors]);
 
-  const handleAdd = (section, hex) => {
-    const newColors = {
-      primary: [...colors.primary],
-      secondary: [...colors.secondary],
-    };
-    newColors[section][0] = { hex, blobIndex: section === "primary" ? 0 : 1 };
-    onUpdate(newColors);
-  };
-
-  const handleDelete = (section) => {
-    const newColors = {
-      primary: [...colors.primary],
-      secondary: [...colors.secondary],
-    };
-    newColors[section][0] = null;
-    onUpdate(newColors);
-  };
-
-  const handleUpdateName = (section, customName) => {
-    const newColors = {
-      primary: [...colors.primary],
-      secondary: [...colors.secondary],
-    };
-    if (newColors[section][0]) {
-      newColors[section][0] = {
-        ...newColors[section][0],
-        customName,
-      };
-      onUpdate(newColors);
-    }
+  // ⚠️ SPREAD, DON'T REBUILD. Every handler here used to compose a fresh
+  // { primary, secondary } and hand it to a wholesale replace, so any edit silently
+  // dropped every other role — including the background the brand import now writes.
+  const writeSlot = (key, value) => {
+    onUpdate({ ...colors, [key]: [value] });
   };
 
   return (
     <div className="grid [grid-template-columns:repeat(auto-fit,minmax(160px,1fr))] gap-6">
-      {/* PRIMARY */}
-      <div>
-        <h4 className="text-xs uppercase tracking-wider text-slate/60 mb-3">Primary</h4>
-        <ColorTile
-          color={colors.primary[0]}
-          slotIndex={0}
-          isLarge
-          onAdd={(hex) => handleAdd("primary", hex)}
-          onDelete={() => handleDelete("primary")}
-          onUpdateName={(name) => handleUpdateName("primary", name)}
-        />
-      </div>
-
-      {/* SECONDARY */}
-      <div>
-        <h4 className="text-xs uppercase tracking-wider text-slate/60 mb-3">Secondary</h4>
-        <ColorTile
-          color={colors.secondary[0]}
-          slotIndex={1}
-          isLarge
-          onAdd={(hex) => handleAdd("secondary", hex)}
-          onDelete={() => handleDelete("secondary")}
-          onUpdateName={(name) => handleUpdateName("secondary", name)}
-        />
-      </div>
+      {SLOTS.map(({ key, label, usedFor }, index) => {
+        const color = colors[key]?.[0] || null;
+        return (
+          <div key={key}>
+            <h4 className="text-xs uppercase tracking-wider text-slate/60 mb-1">{label}</h4>
+            <p className="text-xs text-slate/50 mb-3 min-h-8">{usedFor}</p>
+            <ColorTile
+              color={color}
+              slotIndex={index}
+              isLarge
+              onAdd={(hex) => writeSlot(key, { hex, blobIndex: index })}
+              onDelete={() => writeSlot(key, null)}
+              onUpdateName={(customName) =>
+                color && writeSlot(key, { ...color, customName })
+              }
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }
