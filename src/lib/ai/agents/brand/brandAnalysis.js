@@ -103,6 +103,7 @@ ${truncatedContent}
       business_description: null,
       target_audience: null,
       colors: [],
+      ground_color: null,
       typography_hints: [],
       words_to_avoid: [],
       voice: {},

@@ -778,6 +778,13 @@ export async function POST(request) {
                     brandingUpdate.brand_colors = {
                       primary: analysis.colors[0] ? [{ hex: analysis.colors[0] }] : [null],
                       secondary: analysis.colors[1] ? [{ hex: analysis.colors[1] }] : [null],
+                      // ⚠️ THE COLOUR THE BRAND'S OWN PAGES SIT ON, and it used to be
+                      // thrown away. The analyser is told to keep neutrals out of
+                      // PRIMARY/SECONDARY, which is right — they are not accents. Nothing
+                      // then captured them, so a white site with two accent colours was
+                      // recorded as a brand that IS those two colours, and every generated
+                      // ad was painted edge to edge in them. Live 2026-08-19 on blot.dev.
+                      ...(analysis.ground_color ? { neutral: [{ hex: analysis.ground_color }] } : {}),
                     };
                   }
                   if (analysis.typography_hints?.length) {

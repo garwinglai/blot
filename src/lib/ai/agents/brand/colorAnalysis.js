@@ -71,6 +71,6 @@ export function extractColorHints(html) {
 
   return `\n\n--- Color hints extracted from HTML ---
 BRAND COLORS (use these for PRIMARY/SECONDARY): ${brandColors.slice(0, 15).join(", ") || "none found - look for colors in content"}
-Neutral colors: ${neutralColors.slice(0, 5).join(", ") || "none"}
+Neutral colors (the GROUND is normally one of these — the page background): ${neutralColors.slice(0, 5).join(", ") || "none"}
 Style attributes: ${styleMatches.slice(0, 5).join(" | ") || "none"}`;
 }

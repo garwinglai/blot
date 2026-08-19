@@ -63,18 +63,50 @@ function formatPrice(cents) {
 // Brand colors come out of the scraper shaped { primary: [{hex}], secondary: [{hex}] }
 // but a plain array of hex strings shows up too. Flatten either into hex strings.
 export function hexes(colors) {
-  if (!colors) return [];
-  const out = [];
-  const take = (v) => {
+  return splitPalette(colors).all;
+}
+
+/** Roles that name the surface a page sits on rather than a brand accent. */
+const GROUND_ROLES = new Set(["neutral", "ground", "background", "surface"]);
+
+/**
+ * The palette, split by what each colour is FOR.
+ *
+ * ⚠️ THE ROLE SURVIVED TWO LAYERS AND DIED HERE. brand_colors is stored as
+ * `{ primary: [...], secondary: [...], neutral: [...] }` and normalizeColors keeps
+ * the role on every entry — then this function walked the objects, pushed the hex,
+ * and returned an unordered list. The art director was handed "Colors: #F4A798,
+ * #795DA5" with nothing to say which was an accent and which was a ground.
+ *
+ * Two saturated hexes and no ground reads as "the brand IS these two colours", so
+ * that is what got painted: live 2026-08-19, a white-site SaaS brand shipped one ad
+ * on a full-frame violet field and another edge to edge in salmon. The rule saying
+ * accents carry the type and the ground is free was already in the brief; it had
+ * nothing to point at.
+ */
+export function splitPalette(colors) {
+  const accents = [];
+  const ground = [];
+  const take = (v, role) => {
     if (!v) return;
-    if (typeof v === "string" && /^#?[0-9a-f]{3,8}$/i.test(v.trim())) out.push(v.trim());
+    const bucket = GROUND_ROLES.has(String(role || "").toLowerCase()) ? ground : accents;
+    if (typeof v === "string" && /^#?[0-9a-f]{3,8}$/i.test(v.trim())) bucket.push(v.trim());
     else if (typeof v === "object") {
-      if (typeof v.hex === "string") out.push(v.hex.trim());
-      else Object.values(v).forEach(take);
+      // An entry keeps its own role when it has one — normalizeColors stamps it —
+      // and otherwise inherits the key it was filed under.
+      if (typeof v.hex === "string") {
+        const own = GROUND_ROLES.has(String(v.role || "").toLowerCase()) ? ground : bucket;
+        own.push(v.hex.trim());
+      } else Object.entries(v).forEach(([k, val]) => take(val, role || k));
     }
   };
-  (Array.isArray(colors) ? colors : [colors]).forEach(take);
-  return [...new Set(out)].slice(0, 4);
+  (Array.isArray(colors) ? colors : [colors]).forEach((c) => take(c, c?.role));
+  const dedupe = (list) => [...new Set(list)];
+  return {
+    accents: dedupe(accents).slice(0, 4),
+    ground: dedupe(ground).slice(0, 2),
+    all: dedupe([...accents, ...ground]).slice(0, 4),
+  };
 }
 
 // How the picture DRAMATIZES the claim. This is the menu version of what used to
@@ -539,7 +571,7 @@ export function buildArtDirectorPrompt({
   // The brand's OWN look, straight from the brand kit. Without this the model
   // invents a palette per ad, which is how a sand-and-clay brand ended up with
   // beige-room ads that share no colour with each other or with the site.
-  const palette = hexes(brand?.colors);
+  const { accents: palette, ground: brandGround } = splitPalette(brand?.colors);
   const brandLines = [
     /**
      * ⚠️ A HEX CODE IS A STRING, AND A TEXT-RENDERING MODEL WILL TYPESET IT.
@@ -558,9 +590,20 @@ export function buildArtDirectorPrompt({
      * bottom, which is what the two models are each good at.
      */
     palette.length
-      ? `Colors: ${palette.join(", ")}\nIn the scene you write, name these colours in plain words `
-        + `— "deep charcoal", "muted violet" — so the picture is painted in them rather than `
-        + `annotated with them.`
+      // ⚠️ NAMED BY ROLE, NOT LISTED. "Colors: #F4A798, #795DA5" reads as "the brand
+      // is these two colours" and gets painted edge to edge. What each one is FOR is
+      // the whole difference between a palette and a specification.
+      ? `Accent colours (these carry the brand): ${palette.join(", ")}\nIn the scene you write, `
+        + `name these colours in plain words — "deep charcoal", "muted violet" — so the picture `
+        + `is painted in them rather than annotated with them.`
+      : null,
+    // The brand's OWN surface. Present, the ground stops being a guess: this is what
+    // a reader sees behind the content on the advertiser's site, so an ad built on it
+    // looks like the same company without spending an accent to prove it.
+    brandGround.length
+      ? `Ground the brand's own pages sit on: ${brandGround.join(", ")}\nThis is a surface, not `
+        + `an accent. It is a good ground for this ad and not the only one — the choice below `
+        + `is still yours.`
       : null,
     line("Typography", (brand?.typography || []).filter((t) => t && t !== "styles").join(", ")),
     line("Photography style", brand?.photography_style),

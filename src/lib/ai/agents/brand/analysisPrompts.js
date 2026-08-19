@@ -34,6 +34,13 @@ ${VOICE_SPECTRUMS.map((s) => `    - ${s.label}: ${s.options.join(" | ")}`).join(
    - SECONDARY: A supporting brand color
    Return as array of hex codes like ["#FF5733", "#3498DB"]
    AVOID black (#000000), white (#FFFFFF), or grays unless truly signature colors.
+11. GROUND: the colour this site's pages actually SIT ON — the dominant page
+   background behind the content, which for most sites is white, off-white or a
+   near-black. This is usually one of the neutrals listed in the colour hints, and it
+   is the one colour rule 10 tells you to leave out of PRIMARY/SECONDARY. Capture it
+   here instead of discarding it: an ad built from this brand needs to know what the
+   brand's own surface looks like, or it paints the whole ad in the accent colours.
+   Return a single hex like "#FFFFFF", or null if the pages give no clear answer.
 
 ## Reference Data
 Industries: ${INDUSTRIES.join(", ")}
@@ -50,6 +57,7 @@ Output valid JSON only:
   "words_to_avoid": ["3-8 off-brand words"] or null,
   "voice": { ... } or null,
   "colors": ["PRIMARY hex", "SECONDARY hex"] or [],
+  "ground_color": "hex the pages sit on, or null",
   "confidence": "low|medium|high"
 }
 
