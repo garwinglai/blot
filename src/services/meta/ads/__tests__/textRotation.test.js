@@ -8,9 +8,6 @@ const base = {
   instagramUserId: "ig_1",
   linkUrl: "https://blot.dev?utm_source=fb",
   ctaType: "SIGN_UP",
-  // Every case below assumes the ad set can actually hold a rotating ad. The
-  // gate itself is exercised on its own further down.
-  adSetIsDynamicCreative: true,
 };
 const THREE_BODIES = ["Lead body", "Second body", "Third body"];
 const TWO_TITLES = ["Lead headline", "Second headline"];
@@ -67,28 +64,57 @@ describe("buildTextRotationSpec", () => {
     expect(buildTextRotationSpec({ ...base, messages: ["Only"], headlines: TWO_TITLES })).not.toBeNull();
   });
 
-  it("falls back to the image URL when no hash has been cached", () => {
-    const spec = buildTextRotationSpec({
+  /**
+   * ⚠️ NO URL FALLBACK HERE, UNLIKE EVERY OTHER SPEC BUILDER. `link_data.image_hash`
+   * is the only form Meta accepts for the required fallback ad, so an image that
+   * has not been hashed yet cannot take this path — it drops to a single wording
+   * rather than failing the launch.
+   */
+  it("declines when the image has no durable hash yet", () => {
+    expect(buildTextRotationSpec({
       ...base, imageHash: null, imageUrl: "https://cdn/ad.png",
       messages: THREE_BODIES, headlines: TWO_TITLES,
-    });
-    expect(spec.assetFeedSpec.images).toEqual([{ url: "https://cdn/ad.png" }]);
+    })).toBeNull();
   });
 
-  it("refuses to build without a page or a picture", () => {
+  it("refuses to build without a page or a destination", () => {
     expect(buildTextRotationSpec({ ...base, pageId: null, messages: THREE_BODIES, headlines: TWO_TITLES })).toBeNull();
-    expect(buildTextRotationSpec({
-      ...base, imageHash: null, imageUrl: null, messages: THREE_BODIES, headlines: TWO_TITLES,
-    })).toBeNull();
+    expect(buildTextRotationSpec({ ...base, linkUrl: null, messages: THREE_BODIES, headlines: TWO_TITLES })).toBeNull();
+  });
+
+  /**
+   * ⚠️ THE TWO FIELDS THAT MAKE THIS LEGAL ON AN ORDINARY AD SET, both learned the
+   * hard way. Without optimization_type the ad is Dynamic Creative and Meta
+   * rejects the launch; without a concrete link_data it answers "The link field
+   * is required", which sounds like a missing URL and is really a missing
+   * fallback ad. Verified against a live account.
+   */
+  it("carries optimization_type DEGREES_OF_FREEDOM", () => {
+    const spec = buildTextRotationSpec({ ...base, messages: THREE_BODIES, headlines: TWO_TITLES });
+    expect(spec.assetFeedSpec.optimization_type).toBe("DEGREES_OF_FREEDOM");
+  });
+
+  it("carries a concrete fallback ad built from the approved wording", () => {
+    const spec = buildTextRotationSpec({
+      ...base, messages: THREE_BODIES, headlines: TWO_TITLES, descriptions: "A description",
+    });
+    expect(spec.objectStorySpec.link_data).toMatchObject({
+      link: base.linkUrl,
+      image_hash: "hash_1",
+      message: "Lead body",
+      name: "Lead headline",
+      description: "A description",
+    });
   });
 
   it("gives Instagram placements an identity when one is known", () => {
     const spec = buildTextRotationSpec({ ...base, messages: THREE_BODIES, headlines: TWO_TITLES });
-    expect(spec.objectStorySpec).toEqual({ page_id: "page_1", instagram_user_id: "ig_1" });
+    expect(spec.objectStorySpec.page_id).toBe("page_1");
+    expect(spec.objectStorySpec.instagram_user_id).toBe("ig_1");
     const noIg = buildTextRotationSpec({
       ...base, instagramUserId: null, messages: THREE_BODIES, headlines: TWO_TITLES,
     });
-    expect(noIg.objectStorySpec).toEqual({ page_id: "page_1" });
+    expect(noIg.objectStorySpec).not.toHaveProperty("instagram_user_id");
   });
 
   it("only sends descriptions when there are some", () => {
@@ -102,23 +128,18 @@ describe("buildTextRotationSpec", () => {
 });
 
 /**
- * ⚠️ THE GATE THAT THE FIRST REAL LAUNCH TAUGHT US. Meta rejected the push with
- * "Cannot Create Dynamic Creative ad In Non-Dynamic Creative Ad Set": more than
- * one body or title IS Dynamic Creative, it needs is_dynamic_creative on the ad
- * set, and such an ad set holds exactly ONE ad. Blot runs one ad per angle in
- * one ad set, so the whole campaign structure is the thing standing in the way.
+ * ⚠️ WHAT THE FIRST FAILED LAUNCH ACTUALLY TAUGHT US. The error was
+ * "Cannot Create Dynamic Creative ad In Non-Dynamic Creative Ad Set", and the
+ * fix is NOT the ad-set flag. An asset_feed_spec with no customization rules
+ * reads as Dynamic Creative whatever is in it; optimization_type is the other
+ * door, it needs no flag, and an ordinary ad set takes as many of these ads as
+ * you like — verified live, two multi-text ads in one normal ad set.
  */
-describe("the ad set decides, not the number of strings", () => {
-  it("builds nothing for an ordinary ad set, however many wordings it is handed", () => {
-    expect(buildTextRotationSpec({
-      ...base, adSetIsDynamicCreative: false, messages: THREE_BODIES, headlines: TWO_TITLES,
-    })).toBeNull();
-  });
-
-  it("refuses by default, so a caller that forgets cannot fail a launch", () => {
-    const { adSetIsDynamicCreative: _omit, ...noFlag } = base;
-    expect(buildTextRotationSpec({ ...noFlag, messages: THREE_BODIES, headlines: TWO_TITLES }))
-      .toBeNull();
+describe("no ad-set flag is needed", () => {
+  it("builds on an ordinary ad set, because that is the whole point", () => {
+    const spec = buildTextRotationSpec({ ...base, messages: THREE_BODIES, headlines: TWO_TITLES });
+    expect(spec).not.toBeNull();
+    expect(spec.assetFeedSpec.optimization_type).toBe("DEGREES_OF_FREEDOM");
   });
 });
 

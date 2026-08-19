@@ -2,42 +2,55 @@
  * Shipping several wordings of one ad's copy to Meta.
  *
  * Meta accepts up to 5 bodies, 5 titles and 5 descriptions on a single creative
- * via `asset_feed_spec`, and picks between them per impression for the life of
- * the ad. `object_story_spec` — the shape the fixed push has always used —
- * carries exactly one of each, so an ad built that way can only ever say its
- * copy one way.
+ * and picks between them per impression, per person, for the life of the ad. It
+ * is not an A/B test that crowns a winner and stops.
  *
- * ⚠️ THE PICTURE DOES NOT ROTATE HERE, AND THAT IS THE WHOLE POINT. One image,
- * one angle, several wordings. Pooling images too is Dynamic Creative, and it
- * would make "which angle won" unanswerable for the analyzer — see
- * lib/ads/creative/copyVariants.js for the full reasoning.
+ * ## ⚠️ THE FIELD THAT MAKES IT LEGAL: optimization_type
  *
- * ## ⚠️⚠️ DORMANT, AND META IS WHY
+ * A first attempt shipped without it and Meta rejected the whole launch:
  *
- * Shipped 2026-08-19, and the first real launch failed on it:
+ *   Cannot Create Dynamic Creative ad In Non-Dynamic Creative Ad Set
  *
- *   Cannot Create Dynamic Creative ad In Non-Dynamic Creative Ad Set:
- *   Dynamic Creative ads can only be created under Dynamic Creative Ad Sets.
+ * An `asset_feed_spec` carrying no `asset_customization_rules` reads to Meta as
+ * a **Dynamic Creative** ad, whatever is in it — even one body and one title got
+ * that error. Dynamic Creative needs `is_dynamic_creative` on the ad set, and
+ * such an ad set holds **exactly one ad**, which would have forced Blot into an
+ * ad set per angle.
  *
- * More than ONE body or title in an asset_feed_spec IS Dynamic Creative to
- * Meta, and it requires `is_dynamic_creative: true` on the ad set. The research
- * that preceded this file got that wrong, misled by placement customization —
- * which ships an asset_feed_spec to a perfectly ordinary ad set and works,
- * because it carries exactly one of each text. Its own header says so. One is
- * the whole difference.
+ * `optimization_type: "DEGREES_OF_FREEDOM"` is the other door. It is the
+ * Advantage+ path, it needs no ad-set flag, and an ordinary ad set takes as many
+ * of these ads as you like — so one ad per ANGLE, several wordings each, stays
+ * exactly as it was.
  *
- * And the flag is not free: **a Dynamic Creative ad set may contain exactly one
- * ad**. Blot runs one ad per ANGLE inside one ad set, so turning it on means one
- * ad set per angle — three budgets fighting for three separate learning phases
- * on a campaign that already struggles to exit one. Meta is forcing a choice:
+ * ⚠️ AND IT REQUIRES A CONCRETE `link_data` ON THE OBJECT STORY SPEC. Without one
+ * Meta answers "The link field is required", which reads like a missing URL and
+ * is really "give me a fallback ad to fall back to". `link_urls` inside the feed
+ * spec does NOT satisfy it. That single detail cost three rounds of probing.
  *
- *   many angles in one ad set, one wording each   ← what Blot does
- *   one ad per ad set, many wordings              ← Dynamic Creative
+ * ## Verified, not researched
  *
- * So this stays built, tested and OFF, behind an explicit flag rather than an
- * accident of how many strings a caller passed. The wordings are still written,
- * still shown, and still the owner's to choose between — only the automatic
- * rotation is gone.
+ * Every claim above was checked against a live ad account on 2026-08-19 by
+ * creating real campaigns, ad sets, creatives and ads (all PAUSED, all deleted
+ * afterwards) — because the first version of this file was built on documentation
+ * and blog posts that said the opposite, and it failed the owner's launch. What
+ * held:
+ *
+ *   feed spec + customization rules, 1 text   → normal ad set   ✓ (the crops path)
+ *   feed spec + customization rules, 3 texts  → creative REJECTED
+ *   feed spec, no rules, no optimization_type → normal ad set   ✗ Dynamic Creative
+ *   feed spec, no rules, DEGREES_OF_FREEDOM   → normal ad set   ✓
+ *   two such ads in ONE normal ad set                           ✓
+ *   3 bodies / 3 titles / 2 descriptions read back from Meta    ✓
+ *
+ * ⚠️ THE ONE THING THAT DOES NOT COMPOSE: multiple wordings and per-placement
+ * crops are mutually exclusive. Meta refuses the creative outright — "Multiple
+ * bodies assets can not be applied to rule #0". The caller has to choose.
+ *
+ * ## What still must not happen
+ *
+ * ⚠️ THE PICTURE DOES NOT ROTATE. One image, one angle, several wordings. Pooling
+ * images too would make "which angle won" unanswerable for the analyzer — see
+ * lib/ads/creative/copyVariants.js.
  *
  * Pure — takes resolved values, returns the spec. No network.
  */
@@ -64,11 +77,12 @@ export function textAssets(value) {
 }
 
 /**
- * A single-image creative that rotates its copy.
+ * A single-image creative whose COPY rotates.
  *
  * Returns null when there is nothing to rotate (one body and one title), so the
- * caller keeps using the plain `object_story_spec` path — an asset_feed_spec
- * with one of everything is strictly more moving parts for identical delivery.
+ * caller keeps the plain `object_story_spec` path — a feed spec with one of
+ * everything is strictly more moving parts for identical delivery, and it is the
+ * shape Meta reads as Dynamic Creative.
  *
  * @param {Object} p
  * @param {string} [p.imageHash]  Durable Meta image hash. Preferred over the URL.
@@ -80,22 +94,17 @@ export function textAssets(value) {
  * @param {string|string[]} [p.descriptions]
  * @param {string} p.linkUrl      Destination, UTMs already appended.
  * @param {string} p.ctaType
- * @param {boolean} p.adSetIsDynamicCreative — the ad set carries is_dynamic_creative.
- *   REQUIRED and never inferred: Meta rejects a multi-text creative on an ordinary ad
- *   set outright, and an ad set that has it holds exactly one ad.
  * @returns {{ objectStorySpec: Object, assetFeedSpec: Object } | null}
  */
 export function buildTextRotationSpec({
   imageHash, imageUrl, pageId, instagramUserId,
   messages, headlines, descriptions, linkUrl, ctaType,
-  adSetIsDynamicCreative = false,
 }) {
-  // ⚠️ THE GATE IS THE AD SET, NOT THE COUNT. Deciding from "did the caller pass
-  // more than one string" is exactly how the failed launch happened: the copy
-  // arrived as an array and the spec quietly became a Dynamic Creative ad
-  // underneath an ad set that could not hold one.
-  if (!adSetIsDynamicCreative) return null;
-  if (!pageId || (!imageHash && !imageUrl)) return null;
+  if (!pageId || !linkUrl) return null;
+  // ⚠️ THE FALLBACK NEEDS A HASH, NOT A URL. link_data.image_hash is the only
+  // form Meta accepts there, so an ad whose image has not been hashed yet cannot
+  // take this path and falls back to a single wording rather than failing.
+  if (!imageHash) return null;
 
   const bodies = textAssets(messages);
   const titles = textAssets(headlines);
@@ -103,17 +112,39 @@ export function buildTextRotationSpec({
   if (bodies.length === 1 && titles.length === 1) return null;
 
   const assetFeedSpec = {
-    images: [imageHash ? { hash: imageHash } : { url: imageUrl }],
+    images: [{ hash: imageHash }],
     bodies,
     titles,
     link_urls: [{ website_url: linkUrl }],
     call_to_action_types: [ctaType],
     ad_formats: ["SINGLE_IMAGE"],
+    // ⚠️ WITHOUT THIS THE AD IS DYNAMIC CREATIVE AND THE LAUNCH FAILS. See header.
+    optimization_type: "DEGREES_OF_FREEDOM",
   };
   const descs = textAssets(descriptions);
   if (descs.length) assetFeedSpec.descriptions = descs;
 
-  const objectStorySpec = { page_id: pageId };
+  const objectStorySpec = {
+    page_id: pageId,
+    // ⚠️ REQUIRED BY DEGREES_OF_FREEDOM, and the error for omitting it ("The link
+    // field is required") points at the wrong thing entirely. It is the concrete
+    // ad Meta falls back to; the lead wording, which is the one the owner approved.
+    link_data: {
+      link: linkUrl,
+      image_hash: imageHash,
+      message: bodies[0].text,
+      name: titles[0].text,
+      ...(descs.length ? { description: descs[0].text } : {}),
+      // ⚠️ NO call_to_action HERE, DELIBERATELY. link_data.call_to_action.type
+      // takes a NARROWER enum than asset_feed_spec.call_to_action_types — a
+      // perfectly valid GET_STARTED is rejected inside link_data — and the feed
+      // spec already carries the button. Adding one broke a verified-working
+      // shape; the probe that passed never had it.
+    },
+  };
   if (instagramUserId) objectStorySpec.instagram_user_id = instagramUserId;
+  // `imageUrl` is accepted for signature compatibility with the other spec
+  // builders and deliberately unused — see the hash note above.
+  void imageUrl;
   return { objectStorySpec, assetFeedSpec };
 }

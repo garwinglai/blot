@@ -26,6 +26,7 @@ import { toPlatformObjective } from "@/lib/ads/business/objectiveMapping";
 import { getCampaignsFromPlan } from "@/lib/ads/draft/getCampaignsFromPlan";
 import { buildAssetFeedSpec } from "@/services/meta/ads/buildAssetFeedSpec";
 import { buildPlacementCustomizedSpec } from "@/services/meta/ads/placementCustomization";
+import { buildTextRotationSpec } from "@/services/meta/ads/textRotation";
 import { resolveSpecialAdCategories } from "@/lib/ads/business/specialAdCategories";
 import { resolveUsStateRegionKeys } from "@/services/meta/geo/resolveRegionKeys";
 import { resolveCityKeys } from "@/services/meta/geo/resolveCityKeys";
@@ -837,26 +838,31 @@ async function pushFixedCreatives({
       log("creative_created", { creativeId: creative.id, generatedAdId: ad.id, mode: "carousel", cards: resolvedCards.length });
     } else {
       /**
-       * ⚠️ ONE WORDING SHIPS, AND META DECIDES THAT, NOT US. The first launch
-       * after multi-wording went in failed outright:
+       * ⚠️ THE WORDINGS AND THE PER-PLACEMENT CROPS CANNOT BOTH SHIP. Meta refuses
+       * the creative outright when an asset_feed_spec carries several bodies AND
+       * `asset_customization_rules`: "Multiple bodies assets can not be applied to
+       * rule #0". Verified against a live account, not inferred.
        *
-       *   Cannot Create Dynamic Creative ad In Non-Dynamic Creative Ad Set
+       * The wordings win when there are any. They were written for this ad,
+       * reviewed on the approval card and signed off by the owner; the extra
+       * ratios are produced automatically and Meta's own crop covers that case
+       * passably. Shipping copy a human approved beats shipping an automatic crop.
        *
-       * More than one body or title in an asset_feed_spec IS Dynamic Creative,
-       * which needs `is_dynamic_creative` on the ad set — and such an ad set
-       * holds exactly ONE ad. Blot runs one ad per ANGLE inside one ad set, so
-       * the flag would mean an ad set per angle: three budgets, three learning
-       * phases, on campaigns that already struggle to exit one.
-       *
-       * So the lead wording goes to Meta and the rest stay in the draft for the
-       * owner to choose between. buildTextRotationSpec is gated on the ad set
-       * flag rather than on how many strings it was handed, so this cannot come
-       * back by accident.
-       *
-       * An Instant Form ad takes no feed spec at all: the form rides on the CTA,
-       * which asset_feed_spec does not thread yet.
+       * An Instant Form ad takes neither: the form rides on the CTA, which
+       * asset_feed_spec does not thread yet, and a dropped form is worse than
+       * either feature.
        */
-      const feedSpec = adLeadFormId ? null : buildPlacementCustomizedSpec({
+      const rotationSpec = adLeadFormId ? null : buildTextRotationSpec({
+        imageHash: ad.metadata?.meta_image_hash,
+        pageId,
+        instagramUserId: igUserId,
+        messages,
+        headlines,
+        descriptions: description,
+        linkUrl: adLinkUrl,
+        ctaType,
+      });
+      const feedSpec = rotationSpec || (adLeadFormId ? null : buildPlacementCustomizedSpec({
         variants: ad.metadata?.asset_variants,
         pageId,
         instagramUserId: igUserId,
@@ -865,7 +871,7 @@ async function pushFixedCreatives({
         description,
         linkUrl: adLinkUrl,
         ctaType,
-      });
+      }));
 
       const creativeParams = feedSpec
         ? {
@@ -887,9 +893,11 @@ async function pushFixedCreatives({
         placementCustomized: Boolean(feedSpec?.assetFeedSpec?.asset_customization_rules),
         // Logged because "why is my ad only saying it one way" is otherwise
         // unanswerable after the fact — the counts here are what Meta received.
-        // What Meta received vs what the ad carries. A gap is expected right
-        // now (Dynamic Creative is off), and logging both is what makes it
-        // visible rather than a silent drop.
+        // What Meta received vs what the ad carries. Any gap is a wording that
+        // did not ship, and logging both is what makes that visible instead of
+        // silent — the two features above are mutually exclusive, so a gap here
+        // means the crops path won.
+        mode: rotationSpec ? "text_rotation" : (feedSpec ? "placement_crops" : "single"),
         bodies_sent: feedSpec ? feedSpec.assetFeedSpec.bodies.length : 1,
         titles_sent: feedSpec ? feedSpec.assetFeedSpec.titles.length : 1,
         wordings_on_ad: { bodies: messages.length, titles: headlines.length },
