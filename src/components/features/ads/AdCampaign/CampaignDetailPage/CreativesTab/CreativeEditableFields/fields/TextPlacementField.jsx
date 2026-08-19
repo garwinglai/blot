@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { mutate as globalMutate } from "swr";
-import Toggle from "@/components/ui/Toggle";
+import { Toggle } from "@/components/ui/Toggle";
 import FieldShell from "./FieldShell";
 import { resolveTextPlacement } from "@/lib/ads/creative/textPlacement";
 
