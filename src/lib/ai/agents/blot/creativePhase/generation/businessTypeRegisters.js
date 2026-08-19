@@ -180,28 +180,34 @@ export const SAAS_REGISTERS = [
   + "mark sit low in the frame, so the claim has somewhere to land. Use when the sentence is the "
   + "whole argument (a number, a guarantee, a price) and any picture would only decorate it",
   /**
-   * ⚠️ THE EXAMPLES INVITED A METAPHOR, AND THE METAPHOR LOOKED LIKE STOCK. This read
-   * "the stack of paper it replaces, the clock it saves", and live 2026-08-19 the owner
-   * got a crumpled receipt standing for a leaking ad budget. Their words: "the last one
-   * with a random piece of paper seems weird."
+   * ⚠️ SLOT 2 USED TO BE A PHOTOGRAPH OF A PHYSICAL OBJECT, and for software that is
+   * the weakest format on the menu. The 2026-08-14 re-order spread the first three
+   * slots across different MEDIA — a screen, then type, then a real object — to stop
+   * every SaaS set coming back as three rectangles of UI. It worked, and it
+   * over-corrected: `the stand-in object` is ~10% of the winning ads in the research
+   * this menu cites, and sitting at slot 2 made it 33% of every three-ad set. Live
+   * 2026-08-19 that shipped a crumpled receipt for a chat product, twice.
    *
-   * The research this menu cites has exactly three physical-object winners and every one
-   * is LITERAL, never symbolic: Robinhood's coins (money IS coins), Coinbase's gold
-   * bitcoin (the asset itself), Blinkist's grid of book covers (the product itself). None
-   * stands in for an abstraction, because an object standing in for an abstraction is
-   * what stock photography is.
-   *
-   * So the test is no longer "what does the product replace" — which is a concept, and
-   * concepts have no photograph — but "what is already on this buyer's desk". For Blot
-   * that finds the $3,000 agency invoice, a real thing a real buyer actually receives.
+   * These three keep the media spread and are all things a software business can
+   * actually show. Every one is named in the teardowns: Jasper's side-by-side feature
+   * table, Zapier's three Zap rows with their toggles set to On, Grammarly's sentence
+   * caught mid-correction. None is a screenshot and none is a wall of type.
    */
-  "the stand-in object - ONE real physical thing, photographed, that this buyer ALREADY HAS: "
-  + "the invoice they receive, the printout they mark up, the thing they hold while doing the "
-  + "job. It must be an object that exists in their life with that meaning, not an object "
-  + "chosen to symbolise an idea — a receipt standing for \"wasted budget\" is a metaphor and "
-  + "reads as stock, because no such receipt exists. No interface anywhere in the frame. If "
-  + "nothing real comes to mind, this is the wrong register for this ad. The way a product "
-  + "gets a picture that is not a screenshot",
+  "comparison table - a designed side-by-side table, the product's column against the "
+  + "alternative's, four or five rows of real criteria in the reader's own words. Ticks and "
+  + "crosses, or short real values — never a score out of ten. The product's column is the one "
+  + "carrying the brand colour and the advertiser's mark. Use when the reader is actively "
+  + "choosing between this and a named way of doing it",
+  "the workflow - the steps the product runs, drawn as a short vertical stack of real rows "
+  + "with their state showing: a trigger, then two or three actions, each a real phrase from "
+  + "this business, each with a toggle or tick already on. Three or four rows, never more. It "
+  + "makes an invisible automation into something you can see working. Use when what is being "
+  + "sold is a process rather than a screen",
+  "the fix in progress - one real thing the product is CORRECTING, caught mid-fix inside the "
+  + "interface: the wrong version and the right one both visible, the change marked the way the "
+  + "product actually marks it. One fix only. It proves the claim by performing it, which is "
+  + "why it beats any adjective. Use when the product's value is a specific correction the "
+  + "reader would recognise",
   "interface hero - the claim set large in the top third, ONE panel of the real product filling "
   + "the lower half, cropped close in a minimal device frame. Crop IN until the words on the "
   + "screen are readable on a phone; a full desktop shrunk to fit proves nothing. The one that "
@@ -274,6 +280,29 @@ export const SAAS_REGISTERS = [
   + "under it. Set ONLY the proof points given to you, word for word, and never round them up "
   + "or add a second one to fill the frame. Use when the reader's real objection is whether "
   + "anyone else trusts this yet",
+  /**
+   * ⚠️ THE EXAMPLES INVITED A METAPHOR, AND THE METAPHOR LOOKED LIKE STOCK. This read
+   * "the stack of paper it replaces, the clock it saves", and live 2026-08-19 the owner
+   * got a crumpled receipt standing for a leaking ad budget. Their words: "the last one
+   * with a random piece of paper seems weird."
+   *
+   * The research this menu cites has exactly three physical-object winners and every one
+   * is LITERAL, never symbolic: Robinhood's coins (money IS coins), Coinbase's gold
+   * bitcoin (the asset itself), Blinkist's grid of book covers (the product itself). None
+   * stands in for an abstraction, because an object standing in for an abstraction is
+   * what stock photography is.
+   *
+   * So the test is no longer "what does the product replace" — which is a concept, and
+   * concepts have no photograph — but "what is already on this buyer's desk". For Blot
+   * that finds the $3,000 agency invoice, a real thing a real buyer actually receives.
+   */
+  "the stand-in object - ONE real physical thing, photographed, that this buyer ALREADY HAS: "
+  + "the invoice they receive, the printout they mark up, the thing they hold while doing the "
+  + "job. It must be an object that exists in their life with that meaning, not an object "
+  + "chosen to symbolise an idea — a receipt standing for \"wasted budget\" is a metaphor and "
+  + "reads as stock, because no such receipt exists. No interface anywhere in the frame. If "
+  + "nothing real comes to mind, this is the wrong register for this ad. The way a product "
+  + "gets a picture that is not a screenshot",
   "founder / talking head - a real person addressing the camera, handheld feel. ONLY with a real "
   + "person to depict; never invent a founder",
 ];
